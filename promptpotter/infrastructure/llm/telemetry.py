@@ -1,5 +1,5 @@
 import math
-import uuid
+from typing import NamedTuple
 
 from promptpotter.domain.cycle_state import PRICED_KEYS
 from promptpotter.domain.records.money import (
@@ -10,8 +10,8 @@ from promptpotter.domain.records.money import (
     SentPart,
     TokenUsageRecord,
 )
-from promptpotter.domain.spend import Budget, TokenAccount, TokenUsageKind
-from promptpotter.infrastructure.ledger import append_record, bound_ledger
+from promptpotter.domain.spend import Budget, MeterAmount, TokenAccount, TokenUsageKind
+from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.pricing import compute_usd, listed_price
 from promptpotter.infrastructure.run_scope import bound_account, run_scope
 from promptpotter.infrastructure.store.io import write_lock
@@ -95,36 +95,46 @@ def call_price(
     return priced("unread", None) if rated is None else priced("rate_priced", *rated)
 
 
-def replay_price(
-    kind: TokenUsageKind,
-    usage: TokenAccount,
-    *,
-    unread: bool,
-    model: str | None,
-    provider: str | None,
-    served_by: str | None,
-    cost_usd: float | None,
-    recorded: float | None,
-) -> CallPrice:
-    """THE price of a replay of a banked answer, reply or row: unread where one of its sends closed unread, which no
-    price it recorded can say; else as `call_price` reads what it recorded."""
-    if unread:
-        return CallPrice(kind=filed_kind(kind), model=model, provider=provider, read="unread", usd=None)
-    return call_price(
-        kind, usage, model=model, provider=provider, served_by=served_by, cost_usd=cost_usd, recorded=recorded
-    )
+class RecordedSpend(NamedTuple):
+    """What one banked answer, a reply or a row's step, recorded of its sends: what replaying it meters, and what
+    sending it again is expected to cost."""
 
+    node: str
+    usage: TokenAccount
+    price: CallPrice
+    served_by: str | None
+    # Where *price* is unread, the most it may have cost, or ``None`` where nothing says; ``None`` on a priced one.
+    bound: Budget | None
 
-def emit_replay_usage(
-    *, node: str, usage: TokenAccount, duration_s: float, price: CallPrice, served_by: str | None, bound: Budget | None
-) -> None:
-    """On the ledger its run bound, naming its price and, where that is unread, the bound it meters at, which its
-    run's book files (`ReplayMetered`); a replay no book admits meters no ceiling and reads unpriced."""
-    ledger = bound_ledger("a replay")
-    part = ReplayPart(replay_id=uuid.uuid4().hex, kind=price.kind)
-    append_record(token_usage_record(node=node, usage=usage, duration_s=duration_s, money=part, served_by=served_by))
-    if (book := run_scope().book) is not None:
-        book.file_replay(ledger.path, part, price, bound)
+    @classmethod
+    def of(
+        cls,
+        kind: TokenUsageKind,
+        node: str,
+        usage: TokenAccount,
+        *,
+        unread: bool,
+        within: Budget | None,
+        model: str | None,
+        provider: str | None,
+        served_by: str | None,
+        cost_usd: float | None,
+        recorded: float | None = None,
+    ) -> RecordedSpend:
+        """Unread where one of its sends closed unread, which no price it recorded can say, and then *within* that
+        bound; else as `call_price` reads what it recorded."""
+        if unread:
+            price = CallPrice(kind=filed_kind(kind), model=model, provider=provider, read="unread", usd=None)
+        else:
+            price = call_price(
+                kind, usage, model=model, provider=provider, served_by=served_by, cost_usd=cost_usd, recorded=recorded
+            )
+        return cls(node, usage, price, served_by, within if price.read == "unread" else None)
+
+    @property
+    def amount(self) -> MeterAmount:
+        usd = self.price.usd if self.price.read != "unread" else None if self.bound is None else self.bound.usd
+        return MeterAmount(usd=usd, tokens=self.usage.total)
 
 
 def token_usage_record(
@@ -163,27 +173,17 @@ def campaign_priced(key: str) -> bool:
     return campaign is not None and key in read_line(campaign, PRICED_KEYS)
 
 
-def claim_campaign_price(key: str) -> bool:
+def claim_campaign_price(key: str, *metered: TokenUsageRecord) -> bool:
     """Whether this reading of *key* is its campaign's first, which this call claims under the
     campaign's write lock, so two processes holding its cycles price it once; outside a campaign's
-    run every reading is."""
+    run every reading is. The usage it *metered* lands in the claim's own append."""
     campaign = run_scope().priced
     if campaign is None:
+        if metered:
+            append_record(*metered)
         return True
     with write_lock(CampaignLayout(campaign).manifest):
         if key in read_line(campaign, PRICED_KEYS):
             return False
-        append_record(PricedKeyRecord(priced_key=key))
+        append_record(PricedKeyRecord(priced_key=key), *metered)
     return True
-
-
-def call_priced(reuse_key: str) -> bool:
-    return campaign_priced(_call_key(reuse_key))
-
-
-def claim_call_price(reuse_key: str) -> bool:
-    return claim_campaign_price(_call_key(reuse_key))
-
-
-def _call_key(reuse_key: str) -> str:
-    return f"call:{reuse_key}"
