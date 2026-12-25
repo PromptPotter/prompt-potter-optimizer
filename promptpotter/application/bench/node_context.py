@@ -77,7 +77,8 @@ from promptpotter.domain.opt_search_point import (
 )
 from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
 from promptpotter.domain.optimizer_template import FilledPrompt, OptimizerPromptTemplate
-from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReading, ReadingState, ReadPair, RoundArm
+from promptpotter.domain.origin_panel import OverlapReading
+from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReading, ReadPair, RoundArm
 from promptpotter.domain.phase_acts import CellFormula, FitnessFact, StepClosed, StepOpened, fold_fitness
 from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema
 from promptpotter.domain.pool import Access, BlockPool, DemoPool, Pool, PoolEntry
@@ -341,16 +342,15 @@ class BenchLineage(_BenchRead, Lineage):
         held = next(rr for rr in cycle.rounds if rr.round == at.round)
         kept = {name: value for name, value in held.election if name != "stall"}
         restated = {"leading": at.arm, "ending": RoundEnding.REELECTED, "deciding_pair": reading}
-        election = Election.closed(not_separated=None, **kept | restated | {"reelection": reelection})
         stated = ended_on(
-            election,
+            Election.closed(not_separated=None, **kept | restated | {"reelection": reelection}),
             round=held.round,
             arms=held.arms,
             folds=held.folds,
             caught=held.caught,
             rows=held.held_rows,
             priors=cycle.rounds,
-            panel=ReadingState.NOT_ASKED,
+            panel=OverlapReading.unasked(cycle.config.origin_panel_cells),
             permanent=cycle.session.optimizer.plan.reference.permanent,
         )
         rr = held.model_copy(

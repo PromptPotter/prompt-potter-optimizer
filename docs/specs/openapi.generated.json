@@ -2104,7 +2104,7 @@
             "type": "object"
           },
           "origin_panel_cells": {
-            "description": "Asks each new winner this many of the origin's rows again (per benchmark), so the run shows its lift over the origin on the same rows while it goes on. Nothing the run decides reads it: no election, crown, cut or stop. `0` (default) asks and reads nothing; as many rows as a round walks cost about a tenth more a run. They are rows the origin's round measured, so it may not exceed ``sp_budget_origin``.",
+            "description": "Asks each new winner, once, up to this many extra rows (per benchmark), the origin's own, to show its lift on the same rows; the start's estimate shows the total. No decision reads it. `0` (default) asks none, and shows a lift only where the winner's rounds held every origin row. At most ``sp_budget_origin``.",
             "maximum": 150.0,
             "minimum": 0.0,
             "title": "Origin Panel Cells",
@@ -2507,7 +2507,7 @@
                 "type": "null"
               }
             ],
-            "description": "Asks each new winner this many of the origin's rows again (per benchmark), so the run shows its lift over the origin on the same rows while it goes on. Nothing the run decides reads it: no election, crown, cut or stop. `0` (default) asks and reads nothing; as many rows as a round walks cost about a tenth more a run. They are rows the origin's round measured, so it may not exceed ``sp_budget_origin``.",
+            "description": "Asks each new winner, once, up to this many extra rows (per benchmark), the origin's own, to show its lift on the same rows; the start's estimate shows the total. No decision reads it. `0` (default) asks none, and shows a lift only where the winner's rounds held every origin row. At most ``sp_budget_origin``.",
             "title": "Origin Panel Cells"
           },
           "origin_replicates": {
@@ -4688,7 +4688,7 @@
                 "type": "null"
               }
             ],
-            "description": "Asks each new winner this many of the origin's rows again (per benchmark), so the run shows its lift over the origin on the same rows while it goes on. Nothing the run decides reads it: no election, crown, cut or stop. `0` (default) asks and reads nothing; as many rows as a round walks cost about a tenth more a run. They are rows the origin's round measured, so it may not exceed ``sp_budget_origin``.",
+            "description": "Asks each new winner, once, up to this many extra rows (per benchmark), the origin's own, to show its lift on the same rows; the start's estimate shows the total. No decision reads it. `0` (default) asks none, and shows a lift only where the winner's rounds held every origin row. At most ``sp_budget_origin``.",
             "title": "Origin Panel Cells"
           },
           "origin_replicates": {

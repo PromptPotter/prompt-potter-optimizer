@@ -48,14 +48,14 @@ if TYPE_CHECKING:
 
 
 def line_origin_panel(ctx: RoundContext, scoring_pool: list[Sample]) -> tuple[int, ...]:
-    """The panel the origin's round filed; where it filed none, it is cut from the cells that round scored."""
+    """The panel the origin's round filed, else cut from the cells it scored: all of them where the pass is off."""
     origin = ctx.cycle.rounds[0]
     if filed := origin.origin_panel.positions:
         return filed
     by_key = {s.key: s for s in scoring_pool}
     return origin_panel(
         [by_key[key] for key in dict.fromkeys(cell.key for cell in origin.results if origin.results.scored(cell))],
-        size=ctx.cycle.config.origin_panel_cells,
+        size=ctx.cycle.config.origin_panel_cells or len(scoring_pool),
     )
 
 
@@ -65,14 +65,12 @@ async def measure_overlap(ctx: RoundContext, scoring_pool: list[Sample]) -> tupl
     the reading; the cells it bought are the member's own, which a later round's walks reuse as they reuse
     any banked cell. A kept budget cut reads `pass_stopped` and is handed back; an arm off the line buys
     nothing and reads where its walks hold the whole panel, else `pass_stopped`. Off (`origin_panel_cells`
-    0), it buys and reads nothing."""
-    cycle = ctx.cycle
+    0), it buys nothing and reads a pick whose own walks hold every cell the origin's round scored."""
+    cycle, buys = ctx.cycle, ctx.cycle.config.origin_panel_cells
     # The line INCLUDING this round, which may have made its own result the new best.
     ordered = sorted(best_line(cycle.rounds), key=lambda s: s.arm.round)
-    if not cycle.config.origin_panel_cells:
-        same = len(ordered) == 1
-        return OverlapReading.unpaired(ReadingState.SAME_INDIVIDUAL if same else ReadingState.NOT_TURNED_ON), None
-    session = cycle.session
+    if not buys and len(ordered) == 1:
+        return OverlapReading.unpaired(ReadingState.SAME_INDIVIDUAL), None
     panel = line_origin_panel(ctx, scoring_pool)
     pairs = cycle.pairs
     by_slot = {int(s.id): s for s in scoring_pool}
@@ -91,6 +89,11 @@ async def measure_overlap(ctx: RoundContext, scoring_pool: list[Sample]) -> tupl
         return [by_slot[sid] for sid in panel if by_slot[sid].key not in held]
 
     held = _topped_up(cycle)
+    if not buys:
+        if short(ordered[-1], held):
+            return OverlapReading.unpaired(OverlapReading.unasked(buys)), None
+        ordered = [step for step in ordered if not short(step, held)]
+        fired = [(step, trigger) for step, trigger in fired if not short(step, held)]
     owed = {
         ArmKey(step.opt_sp.id): WalkOpening(cycle.points.job(step.opt_sp), gaps, step.opt_sp.pass_arm)
         for step in ordered
@@ -99,7 +102,7 @@ async def measure_overlap(ctx: RoundContext, scoring_pool: list[Sample]) -> tupl
     bought: dict[str, int] = {}
     cut = None
     if owed:
-        driven = await drive_pass(owed, session, kind=MeasurementRole.OVERLAP)
+        driven = await drive_pass(owed, cycle.session, kind=MeasurementRole.OVERLAP)
         if driven.stop is not None and (cut := budget_cut(driven.stop)) is None:
             raise driven.stop
         bought = {key: fresh_cells(walk.sheet) for key, walk in driven.walks.items() if walk is not None}

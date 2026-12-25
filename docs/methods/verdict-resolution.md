@@ -148,8 +148,9 @@ carry a pinned arm. In severity order:
   carries.
 
 **"Is the round-N winner better than C0?" is answered by the held-out grade**, both prompts on rows the
-search never read, and never by θ. A second reading exists only where a campaign turns it on
-(`origin_panel_cells` above 0, shipped 0): the overlap reading
+search never read, and never by θ. A second reading exists where a campaign turns it on
+(`origin_panel_cells` above 0, shipped 0), or where a pick's own walks held every cell the origin's round
+scored, so it cost nothing: the overlap reading
 reads C0 and each declared pick on the ORIGIN PANEL — per dataset the origin's round sat, cells the origin
 answered, cut and filed once — every member of the line bought the cells of it its walks
 lack, once, in an `overlap` pass after the election (`runner/measure.py::measure_overlap`), so
