@@ -5,6 +5,7 @@ Read by the standing prompt's level. usage: f_replay.py <half 0|1|all> [draws] [
 import sys
 from lib import *
 args = [a for a in sys.argv[1:] if a[0] != "-"]
+ONLY = "public" if "--public" in sys.argv else "own" if "--own" in sys.argv else None; G = {}
 HALF = int(args[0]) if args and args[0] in "01" else None
 DRAWS = int(args[1]) if len(args) > 1 else 150
 C = 1.5 if "--dear" in sys.argv else 1.0
@@ -17,7 +18,7 @@ for e in ALL:
     ds = {r["campaign"]: base(r["dataset"]) for r in load(e)["runs"]}
     for camp, v in held_out(e).items():
         for i, (arm, s) in enumerate(v):
-            k = sv(e), ds[camp], tuple(sorted(s)); M_[k].setdefault(arm, [s, i == 0]); M_[k][arm][1] &= i == 0
+            k = sv(e), ds[camp], tuple(sorted(s)); G[k] = group(e); M_[k].setdefault(arm, [s, i == 0]); M_[k][arm][1] &= i == 0
 
 def weigh(d, a_i, q):
     """lift with misses and hits weighed to the shares q, 1-q; a side never asked counts as nothing known (0)"""
@@ -68,7 +69,7 @@ if __name__ == "__main__":
             if c["score"] not in ("", "err"): ans[sv(e), ds[c["cycle"]], c["row"]][c["arm"]] = float(c["score"])
     res = defaultdict(lambda: defaultdict(list))
     for (s, ds, rows), v in M_.items():
-        if HALF is not None and half(ds) != HALF: continue
+        if HALF is not None and half(ds) != HALF or ONLY not in (None, G[s, ds, rows]): continue
         arms = list(v); new = [i for i, a in enumerate(arms) if not v[a][1]]
         if len(new) < 3 or len(rows) < 60: continue
         Y = np.array([[v[a][0][q] for q in rows] for a in arms]); lv = Y.mean(1); Q = len(rows)
@@ -91,7 +92,7 @@ if __name__ == "__main__":
                     g = got(d); res[b, name][s + ds].append(np.r_[g, g - bl])
                 res[b, "no information"][s + ds].append(np.r_[0, 0, -bl])
     names = list(dict.fromkeys(n for _, n in res))
-    print(f"half {HALF}, candidate's answer x{C}: points against 20 blind rows at the same bill, `pick` = chosen over the average candidate / `stands` = what stands after the round")
+    print(f"sets {ONLY or "all"}, half {HALF}, candidate's answer x{C}: points against 20 blind rows at the same bill, `pick` = chosen over the average candidate / `stands` = what stands after the round")
     for b in range(5):
         x = res[b, names[0]]
         if len(x) < 3: continue
