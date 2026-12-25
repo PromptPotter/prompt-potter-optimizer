@@ -243,7 +243,14 @@ class _ProgramCalls:
         return await (asyncio.shield(waited) if kept else waited)
 
     async def send(
-        self, lm: Any, call: Callable[[], Any], args: tuple[Any, ...], kwargs: dict[str, Any], *, blocks: bool, own: bool
+        self,
+        lm: Any,
+        call: Callable[[], Any],
+        args: tuple[Any, ...],
+        kwargs: dict[str, Any],
+        *,
+        blocks: bool,
+        own: bool,
     ) -> Any:
         """On the program's thread; *blocks*: it waits there, so nothing in here suspends; *own*: the model answers in
         its own entry (`_door`)."""
@@ -376,7 +383,7 @@ def _metered(lm: Any, sends: _ProgramCalls, laid: dict[str, Any] | None = None) 
         changed = {**changed, "api_key": key.secret.get_secret_value()}
     # `copy`, not `dspy.LM(...)`: reconstructing swaps the caller's LM subclass for a generic one.
     own = lm.copy(**changed)
-    own.__class__ = _with_door(type(own))
+    own.__class__ = _with_door(own.__class__)
     own.cell_sends, own.pair, own.paid_by = sends, pair, key.paid_by
     if laid is None:
         # The caller's own model: what it said is read off the model that was asked.
