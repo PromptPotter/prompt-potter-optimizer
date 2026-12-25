@@ -4,6 +4,7 @@ its close at the election. The round's arms are the operator's answer: a kept dr
 edits the parent. The gate's wait (`hold_for_operator`) writes nothing of its own, so it rides the shared heartbeat."""
 
 import asyncio
+import json
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING, NamedTuple
@@ -36,16 +37,18 @@ from promptpotter.application.session import Session
 from promptpotter.domain.arms import ArmState, Measured, Proposal, gene_sources, joined_items, leaves_reading
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.command_payloads import SubmittedArm
-from promptpotter.domain.failures import ValidationFailure, ValidationReason
-from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, loci_of
+from promptpotter.domain.failures import ValidationFailure, ValidationReason, failure_text
+from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, candidate_delta, loci_of
 from promptpotter.domain.paired_reading import ArmKey, ReadingState, RoundArm
 from promptpotter.domain.phase_acts import CountFact, MeasureOpened, ProposeClosed, ProposeOpened, TextFact
 from promptpotter.domain.phases import CampaignPhase, StopReason
+from promptpotter.domain.pipeline_overlay import runs_or_default
 from promptpotter.domain.pipeline_schema import INITIAL_POPULATION
 from promptpotter.domain.records.decision import PanelCoverage, decision
 from promptpotter.domain.records.lineage import ArmAct, GeneSourcesRecord
 from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord
 from promptpotter.domain.records.run_phase import ArmsGate, PhaseRecord, Running, RunPhaseRecord
+from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.round import Election, Round, RoundRows
 from promptpotter.domain.run_standing import rounds_without_advance
 from promptpotter.domain.scoring import CellSheet
@@ -98,20 +101,60 @@ def author_arm(ctx: RoundContext, parent: OptSearchPoint, arm: SubmittedArm) -> 
     )
 
 
+def _arms_refusal(asked: Sequence[SubmittedArm], authored: Sequence[Proposal]) -> Refusal | None:
+    """Every edit of the operator's own arms the round cannot run as written, one it would strip included."""
+
+    def lifted(arm: SubmittedArm, failure: ValidationFailure) -> str:
+        """The edit spelled one level up, where what was laid at the failed key is a mapping of keys allowed there."""
+        for node, params in arm.pipeline_overlay.items():
+            for key, laid in params.items():
+                if failure.axis == f"{node}.{key}" and isinstance(laid, dict) and laid:
+                    return f"; write {json.dumps({node: laid})}" if laid.keys() <= set(failure.allowed) else ""
+        return ""
+
+    said = [
+        f"arm {idx} ({arm.changes_description}): {failure_text(failure)}{lifted(arm, failure)}"
+        for idx, (arm, made) in enumerate(zip(asked, authored, strict=True))
+        for failure in made.validation_failures
+    ]
+    if not said:
+        return None
+    message = f"No arm was taken and the round still holds, as it cannot run {'; '.join(said)}."
+    return Refusal(code="payload_invalid", message=message, details={})
+
+
+def _ran_at(cycle: Cycle, draft: Proposal) -> dict[str, object]:
+    """What each param *draft* moves ran at in the individual it was made from; empty where this cycle holds none."""
+    known = {k: held[0] for k, held in cycle.measured_pool().items()} | {p.id: p for p in cycle.population}
+    if (main := known.get(next(iter(draft.individual.lineage.parent_ids), ""))) is None:
+        return {}
+    ran: dict[str, object] = {}
+    for node, key in candidate_delta(draft.individual, main).params:
+        if (declared := cycle.session.bound_resolution.chain.get_node(node)) is not None:
+            ran[f"{node}.{key}"] = runs_or_default(declared, key, main.pipeline_params.node(node).laid_keys())
+    return ran
+
+
 async def operator_arms(ctx: RoundContext, drafts: list[Proposal]) -> list[Proposal]:
-    """Holds once per round: an answer standing for the round IS the round's arms."""
+    """Holds once per round: an answer standing for the round IS the round's arms. One holding an arm of the
+    operator's own that cannot run is refused whole, which its door waits for (`cycle_acts.py::_arms_word`)."""
     session = ctx.cycle.session
     standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
     if (answered := standing.submitted.get(ctx.round_num)) is not None:
         return list(answered.proposals)
-    append_record(gate := RunPhaseRecord(state=ArmsGate(drafts=list(drafts))))
+    ran_at = {draft.individual.id: ran for draft in drafts if (ran := _ran_at(ctx.cycle, draft))}
+    append_record(gate := RunPhaseRecord(state=ArmsGate(drafts=list(drafts), ran_at=ran_at)))
 
     def _take() -> list[Proposal] | None:
-        standing = run_control().standing_submission(gate.timestamp)
-        if standing is None:
+        while (standing := run_control().standing_submission(gate.timestamp)) is not None:
+            command_id, asked = standing
+            authored = [author_arm(ctx, ctx.cycle.parent, arm) for arm in asked.arms]
+            if (refusal := _arms_refusal(asked.arms, authored)) is None:
+                break
+            run_control().refuse_submission(command_id, refusal)
+        else:
             return None
-        command_id, asked = standing
-        arms = [*(drafts[idx] for idx in asked.keep), *(author_arm(ctx, ctx.cycle.parent, arm) for arm in asked.arms)]
+        arms = [*(drafts[idx] for idx in asked.keep), *authored]
         # Recorded and banked BEFORE the ack: a producer lost between them re-reads the answer, and the run
         # boundary files the press the bank names applied.
         session.act(ArmAct.SUBMIT_ARMS)
@@ -399,7 +442,7 @@ async def _measured(ctx: RoundContext, population: Proposals) -> MeasuredRound:
             step="enter",
             round=ctx.round_num,
             act=MeasureOpened(
-                candidates=len(population.proposals),
+                candidates=sum(not arm.invalid for arm in population.proposals),
                 cells=len(ctx.panel.cells),
                 rows="random" if race is None else race.rows_ran,
             ),
