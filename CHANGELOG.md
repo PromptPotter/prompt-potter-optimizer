@@ -34,7 +34,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 
 ### Changed for API clients, plugins and scripts
 
-- **Fields**: an envelope's `landing` is gone.
+- **Fields**: `cell_terms` and an envelope's `landing` are gone.
 - **Events**: a stream resumes on `since` alone.
 - **Matcher plugins** register a `Function` under `promptpotter.functions` (was a `Matcher` under `promptpotter.matchers`): `score` is `call`, and what it says about answers sits in its `contract`.
 - **The formula language takes more names**, `average` and `field` among them. A backend that reports a key by one of them is refused, naming it.

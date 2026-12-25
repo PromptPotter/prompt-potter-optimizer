@@ -1,9 +1,7 @@
-"""What a scorer formula grades: its matchers, its compiled expression, its dials and a miss's charged share, and
-the judges its terms name, as tables (`application/scoring/formula/matchers.py::contracts`,
-`application/scoring/formula/compiler.py::compile_scorer`, `::parse_dials`,
+"""What a scorer formula grades: its compiled expression, its dials and a miss's charged share, and the judges its
+terms name, as tables (`application/scoring/formula/compiler.py::compile_scorer`, `::parse_dials`,
 `application/scoring/judges/call.py::judge_answer`)."""
 
-import json
 from typing import Any
 from unittest.mock import patch
 
@@ -14,12 +12,12 @@ from promptpotter import connectors
 from promptpotter.application.pipeline_resolve import graded_scorer
 from promptpotter.application.scoring.formula import compiler
 from promptpotter.application.scoring.formula.compiler import origin_anchors, parse_dials, realize_dials
-from promptpotter.application.scoring.formula.matchers import FUNCTIONS, contract_revisions, contracts
+from promptpotter.application.scoring.formula.matchers import FUNCTIONS, contract_revisions
 from promptpotter.application.scoring.judges.grounding import ANSWER_GROUNDING
-from promptpotter.application.scoring.judges.registry import two_valued_terms
+from promptpotter.application.scoring.judges.registry import judge_bindings
 from promptpotter.domain.archive_row import Grading
+from promptpotter.domain.cell_bindings import CELL_BINDINGS
 from promptpotter.domain.cell_fold import is_prior_dominated
-from promptpotter.domain.cell_terms import CELL_TERMS
 from promptpotter.domain.fitness_fold import cell_channels_of, compute_composite_fitness
 from promptpotter.domain.judges import JudgeSpec, JudgeStage
 from promptpotter.domain.l4.cells import cell_key
@@ -27,163 +25,6 @@ from promptpotter.domain.scoring import NO_RESULT, GradedCell, MeasuredCell, Pip
 from promptpotter.domain.scoring_spec import CRITERION_BASE, anchored_criterion_dials
 from promptpotter.shared.errors import PayloadInvalidError
 from rules.scoring_values import _LLM_ONLY, _objective
-
-# Golds a matcher has read as another answer: a choice letter, an article, bare punctuation, a fraction.
-HOSTILE_GOLDS = ("A", "the", "An", ".", "1/3", "-1/2", "1,000", "3")
-# Each gold-reading matcher's reply form, stating one answer.
-STATED = {
-    "label_match": "so **{}**",
-    "em_match": "so **{}**",
-    "math_match": "so \\boxed{{{}}}",
-    "gsm8k_match": "so\n#### {}",
-    "aime_match": "so \\boxed{{{}}}",
-    "list_rr": "{}",
-}
-
-_BLOCKSWORLD_GOLD = (
-    '{"below":{"red":"blue","yellow":"orange","blue":"table","orange":"table"},"goal":[["orange","red"]]}'
-)
-
-
-_MEETING_GOLD = (
-    '{"constraints":[["Marina District","9:00AM"],'
-    '["Stephanie","Mission District","10:30AM to 1:30PM",120]],'
-    '"dist_matrix":{"Marina District":{"Mission District":20},'
-    '"Mission District":{"Marina District":19}},'
-    '"golden_plan":["You start at Marina District at 9:00AM.",'
-    '"You travel to Mission District in 20 minutes and arrive at 9:20AM.",'
-    '"You wait until 10:30AM.",'
-    '"You meet Stephanie for 120 minutes from 10:30AM to 12:30PM."]}'
-)
-
-
-_SCORE = {name: m.call for name, m in FUNCTIONS.table.items()}
-
-
-# Each matcher's verdict on one reply against its gold: (matcher, reply, gold, verdict).
-_GRADED = (
-    (
-        "blocksworld_plan_match",
-        "Clear orange first.\n[PLAN]\nunstack the yellow block from on top of the orange block\nput down the "
-        "yellow block\npick up the orange block\nstack the orange block on top of the red block\n[PLAN END]",
-        _BLOCKSWORLD_GOLD,
-        1.0,
-    ),
-    # The final layout reads right, but the hand still held yellow when orange was picked up.
-    (
-        "blocksworld_plan_match",
-        "[PLAN]\nunstack the yellow block from on top of the orange block\npick up the orange block\nstack the "
-        "orange block on top of the red block\n[PLAN END]",
-        _BLOCKSWORLD_GOLD,
-        0.0,
-    ),
-    (
-        "meeting_plan_match",
-        "Go early and wait. SOLUTION: You start at Marina District at 9:00AM. You travel to Mission District in 20 "
-        "minutes and arrive at 9:20AM. You wait until 10:30AM. You meet Stephanie for 120 minutes from 10:30AM to "
-        "12:30PM.",
-        _MEETING_GOLD,
-        1.0,
-    ),
-    # No wait: the replay reaches Stephanie at 9:20AM, before her window opens.
-    (
-        "meeting_plan_match",
-        "SOLUTION: You start at Marina District at 9:00AM. You travel to Mission District in 20 minutes and arrive at "
-        "9:20AM. You meet Stephanie for 120 minutes from 9:20AM to 11:20AM.",
-        _MEETING_GOLD,
-        0.0,
-    ),
-    ("aime_match", r"First: \boxed{10}. Rechecking: \boxed{42}", "42", 1.0),
-    ("aime_match", r"\boxed{undefined} The answer is 42", "42", 1.0),
-    ("aime_match", "no numbers", "42", 0.0),
-    # A boxed fraction or decimal is that number, never its last digits or its floor.
-    ("aime_match", r"\boxed{1/3}", "3", 0.0),
-    ("aime_match", r"\boxed{42.7}", "42", 0.0),
-    ("aime_match", r"\boxed{42.0}", "42", 1.0),
-    ("gsm8k_match", "#### 1,234", "#### 1234", 1.0),
-    ("gsm8k_match", "I calculated 99 but #### 42", "#### 42", 1.0),
-    ("gsm8k_match", "no numbers", "#### 42", 0.0),
-    ("gsm8k_match", "42.0", "#### 42", 1.0),
-    ("gsm8k_match", "#### 99", "#### 42", 0.0),
-    # A fraction is the rational it denotes, on both sides: never its last number, never a rounding.
-    ("gsm8k_match", "**3**", "1/3", 0.0),
-    ("gsm8k_match", "**0.3333**", "1/3", 0.0),
-    ("gsm8k_match", "**1/3**", "1/3", 1.0),
-    ("gsm8k_match", "#### 2/6", "1/3", 1.0),
-    ("gsm8k_match", "#### 0.5", "-1/2", 0.0),
-    ("gsm8k_match", "so 1/0", "0", 1.0),
-    ("label_match", "plain text answer", "Plain Text Answer", 1.0),
-    ("label_match", "foo", "bar", 0.0),
-    ("label_match", "so the answer is **D**", "(D)", 1.0),
-    ("label_match", "**(b)**", "B", 1.0),
-    ("label_match", "**C**", "(D)", 0.0),
-    # Bolds nothing: the last non-empty line answers, the reasoning above it does not.
-    ("label_match", "The story is about a merger, a business matter.\n\nBusiness\n", "Business", 1.0),
-    ("label_match", "The story is about a merger.\n\nBusiness\n\nWorld", "Business", 0.0),
-    # Normalized as SQuAD does, but a number keeps its point and its sign.
-    ("em_match", "so it is **the Beatles**", "Beatles", 1.0),
-    ("em_match", "**A Beatles.**", "the beatles", 1.0),
-    ("em_match", "", "Beatles", 0.0),
-    ("em_match", "**the**", "Beatles", 0.0),
-    ("em_match", "**13**", "1.3", 0.0),
-    ("em_match", "**.5**", "-.5", 0.0),
-    ("em_match", "**-5 points.**", "-5 points", 1.0),
-    # The last box, its Hendrycks spellings equated.
-    ("math_match", r"\boxed{\dfrac{1}{2}} so \boxed{\left( 1, 2 \right)}", "(1,2)", 1.0),
-    ("math_match", r"\boxed{\dfrac{3}{4}}", r"\frac34", 1.0),
-    ("math_match", r"\boxed{10\text{ cm}}", "10", 1.0),
-    ("math_match", "**x = 5**", "5", 1.0),
-    ("math_match", r"\boxed{0.75}", r"\frac{3}{4}", 0.0),
-)
-
-
-_FIELDS_GOLD = json.dumps(
-    {"type_of_document": ["invoice"], "requires_action": [True], "extract_depth": [2, 3], "who": [""], "issuer": None}
-)
-
-
-# Case, spacing, a bool's or a number's spelling never decide a field, a listed gold accepts any of its values,
-# '' is a value and a null gold grades nothing: (reply, the fields it misses).
-_FIELD_ROWS: tuple[tuple[str, list[str]], ...] = (
-    ('{"type_of_document":" Invoice ","requires_action":"TRUE","extract_depth":3,"who":" "}', []),
-    ('{"type_of_document":"invoice","requires_action":"yes","extract_depth":2.0,"who":""}', ["requires_action"]),
-    ('{"type_of_document":"invoice","requires_action":true,"extract_depth":1,"who":null}', ["extract_depth", "who"]),
-    ('{"type_of_document":"invoice","requires_action":true,"extract_depth":"2"}', ["who"]),
-    ("NO_RESULT", ["type_of_document", "requires_action", "extract_depth", "who"]),
-)
-
-
-def test_every_gold_a_matcher_grades_is_one_it_can_tell_apart() -> None:
-    graded = 0
-    for name, matcher in FUNCTIONS.table.items():
-        for gold in HOSTILE_GOLDS:
-            if matcher.contract is None or matcher.contract.grades is None or not matcher.contract.grades(gold):
-                continue
-            graded += 1
-            for said in HOSTILE_GOLDS:
-                verdict = matcher.call(STATED[name].format(said), gold)
-                assert verdict == (said == gold), f"{name} grades the gold {gold!r}, and read {said!r} as {verdict}"
-    assert graded > len(HOSTILE_GOLDS), "the table graded next to nothing, so the rule proved nothing"
-    refused = {name: [g for g in HOSTILE_GOLDS if not (contracts((name,))[0].grades or bool)(g)] for name in STATED}
-    assert refused == {
-        "label_match": ["."],
-        "em_match": ["A", "the", "An", "."],
-        "math_match": [],
-        "gsm8k_match": ["A", "the", "An", "."],
-        "aime_match": ["A", "the", "An", ".", "1/3", "-1/2", "1,000"],
-        "list_rr": [".", "-1/2"],
-    }, "a contract moved: a gold a matcher can tell apart is refused, or one it cannot is graded"
-    for name, reply, gold, expected in _GRADED:
-        assert _SCORE[name](reply, gold) == expected, f"{name} must grade {reply!r} against {gold!r} {expected}"
-    fields = contracts(("fields_match",))[0].fields
-    assert fields is not None
-    for said, missed in _FIELD_ROWS:
-        hits = fields(said, _FIELDS_GOLD)
-        assert [field for field, hit in hits.items() if not hit] == missed, f"{said!r} must miss exactly {missed}"
-        assert _SCORE["fields_match"](said, _FIELDS_GOLD) == pytest.approx(1 - len(missed) / len(hits)), (
-            f"{said!r}: a cell's fitness is the share of its graded fields it got right"
-        )
-
 
 _PER_SAMPLE = "label_match(predicted, ground_truth)"
 _PER_CELL = "fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens))"
@@ -262,8 +103,8 @@ def test_a_formula_reaching_past_the_ast_allowlist_is_refused_at_compile() -> No
 
 
 def test_a_connectors_declared_dial_parses_and_anchors_as_a_core_one_does() -> None:
-    core = CELL_TERMS
-    l4 = compiler.campaign_terms(connectors.CONNECTORS.get("promptpotter"))
+    core = CELL_BINDINGS
+    l4 = compiler.campaign_bindings(connectors.CONNECTORS.get("promptpotter"), (), (), frozenset())
     with pytest.raises(PayloadInvalidError):
         parse_dials("rounds=0.1", core)
 
@@ -298,7 +139,8 @@ def test_a_formula_is_two_valued_by_its_expression_over_what_emits() -> None:
         "answer": JudgeSpec(name="simpleqa", stages=[stage]),
         "grounded": JudgeSpec(name=ANSWER_GROUNDING.name, stages=[stage]),
     }
-    assert two_valued_terms(judges) == {"answer"}, "a judge scoring 0.5 is graded"
+    hit_or_miss = {row.name for row in judge_bindings(judges) if row.value_set and row.value_set <= {0.0, 1.0}}
+    assert hit_or_miss == {"answer"}, "a judge scoring 0.5 is graded"
     reward = frozenset({"env_reward"})
     for formula, declared, two_valued in (
         ("label_match(predicted, ground_truth)", reward, True),

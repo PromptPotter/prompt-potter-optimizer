@@ -26,7 +26,7 @@
     "post-bulletin": "f645fa726f32e7ea",
     "remove-api-key": "825e393648f8ef97",
     "rename-campaign": "f0ff39111ed77df2",
-    "resolve-origin": "09fb95367e6a6b65",
+    "resolve-origin": "7a296046a5733102",
     "revoke-api-token": "0e1d25425e89c86f",
     "revoke-delegation": "de843e8409b23074",
     "set-api-key": "d6263e3fe2e307b4",
@@ -44,7 +44,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.",
-  "key": "c6191ed96d087b5a",
+  "key": "d8b95ad895abfe35",
   "kinds": {
     "account block pack": "ab5f7020d670562a",
     "account opening lock": "7389225e5e11d2f3",
@@ -57,7 +57,7 @@
     "archive config": "45d888e52cef45a1",
     "archive index": "9195b26e3a75169c",
     "archive locks": "bcd4d55e036e43f4",
-    "archive sample_fold": "5de5f115c1ee5eaa",
+    "archive sample_fold": "5c94a8edf186396d",
     "atomic write": "f077bad3996e8d50",
     "bank": "e43f0fe6717509d0",
     "bank cuts": "b3a7d14ddd0a8568",
