@@ -1,0 +1,8 @@
+# Written by ../generate.py from rows.py: edit that and rerun it, never this file.
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: Decide who handles the expense claim.
+  problem_description: ''
+  instruction: 'Answer with one word: auto (paid without a check), manager, finance or travel (the travel desk).'
+  thinking_style: ''

@@ -1,0 +1,9 @@
+# Written by ../generate.py from rows.py: edit that and rerun it, never this file.
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: Write the size of the pane to cut.
+  problem_description: ''
+  instruction: 'Answer with the two sides in centimetres, joined by an x: 31 by 97 cm becomes 31x97'
+  thinking_style: ''
+  answer_format: Reply with the size alone, without any explanation.

@@ -3,6 +3,8 @@
 `bigbench-multistep-arithmetic-two/8b` one parenthesis level deeper: the same generator, solver, evaluator, bench and
 origin prompt, so the depth is the one thing that differs.
 
+**Use.** No `promptpotter-self` member seats it; kept for the runs [`benchmarks.md`](../../../../docs/research/benchmarks.md) quotes on it (`bigbench-multistep-arithmetic-d22x4/8b`).
+
 ## Data
 
 - **Generator.** BIG-bench `multistep_arithmetic` (Srivastava et al. 2022,
@@ -21,5 +23,4 @@ origin prompt, so the depth is the one thing that differs.
 - **No published number compares**: the setting is ours. BIG-Bench Hard's `multistep_arithmetic_two` is one level
   (`depth_levels [2]`), 8 operands a row.
 - Scored by `gsm8k_match`, which reads the `#### N` field (else the last number) as a float, not BIG-bench's first
-  `[-+]?\d+` string match; every gold is a float held exactly. A seat of an L4 panel is graded by this
-  same evaluator: each seat reads its own dataset's.
+  `[-+]?\d+` string match; every gold is a float held exactly.

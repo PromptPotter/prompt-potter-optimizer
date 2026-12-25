@@ -2,6 +2,8 @@
 
 Read a SQL statement and name its complexity class, one of eight.
 
+**Use.** No `promptpotter-self` member seats it; kept for the runs [`benchmarks.md`](../../../docs/research/benchmarks.md) quotes on it (`sql-complexity-8b`).
+
 ## Data
 
 - **Source.** `gretelai/synthetic_text_to_sql` on the Hugging Face hub, rev `740ab236`, split `test`: 5,851 synthetic
