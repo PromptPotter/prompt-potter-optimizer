@@ -11,3 +11,11 @@
 - **3.3:** `compute_round_health` puts two facts into the one field `cause`. Keep `_grade`'s own cause (`origin_incomplete`, `origin_unmeasured`, `holed`: how much is missing) and stamp what most of the short cells lack beside it; `health_finding` words the coverage from the first, `HEALTH_CAUSE_INFO` gives the remedy from the second. It
   fails the same way on labelled rows (one origin grader reply without a letter, one ask lost for good).
 - **3.4:** only the 404 is rewritten; it states the model, the provider and the provider's own words, as a 400 or 403 already does. `HEALTH_CAUSE_INFO["asks_failed"]`: a resume asks again; a model or route the provider refuses is the one written in the grader's part, changed on a new campaign or a fork.
+
+**Commit 1 and 2, the third reader: all four hold too.**
+- **1.1 (router at `-1`) is a regression against v0.9.2:** it refused such a route, today's tree starts it at $0.00 a cell, and with several cells in flight the cap is passed in silence. The listed price stays its own figure, and `_Endpoint.row` judges THAT for "bounds nothing" (negative or unlisted) before any surcharge is folded in;
+  the dearer of price and surcharge is taken only where a bill is bounded. That also closes the form where the surcharges are listed as `"0"`, which even the older code let through.
+- **1.2:** `_ceiling_of` takes the laid cap as eligibility beside `pinned`: a host whose LISTED price is above it may not answer, so neither its price nor its surcharge counts; the dearer of price and surcharge over the hosts left. **A cap no host meets is said as that**, never as `None`, which reads as unpriced.
+- **1.3:** the surcharge is also folded into the `max_price` SENT: a pinned host listed at $3.00 with a $3.75 cache write sends 3.75, which lets dearer hosts in. The body sends the listed price; `_sent_ceiling` asks `_ceiling_of` with that listed price as the cap.
+- **2:** the start is accepted with `optimizer=potter` typed beside the knob, so it hangs on spelling out the default. `ConfigLayers` (`stating` / `over`), the def that lays an act on its basis, names the optimizer the basis runs where `nodes` come without one. A typed knob that NO root of the act runs stays refused by name, never
+  cleared (both roots gepa: refused, as now).

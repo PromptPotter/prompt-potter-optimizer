@@ -16,3 +16,11 @@
   docstring says.
 - **1.3:** `pipeline_resolve.py::resolved`, whose docstring promises a resolution "off its records alone", carries the elected part the run filed (`RunWiringRecord.elects_on`), as it carries the drawn bank's facts, and `Resolution.evaluator` compiles with that; only the launch and draft doors fill it from the installed optimizer. Tried
   with 1.2: with the optimizer gone and the campaign active, every read is 200 and the list shows both campaigns. Catching a `NotFoundError` in the listing would be a patch: rounds, export and the dataset's cells would still fail.
+
+**The third reader's words: all hold.**
+- **1.7:** one order for every landing and its readers: `application/jobs/launcher/opening.py::land_job` files the claim BEFORE it moves the job, as `land_admitted` already does, and `admission.py::_account_read` reads the jobs before the money; a job read as landed then always has its claim in the money read after it. Both halves are
+  needed. Tried right before, between the two writes, after, with a landing whole between the two reads, and with the run ending between them; the raise stays a true invariant. Prefer this to a filter in the reader.
+- **4.1:** `preflight.py::run_preflight_checks` asks every note about a round (`RoundOverBank`, `check_cap_funds_round`, the couplings on the round cap) under one condition, that the run's `budget.rounds` is not 0, in place of the condition inside `check_cap_funds_round`.
+- **4.2:** whether this code starts on a root is one def in `application/maintenance/landing.py` (landed under this key: yes; else the plan's `refused` or `unasked`), which `land_at_entry` raises from and the installer asks for itself; the installer then no longer greps the printed "drop N paid" line. The refusal and exit code of
+  `land-data --dry-run` stay as they are: `update.sh` needs them to refuse before it stops the service.
+- **4.3:** seen in one process, the shape's build slowed by hand: `bench.checkin` served with 0 of 11 fields until the server restarts.
