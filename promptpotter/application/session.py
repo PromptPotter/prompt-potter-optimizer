@@ -188,9 +188,8 @@ class Session(Launch):
         """Each ``rows=origin`` value the resolution holds and its ledger does not, filed once (`over_origin`)."""
         own = self.bound_resolution.cycle.spans[-1].bound
         if own is not None and own != self.store.campaigns.read(self.hop, last(EvaluatorBoundRecord, CYCLE)):
-            self.store.campaigns.append(self.hop, own)
-            # Seated here, so the round that closes the selection closes on it.
-            self.store.campaigns.append(self.hop, FoldBasisRecord(basis=self.evaluator_setup.basis))
+            # The basis seated here too, so the round that closes the selection closes on it.
+            self.store.campaigns.append(self.hop, own, FoldBasisRecord(basis=self.evaluator_setup.basis))
 
     def record_resolved_run(self) -> None:
         """The launch's roster, filed whole, and whether it moved off the standing one: equal documents

@@ -88,8 +88,7 @@ def _cycle_label(mint: CycleMint, cycle_id: str) -> str:
 
 
 def root_name(stores: Stores, root: Campaign) -> str:
-    """What the campaign *root* stands in calls it, else its own label, else its dataset and what its mint parted it
-    by: two runs of one dataset never share it."""
+    """What the campaign *root* stands in calls it, else its label, else its dataset and id suffix, no two alike."""
     if (line := stores.campaigns.standing(root)) is not None:
         return line.name
     return root.label or f"{root.dataset_name} ·{root.campaign_id.rpartition('__')[2]}"
@@ -161,7 +160,7 @@ def _cycle_figures(
     rows = [_state_row(status)]
     if runs_with is not None:
         models = [model for vendor in runs_with.vendors for model in vendor.models]
-        rows.append(_figure("optimizer", "Optimizer", runs_with.optimizer, " · ".join(models)))
+        rows.append(_figure("optimizer", "Optimizer", runs_with.optimizer, " · ".join(models) or None))
     rows.append(
         _figure("spend", "Spend", "—", "a replay reads no bill")
         if spent is None
@@ -371,8 +370,8 @@ def _campaign_tags(stores: Stores, campaign: Campaign, runs_with: CampaignRunsWi
         tags.append(HierarchyTag(kind="campaign_name", value=name, label=f"{line.name} of {name}"))
         # The root reading in its place, whose row it stands under.
         if stand_in := next((by for by, at in stands_in(stores, name).items() if at == campaign.campaign_id), None):
-            named = {root.campaign_id: called for called, root in stores.campaigns.roots(name).items()}
-            tags.append(HierarchyTag(kind="superseded", value=stand_in, label=f"read through {named[stand_in]}"))
+            named = root_name(stores, stores.campaigns.campaign(stand_in))
+            tags.append(HierarchyTag(kind="superseded", value=stand_in, label=f"read through {named}"))
     return tags
 
 

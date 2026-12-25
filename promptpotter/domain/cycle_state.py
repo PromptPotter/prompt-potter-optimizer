@@ -343,8 +343,7 @@ class StandingRounds(NamedTuple):
 
     @property
     def regraded(self) -> dict[int, list[RoleWord]]:
-        """Each round from which a role reads another part than the round closed before it did, with those roles: the
-        line's one break between two evaluators, never read off a part's text."""
+        """Each round closed with a role reading another part than the round before it, with those roles."""
         line = sorted(self.graded_under.items())
         parted = {n: [role for role in ids if ids[role] != was[role]] for (_, was), (n, ids) in pairwise(line)}
         return {n: roles for n, roles in parted.items() if roles}
