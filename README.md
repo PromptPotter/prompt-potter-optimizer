@@ -1,4 +1,4 @@
-<h1 align="center">An LLM-driven prompt optimizer for the whole pipeline</h1>
+<h1 align="center">Prompt optimization you can check</h1>
 
 <p align="center">
   <img src="https://1tw5toebpxy09cvq.public.blob.vercel-storage.com/readme/potter.jpg" alt="The Potter" width="73">
@@ -12,8 +12,8 @@
 </p>
 
 <p align="center">
-  Give it examples where you know the right answer. It evolves your prompt <i>and</i> your pipeline's settings,<br>
-  and hands back the winner with every measurement behind it.
+  Give it examples where you know the right answer. It improves your prompt <i>and</i> your pipeline's settings,<br>
+  and grades every version, yours or its own, on your examples: one grader, one bill.
 </p>
 
 <p align="center">
@@ -58,12 +58,12 @@ LangGraph, CrewAI, n8n, Dify or plain FastAPI: put it behind these two endpoints
 
 ## Why PromptPotter
 
-- 💸 **Stops paying for losers.** A version that cannot win is cut after a handful of examples.
 - 🎯 **Won't let you fool yourself.** Each round says whether its gain is noise; one command grades the winner on held-out examples.
+- 💸 **Stops paying for losers.** A version that looks lost is cut after a handful of examples.
 - 🔍 **Every number opens down to the call.** The exact input, the answer, the expected answer, paid or replayed.
 - 🔭 **Shows up where you already look.** Name Langfuse or MLflow in `TRACE_VIEWERS` and every round, call, cost and score lands there ([how](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/operations/observability.md)).
 - 🌳 **Searches a tree, not a line.** When progress stalls it rewrites its own search plan or backs up to an earlier version.
-- ⚖️ **Runs the others too.** GEPA, CAPO and LEVI run inside it, under one grader and one budget.
+- ⚖️ **Runs the others too.** Our rebuilds of GEPA, CAPO and LEVI run inside it, under one grader and one budget.
 - 🤖 **Runs from Claude Code.** `/potter-run` launches the run, watches it and explains every round.
 
 <p align="center">
@@ -117,7 +117,7 @@ compiled = optimizer.compile(my_program, trainset=trainset)
 ## A round, in four steps
 
 1. **Generate.** An LLM reads the last round's misses and writes a few new versions of the prompt and its settings.
-2. **Score.** Each version runs on your examples. A version that falls behind is cut as soon as it cannot win.
+2. **Score.** Each version runs on your examples. A version that falls behind is cut as soon as it looks lost.
 3. **Critique.** It reads each miss to steer what the next round tries; the round's winner becomes the next starting point.
 4. **Escalate.** When progress stalls, it rewrites how it searches, or backs up the lineage tree and tries another branch. It stops on your goal, your budget or a plateau.
 
@@ -148,7 +148,7 @@ compiled = optimizer.compile(my_program, trainset=trainset)
 - **Self-optimization (L4):** the optimizer is itself a pipeline of nodes, so it can be pointed at its own optimizer prompts ([L4](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/concepts/l4.md)). Research, run from a checkout.
 - **A campaign is a folder on disk.** Each round is a JSON file the app renders as a scoreboard; pause, resume, rewind to any round, or fork a sibling and compare ([persistence and recovery](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/operations/persistence-and-state.md)).
 
-## Same family as GEPA. A wider reach.
+## Same family as GEPA
 
 PromptPotter belongs to the same family as [GEPA](https://arxiv.org/abs/2507.19457), [MIPROv2](https://arxiv.org/abs/2406.11695) and [CAPO](https://arxiv.org/abs/2504.16005): an LLM proposes versions, a scorer ranks them, the winners breed.
 
@@ -159,7 +159,7 @@ PromptPotter belongs to the same family as [GEPA](https://arxiv.org/abs/2507.194
 | Prices every measurement, cache hits included | partly | ✓ |
 | Open and inspectable: code on GitHub, a browser app, a run you pause, resume, rewind or fork | partly | ✓ |
 
-GEPA is ahead on reach: it ships inside DSPy's ecosystem. PromptPotter is also a bench: GEPA, CAPO and LEVI run inside it as optimizers under one grader, one budget meter and one stopping rule. The capability comparison is not a benchmark result ([the landscape](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/research/landscape.md#against-gepa-and-alphaevolve), [what we measure on](https://promptpotter.com/benchmarks)).
+GEPA is ahead on reach: it ships inside DSPy's ecosystem. PromptPotter is also a bench: our rebuilds of GEPA, CAPO and LEVI run inside it as optimizers under one grader, one budget meter and the same limits for when a run ends. The capability comparison is not a benchmark result ([the landscape](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/research/landscape.md#against-gepa-and-alphaevolve), [what we measure on](https://promptpotter.com/benchmarks)).
 
 <details>
 <summary><b>Works with what you already run</b></summary>
