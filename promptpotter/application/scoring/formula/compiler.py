@@ -1113,7 +1113,7 @@ def compile_evaluator(
         parts=part_facts,
         graded_parts=graded_parts,
         value_sets={name: row.value_set for name, row in bindings.items() if row.value_set is not None},
-        units={n: r.unit or "rate" for n, r in bindings.items() if r.unit or (r.value_set and r.value_set <= TWO_VALUES)},
+        units={name: row.unit or "rate" for name, row in bindings.items() if row.unit or row.value_set == TWO_VALUES},
         on_error=frozenset(name for name, row in bindings.items() if row.on_error),
         has_verdict=any(row.tells == "verdict" for row in bindings.values()),
         elected=elected,
