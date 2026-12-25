@@ -19984,7 +19984,7 @@
                 "type": "null"
               }
             ],
-            "description": "SERVED: the most the press may cost, or why nothing bounds it; null beside `refusal`.",
+            "description": "SERVED: the most the press may cost, or why nothing bounds it, an L4 start's estimate after it; null beside `refusal`.",
             "title": "Costs"
           },
           "press": {
