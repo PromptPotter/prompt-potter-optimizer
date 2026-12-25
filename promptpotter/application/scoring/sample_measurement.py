@@ -630,10 +630,14 @@ class CellLine:
         campaign = store.load_campaign(campaign_id)
         return None if campaign is None else store.live_cycle(campaign.root_hop)
 
-    @property
-    def unsent(self) -> bool:
-        """The campaign it was laid is known to have sent nothing; never so of a cell no seat's door laid."""
-        return self._laid is not None and self._laid[0].filed_nothing(self._laid[1])
+    def unread_sends(self, counted: int | None) -> int | None:
+        """What a failed cell whose row files no step says of its sends: those its door *counted* (``None``: none did)
+        and those its inner run left unread on the account's book. 0 where that run sent nothing; where it sent and the
+        book holds none unread, the door's word stands, since a send dropped with no bill leaves the book no count."""
+        if self._laid is None:
+            return counted
+        filed = self._laid[0].filings(self._laid[1])
+        return counted or 0 if filed is None else (counted or 0) + len(filed.unpriced) or counted
 
 
 async def _send_cell(
@@ -744,14 +748,16 @@ def _candidate_and_sample_facts(
 def _failed_row(sample: Sample, exc: Exception, chars: int | None, bill: CellBill, line: CellLine) -> MeasuredCell:
     if not isinstance(exc, CellUnscoreableError | FailedSendError):
         # A send fails typed at its adapter's door; this is the cell's own, named by TYPE. A seat that failed before
-        # its inner run sent anything is a measured zero; what any other had sent is unknown.
+        # its inner run sent anything is a measured zero; any other states what the book holds unread.
         named = exc.category if isinstance(exc, PotterError) else ErrorCategory.UNKNOWN
-        unread = 0 if line.unsent else None
+        unread = line.unread_sends(None)
         return _error_result(sample, f"{type(exc).__name__}: {exc}", chars, category=named, unread_sends=unread)
     # A cut cell's last send has no bill, so the sum of those before it is no cost of the cell.
     spent = None if exc.unread_sends is None else bill.row
+    # A step states its own unread sends (`StepUsage.closed_unread`), and the row's count would read every step unread.
+    unread = exc.unread_sends if bill.row.step_tokens else line.unread_sends(exc.unread_sends)
     if isinstance(exc, CellUnscoreableError):
-        return _error_result(sample, str(exc), chars, category=exc.category, unread_sends=exc.unread_sends, spent=spent)
+        return _error_result(sample, str(exc), chars, category=exc.category, unread_sends=unread, spent=spent)
     # Never a backend 429: `BackendClient.run_query` answers each with the run's backpressure.
     outcome = exc.outcome
     category = outcome.failure or ErrorCategory.UNKNOWN
@@ -767,6 +773,6 @@ def _failed_row(sample: Sample, exc: Exception, chars: int | None, bill: CellBil
         chars,
         category=category,
         refused_parameter=outcome.refused_parameter,
-        unread_sends=exc.unread_sends,
+        unread_sends=unread,
         spent=spent,
     )

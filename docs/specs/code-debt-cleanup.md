@@ -34,7 +34,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | A | R02 | an inner run differs in values | DONE (r02c, 12-17) | five retired names 0 · 0 rows | L (moved by r02b) | — |
 | B 1 | R13 | a fact is filed once; state is its fold | DONE (b2 link 1, 12-23; mc1, 12-24) | `not phase.cancels` 0 · 0 rows | L (moved) | - |
 | B 2 | R15 | a stop is declared at one door | DONE (bn1, lg1, pe1, 12-24) | none yet · 0 rows | L, B unv. | decided 12-11: a budget raise binds at once |
-| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23; mc1, hb1, gt1, ln19, mo1, rm1, pa1, hp1, cl1, jm1, lc1, fx5, cb1, 12-24) | none yet · 4 rows | B unv. | R15 |
+| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23; mc1, hb1, gt1, ln19, mo1, rm1, pa1, hp1, cl1, jm1, lc1, fx5, cb1, 12-24; ms1, 12-25) | none yet · 3 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R37 | a scored cell costs the loop its own work | DONE (sp2, 12-23; sp3, mo1, rs2, cp1, 12-24) | 0 rows | P, T (moved) | what one process a seat needs, under its heading |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 1 row | none (moved none) | its last row waits on the backend's repo shipping its schema |
@@ -137,7 +137,7 @@ replayed; hb1, 12-24: a hold is the
 send's own size where we write its text whole, a nested send waits for a sibling run's sends, and an L4 start's preview prices its panel; gt1, 12-24: a wait's close is judged, and a leg ends graded walks with
 rows back behind them; ln19, 12-24: an asker's own calls count once at every level; mo1, 12-24: a stated host is
 spelled as its list spells it, a start's bound sizes its cells, and a reserve covers the drawn bench; hp1, 12-24: a root is
-priced by the passes its config runs, and names what only its run prices; jm1, 12-24: a raise reaches each live cycle by the part its claim states; lc1, 12-24: a laid price cap bounds the hold; fx5, 12-24: a share is a function of the ceiling and the parts, a run's fork standing for its line, and what ran out is read once; cb1, 12-24: a cell's bill is the sum of the sends it closed, and a node no reply names cost nothing; a row that never sent is set aside as one never measured is; a relaunch reserves past what its cycle drew) · probe: none yet; 6 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
+priced by the passes its config runs, and names what only its run prices; jm1, 12-24: a raise reaches each live cycle by the part its claim states; lc1, 12-24: a laid price cap bounds the hold; fx5, 12-24: a share is a function of the ceiling and the parts, a run's fork standing for its line, and what ran out is read once; cb1, 12-24: a cell's bill is the sum of the sends it closed, and a node no reply names cost nothing; a row that never sent is set aside as one never measured is; a relaunch reserves past what its cycle drew) · probe: none yet; 3 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
 
 **R16α · a money sum is never rounded: DONE** (r16, 12-16: one `spend.py::usd_sum`, rounded only where shown; the
@@ -170,9 +170,6 @@ it asks past its own cell's reservation.
   $Y" from `spend_used_usd`, the cap's own count, which holds the final check's reserve: on `potter/crossed` nearly all of
   X is reserve. Root: the line says what is billed apart from what is set aside. It is prompt text, so it moves with a
   paid read (key P). **Re-test:** the `budget_state` block names the reserve, or counts none.
-- **An outer cell whose inner run's sends went unread, and that ends on a typed failure, files 0 unread sends** (fx5, 12-24):
-  `infrastructure/backend.py` counts the sends it made itself, never a seat's inner ones; the book reads that seat unknown.
-  Root: a cell's unread sends are its ledger's. **Re-test:** such a seat's error row states its inner run's count.
 
 ## R17 · A served code is a type; a filed code outlives its row
 
