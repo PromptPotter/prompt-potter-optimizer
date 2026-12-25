@@ -17,7 +17,7 @@ from promptpotter.application.pipeline_resolve import cycle_config, draft_source
 from promptpotter.application.run_phase_control import RunBoundary, close_dead_bench
 from promptpotter.connectors import CONNECTORS
 from promptpotter.connectors.protocol import Connector
-from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignRefusedError, ceiling_meter
+from promptpotter.domain.campaign import CAMPAIGN_UNREAD, Campaign, CampaignCycle, CampaignRefusedError, ceiling_meter
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_kinds import filable
@@ -74,7 +74,6 @@ from promptpotter.domain.spend import (
 from promptpotter.infrastructure.llm.spend_book import SpendBook, draws_on
 from promptpotter.infrastructure.llm.wallet import cells_paid_by, coupon_terms, paying_key, provider_send
 from promptpotter.infrastructure.run_scope import held, run_scope, scoped
-from promptpotter.infrastructure.store.campaign_store import CAMPAIGN_UNREAD
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERRORS, definition_files, resolve_dataset
 from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.infrastructure.store.stores import Stores

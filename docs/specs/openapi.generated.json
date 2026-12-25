@@ -7195,7 +7195,7 @@
             "type": "integer"
           },
           "unread_subjects": {
-            "description": "Asked and absent from every number under the metric: nothing scored, another evaluator grades them, or no cell of theirs reads under it.",
+            "description": "Asked and absent from every number under the metric: nothing scored, another evaluator grades them, no cell of theirs reads under it, or their campaign could not be read (a pool names each it could not).",
             "items": {
               "type": "string"
             },
@@ -17090,6 +17090,14 @@
             "title": "Search Rows",
             "type": "integer"
           },
+          "unread": {
+            "description": "The rounds of each campaign that could not be read, which no figure is over.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Unread",
+            "type": "array"
+          },
           "usd": {
             "anyOf": [
               {
@@ -17111,7 +17119,7 @@
                 "type": "null"
               }
             ],
-            "description": "SERVED: `usd` in dollars, `≥` and what it leaves out; null beside it.",
+            "description": "SERVED: `usd` in dollars, `≥` and what it leaves out, and `unread`; null beside it.",
             "readOnly": true,
             "title": "Usd Text"
           },
@@ -17135,6 +17143,7 @@
           "optimizers",
           "cells_in_flight",
           "roots",
+          "unread",
           "usd",
           "wall_clock_s",
           "usd_text"
@@ -17435,7 +17444,8 @@
               "layer_parse_failure",
               "injection_budget_overrun",
               "derived_file_stale",
-              "cells_unbanked"
+              "cells_unbanked",
+              "origin_unpaired"
             ],
             "title": "Kind",
             "type": "string"
@@ -17874,7 +17884,7 @@
         "description": "How a run stands on a row: its phase, why it stopped, and the mark and words drawn for it.",
         "properties": {
           "glyph": {
-            "description": "A live phase's `RUN_PHASE_INFO` glyph, a stopped run's outcome's, or archived.",
+            "description": "A live phase's `RUN_PHASE_INFO` glyph, a stopped run's outcome's, or an archived or deleted one's.",
             "title": "Glyph",
             "type": "string"
           },

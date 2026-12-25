@@ -584,7 +584,8 @@ export interface RunStatus {
   run_phase: 'queued' | 'starting' | 'running' | 'scoring' | 'paused' | 'gate' | 'detached' | 'terminal';
   /** Null while the run has not stopped. */
   stop_reason: 'rounds_budget' | 'lives_exhausted' | 'paused' | 'panel_hole' | 'adapter_output_owed' | 'crashed' | 'diverged' | 'optimizer_abort' | 'optimizer_exhausted' | 'nothing_kept' | 'hard_cap_reached' | 'target_hit' | 'spend_budget' | 'token_budget' | 'host_allowance' | 'wall_clock' | 'origin_gate' | 'backend_unreachable' | 'backend_hole' | 'provider_credit_exhausted' | 'provider_throttled' | 'key_rejected' | 'price_list_unreachable' | 'no_rate' | 'render_error' | 'optimizer_timeout' | 'rebased_to_fork' | 'producer_vanished' | 'input_refused' | 'optimizer_output_refused' | 'backend_answer_refused' | null;
-  /** A live phase's `RUN_PHASE_INFO` glyph, a stopped run's outcome's, or archived. */
+  /** A live phase's `RUN_PHASE_INFO` glyph, a stopped run's outcome's, or an
+   * archived or deleted one's. */
   glyph: string;
   tone: 'quiet' | 'success' | 'live' | 'attention' | 'warn' | 'danger';
   label: string;
@@ -2760,7 +2761,7 @@ export interface RoundAudit {
 export interface RoundWarningRecord {
   timestamp: string;
   record_type: 'round_warning';
-  kind: 'layer_parse_failure' | 'injection_budget_overrun' | 'derived_file_stale' | 'cells_unbanked';
+  kind: 'layer_parse_failure' | 'injection_budget_overrun' | 'derived_file_stale' | 'cells_unbanked' | 'origin_unpaired';
   severity: 'warning' | 'error';
   message: string;
   round: number | null;
@@ -2868,7 +2869,8 @@ export interface Evidence {
   head_to_head: HeadToHead | null;
   metric: MetricReading;
   /** Asked and absent from every number under the metric: nothing scored, another
-   * evaluator grades them, or no cell of theirs reads under it. */
+   * evaluator grades them, no cell of theirs reads under it, or their
+   * campaign could not be read (a pool names each it could not). */
   unread_subjects: string[];
   factors: FactorReading[];
   grid: FactorGridReading | null;
@@ -4663,11 +4665,14 @@ export interface RootsPrice {
   /** `Connector.max_cells_in_flight`, which `wall_clock_s` is read at. */
   cells_in_flight: number;
   roots: RootPrice[];
+  /** The rounds of each campaign that could not be read, which no figure is over. */
+  unread: string[];
   /** Null where any root's is. */
   usd: number | null;
   /** Every root run after the last, in turn. */
   wall_clock_s: number | null;
-  /** SERVED: `usd` in dollars, `≥` and what it leaves out; null beside it. */
+  /** SERVED: `usd` in dollars, `≥` and what it leaves out, and `unread`; null
+   * beside it. */
   usd_text: string | null;
 }
 
@@ -5834,7 +5839,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "cf2455e2490a87f6";
+export const SERVED_CONTRACT = "57d137cf8fc2aaa1";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

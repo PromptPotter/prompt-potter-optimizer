@@ -17,6 +17,7 @@ from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.arms import ARM_END_INFO, ArmEnd
 from promptpotter.domain.bench import BenchScore, bench_said, unread_bench
 from promptpotter.domain.campaign import (
+    CAMPAIGN_UNREAD,
     LIFECYCLE_STATUS_LABELS,
     Campaign,
     CampaignCycle,
@@ -67,7 +68,7 @@ from promptpotter.domain.said import Said
 from promptpotter.domain.spend import UserSpend
 from promptpotter.infrastructure.run_state import producer_stamps
 from promptpotter.infrastructure.store.account_spend import campaign_spend, spent_under
-from promptpotter.infrastructure.store.campaign_store import CAMPAIGN_UNREAD, CampaignWalk
+from promptpotter.infrastructure.store.campaign_store import CampaignWalk
 from promptpotter.infrastructure.store.dataset_access import definition_names, definition_places, resolve_dataset
 from promptpotter.infrastructure.store.io import file_sig, stamp_files, stamp_of
 from promptpotter.infrastructure.store.layout import (

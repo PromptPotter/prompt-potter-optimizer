@@ -19,6 +19,7 @@ from promptpotter.application.session import drawn_bank
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.arms import Measuring, Proposed, arm_name
 from promptpotter.domain.bank import Bank
+from promptpotter.domain.campaign import CAMPAIGN_UNREAD
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cell_rows import (
     Cell,
@@ -54,7 +55,6 @@ from promptpotter.domain.scoring import (
 from promptpotter.domain.search_point import split_rendered_prompt
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.archive_queries import OpenAt, buying_cycle, list_populations, load_population
-from promptpotter.infrastructure.store.campaign_store import CAMPAIGN_UNREAD
 from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
 from promptpotter.infrastructure.store.read_model import Moment, derived, line_walks, read_line

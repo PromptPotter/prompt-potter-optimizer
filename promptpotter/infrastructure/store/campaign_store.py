@@ -7,7 +7,7 @@ from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import Any, ClassVar, Literal, NamedTuple, Unpack
 
-from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignEdit, LifecycleFilter
+from promptpotter.domain.campaign import CAMPAIGN_UNREAD, Campaign, CampaignCycle, CampaignEdit, LifecycleFilter
 from promptpotter.domain.campaign_config import LaidSpan
 from promptpotter.domain.command_events import CampaignRootRecord
 from promptpotter.domain.command_kinds import CommandKind, NextAct
@@ -48,7 +48,7 @@ from promptpotter.domain.records.run_phase import ErrorRecord, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import EvaluatorBoundRecord, PipelineRead, ResolvedRunRecord
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_standing import LiftLevels, lift_levels
-from promptpotter.domain.scoring import ScoringFormulaError, WalkedCell
+from promptpotter.domain.scoring import WalkedCell
 from promptpotter.domain.spend import Budget, CeilingMeter
 from promptpotter.domain.spend_rollup import FiledMeter
 from promptpotter.domain.strict_model import filed_dump
@@ -60,7 +60,6 @@ from promptpotter.infrastructure.run_state import derive_run_state
 from promptpotter.infrastructure.store.account_spend import workspace_bank
 from promptpotter.infrastructure.store.account_trail import bank_before_removal
 from promptpotter.infrastructure.store.command_log import CommandLog
-from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERRORS
 from promptpotter.infrastructure.store.io import (
     claim_dir,
     make_dirs,
@@ -103,10 +102,6 @@ from promptpotter.shared.errors import (
 )
 
 logger = logging.getLogger(__name__)
-
-# What one campaign's own data refuses its read with: a file or a definition unread, an evaluator that no longer
-# compiles, an optimizer this install no longer holds. Any other exception is a defect and propagates.
-CAMPAIGN_UNREAD = (*DEFINITION_READ_ERRORS, ScoringFormulaError, NotFoundError)
 
 
 class CampaignWalk(NamedTuple):
