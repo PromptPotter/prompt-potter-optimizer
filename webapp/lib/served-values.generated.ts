@@ -83,7 +83,7 @@ export const SERVED: ServedValues = {
     },
     "n": 14
    },
-   "criterion_reads": "tokens 1.1k tok (n=14)",
+   "criterion_reads": "tokens=1088.000",
    "samples": {
     "scored": 14,
     "expected": 14,
@@ -220,7 +220,7 @@ export const SERVED: ServedValues = {
      ]
     }
    ],
-   "said": "spend  $1000.00 · $0.00162 spent · campaign book · billed + priced at our rate\ntokens no cap · 287,002 tokens spent · campaign book · billed + priced at our rate\nrounds 4 · 4 done · this cycle\nclock  no cap · this launch"
+   "said": "spend  $1000.00 · $0.00162 spent · campaign book · $0.00162 billed + priced at our rate\ntokens no cap · 287,002 tokens spent · campaign book · 287,002 tokens billed + priced at our rate\nrounds 4 · 4 done · this cycle\nclock  no cap · this launch"
   },
   CampaignDeep: {
    "deletable_stubs": 0,
@@ -344,7 +344,7 @@ export const SERVED: ServedValues = {
        },
        "n": 20
       },
-      "criterion_reads": "tokens 967 tok (n=20)",
+      "criterion_reads": "tokens=967.000",
       "samples": {
        "scored": 20,
        "expected": 20,
@@ -538,6 +538,9 @@ export const SERVED: ServedValues = {
       }
      },
      "resolved_params": {
+      "steps": [
+       "llm_only"
+      ],
       "llm_only": {
        "provider": "openrouter",
        "model": "openai/gpt-oss-20b:nitro",
@@ -893,7 +896,7 @@ export const SERVED: ServedValues = {
      },
      "n": 14
     },
-    "criterion_reads": "tokens 1.1k tok (n=14)",
+    "criterion_reads": "tokens=1088.000",
     "samples": {
      "scored": 14,
      "expected": 14,
@@ -1321,6 +1324,18 @@ export const SERVED: ServedValues = {
          }
         ]
        },
+       "lift": {
+        "level": 0.6,
+        "measurand": {
+         "kind": "grade",
+         "key": "fitness",
+         "parts": {
+          "fitness": "part_8918a43d"
+         },
+         "binary": true,
+         "unit": "rate"
+        }
+       },
        "rounds_closed": 4,
        "improved": 1,
        "advanced": 1,
@@ -1593,7 +1608,7 @@ export const SERVED: ServedValues = {
      "climb": {
       "key": "climb",
       "tone": "quiet",
-      "label": "C1.1 (round 1): +71.4 pts vs origin on the origin panel · +44091.7 pts per $ · +6.5 pts per candidate · 0s per point",
+      "label": "C1.1 (round 1): +60.0 pts vs origin · +37037.0 pts per $ · +5.5 pts per candidate · 0s per point",
       "value": null,
       "sub": null,
       "detail": "lift in fitness"
@@ -1686,7 +1701,7 @@ export const SERVED: ServedValues = {
       },
       "n": 14
      },
-     "criterion_reads": "tokens 1.1k tok (n=14)",
+     "criterion_reads": "tokens=1088.000",
      "samples": {
       "scored": 14,
       "expected": 14,
@@ -2023,6 +2038,18 @@ export const SERVED: ServedValues = {
        }
       ]
      },
+     "lift": {
+      "level": 0.6,
+      "measurand": {
+       "kind": "grade",
+       "key": "fitness",
+       "parts": {
+        "fitness": "part_8918a43d"
+       },
+       "binary": true,
+       "unit": "rate"
+      }
+     },
      "rounds_closed": 4,
      "improved": 1,
      "advanced": 1,
@@ -2295,7 +2322,7 @@ export const SERVED: ServedValues = {
    "climb": {
     "key": "climb",
     "tone": "quiet",
-    "label": "C1.1 (round 1): +71.4 pts vs origin on the origin panel · +44091.7 pts per $ · +6.5 pts per candidate · 0s per point",
+    "label": "C1.1 (round 1): +60.0 pts vs origin · +37037.0 pts per $ · +5.5 pts per candidate · 0s per point",
     "value": null,
     "sub": null,
     "detail": "lift in fitness"
@@ -2390,7 +2417,7 @@ export const SERVED: ServedValues = {
         },
         "n": 14
        },
-       "criterion_reads": "tokens 1.1k tok (n=14)",
+       "criterion_reads": "tokens=1088.000",
        "samples": {
         "scored": 14,
         "expected": 14,
@@ -2569,8 +2596,7 @@ export const SERVED: ServedValues = {
     },
     "round": 2,
     "arm": "0000000000000028",
-    "candidate": "justlogic.d234__000005::cycle_000000000006/r2/0000000000000028",
-    "host": null
+    "candidate": "justlogic.d234__000005::cycle_000000000006/r2/0000000000000028"
    }
   },
   HierarchyTag: {
@@ -2665,6 +2691,7 @@ export const SERVED: ServedValues = {
         "instrument_id": "00000000000000000000000000000009",
         "ranked_by": null
        },
+       "lift": null,
        "rounds_closed": 2,
        "improved": 0,
        "advanced": 0,
@@ -2761,6 +2788,7 @@ export const SERVED: ServedValues = {
       "instrument_id": "00000000000000000000000000000009",
       "ranked_by": null
      },
+     "lift": null,
      "rounds_closed": 2,
      "improved": 0,
      "advanced": 0,
@@ -2835,7 +2863,7 @@ export const SERVED: ServedValues = {
      },
      "n": 20
     },
-    "criterion_reads": "tokens 967 tok (n=20)",
+    "criterion_reads": "tokens=967.000",
     "samples": {
      "scored": 20,
      "expected": 20,
@@ -3029,6 +3057,9 @@ export const SERVED: ServedValues = {
     }
    },
    "resolved_params": {
+    "steps": [
+     "llm_only"
+    ],
     "llm_only": {
      "provider": "openrouter",
      "model": "openai/gpt-oss-20b:nitro",
@@ -3554,7 +3585,7 @@ export const SERVED: ServedValues = {
        },
        "n": 14
       },
-      "criterion_reads": "tokens 1.1k tok (n=14)",
+      "criterion_reads": "tokens=1088.000",
       "samples": {
        "scored": 14,
        "expected": 14,
@@ -3607,6 +3638,9 @@ export const SERVED: ServedValues = {
       }
      },
      "resolved_params": {
+      "steps": [
+       "llm_only"
+      ],
       "llm_only": {
        "provider": "openrouter",
        "model": "openai/gpt-oss-20b:nitro",
@@ -3687,7 +3721,7 @@ export const SERVED: ServedValues = {
      },
      "n": 14
     },
-    "criterion_reads": "tokens 1.1k tok (n=14)",
+    "criterion_reads": "tokens=1088.000",
     "samples": {
      "scored": 14,
      "expected": 14,
@@ -3874,6 +3908,18 @@ export const SERVED: ServedValues = {
      }
     ]
    },
+   "lift": {
+    "level": 0.6,
+    "measurand": {
+     "kind": "grade",
+     "key": "fitness",
+     "parts": {
+      "fitness": "part_8918a43d"
+     },
+     "binary": true,
+     "unit": "rate"
+    }
+   },
    "rounds_closed": 4,
    "improved": 1,
    "advanced": 1,
@@ -3925,7 +3971,7 @@ export const SERVED: ServedValues = {
      },
      "n": 14
     },
-    "criterion_reads": "tokens 1.1k tok (n=14)",
+    "criterion_reads": "tokens=1088.000",
     "samples": {
      "scored": 14,
      "expected": 14,
@@ -3978,6 +4024,9 @@ export const SERVED: ServedValues = {
     }
    },
    "resolved_params": {
+    "steps": [
+     "llm_only"
+    ],
     "llm_only": {
      "provider": "openrouter",
      "model": "openai/gpt-oss-20b:nitro",
@@ -4086,7 +4135,7 @@ export const SERVED: ServedValues = {
          },
          "n": 14
         },
-        "criterion_reads": "tokens 1.1k tok (n=14)",
+        "criterion_reads": "tokens=1088.000",
         "samples": {
          "scored": 14,
          "expected": 14,
@@ -4294,8 +4343,7 @@ export const SERVED: ServedValues = {
       "rate_priced_usd": 0.0,
       "reading": "$0.00"
      },
-     "rows_ran": "random",
-     "regraded": null
+     "rows_ran": "random"
     }
    ],
    "composite_formula": "clamp(length * (0.2 + 0.8 * fitness))",
@@ -4359,7 +4407,7 @@ export const SERVED: ServedValues = {
         },
         "n": 20
        },
-       "criterion_reads": "tokens 967 tok (n=20)",
+       "criterion_reads": "tokens=967.000",
        "samples": {
         "scored": 20,
         "expected": 20,
@@ -4553,6 +4601,9 @@ export const SERVED: ServedValues = {
        }
       },
       "resolved_params": {
+       "steps": [
+        "llm_only"
+       ],
        "llm_only": {
         "provider": "openrouter",
         "model": "openai/gpt-oss-20b:nitro",
@@ -5303,9 +5354,9 @@ export const SERVED: ServedValues = {
     ],
     "empty": null
    },
-   "metered_line": "this cycle $0.00162 (billed + priced at our rate)",
+   "metered_line": "this cycle $0.00162 ($0.00162 billed + priced at our rate)",
    "cap_lines": [
-    "spend  $1000.00 · $0.00162 spent · campaign book · billed + priced at our rate"
+    "spend  $1000.00 · $0.00162 spent · campaign book · $0.00162 billed + priced at our rate"
    ],
    "caps": {
     "caps": [
@@ -5346,7 +5397,7 @@ export const SERVED: ServedValues = {
       ]
      }
     ],
-    "said": "spend  $1000.00 · $0.00162 spent · campaign book · billed + priced at our rate\ntokens no cap · 287,002 tokens spent · campaign book · billed + priced at our rate\nrounds 4 · 4 done · this cycle\nclock  no cap · this launch"
+    "said": "spend  $1000.00 · $0.00162 spent · campaign book · $0.00162 billed + priced at our rate\ntokens no cap · 287,002 tokens spent · campaign book · 287,002 tokens billed + priced at our rate\nrounds 4 · 4 done · this cycle\nclock  no cap · this launch"
    },
    "overshot": {
     "calls": 0,
@@ -5405,7 +5456,7 @@ export const SERVED: ServedValues = {
        },
        "n": 14
       },
-      "criterion_reads": "tokens 1.1k tok (n=14)",
+      "criterion_reads": "tokens=1088.000",
       "samples": {
        "scored": 14,
        "expected": 14,
@@ -5650,7 +5701,7 @@ export const SERVED: ServedValues = {
        },
        "n": 14
       },
-      "criterion_reads": "tokens 1.1k tok (n=14)",
+      "criterion_reads": "tokens=1088.000",
       "samples": {
        "scored": 14,
        "expected": 14,
@@ -5858,8 +5909,7 @@ export const SERVED: ServedValues = {
     "rate_priced_usd": 0.0,
     "reading": "$0.00"
    },
-   "rows_ran": "random",
-   "regraded": null
+   "rows_ran": "random"
   },
   VerificationMark: {
    "kind": "bench",

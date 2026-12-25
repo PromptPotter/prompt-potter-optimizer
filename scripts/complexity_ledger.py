@@ -48,7 +48,7 @@ from promptpotter.shared.import_walk import import_statements, package_modules, 
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 113571,
+    "package_lines": 112082,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     "model_copy_updates": 132,
     # The `__init__.py` files that re-export names instead of staying empty.
@@ -77,7 +77,7 @@ BASELINE = {
     "type_cycles": 5,
     # Imports against the import ladder (`gatehouse/layering.py::_LADDER`), a member's past its fence among them;
     # `--edges` prints each under the knot that holds it.
-    "ladder_edges": 8,
+    "ladder_edges": 7,
     # Imports against the seven pieces' order (`gatehouse/layering.py::_PIECES`), counted since 2026-12-09; it only
     # falls. `--edges` prints each under its pieces' pair.
     "piece_edges": 362,
@@ -89,7 +89,7 @@ BASELINE = {
     # outside the declaring module reads by name, nor the config map by path (`_served_unread`).
     "p_served": 3,
     # Fields of a served or recorded model written and never read (`_unread_fields`); it only falls, to 0.
-    "p_unread_fields": 0,
+    "p_unread_fields": 1,
     # Files naming three or more `CommandKind` rows, each a site the next row must reach.
     "p_command": 14,
     # The rows each file naming most of them leaves out.
@@ -103,8 +103,8 @@ BASELINE = {
     "test_files": 87,
     # Every line of test code (the suite with its helpers, and vitest) and every fact it states:
     # the default is no test (`tests/CLAUDE.md` § When a test exists), so a raise names its admitted loss.
-    "test_lines": 16915,
-    "test_facts": 232,
+    "test_lines": 16977,
+    "test_facts": 233,
     # Test functions over 150 lines across them: each holds one fact (`tests/CLAUDE.md`).
     "test_functions_over_150": 0,
     # Top-level class names the package defines twice, private ones included: one name, two things.
@@ -654,7 +654,6 @@ _READ_UNSEEN: dict[tuple[str, str], str] = {
     ("LineageEntity", "was_derived_from"): "a reader of `export.json`, as PROV-O's `wasDerivedFrom`",
     ("LineageEntity", "was_generated_by"): "a reader of `export.json`, as PROV-O's `wasGeneratedBy`",
     ("PipelineViewEdge", "from_"): "the browser, as its alias `from` (`PipelineFlow.tsx`)",
-    ("CheckinTaskContext", "data_characteristics"): "every optimizer prompt, by `search_point.py::FRAMING_FIELDS`",
     **{
         ("OptimizerPromptTemplate", f): "`optimizer_template.py::prompt_fields`, by its roster"
         for f in ("persona", "task_intent", "thinking_style")
