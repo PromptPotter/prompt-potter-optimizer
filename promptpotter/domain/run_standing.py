@@ -166,6 +166,11 @@ class LiftLevels(NamedTuple):
     picks: dict[int, float | None]
     parts: dict[str, str]
 
+    @property
+    def foot(self) -> str | None:
+        """The individual at 0: levels over two feet do not compare."""
+        return next(iter(self.fitness_lift), None)
+
 
 def lift_levels(rounds: Iterable[Round]) -> LiftLevels:
     """The paired-lift ladder: each of a round's `Election.rungs` sits at its adopted's level plus its lift, the origin

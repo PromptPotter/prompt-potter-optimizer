@@ -613,6 +613,15 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "line per run a landing would rewrite under. Writes nothing but a missing jobs dir. Zero spend.",
     ),
     Verb(
+        "deploy-starts",
+        "cli.commands.reads:cmd_deploy_starts",
+        terminal_only="a deploy's question on this box, before it restarts the app",
+        entry=Entry.AS_IS,
+        help="Whether the app starts on the data root under THIS code, as its own entry decides it: yes where this code "
+        "landed it already, else where its landing refuses nothing and drops no paid answer. Exit 1 with the reason "
+        "where it does not. Zero spend.",
+    ),
+    Verb(
         "land-data",
         "cli.commands.writes:cmd_land_data",
         terminal_only="a landing's one write to the data root, under the code it lands",

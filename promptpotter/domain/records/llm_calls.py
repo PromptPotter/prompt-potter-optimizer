@@ -89,6 +89,9 @@ class FiledReply(FrozenModel):
     @classmethod
     def __get_pydantic_json_schema__(cls, _core: CoreSchema, handler: GetJsonSchemaHandler) -> JsonSchemaValue:
         """One arm per registered kind, tagged by ``kind``: what `scripts/build_ts_types.py` emits too."""
+        shapes = REPLY_KINDS.registered()
+        for shape in shapes.values():
+            shape.model_rebuild()  # waits out another thread's build, as `StrictModel.model_json_schema` does
         arms = [
             {
                 "type": "object",
@@ -100,7 +103,7 @@ class FiledReply(FrozenModel):
                 "required": ["kind", "offered", "said"],
                 "additionalProperties": False,
             }
-            for kind, shape in REPLY_KINDS.registered().items()
+            for kind, shape in shapes.items()
         ]
         return {"oneOf": arms, "discriminator": {"propertyName": "kind"}}
 
