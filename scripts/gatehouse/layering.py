@@ -226,7 +226,7 @@ _PIECES: tuple[tuple[str, tuple[str, ...]], ...] = (
         ),
     ),
     (
-        # The book and its admission (backbone-v2 § How it lands, wave 5).
+        # The book and its admission.
         "Money",
         (
             *_modules("domain/", "money_admit", "money_fold", "money_text", "spend", "spend_rollup", "records/money"),

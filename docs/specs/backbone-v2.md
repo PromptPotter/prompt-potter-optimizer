@@ -1,8 +1,7 @@
-# Backbone v2: seven pieces on one spine
+# The spine
 
-Direction of travel, decided by the operator on 2026-11-30. When it has shipped, this file is deleted, and its
-history stays in git as the record of why the re-implementation took this shape. Why each boundary sits where it does:
-[`decisions.md`](../decisions.md) § 0013.
+What PromptPotter's code is built on, and what still has to go before it is finished. Why each boundary sits where it
+does: [`decisions.md`](../decisions.md) § 0013. How it got here is in git.
 
 ## What PromptPotter is
 
@@ -10,25 +9,7 @@ A server that many users share. A user connects their own systems: a pipeline's 
 PromptPotter compares and optimizes those configurations, and it spends the user's money on model calls to do it.
 The backbone should be as simple as that sentence.
 
-## Why the overhaul changed course
-
-By the end of November the package was the same size it had been three weeks earlier, after about 490 commits. Its
-seams had improved: type cycles fell from 81 to 7, and re-export shims and unread served fields reached zero. But
-successive chains rewrote each other's output, because the target was a module tree, and a module tree has no fixed
-point.
-
-Two measurements changed the target:
-- **No cut of the directories keeps a real change in one place.** Scored on the feature and fix commits since
-  v0.8.19, the best cut found keeps about half of them inside one piece; today's layers keep fewer. Drawing boxes
-  differently does not make change local.
-- **Changes scatter by kind.** An account fact, a new served field or refusal, where a fact is filed, a run setting
-  and a money rule each touch several pieces, every time. They scatter because each kind of change has no single
-  recipe.
-
-So the target is a mechanism every change follows, plus the few top-level pieces that are known for sure. Module
-names and class names are leaves, and they may change.
-
-## The spine
+## Law 1: one way for every change
 
 Commands come in, events are appended, state is folded from them, workers react, and views project. Ports sit at
 the edge.
@@ -38,13 +19,46 @@ the edge.
   missing event plus a fold.
 - **Commands are the only way to change anything.** One dispatcher checks a command against the folded state and
   appends its events. All five entry points send commands.
-- **Workers do the slow work.** A run is a worker that reads its fold, asks the optimizer, scores through the
-  connector and appends results, so a crash and a resume are the same thing.
+- **Workers do the slow work**, from a job's id alone, so a crash and a resume are the same thing.
 - **Ports are the only I/O:** the user's systems, model providers, identity and storage. The environment is read
   once, at the edge.
 - **Views are projections.** A surface puts them into words and decides nothing.
 
-Every change then has the same recipe: an event type, a fold clause, a command handler and a view field.
+This law stands in the code. Every change has the same recipe: an event type, a fold clause, a command handler and a
+view field.
+
+## Law 2: one shape for every subject
+
+A subject has **one type, whole when it is made, under one address**. Every door serves that type or a part of it, and
+none builds its own. A change to a subject is a patch of that same type.
+
+This law was missing, and the code shows it. Under law 1 alone the old mechanisms went, and each door, screen and
+stage grew its own form of the same thing: from v0.8.20 to the end of the rebuild the functions and the classes rose by a
+fifth, and the lines of code did not fall. Read end to end on 2026-12-25:
+
+| Subject | Forms then | One shape |
+|---|---|---|
+| A **candidate** as served | one reading, completed by five later steps, no two doors the same; nine "which candidate" records in the browser | one served candidate: its address, its scores, its bill, its checks |
+| A **campaign's configuration** | one document, but four vocabularies for changing it, and a dataset's values kept in two places | one document; a start, a root, a fork and a check-in edit are each one layer of it |
+| A **run's state** | one fold, read through 34 named lines and seven scopes; a round spread over 25 collections | the state itself, with its rounds in it |
+| A **start** | seven places that may refuse it; a slot first, the money later | one list of refusals an act; slot and money in one step |
+| A **held-out grade** | about 14 types | one reading, with its pair or the reason there is none |
+| A **tunable** | five maps in the file, three row types, six derived maps | one row, from the file to the page |
+
+What must not be merged: a candidate's own level, its lift over the reference, its held-out grade, its re-check, the
+origin panel and the difficulty scale are different measurements. Unknown, no cap and unbounded are different facts.
+One shape means one place to stand, never one number for two things.
+
+## Law 3: the old way goes when the new one lands
+
+A landing that brings a new way deletes the one it replaces. Where it cannot, the old one stands in
+[`roadmap.md`](roadmap.md) § The old ways with its one reason and the event that ends it:
+- **a comparison is owed** that needs both: the loser goes when it is read;
+- **files of the last release** are read through it: it goes when every box has landed a release that no longer writes them;
+- **another program** needs it: it goes when that program changed.
+
+An old way without one of these three goes at once. A landing that raises the package's lines, types or declared fields
+says so to the operator, with the reason in its commit.
 
 ## The seven pieces
 
@@ -70,27 +84,25 @@ shared node kinds, and CAPO, GEPA, LEVI and potter become configurations of them
 a new node kind, generic and easy to send as a pull request. A user's own optimizer is a manifest folder in their
 workspace, read the way a dataset is.
 
-## How it lands
+## What is left, in order
 
-Six waves of chains with disjoint files. Each wave lands on the shape that makes the next one easiest:
-| Wave | What lands | The before-and-after anyone can run |
-|---|---|---|
-| 1 | One appender for the folded logs; one writer of the money book; the opened account; the first shared node kind; the first run facts on the fold | "How does an optimizer race candidates?" was three race classes in three files; now it is one race whose one switch is its test |
-| 2 | One table of refusals; the session stops holding run state; one opener for accounts | "Where is a refusal's status set?" was a status per raise site; now it is one table row |
-| 3 | The box log; one fold engine for account commands; resume as the first iteration; one send door; each optimizer declares on its wire what its prompt promises | "What is job X doing?" was eight files and locks; now it is one log, in order |
-| 4 | One worker entry and one run entry, the launch carriers gone; forks as two records | "What does a detached run need?" was six sites in four files; now it is a job id |
-| 5 | The money book files every hold, ceiling and cycle claim, spend is billed once, and admission is one pure function over the book (the hold module goes), asked at one door for a job of any kind (`admission.py::request_jobs`); the home and the install read once, at the edge | "Where is a launch admitted?" becomes one pure function and one test; an admission appends exactly one book record |
-| 6 | Holds as leases: every holder a job whose slot is its value, and a cycle's hold its job's claim (the cycle and pass locks gone) | A delete under a held cycle refuses, read off the claim and the box log with no lock file: a test (`tests/edges/test_cycle_holds.py::test_a_taken_cycle_refuses_every_door_that_would_take_or_destroy_it`) |
+Each line is a root of [`code-debt-cleanup.md`](code-debt-cleanup.md). Each keeps every decision and request of the offline
+legs unchanged, unless its brief names a move, and writes its missing fact as a test first.
 
-Dropped on 2026-12-02 and reopened on 2026-12-09 (ordered in [`roadmap.md`](roadmap.md) § Sequence): commands
-decided by their handlers, L4 as the
-same run, the account and identity logs, the stores bag dissolved, the gate stating the piece order, each piece
-declaring its own files, the browser as a generated door, bulletins on the box, knobs served from their model, and
-the optimizers-as-yaml move past the shared node kinds and each optimizer's declared wire. The spine above stays the
-shape; those were moves toward it.
+1. **The candidate** (R40). First, because two answers are wrong today, it touches no stored event, and every page to
+   come draws candidates: the chat's widgets, the comparison, the records.
+2. **The run's state** (R13): the ten named lines that only pick a part of the state, then the round as an object, alone,
+   with nothing else in flight on that file.
+3. **The configuration** (R41): the dataset's one home first, then one patch at every door. It decides whether
+   campaigns can be joined, split, copied and pooled as the trees they are: all four lay a layer on a document. It
+   reopens the choice to file a fork's ask as it was asked, so the operator decides.
+4. **The start** (R16, R01): only if a fork can take slot, money and cut in one step, settled on paper before any code.
+5. **The held-out grade** (R22) and **the tunable** (R21), beside any of these.
+6. **The old ways**, each when its event comes ([`roadmap.md`](roadmap.md) § The old ways).
 
-Every link keeps every offline leg's decisions and requests unchanged, unless its brief names a move. Every link
-writes its missing fact as a test before it changes code. No link reverses another.
+## How progress is judged
 
-**How progress is judged:** by the demonstration column first. Beside it, each wave reports the package's size, its
-classes, its import cycles, its edges against the piece order, and its test lines.
+By the table of law 2: how many forms each subject has. Then by what anyone can run before and after, and by the package's
+lines, types, declared fields, import cycles and edges against the piece order. These roots take out one to three lines in
+a hundred. They make the code easier to hold in one's head, which is their purpose; a much smaller package is a decision
+about features, never a reshaping.
