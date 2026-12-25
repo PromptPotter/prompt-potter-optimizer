@@ -3560,7 +3560,7 @@ export interface OptimizationConfig {
   nodes: Record<string, ManifestNodeOverlay>;
   /** The provider, model and reasoning effort every llm node of the optimizer
    * calls, laid under each node's own ``config``: a node its manifest or
-   * ``nodes`` routes elsewhere keeps it. */
+   * ``nodes`` routes elsewhere keeps it, its effort too. */
   call_target: CallTarget;
   /** Hold every round, before any arm is measured, until the operator answers with
    * the arms it measures (`submit-arms`). ``off`` (default) never holds.
@@ -4540,7 +4540,7 @@ export interface OptimizationLayer {
   nodes: Record<string, ManifestNodeOverlay> | null;
   /** The provider, model and reasoning effort every llm node of the optimizer
    * calls, laid under each node's own ``config``: a node its manifest or
-   * ``nodes`` routes elsewhere keeps it. */
+   * ``nodes`` routes elsewhere keeps it, its effort too. */
   call_target: _CallTargetFields | null;
   /** Hold every round, before any arm is measured, until the operator answers with
    * the arms it measures (`submit-arms`). ``off`` (default) never holds.
@@ -5833,7 +5833,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "059b8047be031492";
+export const SERVED_CONTRACT = "ce069cc7d1bf7205";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

@@ -13647,7 +13647,7 @@
           },
           "call_target": {
             "$ref": "#/components/schemas/CallTarget",
-            "description": "The provider, model and reasoning effort every llm node of the optimizer calls, laid under each node's own ``config``: a node its manifest or ``nodes`` routes elsewhere keeps it."
+            "description": "The provider, model and reasoning effort every llm node of the optimizer calls, laid under each node's own ``config``: a node its manifest or ``nodes`` routes elsewhere keeps it, its effort too."
           },
           "degradation_fatal_fastpath": {
             "description": "End a candidate at the first FATAL sample (a backend 4xx, content-filtered, structurally broken) without spending the rest of its budget. Active while the degradation check runs (`degradation_threshold` > 0); the rate-based check stays governed by that threshold. The bench's, run on every optimizer's arms.",
@@ -13800,7 +13800,7 @@
                 "type": "null"
               }
             ],
-            "description": "The provider, model and reasoning effort every llm node of the optimizer calls, laid under each node's own ``config``: a node its manifest or ``nodes`` routes elsewhere keeps it."
+            "description": "The provider, model and reasoning effort every llm node of the optimizer calls, laid under each node's own ``config``: a node its manifest or ``nodes`` routes elsewhere keeps it, its effort too."
           },
           "degradation_fatal_fastpath": {
             "anyOf": [
