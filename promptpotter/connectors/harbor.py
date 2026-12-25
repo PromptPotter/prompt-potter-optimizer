@@ -1072,6 +1072,8 @@ class _AgentModel:
         self._answered = 0
         # Each request the provider counted, and its count.
         self._counted: list[tuple[Sequence[ChatMessage], int]] = []
+        # Each reply the provider billed, and its tokens: the bill's, reasoning no history repeats among them, or its bytes.
+        self._replied: dict[str, int] = {}
         self._cost: float | None = 0.0
         # The agent's sends that closed with their bill unread.
         self.unread_sends = 0
@@ -1132,6 +1134,8 @@ class _AgentModel:
         self._answered += 1
         if reply.usage is not None and reply.usage.input:
             self._counted.append((request.messages, reply.usage.input))
+        if reply.usage is not None and reply.usage.output:
+            self._replied[reply.content] = min(reply.usage.output, len(reply.content.encode()))
         self.usage = None if self.usage is None or reply.usage is None else self.usage + reply.usage
         self._cost = usd_sum(self._cost, reply.cost_usd)
         self.unread_sends += reply.unread_sends
@@ -1154,11 +1158,17 @@ class _AgentModel:
 
     def _sized(self, messages: Sequence[ChatMessage]) -> int:
         """The most tokens *messages* can be: what the provider counted of a request they go on from, any of the
-        agent's histories, and the bytes added since; whole, bytes, as the hold reads them, several to a token."""
-        sizes = [send_bound(None, sent=messages, max_tokens=None).input_tokens]
+        agent's histories, and what was added since: a reply at its bill, any other text in bytes, several to a token."""
+
+        def added(turns: Sequence[ChatMessage]) -> int:
+            uncounted = [turn for turn in turns if turn["content"] not in self._replied]
+            billed = sum(self._replied.get(turn["content"], 0) for turn in turns)
+            return billed + send_bound(None, sent=uncounted, max_tokens=None).input_tokens
+
+        sizes = [added(messages)]
         for sent, counted in self._counted:
             shared = sum(1 for _ in takewhile(lambda pair: pair[0] == pair[1], zip(sent, messages, strict=False)))
-            sizes.append(counted + send_bound(None, sent=messages[shared:], max_tokens=None).input_tokens)
+            sizes.append(counted + added(messages[shared:]))
         return min(sizes)
 
     def get_model_context_limit(self) -> int:
