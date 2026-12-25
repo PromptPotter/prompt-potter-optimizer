@@ -736,6 +736,8 @@ def carried_form(facts: MeasuredCell, span: AnswerSpan) -> AnswerForm | None:
 
 # Every pass size — a definition's, a derived default's, a request's — is bounded here: docs/decisions.md § 0010.
 MAX_PASS_ROWS: int = 150
+# The held-out pass of an L4 seat's inner run, alone (`application/session.py::Launch.max_pass_rows`).
+MAX_SEAT_BENCH_ROWS: int = 400
 
 
 def extract_item_label(c: Any) -> str:

@@ -40,11 +40,11 @@ from promptpotter.application.pipeline_resolve import (
     resolved,
 )
 from promptpotter.application.preflight import (
-    check_search_split_holds_round,
     refuse_below_reasoning_floor,
     refuse_off_contract,
     refuse_pass_too_large,
     refuse_root_below_round,
+    refuse_search_split_below_round,
     refuse_unfit_pipeline,
     route_refusal,
 )
@@ -104,16 +104,15 @@ def root_cycle_id_of(origin_hash: str, declaration: RunDeclaration) -> str:
     return f"cycle_{stable_hash([origin_hash, measured_address(declaration)], length=12)}"
 
 
-def runnable_partition(res: Resolution, dataset: Sequence[Sample], *, stores: Stores) -> BankPartition:
+def runnable_partition(session: Launch, dataset: Sequence[Sample]) -> BankPartition:
     """The partition a run walks, every refusal it owes on its connector asked before anything is paid or written."""
+    res, stores = session.bound_resolution, session.store
     campaign_config, schema, selected = res.cycle.config, res.chain, res.optimizer
     refuse_unfit_pipeline(res)
     refuse_off_contract(res.params, schema)
     partition = partition_bank(dataset, campaign_config.dataset_split, seed=campaign_config.run_seed)
-    refusal = check_search_split_holds_round(res, len(partition.search))
-    if refusal is not None:
-        raise OperatorInputError(refusal, code="search_split_below_round")
-    refuse_pass_too_large(res, partition)
+    refuse_search_split_below_round(res, len(partition.search))
+    refuse_pass_too_large(session, partition)
     mint = MintFacts(partition.demo, campaign_admits(campaign_config, schema), stores.block_packs)
     if pools := selected.pool_refusals(mint=mint):
         raise OperatorInputError("; ".join(pools), code="optimizer_overlay")
@@ -227,7 +226,7 @@ def _planned(
     configured = bind_resolution(session, cycle)
     res = configured.bound_resolution
     schema, pipeline_params = res.declared, configured.pipeline_params
-    partition = runnable_partition(res, dataset, stores=session.store)
+    partition = runnable_partition(configured, dataset)
     origin = resolve_origin_opt_search_point(
         session.store.root.home,
         dataset=session.dataset,
