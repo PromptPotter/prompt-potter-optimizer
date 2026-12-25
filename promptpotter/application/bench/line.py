@@ -19,7 +19,6 @@ from promptpotter.application.scoring.walk import WalkOpening
 from promptpotter.domain.arms import BankedSearchPointError, Concluded, candidate_label
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import (
-    BENCH_COLUMNS,
     BENCH_HEADLINE,
     BenchCurve,
     BenchLineFacts,
@@ -46,7 +45,7 @@ from promptpotter.domain.cycle_index import supersede_walk
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import BENCH_PASSES, CYCLE_FACTS, LAUNCH_CLOCKS, TIMELINES, wall_clock_of
 from promptpotter.domain.evaluator import Evaluator
-from promptpotter.domain.fitness_fold import cell_channels_of, level_band
+from promptpotter.domain.fitness_fold import cell_channels_of, role_level
 from promptpotter.domain.fork import ForkTrigger
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.paired_reading import ArmKey, ArmName, CellSetName, PairedReading, PassArm, ReadingState
@@ -351,8 +350,7 @@ def read_curve(
         ),
         ReadingState.READ,
     )
-    role = BENCH_COLUMNS[BENCH_HEADLINE].role
-    columns = {key: {} if held is None else held.sheet.column(role) for key, held in reads.items()}
+    columns = {key: {} if held is None else held.sheet.column(BENCH_HEADLINE) for key, held in reads.items()}
     rows = {row: [columns[key].get(row) for key in (origin, *standing)] for row in passes.origin.sample_keys}
     paired = [
         scored
@@ -365,7 +363,7 @@ def read_curve(
         state = ReadingState.UNDER_TWO_CELLS
     area = (
         mean_lift(
-            next(m for m in grade_measurands(evaluator) if m.key == role),
+            next(m for m in grade_measurands(evaluator) if m.key == BENCH_HEADLINE),
             [r[0] for r in paired],
             [fmean(r[1:]) for r in paired],
             pooled=len(standing) > 1,
@@ -407,9 +405,7 @@ def pair_on_bench(pairs: RoundPairs, a: MemberRows, b: MemberRows, *, sample_key
 
 def own_level(sheet: CellSheet) -> OwnLevel:
     return OwnLevel(
-        fitness=level_band(sheet, BENCH_COLUMNS["fitness"].role),
-        composite=level_band(sheet, BENCH_COLUMNS["composite"].role),
-        n=len(sheet.scoreable),
+        fitness=role_level("fitness", sheet), composite=role_level("composite", sheet), n=len(sheet.scoreable)
     )
 
 

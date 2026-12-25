@@ -23,6 +23,7 @@ from promptpotter.shared.identity import (
     IdentityContext,
     has_capability,
 )
+from promptpotter.shared.worded import Worded
 
 # The run verbs a served offer files a kind by (`RunAdmission.offers`); ``resume`` and ``start``
 # both launch: a paused cycle's worker has exited.
@@ -115,6 +116,8 @@ class Row(NamedTuple):
     on_inner: str | None = None
     # False: a retry under its key acts again, never matched to its first act (a secret's text enters no digest).
     retry_keyed: bool = True
+    # What a page calls it where a remedy names it (`NextAct`); a terminal says its verb.
+    act: str = ""
 
 
 class CommandKind(StrEnum):
@@ -133,6 +136,7 @@ class CommandKind(StrEnum):
     cancellable_acting: bool
     on_inner: str | None
     retry_keyed: bool
+    act: str
 
     # A row is a tuple, so the enum hands its columns over unpacked.
     def __new__(cls, *columns: Any) -> Self:
@@ -187,6 +191,7 @@ class CommandKind(StrEnum):
         replay="cycle_acts:arms_answered",
         follow_up="The round holding for them measures them now.",
         on_inner=INNER_ARMS_REFUSAL,
+        act="answer with its candidates",
     )
     SKIP_SEARCHPOINT = Row(
         "skip-searchpoint",
@@ -218,6 +223,7 @@ class CommandKind(StrEnum):
         replay="launching:relaunched",
         run_actions=("resume", "start"),
         on_inner=INNER_LAUNCH_REFUSAL,
+        act="start the run again",
     )
     # Its fork supersedes the line's head, which it pauses.
     FORK_CYCLE = Row(
@@ -229,6 +235,7 @@ class CommandKind(StrEnum):
         "task",
         replay="launching:relaunched",
         on_inner=INNER_LAUNCH_REFUSAL,
+        act="fork the run",
     )
     MINT_CAMPAIGN = Row(
         "mint-campaign",
@@ -238,6 +245,7 @@ class CommandKind(StrEnum):
         False,
         "task",
         replay="launching:relaunched",
+        act="start a fresh campaign",
     )
     # It closes the draft it mints from.
     START_CHECKIN = Row(
@@ -259,6 +267,7 @@ class CommandKind(StrEnum):
         "task",
         cancellable_acting=True,
         on_inner=ACTS_ON_INNER,
+        act="verify the candidate",
     )
     # It restates the line's headline in place. It names a campaign, whose root's live cycle it measures, never an
     # inner hop, so it answers no inner question.
@@ -278,6 +287,7 @@ class CommandKind(StrEnum):
         follow_up="`resume` picks it up; a compared root leaves its comparison only when "
         "a ceiling moved. Armed now:\n{said}",
         on_inner=INNER_LIMITS_REFUSAL,
+        act="change the run's limits",
     )
     # A queued MINT has no cycle to address yet, and WHOSE launch it is `cancel_queued_run` checks.
     CANCEL_QUEUED = Row(
@@ -444,7 +454,12 @@ class CommandKind(StrEnum):
     MINT_API_TOKEN = Row(
         "mint-api-token", "account_acts:mint_api_token", ACCOUNT_TOKENS_CAP, BROWSER, retry_keyed=False
     )
-    REVOKE_API_TOKEN = Row("revoke-api-token", "account_acts:revoke_api_token", ACCOUNT_TOKENS_CAP, BROWSER, True)
+    REVOKE_API_TOKEN = Row(
+        "revoke-api-token", "account_acts:revoke_api_token", ACCOUNT_TOKENS_CAP, BROWSER, True, act="revoke a token"
+    )
+
+
+ACT_WORDS: Worded[CommandKind, str] = Worded({k: k.act for k in CommandKind if k.act})
 
 
 class NextAct(PlainAct):
@@ -460,6 +475,8 @@ class NextAct(PlainAct):
     def _one_remedy(self) -> Self:
         if self.reads and (self.kind is not None or self.field):
             raise ValueError("an act reads a file or names a field, never both")
+        if self.kind is not None and self.press is None and self.kind not in ACT_WORDS:
+            raise ValueError(f"no page has words for the act {self.kind}")
         if self.kind is None and not (self.field or self.reads):
             raise ValueError("an act with no kind sets a field or reads a file")
         if self.press is not None and (self.kind is None or self.field):

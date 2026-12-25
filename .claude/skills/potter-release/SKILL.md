@@ -130,6 +130,7 @@ history stays rewritable until the box has passed.
 - [ ] `gh release create vX.Y.Z --title "…" --notes-file <the body file>` fires `publish.yml`, which checks
       the tag against `pyproject.toml` and `CITATION.cff` before uploading.
 - [ ] Confirm `https://pypi.org/pypi/promptpotter/X.Y.Z/json` serves the version.
+- [ ] `scripts/offline_run.py::RELEASED` names the released commit: move it to this one in the first landing after.
 
 ## 7. Close out
 

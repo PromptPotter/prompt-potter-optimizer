@@ -1027,7 +1027,11 @@ def compile_evaluator(
         facts,
         frozenset().union(*pending.values()),
         # A rank is a position against a LABEL: a labelless cell sits in no ranking.
-        None if verifier_graded else backend_rank if ranking is None else contracts((ranking,))[0].ranking,
+        None
+        if verifier_graded
+        else functools.partial(backend_rank, nodes=tuple(nodes))
+        if ranking is None
+        else contracts((ranking,))[0].ranking,
         next((n for n in (graded_parts.fitness, *order) if ranking in parts[n].calls), graded_parts.fitness),
         filed,
         frozenset(knob),
@@ -1271,7 +1275,7 @@ def _part_id(
     """What a part's closure id hashes (`closure_said`): its closure's texts as Python spells them, its rows'
     revisions, where each binding it reads is bound from (the rank pair, by the row placing it), and the closed set a
     row of it reads replies by."""
-    ranked = "backend_rank" if ranking is None else f"{ranking}/{FUNCTIONS.get(ranking).revision}"
+    ranked = "backend_rank/2" if ranking is None else f"{ranking}/{FUNCTIONS.get(ranking).revision}"
     held = {b: "unbound" if (row := bound(bindings.values(), b)) is None else row.source for b in read}
     return closure_said(
         {name: ast.unparse(part.tree.body) for name, part in closure.items()},

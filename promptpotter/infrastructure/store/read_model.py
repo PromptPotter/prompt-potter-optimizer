@@ -1668,9 +1668,9 @@ def line_walks(cycle_dir: Path, *, moment: Moment | None) -> dict[str, list[Indi
     return by_individual(walks)
 
 
-def money_on(subject: Path, until: int | None = None) -> Money:
+def money_on(subject: Path) -> Money:
     """*subject* is a ledger, or an account's charge book (`ChargeBook.path`)."""
-    return LedgerIndex.of(subject).view(MoneyFold, until)
+    return LedgerIndex.of(subject).view(MoneyFold)
 
 
 _CHARGE_LINE: TypeAdapter[ChargeLine] = TypeAdapter(ChargeLine)

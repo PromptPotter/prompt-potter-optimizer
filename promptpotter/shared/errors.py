@@ -555,6 +555,8 @@ def _located(
         union = depth < len(error["loc"]) and "anyOf" in field
         loc = [*under, *(str(part) for part in error["loc"][: depth if union else None])]
         said = error["ctx"]["error"] if error["type"] == "value_error" else error["msg"]
+        if error["type"] == "string_pattern_mismatch":
+            said = f"not of the form it takes{_FORMS.get(error['ctx']['pattern'], '')}"
         if error["type"].endswith("_type") and (holds := field.get("description")):
             said = f"{said}: {holds.split('. ')[0].rstrip('.')}."
         if not union or all(entry["loc"] != loc for entry in found):
@@ -590,6 +592,9 @@ def _form(node: Mapping[str, Any], defs: Mapping[str, Any]) -> str:
 
 
 _NOUNS = {"integer": "a count", "number": "a number", "string": "a text"}
+# The patterns a person types a value against; a spelled-out rule is no answer to one.
+_FORMS = {r"^[A-Za-z0-9_-]+$": ": letters, digits, - and _ alone", r"\S": ": it is blank"}
+_FORMS[r"^[a-z][a-z0-9_-]*$"] = ": a small letter, then small letters, digits, - and _"
 _BOUNDS = (("minimum", "≥"), ("exclusiveMinimum", ">"), ("maximum", "≤"), ("exclusiveMaximum", "<"))
 
 

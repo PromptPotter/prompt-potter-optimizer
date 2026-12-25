@@ -20,13 +20,14 @@ from promptpotter.application.path_patch import evidence_command, start_command
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
 from promptpotter.application.scoring.paired import MemberRows, grade_measurands, in_family, read_arms
 from promptpotter.domain.bench import (
-    BENCH_COLUMNS,
     BENCH_HEADLINE,
     PASS_REFUSAL_INFO,
     BenchColumn,
     BenchScore,
     BenchTrigger,
     ReadBench,
+    bench_said,
+    held_out_command,
 )
 from promptpotter.domain.campaign import (
     BenchSet,
@@ -366,6 +367,7 @@ class HeadToHeadRow(StrictModel):
         description="The campaign part its electing round chose on, by name; null before one."
     )
     bench: BenchScore
+    bench_said: Said = Field(description="SERVED: `bench` in words, read or why not.")
     calls: int | None
     worked_s: float | None
     rounds: int
@@ -767,6 +769,7 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
             status=campaign_status(stores, campaign),
             elects_on=None if election is None else election.elects_on,
             bench=bench,
+            bench_said=bench_said(bench, campaign_id),
             calls=None if cost is None else cost.calls,
             worked_s=worked_seconds(launches),
             rounds=run.rounds_closed,
@@ -793,7 +796,7 @@ def _contrasts(
     for g in graded:
         if g.selected is not None:
             arms.setdefault(g.member.side, []).append(g)
-    headline = next(m for m in grade_measurands(evaluator) if m.key == BENCH_COLUMNS[BENCH_HEADLINE].role)
+    headline = next(m for m in grade_measurands(evaluator) if m.key == BENCH_HEADLINE)
     read = [_contrast(a, b, headline, _guard([*a, *b], record, origins)) for a, b in _pairs(list(arms.values()))]
     # decisions.md § 0009: a controlled and an uncontrolled reading never share a family; one that differs is in none.
     for state in (GuardState.CONTROLLED, GuardState.UNCONTROLLED):
@@ -844,9 +847,9 @@ def _notes(
     doubled: Sequence[tuple[_Entry, _Entry]],
     n_outside: int,
 ) -> list[str]:
-    uncontrolled = [g.row.campaign_id for g in read if g.row.guard.state is GuardState.UNCONTROLLED]
-    elected_apart = [g.row.campaign_id for g in graded if g.row.elects_on not in (None, g.fitness_part)]
-    concurrent = [g.row.campaign_id for g in read if any(_overlapped(g, o) for o in read if o is not g)]
+    uncontrolled = [_called(g) for g in read if g.row.guard.state is GuardState.UNCONTROLLED]
+    elected_apart = [_called(g) for g in graded if g.row.elects_on not in (None, g.fitness_part)]
+    concurrent = [_called(g) for g in read if any(_overlapped(g, o) for o in read if o is not g)]
     notes = []
     if guard.campaign_name is not None:
         notes.append(f"Read against campaign {guard.campaign_name}'s declared bench set and budget.")
@@ -866,7 +869,7 @@ def _notes(
     if elected_apart:
         notes.append(
             f"{', '.join(elected_apart)} elected its pick on another column than the bench's {BENCH_HEADLINE}: quote "
-            f"each election on its `election.reads_on`, every contrast on {BENCH_HEADLINE}."
+            f"each election on its own column, every contrast on {BENCH_HEADLINE}."
         )
     notes += [f"`{d.value}`: {GUARD_DIFFERENCE_INFO[d]}" for d in (*guard.differs_on, *guard.uncontrolled_on)]
     if n_outside > 0:
@@ -946,7 +949,7 @@ def _answered(
 
 def _offered(ask: _Ask) -> str:
     press = ask.press
-    typed = f"{press.kind.cli_verb} {press.campaign_id}" if isinstance(press, HeldOutPayload) else start_command(press)
+    typed = held_out_command(press.campaign_id) if isinstance(press, HeldOutPayload) else start_command(press)
     run = f"Run: {typed} {ask.unfilled}".rstrip()
     return " ".join(filter(None, (ask.need, f"{run}.", ask.cost, ask.after)))
 
