@@ -1,18 +1,18 @@
 """Runs drawn from the fitted model: a shape in, the end's true gain and the answers bought out."""
 from fit import *
-RACE_TAU = dict(public=.09, p_old=.09, house=.09, rules=.09)  # the race's own shrinkage, set so it cuts as often as the recorded one
+RACE_TAU = dict(public=.08, p_old=.08, house=.08, rules=.03)  # the race's own shrinkage, set so it cuts as often as the recorded one
 class World:
     """The datasets of one group: each keeps its own effect (drawn from its posterior), start level and row noise."""
     def __init__(s, T, p, mu, var, names=None, n=400, seed=0):
         s.q = unpack(p); s.names = names or sorted(mu); g = np.random.default_rng(seed); by = blocks(T)
         s.n = n; D = len(s.names); s.mu = np.concatenate([mu[d] + np.sqrt(var[d]) * g.standard_normal(n) for d in s.names])
         s.s2 = np.repeat([np.mean([r["s2"] for r in by[d]]) for d in s.names], n)
-        s.L0 = np.repeat([np.mean([r["level"] - r["G"] for r in by[d]]) for d in s.names], n).clip(0, 1); s.D = D; s.seed = seed; s.tau = .09
+        s.L0 = np.repeat([np.mean([r["level"] - r["G"] for r in by[d]]) for d in s.names], n).clip(0, 1); s.D = D; s.seed = seed; s.tau = .08
 def run(w, shape, race=True, choice="lift", nmin=6, eps=.05, look=None, trace=False):
     """shape: [(K, n), ...] a round each. look=(n1, k2): every arm asks n1 rows, only the best k2 go on to n.
     -> gain per dataset, answers (candidates, adopted), crowns; choice: lift | oracle | random"""
     g = np.random.default_rng(w.seed + 1); N = len(w.mu); G = np.zeros(N); q = w.q; cand = np.zeros(N); adop = np.zeros(N); crowns = np.zeros(N); tr = []
-    leadcut = ncut = narm = 0.; path = [G]
+    ncut = narm = 0.; path = [G]; pc, pa, pk = [], [], []
     for t, (K, n) in enumerate(shape, 1):
         sb, sw = (q["sd_rnd1"], q["sd_arm1"]) if t == 1 else (q["sd_rnd"], q["sd_arm"])
         D = (q["a"] + (q["a1"] if t == 1 else 0) + w.mu - q["beta"] * G)[:, None] + sb * g.standard_normal((N, 1)) + sw * g.standard_normal((N, K))
@@ -36,9 +36,9 @@ def run(w, shape, race=True, choice="lift", nmin=6, eps=.05, look=None, trace=Fa
         if choice == "oracle": i = D.argmax(1); take = D[np.arange(N), i] > 0
         elif choice == "random": i = np.zeros(N, int); take = np.ones(N, bool)
         else: i = lift.argmax(1); take = lift[np.arange(N), i] > 0
-        G = G + np.where(take, D[np.arange(N), i], 0); crowns += take; path.append(G)
+        G = G + np.where(take, D[np.arange(N), i], 0); crowns += take; path.append(G); pc.append(cand.copy()); pa.append(adop.copy()); pk.append(crowns.copy())
     by = lambda v: v.reshape(w.D, w.n).mean(1)
-    return dict(gain=by(G), cand=by(cand), adop=by(adop), crowns=by(crowns), cut=ncut / narm, path=[by(v) for v in path])
+    return dict(raw=G, gain=by(G), cand=by(cand), adop=by(adop), crowns=by(crowns), cut=ncut / narm, path=[by(v) for v in path], pcand=[by(v) for v in pc], padop=[by(v) for v in pa], pcrown=[by(v) for v in pk])
 def world(g, half=None, weights=None, seed=0, n=400):
     T = [r for r in table(GROUPS[g]) if half is None or r["half"] == half]; p, F, mu, v = fit(T, weights)
-    return World(T, p, mu, v, seed=seed, n=n)
+    w = World(T, p, mu, v, seed=seed, n=n); w.tau = RACE_TAU[g]; return w
