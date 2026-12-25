@@ -721,8 +721,9 @@ def campaign_bindings(
     ]
     if refused:
         raise ValueError(f"connector {connector.name!r}: {'; '.join(refused)}.")
-    # A seat's cell is a run, which its verifier grades: it carries no answer, so none reads as an empty one.
-    core = (row for row in CELL_BINDINGS.values() if row.name != "answer" or not connector.self_optimization)
+    # A seat's cell is a run, which its verifier grades: it carries no answer and no trace, so none reads as an empty one.
+    unread = {"answer", "trace"} if connector.self_optimization else ()
+    core = (row for row in CELL_BINDINGS.values() if row.name not in unread)
     return one_table((*core, *own))
 
 

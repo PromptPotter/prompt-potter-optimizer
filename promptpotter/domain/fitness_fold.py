@@ -117,10 +117,10 @@ def _rendered(turns: Sequence[TurnRecord]) -> str:
     return "\n".join(out)
 
 
-def _trace(pipeline: PipelineData) -> str | None:
-    """``None`` where the backend files none: only one it files can be read empty."""
+def _trace(pipeline: PipelineData, answer: str) -> str | None:
+    """``None`` where the backend files none beside an *answer*; a reply that brought none back left an empty one."""
     trace = _rendered(pipeline.turns) if pipeline.turns else pipeline.reasoning_trace
-    return None if trace is None else trace.strip()
+    return (None if answer else "") if trace is None else trace.strip()
 
 
 def cell_record(
@@ -134,9 +134,9 @@ def cell_record(
     record: dict[str, object] = {"error": facts.error, "predicted": facts.predicted, "ground_truth": facts.ground_truth}
     record["question"] = facts.pipeline.question or facts.query
     # A reply that says nothing is the configuration's answer, labelled or not; a connector whose cells carry none
-    # binds no such name (`compiler.py::campaign_bindings`).
-    record["answer"] = "" if (answer := facts.predicted.strip()) == NO_RESULT else answer
-    if (trace := _trace(facts.pipeline)) is not None:
+    # binds neither name (`compiler.py::campaign_bindings`).
+    record["answer"] = answer = "" if (said := facts.predicted.strip()) == NO_RESULT else said
+    if (trace := _trace(facts.pipeline, answer)) is not None:
         record["trace"] = trace
     if rank is not None:
         record["ground_truth_rank"], record["n_candidates"] = rank

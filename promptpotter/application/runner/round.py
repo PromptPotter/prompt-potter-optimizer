@@ -311,8 +311,12 @@ async def _panel_gate(ctx: RoundContext, round_result: Round, cut: StopLoop | No
         or any(sheet.fillable(cell) for sheet in gate.holed.values() for cell in sheet)
     ):
         raise halt
-    ungraded = {key: [cell.key for cell in sheet] for key, sheet in gate.holed.items()}
-    passed = PanelGatePass(ungraded=ungraded, said=halt.detail)
+    elects_on = round_result.election.elects_on
+    ungraded = {
+        key: {c.key: elects_on if elects_on in c.grade.unscored else str(sheet.lacks(c)) for c in sheet}
+        for key, sheet in gate.holed.items()
+    }
+    passed = PanelGatePass(elects_on=elects_on, ungraded=ungraded, said=halt.detail)
     append_record(decision(passed, "proceed", node=None, round=ctx.round_num))
 
 

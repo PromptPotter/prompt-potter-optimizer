@@ -3625,10 +3625,10 @@ export interface OptimizationConfig {
    * that can elect on a cut panel then does. The halt is resumable and the
    * round is not persisted, so a ``start-run`` re-runs it once the bound that
    * cut the cells has room: the cached candidates replay, the missing cells
-   * are re-measured, and the round decides on a complete panel, or without
-   * the cells that answered and still hold no grade, which it names. A PoBB
-   * elimination is NOT a hole (a rule stopped that arm on evidence) and
-   * neither is a classifier-deprecated sample. */
+   * are re-measured, and the round decides on a complete panel, or names the
+   * cells that answered and still hold no grade, without those that lack the
+   * part it elects on. A PoBB elimination is NOT a hole (a rule stopped that
+   * arm on evidence) and neither is a classifier-deprecated sample. */
   panel_gate: 'strict' | 'off';
   /** Halt after round 0 when the origin's degradation verdict is non-healthy,
    * instead of optimizing against a broken floor — the common failure while
@@ -4623,10 +4623,10 @@ export interface OptimizationLayer {
    * that can elect on a cut panel then does. The halt is resumable and the
    * round is not persisted, so a ``start-run`` re-runs it once the bound that
    * cut the cells has room: the cached candidates replay, the missing cells
-   * are re-measured, and the round decides on a complete panel, or without
-   * the cells that answered and still hold no grade, which it names. A PoBB
-   * elimination is NOT a hole (a rule stopped that arm on evidence) and
-   * neither is a classifier-deprecated sample. */
+   * are re-measured, and the round decides on a complete panel, or names the
+   * cells that answered and still hold no grade, without those that lack the
+   * part it elects on. A PoBB elimination is NOT a hole (a rule stopped that
+   * arm on evidence) and neither is a classifier-deprecated sample. */
   panel_gate: 'strict' | 'off' | null;
   /** Halt after round 0 when the origin's degradation verdict is non-healthy,
    * instead of optimizing against a broken floor — the common failure while
@@ -5842,7 +5842,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "3b950636c3dedf41";
+export const SERVED_CONTRACT = "1932aceba8a42388";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6963,7 +6963,7 @@ export const STOP_REASON_INFO: Record<StopReason, StopReasonInfo> = {
   "nothing_kept": { label: "Nothing kept", outcome: "success", category: "search", has_traceback: false, next_step: "No round the run closed past the origin elected an arm, so the origin stands. Read the review for why its arms fell short, then start a campaign that searches otherwise or resume this one.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "readout.log", kind: null, press: null }, { field: "", value: "", reads: "", kind: "mint-campaign", press: null }, { field: "", value: "", reads: "", kind: "start-run", press: null }] },
   "rebased_to_fork": { label: "Rebased to fork", outcome: "success", category: "search", has_traceback: false, next_step: "", grades_selection: false, next_acts: [] },
   "paused": { label: "Paused", outcome: "paused", category: "operator", has_traceback: false, next_step: "Resuming picks it up at the next checkpoint.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
-  "panel_hole": { label: "Panel left holed", outcome: "halted", category: "limit", has_traceback: false, next_step: "The round is discarded, each hole named by its cause. Resuming asks again for what failed, a cell or its grader's ask, and stops here again while one still fails: mend what its error names. A cell that answered and holds no grade reads the same each time: once only such cells are left, resuming elects without them and names them.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
+  "panel_hole": { label: "Panel left holed", outcome: "halted", category: "limit", has_traceback: false, next_step: "The round is discarded, each hole named by its cause. Resuming asks again for what failed, a cell or its grader's ask, and stops here again while one still fails: mend what its error names. A cell that answered and holds no grade reads the same each time: once only such cells are left, resuming names them and elects, without those that lack the part it elects on.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
   "adapter_output_owed": { label: "Adapter output owed", outcome: "paused", category: "failure", has_traceback: false, next_step: "The round before's adapter landed nothing in its re-runs; resuming re-runs it before the next walk.", grades_selection: false, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }] },
   "optimizer_abort": { label: "Optimizer abort", outcome: "halted", category: "search", has_traceback: false, next_step: "The optimizer judged the run past recovering and said why: fix what it names, then resume, or start a fresh campaign.", grades_selection: true, next_acts: [{ field: "", value: "", reads: "", kind: "start-run", press: null }, { field: "", value: "", reads: "", kind: "mint-campaign", press: null }] },
   "spend_budget": { label: "Spend budget reached", outcome: "halted", category: "budget", has_traceback: false, next_step: "The spend cap counts every launch so far, and a resume holds the bench's set-aside again: the stop names the cap that runs another cell, or says that it is not known. A cap raised by itself goes to the campaign's running cycles: name it as the run starts, or pause them, then raise it and resume.", grades_selection: true, next_acts: [{ field: "budget.usd", value: "the cap the stop names, or more", reads: "", kind: "start-run", press: null }] },

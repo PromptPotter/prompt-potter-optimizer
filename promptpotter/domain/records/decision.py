@@ -76,8 +76,9 @@ class PanelCoverage(DecisionInputs, kind="panel_coverage"):
 class PanelGatePass(DecisionInputs, kind="panel_gate_pass"):
     """A round elected past the cells no re-walk can fill, on the launch that resumed its halt."""
 
-    # Each holed arm's cells that hold no grade, by sample key.
-    ungraded: dict[ArmKey, list[str]]
+    elects_on: str
+    # Each holed arm's cells by sample key, and the part each lacks: the elected one where it lacks that.
+    ungraded: dict[ArmKey, dict[str, str]]
     said: str
 
 
