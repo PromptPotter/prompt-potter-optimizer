@@ -8,7 +8,7 @@ from pydantic import Field
 
 from promptpotter.application.bench.line import bench_line, line_launches, line_passes, live_cycle_run, read_bench
 from promptpotter.application.command_reading import CampaignRoots, RefusedRoot, StandingRoot, roots_read
-from promptpotter.application.commands.launching import start_preview
+from promptpotter.application.commands.launching import asked_alone, start_preview
 from promptpotter.application.datasets.authored import effective_config, load_dataset_campaign_config
 from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.head_to_head_price import capped_cost, costs_text
@@ -986,18 +986,19 @@ def _offered(ask: _Ask) -> str:
     return " ".join(filter(None, (ask.need, f"{run}.", ask.cost, ask.after)))
 
 
-def _asked_again(stores: Stores, root: RefusedRoot) -> _Ask:
+def _asked_again(stores: Stores, root: RefusedRoot) -> str | _Ask:
     """The refused *root* named with why, and its own act asked again as it was asked, for it alone."""
     filed = stores.commands.book().filing(root.command_id)
     assert filed is not None and isinstance(filed.payload, RootsPayload), "a refused root is read off its filing"
-    asked = filed.payload.model_dump(mode="json", exclude_unset=True)
-    alone = [one for one in asked["roots"] if one["label"] == root.label]
-    press = type(filed.payload).model_validate(asked | {"roots": alone, "into": root.campaign_name})
-    assert isinstance(press, MintCampaignPayload | StartCheckinPayload), "a start names roots"
-    stated = isinstance(press, MintCampaignPayload) and press.campaign_config is not None
-    said = " ".join(root.refusal.message.split()).rstrip(".")
-    after = "FILE holds the declaration it was asked on." if stated else ""
-    return _Ask(f"{root.said.label}: {root.refusal.code}: {said}.", press, after=after)
+    need = f"{root.said.label}: {root.refusal.code}: {' '.join(root.refusal.message.split()).rstrip('.')}."
+    try:
+        press = asked_alone(stores, filed.payload, root.command_id, root.label, root.campaign_name)
+    except PotterError as gone:
+        return _refused(need, str(gone))
+    after = ""
+    if isinstance(press, MintCampaignPayload) and press.campaign_config is not None:
+        after = "FILE holds the declaration it was asked on, less any `optimization.nodes`: the root names its own."
+    return _Ask(need, press, after=after)
 
 
 def _campaign_fold(stores: Stores, campaign_name: str | None) -> tuple[AnswerState | None, list[str | _Ask]]:
