@@ -107,6 +107,14 @@ class BoundValue(FrozenModel):
     n: int | None
 
 
+class Pending(NamedTuple):
+    """An aggregate over a selection with no value yet: what it *reads*, the parts it names written out, which its
+    value is filed by, and the *parts* reading it, absent on every cell."""
+
+    reads: str
+    parts: frozenset[str]
+
+
 class PartReading(FrozenModel):
     """A text read over its reader's rows (`CompiledExpression.read`): its value, ``None`` where any term it needs is
     absent, and each term by its canonical text; an absent term is left out."""
@@ -177,10 +185,10 @@ class Evaluator:
     labels: tuple[str, ...] | None
     # Each part's text, by name.
     texts: Mapping[str, str]
-    # The contract rows the knob's parts' closures apply to `predicted`, or to the gold alone: what shapes the target.
+    # The contract rows the knob's parts' closures apply to `predicted`: what shapes the target.
     contract_rows: tuple[str, ...]
-    # Each aggregate over a selection with no value yet, with the parts reading it, absent on every cell.
-    pending: Mapping[str, frozenset[str]]
+    # Each aggregate over a selection with no value yet, by its text.
+    pending: Mapping[str, Pending]
     # A cell's grade, beside the words each grader request its provider failed on, by key.
     reads_cell: Callable[[MeasuredCell, Mapping[str, str]], Grade]
     # Each pending aggregate's value and row count over a selection's cells (`bind`).
@@ -191,11 +199,17 @@ class Evaluator:
     reads_cold: bool
     # The calls `reads_cell`'s grade makes, each reply it reads and each it awaits.
     asks_cell: Callable[[MeasuredCell, Mapping[str, str]], tuple[GraderAsk, ...]]
+    # The calls a cell may still make before it is graded, one behind a condition included, each at its widest text.
+    may_ask_cell: Callable[[MeasuredCell], tuple[GraderAsk, ...]]
 
     def asks(self, facts: MeasuredCell, failed: Mapping[str, str] | None = None) -> tuple[GraderAsk, ...]:
         """The calls the sending parts make as `grade` reads *facts*, so one behind a condition asks once what it reads
         is answered: none on an errored cell, nor where a binding is absent."""
         return () if facts.errored or not self.sending else self.asks_cell(facts, failed or {})
+
+    def may_ask(self, facts: MeasuredCell) -> tuple[GraderAsk, ...]:
+        """The most *facts*' row may ask from here, which its one hold covers (`replies.py::ask`)."""
+        return () if facts.errored or not self.sending else self.may_ask_cell(facts)
 
     def bind(self, cells: Iterable[MeasuredCell]) -> dict[str, tuple[float, int]]:
         """Each pending aggregate as *cells*, its selection's rows, read it: what the selection's close files."""
@@ -221,10 +235,8 @@ class Evaluator:
     def grade(self, facts: MeasuredCell, failed: Mapping[str, str] | None = None) -> GradedCell:
         return GradedCell(facts, self.reads_cell(facts, failed or {}))
 
-    def sheet(self, facts: Iterable[MeasuredCell], unanswered: Iterable[str] = ()) -> CellSheet:
-        """*facts* graded, each request in *unanswered* read as holding no reply, whatever landed since."""
-        failed = dict.fromkeys(unanswered, "")
-        return self.graded(self.grade(cell, failed) for cell in facts)
+    def sheet(self, facts: Iterable[MeasuredCell]) -> CellSheet:
+        return self.graded(map(self.grade, facts))
 
     def graded(self, cells: Iterable[GradedCell]) -> CellSheet:
         """Cells this evaluator already graded, under its facts."""

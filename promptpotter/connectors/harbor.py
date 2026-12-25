@@ -61,10 +61,10 @@ from promptpotter.infrastructure.docker_host import (
 )
 from promptpotter.infrastructure.llm.base import ChatMessage, ChatRequest, send_bound
 from promptpotter.infrastructure.llm.capabilities import context_window, sent_llm_bound
-from promptpotter.infrastructure.llm.registry import host_key_attr, openai_compat_spec
+from promptpotter.infrastructure.llm.registry import GATEWAYS, host_key_attr, openai_compat_spec
 from promptpotter.infrastructure.llm.send_failure import NOT_THE_PROMPT, FailedSendError
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, drawn_budget
-from promptpotter.infrastructure.llm.spend_book import CallLabel
+from promptpotter.infrastructure.llm.spend_book import CallLabel, cell_unread_sends
 from promptpotter.infrastructure.llm.wallet import account_stores, keyed_client, sending_key
 from promptpotter.infrastructure.store.dataset_access import MATERIALIZED_PANEL_FILE
 from promptpotter.infrastructure.store.io import rmtree_robust, write_bytes, yaml_text
@@ -119,7 +119,7 @@ _SEND_KEYS = ("temperature", "top_p", "reasoning_effort", "max_tokens")
 # What terminus-2 itself reads.
 _TERMINUS_KEYS = ("max_turns", "parser_name", "enable_summarize", "store_all_messages")
 # The most input one send may carry: the hold is sized on it, terminus-2 reads it off
-# `get_model_context_limit`, never its kwargs, and `_AgentModel` halts a send past it.
+# `get_model_context_limit`, never its kwargs, and `_AgentModel` sends nothing past it.
 _CONTEXT_LIMIT_KEY = "context_limit"
 # Owned by `nodes.agent.config`, so a panel's `agent.kwargs` may set none of them.
 AGENT_KWARG_KEYS = frozenset((*_SEND_KEYS, *_TERMINUS_KEYS, _CONTEXT_LIMIT_KEY))
@@ -422,12 +422,8 @@ def _refuse_send_faults(agent_name: str, cfg: NodeCall) -> None:
             f"{'model' if provider else 'provider'}, so its agent has nothing to send on."
         )
     # Its agent sends through an OpenAI-compatible client (`keyed_client`), never `anthropic`'s.
-    if (spec := openai_compat_spec(provider)) is None:
-        raise OperatorInputError(f"{where}: {provider!r} is no OpenAI-compatible provider.")
-    if cfg.route_order and not spec.gateway:
-        raise OperatorInputError(
-            f"{where} sets `route_order` on {provider!r}, which is no gateway: it has no host behind it to route to."
-        )
+    if openai_compat_spec(provider) is None:
+        raise OperatorInputError(f"{where}:{provider!r} is no OpenAI-compatible provider.")
 
 
 def _sent_spend_bound(
@@ -489,8 +485,7 @@ async def _version_check(_http: httpx.AsyncClient, _base_url: str) -> str | None
         import harbor
     except ImportError:
         return None
-    version = str(getattr(harbor, "__version__", "") or "")
-    return ".".join(version.split(".")[:2]) if version else None
+    return ".".join(harbor.__version__.split(".")[:2])
 
 
 async def _preflight(_backend_url: str) -> str | None:
@@ -579,12 +574,10 @@ _OUTCOME_NOTE_CAP = 300
 
 
 def _tail(text: str, cap: int) -> str:
-    clean = strip_terminal(text)
-    lines = [ln.rstrip() for ln in clean.splitlines()]
     out: list[str] = []
     size = 0
-    for line in reversed(lines):
-        if not line:
+    for raw in reversed(strip_terminal(text).splitlines()):
+        if not (line := raw.rstrip()):
             continue
         if size + len(line) > cap:
             break
@@ -775,11 +768,35 @@ def _trial_failures(result: TrialResult) -> list[tuple[str, str]]:
     ]
 
 
-def _credit_refusal(result: TrialResult) -> tuple[str, ErrorCategory] | None:
+# Harbor's names for what its provider answered an agent that sends by itself (`harbor/agents/installed/base.py`).
+_PROVIDER_FAILURES = {
+    "AgentAuthenticationError": ErrorCategory.KEY_REJECTED,
+    "ApiUsageLimitError": ErrorCategory.PROVIDER_CREDIT,
+    "ApiRateLimitError": ErrorCategory.PROVIDER_THROTTLED,
+    "ApiInternalServerError": ErrorCategory.SERVER,
+    "ApiOverloadedError": ErrorCategory.SERVER,
+    "ApiConnectionClosedError": ErrorCategory.SERVER,
+    "ApiResponseStalledError": ErrorCategory.SERVER,
+}
+# Vibe's own budgets, which Harbor names a usage limit too.
+_OWN_LIMIT = re.compile(r"price limit exceeded: \$|turn limit of \d+ reached|token limit exceeded: \d")
+
+
+def _agent_failure(kind: str, detail: str) -> ErrorCategory | None:
+    if is_provider_credit_refusal(detail):
+        return ErrorCategory.PROVIDER_CREDIT
+    # Harbor names no type for a 401 the agent words as an API error.
+    if kind == "UnknownApiError" and "API Error: 401" in detail:
+        return ErrorCategory.KEY_REJECTED
+    return None if _OWN_LIMIT.search(detail) else _PROVIDER_FAILURES.get(kind)
+
+
+def _provider_failure(result: TrialResult, provider: str | None) -> tuple[str, ErrorCategory] | None:
     """An installed agent's provider speaks only through the harness's words; ours, at its close."""
-    for _, detail in _trial_failures(result):
-        if is_provider_credit_refusal(detail):
-            return (f"the provider account is out of credit: {detail[:300]}", ErrorCategory.PROVIDER_CREDIT)
+    for kind, detail in _trial_failures(result):
+        if (category := _agent_failure(kind, detail)) is not None:
+            # Its end: a failed command is quoted before what it answered.
+            return f"{provider or 'a provider'} answered the agent {category} ({kind}): {detail[-300:]}", category
     return None
 
 
@@ -797,15 +814,10 @@ def _infrastructure_failure(result: TrialResult) -> tuple[str, ErrorCategory] | 
     if result.verifier_result is not None and result.verifier_result.rewards:
         return None
     for log in _trial_root(result).rglob("test-stdout.txt"):
-        if log.parent.name == "verifier" and (line := _first_line(log, _FETCH_FAILURE)):
+        if log.parent.name == "verifier" and (match := _FETCH_FAILURE.search(text := _read(log))):
+            line = text[match.start() :].partition("\n")[0][:300]
             return (f"the verifier could not download what it installs: {line}", ErrorCategory.CONNECTION)
     return None
-
-
-def _first_line(path: Path, pattern: re.Pattern[str]) -> str | None:
-    text = _read(path)
-    match = pattern.search(text)
-    return None if match is None else text[match.start() :].partition("\n")[0][:300]
 
 
 def _unscoreable_step(result: TrialResult) -> str | None:
@@ -950,18 +962,14 @@ class _Episode:
         return model
 
 
-def _panel_dir(workload: InProcessWorkload) -> Path:
-    if workload.experiment_dir is None:
-        raise CellUnscoreableError("a harbor cell ran with no panel directory to resolve", spent={})
-    return workload.experiment_dir
-
-
 def _episode(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any]) -> _Episode:
     task = sample.source_pin
     if task is None:
         raise CellUnscoreableError(
             f"harbor task {sample.query!r} carries no pin, so it is no row of a panel.", spent={}
         )
+    if workload.experiment_dir is None:
+        raise CellUnscoreableError("a harbor cell ran with no panel directory to resolve", spent={})
     panel: HarborPanel = workload.experiment
     agent_cfg = panel.agent
     # From the node config, never the panel's agent block (`datasets/CLAUDE.md`).
@@ -974,7 +982,7 @@ def _episode(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any
     return _Episode(
         query=sample.query,
         task=task,
-        task_root=_panel_dir(workload),
+        task_root=workload.experiment_dir,
         reward_key=panel.reward_key or DEFAULT_TASK_REWARD_KEY,
         agent_name=agent_name,
         agent_kwargs=agent_kwargs,
@@ -1058,11 +1066,12 @@ class _AgentModel:
         self._context_limit = limit
         self.usage: TokenAccount | None = TokenAccount()
         self._answered = 0
-        # Each request the provider counted, and its count.
+        # Each request the provider counted, and its count; each reply it billed, at the bill's tokens or its fewer bytes.
         self._counted: list[tuple[Sequence[ChatMessage], int]] = []
+        self._replied: dict[str, int] = {}
         self._cost: float | None = 0.0
-        # The agent's sends that closed with their bill unread.
-        self.unread_sends = 0
+        # The answered calls whose usage `usage` lacks; and the cell's lost sends before this attempt.
+        self._uncounted, self._lost_before = 0, cell_unread_sends()
         # A refusal, a halt, or a fault its send budget closed, is raised again on every later call:
         # terminus-2 retries a failed query (`_query_llm`) past the one budget, unsent.
         self._ended: SendRefusedError | FailedSendError | CellHaltedError | None = None
@@ -1092,13 +1101,17 @@ class _AgentModel:
         )
         sized = self._sized(request.messages)
         if sized > self._context_limit:
-            self._ended = CellHaltedError(
+            said = (
                 f"harbor task {self._episode.query!r} was stopped: its agent asked to send about {sized} "
                 f"input tokens, past the `{_CONTEXT_LIMIT_KEY}: {self._context_limit}` its spend bound was "
-                f"sized on (nodes.{AGENT_NODE}.config); nothing was sent.",
-                spent={},
+                f"sized on (nodes.{AGENT_NODE}.config); nothing was sent."
             )
+            # As the provider's own refusal below; with no history to cut, the agent would ask for ever.
+            if message_history and (call.model_extra or {}).get("enable_summarize", True):
+                raise ContextLengthExceededError(said)
+            self._ended = CellHaltedError(said, spent={})
             raise self._ended
+        lost = cell_unread_sends()
         try:
             reply = await self._client.chat(request, label=_AGENT_SEND)
         except ContextOverflowError as exc:
@@ -1106,20 +1119,18 @@ class _AgentModel:
             raise ContextLengthExceededError(str(exc)) from exc
         except (SendRefusedError, FailedSendError) as exc:
             self._ended = exc
-            if isinstance(exc, FailedSendError) and exc.outcome.closed_unread:
-                self.unread_sends += 1
             raise
         except Exception as exc:
-            # A refusal before generation bills nothing; a fault past the reply may have.
-            if not isinstance(exc, UngeneratedRequestError):
-                self.unread_sends += 1
+            # A refusal before generation bills nothing; a fault past the reply may have, where its send was not lost.
+            self._uncounted += not isinstance(exc, UngeneratedRequestError) and cell_unread_sends() == lost
             raise
         self._answered += 1
         if reply.usage is not None and reply.usage.input:
             self._counted.append((request.messages, reply.usage.input))
+            self._replied[reply.content] = min(reply.usage.output, len(reply.content.encode()))
         self.usage = None if self.usage is None or reply.usage is None else self.usage + reply.usage
         self._cost = usd_sum(self._cost, reply.cost_usd)
-        self.unread_sends += reply.unread_sends
+        self._uncounted += reply.sends[-1].closed_unread
         if reply.finish_reason == "length":
             raise OutputLengthExceededError(
                 f"{self._model} stopped at its max_tokens", truncated_response=reply.content
@@ -1139,11 +1150,13 @@ class _AgentModel:
 
     def _sized(self, messages: Sequence[ChatMessage]) -> int:
         """The most tokens *messages* can be: what the provider counted of a request they go on from, any of the
-        agent's histories, and the bytes added since; whole, bytes, as the hold reads them, several to a token."""
-        sizes = [send_bound(None, sent=messages, max_tokens=None).input_tokens]
-        for sent, counted in self._counted:
+        agent's histories, and what was added since: a reply at its bill, any other text in bytes, several to a token."""
+        sizes = []
+        for sent, counted in [((), 0), *self._counted]:
             shared = sum(1 for _ in takewhile(lambda pair: pair[0] == pair[1], zip(sent, messages, strict=False)))
-            sizes.append(counted + send_bound(None, sent=messages[shared:], max_tokens=None).input_tokens)
+            billed = [self._replied.get(turn["content"], 0) for turn in messages[shared:]]
+            unbilled = [turn for turn, bill in zip(messages[shared:], billed, strict=True) if not bill]
+            sizes.append(counted + sum(billed) + send_bound(None, sent=unbilled, max_tokens=None).input_tokens)
         return min(sizes)
 
     def get_model_context_limit(self) -> int:
@@ -1155,6 +1168,11 @@ class _AgentModel:
     @property
     def spent(self) -> TokenAccount | None:
         return self.usage if self._answered else None
+
+    @property
+    def unread_sends(self) -> int:
+        """This attempt's sends whose usage is not in `usage`: those the account's book holds unanswered, and `_uncounted`."""
+        return self._uncounted + cell_unread_sends() - self._lost_before
 
     @property
     def cost_usd(self) -> float | None:
@@ -1240,7 +1258,8 @@ async def _attempt(episode: _Episode) -> _Ran:
                 await _reuse_task_image(trial.agent_environment, episode.tools, proxied=episode.cached)
         if installed:
             result, usage = await _installed_run(trial, episode)
-            return _Ran(result, time.monotonic() - start, usage, None, _credit_refusal(result))
+            failure = _provider_failure(result, episode.call.provider)
+            return _Ran(result, time.monotonic() - start, usage, None, failure)
         result = await trial.run()
         elapsed = time.monotonic() - start
         if model is None:
@@ -1354,12 +1373,12 @@ async def _in_process_run(
     result, attempt_s, bill = await _run_episode(episode)
     reward = _reward(result, episode, bill)
     if (fault := _layout_fault(result, episode.agent_logs)) is not None:
-        raise cell_failure(
-            f"harbor task {episode.query!r} scored with {fault}: Harbor's trial layout moved "
-            f"under a connector written against series {EXPECTED_HARBOR_SERIES}, and the digest "
-            "and the skill arrival read it.",
-            ErrorCategory.PIPELINE,
-            spent=bill,
+        import harbor
+
+        # The install's fault, on every cell alike: it stops the run, charged to no arm.
+        raise BackendAnswerError(
+            f"harbor task {episode.query!r} scored with {fault}: Harbor {harbor.__version__} is installed, "
+            f"and this connector reads a trial as series {EXPECTED_HARBOR_SERIES} lays it out."
         )
     return {"data": _episode_data(result, episode, reward, attempt_s, bill)}
 
@@ -1494,6 +1513,7 @@ CONNECTOR = Connector(
     cell_envelope_s=cell_envelope_of(_CELL_ENVELOPE_S),
     sent_spend_bound=_sent_spend_bound,
     cells_priced=True,
+    sent_keys=lambda _node: {**dict.fromkeys(("provider", "model", *_SEND_KEYS)), "route_order": GATEWAYS},
     holds_own_sends=True,
     extract_experiment=_extract_experiment,
     experiment_model=HarborPanel,

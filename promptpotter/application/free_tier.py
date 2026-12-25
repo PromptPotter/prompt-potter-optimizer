@@ -33,7 +33,7 @@ def free_tier(root: Root) -> FreeTier:
 def on_free_tier(stores: Stores) -> bool:
     """The box's DEFAULT coupon: the host and a hand-granted account are outside it, and a delegate stands where its
     delegator's account does. What the tier binds of a run is `free_fence`'s."""
-    return not stores.identity.host and stores.grant.load() is None
+    return not stores.identity.host and stores.charges.folded.granted is None
 
 
 def tier_ceiling(stores: Stores) -> float | None:

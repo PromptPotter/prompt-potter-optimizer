@@ -10,16 +10,17 @@
   --color-text-on-accent:#0d0d0d;
   --color-border:#333333;
   --color-accent:#f59e0b; --color-accent-strong:#ea580c;
+  /* The accent again, for a gradient's stops alone: a mixed colour there blends in another space, one step off. */
   --color-accent-rgb:245,158,11;
-  --color-accent-glow:rgba(var(--color-accent-rgb),0.30);
+  --color-accent-glow:color-mix(in srgb,var(--color-accent) 30%,transparent);
   --color-selection:#dc2626;
   --color-ci:#b5afa5;
   --color-cache:#a78bfa;
   --color-overlap:#2dd4bf;
   /* Resolved by `components/candidates/series.ts` off the column holding the served `elects_on` (`headline-stats.ts::electedColumns`); a fourth alpha is lost on ~6px bars. */
   --series-elected:var(--color-accent);
-  --series-reading:rgba(var(--color-accent-rgb),0.45);
-  --series-counterfactual:rgba(var(--color-accent-rgb),0.70);
+  --series-reading:color-mix(in srgb,var(--color-accent) 45%,transparent);
+  --series-counterfactual:color-mix(in srgb,var(--color-accent) 70%,transparent);
   /* Categorical inks in the theme's own register (BRAND.md: molten on dark, no rainbow, green is gain only); neighbours alternate lightness. */
   --chart-series-1:#f59e0b; --chart-series-2:#ea580c;
   --chart-series-3:#ede9e1; --chart-series-4:#b45309;
@@ -74,23 +75,23 @@
   --color-background-tint:rgba(255,255,255,0.04);
   --color-background-tint-strong:rgba(255,255,255,0.12);
   /* The -bg / -border fills derive here and re-resolve per theme: :root and [data-theme] are both <html>. */
-  --status-tint:0.12; --status-edge:0.35;
-  --color-success:#10b981; --color-success-rgb:16,185,129;
+  --status-tint:12%; --status-edge:35%;
+  --color-success:#10b981;
   /* A run in flight: a lighter green than the gain green, never colour alone (its glyph and pulse). */
-  --color-live:#6ee7b7; --color-live-rgb:110,231,183; --color-live-text:var(--color-live);
-  --color-danger:#C53030;  --color-danger-rgb:197,48,48;
-  --color-warn:#f59e0b;    --color-warn-rgb:245,158,11;
-  --color-new:#3b82f6;     --color-new-rgb:59,130,246;
+  --color-live:#6ee7b7; --color-live-text:var(--color-live);
+  --color-danger:#C53030;
+  --color-warn:#f59e0b;
+  --color-new:#3b82f6;
   /* Browser-blue: the dark accent is orange, and an orange link reads as a button. */
   --color-link:#3b82f6; --color-link-hover:#60a5fa;
-  --color-success-bg:rgba(var(--color-success-rgb),var(--status-tint));
-  --color-success-border:rgba(var(--color-success-rgb),var(--status-edge));
-  --color-danger-bg:rgba(var(--color-danger-rgb),var(--status-tint));
-  --color-danger-border:rgba(var(--color-danger-rgb),var(--status-edge));
-  --color-warn-bg:rgba(var(--color-warn-rgb),var(--status-tint));
-  --color-warn-border:rgba(var(--color-warn-rgb),var(--status-edge));
-  --color-new-bg:rgba(var(--color-new-rgb),var(--status-tint));
-  --color-new-border:rgba(var(--color-new-rgb),var(--status-edge));
+  --color-success-bg:color-mix(in srgb,var(--color-success) var(--status-tint),transparent);
+  --color-success-border:color-mix(in srgb,var(--color-success) var(--status-edge),transparent);
+  --color-danger-bg:color-mix(in srgb,var(--color-danger) var(--status-tint),transparent);
+  --color-danger-border:color-mix(in srgb,var(--color-danger) var(--status-edge),transparent);
+  --color-warn-bg:color-mix(in srgb,var(--color-warn) var(--status-tint),transparent);
+  --color-warn-border:color-mix(in srgb,var(--color-warn) var(--status-edge),transparent);
+  --color-new-bg:color-mix(in srgb,var(--color-new) var(--status-tint),transparent);
+  --color-new-border:color-mix(in srgb,var(--color-new) var(--status-edge),transparent);
   --border-radius-sm:4px; --border-radius-md:6px; --border-radius-lg:10px;
   --font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
   --font-mono:"Cascadia Mono","SF Mono",Menlo,Consolas,monospace;

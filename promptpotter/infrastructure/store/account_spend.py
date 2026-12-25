@@ -7,7 +7,7 @@ from typing import ClassVar, NamedTuple
 
 from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_paths import Subject, WorkspaceDir
-from promptpotter.domain.money_fold import still_held
+from promptpotter.domain.money_fold import Grown, still_held
 from promptpotter.domain.records.money import Bill
 from promptpotter.domain.records.workspace import TombstoneRecord
 from promptpotter.domain.spend import PaidSpend
@@ -44,16 +44,17 @@ class _Bills:
     records: ClassVar[RecordClasses] = (Bill,)
 
     def __init__(self) -> None:
-        self._bills: list[Bill] = []
+        self._bills = Grown[int, Bill]()
 
     def feed(self, line: Bill) -> None:
-        self._bills.append(line)
+        self._bills.add(len(self._bills.held), line)
 
     def value(self) -> _Bills:
         return self
 
     def window(self, since: float, until: float) -> list[Bill]:
-        return [bill for bill in self._bills if since <= datetime.fromisoformat(bill.timestamp).timestamp() < until]
+        bills = self._bills.held.values()
+        return [bill for bill in bills if since <= datetime.fromisoformat(bill.timestamp).timestamp() < until]
 
 
 LedgerIndex.readers(_Tombstones, _Bills)

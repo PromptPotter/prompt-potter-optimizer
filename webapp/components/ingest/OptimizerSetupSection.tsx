@@ -1,16 +1,17 @@
 import { optimizerRosterRead } from "@/lib/api";
 import { BRAND } from "@/lib/brand";
 import { useConnector } from "@/lib/hooks/useConnector";
-import type { DraftEdit } from "@/lib/hooks/useIngestFlow";
 import { shownData, useRead } from "@/lib/hooks/useRead";
 import { heldRead } from "@/lib/read-cache";
+import { useIngest } from "@/lib/state/ingest-flow";
 import { closeView } from "@/lib/state/workspace";
 import { ReadState, SegmentedControl } from "@/components/ui";
 import { PipelineFlow } from "@/components/pipeline/PipelineFlow";
 import { NodeKnobsPanel } from "@/components/pipeline/NodeKnobsPanel";
 
 // Reads the connector read its knobs panel and graph read: a check-in's draft is its transport.
-export function OptimizerSetupSection({ onApply }: { onApply: (edit: DraftEdit) => void }) {
+export function OptimizerSetupSection() {
+  const { applyPatch } = useIngest();
   const pipeline = shownData(useConnector());
   const optimizer = pipeline?.optimizer ?? null;
   const setup = pipeline?.optimizer_setup ?? null;
@@ -37,7 +38,7 @@ export function OptimizerSetupSection({ onApply }: { onApply: (edit: DraftEdit) 
                 onChange={(name) => {
                   if (name === optimizer) return;
                   closeView("node");
-                  onApply({ config: { optimization: { optimizer: name } } });
+                  applyPatch({ config: { optimization: { optimizer: name } } });
                 }}
                 ariaLabel="Optimizer"
               />
@@ -55,7 +56,7 @@ export function OptimizerSetupSection({ onApply }: { onApply: (edit: DraftEdit) 
         }}
       </ReadState>
 
-      <NodeKnobsPanel onApply={onApply} />
+      <NodeKnobsPanel onApply={applyPatch} />
 
       {setup && (
         <PipelineFlow

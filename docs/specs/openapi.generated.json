@@ -1584,20 +1584,7 @@
           },
           "cells": {
             "items": {
-              "maxItems": 3,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "boolean"
-                }
-              ],
-              "type": "array"
+              "$ref": "#/components/schemas/WalkedCell"
             },
             "title": "Cells",
             "type": "array"
@@ -4516,35 +4503,6 @@
         "title": "Comparability",
         "type": "object"
       },
-      "Compare": {
-        "additionalProperties": false,
-        "description": "A fenced search: it reads only what a fresh run would, and of the tenant ruler this version plus its own lines.",
-        "properties": {
-          "kind": {
-            "const": "compare",
-            "default": "compare",
-            "title": "Kind",
-            "type": "string"
-          },
-          "ruler_version": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Ruler Version"
-          }
-        },
-        "required": [
-          "ruler_version"
-        ],
-        "title": "Compare",
-        "type": "object"
-      },
       "ConfigEdit": {
         "additionalProperties": false,
         "description": "A check-in edit's ``config``, by `CampaignConfig`'s own paths. Only the fields sent move\nanything: its ``exclude_unset`` dump is a layer of `campaign_config.py::CAMPAIGN_RULE`'s fold.",
@@ -7191,7 +7149,7 @@
             "type": "integer"
           },
           "unread_subjects": {
-            "description": "Asked and absent from every number under the metric: nothing scored, another evaluator grades them, no cell of theirs reads under it, or their campaign could not be read (a pool names each it could not).",
+            "description": "Asked and absent from every number under the metric: nothing scored, another evaluator or two grade them, no cell of theirs reads under it, or their campaign could not be read (a pool names each it could not).",
             "items": {
               "type": "string"
             },
@@ -8725,24 +8683,6 @@
             "title": "Optimizer",
             "type": "string"
           },
-          "purpose": {
-            "discriminator": {
-              "mapping": {
-                "compare": "#/components/schemas/Compare",
-                "optimize": "#/components/schemas/Optimize"
-              },
-              "propertyName": "kind"
-            },
-            "oneOf": [
-              {
-                "$ref": "#/components/schemas/Optimize"
-              },
-              {
-                "$ref": "#/components/schemas/Compare"
-              }
-            ],
-            "title": "Purpose"
-          },
           "root_name": {
             "anyOf": [
               {
@@ -8806,7 +8746,6 @@
           "root_name",
           "optimizer",
           "swapped_in",
-          "purpose",
           "bench_set",
           "guard",
           "treatment_digest",
@@ -13622,20 +13561,7 @@
           },
           "cells": {
             "items": {
-              "maxItems": 3,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "boolean"
-                }
-              ],
-              "type": "array"
+              "$ref": "#/components/schemas/WalkedCell"
             },
             "title": "Cells",
             "type": "array"
@@ -14137,20 +14063,6 @@
           }
         },
         "title": "OptimizationOverrides",
-        "type": "object"
-      },
-      "Optimize": {
-        "additionalProperties": false,
-        "description": "Every measurement and steer on disk is admissible.",
-        "properties": {
-          "kind": {
-            "const": "optimize",
-            "default": "optimize",
-            "title": "Kind",
-            "type": "string"
-          }
-        },
-        "title": "Optimize",
         "type": "object"
       },
       "OptimizerEntry": {
@@ -19736,14 +19648,14 @@
       },
       "StampedEnvelope": {
         "additionalProperties": false,
-        "description": "A cycle tail's frame as the stream serves it.",
+        "description": "A cycle's line as the stream serves it.",
         "properties": {
           "activity": {
             "$ref": "#/components/schemas/ActivityState",
             "description": "The run's current state as of this frame — what it is doing and what still holds. Whole on every frame, so a client renders the newest one and folds nothing."
           },
           "address": {
-            "description": "The address of the cycle whose stream it is.",
+            "description": "The address of the cycle whose line it is.",
             "title": "Address",
             "type": "string"
           },
@@ -22048,20 +21960,7 @@
           },
           "cells": {
             "items": {
-              "maxItems": 3,
-              "minItems": 3,
-              "prefixItems": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "boolean"
-                }
-              ],
-              "type": "array"
+              "$ref": "#/components/schemas/WalkedCell"
             },
             "title": "Cells",
             "type": "array"
@@ -22188,6 +22087,11 @@
             "title": "Label",
             "type": "string"
           },
+          "part": {
+            "description": "The part of it each level's `fitness` reads.",
+            "title": "Part",
+            "type": "string"
+          },
           "recorded": {
             "$ref": "#/components/schemas/OwnLevel",
             "description": "The level on every cell a round's decision read it on, re-read here."
@@ -22209,6 +22113,7 @@
         "required": [
           "label",
           "evaluator_id",
+          "part",
           "strategy",
           "fresh",
           "recorded",
@@ -22270,6 +22175,32 @@
           "queued"
         ],
         "type": "string"
+      },
+      "WalkedCell": {
+        "maxItems": 4,
+        "minItems": 4,
+        "prefixItems": [
+          {
+            "title": "Key",
+            "type": "string"
+          },
+          {
+            "title": "Answer",
+            "type": "string"
+          },
+          {
+            "title": "Replayed",
+            "type": "boolean"
+          },
+          {
+            "items": {
+              "type": "string"
+            },
+            "title": "Awaited",
+            "type": "array"
+          }
+        ],
+        "type": "array"
       },
       "WarmingDashboard": {
         "additionalProperties": false,
@@ -26536,63 +26467,6 @@
         ]
       }
     },
-    "/api/v1/cycles/{address}/events:subscribe": {
-      "get": {
-        "description": "Subscribe to a cycle's live ledger over SSE.\n\nNot found only for an unknown cycle; a running, paused or finished one answers one\n``stream_snapshot`` frame (``payload`` = the served dashboard, ``sequence`` = the head it\nread), then every later record as a bodiless frame (``kind`` = its record_type,\n``sequence`` = its ledger offset), with a heartbeat comment every 15 s. Resumed on\na frame's ``since``, it answers only the lines past it. It ends once its caller's\nsession or token no longer stands.",
-        "operationId": "cycle_events_api_v1_cycles__address__events_subscribe_get",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "address",
-            "required": true,
-            "schema": {
-              "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
-              "maxLength": 1024,
-              "minLength": 1,
-              "title": "Address",
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "since",
-            "required": false,
-            "schema": {
-              "anyOf": [
-                {
-                  "minimum": 0,
-                  "type": "integer"
-                },
-                {
-                  "type": "null"
-                }
-              ],
-              "description": "The `sequence` of the last frame the asker read.",
-              "title": "Since"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Successful Response"
-          },
-          "default": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorEnvelope"
-                }
-              }
-            },
-            "description": "Default Response"
-          }
-        },
-        "summary": "Cycle-Events",
-        "tags": [
-          "Reads"
-        ]
-      }
-    },
     "/api/v1/cycles/{address}/export": {
       "get": {
         "description": "One reading of the cycle, chosen by what its reader does next — the CLI's ``export --tier``.\n\n``chat`` and ``report`` are text to paste, ``deploy`` is ``export.json``; ``notebook`` and\n``package`` are several files, served as one zip. ``deploy`` and ``package`` are refused as a\nconflict until the cycle has written ``export.json``.",
@@ -27423,7 +27297,7 @@
             "required": false,
             "schema": {
               "default": "",
-              "description": "The subject, in `subject`'s grammar, whose campaign's evaluator grades the read; unset, the oldest campaign's. A subject another evaluator grades is not read: it is named in `unread_subjects` and said why, never a refusal of the read. It is `subject_a` of every pair holding it, so each lift there is over it.",
+              "description": "The subject, in `subject`'s grammar, whose cycle's evaluator grades the read (a campaign's, its origin's); unset, the oldest campaign's. A subject it does not grade is not read: it is named in `unread_subjects` and said why, never a refusal of the read. The subject named is `subject_a` of every pair holding it, so each lift there is over it.",
               "title": "Graded By",
               "type": "string"
             }
@@ -27470,8 +27344,65 @@
     },
     "/api/v1/feed": {
       "get": {
-        "description": "What moved, over SSE: a ``FeedFrame`` hints a re-ask; each read's body is the truth.",
+        "description": "What moved, and one cycle's live ledger beside it, over SSE: a page's one stream.\n\nA move (``subject``, ``version``) hints a re-ask, never the body. With an ``address``, that cycle's lines too: one\n``stream_snapshot`` frame (``payload`` = the served dashboard, ``sequence`` = the head it read), then every later\nrecord as a bodiless frame (``kind`` = its record_type, ``sequence`` = its ledger offset). A cycle the caller does\nnot read, or not yet, sends no line: its own reads say why. Resumed on ``stood`` and ``since``, only what came past\neach. A heartbeat comment every 15 s; it ends once its caller's session or token no longer stands.",
         "operationId": "feed_api_v1_feed_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "address",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 1024,
+                  "pattern": "^([a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]~)*[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The cycle whose lines are sent beside the moves.",
+              "title": "Address"
+            }
+          },
+          {
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minimum": 0,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The `sequence` of its last frame the asker read.",
+              "title": "Since"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stood",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^[0-9a-f]+:[0-9]{1,18}$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The last move's `version`, as `process:n`.",
+              "title": "Stood"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful Response"
@@ -27793,7 +27724,7 @@
     },
     "/api/v1/hierarchy/{address}/@": {
       "get": {
-        "description": "The cycle's chronology: its steps, its forks' and its inner runs', merged by time.\n\nThe replay read: the SSE tail always seeks to EOF, so history has no other home. Windowed\nnewest-first, delivered oldest-first; ``before`` is the opaque ``cursor_prev`` of a prior\nwindow (absent = the head window, malformed = refused). Consecutive windows page back without\noverlap or hole; any window revalidates with ``If-None-Match``.",
+        "description": "The cycle's chronology: its steps, its forks' and its inner runs', merged by time.\n\nThe replay read: the feed's lines begin at the head, so history has no other home. Windowed\nnewest-first, delivered oldest-first; ``before`` is the opaque ``cursor_prev`` of a prior\nwindow (absent = the head window, malformed = refused). Consecutive windows page back without\noverlap or hole; any window revalidates with ``If-None-Match``.",
         "operationId": "hierarchy_steps_api_v1_hierarchy__address____get",
         "parameters": [
           {

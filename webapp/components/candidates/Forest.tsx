@@ -3,7 +3,7 @@ import { fmtPlotted } from "@/lib/format";
 import { useWidth } from "@/lib/hooks/useWidth";
 import { cx } from "@/lib/cx";
 import { pressable } from "@/components/ui";
-import { figureOf, roundLabel, tagLabel } from "@/lib/derivations";
+import { figureOf, metricLevel, roundLabel, tagLabel } from "@/lib/derivations";
 import {
   CYCLE_MINT_INFO,
   type CycleMint,
@@ -18,14 +18,15 @@ import {
   NODE_R,
   TOP_PAD,
   extentKeys,
-  layout,
-  type CladogramAnchor,
+  freed,
   type Density,
   type LaneLayout,
   type RoundNodePos,
 } from "./lineage-tree";
 
-export interface CladogramPin extends CladogramAnchor {
+interface CladogramPin {
+  // The candidate's address.
+  address: string;
   // A `var()` reference (`theme.ts::seriesVar`), never a resolved value.
   ink: string;
 }
@@ -159,7 +160,6 @@ const CandidateNode = memo(function CandidateNode({
 
 export function Forest({
   tree,
-  valueByKey,
   metric,
   part,
   expanded,
@@ -167,7 +167,6 @@ export function Forest({
   ctx,
 }: {
   tree: HierarchyCampaign;
-  valueByKey: ReadonlyMap<string, number | null>;
   metric: BenchColumn;
   // The part `metric` reads, by its served name.
   part: string;
@@ -178,10 +177,9 @@ export function Forest({
   const boxRef = useRef<HTMLDivElement>(null);
   const boxW = useWidth(boxRef);
   const { viewedKey, isPicked, onPickCandidate, pins, answered } = ctx;
-  const valOf = (n: RoundNodePos): number | null =>
-    valueByKey.get(n.candKey) ?? null;
+  const valOf = (n: RoundNodePos): number | null => metricLevel(metric, n.node.facts.reading);
   const { laneByKey, ends, width, totalLaneRows, maxCol, d, nodes: laid, segs } = useMemo(
-    () => layout({ freed: tree, expanded, boxW }),
+    () => freed(tree, expanded, boxW),
     [tree, expanded, boxW],
   );
   const nodes = useMemo(
@@ -192,7 +190,7 @@ export function Forest({
     () =>
       pins
         .flatMap((c) => {
-          const keys = extentKeys(tree, c);
+          const keys = extentKeys(tree, c.address);
           return keys === null ? [] : [{ ink: c.ink, keys }];
         })
         .sort((a, b) => a.keys.size - b.keys.size),

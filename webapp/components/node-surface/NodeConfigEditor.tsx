@@ -1,6 +1,5 @@
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import {
-  type CapabilityMenu,
   type DraftPatch,
   type ModelCapability,
   type NodeConfigParam,
@@ -33,8 +32,6 @@ export function NodeConfigEditor(props: {
   node: string | undefined;
   readOnly: boolean;
   compact: boolean | undefined;
-  // Absent = UNKNOWN, never "no model supports it".
-  modelCapabilities: CapabilityMenu | undefined;
   onApply: ((patch: DraftPatch) => void) | undefined;
   onNarrowing: ((node: string, rows: ParamIntent[]) => void) | undefined;
   onChange: ((overlay: Record<string, Record<string, unknown>>) => void) | undefined;
@@ -48,13 +45,12 @@ export function NodeConfigEditor(props: {
     node,
     readOnly,
     compact = false,
-    modelCapabilities,
     onApply,
     onNarrowing,
     onChange,
     keysAskedElsewhere,
   } = props;
-  const { read, config: declared, reach, isSingleNode } = useNodeSchema(scope, address);
+  const { read, config: declared, reach, capabilities, isSingleNode } = useNodeSchema(scope, address);
   const nodeId = node ?? "";
   // Keyed on its content: an answer whose base holds the same values keeps an edit in flight.
   const base = useStableContent(useMemo(() => configRows(declared, overlay, mode, node), [declared, overlay, mode, node]));
@@ -152,7 +148,8 @@ export function NodeConfigEditor(props: {
     update(i, { allowed: [...r.allowed, value] });
   };
 
-  const { model: pickedModel, caps } = pickedRoute(rows, modelCapabilities);
+  // A route is one node's: an editor over the whole pipeline names none.
+  const { model: pickedModel, caps } = pickedRoute(rows, node === undefined ? null : capabilities);
   const lockable = (r: ConfigRow) => narrowChannel && drawn(r) && r.lockable;
 
   return stands(() => (

@@ -177,10 +177,6 @@ class LLMResponse(StrictModel):
         """What its sends booked, unknown where one's bill is, never a smaller price."""
         return Booked(self.sends).usd
 
-    @property
-    def unread_sends(self) -> int:
-        return Booked(self.sends).unread_sends
-
 
 # Per read gap: a reasoning model may think for minutes before its first byte.
 WIRE_TIMEOUT_S = 600.0

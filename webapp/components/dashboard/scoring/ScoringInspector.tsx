@@ -1,16 +1,17 @@
 import { openView, pickCandidate, usePick, useViewed } from "@/lib/state/workspace";
 import { useRound } from "@/lib/hooks/useRound";
-import type { SelectedCandidate } from "@/lib/types";
+import { servedArm } from "@/lib/derivations";
+import type { DocumentAt } from "@/lib/types";
 import { Button, ReadState, type PaneDetail } from "@/components/ui";
 import { SearchpointDocument } from "@/components/searchpoint/SearchpointDocument";
 
 // The picked candidate opened: its Document, and a door to Leader.
-function ScoringInspector({ address, selected }: { address: string; selected: SelectedCandidate }) {
+function ScoringInspector({ at }: { at: DocumentAt }) {
   return (
     <>
       {/* A door with no write: Leader already reads the pick beside its origin and the pins. */}
-      <Button onClick={() => openView("leader")}>Read {selected.label} in Leader</Button>
-      <SearchpointDocument at={{ address, ...selected }} beside={null} />
+      <Button onClick={() => openView("leader")}>Read {at.label} in Leader</Button>
+      <SearchpointDocument at={at} beside={null} />
     </>
   );
 }
@@ -22,14 +23,14 @@ export function usePickedDetail(): PaneDetail | null {
   const pick = usePick();
   const round = useRound(pick ? address : null, pick?.round ?? null);
   if (pick === null || address === null) return null;
-  const arm = round.reading(pick.arm)?.arm;
+  const arm = servedArm(round.arms, pick.arm)?.reading.arm;
   return {
     subject: pick.address,
     label: arm ? `Scoring · ${arm.label}` : "Scoring",
     onClose: () => pickCandidate(null),
     children: (
       <ReadState read={round.read} subject={`round ${pick.round}`}>
-        {() => arm && <ScoringInspector address={address} selected={{ round: arm.round, arm: arm.key, label: arm.label }} />}
+        {() => arm && <ScoringInspector at={{ address, round: arm.round, arm: arm.key, label: arm.label }} />}
       </ReadState>
     ),
   };

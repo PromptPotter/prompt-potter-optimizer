@@ -20,7 +20,6 @@ from promptpotter.application.scoring.formula.functions import (
     two_valued,
     unit_interval,
 )
-from promptpotter.domain.bank import Bank
 from promptpotter.domain.pipeline_schema import NodeRole, PipelineNode, PipelineSchema, ReplyForm
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.scoring import (
@@ -45,7 +44,6 @@ from promptpotter.shared.answer_text import (
     text_list_items,
     text_list_rank,
 )
-from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.plugin_registry import Registry
 from promptpotter.shared.worded import Worded
 
@@ -309,7 +307,7 @@ def _json(text: str) -> object:
         return None
 
 
-def _as_text(value: object) -> str | None:
+def as_text(value: object) -> str | None:
     """The text a matcher reads of *value*, a field's (`_field`) or a whole reply; ``None`` where it holds none."""
     if value is None or value is ABSENT:
         return None
@@ -325,9 +323,9 @@ def _reading_text(match: Callable[..., float]) -> Callable[..., float]:
     def call(predicted: object, ground_truth: object, *options: object, **named: object) -> float:
         if isinstance(ground_truth, list | dict):
             raise TypeError("a text matcher grades one gold, not a list or an object of them: `same` reads those")
-        if (gold := _as_text(ground_truth)) is None:
+        if (gold := as_text(ground_truth)) is None:
             raise BindingAbsentError("a matcher read a gold the row does not carry")
-        return 0.0 if (said := _as_text(predicted)) is None else match(said, gold, *options, **named)
+        return 0.0 if (said := as_text(predicted)) is None else match(said, gold, *options, **named)
 
     return call
 
@@ -377,14 +375,15 @@ def is_object_gold(text: str) -> bool:
     return _graded_fields(_json(text)) is not None
 
 
-# The share of an object gold's fields a JSON reply spells: what a draft grades such a bank by.
-FIELD_SHARE = "average(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))"
+# Which of an object gold's fields a JSON reply spells, and their share: what a draft grades such a bank by.
+FIELD_GRADES = "(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))"
+FIELD_SHARE = f"average{FIELD_GRADES}"
 
 
 def _same(said: object, accepted: object) -> float:
     """1.0 where *said* spells *accepted*, or one of its list of spellings, as `_field_value` spells them; a gold the
     row does not hold leaves the cell unscored."""
-    if _as_text(accepted) is None:
+    if as_text(accepted) is None:
         raise BindingAbsentError("a matcher read a gold the row does not carry")
     if said is ABSENT or (spelled := _field_value(said)) is None:
         return 0.0
@@ -625,7 +624,7 @@ _FIELD_ROWS: tuple[Function, ...] = (
             ports="no published grader: the graded field names of an object gold",
         ),
     ),
-    Function(name="same", call=_same, answers=two_valued, revision=1),
+    Function(name="same", call=_same, answers=two_valued, revision=2),
     Function(name="rank_within", call=_rank_within, answers=two_valued, revision=1),
     Function(name="in_ranking", call=_in_ranking, answers=two_valued, revision=1),
 )
@@ -669,26 +668,6 @@ def fitting_texts(truths: Sequence[str]) -> list[str]:
     fit = [(name, c) for name in fitting_rows(truths) if (c := FUNCTIONS.get(name).contract)]
     share = object_share(truths) if all(c.grades is None for _, c in fit) else None
     return [*([share] if share else ()), *(fitness_text(name, c) for name, c in fit)]
-
-
-def refuse_gold_outside_contract(rows: Sequence[str], bank: Bank | None) -> None:
-    """RAISES where a row of *bank* holds a gold one of the contract *rows* does not grade (`AnswerContract.grades`),
-    named by bank row: asked where a run is bound and where a dataset is listed, so no such gold is ever compared."""
-    if bank is None:
-        return
-    for name in rows:
-        contract = contracts((name,))[0]
-        if contract.grades is None:
-            continue
-        outside = [s.id for s in bank.samples if s.ground_truth is not None and not contract.grades(s.ground_truth)]
-        if outside:
-            raise OperatorInputError(
-                f"`{name}` grades {contract.gold}, and {len(outside)} of this bank's rows hold a gold it cannot "
-                f"tell from another answer (row ids {outside[:5]}): score it by a function whose gold fits, or "
-                "correct those rows.",
-                code="gold_outside_contract",
-                details={"matcher": name, "rows": outside[:5], "count": len(outside)},
-            )
 
 
 def contracts(rows: Sequence[str]) -> tuple[AnswerContract, ...]:

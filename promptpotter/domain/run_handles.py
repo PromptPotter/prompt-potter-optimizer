@@ -60,7 +60,10 @@ class MemoryHandle(Protocol):  # `archive_queries.py::MemoryScope`
 
 
 class CellLineHandle(Protocol):  # `sample_measurement.py::CellLine`
+    id: str
+
     def hop(self) -> CycleHop | None: ...
+    def unread_sends(self) -> int: ...
 
 
 @dataclass(frozen=True)

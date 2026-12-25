@@ -1,7 +1,7 @@
-"""An account's three wallet files: what the host grants it on the box's keys, the keys it holds,
-and what its sends were charged.
+"""An account's two wallet files: the keys it holds, and its charge book: what the host grants it on
+the box's keys and what its sends were charged.
 
-None holds a balance: what the coupon has left is a fold of the charges
+Neither holds a balance: what the coupon has left is a fold of the charges
 (`store/account_spend.py::account_bill`), never a counter beside them.
 """
 
@@ -18,32 +18,13 @@ from promptpotter.domain.spend import Budget, KeySource
 from promptpotter.domain.strict_model import FrozenModel, filed_dump, filed_json
 from promptpotter.infrastructure.holders import hold_released
 from promptpotter.infrastructure.identity import sealing
-from promptpotter.infrastructure.store.doc import Doc
 from promptpotter.infrastructure.store.io import unlink_robust, write_json, write_lock
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Log, money_on, read_file
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import FileKind, FileUnreadableError
 
-GRANT_FILE = "grant.json"
 API_KEYS_FILE = "api_keys.json"
 CHARGES_FILE = "money_book.jsonl"
-
-
-class CouponGrant(FrozenModel):
-    """The host's coupon for one account (`ChargeBook.grant`), replacing the box's default face in both units."""
-
-    face: Budget = Field(description="The coupon's face per unit; an axis left unset is unbounded on the box's keys.")
-    granted_at: str = Field(
-        description="Where the coupon draws from: each charge at or after it counts against the "
-        "face (`account_spend.py::account_bill`)."
-    )
-
-
-class GrantStore(Doc[CouponGrant]):
-    """Absent is the box's default coupon (`settings.HOST_COUPON`); corrupt raises, never reads as it."""
-
-    def __init__(self, account_dir: Path) -> None:
-        super().__init__(account_dir / GRANT_FILE, CouponGrant)
 
 
 class HeldKey(FrozenModel):
@@ -198,27 +179,33 @@ class ChargeBook:
         until its admission shares it, it makes the job the cycle's holder (`holders.py::holder_of`)."""
         self._log.append(self.folded.refiling(Hold.claim(job_id, self.held_on(ledger), share).restated(share, part)))
 
-    def settle(self, hold_id: str, key_source: KeySource, priced: Sequence[tuple[CallPrice, int]]) -> list[Bill]:
+    def settle(
+        self, hold_id: str, key_source: KeySource, priced: Sequence[tuple[CallPrice, int]], *, unanswered: bool = False
+    ) -> list[Bill]:
         """A call's close, in one append: its bills, each naming its part, or its release where nothing billed."""
         bills = [
-            Bill(hold_id=hold_id, part=n, key_source=key_source, price=p, tokens=t) for n, (p, t) in enumerate(priced)
+            Bill(hold_id=hold_id, part=n, key_source=key_source, price=p, tokens=t, unanswered=unanswered)
+            for n, (p, t) in enumerate(priced)
         ]
-        closing: list[ChargeLine] = [*bills] if bills else [Release(hold_id=hold_id)]
+        closing: list[ChargeLine] = [*bills] if bills else [Release(hold_id=hold_id, unanswered=unanswered)]
         self._log.append(*closing)
         return bills
 
-    def grant(self, face: Budget, *, afresh: bool, opened_at: str) -> CouponGrant:
+    def grant(self, face: Budget, *, afresh: bool, opened_at: str) -> Granted:
         """THE door that moves the coupon: its face filed on the book, which every coupon read takes it off
-        (`Money.granted`), then restated in `grant.json`, so a crash between leaves the file stale, never the book. It
-        keeps the window the book draws from (from *opened_at*, the account's opening, where no grant stands); *afresh*
-        starts it now, so nothing the account was charged before counts against *face*."""
-        kept = GrantStore(self.account_dir)
-        with kept.editing():
+        (`Money.granted`). It keeps the window the book draws from (from *opened_at*, the account's opening, where no
+        grant stands), read under the book's lock, so no grant beside it is undone; *afresh* starts it now, so nothing
+        the account was charged before counts against *face*."""
+
+        def filed() -> list[Granted]:
             standing = self.folded.granted
             since = utcnow_iso() if afresh else opened_at if standing is None else standing.since
-            self._log.append(Granted(face=face, since=since))
-            kept.save(grant := CouponGrant(face=face, granted_at=since))
-        return grant
+            made.append(Granted(face=face, since=since))
+            return made
+
+        made: list[Granted] = []
+        self._log.append_made(filed, durable=True)
+        return made[0]
 
     def release(self, hold_id: str) -> None:
         self._log.append(Release(hold_id=hold_id))

@@ -1,7 +1,7 @@
 import { MATCHER_INFO, type DraftCampaignWire } from "@/lib/api/types";
 import { wordRows } from "@/lib/api/words";
 import type { FieldSchema } from "@/lib/derivations";
-import type { IngestFlow } from "@/lib/hooks/useIngestFlow";
+import { useIngest } from "@/lib/state/ingest-flow";
 import { Criterion } from "@/components/criterion/Criterion";
 import { SchemaFields, patchAt, type Commit } from "./SchemaFields";
 
@@ -17,14 +17,13 @@ const graderName = (text: string): string => matcherOf(text)?.[0] ?? text;
 export function ScoringSection({
   draft,
   schema,
-  onApply,
   onCommit,
 }: {
   draft: DraftCampaignWire;
   schema: FieldSchema;
-  onApply: IngestFlow["applyPatch"];
   onCommit: Commit;
 }) {
+  const { applyPatch } = useIngest();
   const { evaluator, graded_parts } = draft.config;
   const { fitness, composite } = graded_parts;
   const parts = PARTS.reduce<FieldSchema | undefined>((at, key) => at?.properties?.[key], schema);
@@ -35,7 +34,7 @@ export function ScoringSection({
   const scaled = fitness === composite ? null : fitness;
   // The scaled part named alone weighs nothing, which is what the composite's served blank says.
   const weigh = (edit: (text: string) => string) =>
-    onApply((served) => {
+    applyPatch((served) => {
       const next = edit(served.config.evaluator[composite] ?? "");
       return patchAt([...PARTS, composite], next === fitness ? (parts?.properties?.[composite]?.blank ?? null) : next);
     });
@@ -52,7 +51,7 @@ export function ScoringSection({
         options: graders.map(graderName),
         note: gold === undefined ? "" : `Its gold: ${gold}.`,
         onPick: (name) =>
-          onApply(patchAt([...PARTS, fitness], graders.find((text) => graderName(text) === name) ?? name)),
+          applyPatch(patchAt([...PARTS, fitness], graders.find((text) => graderName(text) === name) ?? name)),
       }}
       note="What this campaign optimizes for. Fitness always counts; pull a dial up to also reward a faster, shorter or cheaper prompt. Each anchor is measured on the origin and locked there."
       fields={<SchemaFields schema={schema} values={draft} onCommit={onCommit} wide />}

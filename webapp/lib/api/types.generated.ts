@@ -1500,6 +1500,8 @@ export interface VerifyReading {
   label: string;
   /** The grader every number here was read under; another grader re-reads. */
   evaluator_id: string;
+  /** The part of it each level's `fitness` reads. */
+  part: string;
   /** `random` from the unmeasured split, or `hard`: highest-δ first. */
   strategy: 'random' | 'hard';
   /** The level on the fresh cells alone, with its band. */
@@ -2769,64 +2771,6 @@ export interface RoundWarningRecord {
   detail: Record<string, unknown>;
 }
 
-/** A cycle tail's frame as the stream serves it. */
-export interface StampedEnvelope {
-  /** The served contract (`X-Served-Contract`), compared as a fetch's answer is. */
-  contract: string;
-  /** Closed-set discriminator; every CycleRecord record_type, plus stream_snapshot. */
-  kind: 'account_event' | 'arm' | 'arm_act' | 'backend_warning' | 'bank_partition' | 'bench_scored' | 'cell_beat' | 'cycle_final' | 'cycle_minted' | 'cycle_superseded' | 'decision' | 'error' | 'evaluator_bound' | 'flight' | 'fold_basis' | 'gene_sources' | 'health' | 'launch_clock' | 'level_series' | 'llm_call' | 'llm_call_progress' | 'llm_call_start' | 'origin_bench_paired' | 'pass_graded' | 'phase' | 'priced_key' | 'provider_eased' | 'provider_hold' | 'race_standing' | 'resolved_run' | 'round_closed' | 'round_entered' | 'round_proposed' | 'round_warning' | 'run_phase' | 'run_wiring' | 'sample_scored' | 'sample_started' | 'send_admitted' | 'send_waiting' | 'spawned' | 'standing_budget' | 'token_usage' | 'tombstone' | 'untaken_bought' | 'stream_snapshot';
-  /** Target cycle the frame describes; redundant with the channel address but
-   * stamped per-frame for fan-in demux. */
-  cycle_id: string;
-  /** The offset of the last ledger line the frame stands on: a record frame's own,
-   * a stream_snapshot's the head it read; null where the ledger holds no
-   * line. */
-  sequence: number | null;
-  /** The run's current state as of this frame — what it is doing and what still
-   * holds. Whole on every frame, so a client renders the newest one and folds
-   * nothing. */
-  activity: ActivityState;
-  /** The address of the cycle whose stream it is. */
-  address: string;
-  payload: ServedDashboard | WarmingDashboard | null;
-}
-
-/** A run's current state: what it is doing, and what was said that still holds. */
-export interface ActivityState {
-  /** The one line saying what the run is doing; each new one replaces it. */
-  status: Said | null;
-  /** Warnings and controls of the round the run is in, and any error of this
-   * launch. */
-  notices: Said[];
-  /** What the run is holding for the operator to decide; null while it holds for
-   * nothing. */
-  decision: ActivityDecision | null;
-}
-
-/** A choice the run is holding for: what to say about it, and the commands that
- * answer it. */
-export interface ActivityDecision {
-  title: string;
-  /** The paragraph under the title. */
-  lead: string;
-  /** The evidence, in reading order. */
-  facts: Said[];
-  /** Why the run is holding, one fragment each. */
-  reasons: string[];
-  actions: KeepDraftsAction[];
-}
-
-/** One button: a press sends `payload` as `kind` to the cycle holding for its
- * round's arms. */
-export interface KeepDraftsAction {
-  label: string;
-  variant: 'primary' | 'ghost' | 'danger';
-  kind: 'submit-arms';
-  /** What the press sends beside the cycle's address, as served: the drafts it
-   * keeps, by index at the hold. */
-  payload: Record<string, number[]>;
-}
-
 export interface FilesResponse {
   campaign_id: string;
   cycle_id: string;
@@ -2870,7 +2814,7 @@ export interface Evidence {
   head_to_head: HeadToHead | null;
   metric: MetricReading;
   /** Asked and absent from every number under the metric: nothing scored, another
-   * evaluator grades them, no cell of theirs reads under it, or their
+   * evaluator or two grade them, no cell of theirs reads under it, or their
    * campaign could not be read (a pool names each it could not). */
   unread_subjects: string[];
   factors: FactorReading[];
@@ -3055,7 +2999,6 @@ export interface HeadToHeadRow {
   optimizer: string;
   /** Members this arm's optimizer walks and some other arm's does not. */
   swapped_in: string[];
-  purpose: Optimize | Compare;
   bench_set: BenchSet | null;
   guard: PairGuard;
   treatment_digest: string;
@@ -3069,18 +3012,6 @@ export interface HeadToHeadRow {
   calls: number | null;
   worked_s: number | null;
   rounds: number;
-}
-
-/** Every measurement and steer on disk is admissible. */
-export interface Optimize {
-  kind: 'optimize';
-}
-
-/** A fenced search: it reads only what a fresh run would, and of the tenant ruler
- * this version plus its own lines. */
-export interface Compare {
-  kind: 'compare';
-  ruler_version: number | null;
 }
 
 /** The bench set and grader behind a headline; two compare only where
@@ -5157,6 +5088,64 @@ export interface FeedVersion {
   n: number;
 }
 
+/** A cycle's line as the stream serves it. */
+export interface StampedEnvelope {
+  /** The served contract (`X-Served-Contract`), compared as a fetch's answer is. */
+  contract: string;
+  /** Closed-set discriminator; every CycleRecord record_type, plus stream_snapshot. */
+  kind: 'account_event' | 'arm' | 'arm_act' | 'backend_warning' | 'bank_partition' | 'bench_scored' | 'cell_beat' | 'cycle_final' | 'cycle_minted' | 'cycle_superseded' | 'decision' | 'error' | 'evaluator_bound' | 'flight' | 'fold_basis' | 'gene_sources' | 'health' | 'launch_clock' | 'level_series' | 'llm_call' | 'llm_call_progress' | 'llm_call_start' | 'origin_bench_paired' | 'pass_graded' | 'phase' | 'priced_key' | 'provider_eased' | 'provider_hold' | 'race_standing' | 'resolved_run' | 'round_closed' | 'round_entered' | 'round_proposed' | 'round_warning' | 'run_phase' | 'run_wiring' | 'sample_scored' | 'sample_started' | 'send_admitted' | 'send_waiting' | 'spawned' | 'standing_budget' | 'token_usage' | 'tombstone' | 'untaken_bought' | 'stream_snapshot';
+  /** Target cycle the frame describes; redundant with the channel address but
+   * stamped per-frame for fan-in demux. */
+  cycle_id: string;
+  /** The offset of the last ledger line the frame stands on: a record frame's own,
+   * a stream_snapshot's the head it read; null where the ledger holds no
+   * line. */
+  sequence: number | null;
+  /** The run's current state as of this frame — what it is doing and what still
+   * holds. Whole on every frame, so a client renders the newest one and folds
+   * nothing. */
+  activity: ActivityState;
+  /** The address of the cycle whose line it is. */
+  address: string;
+  payload: ServedDashboard | WarmingDashboard | null;
+}
+
+/** A run's current state: what it is doing, and what was said that still holds. */
+export interface ActivityState {
+  /** The one line saying what the run is doing; each new one replaces it. */
+  status: Said | null;
+  /** Warnings and controls of the round the run is in, and any error of this
+   * launch. */
+  notices: Said[];
+  /** What the run is holding for the operator to decide; null while it holds for
+   * nothing. */
+  decision: ActivityDecision | null;
+}
+
+/** A choice the run is holding for: what to say about it, and the commands that
+ * answer it. */
+export interface ActivityDecision {
+  title: string;
+  /** The paragraph under the title. */
+  lead: string;
+  /** The evidence, in reading order. */
+  facts: Said[];
+  /** Why the run is holding, one fragment each. */
+  reasons: string[];
+  actions: KeepDraftsAction[];
+}
+
+/** One button: a press sends `payload` as `kind` to the cycle holding for its
+ * round's arms. */
+export interface KeepDraftsAction {
+  label: string;
+  variant: 'primary' | 'ghost' | 'danger';
+  kind: 'submit-arms';
+  /** What the press sends beside the cycle's address, as served: the drafts it
+   * keeps, by index at the hold. */
+  payload: Record<string, number[]>;
+}
+
 /** What a command whose applied form answers nothing returns: the record it
  * appended. */
 export interface CommandAcceptedBody {
@@ -5191,7 +5180,7 @@ export interface PassGradedRecord {
 export interface VerifyPass {
   arm: ArmName;
   sp_hash: string;
-  cells: [string, string, boolean][];
+  cells: [key: string, answer: string, replayed: boolean, awaited: string[]][];
   sample_keys: string[];
   stop: PassStop | null;
   evaluator_id: string;
@@ -5204,7 +5193,7 @@ export interface VerifyPass {
 export interface BenchPass {
   arm: ArmName;
   sp_hash: string;
-  cells: [string, string, boolean][];
+  cells: [key: string, answer: string, replayed: boolean, awaited: string[]][];
   sample_keys: string[];
   stop: PassStop | null;
   evaluator_id: string;
@@ -5216,7 +5205,7 @@ export interface BenchPass {
 export interface NoiseFloorPass {
   arm: ArmName;
   sp_hash: string;
-  cells: [string, string, boolean][];
+  cells: [key: string, answer: string, replayed: boolean, awaited: string[]][];
   sample_keys: string[];
   stop: PassStop | null;
   evaluator_id: string;
@@ -5815,7 +5804,6 @@ export const READ_ROUTES = {
   "config-map": "/campaigns/{campaign_id}/config-map",
   "coupon": "/auth/coupon",
   "cycle-dashboard": "/cycles/{address}/dashboard",
-  "cycle-events": "/cycles/{address}/events:subscribe",
   "cycle-export": "/cycles/{address}/export",
   "cycle-file": "/cycles/{address}/file",
   "cycle-files": "/cycles/{address}/files",
@@ -5848,7 +5836,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "9c4030230c9901e4";
+export const SERVED_CONTRACT = "4ceb2554cd048749";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5882,10 +5870,6 @@ export interface ReadQueries {
     series?: string | null;
     /** A comma-separated sample-id set each arm's overlap is read on */
     samples?: string | null;
-  };
-  "cycle-events": {
-    /** The `sequence` of the last frame the asker read. */
-    since?: number | null;
   };
   "cycle-export": {
     /** chat: Chat — the candidates as compact text; report: Report — that text under
@@ -5982,11 +5966,11 @@ export interface ReadQueries {
      * offered, and `measurand` is the seed's own lift where the cells carry one
      * and the cell's own fitness where a cell is a sample. */
     metric?: string;
-    /** The subject, in `subject`'s grammar, whose campaign's evaluator grades the
-     * read; unset, the oldest campaign's. A subject another evaluator grades is
-     * not read: it is named in `unread_subjects` and said why, never a refusal
-     * of the read. It is `subject_a` of every pair holding it, so each lift
-     * there is over it. */
+    /** The subject, in `subject`'s grammar, whose cycle's evaluator grades the read
+     * (a campaign's, its origin's); unset, the oldest campaign's. A subject it
+     * does not grade is not read: it is named in `unread_subjects` and said
+     * why, never a refusal of the read. The subject named is `subject_a` of
+     * every pair holding it, so each lift there is over it. */
     graded_by?: string;
     /** Cross two of the factors in `factors` and serve the POOLED value at each
      * coordinate — `dataset,llm_only.model`. Answers 'which combination', where
@@ -5997,6 +5981,14 @@ export interface ReadQueries {
      * all pairs because a roster varying on fifteen keys has 105 of them. Two
      * axes at any number of factors. */
     grid?: string;
+  };
+  "feed": {
+    /** The cycle whose lines are sent beside the moves. */
+    address?: string | null;
+    /** The `sequence` of its last frame the asker read. */
+    since?: number | null;
+    /** The last move's `version`, as `process:n`. */
+    stood?: string | null;
   };
   "hierarchy": {
     /** The address of the cycle whose L4 inner campaigns are listed; unset, the
@@ -6645,7 +6637,7 @@ export const CELL_BINDINGS: Record<string, CellBinding> = {
   "terminal_node": { name: "terminal_node", source: "pipeline", description: "The node that answered.", kind: "text", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false, factor: null, primary: false },
   "total_time": { name: "total_time", source: "pipeline", description: "Seconds the backend took over the cell.", kind: "number", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: true, factor: null, primary: false },
   "turns": { name: "turns", source: "pipeline", description: "The cell's agent turns.", kind: "many", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: true, factor: null, primary: false },
-  "unread_sends": { name: "unread_sends", source: "pipeline", description: "Sends the backend made and never read.", kind: "number", tells: null, on_error: true, value_set: null, suffix: false, unit: null, cold: false, factor: null, primary: false },
+  "unread_sends": { name: "unread_sends", source: "pipeline", description: "The cell's sends that left and were never answered.", kind: "number", tells: null, on_error: true, value_set: null, suffix: false, unit: null, cold: false, factor: null, primary: false },
   "unworked_s": { name: "unworked_s", source: "pipeline", description: "Seconds the cell sat blocked, as filed.", kind: "number", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false, factor: null, primary: false },
   "n_turns": { name: "n_turns", source: "turn", description: "Agent turns the cell took.", kind: "number", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false, factor: null, primary: false },
   "n_tool_calls": { name: "n_tool_calls", source: "turn", description: "Tool calls the cell's turns made.", kind: "number", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false, factor: null, primary: false },
