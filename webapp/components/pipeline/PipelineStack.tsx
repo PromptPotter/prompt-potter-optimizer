@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { Icon } from "@/components/ui";
 import { nestedPipelinesRead } from "@/lib/api";
 import type { DatasetPipelineResponse } from "@/lib/api/types";
 import { BRAND } from "@/lib/brand";
@@ -21,11 +22,11 @@ function ZoomGlyph({ depth }: { depth: number }) {
   const pitch = 4;
   const top = (16 - (depth * pitch - 2)) / 2;
   return (
-    <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true">
+    <Icon size={13} viewBox="0 0 16 16">
       {Array.from({ length: depth }, (_, i) => (
         <rect key={i} x={3} y={top + i * pitch} width={10} height={2} rx={1} />
       ))}
-    </svg>
+    </Icon>
   );
 }
 

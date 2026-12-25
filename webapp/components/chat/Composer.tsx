@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
+import { Icon, IconAttach } from "@/components/ui";
 import { cx } from "@/lib/cx";
 
 export function Composer({
@@ -63,9 +64,7 @@ export function Composer({
         disabled={attachDisabled}
         onClick={() => fileInputRef.current?.click()}
       >
-        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M14.5 7.5 8 14a3.5 3.5 0 0 1-4.95-4.95L9.5 2.6a2.4 2.4 0 0 1 3.4 3.4L6.4 12.5a1.3 1.3 0 0 1-1.83-1.83L11 4.2" />
-        </svg>
+        <IconAttach />
       </button>
       <div className="chat-field">
         <textarea
@@ -92,9 +91,9 @@ export function Composer({
         disabled={!canSend || !value.trim()}
         onClick={onSubmit}
       >
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <Icon size={18} strokeWidth={2}>
           <path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z" />
-        </svg>
+        </Icon>
       </button>
     </div>
   );
