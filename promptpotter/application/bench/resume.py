@@ -18,7 +18,6 @@ from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.round import Round
 from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.shared.errors import ResumeDivergenceError
-from promptpotter.shared.identity import SYSTEM_PRINCIPAL
 
 if TYPE_CHECKING:
     from promptpotter.application.bench.cycle import Cycle
@@ -112,9 +111,7 @@ async def _branch(cycle: Cycle, prior: list[Round], div: ReplayMismatch, caused:
         cut_run_fork,
         session,
         div.round_num,
-        ForkSpec(
-            trigger=ForkTrigger.SCORING_DIVERGENCE, reason=f"resume_divergence:{div.kind}", issued_by=SYSTEM_PRINCIPAL
-        ),
+        ForkSpec(trigger=ForkTrigger.SCORING_DIVERGENCE, reason=f"resume_divergence:{div.kind}"),
     )
     if not caused:
         # The operator's flag ran the line past a divergence it halts on.
