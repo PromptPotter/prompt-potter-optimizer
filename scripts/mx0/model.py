@@ -84,7 +84,7 @@ def pg(c):
     c2 = np.maximum(np.abs(c) / (2 * np.pi), 1e-6)
     return (s + (np.pi / 2 - np.arctan(K / c2)) / c2) / (2 * np.pi ** 2)  # tail replaced by its mean
 def ig(shape, scale): return scale / rng.gamma(shape)
-KA, KD, TR, hyper = [], [], [], []
+KA, KD, TR, hyper, FI = [], [], [], [], []
 evens = [np.where(depth % 2 == q)[0] for q in (0, 1)]
 for it in range(a.iters):
     w = pg(theta[pi_] - delta[ii_])
@@ -151,8 +151,8 @@ for it in range(a.iters):
         acc = np.empty(P)
         for d in range(D):
             pp = np.where(aset == d)[0]; acc[pp] = (1 / (1 + np.exp(-(theta[pp][:, None] - delta[iset == d][None])))).mean(1)
-        KA.append(acc.astype(np.float32)); TR.append(theta.astype(np.float32)); KD.append(delta.astype(np.float32))
+        KA.append(acc.astype(np.float32)); FI.append(first.astype(np.float32)); TR.append(theta.astype(np.float32)); KD.append(delta.astype(np.float32))
         hyper.append(np.r_[beta, sigf, om, siga, piw, mw, sw, tau, aset_eff, sigd])
     if it % 500 == 0: print(it, "first", sigf.round(2), "om", om.round(2), "pi", piw.round(2), "mw", mw.round(2), "sw", sw.round(2), "tau", tau.mean().round(2), "level", beta[B:].round(2), flush=True)
-np.savez_compressed(a.out, acc=np.array(KA), theta=np.array(TR), delta=np.array(KD), hyper=np.array(hyper), arm=np.array([f"{k[0]}\t{k[1]}" for k in keys]),
+np.savez_compressed(a.out, first=np.array(FI), acc=np.array(KA), theta=np.array(TR), delta=np.array(KD), hyper=np.array(hyper), arm=np.array([f"{k[0]}\t{k[1]}" for k in keys]),
     item=np.array([f"{k[0]}\t{k[1]}" for k in items]), sets=np.array(sets), sg=sg, par=par, root=root, rnd=arnd, cols=np.array([str(c) for c in cols]), exps=np.array(EXPS), aexp=aexp, aset=aset, iset=iset)

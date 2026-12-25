@@ -1,0 +1,19 @@
+public: 99 runs x 24, 19s | truth start 45.9, end 55.0 ± 3.7, real shipped truth   53.8 ± 3.7; share stopped 0.35; answers 489
+  real loop                                       +0.00 ± 0.00 (simulation 0.00)  answers    +0  halves +0.00 / +0.00
+  today's crown (any lift)                        +0.00 ± 0.00 (simulation 0.00)  answers    +0  halves +0.00 / +0.00
+  no re-read of the start's rows                  +0.00 ± 0.00 (simulation 0.00)  answers   -58  halves +0.00 / +0.00
+  A last pick, 3 best x 20 new rows, no re-read   +1.18 ± 0.26 (simulation 0.08)  answers    +2  halves +1.23 / +1.11
+  A last pick, 4 best x 15 new rows, no re-read   +1.21 ± 0.28 (simulation 0.09)  answers    +2  halves +1.25 / +1.16
+  A last pick, 3 best x 40 new rows, no re-read   +1.65 ± 0.31 (simulation 0.09)  answers   +62  halves +1.74 / +1.55
+  A last pick, 5 best x 40 new rows, no re-read   +1.93 ± 0.33 (simulation 0.09)  answers  +140  halves +2.00 / +1.85
+  A free pooled last pick                         +0.82 ± 0.23 (simulation 0.08)  answers    +0  halves +0.87 / +0.76
+  B 1.6x candidates, 0.6x rows                    -0.07 ± 0.41 (simulation 0.15)  answers   -44  halves +0.25 / -0.46
+  B 2x candidates, 0.5x rows                      +0.02 ± 0.65 (simulation 0.16)  answers   -40  halves +0.60 / -0.67
+  B 2x candidates                                 +2.01 ± 0.80 (simulation 0.13)  answers  +191  halves +2.69 / +1.20
+  B 1.6x candidates, one round fewer              +0.31 ± 0.22 (simulation 0.13)  answers    +2  halves +0.25 / +0.39
+  B 2x candidates in round 1 only                 +0.64 ± 0.20 (simulation 0.07)  answers   +46  halves +0.72 / +0.54
+  B 2x in round 1, one round fewer                -0.28 ± 0.28 (simulation 0.11)  answers   -49  halves -0.65 / +0.16
+  B 3x in round 1, one round fewer                +0.21 ± 0.23 (simulation 0.12)  answers   -18  halves -0.20 / +0.71
+  A+B 1.6x cand., 0.6x rows, 3 x 20, no re-read   +1.67 ± 0.54 (simulation 0.14)  answers   -46  halves +1.98 / +1.29
+  A+B 2x cand., 0.5x rows, 3 x 40, no re-read     +2.18 ± 0.76 (simulation 0.15)  answers   +16  halves +2.72 / +1.54
+  A+B 2x cand., 3 x 40, no re-read                +3.68 ± 0.93 (simulation 0.13)  answers  +245  halves +4.37 / +2.85

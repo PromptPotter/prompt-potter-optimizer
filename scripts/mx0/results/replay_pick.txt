@@ -1,0 +1,18 @@
+gain in truth over the shipped prompt                          public hunt  public confirm      public all        own hunt     own confirm         own all
+sets in the halves: [(0, 6), (1, 5), (0, 18), (1, 12)]
+perfect pick, every prompt                                       5.8 ± 0.9       5.8 ± 1.3       5.8 ± 0.7       3.3 ± 0.5       2.5 ± 0.5       2.9 ± 0.4
+raw mean of all its answers, crowned                             0.7 ± 0.6       0.9 ± 0.9       0.8 ± 0.5       0.0 ± 0.1      -0.2 ± 0.1      -0.1 ± 0.1
+pooled fit, crowned, tau 0.05 drop 0.03                          0.3 ± 0.7       0.8 ± 0.9       0.5 ± 0.6       0.0 ± 0.1      -0.0 ± 0.1       0.0 ± 0.1
+pooled fit, crowned, tau 0.08 drop 0.03                          0.5 ± 0.6       1.0 ± 0.8       0.7 ± 0.5       0.1 ± 0.1       0.0 ± 0.0       0.0 ± 0.1
+pooled fit, crowned, tau 0.08 drop 0.0                           0.4 ± 0.4       1.0 ± 0.8       0.7 ± 0.4       0.0 ± 0.1       0.0 ± 0.0       0.0 ± 0.1
+pooled fit, crowned, tau 0.12 drop 0.03                          0.6 ± 0.5       1.1 ± 0.8       0.8 ± 0.5       0.1 ± 0.1       0.0 ± 0.0       0.0 ± 0.1
+raw mean of all its answers, full                                0.4 ± 1.0       1.1 ± 1.1       0.7 ± 0.7       0.7 ± 0.5       0.8 ± 0.6       0.8 ± 0.4
+pooled fit, full, tau 0.05 drop 0.03                             0.5 ± 0.8       1.1 ± 1.0       0.8 ± 0.6       0.8 ± 0.3       0.7 ± 0.4       0.8 ± 0.3
+pooled fit, full, tau 0.08 drop 0.03                             0.7 ± 0.9       1.1 ± 0.9       0.9 ± 0.6       0.8 ± 0.4       0.8 ± 0.5       0.8 ± 0.3
+pooled fit, full, tau 0.08 drop 0.0                              0.3 ± 0.9       1.2 ± 1.0       0.7 ± 0.7       0.8 ± 0.5       0.6 ± 0.6       0.7 ± 0.4
+pooled fit, full, tau 0.12 drop 0.03                             0.7 ± 0.9       1.1 ± 0.9       0.9 ± 0.6       0.8 ± 0.4       0.7 ± 0.6       0.8 ± 0.3
+raw mean of all its answers, all                                 0.3 ± 1.0       1.1 ± 1.1       0.7 ± 0.7       0.7 ± 0.5       0.8 ± 0.6       0.8 ± 0.4
+pooled fit, all, tau 0.05 drop 0.03                              0.5 ± 0.8       1.1 ± 1.0       0.8 ± 0.6       0.8 ± 0.3       0.7 ± 0.4       0.8 ± 0.3
+pooled fit, all, tau 0.08 drop 0.03                              0.7 ± 0.9       1.1 ± 1.0       0.8 ± 0.6       0.8 ± 0.4       0.8 ± 0.5       0.8 ± 0.3
+pooled fit, all, tau 0.08 drop 0.0                               0.3 ± 0.9       1.2 ± 1.1       0.7 ± 0.7       0.8 ± 0.5       0.6 ± 0.6       0.7 ± 0.4
+pooled fit, all, tau 0.12 drop 0.03                              0.7 ± 0.9       1.0 ± 1.0       0.9 ± 0.7       0.8 ± 0.4       0.7 ± 0.6       0.8 ± 0.3

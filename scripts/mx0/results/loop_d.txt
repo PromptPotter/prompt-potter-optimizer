@@ -1,0 +1,27 @@
+own small (d): 48 runs x 40, 15s | truth start 36.3, end 69.8 ± 3.0, real shipped truth   67.3 ± 4.3; share stopped 0.30; answers 450
+  real loop                                       +0.00 ± 0.00 (simulation 0.00)  answers    +0
+  perfect choice (no race)                        +7.01 ± 0.38 (simulation 0.14)  answers   +55
+  perfect choice among the survivors              +6.34 ± 0.32 (simulation 0.14)  answers    +1
+  never crowns a worse one                        +1.16 ± 0.12 (simulation 0.07)  answers    -7
+  never misses a better one                       +1.04 ± 0.14 (simulation 0.06)  answers    +4
+  the best of the better ones                     +3.50 ± 0.15 (simulation 0.11)  answers    +1
+  no race, every row bought                       +0.01 ± 0.08 (simulation 0.07)  answers   +55
+  race never stops the best                       +0.19 ± 0.04 (simulation 0.03)  answers    +5
+  perfect last pick                               +4.40 ± 0.21 (simulation 0.11)  answers    +0
+  perfect choice and last pick                    +7.01 ± 0.38 (simulation 0.14)  answers   +55
+  no information: crown at random                 -8.30 ± 0.49 (simulation 0.24)  answers    +7
+  proposals never worse than parent on average    +2.71 ± 0.40 (simulation 0.11)  answers    +7
+  twice the candidates                            +2.31 ± 0.19 (simulation 0.18)  answers  +150
+  twice the candidates, perfect choice           +10.81 ± 0.65 (simulation 0.17)  answers  +353
+  twice the rows                                  +1.86 ± 0.17 (simulation 0.16)  answers  +250
+  one round fewer                                 -4.42 ± 0.43 (simulation 0.18)  answers  -117
+  one round more                                  +3.19 ± 0.46 (simulation 0.16)  answers  +117
+  two rounds more                                 +5.67 ± 0.76 (simulation 0.21)  answers  +235
+  start 10 points better                          +5.45 ± 0.37 (simulation 0.13)  answers    +4
+  M pooled last pick                              +0.32 ± 0.09 (simulation 0.09)  answers    +0
+  M pooled crown each round                       -0.07 ± 0.07 (simulation 0.10)  answers    +5
+  M pooled crown and last pick                    +0.59 ± 0.08 (simulation 0.10)  answers    +5
+  M last pick, 3 best x 40 rows                   +1.60 ± 0.08 (simulation 0.10)  answers  +120
+  M last pick, 3 best x 80 rows                   +1.93 ± 0.10 (simulation 0.10)  answers  +240
+  M last pick, 5 best x 40 rows                   +1.82 ± 0.07 (simulation 0.11)  answers  +200
+  M one round fewer, 3 best x 80 rows             -2.82 ± 0.46 (simulation 0.19)  answers  +123

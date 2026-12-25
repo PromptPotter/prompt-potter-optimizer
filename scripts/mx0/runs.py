@@ -8,7 +8,7 @@ base = lambda d: re.sub(r"-s[123]$", "@old", d)
 G_EXPS = tuple(sorted(p.name.split(".")[0] for p in DATA.glob("g_*.runs.csv.gz")))
 GROUPS = {"public": ("p_ship", "p_ds", "p_K"), "old release": ("p_old",), "own small (d)": ("d_ship", "d_ds", "d_glmf", "d_glmw"), "own rule (g)": G_EXPS}
 GROUPS["own"] = GROUPS["own small (d)"] + G_EXPS
-_z = [np.load(f"{OUT}/{f}.npz") for f in ("main", "main2")]
+_z = [dict(np.load(f"{OUT}/{f}.npz")) for f in ("main", "main2")]  # read once: an npz unpacks at every look-up
 ACC = np.concatenate([z["acc"] for z in _z]); IX = {a: i for i, a in enumerate(_z[0]["arm"])}
 class Ev:  # one round that was opened
     pass

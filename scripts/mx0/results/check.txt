@@ -1,0 +1,8 @@
+chains: rms diff 0.0125, main-gauss rms 0.0264, mean post sd 0.054
+public start    n 132: hidden 42.1, model from search rows alone 43.1, raw search mean 42.8; rms error model 5.2 raw 5.2; within-set slope 0.00; z sd 1.01
+public adopted  n 124: hidden 51.1, model from search rows alone 52.1, raw search mean 56.3; rms error model 5.7 raw 8.6; within-set slope 0.86; z sd 0.97
+own    start    n 216: hidden 40.8, model from search rows alone 41.5, raw search mean 40.8; rms error model 5.2 raw 5.3; within-set slope 0.36; z sd 1.18
+own    adopted  n 256: hidden 73.4, model from search rows alone 74.3, raw search mean 75.8; rms error model 5.1 raw 5.9; within-set slope 1.02; z sd 1.08
+discordant parent/child cells: group pub pairs 1786 observed 0.234 model 0.280
+discordant parent/child cells: group house pairs 535 observed 0.308 model 0.354
+discordant parent/child cells: group rule pairs 912 observed 0.225 model 0.253

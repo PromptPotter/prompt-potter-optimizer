@@ -1,0 +1,9 @@
+own rule (g): 168 runs x 5, 9s | truth start 43.0, end 72.9 ± 3.0, real shipped truth   69.7 ± 3.5; share stopped 0.45; answers 819
+  today's crown (any lift)                        +1.51 ± 0.15 (simulation 0.10)  answers    -3  halves +1.43 / +1.60
+  A last pick, 3 best x 20 new rows, no re-read   +1.69 ± 0.16 (simulation 0.10)  answers   +57  halves +1.49 / +1.92
+  B 1.6x candidates, 0.6x rows                    +4.67 ± 0.51 (simulation 0.24)  answers  -107  halves +3.90 / +5.57
+  B 2x candidates, 0.5x rows                      +5.59 ± 0.49 (simulation 0.26)  answers  -131  halves +5.13 / +6.14
+  B 2x candidates                                 +7.18 ± 0.52 (simulation 0.24)  answers  +293  halves +6.66 / +7.80
+  B 2x candidates in round 1 only                 +3.90 ± 0.34 (simulation 0.18)  answers   +84  halves +3.38 / +4.51
+  A+B 2x cand., 0.5x rows, 3 x 40, no re-read     +6.18 ± 0.48 (simulation 0.26)  answers   -11  halves +5.90 / +6.52
+  A+B 2x cand., 3 x 40, no re-read                +7.38 ± 0.51 (simulation 0.24)  answers  +412  halves +6.87 / +7.99
