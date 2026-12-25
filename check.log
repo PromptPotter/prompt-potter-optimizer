@@ -1,0 +1,10 @@
+46 7157a5891 -> 47fbdd668 ok [116 s]
+47 b880cd91d -> af07c5ab9 ok [70 s]
+48 55ab61c3d -> 7f116226c ok [87 s]
+49 cb02e441d -> 59c2a035b FAULT complexity_ledger [508 s]
+    complexity_ledger: the cost of the next change grew (dimension: here vs the merge-base with the branch's line): {'package_lines': (113647, 111021)}. Subtract instead, or raise its ceiling with a reason in the commit body.
+    complexity_ledger: Measured against origin/main, merge-base 60157bdea3a7; BASELINE lives in scripts/complexity_ledger.py.
+50 b2d94f462 -> 2145f9c64 FAULT complexity_ledger [404 s]
+    complexity_ledger: the cost of the next change grew (dimension: here vs the merge-base with the branch's line): {'package_lines': (113647, 111021)}. Subtract instead, or raise its ceiling with a reason in the commit body.
+    complexity_ledger: Measured against origin/main, merge-base 60157bdea3a7; BASELINE lives in scripts/complexity_ledger.py.
+commits with a fault: ['49 cb02e441d', '50 b2d94f462'] | branch arc/sc35 2145f9c646d282aac0fdb9a34080d06518bd2856

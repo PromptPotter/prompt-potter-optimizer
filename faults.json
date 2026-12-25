@@ -1,0 +1,8 @@
+{
+ "49 cb02e441d": {
+  "complexity_ledger": "the cost of the next change grew (dimension: here vs the merge-base with the branch's line): {'package_lines': (113647, 111021)}. Subtract instead, or raise its ceiling with a reason in the commit body.\nMeasured against origin/main, merge-base 60157bdea3a7; BASELINE lives in scripts/complexity_ledger.py.\n"
+ },
+ "50 b2d94f462": {
+  "complexity_ledger": "the cost of the next change grew (dimension: here vs the merge-base with the branch's line): {'package_lines': (113647, 111021)}. Subtract instead, or raise its ceiling with a reason in the commit body.\nMeasured against origin/main, merge-base 60157bdea3a7; BASELINE lives in scripts/complexity_ledger.py.\n"
+ }
+}
