@@ -50,8 +50,8 @@ def test_an_arm_sent_nothing_only_on_its_whole_known_walk_every_cell_replayed_an
     name = ArmName(key=_ARM, round=1, label="C1")
     level = OwnLevel(fitness=None, composite=None, n=0)
     verify = VerifyReading(
-        label="v", evaluator_id="s", strategy="random", fresh=level, recorded=level, fitness_difference=None,
-        composite_difference=None, vs_origin=UnreadPair(state=ReadingState.NOT_HELD), held=None,
+        label="v", part="fitness", evaluator_id="s", strategy="random", fresh=level, recorded=level,
+        fitness_difference=None, composite_difference=None, vs_origin=UnreadPair(state=ReadingState.NOT_HELD), held=None,
     )  # fmt: skip
     bench = BenchReading.read(level, arm=name, reelection=None, sp_hash="a", headline="fitness")
 
