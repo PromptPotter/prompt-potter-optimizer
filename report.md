@@ -7,7 +7,7 @@ Series `origin/regroup/2026-12-25-check3` (`9259b9007`). Checker ran unmended, 3
 
 | Commit | What | Cause | Change of the plan |
 |---|---|---|---|
-| 9 `eeaf151de` | `ruff moved`: `application/jobs/registry.py` imports `itertools.count` and never uses it | 9 takes out its one use (`free_heads`' `next(i for i in count() …)`); the import line goes only in 20 (`794bc368f`) | the deletion of `from itertools import count` goes from 20 to 9 |
+| 9 `eeaf151de` | `ruff moved`: `application/jobs/registry.py` imports `itertools.count` and never uses it | 9 takes out its one use (in `_heads`, `next(i for i in count() …)`); the import line goes only in 20 (`794bc368f`) | the deletion of `from itertools import count` goes from 20 to 9 |
 | 8 `eaeed6fc0` | `scoring/judges/CLAUDE.md` cites `compiler.py::derived_range`, which is not there yet (no check caught it) | the name arrives in 10 (`d73e427ce`); at 8 the function is still `matchers.py::fitness_scale_of` | in 8 the sentence keeps "by `matchers.py::fitness_scale_of`"; the change to `derived_range` goes from 8 to 10 |
 
 ## Tests at commit 9 (on the freshly laid `5a700932e`)
