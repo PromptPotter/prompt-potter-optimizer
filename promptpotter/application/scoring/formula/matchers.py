@@ -423,7 +423,7 @@ def _object_of(*keys: str) -> Callable[[str], bool]:
 
 
 _LAST_LINE = frozenset({Presumption.LAST_LINE_ANSWER})
-# What a row reading a closed label set (`AnswerContract.equates`) asks of a reply, and reads of it.
+# What `label_match` and a row reading a closed label set (`AnswerContract.equates`) ask of a reply; the latter's read.
 _CLOSED_FORM = "Commit the final answer on its own last line wrapped in double asterisks."
 _CLOSED_READS = (
     "Scoring reads the LAST bolded span, else the last line, and takes the one label it commits: the label alone, or "
@@ -445,7 +445,7 @@ _BUILTIN: tuple[Function, ...] = (
             answer=extract_last_bold,
             reads="Scoring matches the LAST bolded span (the last **…** run) of the output, lowercased; an "
             "unbolded answer stays buried in the reasoning and scores as a miss.",
-            form="Commit the final answer on its own last line wrapped in double asterisks — e.g. **TRUE**.",
+            form=_CLOSED_FORM,
             equates=_bbeh_equates,
             admits=_LAST_LINE,
             ports="google-deepmind/bbeh evaluate.py (preprocess_sample, fuzzy_match) on the last bold span; "
@@ -503,7 +503,7 @@ _BUILTIN: tuple[Function, ...] = (
             grades=lambda gold: gold_number(gold).form != "none",
             answer=_number_answer(extract_gsm8k_number),
             reads="Scoring reads the answer from the '#### N' field (else the last number in the text).",
-            form="End with the final number on its own line as '#### 42'.",
+            form="End with the final number alone on its own last line, after '#### '.",
             admits=_LAST_LINE,
             ports="openai/grade-school-math's '#### N' answer; departs: a reply without one falls back to its last "
             "number, and a fraction p/q is the rational it denotes on both sides",
