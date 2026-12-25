@@ -1,0 +1,8 @@
+# Written by ../generate.py from rows.py: edit that and rerun it, never this file.
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: Decide how to answer the meeting request.
+  problem_description: ''
+  instruction: 'Answer with one word: accept, decline, delegate (send a colleague) or move (offer another time).'
+  thinking_style: ''

@@ -1,0 +1,8 @@
+# Written by ../generate.py from rows.py: edit that and rerun it, never this file.
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: 'Say who answers this message to the housing cooperative: the janitor for repairs, the board for house rules, the hotline for emergencies or the office for everything else.'
+  problem_description: ''
+  instruction: Answer with the one word janitor, office, board or hotline and nothing else.
+  thinking_style: ''
