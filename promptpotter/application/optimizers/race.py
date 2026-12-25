@@ -327,7 +327,7 @@ def _labels(labels: list[str], cap: int = 2) -> str:
 class OutscoredRace(Test):
     name: ClassVar[str] = "paired_t"
     knobs: ClassVar[type[StrictModel]] = PairedTKnobs
-    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Parts, Progress, Replay})
+    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Bounds, Parts, Progress, Replay})
     # Cut once μ others have outscored it: it can no longer be among the μ kept.
     consults: ClassVar[frozenset[type]] = frozenset({Survival})
 
@@ -337,6 +337,8 @@ class OutscoredRace(Test):
         knobs = ctx.knobs(PairedTKnobs)
         self._alpha, self._beaten_on = knobs.alpha, knobs.beaten_on
         self._survivors = ctx.knobs(SurvivalKnobs).size
+        # The fewest cells an arm its election may take has walked (`runner/measure.py::measure_population`).
+        self._floor = min(ctx.read(Bounds).elimination_n_min, self.n_cells)
         # Every arm's cells as this round walked them, a decided one's to its stop: what `rows=initial` reads live.
         self._walked: dict[ArmKey, Sequence[GradedCell]] = {}
 
@@ -393,7 +395,7 @@ class OutscoredRace(Test):
                     reading=PartReading(value=None, terms=shared),
                 )
         left = [cid for cid in rows if cid not in stops]
-        if len(left) <= self._survivors:
+        if len(left) <= self._survivors and all(len(rows[cid]) >= self._floor for cid in left):
             for cid in left:
                 if len(rows[cid]) < self.n_cells:
                     stops[cid] = self.stop(
