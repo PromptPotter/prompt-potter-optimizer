@@ -71,7 +71,7 @@ node dominating the failure rates, makes the measurement noise: HALT — *"Evide
 is down (failed on {pct}% of samples) — a backend fault, not a prompt problem. Fix the backend and `resume`."*
 
 **A defect visible in the ORIGIN cell is a halt trigger** when it will recur: candidates producing no
-measurement (`repeat_variant`, answer-collapse), optimizer calls blowing `max_tokens`, a drifting panel, a
+measurement (`no_op_variant`, answer-collapse), optimizer calls blowing `max_tokens`, a drifting panel, a
 prompt growing every round. Halt, fix the root, relaunch; wave one through only when it is cell-specific,
 and say which.
 

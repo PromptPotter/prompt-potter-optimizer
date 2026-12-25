@@ -2064,7 +2064,32 @@
           },
           "pipeline_overlay": {
             "additionalProperties": {
-              "$ref": "#/components/schemas/NodeCall"
+              "$ref": "#/components/schemas/NodeCall",
+              "properties": {
+                "output_schema": {
+                  "properties": {
+                    "additionalProperties": {
+                      "const": false
+                    },
+                    "type": {
+                      "enum": [
+                        "string",
+                        "number",
+                        "boolean",
+                        "object",
+                        "array"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "type"
+                  ],
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                }
+              }
             },
             "title": "Pipeline Overlay",
             "type": "object"
@@ -2440,7 +2465,32 @@
             "anyOf": [
               {
                 "additionalProperties": {
-                  "$ref": "#/components/schemas/NodeCall"
+                  "$ref": "#/components/schemas/NodeCall",
+                  "properties": {
+                    "output_schema": {
+                      "properties": {
+                        "additionalProperties": {
+                          "const": false
+                        },
+                        "type": {
+                          "enum": [
+                            "string",
+                            "number",
+                            "boolean",
+                            "object",
+                            "array"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ],
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    }
+                  }
                 },
                 "type": "object"
               },
@@ -4583,7 +4633,32 @@
             "anyOf": [
               {
                 "additionalProperties": {
-                  "$ref": "#/components/schemas/NodeCall"
+                  "$ref": "#/components/schemas/NodeCall",
+                  "properties": {
+                    "output_schema": {
+                      "properties": {
+                        "additionalProperties": {
+                          "const": false
+                        },
+                        "type": {
+                          "enum": [
+                            "string",
+                            "number",
+                            "boolean",
+                            "object",
+                            "array"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "type"
+                      ],
+                      "type": [
+                        "object",
+                        "null"
+                      ]
+                    }
+                  }
                 },
                 "type": "object"
               },
@@ -7490,7 +7565,7 @@
         "additionalProperties": false,
         "properties": {
           "claim": {
-            "description": "WHY these rows land wrong, in your own words: the step that breaks and what was said against the truth. General over the cluster, never one row's procedure.",
+            "description": "WHY these rows land wrong, in your own words: the step that breaks and what was said against the truth, in at most 35 words. General over the cluster, never one row's procedure.",
             "title": "Claim",
             "type": "string"
           },
@@ -7500,7 +7575,7 @@
             "type": "string"
           },
           "sample_ids": {
-            "description": "The rows showing this mechanism, by the `[#id]` marks in the panels — at least two, and as many as DETECTABLE MOVE names. Each id appears ONCE in the whole reply: never twice in a list, never in two clusters. Two rows that fail for different reasons are two clusters, never one.",
+            "description": "The rows showing this mechanism, by the `[#id]` marks in the panels — at least two, and every marked row that shows it. Each id appears ONCE in the whole reply: never twice in a list, never in two clusters. Two rows that fail for different reasons are two clusters, never one.",
             "items": {
               "type": "integer"
             },
@@ -7843,7 +7918,7 @@
                   "task_intent",
                   "answer_format"
                 ],
-                "title": "CheckinReply",
+                "title": "CheckinOutput",
                 "type": "object"
               }
             },
@@ -7878,8 +7953,13 @@
                     "title": "Failure Highlights",
                     "type": "array"
                   },
+                  "fix_axis": {
+                    "description": "The axis `priority_fix` changes, VERBATIM from the axis list this node's prompt states. One you invent is dropped downstream, so the next round reads a fix naming no lever it can pull.",
+                    "title": "Fix Axis",
+                    "type": "string"
+                  },
                   "priority_fix": {
-                    "description": "The single strongest steer, as `<axis>: <concrete change>`. The axis leads, before the colon, named VERBATIM from the axis list this node's prompt states. One you invent is dropped downstream and takes the steer's axis menu with it, so the next round reads a fix naming no lever it can pull.",
+                    "description": "The single strongest steer on that axis: the concrete change, any reason after it, in one sentence of at most 35 words.",
                     "title": "Priority Fix",
                     "type": "string"
                   },
@@ -7894,6 +7974,7 @@
                   }
                 },
                 "required": [
+                  "fix_axis",
                   "priority_fix"
                 ],
                 "title": "L1CritiqueOutput",
@@ -8088,7 +8169,7 @@
                     "type": "string"
                   },
                   "plan": {
-                    "description": "The strategy every later prompt reads until the next replan. Say what L2 and L1 should DO with the levers they hold — L2 moves which panels L1 sees and how wide it explores; L1 rewrites the target prompt's fields. A plan written in the solver's vocabulary instructs neither, and rides every downstream call regardless.",
+                    "default": "",
                     "title": "Plan",
                     "type": "string"
                   },
@@ -8108,9 +8189,6 @@
                     ]
                   }
                 },
-                "required": [
-                  "plan"
-                ],
                 "title": "L3PlanReply",
                 "type": "object"
               }
@@ -9951,7 +10029,7 @@
             ]
           },
           "mechanism": {
-            "description": "The failure mechanism this variant tests and the change that tests it.",
+            "description": "The change this variant makes, FIRST, then the failure mechanism it tests: at most 320 characters, the rest is cut.",
             "title": "Mechanism",
             "type": "string"
           },
@@ -12723,6 +12801,151 @@
       },
       "NodeCall": {
         "additionalProperties": true,
+        "description": "A node's engine call keys typed as laid (strict: a wrong type refuses, a number stays the int\nor float it was hashed as), each field its key's one spelling; other keys are its backend's.",
+        "properties": {
+          "max_tokens": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Tokens"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "prompt_family": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Family"
+          },
+          "prompt_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Version"
+          },
+          "provider": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Provider"
+          },
+          "reasoning_effort": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reasoning Effort"
+          },
+          "route_order": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Route Order"
+          },
+          "schema_family": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schema Family"
+          },
+          "schema_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Schema Version"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          },
+          "temperature": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Temperature"
+          },
+          "top_p": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Top P"
+          }
+        },
+        "title": "NodeCall",
         "type": "object"
       },
       "NodeConfigParam": {
@@ -21394,8 +21617,7 @@
           "optimizer_prompt_parse_failure",
           "l1_provider_empty_response",
           "no_op_variant",
-          "duplicate_variant",
-          "repeat_variant"
+          "duplicate_variant"
         ],
         "title": "ValidationReason",
         "type": "string"
