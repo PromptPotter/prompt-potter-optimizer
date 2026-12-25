@@ -16,7 +16,7 @@ export function hopAddress({ campaign_id, cycle_id }: Pick<CycleHop, "campaign_i
   return `${above === undefined ? "" : `${above}~`}${campaign_id}::${cycle_id}`;
 }
 
-// A client-side closed set on purpose: no route names a view. `components/shell/families.tsx` labels each.
+// A client-side closed set on purpose: no route names a view, and a host is offered some of them (`HOST_VIEWS`). `components/shell/families.tsx` labels each.
 export const FAMILY_IDS = [
   "chat",
   "leader",
