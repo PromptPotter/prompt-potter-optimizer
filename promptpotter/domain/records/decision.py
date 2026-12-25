@@ -18,10 +18,14 @@ class DecisionInputs(StatePart, kind=None):
 
 
 class ReplayContext(NamedTuple):
-    """ONE round and no history, so a decision needing the cycle's is archived; the anchor rides the decision."""
+    """The round a decision was taken in, beside its cycle's whole line (each round regraded as `round_data` is),
+    which a text over a selection the round does not hold reads (`initial`, `round.py::initial_rows`, made by the
+    nodes *made_initial* names: `ManifestSelection.initial_sources`)."""
 
     round_data: Round
     decisions: list[DecisionRecord]
+    line: tuple[Round, ...]
+    made_initial: frozenset[str]
 
 
 class Replayed(DecisionInputs, kind=None):

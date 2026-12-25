@@ -725,6 +725,13 @@
         "title": "BaseModel",
         "type": "object"
       },
+      "BenchColumn": {
+        "enum": [
+          "fitness",
+          "composite"
+        ],
+        "type": "string"
+      },
       "BenchReading": {
         "additionalProperties": false,
         "description": "One individual's bench pass, read under a named evaluator.",
@@ -756,13 +763,8 @@
             "description": "Mean per-row fitness in the reading evaluator's fitness part's unit."
           },
           "headline": {
-            "description": "Which column the headline reads.",
-            "enum": [
-              "fitness",
-              "composite"
-            ],
-            "title": "Headline",
-            "type": "string"
+            "$ref": "#/components/schemas/BenchColumn",
+            "description": "Which column the headline reads."
           },
           "level": {
             "anyOf": [
@@ -1516,13 +1518,6 @@
         ],
         "title": "DefaultsDrift",
         "type": "object"
-      },
-      "DisplayMetric": {
-        "enum": [
-          "fitness",
-          "composite"
-        ],
-        "type": "string"
       },
       "Estimate": {
         "additionalProperties": false,
@@ -5061,7 +5056,7 @@
             "description": "Set where a leaf the bench defaults or the optimizer's manifest laid, or another part of the treatment the campaign's declaration is a delta over, moved since the launch before, under an unchanged origin: this launch runs today's values. Filed at the launch it moved alone. `bench` or `manifest` null: the launch before filed no values, so what moved is unknown."
           },
           "display_metric": {
-            "$ref": "#/components/schemas/DisplayMetric"
+            "$ref": "#/components/schemas/BenchColumn"
           },
           "fork_remainder": {
             "anyOf": [
