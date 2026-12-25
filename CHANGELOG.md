@@ -6,6 +6,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### After this release
+
+- **A row costs what every call it made was billed**, a node that did not run costs nothing, and a resumed run asks for no more room than a new one with the same rows left.
+
 > **0.9.2 → this release.** A campaign's grading is one text, `evaluator:`, written by you or by the sliders and the matcher list, and every number a run decides on is a formula over it. A comparison is one start with several roots, priced before you press Start and answered with a verdict or the command that would give one. Upgrading resets run data and cached answers; accounts, money and datasets stay, and a dataset that says `scoring:` needs one edit. The commits since `v0.9.2` carry the detail.
 
 ### Upgrading
