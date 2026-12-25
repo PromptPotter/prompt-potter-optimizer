@@ -180,7 +180,7 @@ it asks past its own cell's reservation.
   takes 0 unread sends and no step as no spend, though the inner run's sends were answered and billed. Root: the row says
   what its inner run spent. **Re-test:** a seat whose inner send answered and that ends typed is not read as nothing sent.
 - **Who takes the room a bill frees near a cap is the kernel's timing** (oc1, 12-25): a send held out waits in
-  `spend_book.py::room`, told of the bill by the listening thread (`store/io.py::_hear`), while its own phase reads the
+  `spend_book.py::room`, told of the bill by the listening thread of `store/io.py`, while its own phase reads the
   freed room in process at once (`scoring/turns.py::_ScoringPhase.affordable`) and may send a new cell into it first, so
   one run near its cap measures 155, 156 or 157 cells. Root: a book's own write wakes that process's waits in the turn
   that wrote it, or a phase sends no new cell while a send of its run waits for room. **Re-test:** `potter/graders-capped`
