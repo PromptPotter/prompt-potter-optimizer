@@ -52,8 +52,8 @@ An eliminator emits a `race_standing` per candidate naming its manifest `member`
 Optimizer findings surface as two lines — the observation in data terms, then the repair or consequence in optimizer terms; a finding without a `↳` is a bug.
 
 ```
-⚠ llm_only.model = 'gpt-4o' ∉ [openai/gpt-oss-20b]
-  ↳ scored 0 (no backend call); the next l1_generate reads it in l1_failures
+⚠ <node>.<param>: <reason>, allowed: <values> (got <value>)
+  ↳ never measured; refused before a cell (<reason>)
 ```
 
 The structured finding goes to the round's audit, folded off the ledger (`domain/cycle_state.py::CycleState.audit`); per-sample annotation order is `application/views/render/sample.py::fmt_query_result`'s.

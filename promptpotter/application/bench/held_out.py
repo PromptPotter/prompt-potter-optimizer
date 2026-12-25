@@ -16,7 +16,7 @@ from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grad
 from promptpotter.application.scoring.walk import filed_entry
 from promptpotter.domain.arms import BankedSearchPointError, Concluded, arm_name
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.bench import BENCH_COLUMNS, PASS_REFUSAL_INFO, BenchColumn, PassStop
+from promptpotter.domain.bench import PASS_REFUSAL_INFO, BenchColumn, PassStop
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_effects import VerifySaturated
 from promptpotter.domain.command_kinds import CommandKind, NextAct
@@ -73,10 +73,9 @@ def pick_fresh(
     return [*placed, *rng.sample(unplaced, len(unplaced))][:n]
 
 
-def _difference(fresh: CellSheet, recorded: CellSheet, column: BenchColumn, unit: MeasurandUnit) -> Estimate | None:
-    """Fresh − recorded in *column*, with the band of the difference of two independent means
+def _difference(fresh: CellSheet, recorded: CellSheet, role: BenchColumn, unit: MeasurandUnit) -> Estimate | None:
+    """Fresh − recorded in *role*'s part, with the band of the difference of two independent means
     (`difference_interval`); ``None`` where a side reads no cell."""
-    role = BENCH_COLUMNS[column].role
     a, b = (list(sheet.column(role).values()) for sheet in (fresh, recorded))
     if not a or not b:
         return None

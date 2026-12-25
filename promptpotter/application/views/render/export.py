@@ -8,11 +8,13 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any, assert_never
 
+from promptpotter.domain.bench import bench_said
 from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.export import ExportTier, PromptExport
 from promptpotter.domain.hierarchy import HierarchyCandidate, HierarchyCycle, HierarchyRound
 from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.said import said_text
+from promptpotter.domain.scoring import GradedParts
 from promptpotter.domain.treatment import Treatment
 from promptpotter.domain.verification import VERIFY_STRATEGY_LABELS
 from promptpotter.shared.errors import ConflictError
@@ -148,12 +150,14 @@ def chat_text(cycle: HierarchyCycle, unit: MeasuredUnit) -> str:
     lines = [
         f"candidates of {cycle.label} · {len(arms)} rows · elected on {cycle.facts.elects_on or '—'} · in round order"
     ]
+    # Each level under its part's name; under its role's word where the campaign's config is unread.
+    parts = cycle.facts.graded_parts or GradedParts(fitness="fitness", composite="composite", hit="hit")
     for c in arms:
-        lines += ["", *_arm_lines(c, label_of, unit)]
+        lines += ["", *_arm_lines(c, label_of, unit, parts)]
     return "\n".join(lines) + "\n"
 
 
-def _arm_lines(c: HierarchyCandidate, label_of: dict[str, str], unit: MeasuredUnit) -> list[str]:
+def _arm_lines(c: HierarchyCandidate, label_of: dict[str, str], unit: MeasuredUnit, parts: GradedParts) -> list[str]:
     r = c.facts.reading
     # The served descent, by address: a parent off this cycle is named by its address.
     parents = [label_of.get(a, a) for a in (c.facts.descends_from, c.facts.donor) if a is not None]
@@ -172,8 +176,8 @@ def _arm_lines(c: HierarchyCandidate, label_of: dict[str, str], unit: MeasuredUn
     if scored is not None:
         cells = f" {unit_count(scored, unit) if count is None else count.value}"
     own = r.own
-    fitness = "fitness —" if own is None or own.fitness is None else f"fitness {own.fitness.text} n={own.n}"
-    composite = "" if own is None or own.composite is None else f" · composite {own.composite.point}"
+    fitness = f"{parts.fitness} " + ("—" if own is None or own.fitness is None else f"{own.fitness.text} n={own.n}")
+    composite = "" if own is None or own.composite is None else f" · {parts.composite} {own.composite.point}"
     out.append(f"  {walk}{cells} · {fitness}{composite}")
 
     if (pair := r.vs_reference) is not None:
@@ -194,7 +198,7 @@ def _arm_lines(c: HierarchyCandidate, label_of: dict[str, str], unit: MeasuredUn
     if (verify := r.verify) is not None:
         fresh = verify.fresh
         extras.append(
-            f"verify fitness {'—' if fresh.fitness is None else fresh.fitness.point} on "
+            f"verify {parts.fitness} {'—' if fresh.fitness is None else fresh.fitness.point} on "
             f"{unit_count(fresh.n, unit)} fresh, {VERIFY_STRATEGY_LABELS[verify.strategy]}"
         )
     if (line := r.on_origin_panel) is not None:
@@ -281,7 +285,7 @@ def dataset_card(p: ExportProvenance, data_file: str) -> str:
 def skill_md(export: PromptExport, p: ExportProvenance) -> str:
     """Agent Skills' envelope: ``name`` and ``description`` required, the binding in ``metadata``."""
     models = ", ".join(f"{node}={model}" for node, model in p.models.items()) or "—"
-    bench = said_text(export.bench.said)
+    bench = said_text(bench_said(export.bench, export.campaign_id))
     m = export.measurement
     description = (
         f"Run the prompt PromptPotter selected for {export.dataset_name} on {models}. "
