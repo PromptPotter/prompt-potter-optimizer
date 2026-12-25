@@ -44,7 +44,7 @@ class CycleEventLog:
     @property
     def next_offset(self) -> int:
         """Complete lines alone, as every reader counts them: a torn tail is no offset, and the next
-        append cuts it away before it lands (`io.py::append_line`)."""
+        append cuts it away before it lands (`io.py::append_lines`)."""
         return LedgerIndex.of(self.path).line_count()
 
 
