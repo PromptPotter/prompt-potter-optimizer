@@ -38,7 +38,7 @@ base    FAILED · the same
 v0.9.2  SUCCESS
 tip, --hardness=5   FAILED · the same        tip, no --press   SUCCESS
 ```
-9 other draws and bank sizes pass, so it depends on the order the rows take: 2 of 11 pressed worlds crash.
+10 other draws and bank sizes pass, so it depends on the order the rows take: 2 of 12 pressed worlds crash.
 
 **Why:** at a press of 4 each arm sends 4 rows ahead. The next decision ranks two unsent rows in front of them. The 4 rows already back still fill the press, so the row the race waits for may not be sent, and nothing is out. Dump at the stall: arms 0 to 2 hold rows 6, 17, 15, 14 back, lack 7 and 24, which are next in order, and have nothing running.
 
