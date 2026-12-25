@@ -138,12 +138,11 @@ class PipelineManifest(_Manifest[ManifestNode]):
     """A `pipeline.yaml` typed at load — an optimizer's, or the bench's check-in."""
 
     def laid_over(
-        self, overlay: Mapping[str, Mapping[str, Any]], target: Mapping[str, str] | None = None
+        self, overlay: Mapping[str, Mapping[str, Any]], under: Mapping[str, Mapping[str, str]] | None = None
     ) -> PipelineManifest:
-        """*overlay* over each node's config, and every llm node's over *target*."""
-        llm = [n for n, node in self.nodes.items() if node.type is NodeKind.LLM]
+        """*overlay* over each node's config, and that over what *under* lays beneath it."""
         laid = lay_nodes(
-            dict.fromkeys(llm, target) if target else {},
+            under or {},
             {name: node.config.laid_keys() for name, node in self.nodes.items()},
             {name: cfg for name, cfg in overlay.items() if name in self.nodes},
         )

@@ -152,9 +152,7 @@ class L1Variant(OptimizerResponseModel):
     targets_rows: list[int] = Field(
         default_factory=list,
         json_schema_extra={"minItems": CLUSTER_ROWS_MIN},
-        description=(
-            "The rows this edit must hold for, by their `[#id]` marks — at least two."
-        ),
+        description="The rows this edit must hold for, by their `[#id]` marks — at least two.",
     )
     # A field left unedited is no key, so nothing restates the parent.
     edits: list[L1Edit] = Field(default_factory=list)

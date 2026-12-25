@@ -119,7 +119,7 @@ class OptimizationConfig(StrictModel):
     call_target: Annotated[CallTarget, Knob(Estimand.SEARCH)] = Field(
         description=(
             "The provider, model and reasoning effort every llm node of the optimizer calls, laid under each "
-            "node's own ``config``: a node its manifest or ``nodes`` routes elsewhere keeps it."
+            "node's own ``config``: a node its manifest or ``nodes`` routes elsewhere keeps it, its effort too."
         )
     )
 

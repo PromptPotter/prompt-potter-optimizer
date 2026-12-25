@@ -1044,6 +1044,18 @@ def _effort_floors(home: Path, schema: PipelineSchema) -> tuple[tuple[str, str],
     return tuple((n.name, floor) for n in measured if (floor := answering.effort_floor(n)) is not None)
 
 
+def _target_under(
+    declared: PipelineManifest, target: CallTarget, overlay: Mapping[str, Mapping[str, Any]]
+) -> dict[str, dict[str, str]]:
+    """What *target* lays beneath each llm node. Its effort is its model's: a node *declared* or *overlay* gives
+    another model keeps its own effort, else that model's floor (`_effort_floors`)."""
+    under = {n: target.model_dump() for n, node in declared.nodes.items() if node.type is NodeKind.LLM}
+    for n, laid in under.items():
+        if (overlay.get(n, {}).get("model") or declared.nodes[n].config.model or target.model) != target.model:
+            del laid["reasoning_effort"]
+    return under
+
+
 @functools.lru_cache(maxsize=32)
 def _select(
     root: Root,
@@ -1055,8 +1067,9 @@ def _select(
     floors: tuple[tuple[str, str], ...] = (),
 ) -> ManifestSelection:
     declared = _resolved(root, name)
-    manifest = declared.laid_over({}, target.model_dump())
     overlay: dict[str, dict[str, Any]] = json.loads(overlay_json)
+    under = _target_under(declared, target, overlay)
+    manifest = declared.laid_over({}, under)
     if unknown := sorted(set(overlay) - set(manifest.nodes)):
         raise ValueError(
             f"optimization.nodes names {unknown}, which optimizer {name!r} does not declare "
@@ -1122,7 +1135,7 @@ def _select(
         called={
             n.name: keys
             for n in llm
-            if (keys := tuple(k for k in CallTarget.model_fields if k not in declared.nodes[n.name].config.laid_keys()))
+            if (keys := tuple(k for k in under[n.name] if k not in declared.nodes[n.name].config.laid_keys()))
         },
         directories=_directories(root, name),
         root=root,

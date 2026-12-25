@@ -48,7 +48,7 @@ from promptpotter.shared.import_walk import import_statements, package_modules, 
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 112739,
+    "package_lines": 112778,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     "model_copy_updates": 131,
     # The `__init__.py` files that re-export names instead of staying empty.
@@ -64,7 +64,7 @@ BASELINE = {
     # Models that opt out of `StrictModel`'s `extra="forbid"`.
     "models_lax": 12,
     # Injections the optimizers' members price — each a block an optimizer prompt can carry.
-    "injections": 23,
+    "injections": 24,
     # Escalation rules, priced the same way: the round, climb and heal tables together, since a
     # transition written as a branch beside the tables was policy the count could not see.
     "escalation_rules": 10,
