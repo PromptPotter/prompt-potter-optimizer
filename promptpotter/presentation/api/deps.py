@@ -73,11 +73,17 @@ def require_identity_bundle(request: Request) -> IdentityBundle:
     return bundle
 
 
-def _drawn(request: Request, identity: IdentityDep) -> None:
-    """The request drawn on its principal's rate, read or write as the kind its route is named by
-    (every session route is named by one), before anything is built for it."""
+def asks_read(request: Request) -> bool:
+    """Whether the request asks a read: by the kind its route is named by (every session route is named by one), since a
+    read whose fields ride a body is a POST, and by a method that route takes, since a path matched on another (a POST
+    to an act no kind names) is routed to it all the same."""
     route = request.scope.get("route")
-    refuse_request_rate(identity, read=getattr(route, "name", "") in ReadKind)
+    return getattr(route, "name", "") in ReadKind and request.method in getattr(route, "methods", ())
+
+
+def _drawn(request: Request, identity: IdentityDep) -> None:
+    """The request drawn on its principal's rate, read or write, before anything is built for it."""
+    refuse_request_rate(identity, read=asks_read(request))
 
 
 def _caller(request: Request, identity: IdentityContext, jobs: JobRegistry) -> Caller:

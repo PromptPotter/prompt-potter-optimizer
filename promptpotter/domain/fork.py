@@ -9,7 +9,6 @@ from promptpotter.domain.pipeline_schema import ManifestNodeOverlay
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.spend import Budget, cycle_axes_only
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.shared.identity import Principal
 
 
 class ForkTrigger(enum.StrEnum):
@@ -124,11 +123,13 @@ class ForkRemainder(FrozenModel):
 
 
 class ForkSpec(FrozenModel):
-    """A cut's ask: which act, why and by whom, filed on the fork's mint as its asker gave it."""
+    """A cut's ask: which act and why, filed on the fork's mint as its asker gave it. Who asked an operator's is its
+    command's alone (`command_events.py::CommandRecord`): whoever reads a campaign reads this."""
 
     trigger: ForkTrigger
     reason: str
-    issued_by: Principal
+    # The escalation layer that asked; null for an operator's cut and the engine's own.
+    layer: str | None = None
 
     @property
     def direction(self) -> ForkDirection:
