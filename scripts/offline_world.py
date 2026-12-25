@@ -38,6 +38,7 @@ from promptpotter.application.optimizer_contract import llm_nodes
 from promptpotter.application.optimizer_manifest import bench_choice, optimizer_names, running_prompt, select_optimizer
 from promptpotter.application.optimizers.rewrite import ReplyForm, Rewrite
 from promptpotter.application.pipeline_resolve import cycle_config
+from promptpotter.config.paths import home_from_env
 from promptpotter.config.settings import settings
 from promptpotter.connectors import termnorm
 from promptpotter.domain.cycle_paths import CycleHop
@@ -57,6 +58,7 @@ from promptpotter.infrastructure.llm.spend_book import SpendBook, bound_book
 from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.infrastructure.llm.wallet import account_stores
 from promptpotter.infrastructure.run_scope import run_scope
+from promptpotter.infrastructure.store.io import rung_until
 from promptpotter.infrastructure.store.root import Root
 
 if TYPE_CHECKING:
@@ -73,7 +75,8 @@ WORLD = "5"
 NOT_A_KEY = "offline-run-not-a-key"
 PROVIDER_KEYS = ("OPENAI_API_KEY", "ANTHROPIC_API_KEY", "GROQ_API_KEY", "OPENROUTER_API_KEY")
 LABELS = ("TRUE", "FALSE", "Uncertain")
-# Past the origin's panel, inside the first round's walk.
+# Past the origin's panel, inside the first round's walk; no cell lands from it until the run reads the pause
+# its SIGINT asked (`FakeBackend.matches`).
 INTERRUPT_AT_CELL = 25
 MARKER = re.compile(r"Variant ([\w.]+):")
 
@@ -285,7 +288,7 @@ def _priced(
     if provider == "openrouter":
         listing = hosts.get(model) or openrouter_endpoints(model)
         return _openrouter_bill(body, listing) if reports else None
-    return compute_usd(model, USAGE["prompt_tokens"], USAGE["completion_tokens"], provider=provider)
+    return compute_usd(home_from_env(), model, USAGE["prompt_tokens"], USAGE["completion_tokens"], provider=provider)
 
 
 def _openrouter_bill(body: dict[str, Any], listing: dict[str, Any]) -> float | None:
@@ -840,8 +843,9 @@ class FakeBackend:
         self.origin_errors = 0
         # Awaited before each cell is answered, inside the run's own task: an operator acting mid-walk.
         self.before_answer: Callable[[], Awaitable[None]] | None = None
-        # Where an act lets one cell land (`_acted`); the rest of the act that did, which every other cell
-        # waits on, so that cell lands alone; and the cells that landed inside each act, in order.
+        # Where an act lets one cell land (`_acted`); the rest of the act that did, or an interrupt's wait for
+        # its pause (`_until_paused`), which every other cell waits on; and the cells that landed inside each
+        # act, in order.
         self.between: Between | None = None
         self.acting: asyncio.Future[None] | None = None
         # Every cell out, in the order sent: a walk takes its rows in that order, so the first one out is
@@ -916,9 +920,9 @@ class FakeBackend:
                 answer = self.matches(payload)
                 hook = self.before_answer
                 # A cell's own lag, in loop turns keyed on what it asks: calls out at once return
-                # in another order than sent, the same order in every process.
+                # in another order than sent, the same order in every process; while an act holds, it waits.
                 lag = draw("lag", prompt, payload["query"]) % 4 * self.lag
-                if not lag and hook is None:
+                if not lag and hook is None and self.acting is None:
                     return _json(200, answer, request)
 
                 async def answered() -> httpx.Response:
@@ -946,9 +950,12 @@ class FakeBackend:
 
     def matches(self, payload: dict[str, Any]) -> dict[str, Any]:
         self.cells += 1
-        if self.cells == INTERRUPT_AT_CELL:
+        if self.cells == INTERRUPT_AT_CELL and self.interrupts:
             for _ in range(self.interrupts):
                 signal.raise_signal(signal.SIGINT)
+            # One SIGINT files its pause through thread hops a loaded machine stretches (a second quits above): the
+            # act holds every answer until the run reads it, so no cell lands between the press and the pause.
+            self.acting = asyncio.ensure_future(_until_paused())
         query = payload["query"]
         terminal = list(self.nodes)[-1]
         node_cfg = payload["node_config"][terminal]
@@ -1071,6 +1078,13 @@ def _acted(act: Callable[[], Awaitable[None]], between: Between | None) -> Await
     return rest()
 
 
+async def _until_paused() -> None:
+    """Until the run whose task asks reads its pause, woken by its command log's ring: no clock."""
+    pause = run_scope().pause
+    assert pause is not None, "an interrupt lands inside a run"
+    await rung_until(lambda: pause.pause_requested() or None, *pause.rung_by)
+
+
 async def _never() -> httpx.Response:
     await asyncio.Event().wait()
     raise AssertionError("unreachable")
@@ -1079,7 +1093,7 @@ async def _never() -> httpx.Response:
 def openrouter_endpoints(model: str) -> dict[str, Any]:
     """The hosts OpenRouter lists *model* on: the world's own, and every host production pins it to,
     each named as a reply served by it names it (`completion`'s ``provider``)."""
-    pinned = default_routes().get("openrouter", {}).get(normalize_model_id(model), [])
+    pinned = default_routes(home_from_env()).get("openrouter", {}).get(normalize_model_id(model), [])
     return {
         "data": {
             "endpoints": [

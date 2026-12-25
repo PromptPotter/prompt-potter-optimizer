@@ -24,6 +24,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 
 - **Formulas read more**: lists of constants, one generator, and the functions `field`, `keys`, `same` and `average`.
 - **A split can hold rows back for validation** (`dataset_split.validation`, default 0). Nothing reads them yet.
+- **Your model catalogue can state the range a sampling setting takes**; a value outside it is refused before any call.
 
 ### Changed
 
@@ -37,7 +38,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **Fields**: an envelope's `landing` is gone.
 - **Events**: a stream resumes on `since` alone.
 - **Matcher plugins** register a `Function` under `promptpotter.functions` (was a `Matcher` under `promptpotter.matchers`): `score` is `call`, and what it says about answers sits in its `contract`.
-- **Connector plugins**: `overlay_refusals` takes the overlay's author as its fourth argument; `cell_hop` has no successor, delete it. A connector that still sets it stops every start.
+- **Connector plugins**: `overlay_refusals` takes the overlay's author as its fourth argument; `cell_hop` has no successor, delete it. A connector that still sets it stops every start. `sent_spend_bound` takes the data root as its fourth argument, before the experiment.
 - **The formula language takes more names**, `average` and `field` among them. A backend that reports a key by one of them is refused, naming it.
 
 ### Removed
