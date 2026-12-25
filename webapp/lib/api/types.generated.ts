@@ -6644,7 +6644,7 @@ export const CELL_BINDINGS: Record<string, CellBinding> = {
   "n_turns": { name: "n_turns", source: "turn", description: "Agent turns the cell took.", kind: "number", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false, factor: null, primary: false },
   "n_tool_calls": { name: "n_tool_calls", source: "turn", description: "Tool calls the cell's turns made.", kind: "number", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false, factor: null, primary: false },
   "_step_turns": { name: "_step_turns", source: "turn", description: "Turns one named step took, per step.", kind: "number", tells: null, on_error: false, value_set: null, suffix: true, unit: null, cold: false, factor: null, primary: false },
-  "retrieval_shortfall": { name: "retrieval_shortfall", source: "observation", description: "Per-sample min(observed/target, 1.0) across nodes with max_*/num_* limits on list-valued outputs. 1.0 = target met or exceeded.", kind: "number", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false, factor: null, primary: false },
+  "retrieval_shortfall": { name: "retrieval_shortfall", source: "observation", description: "Items found over the most a node may find (`num_results`, `max_sites`, `max_token_candidates`), at most 1, averaged over the nodes with such a limit; unbound where none has one.", kind: "number", tells: null, on_error: false, value_set: null, suffix: false, unit: null, cold: false, factor: null, primary: false },
 };
 
 // Mirror of domain/cell_rows.py::HARD_SAMPLE_ORDER_LABELS, in display order.

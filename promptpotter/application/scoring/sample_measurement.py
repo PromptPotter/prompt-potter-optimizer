@@ -16,7 +16,7 @@ from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import PricedPair
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.fitness_fold import cell_channels_of, has_limit_node, limit_nodes
+from promptpotter.domain.fitness_fold import cell_channels_of, limit_nodes
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import (
     LLMSpendBound,
@@ -588,7 +588,7 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
 
         # Banked HERE and top-level: a replay never re-enters this function, and a formula names no nested value.
         banked: dict[str, float] = {}
-        if has_limit_node(pipeline_schema) and (shortfall := retrieval_shortfall(result, pipeline_schema)) is not None:
+        if (shortfall := retrieval_shortfall(result, pipeline_schema)) is not None:
             banked["retrieval_shortfall"] = shortfall
         return replace(
             result, pipeline=replace(result.pipeline, observations={**result.pipeline.observations, **banked})
@@ -708,7 +708,7 @@ def retrieval_shortfall(result: MeasuredCell, schema: PipelineSchema) -> float |
     cell's observations (never the wire dict `_observations` reads); ``None`` where no node's list was observed."""
     observed = result.pipeline.observations
     ratios: list[float] = []
-    for node, _key, target in limit_nodes(schema):
+    for node, target in limit_nodes(schema):
         for mapping in node.observation_mappings:
             val = observed.get(mapping.pipeline_key)
             if isinstance(val, list):
