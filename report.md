@@ -26,7 +26,8 @@ The checker:
 ## Tests at commit 35
 - `--only pytest`: green. `--only vitest`: green.
 - `--only journeys` (not asked; `--only pytest` leaves `tests/journeys/` out, and 35 changes them): red, 60 errors at setup, all from
-  the one leg above: **text that stands too late**. With the two lines laid in 35: still running when this was pushed.
+  the one leg above: **text that stands too late**. With the two lines laid in 35: every
+  journey green, and `offline-run` red only for writing `behaviour_keys.json` and `estimator_corpus.json` anew, no fault before 48.
 
 ## New hunks since the second laying (range-diff)
 Read for 29 to 35, all in place and true at their commit:
@@ -35,18 +36,15 @@ Read for 29 to 35, all in place and true at their commit:
 - 35: `lost_launch` watches its stdin from its start; the function is the same at commit 48.
 - 29: the round 22 row closed, and the CHANGELOG lines on the race, on a stopped candidate and on a rewind.
 
-Laid and later rewritten, each true where it stands (CHANGELOG only, one line that grows with its feature):
-Potter's line of 18 in 30, then in 31; the rewind line of 29 in 32. No change needed.
+Laid and later rewritten, each true where it stands: CHANGELOG, Potter's line of 18 in 30 and 31, the rewind line of 29 in 32.
 
-## Messages to mend (two)
+## Messages to mend (two; no other false line found)
 - **29, last line.** True, but GEPA does more: one Pareto sample of the current prompt left ungraded is enough
   (`gepa/members.py::Pareto.rank`). Better: "CAPO crowns nobody where no sample reads the current prompt, GEPA where one of its
   Pareto samples does not."
 - **35, second line.** "a rename moves no behaviour key" is too wide: renaming a class, method or field does re-key
   (`refactor-arcs.md`, in the same commit). Better: "What an optimizer never ran is keyed by what its code means, so renaming a
   function, a local or a module moves no behaviour key."
-
-The other lines of 29 to 35 are true at their commits.
 
 ## List lines to mend (two; the rest of 29 to 35 is true, and all seven counts of files and lines are right)
 - **30.** "no candidate is refused for its wording" is too wide: a candidate is still refused for an edit whose anchor text is not
