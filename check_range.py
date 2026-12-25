@@ -2,8 +2,10 @@
 
     python check_range.py <first> <last> <out-branch>        in a clone with .venv and webapp/node_modules, on a clean tree
 
-*first* and *last* are places in the series, from 1. The series is origin/regroup/2026-12-25-check2 over 60157bdea. A commit is
-laid on the one before; its generated files are written anew here (in the series they are stale before the last commit: no fault).
+*first* and *last* are places in the series, from 1. The series is origin/regroup/2026-12-25-check3 over 60157bdea. A commit is
+laid on the one before; its generated files are written anew here (in the series they are stale before the last code commit: no fault).
+From commit OWN on the page's served values are what the commit's own offline run answers, about a minute where anything it reads
+moved; before it, the copy next to it in the series that fits the page's types.
 Writes faults.json and prints one line a commit; a commit with a fault is laid all the same, so the next one is checked too."""
 
 import json
@@ -15,7 +17,7 @@ import sys
 import time
 from pathlib import Path
 
-BRANCH, BASE = "regroup/2026-12-25-check2", "60157bdea"
+BRANCH, BASE, OWN = "regroup/2026-12-25-check3", "60157bdea", 21
 SERIES = f"origin/{BRANCH}"
 REPO = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True).stdout.strip())
 PY = str(REPO / (".venv/Scripts/python.exe" if os.name == "nt" else ".venv/bin/python"))
@@ -85,8 +87,18 @@ def page_types(versions):
     return said
 
 
-def check(n, sha, series, parent):
-    t0, bad, last = time.time(), {}, n == len(series)
+def served_values(last):
+    """The page's served values off the commit's own offline run: what the gate said where they come to no rest, else nothing."""
+    for _ in range(1 if last else 2):  # a rewrite reads red once; the second pass reads what the first one wrote
+        ask = [PY, "scripts/gate.py", "--only", "served-values"]  # as at a landing: the clone's own settings, its leg store kept
+        r = subprocess.run(ask, cwd=REPO, capture_output=True, stdin=subprocess.DEVNULL, timeout=2400)
+        if not r.returncode:
+            return ""
+    return (r.stdout + r.stderr).decode("utf8", "replace")
+
+
+def check(n, sha, series, parent, first_here):
+    t0, bad, last = time.time(), {}, n >= len(series) - 1  # the last code commit, and the two manual pages after it
     g("read-tree", "--reset", "-u", sha)
     if not last:  # the generated files start as the commit before has them
         for p in g("ls-tree", "-r", "--name-only", "HEAD").split("\n"):
@@ -107,15 +119,23 @@ def check(n, sha, series, parent):
         code, said = run(PY, f"scripts/{script}.py")
         if code:
             bad[script] = said
-    near = [series[i] for i in sorted(range(len(series)), key=lambda i: abs(i - n + 1))]
-    first = [sha, "HEAD"] if g("diff", "--name-only", f"{sha}~1", sha, "--", SERVED) else ["HEAD", sha]
-    versions = [g("show", f"{c}:{SERVED}") for c in ([sha] if last else [*first, *near[:12]])]
-    if errors := page_types(versions):
-        bad["page types"] = "\n".join(errors)
     code, said = run(PY, "scripts/build_specs.py")
     if code:
         bad["build_specs"] = said
-    code, said = run(PY, CEILINGS, *([] if last else ["--rebaseline"]))
+    if n >= OWN:
+        if not last:
+            g("checkout", "HEAD", "--", SERVED)
+        if first_here or g("diff", "--name-only", "HEAD", "--", "promptpotter", "scripts", "webapp/lib/api"):
+            if said := served_values(last):
+                bad["served values"] = said
+        errors = type_errors()
+    else:
+        near = [series[i] for i in sorted(range(len(series)), key=lambda i: abs(i - n + 1))]
+        first = [sha, "HEAD"] if g("diff", "--name-only", f"{sha}~1", sha, "--", SERVED) else ["HEAD", sha]
+        errors = page_types([g("show", f"{c}:{SERVED}") for c in [*first, *near[:12]]])
+    if errors:
+        bad["page types"] = "\n".join(errors)
+    code, said = run(PY, CEILINGS, "--check" if last else "--rebaseline")
     if code:
         bad["complexity_ledger"] = said
     g("add", "-A")
@@ -148,7 +168,7 @@ def main():
     parent, found = g("rev-parse", (series[first - 2] if first > 1 else BASE) + "^{commit}").strip(), {}
     g("checkout", "-q", "-B", branch, parent)
     for n in range(first, last + 1):
-        parent, bad = check(n, series[n - 1], series, parent)
+        parent, bad = check(n, series[n - 1], series, parent, n == first)
         if bad:
             found[f"{n} {series[n - 1][:9]}"] = bad
         (REPO.parent / "faults.json").write_text(json.dumps(found, indent=1))
