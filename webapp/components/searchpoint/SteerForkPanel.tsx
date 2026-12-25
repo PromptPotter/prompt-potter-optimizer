@@ -69,9 +69,17 @@ export function SteerForkPanel({
     },
     ...(limits?.budget ? { budget: limits.budget } : {}),
   };
-  // Re-asked on every edit: Confirm posts the press served for what the editor holds now.
-  const preview = useRead(forkPreviewRead(address, ask));
-  const previewed = readyData(preview);
+  // Re-asked as it is typed, one ask in flight and the newest text next, so the last key waits behind no other's. The
+  // last verdict stays drawn meanwhile; Confirm posts only the press served for what the editor holds now.
+  const held = forkPreviewRead(address, ask);
+  const [asked, setAsked] = useState(held);
+  const answer = useRead(asked);
+  const [verdict, setVerdict] = useState({ id: asked.id, read: answer });
+  if (answer.status !== "loading") {
+    if (verdict.read !== answer) setVerdict({ id: asked.id, read: answer });
+    if (asked.id !== held.id) setAsked(held);
+  }
+  const previewed = verdict.id === held.id ? readyData(verdict.read) : null;
   const press = previewed?.press ?? null;
   // What the fork meets, its steer's refusal or its launch's money: Confirm would only answer it.
   const refusal = previewed?.refusal ?? null;
@@ -111,12 +119,12 @@ export function SteerForkPanel({
         </ReadState>
       )}
 
-      <ReadState read={preview} subject="what the campaign permits for this steer">
-        {(verdict) => {
-          if (verdict.steer === "clean") return null;
-          const { title, detail, tone } = STEER_OUTSIDE_INFO[verdict.steer];
+      <ReadState read={verdict.read} subject="what the campaign permits for this steer">
+        {(said) => {
+          if (said.steer === "clean") return null;
+          const { title, detail, tone } = STEER_OUTSIDE_INFO[said.steer];
           // The set the verdict compared against, never the editor's rows.
-          const permitted = Object.entries(verdict.permitted)
+          const permitted = Object.entries(said.permitted)
             .map(([node, models]) => `${node}: ${models.join(", ")}`)
             .join(" · ");
           return (
