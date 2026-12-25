@@ -11,6 +11,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 From v0.9.2, in this order. From v0.9.1, upgrade to v0.9.2 first, which carries your bills over; this release refuses them.
 
 1. **Pause or end every run**, then stop the app. This release refuses to start while a run of the old one still writes the data.
+2. **On your own machine, copy the data root**: `.promptpotter/` in a checkout, else the folder `PROMPTPOTTER_HOME` names or your system's per-user data folder. `land-data` makes no copy, and v0.9.2 on that copy is the only way to open the old campaigns again. Keep it outside the data root. On a server, `update.sh` makes the copy.
+3. **See what would happen**: `promptpotter land-data --dry-run --reset` writes nothing. Its first lines count the paid answers it drops, with the dollars they state, and it ends in `would land: …` or in `refused, nothing written: …` with the reason.
+4. **Upgrade**: `promptpotter land-data --reset`, or on a server `update.sh <tag> --reset`.
+   - Dropped: campaigns, cycles, drafts, the command log, the queue and today's launch counts, and every banked answer and cached reply, each bought again when next needed.
+   - Kept: accounts, accepted terms, API keys, tokens, grants, coupons, bills, uploads and your own datasets.
+   - Set aside, never deleted: a file this release has no use for, in the account's `.unnamed/` or in `<data root>.unnamed/`.
+
+To go back on a server, use the command `update.sh` prints when an upgrade ends badly: it needs the copy (`<data root>.before-update-<release>`) and the release it names, both together. What was written since is lost.
+
+### Changed
+
+- **`update.sh`** copies the data root before each upgrade that changes it, removes an older copy once a later release is healthy, and refuses with nothing stopped where there is no room. It checks that the backend admits the app, and exits 3 where it leaves the app stopped. `install-service.sh` restarts nothing on a data root its release cannot load.
+
+### Changed for API clients, plugins and scripts
+
+- **Fields**: an envelope's `landing` is gone.
+- **Events**: a stream resumes on `since` alone.
 
 ### Removed
 
