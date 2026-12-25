@@ -115,7 +115,7 @@ async def session_bank(
             raise ValueError(
                 f"Connector {connector.name!r} could not read {dataset.name!r}'s panel: {type(exc).__name__}: {exc}"
             ) from exc
-        return Bank.of(samples_from_dicts(rows)), ()
+        return Bank.of(samples_from_dicts(rows)).stating(dataset.fixed_answers), ()
     bank = opened_bank(stores, dataset) if held is None else held
     if not bank.samples:
         raise OperatorInputError(
@@ -257,6 +257,7 @@ def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
     ships_prompts = dataset is not None and bool(dataset.origin)
     res = Resolution(
         verifier_graded=session.bank.verifier_graded,
+        closed_labels=session.bank.closed_labels,
         two_valued_observations=session.backend_client.connector.two_valued_observations(
             session.backend_client.workload.experiment
         ),

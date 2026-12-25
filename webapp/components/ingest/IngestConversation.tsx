@@ -265,7 +265,9 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
   const refusalReason = wordKeys(LAUNCH_REFUSAL_LABELS).find((r) => r === refusal?.details.reason);
   const backend = health === null || health.status === "live" ? null : BACKEND_REACHABILITY_INFO[health.status];
   const blocked = !ready || refusal !== null;
-  const gapped = new Set<Step | null>(gaps.map((g) => g.step));
+  const offered = [...draft.proposals, ...raised];
+  // A gap a proposal above answers is settled there, by its Apply: its step stays closed.
+  const gapped = new Set<Step | null>(gaps.filter((g) => !offered.some((o) => o.field === g.field)).map((g) => g.step));
   const steps = (draft.setup_schema as FieldSchema).properties ?? {};
   const { roots } = compared;
   const runValues = { ...draft, ...launch };
@@ -287,8 +289,12 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
         </p>
       ) : null}
 
-      {!ready ? (
-        <OriginCheckinPanel lastResolution={resolution} raised={raised} onApply={flow.applyPatch} />
+      {!ready || draft.proposals.length > 0 ? (
+        <OriginCheckinPanel
+          lastResolution={resolution}
+          raised={offered}
+          onApply={flow.applyPatch}
+        />
       ) : null}
 
       {/* The backbone leads: its knobs and prompts frame every step after it. */}
