@@ -14,7 +14,7 @@ from typing import NamedTuple, NoReturn
 from pydantic import Field
 
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.money_fold import NO_MONEY, Money, still_held, unpriced_usd
+from promptpotter.domain.money_fold import NO_MONEY, Money, unpriced_usd
 from promptpotter.domain.money_text import CEILING_METER_LABELS, budget_text, count_text, counted_tokens_text, usd_text
 from promptpotter.domain.paired_reading import MeasuredPass
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
@@ -99,6 +99,16 @@ class SendBound:
     @property
     def budget(self) -> Budget:
         return Budget(usd=self.usd, tokens=self.tokens)
+
+
+def summed(bounds: Sequence[SendBound]) -> SendBound:
+    """Several sends under one hold: an axis one of them is unbounded on is unbounded for all."""
+    return SendBound(
+        input_tokens=sum(each.input_tokens for each in bounds),
+        output_tokens=tokens_sum(*(each.output_tokens for each in bounds)),
+        usd=usd_sum(*(each.usd for each in bounds)),
+        unpriced=tuple(dict.fromkeys(name for each in bounds for name in each.unpriced)),
+    )
 
 
 # Tokens a provider may add around a request's own text: chat-template markers, a rendered schema.
@@ -223,8 +233,10 @@ def replied(
     )
 
 
-# What one send asks of a book's share, and of its reserve of the coupon.
-type Asks = tuple[SendBound, SendBound]
+# Sends asked together, each at the key that pays it; and what they ask of a book's share, and of its reserve of the
+# coupon, ``None`` where the box's key pays none of them.
+type Paid = Sequence[tuple[SendBound, KeySource]]
+type Asks = tuple[SendBound, SendBound | None]
 
 
 def _past(bound: SendBound, left: Amount) -> SendBound:
@@ -257,7 +269,12 @@ class _Side(NamedTuple):
     # holds out too.
     gone: bool
     left: float
-    each: float | None
+    ask: SendBound
+
+    @property
+    def each(self) -> float | None:
+        axes = {ErrorCategory.SPEND_CEILING: self.ask.usd, ErrorCategory.TOKEN_CEILING: self.ask.tokens}
+        return axes.get(self.category)
 
     @property
     def admits(self) -> int:
@@ -357,32 +374,16 @@ class SpendBook:
             above = parent.parent
         return kind if above == self.hold_id else None
 
-    def unpriced(self, money: Money, *, host: bool) -> list[Hold]:
-        """The unpriced bills whose bound the share (*host*: the reserve) counts."""
-        on = None if self.metered_on is None else money.filings_under(self.charges.held_on(self.metered_on))
-
-        def mine(hold: Hold) -> bool:
-            kind = self._filed(money, hold)
-            if kind is None:
-                return on is not None and hold.hold_id in on.unpriced
-            return host or self.binds(kind)
-
-        return [hold for hold in money.unpriced if mine(hold)]
-
     def _spent(self, money: Money, *, host: bool) -> tuple[Amount, float | None]:
-        """What the share (*host*: the reserve) counts as billed, its run's sends' and an earlier run's on its cycle,
-        and the USD their unread replays and unpriced bills may have cost, ``None`` on the share where nothing bounds
-        one of them."""
-        if self.metered_on is None:
+        """What the share counts as billed, its run's sends' and an earlier run's on its cycle (*host*: the reserve, what
+        was drawn under its job's hold, on whichever cycle), and the USD their unread replays and unpriced bills may
+        have cost, ``None`` on the share where nothing bounds one of them."""
+        if host or self.metered_on is None:
             drawn = money.drawn_under(self.hold_id, host=host)
-            bounded = host or unpriced_usd(self.unpriced(money, host=False)) is not None
+            mine = (h for h in money.unpriced if (kind := self._filed(money, h)) is not None and self.binds(kind))
+            bounded = host or unpriced_usd(mine) is not None
             return Amount(drawn.sent_usd, drawn.used_tokens), drawn.unreported_usd if bounded else None
-        on = money.filings_under(self.charges.held_on(self.metered_on))
-        if host:
-            paid = on.spent.host
-            held = still_held(self.unpriced(money, host=True)).host.unreported_usd
-            return Amount(paid.sent_usd, paid.used_tokens), held
-        filed = on.metered[self.meters]
+        filed = money.filings_under(self.charges.held_on(self.metered_on)).metered[self.meters]
         return filed.billed, filed.unreported_usd
 
     def _holds_out(self, money: Money, *, host: bool) -> Iterator[Hold]:
@@ -480,23 +481,23 @@ class SpendBook:
         # send on the box's key past it is refused where it is held (`reading`).
         return next((category for category, axis in _CEILINGS if axis in left.run_out), None)
 
-    def _room(self, money: Money, asks: Asks, paid_by: KeySource) -> Iterator[_Side]:
+    def _room(self, money: Money, asks: Asks) -> Iterator[_Side]:
         """The campaign's share binds every send it meters; the coupon's reserve every one on the
         box's key."""
         sides = []
-        for reserve, limit in ((False, self.allotment), (True, self.reserve if draws_coupon(paid_by) else Budget())):
-            if limit.usd is None and limit.tokens is None:
+        for reserve, limit, ask in ((False, self.allotment, asks[0]), (True, self.reserve, asks[1])):
+            if ask is None or (limit.usd is None and limit.tokens is None):
                 continue
             count = self.count(money, host=reserve)
             settled, left = limit.less(count.counted), limit.less(count.counted, count.out)
             if settled is None or left is None:
-                yield _Side(ErrorCategory.NO_RATE, reserve, True, 0.0, None)
+                yield _Side(ErrorCategory.NO_RATE, reserve, True, 0.0, ask)
             else:
-                sides.append((reserve, settled.run_out, left))
+                sides.append((reserve, settled.run_out, left, ask))
         for category, axis in _CEILINGS:
-            for reserve, out, left in sides:
+            for reserve, out, left, ask in sides:
                 if (room := getattr(left, axis)) < math.inf:
-                    yield _Side(category, reserve, axis in out, room, getattr(asks[reserve], axis))
+                    yield _Side(category, reserve, axis in out, room, ask)
 
     # These two plan cells alone, on what the cell's connector declares pays it.
     def fits(self, bound: SendBound, *, paid_by: KeySource, kind: TokenUsageKind) -> int:
@@ -515,37 +516,38 @@ class SpendBook:
             (
                 side.admits
                 for book, filed_as in self._levels(kind)
-                for side in book._room(beside, book._past_cells(beside, bound, parent), paid_by)
+                for side in book._room(beside, book._past_cells(beside, [(bound, paid_by)], parent))
                 if side.reserve or book.binds(filed_as)
             ),
             default=sys.maxsize,
         )
         return fitted[asked]
 
-    def reading(self, bound: SendBound, label: CallLabel, *, what: str, paid_by: KeySource) -> tuple[Hold, ...]:
-        """THE read of one send the door, its wait and a phase's stall ask, at every level it binds
-        on. Admits (``()``) a send asking nothing past the hold it draws on, or fitting past the holds
+    def reading(self, sends: Paid, label: CallLabel, *, what: str) -> tuple[Hold, ...]:
+        """THE read of one send, or of several asked together, the door, its wait and a phase's stall ask, at every level it
+        binds on. Admits (``()``) a send asking nothing past the hold it draws on, whatever settled since, or fitting past the holds
         out; where it would fit once the sends out close (`_closing`), answers those, which it waits on;
         else raises the refusal: what settled, or stands until a run moves, leaves it no room. A send
         asking past its cell's reservation holds that cell while it waits, so it is refused."""
         money = self.money
-        return self._reading(money, draws_on(self, money), bound, label, what, paid_by)
+        return self._reading(money, draws_on(self, money), sends, label, what)
 
-    def _reading(
-        self, money: Money, parent: str, bound: SendBound, label: CallLabel, what: str, paid_by: KeySource
-    ) -> tuple[Hold, ...]:
+    def _reading(self, money: Money, parent: str, sends: Paid, label: CallLabel, what: str) -> tuple[Hold, ...]:
         held_by: tuple[Hold, ...] = ()
         for book, kind in self._levels(label.kind):
-            asks = book._past_cells(money, bound, parent)
-            book.refuse_unpriced(asks[0], kind, what, paid_by)
-            for side in book._room(money, asks, paid_by):
+            for bound, paid_by in sends:
+                book.refuse_unpriced(bound, kind, what, paid_by)
+            for side in book._room(money, book._past_cells(money, sends, parent)):
                 if side.admits >= 1 or not (side.reserve or book.binds(kind)):
+                    continue
+                # Its hold was admitted: what settled since, a sibling's bill past its own hold, takes none of it back.
+                if parent != self.hold_id and side.each is not None and side.each <= 0:
                     continue
                 closing = book._closing(money, host=side.reserve) if parent == self.hold_id else ()
                 freed = reduce(Amount.plus, (money.kept(hold, host=side.reserve) for hold in closing), NOTHING)
                 back = freed.usd if side.category is ErrorCategory.SPEND_CEILING else freed.tokens
                 if side._replace(left=side.left + back).admits < 1:
-                    book.refuse_unless_room(side, asks[side.reserve], what)
+                    book.refuse_unless_room(side, what)
                 held_by = closing
         return held_by
 
@@ -563,47 +565,66 @@ class SpendBook:
         reads it, held out (`HeldOut`) where only other holds fill the room it asks (a cell's first
         send is handed back to its phase; any other send waits in `room`), else one write on the
         account, under its run's open cell or else its job, at the id its wait named (*waited*, `room`'s)."""
+        (held,) = self.holds([(bound, paid_by)], label, what=what, ledger=ledger, waited=waited)
+        return held
+
+    def holds(
+        self, sends: Paid, label: CallLabel, *, what: str, ledger: str | None, waited: str | None = None
+    ) -> list[str]:
+        """`hold` for several sends at once, admitted on their sum, of the coupon on what the box's key pays of it, and
+        filed in one write, a hold for each: what one of them bills past its own takes no room another was admitted at.
+        *waited* names the first."""
         parent = draws_on(self, money := self.money)
-        if self._reading(money, parent, bound, label, what, paid_by):
+        if self._reading(money, parent, sends, label, what):
             raise HeldOut(what)
-        hold_id = uuid.uuid4().hex if waited is None else waited
+        ids = [uuid.uuid4().hex for _ in sends]
+        if waited is not None:
+            ids[0] = waited
         self.charges.file(
-            Hold.account(
-                hold_id,
-                bound.budget,
-                parent=parent,
-                key_source=paid_by,
-                resource=label.kind,
-                node=label.node,
-                ledger=ledger,
+            *(
+                Hold.account(
+                    hold_id,
+                    bound.budget,
+                    parent=parent,
+                    key_source=paid_by,
+                    resource=label.kind,
+                    node=label.node,
+                    ledger=ledger,
+                )
+                for hold_id, (bound, paid_by) in zip(ids, sends, strict=True)
             )
         )
         if waited is not None:
             append_record(SendAdmitted(hold_id=waited))
-        return hold_id
+        return ids
 
     def expected(self, bound: SendBound, node: str) -> SendBound:
-        """What a call of *node* holds: its worst case *bound*, or with the cycle's `overshoot` on
-        the mean its node's calls in this run billed, on each axis *bound* bounds, never past it.
-        A nested run holds by its root's switch, whose book it spends under."""
-        cycle = self.root().cycle
-        if cycle is None or not cycle.overshoot():
-            return bound
-        if (calls := self.money.by_node.get((self.hold_id, node))) is None:
-            return bound
-        usd, tokens = calls.mean
+        """What a call of *node* holds: under a hold it draws on, what that hold was taken for, so nothing billed since
+        moves it; else its worst case *bound*, or with the cycle's `overshoot` on the mean its node's calls in this
+        run billed. Never past *bound*, on each axis it bounds. A nested run holds by its root's switch, whose book it
+        spends under."""
+        if (on := draws_on(self, money := self.money)) != self.hold_id:
+            usd, tokens = money.holds[on].bound.usd, money.holds[on].bound.tokens
+        else:
+            cycle = self.root().cycle
+            if cycle is None or not cycle.overshoot():
+                return bound
+            if (calls := money.by_node.get((self.hold_id, node))) is None:
+                return bound
+            usd, tokens = calls.mean
         return SendBound(
             input_tokens=0,
-            output_tokens=None if bound.tokens is None else min(bound.tokens, tokens),
-            usd=None if bound.usd is None else min(bound.usd, usd),
+            output_tokens=bound.tokens if bound.tokens is None or tokens is None else min(bound.tokens, tokens),
+            usd=bound.usd if bound.usd is None or usd is None else min(bound.usd, usd),
             unpriced=bound.unpriced,
         )
 
-    def _past_cells(self, money: Money, bound: SendBound, parent: str) -> Asks:
-        """What *bound* asks of this book past what each cell between *parent* and its job still
+    def _past_cells(self, money: Money, sends: Paid, parent: str) -> Asks:
+        """What *sends* ask of this book past what each cell between *parent* and its job still
         holds: a cell's reservation stops a cell, never the estimate; on the reserve, only a cell
         drawing the coupon holds any of it."""
-        share = reserve = bound
+        hosted = [bound for bound, paid_by in sends if draws_coupon(paid_by)]
+        share, reserve = summed([bound for bound, _ in sends]), summed(hosted) if hosted else None
         above = parent
         while above != self.hold_id:
             # A hold the book let go between them is an ended run's job: no send draws on it.
@@ -611,7 +632,7 @@ class SpendBook:
                 raise RuntimeError(f"hold {parent} draws on no hold of job {self.hold_id}")
             if cell.resource is not None:
                 share = _past(share, left := money.left(cell))
-                reserve = _past(reserve, left) if draws_coupon(cell.key_source) else reserve
+                reserve = _past(reserve, left) if reserve and draws_coupon(cell.key_source) else reserve
             above = cell.parent
         return share, reserve
 
@@ -626,11 +647,11 @@ class SpendBook:
                 kind = book.nested_kind()
             book = book.enclosing
 
-    def refuse_unless_room(self, side: _Side, each: SendBound, what: str) -> NoReturn:
+    def refuse_unless_room(self, side: _Side, what: str) -> NoReturn:
         """The refusal of *side*, in what the book reads at this refusing read."""
         if side.category is ErrorCategory.NO_RATE:
             raise self.unknown(self.count(), what)
-        refusal = self._refusal(side.category, side.reserve, each, what)
+        refusal = self._refusal(side.category, side.reserve, side.ask, what)
         if side.reserve and not self.reserve_is_own():
             # Whether a key of the account's own would pay this send is not the book's to know.
             raise HostAllowanceExhaustedError(f"{refusal}.", reason=LaunchRefusalReason.USED_UP, provider=None)
@@ -832,16 +853,9 @@ def reservation_left() -> SendBound:
 
 
 async def until_moved(
-    book: SpendBook,
-    bound: SendBound,
-    label: CallLabel,
-    *,
-    what: str,
-    paid_by: KeySource,
-    waits_on: tuple[Hold, ...],
-    pause: PauseHandle | None,
+    book: SpendBook, sends: Paid, label: CallLabel, *, what: str, waits_on: tuple[Hold, ...], pause: PauseHandle | None
 ) -> None:
-    """THE wait for room: until *book*'s reading of *bound* is no longer held out by *waits_on*
+    """THE wait for room: until *book*'s reading of *sends* is no longer held out by *waits_on*
     (admitted, refused, or held out by another set) or *pause* is pressed. Raises nothing: its
     caller's next read does. Every bill, release and hold is a write on the account's book, which
     rings it."""
@@ -850,36 +864,38 @@ async def until_moved(
         if pause is not None and pause.pause_requested():
             return True
         try:
-            return None if book.reading(bound, label, what=what, paid_by=paid_by) == waits_on else True
+            return None if book.reading(sends, label, what=what) == waits_on else True
         except SendRefusedError, HostAllowanceExhaustedError:
             return True
 
     await Listening().until(moved, book.charges.path, *(() if pause is None else pause.rung_by))
 
 
-async def room(
-    label: CallLabel, bound: SendBound, *, model: str | None, paid_by: KeySource, waited: str | None = None
-) -> str | None:
-    """Until the door (`SpendBook.hold`) would admit *bound*, awaited BEFORE its send takes a
+def asked_of(label: CallLabel, bound: SendBound) -> SendBound:
+    """What a send of *bound* holds (`SpendBook.expected`), asked once a send: its wait and its door read this one."""
+    return bound if (book := bound_book()) is None else book.expected(bound, filed(label).node)
+
+
+async def room(label: CallLabel, asked: Paid, *, model: str | None, waited: str | None = None) -> str | None:
+    """Until the door (`SpendBook.hold`) would admit *asked* (`asked_of`), awaited BEFORE its send takes a
     ticket or a slot: a waiter holds none, so every hold it waits on closes without it. A node's
     send and a cell's resend wait here; a cell's first send held out is handed back to its scoring
-    phase, which sends it again as its own calls land. Holds what `SpendBook.expected` reads. Files
-    one `SendWaiting` per hold waited for and answers that hold's id, which its caller takes at
-    `SpendBook.hold` and hands back here where the door held it out again (*waited*)."""
+    phase, which sends it again as its own calls land. Files one `SendWaiting` per hold waited for
+    and answers that hold's id, which its caller takes at `SpendBook.hold` and hands back here
+    where the door held it out again (*waited*)."""
     label = filed(label)
     if (book := bound_book()) is None:
         return waited
-    asked = book.expected(bound, label.node)
     what = f"{label.node} on {model}" if model else label.node
     pause = run_scope().pause
-    while held_by := book.reading(asked, label, what=what, paid_by=paid_by):
+    while held_by := book.reading(asked, label, what=what):
         if waited is None:
             waited = uuid.uuid4().hex
             waits_on = tuple(WaitedOn(hold_id=h.hold_id, node=h.node, holds=h.bound) for h in held_by)
             append_record(SendWaiting(hold_id=waited, node=label.node, kind=label.kind, waits_on=waits_on))
         if pause is not None and pause.pause_requested():
             raise asyncio.CancelledError(f"{what} room wait aborted")
-        moved = until_moved(book, asked, label, what=what, paid_by=paid_by, waits_on=held_by, pause=pause)
+        moved = until_moved(book, asked, label, what=what, waits_on=held_by, pause=pause)
         await _held(moved, f"{what} room")
     return waited
 
@@ -926,8 +942,10 @@ class Admission:
         model: str | None,
         provider: str | None,
         paid_by: KeySource,
+        asked: SendBound | None = None,
         waited: str | None = None,
     ) -> None:
+        """*asked*: what its wait (`room`) was admitted at; a send that never waits asks it here."""
         self._book = book
         self._label = label
         self._bound = bound.budget
@@ -944,7 +962,7 @@ class Admission:
         self.booked = Booked()
         what = f"{label.node} on {model}" if model else label.node
         self._hold_id = book.hold(
-            book.expected(bound, label.node),
+            book.expected(bound, label.node) if asked is None else asked,
             label,
             what=what,
             paid_by=paid_by,
@@ -1011,11 +1029,14 @@ def admitted(
     model: str | None,
     provider: str | None,
     paid_by: KeySource,
+    asked: SendBound | None = None,
     waited: str | None = None,
 ) -> Iterator[Admission]:
     label = filed(label)
     book = require_spend_book(label.node)
-    admission = Admission(book, label, bound, model=model, provider=provider, paid_by=paid_by, waited=waited)
+    admission = Admission(
+        book, label, bound, model=model, provider=provider, paid_by=paid_by, asked=asked, waited=waited
+    )
     try:
         yield admission
     finally:

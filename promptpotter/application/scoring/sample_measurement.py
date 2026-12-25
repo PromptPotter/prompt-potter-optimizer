@@ -49,6 +49,7 @@ from promptpotter.infrastructure.llm.spend_book import (
     SendBound,
     meter_replay,
     require_spend_book,
+    summed,
 )
 from promptpotter.infrastructure.llm.telemetry import RecordedSpend, call_price, current_round
 from promptpotter.infrastructure.run_scope import scoped
@@ -379,16 +380,8 @@ class NodeFigures:
     @property
     def cell(self) -> SendBound:
         """The cell's figure, their fold: UNBOUNDED where no node served a bound or an LLM node holds none."""
-        figures = self.by_node.values()
-        input_tokens = sum(f.input_tokens for f in figures)
-        unpriced = tuple(dict.fromkeys(name for f in figures for name in f.unpriced))
-        if not self.served or any(f.output_tokens is None for f in figures):
-            return SendBound(input_tokens=input_tokens, output_tokens=None, usd=None, unpriced=unpriced)
-        usd = sum(f.usd or 0.0 for f in figures)
-        output_tokens = sum(f.output_tokens or 0 for f in figures)
-        return SendBound(
-            input_tokens=input_tokens, output_tokens=output_tokens, usd=None if unpriced else usd, unpriced=unpriced
-        )
+        whole = summed(tuple(self.by_node.values()))
+        return whole if self.served else replace(whole, output_tokens=None, usd=None)
 
 
 _CANNOT_SPEND = SendBound(input_tokens=0, output_tokens=0, usd=0.0)

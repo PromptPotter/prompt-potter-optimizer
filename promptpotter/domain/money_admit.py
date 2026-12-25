@@ -490,7 +490,6 @@ def _share(ceiling: Budget, money: Money, campaign: CampaignShare, job: Job | No
                         NextAct(kind=CommandKind.SET_LIMITS, field=f"budget.{axis}", value="the cap they share"),
                     ),
                 )
-        # Less what its cycle has metered, which the campaign's spend counts.
         beside.append(held.as_amount.less(campaign.metered(money, other)).floored(NOTHING))
     spent, out = campaign.spent(money), reduce(Amount.plus, beside, NOTHING)
     left = ceiling.as_amount.less(spent.admitted).less(out)
@@ -644,13 +643,8 @@ def admit(
     admitted at its declared budget, refused where its spawner's hold ended: each send asks every enclosing book."""
     declared, asked = declare_run_budget(ask.declared, armed=ask.armed, requested=ask.requested)
     if isinstance(drawn, Launching):
-        wallet = wallet_on(
-            money,
-            drawn.terms,
-            drawn.running,
-            excluding=job.job_id,
-            campaign=None if campaign is None else campaign.directory,
-        )
+        under = None if campaign is None else campaign.directory
+        wallet = wallet_on(money, drawn.terms, drawn.running, excluding=job.job_id, campaign=under)
         admitted, reserve = launch_admitted(wallet, declared, ask.sends, tier=drawn.tier, refusing=job)
         spawned = None
     else:
