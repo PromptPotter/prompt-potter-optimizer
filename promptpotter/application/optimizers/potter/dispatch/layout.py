@@ -133,7 +133,6 @@ L1_CRITIQUE_LAYOUT = NodeLayoutSpec(
         task_intent=["task_context"],
         problem_description=[
             "rendered_prompt",
-            # The rows a cluster must span, or `schemas.py::critique_response_model` drops it.
             "detectable_move",
             "confounds",
             "budget_state",
