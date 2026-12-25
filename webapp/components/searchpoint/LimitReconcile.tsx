@@ -3,7 +3,7 @@ import type { RunLimitOverrides } from "@/lib/api";
 import { type Budget, type OptimizerLimit, CAP_AXIS_INFO } from "@/lib/api/types";
 import { budgetAxis } from "@/lib/derivations";
 import { capInput, parseCap, parseCapIn, type CapBounds } from "@/lib/run-limits";
-import { useDashboard } from "@/lib/state/poll";
+import { useDashboard } from "@/lib/state/dashboard";
 
 interface Fields {
   rounds: string;

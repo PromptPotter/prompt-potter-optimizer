@@ -3,7 +3,7 @@ import { commands } from "@/lib/api";
 import type { CycleHop, LookaheadAbreastStep, LookaheadDepth } from "@/lib/api/types";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import { hopAddress } from "@/lib/address";
 import { useEntry } from "@/lib/hooks/useRegistry";
 import { setViewState, useViewState } from "@/lib/state/view-state";

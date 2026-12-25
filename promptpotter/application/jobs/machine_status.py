@@ -10,7 +10,6 @@ from promptpotter.domain.job import Job, JobHolder, Slot, SlotStage
 from promptpotter.domain.phases import QUEUE_STARTS_ITSELF, RunPhase
 from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.infrastructure.store.io import stamp_of
 from promptpotter.infrastructure.store.layout import tenant_workspace
 from promptpotter.shared.identity import IdentityContext, acting_principal
 
@@ -153,12 +152,6 @@ class MachineStatusResponse(StrictModel):
     )
     unswept: list[str] = Field(default_factory=list, description="Each periodic step whose last pass left a fault.")
     notice: Said | None = Field(description="The NEXT launch's fact: a landing, `busy` or the caller's queue place.")
-
-
-def machine_version(jobs: JobRegistry) -> tuple[object, ...]:
-    """The same for every reader of the machine: the jobs dir's stamp (a box log line) and why admission is closed,
-    beside the producers its live jobs stand on."""
-    return (stamp_of(jobs.jobs_dir), *(job.job_id for job in jobs.list_holding_spend()), jobs.admission_closed())
 
 
 def machine_status(jobs: JobRegistry, *, identity: IdentityContext) -> MachineStatusResponse:

@@ -206,7 +206,6 @@ assert set(_PASS) == set(get_args(ArchiveMode.__value__)), "an archive mode runs
 
 
 def compact_archive(dispatched: Dispatched[CompactArchivePayload]) -> ArchiveReport:
-    """`inventory` has no arm on purpose: this highway records a `CommandRecord` per call, which would bill a read."""
     stores, payload = dispatched.dispatcher.stores, dispatched.payload
     return _PASS[payload.mode](stores, dataset=payload.dataset, apply=payload.apply)
 

@@ -78,6 +78,7 @@ from promptpotter.domain.spend import Budget
 from promptpotter.domain.stop import CycleResult
 from promptpotter.infrastructure.run_scope import held, run_scope, scope_context, scoped
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
+from promptpotter.infrastructure.store.io import make_workspace
 from promptpotter.infrastructure.store.layout import dataset_id_prefix
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
@@ -178,6 +179,7 @@ def _resolve_inner_cell(workload: InProcessWorkload, sample: Sample, payload: di
     if not (around := control.around_spawn):
         raise RuntimeError("promptpotter connector: no armed run's cycle asks this cell")
     tree = inner_tree(ctx.stores, around[-1].path[-1:])
+    make_workspace(tree.base_dir)
     try:
         if arm is not None:
             _arm_selection(cells, seat, arm, ctx.stores.root)
