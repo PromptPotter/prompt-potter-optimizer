@@ -10,7 +10,7 @@ from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.node_context import BenchContext, measure_reference
 from promptpotter.application.optimizer_contract import DrawSize, MeasuredRound, Proposals, ReadArm, RoundSamples
 from promptpotter.application.run_phase_control import run_control
-from promptpotter.application.run_stop import budget_cut
+from promptpotter.application.run_stop import RUN_STOPS, budget_cut
 from promptpotter.application.scoring.arm_states import conclude, cut_invalid, measuring
 from promptpotter.application.scoring.closed_rounds import walked_rows
 from promptpotter.application.scoring.paired import MemberRows, fresh_cells
@@ -196,20 +196,31 @@ async def measure_population(
     scored = [key for key, arm in arms.items() if leaves_reading(arm)]
     cells = selector.adopted_cells(seat, panel, rows)
     # Raced, its walk is its round reading, cut or whole.
-    raced = _walked_arms(ctx).get(ArmKey(cycle.adopted.individual.id)) if races else None
+    adopted = _walked_arms(ctx).get(ArmKey(cycle.adopted.individual.id)) if races else None
+    # A second reference, walked where the adopted's is: the parent the line moved to uncrowned. A cut buys it none.
+    parent = None
+    if cut is None:
+        try:
+            adopted = adopted or await measure_reference(
+                ctx, cycle.adopted.individual, cycle.adopted_point, cells, role=role
+            )
+            if selector.pools_parent(ctx.optimizer) and cycle.parent.id not in (adopted.key, *arms):
+                parent = await measure_reference(
+                    ctx, cycle.parent, cycle.parent_point, cells, role=MeasurementRole.PROPOSER
+                )
+        except RUN_STOPS as stop:
+            # Spent past its last arm, the round closes on what was measured, as a cut inside the arms' walks does.
+            if (cut := budget_cut(stop)) is None:
+                raise
     if cut is not None:
         # The spent budget buys the adopted no cell: unraced, it is read where the archive already holds it.
-        held = reread_cells(cycle.adopted_point, cells, cycle.session, kind=role) if raced is None else raced.rows
+        held = reread_cells(cycle.adopted_point, cells, cycle.session, kind=role) if adopted is None else adopted.rows
         on_disk = held.by_key()
         cells = [sample for sample in cells if sample.key in on_disk]
         # Nothing the cut left can be elected, so the round is unwound as an unkept cut is.
         if not cells or not any(readable(key, held) for key in rows):
             raise cut
-    adopted = raced or await measure_reference(ctx, cycle.adopted.individual, cycle.adopted_point, cells, role=role)
-    # A second reference, walked where the adopted's is: the parent the line moved to uncrowned. A cut buys it none.
-    parent = None
-    if cut is None and selector.pools_parent(ctx.optimizer) and cycle.parent.id not in (adopted.key, *arms):
-        parent = await measure_reference(ctx, cycle.parent, cycle.parent_point, cells, role=MeasurementRole.PROPOSER)
+    adopted = adopted or await measure_reference(ctx, cycle.adopted.individual, cycle.adopted_point, cells, role=role)
     # Never in a `finally`: an unwound round did not score.
     run_control().spend_sample_lookahead()
     # The shared anchor's single-draw noise is correlated across arms, so it favours none.
@@ -356,14 +367,16 @@ async def _walk_population(
 def _walked_arms(ctx: RoundContext, elected: Mapping[ArmKey, CellSheet] | None = None) -> dict[ArmKey, ReadArm]:
     """Each arm the round walked, every read of it and each cell its race caught it up on, as its
     lines file them, read off the archive (a line holds a cell's address, never every fact an
-    evaluator reads) by the evaluator that reads the round. An arm the election read off the *elected* rows is read
-    without the replies those lacked."""
+    evaluator reads) by the evaluator that reads the round, a part awaiting a grader's reply in the words its line
+    holds. An arm the election read off the *elected* rows is read without the replies those lacked."""
     session = ctx.cycle.session
     evaluator, stores = session.evaluator_setup.evaluator, session.store
     standing = stores.campaigns.standing_rounds(session.hop, moment=None)
     lacked = {key: sheet.unanswered() for key, sheet in (elected or {}).items()}
     return {
-        key: ReadArm(key, state, walked_rows(stores, arm.rows.addresses(), evaluator, lacked.get(key, ())))
+        key: ReadArm(
+            key, state, walked_rows(stores, arm.rows.addresses(), evaluator, lacked.get(key, ())).said_by(arm.rows)
+        )
         for (rnd, key), arm in standing.arms.items()
         if rnd == ctx.round_num and isinstance(state := arm.state, Cut | Measured)
     }

@@ -30,6 +30,11 @@ HealthCause = Literal[
     "structural",
     "unscoreable",
     "holed",
+    # Why most of what `origin_unmeasured`, `origin_incomplete` or `holed` misses holds no grade, though measured:
+    # `DegradationHealth.lacking`, never its `cause`.
+    "asks_failed",
+    "replies_ungraded",
+    "terms_absent",
     "evidence_starved",
     "structural_untested",
     "persistent",
@@ -51,8 +56,7 @@ HEALTH_CAUSE_INFO: Worded[HealthCause, HealthCauseInfo] = Worded(
         "origin_unmeasured": HealthCauseInfo(
             "not measured",
             "Re-score the origin. If it stops in the same place, read the error on the last cell that "
-            "was measured — the cause is upstream of the prompt. A cell measured but not graded is "
-            "the formula's: fix the formula and re-read that cell, never re-buy it.",
+            "was measured — the cause is upstream of the prompt.",
         ),
         "origin_incomplete": HealthCauseInfo(
             "cells missing",
@@ -71,6 +75,19 @@ HEALTH_CAUSE_INFO: Worded[HealthCause, HealthCauseInfo] = Worded(
             "cells returned nothing",
             "Re-measure: errored cells are never served from cache. If they keep failing, the cause "
             "is upstream of the prompt — read the row's error before changing anything.",
+        ),
+        "asks_failed": HealthCauseInfo(
+            "its grader's asks failed",
+            "Resuming asks again. A refused key is mended first. A model or route the provider does not serve is the one "
+            "written in the grader's part: a fork or a new campaign lays another.",
+        ),
+        "replies_ungraded": HealthCauseInfo(
+            "its grader's replies hold no grade",
+            "On a new campaign, have the rubric ask for what its table holds: asking again reads the same reply.",
+        ),
+        "terms_absent": HealthCauseInfo(
+            "its formula names a term the rows lack",
+            "Fix the formula, or what should file the term, and re-read the cells, never re-buy them.",
         ),
         "evidence_starved": HealthCauseInfo(
             "an enricher is starved", "Restore the backend (its quota) and re-measure — don't burn rounds chasing it."
@@ -147,6 +164,8 @@ class DegradationHealth(FrozenModel):
     grade: HealthGrade
     # `None` on `healthy` and on `unmeasured`, a non-origin round that measured nothing.
     cause: HealthCause | None = None
+    # Beside a `cause` that counts cells short: what most of them lack, where they were measured.
+    lacking: HealthCause | None = None
     samples: int
     structural_count: int
     # Attempted cells that reported nothing (re-run).
@@ -155,7 +174,7 @@ class DegradationHealth(FrozenModel):
     no_result_count: int
     # Panel cells never SENT: no row, and outside ``samples``.
     not_attempted: int
-    # Sent and measured, no verdict (the formula named a term the row lacks): in ``samples``, no rate.
+    # Sent and measured, a part a decision reads absent (`CellSheet.lacks`): in ``samples``, no rate.
     unscored: int
     degraded_rate: float
     consecutive_degraded_rounds: int

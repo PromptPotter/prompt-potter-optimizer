@@ -4139,7 +4139,7 @@
       },
       "ChangeRunLimitsPayload": {
         "additionalProperties": false,
-        "description": "Raise or lower an existing cycle's spend, token, round or wall-clock bound, or switch its\novershoot; a budget- or round-halted cycle continues by a higher ceiling, then a `start-run`.\nSpend is clamped against the account allowance. On a root of a comparison it moves that root\nalone, and leaves the comparison only when a ceiling or the switch moved.",
+        "description": "Raise or lower an existing cycle's spend, token, round or wall-clock bound, or switch its\novershoot; a budget- or round-halted cycle continues by a higher ceiling, then a `start-run`,\nbut beside a live cycle, which a raise goes to, by a `start-run` naming the higher ceiling.\nSpend is clamped against the account allowance. On a root of a comparison it moves that root\nalone, and leaves the comparison only when a ceiling or the switch moved.",
         "properties": {
           "address": {
             "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
@@ -8855,6 +8855,9 @@
               "structural",
               "unscoreable",
               "holed",
+              "asks_failed",
+              "replies_ungraded",
+              "terms_absent",
               "evidence_starved",
               "structural_untested",
               "persistent",
@@ -13855,7 +13858,7 @@
             "type": "string"
           },
           "panel_gate": {
-            "description": "Halt at the end of a round whose electable candidates carry HOLES — cells the loop attempted and got no measurement back from, or a spend or token ceiling left unbought — instead of electing a winner from a comparison whose arms ran different cell sets. ``strict`` (default) halts on any hole; ``off`` disarms, and a selector that can elect on a cut panel then does. The halt is resumable and the round is not persisted, so a ``start-run`` re-runs it once the bound that cut the cells has room: the cached candidates replay, the missing cells are re-measured, and the round decides on a complete panel. A PoBB elimination is NOT a hole (a rule stopped that arm on evidence) and neither is a classifier-deprecated sample.",
+            "description": "Halt at the end of a round whose electable candidates carry HOLES — cells the loop attempted and got no measurement back from, or no grade a role or the election reads (its grader's ask failed, its reply held no grade, a term is absent), or a spend or token ceiling left unbought — instead of electing a winner from a comparison whose arms ran different cell sets. ``strict`` (default) halts on any hole; ``off`` disarms, and a selector that can elect on a cut panel then does. The halt is resumable and the round is not persisted, so a ``start-run`` re-runs it once the bound that cut the cells has room: the cached candidates replay, the missing cells are re-measured, and the round decides on a complete panel, or names the cells that answered and still hold no grade, without those that lack the part it elects on. A PoBB elimination is NOT a hole (a rule stopped that arm on evidence) and neither is a classifier-deprecated sample.",
             "enum": [
               "strict",
               "off"
@@ -14073,7 +14076,7 @@
                 "type": "null"
               }
             ],
-            "description": "Halt at the end of a round whose electable candidates carry HOLES — cells the loop attempted and got no measurement back from, or a spend or token ceiling left unbought — instead of electing a winner from a comparison whose arms ran different cell sets. ``strict`` (default) halts on any hole; ``off`` disarms, and a selector that can elect on a cut panel then does. The halt is resumable and the round is not persisted, so a ``start-run`` re-runs it once the bound that cut the cells has room: the cached candidates replay, the missing cells are re-measured, and the round decides on a complete panel. A PoBB elimination is NOT a hole (a rule stopped that arm on evidence) and neither is a classifier-deprecated sample.",
+            "description": "Halt at the end of a round whose electable candidates carry HOLES — cells the loop attempted and got no measurement back from, or no grade a role or the election reads (its grader's ask failed, its reply held no grade, a term is absent), or a spend or token ceiling left unbought — instead of electing a winner from a comparison whose arms ran different cell sets. ``strict`` (default) halts on any hole; ``off`` disarms, and a selector that can elect on a cut panel then does. The halt is resumable and the round is not persisted, so a ``start-run`` re-runs it once the bound that cut the cells has room: the cached candidates replay, the missing cells are re-measured, and the round decides on a complete panel, or names the cells that answered and still hold no grade, without those that lack the part it elects on. A PoBB elimination is NOT a hole (a rule stopped that arm on evidence) and neither is a classifier-deprecated sample.",
             "title": "Panel Gate"
           }
         },
@@ -16760,7 +16763,6 @@
         "enum": [
           "job_unreadable",
           "producer_live",
-          "queue_expired",
           "queue_withdrawn",
           "repair_refused"
         ],
@@ -18423,6 +18425,7 @@
           "no_selection",
           "origin_unscored",
           "pass_stopped",
+          "queue_expired",
           "quota_exceeded",
           "resolver_not_owed",
           "resume_diverged",
@@ -19509,7 +19512,7 @@
       },
       "SkipSearchpointPayload": {
         "additionalProperties": false,
-        "description": "Cut the candidate being scored at its next sample boundary; the round carries on with the rest.",
+        "description": "Cut one candidate's walk at its next sample boundary; the round carries on with the rest.",
         "properties": {
           "address": {
             "description": "The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, `~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
@@ -19518,10 +19521,18 @@
             "pattern": "^([a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]~)*[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]::[a-zA-Z0-9_.-]*[a-zA-Z0-9_-]$",
             "title": "Address",
             "type": "string"
+          },
+          "candidate_id": {
+            "description": "The candidate to skip, of the round being scored. Only its own walk takes the skip.",
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Candidate Id",
+            "type": "string"
           }
         },
         "required": [
-          "address"
+          "address",
+          "candidate_id"
         ],
         "title": "SkipSearchpointPayload",
         "type": "object"

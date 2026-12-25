@@ -3,7 +3,7 @@
 import asyncio
 import functools
 import sys
-from collections.abc import Callable, Hashable, Mapping, Sequence
+from collections.abc import Callable, Hashable, Mapping, Sequence, Set
 from dataclasses import dataclass, field
 from functools import partial
 from typing import Any, NamedTuple, Protocol
@@ -444,6 +444,15 @@ class _ScoringPhase[K: Hashable]:
         self.decided.add(i)
         if self.on_decided is not None:
             self.on_decided(self.keys[i], self.walks[i])
+        if (walk := self.walks[i]) is not None and (arm := walk.ctx.recorded) is not None:
+            run_control().void_skips(arm.arm.key)
+
+    def skip_asked(self, walk: Walk, skips: Set[str]) -> bool:
+        """One of *skips*, the step's one read of them, names *walk*'s candidate while its round reads it walking: a
+        re-read of one whose walk ended, or a pass that walks no arm, takes none."""
+        if (arm := walk.ctx.recorded) is None or arm.arm.key not in skips:
+            return False
+        return self.session.store.campaigns.standing_rounds(self.session.hop, moment=None).walks_on(arm.arm.key)
 
     def first_turn(self) -> bool:
         self.unwalked = [i for i, w in enumerate(self.walks) if w is None or not w.budget]
@@ -532,7 +541,8 @@ class _ScoringPhase[K: Hashable]:
         armed = _armed(self.session, walk.ctx.kind)
         if walk.skip_at is not None and len(walk.results) >= walk.skip_at:
             return self.ends(walk, WalkOutcome(ended_on=WalkEnd.SKIP))
-        now = self.turn_state(walk)
+        skips = run_control().skips_asked()
+        now = self.turn_state(walk, skips)
         if now.stopping and (now.cut or not now.keeping):
             return self.honour_stop(walk, now)
         if now.settled and now.settle is not None:
@@ -542,11 +552,11 @@ class _ScoringPhase[K: Hashable]:
         if now.head is not None:
             return self.take_head(walk, now.head)
         if not now.stopping and not now.awaiting:
-            self.launch(walk, armed)
+            self.launch(walk, armed, skips)
         await self.wait(walk, armed)
         return True
 
-    def turn_state(self, walk: Walk) -> _TurnState:
+    def turn_state(self, walk: Walk, skips: Set[str]) -> _TurnState:
         head = walk.head()
         settle = walk.settling
         started = [] if settle is None else self.catching_on(settle)
@@ -556,7 +566,7 @@ class _ScoringPhase[K: Hashable]:
         cut = (head is not None and (head.cancelled() or walk.head_cut())) or any(
             c.cancelled() for c in (*started, *(a for a in asks if a is not None))
         )
-        skip = run_control().skip_requested()
+        skip = self.skip_asked(walk, skips)
         pause = cut or run_control().pause_requested()
         book = None if self.unbounded or walk.rereads_ahead(len(walk.results)) else self.book
         out = bool(self.outstanding())
@@ -578,9 +588,10 @@ class _ScoringPhase[K: Hashable]:
 
     def honour_stop(self, walk: Walk, now: _TurnState) -> bool:
         if now.skip:
-            if run_control().spend_skip():
-                # Stamped where a searchpoint is actually cut, never at the press.
-                self.session.act(ArmAct.SKIP)
+            assert walk.ctx.recorded is not None, "a skip names an arm's walk (`skip_asked`)"
+            run_control().spend_skip(walk.ctx.recorded.arm.key)
+            # Stamped where a searchpoint is actually cut, never at the press.
+            self.session.act(ArmAct.SKIP)
             return self.ends(walk, WalkOutcome(ended_on=WalkEnd.SKIP))
         if now.pause or now.tripped is None:
             raise KeyboardInterrupt("graceful")
@@ -623,22 +634,26 @@ class _ScoringPhase[K: Hashable]:
     def room(self, walk: Walk, armed: LookaheadWindow, ceiling: int) -> int:
         return min(armed.cells - self.held(walk), self.client.room(self) - (self.ceiling - ceiling))
 
-    def abreast(self, armed: LookaheadWindow) -> list[Walk]:
-        """The live walks that send ahead, counted from the turn's in walk order."""
+    def abreast(self, armed: LookaheadWindow, skips: Set[str]) -> list[Walk]:
+        """The live walks that send ahead, counted from the turn's in walk order; one a skip stands on sends no more."""
         n = len(self.walks)
         turning = [
-            walk for k in range(n) if (walk := self.walks[(self.turn + k) % n]) is not None and walk.outcome is None
+            walk
+            for k in range(n)
+            if (walk := self.walks[(self.turn + k) % n]) is not None
+            and walk.outcome is None
+            and not self.skip_asked(walk, skips)
         ]
         return turning if armed.abreast == "all" else turning[: armed.abreast]
 
-    def launch(self, walk: Walk, armed: LookaheadWindow) -> None:
+    def launch(self, walk: Walk, armed: LookaheadWindow, skips: Set[str]) -> None:
         if self.catch_ups is not None:
             room = min(self.room(walk, armed, self.ceiling), self.affordable())
             owing = [walk.settling] if walk.settling is not None else []
             owing += [sample for sample in walk.order if sample.id in walk.finished]
             for sample in owing:
                 room -= self.start_catch_ups(sample, room)
-        for ahead in self.abreast(armed):
+        for ahead in self.abreast(armed, skips):
             # A walk behind the turn leaves it one slot, so its next cell never waits on another's.
             self.fill(ahead, armed, self.ceiling if ahead is walk else self.ceiling - 1)
 
