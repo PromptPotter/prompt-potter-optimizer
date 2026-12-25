@@ -73,7 +73,6 @@
 .opt-detail-disclosure > summary::before{content:'▸';font-size:var(--text-xs);width:8px}
 .opt-detail-disclosure[open] > summary::before{content:'▾'}
 .opt-detail-disclosure > summary:hover{color:var(--color-accent)}
-.opt-detail-disclosure[open]{flex:1 1 100%}
 .opt-detail-disclosure > .opt-detail-pre{margin-top:var(--space-4)}
 
 @media (max-width:880px){
