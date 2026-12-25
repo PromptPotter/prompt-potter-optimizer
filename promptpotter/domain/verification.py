@@ -87,9 +87,10 @@ class BenchPasses(FrozenModel):
 
     tolerance: int
     origin: BenchPass
-    # Set aside so the selection's pass fits under the search's ceiling (``bench/line.py::reserve_selection_pass``).
-    reserve_usd: float
-    reserve_tokens: int
+    # Set aside so the selection's pass fits under the search's ceiling (``bench/line.py::reserve_selection_pass``);
+    # null as its graded pass filed it, a cost never kept.
+    reserve_usd: float | None
+    reserve_tokens: int | None
     # The latest pass of each individual the line selected, by its id: a pass measures an
     # individual, so a rewind displaces none.
     selections: dict[str, BenchPass]

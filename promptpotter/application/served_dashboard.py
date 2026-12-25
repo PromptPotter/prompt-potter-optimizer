@@ -50,7 +50,6 @@ from promptpotter.domain.spend import (
     CAP_AXIS_INFO,
     MONEY_AXES,
     NO_OVERSHOOT,
-    NOTHING_METERED,
     PREFIX_STATE_TITLES,
     SPEND_KIND_LABELS,
     Budget,
@@ -688,14 +687,7 @@ def _serve(
         metered_line=metered_line(
             meter,
             # A replay holds nothing: the bills it folded are its whole count.
-            count=SpendCount(
-                billed=spend.spend.metered(meter),
-                unreported=NOTHING_METERED,
-                set_aside=NOTHING_METERED,
-                out=NOTHING_METERED,
-            )
-            if standing is None
-            else standing.spent,
+            count=spend.spend.count(meter) if standing is None else standing.spent,
             cap=Budget() if standing is None else run_limits.budget,
             share=Budget() if standing is None else standing.allotment or Budget(),
         ),
