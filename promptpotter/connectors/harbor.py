@@ -26,6 +26,7 @@ import tempfile
 import time
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from itertools import takewhile
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from types import ModuleType
 from typing import TYPE_CHECKING, Any, Literal, NamedTuple, cast, get_args
@@ -1057,6 +1058,8 @@ class _AgentModel:
         self._context_limit = limit
         self.usage: TokenAccount | None = TokenAccount()
         self._answered = 0
+        # Each request the provider counted, and its count.
+        self._counted: list[tuple[Sequence[ChatMessage], int]] = []
         self._cost: float | None = 0.0
         # The agent's sends that closed with their bill unread.
         self.unread_sends = 0
@@ -1087,8 +1090,7 @@ class _AgentModel:
             top_p=call.top_p,
             route_order=call.route_order,
         )
-        # Counted as the client's hold counts it (`send_bound`), so the halt and the hold read one number.
-        sized = send_bound(None, sent={"messages": request.messages}, max_tokens=call.max_tokens).input_tokens
+        sized = self._sized(request.messages)
         if sized > self._context_limit:
             self._ended = CellHaltedError(
                 f"harbor task {self._episode.query!r} was stopped: its agent asked to send about {sized} "
@@ -1113,6 +1115,8 @@ class _AgentModel:
                 self.unread_sends += 1
             raise
         self._answered += 1
+        if reply.usage is not None and reply.usage.input:
+            self._counted.append((request.messages, reply.usage.input))
         self.usage = None if self.usage is None or reply.usage is None else self.usage + reply.usage
         self._cost = usd_sum(self._cost, reply.cost_usd)
         self.unread_sends += reply.unread_sends
@@ -1133,6 +1137,15 @@ class _AgentModel:
             ),
         )
 
+    def _sized(self, messages: Sequence[ChatMessage]) -> int:
+        """The most tokens *messages* can be: what the provider counted of a request they go on from, any of the
+        agent's histories, and the bytes added since; whole, bytes, as the hold reads them, several to a token."""
+        sizes = [send_bound(None, sent=messages, max_tokens=None).input_tokens]
+        for sent, counted in self._counted:
+            shared = sum(1 for _ in takewhile(lambda pair: pair[0] == pair[1], zip(sent, messages, strict=False)))
+            sizes.append(counted + send_bound(None, sent=messages[shared:], max_tokens=None).input_tokens)
+        return min(sizes)
+
     def get_model_context_limit(self) -> int:
         return self._context_limit
 
@@ -1147,6 +1160,12 @@ class _AgentModel:
     def cost_usd(self) -> float | None:
         return self._cost if self._answered and not self.unread_sends else None
 
+    @property
+    def refused(self) -> FailedSendError | None:
+        """The send that ended the episode on what the arm asked of its provider, as its close reads it."""
+        ended = self._ended
+        return ended if isinstance(ended, FailedSendError) and ended.outcome.failure not in NOT_THE_PROMPT else None
+
     def failure(self, result: TrialResult) -> tuple[str, ErrorCategory] | None:
         """What ended the episode that was never the prompt's doing, or our own halt; our own refusal raises."""
         if isinstance(ended := self._ended, CellHaltedError):
@@ -1155,8 +1174,8 @@ class _AgentModel:
             if ended.category not in NOT_THE_PROMPT:
                 raise ended
             return str(ended)[:300], ended.category
-        if ended is not None and (fault := ended.outcome).failure in NOT_THE_PROMPT:
-            return fault.detail[:300], fault.failure
+        if ended is not None and (fault := ended.outcome.failure) in NOT_THE_PROMPT:
+            return f"{self._provider}: {ended}"[:300], fault
         if self._client.pushback(self._model) is not None and any(
             kind == "AgentTimeoutError" for kind, _ in _trial_failures(result)
         ):
@@ -1187,6 +1206,7 @@ class _Ran(NamedTuple):
     cost_usd: float | None
     failure: tuple[str, ErrorCategory] | None
     unread_sends: int = 0
+    refused: FailedSendError | None = None
 
 
 async def _attempt(episode: _Episode) -> _Ran:
@@ -1225,7 +1245,8 @@ async def _attempt(episode: _Episode) -> _Ran:
         elapsed = time.monotonic() - start
         if model is None:
             return _Ran(result, elapsed, None, None, None)
-        return _Ran(result, elapsed, model.spent, model.cost_usd, model.failure(result), model.unread_sends)
+        failure = model.failure(result)
+        return _Ran(result, elapsed, model.spent, model.cost_usd, failure, model.unread_sends, model.refused)
 
 
 async def _run_episode(episode: _Episode) -> tuple[TrialResult, float, dict[str, dict[str, object]]]:
@@ -1246,6 +1267,9 @@ async def _run_episode(episode: _Episode) -> tuple[TrialResult, float, dict[str,
         else:
             result, elapsed = ran.result, ran.elapsed_s
             attempts.append(_step_tokens(ran.usage, ran.cost_usd, ran.unread_sends, episode))
+            if ran.refused is not None:
+                ran.refused.spent = _sum_spend(attempts)
+                raise ran.refused
             if (failure := ran.failure or _infrastructure_failure(result)) is None:
                 break
             cause, category = failure

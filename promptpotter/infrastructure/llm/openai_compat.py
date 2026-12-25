@@ -17,7 +17,7 @@ from promptpotter.domain.failures import (
 )
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
 from promptpotter.domain.round_audit import RepairAttempt
-from promptpotter.domain.spend import TokenAccount
+from promptpotter.domain.spend import KEY_SOURCE_LABELS, TokenAccount
 from promptpotter.infrastructure.llm import send_pacing
 from promptpotter.infrastructure.llm.base import (
     WIRE_TIMEOUT_S,
@@ -449,11 +449,14 @@ class OpenAICompatibleClient:
                             outcome = failed_send(exc)
                             admission.close(outcome)
                             booked = booked.plus(admission.booked)
-                            if outcome.failure is ErrorCategory.PROVIDER_CREDIT:
+                            refused = {
+                                ErrorCategory.PROVIDER_CREDIT: "refused the call for lack of credit",
+                                ErrorCategory.KEY_REJECTED: f"rejected the {KEY_SOURCE_LABELS[self._key.paid_by]}",
+                            }
+                            if outcome.failure in refused:
                                 raise SendRefusedError(
-                                    f"{self._provider_name} refused the call for lack of credit: "
-                                    f"{outcome.detail[:300]}",
-                                    category=ErrorCategory.PROVIDER_CREDIT,
+                                    f"{self._provider_name} {refused[outcome.failure]}: {outcome.detail[:300]}",
+                                    category=outcome.failure,
                                 ) from exc
                             if outcome.failure is ErrorCategory.PROVIDER_THROTTLED and outcome.sent:
                                 backpressure.throttled(ticket, headers=outcome.headers, body=outcome.detail)
@@ -674,13 +677,7 @@ class OpenAICompatibleClient:
         raise_if_request_too_large(exc, self._provider_name)
         raise_if_context_overflow(exc, self._provider_name)
         if exc.response.status_code == 404:
-            model_name = request_params.get("model", "unknown")
-            raise ValueError(
-                f"Model '{model_name}' not found on {self._provider_name}. "
-                f"Update the optimizer node `model` in "
-                f"promptpotter/assets/optimizers/potter/pipeline.yaml (or the dataset's pipeline "
-                f"overlay for a backend node)."
-            ) from exc
+            raise ValueError(f"{self._provider_name} does not serve model {request_params['model']!r}: {exc}") from exc
         if (generated := failed_generation(exc)) is None:
             return None
         return ChatReply.model_validate(
