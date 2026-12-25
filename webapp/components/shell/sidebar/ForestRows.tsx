@@ -1,11 +1,11 @@
 import { type ReactNode, useMemo, useState } from "react";
 import { cx } from "@/lib/cx";
-import { useSelectNode } from "@/lib/hooks/useSelectNode";
 import {
   candidatesOf,
   figureOf,
   groupByRoot,
   hasTag,
+  pickOf,
   type RetiredGroup,
   type RootGroup,
   splitRetired,
@@ -24,7 +24,7 @@ import type {
 } from "@/lib/api/types";
 import { useLineageTree } from "@/lib/state/lineage";
 import { useDevice } from "@/lib/state/view-state";
-import { navigate, useCheckin, usePick, useViewed } from "@/lib/state/workspace";
+import { navigate, pressCandidate, useCheckin, usePick, useViewed } from "@/lib/state/workspace";
 import { fmtAgo, PLACEHOLDER } from "@/lib/format";
 import { Button, Dialog, HoverCard, ReadState, Said, Tree, TreeBranch, TreeRow, type TreeNode, type TreeRowAt } from "@/components/ui";
 import { CampaignAnswerSaid } from "@/components/searchpoint/HeadToHeadVerdict";
@@ -419,12 +419,11 @@ function RetiredGroupRow({ node, row }: RowProps<"retired">) {
 
 function CandidateRow({ node, row }: RowProps<"candidate">) {
   const { cand, cycle } = node;
-  const { isPicked, pick } = useSelectNode({ resume: true });
-  const selected = isPicked(cand);
+  const selected = usePick()?.address === cand.address;
   const retired = tagValue(cand, "superseded") !== null;
   const elected = tagValue(cand, "verdict") === "elected";
   const [headline] = cand.figures;
-  const press = () => pick(cand, cycle);
+  const press = () => pressCandidate(pickOf(cand), cycle);
   return (
     <RowHoverCard card={cand}>
       <Family row={row} press={press} current={selected} className={cx(selected && "selected", retired && "retired")}>

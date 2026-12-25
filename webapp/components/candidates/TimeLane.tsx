@@ -1,12 +1,11 @@
 import { useMemo } from "react";
 import { Button, Loading, ReadState, Said, type PlotLane } from "@/components/ui";
 import { fmtGap } from "@/lib/format";
-import { navigate, setViewKeys, useAt, usePick, useViewed } from "@/lib/state/workspace";
+import { navigate, pressCandidate, setViewKeys, useAt, usePick, useViewed } from "@/lib/state/workspace";
 import { useTimeRay } from "@/lib/state/dashboard";
 import { shownData } from "@/lib/hooks/useRead";
-import { useSelectNode } from "@/lib/hooks/useSelectNode";
 import { useViewedLineage } from "@/lib/state/lineage";
-import { candidateAt, placeSteps, raySteps, type LaneBar, type PlotAxis } from "@/lib/derivations";
+import { candidateAt, pickOf, placeSteps, raySteps, type LaneBar, type PlotAxis } from "@/lib/derivations";
 
 export type TimeLaneModel = ReturnType<typeof useTimeLane>;
 
@@ -80,7 +79,6 @@ function StepReading({ lane, k }: { lane: TimeLaneModel; k: number }) {
   const viewed = useViewed();
   const at = useAt();
   const { index } = useViewedLineage();
-  const { pick: pickNode } = useSelectNode();
   const placed = lane.placed[k];
   if (!placed || !viewed) return null;
   const { step } = placed;
@@ -91,7 +89,7 @@ function StepReading({ lane, k }: { lane: TimeLaneModel; k: number }) {
   const host = candidateAt(index, step.host);
   const gap = fmtGap(step.gapBeforeS);
   const acts: [string, () => void, unknown][] = [
-    [`Pick ${node?.label}`, () => node && pickNode(node, index.ranOn.get(node.address) ?? step.cycle), node],
+    [`Pick ${node?.label}`, () => node && pressCandidate(pickOf(node), index.ranOn.get(node.address) ?? step.cycle), node],
     ["Now ›", () => navigate({ cycle: viewed.address, pick: lane.candidate, at: null }), at !== null],
     ["‹ Earlier", lane.loadOlder, lane.hasMore],
   ];
