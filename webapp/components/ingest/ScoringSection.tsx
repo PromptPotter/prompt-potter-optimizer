@@ -3,7 +3,7 @@ import { wordRows } from "@/lib/api/words";
 import type { FieldSchema } from "@/lib/derivations";
 import type { IngestFlow } from "@/lib/hooks/useIngestFlow";
 import { Criterion } from "@/components/criterion/Criterion";
-import { SchemaFields, setIn, type Commit } from "./SchemaFields";
+import { SchemaFields, patchAt, type Commit } from "./SchemaFields";
 
 const PARTS = ["config", "evaluator"];
 
@@ -33,8 +33,12 @@ export function ScoringSection({
   const gold = matcherOf(grader)?.[1].gold;
   // One part in both roles scales nothing but itself.
   const scaled = fitness === composite ? null : fitness;
+  // The scaled part named alone weighs nothing, which is what the composite's served blank says.
   const weigh = (edit: (text: string) => string) =>
-    onApply((served) => setIn({}, [...PARTS, composite], edit(served.config.evaluator[composite] ?? "")));
+    onApply((served) => {
+      const next = edit(served.config.evaluator[composite] ?? "");
+      return patchAt([...PARTS, composite], next === fitness ? (parts?.properties?.[composite]?.blank ?? null) : next);
+    });
 
   return (
     <Criterion
@@ -48,7 +52,7 @@ export function ScoringSection({
         options: graders.map(graderName),
         note: gold === undefined ? "" : `Its gold: ${gold}.`,
         onPick: (name) =>
-          onApply(setIn({}, [...PARTS, fitness], graders.find((text) => graderName(text) === name) ?? name)),
+          onApply(patchAt([...PARTS, fitness], graders.find((text) => graderName(text) === name) ?? name)),
       }}
       note="What this campaign optimizes for. Fitness always counts; pull a dial up to also reward a faster, shorter or cheaper prompt. Each anchor is measured on the origin and locked there."
       fields={<SchemaFields schema={schema} values={draft} onCommit={onCommit} wide />}

@@ -77,7 +77,9 @@ export function AccountView({ tab }: { tab: string | null }) {
   );
   return (
     <Pane toolbar={toolbar}>
-      <div className="account-body">{shown && <shown.Body />}</div>
+      <div className="account-body">
+        {shown && <shown.Body />}
+      </div>
     </Pane>
   );
 }

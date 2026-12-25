@@ -171,8 +171,9 @@ Potter crowns on this reading; CAPO on its own objective. The round advance read
 
 **Every decider past the election ranks individuals on the paired-lift ladder**
 (`run_standing.py::lift_levels`), never θ: the origin at 0, each arm at its adopted's level plus its
-`vs_reference` lift; a fork climbs on its parent's, its adopted origin at 0 where that ladder holds
-none. A rung is a pairing the round's election read (`domain/round.py::Election.rungs`): an arm it refused,
+`vs_reference` lift; a fork's line holds its parent's rounds below the cut. A lift read under another
+fitness formula sums onto no level: the ladder starts anew there, that round's adopted at 0 and every
+earlier level unread. A rung is a pairing the round's election read (`domain/round.py::Election.rungs`): an arm it refused,
 or one under its coverage floor, keeps its reading and stands on no rung. Draws are fresh rows from
 one population, so expected lifts telescope and a level estimates a lift over the origin; single
 readings need not order. A rung never read is unknown, never zero. θ stays a reported column.

@@ -9,7 +9,7 @@ import { FreedForest } from "./FreedForest";
 import { useCandidateBars } from "./useCandidateBars";
 import { Empty, Loading, Pane, Plot, ReadState, Said } from "@/components/ui";
 import { barValueLabel, cycleAt, electedColumns, overlapRung, plotAxis, shownMetrics, type AxisSlot } from "@/lib/derivations";
-import { fmtPlotted } from "@/lib/format";
+import { fmtPlotted, PLACEHOLDER } from "@/lib/format";
 import { LensEditor } from "@/components/criterion/Criterion";
 import { ApplyScenarioPanel } from "@/components/candidates/ApplyScenarioPanel";
 import { TopStrip } from "@/components/dashboard/layout/TopStrip";
@@ -19,7 +19,8 @@ import { useDevice, useViewState } from "@/lib/state/view-state";
 import { useCampaignForest } from "@/lib/hooks/useCampaignForest";
 import { useServedCriterion } from "@/lib/hooks/useServedCriterion";
 import type { CandidateBar } from "@/lib/types";
-import type { LensShift } from "@/lib/api/types";
+import type { LensFork, LensShift } from "@/lib/api/types";
+import { failureOf } from "@/lib/hooks/useRead";
 import { FitnessRankSummary } from "./FitnessRankSummary";
 import { OverlapTriggers } from "./OverlapTriggers";
 import { SampleSetControl } from "./SampleSetControl";
@@ -62,12 +63,28 @@ const DegradedRounds = memo(function DegradedRounds({ dash }: { dash: ServedDash
   );
 });
 
+// Where a fork's own evaluator parts the bars' one series, as its round says.
+const RegradedRounds = memo(function RegradedRounds({ dash }: { dash: ServedDashboard }) {
+  const parted = dash.rounds.filter((r) => r.regraded !== null);
+  if (parted.length === 0) return null;
+  return (
+    <ul className="rounds-degraded box-full" aria-label="Rounds graded under another evaluator">
+      {parted.map(({ round, regraded }) => (
+        <li key={round}>
+          <Said tone="warn" label="Two evaluators in one series" detail={regraded} />
+        </li>
+      ))}
+    </ul>
+  );
+});
+
 // The run's health, which needs only its dashboard: it stands round the bars, and without them.
 function Health({ dash, children }: { dash: ServedDashboard | null; children: ReactNode }) {
   return (
     <>
       <TopStrip />
       {children}
+      {dash && <RegradedRounds dash={dash} />}
       {dash && <OriginStart dash={dash} />}
       {dash && <DegradedRounds dash={dash} />}
     </>
@@ -128,6 +145,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   const displayMetric = dash.display_metric;
   const metrics = useMemo(() => shownMetrics(keys.metrics, displayMetric), [keys.metrics, displayMetric]);
   const facts = useViewedCycle()?.facts;
+  const parts = facts?.graded_parts ?? null;
   const elected = useMemo(() => electedColumns(facts), [facts]);
   const { metric, forkedFrom, revealLane, treeFreed, setTreeFreed, candidates } = useCampaignForest({
     address,
@@ -150,7 +168,8 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   );
   const pickedAddress = usePick()?.address ?? null;
   const selectedKey = views.some((v) => v.key === pickedAddress) ? pickedAddress : null;
-  const lensed = cycleAt(overlay.index, address)?.facts.deep;
+  const { answered } = overlay;
+  const lensed = answered ? cycleAt(overlay.index, address)?.facts.deep : null;
   // served: where a fork carrying the lens cuts; a drilled card's bars are runs, cut nowhere.
   const lensFork = drilled ? null : (lensed?.lens_fork ?? null);
   const divergenceBoundary = useMemo(() => {
@@ -169,15 +188,16 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
     () => ({
       metrics,
       // `lens_value` is served under a lens alone.
-      showMask: maskOpen && keys.lens !== null,
+      showMask: maskOpen && keys.lens !== null && answered,
       showCache,
       showOverlap: rung > 0,
       views,
       overlapBasis,
       benchBasis: dash.bench_line_n,
       elected,
+      parts,
     }),
-    [metrics, maskOpen, keys.lens, showCache, rung, views, overlapBasis, dash.bench_line_n, elected],
+    [metrics, maskOpen, keys.lens, answered, showCache, rung, views, overlapBasis, dash.bench_line_n, elected, parts],
   );
   // The one x-axis, the whole run's: the cycle's line, then a slot per candidate the viewed moment is
   // behind (`dash.ahead`, which holds no value), then the inner runs it holds, which hold no round, so
@@ -264,6 +284,15 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   const pickedSlot = lay.slotOf(views.findIndex((v) => v.key === selectedKey));
   const standing = lay.slotOf(views.findIndex((v) => v.reading !== null && v.node.facts.stands));
   const viewAt = (i: number) => views[lay.viewOf(i)];
+  // One pick for the bars and the tree under them, by the lane's one hit test.
+  const pick = {
+    current: pickedSlot < 0 ? null : pickedSlot,
+    onPick: (i: number) => onSelect(i === pickedSlot ? null : (viewAt(i) ?? null)),
+    said: (i: number) => {
+      const v = viewAt(i);
+      return v ? `${v.label} — ${barValueLabel(metric, v)}` : "";
+    },
+  };
 
   return (
     <Pane
@@ -297,7 +326,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
             lanes={[
               {
                 key: "fitness",
-                label: "Fitness",
+                label: parts?.[metric] ?? PLACEHOLDER,
                 sub: "per candidate",
                 series,
                 axisLabels: true,
@@ -309,12 +338,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
                 crown: standing < 0 ? null : standing,
                 pulse: inFlight.map(lay.slotOf),
                 rule: divergenceBoundary === null ? null : lay.slotOf(divergenceBoundary),
-                current: pickedSlot < 0 ? null : pickedSlot,
-                onPick: (i) => onSelect(i === pickedSlot ? null : (viewAt(i) ?? null)),
-                said: (i) => {
-                  const v = viewAt(i);
-                  return v ? `${v.label} — ${barValueLabel(metric, v)}` : "";
-                },
+                ...pick,
                 reading: (i) =>
                   [viewAt(i)?.label, ...series.flatMap((sr) => (sr.values[i] == null ? [] : [`${sr.label} ${fmtPlotted(sr.unit, sr.values[i])}`]))].join(" · "),
               },
@@ -325,19 +349,23 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
                 sub: treeFreed ? "freed below" : "what each continues",
                 control: <TreePairing freed={treeFreed} setFreed={setTreeFreed} candidates={candidates} />,
                 height: tree.height,
-                body: !drilled && !treeFreed && (
-                  <DendrogramStrip
-                    geo={tree}
-                    views={views}
-                    metric={metric}
-                    pickedAddress={selectedKey}
-                    onSelect={onSelect}
-                    forkedFrom={forkedFrom}
-                    onFreeHierarchy={onFreeHierarchy}
-                  />
-                ),
-                current: null,
-                said: () => "",
+                ...(drilled || treeFreed
+                  ? { current: null, said: () => "" }
+                  : {
+                      ...pick,
+                      reading: (i: number) => {
+                        const n = tree.nodes[lay.viewOf(i)];
+                        return n?.retiredBy ?? n?.verdict;
+                      },
+                      body: (
+                        <DendrogramStrip
+                          geo={tree}
+                          pickedAddress={selectedKey}
+                          forkedFrom={forkedFrom}
+                          onFreeHierarchy={onFreeHierarchy}
+                        />
+                      ),
+                    }),
               },
               stepsLane(lane),
             ]}
@@ -350,10 +378,9 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
             lensCriterion={lensed?.lens_criterion ?? null}
             views={views}
             lensShift={viewedNode?.entry_kind === "cycle" ? (viewedNode.facts.deep?.lens_shift ?? null) : null}
+            isLive={isLive}
+            fork={lensFork}
           />
-        )}
-        {maskOpen && !drilled && (
-          <ApplyScenarioPanel address={address} isLive={isLive} fork={lensFork} />
         )}
       </div>
       </Health>
@@ -364,21 +391,27 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
 
 // The panel's edit is a draft, committed to the address's lens once it rests. It re-seeds from the
 // lens, else the served criterion; a pending edit rides a move within its campaign, as the key does.
+// What the lens moved and the fork it offers are the answer to the text on screen, or not drawn.
 function LensCriterion({
   address,
   campaign,
   lensCriterion,
   views,
   lensShift,
+  isLive,
+  fork,
 }: {
   address: string | null;
   campaign: string | null;
   lensCriterion: string | null;
   views: CandidateBar[];
   lensShift: LensShift | null;
+  isLive: boolean;
+  fork: LensFork | null;
 }) {
   const served = useServedCriterion();
   const { lens } = useKeys();
+  const { treeRead, answered } = useViewedLineage();
   const seed = { address, campaign, lens, text: lens ?? "", edited: false };
   const [draft, setDraft] = useState(seed);
   const own = lensOf(draft.text, served);
@@ -401,17 +434,29 @@ function LensCriterion({
     return () => clearTimeout(t);
   }, [draft, own]);
 
+  const failure = lens === null || draft.edited ? null : failureOf(treeRead);
+  const answers = !draft.edited && (lens === null || answered);
   return (
-    <LensEditor
-      className="fitness-mask"
-      startRung={1}
-      lens={draft.text}
-      onLens={(text) => setDraft((d) => ({ ...d, text, edited: true }))}
-      own={served.formula ?? ""}
-      parts={served}
-      formula={lensCriterion}
-      note="Read this branch under a criterion it was not scored on. Every cell the run recorded is re-graded and folded, as a run under it would — the elections are re-decided, never re-run."
-      summary={<FitnessRankSummary views={views} shift={lensShift} criterion={lens !== null} />}
-    />
+    <>
+      <LensEditor
+        className="fitness-mask"
+        startRung={1}
+        lens={draft.text}
+        onLens={(text) => setDraft((d) => ({ ...d, text, edited: true }))}
+        own={served.formula ?? ""}
+        parts={served}
+        formula={lensCriterion}
+        failure={failure}
+        note="Read this branch under a criterion it was not scored on. Every cell the run recorded is re-graded and folded, as a run under it would — the elections are re-decided, never re-run."
+        summary={
+          answers ? (
+            <FitnessRankSummary part={served.composite} views={views} shift={lensShift} laid={lens !== null} criterion={lensCriterion} />
+          ) : failure === null ? (
+            <Loading>Reading this criterion…</Loading>
+          ) : null
+        }
+      />
+      <ApplyScenarioPanel address={address} isLive={isLive} fork={answers ? fork : null} />
+    </>
   );
 }

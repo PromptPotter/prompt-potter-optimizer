@@ -11,7 +11,6 @@ import inspect
 import re
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
-from pathlib import Path
 from typing import Any, ClassVar, Literal, Self, get_args, get_origin
 from urllib.parse import parse_qsl, unquote
 
@@ -118,6 +117,7 @@ from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.domain.cell_rows import Cell, CellsResponse
 from promptpotter.domain.command_kinds import ReadKind, filable
 from promptpotter.domain.command_payloads import (
+    CYCLE_ADDRESS_CHARS,
     CampaignAddressed,
     CycleAddressed,
     DraftAddressed,
@@ -125,7 +125,14 @@ from promptpotter.domain.command_payloads import (
     MintCampaignPayload,
     StartCheckinPayload,
 )
-from promptpotter.domain.cycle_paths import CyclePath, Subject, decode_cycle_path, parse_lens, parse_sample_ids
+from promptpotter.domain.cycle_paths import (
+    CycleAddress,
+    CyclePath,
+    Subject,
+    decode_cycle_path,
+    parse_lens,
+    parse_sample_ids,
+)
 from promptpotter.domain.dataset_name import DatasetName
 from promptpotter.domain.hierarchy import (
     DEFAULT_STEP_LIMIT,
@@ -156,7 +163,7 @@ from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.llm.registry import providers
 from promptpotter.infrastructure.llm.wallet import paying_key
 from promptpotter.infrastructure.store.account_spend import account_bill
-from promptpotter.infrastructure.store.lineage_queries import iter_family_cycles
+from promptpotter.infrastructure.store.lineage_queries import family_campaigns
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import NotFoundError, OperatorInputError
 from promptpotter.shared.named_rows import require_own_docstring
@@ -354,7 +361,12 @@ def _leaf_logs(cycle: ViewedCycle) -> FoldedLogs:
 
 
 class _LeafServed(_CycleRead):
-    """A read served off its viewed cycle."""
+    """A read served off its viewed cycle, none of a deleted campaign's: its record went, its files stay read."""
+
+    def viewed(self, caller: Caller) -> ViewedCycle:
+        cycle = super().viewed(caller)
+        cycle.stores.campaigns.campaign(cycle.hop.campaign_id)
+        return cycle
 
     def served(self, cycle: ViewedCycle) -> BaseModel | None:
         raise NotImplementedError(type(self).__name__)
@@ -704,21 +716,20 @@ class HierarchySubtreeParams(ReadParams, read=ReadKind.HIERARCHY_SUBTREE, route=
     def folds(self, caller: Caller) -> Folds:
         """The stores the body reads for its address, a scoring pass on one among its live jobs
         (`hierarchy_listing.py::store_version`): its own campaign's family, which it builds, and each campaign
-        enclosing it, down whose lines it is placed (`hierarchy_subtree.py::_Build.holding`); a sibling's is none."""
+        enclosing it, down whose lines it is placed (`hierarchy_subtree.py::_Build.holding`); a sibling's is none.
+        Named by their directories: a ledger that does not fold is the body's to say, beside what does."""
         stores = self.stores(caller)
         subject = Subject.parse_address(self.address)
-        own = inner_tree(stores, subject.inside).campaigns.campaign(subject.campaign_id).root_hop
+        leaf = inner_tree(stores, subject.inside)
+        own = leaf.campaigns.kept_campaign(subject.campaign_id).campaign_id
         read = [
             *(
-                (inner_tree(stores, subject.inside[:depth]), hop.campaign_id)
+                (inner_tree(stores, subject.inside[:depth]), [hop.campaign_id])
                 for depth, hop in enumerate(subject.inside)
             ),
-            *((c.store, c.path[-1].campaign_id) for c in iter_family_cycles(stores, (*subject.inside, own))),
+            *family_campaigns(leaf, [own]),
         ]
-        campaigns: dict[Path, tuple[Stores, set[str]]] = {}
-        for store, campaign_id in read:
-            campaigns.setdefault(store.base_dir, (store, set()))[1].add(campaign_id)
-        return FoldedLogs.of(entry_logs(*held) for held in campaigns.values()), lambda: self.answer(caller)
+        return FoldedLogs.of(entry_logs(*held) for held in read), lambda: self.answer(caller)
 
     def answer(self, caller: Caller) -> HierarchyEntry:
         stores = self.stores(caller)
@@ -764,11 +775,8 @@ class CycleRoundParams(_LeafServed, read=ReadKind.CYCLE_ROUND, route="/cycles/{a
     at: int | None = Field(default=None, ge=0, description="A line of the leaf cycle's own ledger")
 
     def served(self, cycle: ViewedCycle) -> RoundView:
-        round_ = served_round(cycle.stores, cycle.hop, self.round_num, moment=cycle.moment(self.at))
-        if round_ is None:
-            raise NotFoundError(
-                f"Round {self.round_num} of '{cycle.hop.campaign_id}/{cycle.hop.cycle_id}' is not served"
-            )
+        if (round_ := served_round(cycle.stores, cycle.hop, self.round_num, moment=cycle.moment(self.at))) is None:
+            raise NotFoundError(f"Round {self.round_num} of '{cycle.hop.address}' is not served")
         return round_
 
     def answer(self, caller: Caller) -> RoundView:
@@ -1109,13 +1117,19 @@ class DatasetCellsParams(
 
 
 class AnswerParams(ReadParams, read=ReadKind.ANSWER, route="/answers/{answer}", framing="hashed", logs=_store):
-    """One answer opened: its row assembled into a trace, graded as it was filed."""
+    """One answer opened: its row assembled into a trace, graded as the log it stands in grades it."""
 
     # `answer` on the wire; `answer` is the read's own method.
     answer_id: str = Field(min_length=1, alias="answer", description="The answer's address in the log")
+    graded_at: CycleAddress | None = Field(
+        default=None,
+        max_length=CYCLE_ADDRESS_CHARS,
+        description="The cycle whose evaluator grades it, as its log names it (`CellCandidate.graded_at`); unset, the "
+        "one of the account's own campaigns that bought it.",
+    )
 
     def answer(self, caller: Caller) -> Cell:
-        return open_cell(caller.stores, self.answer_id)
+        return open_cell(caller.stores, self.answer_id, graded_at=self.graded_at)
 
 
 class OriginsParams(ReadParams, read=ReadKind.ORIGINS, route="/origins", framing="hashed", logs=_entries):

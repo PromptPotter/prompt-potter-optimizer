@@ -12,11 +12,12 @@ import {
 } from "@/components/ui";
 import { navigate, pickCandidate, usePick, useViewed } from "@/lib/state/workspace";
 import { electedColumns, pickOf } from "@/lib/derivations";
+import { PLACEHOLDER } from "@/lib/format";
 import { CleanupConfirmModal } from "./CleanupConfirmModal";
 import { TreePairing } from "./TreePairing";
 import { Forest, type CladogramCtx } from "./Forest";
 import { useCampaignForest } from "@/lib/hooks/useCampaignForest";
-import { useViewedCycle, useWithdrawn } from "@/lib/state/lineage";
+import { useViewedCycle, useViewedLineage, useWithdrawn } from "@/lib/state/lineage";
 import { usePinMarks } from "@/lib/hooks/useLeaderEvidence";
 
 // The bars' lineage lane freed into a box of its own under them, in the Candidates pane's body.
@@ -47,20 +48,21 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
 
   const pins = usePinMarks();
   const invalidated = useWithdrawn();
+  const { answered } = useViewedLineage();
   const ctx = useMemo<CladogramCtx>(
     () => ({
       viewedKey: viewed?.address ?? null,
       // The pins, in the ink Leader reads each in; `?` under an open steer draft's edit.
       pins,
       invalidated,
-      clip: null,
+      answered,
       isPicked: (n) => n.node.address === pick?.address,
       onPickCandidate: (n) =>
         n.node.address === pick?.address
           ? pickCandidate(null)
           : pickCandidate(pickOf(n.node), n.cycleKey),
     }),
-    [viewed, pick, pins, invalidated],
+    [viewed, pick, pins, invalidated, answered],
   );
 
   return (
@@ -93,6 +95,7 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
               tree={tree}
               valueByKey={valueByKey}
               metric={metric}
+              part={facts?.graded_parts?.[metric] ?? PLACEHOLDER}
               expanded={expanded}
               onLaneActivate={onLaneActivate}
               ctx={ctx}

@@ -82,10 +82,10 @@ export function DatasetPickList({
 
       {/* Each read says its own state; the welcome needs both lists, so they nest. */}
       <ReadState read={originsRead} subject="your origins">
-        {({ origins }) => (
+        {({ origins, unreadable }) => (
           <ReadState read={datasetsRead} subject="your datasets">
             {({ datasets }) =>
-              drafts.length === 0 && origins.length === 0 && datasets.length === 0 ? (
+              [drafts, origins, unreadable, datasets].every((listed) => listed.length === 0) ? (
                 <p>
                   Drop a table below to start — CSV or TSV in any separator or encoding, JSON, JSONL,
                   Excel or OpenDocument. Any column names work.
@@ -115,6 +115,9 @@ export function DatasetPickList({
           </ul>
         </div>
       ) : null}
+      {unreadable.map((u) => (
+        <FailureLine key={u.campaign_id} failure={{ message: "is unreadable" }} lead={u.campaign_id} />
+      ))}
 
       {datasets.length > 0 ? (
         <div className="ingest-picklist-group">

@@ -45,6 +45,7 @@ export function Popover({
 
   // Inside is the React tree, not the DOM: a popover opened in this panel portals out of it, and its
   // press still bubbles here first (React's root listens below `document`).
+  const panel = useRef<HTMLDivElement>(null);
   const pressed = useRef(false);
   const press = useCallback(() => {
     pressed.current = true;
@@ -54,7 +55,12 @@ export function Popover({
     if (!open) return;
     pressed.current = false;
     const onDoc = () => {
-      if (!pressed.current) close();
+      if (!pressed.current) {
+        // The field typed in keeps its value on blur, which an unmounted one never sees.
+        const field = document.activeElement;
+        if (field instanceof HTMLElement && panel.current?.contains(field)) field.blur();
+        close();
+      }
       pressed.current = false;
     };
     const onKey = (e: KeyboardEvent) => {
@@ -82,7 +88,7 @@ export function Popover({
       {renderTrigger({ open, toggle })}
       {at &&
         createPortal(
-          <div className={s.panel} style={at} onMouseDownCapture={press}>
+          <div ref={panel} className={s.panel} style={at} onMouseDownCapture={press}>
             {children({ close })}
           </div>,
           document.body,
