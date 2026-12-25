@@ -395,14 +395,15 @@ _NOT_SERVED = SendBound(input_tokens=0, output_tokens=None, usd=None)
 
 
 async def node_figures(session: Launch, params: PipelineParams) -> NodeFigures | None:
-    """``None`` where the backend's own sends are each admitted (an L4 outer cell)."""
+    """``None`` where the backend's own sends are each admitted and none bounds the cell whole (an L4 outer cell, a
+    program declaring no `max_calls`)."""
     client, home = session.backend_client, session.store.root.home
-    if client.connector.holds_own_sends and client.connector.sent_spend_bound is None:
+    spends = _node_spends(session, params.nodes)
+    served = any(spend is not None for _, _, spend in spends)
+    if client.connector.holds_own_sends and not served:
         return None
     by_node: dict[str, SendBound] = {}
-    served = False
-    for node, cfg, spend in _node_spends(session, params.nodes):
-        served = served or spend is not None
+    for node, cfg, spend in spends:
         if spend is None:
             by_node[node.name] = _NOT_SERVED if node.is_llm else _CANNOT_SPEND
         elif isinstance(spend, WebSpendBound):
