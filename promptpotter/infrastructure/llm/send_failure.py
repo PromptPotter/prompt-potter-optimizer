@@ -14,6 +14,9 @@ NOT_THE_PROMPT = frozenset(
 class FailedSendError(Exception):
     """A send closed failed; ``outcome`` is what its close decided, the category every reader takes."""
 
+    # The cell's sends that closed unread, set once by its door (`BackendClient.run_query`); ``None``: none counted.
+    unread_sends: int | None = None
+
     def __init__(self, outcome: SendOutcome) -> None:
         said = outcome.detail[:500]
         super().__init__(said if outcome.status is None else f"HTTP {outcome.status}: {said}")

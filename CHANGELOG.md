@@ -41,6 +41,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 
 - **Grading is one map of named parts, `evaluator:`**, where `scoring:`, `judges:`, matchers and weight dials stood. You edit the text, or let the webapp's sliders and matcher list write it, and screens and terminal head each figure with its part's name.
 - **What an optimizer elects and stops on is a text of that map.** CAPO's `length_penalty` is now in `beaten_on`, GEPA's `bar` and `thresholds` in `stages`, and LEVI's `descriptors` are formulas.
+- **A dollar cap stops a run when something it counted has no known price.**
 - **A dataset with a demo pool draws other held-out and demo rows, once**, so a larger bench keeps its examples. The search rows stay the same.
 
 ### Changed for API clients, plugins and scripts
@@ -61,6 +62,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 
 - **A search that finds nothing counts as a miss**: where a backend looked for candidates and ranked none, the sample scores 0 on its rank, where it used to have no rank at all.
 - **`gsm8k_match` reads an amount with its currency sign.**
+- **Costs are counted whole**: a failed answer files what it cost, and a replayed web search counts.
 - **A run or launch waiting on another starts as soon as that one ends or dies**, and two runs on one dataset no longer stall each other on Linux.
 
 ## [0.9.2] — 2026-12-18

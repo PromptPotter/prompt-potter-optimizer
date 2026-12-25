@@ -248,24 +248,10 @@ never read as a smaller one; r16g, 12-17: an unpriced count is of parts, and an 
 r16f · probe: none yet; 20 rows stand · keys: B unv. (a smaller hold moves which cells a capped leg sends) · files: `spend_book.py`,
 `scoring/turns.py::affordable`, `backend.py`, `wallet_store.py`.
 
-- **A failed Harbor episode bills its last attempt alone** (r16b, 12-16): `connectors/harbor.py`'s `failure()` raise
-  carries the failing attempt's `spent`, so the spend of `_run_episode`'s earlier attempts never reaches the error.
-  Root: an episode's spend is folded over every attempt before any raise. **Re-test:** a Harbor cell failing on its
-  second attempt reports both attempts' tokens on its error.
-- **A hold's id spells its ledger's place** (r02b, 12-16): a hold's id in the account book embeds the ledger it holds
-  on, so moving a campaign rewrites its holds' ids, as r02b's step does (`steps.py::_place_spellings`). Root: a hold's
-  id is its own; its ledger is a field of the hold. **Re-test:** a campaign moved by a step leaves every `hold_id` in
-  the book as it was.
-- **A run passes its ceiling with no overshoot served** (desk test, 12-17): a $0.002 ceiling stopped
-  `spend_budget` at $0.002000667 billed, while the dashboard's `overshot` (`domain/money_fold.py`, calls past their
-  hold) read 0 and the docs say no ceiling is passed. Root: a hold is what the node's caps can spend; the call
-  that passed it was held short. **Re-test:** a capped desk run's billed total ≤ its ceiling, or `overshot` names
-  the call that passed it.
 
 **R16α · a money sum is never rounded: DONE** (r16, 12-16: one `spend.py::usd_sum`, rounded only where shown; the
-payer reads the account only past `holds_own_sends`; an unknown part makes a USD sum unknown). Its one row left:
+payer reads the account only past `holds_own_sends`; an unknown part makes a USD sum unknown).
 
-- **A round recounts the spend book per send**: below, under its **Waits**.
 
 **R16β · a hold is what the node's declared caps can spend**: D1 and D2 landed by r16b with r16b2 (12-16: a send
 held out only by others' holds waits for its book's next write, a node's send and a cell's resend at its door
@@ -284,20 +270,6 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   $0.2367 → $0.0526 a cell at 16000). What stands is the paid re-test, which needs #100's definition, not built
   (the operator, 12-16: land without it). Size `context_limit` so `#cells × 16 × (0.0016896 + L×1e-7) ≤ 0.50`.
   **Re-test:** #100's definition at `--max-usd 0.50` sends its origin cells.
-- **A round recounts the spend book per send** (b7-tests-2, 11-30; restated by b8-holds): one send passes
-  about six book doors that `scoring/turns.py` calls at different moments, with bills landing between them
-  (`fits` from `turns.py::affordable`, `exhausted` from `run_stop.py::budget_stop`, `hold` from `Admission`). Each
-  door read the charge book and the ledger's replay meters: 1,855 `money_on` calls over 110 sends in `line`'s
-  build. One read shared across doors would be a second fold beside `LedgerIndex`, and it would miss another
-  process restating the reserve (set-limits). Its cost is small: 0.18 s on Linux with or without b8-home-3's held
-  reads, and outside the desk profile's top 40. What stands is the shape: within a door, `spend_book.py::_spent`
-  read the replay meters on each `_count`, twice in one `_room`. Root: a door reads the money once. **Measured by
-  b10-book** (stopped, `wip/b10-book` at `f3a3278e6`, unlanded): folding each door to one charge-book read and one
-  ledger read takes `money_on` from 17.7 to 12.5 a send, at +62 lines. The doors per send are 6.2:
-  `fits` 3.2 (`turns.py::affordable`, from `launch`, each `fill` and each catch-up start), `exhausted` 1.8
-  (`budget_stop`) and `hold` 1. So the row's target of 6 needs the step, not the door, to read once, and a cell
-  launched in the step holds nothing until the loop yields. **Waits:** its cost does not pay for the growth.
-  **Re-test:** cProfile of `line`: `money_on` calls per send at most 6.
 - **A wait closes on a sibling's answer, never knowingly its own** (h16e, 12-16; h16e's `potter/capped-graded` is
   the first leg filing a `SendWaiting`, 3 waits of `simpleqa:grade` judges on `backend_cell` holds):
   `domain/cycle_state.py::CycleState.feed` closes the oldest `SendWaiting` of a kind at the next answered part of
@@ -313,60 +285,6 @@ wait on a sibling that waits on it), as is a send asking past its own cell's res
   `_ScoringPhase.waited`, unless r16f's first step, counting its entries over the whole offline run, finds one: then
   that sender is the leg to add. Chain r16f. **Re-test:** `git grep -c "self.waited" --
   promptpotter/application/scoring/turns.py` prints nothing, every leg UNMOVED.
-- **A served USD sum depends on how its parts were grouped** (r13f, 12-16): a fork's served `spend_metered` sums read
-  `0.0035999999999999995` on one home and `0.0036` on a cold copy of the same ledger, as
-  `spend_rollup.py::SpendBucket.absorb` and `SpendRollup.absorb` sum sums and `SpendRollup` re-sums its buckets,
-  where `domain/spend.py::usd_sum` is exact only over one call's parts. Root: a served sum is `usd_sum` over its
-  parts, never a sum of sums. Chain r16f (`spend_rollup.py`, `served_dashboard.py`), after r16e2. **Re-test:** one
-  ledger read cold and read over checkpoints another read wrote serves equal `spend_metered` digits.
-- **`SpendBook._spent` states 0 parts for a count it never took** (r16g, 12-17): `spend_book.py:343` builds
-  `UserSpend(metered.usd_amount, metered.token_amount, 0)`, and `unpriced_parts` defaults to 0, so a run's spend says
-  no part went unpriced where nothing counted; its one reader, `node_context.py:395`, reads `.sent_usd` alone. Root:
-  a count not taken reads `None`, never 0. Chain r16f. **Re-test:** the count reads `None` there, or is taken from
-  the book.
-- **`l4/proxies.py:237` reads `bucket.unpriced_parts or 0`** (r16g, 12-17): a count that was not kept reads as 0.
-  Root: as the row above. Chain r16f, which owns `SpendBucket`'s `None` counts. **Re-test:** `git grep -c
-  "unpriced_parts or 0" -- promptpotter` prints nothing.
-- **Four rollup fields are served and read nowhere** (r16e2, 12-16; the fourth from r24f-2, 12-17):
-  `SpendRollup.total_tokens_used` (its one reader, `InnerCellFacts.tokens`, went with r16e2 link 3),
-  `incurred_unpriced_tokens` (its browser reader, `HeadToHeadVerdict.tsx`, went with link 2),
-  `incurred_unpriced_parts` (served with no webapp reader) and `total_incurred_usd` (its readers sit in its own file,
-  which the counter ignores). All four ride `HeadToHeadRow.spend`, the raw `SpendRollup` served beside
-  `spend_metered`: two wire models for one subject, whose one browser reader is `HeadToHeadVerdict.tsx::Tokens`.
-  Root: `HeadToHeadRow.spend` leaves the wire and `Tokens` reads `spend_metered`; a served field has a reader, or it
-  leaves the wire (moves `SERVED_CONTRACT` and the export and charges kinds: L, one step). Chain r16f. **Re-test:**
-  `p_served` 7 → 3.
-- **A bucket's token parts read 0 where none was reported** (r16e2, 12-16): `SpendBucket`'s token parts are `int`,
-  default 0, so a fresh L4 row's reasoning and cache 0 cannot be told from unreported. Root: an unreported part is
-  `None`, never a 0. Chain r16f (`spend_rollup.py`). **Re-test:** a bucket with no reasoning part reported serves
-  `null` there.
-- **An unknown amount has no home in `Budget`** (r16c, 12-17): `Budget.plus` raises on `usd=None`; an unpriced bill
-  whose hold holds no USD counts none, and the bench reserve folds unknown as `0.0`; a replay's bound is served inside
-  `billed`; unread lines with no USD bound meter none while their ledger's count is unknown. Root: a meter amount can
-  be unknown. Chain r16f. **Re-test:** a dollar cap armed after such a line reads its ledger's count unknown.
-- **A cell row a raise filed carries no count of its unread sends** (r16c, 12-17): a charged error after a dropped
-  request files a cell row with no `unread_sends`, so its replay is refused like an older row's. Root: a raised send
-  carries what its cell's sends closed. Chain r16f. **Re-test:** a charged error after a dropped request files
-  `unread_sends: 1`.
-- **An unread reply's replay drops a priced rung's price and bounds an unread rung below its own** (r16c, 12-17): a
-  banked reply keeps one unread count for the whole ladder, so a replay prices no rung its sends priced and bounds
-  each unread one by the node's figure, not its own request. Root: a banked reply keeps each send's read price beside
-  its unread count, and a rung is bounded by its own request. Chain r16f. **Re-test:** a replay of a two-rung reply
-  whose first rung closed priced serves that rung's price and the second's own bound.
-- **A campaign's delete leaves its hold on the book, at both doors** (r16c, 12-17): `delete_campaign` and
-  `steps.py::_wipe_campaigns` remove a campaign and leave its ceiling's `hold` lines standing, restated by every
-  `reshare`. Root: a delete releases its hold in the same write. Chain r16f. **Re-test:** after a delete, the book
-  holds no hold line naming the campaign.
-- **A web search bills and replays no part** (r16c, 12-17): `scoring/sample_measurement.py:236-242` bills a web
-  search as `Billed`, but a replay of its cell meters no part for it, so a replay under a dollar cap counts the
-  search free. Root: every billed part of a cell is a part its replay meters. Chain r16f. **Re-test:** a replayed
-  cell that searched the web meters the search at its price.
-- **A send that closed unread has two more spellings** (r16c, 12-17): `infrastructure/llm/telemetry.py:82-94`
-  prices a said cost below zero or not finite `unread` with `left_unreported` False and `unread_sends` 0 (the host at
-  `scripts/offline_world.py:998`), and `connectors/harbor.py::_step_tokens` rate-prices an agent send that closed
-  unread, never counting it in `unreported_attempts`, beside the one reading `PipelineData.step_closed_unread`. Root:
-  one reading of an unread close; a cost no provider bills is unreported. Chain r16f. **Re-test:** a host saying a
-  negative cost files the step unreported, and a Harbor send that closed unread counts in `unread_sends`.
 - **A cell's replay bound is read beside its row def** (r16c, 12-17): `scoring/sample_measurement.py:208` reads
   `pipeline.unread_sends` beside the row def, since a domain def cannot reach `telemetry.py::replay_bound`. Root: the
   bound is a domain reading the row def owns. Chain r16f. **Re-test:** the row def states its replay's bound, and
@@ -810,8 +728,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   promptpotter/application/commands` 1 → 0: the reader moves into `presentation/cli/commands/writes.py`
 - `promptpotter/application` · `git grep -cE "is NodeKind.LLM" -- promptpotter/application` 3 → 1: `PipelineSchema`
   owns an `llm_nodes` read (`optimizer_contract.py` ×2, `optimizer_manifest.py`) (R10; r10f took one)
-- `promptpotter/domain/pipeline_schema.py` · `git grep -c "def token_bound_of_bytes" --
-  promptpotter/domain/pipeline_schema.py` 1 → gone, or it bounds (R16, chain r16f)
 - `promptpotter/application/optimizer_manifest.py` · `_walk` counts `selected.member_nodes` as reached → the round's
   walk (`_round_plan`); under `arm_gate: author` it holds no escalation layer (a row in
   `tests/rules/test_optimizer_manifest.py`'s author table)
