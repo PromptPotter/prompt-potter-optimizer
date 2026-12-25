@@ -206,9 +206,7 @@ def _one_line(path: Path) -> str | None:
 
 
 # What one unit of each fan-out commits: the slope of its check's job peak across widths, Windows CI's
-# commit charge on every platform (Linux's resident set unread). 171 under 3.13, scaled by 1.07
-# (1228/1152) for 3.14, then by 1.25 (1532/1228): Windows CI's offline-run peak at width 4 once each
-# ledger keeps a fold checkpoint (2026-12-10).
+# commit charge on every platform (Linux's resident set unread). It also sizes how many workers start.
 _OFFLINE_RUN_CHILD_MB = 228
 
 
