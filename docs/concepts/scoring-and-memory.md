@@ -56,7 +56,7 @@ served status every door reads.
 ## Rescore-on-load
 
 **The archive holds no score at all.** Its write seam strips every grade a row carries, so a banked row is what
-was measured — answer, tokens, latency, the backend's observations, a judge's banked verdict.
+was measured — answer, tokens, latency, the backend's observations; a grader's reply is kept beside the answer, never on it.
 
 Every read grades under an evaluator it names, through ONE derivation (facts → graded cells → population → folds →
 readings). Fresh samples, cache hits, the δ ruler, cross-campaign reads, every mask and the bench headline take

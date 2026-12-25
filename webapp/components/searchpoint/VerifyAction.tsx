@@ -77,7 +77,7 @@ export function VerifyAction({
       .run(
         "verify-candidate",
         () =>
-          // `samples` omitted is the server's count (`verify.py::derive_verify_samples`).
+          // `samples` omitted is the server's count (`held_out.py::derive_verify_samples`).
           commands["verify-candidate"](
             {
               address,
