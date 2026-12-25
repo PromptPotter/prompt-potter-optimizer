@@ -16,7 +16,7 @@ from promptpotter.application.pipeline_resolve import cycle_config, draft_source
 from promptpotter.application.run_phase_control import RunBoundary, close_dead_bench
 from promptpotter.connectors import CONNECTORS
 from promptpotter.connectors.protocol import Connector
-from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignRefusedError, ceiling_meter
+from promptpotter.domain.campaign import CAMPAIGN_UNREAD, Campaign, CampaignCycle, CampaignRefusedError, ceiling_meter
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_kinds import filable
@@ -93,10 +93,11 @@ def campaign_refusal(stores: Stores, campaign: Campaign) -> CampaignRefusedError
     mint read it), answered, never raised: admission raises it (`refuse_campaign`), and a served
     can-run answer serves its `refusal` (`bench/line.py::BenchLine.refused`)."""
     if not campaign.active:
+        restored = "restore it, or " if campaign.lifecycle_status == "archived" else ""
         return CampaignRefusedError(
             "campaign_not_active",
             f"campaign {campaign.campaign_id} is {campaign.lifecycle_status}, so nothing runs on "
-            "it: restore it, or start a fresh campaign",
+            f"it: {restored}start a fresh campaign",
         )
     named, unread = _definition_read(stores, campaign.dataset_name)
     if unread is not None:
@@ -117,12 +118,17 @@ def campaign_refusal(stores: Stores, campaign: Campaign) -> CampaignRefusedError
 
 
 def cycle_launch_refusal(stores: Stores, at: CampaignCycle, requested: Budget) -> PotterError | None:
-    """THE refusal a launch of *at* asking *requested* meets at its ask, answered, never raised: its campaign's, then
-    its sends' on the account's wallet. Its handler raises it (`launching.py::_start_refused`), its offer serves it."""
+    """THE refusal a launch of *at* asking *requested* meets at its ask, answered, never raised: its campaign's, one its
+    evaluator or its optimizer raises with it, then its sends' on the account's wallet. Its handler raises it
+    (`launching.py::_start_refused`), its offer serves it."""
     if (refused := campaign_refusal(stores, at.campaign)) is not None:
         return refused
-    declared = next_launch_budget(cycle_config(stores, at).config, stores=stores, at=at, requested=requested)
-    return ask_refusal(stores, LaunchAsk(at, at.campaign, declared, campaign_sends(stores, at)))
+    try:
+        declared = next_launch_budget(cycle_config(stores, at).config, stores=stores, at=at, requested=requested)
+        ask = LaunchAsk(at, at.campaign, declared, campaign_sends(stores, at))
+    except CAMPAIGN_UNREAD as unread:
+        return unread
+    return ask_refusal(stores, ask)
 
 
 def ask_refusal(stores: Stores, *asks: LaunchAsk) -> SendRefusedError | None:
@@ -534,10 +540,10 @@ def _campaign_directory(stores: Stores, campaign_id: str) -> str:
     """The directory, relative to the account, of a campaign that still stands (a mint's before its manifest; never a
     deleted one, whose delete released its ceiling): its ceiling's subject on the book (`Hold.ceiling`), read under
     the admission gate every destroyer takes."""
-    if not (root := stores.campaigns.campaign_root_dir(campaign_id)).is_dir() or (
-        (manifest := stores.campaigns.load_campaign(campaign_id)) is not None and manifest.lifecycle_status == "deleted"
-    ):
+    if not (root := stores.campaigns.campaign_root_dir(campaign_id)).is_dir():
         raise NotFoundError(f"campaign not found: {campaign_id}")
+    if (manifest := stores.campaigns.load_campaign(campaign_id)) is not None and manifest.lifecycle_status == "deleted":
+        raise NotFoundError(f"campaign {campaign_id} is deleted")
     return stores.charges.held_on(root)
 
 

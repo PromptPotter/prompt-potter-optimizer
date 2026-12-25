@@ -51,7 +51,7 @@ export function ChatPane() {
     }
   }
 
-  const live = useCycleEvents(viewed?.address ?? null);
+  const live = useCycleEvents(status === "authed" ? (viewed?.address ?? null) : null);
   const mounted: ThreadItem<HierarchyCycle>[] = [];
   if (subject === null && viewed) {
     mounted.push({
@@ -83,7 +83,7 @@ export function ChatPane() {
   return (
     <Pane className="chat-pane">
       {/* A run's alone: over a check-in its steps draw the draft's pipeline. */}
-      {subject === null && viewed && (
+      {subject === null && viewed && status === "authed" && (
         <div className="wf-hero">
           <PipelineStack datasetName={datasetName} />
         </div>

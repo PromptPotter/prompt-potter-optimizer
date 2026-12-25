@@ -2,9 +2,11 @@ import { useState } from "react";
 import type { Pin } from "@/lib/address";
 import { LensEditor } from "@/components/criterion/Criterion";
 import { Button } from "@/components/ui";
-import { useServedCriterion } from "@/lib/hooks/useServedCriterion";
+import { servedSubject } from "@/lib/api/reads";
+import { useEntry } from "@/lib/hooks/useRegistry";
 import type { ReadFailure } from "@/lib/read-cache";
-import { lensOf } from "@/lib/state/scoring-mask";
+import { useCycleAt } from "@/lib/state/lineage";
+import { lensOf, sampleList } from "@/lib/state/scoring-mask";
 
 // Opens on the pin's own mask: its lens and its samples.
 export function PinMask({
@@ -20,14 +22,15 @@ export function PinMask({
   onApply: (mask: { lens: string | null; samples: number[] | null }) => void;
   onClose: () => void;
 }) {
-  const parts = useServedCriterion();
+  // The cycle a line's pin reads: its leader's.
+  const cycle = servedSubject(useEntry(pin.address) ?? undefined) ?? pin.address;
+  const parts = useCycleAt(cycle)?.facts.graded_parts ?? null;
   const [lens, setLens] = useState(pin.lens ?? "");
   const [samples, setSamples] = useState((pin.samples ?? []).join(","));
 
   const commit = (nextLens: string, nextSamples: string) => {
-    const listed = nextSamples.trim();
-    const samples = /^\d+(,\d+)*$/.test(listed) ? listed.split(",").map(Number) : null;
-    onApply({ lens: lensOf(nextLens, null), samples });
+    // The field commits only a text that reads as a list (`Criterion`).
+    onApply({ lens: lensOf(nextLens, null), samples: sampleList(nextSamples) ?? null });
   };
 
   return (
@@ -37,6 +40,7 @@ export function PinMask({
       </p>
       <LensEditor
         startRung={1}
+        address={cycle}
         parts={parts}
         lens={lens}
         onLens={(next) => {
@@ -48,7 +52,7 @@ export function PinMask({
           setSamples(raw);
           commit(lens, raw);
         }}
-        invalid={invalid}
+        failure={invalid}
       />
       <p className="l4-subtle">
         A criterion re-decides this branch&rsquo;s elections and reads it at the winner that would

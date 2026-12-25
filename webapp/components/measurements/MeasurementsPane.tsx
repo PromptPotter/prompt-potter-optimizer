@@ -61,8 +61,8 @@ const STATUSES: { value: StatusPick; label: string }[] = [
   })),
 ];
 
-// The pickable scopes; `cycle` is a preset's alone.
-const SCOPES = (["campaign", "dataset"] as const).map((value) => ({
+// The pickable scopes: the viewed cycle's own cells, named as every other pane of it names them, or every campaign's.
+const SCOPES = (["cycle", "dataset"] as const).map((value) => ({
   value,
   label: HEATMAP_SCOPE_LABELS[value],
 }));
@@ -178,8 +178,8 @@ export function MeasurementsPane({
 
   const open = (c: CellRow) => openView("samples", c.answer);
 
-  // The key the rows were ranked by, off the server's echo — never the pick, which moves first.
-  const scope: HardSamplesScope = preset.scope ?? view.scope;
+  // The scope and key the rows were read under, off the server's echo — never the pick, which moves first.
+  const scope: HardSamplesScope = body?.scope ?? preset.scope ?? view.scope;
   const ranked = bySample ? (body?.order ?? null) : null;
 
   // Every choice that moves the numbers below is named here, so none hides behind the ⋯ menu.
@@ -190,6 +190,7 @@ export function MeasurementsPane({
     ranked ? `ranked by ${HARD_SAMPLE_ORDER_LABELS[ranked].toLowerCase()}` : null,
     `${samples.length} samples`,
     body ? `${body.total_measurements} graded cells` : null,
+    body?.parted_measurements ? `${body.parted_measurements} graded by an earlier evaluator, in no mean` : null,
     // Cells no campaign's criterion grades: served counted, never graded here.
     body?.ungraded_measurements ? `${body.ungraded_measurements} ungraded cells` : null,
     // A campaign whose records could not be read: its cells are among the ungraded.
@@ -204,7 +205,7 @@ export function MeasurementsPane({
     .filter(Boolean)
     .join(" · ");
 
-  const detail = cell === null || unit === null ? null : {
+  const detail = cell === null || !body ? null : {
     label: opened ? `Sample ${opened.position}` : "Sample",
     step: {
       hasPrev: openIdx > 0,
@@ -215,7 +216,7 @@ export function MeasurementsPane({
       },
     },
     onClose: () => openView("samples", null),
-    children: <OpenedCell answer={cell} />,
+    children: <OpenedCell answer={cell} gradedAt={(opened && candidateOf.get(opened.candidate)?.graded_at) ?? null} />,
   };
 
   // The choices this mount offers: a preset's own are fixed, so they are not among them.

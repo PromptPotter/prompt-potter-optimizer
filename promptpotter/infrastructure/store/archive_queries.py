@@ -2,6 +2,7 @@
 
 from collections import Counter
 from collections.abc import Callable, Iterable
+from functools import partial
 from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, assert_never
 
 from pydantic import Field
@@ -21,7 +22,7 @@ from promptpotter.infrastructure.store.read_model import LedgerIndex, read_line,
 from promptpotter.shared.measurement_context import MeasurementRole
 
 if TYPE_CHECKING:
-    from promptpotter.infrastructure.store.campaign_store import CampaignStore
+    from promptpotter.infrastructure.store.campaign_store import CampaignStore, CampaignWalk
     from promptpotter.infrastructure.store.stores import Stores
 
 
@@ -113,11 +114,17 @@ def every_campaign_now() -> bool:
             assert_never(scope)
 
 
-def buying_cycle(stores: Stores, answer: str) -> CycleHop | None:
-    """The cycle of *stores*' account whose own walks bought *answer*, never one that replayed it;
-    ``None`` where none it holds did. It reads the ledgers, never memory, so Optimize and Compare read it alike."""
+def buying_cycle(stores: Stores, walk: CampaignWalk, answer: str) -> CycleHop | None:
+    """The cycle of *walk*'s campaigns whose own walks bought *answer*, never one that replayed it; ``None`` where none
+    it reads did. It reads the ledgers, never memory, so Optimize and Compare read it alike."""
     campaigns = stores.campaigns
-    return next((hop for hop in campaigns.cycle_hops() if answer in campaigns.read(hop, BOUGHT_ANSWERS)), None)
+
+    def bought_in(campaign_id: str) -> CycleHop | None:
+        hops = campaigns.campaign_cycle_hops(campaign_id)
+        return next((hop for hop in hops if answer in campaigns.read(hop, BOUGHT_ANSWERS)), None)
+
+    found = (walk.read(campaign.campaign_id, partial(bought_in, campaign.campaign_id)) for campaign in walk.foldable)
+    return next(filter(None, found), None)
 
 
 def walked_answers(stores: Stores, cells: Iterable[WalkedCell], *, cold: bool) -> list[MeasuredCell]:

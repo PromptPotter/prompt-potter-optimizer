@@ -1,12 +1,12 @@
 import hashlib
 import json
 import logging
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path
 from typing import Any
 
-from promptpotter.domain.bank import Bank, Sample, banked_row
+from promptpotter.domain.bank import Bank
 from promptpotter.domain.cycle_paths import validate_path_component
 from promptpotter.domain.dataset_name import validate_dataset_name
 from promptpotter.domain.pipeline_schema import ANSWER_TERMS_FILE
@@ -89,12 +89,6 @@ class TenantDatasetStore:
 
     def bank(self, digest: str) -> Bank | None:
         return _read_bank_file(self._bank_path(digest), Bank.read)
-
-    def rows(self, digest: str, slots: Iterable[int]) -> dict[int, Sample] | None:
-        """Only *slots* validated: a page of a big bank builds the rows it shows and no others."""
-        return _read_bank_file(
-            self._bank_path(digest), lambda rows: {slot: banked_row(slot, rows[slot]) for slot in slots}
-        )
 
     def labelled(self, label: str) -> Bank | None:
         digest = self.hash_of(label)

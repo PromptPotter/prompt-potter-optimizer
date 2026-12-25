@@ -14,7 +14,8 @@ Delivery = Literal[
     "harness",
 ]
 
-LeafKind = Literal["prose", "config", "schema", "program"]
+# What a leaf is, decided by the roster (`PipelineSchema.locus_kind`), and so how a surface draws it.
+type LeafKind = Literal["prompt", "shots", "config"]
 
 Visibility = Literal[
     # The model sees it whether or not it asks.
@@ -42,8 +43,6 @@ def visibility_of(delivery: Delivery) -> Visibility:
 @dataclass(frozen=True)
 class ValueLeaf:
     path: str
-    node: str
-    key: str
     kind: LeafKind
     delivery: Delivery
     # False ⇒ pinned: declared and delivered, not a search axis.

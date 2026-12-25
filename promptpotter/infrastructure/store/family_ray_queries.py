@@ -9,7 +9,7 @@ from functools import partial
 from promptpotter.domain.cycle_paths import CyclePath, Subject
 from promptpotter.domain.cycle_state import CycleState, RayRow
 from promptpotter.domain.hierarchy import HierarchyStep, HierarchySteps, StepFacts
-from promptpotter.infrastructure.store.lineage_queries import FamilyCycle
+from promptpotter.infrastructure.store.lineage_queries import Family, FamilyCycle
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 
 # The cycle's `Subject.address`, not the walk's rank: a rank is request-relative, so cursors would not compare.
@@ -62,7 +62,7 @@ def _silence(epoch: float, heard: list[float]) -> float:
 
 def _step(key: str, path: CyclePath, row: RayRow, gap_before_s: float) -> HierarchyStep:
     subject = Subject.of(path)
-    rnd, arm = row.row.round, row.row.arm
+    rnd, arm, host = row.row.round, row.row.arm, row.host
     return HierarchyStep(
         address=subject._replace(at=row.offset).address,
         parent=key,
@@ -74,15 +74,18 @@ def _step(key: str, path: CyclePath, row: RayRow, gap_before_s: float) -> Hierar
             round=rnd,
             arm=arm,
             candidate=None if rnd is None or arm is None else subject._replace(round=rnd, candidate_id=arm).address,
+            host=None
+            if host is None
+            else Subject.of(path[:-1])._replace(round=host.round, candidate_id=host.arm).address,
         ),
     )
 
 
-def build_family_ray(cycles: list[FamilyCycle], *, limit: int, before: RayCursor | None) -> HierarchySteps:
+def build_family_ray(family: Family, *, limit: int, before: RayCursor | None) -> HierarchySteps:
     pool: list[tuple[RayCursor, CyclePath, RayRow]] = []
     truncated = False
 
-    for cycle in cycles:
+    for cycle in family.cycles:
         key = Subject.of(cycle.path).address
         rows, dropped = _page(cycle, key, limit, before)
         truncated = truncated or dropped
@@ -99,4 +102,8 @@ def build_family_ray(cycles: list[FamilyCycle], *, limit: int, before: RayCursor
         {row.epoch for _key, _path, row in pool} | {row.heard for _key, _path, row in pool if row.heard is not None}
     )
     steps = [_step(key, path, row, _silence(row.epoch, heard)) for (_epoch, key, _offset), path, row in pool]
-    return HierarchySteps(steps=steps, cursor_prev=_encode_ray_cursor(pool[0][0]) if truncated and pool else None)
+    return HierarchySteps(
+        steps=steps,
+        cursor_prev=_encode_ray_cursor(pool[0][0]) if truncated and pool else None,
+        unreadable_inner=family.unreadable,
+    )

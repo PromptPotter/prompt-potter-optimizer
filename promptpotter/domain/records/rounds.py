@@ -77,7 +77,7 @@ class RoundClosedRecord(Round, CycleRecord):
         )
 
     def walks(self) -> list[IndividualWalk[WalkedCell]]:
-        return round_walks(self.cells)
+        return round_walks(self.cells, self.round)
 
     def restated(self, optimizer_state: OptimizerState) -> RoundClosedRecord:
         """This round as a fork's branch states it on the child's ledger: holding what the line
@@ -160,6 +160,8 @@ RoundWarningKind = Literal[
     "derived_file_stale",
     # A stopped walk whose returned cells could not be banked: a resume re-measures them.
     "cells_unbanked",
+    # A campaign that could not be read as a line's origin pass banked: every other's was paired with it.
+    "origin_unpaired",
 ]
 
 

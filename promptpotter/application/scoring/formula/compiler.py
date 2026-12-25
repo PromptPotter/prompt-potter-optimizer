@@ -932,21 +932,24 @@ def _filed_ranges(facts: EvaluatorFacts) -> dict[str, Range]:
     }
 
 
+def own_parts(graded_parts: GradedParts) -> set[str]:
+    """The parts a map need not write, where the knob names them: `_with_own_parts` does."""
+    return ({"objective"} & {graded_parts.composite} | {"hit"} & {graded_parts.hit}) - {graded_parts.fitness}
+
+
 def _with_own_parts(
     texts: Mapping[str, str], graded_parts: GradedParts, bindings: Mapping[str, CellBinding]
 ) -> dict[str, CompiledExpression]:
-    """Each part of the map, and the two it need not write, where the knob names them: `objective` reads the `fitness`
-    role's part, and `hit` reads it at its derived top, so a moved role leaves no text behind."""
+    """Each part of the map, and those it leaves unwritten (`own_parts`): `objective` reads the `fitness` role's part,
+    and `hit` reads it at its derived top, so a moved role leaves no text behind."""
     parts = _compiled(texts)
     fitness = graded_parts.fitness
     if fitness not in parts:
         return parts
-    own: dict[str, str] = {}
-    if graded_parts.composite == "objective" and "objective" not in parts:
-        own["objective"] = fitness
-    if graded_parts.hit == "hit" and "hit" not in parts:
-        closure = _closure(fitness, parts)
-        top = _ranges(closure, parts, bindings, graded_parts)[fitness].hi
+    unwritten = own_parts(graded_parts) - parts.keys()
+    own = {"objective": fitness} if "objective" in unwritten else {}
+    if "hit" in unwritten:
+        top = _ranges(_closure(fitness, parts), parts, bindings, graded_parts)[fitness].hi
         own["hit"] = f"{fitness} >= {_shown(top)}" if math.isfinite(top) else fitness
     # Beside the part they read, before the parts no role names.
     return {fitness: parts[fitness], **_compiled(own)} | parts

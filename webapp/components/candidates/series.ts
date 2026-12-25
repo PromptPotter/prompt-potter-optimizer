@@ -4,12 +4,14 @@ import {
   type CandidateSeries,
   type CandidateSeriesWords,
   type BenchColumn,
+  type GradedParts,
   type MeasurandUnit,
   type ServedDashboard,
   type VerificationMark,
 } from "@/lib/api/types";
 import type { PlotSeries } from "@/components/ui";
 import { barLevel, type PlotAxis } from "@/lib/derivations";
+import { PLACEHOLDER } from "@/lib/format";
 import { seriesVar } from "@/lib/theme";
 import type { CandidateBar } from "@/lib/types";
 
@@ -26,12 +28,14 @@ export interface SeriesCtx {
   benchBasis: number | null;
   // `headline-stats.ts::electedColumns`: empty where no column holds the elected part.
   elected: ReadonlySet<BenchColumn>;
+  // served: the part each metric reads, which names its bar.
+  parts: GradedParts | null;
 }
 
 interface SeriesSpec {
   key: SeriesKey;
   metric?: BenchColumn;
-  // served: `CANDIDATE_SERIES_WORDS`, a metric's bar named by its metric instead.
+  // served: `CANDIDATE_SERIES_WORDS`, a metric's bar named by its part instead.
   words?: CandidateSeriesWords;
   // The count its legend carries beside its words: the cells an overlap bar was read on, the rows a bench pass sent.
   count?: (ctx: SeriesCtx) => number | null;
@@ -160,7 +164,7 @@ export function plotSeries(ctx: SeriesCtx): PlotSeries<MeasurandUnit>[] {
     const count = spec.count?.(ctx);
     return {
       key: spec.key,
-      label: `${spec.words?.legend ?? spec.key}${count == null ? "" : ` · ${count}`}`,
+      label: `${spec.words?.legend ?? (spec.metric && ctx.parts?.[spec.metric]) ?? PLACEHOLDER}${count == null ? "" : ` · ${count}`}`,
       // A metric's bar is named by its toggle in the toolbar.
       named: spec.metric == null,
       hint: spec.words?.hint,
