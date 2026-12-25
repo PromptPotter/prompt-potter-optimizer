@@ -82,13 +82,13 @@ JUDGE_REASON_CAP = 200
 # Compressed bytes per char a trace's second half adds to its first; below it the trace loops.
 LOOP_NOVELTY = 0.05
 DEGENERATE_TRACE_CAP = 600
-MISS_QUERY_CAP = 100
 MISS_PREDICTED_CAP = 60
 MISS_GT_CAP = 40
 MISS_NOTE_CAP = 120
 MISS_STEP_CAP = 160
-# The panel is mandatory on the critique, so this is what bounds its prompt on a dataset of any size.
-MISS_ROWS_CAP = 20
+# The panel is mandatory on the critique, so this is what bounds its prompt on a dataset of any size: a row's
+# query takes `TRANSCRIPT_QUERY_CAP` of it at most, and as many rows show as it holds.
+MISS_PANEL_CHARS = 8000
 MEMORY_ROUND_CAP = 4
 # One loss is a noisy cell's chance flip; from here it is evidence about EDITING.
 LOST_CELL_MIN = 2
