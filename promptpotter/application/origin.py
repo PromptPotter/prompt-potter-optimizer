@@ -1,4 +1,5 @@
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import ClassVar
 
 from promptpotter.application import optimizer_contract as contract
@@ -224,6 +225,7 @@ _START_LAYER_LINEAGE: dict[StartLayer, str] = {
 
 
 def resolve_origin_opt_search_point(
+    home: Path,
     dataset: DatasetDefinition | None = None,
     *,
     start: LaidSpan | None = None,
@@ -250,7 +252,7 @@ def resolve_origin_opt_search_point(
         )
     if origin is None:
         origin = OptSearchPoint().as_origin(changes_description="Origin (no starting prompt — param-only optimization)")
-    return configured(origin.model_copy(update={"pipeline_params": pipeline_params}), schema)
+    return configured(home, origin.model_copy(update={"pipeline_params": pipeline_params}), schema)
 
 
 def launch_origin(session: Session, dataset: list[Sample]) -> tuple[Concluded, TaskDecomposition]:
@@ -259,6 +261,7 @@ def launch_origin(session: Session, dataset: list[Sample]) -> tuple[Concluded, T
     cycle = session.bound_resolution.cycle
     campaign_config = cycle.config
     resolved_origin = resolve_origin_opt_search_point(
+        session.store.root.home,
         dataset=session.dataset,
         start=cycle.origin,
         pipeline_params=session.pipeline_params,

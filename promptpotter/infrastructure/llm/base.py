@@ -3,6 +3,7 @@ import functools
 import json
 import socket
 from dataclasses import dataclass, field, fields
+from pathlib import Path
 from typing import Any, Literal, NamedTuple, NotRequired, TypedDict, cast
 
 import httpx
@@ -244,9 +245,11 @@ def send_bound(ceiling: RateCeiling | None, *, sent: object, max_tokens: int | N
     return SendBound(input_tokens=input_tokens, output_tokens=output, usd=usd)
 
 
-async def hold_ceiling(model: str, provider: str, *, hosts: tuple[str, ...] | None = None) -> RateCeiling | None:
+async def hold_ceiling(
+    home: Path, model: str, provider: str, *, hosts: tuple[str, ...] | None = None
+) -> RateCeiling | None:
     try:
-        return await rate_ceiling(model, provider, hosts=hosts)
+        return await rate_ceiling(home, model, provider, hosts=hosts)
     except PriceListUnreachableError:
         # Under a USD limit an unfetched price list is an OUTAGE, never "a call no rate bounds".
         book = bound_book()

@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import httpx
-from factories import LAUNCHED_DATASET, defaulted_config, ledger_records, pipeline_schema, samples, workspace
+from factories import LAUNCHED_DATASET, defaulted_config, fact_root, ledger_records, pipeline_schema, samples, workspace
 from offline_world import Router, Said, completion
 from pydantic import SecretStr
 from rules.spend_values import _CELLS, _OPENED
@@ -236,7 +236,7 @@ _HOLD_USD = 600 * 1e-6 + 1500 * 2e-6
 
 def _priced_wire(offline: Router) -> _Provider:
     offline.rates = {"openai/gpt-x": {"input_cost_per_token": 1e-6, "output_cost_per_token": 2e-6}}
-    assert pricing.refresh_rates(force=True).fault is None, "the world's price list was not fetched"
+    assert pricing.refresh_rates(fact_root().home, force=True).fault is None, "the world's price list was not fetched"
     offline.llm.says = provider = _Provider()
     return provider
 
