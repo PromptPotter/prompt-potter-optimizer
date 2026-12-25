@@ -965,6 +965,7 @@ def compile_evaluator(
     bound_values: Mapping[str, float],
     nodes: Sequence[PipelineNode],
     replies: ReplyRead | None = None,
+    elects_on: str | None = None,
 ) -> Evaluator:
     """THE compile of a campaign's map (B16), once per run. *bindings* is its table (`campaign_bindings`), *bound_values*
     each aggregate over a selection with a value (filed, or live for a lens) by what it reads, the parts it names
@@ -1003,8 +1004,11 @@ def compile_evaluator(
     # Each grader by the model its one `model` call names (J7): a reading of its part, scored or absent (J21).
     models = {name: _model_of(parts[name]) for name in numbered if parts[name].sends}
     sending = frozenset(models)
+    elected = elects_on if elects_on in numbered and elects_on not in knob else None
     # A grader's absence is filed, and so is that of each part reading one, whether or not a role reads it (J10).
-    filed = frozenset(knob).union(*(closures[n] for n in knob), (n for n in numbered if sending & set(closures[n])))
+    filed = frozenset().union(
+        *(closures[n] for n in {*knob, elected} - {None}), (n for n in numbered if sending & set(closures[n]))
+    )
     facts = {
         name: PartFacts(
             id=closure_id(said[name]),
@@ -1049,6 +1053,7 @@ def compile_evaluator(
             parts=facts,
             graded_parts=graded_parts,
             value_sets={name: row.value_set for name, row in bindings.items() if row.value_set is not None},
+            elected=elected,
         ),
         labels=labels,
         texts={name: part.text for name, part in parts.items()},
@@ -1370,7 +1375,7 @@ def _cell_reader(
     labels: tuple[str, ...] | None,
 ) -> Callable[[MeasuredCell, Mapping[str, str]], _CellRead]:
     """Each cell-scope part on one cell, the record its parts were read off, and the calls its graders made. *awaited*
-    are the parts over a selection not yet closed, *filed* every part a role's part reads, every grader and every part
+    are the parts over a selection not yet closed, *filed* every part a decision's part reads, every grader and every part
     reading one: a binding a cell lacks leaves such a part unscored there, and any other part absent, a cell it does not
     read. A grader reads its reply off *replies*, or the words its provider failed with (*failed*, by request)."""
     span_rows = {n: tuple(sorted(part.calls & _SPAN_ROWS)) for n, part in parts.items()}
@@ -1384,6 +1389,7 @@ def _cell_reader(
         unscored: dict[str, str] = {}
         readings: dict[str, dict[str, object]] = {}
         awaits: dict[str, str] = {}
+        ungraded: set[str] = set()
         asks: list[GraderAsk] = []
         for name, part in parts.items():
             if name in awaited:
@@ -1397,6 +1403,8 @@ def _cell_reader(
                 unscored[name] = unscored[lost]
                 if lost in awaits:
                     awaits[name] = awaits[lost]
+                if lost in ungraded:
+                    ungraded.add(name)
                 continue
             # A grader's part names its model where that model graded the cell, or left the part absent (J21).
             said: dict[str, object] = {}
@@ -1408,6 +1416,8 @@ def _cell_reader(
                     unscored[name] = str(exc)
                     if isinstance(exc, ReplyAbsentError):
                         awaits[name] = exc.key
+                    elif "model" in said:
+                        ungraded.add(name)
                 if name in models and not cell.errored:
                     readings[name] = {"model": models[name]}
                 continue
@@ -1425,7 +1435,9 @@ def _cell_reader(
                 readings.setdefault(name, {}).update(span=reading.text, answer_form=carried_form(cell, reading))
             if name == rank_under and rank is not None:
                 readings.setdefault(name, {}).update(zip(_RANK_NAMES, rank, strict=True))
-        return _CellRead(Grade(values, unscored, readings, awaits), {**record, **values}, tuple(asks))
+        return _CellRead(
+            Grade(values, unscored, readings, awaits, frozenset(ungraded)), {**record, **values}, tuple(asks)
+        )
 
     return read_cell
 
