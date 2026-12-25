@@ -693,8 +693,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   `tests/rules/test_optimizer_manifest.py`'s author table)
 - `promptpotter/infrastructure/dataset_hub.py` · `SourceKind.extra` is per kind → the `benchmarks` extra belongs to
   the split reader (`from_hub`); a hub `path:` definition's `source_extra` is `None`
-- `promptpotter/application/optimizers/potter/knobs.py` · `EscalationKnobs.couplings` lists its knobs by hand → the
-  rung a knob is read under is declared on the field; a new field without a rung fails at import (R09's leftover)
 - `promptpotter/domain/head_to_head_plan.py` · `_Key` refuses `-` where `ArmRequest.arm_key` takes it → one key
   grammar; a `capo-b5` arm is priced
 - `promptpotter/application/views/render/evidence.py` · `git grep -c "def _model_lines" -- promptpotter` 1, in
