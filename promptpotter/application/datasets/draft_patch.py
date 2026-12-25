@@ -3,8 +3,8 @@ from typing import Any
 
 from promptpotter import connectors
 from promptpotter.application.datasets.draft_build import drafted_part
-from promptpotter.application.datasets.draft_campaign import draft_modes, mode_exclusions
-from promptpotter.application.datasets.startability import checkin_rows, draft_bank
+from promptpotter.application.datasets.draft_campaign import PREVIEW_ROWS, draft_modes, mode_exclusions
+from promptpotter.application.datasets.startability import checkin_rows, draft_bank, labelled_rows
 from promptpotter.application.datasets.tabular_ingest import answer_terms_from_rows, parse_answer_terms
 from promptpotter.application.pipeline_resolve import (
     Resolution,
@@ -12,8 +12,10 @@ from promptpotter.application.pipeline_resolve import (
     draft_pipeline,
     draft_source,
     resolved_output_schemas,
+    source_config,
     source_served,
 )
+from promptpotter.domain.bench import partition_bank, upload_bench
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
 from promptpotter.domain.draft_edit import EditDraftPatch, NodeOutputEdit
@@ -71,9 +73,7 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
     config = draft.config
     sent = {} if patch.config is None else patch.config.model_dump(mode="json", exclude_unset=True)
     if patch.config is not None:
-        # A part the operator lays is theirs, until dropped: an upload's columns never re-draft it (`_drafted_evaluator`).
-        for name, text in (sent.get("evaluator") or {}).items():
-            provenance[f"evaluator.{name}"] = Provenance.UNSET if text is None else Provenance.CONFIRMED
+        provenance |= _operator_laid(sent)
         config = fold_layers(CAMPAIGN_RULE, [Layer("draft", config), Layer("edit", sent)]).document
         # Filed naming it, so a basis that runs another drops them (`ScopedBy`).
         config = draft_source(stores, draft).layers._replace(campaign=config).addressed()
@@ -105,7 +105,10 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
     if patch.raw_task_description is not None:
         changes["raw_task_description"] = patch.raw_task_description
         provenance["task_description"] = Provenance.CONFIRMED
-    return draft.patch(provenance, **changes), served
+    edited = draft.patch(provenance, **changes)
+    if changes.keys() & {"column_query", "column_ground_truth"} or sent.keys() & {"dataset_split", "run_seed"}:
+        edited = await asyncio.to_thread(drafted_split, stores, edited)
+    return edited, served
 
 
 def _columns(
@@ -120,6 +123,36 @@ def _columns(
             )
         changes[name] = column
         provenance[key] = Provenance.CONFIRMED
+
+
+def _operator_laid(sent: dict[str, Any]) -> dict[str, Provenance]:
+    """A value an upload's columns draft is the operator's once laid, until dropped: they never re-draft it
+    (`_drafted_evaluator`, `drafted_split`)."""
+    laid = {f"evaluator.{name}": text for name, text in _block(sent.get("evaluator")).items()}
+    if "dataset_split" in sent and (not (split := _block(sent["dataset_split"])) or "bench" in split):
+        laid["dataset_split.bench"] = split.get("bench")
+    return {key: Provenance.UNSET if value is None else Provenance.CONFIRMED for key, value in laid.items()}
+
+
+def drafted_split(stores: Stores, draft: DraftFile) -> DraftFile:
+    """*draft* with the bench its upload's columns draft (`bench.py::upload_bench`), never over a number the operator
+    set, and the preview of its search side alone: the check-in's model reads it, so no held-out row may reach it."""
+    upload = isinstance(draft.basis, UploadBasis)
+    bank = draft_bank(stores, draft, draft_source(stores, draft).dataset)
+    if upload and draft.field_provenance.get("dataset_split.bench") is not Provenance.CONFIRMED:
+        bench = upload_bench(0 if bank is None else len({s.key for s in bank.samples}))
+        split = {**_block(draft.config.get("dataset_split")), "bench": bench}
+        draft = draft.patch(config={**draft.config, "dataset_split": split})
+    if bank is None:
+        return draft
+    config = source_config(stores, draft_source(stores, draft))
+    part = partition_bank(bank.samples, config.dataset_split, seed=config.run_seed)
+    if upload:
+        searched = {s.query for s in part.search}
+        rows = [row for row in checkin_rows(stores, draft) if row.get(draft.column_query or "") in searched]
+    else:
+        rows = labelled_rows(part.search)
+    return draft.patch(sample_preview=tuple(rows[:PREVIEW_ROWS]))
 
 
 def _drafted_evaluator(stores: Stores, columned: DraftFile, config: dict[str, Any], was: Resolution) -> dict[str, Any]:

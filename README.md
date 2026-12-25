@@ -189,7 +189,7 @@ GEPA is ahead on reach: it ships inside DSPy's ecosystem. PromptPotter is also a
 
 - **Parameters only.** Prompts, thresholds, model settings; never model weights or architectures.
 - **It needs a known answer or a checker.** Each example's expected output, or the backend's own grader (Harbor).
-- **In-run scores are not held-out scores.** The number to quote is the winner's score on held-out examples no optimizer saw. Set some aside at the start (`new … --set config.dataset_split.bench=50`; none are by default), then ask `python -m promptpotter held-out`.
+- **In-run scores are not held-out scores.** The number to quote is the winner's score on held-out examples no optimizer saw. A file you upload sets a fifth aside, from 100 rows up; for any other dataset set some aside at the start (`new … --set config.dataset_split.bench=50`). Then ask `python -m promptpotter held-out`.
 
 </details>
 

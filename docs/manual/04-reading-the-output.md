@@ -81,7 +81,7 @@ Each run is a cycle under `.promptpotter/`. When it finishes:
 
 - `export.json` — the winning prompt and configuration, with its provenance
 - `readout.log` — every round's block, and at the stop the spend per node, the optimizer's review and the hard samples
-- `python -m promptpotter held-out` — scores the winner on held-out samples, the headline number; it needs samples set aside when the campaign started (`new <name> --set config.dataset_split.bench=50`), and none are by default
+- `python -m promptpotter held-out` — scores the winner on held-out samples, the headline number; it needs samples set aside when the campaign started. A file you upload keeps a fifth of its rows for this, at most 100, from 100 different rows up; any other dataset keeps what its definition says, or what you ask for (`new <name> --set config.dataset_split.bench=50`)
 - `python -m promptpotter export --tier package` — the winner as a folder another agent opens
 
 ## Stopping and resuming
