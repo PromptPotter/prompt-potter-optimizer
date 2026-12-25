@@ -9,10 +9,12 @@ from promptpotter.application.commands import campaign_acts
 from promptpotter.application.commands.cycle_acts import read_payload_file
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.cycle_addressing import cycle_target
-from promptpotter.application.datasets.startability import offer_extras
+from promptpotter.application.datasets.startability import deployment_extras
 from promptpotter.application.maintenance.archive_maintenance import reindex_measurement_archive
 from promptpotter.application.maintenance.landing import Landing, holding_landing, land, last_landing
 from promptpotter.application.views.render.maintenance import render_compaction, render_landing
+from promptpotter.application.views.traces import send_finished
+from promptpotter.config.logging import setup_logging
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CompactArchivePayload, CyclePayload
@@ -126,8 +128,19 @@ async def cmd_reindex(args: argparse.Namespace) -> CommandResult:
     return CommandResult(data={**counts, "applied": apply}, human=human)
 
 
+async def cmd_send_traces(args: argparse.Namespace) -> CommandResult:
+    setup_logging(style="cli")
+    sent = await asyncio.to_thread(send_finished, args.stores, args.campaign)
+    if sent.refusal is not None:
+        return CommandResult(
+            data={"refusal": sent.refusal}, human=f"send-traces refused: {sent.refusal}", exit_code=REFUSED
+        )
+    human = [f"{name}: {said}" for name, said in sent.by_viewer.items()]
+    return CommandResult(data={"viewers": sent.by_viewer}, human="\n".join(human), exit_code=1 if sent.failed else 0)
+
+
 async def cmd_offer_extras(args: argparse.Namespace) -> CommandResult:
-    extras = sorted(offer_extras(args.stores.root))
+    extras = sorted(deployment_extras(args.stores.root))
     return CommandResult(data={"extras": extras}, human="\n".join(extras))
 
 

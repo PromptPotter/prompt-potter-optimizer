@@ -56,7 +56,7 @@ BASELINE = {
     # Campaign-config knobs, plus the node knobs each optimizer member declares.
     "config_leaf_fields": 115,
     # `Settings` fields — what the environment can set.
-    "settings_env": 32,
+    "settings_env": 37,
     # Parameters annotated `Any`.
     "any_params": 30,
     # `dict[str, Any]` maps declared in `domain/`.
@@ -82,7 +82,7 @@ BASELINE = {
     # falls. `--edges` prints each under its pieces' pair.
     "piece_edges": 365,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
-    "p_record": 13,
+    "p_record": 14,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.
     "p_record_drift": 0,
     # Properties of the schemas a client is served (`_served`, never a request body) that no site
@@ -100,7 +100,7 @@ BASELINE = {
     # What a member may declare beyond it: each `CycleRead` kind counted as `p_member` is.
     "p_reads": 283,
     # `tests/**/test_*.py` — `tests/CLAUDE.md` names each tier and what a file in it owns.
-    "test_files": 86,
+    "test_files": 87,
     # Every line of test code (the suite with its helpers, and vitest) and every fact it states:
     # the default is no test (`tests/CLAUDE.md` § When a test exists), so a raise names its admitted loss.
     "test_lines": 16915,
