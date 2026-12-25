@@ -367,8 +367,8 @@ class CampaignConfig(StrictModel):
     )
     dataset_split: Annotated[DatasetSplit, Knob(Estimand.SELECTION)] = Field(
         description="How run init partitions the bank into the search split every optimizer draw "
-        "reads, the held-out bench set the headline is scored on, and a demo pool. The zero "
-        "split holds out only the rows the bank declares `held_out`."
+        "reads, the held-out bench set the headline is scored on, a demo pool, and a validation set no "
+        "optimizer draws from. The zero split holds out only the rows the bank declares `held_out`."
     )
     run_seed: Annotated[int, Knob(Estimand.SELECTION)] = Field(
         description="The run's one seed. It seeds which rows fall where and the order the search pool reads in: each "
