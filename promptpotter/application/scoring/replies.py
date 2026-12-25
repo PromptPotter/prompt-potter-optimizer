@@ -95,17 +95,20 @@ async def _sample(request: ChatRequest, *, provider: str, node: str, started: fl
 
 async def _held(most: Sequence[GraderAsk]) -> dict[tuple[str, str], str]:
     """A row's holds on the book by part and request, one for each it may ask (*most*) at the key that pays it, admitted
-    together and waited for
-    as every send's is: none where no book binds, no rate bounds an ask, or its reply is held (a replay is metered at
-    its own door). A refusal raises."""
+    together and waited for as every send's is: none where no book binds or no rate bounds an ask, nor for a reply
+    held (a replay is metered at its own door), unless all its part may ask are: it awaits one none of them states. A
+    refusal raises."""
     if (book := bound_book()) is None:
         return {}
     bounds: dict[tuple[str, str], tuple[SendBound, KeySource]] = {}
     models: dict[str, None] = {}
-    for one in most:
-        request, stores = one.request, account_stores(f"grader {one.part}")
+    stores = account_stores("a row's graders")
+    unkept = [one for one in most if stores.evaluator_reuse.held(one.key) is None]
+    paying = {one.part for one in unkept}
+    for one in (*unkept, *(one for one in most if one.part not in paying)):
+        request = one.request
         assert isinstance(request, ChatRequest)
-        if (spec := openai_compat_spec(one.provider)) is None or stores.evaluator_reuse.held(one.key) is not None:
+        if (spec := openai_compat_spec(one.provider)) is None:
             continue
         bound = await request_bound(stores.root.home, spec, one.provider, request)
         bounds[one.part, one.key] = bound, sending_key(one.provider).paid_by
@@ -120,6 +123,22 @@ async def _held(most: Sequence[GraderAsk]) -> dict[tuple[str, str], str]:
         with suppress(HeldOut):
             held = book.holds(each, label, what=f"{label.node} on {model}", ledger=None, waited=waited)
             return dict(zip(bounds, held, strict=True))
+
+
+def _drawn(
+    asks: Sequence[GraderAsk], holds: Mapping[tuple[str, str], str], drawn: set[str]
+) -> dict[tuple[str, str], str]:
+    """The hold each of *asks* draws on: its own request's, else one its part took for another prompt a condition may
+    pick, else any of the row's. One drawing on none of them would wait for a hold its own row lets go at its end."""
+    on = {at: holds[at] for one in asks if (at := (one.part, one.key)) in holds}
+    for one in asks:
+        if holds and (one.part, one.key) not in on:
+            free = [
+                hold for (part, _), hold in holds.items() if part == one.part and hold not in {*drawn, *on.values()}
+            ]
+            on[one.part, one.key] = next(iter([*free, *holds.values()]))
+    drawn |= {*on.values()}
+    return on
 
 
 async def ask_amount(one: GraderAsk) -> MeterAmount:
@@ -147,20 +166,22 @@ async def ask(owed: Owed, most: Sequence[GraderAsk], entry: asyncio.Lock) -> Map
     order its phase entered the row, so no order of replies decides which ask a cap refuses. Answers what each provider
     failed with, by request; a refusal raises."""
 
-    async def sent(one: GraderAsk) -> str | None:
+    async def sent(one: GraderAsk, on: str | None) -> str | None:
         assert isinstance(one.request, ChatRequest)
-        with scoped(reservation=holds.get((one.part, one.key))):
+        with scoped(reservation=on):
             return await answered(one.request, provider=one.provider, node=one.part)
 
     failed: dict[str, str] = {}
-    asked: set[str] = set()
+    asked, drawn = set[str](), set[str]()
     async with entry:
         holds = await _held(most)
     try:
         asks = owed(None)
         while asks:
             # Each paid reply is kept: one refused leaves the others to land, then raises.
-            said = await asyncio.gather(*map(sent, asks), return_exceptions=True)
+            on = _drawn(asks, holds, drawn)
+            sends = (sent(one, on.get((one.part, one.key))) for one in asks)
+            said = await asyncio.gather(*sends, return_exceptions=True)
             if fault := next((s for s in said if isinstance(s, BaseException)), None):
                 raise fault
             asked |= {one.key for one in asks}
