@@ -969,7 +969,7 @@ def refuse_gold_outside_contract(config: CampaignConfig, bank: Bank | None) -> N
         if gold is None or gold.sends or not gold.names <= {"ground_truth"}:
             continue
         read = {row: _golds(gold, truth) for row, truth in truths}
-        if not call.conditional and (lacking := [r for r, held in read.items() if held and None in map(as_text, held)]):
+        if not call.conditional and (lacking := [r for r, held in read.items() if None in map(as_text, held)]):
             raise OperatorInputError(
                 f"`{call.row}` is handed `{gold.text}`, and {len(lacking)} of this bank's {len(truths)} answers hold no "
                 f"such value (row ids {lacking[:5]}), so none of those rows can be graded: name a field every answer "
@@ -979,7 +979,7 @@ def refuse_gold_outside_contract(config: CampaignConfig, bank: Bank | None) -> N
             )
         if grades is None:
             continue
-        if outside := [row for row, held in read.items() if held is None or not all(_graded(v, grades) for v in held)]:
+        if outside := [row for row, held in read.items() if not all(_graded(v, grades) for v in held)]:
             raise OperatorInputError(
                 f"`{call.row}` grades {call.contract.gold}, and {len(outside)} of this bank's rows hold a gold it "
                 f"cannot tell from another answer (row ids {outside[:5]}): score it by a function whose gold fits, or "
@@ -989,14 +989,13 @@ def refuse_gold_outside_contract(config: CampaignConfig, bank: Bank | None) -> N
             )
 
 
-def _golds(gold: CompiledExpression, truth: str) -> list[object] | None:
-    """Each gold *gold* reads off *truth*, a value the row does not hold among them; ``None`` where it breaks on it."""
+def _golds(gold: CompiledExpression, truth: str) -> list[object]:
+    """Each gold *gold* reads off *truth*: `ABSENT` where the row holds none, an object, which no row grades, where it
+    breaks on it."""
     try:
         read = gold.value({"ground_truth": truth}, "a bank row")
-    except BindingAbsentError:
-        return [ABSENT]
-    except ScoringFormulaError:
-        return None
+    except ScoringFormulaError as exc:
+        return [ABSENT if isinstance(exc, BindingAbsentError) else {}]
     return list(cast("dict[str, object]", read).values()) if gold.mapped else [read]
 
 
