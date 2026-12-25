@@ -180,7 +180,6 @@ from promptpotter.application.read_params import (
 from promptpotter.application.runner.entry import run_job
 from promptpotter.application.scoring.closed_rounds import closed_round
 from promptpotter.application.scoring.formula.compiler import knob_part_ids
-from promptpotter.application.scoring.judges.simpleqa import SIMPLEQA
 from promptpotter.application.served_dashboard import ServedDashboard, current_caps
 from promptpotter.config.paths import PACKAGE_ROOT, install_datasets_root
 from promptpotter.config.prompt_blocks import PackShelf
@@ -224,7 +223,6 @@ from promptpotter.domain.cycle_state import (
     CycleState,
 )
 from promptpotter.domain.draft_edit import CampaignLayer, OptimizationOverrides
-from promptpotter.domain.judges import JudgeSpec, JudgeStage
 from promptpotter.domain.l4.cells import cell_key
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
@@ -341,10 +339,18 @@ CAPPED_UNMEASURED = "capped-unmeasured"
 CAPPED_ROOM = "capped-room"
 # `CAPPED_ROOM`'s twin, its cells landing `CAPPED_LAG` apart: both latencies count the same.
 CAPPED_ROOM_APART = "capped-room-apart"
-# `CAPPED`'s run under one `simpleqa` judge, its grader a row the world answers CORRECT (`ByCallIdentity.grading`),
-# captured as every call is: a judge's send, made in its
-# cell's task while sibling cells hold, is the one node send beside cells' holds, so a lowered cap files its wait.
+# `CAPPED`'s run under one `simpleqa` grader, a row the world answers CORRECT (`ByCallIdentity.grading`), captured as
+# every call is: a grader's send, made while sibling cells hold, is the one node send beside cells' holds, so a
+# lowered cap files its wait.
 CAPPED_GRADED = "capped-graded"
+# The graders `graders.yaml` ships, spelled here so a grader dropped from it under judgement drops from no leg.
+SHIPPED_GRADERS = ("simpleqa", "sealqa", "evidence_retrieval", "answer_grounding")
+# Every shipped grader its own part on one campaign, over every answer and trace form a grader reads apart.
+EVERY_JUDGE = "every-judge"
+# A `simpleqa` verdict as the fitness every decision reads (`--graded-fitness`).
+GRADED_FITNESS = "graded-fitness"
+# What a grader answers under `--varied-grades`: each letter, and one first-match and last-match read apart.
+GRADER_REPLIES = ("A", "B", "C", "not A, so C")
 STEPPED = "stepped"
 CAPPED_CELLS = 2
 CAPPED_LAG = 40
@@ -823,6 +829,13 @@ class Harness:
         return cls(llm, router.backend, router)
 
 
+def grader_parts(grader: str, part: str) -> list[tuple[str, str]]:
+    """The two parts of a shipped *grader*, as `graders.yaml` states them, named for *part*, at the legs' reply cap."""
+    shipped = yaml.safe_load((PACKAGE_ROOT / "assets/checkin/graders.yaml").read_text(encoding="utf-8"))[grader]
+    asked = shipped[grader].replace(f"{grader}_rubric", f"{part}_rubric")
+    return [(f"{part}_rubric", shipped[f"{grader}_rubric"]), (part, re.sub(r"max_tokens=\w+", "max_tokens=16", asked))]
+
+
 @dataclass(frozen=True)
 class Knobs:
     """A leg's script: each field its default and its line, a leg's flag spelled off it (`leg_flags`). Each lays
@@ -897,8 +910,18 @@ class Knobs:
     """Runs potter's config on its rows renamed (`lay_renamed_rows`), an ending with an exit code filed as its
     `READ`, untraced."""
     graded: bool = False
-    """Lays one `simpleqa` judge on the world's cell model, its grader a row answered CORRECT
+    """Lays one `simpleqa` grader on the world's cell model as the part `graded`, a row answered CORRECT
     (`ByCallIdentity.grading`)."""
+    every_judge: bool = False
+    """Lays each of `SHIPPED_GRADERS` as its own part, named by the grader (`EVERY_JUDGE`)."""
+    varied_grades: bool = False
+    """Its graders answer each of `GRADER_REPLIES`, drawn by the call (`ByCallIdentity.grader_replies`)."""
+    varied_answers: bool = False
+    """A row read apart answers padded, blank or empty (`FakeBackend.read_apart`)."""
+    varied_traces: bool = False
+    """A row read apart answers turns, turns past the grounding pair's tail, or no trace (`FakeBackend.read_apart`)."""
+    graded_fitness: bool = False
+    """Its fitness is the `graded` term's verdict (`GRADED_FITNESS`)."""
 
     def __post_init__(self) -> None:
         if self.heal and self.heal_cut:
@@ -907,6 +930,8 @@ class Knobs:
             raise SystemExit(
                 "offline run: --edit-definition edits a paused run's definition, so it needs --pause-after"
             )
+        if self.graded_fitness and not self.graded:
+            raise SystemExit("offline run: --graded-fitness reads the `graded` term, so it needs --graded")
 
     @property
     def pauses(self) -> bool:
@@ -915,19 +940,29 @@ class Knobs:
             self.pause_after is not None or self.pause_in_walk is not None or self.skip_resumed or self.pause_in_bench
         )
 
+    @property
+    def graders(self) -> dict[str, str]:
+        """The shipped grader each part it lays is, by the part's name."""
+        return ({"graded": "simpleqa"} if self.graded else {}) | (
+            {name: name for name in SHIPPED_GRADERS} if self.every_judge else {}
+        )
+
     def config(self, optimizer: str, rounds: int) -> CampaignConfig:
         arrival = ARRIVAL if self.arrival else None
         config = campaign_config(
             optimizer, rounds, bench_trigger=self.bench_trigger, crossover=self.crossover, knobs=arrival
         )
         config = lay_renamed_rows(config) if self.renamed_rows else config
-        # A measurement banked beside the row: the formula reads no `graded` term, so no decision reads it.
-        grade = JudgeStage(role="grade", provider="groq", model="openai/gpt-oss-120b", temperature=0.0, max_tokens=16)
+        # A measurement banked beside the row: unless `--graded-fitness`, no role part reads a grader, so no
+        # decision does.
+        parts = {name: text for part, grader in self.graders.items() for name, text in grader_parts(grader, part)}
+        # One role part laid: every other part of the config's map, a composite among them, stands.
+        parts |= {"fitness": "clamp(graded)"} if self.graded_fitness else {}
         laid = {
             "task_framing": None if self.framing else "off",
             "origin_replicates": self.origin_replicates,
             "run_seed": self.run_seed,
-            "judges": {"graded": JudgeSpec(name=SIMPLEQA.name, stages=[grade])} if self.graded else None,
+            "evaluator": {**config.evaluator, **parts} if parts else None,
         }
         return config.model_copy(update={k: v for k, v in laid.items() if v is not None})
 
@@ -941,8 +976,12 @@ class Knobs:
             hardness=self.hardness,
             cell_usd=self.cell_usd,
         )
-        if self.graded:
-            harness.llm.grading(SIMPLEQA)
+        for part, grader in self.graders.items():
+            harness.llm.grading(grader, ast.literal_eval(config.evaluator[f"{part}_rubric"]))
+        if self.varied_grades:
+            harness.llm.grader_replies = GRADER_REPLIES
+        harness.backend.varied_answers = self.varied_answers
+        harness.backend.varied_traces = self.varied_traces
         harness.router.llm.openrouter_reports = not self.unpriced
         harness.llm.heals = HEALS if self.heal else CUT_HEALS if self.heal_cut else {}
         harness.llm.unhealed = {k: sent for k, (sent, _) in UNHEALED[optimizer].items()} if self.unhealed else {}
@@ -969,7 +1008,16 @@ class Knobs:
             *([skipping(stores, self.skip_at, then_pause=self.skip_resumed)] if self.skip_at is not None else []),
             *([pausing_in_bench(stores, rounds)] if self.pause_in_bench else []),
             *(
-                [capping(stores, harness.backend, workspace, self.cap_in_walk, hold_room=self.hold_room)]
+                [
+                    capping(
+                        stores,
+                        harness.backend,
+                        workspace,
+                        self.cap_in_walk,
+                        hold_room=self.hold_room,
+                        at_head=self.graded,
+                    )
+                ]
                 if self.cap_in_walk is not None
                 else []
             ),
@@ -1207,13 +1255,14 @@ def reading_aside(stores: Stores, workspace: Path) -> Callable[[], Awaitable[Non
 
 
 def capping(
-    stores: Stores, backend: FakeBackend, workspace: Path, round_num: int, *, hold_room: bool
+    stores: Stores, backend: FakeBackend, workspace: Path, round_num: int, *, hold_room: bool, at_head: bool
 ) -> Callable[[], Awaitable[None]]:
     """The cap an operator lowers as a cell is answered of a round from *round_num* on whose walk
     banked, two or more of its cells out and every cell it launched sent (one launched and not yet
     held would be refused at its hold): to what the run's book counts, what the cells out bill and
     `CAPPED_CELLS` cells more, under what the cells out hold; where *hold_room*, `HOLD_ROOM` of the mean hold of the
-    cells out more (`CAPPED_ROOM`)."""
+    cells out more (`CAPPED_ROOM`); where *at_head*, as its walk's next row is answered, whose graders are then asked
+    while the cells after it hold (`CAPPED_GRADED`): a row's are asked only once every earlier row's cell is back."""
     asked, answered = False, Counter[int | None]()
 
     async def cap() -> None:
@@ -1221,7 +1270,7 @@ def capping(
         at = current_round()
         sent = sum(asking == at for *_, asking in backend.sent)
         out, answered[at] = sent - answered[at], answered[at] + 1
-        if asked or out < 2 or not _walk_banked(stores, at, round_num):
+        if asked or out < 2 or (at_head and not backend.at_head) or not _walk_banked(stores, at, round_num):
             return
         ledger = leg_ledger(workspace)
         if sum(r.get("record_type") == "sample_started" and r["round"] == at for r in ledger) > sent:
@@ -3947,6 +3996,18 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         ),
         Leg("potter", L4_SEAT_REFUSED, (f"--l4-seat-refused={L4_PIN}",), "an L4 seat's input removed at the gate"),
         Leg("potter", ARMS_UNREAD, ("--arms-unread",), "a head-to-head arm replaying cells no rate prices, capped"),
+        Leg(
+            "potter",
+            EVERY_JUDGE,
+            (*warmly, "--every-judge", "--varied-grades", "--varied-answers", "--varied-traces"),
+            "every shipped judge, on every answer and trace form",
+        ),
+        Leg(
+            "potter",
+            f"{GRADED_FITNESS}-{RESUMED}",
+            (*warmly, "--graded", "--varied-grades", "--graded-fitness", walked),
+            "a judge's verdict as fitness, paused in a walk and resumed",
+        ),
     ]
 
 

@@ -42,7 +42,6 @@ from promptpotter.config.paths import home_from_env
 from promptpotter.config.settings import settings
 from promptpotter.connectors import termnorm
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.judges import Judge
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.pipeline_overlay import normalize_model_id
 from promptpotter.domain.pipeline_params import NodeCall
@@ -78,6 +77,8 @@ LABELS = ("TRUE", "FALSE", "Uncertain")
 # Past the origin's panel, inside the first round's walk; no cell lands from it until the run reads the pause
 # its SIGINT asked (`FakeBackend.matches`).
 INTERRUPT_AT_CELL = 25
+# One row in this many, by its query's draw, answers each form a judge reads apart (`FakeBackend.read_apart`).
+READ_APART_EVERY = 12
 MARKER = re.compile(r"Variant ([\w.]+):")
 
 
@@ -525,8 +526,11 @@ class ByCallIdentity:
         self.rebasing = rebasing
         self.crossing = crossing
         self.prefixes = {node: asked.template.split("{{")[0] for node, asked in templates.items()}
-        # A judge's grader laid as a row (`grading`), and the verdict it answers.
-        self.graders: dict[str, str] = {}
+        # Each grader laid as a row (`grading`), by node.
+        self.graders: set[str] = set()
+        # What a grader answers, drawn by its call: a rubric's letter (`graders.yaml`), "A" being
+        # CORRECT, or a reply naming two letters, which first-match and last-match read apart.
+        self.grader_replies: tuple[str, ...] = ("A",)
         # A structured call's node, by the reply model its member declares: its wire names that model alone,
         # and an L4 cell's inner campaign sends under a manifest this run's templates do not hold.
         self.layers = {m.response_model.__name__: n for n, m in llm_nodes().items() if m.response_model}
@@ -548,13 +552,12 @@ class ByCallIdentity:
             raise KeyError(f"offline run: no llm node's template opens {prompt[:80]!r}")
         return max(opened, key=lambda node: len(self.prefixes[node]))
 
-    def grading(self, judge: Judge) -> None:
-        """*judge*'s grader laid as a row: its call told by its rubric's head, as a node's by its template's
-        (`simpleqa.py::_rater`'s `rubric.format`), and named by what it grades (question, gold and answer: a
-        row an arm and its sibling both answer is graded twice), since a judge sends no seed and its turn
-        counts arrivals. Answered the rubric's letter for CORRECT (`simpleqa.py::_LETTER_TO_LABEL`)."""
-        self.prefixes[judge.name] = judge.rubric.split("{question}")[0]
-        self.graders[judge.name] = "A"
+    def grading(self, grader: str, rubric: str) -> None:
+        """*grader* laid as a row: its call told by its *rubric*'s head, as a node's by its template's, and named by
+        what it grades (question, gold and answer: a row an arm and its sibling both answer is graded twice), since a
+        grader sends no seed and its turn counts arrivals. Answered a reply of `grader_replies`, drawn by its call."""
+        self.prefixes[grader] = rubric.split("{question}")[0]
+        self.graders.add(grader)
 
     def __call__(self, body: dict[str, Any]) -> Said:
         # A retry re-sends the call's own turns, then the failed answer and the ask to mend it.
@@ -582,7 +585,11 @@ class ByCallIdentity:
             layer = self.layers.get(node)
             content = json.dumps(self._shape(layer, call, turn, obj, filler, schema["schema"], prompt))
         else:
-            content = self.graders.get(node) or self._text(node, call, prompt)
+            content = (
+                self.grader_replies[draw("grade", node, call) % len(self.grader_replies)]
+                if node in self.graders
+                else self._text(node, call, prompt)
+            )
         key = f"{node}_{call}"
         attempt = self.sends[key]
         self.sends[key] += 1
@@ -612,13 +619,14 @@ class ByCallIdentity:
 
     def off_script(self) -> list[str]:
         """Each scripted call not sent once per invalid answer, plus the send that healed it where
-        it heals; a refusal heals on its own send."""
+        it heals (a refusal heals on its own send), and each grader laid that the world never asked."""
         healed = [
             key
             for key, script in self.heals.items()
             if self.sends[key] != len(script) + (script[-1] is not Heal.REFUSED)
         ]
-        return healed + [k for k, script in self.unhealed.items() if self.sends[k] != len(script)]
+        unhealed = [k for k, script in self.unhealed.items() if self.sends[k] != len(script)]
+        return healed + unhealed + sorted(self.graders - self.calls.keys())
 
     def _text(self, node: str, call: str, prompt: str) -> str:
         rng = random.Random(f"{node}:{call}")
@@ -851,6 +859,8 @@ class FakeBackend:
         # Every cell out, in the order sent: a walk takes its rows in that order, so the first one out is
         # the one cell whose answer lands on its own.
         self.out: list[object] = []
+        # Whether the cell *before_answer* is awaited before is that first one: the next row its walk reads.
+        self.at_head = False
         # How far apart, in loop turns, cells out at once land: each its own draw of 0 to 3 times this.
         self.lag = 1
         # Each cell reports, by its draw of six, a cost that is no measurement on one of five doors (the sixth as
@@ -871,6 +881,10 @@ class FakeBackend:
         self.answers: Callable[[str, str], bool] | None = None
         # The graph `/pipeline` serves, one pipeline walking every node in order.
         self.nodes: dict[str, dict[str, Any]] = {"llm_only": LLM_ONLY_NODE}
+        # Whether a row read apart (`read_apart`) answers padded, blank or empty, and with turns, a long trace or
+        # none.
+        self.varied_answers = False
+        self.varied_traces = False
 
     def _said(self, label: str, node: str, sent: dict[str, Any]) -> str:
         """A label as TermNorm hands it back: a call asked in one JSON slot gets the slot's value bare,
@@ -932,7 +946,8 @@ class FakeBackend:
                             await asyncio.sleep(0)
                         if self.acting is not None:
                             await asyncio.shield(self.acting)
-                        between = self.between if self.out[0] is cell else None
+                        self.at_head = self.out[0] is cell
+                        between = self.between if self.at_head else None
                         if hook is not None and (rest := _acted(hook, between)) is not None:
                             self.acting = asyncio.ensure_future(rest)
                         return _json(200, answer, request)
@@ -1009,8 +1024,42 @@ class FakeBackend:
                 "step_tokens": {terminal: step},
                 "total_time": 1.0,
                 "terminal_node": terminal,
+                **self.read_apart(query, self._said(label, terminal, node_cfg), k),
             },
         }
+
+    def read_apart(self, query: str, said: str, k: int) -> dict[str, Any]:
+        """The keys a row read apart lays over its cell's `data`, by its query's draw, so every arm answers it
+        alike: under `varied_answers` *said* padded with whitespace, blank or empty; under `varied_traces` three
+        turns, three whose rendering passes the grounding pair's tail (`graders.yaml`'s `tail`), or no trace.
+        A turn is a pure function of the draw and the cell's skill *k*, and quotes no query. `{}` on any other
+        row."""
+        apart: dict[str, Any] = {}
+        answered = draw("varied-answer", query) % READ_APART_EVERY
+        if self.varied_answers and answered < 3:
+            said = (f" {said} \n", "   ", "")[answered]
+            apart["final_ranking"] = [{"candidate": said, "relevance_score": 1.0}]
+        traced = draw("varied-trace", query) % READ_APART_EVERY
+        if self.varied_traces and traced == 4:
+            apart["reasoning_trace"] = ""
+        elif self.varied_traces and traced < 4:
+            turns = [
+                {
+                    "index": i,
+                    "source": "agent",
+                    "step": "search",
+                    "tools": ["web_search"],
+                    "reasoning": f"offline thought {i} for k={k}",
+                    # An empty field the render skips.
+                    "message": "" if i == 1 else f"offline step {i}",
+                    "observation": f"offline evidence {i} for k={k}",
+                }
+                for i in range(3)
+            ]
+            if traced == 3:
+                turns[2]["observation"] = "offline evidence " * 400
+            apart["turns"] = turns
+        return apart
 
 
 @dataclass(frozen=True)
