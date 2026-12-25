@@ -12,6 +12,7 @@ from promptpotter.domain.paired_reading import ArmKey, PassArm
 from promptpotter.domain.pipeline_overlay import overlaid
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import REPLY_FORM_FIELD, PipelineNode, PipelineSchema
+from promptpotter.domain.prompt_block import PROMPT_FIELD_INFO
 from promptpotter.domain.search_point import SHOTS_KEY, JobSearchPoint, TaskDecomposition
 from promptpotter.domain.strict_model import FrozenModel, StrictModel, filed_dump
 from promptpotter.shared.errors import InputAuthor
@@ -459,7 +460,8 @@ def loci_text(loci: Mapping[Locus, Any]) -> dict[str, str]:
 
 def edits_text(individual: OptSearchPoint, ran_at: Mapping[str, object] = MappingProxyType({})) -> str:
     """What its variations wrote, whole: a param with the value it holds, after the one it *ran_at* before where
-    that is told, a prompt field or its shots by name alone, its text being on its record."""
+    that is told, a prompt field or its shots by its label alone, its text being on its record, its node's name before
+    it where several nodes hold one."""
     held = loci_text(loci_of(individual.pipeline_params.laid_nodes))
     names = dict.fromkeys(name for variation in individual.lineage.variations for name in variation.loci)
 
@@ -467,7 +469,11 @@ def edits_text(individual: OptSearchPoint, ran_at: Mapping[str, object] = Mappin
         if name in ran_at:
             before = "unset" if ran_at[name] is None else _text(ran_at[name])
             return f"{name}: {before} → {held.get(name, 'unset')}"
-        return f"{name}: {held[name]}" if name in held else name
+        if name in held:
+            return f"{name}: {held[name]}"
+        node, _, key = name.rpartition(".")
+        label = info.label if (info := PROMPT_FIELD_INFO.get(key)) is not None else key.replace("_", " ")
+        return f"{node} · {label}" if len(individual.prompts) > 1 else label
 
     return ", ".join(said(name) for name in names)
 

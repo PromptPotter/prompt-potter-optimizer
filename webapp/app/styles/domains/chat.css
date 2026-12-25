@@ -101,7 +101,8 @@
 .chat-decision-verdict{display:grid;gap:var(--space-6);margin:0;padding:0;list-style:none;font-size:var(--text-base)}
 .chat-decision-verdict .said-value{display:inline-block;max-width:100%;max-height:9em;overflow-y:auto;vertical-align:top;font-family:var(--font-mono);overflow-wrap:anywhere;white-space:pre-wrap}
 .chat-decision-reasons{margin:0;padding-left:18px;font-size:var(--text-sm);color:var(--color-text-secondary);line-height:1.5}
-.chat-decision-actions{display:flex;flex-wrap:wrap;gap:var(--space-8)}
+/* Above the facts, and held at the thread's head while they scroll by: in view however long they run. */
+.chat-decision-actions{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;gap:var(--space-8);background:var(--color-background-tertiary)}
 .chat-decision-btn{padding:var(--space-6) var(--space-14);border-radius:var(--border-radius-md);font-size:var(--text-base);font-weight:500;cursor:pointer;border:1px solid var(--color-border);background:var(--color-background-secondary);color:var(--color-text-primary);transition:background .15s,border-color .15s}
 .chat-decision-btn:hover:not(:disabled){border-color:var(--color-accent)}
 .chat-decision-btn:disabled{opacity:.5;cursor:not-allowed}
