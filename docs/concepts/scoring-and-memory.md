@@ -47,7 +47,7 @@ bench set with ONE evaluator; that is the headline every surface serves.
 names which is the headline** (`domain/bench.py::BENCH_HEADLINE`). **The bench grades the pick the optimizer
 DECLARED** — its selector's last selection — never one the bench makes by comparing rounds read on different
 rows ([`../research/benchmarks.md`](../research/benchmarks.md) § The winner's own number is biased upward). A
-line that closed no round declared none.
+line that ended without failing and closed no round declared its origin, read as a search that adopted nothing.
 
 **The graded result is the CAMPAIGN's, never a cycle's**: the fold of its line's ledgers. **When passes are
 sent is the campaign's `bench_trigger`; the default (`manual`) sends none**, and a Compare run's `manual` reads `at_end` (`initialization/mint.py::run_spec`). Where the bench stands is ONE
