@@ -50,7 +50,7 @@ are `{dataset}/dataset.yaml::campaign`, never guessed. **A start names its roots
 --root LABEL[:from=ADDRESS][,PATH=VALUE…]`, repeated, `--into <campaign>` to join one. One root `from` a
 campaign is a copy of it on the next draw; `from` a candidate starts from that candidate; two or more
 are one comparison, graded on rows held out by `--set config.dataset_split.bench=N`. `--preview` prints
-what a start may cost and each root's measured price, or its refusal, at $0. **`edit-campaign <root> --into NAME`** joins a root that already
+what a start may cost, an L4 panel's inner runs priced beside its cap, and each root's measured price, or its refusal, at $0. **`edit-campaign <root> --into NAME`** joins a root that already
 ran to a campaign at $0 (`null` takes it out, `--label` renames it); `evidence`, a
 `--subject` per root, reads the campaign's verdict, or says what it is missing. `pause` is the HALT; a queued launch takes
 `cancel-queued <job_id>` (`machine-status` names it).

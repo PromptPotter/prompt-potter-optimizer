@@ -29,7 +29,14 @@ from promptpotter.application.datasets.authored import (
 from promptpotter.application.datasets.draft_build import checkin_provider
 from promptpotter.application.datasets.draft_campaign import draft_ledger, mint_draft_id, owned_draft
 from promptpotter.application.datasets.startability import campaign_dataset, offered_dataset
-from promptpotter.application.head_to_head_price import UNPRICED, StartPreview, costs_text, price_roots, start_cost
+from promptpotter.application.head_to_head_price import (
+    UNPRICED,
+    StartPreview,
+    costs_text,
+    panel_estimate,
+    price_roots,
+    start_cost,
+)
 from promptpotter.application.initialization.mint import (
     CyclePlan,
     OpenedSource,
@@ -237,9 +244,9 @@ def fork_preview(stores: Stores, hop: CycleHop, payload: ForkCyclePayload) -> Fo
 
 
 async def start_preview(stores: Stores, asked: StartCheckinPayload | MintCampaignPayload) -> StartPreview:
-    """The press a start posts as *asked*, and the most it may cost, whether it starts a draft or a named dataset: asked
-    as its handler asks it (`_Start.asked`), and nothing minted, so every refusal its Start meets at its ask withholds
-    the press here."""
+    """The press a start posts as *asked*, the most it may cost and what an L4 one is expected to, for a draft or a named
+    dataset: asked as its handler asks it (`_Start.asked`), and nothing minted, so every refusal its Start meets at its
+    ask withholds the press here."""
     # Named for no act, so the campaign its act would name holds nothing here either.
     start = await _start_of(stores, asked, uuid4().hex)
     try:
@@ -255,7 +262,8 @@ async def start_preview(stores: Stores, asked: StartCheckinPayload | MintCampaig
                 if unread.code not in UNPRICED:
                     raise
                 unpriced = Refusal.of(unread)
-            return StartPreview(press=asked, costs=costs_text(costs), price=price, unpriced=unpriced)
+            said = costs_text(costs, await panel_estimate(plans, asked.budget))
+            return StartPreview(press=asked, costs=said, price=price, unpriced=unpriced)
     except (OperatorInputError, ConflictError, SendRefusedError) as refused:
         return StartPreview(press=None, refusal=Refusal.of(refused))
 

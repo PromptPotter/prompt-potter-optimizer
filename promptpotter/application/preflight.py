@@ -8,7 +8,7 @@ from promptpotter.application.datasets.authored import RunnableDefinition, runna
 from promptpotter.application.free_tier import outside_free_tier, outside_free_tier_refusal
 from promptpotter.application.optimizer_contract import unfit_pipeline
 from promptpotter.application.pipeline_resolve import Resolution, experiment_outside_run
-from promptpotter.application.session import Session
+from promptpotter.application.session import Launch, Session
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import BankPartition
@@ -30,7 +30,6 @@ from promptpotter.domain.phase_acts import (
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import PipelineSchema
-from promptpotter.domain.scoring import MAX_PASS_ROWS
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.infrastructure.backend import first_answer
 from promptpotter.infrastructure.llm.capabilities import unlisted_model
@@ -40,6 +39,7 @@ from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError
 from promptpotter.shared.extras import MissingExtraError, missing
+from promptpotter.shared.measurement_context import MeasurementRole
 
 _PARAMS_B_RE = re.compile(r"(\d+(?:\.\d+)?)\s*b\b", re.IGNORECASE)
 
@@ -91,28 +91,30 @@ def _check_labels_have_ranker(schema: PipelineSchema, bank: Bank, connector: Con
     return None if connector is not None and connector.answer_key else NoRanker()
 
 
-def check_search_split_holds_round(res: Resolution, search: int) -> str | None:
+def refuse_search_split_below_round(res: Resolution, search: int) -> None:
     """Asked before a mint: the sampler raises on such a pool at round 1, after the origin is paid."""
-    if res.optimizer.round_walk_cells_ceiling(search) > 0:
-        return None
-    return (
-        f"the search split holds {search} rows, which optimizer {res.optimizer.name!r} cannot draw one round's panel "
-        "from. Grow the dataset, hold fewer rows out in `dataset_split`, or narrow the round in `optimization.nodes`."
-    )
+    if res.optimizer.round_walk_cells_ceiling(search) <= 0:
+        raise OperatorInputError(
+            f"the search split holds {search} rows, which optimizer {res.optimizer.name!r} cannot draw one round's "
+            "panel from. Grow the dataset, hold fewer rows out in `dataset_split`, or narrow the round in "
+            "`optimization.nodes`.",
+            code="search_split_below_round",
+        )
 
 
-def refuse_pass_too_large(res: Resolution, partition: BankPartition) -> None:
+def refuse_pass_too_large(session: Launch, partition: BankPartition) -> None:
     """Every walk a run takes past its knob-bounded origin: a round's panel on the search split,
     per walk it runs, and the bench pass over the whole bench. Above what one pass scores, the walk
     could only refuse after the origin is paid (`turns.py::run_walks` asserts it)."""
-    search = len(partition.search)
+    search, optimizer = len(partition.search), session.optimizer
+    most, benched = session.max_pass_rows(MeasurementRole.PANEL), session.max_pass_rows(MeasurementRole.BENCH)
     asked = {
-        f"a round's {pipeline} walk": res.optimizer.round_panel(search, pipeline).cells
-        for pipeline in res.optimizer.plan.round_walks
-    } | {"the bench pass": len(partition.bench)}
-    if over := [f"{walk} asks {rows}" for walk, rows in asked.items() if rows > MAX_PASS_ROWS]:
+        f"a round's {pipeline} walk": (optimizer.round_panel(search, pipeline).cells, most)
+        for pipeline in optimizer.plan.round_walks
+    } | {"the bench pass": (len(partition.bench), benched)}
+    if over := [f"{walk} asks {rows} rows of at most {cap}" for walk, (rows, cap) in asked.items() if rows > cap]:
         raise OperatorInputError(
-            f"A pass scores at most {MAX_PASS_ROWS} rows, and {'; '.join(over)}. Cut the set "
+            f"A pass is too large: {'; '.join(over)}. Cut the set "
             "where it is defined: the dataset's split or the round's sample size.",
             code="pass_too_large",
         )
@@ -251,20 +253,16 @@ def refuse_below_reasoning_floor(home: Path, node_configs: Iterable[tuple[str, N
         )
 
 
-def unpriced_routes(res: Resolution) -> list[str]:
+def _unpriced_refusal(res: Resolution) -> PayloadInvalidError | None:
     """Every route of the run's roster (`Resolution.routes`) that no rate prices — under the dollar
     ceiling it declares only. An unreachable price list refuses nothing here."""
     if res.cycle.config.optimization.budget.usd is None:
-        return []
-    return [
+        return None
+    if unpriced := [
         f"{model} ({provider})"
         for model, provider, hosts in res.routes
         if route_priced(res.root.home, model, provider, hosts=hosts) is False
-    ]
-
-
-def unpriced_refusal(unpriced: Sequence[str]) -> PayloadInvalidError | None:
-    if unpriced:
+    ]:
         return OperatorInputError(
             f"no rate prices {', '.join(unpriced)}, so a dollar ceiling cannot bound what it "
             "sends. Pick a model the rate table prices, or drop the dollar cap and bound the run "
@@ -306,7 +304,7 @@ def route_refusal(res: Resolution, *, stores: Stores) -> PayloadInvalidError | N
     """What a run's routes refuse, a model no list holds, a host spelled another way than its list's, one no rate
     prices, then a send the free tier does not list: the mint raises it, and a check-in's draft serves it
     (`draft_build.py::draft_wire`)."""
-    refused = _unlisted_refusal(res) or _misnamed_host_refusal(res) or unpriced_refusal(unpriced_routes(res))
+    refused = _unlisted_refusal(res) or _misnamed_host_refusal(res) or _unpriced_refusal(res)
     if refused is not None or (fence := res.fence(stores)) is None:
         return refused
     calls = res.optimizer.model_calls(res.cycle.config.evaluator)
