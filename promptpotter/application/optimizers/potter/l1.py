@@ -24,7 +24,7 @@ from promptpotter.application.optimizers.potter.behavior_checks import (
 from promptpotter.application.optimizers.potter.dispatch.bundle import RECOMBINATION_ID_CHARS
 from promptpotter.application.optimizers.potter.dispatch.facade import DispatchHub, PotterView
 from promptpotter.application.optimizers.potter.dispatch.injections.layer_state import format_l1_critique_for_prompt
-from promptpotter.application.optimizers.potter.dispatch.injections.panels import clustered_sample_ids, detectable_rows
+from promptpotter.application.optimizers.potter.dispatch.injections.panels import clustered_sample_ids
 from promptpotter.application.optimizers.potter.dispatch.injections.registry import citable_fields
 from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import (
     ParamOffer,
@@ -34,7 +34,6 @@ from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import (
 )
 from promptpotter.application.optimizers.potter.dispatch.layout import NodeLayoutSpec
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
-    CLUSTER_ROWS_MIN,
     L1Edit,
     build_l1_response_model,
     critique_response_model,
@@ -253,9 +252,7 @@ async def distil_critique(ctx: NodeContext, generate_row: str, layout_spec: Node
     view = PotterView(ctx, ctx.slice(Ladder), generate_row, layout_spec)
     calls = ctx.read(Calls)
     filled = DispatchHub.fill(calls.prompt(), view)
-    # A cluster an edit could fix whole and still not separate from its parent is noise to target.
-    least = max(CLUSTER_ROWS_MIN, detectable_rows(view) or 0)
-    result = await calls.answer(critique_response_model(frozenset(clustered_sample_ids(view)), least), filled)
+    result = await calls.answer(critique_response_model(frozenset(clustered_sample_ids(view))), filled)
     return Critique(readout=cast(CritiqueReadout, result.said.model_dump()))
 
 
@@ -443,7 +440,7 @@ def _compute_round_1_verdict(rounds: list[Round], *, round_1_behavior: list[Chec
     if not round_1_behavior:
         return "unknown"
 
-    failed_total = sum(1 for c in round_1_behavior if not c.passed)
+    failed_total = sum(1 for c in round_1_behavior if c.passed is False)
     if failed_total >= 2:
         return "broken"
     if failed_total == 0:
@@ -465,8 +462,5 @@ def _top_lifts(rounds: list[Round]) -> list[float]:
 
 
 def _behavior_pass_rate(behavior_results: list[list[CheckResult]]) -> float | None:
-    total = sum(len(r) for r in behavior_results)
-    if not total:
-        return None
-    passed = sum(1 for r in behavior_results for c in r if c.passed)
-    return passed / total
+    judged = [c.passed for checks in behavior_results for c in checks if c.passed is not None]
+    return sum(judged) / len(judged) if judged else None

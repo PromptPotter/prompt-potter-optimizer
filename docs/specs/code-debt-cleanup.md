@@ -48,10 +48,11 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 4 | R33 | an outer run varies declared levers | PARTLY (lv1, lv1c, lv2, 12-23) | `outer_levers` 0 · 6 rows | L (moved), T, P, B (moved) | next w97c |
 | C 4 | R35 | a campaign is one root's tree; the roots filed under one name share a `campaign_name` | PARTLY (cmp2a2, cmp2b, cmp2c, 12-23; cm1, hp1, r35, 12-24) | the set typed as a bare `campaign` 0 · 1 row | L (moved) | — |
 | C 4 | R36 | an outer cell's transcript is its optimizer's run | DONE (op1, 12-23) | `CLAIM_CAP`, `_steer` 0 · 0 rows | none | — |
-| C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (overlap top-up, 12-17) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
+| C 5 | R22 | a bench read is one type; the panel is a monitor | DONE (bn1, 12-24) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 0 rows | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | DONE | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 0 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | PARTLY | hostile-gold rule 0 · 3 rows | T (moved once) | `induced-judge.md` cites its heading |
 | C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, lb1, 12-23; ev2, ev3, gt2, 12-24) | P-scorer 0 · P-grade 41 (`two_valued`) · P-kinds 3 · P-readers 0 · 9 rows | L, T, P, B | next C2's `two_valued`, and C1's label in potter's prompt |
+| C 7 | R38 | a cut compares arms on the same rows, and the prompt they must beat is one of them | DONE (rc1, 12-23) | `PhaseEnd` 0 · 0 rows | P, T (moved) | `rolling` as the default waits on the ablation (`roadmap.md`) |
 | B 5 | R39 | what leaves the machine is switched on by name | PARTLY (tv1, 12-24) | `def configured` 0 · 1 row | none | which datasets' rows may be passed on |
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY | none yet · 7 rows | B | first: every chain pays it; next r29c |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17) | `test_lines` 18,014 · `test_facts` 246 · 2 rows | none | first: every chain pays it; its clamped-cap row rides r29c |
@@ -293,6 +294,8 @@ checkpoint of its own; one decision fits its field once) · 2 rows stand · keys
 
 One process a seat, not planned, would need:
 
+- the ceiling counted across processes: `infrastructure/backend.py::_SENDING` counts the calls out, and
+  `store/root.py::SendPacings` paces the sends, per process, so four seats would send four ceilings' worth;
 - a seat's pause, spawner and hold handed over by its job's lines: today its task's copied `RunScope` carries them.
 
 ## R39 · What leaves the machine is switched on by name, never by a leftover
@@ -439,13 +442,6 @@ Lane C, after R19 · **PARTLY** (a row by the overlap top-up, 12-17) · probe: `
 1 row stands · keys: L (`bench_scored`), moved once; the standing holds the pick's ladder level (`RunStanding.lift`)
 and serves the origin panel's pair as a monitor that prices nothing. Operator, 12-17: every best-line member is
 bought the panel cells it lacks, billed to the run, so winners read 1-to-1 (`runner/measure.py::measure_overlap`).
-
-- **The origin panel is recomputed after C0** (overlap top-up, 12-17): `runner/measure.py::round_origin_panel` says
-  it is fixed before the election, but `measure_overlap` calls it after, and `domain/origin_panel.py::origin_panel`
-  adds line cells for each benchmark C0's round did not sit, so on a multi-benchmark set the panel grows and a member
-  topped up once falls short of it. Root: the panel is a fact filed once, at the origin's round, and every later
-  read reads it. **Re-test:** a multi-benchmark run's served panel positions are the same in every round.
-
 
 ## R27 · Potter's wire is declared: every list bounded, every dataset- or reply-derived string fenced, one vocabulary in code and prompt
 

@@ -13,8 +13,7 @@ from promptpotter.application.optimizers.potter.escalation import stand_decline
 from promptpotter.application.optimizers.potter.knobs import ElectionKnobs
 from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.application.scoring.paired import MemberRows
-from promptpotter.domain.arms import ArmPosition, is_leader_eligible
-from promptpotter.domain.failures import ValidationReason
+from promptpotter.domain.arms import ArmPosition
 from promptpotter.domain.fork import Declined, ForkDecline
 from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReading, ReadPair, RoundArm
 from promptpotter.domain.pipeline_schema import NodeKind
@@ -53,7 +52,8 @@ def _decide(
         readings = read_field(field, {"adopted": adopted}, admission=vote.admission, earlier=carried)
         return {key: reading.value for key, reading in readings.items()}
 
-    return vote.decide(subjects, read)
+    states = {key: arm_state(cut="eliminated" if key == "cut" else None) for key in subjects}
+    return vote.decide(subjects, read, states)
 
 
 def test_a_re_election_onto_an_arm_under_the_arm_stood_on_is_declined_with_its_reading() -> None:
@@ -112,6 +112,7 @@ def test_a_point_reading_crowns_the_green_bar_its_interval_spans() -> None:
     table: list[tuple[str, RoundWinner, Mapping[ArmKey, CellSheet], CellSheet, Sequence[Round], ArmKey | None]] = [
         ("a net panel gain over both arms", _winner([a, b], parent, crown=shipped), rows, rows[parent], (), a),
         ("a net panel gain alone", _winner([a], parent, crown=shipped), rows, rows[parent], (), a),
+        ("a gain its race cut, over a whole draw's", _winner([ArmKey("cut"), b], parent, crown=shipped), {**rows, ArmKey("cut"): rows[a]}, rows[parent], (), b),
         ("a net panel loss", _winner([a], parent, crown=shipped), flipped, flipped[parent], (), None),
         ("a parent on one round's three cells", _winner([tied], pooled, crown=pools, parent=stood), two, two[pooled], (), None),
         ("a parent on the six cells it pooled", _winner([tied], pooled, crown=pools, parent=stood), two, two[pooled], [rr], stood),
@@ -127,15 +128,6 @@ def test_a_point_reading_crowns_the_green_bar_its_interval_spans() -> None:
     assert line_reference([crowned_rr, held_rr], origin=origin) == RoundArm(round=1, arm=c0), "a held round moved"
     assert line_reference([crowned_rr, stepped], origin=origin) == RoundArm(round=2, arm=c1), "a leader not stood on"
     assert declared_selection([crowned_rr, stepped]) is crowned_rr, "an uncrowned leader became the pick"
-    # A stop is no verdict: only an invalid measurement bars an arm from leading.
-    for arm, eligible in (
-        (arm_state("C1.3", cut="broken"), False),
-        (arm_state("C1.5", invalid_reason=ValidationReason.NO_OP_VARIANT), False),
-        (arm_state("C1.2", cut="eliminated", elimination={"p_best": 0.048, "epsilon": 0.05, "gate": "epsilon"}), True),
-        (arm_state("C1.1", locked_in=True, elimination={"gate": "settled"}), True),
-        (arm_state("C1.4"), True),
-    ):
-        assert is_leader_eligible(arm) is eligible, f"{arm.label} decides leading wrongly"
     # A survey round's starts and reference are its arms, its matrix their cells, a decision reads off them.
     starts = {arm_key(f"c{i}"): sheet(measurements([1.0, 0.0, float(i % 2)])) for i in range(3)}
     starts[PARENT] = sheet(measurements([0.0] * 3))
