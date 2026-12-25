@@ -59,7 +59,7 @@ def fmt_query_result(
         groups = []
         for node_name, usage in pd.step_tokens.items():
             mark = "~" if usage.estimated else ""
-            io_seg = "" if usage.reported_no_count else f"io={mark}{usage.tokens.input}/{mark}{usage.tokens.output}"
+            io_seg = "" if usage.counted is None else f"io={mark}{usage.tokens.input}/{mark}{usage.tokens.output}"
             if io_seg and (badge := usage.tokens.prefix(replayed=cached).badge):
                 io_seg += f" {badge}"
             if single_node:

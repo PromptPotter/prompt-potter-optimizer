@@ -9,7 +9,6 @@ from typing import Any, Literal, NamedTuple, NotRequired, TypedDict, cast
 import httpx
 from pydantic import BaseModel, Field, SecretStr
 
-from promptpotter.domain.pipeline_schema import token_bound_of_bytes
 from promptpotter.domain.round_audit import RepairAttempt
 from promptpotter.domain.spend import KeySource, TokenAccount
 from promptpotter.domain.strict_model import StrictModel
@@ -231,8 +230,8 @@ def wire_client(base_url: str, *, timeout_s: float) -> httpx.AsyncClient:
 
 
 def send_bound(ceiling: RateCeiling | None, *, sent: object, max_tokens: int | None) -> SendBound:
-    sent_bytes = len(json.dumps(sent, ensure_ascii=False, default=str).encode())
-    input_tokens = token_bound_of_bytes(sent_bytes) + FRAMING_TOKENS
+    # In bytes: no token is shorter than one.
+    input_tokens = len(json.dumps(sent, ensure_ascii=False, default=str).encode()) + FRAMING_TOKENS
     output = max_tokens
     if output is None and ceiling is not None:
         output = ceiling.max_output

@@ -173,7 +173,7 @@ class PipelineData:
     def step_closed_unread(self, step: StepUsage) -> bool:
         """THE reading of whether *step*, one of this row's, may have billed with its bill unread: a send of the
         cell closed unread (which step it reached is unknown), an unknown count included, or the step's own."""
-        return self.unread_sends != 0 or step.left_unreported
+        return self.unread_sends != 0 or step.closed_unread
 
     def replay_bound(self, send: Budget | None) -> Budget | None:
         """What an unread step's replay meters at, *send* one send's bound on its node."""
@@ -190,9 +190,19 @@ _PIPELINE = WireRecord.of(
 
 PIPELINE_KEYS: frozenset[str] = _PIPELINE.keys
 
-# The UNION of what the terminal tape and the dashboard render: the ledger holds what was shown.
+# The UNION of what the terminal tape and the dashboard render, and the prompt length a race's text reads.
 LEDGER_PIPELINE_KEYS: frozenset[str] = frozenset(
-    {"total_time", "terminal_node", "step_timings", "step_tokens", "diagnostics", "unworked_s", "cell_report", "error"}
+    {
+        "total_time",
+        "terminal_node",
+        "step_timings",
+        "step_tokens",
+        "diagnostics",
+        "unworked_s",
+        "cell_report",
+        "error",
+        "target_prompt_chars",
+    }
 )
 
 assert LEDGER_PIPELINE_KEYS <= PIPELINE_KEYS, "a ledger key must be one PipelineData declares"
