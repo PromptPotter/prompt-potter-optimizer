@@ -76,6 +76,11 @@ class OverlapReading(FrozenModel):
     def unpaired(cls, state: UnreadState) -> OverlapReading:
         return cls(positions=(), lead=UnreadPair(state=state), earlier=(), triggered=())
 
+    @staticmethod
+    def unasked(panel_cells: int) -> UnreadState:
+        """Why a pick nobody has read on the panel is unread: its pass is off (`origin_panel_cells` 0) or to come."""
+        return ReadingState.NOT_ASKED if panel_cells else ReadingState.NOT_TURNED_ON
+
 
 class LineRate(FrozenModel):
     """One member of the best-so-far line as an overlap reading holds it."""

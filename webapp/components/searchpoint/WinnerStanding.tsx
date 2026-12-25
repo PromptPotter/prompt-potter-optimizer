@@ -1,4 +1,4 @@
-import type { RunStanding } from "@/lib/api/types";
+import { ROUND_ADVANCE_INFO, type RunStanding } from "@/lib/api/types";
 import { Details, HoverCard } from "@/components/ui";
 import { fmtCompact, fmtDuration, PLACEHOLDER } from "@/lib/format";
 
@@ -12,8 +12,7 @@ export function WinnerStanding({ standing }: { standing: RunStanding }) {
         content={
           <p className="subject-fact-note">
             A round promotes an arm on a bare point estimate — it moves the search on and is not a
-            result. A round separates when its pick&rsquo;s lift over the origin, on the cells both
-            answered, excludes zero: that count is the one a result quotes.
+            result. A round separates when it advances. {ROUND_ADVANCE_INFO.advanced.sentence}
           </p>
         }
         focusable
