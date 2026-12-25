@@ -10,14 +10,13 @@ import { KnobItem, knobGroups } from "@/components/pipeline/NodeKnobsPanel";
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-// What the draft's Start would post for this form, served: its refusal, what it leaves unsent, its price. Idle
-// (nothing drawn) while the origin has gaps.
+// What the draft's Start would post for this form, served: what it leaves unsent and its price; its refusal stands
+// where Start is held. Idle (nothing drawn) while the origin has gaps.
 function StartPreviewLines({ previewed }: { previewed: ReadResult<StartPreview> }) {
   return (
     <ReadState read={previewed} subject="what Start would send" className="mech-empty">
       {(preview) => (
         <>
-          {preview.refusal ? <Said tone="warn" label={preview.refusal.message} /> : null}
           {preview.unsent.map((row) => (
             <Said key={row.key} tone={row.tone} label={row.label} sub={row.sub} detail={row.detail} />
           ))}
