@@ -39,7 +39,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     signal,
     trusted,
 )
-from promptpotter.application.optimizers.potter.dispatch.facade import PotterView, line_reads, view_fact
+from promptpotter.application.optimizers.potter.dispatch.facade import PotterView, view_fact
 from promptpotter.application.optimizers.potter.knobs import ElectionKnobs, TranscriptKnobs, crown_said
 from promptpotter.application.optimizers.potter.records import ExplorationBudget
 from promptpotter.application.scoring.paired import FlippedCells, flipped_keys
@@ -331,11 +331,11 @@ def _transcript_plan(b: PotterView) -> _TranscriptPlan | None:
 
 
 def _earlier_misses(b: PotterView) -> dict[str, tuple[str, GradedCell]]:
-    """Each row the line read (`line_reads`) the parent does not miss, its newest miss by a candidate of the line's
+    """Each row the line read (`Lineage.line_reads`) the parent does not miss, its newest miss by a candidate of the line's
     newest `transcript_rounds` rounds: the rows stay the line's, so no transcript buys one."""
     rounds = b.lineage.rounds
     window = rounds[::-1][: _limit(b.ctx.knobs(TranscriptKnobs).transcript_rounds)]
-    read = line_reads(rounds) if window else {}
+    read = b.lineage.line_reads if window else {}
     out: dict[str, tuple[str, GradedCell]] = {r.key: ("", r) for r in _misses(b)}
     for rr, (key, cand) in ((on, arm) for on in window for arm in on.proposed.items()):
         sheet = rr.rows(key)

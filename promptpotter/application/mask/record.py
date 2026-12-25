@@ -1,5 +1,6 @@
 from pydantic import Field
 
+from promptpotter.domain.arms import Concluded
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.records.decision import DecisionRecord
 from promptpotter.domain.round import Round
@@ -62,5 +63,5 @@ class SpineCycle(FrozenModel):
     # Each node's pick in fitness over the origin: its paired lifts over each adopted, summed up the line.
     # Every round the cycle closed is a node; ``None`` where a rung of its ladder was never read.
     level_by_round: dict[int, float | None]
-    # The individual each node's line stands on once it closed: a held round's is its parent.
-    pick_by_round: dict[int, str]
+    # The arm each node's line stands on once it closed: a held round's is its parent.
+    pick_by_round: dict[int, Concluded]

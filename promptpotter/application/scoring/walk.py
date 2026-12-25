@@ -519,11 +519,11 @@ class Walk:
         return end - start
 
     def sendable(self, cells: int, decided: int, trigger: Trigger) -> list[int]:
-        """The rows it may send now at a press of *cells*, past its cells ahead of its head (out, or back and not yet
-        taken: a cut discards both): unsent, and index ``i`` only while no rule can cut before ``i`` rows, so a cut
-        wastes the press at most. ``fill`` sends from it and ``flight`` serves it: one bound for both."""
-        room = max(cells - len(self.running) - len(self.finished), 0)
-        if not (sending := self.unsent(cells, decided, trigger)[:room]):
+        """The rows it may send now at a press of *cells*: the unsent of the next *cells* it takes, so one its race moved
+        ahead of cells already back never waits on them, and index ``i`` only while no rule can cut before ``i`` rows.
+        ``fill`` sends from it and ``flight`` serves it: one bound for both."""
+        window = len(self.results) + cells
+        if not (sending := [i for i in self.unsent(cells, decided, trigger) if i < window]):
             return []
         horizon = self.horizon(sending[-1] - 2)
         return [i for i in sending if horizon is None or i <= horizon]
@@ -611,7 +611,8 @@ def filed_entry(search_point: JobSearchPoint, session: Session) -> ArchiveEntry:
 class WalkOpening(NamedTuple):
     """One walk of a pass: *rows* of *search_point*, every one taken. An arm's
     names its *walk*, the ordinal its opener read off the fold (`StandingRounds.walk`), and how it
-    draws; a catch-up files under its prior's walk, never a new one."""
+    draws; a catch-up files under its prior's walk, never a new one. *role* is why its cells ran where one pass
+    walks arms of several; ``None``: its pass's kind."""
 
     search_point: JobSearchPoint
     rows: list[Sample]
@@ -619,12 +620,13 @@ class WalkOpening(NamedTuple):
     skip_at: int | None = None
     walk: int | None = None
     draw: Draw = "own"
+    role: MeasurementRole | None = None
 
 
 def open_walk(opening: WalkOpening, session: Session, *, kind: MeasurementRole) -> Walk:
     """Writes nothing: an answer is filed as its cell is taken, so a walk never taken leaves no trace.
     Its rows are taken in the order its race chooses."""
-    search_point, dataset, measured, skip_at, walk, draw = opening
+    search_point, dataset, measured, skip_at, walk, draw, _ = opening
     store = session.store
     entry = filed_entry(search_point, session)
     row = PASSES[kind]
