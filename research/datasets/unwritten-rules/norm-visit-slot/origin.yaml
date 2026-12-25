@@ -1,0 +1,9 @@
+# Written by ../generate.py from rows.py: edit that and rerun it, never this file.
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: Give the slot the customer offers for the repair visit.
+  problem_description: ''
+  instruction: 'Answer with one day of the month and one time on the 24-hour clock: the 3rd at 9:55 pm becomes 3 21:55'
+  thinking_style: ''
+  answer_format: Reply with the slot alone, without any explanation.

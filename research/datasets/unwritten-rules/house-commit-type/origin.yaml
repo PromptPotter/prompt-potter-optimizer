@@ -1,0 +1,8 @@
+# Written by ../generate.py from rows.py: edit that and rerun it, never this file.
+# A field left blank takes away the text TermNorm serves for it.
+llm_only:
+  persona: ''
+  task_intent: Name the type of the commit.
+  problem_description: ''
+  instruction: 'Answer with one word: feature, fix, docs, chore or refactor.'
+  thinking_style: ''

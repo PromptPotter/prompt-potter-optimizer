@@ -2,6 +2,8 @@
 
 Four-option medical entrance exam questions.
 
+**Use.** No `promptpotter-self` member seats it; kept for the runs [`benchmarks.md`](../../../docs/research/benchmarks.md) quotes on it (`medmcqa-8b`).
+
 ## Data
 
 - **Source.** `openlifescienceai/medmcqa` on the Hugging Face hub, rev `91c6572c`, split `validation`: 4,183 questions, of
