@@ -21,7 +21,7 @@ import { tagValue, type FigureKey } from "@/lib/derivations";
 import { fmtAgo } from "@/lib/format";
 import { useServedCriterion } from "@/lib/hooks/useServedCriterion";
 import { useViewedCycle, useViewedDatasetName, useViewedLineage } from "@/lib/state/lineage";
-import { useViewedDashboard } from "@/lib/state/poll";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import { useRegistry } from "@/lib/hooks/useRegistry";
 import { useAuth } from "@/lib/state/auth";
 import { TERMS } from "@/lib/terms";

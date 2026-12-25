@@ -470,6 +470,7 @@ export function Plot({
     else setCursor({ lane: setOf(lane), i });
   };
   const onKeyDown = (lane: PlotLane) => (e: KeyboardEvent) => {
+    if (!ownPress(e.currentTarget, e.target)) return;
     const at = atOf(lane);
     if (e.key === "Escape") setCursor(null);
     else if (e.key === "Enter" || e.key === " ") {

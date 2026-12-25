@@ -29,15 +29,22 @@ from promptpotter.application.pipeline_resolve import (
 from promptpotter.application.pipeline_responses import CampaignPipelineResponse, resolve_pipeline_for_draft
 from promptpotter.application.preflight import route_refusal
 from promptpotter.application.read_workers import off_loop
-from promptpotter.application.scoring.formula.compiler import fitness_rows
+from promptpotter.application.scoring.formula.compiler import fitness_rows, own_parts
 from promptpotter.application.scoring.formula.matchers import FIELD_SHARE, contracts, fitting_rows, is_object_gold
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign_config import CampaignConfig, OptimizationConfig
-from promptpotter.domain.checkin_draft import DraftFile, OriginResolution, RaisedCommand, SetupStep, UploadBasis
+from promptpotter.domain.checkin_draft import (
+    DraftFile,
+    HeldDraft,
+    OriginResolution,
+    RaisedCommand,
+    SetupStep,
+    UploadBasis,
+)
 from promptpotter.domain.command_events import CommandRecord, draft_subject
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.draft_edit import EditDraftPatch
-from promptpotter.domain.layer_fold import Layer
+from promptpotter.domain.layer_fold import UNBOUNDED, Layer
 from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.money_text import budget_text
 from promptpotter.domain.origin_provenance import Provenance
@@ -71,21 +78,11 @@ class DraftCampaignWire(StrictModel):
     """A check-in's draft as every check-in route answers it; Start mints its campaign."""
 
     draft_id: str
-    slug: str
-    sample_preview: list[dict[str, str]] = Field(description="The upload's head, keyed by the RAW headers (`headers`).")
-    n_samples: int
+    held: HeldDraft
     config: CampaignConfig = Field(description="What Start declares: the draft's partial config laid over its basis.")
     pipeline: CampaignPipelineResponse = Field(description="`GET /campaigns/{id}/pipeline`'s answer, off the draft.")
-    raw_task_description: str | None = Field(description="The task; null until one is set.")
-    headers: list[str]
-    column_query: str | None = Field(description="The input header; null until one is set.")
-    column_ground_truth: str | None = Field(description="The target header; null until one is set.")
-    fixed_answers: bool | None = Field(description="Whether an upload's answers are a fixed set; null until said.")
     proposals: list[RaisedCommand] = Field(description="What the upload's own rows propose, recomputed per read.")
-    field_provenance: dict[str, Provenance] = Field(description="By checklist field id; none mints until `confirmed`.")
-    origin_prompts: dict[str, dict[str, str]] = Field(description="Per active step, its origin prompt's fields.")
     answer_terms_size: int = Field(description="A count: a library runs to tens of thousands.")
-    created_at: str
     active_steps: list[str] = Field(description="The chain this draft runs, in order.")
     modes: list[PipelineMode] = Field(description="The pipelines its connector declares; empty where it declares none.")
     mode: str | None = Field(description="The mode whose steps are `active_steps`; null where none matches.")
@@ -156,10 +153,6 @@ def _reopened(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draft
         turn_refusal=None if refused is None else Refusal.of(refused),
         start=None if stage is None else HeldStart(stage=stage, command_id=filed[-1]),
     )
-
-
-# What the draft holds that its wire serves as held: every other field is a read of it.
-_SERVED_AS_HELD = set(DraftCampaignWire.model_fields) & set(DraftFile.model_fields) - {"config"}
 
 
 def checkin_provider(stores: Stores) -> str:
@@ -286,8 +279,8 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
     )
     roles = {n.name: n.role for n in pipeline.chain.running_nodes if n.role is not None}
     return DraftCampaignWire(
-        **draft.model_dump(include=_SERVED_AS_HELD),
         draft_id=draft.draft_id,
+        held=draft,
         config=config,
         pipeline=resolve_pipeline_for_draft(stores, draft, pipeline),
         answer_terms_size=len(draft.answer_terms),
@@ -359,12 +352,10 @@ def setup_schema(draft: DraftFile, config: CampaignConfig, *, launch: Budget) ->
     )
     rounds = declared.rounds
     over = "with no rounds cap" if rounds is None else f"over {'1 round' if rounds == 1 else f'up to {rounds} rounds'}"
-    halt = _field(
-        OptimizationConfig.model_json_schema(),
-        "halt_at_fitness",
-        "Halt at fitness",
-        "Stop once a candidate's fitness surely reaches this; blank never stops on fitness.",
-    )
+    said = "Stop once a candidate's fitness surely reaches this; blank never stops on fitness."
+    halt = _field(OptimizationConfig.model_json_schema(), "halt_at_fitness", "Halt at fitness", said)
+    # What its blank states, over a halt the dataset declares: a null would let that one show through.
+    halt["blank"] = UNBOUNDED
     data = {
         "slug": _field(patch, "slug", "Name"),
         "column_query": column("column.query", "Input column"),
@@ -395,7 +386,10 @@ def setup_schema(draft: DraftFile, config: CampaignConfig, *, launch: Budget) ->
         name: {"type": "string", "minLength": 1, "title": f"{name} ({', '.join(words)})"}
         for name, words in roles.items()
     }
-    scoring = {"config": _object({"evaluator": _object(parts, required=list(parts))}, title="This campaign")}
+    # A part the dataset declares would show through its clear: only the draft's own text is dropped.
+    clears = own_parts(config.graded_parts) - (config.evaluator.keys() - (draft.config.get("evaluator") or {}).keys())
+    required = [name for name in parts if name not in clears]
+    scoring = {"config": _object({"evaluator": _object(parts, required=required)}, title="This campaign")}
     steps: dict[str, Any] = {
         SetupStep.DATA: _object(data, title=SETUP_STEP_TITLES[SetupStep.DATA], required=["slug"]),
         SetupStep.SCORING: _object(scoring, title=SETUP_STEP_TITLES[SetupStep.SCORING]),

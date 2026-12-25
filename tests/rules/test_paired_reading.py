@@ -362,7 +362,7 @@ def test_an_individuals_cells_are_one_set_its_later_reading_standing() -> None:
 
     def sat(grade: float, *seats: tuple[Sample, int]) -> IndividualWalk[tuple[str, GradedCell]]:
         cells = [(s.key, measurement(slot, grade, query=s.query, sample_key=s.key)) for s, slot in seats]
-        return IndividualWalk("c0", frozenset({MeasurementRole.ORIGIN}), cells)
+        return IndividualWalk("c0", frozenset({MeasurementRole.ORIGIN}), cells, 0)
 
     def standing(*walks: IndividualWalk[tuple[str, GradedCell]]) -> dict[str, object]:
         return read(sheet(cell for _, cell in individual_cells(walks, RoleScope.REPORT)).standing())

@@ -322,7 +322,7 @@ def render_pass_graded(v: PassGradedRecord) -> str:
         return f"  {YELLOW}{v.verification.kind} {v.verification.arm.label}: not sent — {v.refusal}{RESET}"
     if reading is None:
         cut = v.verification.stop
-        stop = "" if cut is None else f": {cut.cause.value}"
+        stop = "" if cut is None else f": {cut.said}"
         return f"  {YELLOW}{v.verification.kind}: no reading — {READING_STATE_INFO[v.state].label}{stop}{RESET}"
     value = "—" if reading.level is None else reading.level.point
     return f"  {DIM}bench {reading.graded_text}: {reading.headline} {value} on {reading.n} held-out rows{RESET}"

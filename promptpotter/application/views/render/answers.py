@@ -171,7 +171,7 @@ def measurement_log(_params: ReadParams, log: CellsResponse, _caller: Caller) ->
     level = "ungraded" if log.mean_fitness_text is None else f"mean fitness {log.mean_fitness_text}"
     lines = [
         f"{log.name} ({log.scope}, by {log.order}): {log.total_measurements} graded measurement(s), {level}; "
-        f"{log.ungraded_measurements} ungraded",
+        f"{log.ungraded_measurements} ungraded, {log.parted_measurements} graded by an earlier evaluator, in no mean",
         f"samples: {log.measured_samples} measured ({log.never_hit} never hit, {log.partly_hit} partly, "
         f"{log.always_hit} always), {log.unmeasured_samples} unmeasured; ruler {log.ruler.state}",
         *(f"unreadable campaign {campaign}: {reason}" for campaign, reason in log.unreadable_campaigns.items()),

@@ -6,10 +6,10 @@ import type {
   BackendHealthResponse,
   BackendResponse,
   CampaignPipelineResponse,
-  CellBinding,
 } from "@/lib/api/types";
 import { readyData, shownData, useRead } from "@/lib/hooks/useRead";
 import { useCheckinDraft } from "@/lib/state/ingest-flow";
+import { usePlaceAt } from "@/lib/state/lineage";
 import { heldRead, type ReadResult } from "@/lib/read-cache";
 import { useViewed } from "@/lib/state/workspace";
 import type { NodeScope } from "@/lib/address";
@@ -25,7 +25,6 @@ interface BackendReading {
 }
 
 const NO_BACKENDS: BackendResponse[] = [];
-const NO_BINDINGS: readonly CellBinding[] = [];
 
 export function useCampaignPipeline(
   campaign: string | null,
@@ -34,11 +33,15 @@ export function useCampaignPipeline(
   return useRead(campaign ? campaignPipelineRead(campaign, at) : null);
 }
 
-// Read at the viewed leaf's address, so an L4 inner run resolves its OWN pipeline.
-export function useConnector(): ReadResult<CampaignPipelineResponse> {
+// Read at the viewed leaf's address, so an L4 inner run resolves its OWN pipeline; or at the cycle *address*
+// names (a pin's), whose campaign may be another than the viewed one.
+export function useConnector(address: string | null = null): ReadResult<CampaignPipelineResponse> {
   const viewed = useViewed();
-  const draft = useCheckinDraft();
-  const served = useCampaignPipeline(draft ? null : (viewed?.campaign ?? null), viewed?.address ?? null);
+  const placed = usePlaceAt(address);
+  const checkin = useCheckinDraft();
+  const draft = address === null ? checkin : null;
+  const { campaign } = address === null ? (viewed ?? placed) : placed;
+  const served = useCampaignPipeline(draft ? null : campaign, address ?? viewed?.address ?? null);
   // A viewed check-in's draft (`resolve_pipeline_for_draft`) is a second transport of the same answer, never a second source.
   return useMemo(
     () => (draft ? heldRead(draft.pipeline) : served),
@@ -46,10 +49,10 @@ export function useConnector(): ReadResult<CampaignPipelineResponse> {
   );
 }
 
-// The viewed pipeline's node rows for one scope: the one door every node surface reads, so a host hands
-// identity, never the rows. The read rides beside its rows: a pending read is never an empty node.
-export function useNodeSchema(scope: NodeScope): NodeSchemaReading {
-  const read = useConnector();
+// A pipeline's node rows for one scope, at `useConnector`'s address: the one door every node surface reads, so a
+// host hands identity, never the rows. The read rides beside its rows: a pending read is never an empty node.
+export function useNodeSchema(scope: NodeScope, address: string | null): NodeSchemaReading {
+  const read = useConnector(address);
   return useMemo(() => ({ read, ...nodeSchemaReading(shownData(read), scope) }), [read, scope]);
 }
 
@@ -67,10 +70,4 @@ export function useBackend(): BackendReading {
     () => ({ active, others: active ? backends.filter((b) => b !== active) : backends, health }),
     [active, backends, health],
   );
-}
-
-// served: `CampaignPipelineResponse.cell_bindings`, the bindings the connector adds (its reported keys included) to the core's;
-// empty until the pipeline lands.
-export function useCellBindings(): readonly CellBinding[] {
-  return shownData(useConnector())?.cell_bindings ?? NO_BINDINGS;
 }

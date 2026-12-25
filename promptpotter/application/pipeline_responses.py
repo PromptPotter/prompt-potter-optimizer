@@ -33,7 +33,6 @@ from promptpotter.domain.arms import Concluded
 from promptpotter.domain.bench import partition_bank
 from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignRunsWith, RunsWithParam, VendorModels
 from promptpotter.domain.campaign_config import CampaignConfig, Estimand, is_node_knob
-from promptpotter.domain.cell_bindings import CellBinding
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
 from promptpotter.domain.command_payloads import ForkCyclePayload
 from promptpotter.domain.cycle_paths import CycleHop, Subject
@@ -61,6 +60,7 @@ from promptpotter.domain.said import Tone
 from promptpotter.domain.scoring import ScoringFormulaError
 from promptpotter.domain.search_point import SHOTS_KEY, strip_rendered_prompt
 from promptpotter.domain.strict_model import StrictModel
+from promptpotter.domain.value_tree import LeafKind
 from promptpotter.infrastructure.llm.capabilities import resolve_schema_menu
 from promptpotter.infrastructure.llm.pricing import remembered_priced
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERRORS, campaign_defaults
@@ -155,13 +155,13 @@ class CampaignPipelineResponse(PipelineGraph):
     optimizer: str = Field(description="The optimizer manifest the addressed cycle runs")
     optimizer_setup: OptimizerSetup = Field(description="That optimizer as the addressed cycle runs it")
     params: dict[str, Any] = Field(description="Resolved config: each arm's `resolved_params` bytes")
+    leaves: dict[str, dict[str, LeafKind]] = Field(
+        description="By node and key, what each leaf a point may differ on is"
+    )
     node_output_schema: dict[str, NodeOutputSchema | None]
     model_capabilities: CapabilityMenu = Field(description="By each node's provider and model here")
     nests: list[NestedPipelineRef] = Field(description="The inner pipelines this chain nests")
     is_single_node: bool
-    cell_bindings: list[CellBinding] = Field(
-        description="The bindings its connector adds to every cell, reported keys included"
-    )
 
 
 class SteerOutsideInfo(NamedTuple):
@@ -440,10 +440,16 @@ def _response(
         dataset_name=dataset_name,
         connector=connector.name,
         self_optimization=connector.self_optimization,
-        cell_bindings=list(connector.cell_bindings),
         optimizer=res.cycle.config.optimization.optimizer,
         optimizer_setup=optimizer_setup(res.optimizer, mint, filtered, res.stamps),
         params=res.params.dump(),
+        leaves={
+            n.name: {
+                key: filtered.locus_kind(n.name, key)
+                for key in (*n.prompt_fields, *([SHOTS_KEY] if n.prompt_info else []), *n.params)
+            }
+            for n in filtered.declared_nodes
+        },
         node_output_schema=resolved_output_schemas(filtered, res.params),
         model_capabilities=menu,
         nests=_nests(res.declared),

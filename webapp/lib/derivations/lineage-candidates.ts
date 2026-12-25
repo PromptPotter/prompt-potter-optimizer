@@ -119,22 +119,6 @@ export function candidatesOf(cycle: HierarchyCycle): HierarchyCandidate[] {
   return cycle.children.flatMap((c) => (c.entry_kind === "round" ? c.children : []));
 }
 
-export type LineStep =
-  | { kind: "step"; node: HierarchyCandidate }
-  | { kind: "held"; round: number }
-  | { kind: "at_host"; round: number; address: string };
-
-// A step this read does not hold (a line that began in its host's campaign) continues at its host.
-export function mainLineOf(index: LineageIndex, head: HierarchyCandidate): LineStep[] {
-  return head.facts.main_line.flatMap<LineStep>((step) => {
-    if (step.candidates.length === 0) return [{ kind: "held", round: step.round }];
-    return step.candidates.map<LineStep>((address) => {
-      const node = candidateAt(index, address);
-      return node ? { kind: "step", node } : { kind: "at_host", round: step.round, address };
-    });
-  });
-}
-
 // As the cycle names it (`facts.deep.origin`): never a walk up `parent_ids`, never a round-0 label.
 export function originOf(index: LineageIndex, node: LineageNode | null): HierarchyCandidate | null {
   const cycle = node ? cycleOf(index, node) : null;

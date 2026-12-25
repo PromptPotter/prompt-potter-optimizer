@@ -1,3 +1,4 @@
+from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
 from functools import partial
 from pathlib import Path
@@ -58,8 +59,8 @@ from promptpotter.application.evidence.subjects import (
 from promptpotter.application.hierarchy_listing import (
     FoldedLogs,
     account_version,
-    campaign_short_label,
     producer_of,
+    root_name,
     spend_logs,
     store_logs,
 )
@@ -118,7 +119,7 @@ class RankedEdit(StrictModel):
 
     sp_hash: str
     campaign_id: str
-    # Its campaign subject's `label` (`hierarchy_listing.py::campaign_short_label`).
+    # Its campaign subject's `label` (`hierarchy_listing.py::root_name`).
     campaign_label: str
     label: str
     provenance: list[EffectProvenance]
@@ -324,17 +325,7 @@ class _Cycle(NamedTuple):
         return None
 
 
-def _graded_cycle(stores: Stores, campaign_id: str, cycle_dir: Path) -> _Cycle | None:
-    if (campaign := stores.campaigns.load_campaign(campaign_id)) is None:
-        return None
-    graded_under = resolved(stores, campaign.root_cycle).evaluator
-    hop = CycleHop(campaign_id=campaign_id, cycle_id=cycle_dir.name)
-    cells = LineCells(stores, line_walks(cycle_dir, moment=None), graded_under)
-    return _Cycle(stores, hop, stores.campaigns.read(hop, STANDING_ROUNDS), cells)
-
-
 class _Head(NamedTuple):
-    cycle_dir: Path
     label: str
     created_at: str
     point: _ChainPoint
@@ -398,7 +389,6 @@ def subject_evidence(
     # Another evaluator's subject is unread beside the rest, never a refusal of the read.
     ungraded = [] if grader is None else [key for key in answering if campaign_at[key] not in grader.grades]
     reads: dict[str, _SubjectRead] = {}
-    leaves: dict[str, Stores] = {}
     for key, at in answering.items():
         if key in ungraded:
             continue
@@ -411,7 +401,7 @@ def subject_evidence(
             else derived(
                 ("evidence_subject", at.campaign_dir, spec.key),
                 of=[at.root_ledger],
-                sig=_folded(at).version,
+                sig=(_folded(at).version, at.name),
                 compute=read,
                 awaits=lambda found: found is not None and found.awaits(),
                 replies=at.stores.evaluator_reuse.signature,
@@ -420,7 +410,6 @@ def subject_evidence(
         if found is None:
             continue
         reads[key] = found
-        leaves[key] = at.stores
 
     if grader is None or not reads:
         other = (
@@ -441,7 +430,7 @@ def subject_evidence(
 
     rows = [
         _reading_row(
-            leaves[key],
+            answering[key],
             wanted[key],
             found,
             compiled,
@@ -451,23 +440,27 @@ def subject_evidence(
         )
         for key, found in reads.items()
     ]
+    # Every campaign has a C1.1: a candidate two of them here would call alike is named with its own.
+    names = Counter(label for label, _ in {(r.label, campaign_at[r.key]) for r in rows if r.kind == "candidate"})
+    for r in rows:
+        if r.kind == "candidate" and names[r.label] > 1:
+            r.label = f"{answering[r.key].name} · {r.label}"
     rows.sort(key=lambda r: (r.created_at, r.round, r.key))
     rows = stamp_comparable(rows)
     # Not behind `include_config`: that flag gates serving the map, and the factors need levels on every read.
     levels = levels_by_subject(rows, {k: _config_of(found.head.point) for k, found in reads.items()})
     rows = [r.model_copy(update={"levels": levels[r.key]}) for r in rows]
 
-    members = {key: _member(wanted[key], found.head, found.cycle) for key, found in reads.items()}
+    members = {key: _member(answering[key].at.hop, wanted[key], found) for key, found in reads.items()}
     measurand = metric_measurand(spec_metric, compiled, grader.evaluator)
     unranked: list[RankedEdit] = []
     if include_ranking:
         for row in (r for r in rows if r.kind == "campaign"):
-            head = reads[row.key].head
-            anchor = "" if (report := head.point.concluded) is None else report.sp_hash
-            if (cycle := _graded_cycle(leaves[row.key], campaign_of[row.key], head.cycle_dir)) is not None:
-                unranked += _campaign_edits(
-                    cycle, members[row.key], measurand, anchor_hash=anchor, campaign_label=row.label
-                )
+            anchor = "" if (report := reads[row.key].head.point.concluded) is None else report.sp_hash
+            cycle = answering[row.key].graded()
+            unranked += _campaign_edits(
+                cycle, members[row.key], measurand, anchor_hash=anchor, campaign_label=row.label
+            )
 
     edits = _ranked(unranked, f"edits:{measurand.key}")
     scored = {r.key: r.values for r in rows if r.values}
@@ -476,7 +469,7 @@ def subject_evidence(
         spec_metric, rows, available, members=members, measurand=measurand, evaluator=grader.evaluator
     )
     arms = [
-        HeadToHeadEntry(r.key, r.human_intervened, leaves[r.key], campaign_of[r.key])
+        HeadToHeadEntry(r.key, r.human_intervened, answering[r.key].stores, campaign_of[r.key])
         for r in _campaign_channels(rows, campaign_at)
     ]
     answer = Evidence(
@@ -523,8 +516,21 @@ class _Located(NamedTuple):
     cycle_dir: Path
 
     @property
+    def at(self) -> CampaignCycle:
+        return CampaignCycle(self.campaign, self.cycle_dir.name)
+
+    @property
     def root_ledger(self) -> Path:
         return self.stores.campaigns.ledger(self.campaign.root_hop)
+
+    @property
+    def name(self) -> str:
+        return root_name(self.stores, self.campaign)
+
+    def graded(self) -> _Cycle:
+        hop, graded_under = self.at.hop, resolved(self.stores, self.campaign.root_cycle).evaluator
+        cells = LineCells(self.stores, line_walks(self.cycle_dir, moment=None), graded_under)
+        return _Cycle(self.stores, hop, self.stores.campaigns.read(hop, STANDING_ROUNDS), cells)
 
 
 # Each subject by its key, `None` for an address naming nothing.
@@ -532,7 +538,7 @@ type Locations = Mapping[str, _Located | None]
 
 
 def _at(stores: Stores, spec: Subject) -> _Located | None:
-    """An address that names nothing answers `None`; a manifest that will not read refuses."""
+    """An address that names nothing answers `None`; a deleted campaign refuses, as a manifest that will not read."""
     try:
         leaf = inner_tree(stores, spec.inside)
         campaign_dir = next((d for d in leaf.campaigns.iter_campaign_dirs() if d.name == spec.campaign_id), None)
@@ -542,7 +548,9 @@ def _at(stores: Stores, spec: Subject) -> _Located | None:
         cycle_id = validate_path_component(spec.cycle_id or campaign.root_cycle_id)
     except BadRequestError, NotFoundError, ValueError:
         return None
-    return _Located(leaf, campaign, campaign_dir, campaign_cycles_dir(campaign_dir) / cycle_id)
+    return _Located(
+        leaf, leaf.campaigns.campaign(spec.campaign_id), campaign_dir, campaign_cycles_dir(campaign_dir) / cycle_id
+    )
 
 
 def _folded(at: _Located) -> FoldedLogs:
@@ -593,13 +601,11 @@ def _read_subject(at: _Located, spec: Subject) -> _SubjectRead | None:
     head = _resolve_head(at, spec)
     if head is None or not head.point.sheet:
         return None
-    cycle = CampaignCycle(at.campaign, head.cycle_dir.name)
-    return _SubjectRead(head, cell_channels(head.point.sheet), *_cycle_basis(at.stores, cycle, head.point.round))
+    return _SubjectRead(head, cell_channels(head.point.sheet), *_cycle_basis(at.stores, at.at, head.point.round))
 
 
-def _member(spec: Subject, head: _Head, cycle: SubjectCycle) -> SubjectMember:
-    hop = CycleHop(campaign_id=spec.campaign_id, cycle_id=head.cycle_dir.name)
-    point = head.point
+def _member(hop: CycleHop, spec: Subject, read: _SubjectRead) -> SubjectMember:
+    point, cycle = read.head.point, read.cycle
     arm = ArmName(key=ArmKey(point.candidate_id), round=point.round, label=point.label)
     return SubjectMember(
         _member_rows((*spec.inside, hop), arm, point.sheet, cycle.instrument_id, cycle.dataset_hash),
@@ -616,18 +622,15 @@ def _member_rows(
 
 
 def _resolve_head(at: _Located, spec: Subject) -> _Head | None:
-    stores, cycle_dir = at.stores, at.cycle_dir
-    if (cycle := _graded_cycle(stores, spec.campaign_id, cycle_dir)) is None:
-        return None
-    index = stores.campaigns.load(cycle.hop, moment=None)
+    cycle = at.graded()
+    index = at.stores.campaigns.load(cycle.hop, moment=None)
     scenario, chain = (None, None)
     if spec.kind == "campaign":
         point: _ChainPoint | None = cycle.point(0)
     elif spec.lens:
-        resolved = _scenario(stores, spec, cycle)
-        if resolved is None:
+        if (read := _scenario(at.stores, spec, cycle)) is None:
             return None
-        scenario, chain = resolved
+        scenario, chain = read
         point = chain[-1]
     elif spec.kind == "cycle":
         stands = cycle.walked.standing
@@ -639,9 +642,9 @@ def _resolve_head(at: _Located, spec: Subject) -> _Head | None:
         return None
     masked = _masked(point, cycle.mask(spec.samples))
     origin = spec.kind == "campaign"
+    # Two campaigns of one setup share a cycle id, so a branch head is named with its campaign.
     return _Head(
-        cycle_dir=cycle_dir,
-        label=campaign_short_label(at.campaign) if origin else spec.cycle_id if spec.kind == "cycle" else point.label,
+        label=at.name if origin else f"{at.name} · {spec.cycle_id}" if spec.kind == "cycle" else point.label,
         created_at=at.campaign.created_at if origin else "" if index is None else index.created_at,
         point=masked,
         authorship=masked.arm.state.individual.lineage.source,
@@ -685,19 +688,18 @@ def _scenario(stores: Stores, spec: Subject, cycle: _Cycle) -> tuple[Said, list[
 
 
 def _winner_chain(
-    stores: Stores, head: _Head, spec: Subject, compiled: CompiledExpression, metric: MetricSpec
+    at: _Located, head: _Head, spec: Subject, compiled: CompiledExpression, metric: MetricSpec
 ) -> list[WinnerChainPoint]:
     """Each point reads its OWN cells: subsets move between rounds, so the head's would redraw earlier ones."""
     if head.chain is not None:
         return [_winner_chain_point(p, compiled, metric) for p in head.chain]
-    cycle = _graded_cycle(stores, spec.campaign_id, head.cycle_dir)
-    crowns = cycle.walked.crowns if cycle is not None else {}
-    at = head.point.round
-    rounds = [r for r in sorted({0, *(r for r in crowns if r < at)}) if r != at]
+    cycle = at.graded()
+    crowns, stood = cycle.walked.crowns, head.point.round
+    rounds = [r for r in sorted({0, *(r for r in crowns if r < stood)}) if r != stood]
     points = [
         _masked(p, cycle.mask(spec.samples))
         for r in rounds
-        if cycle is not None and (p := cycle.point(r, candidate_id=crowns.get(r, ""))) is not None
+        if (p := cycle.point(r, candidate_id=crowns.get(r, ""))) is not None
     ]
     return [
         *(_winner_chain_point(p, compiled, metric) for p in points),
@@ -790,7 +792,7 @@ def _cycle_basis(
 
 
 def _reading_row(
-    stores: Stores,
+    at: _Located,
     spec: Subject,
     read: _SubjectRead,
     compiled: CompiledExpression,
@@ -807,7 +809,7 @@ def _reading_row(
         key=spec.key,
         kind=spec.kind,
         address=spec._replace(
-            cycle_id=spec.cycle_id or head.cycle_dir.name, round=head.point.round, candidate_id=head.point.candidate_id
+            cycle_id=at.cycle_dir.name, round=head.point.round, candidate_id=head.point.candidate_id
         ).address,
         candidate_id=head.point.candidate_id,
         label=head.label,
@@ -825,7 +827,7 @@ def _reading_row(
         ),
         scenario=head.scenario,
         winner_chain=(
-            _winner_chain(stores, head, spec, compiled, metric)
+            _winner_chain(at, head, spec, compiled, metric)
             if include_winner_chain and spec.kind != "campaign"
             else None
         ),
