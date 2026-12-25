@@ -41,6 +41,7 @@ export function PromptFieldsEditor({
   fields: keys,
   edited,
   onApply,
+  asTyped = false,
   compact = false,
   folded = false,
   locks,
@@ -58,6 +59,9 @@ export function PromptFieldsEditor({
   edited?: readonly string[] | undefined;
   // Absent = read-only: the prompt as banked.
   onApply: ((patch: DraftPatch) => void) | undefined;
+  // Each keystroke is handed on, to a host that keeps the text itself: its offer is asked for before a press leaves
+  // the field. Unset, a field is handed on as it is left, one filed edit each.
+  asTyped?: boolean | undefined;
   locks: Record<string, boolean>;
   onLock: ((field: string, locked: boolean) => void) | undefined;
   compact?: boolean | undefined;
@@ -95,22 +99,14 @@ export function PromptFieldsEditor({
   // Typed since the last bank, by field: framed until the served library holds it, and never in
   // another field.
   const [typed, setTyped] = useState<Record<string, readonly KnownSnippet[]>>({});
-  const unbanked = (key: string): KnownSnippet[] =>
-    (typed[key] ?? []).filter((e) => !served.some((s) => s.text === e.text));
+  const unbanked = (key: string, all = typed): KnownSnippet[] =>
+    (all[key] ?? []).filter((e) => !served.some((s) => s.text === e.text));
   const knownIn = (key: string): KnownSnippet[] => [...served, ...unbanked(key)];
-  const onEdit = (key: string, was: KnownSnippet, text: string) =>
-    setTyped((prev) => ({
-      ...prev,
-      [key]: [
-        ...(prev[key] ?? []).filter((e) => e.text !== was.text),
-        { text, id: null, supersedes: was.id ?? was.supersedes },
-      ],
-    }));
   // The edits the patch carries: the server checks each against its text and banks it as the
   // next version of the snippet it was typed over (`EditDraftPatch.snippet_versions`).
-  const versionsIn = (next: Record<string, string>): SnippetVersion[] =>
+  const versionsIn = (next: Record<string, string>, all: typeof typed): SnippetVersion[] =>
     keys.flatMap((key) =>
-      unbanked(key).flatMap((e) =>
+      unbanked(key, all).flatMap((e) =>
         e.supersedes !== null && (next[key] ?? "").includes(e.text)
           ? [{ supersedes: e.supersedes, text: e.text }]
           : [],
@@ -119,10 +115,8 @@ export function PromptFieldsEditor({
   const dragged = useDraggedSnippet();
   const droppable = !readOnly && dragged !== null;
 
-  const setField = (key: string, v: string) => setDraft((prev) => ({ ...prev, [key]: v }));
-
-  // Never re-sends a sent value: each patch is a CommandRecord filed on the draft.
-  const commit = (next: Record<string, string>) => {
+  // Never re-sends a sent value: a check-in's patch is a CommandRecord filed on its draft.
+  const commit = (next: Record<string, string>, all = typed) => {
     if (!onApply) return;
     const nextFp = JSON.stringify(asStrings(keys, next));
     if (nextFp === sentFp) return;
@@ -135,11 +129,27 @@ export function PromptFieldsEditor({
     );
     // `null`, the wire's clear, on the config alone: a target's fields replace the whole map.
     const clears = scope === "optimizer" ? cleared.map((key) => [key, null] as const) : [];
-    const versions = versionsIn(next);
+    const versions = versionsIn(next, all);
     onApply({
       ...promptFieldsPatch(scope, node, prompts, { ...laid, ...Object.fromEntries(clears) }),
       ...(versions.length > 0 ? { snippet_versions: versions } : {}),
     });
+  };
+
+  const write = (key: string, text: string, edit?: { was: KnownSnippet; text: string }) => {
+    const next = { ...draft, [key]: text };
+    const all = edit
+      ? {
+          ...typed,
+          [key]: [
+            ...(typed[key] ?? []).filter((e) => e.text !== edit.was.text),
+            { text: edit.text, id: null, supersedes: edit.was.id ?? edit.was.supersedes },
+          ],
+        }
+      : typed;
+    setDraft(next);
+    setTyped(all);
+    if (asTyped) commit(next, all);
   };
 
   // A drop is an edit committed at once: the field takes the snippet after its own text.
@@ -218,8 +228,7 @@ export function PromptFieldsEditor({
                 placeholder={f.hint ?? undefined}
                 structured={folded && STRUCTURED.test(text)}
                 readOnly={readOnly}
-                onText={(v) => setField(f.key, v)}
-                onEdit={(was, v) => onEdit(f.key, was, v)}
+                onText={(v, edit) => write(f.key, v, edit)}
               />
             </div>
           );
