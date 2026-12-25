@@ -1,13 +1,20 @@
 """``httpx`` is imported where a failure is READ, never with this module: callers load it unsent."""
 
 import ssl
+from collections.abc import Mapping
 
 from promptpotter.infrastructure.llm.spend_book import SendOutcome, replied
 from promptpotter.shared.errors import ErrorCategory, SendRefusedError, UngeneratedRequestError
 
 # What a cell's send ends it on, never a score: the program never saw the provider answer.
 NOT_THE_PROMPT = frozenset(
-    {ErrorCategory.PROVIDER_THROTTLED, ErrorCategory.PROVIDER_CREDIT, ErrorCategory.CONNECTION, ErrorCategory.SERVER}
+    {
+        ErrorCategory.PROVIDER_THROTTLED,
+        ErrorCategory.PROVIDER_CREDIT,
+        ErrorCategory.KEY_REJECTED,
+        ErrorCategory.CONNECTION,
+        ErrorCategory.SERVER,
+    }
 )
 
 
@@ -16,6 +23,8 @@ class FailedSendError(Exception):
 
     # The cell's sends that closed unread, set once by its door (`BackendClient.run_query`); ``None``: none counted.
     unread_sends: int | None = None
+    # What the cell's steps spent before it, as `CellUnscoreableError.spent`.
+    spent: Mapping[str, Mapping[str, object]] | None = None
 
     def __init__(self, outcome: SendOutcome) -> None:
         said = outcome.detail[:500]

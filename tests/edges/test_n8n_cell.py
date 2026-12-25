@@ -60,7 +60,7 @@ def test_an_n8n_harness_that_answered_nothing_is_a_hole_never_a_wrong_answer(
     harness_cell: Callable[..., MeasuredCell], offline: Router
 ) -> None:
     replies: tuple[Callable[[dict[str, Any]], dict[str, Any] | httpx.Response], ...] = (
-        lambda body: {"case_id": body["case_id"], "answer": "  ", "raw": {}},
+        lambda body: {"case_id": body["case_id"], "raw": {}},
         lambda _body: httpx.Response(403, json={"message": "Authorization data is wrong!"}),
     )
     for reply in replies:

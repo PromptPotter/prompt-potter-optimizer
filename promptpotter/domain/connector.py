@@ -9,7 +9,7 @@ from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import NodeSpendBound
 from promptpotter.domain.said import Tone
 from promptpotter.domain.scoring import PipelineData
-from promptpotter.shared.errors import UnavailableError
+from promptpotter.shared.errors import ErrorCategory, UnavailableError
 from promptpotter.shared.extras import MissingExtraError
 from promptpotter.shared.worded import Worded
 
@@ -35,6 +35,7 @@ def unit_count(n: int, unit: MeasuredUnit) -> str:
 
 class BackendUnreachableError(UnavailableError):
     code = "backend_unreachable"
+    category = ErrorCategory.CONNECTION
 
     def __init__(self, connector: str, backend_url: str, detail: str = "") -> None:
         # A connector that DIAGNOSED the fault leads with it; the URL names a port nothing serves for an in-process one.
@@ -161,6 +162,8 @@ class CellConnector(Protocol):
     def read_reply(self) -> ReplyReader: ...
     @property
     def cell_path(self) -> str: ...
+    @property
+    def credential_refusals(self) -> Mapping[int, str]: ...
     @property
     def round_trip_is_latency(self) -> bool: ...
     @property
