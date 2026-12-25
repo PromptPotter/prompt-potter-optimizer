@@ -10,7 +10,7 @@ from pydantic_core import core_schema
 
 from promptpotter.domain.paired_reading import MeasurandUnit
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO
-from promptpotter.domain.spend import StepUsage, TokenAccount
+from promptpotter.domain.spend import Budget, StepUsage, TokenAccount, replay_bound
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.wire_record import ALWAYS, BY_HAND, REST, WireRecord, always_as, real, text
 from promptpotter.shared.answer_text import AnswerForm, AnswerSpan
@@ -118,9 +118,9 @@ class PipelineData:
     step_timings: Mapping[str, float] = field(default_factory=dict)
     # The ONLY place a row's token counts live (`TokenAccount.from_step_tokens`): declare no twin.
     step_tokens: Mapping[str, StepUsage] = field(default_factory=dict)
-    # The cell's own sends that closed with their bill unread before the one that answered: OUR resend of the whole
-    # cell, which names no step, beside a step's `unreported_attempts`, the backend's re-ask inside a node. ``None``
-    # is a row banked before it was counted, or one a raise filed: unknown, never none.
+    # The cell's own sends that closed with their bill unread, the one that answered aside: OUR resend of the whole
+    # cell, which names no step, beside a step's `unreported_attempts`, the backend's re-ask inside a node. A cell a
+    # raise ended files the count it carried. ``None`` is one no door counted: unknown, never none.
     unread_sends: int | None = None
     diagnostics: Diagnostics = field(default_factory=Diagnostics)
     # Seconds BLOCKED, not working. ABSENT, never 0.0, on a row no cell send measured.
@@ -172,6 +172,10 @@ class PipelineData:
         """THE reading of whether *step*, one of this row's, may have billed with its bill unread: a send of the
         cell closed unread (which step it reached is unknown), an unknown count included, or the step's own."""
         return self.unread_sends != 0 or step.left_unreported
+
+    def replay_bound(self, send: Budget | None) -> Budget | None:
+        """What an unread step's replay meters at, *send* one send's bound on its node."""
+        return replay_bound(send, self.unread_sends)
 
 
 _PIPELINE = WireRecord.of(

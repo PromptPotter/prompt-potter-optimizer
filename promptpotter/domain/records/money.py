@@ -2,6 +2,7 @@
 a cycle at its share of it, which names the cycle's holder) and the book's other lines; on a
 ledger, one answered send and a cycle's standing budget."""
 
+import uuid
 from typing import Annotated, ClassVar, Literal, Self
 
 from pydantic import (
@@ -81,9 +82,9 @@ _CLAIMED: frozenset[HeldOn] = frozenset({"cycle", "group"})
 
 class Hold(FrozenModel):
     """A hold, filed on the account's charge book (a later hold of the same id restates it): a run's or a call's money,
-    open until a bill or a release closes it; a campaign's ceiling, which stands; a job's claim of a cycle at its share
-    of that ceiling, held while its job's money is (`Money.leased`), whose last filed names the cycle's holder while
-    that job is in flight (`holders.py::holder_of`)."""
+    open until a bill or a release closes it; a campaign's ceiling, which stands until its delete releases it; a job's
+    claim of a cycle at its share of that ceiling, held while its job's money is (`Money.leased`), whose last filed
+    names the cycle's holder while that job is in flight (`holders.py::holder_of`)."""
 
     record_type: Literal["hold"] = "hold"
     hold_id: str
@@ -154,25 +155,24 @@ class Hold(FrozenModel):
     @classmethod
     def ceiling(cls, campaign: str, bound: Budget, asked: Budget) -> Hold:
         """The ceiling of the campaign whose directory is *campaign*, relative to the account."""
-        return cls._drawing_none(campaign, "campaign", bound, campaign, None, asked)
+        return cls._drawing_none("campaign", bound, campaign, None, asked)
 
     @classmethod
     def claim(cls, job_id: str, ledger: str, bound: Budget) -> Hold:
         """*job_id*'s claim of the cycle whose ledger is *ledger*, at its share."""
-        return cls._drawing_none(claim_id(job_id, ledger), "cycle", bound, ledger, job_id, Budget())
+        return cls._drawing_none("cycle", bound, ledger, job_id, Budget())
 
     @classmethod
     def group(cls, job_id: str, group: str) -> Hold:
         """*job_id*'s hold of the head-to-head whose group file is *group*, relative to the account: the act minting
         its arms, which no other act passes while it holds."""
-        return cls._drawing_none(claim_id(job_id, group), "group", Budget(), group, job_id, Budget())
+        return cls._drawing_none("group", Budget(), group, job_id, Budget())
 
     @classmethod
-    def _drawing_none(
-        cls, hold_id: str, on: HeldOn, bound: Budget, ledger: str, job: str | None, asked: Budget
-    ) -> Hold:
+    def _drawing_none(cls, on: HeldOn, bound: Budget, ledger: str, job: str | None, asked: Budget) -> Hold:
+        """Its id minted once, naming nothing: the book finds it by its subject (`money_fold.py::Money.of_subject`)."""
         return cls(
-            hold_id=hold_id,
+            hold_id=uuid.uuid4().hex,
             on=on,
             parent=None,
             key_source="host",
@@ -187,11 +187,6 @@ class Hold(FrozenModel):
     def restated(self, bound: Budget) -> Hold:
         """This hold at *bound*, every other field its own: a set-limits' move of it."""
         return self.model_copy(update={"bound": bound, "timestamp": utcnow_iso()})
-
-
-def claim_id(job_id: str, ledger: str) -> str:
-    """One claim per job and cycle, so a fork's parent keeps what its run claimed of it."""
-    return f"{job_id}@{ledger}"
 
 
 class Bill(FrozenModel):
@@ -210,7 +205,7 @@ class Bill(FrozenModel):
 
 class Release(FrozenModel):
     """A hold closed with nothing more billed on it, at no cost: a send never made, or one that
-    ended with no bill, a run ended."""
+    ended with no bill, a run ended, a head-to-head's group hold at its act's end, a deleted campaign's ceiling."""
 
     record_type: Literal["release"] = "release"
     hold_id: str

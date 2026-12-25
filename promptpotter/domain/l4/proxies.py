@@ -233,15 +233,15 @@ def inner_step_tokens(result: CycleResult) -> dict[str, StepUsage]:
     token an attempt that left unreported."""
     steps: dict[str, StepUsage] = {}
     for node, bucket in result.spend.by_node.items():
-        unpriced = bucket.unpriced_parts or 0
-        if not (bucket.sent or unpriced):
+        unpriced = bucket.unpriced_parts
+        if not (bucket.sent or bucket.bill_floor):
             continue
         tokens = TokenAccount(
             input=bucket.input_tokens,
             output=bucket.output_tokens,
-            reasoning=bucket.reasoning_tokens or None,
-            cache_read=bucket.cache_read_tokens or None,
-            cache_write=bucket.cache_write_tokens or None,
+            reasoning=bucket.reasoning_tokens,
+            cache_read=bucket.cache_read_tokens,
+            cache_write=bucket.cache_write_tokens,
         )
         reported = not bucket.bill_floor and bucket.rate_priced_usd == 0
         steps[node] = StepUsage(

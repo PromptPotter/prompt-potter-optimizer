@@ -207,7 +207,7 @@ class ChargeBook:
     def file_claim(self, job_id: str, ledger: Path, share: Budget) -> None:
         """*job_id*'s claim of the cycle *ledger* is, at *share*: unshared (a zero *share*) until its admission shares
         it, it makes the job the cycle's holder (`holders.py::holder_of`)."""
-        self._log.append(Hold.claim(job_id, self.held_on(ledger), share))
+        self._log.append(money_on(self.path).refiling(Hold.claim(job_id, self.held_on(ledger), share)))
 
     def settle(self, hold_id: str, key_source: KeySource, priced: Sequence[tuple[CallPrice, int]]) -> list[Bill]:
         """A call's close, in one append: its bills, each naming its part, or its release where nothing billed."""

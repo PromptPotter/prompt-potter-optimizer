@@ -9,7 +9,13 @@ from promptpotter.domain.arms import ArmState, Proposed, ReplyItem
 from promptpotter.domain.failures import ValidationFailure
 from promptpotter.domain.l4.proxies import PanelPrecision
 from promptpotter.domain.layer_fold import Unbounded
-from promptpotter.domain.money_text import CEILING_METER_LABELS, count_text, usd_text
+from promptpotter.domain.money_text import (
+    CEILING_METER_LABELS,
+    count_text,
+    counted_tokens_text,
+    counted_usd_text,
+    usd_text,
+)
 from promptpotter.domain.opt_search_point import EvidenceGrounding, NodePrompt
 from promptpotter.domain.origin_panel import LineRate, OverlapReading
 from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, PairedReading, ReadingState
@@ -251,7 +257,9 @@ class CapReading(FrozenModel):
     axis: CapAxis
     asked: float | None = Field(description="What the operator asked; null asked no cap.")
     armed: float | None = Field(description="The cap the next launch binds at; null is no cap.")
-    used: float | None = Field(description="What the axis's book has used; null where it reads nothing now.")
+    used: float | None = Field(
+        description="What the axis's book has used; null where nothing reads it, or it is unknown."
+    )
     meter: CeilingMeter | None = Field(description="What a money axis's book counts; null on rounds and the clock.")
     count: SpendCount | None = Field(description="A money axis's book by part; null on rounds, the clock and a replay.")
     fill: float | None = Field(description="`used` over `armed`, where both stand: the one meter a surface draws.")
@@ -284,6 +292,9 @@ class CapReading(FrozenModel):
         rows = [Said(key="clamp" if clamped else "cap", tone="attention" if clamped else "quiet", label=cap)]
         if self.used is not None:
             rows.append(Said(key="used", tone="quiet", label=f"{_cap_words(self.axis, self.used)} {info.used}"))
+        elif self.count is not None:
+            unknown = counted_usd_text(None) if self.axis == "usd" else f"{counted_tokens_text(None)} of tokens"
+            rows.append(Said(key="used", tone="quiet", label=f"{unknown} {info.used}"))
         book = [CAP_BOOK_WORDS[info.book]]
         if self.meter is not None:
             label = CEILING_METER_LABELS[self.meter]

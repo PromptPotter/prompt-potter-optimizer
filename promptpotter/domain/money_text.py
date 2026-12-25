@@ -3,7 +3,7 @@ from typing import Literal
 from pydantic import Field, computed_field
 
 from promptpotter.domain.paired_reading import level_text
-from promptpotter.domain.spend import Budget, CeilingMeter, SpendCount, UserSpend, calls_rate_priced
+from promptpotter.domain.spend import Budget, CeilingMeter, MeterAmount, SpendCount, UserSpend, calls_rate_priced
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.worded import Worded
 
@@ -24,6 +24,15 @@ CEILING_METER_LABELS: Worded[CeilingMeter, str] = Worded(
 def usd_text(usd: float) -> str:
     """A sum of money as a person reads it: the ``usd`` measurand's level (`money_places`)."""
     return level_text(usd, "usd")
+
+
+def counted_usd_text(usd: float | None) -> str:
+    """What a meter counted in dollars; an unknown figure is said, never `$0`."""
+    return "an unknown dollar figure" if usd is None else usd_text(usd)
+
+
+def counted_tokens_text(tokens: int | None) -> str:
+    return "an unknown number" if tokens is None else f"{tokens:,}"
 
 
 def bill_text(usd: float, *, floor: bool) -> str:
@@ -47,14 +56,14 @@ def metered_line(meter: CeilingMeter, *, count: SpendCount, cap: Budget, share: 
     included: *count* is this cycle's, by part, *share* its part of the caps; tokens where they bind."""
     label, counted = CEILING_METER_LABELS[meter], count.counted
     usd = "" if share.usd is None else f" of its {usd_text(share.usd)} share"
-    said = f"this cycle {usd_text(counted.usd_amount)}{usd}"
+    said = f"this cycle {counted_usd_text(counted.usd)}{usd}"
     if cap.tokens is not None:
         tokens = "" if share.tokens is None else f" of its {share.tokens:,} share"
-        said += f", {counted.token_amount:,} tokens{tokens}"
+        said += f", {counted_tokens_text(counted.tokens)} tokens{tokens}"
     return f"{said} ({count_text(count, label) or label})"
 
 
-def budget_text(budget: Budget, *, on: Budget | None = None) -> str:
+def budget_text(budget: Budget | MeterAmount, *, on: Budget | None = None) -> str:
     """A budget's money axes in words, only those the face *on* bounds (its own by default)."""
     face = budget if on is None else on
     said = [
@@ -65,18 +74,24 @@ def budget_text(budget: Budget, *, on: Budget | None = None) -> str:
 
 
 def count_text(count: SpendCount, billed: str, *, on: Budget | None = None) -> str:
-    """The parts of *count*'s `counted` that hold money, *billed* naming what the first counts:
+    """The parts of *count*'s `counted` that hold money or an unknown figure, *billed* naming what the first counts:
     in dollars, or on each axis the face *on* bounds."""
     face = Budget(usd=0.0) if on is None else on
+    held = "counted at its hold" if count.unreported.usd is not None else "no bound on file"
     parts = (
         (count.billed, billed),
-        (count.unreported, "unreported — price unknown — counted at its hold"),
+        (count.unreported, f"unreported — price unknown — {held}"),
         (count.set_aside, "set aside for the bench"),
     )
+
+    def said(part: MeterAmount) -> str:
+        usd = [counted_usd_text(part.usd)] if face.usd is not None else []
+        return " / ".join([*usd, *([f"{counted_tokens_text(part.tokens)} tokens"] if face.tokens is not None else [])])
+
     return ", ".join(
-        f"{budget_text(part, on=face)} {name}"
+        f"{said(part)} {name}"
         for part, name in parts
-        if (face.usd is not None and part.usd) or (face.tokens is not None and part.tokens)
+        if (face.usd is not None and part.usd != 0) or (face.tokens is not None and part.tokens != 0)
     )
 
 

@@ -4,10 +4,11 @@ import json
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
+from math import isfinite
 from pathlib import Path
 from statistics import fmean
 from types import TracebackType
-from typing import Any
+from typing import Any, NamedTuple
 
 from promptpotter.application.scoring.classification import terminal_ranking
 from promptpotter.application.session import Launch, Session
@@ -50,18 +51,18 @@ from promptpotter.infrastructure.llm.spend_book import (
     require_spend_book,
 )
 from promptpotter.infrastructure.llm.telemetry import (
+    call_price,
     campaign_priced,
     claim_campaign_price,
     current_round,
     emit_replay_usage,
-    rate_priced_usd,
-    replay_bound,
     replay_price,
 )
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (
+    BackendAnswerError,
     CellHaltedError,
     CellUnscoreableError,
     ErrorCategory,
@@ -212,7 +213,7 @@ def emit_replayed_step_tokens(pipeline: PipelineData, figures: NodeFigures | Non
         bound = None
         if price.read == "unread":
             if figures is not None and (figure := figures.by_node.get(node_name)) is not None:
-                bound = replay_bound(figure.budget, pipeline.unread_sends)
+                bound = pipeline.replay_bound(figure.budget)
             refuse_unbounded_replay(price.kind, bound, f"the replay of cell {cell_key}, whose bill was never read")
         lines.append((node_name, usage, price, bound))
     if not claim_campaign_price(cell_key):
@@ -233,25 +234,42 @@ def _ran_last(pipeline_schema: PipelineSchema, ran: Mapping[str, Any]) -> str | 
     return reached[-1] if reached else None
 
 
-def cell_billing(pipeline_schema: PipelineSchema, pairs: Mapping[str, PricedPair]) -> CellBilling[PipelineData]:
+class CellBill(NamedTuple):
+    """A reply's spend as its row files it, and the cost, as said, of a search its graph declares no node for."""
+
+    row: PipelineData
+    undeclared_search: float | None = None
+
+
+def _search_usd(data: Mapping[str, Any]) -> float | None:
+    """What a reply says its web search cost, zero included; ``None`` where it states none: no search ran."""
+    web = data.get("web_cost")
+    usd = web.get("usd") if isinstance(web, dict) else None
+    return float(usd) if isinstance(usd, int | float) and not isinstance(usd, bool) else None
+
+
+def cell_billing(pipeline_schema: PipelineSchema, pairs: Mapping[str, PricedPair]) -> CellBilling[CellBill]:
     """``None`` where the reply reports no usage at all, closing at no cost; *unread* where a
     step's attempt left and reported none, which closes at unknown."""
+    node = next((n.name for n in pipeline_schema.running_nodes if isinstance(n.spend_bound, WebSpendBound)), None)
 
-    def billed(data: dict[str, Any]) -> tuple[ReportedSpend | None, PipelineData]:
-        spent = _reply_spend(data, pairs)
-        if not isinstance(data.get("step_tokens"), dict):
-            return None, spent
-        parts = _step_parts(spent.step_tokens, spent.step_timings)
-        web = data.get("web_cost")
-        usd = web.get("usd") if isinstance(web, dict) else None
-        if isinstance(usd, int | float) and not isinstance(usd, bool) and usd:
-            searched = next(
-                (n.name for n in pipeline_schema.running_nodes if isinstance(n.spend_bound, WebSpendBound)),
-                "web_search",
-            )
-            parts.append(Billed(TokenAccount(), float(usd), node=searched))
-        unread = any(usage.left_unreported for usage in spent.step_tokens.values())
-        return ReportedSpend(tuple(parts), unread=unread), spent
+    def billed(data: dict[str, Any]) -> tuple[ReportedSpend | None, CellBill]:
+        row, usd = _reply_spend(data, pairs), _search_usd(data)
+        if usd is None and not isinstance(data.get("step_tokens"), dict):
+            return None, CellBill(row)
+        parts = _step_parts(row.step_tokens, row.step_timings)
+        unread = any(usage.left_unreported for usage in row.step_tokens.values())
+        if usd is None:
+            return ReportedSpend(tuple(parts), unread=unread), CellBill(row)
+        search = _at_our_rate(StepUsage(cost_usd=usd))
+        if usd:
+            parts.append(Billed(TokenAccount(), usd, node=node))
+        reported = ReportedSpend(tuple(parts), unread=unread or search.left_unreported)
+        if node is None:
+            return reported, CellBill(row, undeclared_search=usd or None)
+        # No row reads a NaN or an infinity back: its bill alone keeps one, and the row's replay leaves it out.
+        steps = {**row.step_tokens, node: search} if isfinite(usd) else row.step_tokens
+        return reported, CellBill(replace(row, step_tokens=steps))
 
     return billed
 
@@ -392,12 +410,21 @@ def _reported_usage(reported: Mapping[str, StepUsage], pairs: Mapping[str, Price
 
 
 def _at_our_rate(usage: StepUsage) -> StepUsage:
-    """Our price of the step is ours alone, never a figure its backend sent beside its bill."""
+    """Our price of the step is ours alone, never a figure its backend sent beside its bill; a said cost that reads
+    as none is kept as said and counts as one more attempt that reported nothing."""
+    price = call_price(
+        "backend",
+        usage.tokens,
+        model=usage.model,
+        provider=usage.provider,
+        served_by=usage.served_by,
+        cost_usd=usage.cost_usd,
+        recorded=None,
+    )
     return replace(
         usage,
-        rate_priced_usd=rate_priced_usd(
-            usage.tokens, model=usage.model, provider=usage.provider, served_by=usage.served_by, cost_usd=usage.cost_usd
-        ),
+        rate_priced_usd=price.rate_priced_usd,
+        unreported_attempts=usage.unreported_attempts + (price.said is not None),
     )
 
 
@@ -430,9 +457,16 @@ def _observed_texts(node: PipelineNode, resp_data: Mapping[str, Any]) -> list[st
 
 
 def _error_result(
-    sample: Sample, error_msg: str, chars: int | None, *, category: ErrorCategory, refused_parameter: str | None = None
+    sample: Sample,
+    error_msg: str,
+    chars: int | None,
+    *,
+    category: ErrorCategory,
+    refused_parameter: str | None = None,
+    unread_sends: int | None = None,
 ) -> MeasuredCell:
-    """An errored row, stating the prompt length it was sent with (*chars*): known at the send, whatever came back."""
+    """An errored row, stating the prompt length it was sent with (*chars*), known at the send, whatever came back,
+    and how many of its sends closed unread (``None``: no door counted them)."""
     return MeasuredCell(
         sample_key=sample.key,
         query=sample.query,
@@ -441,7 +475,7 @@ def _error_result(
         error=error_msg or "unknown error",
         error_category=category,
         refused_parameter=refused_parameter,
-        pipeline=PipelineData(target_prompt_chars=chars),
+        pipeline=PipelineData(target_prompt_chars=chars, unread_sends=unread_sends),
     )
 
 
@@ -495,6 +529,7 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
                 "Backend returned ERROR as candidate — pipeline internal failure for this query.",
                 chars,
                 category=ErrorCategory.PIPELINE,
+                unread_sends=unread_sends,
             )
 
         pd = _observations(data, ranked, pipeline_schema, spent)
@@ -522,10 +557,10 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
         return replace(
             result, pipeline=replace(result.pipeline, observations={**result.pipeline.observations, **banked})
         )
-    except SendRefusedError, HeldOut, OperatorInputError:
+    except SendRefusedError, HeldOut, OperatorInputError, BackendAnswerError:
         # A refused send is refused for every cell after it: a stop, never a row. A held-out one is
         # no fault of the cell: it is handed back unsent, and its phase sends the row again. No cell
-        # answers for what the operator laid: their refusal stops the run that asked.
+        # answers for what the operator laid, nor for a graph its backend's answers break: a stop.
         raise
     except Exception as exc:  # noqa: BLE001 -- any fault of the cell is its row
         return _failed_row(sample, exc, chars)
@@ -569,8 +604,9 @@ class CellLine:
 async def _send_cell(
     sample: Sample, session: Session, wire_params: PipelineParams, pairs: Mapping[str, PricedPair]
 ) -> tuple[dict[str, Any], PipelineData, int | None, CellEnvelope]:
-    """The answer, its bill, the count of the cell's sends that closed unread before it (``None`` where a refusal is
-    read as the answer: its count left with the raise), and the envelope that timed it."""
+    """The answer, its bill as its row files it, the count of the cell's sends that closed unread before it, and
+    the envelope that timed it. A search billed on a graph that declares none would bill every cell past its hold,
+    so it is the backend's breach, raised once its cost is booked."""
     client = session.backend_client
     bound = await cell_bound(session, wire_params)
     envelope = CellEnvelope(
@@ -585,9 +621,10 @@ async def _send_cell(
         heartbeat(CellBeat(sample.id), round_num=current_round(), inner_fn=line.hop, on_suspend=envelope.on_suspend),
         envelope,
     ):
+        unread_sends: int | None
         try:
             with scoped(cell_line=line):
-                data, spent, unread_sends = await client.run_query(
+                data, bill, unread_sends = await client.run_query(
                     sample,
                     pipeline_params=wire_params,
                     bound=bound,
@@ -597,8 +634,15 @@ async def _send_cell(
         except FailedSendError as exc:
             if (answered := _answered_nothing(exc.outcome.detail)) is None:
                 raise
-            data, spent, unread_sends = answered, _reply_spend(answered, pairs), None
-    return data, spent, unread_sends, envelope
+            data, bill, unread_sends = answered, CellBill(_reply_spend(answered, pairs)), exc.unread_sends
+        if (usd := bill.undeclared_search) is not None:
+            raise BackendAnswerError(
+                f"The backend billed a web search (`web_cost: {{usd: {usd!r}}}`) on a pipeline whose graph declares no "
+                "web-search node, so no hold bounded it: `/pipeline` serves `spend_bound` on every node that can bill.",
+                code="pipeline_config_invalid",
+                details={"web_cost_usd": repr(usd)},
+            )
+    return data, bill.row, unread_sends, envelope
 
 
 def _predicted(data: Mapping[str, Any], ranked: list[Any], answer_key: str | None) -> str:
@@ -669,7 +713,7 @@ def _candidate_and_sample_facts(
 
 def _failed_row(sample: Sample, exc: Exception, chars: int | None) -> MeasuredCell:
     if isinstance(exc, CellUnscoreableError):
-        return _error_result(sample, str(exc), chars, category=exc.category)
+        return _error_result(sample, str(exc), chars, category=exc.category, unread_sends=exc.unread_sends)
     if not isinstance(exc, FailedSendError):
         # A send fails typed at its adapter's door; this is the cell's own, named by TYPE.
         return _error_result(sample, f"{type(exc).__name__}: {exc}", chars, category=ErrorCategory.UNKNOWN)
@@ -682,4 +726,11 @@ def _failed_row(sample: Sample, exc: Exception, chars: int | None) -> MeasuredCe
         error_msg = f"HTTP {outcome.status} {category}{f' :: {upstream}' if upstream else ''}"
     elif category is ErrorCategory.CONNECTION:
         error_msg = f"{error_msg} — Backend may be down or unreachable."
-    return _error_result(sample, error_msg, chars, category=category, refused_parameter=outcome.refused_parameter)
+    return _error_result(
+        sample,
+        error_msg,
+        chars,
+        category=category,
+        refused_parameter=outcome.refused_parameter,
+        unread_sends=exc.unread_sends,
+    )
