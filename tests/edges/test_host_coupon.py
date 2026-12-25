@@ -23,7 +23,6 @@ from edges.spend_world import (
     _admitted,
     _at,
     _bill,
-    _charges,
     _FreeFence,
     _launch_admitted,
     _minted,
@@ -249,8 +248,8 @@ def test_every_paid_door_admits_its_declared_ceiling_and_holds_what_the_coupon_h
     # unpriced one never goes out.
     send = SendBound(input_tokens=1, output_tokens=1, usd=0.04)
     compared = CycleEventLog(tmp_path / "compared.jsonl")
-    compared.append(sent_call(_charges(), compared.path, 0.03, kind="bench"))
     graded = spend_book(None, usd_reserve=0.05, meters="search_incurred", metered_on=compared.path)
+    compared.append(sent_call(graded.charges, compared.path, 0.03, kind="bench", parent=graded.hold_id))
     with pytest.raises(HostAllowanceExhaustedError):
         graded.hold(send, _BENCH, what="b", paid_by="host", ledger="b")
     unpriced_send = SendBound(input_tokens=1, output_tokens=1, usd=None)

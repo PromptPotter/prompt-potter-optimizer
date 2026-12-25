@@ -14,7 +14,7 @@ from typing import NamedTuple, NoReturn
 from pydantic import Field
 
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.money_fold import NO_MONEY, Money, still_held, unpriced_usd
+from promptpotter.domain.money_fold import NO_MONEY, Money, unpriced_usd
 from promptpotter.domain.money_text import CEILING_METER_LABELS, budget_text, count_text, counted_tokens_text, usd_text
 from promptpotter.domain.paired_reading import MeasuredPass
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
@@ -367,32 +367,16 @@ class SpendBook:
             above = parent.parent
         return kind if above == self.hold_id else None
 
-    def unpriced(self, money: Money, *, host: bool) -> list[Hold]:
-        """The unpriced bills whose bound the share (*host*: the reserve) counts."""
-        on = None if self.metered_on is None else money.filings_under(self.charges.held_on(self.metered_on))
-
-        def mine(hold: Hold) -> bool:
-            kind = self._filed(money, hold)
-            if kind is None:
-                return on is not None and hold.hold_id in on.unpriced
-            return host or self.binds(kind)
-
-        return [hold for hold in money.unpriced if mine(hold)]
-
     def _spent(self, money: Money, *, host: bool) -> tuple[Amount, float | None]:
-        """What the share (*host*: the reserve) counts as billed, its run's sends' and an earlier run's on its cycle,
-        and the USD their unread replays and unpriced bills may have cost, ``None`` on the share where nothing bounds
-        one of them."""
-        if self.metered_on is None:
+        """What the share counts as billed, its run's sends' and an earlier run's on its cycle (*host*: the reserve, what
+        was drawn under its job's hold, on whichever cycle), and the USD their unread replays and unpriced bills may
+        have cost, ``None`` on the share where nothing bounds one of them."""
+        if host or self.metered_on is None:
             drawn = money.drawn_under(self.hold_id, host=host)
-            bounded = host or unpriced_usd(self.unpriced(money, host=False)) is not None
+            mine = (h for h in money.unpriced if (kind := self._filed(money, h)) is not None and self.binds(kind))
+            bounded = host or unpriced_usd(mine) is not None
             return Amount(drawn.sent_usd, drawn.used_tokens), drawn.unreported_usd if bounded else None
-        on = money.filings_under(self.charges.held_on(self.metered_on))
-        if host:
-            paid = on.spent.host
-            held = still_held(self.unpriced(money, host=True)).host.unreported_usd
-            return Amount(paid.sent_usd, paid.used_tokens), held
-        filed = on.metered[self.meters]
+        filed = money.filings_under(self.charges.held_on(self.metered_on)).metered[self.meters]
         return filed.billed, filed.unreported_usd
 
     def _holds_out(self, money: Money, *, host: bool) -> Iterator[Hold]:

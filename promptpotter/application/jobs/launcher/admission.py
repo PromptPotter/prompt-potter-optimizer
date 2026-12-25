@@ -52,7 +52,6 @@ from promptpotter.domain.money_admit import (
     job_hold,
     launch_contended,
     launch_refusal,
-    past_drawn,
     reshare,
     sends_draw_coupon,
     wallet_on,
@@ -601,23 +600,24 @@ def change_budget(
 
 def _reserves(money: Money, campaign: CampaignShare, shares: Sequence[Hold], reserve: Budget) -> list[Hold]:
     """*reserve*, what the coupon holds for *campaign*'s moved ceiling, divided among its live runs in proportion to what
-    each one's share (as *shares* restates it) has left, evenly where none is bounded, and past what its cycle drew
-    (`past_drawn`): so each run's reserve covers its share."""
+    each one's share (as *shares* restates it) has left, evenly where none is bounded, and past what was drawn under its
+    hold: so each run's reserve covers its share."""
     moved = {line.job: line for line in shares}
-    runs: list[tuple[Hold, Amount, str]] = []
+    runs: list[tuple[Hold, Amount]] = []
     for on in campaign.landed:
         claim = moved.get(on.job.job_id) or money.of_subject("cycle", on.ledger, on.job.job_id)
         if (held := money.open.get(on.job.job_id)) is not None and claim is not None:
             left = claim.bound.as_amount.less(campaign.metered(money, on)).floored(NOTHING)
-            runs.append((held, left, on.ledger))
-    whole = reduce(Amount.plus, (left for _, left, _ in runs), NOTHING)
+            runs.append((held, left))
+    whole = reduce(Amount.plus, (left for _, left in runs), NOTHING)
 
-    def part(left: Amount) -> Budget:
+    def part(held: Hold, left: Amount) -> Budget:
         of = [w / all_left if all_left else 1 / len(runs) for w, all_left in zip(left, whole, strict=True)]
         usd, tokens = (math.inf if r == math.inf else r * w for r, w in zip(reserve.as_amount, of, strict=True))
-        return Amount(usd, tokens if tokens == math.inf else int(tokens)).budget.only(reserve.named)
+        drew = money.drawn_under(held.hold_id, host=True).drawn
+        return Amount(usd, tokens if tokens == math.inf else int(tokens)).bound_over(drew).only(reserve.named)
 
-    return [held.restated(held.bound.over(past_drawn(part(left), money, ledger))) for held, left, ledger in runs]
+    return [held.restated(held.bound.over(part(held, left))) for held, left in runs]
 
 
 def _account_read(stores: Stores, job_registry: JobRegistry) -> tuple[Money, list[Job]]:
