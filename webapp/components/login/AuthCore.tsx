@@ -25,6 +25,10 @@ function GoogleMark() {
   );
 }
 
+const GOOGLE = "/api/v1/auth/login/google";
+// The address rides the hash, which no request carries: the sign-in is told it, so it comes back here.
+const backHere = () => `${GOOGLE}?${new URLSearchParams({ back: `/${window.location.hash}` }).toString()}`;
+
 export function AuthCore({ refusal = null }: { refusal?: SignInRefusal | null }) {
   return (
     <div className="auth-core">
@@ -36,7 +40,7 @@ export function AuthCore({ refusal = null }: { refusal?: SignInRefusal | null })
       </p>
 
       <div className="login-buttons">
-        <a className="login-button" href="/api/v1/auth/login/google">
+        <a className="login-button" href={GOOGLE} onClick={(e) => e.currentTarget.setAttribute("href", backHere())}>
           <GoogleMark />
           Continue with Google
         </a>
