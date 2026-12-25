@@ -66,7 +66,7 @@ source:
 pipeline:
   connector: n8n
 campaign:
-  scoring: label_match(predicted, ground_truth)
+  evaluator: {fitness: "label_match(predicted, ground_truth)"}
 ```
 
 ## Self-healing a node

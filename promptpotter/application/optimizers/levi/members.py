@@ -45,7 +45,7 @@ from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import INITIAL_POPULATION, NodeKind
 from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.round import OptimizerFact
-from promptpotter.domain.scoring import ROW_GRADES, CellSheet, GradedCell
+from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.statistics import greedy_column_subset, logistic
 
@@ -115,9 +115,9 @@ def paradigm_shift_prompt(ctx: NodeContext, shown: Sequence[tuple[OptSearchPoint
     )
 
 
-def _failures(rows: Sequence[GradedCell], knobs: LeviRefineKnobs, rng: random.Random) -> str:
-    fitness = ROW_GRADES["fitness"]
-    failed = [r.facts for r in rows if r.scored and float(fitness.read(r)) < knobs.failure_below]
+def _failures(rows: CellSheet, knobs: LeviRefineKnobs, rng: random.Random) -> str:
+    fitness = rows.part("fitness")
+    failed = [r.facts for r in rows if r.scored(fitness) and r.value(fitness) < knobs.failure_below]
     picked = rng.sample(failed, min(knobs.feedback_failures, len(failed)))
     if not picked:
         return ""
@@ -568,7 +568,7 @@ class LeviRefine(Rewrite):
                 problem_description=task_description(ctx, node),
                 parent_score=_score(parent.score),
                 parent_prompt=shown(ctx, held[parent.individual_id], node),
-                feedback_section=_failures([cell for cell in rows if cell.facts.sample_key in proxy], knobs, rng),
+                feedback_section=_failures(rows.where(lambda cell: cell.facts.sample_key in proxy), knobs, rng),
                 inspirations_section=_inspirations(ctx, [(held[e.individual_id], e.score) for e in inspirations]),
             )
         )

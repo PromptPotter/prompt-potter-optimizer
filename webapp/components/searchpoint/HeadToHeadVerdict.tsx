@@ -17,7 +17,7 @@ import {
 import { readPaired, refusalText } from "@/lib/derivations";
 import { Badge, DataTable, EstimateText, Said, type Column } from "@/components/ui";
 
-export function HeadToHeadVerdict({ h2h, scorerId }: { h2h: HeadToHead; scorerId: string }) {
+export function HeadToHeadVerdict({ h2h, evaluatorId }: { h2h: HeadToHead; evaluatorId: string }) {
   const line = h2h.verdict_line;
   return (
     <>
@@ -27,7 +27,7 @@ export function HeadToHeadVerdict({ h2h, scorerId }: { h2h: HeadToHead; scorerId
           <GuardBadge guard={h2h.guard} />
         </span>
         <span className="l4-dim">
-          graded by <code>{scorerId}</code>
+          graded by <code>{evaluatorId}</code>
         </span>
       </p>
       {/* A declared arm that minted no campaign, by its key, with the refusal its job ended on. */}

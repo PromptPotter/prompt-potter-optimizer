@@ -1,12 +1,13 @@
+import json
 from collections.abc import Mapping
 from dataclasses import dataclass, fields
-from functools import cached_property
+from functools import cached_property, lru_cache
 from typing import Required, get_type_hints
 
 from promptpotter.domain.judges import JudgeSpec
 from promptpotter.domain.pipeline_params import NodeChain, PipelineParams
 from promptpotter.domain.pipeline_schema import config_key
-from promptpotter.domain.scoring import CELL_ROW, MeasuredCell
+from promptpotter.domain.scoring import CELL_ROW, GradedParts, MeasuredCell
 from promptpotter.domain.strict_model import FrozenModel, filed_dump
 from promptpotter.domain.wire_record import typed_record
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -62,10 +63,20 @@ def _output_keys(row: Mapping[str, object]) -> dict[str, tuple[str, ...]]:
 
 
 class Grading(FrozenModel):
-    """What a cell was graded under: a config's ``scoring`` and the ``judges`` its terms name."""
+    """What a cell was graded under: a config's ``evaluator`` and ``graded_parts``, the ``judges`` its parts read and
+    the ``rows=origin`` values its line bound."""
 
-    scoring: str | dict[str, str]
+    evaluator: dict[str, str]
+    graded_parts: GradedParts
     judges: dict[str, JudgeSpec]
+    bound: dict[str, float]
+
+
+@lru_cache(maxsize=256)
+def _grading(filed: str) -> Grading:
+    """One value for every row that files it, as its walk filed one (`walk.py`): a held archive holds a config's
+    evaluator once, never once an answer. Keyed on the text in its order, which `FiledAnswer.wire` writes back."""
+    return Grading.model_validate(json.loads(filed))
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,7 +109,7 @@ class FiledAnswer:
             provenance=_stated(row, "provenance"),
             created_at=_stated(row, "created_at"),
             output_keys=_output_keys(row),
-            grading=Grading.model_validate(row.get("grading")),
+            grading=_grading(json.dumps(row.get("grading"))),
             compaction=_stamp(row, "compaction"),
             purged=_stamp(row, "purged"),
         )

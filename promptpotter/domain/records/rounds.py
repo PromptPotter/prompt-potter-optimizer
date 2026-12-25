@@ -6,7 +6,7 @@ from typing import Any, Literal, Self
 from pydantic import ConfigDict, Field, model_validator
 
 from promptpotter.domain.arms import ArmRole, ArmState, Measuring, Proposal, Proposed
-from promptpotter.domain.cell_fold import ScoreSummary
+from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.optimizer_state import OptimizerState
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pass_kinds import IndividualWalk
@@ -138,7 +138,7 @@ class ArmRecord(CycleRecord):
     round: int
     arm: ArmKey
     state: ArmState
-    fold: ScoreSummary | None
+    fold: ArmFold | None
 
     @model_validator(mode="after")
     def _only_a_concluded_arm_states_a_fold(self) -> Self:

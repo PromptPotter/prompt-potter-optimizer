@@ -1,5 +1,5 @@
-"""Rules of a campaign's overlay (`domain/pipeline_overlay.py`, `domain/campaign_config.py::CycleConfig`): the
-criterion a cycle runs, and the steer a campaign never sanctioned."""
+"""Rules of a campaign's overlay (`domain/pipeline_overlay.py`, `domain/campaign_config.py::CycleConfig`): what a
+cycle's start lays, and the steer a campaign never sanctioned."""
 
 from factories import pipeline_schema
 
@@ -16,20 +16,13 @@ from promptpotter.domain.pipeline_schema import (
     pickable,
 )
 from promptpotter.domain.records.lineage import CutRead, CycleStart
-from promptpotter.domain.records.run_wiring import ScoringLockedRecord
 from promptpotter.domain.spend import Budget
 from rules.identity_values import _connector_config
 
 
-def test_a_cycle_runs_its_origins_locked_criterion_and_each_start_over_its_parents() -> None:
-    # Spans lay root first: a lock declared off other dials governs nothing; a start overrides
-    # only what it names.
-    dials = {"per_sample": "exact", "dials": "cost: 0.1"}
-    declared = _connector_config(
-        optimizer_narrowing={"a": {"param_keys": ["temperature"]}, "b": {"param_keys": ["k"]}}, scoring=dials
-    )
-    locked = {"per_sample": "exact", "per_cell": "correct - 0.1 * cost"}
-    other = ScoringLockedRecord(declared={"dials": "other"}, locked={"per_cell": "0"})
+def test_a_cycle_runs_each_start_over_its_parents() -> None:
+    # Spans lay root first: a start overrides only what it names.
+    declared = _connector_config(optimizer_narrowing={"a": {"param_keys": ["temperature"]}, "b": {"param_keys": ["k"]}})
     start = CycleStart(
         node_narrowing={"a": [ParamIntent(key="temperature", open=False, allowed=[])]},
         config_overrides=ConfigOverrides(budget=Budget(rounds=4)),
@@ -37,20 +30,11 @@ def test_a_cycle_runs_its_origins_locked_criterion_and_each_start_over_its_paren
     drawn_on = CutRead(
         candidate=None, rows={"a": [NodeConfigParam(key="temperature", kind="number", pickable="any")]}, rounds=9
     )
-    for spans, scoring, rounds, keys in (
-        ([LaidSpan(start=None, scoring_lock=other)], dials, None, [["temperature"], ["k"]]),
-        (
-            [
-                LaidSpan(start=None, scoring_lock=ScoringLockedRecord(declared=dials, locked=locked)),
-                LaidSpan(start=start, scoring_lock=None, cut=drawn_on),
-            ],
-            locked,
-            4,
-            [[], ["k"]],
-        ),
+    for spans, rounds, keys in (
+        ([LaidSpan(start=None)], None, [["temperature"], ["k"]]),
+        ([LaidSpan(start=None), LaidSpan(start=start, cut=drawn_on)], 4, [[], ["k"]]),
     ):
         laid = CycleConfig.laid(declared, spans).config
-        assert laid.scoring == scoring, "a lock off other dials governed, or the origin's did not"
         assert rounds in (None, laid.optimization.budget.rounds), "a start's override was dropped"
         assert [laid.optimizer_narrowing[n].param_keys for n in "ab"] == keys, (
             "a start's narrowing replaced the nodes it did not name"
@@ -85,11 +69,10 @@ def test_a_steer_the_campaign_never_sanctioned_cannot_pass_as_a_clean_fork() -> 
     )
     steering = LaidSpan(
         start=CycleStart(pipeline_overlay={"solve": {"model": "x"}}),
-        scoring_lock=None,
         cut=CutRead(candidate=None, rows={}, rounds=None),
         declared=pipeline_schema([solve]),
     )
-    onward = LaidSpan(start=CycleStart(), scoring_lock=None, cut=CutRead(candidate=None, rows={}, rounds=2))
+    onward = LaidSpan(start=CycleStart(), cut=CutRead(candidate=None, rows={}, rounds=2))
     for spans, why in (
         ([steering], "a start widening its own menu sanctioned the steer the campaign never did"),
         ([steering, onward], "a fork of a steered fork ran as a clean one"),

@@ -40,7 +40,7 @@ import { readResult, subscribe, type ReadDescriptor, type ReadResult } from "@/l
 import { useAuth } from "./auth";
 import { createModuleStore } from "./module-store";
 import { setViewState, viewStateOf } from "./view-state";
-import { servedMask, spellsServed } from "./scoring-mask";
+import { spellsServed } from "./scoring-mask";
 
 type Hop = CyclePath[number];
 
@@ -216,8 +216,12 @@ function unservedLens(screen: Address, viewed: ViewedCycle | null): Address {
   const { lens } = screen.keys;
   const dash = lens === null ? null : shownData(peek(viewedDashRead(screen, viewed)));
   if (!dash || lens === null) return screen;
-  const { composite_fitness_formula: formula, composite_fitness_weights: weights } = dash;
-  return spellsServed(lens, { formula, mask: servedMask(formula, weights) }) ? { ...screen, keys: { ...screen.keys, lens: null } } : screen;
+  const served = {
+    fitness: dash.graded_parts?.fitness ?? null,
+    composite: dash.graded_parts?.composite ?? null,
+    formula: dash.composite_formula,
+  };
+  return spellsServed(lens, served) ?{ ...screen, keys: { ...screen.keys, lens: null } } : screen;
 }
 
 // The one writer: every move is reconciled with the followed run and the reads of the screen it

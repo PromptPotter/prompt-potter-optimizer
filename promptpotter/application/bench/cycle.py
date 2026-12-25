@@ -114,8 +114,8 @@ class Cycle:
         sp = session.points(framing).job(arm.individual)
         _assert_overlay_preserved(sp, session.pipeline_params)
         selected = session.optimizer
-        key, rows = ArmKey(arm.individual.id), NO_CELLS
-        scorer, schema = session.scoring.scorer, session.bound_resolution.chain
+        schema = session.bound_resolution.chain
+        key, rows = ArmKey(arm.individual.id), session.evaluator_setup.evaluator.graded(())
         seated = ended_on(
             Election.closed(
                 leading=key,
@@ -128,7 +128,7 @@ class Cycle:
             ),
             round=0,
             arms={key: arm},
-            folds=arm_folds({key: arm}, {key: rows}, scorer, schema),
+            folds=arm_folds({key: arm}, {key: rows}, schema),
             caught={},
             rows=RoundRows(cells={key: rows}),
             priors=(),
@@ -159,7 +159,7 @@ class Cycle:
             path=(session.hop,),
             instrument_id=session.instrument_id,
             dataset_hash=session.bank.dataset_hash,
-            measurands=tuple(grade_measurands(session.scoring.scorer)),
+            measurands=tuple(grade_measurands(session.evaluator_setup.evaluator)),
         )
 
     @property
@@ -168,7 +168,7 @@ class Cycle:
         return self._rounds[0].head.individual
 
     def reopen_difficulty(self) -> None:
-        """Round 0's view again, on the scorer its walk locked."""
+        """Round 0's view again, on the evaluator its walk bound."""
         self.difficulty = DifficultyView.open(self.session, origin=self._rounds[0].head.config_key)
 
     def rng(self, round_num: int, tag: str) -> random.Random:
@@ -354,7 +354,7 @@ class Cycle:
         if self.sample_index is None:
             return None
         if self._axes is None:
-            unit = self.session.scoring.scorer.fitness_unit
+            unit = self.session.evaluator_setup.evaluator.role("fitness").unit
             self._axes = AxisIndex(self.sample_index, self.session.bound_resolution.chain, unit)
         self._axes.refresh(self.closed_rounds)
         return self._axes
