@@ -212,8 +212,9 @@ it asks past its own cell's reservation.
   book as the first reply lands (`scoring/replies.py`), so near a ceiling which one is refused is the replies' order; and
   the mean bill can rise between a grader's hold and its call's admission. Root: an ask is held whole, once, in the
   reads' order. **Re-test:** two graders near a cap, replies landing in either order, refuse the same ask.
-- **A judge a DSPy metric sets by its own `dspy.context` is not metered** (jk1, 12-24). Root: a metric's calls leave through
-  the door the program's do. **Re-test:** such a judge's call is a line of the book.
+- **A judge a DSPy metric calls past DSPy's adapter is not metered** (jk1, hd1, 12-24): `lm(...)` on a model of its own
+  `dspy.context`, or an adapter set there too; one a `Predict` asks is. Root: DSPy's one door under every call is
+  `BaseLM.__call__`, in the host's process. **Re-test:** such a judge's call is a line of the book.
 - **An outer cell whose inner run's sends went unread, and that ends on a typed failure, files 0 unread sends** (fx5, 12-24):
   `infrastructure/backend.py` counts the sends it made itself, never a seat's inner ones; the book reads that seat unknown.
   Root: a cell's unread sends are its ledger's. **Re-test:** such a seat's error row states its inner run's count.
