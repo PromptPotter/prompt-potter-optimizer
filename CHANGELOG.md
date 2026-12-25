@@ -46,6 +46,7 @@ To go back on a server, use the command `update.sh` prints when an upgrade ends 
 - **A plugin on a group PromptPotter does not read stops every start**, which names it and where its entry goes now.
 - **Matcher plugins** register a `Function` under `promptpotter.functions` (was a `Matcher` under `promptpotter.matchers`): `score` is `call`, and what it says about answers sits in its `contract`. **Judge plugins** (`promptpotter.judges`) are gone: write the model call in an evaluator part, or a `Function`.
 - **Selector plugins**: `elects_on` is a method, `elects_on(selected, graded)`, that returns a part's name: `graded.fitness` or `graded.composite` for the old constants.
+- **The formula language takes more names**, `answer`, `average`, `field`, `lift`, `median`, `model`, `render` and `trace` among them. A backend that reports a key by one of them is refused, naming it.
 
 ### Removed
 

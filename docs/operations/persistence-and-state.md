@@ -133,7 +133,7 @@ The measurement key is `node_configs` (overlay-merged `pipeline_params`, model i
 
 ## Changing the composite formula — fork, never swap
 
-The evaluator compiles once at run init: edit `campaign.json::evaluator`, then `resume --on-divergence fork`; a mid-cycle swap makes the composite incomparable to its own past. The composite part is what θ is fit on, the only route a latency, cost or reliability term reaches the election; keep correctness in the fitness part. `target_prompt_chars` is a fact about the CANDIDATE, so a length penalty's normaliser is a constant in the formula — the evaluator id hashes no candidate's facts (`evaluator.py::closure_id`).
+The evaluator compiles once at run init: edit `campaign.json::evaluator`, then `resume --on-divergence fork`; a mid-cycle swap makes the composite incomparable to its own past. The composite part is what θ is fit on, the route a latency, cost or reliability term reaches the race (the election only where its `elects_on` names that part); keep correctness in the fitness part. `target_prompt_chars` is a fact about the CANDIDATE, so a length penalty's normaliser is a constant in the formula — the evaluator id hashes no candidate's facts (`evaluator.py::closure_id`).
 
 ## Lifecycle — archive, delete
 
