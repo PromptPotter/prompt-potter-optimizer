@@ -311,7 +311,7 @@ def filed(
         created_at=created_at,
         output_keys={} if output_keys is None else output_keys,
     )
-    return [(cell.sample_key, ref, False) for cell, ref in zip(held, refs, strict=True)]
+    return [WalkedCell(cell.sample_key, ref, False, ()) for cell, ref in zip(held, refs, strict=True)]
 
 
 def priced(
