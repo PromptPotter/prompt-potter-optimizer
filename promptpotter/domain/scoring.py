@@ -124,9 +124,9 @@ class PipelineData:
     step_timings: Mapping[str, float] = field(default_factory=dict)
     # The ONLY place a row's token counts live (`TokenAccount.from_step_tokens`): declare no twin.
     step_tokens: Mapping[str, StepUsage] = field(default_factory=dict)
-    # The cell's own sends that closed with their bill unread, the one that answered aside: OUR resend of the whole
-    # cell, which names no step, beside a step's `unreported_attempts`, the backend's re-ask inside a node. A cell a
-    # raise ended files the count it carried. ``None`` is one no door counted: unknown, never none.
+    # The cell's sends that left and no answer came back to, whoever admitted them (`Money.unanswered_under`): which step
+    # each was for is unknown, beside a step's `unreported_attempts`, the backend's re-ask inside a node. ``None`` is a
+    # row that cannot say what it sent: unknown, never none.
     unread_sends: int | None = None
     diagnostics: Diagnostics = field(default_factory=Diagnostics)
     # Seconds BLOCKED, not working. ABSENT, never 0.0, on a row no cell send measured.
