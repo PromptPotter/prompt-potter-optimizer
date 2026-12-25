@@ -58,17 +58,7 @@ describe("Start launches under the cap its Run step declared", () => {
   });
 
   it("sends the Run step's USD cap as Start's budget.usd, else the run spends uncapped", async () => {
-    const view = renderHook(
-      () =>
-        useIngestFlow({
-          subject: "d1",
-          onMint: () => {},
-          onDraft: () => {},
-          onDiscarded: () => {},
-          onCompose: () => {},
-        }),
-      { wrapper },
-    );
+    const view = renderHook(() => useIngestFlow("d1"), { wrapper });
     for (let i = 0; i < 4; i += 1) await settle();
     expect(view.result.current.phase.stage).toBe("ready");
     await act(() => view.result.current.startFromReady({ budget: { usd: 0.05 } }));

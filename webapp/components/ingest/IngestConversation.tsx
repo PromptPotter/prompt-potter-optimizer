@@ -17,12 +17,11 @@ import { ELAPSED_TICK_MS } from "@/lib/cadence";
 import { startAsk, stepAnswer, type FieldSchema } from "@/lib/derivations";
 import { useConnector } from "@/lib/hooks/useConnector";
 import { readyData, shownData, useRead } from "@/lib/hooks/useRead";
-import type { IngestFlow } from "@/lib/hooks/useIngestFlow";
 import { useRegistry } from "@/lib/hooks/useRegistry";
 import type { BlockItem } from "@/lib/state/chat-thread";
 import { useCheckinSubject, useIngest } from "@/lib/state/ingest-flow";
 import { useAuth } from "@/lib/state/auth";
-import { arrange, navigate, useViews } from "@/lib/state/workspace";
+import { arrange, useViews } from "@/lib/state/workspace";
 import { familiesNamed } from "@/components/shell/families";
 import { Composer } from "@/components/chat/Composer";
 import { useThreadFollow } from "@/components/chat/Thread";
@@ -47,7 +46,7 @@ import { DatasetPickList } from "./DatasetPickList";
 import { RootsEditor } from "./RootsEditor";
 import { ScoringSection, scoringAnswer } from "./ScoringSection";
 
-function CheckinLoadingWindow({ model }: { model: string }) {
+function CheckinLoadingWindow() {
   const [secs, setSecs] = useState(0);
   useEffect(() => {
     const id = setInterval(() => setSecs((s) => s + 1), ELAPSED_TICK_MS);
@@ -55,7 +54,7 @@ function CheckinLoadingWindow({ model }: { model: string }) {
   }, []);
   return (
     <p role="status" aria-live="polite">
-      Check-in agent setting up · {model} · {secs}s
+      Check-in agent setting up · the check-in model · {secs}s
       {/* The resolve is one blocking call, and a server-side repair retry can push it past a minute. */}
       {secs >= 45
         ? " — the model is slow right now; this can take a couple of minutes. I’ll flag it if the response comes back thin."
@@ -64,16 +63,8 @@ function CheckinLoadingWindow({ model }: { model: string }) {
   );
 }
 
-function EntryList({
-  flow,
-  onReopenDraft,
-  open,
-}: {
-  flow: IngestFlow;
-  onReopenDraft: (draftId: string) => void;
-  // React writes `open` only when the PROP changes, so a poll tick leaves a hand-opened list alone.
-  open: boolean;
-}) {
+// React writes `open` only when the PROP changes, so a poll tick leaves a hand-opened list alone.
+function EntryList({ open }: { open: boolean }) {
   const follow = useThreadFollow();
   const drafts = useRegistry().unstarted;
   // What a fresh campaign starts from, read only while the list is on screen: a run viewed never
@@ -99,21 +90,13 @@ function EntryList({
         {drafts.length > 0 ? `${count(drafts.length, "open check-in")} · ` : ""}
         {counts}
       </summary>
-      <DatasetPickList
-        drafts={drafts}
-        datasets={datasets}
-        origins={origins}
-        onReopenDraft={onReopenDraft}
-        onDiscarded={flow.discarded}
-        onOpenOrigin={flow.openOrigin}
-        onPick={flow.pickDataset}
-        busy={flow.busy}
-      />
+      <DatasetPickList drafts={drafts} datasets={datasets} origins={origins} />
     </details>
   );
 }
 
-function SetupBlocks({ flow }: { flow: IngestFlow }) {
+function SetupBlocks() {
+  const flow = useIngest();
   const { phase } = flow;
   return (
     <>
@@ -126,12 +109,12 @@ function SetupBlocks({ flow }: { flow: IngestFlow }) {
         <Loading>Reading your check-in…</Loading>
       ) : null}
       <FailureLine failure={flow.readFailure} lead="Could not read this check-in." />
-      {phase.stage === "checkin" ? <CheckinLoadingWindow model={phase.model} /> : null}
+      {phase.stage === "checkin" ? <CheckinLoadingWindow /> : null}
       {phase.stage === "collision" ? (
-        <CollisionCard flow={flow} existingSlug={phase.existingSlug} suggestedSlug={phase.suggestedSlug} />
+        <CollisionCard existingSlug={phase.existingSlug} suggestedSlug={phase.suggestedSlug} />
       ) : null}
       {/* Review prints its refusal beside Start; every other stage prints it here. */}
-      {phase.stage === "ready" ? <ReadyBlock flow={flow} /> : <FailureLine failure={flow.failure} />}
+      {phase.stage === "ready" ? <ReadyBlock /> : <FailureLine failure={flow.failure} />}
 
       {flow.awaitingContext ? (
         <div role="note">
@@ -185,7 +168,6 @@ function RefusalDoors({ refusal }: { refusal: Refusal }) {
 export function useIngestItems(threadEmpty: boolean): { head: BlockItem[]; tail: BlockItem[] } {
   const flow = useIngest();
   const { status } = useAuth();
-  const openDraft = (draftId: string) => navigate({ draftId });
   // An anon page mounts no entry, so it reads nothing for one (I5).
   const head: BlockItem[] =
     flow.phase.stage === "idle" && status !== "unauthed"
@@ -193,12 +175,12 @@ export function useIngestItems(threadEmpty: boolean): { head: BlockItem[]; tail:
           {
             id: "ingest-entry",
             kind: "block",
-            node: <EntryList flow={flow} onReopenDraft={openDraft} open={threadEmpty} />,
+            node: <EntryList open={threadEmpty} />,
           },
         ]
       : [];
   const tail: BlockItem[] = [
-    { id: "ingest-setup", kind: "block", node: <SetupBlocks flow={flow} /> },
+    { id: "ingest-setup", kind: "block", node: <SetupBlocks /> },
   ];
   return { head, tail };
 }
@@ -234,7 +216,8 @@ export function IngestComposer() {
   );
 }
 
-function ReadyBlock({ flow }: { flow: IngestFlow }) {
+function ReadyBlock() {
+  const flow = useIngest();
   const blockersId = useId();
   const [refusedFields, setRefusedField] = useRefusedFields();
   const notice = readyData(useRead(machineStatusRead()))?.notice ?? null;
@@ -260,7 +243,7 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
     if (failure) startRef.current?.scrollIntoView({ block: "nearest" });
   }, [failure]);
   if (flow.phase.stage !== "ready" || form === null) return null;
-  const { draft, resolution, raised, degradedCause } = flow.phase;
+  const { draft, turn } = flow.phase;
   // `blocked` mirrors the two served gates, the origin's and the allowance's at the declared budget, and
   // what the card shows and could not send: a field refusing its text.
   const { complete: ready, gaps } = draft.readiness;
@@ -270,7 +253,7 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
   const backend = health === null || health.status === "live" ? null : BACKEND_REACHABILITY_INFO[health.status];
   const refusedText = refusedLine(refusedFields);
   const blocked = !ready || refusal !== null || refusedText !== null;
-  const offered = [...draft.proposals, ...raised];
+  const offered = [...draft.proposals, ...turn.raised];
   // A gap a proposal above answers is settled there, by its Apply: its step stays closed.
   const gapped = new Set<Step | null>(gaps.filter((g) => !offered.some((o) => o.field === g.field)).map((g) => g.step));
   const steps = (draft.setup_schema as FieldSchema).properties ?? {};
@@ -284,9 +267,9 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
   return (
     <RefusedProvider value={setRefusedField}>
     <div className="chat-msg ai ingest-ready">
-      {degradedCause ? (
+      {turn.degraded_cause ? (
         <p role="status">
-          The check-in came back degraded — {degradedCause}. Re-run it, or adjust the setup
+          The check-in came back degraded — {turn.degraded_cause}. Re-run it, or adjust the setup
           below by hand before starting.{" "}
           <button type="button" disabled={flow.busy || flow.turnRefusal !== null} onClick={flow.rerunCheckin}>
             {flow.busy ? "Re-running…" : "Re-run check-in"}
@@ -297,9 +280,8 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
 
       {!ready || draft.proposals.length > 0 ? (
         <OriginCheckinPanel
-          lastResolution={resolution}
+          lastResolution={turn.last_resolution}
           raised={offered}
-          onApply={flow.applyPatch}
         />
       ) : null}
 
@@ -309,7 +291,7 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
         answer={roots.length > 0 ? roots.map((r) => r.label).join(" vs ") : (pipeline?.optimizer ?? null)}
         gapped={gapped}
       >
-        <OptimizerSetupSection onApply={flow.applyPatch} />
+        <OptimizerSetupSection />
         {pipeline && (
           <RootsEditor
             value={form.compared}
@@ -333,21 +315,13 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
 
       <SetupStep step="scoring" answer={scoringAnswer(draft)} gapped={gapped}>
         {steps.scoring ? (
-          <ScoringSection draft={draft} schema={steps.scoring} onApply={flow.applyPatch} onCommit={commit} />
+          <ScoringSection draft={draft} schema={steps.scoring} onCommit={commit} />
         ) : null}
       </SetupStep>
 
       <SetupStep step="pipeline" answer={pipelineLabel(draft)} gapped={gapped}>
-        <PipelineSetupSection draft={draft} onApply={flow.applyPatch}>
-          <PipelineDependencies
-            dependencies={draft.dependencies}
-            answerTermsSize={draft.answer_terms_size}
-            headers={draft.held.headers}
-            targetColumn={draft.held.column_ground_truth}
-            onUpload={flow.uploadAnswerTerms}
-            onBuildFromColumn={flow.buildAnswerTermsFromColumn}
-            busy={flow.busy}
-          />
+        <PipelineSetupSection draft={draft}>
+          <PipelineDependencies draft={draft} />
         </PipelineSetupSection>
       </SetupStep>
 
@@ -410,15 +384,8 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
   );
 }
 
-function CollisionCard({
-  flow,
-  existingSlug,
-  suggestedSlug,
-}: {
-  flow: IngestFlow;
-  existingSlug: string;
-  suggestedSlug: string;
-}) {
+function CollisionCard({ existingSlug, suggestedSlug }: { existingSlug: string; suggestedSlug: string }) {
+  const flow = useIngest();
   return (
     <div className="chat-msg ai" role="group" aria-label="Dataset name already exists">
       <p>
