@@ -1,10 +1,7 @@
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
 from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OVERHEAD, UntrustedText, fence_untrusted
-
-if TYPE_CHECKING:
-    from promptpotter.application.optimizers.potter.dispatch.bundle import Item
+from promptpotter.application.optimizers.potter.dispatch.bundle import Item
 
 SECTION_SEP = "\n\n"
 

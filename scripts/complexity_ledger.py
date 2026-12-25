@@ -58,7 +58,7 @@ BASELINE = {
     # `Settings` fields — what the environment can set.
     "settings_env": 37,
     # Parameters annotated `Any`.
-    "any_params": 30,
+    "any_params": 29,
     # `dict[str, Any]` maps declared in `domain/`.
     "domain_any_maps": 51,
     # Models that opt out of `StrictModel`'s `extra="forbid"`.
@@ -74,7 +74,7 @@ BASELINE = {
     # line the welcome, `new` and `resume` say on entry (`_say_release`).
     "deferred_imports": 9,
     # `TYPE_CHECKING` imports on a file-level import cycle: a knot hidden, not cut (`_type_cycles`).
-    "type_cycles": 5,
+    "type_cycles": 0,
     # Imports against the import ladder (`gatehouse/layering.py::_LADDER`), a member's past its fence among them;
     # `--edges` prints each under the knot that holds it.
     "ladder_edges": 7,

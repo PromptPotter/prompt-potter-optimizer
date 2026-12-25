@@ -45,7 +45,7 @@ def warm(root: Root) -> list[str]:
     return faults
 
 
-async def periodic_sweep(root: Root, *, interval_s: float = SWEEP_EVERY_S) -> None:
+async def periodic_sweep(root: Root) -> None:
     """The reclaim, then the prices: the home's rates, so an API that launches nothing prices off a
     list at most a day old, the route answers, whose one refresher this loop is, and the release
     check `/me` reads. At boot the prices, so a restart serves no day-old one, then the warm, so the
@@ -59,5 +59,5 @@ async def periodic_sweep(root: Root, *, interval_s: float = SWEEP_EVERY_S) -> No
     while True:
         for step in steps:
             await asyncio.to_thread(step)
-        await asyncio.sleep(interval_s)
+        await asyncio.sleep(SWEEP_EVERY_S)
         steps = [functools.partial(sweep, root), *prices]
