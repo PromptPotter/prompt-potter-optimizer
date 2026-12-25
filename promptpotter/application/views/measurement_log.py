@@ -1,7 +1,7 @@
 """The measurement log and one cell opened; a cell is read from ONE place, the archive, and graded per read."""
 
 from collections import Counter
-from collections.abc import Collection, Mapping
+from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from functools import partial
 from typing import Any, NamedTuple
@@ -34,7 +34,7 @@ from promptpotter.domain.cell_rows import (
     hit_spread,
 )
 from promptpotter.domain.cycle_paths import CycleHop, Subject, decode_cycle_path, encode_cycle_path
-from promptpotter.domain.cycle_state import BOUGHT_ANSWERS, OWN_ROUNDS, STANDING_ROUNDS
+from promptpotter.domain.cycle_state import BOUGHT_ANSWERS, OWN_ROUNDS, STANDING_ROUNDS, StandingRounds
 from promptpotter.domain.dashboard_rows import sample_status
 from promptpotter.domain.evaluator import Evaluator, role_ids
 from promptpotter.domain.fitness_fold import role_level
@@ -48,6 +48,7 @@ from promptpotter.domain.scoring import (
     EvaluatorFacts,
     GradedCell,
     PipelineData,
+    RoleWord,
     SampleStatus,
     ground_truth_text,
     is_verifier_graded,
@@ -59,7 +60,7 @@ from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
 from promptpotter.infrastructure.store.read_model import Moment, derived, line_walks, read_line
 from promptpotter.infrastructure.store.stores import Stores, inner_tree, resolve_cycle_path
-from promptpotter.shared.errors import BadRequestError, ConflictError, NotFoundError, OperatorInputError
+from promptpotter.shared.errors import BadRequestError, ConflictError, NotFoundError, OperatorInputError, PotterError
 from promptpotter.shared.measurement_context import RoleScope
 
 _SPAN_KEYS = frozenset({"step_tokens", "step_timings", "terminal_node", "total_time"})
@@ -80,26 +81,31 @@ def _fitness(cell: GradedCell, evaluator: EvaluatorFacts) -> float | None:
     return cell.value(part) if cell.scored(part) else None
 
 
-def _row_cell(cell: GradedCell, evaluator: EvaluatorFacts, *, key: str, position: int) -> CellRow:
+def _row_cell(cell: GradedCell, evaluator: EvaluatorFacts | None, *, key: str, position: int) -> CellRow:
     facts = cell.facts
-    fitness = _fitness(cell, evaluator)
+    fitness = None if evaluator is None else _fitness(cell, evaluator)
     if facts.answer is None:
         raise KeyError(f"the cell of sample {facts.sample_key} names no archive answer")
     return CellRow(
         position=position,
         answer=facts.answer,
         candidate=key,
-        status=sample_status(cell, evaluator.graded_parts),
+        status="UNSC" if evaluator is None else sample_status(cell, evaluator.graded_parts),
         fitness=fitness,
-        fitness_text=None if fitness is None else level_text(fitness, evaluator.role("fitness").unit),
+        fitness_text=None
+        if fitness is None or evaluator is None
+        else level_text(fitness, evaluator.role("fitness").unit),
         cached=facts.cached,
         predicted=_trim(facts.predicted),
     )
 
 
-def _scope_cells(sheet: CellSheet, key: str, wanted: Mapping[str, int]) -> list[ScopeCell]:
+def _scope_cells(
+    sheet: CellSheet, evaluator: EvaluatorFacts | None, key: str, wanted: Mapping[str, int]
+) -> list[ScopeCell]:
+    """*sheet*'s rows as *evaluator* grades them, ungraded where it is unread."""
     held = (cell for cell in sheet if cell.key in wanted)
-    return [(_row_cell(cell, sheet.evaluator, key=key, position=wanted[cell.key]), cell) for cell in held]
+    return [(_row_cell(cell, evaluator, key=key, position=wanted[cell.key]), cell) for cell in held]
 
 
 def _span(
@@ -274,31 +280,59 @@ def cycle_hard_samples(stores: Stores, hop: CycleHop, rounds: list[Round], confi
 
 
 class _Grader(NamedTuple):
-    """One evaluator of a scope, the cycle it is read off and the first round it graded."""
+    """One evaluator of a scope and a cycle it is read off."""
 
     evaluator: Evaluator
     at: CycleHop
-    start: int
     address: str
+    # Why that cycle's own reads nothing: its cells are laid by the line's *evaluator* and read ungraded.
+    fault: PotterError | None = None
+
+    @property
+    def facts(self) -> EvaluatorFacts | None:
+        return None if self.fault else self.evaluator.facts
+
+    @property
+    def reads(self) -> tuple[str, ...]:
+        """The parts a row reads: two graders reading the same ones are one."""
+        return (self.address,) if self.facts is None else _row_parts(role_ids(self.facts))
 
 
-def _line_graders(stores: Stores, hop: CycleHop, moment: Moment | None) -> list[_Grader]:
-    """Who graded *hop*'s rounds, oldest first: a round closed on the evaluator of the cycle that ran it, so one a fork
-    kept reads under its parent's wherever a role's part is another there."""
+def _row_parts(ids: Mapping[RoleWord, str]) -> tuple[str, str]:
+    return ids["fitness"], ids["hit"]
 
-    def grader(at: CycleHop, moment: Moment | None) -> _Grader:
-        entered = stores.campaigns.read(at, OWN_ROUNDS, moment=moment).entered
-        evaluator = resolved(stores, stores.campaigns.campaign_cycle(at)).evaluator
-        return _Grader(evaluator, at, entered or 0, stores.campaigns.subject(at).address)
 
-    graders = [below := grader(hop, moment)]
-    while below.start and (index := stores.campaigns.load(below.at, moment=None)) and (up := index.parent_cycle_id):
-        below = grader(CycleHop(campaign_id=hop.campaign_id, cycle_id=up), None)
-        oldest = graders[0]
-        if role_ids(below.evaluator.facts) == role_ids(oldest.evaluator.facts):
-            graders[0] = oldest._replace(start=min(oldest.start, below.start))
-        else:
-            graders.insert(0, below)
+def _line_graders(
+    stores: Stores, own: _Grader, standing: StandingRounds, rounds: Iterable[int], moment: Moment | None
+) -> dict[int, _Grader]:
+    """Who grades each of *rounds*, newest first: *own*, the line's own cycle's, wherever the parts a row reads are the
+    ones the round closed on (`StandingRounds.graded_under`), else the cycle's that ran it."""
+    campaigns = stores.campaigns
+
+    def ran(rnd: int) -> CycleHop:
+        at, read_at = own.at, moment
+        while rnd < (campaigns.read(at, OWN_ROUNDS, moment=read_at).entered or 0):
+            if (index := campaigns.load(at, moment=None)) is None or index.parent_cycle_id is None:
+                break
+            at, read_at = CycleHop(campaign_id=at.campaign_id, cycle_id=index.parent_cycle_id), None
+        return at
+
+    def read(at: CycleHop) -> _Grader:
+        address = campaigns.subject(at).address
+        try:
+            return _Grader(resolved(stores, campaigns.campaign_cycle(at)).evaluator, at, address)
+        except CAMPAIGN_UNREAD as unread:
+            return _Grader(own.evaluator, at, address, unread)
+
+    graders, by_parts, by_cycle = {}, {own.reads: own}, {own.at: own}
+    for rnd in sorted(rounds, reverse=True):
+        filed = standing.graded_under.get(rnd)
+        if filed is not None and _row_parts(filed) == own.reads:
+            graders[rnd] = own
+            continue
+        if (at := ran(rnd)) not in by_cycle:
+            by_cycle[at] = read(at)
+        graders[rnd] = by_parts.setdefault(by_cycle[at].reads, by_cycle[at])
     return graders
 
 
@@ -325,9 +359,12 @@ def _campaign_made(
     hops = campaigns.campaign_cycle_hops(campaign_id)
     buying = {hop: held for hop in hops if (held := campaigns.read(hop, BOUGHT_ANSWERS).intersection(answers))}
     cycles = [campaigns.campaign_cycle(hop) for hop in buying]
-    graders = [_Grader(resolved(stores, at).evaluator, at.hop, 0, campaigns.subject(at.hop).address) for at in cycles]
+    graders = {
+        (made := resolved(stores, at).evaluator).id: _Grader(made, at.hop, campaigns.subject(at.hop).address)
+        for at in cycles
+    }
     thresholds = {cycle_config(stores, at).config.optimization.elimination_n_min for at in cycles}
-    return {grader.evaluator.id: grader for grader in graders}, set().union(*buying.values()), thresholds
+    return graders, set().union(*buying.values()), thresholds
 
 
 def _dataset_makers(stores: Stores, name: str, answers: Collection[str]) -> _Makers:
@@ -400,8 +437,8 @@ class _ScopeRead:
     cells: list[ScopeCell]
     measured: set[str]
     order: HardSampleOrder
-    # Each evaluator the cells were graded under, oldest first.
-    graders: list[_Grader]
+    # Each evaluator the cells were graded under, by its `CellCandidate.graded_at`, newest first.
+    graders: dict[str, _Grader]
     ungraded: int
     scale_thresholds: tuple[int, ...]
     unreadable: dict[str, str]
@@ -419,7 +456,7 @@ def _scope_read(cells: CellsScope, *, order: HardSampleOrder | None, round: int 
             ]
         makers = _dataset_makers(art_store, cells.name, {a.answer for _, answers in populations for a in answers})
         thresholds, unreadable, positions = makers.scale_thresholds, makers.unreadable, bank.position_of
-        graders = [] if makers.grader is None else [makers.grader]
+        graders = {} if makers.grader is None else {makers.grader.address: makers.grader}
         view = _dataset_view(art_store, cells.name, bank, makers)
         columns, held, ungraded = _dataset_cells(art_store, populations, makers, positions)
         rows = held if round is None else []
@@ -429,16 +466,17 @@ def _scope_read(cells: CellsScope, *, order: HardSampleOrder | None, round: int 
         moment = (
             None if cells.at is None else Moment(CycleLayout(cycle_dir_for(art_store.base_dir, hop)).ledger, cells.at)
         )
-        graders = _line_graders(art_store, hop, moment)
-        config = cycle_config(art_store, art_store.campaigns.campaign_cycle(hop)).config
+        at = art_store.campaigns.campaign_cycle(hop)
+        reader = _Grader(resolved(art_store, at).evaluator, hop, art_store.campaigns.subject(hop).address)
+        config = cycle_config(art_store, at).config
         drawn = drawn_partition(art_store.campaigns, hop)
         bank = drawn_bank(cells.stores, drawn)
         positions = {bank.samples[slot].key: slot for slot in drawn.bank_ids}
-        view = cycle_hard_samples(
-            art_store, hop, closed_rounds(art_store, hop, graders[-1].evaluator, moment=None), config
-        )
-        columns, held, rows = _cycle_cells(art_store, hop, graders, positions, moment, round)
-        ungraded, thresholds, unreadable = 0, (config.optimization.elimination_n_min,), {}
+        view = cycle_hard_samples(art_store, hop, closed_rounds(art_store, hop, reader.evaluator, moment=None), config)
+        graders, columns, held, rows = _cycle_cells(art_store, reader, positions, moment, round)
+        ungraded = sum(graders[columns[c.candidate].graded_at].fault is not None for c, _ in rows)
+        thresholds = (config.optimization.elimination_n_min,)
+        unreadable = {g.at.campaign_id: g.fault.code for g in graders.values() if g.fault is not None}
         order = order or config.hard_sample_order
     return _ScopeRead(
         bank=bank,
@@ -456,22 +494,17 @@ def _scope_read(cells: CellsScope, *, order: HardSampleOrder | None, round: int 
 
 
 def _cycle_cells(
-    stores: Stores,
-    hop: CycleHop,
-    graders: list[_Grader],
-    wanted: Mapping[str, int],
-    moment: Moment | None,
-    round: int | None,
-) -> tuple[dict[str, CellCandidate], list[ScopeCell], list[ScopeCell]]:
-    """A column is an INDIVIDUAL under one of *graders*, named by the arm it first was, so one a later round carried is
-    served once per evaluator its cells were graded on; its cells over the line, then those *round* (else the line) filed."""
-    cycle_dir = cycle_dir_for(stores.base_dir, hop)
-
-    def grader_of(rnd: int) -> _Grader:
-        return next(g for g in reversed(graders) if g.start <= rnd or g is graders[0])
-
+    stores: Stores, reader: _Grader, wanted: Mapping[str, int], moment: Moment | None, round: int | None
+) -> tuple[dict[str, _Grader], dict[str, CellCandidate], list[ScopeCell], list[ScopeCell]]:
+    """The line's graders (`_line_graders`, *reader* its own cycle's), then its columns: an INDIVIDUAL under one of
+    them, named by the arm it first was, so one a later round carried is served once per evaluator its cells were
+    graded on; its cells over the line, then those *round* (else the line) filed."""
+    cycle_dir = cycle_dir_for(stores.base_dir, reader.at)
     walks = line_walks(cycle_dir, moment=moment)
     standing = read_line(cycle_dir, STANDING_ROUNDS, moment=moment)
+    rounds = {rnd for rnd, _ in standing.arms} | {walk.round for held in walks.values() for walk in held}
+    graded = _line_graders(stores, reader, standing, rounds, moment)
+    graders = {g.address: g for g in (reader, *graded.values())}
     columns: dict[str, CellCandidate] = {}
     cells: list[ScopeCell] = []
     own: list[ScopeCell] = []
@@ -479,34 +512,36 @@ def _cycle_cells(
         state = arm.state
         if state.invalid:
             continue
-        name, individual_id, walked = arm_name(arm_key, state, round_no), state.individual.id, grader_of(round_no)
+        name, individual_id, walked = arm_name(arm_key, state, round_no), state.individual.id, graded[round_no]
         if round_no == round:
             closed = standing.rounds.get(round_no)
             filed = arm.rows.addresses() if closed is None else closed.cells.get(arm_key, [])
             unanswered = () if closed is None else closed.unanswered.get(arm_key, ())
             sheet = walked_rows(stores, filed, walked.evaluator, unanswered).standing()
-            own += _scope_cells(sheet, f"{walked.at.cycle_id}/{individual_id}", wanted)
+            own += _scope_cells(sheet, walked.facts, f"{walked.at.cycle_id}/{individual_id}", wanted)
         live = isinstance(state, Proposed | Measuring)
-        for grader in graders:
+        for grader in sorted(graders.values(), key=lambda g: g is not walked):
             key = f"{grader.at.cycle_id}/{individual_id}"
             if (column := columns.get(key)) is not None:
                 columns[key] = column.model_copy(update={"live": column.live or live})
                 continue
-            held = [walk for walk in walks.get(individual_id, ()) if grader_of(walk.round) is grader]
+            held = [walk for walk in walks.get(individual_id, ()) if graded[walk.round] is grader]
             if not held and grader is not walked:
                 continue
-            late = grader is not graders[0] and name.round < grader.start
+            again = [rnd for rnd, g in graded.items() if g is grader and rnd > name.round]
+            late = again and graded.get(name.round, grader) is not grader
             columns[key] = CellCandidate(
                 key=key,
-                label=f"{name.label} · graded from round {grader.start}" if late else str(name.label),
+                label=f"{name.label} · graded from round {min(again)}" if late else str(name.label),
                 candidate_id=individual_id,
                 round=round_no,
-                cycle_id=hop.cycle_id,
+                cycle_id=reader.at.cycle_id,
                 live=live,
                 graded_at=grader.address,
             )
-            cells += _scope_cells(walks_sheet(stores, held, grader.evaluator, RoleScope.REPORT), key, wanted)
-    return columns, cells, cells if round is None else own
+            sheet = walks_sheet(stores, held, grader.evaluator, RoleScope.REPORT)
+            cells += _scope_cells(sheet, grader.facts, key, wanted)
+    return graders, columns, cells, cells if round is None else own
 
 
 def _dataset_cells(
@@ -544,32 +579,33 @@ def _dataset_cells(
         columns[key] = CellCandidate(
             key=key, label=f"{entry.name} {key[:8]}", created_at=entry.created_at, graded_at=grader.address
         )
-        cells += _scope_cells(sheet, key, wanted)
+        cells += _scope_cells(sheet, evaluator.facts, key, wanted)
     return columns, cells, ungraded
 
 
-class _Level(NamedTuple):
-    """THE fold over a scope's cells: ``value`` pools each column's standing cells the newest evaluator that graded any
-    did, its ``rows``; ``n`` counts every graded cell, ``parted`` those an earlier evaluator graded, in no level here."""
-
-    value: float | None
-    n: int
-    parted: int
-    rows: list[ScopeCell]
-    evaluator: Evaluator | None
+def _by_sample(cells: list[ScopeCell]) -> dict[str, list[ScopeCell]]:
+    held: dict[str, list[ScopeCell]] = {}
+    for c in cells:
+        held.setdefault(c[1].key, []).append(c)
+    return held
 
 
-def _level(cells: list[ScopeCell], scope: _ScopeRead) -> _Level:
-    level = _Level(None, 0, 0, [], None)
-    for grader in scope.graders:
-        rows = [c for c in cells if scope.columns[c[0].candidate].graded_at == grader.address]
-        columns: dict[str, list[GradedCell]] = {}
-        for row, cell in rows:
-            columns.setdefault(row.candidate, []).append(cell)
-        held = role_level("fitness", *map(grader.evaluator.graded, columns.values()), banded=False)
-        if held is not None and held.n:
-            level = _Level(held.value, level.n + held.n, level.n, rows, grader.evaluator)
-    return level
+def _under(cells: list[ScopeCell], scope: _ScopeRead, reader: Evaluator | None, role: RoleWord) -> list[ScopeCell]:
+    """Those of *cells* whose *role* read the part *reader*'s does: no level joins two."""
+    part = None if reader is None else reader.role(role).id
+    under = {at for at, g in scope.graders.items() if g.facts is not None and g.facts.role(role).id == part}
+    return [c for c in cells if scope.columns[c[0].candidate].graded_at in under]
+
+
+def _level(cells: list[ScopeCell], reader: Evaluator | None) -> float | None:
+    """The fitness level of *cells*, each graded on *reader*'s part, pooled by column."""
+    if reader is None:
+        return None
+    columns: dict[str, list[GradedCell]] = {}
+    for row, cell in cells:
+        columns.setdefault(row.candidate, []).append(cell)
+    held = role_level("fitness", *map(reader.graded, columns.values()), banded=False)
+    return None if held is None or not held.n else held.value
 
 
 def measurement_log(
@@ -583,7 +619,8 @@ def measurement_log(
     status: SampleStatus | None,
 ) -> CellsResponse:
     """A cycle scope's ``at`` replays its ledger to that line, under the ranking as it stands NOW. Counts and means are
-    of all that was asked for, whatever samples the page holds."""
+    of all that was asked for, whatever samples the page holds, every level under ONE evaluator: the newest that graded
+    any of it."""
     scope = _scope_read(cells, order=order, round=round)
     slot = {key: i for i, key in enumerate(scope.columns)}
     kept = [
@@ -594,25 +631,27 @@ def measurement_log(
     ]
     # Stable, so the walk order inside a candidate survives.
     kept.sort(key=lambda c: slot[c[0].candidate])
-    by_sample: dict[str, list[ScopeCell]] = {}
-    for c in kept:
-        by_sample.setdefault(c[1].key, []).append(c)
-
     ranked_by, ranking = rank_hard_samples(scope.view, scope.positions, measured=scope.measured, order=scope.order)
     # The position in the UNFILTERED ranking.
     rank_of = {key: i for i, key in enumerate(ranking, 1)}
     asked, candidates = ranking, [*scope.columns.values()]
     if candidate_id is not None or round is not None or status is not None:
-        held = {c.candidate for c, _ in kept}
-        asked, candidates = [key for key in ranking if key in by_sample], [c for c in candidates if c.key in held]
+        held, keys = {c.candidate for c, _ in kept}, {cell.key for _, cell in kept}
+        asked, candidates = [key for key in ranking if key in keys], [c for c in candidates if c.key in held]
+
+    graded = [c for c in kept if c[0].fitness is not None]
+    graded_at = {scope.columns[c.candidate].graded_at for c, _ in graded}
+    reader = next((g.evaluator for at, g in scope.graders.items() if at in graded_at or not graded_at), None)
+    unit = None if reader is None else reader.role("fitness").unit
+    # A level parts where the part of the role it reads moved, and nowhere else.
+    levelled = _by_sample(_under(graded, scope, reader, "fitness"))
+    hits = _by_sample(_under(graded, scope, reader, "hit"))
 
     def _item(key: str) -> DatasetItem:
-        level = _level(by_sample.get(key, []), scope)
-        hit = None if level.evaluator is None else level.evaluator.part("hit")
-        graded = [
-            (c.fitness, cell.value(hit))
-            for c, cell in level.rows
-            if c.fitness is not None and hit is not None and cell.scored(hit)
+        value = _level(levelled.get(key, []), reader)
+        hit = "" if reader is None else reader.part("hit")
+        spread = [
+            (c.fitness, cell.value(hit)) for c, cell in hits.get(key, []) if c.fitness is not None and cell.scored(hit)
         ]
         sample = scope.bank.samples[scope.positions[key]]
         on_ruler = scope.view.difficulty(key)
@@ -626,12 +665,10 @@ def measurement_log(
             delta=on_ruler.delta,
             delta_se=on_ruler.delta_se,
             pick_score=on_ruler.pick_score,
-            n_measured=level.n,
-            mean_fitness=level.value,
-            mean_fitness_text=None
-            if level.value is None or level.evaluator is None
-            else level_text(level.value, level.evaluator.role("fitness").unit),
-            hit_spread=hit_spread(graded),
+            n_measured=len(levelled.get(key, [])),
+            mean_fitness=value,
+            mean_fitness_text=None if value is None or unit is None else level_text(value, unit),
+            hit_spread=hit_spread(spread),
         )
 
     items = [_item(key) for key in asked]
@@ -640,14 +677,13 @@ def measurement_log(
     capped = None if max_unmeasured is None else sum(key in scope.measured for key in asked) + max_unmeasured
     samples = items[:capped][:limit]
     shown = {item.position for item in samples}
-    level = _level(kept, scope)
-    reads = level.evaluator or (scope.graders[-1].evaluator if scope.graders else None)
+    pooled = [c for held in levelled.values() for c in held]
     return CellsResponse(
         name=cells.name,
         scope=cells.scope,
         order=ranked_by,
         ruler=scope.view.ruler,
-        unit=None if reads is None else reads.role("fitness").unit,
+        unit=unit,
         samples=samples,
         never_hit=spreads["never"],
         partly_hit=spreads["partly"],
@@ -656,10 +692,10 @@ def measurement_log(
         unmeasured_samples=spreads["unmeasured"],
         candidates=candidates,
         cells=[c for c, _ in kept if c.position in shown],
-        total_measurements=level.n,
-        parted_measurements=level.parted,
+        total_measurements=len(graded),
+        parted_measurements=len(graded) - len(pooled),
         ungraded_measurements=scope.ungraded,
         unreadable_campaigns=scope.unreadable,
         scale_thresholds=list(scope.scale_thresholds),
-        mean_fitness=level.value,
+        mean_fitness=_level(pooled, reader),
     )
