@@ -309,7 +309,13 @@ CHECKS: tuple[Check, ...] = (
         "py",
         definitions_open,
         mb=0,
-        reads=(*ENGINE_RUNTIME, "research/datasets/", *code("scripts/gatehouse/definitions_open.py")),
+        reads=(
+            *ENGINE_RUNTIME,
+            "research/datasets/",
+            *code("scripts/gatehouse/definitions_open.py"),
+            "scripts/processes.py",  # the generator's writer
+        ),
+        writes=("research/datasets/unwritten-rules/",),
     ),
     Check("instruction-files", "py", instruction_files, mb=45, tier="commit", reads=_TREE),  # 33 Windows
     Check("doc-claims", "py", doc_claims, mb=170, reads=_TREE),  # 135 Windows
