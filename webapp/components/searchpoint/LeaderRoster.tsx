@@ -93,6 +93,7 @@ export function LeaderRoster({ leader, onRead }: { leader: LeaderEvidence; onRea
     <section className="ev-roster" aria-label="What Leader reads">
       <DataTable ariaLabel="What Leader reads" columns={columns} rows={rows} getRowId={(r) => pinText(r.pin)} maxHeight="40vh" />
       {evidence?.comparability.roster_note && <p className="note-info">{evidence.comparability.roster_note}</p>}
+      {rows.map((r) => r.refused && <Said key={pinText(r.pin)} tone="warn" label={`${r.pin.address}: ${r.refused}`} />)}
       {rows.map((r) =>
         r.reading && r.reading.comparable !== true && !evidence?.comparability.roster_note ? (
           <Said key={pinText(r.pin)} tone="warn" label={`${r.reading.label}: ${r.reading.comparable_note}`} />

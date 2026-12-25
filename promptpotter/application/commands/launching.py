@@ -368,7 +368,7 @@ def launch_cancels(jobs: list[Job], stores: Stores, door: Door) -> list[CommandC
             raise ConflictError(f"{job.what} runs in a workspace this caller does not hold", code="task_uncancellable")
         if refusal := stores.campaigns.run_state(job.hop).pause_refusal:
             raise ConflictError(f"{job.what}: {refusal.message}", code="task_uncancellable")
-        pause = PauseCyclePayload(**dict(job.hop), reason="command cancelled")
+        pause = PauseCyclePayload(address=job.hop.address, reason="command cancelled")
         acts.append(CommandCall(pause, key, door=door))
     return acts
 
@@ -508,7 +508,7 @@ async def start_run(dispatched: DispatchedToCycle[StartRunPayload]) -> LaunchAns
 async def _start_run_act(acting: _Acting[StartRunPayload]) -> CycleHop:
     """Admits, on the cycle its job claimed at its ask."""
     stores, payload = acting.stores, acting.payload
-    at = stores.campaigns.campaign_cycle(CycleHop(campaign_id=payload.campaign_id, cycle_id=payload.cycle_id))
+    at = stores.campaigns.campaign_cycle(payload.hop)
     _start_refused(stores, at, payload, own_job=acting.job.job_id)
     await _reachable(stores, at.campaign)
     declared, armed = cycle_config(stores, at).config.optimization.budget, stores.campaigns.armed_budget(at)
@@ -526,7 +526,7 @@ async def fork_cycle(dispatched: DispatchedToCycle[ForkCyclePayload]) -> LaunchA
         raise refused
     name, on = campaign_dataset(stores, at.campaign).name, at.campaign.campaign_id
     # The start's prompt edits bank before a slot is asked, as a draft's edit banks its own.
-    await asyncio.to_thread(library.bank_versions, stores, payload.start, experiment=payload.campaign_id)
+    await asyncio.to_thread(library.bank_versions, stores, payload.start, experiment=on)
     holder = CampaignLaunch(name, slot=dispatched.call.slot, campaign_id=on)
     return _answered(dispatched, await _asked(dispatched, holder))
 
@@ -539,7 +539,7 @@ async def _fork_act(acting: _Acting[ForkCyclePayload]) -> CycleHop:
     scope withdraws it (`Opening.withdrawn`), its asker gone during its stand included. Its cycle is opened once here,
     before its parent is touched: one its run could not open refuses the fork."""
     stores, payload, opening = acting.stores, acting.payload, acting.opening
-    parent = stores.campaigns.campaign_cycle(CycleHop(campaign_id=payload.campaign_id, cycle_id=payload.cycle_id))
+    parent = stores.campaigns.campaign_cycle(payload.hop)
     read, laid = fork_laid(stores, parent, payload)
     await _reachable(stores, parent.campaign)
     ask = _fork_ask(stores, parent, payload, laid.config)
@@ -586,7 +586,7 @@ async def _leave_parent(dispatcher: CommandDispatcher, parent: CycleHop, fork: C
         return
     if await asyncio.to_thread(dispatcher.job_registry.cancel_queued, holder.job.job_id) is not None:
         return
-    pause = PauseCyclePayload(**dict(parent), reason=f"superseded by fork {fork.cycle_id}")
+    pause = PauseCyclePayload(address=parent.address, reason=f"superseded by fork {fork.cycle_id}")
     with contextlib.suppress(RefusalError):
         await dispatcher.dispatch(CommandCall(pause, door=door))
 
@@ -776,7 +776,7 @@ def job_act(program: object | None = None, rows: Sequence[Sample] | None = None)
         hop = await _ACTS[record.kind](_Acting(dispatcher, opening, job, payload, program, rows))
         if isinstance(payload, LaunchPayload) and payload.lookahead is not None:
             # Before the walk's first cell, so an origin's cells are held ahead too.
-            pressed = SetSampleLookaheadPayload.model_validate({**dict(hop), **payload.lookahead.model_dump()})
+            pressed = SetSampleLookaheadPayload(address=hop.address, **dict(payload.lookahead))
             await dispatcher.dispatch(CommandCall(pressed, door=command.door))
         async with AsyncExitStack() as bound:
             yield await cycle_opened(stores, hop, bound, program=program)

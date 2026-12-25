@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { commands, cycleAddress } from "@/lib/api";
+import { commands } from "@/lib/api";
 import {
   type Budget,
   type CapReading,
@@ -10,6 +10,7 @@ import {
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
 import { capInput, parseCapIn, type Cap } from "@/lib/run-limits";
+import { useViewedCycle } from "@/lib/state/lineage";
 import { useViewed } from "@/lib/state/workspace";
 import { Button, Dialog, FailureLine, Switch } from "@/components/ui";
 
@@ -41,14 +42,13 @@ interface Props {
 }
 
 export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
-  const viewed = useViewed();
-  const viewedPath = viewed?.path ?? null;
+  const address = useViewed()?.address ?? null;
+  const cycle = useViewedCycle();
   // Where its reader may not file `set-limits`, the caps read, unpressable.
-  const filer = useFiles(viewedPath);
+  const filer = useFiles(address);
   const files = filer("set-limits");
   const [drafts, setDrafts] = useState<Drafts>(() => draftsOf(caps));
   // Never remounted on a unit switch: unseeded, `apply()` writes the prior cycle's caps on the new.
-  const address = viewed?.address ?? null;
   const key = `${address}|${capsKey(caps)}`;
   const [confirmingHalt, setConfirmingHalt] = useState(false);
   const [prevKey, setPrevKey] = useState(key);
@@ -62,7 +62,7 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
   const [note, setNote] = useState<{ at: string | null; text: string } | null>(null);
   const said = note?.at === address ? note.text : null;
   const pending = cmd.pending !== null;
-  const disabled = !viewedPath || !files;
+  const disabled = !address || !files;
 
   // Only a CHANGED axis is named: an unnamed one stays as it stands; a lift is named `unbounded`.
   const typed = {} as Record<CapAxis, Cap>;
@@ -79,11 +79,11 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
   const isHalt = caps.some((cap) => next[cap.axis] === 0);
 
   const send = async (change: { budget?: Budget; overshoot?: boolean }, applied: string) => {
-    if (!viewedPath) return;
+    if (!address) return;
     setConfirmingHalt(false);
     setNote(null);
     const r = await cmd.run("set-limits", () =>
-      commands["set-limits"]({ ...cycleAddress(viewedPath), ...change }),
+      commands["set-limits"]({ address, ...change }),
     );
     if (r.ok) setNote({ at: address, text: applied });
   };
@@ -208,7 +208,7 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
           </>
         }
       >
-        <p>{`Setting a cap to 0 stops ${viewed?.leaf.cycleId ?? "this unit"} after the current round completes. Measurements so far are preserved; you can resume later by raising the cap and re-running.`}</p>
+        <p>{`Setting a cap to 0 stops ${cycle?.label ?? "this unit"} after the current round completes. Measurements so far are preserved; you can resume later by raising the cap and re-running.`}</p>
       </Dialog>
     </div>
   );

@@ -22,6 +22,7 @@ from pydantic import (
 from promptpotter.domain.bulletin import BULLETIN_TEXT_CHARS
 from promptpotter.domain.campaign import ArmName, ArmSeat
 from promptpotter.domain.command_kinds import CommandKind
+from promptpotter.domain.cycle_paths import CycleAddress, CycleHop, CyclePath, Subject
 from promptpotter.domain.dataset_name import DatasetName
 from promptpotter.domain.draft_edit import CampaignLayer, EditDraftPatch, OptimizationOverrides
 from promptpotter.domain.records.lineage import CycleStart
@@ -35,6 +36,9 @@ from promptpotter.shared.worded import Worded
 
 # A dataset a payload names, as long as a store's path segment may run.
 PayloadDatasetName = Annotated[DatasetName, Field(min_length=1, max_length=64)]
+
+# The longest cycle address: a chain of `store/lineage_queries.py::MAX_CYCLE_DEPTH` hops, each of two ids.
+CYCLE_ADDRESS_CHARS = 1024
 
 # The longest command id a door sends or names; `CommandCall` mints a uuid's 36.
 COMMAND_ID_CHARS = 64
@@ -62,31 +66,35 @@ class CliSpelled(StrictModel):
         return path if held is not None and held.is_required() else f"--{path.rpartition('.')[2].replace('_', '-')}"
 
 
-DESCEND_TAIL = (
-    "The L4 inner-cycle tail: `~`-joined `campaign::cycle` hops below the root hop, the "
-    "hierarchy address's `inside` byte-exact."
-)
-
-
 class CampaignAddressed(CliSpelled):
     """A campaign's address, a command's or a read's."""
 
     campaign_id: str = Field(
-        min_length=1,
-        max_length=128,
-        description="The campaign, by its id or a prefix naming one; the root of a `descend` "
-        "chain is named by its full id.",
+        min_length=1, max_length=128, description="The campaign, by its id or a prefix naming one."
     )
 
 
-class CycleAddressed(CampaignAddressed):
-    """A cycle's address, a command's or a read's: the root hop, plus the ``?descend=`` tail."""
+class CycleAddressed(CliSpelled):
+    """A cycle's address."""
 
-    cycle_id: str = Field(min_length=1, max_length=128)
-    # Excluded: the dispatcher spends it resolving the leaf, so a recorded tail addresses it twice.
-    descend: str | None = Field(default=None, max_length=512, exclude=True, description=DESCEND_TAIL)
+    address: CycleAddress = Field(
+        min_length=1,
+        max_length=CYCLE_ADDRESS_CHARS,
+        description="The cycle's hierarchy address, `campaign::cycle`; an L4 inner run's follows its owner's, "
+        "`~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
+    )
 
+    # A person types the address as its two ids, joined at the terminal (`cycle_addressing.py::cycle_target`).
     cli_spellings: ClassVar[Mapping[str, str]] = {"campaign_id": "--campaign", "cycle_id": "--cycle"}
+
+    @property
+    def path(self) -> CyclePath:
+        return Subject.parse_address(self.address).path
+
+    @property
+    def hop(self) -> CycleHop:
+        """The cycle itself, in the tree that holds it."""
+        return self.path[-1]
 
 
 class CommandAddressed(CliSpelled):
@@ -153,7 +161,7 @@ class CampaignPayload(CampaignAddressed, CommandPayload):
     """Filed on a campaign, whose prefix the dispatcher resolves for every door."""
 
 
-class CyclePayload(CycleAddressed, CampaignPayload):
+class CyclePayload(CycleAddressed, CommandPayload):
     """Filed on a cycle; its kind's row answers whether it acts on an inner run (`Row.on_inner`)."""
 
 
@@ -383,8 +391,7 @@ class VerifyCandidatePayload(CyclePayload, kind=CommandKind.VERIFY_CANDIDATE):
     refused, naming the budget — which is what keeps one click on a million-row dataset from being
     a million-cell bill.
 
-    Addressed as the ``evidence`` read addresses a searchpoint — cycle, descent, ``candidate_id``
-    — so an L4 inner candidate is as reachable as a top-level one."""
+    Addressed by its cycle and ``candidate_id``, so an L4 inner candidate is as reachable as a top-level one."""
 
     candidate_id: str = Field(min_length=1, max_length=128)
     samples: WireInt | None = Field(
