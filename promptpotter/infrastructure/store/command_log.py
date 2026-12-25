@@ -33,6 +33,7 @@ from promptpotter.domain.command_payloads import (
     SubmitArmsPayload,
 )
 from promptpotter.domain.cycle_paths import Subject, WorkspaceDir
+from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import filed_json
 from promptpotter.infrastructure.holders import hold_released, producer_alive
 from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR
@@ -153,7 +154,7 @@ def standing_hold(filed: CommandRecord, effect: StandingEffect) -> str | None:
 
 
 class _Inbox:
-    """One subject's loop commands in log order; a ``voided`` or ``cancelled`` one leaves it."""
+    """One subject's loop commands in log order; a ``voided``, ``cancelled`` or ``rejected`` one leaves it."""
 
     def __init__(self) -> None:
         self._held = Controls()
@@ -169,8 +170,6 @@ class _Inbox:
                 if asked := self._asked.pop(command_id, None):
                     assert isinstance(effect, StandingEffect), "a loop command is accepted standing"
                     self._arm(asked, standing_hold(asked, effect))
-            case CommandAckRecord(command_id=command_id, status="rejected"):
-                self._asked.pop(command_id, None)
             case CommandAckRecord(command_id=command_id, status="applied"):
                 if self._asked.pop(command_id, None):
                     # Applied with no accept before it: a look-ahead DISARM, or a one-round press no run held, which
@@ -437,12 +436,15 @@ class CommandBook:
     ) -> tuple[CommandRecord, CommandAckRecord | None] | None:
         """The act a retry under *idempotency_key* names on *subject*, matched on (kind, act, key): its accepted end, or
         ``None`` while its filer still acts on it. A key *subject* holds for another act is refused, never replayed. A
-        command never accepted satisfies no key; one accepted answers its retry after a void too."""
+        refused command holds no key, so its correction is taken under it; one accepted answers its retry after a void
+        too."""
         found: tuple[CommandRecord, CommandAckRecord | None] | None = None
         asked: dict[str, CommandRecord] = {}
         for event in self.subject_events(subject):
             if isinstance(event, CommandRecord):
                 if event.idempotency_key != idempotency_key or event.subject != subject:
+                    continue
+                if (status := self.status(event.command_id)) == "rejected":
                     continue
                 if event.kind != kind or event.act_digest != act_digest:
                     raise ConflictError(
@@ -451,7 +453,7 @@ class CommandBook:
                         code="idempotency_key_reused",
                         details={"command_id": event.command_id},
                     )
-                if self.status(event.command_id) == "filed":
+                if status == "filed":
                     found = event, None
                 asked[event.command_id] = event
             elif event.status in ("accepted", "applied") and event.command_id in asked:
@@ -537,8 +539,8 @@ class CommandLog(Log[CommandLogRow]):
 
         self.append(record, check=check)
 
-    def ack(self, command_id: str, status: CommandAckStatus, detail: str = "") -> None:
-        self.append(CommandAckRecord(command_id=command_id, status=status, detail=detail))
+    def ack(self, command_id: str, status: CommandAckStatus, detail: str = "", refusal: Refusal | None = None) -> None:
+        self.append(CommandAckRecord(command_id=command_id, status=status, detail=detail, refusal=refusal))
 
     def void(self, command_ids: Sequence[str], detail: str) -> None:
         """Ends each of *command_ids* ``voided``: a run boundary's untaken presses (`CommandBook.untaken`) no bank
