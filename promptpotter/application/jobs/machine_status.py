@@ -2,7 +2,6 @@ from enum import StrEnum
 
 from pydantic import Field
 
-from promptpotter.application.jobs.capacity import SlotBound
 from promptpotter.application.jobs.interlock import ADMISSION_CLOSED_WORDS, AdmissionClosed
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.settings import settings
@@ -132,9 +131,10 @@ def machine_notice(
 
 
 class MachineStatusResponse(StrictModel):
-    capacity: int = Field(description="Campaigns the machine admits now: `ceiling`, lowered while the throttle stalls.")
-    ceiling: int = Field(description="The operator's `MACHINE_RUN_CAPACITY`, set in the server environment.")
-    bound: SlotBound | None = Field(description="`throttle` while `capacity` is below `ceiling`; else null.")
+    ceiling: int = Field(
+        description="Campaigns the machine admits at once: the operator's `MACHINE_RUN_CAPACITY`, set in the server "
+        "environment."
+    )
     occupied: int = Field(description="Machine slots held machine-wide, whoever holds them; `running` may list fewer.")
     running: list[MachineJob] = Field(
         description="Its own jobs in flight, oldest first; all to the host or scope `all`."
@@ -156,15 +156,9 @@ class MachineStatusResponse(StrictModel):
 
 
 def machine_version(jobs: JobRegistry) -> tuple[object, ...]:
-    """The same for every reader of the machine: the jobs dir's stamp (a box log line), why admission is closed and
-    the capacity,
-    beside the producers its live jobs stand on, whose death no write marks."""
-    return (
-        stamp_of(jobs.jobs_dir),
-        *(job.job_id for job in jobs.list_holding_spend()),
-        jobs.admission_closed(),
-        jobs.capacity(jobs.occupied()),
-    )
+    """The same for every reader of the machine: the jobs dir's stamp (a box log line) and why admission is closed,
+    beside the producers its live jobs stand on."""
+    return (stamp_of(jobs.jobs_dir), *(job.job_id for job in jobs.list_holding_spend()), jobs.admission_closed())
 
 
 def machine_status(jobs: JobRegistry, *, identity: IdentityContext) -> MachineStatusResponse:
@@ -176,7 +170,6 @@ def machine_status(jobs: JobRegistry, *, identity: IdentityContext) -> MachineSt
     running = [one for one in in_flight if sees_all or one.mine]
     oldest = next((one for one in in_flight if one.slot == "machine"), None)
     occupied = jobs.occupied()
-    capacity = jobs.capacity(occupied)
     # ONE ordering, the drain's own: numbering the caller's slice would read 1, 2, 3 to everyone.
     order = jobs.queue_order()
     busy = jobs.machine_full()
@@ -186,11 +179,8 @@ def machine_status(jobs: JobRegistry, *, identity: IdentityContext) -> MachineSt
         for index, job in enumerate(order, 1)
         if (mine := job.principal_id == principal_id) or sees_all
     ]
-    ceiling = settings.MACHINE_RUN_CAPACITY
     return MachineStatusResponse(
-        capacity=capacity,
-        ceiling=ceiling,
-        bound=SlotBound.THROTTLE if capacity < ceiling else None,
+        ceiling=settings.MACHINE_RUN_CAPACITY,
         occupied=occupied,
         running=running,
         queued=len(order),

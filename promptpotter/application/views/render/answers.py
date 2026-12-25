@@ -172,9 +172,10 @@ def measurement_log(_params: ReadParams, log: CellsResponse, _caller: Caller) ->
 
 
 def machine_status(_params: ReadParams, status: MachineStatusResponse, caller: Caller) -> CommandResult:
-    lines = [f"running {status.occupied} of {status.capacity} (ceiling {status.ceiling}), {status.queued} queued"]
+    lines = [f"running {status.occupied} of {status.ceiling}, {status.queued} queued"]
     quota = quota_status(stores=caller.stores, job_registry=caller.jobs)
-    lines += [SLOT_BOUND_WORDS[s.bound].format(**s.model_dump()) for s in (status, quota) if s.bound]
+    if quota.bound:
+        lines.append(SLOT_BOUND_WORDS[quota.bound].format(**quota.model_dump()))
     notice = status.notice
     lines.append("a slot is free" if notice is None else said_text(notice))
     lines += [f"running: {slot.what} ({slot.user}) since {slot.started_at or 'starting'}" for slot in status.running]
