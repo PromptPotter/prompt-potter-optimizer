@@ -1,0 +1,24 @@
+# dg1: a saved working copy no longer drags the log's last line along, a plain answer files no false shortfall, and the storage page counts the caches
+
+You are chain **dg1**. Read `common.md` and `wave-9.md` (`git show origin/brief/wave-5:briefs/<file>`). This stub wins over both.
+
+- **Model: Opus. BASE: `71734a1e9ede` in full (`origin/arc/ck19d`):** `git fetch origin arc/ck19d && git checkout -B arc/dg1 FETCH_HEAD`, and check that `git rev-parse HEAD` starts with `71734a1e9`. It is the base and the `--against` everywhere. **You land BEFORE the release, so stay small: three commits, no reshape of any saved record beyond the ones named.**
+- **Where this comes from.** A run leaves about 12.5 MB on disk. Five measurers and two refuters asked what of it is saved twice. These are the parts that take nothing away from anybody.
+
+## Commit 1 · a fold checkpoint proves its log by where its last line ends and that line's digest, not by the line (`infrastructure/store/read_model.py`, `infrastructure/store/io.py` where `FileMark` lives)
+Every write of `_CheckpointedTail._file` pickles `self._mark`, which holds the log's whole last line. Frames are appended, so each of the 23 folds' files keeps every such line it was ever filed at: 1.45 MB of a run's 12.5. File the line's end, its length and its digest; on opening, `_Frames.resumed` reads that many bytes from the log, checks the digest and rebuilds the `FileMark`. A log that was cut, rewritten or replaced must still be refused exactly as `holds_mark` refuses it today; show that with the cases the store's tests already hold. *Tried patched in memory on real logs: all 23 folds resumed at the last line.* A checkpoint is a cache that every code change voids, so no migration and no reader of two shapes.
+Look, and mend only if one line does it: does anything clean a checkpoint whose log is gone other than by a delete or a move through the app (a folder removed by hand, a log deleted by an older version)? An update leaves every old checkpoint unreadable on disk until the same fold is filed again: does the landing drop them (`application/maintenance/`)? Say what is true in the report.
+
+## Commit 2 · an answer of a plain model call files no "retrieval shortfall" (`domain/fitness_fold.py`)
+`_LIMIT_KEY_SUFFIXES` holds `"max_tokens"`, so the reply's token limit is read as a search target: nearly every answer is filed with `retrieval_shortfall` 1/1536 and the like, and `node_recall` reads 0.0 for a lone model. A reply cap is no count of things to find. The word goes; check what stands on it: `mean_retrieval_shortfall` in the readouts, `limit_nodes`, `has_limit_node`, `node_recall`, the bindings' descriptions, any test that states the false number. A pipeline with a real limit (`num_results`, `max_sites`, `max_token_candidates`) keeps its figure.
+
+## Commit 3 · the storage page counts what the caches hold (`application/maintenance/storage_report.py`)
+`.cache` (the fold checkpoints, about a quarter of a home) is in no line of `storage_report`, so the page cannot answer "why is this so big?". It gets counted under the existing split, in the kind it belongs to, with the word that it can be deleted and is rebuilt. No new panel; one more line in the list the page already draws is right.
+
+## How
+- Shortest root fix, no new concept, no switch. A test only where the charter (`tests/CLAUDE.md`) admits one, replacing what it covers.
+- **Beside you:** `fx13` holds `application/initialization/mint.py`, `application/evidence/head_to_head.py`, `domain/{hierarchy,cell_rows,ruler}.py`, `application/mask/`, `application/views/measurement_log.py`, `views/render/{answers,phase}.py`, `application/runner/entry.py`; `sw2` holds `application/runner/measure.py`, `application/bench/node_context.py`, `application/evidence/read.py`, `domain/{paired_reading,campaign_config,results_health,export,run_standing}.py`, `docs/methods/`. Touch none of them.
+- **Digests:** commit 2 may move the traces (a channel leaves each row); name each leg and why. Behaviour keys only where a decision path's code changed; commit 1 must move none.
+- Public repository: messages and report say what a change does for a person; nothing about any running installation, no size of any real home.
+- **Proof:** a script under `/tmp` that prints the checkpoint bytes of one offline run before and after, and that all folds resume at the last line; the row of one plain answer before and after. `python scripts/gate.py --changed` a commit; at the tip once the full gate `--py --web --against <base sha>`. Mypy also as linux (`python -m mypy --platform linux`).
+- **Push** `wip/dg1` after every commit, then `arc/dg1` and `out/dg1-report` (under 40 lines: bytes before and after, what a person now reads, net lines by kind). No pull request, no paid call. Trailer: `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`.
