@@ -1,0 +1,11 @@
+{
+ "44 417d491a4": {
+  "mypy": "scripts/offline_run.py:1331: error: Missing named argument \"candidate_id\" for \"SkipSearchpointPayload\"  [call-arg]\nFound 1 error in 1 file (checked 585 source files)\n"
+ },
+ "45 43be3f136": {
+  "mypy": "scripts/offline_run.py:1331: error: Missing named argument \"candidate_id\" for \"SkipSearchpointPayload\"  [call-arg]\nscripts/offline_run.py:1331: note: \"SkipSearchpointPayload\" defined in \"promptpotter.domain.command_payloads\"\nFound 1 error in 1 file (checked 585 source files)\n"
+ },
+ "46 8452b2da2": {
+  "mypy": "scripts/offline_run.py:1331: error: Missing named argument \"candidate_id\" for \"SkipSearchpointPayload\"  [call-arg]\nscripts/offline_run.py:1331: note: \"SkipSearchpointPayload\" defined in \"promptpotter.domain.command_payloads\"\nFound 1 error in 1 file (checked 585 source files)\n"
+ }
+}
