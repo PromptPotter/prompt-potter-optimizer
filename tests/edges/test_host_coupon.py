@@ -199,6 +199,8 @@ def _doors() -> tuple[_Door, ...]:
         _Door(HostAllowanceExhaustedError, issuer=_WEB, running={"admitted": True, "reserve": full}),
         _Door(RateLimitedError, issuer=_WEB, running=unadmitted),
         _Door(_UNBOUNDED, (settings.UNPRICED_GRACE_USD, _FACE.token_amount - 500_000), _WEB, full, spent=_UNPRICEABLE),
+        # The account's one grace: a live launch holding it whole leaves the next none.
+        _Door(HostAllowanceExhaustedError, issuer=_WEB, face=full, spent=_UNPRICEABLE, running={"admitted": True, "reserve": Budget(usd=settings.UNPRICED_GRACE_USD)}),
         _Door(_UNBOUNDED, _UNBOUNDED),
         _Door((10.0, None), (20.0, None), _WEB, hand_set, declared=10.0),
         _Door(HostAllowanceExhaustedError, issuer=_WEB, spent=_SPENT_THE_COUPON),

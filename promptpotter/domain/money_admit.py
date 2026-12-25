@@ -285,11 +285,11 @@ def wallet_on(
     if any(admitting_before(job, own) for job in running if job.job_id != excluding):
         return AccountWallet(coupon, _nothing_on(coupon.face), grace_usd=grace_usd, contended=True)
     held = money.held_back(() if excluding is None else (excluding,))
-    left = coupon.left.less(held)
-    # A ceiling on the remainder, so an already-exhausted account gets nothing.
+    left = coupon.left
+    # The account's one grace, which its jobs in flight share: a ceiling, so an already-exhausted account gets nothing.
     if coupon.face.usd is not None and coupon.drew_unpriced_tokens:
         left = left._replace(usd=min(left.usd, grace_usd))
-    return AccountWallet(coupon, left.bound_over(history.drawn), grace_usd=grace_usd, history=history, held=held)
+    return AccountWallet(coupon, left.less(held).bound_over(history.drawn), grace_usd, history=history, held=held)
 
 
 def capped(declared: Budget, sends: tuple[Send, ...], tier: float | None) -> Budget:
