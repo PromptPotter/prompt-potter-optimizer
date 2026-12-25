@@ -161,11 +161,12 @@ def cell_record(
     return {k: v for k, v in record.items() if k in _ON_ERROR} if facts.errored else record
 
 
-_LIMIT_KEY_SUFFIXES = ("max_sites", "num_results", "max_token_candidates", "max_tokens")
+# How many items a node may find; a reply's own cap (`max_tokens`) counts none.
+_LIMIT_KEY_SUFFIXES = ("max_sites", "num_results", "max_token_candidates")
 
 
-def limit_nodes(schema: PipelineSchema) -> list[tuple[PipelineNode, str, int]]:
-    out: list[tuple[PipelineNode, str, int]] = []
+def limit_nodes(schema: PipelineSchema) -> list[tuple[PipelineNode, int]]:
+    out: list[tuple[PipelineNode, int]] = []
     for node in schema.running_nodes:
         cfg = node.current_config.laid_keys()
         for key in cfg:
@@ -174,13 +175,9 @@ def limit_nodes(schema: PipelineSchema) -> list[tuple[PipelineNode, str, int]]:
             target = cfg.get(key)
             if not isinstance(target, int) or target <= 0:
                 continue
-            out.append((node, key, target))
+            out.append((node, target))
             break
     return out
-
-
-def has_limit_node(schema: PipelineSchema) -> bool:
-    return bool(limit_nodes(schema))
 
 
 Level = Estimate | dict[str, Estimate]

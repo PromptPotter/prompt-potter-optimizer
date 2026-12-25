@@ -204,8 +204,8 @@ CELL_BINDINGS: Worded[str, CellBinding] = Worded(
             _row(
                 "retrieval_shortfall",
                 "observation",
-                "Per-sample min(observed/target, 1.0) across nodes with max_*/num_* limits "
-                "on list-valued outputs. 1.0 = target met or exceeded.",
+                "Items found over the most a node may find (`num_results`, `max_sites`, `max_token_candidates`), at most "
+                "1, averaged over the nodes with such a limit; unbound where none has one.",
             ),
         )
     )
