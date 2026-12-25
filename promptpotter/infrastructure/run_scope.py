@@ -54,6 +54,8 @@ class RunScope:
     # re-entering asker inherits it stale; ``None`` outside a pass, or in one that names no arm
     # (`search_point_scorer.py`, which sends nothing).
     measured: MeasuredPass | None = None
+    # The call its sends and replays bill (`TokenUsageRecord.call_id`): an optimizer call's or a cell's.
+    call_id: str | None = None
     # The launch's instant, laid where its scope opens (`entry.py::launch_scope`); a fork keeps it.
     launch_clock: LaunchClock | None = None
     # An L4 inner run's spawner, bound by its seat's task: its book arms nested in the spawner's.

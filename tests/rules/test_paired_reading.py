@@ -397,7 +397,7 @@ def _guarded(**moved: Any) -> GuardMember:
         budget=defaults_config(fact_root()).optimization.budget,
         stopping=StoppingRule(lives=None),
         determinism=None,
-        bench_defaults_pin="pin",
+        bench_defaults={"run_seed": 0},
         optimizer_models=("m",),
         human_intervened=False,
         left_comparison=(),
@@ -420,12 +420,12 @@ def test_a_pair_differs_on_exactly_what_its_members_ran_apart_on() -> None:
             [GuardDifference.BENCH_ROWS],
         ),
         ({"budget": Budget(usd=1.0)}, alike, [GuardDifference.BUDGET]),
-        ({"bench_defaults_pin": "moved"}, alike, [GuardDifference.DEFAULTS]),
+        ({"bench_defaults": {"run_seed": 1}}, alike, [GuardDifference.DEFAULTS]),
         ({"optimizer_models": ("other/model",)}, alike, [GuardDifference.OPTIMIZER_MODELS]),
         ({"human_intervened": True}, alike, [GuardDifference.HUMAN_INTERVENED]),
         ({}, OriginsRead.APART, [GuardDifference.ORIGIN_READING]),
     ):
-        guard = pair_guard([base, _guarded(**moved)], None, origins=origins, root=fact_root())
+        guard = pair_guard([base, _guarded(**moved)], None, origins=origins)
         assert (guard.differs_on, guard.origins) == (differs_on, origins), f"{moved}, origins read {origins}"
         assert guard.state is (GuardState.DIFFERS if differs_on else GuardState.UNCONTROLLED)
 
