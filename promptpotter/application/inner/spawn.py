@@ -70,7 +70,7 @@ from promptpotter.domain.layer_fold import Layer
 from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.paired_reading import MeasuredPass
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO, HEALED_HOLES, StopReason
-from promptpotter.domain.pipeline_params import PipelineParams
+from promptpotter.domain.pipeline_params import PRICE_CAP_KEY, PROVIDER_CALL_KEYS, PipelineParams
 from promptpotter.domain.records.lineage import SpawnedRecord
 from promptpotter.domain.round import Round
 from promptpotter.domain.run_handles import Spawner
@@ -509,6 +509,8 @@ CONNECTOR = Connector(
     # Every inner send is admitted and billed under the enclosing run's book.
     sent_spend_bound=None,
     cells_priced=True,
+    # The inner run's optimizer calls go out on our own client (`bench/llm_call.py`), which lays no price cap.
+    sent_keys=lambda _node: dict.fromkeys(PROVIDER_CALL_KEYS - {PRICE_CAP_KEY}),
     cell_transcript=_cell_transcript,
     measured_unit="cell",
     panel_entry=lambda workload, row: panel_cell(row, workload.experiment.inner_panel.tasks),

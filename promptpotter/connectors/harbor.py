@@ -61,7 +61,7 @@ from promptpotter.infrastructure.docker_host import (
 )
 from promptpotter.infrastructure.llm.base import ChatMessage, ChatRequest, send_bound
 from promptpotter.infrastructure.llm.capabilities import context_window, sent_llm_bound
-from promptpotter.infrastructure.llm.registry import host_key_attr, openai_compat_spec
+from promptpotter.infrastructure.llm.registry import GATEWAYS, host_key_attr, openai_compat_spec
 from promptpotter.infrastructure.llm.send_failure import NOT_THE_PROMPT, FailedSendError
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, drawn_budget
 from promptpotter.infrastructure.llm.spend_book import CallLabel
@@ -422,12 +422,8 @@ def _refuse_send_faults(agent_name: str, cfg: NodeCall) -> None:
             f"{'model' if provider else 'provider'}, so its agent has nothing to send on."
         )
     # Its agent sends through an OpenAI-compatible client (`keyed_client`), never `anthropic`'s.
-    if (spec := openai_compat_spec(provider)) is None:
-        raise OperatorInputError(f"{where}: {provider!r} is no OpenAI-compatible provider.")
-    if cfg.route_order and not spec.gateway:
-        raise OperatorInputError(
-            f"{where} sets `route_order` on {provider!r}, which is no gateway: it has no host behind it to route to."
-        )
+    if openai_compat_spec(provider) is None:
+        raise OperatorInputError(f"{where}:{provider!r} is no OpenAI-compatible provider.")
 
 
 def _sent_spend_bound(
@@ -1510,6 +1506,7 @@ CONNECTOR = Connector(
     cell_envelope_s=cell_envelope_of(_CELL_ENVELOPE_S),
     sent_spend_bound=_sent_spend_bound,
     cells_priced=True,
+    sent_keys=lambda _node: {**dict.fromkeys(("provider", "model", *_SEND_KEYS)), "route_order": GATEWAYS},
     holds_own_sends=True,
     extract_experiment=_extract_experiment,
     experiment_model=HarborPanel,

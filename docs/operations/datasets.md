@@ -37,7 +37,7 @@ A trialed dataset rejected for a measured reason (no headroom over its floor, sa
 
 ### What a cell costs
 
-A containerized agent episode costs 14–48× an `llm_only` call. Latency survives a cache replay; the tail is the host's more than the model's — a wall-clock claim names the host, pinned by `route_order` where the connector sends it (Harbor, DB-LLM-Bench). TermNorm does not: the gateway picks its host, at up to several times the cheapest one's price, and `max_price` on the node (`{prompt, completion}`, dollars a million tokens) is what holds the price.
+A containerized agent episode costs 14–48× an `llm_only` call. Latency survives a cache replay; the tail is the host's more than the model's — a wall-clock claim names the host, pinned by `route_order` where the connector sends it (Harbor, DB-LLM-Bench). TermNorm does not, and a start laying it there is refused: the gateway picks its host, at up to several times the cheapest one's price, and `max_price` on the node (`{prompt, completion}`, dollars a million tokens) is what holds the price.
 
 ## The model a dataset runs
 

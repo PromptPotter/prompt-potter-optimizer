@@ -461,6 +461,7 @@ CONNECTOR = Connector(
     cell_envelope_s=cell_envelope_of(_CELL_ENVELOPE_S),
     sent_spend_bound=_sent_spend_bound,
     cells_priced=True,
+    sent_keys=lambda _node: dict.fromkeys(_LM_KEYS),
     in_process_run=_in_process_run,
     extra=Extra.DSPY,
     holds_own_sends=True,

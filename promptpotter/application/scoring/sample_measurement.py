@@ -16,7 +16,7 @@ from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import PricedPair
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.fitness_fold import cell_channels_of, has_limit_node, limit_nodes
-from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
+from promptpotter.domain.pipeline_params import PRICE_CAP_KEY, NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import (
     LLMSpendBound,
     NodeSpendBound,
@@ -305,7 +305,7 @@ def refuse_unsendable(session: Launch, point: JobSearchPoint, samples: Sequence[
 
 def _price_cap(cfg: NodeCall) -> dict[str, float]:
     """The ``max_price`` *cfg* lays, in USD a token by side, each side that states a price."""
-    laid = cfg.laid_keys().get("max_price")
+    laid = cfg.laid_keys().get(PRICE_CAP_KEY)
     sides = laid.items() if isinstance(laid, Mapping) else ()
     return {side: usd / 1_000_000 for side, usd in sides if isinstance(usd, int | float) and usd >= 0}
 
@@ -405,7 +405,8 @@ async def node_figures(session: Launch, params: PipelineParams) -> NodeFigures |
             by_node[node.name] = SendBound(input_tokens=0, output_tokens=0, usd=spend.queries * spend.usd_per_query)
         else:
             pair = client.connector.priced_as(cfg, home)
-            capped = pair[1] in client.connector.price_capped_on and node.reads("max_price")
+            sent = session.bound_resolution.chain.sends(node.name, PRICE_CAP_KEY, pair[1])
+            capped = sent and node.reads(PRICE_CAP_KEY)
             each = await _attempt_bound(home, spend, cfg, pair, price_cap=_price_cap(cfg) if capped else {})
             by_node[node.name] = SendBound(
                 input_tokens=spend.attempts * each.input_tokens,
