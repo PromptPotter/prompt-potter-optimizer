@@ -61,6 +61,7 @@ from promptpotter.domain.pipeline_overlay import (
 )
 from promptpotter.domain.pipeline_params import (
     NODES_PATH,
+    STEPS_KEY,
     NodeCall,
     OperatorCall,
     PipelineParams,
@@ -142,7 +143,7 @@ class ParamLayers:
         return LaidParams(self._params(folded.document), folded)
 
     def _params(self, nodes: Mapping[str, Mapping[str, Any]]) -> PipelineParams:
-        return PipelineParams().with_steps(list(self.schema.active_steps)).with_nodes(nodes)
+        return PipelineParams.model_validate({STEPS_KEY: list(self.schema.active_steps), **nodes})
 
     def _running(self, source: ParamLayer, laid: Mapping[str, Any]) -> dict[str, Any]:
         running = self.schema.running
