@@ -198,7 +198,7 @@ class Settings(EnvBlock):
     USER_RATE_BURST: int = 5
     USER_RATE_PER_MIN: PositiveFloat = 1.0
 
-    # The machine's ceiling, not an allowance: `jobs/capacity.py::resolve_run_capacity` may only lower it.
+    # The machine's ceiling, not an allowance: the campaigns it admits at once, read live (`JobRegistry.attach`).
     MACHINE_RUN_CAPACITY: int = 3
     QUEUE_MAX_WAIT_S: float = 6 * 3600.0
 
