@@ -19,7 +19,6 @@ from promptpotter.application.scoring.walk import WalkOpening
 from promptpotter.domain.arms import BankedSearchPointError, Concluded, candidate_label
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import (
-    BENCH_COLUMNS,
     BENCH_HEADLINE,
     BenchCurve,
     BenchLineFacts,
@@ -44,7 +43,14 @@ from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.cycle_index import supersede_walk
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import BENCH_PASSES, CYCLE_FACTS, LAUNCH_CLOCKS, TIMELINES, wall_clock_of
+from promptpotter.domain.cycle_state import (
+    BENCH_PASSES,
+    CYCLE_FACTS,
+    LAUNCH_CLOCKS,
+    PERSON_CUT,
+    TIMELINES,
+    wall_clock_of,
+)
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.fitness_fold import cell_channels_of, role_level
 from promptpotter.domain.fork import ForkTrigger
@@ -240,6 +246,8 @@ class LineSpan(NamedTuple):
     rounds: list[Round]
     cut_round: int | None
     cut_by: ForkTrigger | None
+    # The round a person last cut it at, by its fork or in place.
+    asked_from: int | None = None
 
     def spent(self, rnd: int) -> bool:
         """A round its cycle ran itself (from *cut_round* on, a fork's), never the origin it is differenced against."""
@@ -255,18 +263,26 @@ def line_spans(stores: Stores, evaluator: Evaluator, hop: CycleHop) -> list[Line
     listed = {index.cycle_id: index for _, index in stores.campaigns.campaign_cycles(hop.campaign_id)}
     return [
         LineSpan(
-            closed_rounds(stores, CycleHop(campaign_id=hop.campaign_id, cycle_id=cycle_id), evaluator, moment=None),
+            closed_rounds(stores, at, evaluator, moment=None),
             index.cut_round,
             None if index.fork is None else index.fork.trigger,
+            None if (cut := stores.campaigns.read(at, PERSON_CUT)) is None else cut.round,
         )
         for cycle_id in (*supersede_walk(hop.cycle_id, listed.get).behind, hop.cycle_id)
-        for index in (listed[cycle_id],)
+        for at, index in ((CycleHop(campaign_id=hop.campaign_id, cycle_id=cycle_id), listed[cycle_id]),)
     ]
 
 
 def line_rounds(spans: Sequence[LineSpan]) -> list[Round]:
     """The rounds the line spent itself, oldest first, a rebase's discarded ones included."""
     return [rr for span in spans for rr in span.own]
+
+
+def asked_rounds(spans: Sequence[LineSpan]) -> list[Round]:
+    """Those since a person last cut the line, as `ASKED_SPEND` bills it: a run that forked itself is one run to whoever
+    asked it."""
+    at, since = max(((i, s.asked_from) for i, s in enumerate(spans) if s.asked_from is not None), default=(0, 0))
+    return [rr for rr in spans[at].own if rr.round >= since] + line_rounds(spans[at + 1 :])
 
 
 def dropped_rounds(session: Session) -> list[Round]:
@@ -351,8 +367,7 @@ def read_curve(
         ),
         ReadingState.READ,
     )
-    role = BENCH_COLUMNS[BENCH_HEADLINE].role
-    columns = {key: {} if held is None else held.sheet.column(role) for key, held in reads.items()}
+    columns = {key: {} if held is None else held.sheet.column(BENCH_HEADLINE) for key, held in reads.items()}
     rows = {row: [columns[key].get(row) for key in (origin, *standing)] for row in passes.origin.sample_keys}
     paired = [
         scored
@@ -365,7 +380,7 @@ def read_curve(
         state = ReadingState.UNDER_TWO_CELLS
     area = (
         mean_lift(
-            next(m for m in grade_measurands(evaluator) if m.key == role),
+            next(m for m in grade_measurands(evaluator) if m.key == BENCH_HEADLINE),
             [r[0] for r in paired],
             [fmean(r[1:]) for r in paired],
             pooled=len(standing) > 1,

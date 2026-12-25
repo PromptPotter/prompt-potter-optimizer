@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import functools
 import logging
+import shlex
 import signal
 import sys
 from collections.abc import Callable, Coroutine, Iterator, Sequence
@@ -17,26 +18,30 @@ from pydantic_core import to_jsonable_python
 from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import read_command
 from promptpotter.application.commands import campaign_acts
-from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
+from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, launches
 from promptpotter.application.commands.launching import fork_preview, job_act, start_preview
 from promptpotter.application.cycle_addressing import cycle_target
 from promptpotter.application.datasets.authored import campaign_file_block
 from promptpotter.application.datasets.draft_build import reopen_draft
-from promptpotter.application.datasets.origin_readiness import checklist_field
+from promptpotter.application.datasets.origin_readiness import FieldGap, checklist_field
 from promptpotter.application.head_to_head_price import StartPreview
+from promptpotter.application.hierarchy_listing import unstarted_entry
 from promptpotter.application.initialization.mint import ConfigDriftError, OriginIncompleteError
 from promptpotter.application.jobs.machine_status import machine_status
 from promptpotter.application.jobs.reaper import deaths_swept
 from promptpotter.application.origin_listing import no_dataset_hint
-from promptpotter.application.path_patch import path_patch, root_request, set_pairs
+from promptpotter.application.path_patch import evidence_command, path_patch, root_request, set_pairs, start_command
 from promptpotter.application.read_params import CommandParams
 from promptpotter.application.runner.entry import run_job
+from promptpotter.application.views.readout import checkin_readout
 from promptpotter.application.views.render import answers
-from promptpotter.application.views.render.phase import refusal_text, render_completion
+from promptpotter.application.views.render.phase import refusal_text, render_completion, stop_next_lines
 from promptpotter.config.logging import setup_logging
+from promptpotter.domain.campaign import ceiling_meter
+from promptpotter.domain.campaign_config import CAMPAIGN_RULE
 from promptpotter.domain.checkin_draft import OriginResolution
 from promptpotter.domain.command_effects import LaunchAnswer, LaunchedJob
-from promptpotter.domain.command_kinds import Door
+from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import (
     CancelPayload,
     CommandPayload,
@@ -47,16 +52,19 @@ from promptpotter.domain.command_payloads import (
     ResolveOriginPayload,
     StartCheckinPayload,
     StartRunPayload,
+    sent,
 )
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.draft_edit import EditDraftPatch
+from promptpotter.domain.draft_edit import CampaignLayer, EditDraftPatch, OptimizationOverrides
 from promptpotter.domain.job import Job
-from promptpotter.domain.phases import StopOutcome, stop_reason_outcome, worst_exit
+from promptpotter.domain.layer_fold import Layer, fold_layers
+from promptpotter.domain.phases import StopOutcome, StopReason, stop_reason_outcome, worst_exit
 from promptpotter.domain.records.box import Box
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.said import said_text
 from promptpotter.domain.spend import Budget
+from promptpotter.domain.spend_rollup import MeteredSpend
 from promptpotter.domain.strict_model import UPLOAD_READ_BYTES
 from promptpotter.presentation.cli.first_run import ensure_api_key
 from promptpotter.presentation.cli.main import budget_from_args, lookahead_from_args
@@ -64,6 +72,9 @@ from promptpotter.shared.command_result import CommandResult
 from promptpotter.shared.errors import DatasetAccessError, OperatorInputError, PotterError
 
 logger = logging.getLogger("promptpotter.presentation.cli")
+
+# Where this terminal reads a readout: its check-in's, then its run's.
+_SINK = functools.partial(print, flush=True)
 
 _Verb = Callable[[argparse.Namespace, CommandDispatcher], Coroutine[Any, Any, CommandResult]]
 
@@ -129,6 +140,7 @@ async def _launch(
     """Dispatched as any door's, answering the jobs it asked, its job this terminal's to run (*here*) and a full
     machine refused under `--no-wait`; a dataset refusal keeps its own words, then says what this account can start."""
     call = CommandCall(payload, door=Door.TERMINAL, here=here, no_wait=getattr(args, "no_wait", False))
+    args.launched = call.command_id
     try:
         answer = (await dispatcher.dispatch(call)).answer
     except DatasetAccessError as refused:
@@ -159,9 +171,8 @@ async def _watch(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> Command
 
     with _ctrl_c(dispatcher, pause, unheld=True):
         # The render's session is the one the run ended on: under `--on-divergence fork`, it differs.
-        sink = functools.partial(print, flush=True)
         try:
-            session, ended = await run_job(launch.job_id, stores, job_act(), readout_sink=sink)
+            session, ended = await run_job(launch.job_id, stores, job_act(), readout_sink=_SINK)
         except asyncio.CancelledError:
             # Stopped before its job held a cycle: its END line says so, and the terminal quits as on a Ctrl+C.
             raise KeyboardInterrupt from None
@@ -172,7 +183,9 @@ async def _watch(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> Command
             "error": ended.end.error and ended.end.error.model_dump(),
             "bench": ended.bench.model_dump(),
             "level_series": ended.level_series and ended.level_series.model_dump(),
-            "spend": ended.spend.model_dump(),
+            "spend": MeteredSpend.of(ended.spend, ceiling_meter(session.purpose)).model_dump(),
+            # What `spend` counts from: the round the line ran on from at a person's last cut, null where none cut it.
+            "asked_from": ended.asked_from,
         },
         human=render_completion(
             ended,
@@ -204,76 +217,140 @@ _SPLIT = "config.dataset_split"
 _SEED = "config.run_seed"
 
 
-def _draft_kept(draft_id: str) -> str:
-    return (
-        f"Check-in {draft_id} is kept: finish it by `promptpotter new --draft {draft_id}` or in "
-        f"the browser, or drop it with `promptpotter discard-draft {draft_id}`."
-    )
+def _task_text(args: argparse.Namespace) -> str | None:
+    typed: str | None = args.task_text
+    if args.task_file is None:
+        return typed
+    if typed is not None:
+        raise OperatorInputError("a task is given by --task-file or --task-text, one of them.")
+    try:
+        return Path(args.task_file).read_text(encoding="utf-8")
+    except (OSError, ValueError) as unread:
+        raise OperatorInputError(f"--task-file is not read: {unread}") from None
 
 
-def _said_incomplete(
-    refused: OriginIncompleteError, turn: OriginResolution | None, draft_id: str
-) -> OriginIncompleteError:
-    """The Start's own refusal, with what this terminal can do about it."""
-    gaps = refused.gaps
+def _draft_kept(
+    args: argparse.Namespace, press: StartCheckinPayload, gaps: Sequence[FieldGap] = (), *, preview: bool
+) -> list[str]:
+    """The check-in kept, where one is: what it cost, and the line typed on it: the press, a *preview* or its Start,
+    what this terminal alone was asked, each edit typed that it does not hold, and each open field."""
+    if (draft := args.stores.drafts.read_draft(press.draft_id)) is None:
+        return []
+    (spent,) = unstarted_entry(args.stores, draft, start=None).figures
+    here = [flag for flag, asked in (("--preview", preview), ("--no-wait", args.no_wait)) if asked]
+    potter = "promptpotter" if args.tenant is None else shlex.join(["promptpotter", "--tenant", args.tenant])
+    line = [potter, start_command(press), *here, *map(shlex.quote, args.unlaid)]
+    for gap in gaps:
+        # A gap names a checklist row (`FieldGap.of`), which `--set` confirms by its patch path.
+        row = checklist_field(gap.field)
+        assert row is not None, gap.field
+        line.append(f"--set {'.'.join(row.patch_path)}=<value>")
+    return [
+        f"Check-in {press.draft_id} is kept. It has cost {', '.join(filter(None, [spent.value, spent.sub]))}.\n"
+        f"Go on in the browser, or by:\n  {' '.join(line)}\nDrop it by:\n  {potter} discard-draft {press.draft_id}"
+    ]
+
+
+def interrupted_lines(args: argparse.Namespace) -> list[str]:
+    """What a Ctrl+C left, past an act that said no stop of its own. A launch's is read off its jobs: a cycle one holds
+    is paused, and a start none of them holds a cycle of started nothing, its check-in kept."""
+    if not any(launches(kind) for kind in CommandKind if kind.cli_verb == args.command):
+        replayed = "next: every cell it measured is banked, and a rerun replays them"
+        return ["Stopped.", replayed, f"cli:  `{args.command}`"]
+    # Unset where it was stopped before its launch was asked, or before its file was a check-in.
+    launched, checkin = getattr(args, "launched", None), getattr(args, "checkin", None)
+    every = [] if launched is None else CommandDispatcher(args.stores).job_registry.list_all()
+    jobs = [job for job in every if job.command is not None and job.command.command_id == launched]
+    if len(jobs) > 1 and not all(job.released for job in jobs):
+        return [f"Each root runs in its own process and was asked to stop. How each ended: `command {launched}`"]
+    if any(job.hop is not None for job in jobs):
+        return ["Paused. Completed work is saved.", *stop_next_lines(StopReason.PAUSED)]
+    return ["Nothing was started.", *([] if checkin is None else _draft_kept(args, checkin, preview=args.preview))]
+
+
+def _still_open(gaps: Sequence[FieldGap], turn: OriginResolution | None) -> str:
     lines = ["Open fields:", *(f"  - {g.field}: {g.hint}" for g in gaps)]
     if turn is not None and turn.degraded_cause:
         lines += ["", f"The resolver turn came back thin: {turn.degraded_cause}."]
     questions = turn.last_resolution.questions if turn and turn.last_resolution else []
     if questions:
         lines += ["", "The resolver asked:", *(f"  - {q.prompt}".rstrip() for q in questions)]
-    sets = []
-    for gap in gaps:
-        # A gap names a checklist row (`FieldGap.of`), which `--set` confirms by its patch path.
-        row = checklist_field(gap.field)
-        assert row is not None, gap.field
-        sets.append(f"--set {'.'.join(row.patch_path)}=<value>")
-    lines += ["", "Confirm the open fields and re-run:", f"  promptpotter new --draft {draft_id} " + " ".join(sets)]
-    refused.add_note("\n".join(lines))
-    return refused
+    return "\n".join(lines)
 
 
-async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> LaunchAnswer | StartPreview:
-    """A FILE ingested, or a kept `--draft`, edited by `--set` and resolved as the browser's Send
-    does, then started, or previewed and kept; a refusal past the ingest says the check-in is kept."""
+async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> LaunchAnswer | CommandResult:
+    """A FILE ingested, or a kept `--draft`, edited by `--config`, then by `--set` and `--task-*`, and resolved as the
+    browser's Send does, then started, or previewed and kept; a refusal past the ingest says the check-in is kept."""
     if args.draft and args.dataset:
         raise OperatorInputError("a check-in starts from a FILE or a kept --draft, one of them.")
+    if args.step_rounds is not None:
+        raise OperatorInputError("--step-rounds steps a dataset NAME's start; bound a check-in's by --max-rounds.")
+    block = campaign_file_block(Path(args.config)) if args.config else {}
+    stated = OperatorInputError.validating(CampaignLayer, block)
+    layer = stated.model_dump(mode="json", exclude_unset=True, exclude={"optimization": {"budget"}})
+    OperatorInputError.validating(OptimizationOverrides, layer.get("optimization") or {}, under=(_KNOBS,))
     start = {
-        "budget": budget_from_args(args),
+        # The launch's own bound, which no draft holds; its flags lay over the file's.
+        "budget": {**sent(stated.optimization and stated.optimization.budget), **sent(budget_from_args(args))},
         "lookahead": lookahead_from_args(args),
         "roots": [root_request(raw) for raw in args.roots],
         "into": args.into,
     }
-    if args.step_rounds is not None:
-        start["step_rounds"] = args.step_rounds
-    patch = OperatorInputError.validating(EditDraftPatch, path_patch(EditDraftPatch, set_pairs(args.sets)))
+    flagged = {"raw_task_description": _task_text(args), "slug": args.draft and args.slug}
+    named = {k: v for k, v in flagged.items() if v is not None}
+    laid_sets = path_patch(EditDraftPatch, set_pairs(args.sets))
+    if twice := sorted(named.keys() & laid_sets.keys()):
+        raise OperatorInputError(f"{', '.join(twice)} is given by --set and by its own flag, one of them.")
+    typed = laid_sets | named
+    # All refused before the file is read, which then names the draft; one edit, so it is laid whole or not at all.
+    OperatorInputError.validating(EditDraftPatch, typed)
+    layers = [Layer("file", layer), Layer("typed", typed.get("config") or {})]
+    if config := fold_layers(CAMPAIGN_RULE, layers, as_patch=True).document:
+        typed["config"] = config
+    patch = OperatorInputError.validating(EditDraftPatch, typed)
+    OperatorInputError.validating(StartCheckinPayload, {"draft_id": args.draft or "to-ingest", **start})
     draft_id = args.draft or await _ingested(args, dispatcher)
+    payload, turn = StartCheckinPayload.model_validate({"draft_id": draft_id, **start}), None
+    flags = {"config": args.config, "task-file": args.task_file, "task-text": args.task_text, "slug": flagged["slug"]}
+    stated_by = [(name, value) for name, value in flags.items() if value is not None]
+    args.unlaid = [
+        word for name, value in (*stated_by, *(("set", s) for s in args.sets)) for word in (f"--{name}", value)
+    ]
+    args.checkin = payload
     try:
-        payload = OperatorInputError.validating(StartCheckinPayload, {"draft_id": draft_id, **start})
         # Dispatched, as the browser's: a direct draft write records nothing and re-bills every retry.
-        if args.sets:
+        if typed:
             edit = EditDraftCampaignPayload(draft_id=draft_id, patch=patch)
-            await dispatcher.answer(campaign_acts.edit_draft_campaign, CommandCall(edit, door=Door.TERMINAL))
+            try:
+                await dispatcher.answer(campaign_acts.edit_draft_campaign, CommandCall(edit, door=Door.TERMINAL))
+            except PotterError as refused:
+                refused.add_note("Nothing typed was laid on the check-in: correct the refused edit in the line below.")
+                raise
+        args.unlaid = []
         # The draft's read decides whether a turn is owed; one turn, and a residual gap surfaces
         # below with --set instructions.
-        turn, opened = None, await reopen_draft(dispatcher.stores, draft_id)
+        opened = await reopen_draft(dispatcher.stores, draft_id)
         draft = opened.draft
         if opened.turn_owed:
             resolve = CommandCall(ResolveOriginPayload(draft_id=draft_id), door=Door.TERMINAL)
-            resolved = (await dispatcher.answer(campaign_acts.resolve_origin, resolve)).result
+            with checkin_readout(dispatcher.stores, draft_id, _SINK):
+                resolved = (await dispatcher.answer(campaign_acts.resolve_origin, resolve)).result
             turn, draft = resolved.resolution, resolved.draft
         # No one is asked here, so what the rows propose is laid and said; `--set` says otherwise.
         for proposal in draft.proposals:
             laid = CommandCall(proposal.payload, door=Door.TERMINAL)
             await dispatcher.answer(campaign_acts.edit_draft_campaign, laid)
             logger.info("Check-in laid: %s (%s)", proposal.label, proposal.evidence)
-        try:
-            return await _started(args, dispatcher, payload)
-        except OriginIncompleteError as refused:
-            raise _said_incomplete(refused, turn, draft_id) from None
+        started = await _started(args, dispatcher, payload)
     except PotterError as exc:
-        exc.add_note(_draft_kept(draft_id))
+        gaps = exc.gaps if isinstance(exc, OriginIncompleteError) else ()
+        still = [_still_open(gaps, turn)] if gaps else []
+        for note in (*still, *_draft_kept(args, payload, gaps, preview=args.preview)):
+            exc.add_note(note)
         raise
+    if isinstance(started, StartPreview):
+        return _previewed(started, *_draft_kept(args, payload, preview=started.refusal is not None))
+    return started
 
 
 async def _ingested(args: argparse.Namespace, dispatcher: CommandDispatcher) -> str:
@@ -293,6 +370,8 @@ def _named_mint(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Mint
         refused = OperatorInputError("`new` requires a dataset name (`new justlogic/d234`).")
         refused.add_note(no_dataset_hint(dispatcher.stores))
         raise refused
+    if args.slug:
+        raise OperatorInputError("--slug names the dataset a FILE becomes; a dataset name has its own.")
     taken = (f"{_KNOBS}.", f"{_SPLIT}.", f"{_SEED}=")
     if stray := [s.partition("=")[0] for s in args.sets if not s.startswith(taken)]:
         raise OperatorInputError(
@@ -313,7 +392,7 @@ def _named_mint(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Mint
             "run_seed": config.get("run_seed"),
             "optimization": config.get("optimization"),
             "campaign_config": args.config and campaign_file_block(Path(args.config)),
-            "task_text": Path(args.task_file).read_text(encoding="utf-8") if args.task_file else args.task_text,
+            "task_text": _task_text(args),
             "budget": {**capped, **budget_from_args(args).model_dump(exclude_unset=True)},
             "step_rounds": args.step_rounds,
             "lookahead": lookahead_from_args(args),
@@ -321,23 +400,35 @@ def _named_mint(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Mint
     )
 
 
-def _previewed(read: StartPreview) -> CommandResult:
+def _previewed(read: StartPreview, *notes: str) -> CommandResult:
     refused = read.refusal
     human = f"{answers.start_costs(read)}\nNothing was started." if refused is None else refusal_text(refused)
     return CommandResult(
-        data=read.model_dump(mode="json"), human=human, exit_code=0 if refused is None else StopOutcome.FAILED.exit_code
+        data={**read.model_dump(mode="json"), "notes": notes},
+        human="\n\n".join([human, *notes]),
+        exit_code=0 if refused is None else StopOutcome.FAILED.exit_code,
     )
 
 
 @_launch_verb
 async def cmd_new(args: argparse.Namespace, dispatcher: CommandDispatcher) -> CommandResult:
     if args.draft is None and not (args.dataset and await asyncio.to_thread(Path(args.dataset).is_file)):
-        started = await _started(args, dispatcher, _named_mint(args, dispatcher))
+        named = await _started(args, dispatcher, _named_mint(args, dispatcher))
+        started = _previewed(named) if isinstance(named, StartPreview) else named
     else:
         started = await _checkin(args, dispatcher)
-    if isinstance(started, StartPreview):
-        return _previewed(started)
-    return await (_watch if len(started.launches) == 1 else _watch_all)(dispatcher, started)
+    if isinstance(started, CommandResult):
+        return started
+    if len(started.launches) > 1:
+        return await _watch_all(args, dispatcher, started)
+    try:
+        return await _watch(dispatcher, started)
+    except PotterError as refused:
+        # Refused in its job: the check-in it started from still stands, where it started from one.
+        if (checkin := getattr(args, "checkin", None)) is not None:
+            for note in _draft_kept(args, checkin, preview=False):
+                refused.add_note(note)
+        raise
 
 
 async def _started(
@@ -349,7 +440,7 @@ async def _started(
     return await _launch(args, dispatcher, payload, here=len(payload.roots) < 2)
 
 
-async def _watch_all(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> CommandResult:
+async def _watch_all(args: argparse.Namespace, dispatcher: CommandDispatcher, answer: LaunchAnswer) -> CommandResult:
     """Each root runs in its own process, as a server launch does; this waits on every root's END line, woken by its
     write. A root refused before it minted fails the act, named by its label."""
     stores, jobs = dispatcher.stores, dispatcher.job_registry
@@ -379,10 +470,14 @@ async def _watch_all(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> Com
         if standing.refusal is not None and not standing.started
     ]
     said = answers.command(params, read, Caller(stores, jobs))
-    subjects = " ".join(f"--subject {hop.campaign_id}" for hop in hops)
+    left = [] if hops else ["\n".join(interrupted_lines(args))]
+    # The one campaign they stand in, whole: the roots it held before this start too.
+    if hops and (stands := stores.campaigns.standing(stores.campaigns.campaign(hops[0].campaign_id))) is not None:
+        roots = stores.campaigns.roots(stands.campaign_name).values()
+        left = [f"Read it: python -m promptpotter {evidence_command(r.campaign_id for r in roots)}"]
     return CommandResult(
         data=to_jsonable_python(LaunchAnswer(command_id=answer.command_id, launches=list(map(LaunchedJob.of, ended)))),
-        human=f"{said.human}\n\nRead it: python -m promptpotter evidence {subjects}",
+        human="\n\n".join([said.human or "", *left]),
         exit_code=worst_exit(
             [
                 *(None if s is None or s.stop_reason is None else stop_reason_outcome(s.stop_reason) for s in stops),

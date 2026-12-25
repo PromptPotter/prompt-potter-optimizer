@@ -9,6 +9,7 @@ from typing import Any, Literal, NamedTuple, NotRequired, TypedDict, cast
 import httpx
 from pydantic import BaseModel, Field, SecretStr
 
+from promptpotter.domain.pipeline_schema import sent_effort
 from promptpotter.domain.round_audit import RepairAttempt
 from promptpotter.domain.spend import KeySource, TokenAccount
 from promptpotter.domain.strict_model import StrictModel
@@ -64,14 +65,6 @@ class Tool:
     parameters: dict[str, Any]
 
 
-PROVIDER_DEFAULT_EFFORT = "default"
-"""The one rung that OMITS the field; ``none`` is a provider value, reasoning OFF, never absent."""
-
-
-def sent_effort(effort: str | None) -> str | None:
-    return None if effort == PROVIDER_DEFAULT_EFFORT else effort
-
-
 @dataclass(frozen=True)
 class ChatRequest:
     """``None`` = not asked for; a client refuses an asked field it cannot send (``OpenAICompatibleClient.SENDS``)."""
@@ -119,8 +112,7 @@ class LLMResponse(StrictModel):
             "the slot is part of the ask and capturing it is part of the contract. "
             "Strictly ANALYTICAL — it rides the ledger to the audit trail and the "
             "operator's node detail, and must NEVER feed a gate, metric, validator, "
-            "evaluator, or cache key. Having no code reader is by design; do not delete "
-            "it as dead surface."
+            "evaluator, or cache key."
         ),
     )
     model: str = Field(..., description="Model used")

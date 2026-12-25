@@ -465,9 +465,9 @@ def typed_shares(
     stores: Stores, layers: ConfigLayers, roots: Sequence[RootStart], *, alone: bool
 ) -> tuple[ConfigLayers, list[RootStart]]:
     """THE answer to whose a node typed for an act is: the act's *layers* without them, and each of its *roots* with its
-    share under its own patch. They are the optimizer's the act names (a draft's are filed naming it), so a root running
-    another takes none; where it names none, the one its layers run where a root runs it, else each root's whose manifest
-    declares them. One no such manifest declares is refused."""
+    share under its own patch. They are the optimizer's the act names (a draft's are filed naming it,
+    `ConfigLayers.addressed`), so a root running another takes none; where it names none, the one its layers run where
+    a root runs it, else each root's whose manifest declares them. One no such manifest declares is refused."""
 
     def runs(held: ConfigLayers) -> str:
         return str(held.folded().document["optimization"]["optimizer"])

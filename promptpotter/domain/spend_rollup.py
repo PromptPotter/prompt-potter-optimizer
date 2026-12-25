@@ -15,6 +15,7 @@ from promptpotter.domain.money_text import (
     count_text,
     counted_tokens_text,
     counted_usd_text,
+    meter_text,
     metered_line,
     rate_priced_text,
     replay_text,
@@ -413,7 +414,10 @@ class MeteredSpend(StrictModel):
     billed_tokens: int
     kinds: dict[TokenUsageKind, KindSpend]
     billed_beside_incurred: str = Field(description="THE spend sentence, as `SpendRollup` words it.")
-    replay_line: str = Field(description="What share of the search a replay served free.")
+    replay_line: str | None = Field(
+        description="What share of the search a replay served free, as `billed_beside_incurred` says it; null where the "
+        "search incurred nothing."
+    )
     buckets_line: str = Field(description="Each kind in the meter's units: those inside the caps, then those beside.")
 
     @computed_field(description="SERVED: `metered_usd` in dollars.")  # type: ignore[prop-decorator]
@@ -445,9 +449,7 @@ class MeteredSpend(StrictModel):
             billed_beside_incurred=spend.billed_beside_incurred,
             billed_usd_text=bill_text(spend.total_used_usd, floor=spend.bill_floor),
             incurred_usd_text=bill_text(spend.total_incurred_usd, floor=spend.incurred_floor),
-            replay_line="The search incurred nothing, so no share of it replayed"
-            if share is None
-            else replay_text(share),
+            replay_line=None if share is None else replay_text(share),
             buckets_line=_buckets_line(meter, metered_usd, kinds),
         )
 
@@ -516,13 +518,14 @@ class StopSpend(FrozenModel):
         """The metered line, the cycle's count, then a line per cap the CAMPAIGN's count (every
         cycle's book) is set against."""
         meter, cap = self.meter, self.cap
-        label, counted = CEILING_METER_LABELS[meter], self.campaign.counted
+        counted = self.campaign.counted
         lines = [metered_line(meter, count=self.cycle, cap=cap, share=self.share)]
         if cap.usd is not None:
-            said = count_text(self.campaign, label) or label
+            said = meter_text(meter, self.campaign)
             lines.append(f"campaign cap {counted_usd_text(counted.usd)} of {usd_text(cap.usd)} ({said})")
         if cap.tokens is not None:
-            lines.append(f"campaign cap {counted_tokens_text(counted.tokens)} of {cap.tokens:,} tokens {label}")
+            said = CEILING_METER_LABELS[meter]
+            lines.append(f"campaign cap {counted_tokens_text(counted.tokens)} of {cap.tokens:,} tokens {said}")
         return lines
 
 

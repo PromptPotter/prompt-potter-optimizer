@@ -83,7 +83,7 @@ export const SERVED: ServedValues = {
     },
     "n": 14
    },
-   "criterion_reads": "tokens=1088.000",
+   "criterion_reads": "tokens 1.1k tok (n=14)",
    "samples": {
     "scored": 14,
     "expected": 14,
@@ -211,7 +211,7 @@ export const SERVED: ServedValues = {
      ]
     }
    ],
-   "said": "spend  $1000.00 · $0.00162 spent · campaign book · $0.00162 billed + priced at our rate\ntokens no cap · 272,736 tokens spent · campaign book · 272,736 tokens billed + priced at our rate\nrounds 4 · 4 done · this cycle\nclock  no cap · this launch"
+   "said": "spend  $1000.00 · $0.00162 spent · campaign book · billed + priced at our rate\ntokens no cap · 272,736 tokens spent · campaign book · billed + priced at our rate\nrounds 4 · 4 done · this cycle\nclock  no cap · this launch"
   },
   CampaignDeep: {
    "deletable_stubs": 0,
@@ -335,7 +335,7 @@ export const SERVED: ServedValues = {
        },
        "n": 20
       },
-      "criterion_reads": "tokens=967.000",
+      "criterion_reads": "tokens 967 tok (n=20)",
       "samples": {
        "scored": 20,
        "expected": 20,
@@ -887,7 +887,7 @@ export const SERVED: ServedValues = {
      },
      "n": 14
     },
-    "criterion_reads": "tokens=1088.000",
+    "criterion_reads": "tokens 1.1k tok (n=14)",
     "samples": {
      "scored": 14,
      "expected": 14,
@@ -1182,18 +1182,6 @@ export const SERVED: ServedValues = {
         "instrument_id": null,
         "ranked_by": null
        },
-       "lift": {
-        "level": 0.6,
-        "measurand": {
-         "kind": "grade",
-         "key": "fitness",
-         "parts": {
-          "fitness": "part_8918a43d"
-         },
-         "binary": true,
-         "unit": "rate"
-        }
-       },
        "rounds_closed": 4,
        "improved": 1,
        "advanced": 1,
@@ -1463,14 +1451,7 @@ export const SERVED: ServedValues = {
       },
       "deep": null
      },
-     "climb": {
-      "key": "climb",
-      "tone": "quiet",
-      "label": "C1.1 (round 1): +60.0 pts vs origin · +37037.0 pts per $ · +5.5 pts per candidate · 0s per point",
-      "value": null,
-      "sub": null,
-      "detail": "lift in fitness"
-     },
+     "climb": null,
      "said": null,
      "children": []
     }
@@ -1559,7 +1540,7 @@ export const SERVED: ServedValues = {
       },
       "n": 14
      },
-     "criterion_reads": "tokens=1088.000",
+     "criterion_reads": "tokens 1.1k tok (n=14)",
      "samples": {
       "scored": 14,
       "expected": 14,
@@ -1762,18 +1743,6 @@ export const SERVED: ServedValues = {
       "cell_set": null,
       "instrument_id": null,
       "ranked_by": null
-     },
-     "lift": {
-      "level": 0.6,
-      "measurand": {
-       "kind": "grade",
-       "key": "fitness",
-       "parts": {
-        "fitness": "part_8918a43d"
-       },
-       "binary": true,
-       "unit": "rate"
-      }
      },
      "rounds_closed": 4,
      "improved": 1,
@@ -2044,14 +2013,7 @@ export const SERVED: ServedValues = {
     },
     "deep": null
    },
-   "climb": {
-    "key": "climb",
-    "tone": "quiet",
-    "label": "C1.1 (round 1): +60.0 pts vs origin · +37037.0 pts per $ · +5.5 pts per candidate · 0s per point",
-    "value": null,
-    "sub": null,
-    "detail": "lift in fitness"
-   },
+   "climb": null,
    "said": null,
    "children": []
   },
@@ -2142,7 +2104,7 @@ export const SERVED: ServedValues = {
         },
         "n": 14
        },
-       "criterion_reads": "tokens=1088.000",
+       "criterion_reads": "tokens 1.1k tok (n=14)",
        "samples": {
         "scored": 14,
         "expected": 14,
@@ -2407,7 +2369,6 @@ export const SERVED: ServedValues = {
         "instrument_id": "00000000000000000000000000000009",
         "ranked_by": null
        },
-       "lift": null,
        "rounds_closed": 2,
        "improved": 0,
        "advanced": 0,
@@ -2504,7 +2465,6 @@ export const SERVED: ServedValues = {
       "instrument_id": "00000000000000000000000000000009",
       "ranked_by": null
      },
-     "lift": null,
      "rounds_closed": 2,
      "improved": 0,
      "advanced": 0,
@@ -2579,7 +2539,7 @@ export const SERVED: ServedValues = {
      },
      "n": 20
     },
-    "criterion_reads": "tokens=967.000",
+    "criterion_reads": "tokens 967 tok (n=20)",
     "samples": {
      "scored": 20,
      "expected": 20,
@@ -3249,7 +3209,7 @@ export const SERVED: ServedValues = {
        },
        "n": 14
       },
-      "criterion_reads": "tokens=1088.000",
+      "criterion_reads": "tokens 1.1k tok (n=14)",
       "samples": {
        "scored": 14,
        "expected": 14,
@@ -3385,7 +3345,7 @@ export const SERVED: ServedValues = {
      },
      "n": 14
     },
-    "criterion_reads": "tokens=1088.000",
+    "criterion_reads": "tokens 1.1k tok (n=14)",
     "samples": {
      "scored": 14,
      "expected": 14,
@@ -3448,18 +3408,6 @@ export const SERVED: ServedValues = {
     "instrument_id": null,
     "ranked_by": null
    },
-   "lift": {
-    "level": 0.6,
-    "measurand": {
-     "kind": "grade",
-     "key": "fitness",
-     "parts": {
-      "fitness": "part_8918a43d"
-     },
-     "binary": true,
-     "unit": "rate"
-    }
-   },
    "rounds_closed": 4,
    "improved": 1,
    "advanced": 1,
@@ -3511,7 +3459,7 @@ export const SERVED: ServedValues = {
      },
      "n": 14
     },
-    "criterion_reads": "tokens=1088.000",
+    "criterion_reads": "tokens 1.1k tok (n=14)",
     "samples": {
      "scored": 14,
      "expected": 14,
@@ -3675,7 +3623,7 @@ export const SERVED: ServedValues = {
          },
          "n": 14
         },
-        "criterion_reads": "tokens=1088.000",
+        "criterion_reads": "tokens 1.1k tok (n=14)",
         "samples": {
          "scored": 14,
          "expected": 14,
@@ -3894,7 +3842,7 @@ export const SERVED: ServedValues = {
         },
         "n": 20
        },
-       "criterion_reads": "tokens=967.000",
+       "criterion_reads": "tokens 967 tok (n=20)",
        "samples": {
         "scored": 20,
         "expected": 20,
@@ -4657,9 +4605,9 @@ export const SERVED: ServedValues = {
     ],
     "empty": null
    },
-   "metered_line": "this cycle $0.00162 ($0.00162 billed + priced at our rate)",
+   "metered_line": "this cycle $0.00162 (billed + priced at our rate)",
    "cap_lines": [
-    "spend  $1000.00 · $0.00162 spent · campaign book · $0.00162 billed + priced at our rate"
+    "spend  $1000.00 · $0.00162 spent · campaign book · billed + priced at our rate"
    ],
    "caps": {
     "caps": [
@@ -4700,7 +4648,7 @@ export const SERVED: ServedValues = {
       ]
      }
     ],
-    "said": "spend  $1000.00 · $0.00162 spent · campaign book · $0.00162 billed + priced at our rate\ntokens no cap · 272,736 tokens spent · campaign book · 272,736 tokens billed + priced at our rate\nrounds 4 · 4 done · this cycle\nclock  no cap · this launch"
+    "said": "spend  $1000.00 · $0.00162 spent · campaign book · billed + priced at our rate\ntokens no cap · 272,736 tokens spent · campaign book · billed + priced at our rate\nrounds 4 · 4 done · this cycle\nclock  no cap · this launch"
    },
    "overshot": {
     "calls": 0,
@@ -4759,7 +4707,7 @@ export const SERVED: ServedValues = {
        },
        "n": 14
       },
-      "criterion_reads": "tokens=1088.000",
+      "criterion_reads": "tokens 1.1k tok (n=14)",
       "samples": {
        "scored": 14,
        "expected": 14,
@@ -4986,7 +4934,7 @@ export const SERVED: ServedValues = {
        },
        "n": 14
       },
-      "criterion_reads": "tokens=1088.000",
+      "criterion_reads": "tokens 1.1k tok (n=14)",
       "samples": {
        "scored": 14,
        "expected": 14,
