@@ -53,8 +53,8 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, lb1, 12-23; ev2, ev3, gt2, lg2, gw1, fc1, cp1, 12-24; se1, 12-25) | P-scorer 0 · P-grade 41 (`two_valued`) · P-kinds 3 · P-readers 0 · 1 row | L, T, P, B | next C2's `two_valued`, and C1's label in potter's prompt |
 | C 7 | R38 | a cut compares arms on the same rows, and the prompt they must beat is one of them | DONE (rc1, 12-23) | `PhaseEnd` 0 · 0 rows | P, T (moved) | `rolling` as the default waits on the ablation (`roadmap.md`) |
 | B 5 | R39 | what leaves the machine is switched on by name | PARTLY (tv1, 12-24) | `def configured` 0 · 1 row | none | which datasets' rows may be passed on |
-| D 1 | R29 | the offline world owns its clock and doors | PARTLY (lg1, 12-24) | hand-seated records 0 · 2 rows | B | — |
-| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18; gt1, gt2, 12-24) | `test_lines` 16,841 · `test_facts` 230 · 2 rows | none | first: every chain pays it |
+| D 1 | R29 | the offline world owns its clock and doors | PARTLY (lg1, lg2, 12-24; se1, 12-25) | hand-seated records 0 · 1 row | B | — |
+| D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18; gt1, gt2, 12-24; se1, 12-25) | `test_lines` 16,892 · `test_facts` 232 · 0 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, r24k, r24i, r24l, ln10, h1d-2, 12-23; wm1, wr1, wr2, 12-24) | `p_served` 3 · `p_unread_fields` 1 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest |
@@ -502,17 +502,15 @@ every option and end on the right one) and stands by design: a rule for either w
 ## R29 · The offline world owns its clock and order and has a door for every fact; no test seats a record by hand
 
 Lane D · **PARTLY** (a cut lands at a named cell, `scripts/offline_run.py::CellAt`; an operator's worse arm and a home the
-released engine wrote are legs, by lg1, 12-24) · probe:
+released engine wrote are legs, by lg1, 12-24; a grader answers when a leg says, by lg2, 12-24; a leg lays a price and reads its cells held at it, by se1, 12-25) · probe:
 `git grep -cE 'append\([^)]*RunPhaseRecord\(state=Running\(\)\)|append\([^)]*StandingBudgetRecord\(|setattr\(loop, "execute_round"' -- tests/edges`
-0; 2 rows stand · keys: B (`WORLD` bumps once per landing that needs it) · files: `scripts/offline_world.py`,
+0; 1 row stands · keys: B (`WORLD` bumps once per landing that needs it) · files: `scripts/offline_world.py`,
 `offline_run.py`, `tests/world.py`. Its readings: [`gate-readings.md`](../operations/gate-readings.md). A state no leg
 reaches is written only where its break would lose something in silence.
 
-- **No leg runs a grader that lags, fails late or nears a cap** (rg1, 12-24): two graders near a cap; a race whose grader
-  lags; a failed ask whose reply lands after the close; a yes/no grader under GEPA and under potter. Root: the world's
-  grader answers when a leg says, as its cells do. **Re-test:** each is a leg, or is dropped by name with its reason.
-- **No leg lays a `max_price`** (lc1, 12-24), so a hold that stops reading the laid cap stays green. Root: the world has a
-  door for every fact a hold reads. **Re-test:** with `Connector.price_capped_on` empty, `offline-run` is red.
+- **A capped leg's cell count follows the machine** (se1, fx9, 12-25): `potter/graders-capped` and its `-reversed` twin file
+  155 to 157 backend cells on one tree, so `equals-main` can be red with nothing moved. Root: the world owns the order
+  cells land in, past a stop too. **Re-test:** twelve runs of the leg, four at once, file one count.
 
 ## R30 · The gate and the suite cost only what they guard: a check keys on the blobs it reads, and a test exists only where the charter admits one
 
@@ -535,11 +533,6 @@ files: `tests/`,
 `webapp/**/__tests__/`, `scripts/gatehouse/`, `complexity_ledger.py`. Its readings (pytest's wall, the children's
 cold import, vitest's start, r30f's tier walls): [`gate-readings.md`](../operations/gate-readings.md).
 
-- **A leg's kill at its bound is unread on Windows** (p1 landing, 12-23; every wait bounded by p2, 12-23): a leg is
-  one process; `potter/gate-lost` starts another, the launch it means to lose, which ends at its stdin's end
-  (`scripts/offline_run.py::lost_launch`), and `potter/upgraded` the released engine's, ended at a bound of its own
-  short of the leg's (`scripts/offline_run.py::released_home`); read on Linux alone (12-24). Root: a leg's state dies with its leg.
-  **Re-test:** on Windows, a leg hung past its bound fails by name and leaves no process of its own alive.
 - **The small tasks' generator is tied to no check** (lc1, 12-24): `research/datasets/unwritten-rules/generate.py` takes
   2.6 s, most of it drawing rows it rejects, so a file edited by hand stays green. Root: a generated file is remade by the
   gate. **Re-test:** one edited row of a generated set turns a check red, at under 2 s.
