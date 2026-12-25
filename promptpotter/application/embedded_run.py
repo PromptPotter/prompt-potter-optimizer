@@ -129,9 +129,7 @@ async def run_campaign(
                 "no config and no rows to resume it",
                 code="resume_declared",
             )
-        payload = StartRunPayload(
-            campaign_id=target.campaign_id, cycle_id=target.cycle_id, budget=budget, step_rounds=step_rounds, mode=mode
-        )
+        payload = StartRunPayload(address=target.address, budget=budget, step_rounds=step_rounds, mode=mode)
     else:  # a mint has no record for *mode* to rewind or diverge from
         payload = MintCampaignPayload(
             dataset_name=target, budget=budget, step_rounds=step_rounds, campaign_config=campaign_config

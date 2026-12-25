@@ -8,7 +8,6 @@ import type {
   HierarchyCycle,
 } from "@/lib/api/types";
 import { campaignCandidates, candidatesOf, figureOf, tagLabel } from "@/lib/derivations";
-import { type CyclePath, pathOfAddress } from "@/lib/ids";
 import type { CandidateBar } from "@/lib/types";
 
 // The lineage tree, laid out two ways: PAIRED under the candidates' bars, x-aligned on the bars
@@ -246,8 +245,6 @@ export function expandedLaneSpan(cands: readonly HierarchyCandidate[]): number {
 
 export interface LaneLayout {
   cycle: HierarchyCycle;
-  // The cycle's address, which is its `CyclePath` on the wire.
-  cyclePathKey: string;
   candidates: HierarchyCandidate[];
   expanded: boolean;
   // In LANE_H units.
@@ -301,7 +298,6 @@ function lanes(
     const spawn = cycle.facts.spawn;
     laneByKey.set(key, {
       cycle,
-      cyclePathKey: key,
       candidates: cands,
       expanded: isExpanded,
       laneOffset,
@@ -314,9 +310,8 @@ function lanes(
 }
 
 export interface RoundNodePos {
+  // Its cycle's address.
   cycleKey: string;
-  cyclePath: CyclePath;
-  cyclePathKey: string;
   round: number;
   x: number;
   y: number;
@@ -362,8 +357,6 @@ function placedNode(
   const { selected, crown } = cand.facts;
   return {
     cycleKey: laneKey,
-    cyclePath: pathOfAddress(l.cycle.address),
-    cyclePathKey: l.cyclePathKey,
     round,
     x,
     y,

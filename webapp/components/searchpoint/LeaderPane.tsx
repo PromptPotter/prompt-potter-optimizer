@@ -27,7 +27,7 @@ const FIRST_ASK: EvidenceAsk = { config: true };
 export function LeaderPane() {
   const { read } = useViewedDashboard();
   const viewed = useViewed();
-  const rootSelfOpt = hasTag(useEntry(viewed?.root.campaignId ?? null), "self_optimization");
+  const rootSelfOpt = hasTag(useEntry(viewed?.rootCampaign ?? null), "self_optimization");
   const subject = useObserveSubject();
   const [ask, setAsk] = useState<EvidenceAsk>(FIRST_ASK);
   const [view, setView] = useState<EvidenceView>("grouped");
@@ -37,7 +37,7 @@ export function LeaderPane() {
   const evidence = readyData(leader.read);
   const pinned = typeof open === "object" && open !== null ? (evidence?.subjects.find((s) => s.key === open.pin) ?? null) : null;
   const standing = useViewedCycle()?.facts.standing ?? null;
-  const viewed_path = viewed?.path ?? null;
+  const address = viewed?.address ?? null;
   const { point } = subject;
   // A new roster drops what the last one asked for: a metric another campaign lacks refuses the read.
   // By address, so a pin re-masked in place keeps the ask.
@@ -100,7 +100,7 @@ export function LeaderPane() {
       }
     >
       <SearchpointDocument
-        at={viewed_path && point ? { path: viewed_path, round: point.round, arm: point.key, label: point.title } : null}
+        at={address && point ? { address, round: point.round, arm: point.key, label: point.title } : null}
         beside={leader}
         head={
           <>
@@ -119,7 +119,7 @@ export function LeaderPane() {
       {subject.state === "best" && standing ? <WinnerStanding standing={standing} /> : null}
       <RoundFacts reading={subject.reading} />
       <LeaderRoster leader={leader} onRead={(pin) => setOpen({ pin })} />
-      {viewed?.path.length === 1 && rootSelfOpt && <OuterSignalPanel />}
+      {viewed !== null && viewed.root === viewed.address && rootSelfOpt && <OuterSignalPanel />}
     </Pane>
   );
 }
