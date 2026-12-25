@@ -213,7 +213,7 @@ Ordering and caps live at each `@signal`; here only the role and the rule a read
 | `measurand` | the `composite` role's part by its name🧩 · `parent_ability`🧩's `theta`🧩 `se`🧩 where it is a reading · the arm's `levels`🧩 under a charged formula |
 | `detectable_move` | `detectable_rows`🧩: the expected information of `latest_sample_keys`🧩 at `parent_ability`🧩 where it is a reading, both arms, at `admission`🧩 |
 | `confounds` | `parent_ability`🧩's `caveat`🧩, a reading's or the absence's, in `THETA_CAVEAT_INFO`'s `label`🧩 `detail`🧩, with its number (`round_span`🧩 `ruler_span`🧩, `unlinked`🧩, `pinned_share`🧩, the absence's `cells`🧩) · a subset moved whole (`latest_sample_keys`🧩, `prev_sample_keys`🧩) |
-| `budget_state` | `round_num`🧩 `budget_rounds`🧩 `spend_used_usd`🧩 `spend_budget_usd`🧩 |
+| `budget_state` | `round_num`🧩 `budget_rounds`🧩 `spend_used_usd`🧩 `spend_cap_usd`🧩 |
 | `rebase_capability` | `fork_proposal`🧩 (`reason`🧩 `unlock_schema_field_rename`🧩 `stand_on`🧩) · ELECTIONS `picked`🧩 `locked_in`🧩 `unelected`🧩 · STAND ON `reading`🧩 |
 | `terminate_capability` | `terminate_proposal`🧩 (`reason`🧩) · `terminate_offer`🧩 |
 | `critique_axes` | each `open_prompt_fields`🧩 locus, its `shots`🧩, each running node's `param_keys`🧩 `offers_param`🧩 offers |
@@ -223,8 +223,8 @@ Ordering and caps live at each `@signal`; here only the role and the rule a read
 | `rendered_prompt` | `[node.field]`🧩 per `prompt_fields`🧩, a closed one marked held, an open empty one marked empty · the inner nodes' `[node.field]`🧩 per `RENDER_ORDER`🧩 |
 | `pipeline_param_catalogue` | `param_offers`🧩 (each offered key's `param_row`🧩 description and `param_options`🧩 menu, as the wire reads it) `param_indistinct`🧩 · `output_schema_descriptions.<path>`🧩 · `response_format`🧩 + the matcher's `note`🧩 |
 | `block_pool` | per field `id`🧩 (closed only) `text`🧩 |
-| `demo_pool` | the parent's `shots`🧩 per node, `shot_k_max`🧩 · each row's `sample_tag`🧩 `query`🧩 `ground_truth`🧩 |
-| `recombination_pool`, `l2_recombination_pool` | each entry's `id`🧩 `theta`🧩 `main`🧩 and `recombination_loci`🧩 values · answered as `main`🧩 `donor`🧩 `from_donor`🧩 `changes_description`🧩 |
+| `demo_pool` | the parent's `shots`🧩 per node, `k_max`🧩 · each row's `sample_tag`🧩 `query`🧩 `ground_truth`🧩 |
+| `recombination_pool`, `l2_recombination_pool` | each entry's `id`🧩 `level`🧩 `main`🧩 and `loci`🧩 values · answered as `main`🧩 `donor`🧩 `from_donor`🧩 `changes_description`🧩 |
 | `l1_layout` | `persona`🧩 `task_intent`🧩 `thinking_style`🧩 `problem_description`🧩 · the `possible`🧩 panels in no region |
 | `l1_overrides` | `n_variants`🧩 `temperature`🧩 |
 | `l1_signal_catalogue` | `mandatory`🧩 less `silent_l1_panels`🧩 |
@@ -252,7 +252,7 @@ L1_GENERATE's prompt is composed by walking a per-region list of injection names
 
 ## Trigger — when L2 fires
 
-The `ladder` slice (`records.py::Ladder`) is a frozen value replaced whole and banked on the round it stands on. After every L1 round `escalation.py::bank_round` applies the `StallEffect` `domain/round_ending.py::RoundAdvance` declares (`stall`) for the round's `overlap.advance`; at `l1_patience` L2 fires. Preemptors fire L2 before patience (`escalation.py`); `l1_evidence_starved` routes a starved round to L2 so it can read `evidence_health` and refine or **terminate**. Deterministic rules only route: termination belongs to the most-general reader, and a backend-coupled deterministic check only WARNS. The decision is `escalation.py::L2EscalationTrigger` (`inputs.reading.rule` names the rule), ARCHIVAL (no `Replayed`): a fold over the cycle's escalation history, not a function of one round. On resume the ladder is taken from the last standing round's `optimizer_state` (`SliceMap.seat`), not re-derived.
+The `ladder` slice (`records.py::Ladder`) is a frozen value replaced whole and banked on the round it stands on. After every L1 round `escalation.py::bank_round` applies the `StallEffect` `domain/round_ending.py::RoundAdvance` declares (`stall`) for the round's `Election.advance`; at `l1_patience` L2 fires. Preemptors fire L2 before patience (`escalation.py`); `l1_evidence_starved` routes a starved round to L2 so it can read `evidence_health` and refine or **terminate**. Deterministic rules only route: termination belongs to the most-general reader, and a backend-coupled deterministic check only WARNS. The decision is `escalation.py::L2EscalationTrigger` (`inputs.reading.rule` names the rule), ARCHIVAL (no `Replayed`): a fold over the cycle's escalation history, not a function of one round. On resume the ladder is taken from the last standing round's `optimizer_state` (`SliceMap.seat`), not re-derived.
 
 **A REFUSED L2 layout edit fires L3 at once**, bypassing both patiences, and not on an `escalation_ladder` that stops short of L3; it is deterministic from L2's output on the round file, so a resume reproduces it without a decision record. The trigger reads the refusal (`TransitionResult.l1_layout_refused`: a HARD breach, or an edit naming a region the node does not open, `dispatch/layout.py::unplaceable_edit`), never the guard-breach stream, which also carries the inert SOFT outcomes. A heal answers a refusal, not a stall, so it leaves the reading `l3_patience` compares untouched (`escalation.py::l3_fired`); every L3 fire banks an `L3EscalationTrigger` whose `inputs.heal` says which kind it was.
 
@@ -275,4 +275,4 @@ Anything L2 wants L1 to see is a registered injection in `l1_generate`'s `possib
 
 ### Side effects — `L2Context.land`
 
-Memory and ladder (`records.py::L2Memory`, `L3Memory`, `Ladder`) are potter's state slices, each written by one layer and never a field of the individual, so they carry across every adoption and every round banks them as `optimizer_state`. What the models cannot say: **`L3Memory.note` is sticky free-text**, cleared only when L3 fires again; **the L1 critique is on neither memory** (`Round.critique`); `task_context` rides `Session.framing`. **A fire lands in the next round's opening, so that round banks it** (its walk, then its close): a re-entry before the walk is banked fires again off the rule the closed round carries (`Round.controller_rule`), and a fork takes the state the line learned up to the fire.
+Memory and ladder (`records.py::L2Memory`, `L3Memory`, `Ladder`) are potter's state slices, each written by one layer and never a field of the individual, so they carry across every adoption and every round banks them as `optimizer_state`. What the models cannot say: **`L3Memory.note` is sticky free-text**, cleared only when L3 fires again; **the L1 critique is on neither memory** (`OptimizerState.feedback`); `task_context` rides `Session.framing`. **A fire lands in the next round's opening, so that round banks it** (its walk, then its close): a re-entry before the walk is banked fires again off the rule the closed round carries (`Round.controller_rule`), and a fork takes the state the line learned up to the fire.
