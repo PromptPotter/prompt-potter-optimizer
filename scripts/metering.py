@@ -211,7 +211,8 @@ _OFFLINE_RUN_CHILD_MB = 228
 
 
 # The offline run's peak less its children's, Windows CI's: 1,819 MB at width 4 (2026-12-18), less four
-# slopes. Its workers keep what their legs held, so each added leg, and the leg order, moves it.
+# slopes, read while a worker kept what its legs held. Each leg's process now ends with it: on Linux the
+# same width fell from 1,813 to 1,101 MB (12-24), so Windows CI's next reading lowers this.
 _OFFLINE_RUN_BASE_MB = 907
 
 
