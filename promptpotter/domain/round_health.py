@@ -5,6 +5,7 @@ from pydantic import Field
 from promptpotter.domain.paired_reading import Estimate
 from promptpotter.domain.said import Tone
 from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.shared.statistics import sign_test_p
 from promptpotter.shared.worded import Worded
 
 HealthGrade = Literal["healthy", "degraded", "critical", "unmeasured"]
@@ -152,8 +153,9 @@ class OriginReading(FrozenModel):
 
     @property
     def halts(self) -> bool:
-        """What a strict origin gate halts on, apart from its pipeline's health."""
-        return self.none_right or self.out_of_form
+        """What a strict origin gate halts on, apart from its pipeline's health: a form its misses fail only where
+        they are more than chance leaves (an exact sign test, so six at least). Fewer are said, and halt nothing."""
+        return self.none_right or (self.out_of_form and 2 * sign_test_p(self.misses_out_of_form, 0) < 0.05)
 
 
 class DegradationHealth(FrozenModel):

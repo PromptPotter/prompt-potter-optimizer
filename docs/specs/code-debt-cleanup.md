@@ -49,7 +49,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 4 | R36 | an outer cell's transcript is its optimizer's run | DONE (op1, 12-23) | `CLAIM_CAP`, `_steer` 0 · 0 rows | none | — |
 | C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (bn1, 12-24) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | PARTLY (pw1, ln17, 12-24) | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 2 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
-| C 6 | R28 | a matcher declares its contract | PARTLY | hostile-gold rule 0 · 4 rows | T (moved once) | `induced-judge.md` cites its heading |
+| C 6 | R28 | a matcher declares its contract | PARTLY | hostile-gold rule 0 · 3 rows | T (moved once) | `induced-judge.md` cites its heading |
 | C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, lb1, 12-23; ev2, ev3, gt2, 12-24) | P-scorer 0 · P-grade 41 (`two_valued`) · P-kinds 3 · P-readers 0 · 8 rows | L, T, P, B | next C2's `two_valued`, and C1's label in potter's prompt |
 | C 7 | R38 | a cut compares arms on the same rows, and the prompt they must beat is one of them | DONE (rc1, 12-23) | `PhaseEnd` 0 · 0 rows | P, T (moved) | `rolling` as the default waits on the ablation (`roadmap.md`) |
 | B 5 | R39 | what leaves the machine is switched on by name | PARTLY (tv1, 12-24) | `def configured` 0 · 1 row | none | which datasets' rows may be passed on |
@@ -509,10 +509,6 @@ grader's id and the L4 cell key (T, moved once for `em_match`, `gsm8k_match`, `a
 - **A part grading one field files the whole reply's span and form** (rt1, 12-24; by reading): `compiler.py` picks the span
   reader by the row's name, not its argument. Root: a reading is of the text its function was handed. **Re-test:**
   `em_match(field(predicted, "label"), field(ground_truth, "label"))` files a span inside that field.
-- **An origin whose one miss is out of form halts under a strict gate** (ln24, 12-24; by reading):
-  `round_health.py::OriginReading.out_of_form` reads a share of the misses with no least count, so 1 of 1 is most of them,
-  a blank reply included. Root: the share is read with its error. **Re-test:** 99 right and one blank goes on under
-  `em_match` and a strict gate.
 - **A lone model's one answer is graded as a ranking** (dg1, 12-25): `fitness_fold.py::cell_record` binds `node_rankings`
   for every node in the ranker's role, so `node_recall` of a single model is an exact match of its answer under a
   retrieval name, though `matchers.py::backend_rank` refuses that list of one. Root: one rule says what is a ranking.

@@ -324,7 +324,7 @@ def origin_said(origin: OriginReading, health: DegradationHealth) -> Said | None
     if origin.out_of_form:
         return Said(
             key="origin_out_of_form",
-            tone="danger",
+            tone="danger" if origin.halts else "warn",
             label="Origin misses are replies out of form",
             detail=f"{origin.misses_out_of_form} of {origin.misses} misses are replies out of form, against "
             f"{origin.hits_out_of_form} of {origin.hits} hits: its matcher found "
