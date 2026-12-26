@@ -620,6 +620,15 @@ def selection_sends[M](
     return sends, {key: why for key, why in rebuilt.items() if isinstance(why, str)}
 
 
+def _answered(session: Session, held: BenchPass, sp: JobSearchPoint, sample_keys: list[str]) -> bool:
+    """Whether re-sending *held* buys nothing: it reads, or no gap it leaves is one a re-walk fills."""
+    evaluator, tolerance = session.evaluator_setup.evaluator, session.drawn.split.tolerance
+    if not held.answers(session.bound_resolution.chain.sp_hash(sp.pipeline_params), sample_keys, evaluator.id):
+        return False
+    taken = _read_pass(session.store, held, evaluator, reelection=None, tolerance=tolerance, refused=())
+    return isinstance(taken, _ReadPass) or not any(map(taken.sheet.fillable, taken.sheet))
+
+
 async def bench_selection(
     session: Session, rounds: Sequence[Round], *, banked: BenchPasses, trigger: BenchTrigger
 ) -> BenchPasses:
@@ -633,13 +642,12 @@ async def bench_selection(
             rebuilt[key] = points.measured(head)
         except BankedSearchPointError as exc:
             rebuilt[key] = str(exc)
-    sp_hash, evaluator_id = session.bound_resolution.chain.sp_hash, session.evaluator_setup.evaluator.id
     answered = {
         key
         for key, sp in rebuilt.items()
         if not isinstance(sp, str)
         and (held := banked.pass_of(key)) is not None
-        and held.answers(sp_hash(sp.pipeline_params), origin.sample_keys, evaluator_id)
+        and _answered(session, held, sp, origin.sample_keys)
     }
     sends, refused = selection_sends(adopted, rebuilt, answered)
     for key, why in refused.items():
@@ -725,11 +733,7 @@ async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin: O
     if _line(session) is None:
         return None
     held = line_passes(session.store, session.campaign)
-    if held is not None and held.origin.answers(
-        session.bound_resolution.chain.sp_hash(origin_sp.pipeline_params),
-        [s.key for s in session.drawn.bench],
-        session.evaluator_setup.evaluator.id,
-    ):
+    if held is not None and _answered(session, held.origin, origin_sp, [s.key for s in session.drawn.bench]):
         passes = held
     else:
         # A run stop escapes once the pass it cut is graded on the cells it held.

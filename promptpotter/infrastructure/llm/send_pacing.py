@@ -47,6 +47,13 @@ class SendBudget:
         logger.warning("%s: %s (attempt %d/%d); waiting %.1fs", what, cause, self.resent, self.attempts, wait)
         return wait
 
+    @property
+    def fits_as_long_again(self) -> bool:
+        """Whether a send as long as all so far would still end inside the clock."""
+        if self.deadline_s is None or (when := self.clock.when()) is None:
+            return True
+        return when - asyncio.get_running_loop().time() > self.deadline_s / 2
+
     def give_back(self, seconds: float) -> None:
         """The clock bounds the provider WORKING, never the wait for it."""
         if (when := self.clock.when()) is None:

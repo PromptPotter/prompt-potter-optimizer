@@ -131,7 +131,7 @@ def test_a_cycles_book_holds_an_unpriced_send_of_its_job_or_its_cycle_alone(tmp_
 
 
 def _restarting_backend_faults() -> dict[str, list[Any]]:
-    """A restart, a refusal, a 500 that billed a step, a read timeout, and a 504 deadline."""
+    """A restart, a refusal, a 500 that billed a step, a read timeout, and two 504 deadlines."""
     billed_step = {
         "step_tokens": {"n": {"attempts": 3, "unreported_attempts": 2, "input": 10, "output": 5, "cost_usd": 0.001}}
     }
@@ -145,7 +145,7 @@ def _restarting_backend_faults() -> dict[str, list[Any]]:
             httpx.ConnectError("refused"),
             httpx.Response(500, json={"detail": "upstream", "data": billed_step}),
             httpx.ReadTimeout("slow"),
-            httpx.Response(504, json=deadline),
+            *(httpx.Response(504, json=deadline) for _ in range(2)),
         ],
     }
 
@@ -164,8 +164,8 @@ def test_a_backend_cell_is_never_sent_again_while_it_may_still_bill(tmp_path: Pa
                 f"the read timeout ended the cell as {ended.value.outcome.failure}"
             )
     posts = offline.backend.asked.count("/matches")
-    assert posts == 4, (
-        f"{posts} POSTs — a read timeout is NEVER resent: the backend still works it, and a second POST bills twice"
+    assert posts == 5, (
+        f"{posts} POSTs — a read timeout is NEVER resent, for it bills twice; a deadline the backend closed, once"
     )
     # The 500's reported step, and its two attempts that left and reported nothing: unknown, held
     # at the cell's bound.

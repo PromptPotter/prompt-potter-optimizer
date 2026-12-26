@@ -153,6 +153,8 @@ class CellSends:
     budget: SendBudget
     unread: UnreadSends = field(default_factory=UnreadSends)
     recovered: bool = False
+    # Its backend closed it unanswered and refuses a resend: asked once more, as a judge's lost reply is.
+    asked_again: bool = False
     down_since: float | None = None
 
     def warn(self, kind: str, *, wait_s: float, resending: bool = False, **extra: Any) -> None:
@@ -509,8 +511,13 @@ class BackendClient[C: CellConnector]:
     ) -> float | None:
         code = resp.status_code
         if outcome.resendable and (refused := self._guard.resend_refused(resp)) is not None:
-            # The backend's own hole, never a bound of ours: a resume re-measures it.
-            raise cell_failure(f"HTTP {code} {refused}", ErrorCategory.SERVER, spent={})
+            if sends.asked_again or not sends.budget.fits_as_long_again:
+                # The backend's own hole, never a bound of ours: a resume re-measures it. Cut by our clock
+                # (`HALTED`) it would be the prompt's miss for good, so a second ask has to fit.
+                raise cell_failure(f"HTTP {code} {refused}", ErrorCategory.SERVER, spent={})
+            sends.asked_again = True
+            sends.warn("server_error", wait_s=0.0, status_code=code)
+            return 0.0
         if (wait := sends.wait_after(outcome, f"HTTP {code}")) is not None:
             sends.warn("server_error", wait_s=wait, resending=True, status_code=code)
         elif code == 400 and not sends.recovered and await self._guard.recover(client, self.base_url, resp):
