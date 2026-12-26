@@ -473,18 +473,22 @@ class CapAxisInfo(NamedTuple):
     # What an operator types the axis in; the wire carries `scale` times it.
     unit: str
     scale: float
+    # Where a changed cap is first asked, and where a cap of 0 halts the run.
+    takes: str
     integer: bool
-    # Where 0 is legal, a cap of 0 admits nothing more: the run halts after its current round.
+    # Where 0 is legal, a cap of 0 admits nothing more.
     minimum: float | None
     exclusive_minimum: float | None
 
 
-def _cap_axis(axis: str, title: str, short: str, book: CapBook, used: str, unit: str, scale: float) -> CapAxisInfo:
+def _cap_axis(
+    axis: str, title: str, short: str, book: CapBook, used: str, unit: str, scale: float, takes: str
+) -> CapAxisInfo:
     """Integrality and floor are the axis's `Budget` field's, read off it."""
     field = Budget.model_fields[axis]
     floor = {key: float(getattr(m, key)) for m in field.metadata for key in ("ge", "gt") if hasattr(m, key)}
     number = get_args(get_args(field.annotation)[0])[0]
-    return CapAxisInfo(title, short, book, used, unit, scale, number is int, floor.get("ge"), floor.get("gt"))
+    return CapAxisInfo(title, short, book, used, unit, scale, takes, number is int, floor.get("ge"), floor.get("gt"))
 
 
 type CapAxis = Literal["usd", "tokens", "rounds", "wall_clock_s"]
@@ -492,10 +496,12 @@ type CapAxis = Literal["usd", "tokens", "rounds", "wall_clock_s"]
 #: THE run cap axes, on every surface that sets or shows one.
 CAP_AXIS_INFO: Worded[CapAxis, CapAxisInfo] = Worded(
     {
-        "usd": _cap_axis("usd", "Spend cap", "Spend", "campaign", "spent", "USD", 1),
-        "tokens": _cap_axis("tokens", "Token cap", "Tokens", "campaign", "spent", "tokens", 1),
-        "rounds": _cap_axis("rounds", "Round cap", "Rounds", "cycle", "done", "rounds", 1),
-        "wall_clock_s": _cap_axis("wall_clock_s", "Wall-clock cap", "Clock", "launch", "elapsed", "minutes", 60),
+        "usd": _cap_axis("usd", "Spend cap", "Spend", "campaign", "spent", "USD", 1, "the next call"),
+        "tokens": _cap_axis("tokens", "Token cap", "Tokens", "campaign", "spent", "tokens", 1, "the next call"),
+        "rounds": _cap_axis("rounds", "Round cap", "Rounds", "cycle", "done", "rounds", 1, "the next round"),
+        "wall_clock_s": _cap_axis(
+            "wall_clock_s", "Wall-clock cap", "Clock", "launch", "elapsed", "minutes", 60, "the next row"
+        ),
     }
 )
 assert list(CAP_AXIS_INFO) == list(Budget.model_fields) == list(get_args(CapAxis.__value__))

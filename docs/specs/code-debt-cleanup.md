@@ -647,8 +647,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 - **The check-in's page keeps its own copy of the served draft and lags behind it**: an edit clears the last turn's proposals on the
   server, and the page keeps them with a live Apply until a reload. Root: the page draws the served draft. The operator
   decides whether an edit clears only the proposal it answers. **Re-test:** two proposals, apply one, reload.
-- **After a dollar or token cap is raised the page says it binds at the next round**, where it binds at the next send. **Re-test:** raise
-  a dollar cap in a round.
 - **A press is named twice, and Stop is written in two files** (`webapp`). **Re-test:** the files that send `pause` and then `cancel`.
 
 ## R40 · A candidate is served as one reading, whole when made, under one address

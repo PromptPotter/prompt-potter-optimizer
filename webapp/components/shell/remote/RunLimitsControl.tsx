@@ -76,7 +76,10 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
   const refused = caps.some((cap) => "refused" in typed[cap.axis]);
   const hasChange = !refused && Object.keys(next).length > 0;
   // A refused 0 never reaches `next`, so a 0 there is a legal cap admitting nothing more.
-  const isHalt = caps.some((cap) => next[cap.axis] === 0);
+  const halting = caps.filter((cap) => next[cap.axis] === 0).map((cap) => cap.axis);
+  const isHalt = halting.length > 0;
+  // The caps come in the order they are asked, so the first halts it.
+  const haltsAt = halting.map((axis) => `before ${CAP_AXIS_INFO[axis].takes}`)[0];
 
   const send = async (change: { budget?: Budget; overshoot?: boolean }, applied: string) => {
     if (!address) return;
@@ -92,7 +95,9 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
   const apply = () =>
     void send(
       { budget: next },
-      isHalt ? "Applied — halting after this round." : "Applied — it takes at the next round.",
+      isHalt
+        ? `Applied — halting ${haltsAt}.`
+        : `Applied — it takes at ${[...new Set(caps.filter((cap) => cap.axis in next).map((cap) => CAP_AXIS_INFO[cap.axis].takes))].join(" and ")}.`,
     );
 
   const onSet = () => {
@@ -149,7 +154,7 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
                 onClick={() =>
                   void send(
                     { budget: lifted(cap.axis) },
-                    `Applied — no ${info.title.toLowerCase()} from the next round; the other caps govern.`,
+                    `Applied — no ${info.title.toLowerCase()} from ${info.takes}; the other caps govern.`,
                   )
                 }
                 aria-label={`Lift the ${info.title.toLowerCase()}`}
@@ -183,7 +188,7 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
       </div>
       {files ? (
         <div className="run-limits-actions">
-          {isHalt ? <small className="run-limits-book">Halts the run after the current round.</small> : null}
+          {isHalt ? <small className="run-limits-book">{`Halts the run ${haltsAt}.`}</small> : null}
           <button
             type="button"
             className="run-limits-set"
@@ -209,7 +214,7 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
           </>
         }
       >
-        <p>{`Setting a cap to 0 stops ${cycle?.label ?? "this unit"} after the current round completes. Measurements so far are preserved; you can resume later by raising the cap and re-running.`}</p>
+        <p>{`Setting a cap to 0 stops ${cycle?.label ?? "this unit"} ${haltsAt}. Measurements so far are preserved; you can resume later by raising the cap and re-running.`}</p>
       </Dialog>
     </div>
   );

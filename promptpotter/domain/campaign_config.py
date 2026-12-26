@@ -156,7 +156,7 @@ class OptimizationConfig(StrictModel):
     budget: Annotated[Budget, Knob(Estimand.SPEND)] = Field(
         description=(
             "The campaign's own layer of the run's budget. ``usd`` / ``tokens`` bound the CAMPAIGN's cumulative spend "
-            "(optimizer + backend), shared by its live cycles and checked at the next boundary; ``rounds`` caps one "
+            "(optimizer + backend), shared by its live cycles and asked before every call; ``rounds`` caps one "
             "cycle's closed rounds after the origin (0 measures the origin and stops; ``unbounded`` leaves only "
             "``HARD_CAP_ARMS``); ``wall_clock_s`` bounds one launch, cutting a remote cell still open at its edge. A "
             "fork start, a standing ``set-limits`` and a launch flag each lay over it axis by axis, and the account "

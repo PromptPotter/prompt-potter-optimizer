@@ -3549,16 +3549,16 @@ export interface OptimizationConfig {
   arm_gate: 'off' | 'review' | 'author';
   /** The campaign's own layer of the run's budget. ``usd`` / ``tokens`` bound the
    * CAMPAIGN's cumulative spend (optimizer + backend), shared by its live
-   * cycles and checked at the next boundary; ``rounds`` caps one cycle's
-   * closed rounds after the origin (0 measures the origin and stops;
-   * ``unbounded`` leaves only ``HARD_CAP_ARMS``); ``wall_clock_s`` bounds one
-   * launch, cutting a remote cell still open at its edge. A fork start, a
-   * standing ``set-limits`` and a launch flag each lay over it axis by axis,
-   * and the account admits the result whole or refuses the launch. An
-   * ``unbounded`` axis lifts; a null one clears. ``tokens`` is unset by
-   * default: a token is worth a different amount on every route, so set it
-   * only where a backend bills but reports no cost (``unpriced_tokens`` on
-   * the dashboard is the tell). */
+   * cycles and asked before every call; ``rounds`` caps one cycle's closed
+   * rounds after the origin (0 measures the origin and stops; ``unbounded``
+   * leaves only ``HARD_CAP_ARMS``); ``wall_clock_s`` bounds one launch,
+   * cutting a remote cell still open at its edge. A fork start, a standing
+   * ``set-limits`` and a launch flag each lay over it axis by axis, and the
+   * account admits the result whole or refuses the launch. An ``unbounded``
+   * axis lifts; a null one clears. ``tokens`` is unset by default: a token is
+   * worth a different amount on every route, so set it only where a backend
+   * bills but reports no cost (``unpriced_tokens`` on the dashboard is the
+   * tell). */
   budget: Budget;
   /** Opt-in improvement-banked round budget ('hearts'), under any optimizer: +1
    * life per round whose stall `resets` (`Election.stall`), -1 per round it
@@ -4533,16 +4533,16 @@ export interface OptimizationLayer {
   arm_gate: 'off' | 'review' | 'author' | null;
   /** The campaign's own layer of the run's budget. ``usd`` / ``tokens`` bound the
    * CAMPAIGN's cumulative spend (optimizer + backend), shared by its live
-   * cycles and checked at the next boundary; ``rounds`` caps one cycle's
-   * closed rounds after the origin (0 measures the origin and stops;
-   * ``unbounded`` leaves only ``HARD_CAP_ARMS``); ``wall_clock_s`` bounds one
-   * launch, cutting a remote cell still open at its edge. A fork start, a
-   * standing ``set-limits`` and a launch flag each lay over it axis by axis,
-   * and the account admits the result whole or refuses the launch. An
-   * ``unbounded`` axis lifts; a null one clears. ``tokens`` is unset by
-   * default: a token is worth a different amount on every route, so set it
-   * only where a backend bills but reports no cost (``unpriced_tokens`` on
-   * the dashboard is the tell). */
+   * cycles and asked before every call; ``rounds`` caps one cycle's closed
+   * rounds after the origin (0 measures the origin and stops; ``unbounded``
+   * leaves only ``HARD_CAP_ARMS``); ``wall_clock_s`` bounds one launch,
+   * cutting a remote cell still open at its edge. A fork start, a standing
+   * ``set-limits`` and a launch flag each lay over it axis by axis, and the
+   * account admits the result whole or refuses the launch. An ``unbounded``
+   * axis lifts; a null one clears. ``tokens`` is unset by default: a token is
+   * worth a different amount on every route, so set it only where a backend
+   * bills but reports no cost (``unpriced_tokens`` on the dashboard is the
+   * tell). */
   budget: Budget | null;
   /** Opt-in improvement-banked round budget ('hearts'), under any optimizer: +1
    * life per round whose stall `resets` (`Election.stall`), -1 per round it
@@ -5794,7 +5794,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "19926496b4782226";
+export const SERVED_CONTRACT = "377b8e558b125b20";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6328,6 +6328,7 @@ export interface CapAxisInfo {
   used: string;
   unit: string;
   scale: number;
+  takes: string;
   integer: boolean;
   minimum: number | null;
   exclusive_minimum: number | null;
@@ -7076,10 +7077,10 @@ export const SAMPLE_STATUS_LABELS: Record<'HIT' | 'MISS' | 'ERR' | 'UNSC', strin
 
 // Mirror of domain/spend.py::CAP_AXIS_INFO, in display order.
 export const CAP_AXIS_INFO: Record<CapAxis, CapAxisInfo> = {
-  "usd": { title: "Spend cap", short: "Spend", book: "campaign", used: "spent", unit: "USD", scale: 1, integer: false, minimum: null, exclusive_minimum: null },
-  "tokens": { title: "Token cap", short: "Tokens", book: "campaign", used: "spent", unit: "tokens", scale: 1, integer: true, minimum: 0.0, exclusive_minimum: null },
-  "rounds": { title: "Round cap", short: "Rounds", book: "cycle", used: "done", unit: "rounds", scale: 1, integer: true, minimum: 0.0, exclusive_minimum: null },
-  "wall_clock_s": { title: "Wall-clock cap", short: "Clock", book: "launch", used: "elapsed", unit: "minutes", scale: 60, integer: false, minimum: null, exclusive_minimum: null },
+  "usd": { title: "Spend cap", short: "Spend", book: "campaign", used: "spent", unit: "USD", scale: 1, takes: "the next call", integer: false, minimum: null, exclusive_minimum: null },
+  "tokens": { title: "Token cap", short: "Tokens", book: "campaign", used: "spent", unit: "tokens", scale: 1, takes: "the next call", integer: true, minimum: 0.0, exclusive_minimum: null },
+  "rounds": { title: "Round cap", short: "Rounds", book: "cycle", used: "done", unit: "rounds", scale: 1, takes: "the next round", integer: true, minimum: 0.0, exclusive_minimum: null },
+  "wall_clock_s": { title: "Wall-clock cap", short: "Clock", book: "launch", used: "elapsed", unit: "minutes", scale: 60, takes: "the next row", integer: false, minimum: null, exclusive_minimum: null },
 };
 
 // Mirror of domain/spend.py::CAP_BOOK_WORDS, in display order.
