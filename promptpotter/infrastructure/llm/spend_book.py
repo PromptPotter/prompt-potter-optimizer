@@ -14,7 +14,7 @@ from typing import NamedTuple, NoReturn
 from pydantic import Field
 
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.money_fold import NO_MONEY, Money, still_held, unpriced_usd
+from promptpotter.domain.money_fold import NO_MONEY, Money, unpriced_usd
 from promptpotter.domain.money_text import CEILING_METER_LABELS, budget_text, count_text, counted_tokens_text, usd_text
 from promptpotter.domain.paired_reading import MeasuredPass
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
@@ -354,33 +354,27 @@ class SpendBook:
             above = parent.parent
         return kind if above == self.hold_id else None
 
-    def unpriced(self, money: Money, *, host: bool) -> list[Hold]:
-        """The unpriced bills whose bound the share (*host*: the reserve) counts."""
+    def unpriced(self, money: Money) -> list[Hold]:
+        """The unpriced bills whose bound the share counts."""
         on = None if self.metered_on is None else money.filings_under(self.charges.held_on(self.metered_on))
 
         def mine(hold: Hold) -> bool:
             kind = self._filed(money, hold)
             if kind is None:
                 return on is not None and hold.hold_id in on.unpriced
-            return host or self.binds(kind)
+            return self.binds(kind)
 
         return [hold for hold in money.unpriced if mine(hold)]
 
     def _spent(self, money: Money, *, host: bool) -> tuple[Amount, float | None]:
-        """What the share (*host*: the reserve) counts as billed, its run's sends' and an earlier run's on its cycle,
-        and the USD their unread replays and unpriced bills may have cost, ``None`` on the share where nothing bounds
-        one of them."""
-        if self.metered_on is None:
+        """What the share counts as billed, its run's sends' and an earlier run's on its cycle (*host*: the reserve,
+        its job's draw alone, as the wallet holds it back: `Money.kept`), and the USD their unread replays and unpriced
+        bills may have cost, ``None`` on the share where nothing bounds one of them."""
+        if host or self.metered_on is None:
             drawn = money.drawn_under(self.hold_id, host=host)
-            bounded = host or unpriced_usd(self.unpriced(money, host=False)) is not None
+            bounded = host or unpriced_usd(self.unpriced(money)) is not None
             return Amount(drawn.sent_usd, drawn.used_tokens), drawn.unreported_usd if bounded else None
-        on = money.filings_under(self.charges.held_on(self.metered_on))
-        if host:
-            # Its launch's framing is its job's draw and no line of its cycle's ledger.
-            paid, drew = on.spent.host, money.drawn_under(self.hold_id, host=True)
-            held = still_held(self.unpriced(money, host=True)).host.unreported_usd
-            return Amount(max(paid.sent_usd, drew.sent_usd), max(paid.used_tokens, drew.used_tokens)), held
-        filed = on.metered[self.meters]
+        filed = money.filings_under(self.charges.held_on(self.metered_on)).metered[self.meters]
         return filed.billed, filed.unreported_usd
 
     def _holds_out(self, money: Money, *, host: bool) -> Iterator[Hold]:
@@ -742,13 +736,18 @@ class SpendBook:
         return self.enclosing is not None and self.enclosing.prices_sends()
 
     def reserve_is_own(self) -> bool:
-        """The reserve holds `RESERVE_PER_CEILING` times the cycle's share on an axis the share
-        bounds: the run's ceiling sized it, not the allowance's room, so past it is past its own."""
-        share, held = self.allotment, self.reserve
+        """The reserve, and what its cycle drew before its job, hold `RESERVE_PER_CEILING` times the cycle's share on an
+        axis the share bounds: the run's ceiling sized it, not the allowance's room, so past it is past its own."""
+        share, money, before = self.allotment, self.money, NOTHING
+        if self.metered_on is not None:
+            drew = money.drawn_under(self.hold_id, host=True).drawn
+            filed = money.filings_under(self.charges.held_on(self.metered_on)).spent.host.drawn
+            before = filed.less(drew).floored(NOTHING)
+        held = self.reserve.as_amount.plus(before).budget
         return any(
             (cap := getattr(share, axis)) is not None
             and (kept := getattr(held, axis)) is not None
-            and kept >= RESERVE_PER_CEILING * cap
+            and usd_room(kept - RESERVE_PER_CEILING * cap) >= 0
             for axis in MONEY_AXES
         )
 

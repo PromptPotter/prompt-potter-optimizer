@@ -126,7 +126,7 @@ def test_a_cycles_book_holds_an_unpriced_send_of_its_job_or_its_cycle_alone(tmp_
     # Another job's, and one under a hold the book let go, each billed elsewhere.
     unpriced(None, elsewhere)
     unpriced(uuid.uuid4().hex, elsewhere)
-    read = {hold.hold_id for hold in book.unpriced(money_on(book.charges.path), host=False)}
+    read = {hold.hold_id for hold in book.unpriced(money_on(book.charges.path))}
     assert read == held, "a cycle's book held an unpriced send of no job of its own or its cycle"
 
 

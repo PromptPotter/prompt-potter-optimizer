@@ -244,10 +244,6 @@ it asks past its own cell's reservation.
   book as the first reply lands (`scoring/replies.py`), so near a ceiling which one is refused is the replies' order; and
   the mean bill can rise between a grader's hold and its call's admission. Root: an ask is held whole, once, in the
   reads' order. **Re-test:** two graders near a cap, replies landing in either order, refuse the same ask.
-- **A relaunch reserves too little on a cycle with earlier spend** (cl1, 12-24): `money_admit.py::_reserve` holds at most
-  the coupon's room, while the cycle's book counts its earlier draw against that hold: $1 coupon, $0.30 drawn, relaunched
-  at $0.90 can send $0.40 where $0.60 is left. Root: the reserve is laid past what the cycle drew, as
-  `admission.py::_reserves` does. **Re-test:** the same relaunch reserves $0.90 or more.
 - **A cell sent again after a billed 5xx files its last answer's tokens alone** (jk1, 12-24), where the book has both. Root:
   a row's spend is what its sends booked. **Re-test:** such a row's cost is the book's.
 - **A judge a DSPy metric sets by its own `dspy.context` is not metered** (jk1, 12-24). Root: a metric's calls leave through

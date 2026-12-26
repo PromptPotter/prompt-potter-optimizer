@@ -29,16 +29,19 @@ from edges.spend_world import (
 )
 from promptpotter.application.commands.dispatcher import CommandDispatcher
 from promptpotter.application.jobs.launcher import admission
-from promptpotter.application.jobs.launcher.admission import change_budget
+from promptpotter.application.jobs.launcher.admission import change_budget, request_jobs
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.domain import money_admit
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
-from promptpotter.domain.job import CampaignLaunch
+from promptpotter.domain.job import CampaignLaunch, Job
 from promptpotter.domain.layer_fold import UNBOUNDED
+from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.phases import StopReason
-from promptpotter.domain.spend import Budget, HeldBudget
+from promptpotter.domain.records.money import Hold
+from promptpotter.domain.spend import Amount, Budget, HeldBudget
 from promptpotter.infrastructure.ledger import CycleEventLog
-from promptpotter.infrastructure.run_scope import scoped
+from promptpotter.infrastructure.llm.spend_book import SpendBook
+from promptpotter.infrastructure.run_scope import held, scoped
 from promptpotter.infrastructure.store.read_model import money_on
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import PotterError
@@ -46,6 +49,67 @@ from promptpotter.shared.errors import PotterError
 
 def _reserve_of(stores: Stores, job_id: str) -> Budget:
     return money_on(stores.charges.path).holds[job_id].bound
+
+
+def _launched(account: Stores, jobs: JobRegistry, hop: CycleHop, ceiling: float) -> Job:
+    at, asked = _at(account, hop), Budget(usd=ceiling)
+    ask = LaunchAsk(at, at.campaign, asked, _CELLS, requested=asked)
+    holder = CampaignLaunch("ds1", slot="machine")
+    (job,) = request_jobs(stores=account, job_registry=jobs, holder=holder, hop=hop, asks=(ask,)).jobs
+    return job
+
+
+# The coupon's room leaves a cycle's earlier draw out already, so a job's reserve counts its own draw alone; that draw
+# stays spent of the `2 x` its ceiling reserves, the one bound of a comparison's grading.
+def test_a_relaunch_can_send_what_its_ceiling_and_its_account_have_left(
+    shared_ceiling: _SharedCeiling, tmp_path: Path, offline: Router
+) -> None:
+    for n, (coupon, drew, ceiling, reserves) in enumerate(((1.0, 0.30, 0.90, 0.70), (5.0, 1.50, 2.00, 2.50))):
+        account = _web_account(f"sub-again-{n}")
+        (cycle,) = _line(World(account, offline, tmp_path / f"again-{n}"), 0)
+        account.charges.grant(Budget(usd=coupon, tokens=50_000_000), afresh=False)
+        _sent_on(account, CycleEventLog.open(CycleDir(account.campaigns.cycle_dir(cycle))), drew)
+        job = _launched(account, shared_ceiling.shared, cycle, ceiling)
+        book = SpendBook(
+            charges=account.charges,
+            hold_id=job.job_id,
+            metered_on=account.campaigns.ledger(cycle),
+            meters="bill",
+            share=_share_of(account, job),
+        )
+        bounds = ((book.allotment, book.count()), (book.reserve, book.count(host=True)))
+        left = min(held(bound.less(count.counted), Amount).usd for bound, count in bounds)
+        assert book.reserve.usd == pytest.approx(reserves) and left == pytest.approx(ceiling - drew), (
+            f"after ${drew} on its cycle a relaunch at ${ceiling} reserves ${book.reserve.usd} and can send ${left}"
+        )
+        shared_ceiling.shared.release(job.job_id)
+
+
+# Two live runs on a $1 coupon, a $0.40 call of the first one out: raising their ceiling divides the $0.60 left.
+def test_a_raised_ceiling_divides_what_the_calls_out_leave_of_the_coupon(
+    shared_ceiling: _SharedCeiling, tmp_path: Path, offline: Router
+) -> None:
+    account, shared = _web_account("sub-out"), shared_ceiling.shared
+    hops = _line(World(account, offline, tmp_path / "out"), 1)
+    account.charges.grant(Budget(usd=1.0, tokens=50_000_000), afresh=False)
+    jobs = [_launched(account, shared, hop, ceiling) for hop, ceiling in zip(hops, (0.1, 0.4), strict=True)]
+    ledger = account.charges.held_on(account.campaigns.ledger(hops[0]))
+    out = Hold(
+        hold_id="out",
+        on="account",
+        parent=jobs[0].job_id,
+        key_source="host",
+        bound=Budget(usd=0.40, tokens=0),
+        resource="backend",
+        node="cell",
+        ledger=ledger,
+    )
+    account.charges.file(out)
+    change_budget(Budget(usd=3.0), stores=account, job_registry=shared, at=_at(account, hops[0]), sends=_CELLS)
+    first, second = (_reserve_of(account, job.job_id).usd or 0.0 for job in jobs)
+    assert first >= 0.40 and first + second == pytest.approx(1.0), (
+        f"reserves of ${first:.2f} and ${second:.2f} stand on a $1 coupon with $0.40 of the first run's out"
+    )
 
 
 # The uncap arms over the round cap and token ceiling the changes before it moved.
