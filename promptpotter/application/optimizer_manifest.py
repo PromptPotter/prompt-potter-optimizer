@@ -81,7 +81,7 @@ from promptpotter.domain.scoring import GradedParts, ScoringFormulaError
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.llm.capabilities import resolve_menu
-from promptpotter.infrastructure.llm.model_catalogue import model_row, stated_range_breaches
+from promptpotter.infrastructure.llm.model_catalogue import stated_range_breaches
 from promptpotter.infrastructure.store.dataset_access import campaign_defaults
 from promptpotter.infrastructure.store.io import Signature, file_sig, read_yaml
 from promptpotter.infrastructure.store.root import Root
@@ -691,11 +691,12 @@ class ManifestSelection:
 
     def manifest_values(self, *, whole: bool = False) -> list[dict[str, Any]]:
         """What `Treatment.manifest` hashes, each value once: the roster, each row's kind, member, member data
-        and walks, less `ROW_UNRUN`, `main` and `version` (`Treatment`'s own); by node, each walked member's resolved
-        knobs, one at its code default (`Omittable`) unsaid unless *whole*, or a memberless row's laid keys. A row's
-        `config` is not hashed: its call settings, levers and prompt are `prompt_hashes`'s."""
+        and walks, less `ROW_UNRUN`, `main`, the model menu (a permission) and `version` (`Treatment`'s own); by node,
+        each walked member's resolved knobs, one at its code default (`Omittable`) unsaid unless *whole*, or a
+        memberless row's laid keys. A row's `config` is not hashed: its call settings, levers and prompt are
+        `prompt_hashes`'s."""
         rows = self.manifest.laid_over(self.overlay).nodes
-        drop = dict.fromkeys(("resolved_prompts", "version", "paper", "main"), True)
+        drop = dict.fromkeys(("resolved_prompts", "version", "paper", "main", "available_models"), True)
         return [
             self.manifest.model_dump(mode="json", exclude=drop | {"nodes": {"__all__": {*self.ROW_UNRUN, "config"}}}),
             {n: self.knobs(n).model_dump(mode="json", exclude_defaults=not whole) for n in self.member_nodes}
@@ -1028,20 +1029,12 @@ def _resolved(root: Root, name: str) -> PipelineManifest:
 
 
 def _effort_floors(home: Path, schema: PipelineSchema) -> tuple[tuple[str, str], ...]:
-    """Each llm node laying no ``reasoning_effort``, with the rung a pipeline node's floor is
-    (`PipelineSchema.effort_floor`), where its model's catalogue row files a measured refusal: on
-    any other model the floor is unknown, so the field stays omitted and the provider's rung runs."""
-    measured = [
-        n
-        for n in schema.declared_llm_nodes
-        if "reasoning_effort" not in n.current_config.laid_keys()
-        and (row := model_row(home, str(n.current_config.model))) is not None
-        and row.profile is not None
-        and row.profile.refuses_efforts
-    ]
-    routes = ((n.provider, str(n.current_config.model)) for n in measured)
+    """Each llm node laying no ``reasoning_effort``, with its model's floor (`PipelineSchema.effort_floor`),
+    as a pipeline node's is laid."""
+    unlaid = [n for n in schema.declared_llm_nodes if "reasoning_effort" not in n.current_config.laid_keys()]
+    routes = ((n.provider, str(n.current_config.model)) for n in unlaid)
     answering = schema.model_copy(update={"model_capabilities": resolve_menu(home, routes)})
-    return tuple((n.name, floor) for n in measured if (floor := answering.effort_floor(n)) is not None)
+    return tuple((n.name, floor) for n in unlaid if (floor := answering.effort_floor(n)) is not None)
 
 
 @functools.lru_cache(maxsize=32)

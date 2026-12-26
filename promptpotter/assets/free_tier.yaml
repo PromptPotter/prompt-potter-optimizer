@@ -17,10 +17,11 @@ task_models:
   qwen/qwen3.7-flash: {reasoning_effort: [none, low]}
 # Potter's menu below the optimizer bar ($0.60 list output price per M), at the rungs it runs.
 optimizer_models:
-  # Potter's own default (pipeline.yaml); the rung it runs, as measured in jl-optmodel-1.
+  # Every optimizer's default (`assets/datasets/defaults.yaml`), at the rung it runs.
+  deepseek/deepseek-v4.1-flash-1214: {reasoning_effort: [none]}
   minimax/minimax-m3.1-flash: {reasoning_effort: [low]}
   qwen/qwen3.7-flash: {reasoning_effort: [none, low, medium]}
-  openai/gpt-6-luna: {reasoning_effort: [low, medium]}
+  openai/gpt-6-luna: {reasoning_effort: [none, low, medium]}
   deepseek/deepseek-v4-flash:nitro: {reasoning_effort: [none, low, medium]}
   openai/gpt-oss-20b:nitro: {reasoning_effort: [low, medium]}
   z-ai/glm-5.3-flash: {reasoning_effort: [low, medium]}

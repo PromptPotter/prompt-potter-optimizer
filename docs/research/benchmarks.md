@@ -83,11 +83,12 @@ without trial. An agent episode is a measured cell and an LLM-judge grade a bank
 *boundary* rejection there no longer holds.
 
 **What the roster decided.**
-- Potter's inner optimizer runs `minimax/minimax-m3.1-flash` (jl-optmodel-1, 2026-10-30): held-out
-  **+0.073** [+0.001, +0.146] at **2.6 s** a call vs `qwen3.7-flash @ medium` +0.013 at 55 s — chosen
-  on speed, the lift not separated (p 0.08); pinned to Together, since the `:nitro` host, whose the 2.6 s was,
-  answered half of an outer `l1_generate` with a schema skeleton (`assets/model_catalogue.yaml`); neither was seen to
-  think on that prompt. Every head-to-head arm runs it: one model, each peer's swap from its paper's a declared
+- Every optimizer runs `deepseek/deepseek-v4.1-flash-1214` without thinking (operator, 2026-12-26), after
+  `minimax/minimax-m3.1-flash` (jl-optmodel-1, 2026-10-30: 2.6 s a call vs `qwen3.7-flash @ medium` 55 s, the lift not
+  separated). Potter, 51 runs each on 17 (set, answering model) pairs, DeepSeek minus MiniMax in points ± standard error
+  over the pairs: held-out end −0.9 ± 1.1, mean gain over the first five rounds −2.0 ± 1.3, over the first 1.5 cents
+  −1.5 ± 1.3; none separated. Chosen on price, 0.29 against 0.48 cents a round with Hy4 flash answering, at 8 s
+  of optimizer calls a round. Every head-to-head arm runs it: one model, each peer's swap from its paper's a declared
   deviation ([`../../paper/notes/model-per-method.md`](../../paper/notes/model-per-method.md) holds the case against).
 - `justlogic-d234-held` is where potter separates: **+0.130** [+0.100, +0.160] (h2h-1007, 1,000 rows);
   paired, Holm: LEVI − potter +0.096 (p < 0.001), GEPA ns, CAPO −0.107.

@@ -68,10 +68,7 @@ class BackendRevision(FrozenModel):
 # a row's prose, or its `optimizer` block, a permission, is no leaf, so a menu that moved is no drift.
 _RanLeaf = Annotated[
     str,
-    Field(
-        pattern=r"^(nodes\.[^.]+\.(type|member|member_data)|knobs|pipelines|name|available_models"
-        r"|initial_population_walks)(\.|$)"
-    ),
+    Field(pattern=r"^(nodes\.[^.]+\.(type|member|member_data)|knobs|pipelines|name|initial_population_walks)(\.|$)"),
 ]
 
 

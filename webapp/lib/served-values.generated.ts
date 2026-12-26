@@ -642,17 +642,17 @@ export const SERVED: ServedValues = {
       },
       "timestamp": "2026-01-01T00:00:03Z",
       "config": {
-       "model": "minimax/minimax-m3.1-flash",
-       "reasoning_effort": "low",
+       "model": "deepseek/deepseek-v4.1-flash-1214",
        "max_tokens": 16000,
+       "reasoning_effort": "none",
        "seed": 721091255,
        "temperature": 0.3,
        "route_order": [
-        "Together"
+        "primalabs"
        ]
       },
-      "model": "minimax/minimax-m3.1-flash",
-      "asked_model": "minimax/minimax-m3.1-flash",
+      "model": "deepseek/deepseek-v4.1-flash-1214",
+      "asked_model": "deepseek/deepseek-v4.1-flash-1214",
       "usage": {
        "input": 1000,
        "output": 200,
@@ -714,17 +714,17 @@ export const SERVED: ServedValues = {
       },
       "timestamp": "2026-01-01T00:00:04Z",
       "config": {
-       "model": "minimax/minimax-m3.1-flash",
-       "reasoning_effort": "low",
+       "model": "deepseek/deepseek-v4.1-flash-1214",
        "max_tokens": 8000,
+       "reasoning_effort": "none",
        "seed": 1639626070,
        "temperature": 0.3,
        "route_order": [
-        "Together"
+        "primalabs"
        ]
       },
-      "model": "minimax/minimax-m3.1-flash",
-      "asked_model": "minimax/minimax-m3.1-flash",
+      "model": "deepseek/deepseek-v4.1-flash-1214",
+      "asked_model": "deepseek/deepseek-v4.1-flash-1214",
       "usage": {
        "input": 1000,
        "output": 200,
@@ -798,17 +798,17 @@ export const SERVED: ServedValues = {
       },
       "timestamp": "2026-01-01T00:00:05Z",
       "config": {
-       "model": "minimax/minimax-m3.1-flash",
-       "reasoning_effort": "low",
+       "model": "deepseek/deepseek-v4.1-flash-1214",
        "max_tokens": 20000,
+       "reasoning_effort": "none",
        "seed": 2065822602,
        "temperature": 0.4,
        "route_order": [
-        "Together"
+        "primalabs"
        ]
       },
-      "model": "minimax/minimax-m3.1-flash",
-      "asked_model": "minimax/minimax-m3.1-flash",
+      "model": "deepseek/deepseek-v4.1-flash-1214",
+      "asked_model": "deepseek/deepseek-v4.1-flash-1214",
       "usage": {
        "input": 1000,
        "output": 200,
@@ -4136,17 +4136,17 @@ export const SERVED: ServedValues = {
        },
        "timestamp": "2026-01-01T00:00:03Z",
        "config": {
-        "model": "minimax/minimax-m3.1-flash",
-        "reasoning_effort": "low",
+        "model": "deepseek/deepseek-v4.1-flash-1214",
         "max_tokens": 16000,
+        "reasoning_effort": "none",
         "seed": 721091255,
         "temperature": 0.3,
         "route_order": [
-         "Together"
+         "primalabs"
         ]
        },
-       "model": "minimax/minimax-m3.1-flash",
-       "asked_model": "minimax/minimax-m3.1-flash",
+       "model": "deepseek/deepseek-v4.1-flash-1214",
+       "asked_model": "deepseek/deepseek-v4.1-flash-1214",
        "usage": {
         "input": 1000,
         "output": 200,
@@ -4208,17 +4208,17 @@ export const SERVED: ServedValues = {
        },
        "timestamp": "2026-01-01T00:00:04Z",
        "config": {
-        "model": "minimax/minimax-m3.1-flash",
-        "reasoning_effort": "low",
+        "model": "deepseek/deepseek-v4.1-flash-1214",
         "max_tokens": 8000,
+        "reasoning_effort": "none",
         "seed": 1639626070,
         "temperature": 0.3,
         "route_order": [
-         "Together"
+         "primalabs"
         ]
        },
-       "model": "minimax/minimax-m3.1-flash",
-       "asked_model": "minimax/minimax-m3.1-flash",
+       "model": "deepseek/deepseek-v4.1-flash-1214",
+       "asked_model": "deepseek/deepseek-v4.1-flash-1214",
        "usage": {
         "input": 1000,
         "output": 200,
@@ -4292,17 +4292,17 @@ export const SERVED: ServedValues = {
        },
        "timestamp": "2026-01-01T00:00:05Z",
        "config": {
-        "model": "minimax/minimax-m3.1-flash",
-        "reasoning_effort": "low",
+        "model": "deepseek/deepseek-v4.1-flash-1214",
         "max_tokens": 20000,
+        "reasoning_effort": "none",
         "seed": 2065822602,
         "temperature": 0.4,
         "route_order": [
-         "Together"
+         "primalabs"
         ]
        },
-       "model": "minimax/minimax-m3.1-flash",
-       "asked_model": "minimax/minimax-m3.1-flash",
+       "model": "deepseek/deepseek-v4.1-flash-1214",
+       "asked_model": "deepseek/deepseek-v4.1-flash-1214",
        "usage": {
         "input": 1000,
         "output": 200,

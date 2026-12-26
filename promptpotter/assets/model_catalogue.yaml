@@ -8,9 +8,16 @@
 models:
   deepseek/deepseek-v4-flash:
     profile: {min_max_tokens: 8000}
+  # Thinks at `high` unless told not to. A send may fall back within its route's price, so the route
+  # is two hosts, and no third that lets DekaLLM or Pareto Inference in: both write `l1_generate`'s
+  # list to the token cap and never close it.
+  deepseek/deepseek-v4.1-flash-1214:
+    profile: {default_route: [primalabs, modelrun]}
+    accepts: {reasoning_efforts: [none, low, high]}
   # DigitalOcean (the `:nitro` pick) answers half of an L4 outer `l1_generate` with a schema skeleton.
+  # HTTP 400 at `none`.
   minimax/minimax-m3.1-flash:
-    profile: {default_route: [Together]}
+    profile: {refuses_efforts: [none], default_route: [Together]}
   openai/gpt-6-luna:
     profile: {min_max_tokens: 8000, default_route: [OpenAI]}
   openai/gpt-oss-20b:
