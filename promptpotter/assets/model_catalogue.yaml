@@ -30,5 +30,3 @@ models:
     profile: {refuses_efforts: [none]}
   qwen/qwen3.7-flash:
     profile: {indistinct_efforts: [minimal, low, medium, high]}
-  inclusionai/ling-3.0-flash:
-    profile: {indistinct_efforts: [minimal, low, medium, high]}

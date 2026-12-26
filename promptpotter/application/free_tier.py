@@ -91,10 +91,15 @@ def _bounded_narrowing(schema: PipelineSchema, tier: FreeTier, laid: Mapping[str
     for node, _, _, bounds in _bounded_nodes(config, space, tier):
         kept = node.param_allowed_values
         allowed = {p: [v for v in vs if p not in kept or v in kept[p]] for p, vs in bounds.items()}
-        # A searched model axis offers the tier's models alone: Start refuses none it offered.
+        # A searched model axis offers the tier's models that admit every value searched beside them: Start
+        # refuses none it offered.
         if "model" in node.param_keys:
-            options = space.model_options(node)
-            allowed["model"] = [m for m in tier.task_models if m in options]
+            options, beside = space.model_options(node), {p: vs for p, vs in allowed.items() if p in node.param_keys}
+            allowed["model"] = [
+                m
+                for m, admits in tier.task_models.items()
+                if m in options and all(set(vs) <= set(admits.get(p, vs)) for p, vs in beside.items())
+            ]
         narrowing[node.name] = {"param_allowed_values": allowed}
     return {"optimizer_narrowing": narrowing}
 

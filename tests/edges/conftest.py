@@ -161,7 +161,7 @@ def free_fence() -> _FreeFence:
     assert boxed is not None and keyed is not None and boxed.task and keyed.task, (
         "a backend's cells, paid by the box whatever the account holds, left the tier's fence"
     )
-    oss = "openai/gpt-oss-20b:nitro"
+    oss = "openai/gpt-oss-20b"
     config = _budgeted(Budget(usd=UNBOUNDED))
     schema = parse_pipeline_response(
         {
@@ -169,16 +169,16 @@ def free_fence() -> _FreeFence:
                 "llm_only": {
                     "config": {"model": oss},
                     "optimizer": {
-                        "param_keys": ["reasoning_effort"],
+                        "param_keys": ["model", "reasoning_effort"],  # as a real backend opens them
                         "observation_mappings": [{"pipeline_key": "answer", "is_llm": True}],
                     },
                 }
             },
             "pipelines": {"default": ["llm_only"]},
+            "available_models": [oss, "tencent/hy4-flash"],
         }
     )
-    layered = config.overlaid(*free_tier.free_tier_layers(schema, boxed))
-    return _FreeFence(boxed, keyed, oss, config, schema, layered)
+    return _FreeFence(boxed, keyed, oss, config, schema, config.overlaid(*free_tier.free_tier_layers(schema, boxed)))
 
 
 @pytest.fixture

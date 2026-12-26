@@ -355,8 +355,8 @@ def test_start_refuses_on_the_free_tier_what_its_fence_leaves_outside(free_fence
     for run, effort, steps, fence, outside in (
         (layered, "low", ["llm_only"], boxed, 0),
         (layered, "none", ["llm_only"], boxed, 1),
-        # The axis left open: the optimizer could search any rung, so Start refuses it.
-        (config, "low", ["llm_only"], boxed, 1),
+        # The axis left open: the optimizer could search any rung of either model, so Start refuses it.
+        (config, "low", ["llm_only"], boxed, 2),
         (layered, "low", ["web_search", "llm_only"], boxed, 1),
         (optimizer_on("medium"), "low", ["llm_only"], boxed, 0),
         (optimizer_on("high"), "low", ["llm_only"], boxed, 1),

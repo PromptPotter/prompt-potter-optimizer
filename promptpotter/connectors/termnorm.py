@@ -146,19 +146,14 @@ CONNECTOR = Connector(
     uploads=UploadDefaults(
         # A fresh CSV upload skips the retrieval nodes: no Brave Search billing in round 1.
         chain=("llm_only",),
-        available_models=(
-            "openai/gpt-oss-20b",
-            "qwen/qwen3.7-flash:nitro",
-            "inclusionai/ling-3.0-flash",
-            "upstage/solar-pro4",
-        ),
+        available_models=("tencent/hy4-flash", "openai/gpt-oss-20b", "qwen/qwen3.7-flash:nitro", "upstage/solar-pro4"),
     ),
     # Only what `GET /pipeline` does not serve: its axes and mappings are the backend's.
     node_templates={
         "llm_only": {
             "description": "One LLM call answers each row.",
             # No `reasoning_effort`: a rung named here follows no model the tenant swaps in.
-            "config": {"provider": "openrouter", "model": "openai/gpt-oss-20b", "temperature": 0.0},
+            "config": {"provider": "openrouter", "model": "tencent/hy4-flash", "temperature": 0.0},
             "prompt_info": {"rewrite_field": "instruction"},
         }
     },
