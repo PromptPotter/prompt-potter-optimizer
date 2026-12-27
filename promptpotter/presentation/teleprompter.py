@@ -117,6 +117,7 @@ class PromptPotterOpt(Teleprompter):  # type: ignore[misc]  # dspy is follow_imp
                 # The caller's metric already graded the sample; the formula carries it through.
                 "evaluator": {"fitness": self.scoring},
                 "optimization": self.loop.model_dump(mode="json", exclude_unset=True),
+                "optimizer_narrowing": {PROGRAM_NODE: {"param_keys": list(self.node.tune)}},
             },
             description=self.task_description,
             framing=TaskDecomposition(),

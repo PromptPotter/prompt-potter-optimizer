@@ -746,8 +746,8 @@ ParamLayer = Literal[
     "outer_arm",  # an L4 seat's: the asking run's individual laid on this inner run's config, not its own search
     "free_tier",
     "start",
-    "model_floor",
     "evolved",
+    "model_floor",  # after `evolved`: a candidate that switches its model runs that model's own lowest level
     "origin_prompt",
     "output_contract",
     "unset",
@@ -818,11 +818,11 @@ class NodeConfigParam(FrozenModel):
     )
 
     @computed_field(  # type: ignore[prop-decorator]
-        description="SERVED: a free value a lock holds at origin or opens to tuning, one row at a time"
+        description="SERVED: a lock holds it at what runs or opens it to tuning, one row at a time"
     )
     @property
     def lockable(self) -> bool:
-        return self.kind not in ("model", "enum", "prompt") and not self.never_axis
+        return self.kind != "prompt" and self.role != "answer_format" and bool(self.movable_by or self.held)
 
 
 def _row_text(row: NodeConfigParam | None) -> str:
@@ -925,7 +925,7 @@ class NodeReach(FrozenModel):
     agents: list[MovableAgent] = Field(default_factory=list)
     held: bool = False
     state: Literal["open", "partial", "locked", "nothing"]
-    lockable: int = Field(description="The node's lockable params but its output descriptions")
+    lockable: int = Field(description="The node's lockable free values, its output descriptions apart")
     params_locked: bool = Field(description="Every one of `lockable` is held at origin; false where there is none")
     descriptions: int = Field(description="Its output schema's described fields")
     descriptions_open: int = Field(description="Those of `descriptions` the search may tune")
@@ -934,7 +934,7 @@ class NodeReach(FrozenModel):
 def node_reach(params: list[NodeConfigParam]) -> NodeReach:
     openable = [p for p in params if not p.never_axis]
     opened = [p for p in openable if p.movable_by]
-    lockable = [p for p in params if p.lockable and p.kind != "description"]
+    lockable = [p for p in params if p.lockable and p.kind not in ("description", "model", "enum")]
     described = [p for p in params if p.kind == "description"]
     agents = sorted({a for p in opened for a in p.movable_by}, key=MOVABLE_AGENTS.index)
     state: Literal["open", "partial", "locked", "nothing"] = (
@@ -1052,21 +1052,25 @@ def sent_effort(effort: str | None) -> str | None:
     return None if effort == "default" else effort
 
 
+#: What starts locked where a config states no `param_keys` for its node: who answers, and how long it thinks.
+LOCKED_AT_START = frozenset({"model", "reasoning_effort"})
+
+
 class NodeSearchNarrowing(FrozenModel):
     """A campaign's own declaration over the dataset's, whose three parts compose differently.
 
-    ``param_keys`` SUBSETS the dataset's config axes and never touches a prompt field;
+    ``param_keys`` names the config axes left open, of those the dataset offers, and never touches a prompt field;
     ``prompt_fields_held`` holds the prompt fields it names, and only those;
     ``param_allowed_values`` REPLACES its value space, so an operator may ADD a value.
     """
 
-    param_keys: Annotated[list[str] | None, Lay.SUBSET] = None
+    param_keys: list[str] | None = None
     prompt_fields_held: Annotated[list[str], Lay.UNION] = Field(default_factory=list)
     param_allowed_values: dict[str, list[str]] = Field(default_factory=dict)
 
 
 class ParamIntent(FrozenModel):
-    """What an operator set on one config row: a free param's padlock, or an axis's ticks."""
+    """What an operator set on one config row: its padlock, and an axis's ticks."""
 
     key: str
     open: bool
@@ -1090,7 +1094,12 @@ def narrowing_of(params: Iterable[NodeConfigParam], intents: list[ParamIntent]) 
             continue
         axis = param.kind in ("enum", "model")
         moved = axis and set(intent.allowed) != set(param.permitted)
-        if (len(intent.allowed) > 1) if moved else (not param.held if axis else intent.open):
+        if param.lockable or not axis:
+            # One value left on an axis locks it.
+            opens = intent.open and not (axis and len(intent.allowed) == 1)
+        else:
+            opens = len(intent.allowed) > 1 if moved else not param.held
+        if opens:
             keys.append(intent.key)
         if moved and intent.allowed:
             allowed[intent.key] = intent.allowed

@@ -171,15 +171,15 @@ def _picked_mode(
     served: ServedPipeline,
     held: PipelineSchema,
 ) -> dict[str, Any]:
-    """An upload's definition runs *mode*'s steps, so its exclusions go with the chain they
-    excluded from; a reused dataset's runs its own chain less what *mode* leaves out."""
+    """An upload's definition runs *mode*'s steps, so its exclusions and locks go with the chain they
+    were set on; a reused dataset's runs its own chain less what *mode* leaves out."""
     modes = draft_modes(served.over({}))
     if (steps := modes.get(mode)) is None:
         raise OperatorInputError(f"patch.mode {mode!r} is none of {sorted(modes)}.")
     basis = changes.get("basis", draft.basis)
     if isinstance(basis, UploadBasis):
         changes["basis"] = UploadBasis(connector=basis.connector, kept=basis.kept, chain=tuple(steps))
-        return {k: v for k, v in config.items() if k != "exclude_nodes"}
+        return {k: v for k, v in config.items() if k not in ("exclude_nodes", "optimizer_narrowing")}
     if (excluded := mode_exclusions(held, steps)) is None:
         raise OperatorInputError(
             f"patch.mode {mode!r}: {draft.dataset_name!r} runs {list(held.active_steps)}, which does not hold {steps}."

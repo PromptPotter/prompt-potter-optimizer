@@ -43,7 +43,7 @@ from promptpotter.domain.campaign import Optimize
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.job import CampaignLaunch
-from promptpotter.domain.layer_fold import UNBOUNDED
+from promptpotter.domain.layer_fold import UNBOUNDED, Layer
 from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.spend import Budget, HeldBudget
@@ -162,7 +162,8 @@ def free_fence() -> _FreeFence:
         "a backend's cells, paid by the box whatever the account holds, left the tier's fence"
     )
     oss = "openai/gpt-oss-20b"
-    config = _budgeted(Budget(usd=UNBOUNDED))
+    opened = {"optimizer_narrowing": {"llm_only": {"param_keys": ["model", "reasoning_effort"]}}}  # their locks clicked
+    config = _budgeted(Budget(usd=UNBOUNDED)).overlaid(Layer("campaign", opened))
     schema = parse_pipeline_response(
         {
             "nodes": {

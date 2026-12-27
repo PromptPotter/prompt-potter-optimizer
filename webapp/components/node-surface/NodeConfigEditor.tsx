@@ -130,7 +130,9 @@ export function NodeConfigEditor(props: {
   const paramsLocked = (tuning?.params_locked ?? false) !== lockPressed;
   const toggleParamsLock = () => {
     const next = rows.map((r) =>
-      r.lockable && r.kind !== "description" ? { ...r, locked: !paramsLocked } : r,
+      r.lockable && !["description", "model", "enum"].includes(r.kind)
+        ? { ...r, locked: !paramsLocked }
+        : r,
     );
     setRows(next);
     setLockPressed(!lockPressed);
@@ -153,7 +155,8 @@ export function NodeConfigEditor(props: {
   };
 
   const { model: pickedModel, caps } = pickedRoute(rows, modelCapabilities);
-  const lockable = (r: ConfigRow) => narrowChannel && drawn(r) && r.lockable;
+  const toggleLock = (i: number, r: ConfigRow) =>
+    narrowChannel && r.lockable ? () => update(i, { locked: !r.locked }) : undefined;
 
   return stands(() => (
     <div className={cx("config-editor", compact && "is-compact")}>
@@ -173,7 +176,7 @@ export function NodeConfigEditor(props: {
                 name={named(r)}
                 ignoredBy={caps?.unsupported_params?.includes(r.key) ? pickedModel : undefined}
                 readOnly={readOnly || r.pickable === "none"}
-                onToggleLock={lockable(r) ? () => update(i, { locked: !r.locked }) : undefined}
+                onToggleLock={toggleLock(i, r)}
                 onValue={canSetValue ? (v) => update(i, { text: v }) : undefined}
               />
             </Fragment>
@@ -195,6 +198,7 @@ export function NodeConfigEditor(props: {
               <span className="config-label">
                 {r.description ? <Term content={r.description}>{r.key}</Term> : r.key}
                 <EvolvedMark row={r} />
+                <RowLock row={r} readOnly={readOnly} onToggle={toggleLock(i, r)} />
               </span>
               {/* A div: `ValueList` opens a `Popover`, which is flow content. */}
               <div className="config-value">
@@ -244,8 +248,8 @@ export function NodeConfigEditor(props: {
         <details className="config-hint">
           <summary>How axes work</summary>
           Click an axis to drop its list. The first value is where this point starts — click
-          another to move it there; ☑ = what the optimizer may pick, and one value left pins the
-          axis. 🔒 / 🔓 = held / tunable, for the params that carry no value list.
+          another to move it there. 🔒 / 🔓 = held / tunable; ☑ = what the optimizer may pick once it
+          is open, and one value left locks it.
         </details>
       ) : null}
     </div>
@@ -281,7 +285,7 @@ function axisNote(
   pickedModel: string,
 ): string {
   const grant =
-    row.kind === "model" && row.allowed.length === 0
+    row.kind === "model" && row.allowed.length === 0 && !row.locked
       ? "No model list is stated: no steer may pick one, and a search draws on the whole menu. Tick to state it."
       : row.movable_by.length > 0
       ? `Searched by ${row.movable_by.map((a) => MOVABLE_AGENT_LABELS[a]).join(", ")} — ticks are what it may pick.`
@@ -330,6 +334,30 @@ function EvolvedMark({ row }: { row: ConfigRow }) {
   ) : null;
 }
 
+function RowLock({
+  row,
+  readOnly,
+  onToggle,
+}: {
+  row: ConfigRow;
+  readOnly: boolean;
+  onToggle: (() => void) | undefined;
+}) {
+  if (onToggle) return <LockButton locked={row.locked} readOnly={readOnly} onClick={onToggle} />;
+  return row.movable_by.length > 0 ? (
+    <Term
+      className="config-optmovable"
+      content={`Searched by ${row.movable_by.map((a) => MOVABLE_AGENT_LABELS[a]).join(", ")}.`}
+    >
+      🔓
+    </Term>
+  ) : (
+    <span className="config-optlocked" title={lockReason(row, readOnly)}>
+      🔒
+    </span>
+  );
+}
+
 function ConfigRowView({
   row,
   name,
@@ -358,20 +386,7 @@ function ConfigRowView({
             ⊘
           </Term>
         ) : null}
-        {onToggleLock ? (
-          <LockButton locked={row.locked} readOnly={readOnly} onClick={onToggleLock} />
-        ) : row.movable_by.length > 0 ? (
-          <Term
-            className="config-optmovable"
-            content={`Searched by ${row.movable_by.map((a) => MOVABLE_AGENT_LABELS[a]).join(", ")}.`}
-          >
-            🔓
-          </Term>
-        ) : (
-          <span className="config-optlocked" title={lockReason(row, readOnly)}>
-            🔒
-          </span>
-        )}
+        <RowLock row={row} readOnly={readOnly} onToggle={onToggleLock} />
       </span>
       <div className="config-value">
         {!onValue ? (
@@ -474,8 +489,9 @@ function lockReason(row: ConfigRow, readOnly: boolean): string {
       : `${held} You can still set it on this fork (a babysit edit).`;
   }
   if (row.held) {
-    return "The dataset offers this as a search axis and this campaign closed it. A fork cannot reopen it; a new campaign can search it.";
+    return "The dataset offers this as a search axis and it is locked here. Open its lock on a fork or a new campaign to search it.";
   }
+  if (row.permitted.length === 1) return "One value is left to pick, so nothing varies it.";
   return "Nothing searches this, and no fork can open it: an axis is a key in the dataset's own `param_keys` for this node.";
 }
 

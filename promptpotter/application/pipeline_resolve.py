@@ -167,7 +167,7 @@ class ParamLayers:
             cfg = params.nodes.get(name)
             if node is None or cfg is None or "reasoning_effort" in cfg.model_fields_set:
                 continue
-            if "reasoning_effort" not in node.param_keys | node.param_keys_held:
+            if "reasoning_effort" not in node.params:
                 continue
             floor = answering.effort_floor(node)
             if floor is not None:
@@ -664,7 +664,7 @@ class Resolution:
     def schema(self) -> PipelineSchema:
         """The running chain, narrowed and excluded as the config declares, keyed with the route pins."""
         config = self.cycle.config
-        narrowed = running_only(self.declared, exclude=config.exclude_nodes).narrow(config.optimizer_narrowing)
+        narrowed = config.searched(running_only(self.declared, exclude=config.exclude_nodes))
         held = narrowed.model_copy(update={"default_routes": default_routes(self.root.home)})
         # LAST, over the narrowed schema, so `resolve_schema_menu` reads the nodes as the run holds them.
         return (

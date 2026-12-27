@@ -22,10 +22,8 @@ class Lay(Enum):
     KEYS = "keys"
     # Replaced whole: every other value's default.
     WHOLE = "whole"
-    # A node's call: key by key, and a new model laid without a route drops the old route.
+    # A node's call: key by key, and a new model laid without its own route or thinking level drops the old one's.
     CALL = "call"
-    # A list keeps, in the layer's order, what both name.
-    SUBSET = "subset"
     # A list gains, in order, what it lacks.
     UNION = "union"
 
@@ -141,14 +139,14 @@ def _laid[N: str](
             continue
         laid_at = rule(path)
         current, lay = out.get(key), laid_at.lay
-        if lay in (Lay.SUBSET, Lay.UNION) and not isinstance(value, list):
+        if lay is Lay.UNION and not isinstance(value, list):
             raise OperatorInputError(
                 f"`{'.'.join(path)}` lays as a {lay.value} and takes a list, not {type(value).__name__}",
                 code="pipeline_config_invalid",
                 details={"path": ".".join(path)},
             )
-        if lay in (Lay.SUBSET, Lay.UNION) and isinstance(current, list) and isinstance(value, list):
-            out[key] = _list_laid(lay, current, value)
+        if lay is Lay.UNION and isinstance(current, list) and isinstance(value, list):
+            out[key] = _gained(current, value)
         elif lay in (Lay.KEYS, Lay.CALL) and isinstance(value, Mapping):
             base: Mapping[str, object] = current if isinstance(current, Mapping) else {}
             if base is not current:
@@ -158,13 +156,10 @@ def _laid[N: str](
                 out.pop(key, None)
                 _unstamp(stamps, path, itself=True)
                 continue
-            if (
-                lay is Lay.CALL
-                and "route_order" not in value
-                and value.get("model", base.get("model")) != base.get("model")
-            ):
-                laid.pop("route_order", None)
-                _unstamp(stamps, (*path, "route_order"), itself=True)
+            if lay is Lay.CALL and value.get("model", base.get("model")) != base.get("model"):
+                for of_model in {"route_order", "reasoning_effort"} - value.keys():
+                    laid.pop(of_model, None)
+                    _unstamp(stamps, (*path, of_model), itself=True)
             out[key] = laid
         else:
             _unstamp(stamps, path, itself=False)
@@ -201,10 +196,10 @@ def patch_between(rule: Rule, under: Mapping[str, object], over: Mapping[str, ob
                 out[key] = sub
         elif key not in under or held != value:
             if (
-                lay in (Lay.SUBSET, Lay.UNION)
+                lay is Lay.UNION
                 and isinstance(held, list)
                 and isinstance(value, list)
-                and _list_laid(lay, held, value) != value
+                and _gained(held, value) != value
             ):
                 raise OperatorInputError(
                     f"`{'.'.join(path)}` lays as a {lay.value} over {held!r}, so no patch makes it {value!r}",
@@ -214,9 +209,7 @@ def patch_between(rule: Rule, under: Mapping[str, object], over: Mapping[str, ob
     return out
 
 
-def _list_laid(lay: Lay, held: list[object], value: list[object]) -> list[object]:
-    if lay is Lay.SUBSET:
-        return [v for v in value if v in held]
+def _gained(held: list[object], value: list[object]) -> list[object]:
     return [*held, *(v for v in value if v not in held)]
 
 

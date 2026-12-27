@@ -25,6 +25,7 @@ from promptpotter.domain.pipeline_params import (
     lay_nodes,
 )
 from promptpotter.domain.pipeline_schema import (
+    LOCKED_AT_START,
     ManifestNodeOverlay,
     NodeSearchNarrowing,
     ParamLayer,
@@ -276,9 +277,10 @@ class CampaignConfig(StrictModel):
         default_factory=dict,
         description="Per-node declaration over the dataset's optimizer search space — the per-campaign param-lock + "
         "value-space lever beside `exclude_nodes` (whole node). `provider`/`route_order` are always locked. "
-        "**`param_keys` SUBSETS the config axes, `prompt_fields_held` holds the prompt fields it names, and "
-        "`param_allowed_values` REPLACES** (`PipelineSchema.narrow`, applied at pipeline setup): a campaign may only "
-        "close axes the dataset opened, but the value space is its own statement — which is what lets an operator ADD "
+        "**`param_keys` names the config axes left open, `prompt_fields_held` holds the prompt fields it names, and "
+        "`param_allowed_values` REPLACES** (`PipelineSchema.narrow`, applied at pipeline setup). A node whose "
+        "`param_keys` is unstated starts with `model` and `reasoning_effort` locked. A campaign may only open "
+        "axes the dataset offers, but the value space is its own statement — which is what lets an operator ADD "
         "a model or a reasoning rung no `dataset.yaml::pipeline` on disk carries. `param_allowed_values['model']` is "
         "also the ONE permitted model set: what the optimizer may pick, and what a human fork may steer to without "
         "tainting the branch. A steer outside it is a `campaign.babysit` act — warned + its cells capped at B (`steer_verdict`, "
@@ -332,6 +334,16 @@ class CampaignConfig(StrictModel):
     )
 
     optimization: OptimizationConfig
+
+    def searched(self, schema: PipelineSchema) -> PipelineSchema:
+        """*schema* as this config lets a search move it, `LOCKED_AT_START` where it states no open list."""
+        stated = {n for n, narrowing in self.optimizer_narrowing.items() if narrowing.param_keys is not None}
+        locked = {
+            n.name: NodeSearchNarrowing(param_keys=sorted(n.param_keys - LOCKED_AT_START))
+            for n in schema.declared_nodes
+            if n.name not in stated
+        }
+        return schema.narrow(locked).narrow(self.optimizer_narrowing)
 
     @model_validator(mode="after")
     def _excluded_nodes_unconfigured(self) -> CampaignConfig:

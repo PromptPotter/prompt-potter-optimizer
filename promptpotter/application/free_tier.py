@@ -86,19 +86,20 @@ def free_tier_layers(schema: PipelineSchema | None, fence: FreeFence) -> list[La
 
 def _bounded_narrowing(schema: PipelineSchema, tier: FreeTier, laid: Mapping[str, Any]) -> dict[str, Any]:
     config = CampaignConfig.model_validate(laid)
-    space = schema.narrow(config.optimizer_narrowing)
+    space = config.searched(schema)
     narrowing: dict[str, Any] = {}
     for node, _, _, bounds in _bounded_nodes(config, space, tier):
         kept = node.param_allowed_values
-        allowed = {p: [v for v in vs if p not in kept or v in kept[p]] for p, vs in bounds.items()}
+        searched = {p: vs for p, vs in bounds.items() if p in node.param_keys}
+        allowed = {p: [v for v in vs if p not in kept or v in kept[p]] for p, vs in searched.items()}
         # A searched model axis offers the tier's models that admit every value searched beside them: Start
         # refuses none it offered.
         if "model" in node.param_keys:
-            options, beside = space.model_options(node), {p: vs for p, vs in allowed.items() if p in node.param_keys}
+            options = space.model_options(node)
             allowed["model"] = [
                 m
                 for m, admits in tier.task_models.items()
-                if m in options and all(set(vs) <= set(admits.get(p, vs)) for p, vs in beside.items())
+                if m in options and all(set(vs) <= set(admits.get(p, vs)) for p, vs in allowed.items())
             ]
         narrowing[node.name] = {"param_allowed_values": allowed}
     return {"optimizer_narrowing": narrowing}

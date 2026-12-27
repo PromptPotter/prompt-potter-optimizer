@@ -2029,7 +2029,7 @@
             "additionalProperties": {
               "$ref": "#/components/schemas/NodeSearchNarrowing"
             },
-            "description": "Per-node declaration over the dataset's optimizer search space — the per-campaign param-lock + value-space lever beside `exclude_nodes` (whole node). `provider`/`route_order` are always locked. **`param_keys` SUBSETS the config axes, `prompt_fields_held` holds the prompt fields it names, and `param_allowed_values` REPLACES** (`PipelineSchema.narrow`, applied at pipeline setup): a campaign may only close axes the dataset opened, but the value space is its own statement — which is what lets an operator ADD a model or a reasoning rung no `dataset.yaml::pipeline` on disk carries. `param_allowed_values['model']` is also the ONE permitted model set: what the optimizer may pick, and what a human fork may steer to without tainting the branch. A steer outside it is a `campaign.babysit` act — warned + its cells capped at B (`steer_verdict`, asked when a fork's start is parsed). Nothing declared for a node = nothing sanctioned there, the restrictive default.",
+            "description": "Per-node declaration over the dataset's optimizer search space — the per-campaign param-lock + value-space lever beside `exclude_nodes` (whole node). `provider`/`route_order` are always locked. **`param_keys` names the config axes left open, `prompt_fields_held` holds the prompt fields it names, and `param_allowed_values` REPLACES** (`PipelineSchema.narrow`, applied at pipeline setup). A node whose `param_keys` is unstated starts with `model` and `reasoning_effort` locked. A campaign may only open axes the dataset offers, but the value space is its own statement — which is what lets an operator ADD a model or a reasoning rung no `dataset.yaml::pipeline` on disk carries. `param_allowed_values['model']` is also the ONE permitted model set: what the optimizer may pick, and what a human fork may steer to without tainting the branch. A steer outside it is a `campaign.babysit` act — warned + its cells capped at B (`steer_verdict`, asked when a fork's start is parsed). Nothing declared for a node = nothing sanctioned there, the restrictive default.",
             "title": "Optimizer Narrowing",
             "type": "object"
           },
@@ -2423,7 +2423,7 @@
                 "type": "null"
               }
             ],
-            "description": "Per-node declaration over the dataset's optimizer search space — the per-campaign param-lock + value-space lever beside `exclude_nodes` (whole node). `provider`/`route_order` are always locked. **`param_keys` SUBSETS the config axes, `prompt_fields_held` holds the prompt fields it names, and `param_allowed_values` REPLACES** (`PipelineSchema.narrow`, applied at pipeline setup): a campaign may only close axes the dataset opened, but the value space is its own statement — which is what lets an operator ADD a model or a reasoning rung no `dataset.yaml::pipeline` on disk carries. `param_allowed_values['model']` is also the ONE permitted model set: what the optimizer may pick, and what a human fork may steer to without tainting the branch. A steer outside it is a `campaign.babysit` act — warned + its cells capped at B (`steer_verdict`, asked when a fork's start is parsed). Nothing declared for a node = nothing sanctioned there, the restrictive default.",
+            "description": "Per-node declaration over the dataset's optimizer search space — the per-campaign param-lock + value-space lever beside `exclude_nodes` (whole node). `provider`/`route_order` are always locked. **`param_keys` names the config axes left open, `prompt_fields_held` holds the prompt fields it names, and `param_allowed_values` REPLACES** (`PipelineSchema.narrow`, applied at pipeline setup). A node whose `param_keys` is unstated starts with `model` and `reasoning_effort` locked. A campaign may only open axes the dataset offers, but the value space is its own statement — which is what lets an operator ADD a model or a reasoning rung no `dataset.yaml::pipeline` on disk carries. `param_allowed_values['model']` is also the ONE permitted model set: what the optimizer may pick, and what a human fork may steer to without tainting the branch. A steer outside it is a `campaign.babysit` act — warned + its cells capped at B (`steer_verdict`, asked when a fork's start is parsed). Nothing declared for a node = nothing sanctioned there, the restrictive default.",
             "title": "Optimizer Narrowing"
           },
           "origin_panel_cells": {
@@ -4598,7 +4598,7 @@
                 "type": "null"
               }
             ],
-            "description": "Per-node declaration over the dataset's optimizer search space — the per-campaign param-lock + value-space lever beside `exclude_nodes` (whole node). `provider`/`route_order` are always locked. **`param_keys` SUBSETS the config axes, `prompt_fields_held` holds the prompt fields it names, and `param_allowed_values` REPLACES** (`PipelineSchema.narrow`, applied at pipeline setup): a campaign may only close axes the dataset opened, but the value space is its own statement — which is what lets an operator ADD a model or a reasoning rung no `dataset.yaml::pipeline` on disk carries. `param_allowed_values['model']` is also the ONE permitted model set: what the optimizer may pick, and what a human fork may steer to without tainting the branch. A steer outside it is a `campaign.babysit` act — warned + its cells capped at B (`steer_verdict`, asked when a fork's start is parsed). Nothing declared for a node = nothing sanctioned there, the restrictive default.",
+            "description": "Per-node declaration over the dataset's optimizer search space — the per-campaign param-lock + value-space lever beside `exclude_nodes` (whole node). `provider`/`route_order` are always locked. **`param_keys` names the config axes left open, `prompt_fields_held` holds the prompt fields it names, and `param_allowed_values` REPLACES** (`PipelineSchema.narrow`, applied at pipeline setup). A node whose `param_keys` is unstated starts with `model` and `reasoning_effort` locked. A campaign may only open axes the dataset offers, but the value space is its own statement — which is what lets an operator ADD a model or a reasoning rung no `dataset.yaml::pipeline` on disk carries. `param_allowed_values['model']` is also the ONE permitted model set: what the optimizer may pick, and what a human fork may steer to without tainting the branch. A steer outside it is a `campaign.babysit` act — warned + its cells capped at B (`steer_verdict`, asked when a fork's start is parsed). Nothing declared for a node = nothing sanctioned there, the restrictive default.",
             "title": "Optimizer Narrowing"
           },
           "origin_panel_cells": {
@@ -13032,7 +13032,7 @@
             "type": "string"
           },
           "lockable": {
-            "description": "SERVED: a free value a lock holds at origin or opens to tuning, one row at a time",
+            "description": "SERVED: a lock holds it at what runs or opens it to tuning, one row at a time",
             "readOnly": true,
             "title": "Lockable",
             "type": "boolean"
@@ -13131,8 +13131,8 @@
               "outer_arm",
               "free_tier",
               "start",
-              "model_floor",
               "evolved",
+              "model_floor",
               "origin_prompt",
               "output_contract",
               "unset"
@@ -13397,7 +13397,7 @@
             "type": "boolean"
           },
           "lockable": {
-            "description": "The node's lockable params but its output descriptions",
+            "description": "The node's lockable free values, its output descriptions apart",
             "title": "Lockable",
             "type": "integer"
           },
@@ -13439,7 +13439,7 @@
       },
       "NodeSearchNarrowing": {
         "additionalProperties": false,
-        "description": "A campaign's own declaration over the dataset's, whose three parts compose differently.\n\n``param_keys`` SUBSETS the dataset's config axes and never touches a prompt field;\n``prompt_fields_held`` holds the prompt fields it names, and only those;\n``param_allowed_values`` REPLACES its value space, so an operator may ADD a value.",
+        "description": "A campaign's own declaration over the dataset's, whose three parts compose differently.\n\n``param_keys`` names the config axes left open, of those the dataset offers, and never touches a prompt field;\n``prompt_fields_held`` holds the prompt fields it names, and only those;\n``param_allowed_values`` REPLACES its value space, so an operator may ADD a value.",
         "properties": {
           "param_allowed_values": {
             "additionalProperties": {
@@ -15037,7 +15037,7 @@
       },
       "ParamIntent": {
         "additionalProperties": false,
-        "description": "What an operator set on one config row: a free param's padlock, or an axis's ticks.",
+        "description": "What an operator set on one config row: its padlock, and an axis's ticks.",
         "properties": {
           "allowed": {
             "items": {
@@ -17797,8 +17797,8 @@
               "outer_arm",
               "free_tier",
               "start",
-              "model_floor",
               "evolved",
+              "model_floor",
               "origin_prompt",
               "output_contract",
               "unset"

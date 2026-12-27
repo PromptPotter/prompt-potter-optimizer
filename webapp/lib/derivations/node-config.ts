@@ -15,7 +15,6 @@ export type ConfigRow = NodeConfigParam & {
   node: string;
   text: string;
   allowed: string[];
-  // Only a free-valued param reads this: an enumerable axis locks by `allowed.length <= 1`.
   locked: boolean;
   inSeed: boolean;
 };

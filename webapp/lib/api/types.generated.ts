@@ -666,7 +666,7 @@ export interface RunsWithParam {
   /** The config grid's own param key (`NodeConfigParam.key`) */
   key: string;
   value: unknown;
-  source: 'default' | 'dataset' | 'campaign' | 'outer_arm' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'unset';
+  source: 'default' | 'dataset' | 'campaign' | 'outer_arm' | 'free_tier' | 'start' | 'evolved' | 'model_floor' | 'origin_prompt' | 'output_contract' | 'unset';
 }
 
 /** The models of one vendor that a campaign's root cycle runs. */
@@ -1260,8 +1260,7 @@ export interface ManifestNodeOverlay {
   config: Record<string, unknown>;
 }
 
-/** What an operator set on one config row: a free param's padlock, or an axis's
- * ticks. */
+/** What an operator set on one config row: its padlock, and an axis's ticks. */
 export interface ParamIntent {
   key: string;
   open: boolean;
@@ -3428,18 +3427,19 @@ export interface CampaignConfig {
   pipeline_overlay: Record<string, NodeCall>;
   /** Per-node declaration over the dataset's optimizer search space — the per-
    * campaign param-lock + value-space lever beside `exclude_nodes` (whole
-   * node). `provider`/`route_order` are always locked. **`param_keys` SUBSETS
-   * the config axes, `prompt_fields_held` holds the prompt fields it names,
-   * and `param_allowed_values` REPLACES** (`PipelineSchema.narrow`, applied
-   * at pipeline setup): a campaign may only close axes the dataset opened,
-   * but the value space is its own statement — which is what lets an operator
-   * ADD a model or a reasoning rung no `dataset.yaml::pipeline` on disk
-   * carries. `param_allowed_values['model']` is also the ONE permitted model
-   * set: what the optimizer may pick, and what a human fork may steer to
-   * without tainting the branch. A steer outside it is a `campaign.babysit`
-   * act — warned + its cells capped at B (`steer_verdict`, asked when a
-   * fork's start is parsed). Nothing declared for a node = nothing sanctioned
-   * there, the restrictive default. */
+   * node). `provider`/`route_order` are always locked. **`param_keys` names
+   * the config axes left open, `prompt_fields_held` holds the prompt fields
+   * it names, and `param_allowed_values` REPLACES** (`PipelineSchema.narrow`,
+   * applied at pipeline setup). A node whose `param_keys` is unstated starts
+   * with `model` and `reasoning_effort` locked. A campaign may only open axes
+   * the dataset offers, but the value space is its own statement — which is
+   * what lets an operator ADD a model or a reasoning rung no
+   * `dataset.yaml::pipeline` on disk carries. `param_allowed_values['model']`
+   * is also the ONE permitted model set: what the optimizer may pick, and
+   * what a human fork may steer to without tainting the branch. A steer
+   * outside it is a `campaign.babysit` act — warned + its cells capped at B
+   * (`steer_verdict`, asked when a fork's start is parsed). Nothing declared
+   * for a node = nothing sanctioned there, the restrictive default. */
   optimizer_narrowing: Record<string, NodeSearchNarrowing>;
   /** The campaign's evaluator: one map of named parts, each an expression over a
    * cell's bindings and the parts it names, compiled once per run.
@@ -3742,7 +3742,7 @@ export interface NodeConfigParam {
   never_axis: '' | 'cost_lever' | 'schema_owned';
   movable_by: ('proposer' | 'optimizer')[];
   held: boolean;
-  source: 'default' | 'dataset' | 'campaign' | 'outer_arm' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'unset';
+  source: 'default' | 'dataset' | 'campaign' | 'outer_arm' | 'free_tier' | 'start' | 'evolved' | 'model_floor' | 'origin_prompt' | 'output_contract' | 'unset';
   permitted: string[];
   /** The call fact a surface keys this row's control on */
   role: '' | 'provider' | 'effort' | 'answer_format' | 'schema_family';
@@ -3750,8 +3750,7 @@ export interface NodeConfigParam {
   pickable: 'any' | 'permitted' | 'none';
   /** A `model`/`enum` row's values in drawing order, the running one first */
   axis: AxisValue[];
-  /** SERVED: a free value a lock holds at origin or opens to tuning, one row at a
-   * time */
+  /** SERVED: a lock holds it at what runs or opens it to tuning, one row at a time */
   lockable: boolean;
 }
 
@@ -3940,7 +3939,7 @@ export interface NodeReach {
   agents: ('proposer' | 'optimizer')[];
   held: boolean;
   state: 'open' | 'partial' | 'locked' | 'nothing';
-  /** The node's lockable params but its output descriptions */
+  /** The node's lockable free values, its output descriptions apart */
   lockable: number;
   /** Every one of `lockable` is held at origin; false where there is none */
   params_locked: boolean;
@@ -4067,18 +4066,19 @@ export interface ConfigEdit {
   pipeline_overlay: Record<string, NodeCall> | null;
   /** Per-node declaration over the dataset's optimizer search space — the per-
    * campaign param-lock + value-space lever beside `exclude_nodes` (whole
-   * node). `provider`/`route_order` are always locked. **`param_keys` SUBSETS
-   * the config axes, `prompt_fields_held` holds the prompt fields it names,
-   * and `param_allowed_values` REPLACES** (`PipelineSchema.narrow`, applied
-   * at pipeline setup): a campaign may only close axes the dataset opened,
-   * but the value space is its own statement — which is what lets an operator
-   * ADD a model or a reasoning rung no `dataset.yaml::pipeline` on disk
-   * carries. `param_allowed_values['model']` is also the ONE permitted model
-   * set: what the optimizer may pick, and what a human fork may steer to
-   * without tainting the branch. A steer outside it is a `campaign.babysit`
-   * act — warned + its cells capped at B (`steer_verdict`, asked when a
-   * fork's start is parsed). Nothing declared for a node = nothing sanctioned
-   * there, the restrictive default. */
+   * node). `provider`/`route_order` are always locked. **`param_keys` names
+   * the config axes left open, `prompt_fields_held` holds the prompt fields
+   * it names, and `param_allowed_values` REPLACES** (`PipelineSchema.narrow`,
+   * applied at pipeline setup). A node whose `param_keys` is unstated starts
+   * with `model` and `reasoning_effort` locked. A campaign may only open axes
+   * the dataset offers, but the value space is its own statement — which is
+   * what lets an operator ADD a model or a reasoning rung no
+   * `dataset.yaml::pipeline` on disk carries. `param_allowed_values['model']`
+   * is also the ONE permitted model set: what the optimizer may pick, and
+   * what a human fork may steer to without tainting the branch. A steer
+   * outside it is a `campaign.babysit` act — warned + its cells capped at B
+   * (`steer_verdict`, asked when a fork's start is parsed). Nothing declared
+   * for a node = nothing sanctioned there, the restrictive default. */
   optimizer_narrowing: Record<string, NodeSearchNarrowing> | null;
   /** The campaign's evaluator: one map of named parts, each an expression over a
    * cell's bindings and the parts it names, compiled once per run.
@@ -4440,18 +4440,19 @@ export interface CampaignLayer {
   pipeline_overlay: Record<string, NodeCall> | null;
   /** Per-node declaration over the dataset's optimizer search space — the per-
    * campaign param-lock + value-space lever beside `exclude_nodes` (whole
-   * node). `provider`/`route_order` are always locked. **`param_keys` SUBSETS
-   * the config axes, `prompt_fields_held` holds the prompt fields it names,
-   * and `param_allowed_values` REPLACES** (`PipelineSchema.narrow`, applied
-   * at pipeline setup): a campaign may only close axes the dataset opened,
-   * but the value space is its own statement — which is what lets an operator
-   * ADD a model or a reasoning rung no `dataset.yaml::pipeline` on disk
-   * carries. `param_allowed_values['model']` is also the ONE permitted model
-   * set: what the optimizer may pick, and what a human fork may steer to
-   * without tainting the branch. A steer outside it is a `campaign.babysit`
-   * act — warned + its cells capped at B (`steer_verdict`, asked when a
-   * fork's start is parsed). Nothing declared for a node = nothing sanctioned
-   * there, the restrictive default. */
+   * node). `provider`/`route_order` are always locked. **`param_keys` names
+   * the config axes left open, `prompt_fields_held` holds the prompt fields
+   * it names, and `param_allowed_values` REPLACES** (`PipelineSchema.narrow`,
+   * applied at pipeline setup). A node whose `param_keys` is unstated starts
+   * with `model` and `reasoning_effort` locked. A campaign may only open axes
+   * the dataset offers, but the value space is its own statement — which is
+   * what lets an operator ADD a model or a reasoning rung no
+   * `dataset.yaml::pipeline` on disk carries. `param_allowed_values['model']`
+   * is also the ONE permitted model set: what the optimizer may pick, and
+   * what a human fork may steer to without tainting the branch. A steer
+   * outside it is a `campaign.babysit` act — warned + its cells capped at B
+   * (`steer_verdict`, asked when a fork's start is parsed). Nothing declared
+   * for a node = nothing sanctioned there, the restrictive default. */
   optimizer_narrowing: Record<string, NodeSearchNarrowing> | null;
   /** The campaign's evaluator: one map of named parts, each an expression over a
    * cell's bindings and the parts it names, compiled once per run.
@@ -5794,7 +5795,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "377b8e558b125b20";
+export const SERVED_CONTRACT = "2b5fddc84debfd3b";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6444,7 +6445,7 @@ export const ABORT_LENS_LABELS: Record<string, string> = {
 };
 
 // Mirror of application/pipeline_responses.py::LAYER_SET_BY, in display order.
-export const LAYER_SET_BY: Record<'default' | 'dataset' | 'campaign' | 'outer_arm' | 'free_tier' | 'start' | 'model_floor' | 'evolved' | 'origin_prompt' | 'output_contract' | 'unset', string | null> = {
+export const LAYER_SET_BY: Record<'default' | 'dataset' | 'campaign' | 'outer_arm' | 'free_tier' | 'start' | 'evolved' | 'model_floor' | 'origin_prompt' | 'output_contract' | 'unset', string | null> = {
   "default": null,
   "dataset": "by the dataset",
   "campaign": "by this campaign",
