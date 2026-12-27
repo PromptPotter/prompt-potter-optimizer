@@ -721,6 +721,9 @@ class _Frames:
             # A cache: its fault stops no append, and a home that takes no checkpoint is its probe's to report
             # (`application/health.py::probes`).
             return
+        except (pickle.PicklingError, TypeError, AttributeError) as exc:
+            logger.warning("fold checkpoint %s not pickled: %s", self.path, exc)
+            return
         if not subject.exists():
             drop_checkpoints(subject)
 

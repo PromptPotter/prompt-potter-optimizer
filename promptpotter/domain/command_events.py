@@ -2,15 +2,14 @@
 ledger's, which keeps what happened, and which roots each campaign holds. A command is its filing and the
 status events after it; its status is their fold by `COMMAND_TRANSITIONS`."""
 
-from functools import cache
 from typing import Annotated, Any, Literal, Self, get_args
 
-from pydantic import Field, SerializeAsAny, TypeAdapter, ValidationInfo, create_model, field_validator, model_validator
+from pydantic import Field, SerializeAsAny, TypeAdapter, ValidationInfo, field_validator, model_validator
 
 from promptpotter.domain.campaign import RootName
 from promptpotter.domain.command_effects import DraftOpenedEffect, LaunchedEffect, NoEffect, StandingEffect
 from promptpotter.domain.command_kinds import CommandKind
-from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CommandPayload
+from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CommandPayload, IngestUploadPayload
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import FrozenModel
@@ -49,18 +48,14 @@ _ID = "[^:;/~]+"
 SpelledSubject = Annotated[str, Field(pattern=f"^({_DRAFT}.+|({_ID}::{_ID}~)*{_ID}(::{_ID})?)?$")]
 
 
-@cache
+class RecordedIngestUploadPayload(IngestUploadPayload):
+    """An upload as its record keeps it: the bytes its dump excludes are held elsewhere."""
+
+    blob: None = Field(default=None, exclude=True)  # type: ignore[assignment]
+
+
 def recorded_shape(kind: CommandKind) -> type[CommandPayload]:
-    """*kind*'s payload as its record keeps it: a field the dump excludes (an upload's bytes) is held elsewhere."""
-    model = PAYLOAD_MODELS[kind]
-    held_elsewhere: dict[str, Any] = {
-        name: (None, Field(default=None, exclude=True))
-        for name, info in model.model_fields.items()
-        if info.exclude and info.is_required()
-    }
-    if not held_elsewhere:
-        return model
-    return create_model(f"Recorded{model.__name__}", __base__=model, **held_elsewhere)
+    return RecordedIngestUploadPayload if kind is CommandKind.INGEST_UPLOAD else PAYLOAD_MODELS[kind]
 
 
 class CommandRecord(FrozenModel):

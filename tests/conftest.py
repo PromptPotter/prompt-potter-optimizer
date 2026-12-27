@@ -29,6 +29,7 @@ from promptpotter.application.maintenance.landing import complete_registries
 from promptpotter.config.settings import settings
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.infrastructure.run_scope import scoped
+from promptpotter.infrastructure.store import read_model
 from promptpotter.infrastructure.store.archive_queries import OpenAt
 from promptpotter.infrastructure.store.stores import Stores
 
@@ -36,6 +37,16 @@ from promptpotter.infrastructure.store.stores import Stores
 @pytest.fixture(autouse=True, scope="session")
 def completed_registries() -> None:
     complete_registries()
+    # Each append files its folds' checkpoints, so every record a fact files is pickled: one that does not pickle would
+    # otherwise stop an account at its five-hundredth line.
+    read_model.CHECKPOINT_EVERY_LINES = 1
+
+
+@pytest.fixture(autouse=True)
+def every_checkpoint_pickles(caplog: pytest.LogCaptureFixture) -> Iterator[None]:
+    yield
+    unpickled = [record.getMessage() for record in caplog.get_records("call") if "not pickled" in record.msg]
+    assert not unpickled, f"a record its fold's checkpoint cannot hold: {unpickled}"
 
 
 @pytest.fixture
