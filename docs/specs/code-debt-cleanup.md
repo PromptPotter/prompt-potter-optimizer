@@ -36,7 +36,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 1 | R13 | a fact is filed once; state is its fold | PARTLY (b2 link 1, 12-23; mc1, 12-24) | `not phase.cancels` 0 · 2 rows | L (moved) | - |
 | B | R14 | a fault is a filed fact | PARTLY (r14b, r14c, 12-17; hz2, jk1, 12-24) | 4 rows | L (moved) | — |
 | B 2 | R15 | a stop is declared at one door | PARTLY (bn1, lg1, 12-24; fx11, 12-25) | none yet · 0 rows | L, B unv. | decided 12-11: a budget raise binds at once |
-| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23; mc1, hb1, gt1, ln19, mo1, rm1, pa1, hp1, cl1, jm1, lc1, fx5, 12-24) | none yet · 12 rows | B unv. | R15 |
+| B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23; mc1, hb1, gt1, ln19, mo1, rm1, pa1, hp1, cl1, jm1, lc1, fx5, 12-24) | none yet · 13 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
 | B 5 | R18 | every file one `KINDS` row; no data is migrated | PARTLY (nm1, ln10, ln11, 12-23; bl1, rl1, ld1, jl1, 12-24) | fates decided 5 · 2 rows | L (moved) | — |
 | B 5 | R37 | a scored cell costs the loop its own work | PARTLY (sp2, 12-23; sp3, mo1, rs2, 12-24) | 2 rows | P, T (moved) | what one process a seat needs, under its heading |
@@ -59,7 +59,8 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, r24k, r24i, r24l, ln10, h1d-2, 12-23; wm1, wr1, wr2, 12-24) | `p_served` 3 · `p_unread_fields` 1 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest |
 | D 1 | R40 | a candidate is served as one reading, whole when made, under one address | OPEN | null in one answer, filled in another 5 · 3 rows | none | first of the spine (`backbone-v2.md`) |
-| C 2 | R41 | a campaign's configuration is one document, and every change to it is one kind of patch | OPEN | types a change can be sent in 6 · 4 rows | L, T | the operator: a fork files a patch, or its ask as asked |
+| C 2 | R41 | a campaign's configuration is one document, and every change to it is one kind of patch | OPEN | types a change can be sent in 6 · 7 rows | L, T | the operator: a fork files a patch, or its ask as asked |
+| C 2 | R42 | a model call is finished once, and one menu says which models may make it | OPEN | menus of models kept by hand 6 · 6 rows | T, L | R21 |
 
 Done, no heading: R08 a box fact is a box line, notices and bulletins files by decision (12-11) · R09 knobs are served from their model (its leftover is in § Nits) · R11 the gate states the piece
 order (`piece_edges` 362, a count that only falls) · R12 the browser's command door is generated · R26
@@ -225,7 +226,11 @@ it asks past its own cell's reservation.
   12-16): a Harbor node declares `context_limit` and the episode is held at it (offline card, 4 turns of 4096:
   $0.2367 → $0.0526 a cell at 16000). What stands is the paid re-test, which needs #100's definition, not built
   (the operator, 12-16: land without it). Size `context_limit` so `#cells × 16 × (0.0016896 + L×1e-7) ≤ 0.50`.
+  The cell's bound names no pinned host where each of its sends is capped at theirs (`connectors/harbor.py`, 12-26).
   **Re-test:** #100's definition at `--max-usd 0.50` sends its origin cells.
+- **An ask nobody answered is sent again by three rules** (12-26): `scoring/replies.py::answered`, `inner/spawn.py::inner_end`
+  and `infrastructure/backend.py`'s row. In an L4 run they multiply, up to four asks for one row. Root: one allowance on the
+  send's budget, which already asks its clock. **Re-test:** the places that count an ask's second try.
 - **The catalogue's own default hosts are spelled as names, not listed tags** (ln19, 12-24): `model_catalogue.yaml` ships
   `default_route: [Groq]` and three like it, so where the list says `groq` a call on one is held at every host's
   dearest price. A stated pin spelled so is refused by name (`preflight.py::route_refusal`). Root: a host has one
@@ -688,12 +693,55 @@ this is the document around it.
 - **A dataset's value has two homes**: its `config` is laid into the served pipeline and filed beside it. Seen on a made-up
   pipeline (12-25): an optimizer clears `temperature`, the request sends none, and the app reports the dataset's value; a
   grandchild proposing that value is dropped as no change. Root: the dataset's `config` is the first layer of what is laid and no part of
-  the filed declaration. **Re-test:** that pipeline.
+  the filed declaration. **Re-test:** that pipeline. A person's pick on an upload is filed as the dataset's too, so a free account
+  that types a model runs on the tier's first one, and only the row's source says so (12-26).
+- **An upload's file states no model** (12-26): its connector's template is laid under it at every read, so a release that moves
+  the template's model moves every stored upload, onto one its own stored menu lacks. Root: Start writes the model it
+  resolved. **Re-test:** an upload started before such a release answers on the model it was started with.
+- **A setting emptied on the page comes back** (12-26): the page sends `null`, which `domain/pipeline_params.py::NodeCall` drops
+  before the fold that reads it as "clear", and `--set <node>.<key>=null` lays the word `'null'`. Root: an edit is a patch, never
+  a finished call. **Re-test:** set a draft's thinking level, then empty it.
+- **A draft cannot name its optimizer's model** (12-26): `call_target` is no field of `OptimizationOverrides`; a named dataset's
+  file takes it, and a draft moves it node by node. Same root; the operator decides whether the page offers it.
+  **Re-test:** `--set config.optimization.call_target.model=<id>` on an upload.
 - **A model named by a dataset keeps the host its family file pinned for another model** (latent: no shipped file states
   `route_order`), where a campaign's change of model drops the host. Same root. **Re-test:** a family file with a model and a host, a
   dataset file with another model.
 - **A node setting typed for a whole start is dropped without a word where the start names an optimizer no root runs**
   (`mint.py::typed_shares`). Same root: one patch, one refusal. **Re-test:** such a start.
+
+## R42 · A model call is finished once, and one menu says which models may make it
+
+Lane C, after R21 · **OPEN** (three independent readings, 12-26) · probe: shipped files keeping a menu of models by hand (`git grep
+-lE "^(available_models|optimizer_models):" -- promptpotter/assets`) 6 · keys: T, L · files:
+`application/optimizer_manifest.py`, `application/bench/llm_call.py`, `application/pipeline_resolve.py`, `application/free_tier.py`,
+`domain/evaluator.py`, `infrastructure/llm/model_catalogue.py`.
+
+Four seats call a model: the answering node, the optimizer, a judge and the check-in. The model, its thinking level, its
+hosts and its price limit are finished at one place for the answering node alone. Two lines why it is no row of R21 or R23: those hold
+one node's document and the reader of one run; this is the call every seat makes, and the list it is picked from.
+
+- **Each optimizer keeps its own menu of models**: `available_models` in four manifests, beside `free_tier.yaml` and L4's
+  family file. CAPO, GEPA and LEVI do not list the model they run by default, and a free account's page offers optimizer models
+  its Start refuses. Root: one menu of models, each with its levels, read by the page, the search and Start. **Re-test:** the
+  files of the probe.
+- **An optimizer's call is finished as it is sent**: `bench/llm_call.py` lays the default host and the determinism clamp, so the
+  setup page and the checks read a temperature of 0.4 where L4's inner runs send 0, and a default host moved in the catalogue
+  leaves the treatment as it was. `Resolution.routes` and `optimizer_manifest.py::_refuse_stated_range_breaches` spell the clamp again, and
+  the thinking level costs a second selection (`_chosen`). Root: selection returns the call as sent, and every seat's calls are one
+  roster. **Re-test:** `bench/llm_call.py::_merged_config` lays the draw's seed alone.
+- **A judge's call is a second type** (`domain/evaluator.py::GraderCall`): it states no level and no host, and no floor is asked of
+  it. The four shipped graders ask `gpt-oss-120b` for 1,024 tokens, which the same call on a node is refused at (its floor is 8,000): one of
+  the two is wrong, unmeasured. On the box's key a free account can run no judge. Root: a `NodeCall` in that roster. **Re-test:**
+  `git grep -c "class GraderCall" -- promptpotter`.
+- **A level its model does not offer is taken** (`medium` on `deepseek-v4.1-flash-1214`, or any word): the page marks it inert,
+  `preflight.py::refuse_below_reasoning_floor` knows the measured refusals alone, and a draft asks fewer checks than the mint. Root: both
+  ask the offered levels. **Re-test:** a draft with thinking `banana` is refused.
+- **A host's own catalogue row drops what the shipped row measured**: `model_catalogue.py::_laid` replaces a section whole, so a row
+  that only moves MiniMax's host forgets that the model refuses `none`. Root: laid key by key. **Re-test:** that row.
+- **A host that answers badly is kept out by its price alone**: DekaLLM and Pareto Inference never close `l1_generate`'s list on
+  DeepSeek V4.1 flash, and a lower price there lets them in as a fallback. Root: the row names the hosts never to use, and the send
+  carries it. **Re-test:** `model_catalogue.yaml` states one.
 
 ## Nits
 
