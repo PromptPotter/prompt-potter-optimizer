@@ -16,6 +16,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A saved dataset takes the same check-in as a new file**, so it too learns whether its answers are a fixed list of labels. A yes is written into the dataset, and a campaign that ran without the labels then asks for a fresh start.
 - **The check-in decides by itself whether the answers are a fixed list of labels** where your rows or files show it, and asks only when unsure. Until now you confirmed it each time.
 - **An answer in the check-in joins the task's text**, and an edit keeps the other open questions. Until now each edit cleared them, and an answer replaced the text.
+- **The admin bot's daily visitor message names the install's address and counts a scraper as no person**: a person's browser ran a page of the app. Its "unsure" line is gone.
 
 ## [0.9.3] — 2026-12-27
 

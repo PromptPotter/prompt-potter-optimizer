@@ -1,7 +1,7 @@
 """Who reached this app from outside without signing in, and the day's account of them the operator hears.
 
-A row is a fact (what was asked, what answered); scanner, uptime check, bot, person, guesser, unsure
-and fetcher are read off the rows at digest time, never written onto them. The digest is written for an operator who is no web
+A row is a fact (what was asked, what answered); scanner, uptime check, bot, person, guesser and
+fetcher are read off the rows at digest time, never written onto them. The digest is written for an operator who is no web
 person: people first, a week's trend beside them, everything else named for what it is.
 """
 
@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, NamedTuple
 
+from promptpotter.config.settings import settings
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.visit_records import VisitRecord, visit_record_store
 from promptpotter.shared.clock import duration_words, epoch_seconds, utcnow_iso
@@ -25,9 +26,11 @@ _DIGEST_HOUR = 7
 _WINDOW_S = 24 * 3600
 _DAYS_SHOWN = 7
 _FIELD_CHARS = 300
-# The app's page calls its API as it loads, and every page is re-asked on each load
+_API = "/api/"
+# What every page of the app asks as it starts, signed in or not, and every page is re-asked on each load
 # (`presentation/api/middleware/headers.py::cache_policy`): a browser that ran one was answered it first.
-_PAGE_CALL = "/api/"
+# A scraper reads the page and tries the API addresses it finds in it, never this one.
+_PAGE_START = "/api/v1/auth/me"
 # All an uptime check asks, again and again.
 _UP_CHECK = "/api/v1/health"
 # A sitemap is public by design: guessing at one hunts no weak spot, whatever site the guess imagines.
@@ -96,8 +99,6 @@ class _Address:
     # Refused anything but the API (400 or above); answered a page, a path naming no file (`/`, `/login/`).
     missed: bool = False
     loaded_page: bool = False
-    # Sent a referrer with an API call.
-    called_referred: bool = False
 
     @property
     def kind(self) -> str:
@@ -108,11 +109,9 @@ class _Address:
             return "uptime"
         if self.agents:
             return "bot"
-        if self.loaded_page and any(p.startswith(_PAGE_CALL) for p in self.paths):
+        if self.loaded_page and _PAGE_START in self.paths:
             return "person"
-        if self.missed and not self.loaded_page:
-            return "guesser"
-        return "unsure" if self.called_referred else "fetcher"
+        return "guesser" if self.missed and not self.loaded_page else "fetcher"
 
     @property
     def country(self) -> str:
@@ -130,9 +129,7 @@ def _addresses(records: Iterable[VisitRecord]) -> list[_Address]:
         address.countries[str(row.get("country") or "?")] += 1
         path, status = str(row.get("path", "")), int(row.get("status", 0))
         address.paths.add(path)
-        if path.startswith(_PAGE_CALL):
-            address.called_referred |= bool(row.get("referrer"))
-        else:
+        if not path.startswith(_API):
             address.missed |= status >= 400
             address.loaded_page |= status < 400 and "." not in path.rsplit("/", 1)[-1]
         ua = str(row.get("ua", ""))
@@ -202,7 +199,7 @@ _NOT_PEOPLE = (
     ("bot", "Bots that say so (search engines, AI, tools, headless browsers)"),
     ("uptime", "Uptime checks, only asked whether the app is up"),
     ("guesser", "Asked for pages that do not exist and loaded none (sitemap hunters, URL guessers)"),
-    ("fetcher", "Never loaded the app in a browser (link previews, checkers, unnamed bots)"),
+    ("fetcher", "Not seen running the app in a browser (link previews, checkers, scrapers, unnamed bots)"),
 )
 
 
@@ -216,11 +213,11 @@ def visits_digest(records: Iterable[VisitRecord], *, day: str, now: float, began
         if 0 <= back < _DAYS_SHOWN:
             days[back].append(record)
     seen = _addresses(days[0])
-    kinds = {k: [a for a in seen if a.kind == k] for k in ("person", "unsure", *(k for k, _ in _NOT_PEOPLE))}
+    kinds = {k: [a for a in seen if a.kind == k] for k in ("person", *(k for k, _ in _NOT_PEOPLE))}
     scanners = sorted((a for a in seen if a.kind == "scanner"), key=lambda a: -a.requests)
     answered = [path for a in scanners for path in a.answered]
 
-    lines = ["👥 Visitors to the app, last 24 h"]
+    lines = [f"👥 Visitors to {settings.public_host or 'the app'}, last 24 h"]
     if answered:
         lines.append(f"⚠ An attack scan got an answer. Check these now: {', '.join(answered[:5])}")
     people = kinds["person"]
@@ -233,14 +230,9 @@ def visits_digest(records: Iterable[VisitRecord], *, day: str, now: float, began
         )
     else:
         lines.append("People who visited the page: none.")
-    if unsure := kinds["unsure"]:
-        lines.append(
-            f"Unsure: {len(unsure)}, from {_top(_countries(unsure), 4)}: called the app's API from a page "
-            f"named in the request but never loaded here."
-        )
     lines.append(_trend(days, now=now, began=began))
 
-    others = [a for a in seen if a.kind not in ("person", "unsure")]
+    others = [a for a in seen if a.kind != "person"]
     if others:
         lines.append(
             f"Not people: {_plural(len(others), 'address', 'addresses')}, "

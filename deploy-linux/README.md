@@ -435,13 +435,14 @@ in `app_visits/requests.jsonl` (`presentation/api/middleware/visits.py`; the que
 nothing answered, so a served sign-in code is never written), for 90 days. The digest
 (`application/app_visits.py`) puts people first: an address counts as a person only when it
 loaded a page of the app that exists (a path naming no file, so never the manifest or an icon) and
-that page called the API. Every page is re-asked on each load, so a browser always asks for the
-page first, and a link preview, an unnamed bot, or a guess answered by the 404 page does not count.
-An address that called the API naming a page in the request it never loaded here is "unsure". Beside them stand people per day for the last week (no number for
+that page made the call each one starts with, `/api/v1/auth/me`. Every page is re-asked on each
+load, so a browser always asks for the page first, and a link preview, a scraper trying the API
+addresses it read in the page, or a guess answered by the 404 page does not count.
+Beside them stand people per day for the last week (no number for
 a day before `app_visits/began.jsonl` says counting began; today always has one), then everything
 else: bots that name themselves (headless browsers too), uptime checks that ask only
 `/api/v1/health`, again and again, guessers that asked for pages that do not exist and loaded none
-(sitemap hunters), fetchers that never loaded the app in a browser, and attack scans with what they were
+(sitemap hunters), fetchers not seen running the app in a browser, and attack scans with what they were
 after (a sitemap guess is never one). It is kept by date in `app_visits/digests.jsonl`, 90 days like the requests, and rings
 only when a scan's request was answered.
 
