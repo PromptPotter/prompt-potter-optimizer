@@ -1,0 +1,224 @@
+diff --git a/docs/operations/persistence-and-state.md b/docs/operations/persistence-and-state.md
+index 4fe522a..60839ac 100644
+--- a/docs/operations/persistence-and-state.md
++++ b/docs/operations/persistence-and-state.md
+@@ -94,7 +94,7 @@ A command is taken at the next **per-sample** checkpoint, so a pause asked mid-c
+ 
+ ### Phase and liveness
+ 
+-`run_phase` is derived from the ledger and the cycle's holder, never written. **A cycle's hold is its job's claim** (`holders.py::holder_of`): the job whose claim the account's book filed last, while it is in flight on that cycle (`holders.py::in_flight`, its producer's token; a run moved onto a fork holds the fork alone); **attached is that job started and nothing else** (`CycleHolder.producing`), and no lock file under the cycle stands for it. `live` / `idle` / `wedged` is graded off the LEDGER's mtime, never `dashboard.json`'s (written at a round's close and a drain alone). The reaper stamps `producer_vanished` only on a `running` or gate-holding cycle no job holds, asked under the admission gate.
++`run_phase` is derived from the ledger and the cycle's holder, never written. **A cycle's hold is its job's claim** (`holders.py::holder_of`): the job whose claim the account's book filed last, while it is in flight on that cycle (`holders.py::in_flight`, its producer's token; a run moved onto a fork holds the fork alone); **attached is that job started and nothing else** (`CycleHolder.producing`), and no lock file under the cycle stands for it. `live` / `wedged` is graded off the LEDGER's mtime, never `dashboard.json`'s (written at a round's close and a drain alone). The reaper stamps `producer_vanished` only on a `running` or gate-holding cycle no job holds, asked under the admission gate.
+ 
+ ### No control file; the budget rides the ledger
+ 
+diff --git a/promptpotter/application/served_dashboard.py b/promptpotter/application/served_dashboard.py
+index a90b8b4..554b8b2 100644
+--- a/promptpotter/application/served_dashboard.py
++++ b/promptpotter/application/served_dashboard.py
+@@ -303,14 +303,8 @@ class ServedDashboard(DashboardFacts):
+ 
+ def producer_row(producer: ProducerReading) -> Said:
+     """Read against the clock, so only the dashboard, never the listing, carries it."""
+-    info, silent = PRODUCER_STATE_INFO[producer.state], producer.silent_for_s
+-    clocked = "" if silent is None else f" for {duration_words(silent)}"
+-    return Said(
+-        key=f"producer_{producer.state.value}",
+-        tone=info.tone,
+-        label=info.label,
+-        detail=None if info.detail is None else info.detail + clocked,
+-    )
++    info = PRODUCER_STATE_INFO[producer.state]
++    return Said(key=f"producer_{producer.state.value}", tone=info.tone, label=info.label, detail=info.detail)
+ 
+ 
+ def held_call(producer: ProducerReading, waiting: WaitingOn | None) -> Said | None:
+diff --git a/promptpotter/domain/cycle_state.py b/promptpotter/domain/cycle_state.py
+index 1a7a949..0815af3 100644
+--- a/promptpotter/domain/cycle_state.py
++++ b/promptpotter/domain/cycle_state.py
+@@ -1040,40 +1040,34 @@ ORIGIN_PAIRINGS: Line[list[OriginBenchPairedRecord], dict[tuple[str, str], Paire
+ LAUNCH_CLOCKS = line_concat(EachOf(LaunchClockRecord), SUPERSEDE_LINE)
+ 
+ 
+-class Liveness(NamedTuple):
+-    progressed_at: float | None = None
+-    waiting_since: float | None = None
+-
+-
+ class LedgerClock:
+     """The wall clock a ledger reached at each line (its stamps' running maximum, which a line no
+-    fold takes holds), and its `liveness`, which a heartbeat proves alive, never progressed."""
++    fold takes holds), and since when its walk waits on a cell."""
+ 
+     records: ClassVar[RecordClasses] = CycleState.records
+ 
+     def __init__(self) -> None:
+         self.at_offset = -1
+         self._at: list[float] = []
+-        self.liveness = Liveness()
++        self.waiting_since: float | None = None
+ 
+     def feed(self, record: CycleRecord) -> None:
+         last = self._at[-1] if self._at else float("-inf")
+         own = epoch_seconds(record.timestamp)
+         self._at.extend([last] * (self.at_offset - len(self._at)))
+         self._at.append(last if own is None else max(last, own))
+-        if own is not None and not isinstance(record, LLMCallProgressRecord | CellBeatRecord):
+-            self.liveness = self.liveness._replace(progressed_at=own)
+         if isinstance(record, FlightRecord | RunPhaseRecord):
+             waiting = record.waiting if isinstance(record, FlightRecord) else None
+-            since = None if waiting is None else waiting.since
+-            self.liveness = self.liveness._replace(waiting_since=since)
++            self.waiting_since = None if waiting is None else waiting.since
+ 
+     def value(self) -> tuple[float, ...]:
+         return tuple(self._at)
+ 
+ 
+-# The cycle's OWN progress, which a producer holding it is graded by.
+-CYCLE_LIVENESS = Line(LedgerClock, Liveness, lambda _held, own, _: own, CYCLE, attrgetter("liveness"))
++# Since when the cycle's OWN walk waits on a cell.
++WAITING_SINCE: Line[float | None, float | None] = Line(
++    LedgerClock, lambda: None, lambda _held, own, _: own, CYCLE, attrgetter("waiting_since")
++)
+ 
+ 
+ GRADED_PASSES = line_concat(_Verification, CHAIN)
+diff --git a/promptpotter/domain/phases.py b/promptpotter/domain/phases.py
+index 35c39ff..a3455c4 100644
+--- a/promptpotter/domain/phases.py
++++ b/promptpotter/domain/phases.py
+@@ -183,9 +183,7 @@ class ProducerState(enum.StrEnum):
+     """Whether a process is attached to a cycle, and whether it is getting anywhere."""
+ 
+     LIVE = "live"
+-    # Attached, heartbeats alone past that window — legitimate while a cell is open.
+-    IDLE = "idle"
+-    # Attached, getting nowhere: no heartbeat, or only heartbeats past the wedge window, no cell open.
++    # Attached, getting nowhere: no line, not a heartbeat, inside the window every open call beats in.
+     WEDGED = "wedged"
+     # Attached and waiting on the operator at a gate; it appends nothing until answered.
+     HELD = "held"
+@@ -198,7 +196,7 @@ class ProducerState(enum.StrEnum):
+     ABSENT = "absent"
+ 
+ 
+-_APPENDING = frozenset({ProducerState.LIVE, ProducerState.IDLE, ProducerState.WEDGED})
++_APPENDING = frozenset({ProducerState.LIVE, ProducerState.WEDGED})
+ 
+ # An open cell younger than this is an ordinary call; past it, a surface names it as the hold.
+ CALL_HOLDS_AFTER_S = 10.0
+@@ -215,8 +213,7 @@ class ProducerStateInfo(NamedTuple):
+ PRODUCER_STATE_INFO: Worded[ProducerState, ProducerStateInfo] = Worded(
+     {
+         ProducerState.LIVE: ProducerStateInfo("live", "Running", None),
+-        ProducerState.IDLE: ProducerStateInfo("live", "Running", None),
+-        ProducerState.WEDGED: ProducerStateInfo("warn", "Run wedged", "heartbeats only"),
++        ProducerState.WEDGED: ProducerStateInfo("warn", "Run wedged", "no heartbeat for over 30s"),
+         ProducerState.HELD: ProducerStateInfo("attention", "Waiting on the operator", None),
+         ProducerState.SILENT: ProducerStateInfo(
+             "warn", "Run went silent", "its producer is gone — Start relaunches from the last closed round"
+@@ -229,27 +226,22 @@ PRODUCER_STATE_INFO: Worded[ProducerState, ProducerStateInfo] = Worded(
+ 
+ 
+ class ProducerReading(FrozenModel):
+-    """One cycle's producer as served: its state and its two server-measured clocks."""
++    """One cycle's producer as served: its state and its server-measured clock."""
+ 
+     state: ProducerState
+     attached: bool = Field(description="A process holds this cycle, running or launching it.")
+     appending: bool = Field(description="That process is walking the loop, so the transient indicators are live.")
+-    silent_for_s: float | None = Field(description="Seconds since the last non-heartbeat record, or null.")
+     # Off the wire: its one reader is the served `held_call`, which words it.
+     open_for_s: float | None = Field(None, exclude=True)
+ 
+     @classmethod
+-    def of(
+-        cls, state: ProducerState, *, silent_for_s: float | None = None, open_for_s: float | None = None
+-    ) -> ProducerReading:
++    def of(cls, state: ProducerState, *, open_for_s: float | None = None) -> ProducerReading:
+         appending = state in _APPENDING
+         open_s = open_for_s if appending else None
+-        silent_s = silent_for_s if appending else None
+         return cls(
+             state=state,
+             attached=appending or state in (ProducerState.HELD, ProducerState.CLAIMED),
+             appending=appending,
+-            silent_for_s=silent_s,
+             open_for_s=open_s,
+         )
+ 
+diff --git a/promptpotter/infrastructure/heartbeat.py b/promptpotter/infrastructure/heartbeat.py
+index 7edc274..ca2506a 100644
+--- a/promptpotter/infrastructure/heartbeat.py
++++ b/promptpotter/infrastructure/heartbeat.py
+@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
+ 
+ 
+ HEARTBEAT_INTERVAL_S = 10.0
+-"""How often an open call beats. `run_state.py::RECENT_STEP_S` and `WEDGED_AFTER_S` are
++"""How often an open call beats. `run_state.py::RECENT_STEP_S` is
+ counted in beats; `webapp/lib/format.ts::fmtGap` reads the served `RECENT_STEP_S`, never this."""
+ assert SUSPEND_GRACE_S > HEARTBEAT_INTERVAL_S, "a late tick would read as a suspend"
+ 
+diff --git a/promptpotter/infrastructure/run_state.py b/promptpotter/infrastructure/run_state.py
+index ff9cfca..772f6d4 100644
+--- a/promptpotter/infrastructure/run_state.py
++++ b/promptpotter/infrastructure/run_state.py
+@@ -6,7 +6,7 @@ from pathlib import Path
+ 
+ from promptpotter.domain.arms import draft_rows
+ from promptpotter.domain.cycle_paths import CycleHop
+-from promptpotter.domain.cycle_state import CYCLE_LIVENESS, DECLARED
++from promptpotter.domain.cycle_state import DECLARED, WAITING_SINCE
+ from promptpotter.domain.phases import (
+     LaunchStage,
+     PauseCause,
+@@ -24,10 +24,9 @@ from promptpotter.infrastructure.store.io import file_stat
+ from promptpotter.infrastructure.store.layout import CycleLayout
+ from promptpotter.infrastructure.store.read_model import read_line
+ 
+-# `RUN_FRESH_S` bounds ANY ledger append (a heartbeat is one); the other two, the last NON-heartbeat one.
++# Bounds ANY ledger append: a call, a cell or a hold open beats, so a producer past it is getting nowhere.
+ RUN_FRESH_S = 30.0
+ RECENT_STEP_S = 9 * HEARTBEAT_INTERVAL_S
+-WEDGED_AFTER_S = 30 * HEARTBEAT_INTERVAL_S
+ 
+ 
+ def _beat_edge(cycle_dir: Path) -> float | None:
+@@ -82,18 +81,10 @@ def read_run_state(
+ 
+ 
+ def _graded(cycle_dir: Path) -> ProducerReading:
+-    """A held producer's clock grade: WEDGED past its beat or long silent with no call open."""
+-    progress = read_line(cycle_dir, CYCLE_LIVENESS)
+-    now = time.time()
+-    silent = None if progress.progressed_at is None else max(0.0, now - progress.progressed_at)
+-    open_for = None if progress.waiting_since is None else max(0.0, now - progress.waiting_since)
+-    if _beat_edge(cycle_dir) is None or (open_for is None and silent is not None and silent > WEDGED_AFTER_S):
+-        state = ProducerState.WEDGED
+-    elif silent is not None and silent <= RECENT_STEP_S:
+-        state = ProducerState.LIVE
+-    else:
+-        state = ProducerState.IDLE
+-    return ProducerReading.of(state, silent_for_s=silent, open_for_s=open_for)
++    """A held producer's clock grade: WEDGED past its beat."""
++    since, now = read_line(cycle_dir, WAITING_SINCE), time.time()
++    state = ProducerState.WEDGED if _beat_edge(cycle_dir) is None else ProducerState.LIVE
++    return ProducerReading.of(state, open_for_s=None if since is None else max(0.0, now - since))
+ 
+ 
+ def derive_run_state(
+diff --git a/scripts/build_ts_types.py b/scripts/build_ts_types.py
+index 62a5c3a..0e4260e 100644
+--- a/scripts/build_ts_types.py
++++ b/scripts/build_ts_types.py
+@@ -511,7 +511,7 @@ def _emit_live_windows() -> str:
+         "// How often an open call beats (infrastructure/heartbeat.py::HEARTBEAT_INTERVAL_S).\n"
+         f"export const HEARTBEAT_INTERVAL_S = {HEARTBEAT_INTERVAL_S:g};\n"
+         "// The shortest silence between two ray steps worth marking. Mirror of\n"
+-        "// infrastructure/run_state.py::RECENT_STEP_S, the window a producer reads `live` in.\n"
++        "// infrastructure/run_state.py::RECENT_STEP_S, the window a gap is ordinary in.\n"
+         f"export const RECENT_STEP_S = {RECENT_STEP_S:g};"
+     )
+ 

@@ -1,0 +1,452 @@
+diff --git a/.claude/skills/potter-run/SKILL.md b/.claude/skills/potter-run/SKILL.md
+index 61183bb..721ae31 100644
+--- a/.claude/skills/potter-run/SKILL.md
++++ b/.claude/skills/potter-run/SKILL.md
+@@ -28,7 +28,7 @@ shipped `promptpotter/assets/datasets/`), a raw file path ([onboarding.md](refer
+    runs: `python -m promptpotter cycles --attached` (`--inside <campaign>::<cycle>` for an L4 inner run's).
+ 2. `python -m promptpotter dashboard --campaign <id> [--cycle <id>]` (the served dashboard, `--json` for
+    the body) + newest `rounds/round_NNNN.json`. Trust its `run_phase`, `pause` and `admission` (the verb
+-   the cycle admits), never `dashboard.json`'s `declared_phase`.
++   the cycle admits).
+ 3. That cycle's `readout.log` tail.
+ 
+ Then **one line**: `mode · what's live · next action`. Nothing before it. Node I/O:
+diff --git a/docs/operations/persistence-and-state.md b/docs/operations/persistence-and-state.md
+index 19dcd2f..4fe522a 100644
+--- a/docs/operations/persistence-and-state.md
++++ b/docs/operations/persistence-and-state.md
+@@ -94,7 +94,7 @@ A command is taken at the next **per-sample** checkpoint, so a pause asked mid-c
+ 
+ ### Phase and liveness
+ 
+-`run_phase` is derived from the ledger and the cycle's holder, never written; `dashboard.json::declared_phase` is the runner's own record and says `running` forever after a `kill -9`. **A cycle's hold is its job's claim** (`holders.py::holder_of`): the job whose claim the account's book filed last, while it is in flight on that cycle (`holders.py::in_flight`, its producer's token; a run moved onto a fork holds the fork alone); **attached is that job started and nothing else** (`CycleHolder.producing`), and no lock file under the cycle stands for it. `live` / `idle` / `wedged` is graded off the LEDGER's mtime, never `dashboard.json`'s (written at a round's close and a drain alone). The reaper stamps `producer_vanished` only on a `running` or gate-holding cycle no job holds, asked under the admission gate.
++`run_phase` is derived from the ledger and the cycle's holder, never written. **A cycle's hold is its job's claim** (`holders.py::holder_of`): the job whose claim the account's book filed last, while it is in flight on that cycle (`holders.py::in_flight`, its producer's token; a run moved onto a fork holds the fork alone); **attached is that job started and nothing else** (`CycleHolder.producing`), and no lock file under the cycle stands for it. `live` / `idle` / `wedged` is graded off the LEDGER's mtime, never `dashboard.json`'s (written at a round's close and a drain alone). The reaper stamps `producer_vanished` only on a `running` or gate-holding cycle no job holds, asked under the admission gate.
+ 
+ ### No control file; the budget rides the ledger
+ 
+diff --git a/promptpotter/application/bench/line.py b/promptpotter/application/bench/line.py
+index 8f73dc2..5a94fca 100644
+--- a/promptpotter/application/bench/line.py
++++ b/promptpotter/application/bench/line.py
+@@ -828,7 +828,7 @@ def live_cycle_run(stores: Stores, hop: CycleHop, *, launch: LaunchWord | None =
+     index = stores.campaigns.load(hop, moment=None) if named else None
+     standing = None if index is None else index.standing
+     # A pass holds the cycle too: only the loop's hold is a run still selecting. Its job says so, as
+-    # its phase cannot: a pass with a pause asked reads PAUSED.
++    # its phase cannot: a pass with a pause asked reads PAUSING.
+     run = stores.campaigns.run_state(hop) if named else None
+     attached = run is not None and run.producer.attached
+     passing = attached and (held := stores.campaigns.holder(hop)) is not None and held.scoring
+diff --git a/promptpotter/application/served_dashboard.py b/promptpotter/application/served_dashboard.py
+index 007edaa..a90b8b4 100644
+--- a/promptpotter/application/served_dashboard.py
++++ b/promptpotter/application/served_dashboard.py
+@@ -37,7 +37,6 @@ from promptpotter.domain.narration import LOOKAHEAD_WORDS, lookahead_axes
+ from promptpotter.domain.origin_panel import OverlapReading, line_by_individual
+ from promptpotter.domain.paired_reading import ArmKey, ArmName
+ from promptpotter.domain.phases import (
+-    PHASE_PAUSE_WORDS,
+     PRODUCER_STATE_INFO,
+     RUN_PHASE_INFO,
+     ProducerReading,
+@@ -262,9 +261,10 @@ class ServedDashboard(DashboardFacts):
+     run_phase: RunPhase = Field(description="The cycle's phase, derived at the read, never the runner's declared one.")
+     producer: ProducerReading = Field(description="The cycle's producer, derived with the phase.")
+     admission: RunAdmission = Field(description="The verb the run control offers now, or why it offers none.")
+-    pausing_note: str = Field(description="What a pause asked now waits on, as one sentence.")
+     skip_refusal: str = Field(description="Why `skip-searchpoint` is refused; empty where it is admitted.")
+-    stop: StopReading | None = Field(description="Why the cycle reads `paused` or `terminal`; null otherwise.")
++    stop: StopReading | None = Field(
++        description="Why the cycle reads `pausing`, `paused` or `terminal`; null otherwise."
++    )
+     newest_origin_panel: OverlapReading | None = Field(
+         description="The newest closed round's `origin_panel`, whatever its state; null before a round closes."
+     )
+@@ -657,8 +657,6 @@ def _serve(
+         run_phase=run.run_phase,
+         producer=run.producer,
+         admission=admission,
+-        pausing_note=f"Finishing {state.optimizer_step or PHASE_PAUSE_WORDS[state.phase]}"
+-        " — will pause after the current sample.",
+         skip_refusal=skip_refusal,
+         stop=run.stop,
+         newest_origin_panel=state.rounds[-1].origin_panel if state.rounds else None,
+diff --git a/promptpotter/domain/bench.py b/promptpotter/domain/bench.py
+index 1180945..0143f88 100644
+--- a/promptpotter/domain/bench.py
++++ b/promptpotter/domain/bench.py
+@@ -305,7 +305,7 @@ PASS_REFUSAL_INFO: Worded[PassRefusal, str] = Worded(
+         ),
+         PassRefusal.NO_HOLDOUT: READING_STATE_INFO[ReadingState.NO_HOLDOUT].sentence,
+         PassRefusal.IN_FLIGHT: "A pass is scoring this cycle now; its reading lands when it ends.",
+-        PassRefusal.SELECTING: "The run is still selecting. Pause it or let it end first.",
++        PassRefusal.SELECTING: "The run is still selecting. Ask again once it has paused or ended.",
+         PassRefusal.ORIGIN_UNSCORED: ("The origin has not been scored, so there is no reference to grade against."),
+         PassRefusal.GRADED: "The line's selection is already graded.",
+         PassRefusal.NO_SELECTION: "No round closed past the origin, so there is no selection to grade.",
+diff --git a/promptpotter/domain/dashboard_fold.py b/promptpotter/domain/dashboard_fold.py
+index b49b904..59569e0 100644
+--- a/promptpotter/domain/dashboard_fold.py
++++ b/promptpotter/domain/dashboard_fold.py
+@@ -31,7 +31,7 @@ from promptpotter.domain.l4.proxies import panel_precision
+ from promptpotter.domain.narration import StandingArms, row_basis
+ from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, ReadingState
+ from promptpotter.domain.phase_acts import PassOpened, ProposeOpened, RowsRan, StepOpened
+-from promptpotter.domain.phases import CampaignPhase, RunPhase
++from promptpotter.domain.phases import CampaignPhase
+ from promptpotter.domain.records import CycleRecord
+ from promptpotter.domain.records.llm_calls import LLMCallRecord, LLMCallStartRecord
+ from promptpotter.domain.records.passes import CellBeatRecord, PassGradedRecord, SampleScoredRecord, SampleStartedRecord
+@@ -251,9 +251,6 @@ class DashboardFacts(StrictModel):
+ 
+ 
+ class LiveDashboard(DashboardFacts):
+-    # Says "running" forever after a kill: the answer is ``ServedDashboard.run_phase``.
+-    declared_phase: RunPhase = RunPhase.RUNNING
+-    optimizer_step: str | None = None  # served only as `ServedDashboard.pausing_note`
+     # A FAILED stop's failure, else absent: served only as the run's pinned `said` row.
+     error: ErrorRecord | None = None
+     # The cycle entry serves both (`CycleEntryFacts.standing` / `elects_on`); the file keeps them.
+@@ -344,8 +341,8 @@ class DashboardFold:
+         self._bench = BenchOpenFold()
+         # The loop's own place, and the place inside the open bench bracket: the phase shown is the one
+         # the bracket's fold picks (`_show`), so a bracket's exit, or the wiring closing a dead one, restores nothing.
+-        self._loop: tuple[CampaignPhase, str | None]
+-        self._in_bench: tuple[CampaignPhase, str | None] = (CampaignPhase.BENCH, None)
++        self._loop: CampaignPhase
++        self._in_bench = CampaignPhase.BENCH
+         # Each arm's launch lines not answered replayed: no launch resets it, no entry displaces it.
+         self._sends = ArmSends()
+         # By kind and individual: no entry drops one, a pass measuring no round.
+@@ -392,7 +389,7 @@ class DashboardFold:
+             case RunWiringRecord():
+                 self._wiring(record)
+             case RunPhaseRecord():
+-                self._run_phase(record)
++                self._ended = isinstance(record.state, Ended) or self._ended
+             case BackendWarningRecord():
+                 warned = [*self.state.recent_backend_warnings, record][-10:]
+                 self.state.recent_backend_warnings = warned
+@@ -427,34 +424,27 @@ class DashboardFold:
+                 self._open_calls.pop(record.call_id, None)
+ 
+     def _show(self) -> None:
+-        self.state.phase, self.state.optimizer_step = self._in_bench if self._bench.value() else self._loop
++        self.state.phase = self._in_bench if self._bench.value() else self._loop
+ 
+     def _wiring(self, record: RunWiringRecord) -> None:
+         # What each launch declares, and clears of what the last left.
+         declared = LiveDashboard.declared(record)
+-        for name in (*declared.model_fields_set, "phase", "optimizer_step"):
++        for name in (*declared.model_fields_set, "phase"):
+             setattr(self.state, name, getattr(declared, name))
+         self.checks = {key: check.orphaned() for key, check in self.checks.items()}
+-        self._loop = (self.state.phase, self.state.optimizer_step)
++        self._loop = self.state.phase
+         self._sends.wired()
+         self._launch()
+ 
+-    def _run_phase(self, record: RunPhaseRecord) -> None:
+-        if self.state.declared_phase == record.state.run_phase:
+-            return
+-        self.state.declared_phase = record.state.run_phase
+-        self._ended = isinstance(record.state, Ended) or self._ended
+-
+     def _phase(self, record: PhaseRecord, was_open: bool) -> None:
+         s = self.state
+         act = record.act
+         if self._bench.value() and not was_open:
+             # Stopped included: `held-out` opens a pass outside any run, and the loop's place stands under it.
+-            self._in_bench = (CampaignPhase.BENCH, None)
++            self._in_bench = CampaignPhase.BENCH
+         elif record.step == "enter" and not self._ended:
+-            # An optimizer's own phase (its llm node's) leaves the loop where it is, naming its step.
+-            phase = CampaignPhase(record.phase) if record.phase in CampaignPhase else s.phase
+-            place = (phase, act.activity if isinstance(act, StepOpened) else None)
++            # An optimizer's own phase (its llm node's) leaves the loop where it is.
++            place = CampaignPhase(record.phase) if record.phase in CampaignPhase else s.phase
+             if self._bench.value():
+                 self._in_bench = place
+             else:
+diff --git a/promptpotter/domain/phases.py b/promptpotter/domain/phases.py
+index 35bfb7c..35c39ff 100644
+--- a/promptpotter/domain/phases.py
++++ b/promptpotter/domain/phases.py
+@@ -34,22 +34,6 @@ class CampaignPhase(enum.StrEnum):
+     VERIFY = "verify"
+ 
+ 
+-#: What a pause asked in each phase waits on; an optimizer's open step is named by its own name.
+-PHASE_PAUSE_WORDS: Worded[CampaignPhase, str] = Worded(
+-    {
+-        CampaignPhase.INIT: "starting up",
+-        CampaignPhase.ORIGIN: "scoring origin",
+-        CampaignPhase.PROPOSE: "generating candidates",
+-        CampaignPhase.MEASURE: "scoring samples",
+-        CampaignPhase.SELECT: "the optimizer's step",
+-        CampaignPhase.ADAPT: "the optimizer's step",
+-        CampaignPhase.BENCH: "grading on the bench set",
+-        CampaignPhase.VERIFY: "grading the verification pass",
+-    }
+-)
+-assert set(PHASE_PAUSE_WORDS) == set(CampaignPhase)
+-
+-
+ class StopReason(enum.StrEnum):
+     """Why a cycle's run ended or paused."""
+ 
+@@ -128,9 +112,11 @@ class RunPhase(enum.StrEnum):
+     - ``starting``: a claimed launch past the queue, its process coming up.
+     - ``running``: a process is attached and driving the cycle.
+     - ``scoring``: a paid pass (bench, verify, noise floor) holds the cycle outside its loop.
++    - ``pausing``: a pause is asked or declared and its process runs on to its checkpoint.
+     - ``paused``: the worker exited and the cycle stays active and resumable.
+     - ``gate``: holding for the operator, at the round-0 origin gate or for a round's arms.
+-    - ``detached``: active with no process holding its lock; derived at the read, never stored.
++    - ``minted``: cut, and no run of it ever declared itself.
++    - ``detached``: its last word was that it ran or held, and no process holds it: it died where it stood.
+     - ``terminal``: the cycle finished, and its stop reason says why.
+     """
+ 
+@@ -138,8 +124,10 @@ class RunPhase(enum.StrEnum):
+     STARTING = "starting"
+     RUNNING = "running"
+     SCORING = "scoring"
++    PAUSING = "pausing"
+     PAUSED = "paused"
+     GATE = "gate"
++    MINTED = "minted"
+     DETACHED = "detached"
+     TERMINAL = "terminal"
+ 
+@@ -167,7 +155,7 @@ def stop_said(stop_reason: StopReason | None, *, cause: PauseCause | None, detai
+     """A stop as every door words it: its label, a pause's its cause ("Paused by interrupt"), then
+     what said so, in the declarer's own words."""
+     if cause is not None:
+-        label = f"Paused by {cause.value}"
++        label = f"{'Pause asked' if stop_reason is None else 'Paused'} by {cause.value}"
+     else:
+         assert stop_reason is not None, "a stop no pause caused names its reason"
+         label = STOP_REASON_INFO[stop_reason].label
+@@ -439,18 +427,18 @@ RUN_PHASE_INFO: Worded[RunPhase, RunPhaseInfo] = Worded(
+         RunPhase.RUNNING: RunPhaseInfo("Running", "●", "live", True, False, False, 1, "pause", None),
+         # No loop walks it, so a skip or a look-ahead has nothing to spend; the one stop reaches it.
+         RunPhase.SCORING: RunPhaseInfo("Scoring", "◐", "live", False, False, False, 1, "pause", None),
+-        # Asked to pause, an attached producer runs on to its checkpoint.
+-        RunPhase.PAUSED: RunPhaseInfo(
+-            "Paused",
++        RunPhase.PAUSING: RunPhaseInfo(
++            "Pausing",
+             "‖",
+-            "quiet",
++            "live",
+             False,
+             False,
+             False,
+-            2,
+-            "resume",
++            1,
++            None,
+             worded_refusal("run_stopping", "Stopping at its next checkpoint."),
+         ),
++        RunPhase.PAUSED: RunPhaseInfo("Paused", "‖", "quiet", False, False, False, 2, "resume", None),
+         # Blocked on the operator, so it leads the dock; its act answers the arms it holds for. The verb
+         # alone: a hold with no draft (authored) takes `arms`, one with drafts `keep` too, as its own line says.
+         RunPhase.GATE: RunPhaseInfo(
+@@ -466,9 +454,8 @@ RUN_PHASE_INFO: Worded[RunPhase, RunPhaseInfo] = Worded(
+                 "run_held", "Holding for you — the chat says what it waits on.", NextAct(kind=CommandKind.SUBMIT_ARMS)
+             ),
+         ),
+-        RunPhase.DETACHED: RunPhaseInfo(
+-            "Detached", "⊘", "warn", False, False, False, 3, "start", worded_refusal("run_detached", "Producer gone.")
+-        ),
++        RunPhase.MINTED: RunPhaseInfo("Not started", "○", "quiet", False, False, False, 3, "start", None),
++        RunPhase.DETACHED: RunPhaseInfo("Went silent", "⊘", "warn", False, False, False, 3, "start", None),
+         RunPhase.TERMINAL: RunPhaseInfo(
+             "Ended",
+             "?",
+diff --git a/promptpotter/infrastructure/run_state.py b/promptpotter/infrastructure/run_state.py
+index 8b452ad..ff9cfca 100644
+--- a/promptpotter/infrastructure/run_state.py
++++ b/promptpotter/infrastructure/run_state.py
+@@ -16,7 +16,7 @@ from promptpotter.domain.phases import (
+     RunState,
+     StopReading,
+ )
+-from promptpotter.domain.records.run_phase import ArmsGate, Ended, Paused, RunPhaseRecord
++from promptpotter.domain.records.run_phase import ArmsGate, Ended, Paused, Running, RunPhaseRecord
+ from promptpotter.infrastructure.heartbeat import HEARTBEAT_INTERVAL_S
+ from promptpotter.infrastructure.holders import holder_of, read_box, unsaid_ending
+ from promptpotter.infrastructure.store.command_log import Controls, PauseAsk
+@@ -53,41 +53,32 @@ def read_run_state(
+     asked) and whether its holder is *producing* on it, a *scoring* pass or a run. *graded* is a producer's clock grade
+     (`_graded`): the clocks only grade attachment, so a quiet producer reads WEDGED, still attached; ``None`` where no
+     producer holds the cycle."""
+-    declared = None if last is None else last.state.run_phase
+-    terminal = declared is RunPhase.TERMINAL
+-    # A pause is asked of a producer: with none holding the cycle, a RUNNING or GATE one is owed (SILENT).
+-    asked = asked if producing and (scoring or not terminal) else None
++    declared = None if last is None else last.state
++    stop = None if last is None else last.stop_reading(raised_in)
+     if not producing and claimed is not None:
+         return RunState(claimed, ProducerReading.of(ProducerState.CLAIMED))
+     if not producing or graded is None:
+-        owed = declared in (RunPhase.RUNNING, RunPhase.GATE)
++        owed = isinstance(declared, Running | ArmsGate)
+         producer = ProducerReading.of(ProducerState.SILENT if owed else ProducerState.ABSENT)
+-    elif declared is RunPhase.GATE:
+-        producer = ProducerReading.of(ProducerState.HELD)
+     else:
+-        producer = graded
+-    # Before the lifecycle: a pass scores ended cycles too, and a pause asked of it is standing.
++        producer = ProducerReading.of(ProducerState.HELD) if isinstance(declared, ArmsGate) else graded
++    # A pass scores ended cycles too, and declares no stop.
++    if isinstance(declared, Ended) and not scoring:
++        return RunState(RunPhase.TERMINAL, producer, stop=stop)
++    if not producing:
++        # A pause is asked of a producer: with none, a running or holding cycle died where it stood.
++        gone = RunPhase.MINTED if declared is None else RunPhase.DETACHED
++        return RunState(RunPhase.PAUSED if isinstance(declared, Paused) else gone, producer, stop=stop)
++    if asked is not None:
++        if scoring or not isinstance(declared, Paused):
++            stop = StopReading(stop_reason=None, cause=PauseCause.COMMAND, detail=asked.said, site=None, at=asked.at)
++        return RunState(RunPhase.PAUSING, producer, stop=stop)
+     if scoring:
+-        run = RunState(RunPhase.PAUSED if asked is not None else RunPhase.SCORING, producer)
+-    elif last is not None and isinstance(last.state, Ended):
+-        return RunState(RunPhase.TERMINAL, producer, stop=last.stop_reading(raised_in))
+-    elif asked is not None or declared is RunPhase.PAUSED:
+-        run = RunState(RunPhase.PAUSED, producer)
+-    elif producer.state is ProducerState.HELD and last is not None and isinstance(last.state, ArmsGate):
+-        drafts = draft_rows(last.state.drafts, last.state.ran_at)
++        return RunState(RunPhase.SCORING, producer)
++    if last is not None and isinstance(declared, ArmsGate):
++        drafts = draft_rows(declared.drafts, declared.ran_at)
+         return RunState(RunPhase.GATE, producer, drafts=drafts, held_at=last.timestamp)
+-    else:
+-        return RunState(RunPhase.RUNNING if producer.attached else RunPhase.DETACHED, producer)
+-    if run.run_phase is not RunPhase.PAUSED:
+-        return run
+-    # A pass declares no stop: the pause it reads as is the one asked of it.
+-    if not scoring and last is not None and isinstance(last.state, Paused):
+-        return run._replace(stop=last.stop_reading(raised_in))
+-    if asked is None:
+-        return run
+-    return run._replace(
+-        stop=StopReading(stop_reason=None, cause=PauseCause.COMMAND, detail=asked.said, site=None, at=asked.at)
+-    )
++    return RunState(RunPhase.PAUSING if isinstance(declared, Paused) else RunPhase.RUNNING, producer, stop=stop)
+ 
+ 
+ def _graded(cycle_dir: Path) -> ProducerReading:
+diff --git a/promptpotter/shared/errors.py b/promptpotter/shared/errors.py
+index cd97e6e..1332f9a 100644
+--- a/promptpotter/shared/errors.py
++++ b/promptpotter/shared/errors.py
+@@ -152,7 +152,7 @@ type Served409 = Literal["account_running", "archive_writers", "arm_halt_refused
+     "file_unreadable", "graded", "held_elsewhere", "host_undeletable", "idempotency_key_acting",
+     "idempotency_key_reused", "in_flight", "inner", "ledger_unreadable", "log_criteria_differ", "machine_busy",
+     "manifest_unreadable", "no_holdout", "no_selection", "origin_unscored", "pass_stopped", "queue_expired", "quota_exceeded",
+-    "resolver_not_owed", "resume_diverged", "root_label_taken", "root_off_bench_set", "roster_unpinned", "ruler_unreadable", "run_declined", "run_detached",
++    "resolver_not_owed", "resume_diverged", "root_label_taken", "root_off_bench_set", "roster_unpinned", "ruler_unreadable", "run_declined",
+     "run_ending", "run_held", "run_queued", "run_starting", "run_stopping", "selecting", "slug_collision",
+     "spawner_ended", "task_uncancellable", "terms_version_stale", "tokens_full", "version_conflict"]
+ type Served413 = Literal["too_large"]
+@@ -177,7 +177,7 @@ type ServedCode = (Served400 | Served401 | Served403 | Served404 | Served405 | S
+ #: A code this build raises no more, kept under the status it was served with: a home that filed it
+ #: reads, and a kept refusal is served again as it was. Retiring a code MOVES its literal here from
+ #: its served group; none is ever deleted.
+-type Retired409 = Literal["job_unreadable", "producer_live", "queue_withdrawn", "repair_refused"]
++type Retired409 = Literal["job_unreadable", "producer_live", "queue_withdrawn", "repair_refused", "run_detached"]
+ type Retired422 = Literal["arms_unbound", "concurrency_above_machine", "concurrency_set_by_host", "mint_undeclared",
+     "search_split_holds_no_round"]
+ type RetiredCode = Retired409 | Retired422
+diff --git a/webapp/components/shell/remote/RunControlButton.tsx b/webapp/components/shell/remote/RunControlButton.tsx
+index 092fa0c..60ae4a9 100644
+--- a/webapp/components/shell/remote/RunControlButton.tsx
++++ b/webapp/components/shell/remote/RunControlButton.tsx
+@@ -58,9 +58,6 @@ export function RunControlButton() {
+           +1
+         </button>
+       ) : null}
+-      {run.pausing && run.running ? (
+-        <Said tone="warn" label={run.pausingNote} live />
+-      ) : null}
+       {refused}
+       {run.endedNote ? <Said tone="quiet" label={run.endedNote} live /> : null}
+       <FailureLine failure={run.failure} />
+diff --git a/webapp/lib/derivations/run-phase.ts b/webapp/lib/derivations/run-phase.ts
+index a6b180c..9195ce1 100644
+--- a/webapp/lib/derivations/run-phase.ts
++++ b/webapp/lib/derivations/run-phase.ts
+@@ -50,7 +50,7 @@ export function refusalText(refusal: RefusalSaid | null): string | null {
+  * (served `stop_acts`) — a pause asked and not yet reached, where the run stops. */
+ export function stopNote(stop: StopReading, acts: readonly NextAct[]): string {
+   if (stop.stop_reason === null) {
+-    return `${stop.said} — ${refusalText(RUN_PHASE_INFO.paused.refusal) ?? ""}`;
++    return `${stop.said} — ${refusalText(RUN_PHASE_INFO.pausing.refusal) ?? ""}`;
+   }
+   const next = withActs(STOP_REASON_INFO[stop.stop_reason].next_step, acts);
+   return next ? `${stop.said} — ${next}` : stop.said;
+diff --git a/webapp/lib/hooks/useRunControl.ts b/webapp/lib/hooks/useRunControl.ts
+index 42d1652..f514785 100644
+--- a/webapp/lib/hooks/useRunControl.ts
++++ b/webapp/lib/hooks/useRunControl.ts
+@@ -1,9 +1,8 @@
+-import { useState } from "react";
+ import { commands } from "@/lib/api";
+ import { useCommand, type CommandFailure } from "@/lib/hooks/useCommand";
+ import { useLaunch } from "@/lib/hooks/useLaunch";
+ import { REFUSED_WITH_WORDS, type RunAdmission } from "@/lib/api/types";
+-import { phaseWalks, refusalText, stopNote } from "@/lib/derivations";
++import { refusalText, stopNote } from "@/lib/derivations";
+ import { useViewedDashboard } from "@/lib/state/dashboard";
+ import { useViewed } from "@/lib/state/workspace";
+ 
+@@ -11,9 +10,6 @@ interface RunControl {
+   action: RunAdmission["offers"];
+   running: boolean;
+   pending: boolean;
+-  // Pause clicked, `paused` not yet declared: the runner finishes the current sample first.
+-  pausing: boolean;
+-  pausingNote: string;
+   failure: CommandFailure | null;
+   label: string;
+   noneReason: string | null;
+@@ -32,26 +28,15 @@ export function useRunControl(): RunControl | null {
+   const address = useViewed()?.address ?? null;
+   const cmd = useCommand<"pause">("run-control", address);
+   const launch = useLaunch<"start-run">("run-control", address);
+-  // The address a pause was pressed on: its note is that cycle's alone.
+-  const [pausedAt, setPausedAt] = useState<string | null>(null);
+-
+-  const runPhase = dash?.run_phase;
+   const admission = dash?.admission;
+   const action = admission?.offers ?? null;
+   const stop = dash?.stop ?? null;
+ 
+-  const [prevRunPhase, setPrevRunPhase] = useState(runPhase);
+-  if (runPhase !== prevRunPhase) {
+-    setPrevRunPhase(runPhase);
+-    if (!phaseWalks(runPhase)) setPausedAt(null);
+-  }
+-
+   if (!address) return null;
+ 
+   const toggle = () => {
+     if (action === null) return;
+     if (action === "pause") {
+-      setPausedAt(address);
+       void cmd.run("pause", () => commands["pause"]({ address }));
+       return;
+     }
+@@ -85,9 +70,6 @@ export function useRunControl(): RunControl | null {
+     action,
+     running: action === "pause",
+     pending: cmd.pending !== null || launch.sending !== null,
+-    // A refused pause retires the note, or it promises a wait that never ends.
+-    pausing: pausedAt === address && cmd.failure === null,
+-    pausingNote: dash?.pausing_note ?? "",
+     failure: cmd.failure ?? launchFailure,
+     label: admission?.label ?? "",
+     // No dashboard yet: a warming cycle's launch is already in flight.
