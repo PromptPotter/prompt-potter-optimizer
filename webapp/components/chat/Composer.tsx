@@ -7,7 +7,7 @@ export function Composer({
   onSubmit,
   canSend,
   placeholder,
-  onFile,
+  onFiles,
   accept,
   attachLabel,
   attachDisabled,
@@ -19,7 +19,7 @@ export function Composer({
   canSend: boolean;
   // Must fit ONE line beside attach and send at 390px.
   placeholder: string;
-  onFile: (file: File) => void;
+  onFiles: (files: File[]) => void;
   accept: string;
   attachLabel: string;
   attachDisabled: boolean;
@@ -40,18 +40,19 @@ export function Composer({
       onDrop={(e) => {
         e.preventDefault();
         setDragging(false);
-        const f = e.dataTransfer.files[0];
-        if (f && !attachDisabled) onFile(f);
+        const files = [...e.dataTransfer.files];
+        if (files.length > 0 && !attachDisabled) onFiles(files);
       }}
     >
       <input
         ref={fileInputRef}
         type="file"
         hidden
+        multiple
         accept={accept}
         onChange={(e) => {
-          const f = e.target.files?.[0];
-          if (f) onFile(f);
+          const files = [...(e.target.files ?? [])];
+          if (files.length > 0) onFiles(files);
           e.target.value = "";
         }}
       />

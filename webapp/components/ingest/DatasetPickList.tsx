@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { ACCOUNT, commands } from "@/lib/api";
 import {
   type DatasetIndexEntry,
@@ -11,7 +12,7 @@ import { refusalText } from "@/lib/derivations";
 import { fmtAgo, PLACEHOLDER } from "@/lib/format";
 import { useCommand } from "@/lib/hooks/useCommand";
 import type { ReadResult } from "@/lib/read-cache";
-import { Button, FailureLine, ReadState } from "@/components/ui";
+import { Button, Dialog, FailureLine, ReadState } from "@/components/ui";
 
 export function DatasetPickList({
   drafts,
@@ -42,6 +43,12 @@ export function DatasetPickList({
       () => commands["discard-draft"]({ draft_id: draftId }),
       () => onDiscarded(draftId),
     );
+  const removal = useCommand<"delete">("dataset-delete", ACCOUNT);
+  const [leaving, setLeaving] = useState<string | null>(null);
+  const deleteDataset = (name: string) => {
+    setLeaving(null);
+    void removal.run("delete", () => commands["delete-dataset"]({ dataset_name: name }));
+  };
   const originMeta = (o: OriginEntry): string => {
     const acc = o.origin_fitness_text == null ? "" : ` · ${o.origin_fitness_text}`;
     return `${o.n_campaigns} campaign${o.n_campaigns === 1 ? "" : "s"}${acc}`;
@@ -88,7 +95,8 @@ export function DatasetPickList({
               [drafts, origins, unreadable, datasets].every((listed) => listed.length === 0) ? (
                 <p>
                   Drop a table below to start — CSV or TSV in any separator or encoding, JSON, JSONL,
-                  Excel or OpenDocument. Any column names work.
+                  Excel or OpenDocument. Any column names work. Drop the prompt you use today or a guide with it, and
+                  the check-in reads them too.
                 </p>
               ) : (
                 <>
@@ -121,6 +129,25 @@ export function DatasetPickList({
 
       {datasets.length > 0 ? (
         <div className="ingest-picklist-group">
+          <Dialog
+            open={leaving !== null}
+            title={`Delete “${leaving ?? ""}”?`}
+            onClose={() => setLeaving(null)}
+            footer={
+              <>
+                <Button onClick={() => setLeaving(null)}>Cancel</Button>
+                <Button variant="danger" onClick={() => leaving !== null && deleteDataset(leaving)}>
+                  Delete
+                </Button>
+              </>
+            }
+          >
+            <p>
+              Its campaigns and their results stay, but none can go on until you add the same dataset under this name
+              again.
+            </p>
+          </Dialog>
+          <FailureLine failure={removal.failure} />
           <span className="ingest-picklist-head">Datasets</span>
           <ul className="ingest-picklist-items ingest-picklist-scroll">
             {datasets.map((d) => (
@@ -137,6 +164,16 @@ export function DatasetPickList({
                   </span>
                   <span className="ingest-pick-meta">{d.n_samples ?? PLACEHOLDER}</span>
                 </button>
+                {d.tier === "yours" ? (
+                  <Button
+                    variant="ghost"
+                    disabled={busy || removal.pending !== null}
+                    aria-label={`Delete the dataset ${d.name}`}
+                    onClick={() => setLeaving(d.name)}
+                  >
+                    Delete
+                  </Button>
+                ) : null}
                 {d.start_block ? (
                   <p className="ingest-pick-why">
                     {d.summary ? `${d.summary} ` : ""}

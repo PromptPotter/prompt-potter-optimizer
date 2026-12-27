@@ -101,10 +101,14 @@ def launch_header(session: Session) -> list[str]:
     nodes = f"{len(steps)} node{'s' if len(steps) != 1 else ''}" + (f" ({', '.join(steps)})" if steps else "")
     campaign, labels = session.campaign_id, session.bank.closed_labels
     more = f" | … {len(labels) - 12} more" if labels and len(labels) > 12 else ""
+    answers = f"one of {len(labels)} fixed: {' | '.join(labels[:12])}{more}" if labels else None
+    if labels is None and session.bank.repeats_answers:
+        truths = len(session.bank.distinct_truths)
+        answers = f"open; its rows hold {truths} distinct (`fixed_answers: true` in its dataset.yaml lists them)"
     return [
         f"  backend   {connector.name} ({connector.execution}) · {wire}",
         f"  dataset   {session.dataset_name or '?'} ({len(session.bank.samples)} queries)",
-        *([f"  answers   one of {len(labels)} fixed: {' | '.join(labels[:12])}{more}"] if labels else []),
+        *([] if answers is None else [f"  answers   {answers}"]),
         f"  pipeline  {nodes}",
         f"  campaign  {campaign} · {short_form(session.store.campaigns.campaign_root_dir(campaign))}",
     ]

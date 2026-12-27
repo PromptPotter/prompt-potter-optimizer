@@ -62,8 +62,9 @@ class Bank:
     samples: tuple[Sample, ...]
     dataset_hash: str
     position_of: Mapping[str, int]
-    # Its definition's ``fixed_answers``: a statement about the rows, never one of them, so out of `dataset_hash`.
-    fixed_answers: bool = False
+    # Its definition's or its check-in's ``fixed_answers``, ``None`` where neither says: a statement about the rows,
+    # never one of them, so out of `dataset_hash`.
+    fixed_answers: bool | None = None
 
     @classmethod
     def of(cls, rows: Iterable[Sample]) -> Bank:
@@ -81,7 +82,7 @@ class Bank:
         list, so a longer one is stated by a person or a definition, never proposed."""
         return 2 <= len(self.distinct_truths) <= min(_MAX_PROPOSED_ANSWERS, len(self.samples) // 3)
 
-    def stating(self, fixed_answers: bool) -> Bank:
+    def stating(self, fixed_answers: bool | None) -> Bank:
         return replace(self, fixed_answers=fixed_answers)
 
     def banked(self) -> list[dict[str, JsonValue]]:

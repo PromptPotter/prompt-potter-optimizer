@@ -40,10 +40,11 @@ const SENDERS: { [B in BodyForm]: (kind: string) => (...sent: never[]) => Promis
       "Content-Type": "application/json",
       ...(commandId ? { "Command-Id": commandId } : {}),
     }),
-  form: (kind) => (fields: Record<string, Blob | string | null>) => {
+  form: (kind) => (fields: Record<string, Blob[] | string | null>) => {
     const form = new FormData();
     // An absent or empty field is the route's default, so it is not sent.
-    for (const [name, value] of Object.entries(fields)) if (value) form.append(name, value);
+    for (const [name, value] of Object.entries(fields))
+      for (const part of Array.isArray(value) ? value : value ? [value] : []) form.append(name, part);
     return post(kind, form);
   },
 };

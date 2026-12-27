@@ -2,17 +2,23 @@
 
 No campaign, no loader, or a cold machine. A registered benchmark skips all of it: `new <name>`.
 
-## The flow — upload → context → origin → select · modify · start
+## The flow — files → context → origin → select · modify · start
 
-One check-in, one origin, no hand-written loader. Web: `#/new` → upload → a durable draft at `#/d/<draft id>`
-→ one `checkin` turn proposes column map, prompt fields and `task_context` → a checklist gate (no LLM)
+One check-in, one origin, no hand-written loader. Web: `#/new` → drop the rows and whatever says how the task is
+done → a durable draft at `#/d/<draft id>` → one `checkin` turn proposes column map, prompt fields and
+`task_context`, asking only what neither the rows nor the files say → a checklist gate (no LLM)
 blocks mint until query + ground_truth + framing are CONFIRMED, answers that look like a fixed set of labels are
-said to be one or not (`fixed_answers`), and every active LLM node owns a model → C0 → the picker → mint. The CLI
+said to be one or not (`fixed_answers`: by the turn where the rows or files show it, else by you), and every active
+LLM node owns a model → C0 → the picker → mint. The CLI
 rides the same seam and lays that proposal itself, saying so (`--set fixed_answers=false` refuses it):
 
 ```bash
-python -m promptpotter new <file.csv> --set raw_task_description='what the prompt does'
+python -m promptpotter new <file.csv> --file guide.md --file prompt-in-use.txt
 ```
+
+`--file` takes any text or table, again on the kept draft (`new --draft <draft_id> --file more.md`), and each buys
+a turn that reads them all. A row one of them quotes is left out of what the model reads. A saved dataset takes the
+same steps from `open-dataset-draft <name>`.
 
 Omit `--set` to let the resolver propose the framing and ask; `--set` takes `EditDraftPatch`'s own
 dotted paths: `--set config.optimization.optimizer=capo` and

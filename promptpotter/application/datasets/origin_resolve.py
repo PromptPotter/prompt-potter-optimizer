@@ -15,8 +15,9 @@ from promptpotter.application.datasets.draft_build import origin_readiness, part
 from promptpotter.application.datasets.draft_campaign import PREVIEW_ROWS, draft_ledger
 from promptpotter.application.datasets.draft_patch import drafted_split
 from promptpotter.application.datasets.origin_readiness import checklist_field
+from promptpotter.application.datasets.startability import draft_bank
 from promptpotter.application.jobs.launcher.admission import paid_call
-from promptpotter.application.pipeline_resolve import Resolution
+from promptpotter.application.pipeline_resolve import Resolution, draft_source
 from promptpotter.domain.checkin_draft import (
     CheckinQuestion,
     DraftFile,
@@ -61,7 +62,7 @@ def build_origin_consultation(draft: DraftFile, pipeline: Resolution) -> Consult
             if (row := checklist_field(gap.field)) is not None and not row.by_rows
         ],
     }
-    if (labels := pipeline.labels or proposed_labels(draft, pipeline)) is not None:
+    if (labels := pipeline.labels or proposed_labels(pipeline)) is not None:
         state["answer_space"] = {"target_column": draft.column_ground_truth, "labels": list(labels)}
     user_content = (
         "DRAFT-CAMPAIGN ORIGIN to resolve. Propose values for the OPEN gaps "
@@ -71,6 +72,19 @@ def build_origin_consultation(draft: DraftFile, pipeline: Resolution) -> Consult
     )
     if draft.raw_task_description is not None:
         user_content += f"\n\nOperator's stated framing so far:\n{draft.raw_task_description}"
+    if draft.fixed_answers is None and (pipeline.bank is None or pipeline.bank.fixed_answers is None):
+        user_content += (
+            "\n\nSettle `fixed_answers` as a finding of its own: `true` where every answer is one of a closed list (labels, "
+            "grades, a rating scale), `false` where a new row could hold an answer no row shows (a sum, a name, free "
+            "text). High confidence only where the rows or the files show it."
+        )
+    if left_open := draft.resolution.task_questions():
+        user_content += "\n\nQuestions of yours the operator left open. Ask each again unless the task or a file "
+        user_content += "answers it by now, and never assume its answer:\n" + "\n".join(
+            f"- {asked}" for asked in left_open
+        )
+    if draft.files:
+        user_content += f"\n\n{_files_block(draft)}"
     instruction = (
         "This is a draft-campaign origin. Fill 'assessment', 'findings', and 'next_action' (and 'recap' only when "
         "ready). ALSO decompose the task_description you propose this turn into "
@@ -83,6 +97,19 @@ def build_origin_consultation(draft: DraftFile, pipeline: Resolution) -> Consult
     return Consultation(user_content, instruction, response_model)
 
 
+def _files_block(draft: DraftFile) -> str:
+    stated = (
+        "FILES the operator dropped beside the data, a source as good as the rows. Take from them what the task is, "
+        "what each answer means, the rules for deciding, and what the answer is used for, and cite the file by name. "
+        "A prompt already in use is the starting prompt: carry its rules into the Layer 1 fields. Ask only for what "
+        "neither they nor the rows say."
+    )
+    if draft.authored_prompts():
+        standing = json.dumps(draft.origin_prompts, indent=2, ensure_ascii=False)
+        stated += f"\n\nThe starting prompt as it stands, which they revise:\n{standing}"
+    return "\n\n".join([stated, *(f"### {file.filename}\n{file.text}" for file in draft.files)])
+
+
 async def resolve_origin_turn(*, stores: Stores, draft: DraftFile, pipeline: Resolution) -> DraftFile:
     """Keeps no draft: its caller keeps the turn's once the answer is built."""
     consultation = build_origin_consultation(draft, pipeline)
@@ -93,8 +120,12 @@ async def resolve_origin_turn(*, stores: Stores, draft: DraftFile, pipeline: Res
     raised, refused = raised_commands(draft, raw, pipeline)
     updated = _apply_findings(draft, raw, raised, pipeline)
     degraded = _degraded_cause(raw, updated is not draft, repair_attempts, refused)
-    # The columns this turn found cut the bank its split ranks.
+    # The columns this turn found cut the bank its split ranks, and its rows bound the labels a turn may lay.
     updated = await asyncio.to_thread(drafted_split, stores, updated)
+    if updated.fixed_answers and draft.fixed_answers is None:
+        bank = draft_bank(stores, updated, draft_source(stores, updated).dataset)
+        if bank is None or not bank.repeats_answers:
+            updated = updated.patch({"fixed_answers": Provenance.UNSET}, fixed_answers=None)
     questions = []
     for asked in raw.next_action.questions:
         if (row := checklist_field(asked.field)) is not None:
@@ -116,7 +147,7 @@ async def resolve_origin_turn(*, stores: Stores, draft: DraftFile, pipeline: Res
         ],
         degraded_cause=degraded,
     )
-    return updated.patch(resolver_ran=True, resolution=resolution)
+    return updated.patch(resolver_ran=True, unread=False, resolution=resolution)
 
 
 def _degraded_cause(output: CheckinOutput, applied: bool, repair_attempts: int, refused: list[str]) -> str | None:
@@ -149,11 +180,11 @@ def raised_commands(
         # A settled field takes only a confident finding; dropped whole, or CONFIRMED would be
         # stranded on an unvouched value.
         settled = draft.field_provenance.get(finding.field) is Provenance.CONFIRMED
-        if row is None or row.by_rows:
+        if row is None:
             refused.append(f"{finding.field}: no field a turn proposes")
         elif not finding.evidence.strip():
             refused.append(f"{finding.field}: no evidence")
-        elif settled and finding.confidence != "high":
+        elif (settled or row.by_rows) and finding.confidence != "high":
             continue
         elif not value or (row.of_headers and value not in draft.headers):
             said = "not one of the uploaded headers" if value else "blank"

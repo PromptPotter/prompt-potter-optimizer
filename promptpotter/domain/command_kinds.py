@@ -359,6 +359,10 @@ class CommandKind(StrEnum):
         "discard-draft", "campaign_acts:discard_draft", CAMPAIGN_CREATE_CAP, anyone("discard-draft"), True
     )
     # The three doors a check-in draft opens by; each is filed on the workspace, as no draft is open yet.
+    # Filed on the workspace: a dataset is no campaign's.
+    DELETE_DATASET = Row(
+        "delete-dataset", "campaign_acts:delete_dataset", CAMPAIGN_LIFECYCLE_CAP, anyone("delete-dataset"), True
+    )
     INGEST_UPLOAD = Row(
         "ingest-upload",
         "campaign_acts:ingest_upload",

@@ -148,7 +148,7 @@ export function ProposeFromRows({ refusal, onPropose }: { refusal: Refusal | nul
   return (
     <>
       <Button onClick={onPropose} disabled={refusal !== null}>
-        Propose it from the rows
+        Propose it from your files
       </Button>
       <RefusedBeside refusal={refusal} />
     </>
@@ -219,10 +219,10 @@ export function IngestComposer() {
       onChange={onRun ? setWords : flow.setInputText}
       onSubmit={onRun ? say : flow.submitContext}
       canSend={onRun || asking}
-      placeholder={onRun ? "View name or file…" : asking ? "Describe the task…" : "Drop a dataset file…"}
-      onFile={flow.attachFile}
-      accept=".csv,.tsv,.tab,.txt,.json,.jsonl,.ndjson,.xlsx,.xlsm,.xls,.ods,text/csv,application/json"
-      attachLabel="Attach a dataset file"
+      placeholder={onRun ? "View name or file…" : asking ? "Describe the task…" : "Drop your files…"}
+      onFiles={flow.attachFiles}
+      accept=".md,text/*,.csv,.tsv,.tab,.txt,.json,.jsonl,.ndjson,.xlsx,.xlsm,.xls,.ods,text/csv,application/json"
+      attachLabel="Attach files: your rows, and anything that says how the task is done"
       attachDisabled={flow.busy}
       tools={<ComposerTools />}
     />
@@ -290,11 +290,12 @@ function ReadyBlock({ flow }: { flow: IngestFlow }) {
         </p>
       ) : null}
 
-      {!ready || draft.proposals.length > 0 ? (
+      {!ready || offered.length > 0 || Boolean(resolution?.questions.length) ? (
         <OriginCheckinPanel
           lastResolution={resolution}
           raised={offered}
           onApply={flow.applyPatch}
+          onAnswer={flow.answerQuestions}
         />
       ) : null}
 

@@ -53,17 +53,18 @@ async def ingest_upload(
     response: Response,
     caller: CallerDep,
     key: IdempotencyKeyDep,
-    file: Annotated[
-        UploadFile,
+    files: Annotated[
+        list[UploadFile],
         File(
             description="Any tabular file (delimited text in any encoding, JSON, JSONL, "
-            "XLSX, XLS, ODS), read off its bytes; any columns."
+            "XLSX, XLS, ODS), read off its bytes, any columns; and the text or table files its check-in reads beside it."
         ),
     ],
     slug: Annotated[str | None, Form(description="Optional slug override.")] = None,
 ) -> DraftCampaignWire:
-    """The kind's payload as a form: the file is its ``blob`` and ``filename``."""
-    payload = campaign_acts.upload_payload(await bounded_read(file), file.filename or "", slug)
+    """The kind's payload as a form: the file that is the rows is its ``blob`` and ``filename``."""
+    read = [(file.filename or "", await bounded_read(file)) for file in files]
+    payload = await off_loop(campaign_acts.upload_payload, read, slug)
     dispatcher = CommandDispatcher(caller.stores)
     stood = await _stood(dispatcher)
     outcome = await dispatcher.answer(campaign_acts.ingest_upload, CommandCall(payload, key, door=Door.API))

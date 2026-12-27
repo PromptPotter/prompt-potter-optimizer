@@ -26,7 +26,7 @@ from promptpotter.domain.campaign import RootName
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.cycle_paths import CycleAddress, CycleHop, CyclePath, RootAddress, Subject
 from promptpotter.domain.dataset_name import DatasetName
-from promptpotter.domain.draft_edit import CampaignLayer, EditDraftPatch, OptimizationOverrides
+from promptpotter.domain.draft_edit import CampaignLayer, EditDraftPatch, OptimizationOverrides, UploadedFile
 from promptpotter.domain.opt_search_point import NodePrompt
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.run_mode import RunMode
@@ -717,9 +717,17 @@ class MintCampaignPayload(RootsPayload, kind=CommandKind.MINT_CAMPAIGN):
         return False
 
 
+class DeleteDatasetPayload(CommandPayload, kind=CommandKind.DELETE_DATASET):
+    """Delete a dataset of your own, so its name is free again. Its uploaded file and every campaign on it stay, but
+    none resumes until a dataset of that name is added; refused while a run or an open check-in uses it."""
+
+    dataset_name: PayloadDatasetName
+
+
 class IngestUploadPayload(CommandPayload, kind=CommandKind.INGEST_UPLOAD):
     """Parse an uploaded tabular file into a durable check-in draft; ``start-checkin`` mints its campaign."""
 
+    cli_spellings: ClassVar[Mapping[str, str]] = {"files": "--file"}
     # A JSON door (a host's tool call) sends the bytes base64; a form or a terminal hands them raw.
     model_config = ConfigDict(val_json_bytes="base64", ser_json_bytes="base64")
 
@@ -731,6 +739,9 @@ class IngestUploadPayload(CommandPayload, kind=CommandKind.INGEST_UPLOAD):
         repr=False,
         description="The file's bytes, base64: any tabular file (delimited text in any encoding, "
         "JSON, JSONL, XLSX, XLS, ODS); any columns.",
+    )
+    files: list[UploadedFile] = Field(
+        default_factory=list, description="More files its check-in reads beside the rows, as `EditDraftPatch.files`."
     )
 
 

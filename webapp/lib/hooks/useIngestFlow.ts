@@ -4,6 +4,7 @@ import {
   postDraftFromDataset,
   postDraftFromOrigin,
   postBuildAnswerTermsFromColumn,
+  postFilesBeside,
   postUploadAnswerTerms,
   type StartCheckinOptions,
 } from "@/lib/api";
@@ -41,8 +42,8 @@ type IngestPhase =
   | { stage: "checkin"; model: string }
   | {
       stage: "collision";
-      file: File;
-      chipId: string;
+      files: File[];
+      chipIds: string[];
       existingSlug: string;
       suggestedSlug: string;
     }
@@ -95,13 +96,15 @@ export interface IngestFlow {
   // What refuses a check-in turn now (Propose, Re-run), off the held draft's one read, never a phase's: a
   // re-read moves it with no reopen.
   turnRefusal: Refusal | null;
-  // A dataset file dropped anywhere: onto a fresh check-in, never into the viewed one's draft.
-  attachFile: (file: File) => void;
+  // Files dropped anywhere: a check-in in review or asking its task reads them beside its rows, else they open one.
+  attachFiles: (files: File[]) => void;
   pickDataset: (entry: DatasetIndexEntry) => void;
   openOrigin: (entry: OriginEntry) => void;
   // A `discard-draft` its row sent landed: the flow lets go of that draft and its thread.
   discarded: (draftId: string) => void;
   submitContext: () => void;
+  // Answers to the check-in's questions on the task, by question; the turn they owe is bought.
+  answerQuestions: (answers: Record<string, string>) => void;
   applyPatch: (edit: DraftEdit) => void;
   uploadAnswerTerms: (file: File) => void;
   buildAnswerTermsFromColumn: (column: string) => void;
@@ -287,26 +290,39 @@ export function useIngestFlow({
     say(
       draft.held.raw_task_description !== null
         ? `Parsed ${draft.held.n_samples} rows — task already on file.`
-        : `Parsed ${draft.held.n_samples} rows. Describe the task — what should the model do with each row? The more you give me, the better I set up the prompt and pipeline. Or let me propose it from the rows.`,
+        : `Parsed ${draft.held.n_samples} rows. Describe the task — what should the model do with each row? The more you give me, the better I set up the prompt and pipeline. Or let me propose it from your files.`,
     );
     setPhase({ stage: "reopening" });
   };
 
-  const ingestAndResolve = async (file: File, slug?: string, chipId?: string) => {
+  const chips = (files: File[]) =>
+    files.map((file) => threads.append(threadKey.current, { kind: "file", name: file.name, detail: null }));
+  // Each chip says what its file became: the rows, or what the check-in reads beside them.
+  const settle = (ids: string[], files: File[], draft: DraftCampaignWire) =>
+    files.forEach((file, i) => {
+      const beside = draft.files.find((held) => held.filename === file.name);
+      const quoted = beside?.rows_left_out ? `, without the ${beside.rows_left_out} of your rows it quotes` : "";
+      threads.setFileDetail(
+        threadKey.current,
+        ids[i]!,
+        beside ? `read by the check-in${quoted}` : `${draft.held.n_samples} rows`,
+      );
+    });
+
+  const ingestAndResolve = async (files: File[], slug?: string, chipIds?: string[]) => {
     // A refused drop must SAY so, or the previous campaign's draft reads as this file's.
     if (busy) {
       say(
-        `“${file.name}” wasn’t picked up — the previous step was still loading. ` +
-          `Nothing on screen is from this file; drop it again.`,
+        `“${files.map((file) => file.name).join("”, “")}” not picked up — the previous step was still loading. ` +
+          `Nothing on screen is from this drop; drop it again.`,
         "warn",
       );
       return;
     }
     const alive = begin();
-    const id =
-      chipId ?? threads.append(threadKey.current, { kind: "file", name: file.name, detail: null });
+    const ids = chipIds ?? chips(files);
     setPhase({ stage: "uploading" });
-    const r = await opening.run("upload", () => commands["ingest-upload"]({ file, slug: slug ?? null }));
+    const r = await opening.run("upload", () => commands["ingest-upload"]({ files, slug: slug ?? null }));
     if (!alive()) return;
     if (!r.ok) {
       // The one refusal whose next step is a choice: it opens the collision card, not a failure line.
@@ -315,8 +331,8 @@ export function useIngestFlow({
         opening.clear();
         setPhase({
           stage: "collision",
-          file,
-          chipId: id,
+          files,
+          chipIds: ids,
           existingSlug: taken.slug,
           suggestedSlug: taken.suggested_slug,
         });
@@ -325,7 +341,7 @@ export function useIngestFlow({
       setPhase({ stage: "idle" });
       return;
     }
-    threads.setFileDetail(threadKey.current, id, `${r.value.held.n_samples} rows`);
+    settle(ids, files, r.value);
     advance(r.value);
   };
 
@@ -374,6 +390,8 @@ export function useIngestFlow({
     const turn = resolution.last_resolution;
     const recap = turn?.recap || turn?.assessment;
     if (recap) say(recap);
+    if (draft.files.length > 0)
+      say(`Beside your rows it reads ${draft.files.map((file) => file.filename).join(", ")}.`);
     if (draft.answer_terms_size > 0)
       say(`Answer terms attached — ${draft.answer_terms_size} targets.`);
   };
@@ -467,6 +485,20 @@ export function useIngestFlow({
     if (updated) await runCheckin(updated);
   };
 
+  const answerQuestions = async (answers: Record<string, string>) => {
+    if (phase.stage !== "ready" || busy) return;
+    const id = phase.draft.draft_id;
+    echo(
+      Object.entries(answers)
+        .map(([asked, said]) => `${asked} ${said}`)
+        .join("\n"),
+    );
+    const updated = await mutateDraft("edit", id, () =>
+      commands["edit-draft-campaign"]({ draft_id: id, patch: { answers } }),
+    );
+    if (updated) await runCheckin(updated);
+  };
+
   const applyPatch = (edit: DraftEdit) => {
     if (phase.stage !== "ready") return;
     const id = phase.draft.draft_id;
@@ -550,29 +582,42 @@ export function useIngestFlow({
 
   const saveAsNew = () => {
     if (phase.stage !== "collision") return;
-    void ingestAndResolve(phase.file, phase.suggestedSlug, phase.chipId);
+    void ingestAndResolve(phase.files, phase.suggestedSlug, phase.chipIds);
   };
 
   const cancelCollision = () => setPhase({ stage: "idle" });
 
   // Handed over once the fresh check-in is the subject, so the upload lands in its thread.
-  const [pendingFile, setPendingFile] = useState<File | null>(null);
-  const attachFile = (file: File) => {
-    if (subject === NEW_CHECKIN) {
-      void ingestAndResolve(file);
+  const [pendingFiles, setPendingFiles] = useState<File[] | null>(null);
+  const attachBeside = async (draft: DraftCampaignWire, files: File[]) => {
+    const asking = phase.stage === "awaiting-context";
+    const ids = chips(files);
+    const updated = await mutateDraft("edit", draft.draft_id, () => postFilesBeside(draft.draft_id, files));
+    if (!updated) return;
+    settle(ids, files, updated);
+    // A check-in still asking for its task reads them on that Send; one in review owes a turn now.
+    if (!asking) await runCheckin(updated);
+  };
+  const attachFiles = (files: File[]) => {
+    if (phase.stage === "ready" || phase.stage === "awaiting-context") {
+      void attachBeside(phase.draft, files);
       return;
     }
-    setPendingFile(file);
+    if (subject === NEW_CHECKIN) {
+      void ingestAndResolve(files);
+      return;
+    }
+    setPendingFiles(files);
     onCompose();
   };
   useEffect(() => {
-    if (pendingFile === null || subject !== NEW_CHECKIN) return;
+    if (pendingFiles === null || subject !== NEW_CHECKIN) return;
     // The upload the address move was waiting on: the state it sets is that upload's own landing.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    void ingestAndResolve(pendingFile);
-    setPendingFile(null);
+    void ingestAndResolve(pendingFiles);
+    setPendingFiles(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingFile, subject]);
+  }, [pendingFiles, subject]);
 
   return {
     phase,
@@ -587,11 +632,12 @@ export function useIngestFlow({
       opening.failure ?? resolving.failure ?? writing.failure ?? starting.failure ?? unminted,
     readFailure: draftNow.status === "failed" ? draftNow.failure : null,
     turnRefusal: served?.turn_refusal ?? null,
-    attachFile,
+    attachFiles,
     pickDataset,
     openOrigin: (entry) => void openOrigin(entry),
     discarded,
     submitContext: () => void submitContext(),
+    answerQuestions: (answers) => void answerQuestions(answers),
     applyPatch,
     uploadAnswerTerms: (file) => void uploadAnswerTerms(file),
     buildAnswerTermsFromColumn: (column) => void buildAnswerTermsFromColumn(column),

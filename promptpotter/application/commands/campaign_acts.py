@@ -2,24 +2,25 @@
 
 import asyncio
 import enum
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any, Final, Self, get_args
 
 from promptpotter.application import library
 from promptpotter.application.commands.dispatcher import Dispatched, DispatchedToDraft, Handled, Replaying
+from promptpotter.application.datasets.checkin_files import rows_first
 from promptpotter.application.datasets.draft_build import (
     DraftCampaignWire,
     kept_draft_wire,
     read_draft_wire,
     turn_refusal,
 )
-from promptpotter.application.datasets.draft_campaign import owned_draft
+from promptpotter.application.datasets.draft_campaign import owned_draft, owned_drafts
 from promptpotter.application.datasets.draft_patch import patched_draft
 from promptpotter.application.datasets.ingest import draft_from_dataset, draft_from_origin, ingest_draft
 from promptpotter.application.datasets.origin_resolve import resolve_origin_turn
 from promptpotter.application.initialization.mint import file_root, refuse_root_named
 from promptpotter.application.initialization.roots import bare_name
-from promptpotter.application.jobs.launcher.opening import destroying
+from promptpotter.application.jobs.launcher.opening import destroying, refuse_taken_campaign
 from promptpotter.application.maintenance.archive_maintenance import (
     ArchiveReport,
     compact_measurement_archive,
@@ -30,12 +31,13 @@ from promptpotter.application.maintenance.archive_maintenance import (
 from promptpotter.application.pipeline_resolve import draft_pipeline, draft_source, source_served
 from promptpotter.application.views.readout import checkin_readout
 from promptpotter.domain.campaign import Campaign
-from promptpotter.domain.checkin_draft import OriginResolution
+from promptpotter.domain.checkin_draft import DatasetBasis, OriginResolution
 from promptpotter.domain.command_effects import DraftOpenedEffect
 from promptpotter.domain.command_payloads import (
     ArchiveCampaignPayload,
     ArchiveMode,
     CompactArchivePayload,
+    DeleteDatasetPayload,
     DiscardDraftPayload,
     EditCampaignPayload,
     EditDraftCampaignPayload,
@@ -46,9 +48,11 @@ from promptpotter.domain.command_payloads import (
     ResolveOriginPayload,
     UnarchiveCampaignPayload,
 )
+from promptpotter.domain.draft_edit import UploadedFile
 from promptpotter.domain.failures import OptimizerPromptParseError
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.data_root import strip_to_keepsake
+from promptpotter.infrastructure.store.dataset_access import delete_own_definition
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (
     ConflictError,
@@ -141,14 +145,19 @@ async def reopened(replaying: Replaying[Any]) -> DraftCampaignWire:
     return await read_draft_wire(stores, owned_draft(stores, effect.draft_id))
 
 
-def upload_payload(blob: bytes, filename: str, slug: str | None) -> IngestUploadPayload:
-    """A file as every door sends it, refused as every door refuses it."""
-    return OperatorInputError.validating(IngestUploadPayload, {"blob": blob, "filename": filename, "slug": slug})
+def upload_payload(files: Sequence[tuple[str, bytes]], slug: str | None) -> IngestUploadPayload:
+    """The files one drop holds, by name, as every door sends them and refused as every door refuses them."""
+    sent = [OperatorInputError.validating(UploadedFile, {"filename": name, "blob": blob}) for name, blob in files]
+    rows, *others = rows_first(sent)
+    stated = {"blob": rows.blob, "filename": rows.filename, "slug": slug, "files": others}
+    return OperatorInputError.validating(IngestUploadPayload, stated)
 
 
 async def ingest_upload(dispatched: Dispatched[IngestUploadPayload]) -> Handled[DraftCampaignWire]:
     stores, sent = dispatched.dispatcher.stores, dispatched.payload
-    return _opening(await ingest_draft(stores=stores, blob=sent.blob, filename=sent.filename, slug=sent.slug))
+    return _opening(
+        await ingest_draft(stores=stores, blob=sent.blob, filename=sent.filename, slug=sent.slug, files=sent.files)
+    )
 
 
 async def open_dataset_draft(dispatched: Dispatched[OpenDatasetDraftPayload]) -> Handled[DraftCampaignWire]:
@@ -179,6 +188,16 @@ def discard_draft(dispatched: Dispatched[DiscardDraftPayload]) -> None:
     """Its draft is owned: the dispatcher refused another's before the filing."""
     drafts = dispatched.dispatcher.stores.drafts
     drafts.discard(drafts.hold(dispatched.payload.draft_id))
+
+
+def delete_dataset(dispatched: Dispatched[DeleteDatasetPayload]) -> None:
+    stores, name = dispatched.dispatcher.stores, dispatched.payload.dataset_name
+    with dispatched.dispatcher.job_registry.admission_gate():
+        if any(isinstance(d.basis, DatasetBasis) and d.basis.dataset == name for d in owned_drafts(stores)):
+            raise ConflictError(f"An open check-in uses {name}. Start it or discard it first.", code="draft_held")
+        for campaign in stores.campaigns.list_campaigns(name, lifecycle="all"):
+            refuse_taken_campaign(stores, campaign.campaign_id)
+        delete_own_definition(stores.dataset_roots, name)
 
 
 # The refusal of a turn no draft owes; no door sends one to ask: the draft's read serves `turn_owed`.

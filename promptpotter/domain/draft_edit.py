@@ -95,8 +95,8 @@ class NodeOutputEdit(StrictModel):
     answer_fields: list[str] | None = None
 
 
-class AnswerTermsFile(StrictModel):
-    """Uploaded answer terms, under every upload's one bound."""
+class UploadedFile(StrictModel):
+    """One file as a door sends it, under every upload's one bound."""
 
     # A JSON door sends the bytes base64, as `ingest-upload`'s.
     model_config = ConfigDict(val_json_bytes="base64", ser_json_bytes="base64")
@@ -121,6 +121,12 @@ class EditDraftPatch(CarriesSnippetVersions):
     )
     # A blank task is no task: the draft holds none until one is set.
     raw_task_description: str | None = Field(default=None, max_length=16384, pattern=r"\S")
+    answers: dict[str, Annotated[str, Field(max_length=4096, pattern=r"\S")]] | None = Field(
+        default=None,
+        min_length=1,
+        description="Answers to the last turn's questions on the task, by question. They join the task's text, or the "
+        "text that turn proposed where none is set, and owe it a turn.",
+    )
     config: ConfigEdit | None = Field(
         default=None,
         description="Laid over the draft's config by `CampaignConfig`'s rule per key: an absent "
@@ -134,7 +140,7 @@ class EditDraftPatch(CarriesSnippetVersions):
     column_ground_truth: str | None = Field(default=None, max_length=256)
     fixed_answers: bool | None = Field(
         default=None,
-        description="Whether every answer of an upload is one of a fixed set, whose labels the solver is then shown. "
+        description="Whether every answer is one of a fixed set, whose labels the solver is then shown; over what the dataset states. "
         "Another target column asks it again.",
     )
     # Per step, its fields by name; replaces the draft's whole map. A field is at most a task's
@@ -148,9 +154,16 @@ class EditDraftPatch(CarriesSnippetVersions):
         max_length=256,
         description="Build the answer terms from the distinct values of this draft column.",
     )
-    answer_terms_file: AnswerTermsFile | None = Field(
+    answer_terms_file: UploadedFile | None = Field(
         default=None,
         description="Parse the answer terms from a file: one entry per line, or the first column of a CSV/Excel.",
+    )
+    files: list[UploadedFile] | None = Field(
+        default=None,
+        min_length=1,
+        description="More files for the check-in's model to read beside the rows (notes, what each label means, a "
+        "prompt in use): any text or table. They join those the draft holds, one of a held name in its place, "
+        "and owe it a turn.",
     )
 
     def prompt_texts(self) -> list[str]:

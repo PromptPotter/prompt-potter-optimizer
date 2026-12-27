@@ -29,7 +29,7 @@ class ChecklistField(NamedTuple):
     proposal: str
     # Its answer is one of the upload's headers.
     of_headers: bool = False
-    # The upload's rows propose it and a person says it: a resolver turn may not.
+    # The dataset's own rows propose it, so a resolver turn settles it or leaves it to a person.
     by_rows: bool = False
 
 

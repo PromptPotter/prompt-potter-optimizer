@@ -149,11 +149,10 @@ def destroying(
     or pass is admitted between the check and the act. *cycle_id* ``None`` destroys every cycle of *campaign_id*,
     listed under the gate."""
     with job_registry.admission_gate():
-        cycle_ids = (
-            [d.name for d in stores.campaigns.campaign_cycle_dirs(campaign_id)] if cycle_id is None else [cycle_id]
-        )
-        for one in cycle_ids:
-            refuse_taken_cycle(stores, CycleHop(campaign_id=campaign_id, cycle_id=one), own_job=by)
+        if cycle_id is None:
+            refuse_taken_campaign(stores, campaign_id, own_job=by)
+        else:
+            refuse_taken_cycle(stores, CycleHop(campaign_id=campaign_id, cycle_id=cycle_id), own_job=by)
         yield
 
 
@@ -172,6 +171,11 @@ def deletable_stubs(stores: Stores, hop: CycleHop) -> list[CycleHop]:
             continue
         free.append(stub)
     return free
+
+
+def refuse_taken_campaign(stores: Stores, campaign_id: str, *, own_job: str | None = None) -> None:
+    for cycle in stores.campaigns.campaign_cycle_dirs(campaign_id):
+        refuse_taken_cycle(stores, CycleHop(campaign_id=campaign_id, cycle_id=cycle.name), own_job=own_job)
 
 
 def refuse_taken_cycle(stores: Stores, hop: CycleHop, *, own_job: str | None = None) -> None:

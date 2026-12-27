@@ -88,6 +88,7 @@ from promptpotter.infrastructure.store.dataset_access import (
     DatasetFraming,
     DefinitionDocuments,
     own_definition,
+    state_fixed_answers,
     write_own_definition,
 )
 from promptpotter.infrastructure.store.stores import Stores
@@ -883,7 +884,7 @@ def upload_documents(stores: Stores, draft: DraftFile, pipeline: Resolution) -> 
     return DefinitionDocuments(
         draft.slug,
         source=upload_source(draft, basis),
-        fixed_answers=bool(draft.fixed_answers),
+        fixed_answers=draft.fixed_answers,
         pipeline=drafted.local,
         # What the draft states and no default, as a shipped dataset's `dataset.yaml::campaign` does.
         campaign=dict(drafted.layers.campaign),
@@ -904,14 +905,18 @@ class OpenedSource:
     documents: DefinitionDocuments | None = None
 
     def land(self) -> None:
-        """Once every plan passed its refusals, so a refused Start takes no slug; answer terms land on
-        a tenant's dataset only."""
+        """Once every plan passed its refusals, so a refused Start takes no slug; answer terms, and what the check-in
+        said of a saved dataset's answers, land on a tenant's dataset only."""
         if (draft := self.draft) is None:
             return
         stores, slug = self.session.store, draft.dataset_name
         if self.documents is not None:
             write_own_definition(stores.dataset_roots, self.documents)
-        if draft.answer_terms and own_definition(stores.dataset_roots, slug) is not None:
+        if own_definition(stores.dataset_roots, slug) is None:
+            return
+        if self.documents is None and draft.fixed_answers is not None:
+            state_fixed_answers(stores.dataset_roots, slug, draft.fixed_answers)
+        if draft.answer_terms:
             stores.tenant_datasets.write_answer_terms(slug, draft.answer_terms)
 
 

@@ -2,6 +2,7 @@ import asyncio
 from typing import Any
 
 from promptpotter import connectors
+from promptpotter.application.datasets.checkin_files import with_files
 from promptpotter.application.datasets.draft_build import drafted_part
 from promptpotter.application.datasets.draft_campaign import PREVIEW_ROWS, draft_modes, mode_exclusions
 from promptpotter.application.datasets.startability import checkin_rows, draft_bank, labelled_rows
@@ -63,11 +64,11 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         changes["origin_prompts"] = patch.origin_prompts
     if (library := await _answer_terms(stores, draft, patch)) is not None:
         changes["answer_terms"] = library
+    if patch.files is not None:
+        changes |= {"files": await asyncio.to_thread(with_files, stores, draft, patch.files), "unread": True}
 
     _columns(draft, patch, changes, provenance)
     if patch.fixed_answers is not None:
-        if isinstance(draft.basis, DatasetBasis):
-            raise OperatorInputError(f"patch.fixed_answers: {draft.basis.dataset!r} states its own in its definition.")
         changes["fixed_answers"] = patch.fixed_answers
     was = draft_pipeline(stores, draft, held)
     config = draft.config
@@ -102,13 +103,30 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
             # Proven here, so a map no cell could be graded by, or a knob's text it cannot read, is refused, never stored.
             laid.proven_evaluator()
         changes["config"] = _narrowing_follows_schema(config, was, laid)
-    if patch.raw_task_description is not None:
-        changes["raw_task_description"] = patch.raw_task_description
+    if (task := _task(draft, patch)) is not None:
+        changes["raw_task_description"] = task
         provenance["task_description"] = Provenance.CONFIRMED
-    edited = draft.patch(provenance, **changes)
+    if patch.answers:
+        changes["unread"] = True
+    edited = draft.patch(provenance, answered=patch.answers or (), **changes)
     if changes.keys() & {"column_query", "column_ground_truth"} or sent.keys() & {"dataset_split", "run_seed"}:
         edited = await asyncio.to_thread(drafted_split, stores, edited)
     return edited, served
+
+
+def _task(draft: DraftFile, patch: EditDraftPatch) -> str | None:
+    """The task's text past *patch*: each answer under its question, after the text it was asked beside, which is the
+    turn's own proposal while none is set."""
+    if patch.answers is None:
+        return patch.raw_task_description
+    if unasked := sorted(patch.answers.keys() - set(draft.resolution.task_questions())):
+        raise OperatorInputError(
+            f"patch.answers: the check-in has no open question on the task that reads {unasked[0]!r}."
+        )
+    raised = [c.payload.patch.raw_task_description for c in draft.resolution.raised if c.field == "task_description"]
+    text = patch.raw_task_description or draft.raw_task_description or next(iter(raised), None)
+    said = "\n".join(f"{asked} {answer.strip()}" for asked, answer in patch.answers.items())
+    return said if text is None else f"{text}\n\n{said}"
 
 
 def _columns(

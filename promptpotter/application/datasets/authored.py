@@ -203,8 +203,8 @@ class DatasetDefinition(ResolvedDataset):
     # Root first, `defaults.yaml`'s stamped `default`; folded by `campaign_config.py::CAMPAIGN_RULE`.
     campaign_layers: tuple[Layer[ParamLayer], ...]
     source: Source | None
-    # Every answer is one of a fixed set, the labels its rows hold; unstated, they are open.
-    fixed_answers: bool
+    # Every answer is one of a fixed set, the labels its rows hold; ``None`` where no layer says, and they are open.
+    fixed_answers: bool | None
     panel: dict[str, Any] | None
     # The deepest layer declaring a panel key: a local path the panel names resolves against it.
     panel_dir: Path | None
@@ -299,7 +299,7 @@ def parse_definition(
     sources: list[Layer[str]] = []
     panels: list[Layer[str]] = []
     panel_dir: Path | None = None
-    fixed_answers = False
+    fixed_answers: bool | None = None
     for path, layer in layers:
         pipeline = definition_section(layer, "pipeline")
         nodes = merge_node_blocks(nodes, pipeline.get("nodes") or {})

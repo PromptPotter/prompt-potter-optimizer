@@ -81,6 +81,13 @@ class PipelineMode(StrictModel):
     pickable: bool = Field(description="`EditDraftPatch.mode` takes it: on any upload, or where its chain holds them.")
 
 
+class HeldFile(StrictModel):
+    """A file beside the rows (`checkin_draft.py::DroppedFile`) less its text."""
+
+    filename: str
+    rows_left_out: int = Field(description="How many inputs of the rows it quoted, which no model reads there.")
+
+
 class DraftCampaignWire(StrictModel):
     """A check-in's draft as every check-in route answers it; Start mints its campaign."""
 
@@ -90,6 +97,9 @@ class DraftCampaignWire(StrictModel):
     pipeline: CampaignPipelineResponse = Field(description="`GET /campaigns/{id}/pipeline`'s answer, off the draft.")
     proposals: list[RaisedCommand] = Field(description="What the upload's own rows propose, recomputed per read.")
     answer_terms_size: int = Field(description="A count: a library runs to tens of thousands.")
+    files: list[HeldFile] = Field(
+        default_factory=list, description="The files its check-in's model reads beside the rows."
+    )
     active_steps: list[str] = Field(description="The chain this draft runs, in order.")
     modes: list[PipelineMode] = Field(description="The pipelines its connector declares; empty where it declares none.")
     mode: str | None = Field(description="The mode whose steps are `active_steps`; null where none matches.")
@@ -129,7 +139,8 @@ class DraftReopenResponse(StrictModel):
     draft: DraftCampaignWire
     resolution: OriginResolution = Field(description="What the last resolver turn left, as `resolve-origin` answered.")
     turn_owed: bool = Field(
-        description="A check-in turn is owed: none set this draft up and no prompt is authored; false, only a re-run buys one."
+        description="A check-in turn is owed: none set this draft up and no prompt is authored, or none read a file it "
+        "holds; false, only a re-run buys one."
     )
     turn_refusal: Refusal | None = Field(description="What refuses a check-in turn now; null where one may be bought.")
     start: HeldStart | None = Field(description="The Start holding it; set, a reopen offers no second Start.")
@@ -162,11 +173,11 @@ def _reopened(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draft
     )
 
 
-def proposed_labels(draft: DraftFile, pipeline: Resolution) -> tuple[str, ...] | None:
-    """The labels an upload's rows propose as its fixed set, while no one has said whether they are one and its
-    scoring would read them; ``None`` where they propose none."""
+def proposed_labels(pipeline: Resolution) -> tuple[str, ...] | None:
+    """The labels its rows propose as a fixed set, while neither the check-in nor a definition says whether they are
+    one and its scoring would read them; ``None`` where they propose none."""
     bank = pipeline.bank
-    if not isinstance(draft.basis, UploadBasis) or draft.fixed_answers is not None or bank is None:
+    if bank is None or bank.fixed_answers is not None:
         return None
     return replace(pipeline, closed_labels=bank.distinct_truths).labels if bank.repeats_answers else None
 
@@ -186,9 +197,9 @@ def drafted_part(draft: DraftFile, config: CampaignConfig, bank: Bank | None) ->
 
 
 def row_proposals(draft: DraftFile, pipeline: Resolution) -> list[RaisedCommand]:
-    """What the upload's own rows propose, on the channel a resolver turn's proposals ride."""
+    """What the dataset's own rows propose, on the channel a resolver turn's proposals ride."""
     offered: list[RaisedCommand] = []
-    if (labels := proposed_labels(draft, pipeline)) is not None:
+    if (labels := proposed_labels(pipeline)) is not None:
         field = "fixed_answers"
         label = CHECKLIST_FIELDS[field].proposal.format(" | ".join(labels))
         evidence = f"{len(labels)} distinct answers over {draft.n_samples} rows"
@@ -222,7 +233,7 @@ def origin_readiness(draft: DraftFile, pipeline: Resolution) -> OriginReadiness:
     """Over the *pipeline* the draft's declaration resolves to. Ready is not mintable: a node's
     required ``{{template vars}}`` are checked only at mint."""
     gaps = column_gaps(draft)
-    if (labels := proposed_labels(draft, pipeline)) is not None:
+    if (labels := proposed_labels(pipeline)) is not None:
         hint = (
             f"Say whether every answer is one of these {len(labels)}, which the solver is then shown (true), "
             f"or not (false): {' | '.join(labels)}."
@@ -286,6 +297,7 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         config=config,
         pipeline=resolve_pipeline_for_draft(stores, draft, pipeline),
         answer_terms_size=len(draft.answer_terms),
+        files=[HeldFile(**file.model_dump(exclude={"text"})) for file in draft.files],
         active_steps=active,
         modes=modes,
         mode=next((m.name for m in modes if m.steps == active), None),
@@ -301,6 +313,7 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
             draft,
             config,
             below=source.layers._replace(campaign={}).folded().document.get("evaluator") or {},
+            stated=None if source.dataset is None else source.dataset.fixed_answers,
             launch=launch_bound(wallet, sends),
             graders=fitting_texts(
                 [] if (bank := pipeline.bank) is None else [s.ground_truth or "" for s in bank.samples]
@@ -339,10 +352,17 @@ def _field(schema: dict[str, Any], name: str, title: str, said: str | None = Non
 
 
 def setup_schema(
-    draft: DraftFile, config: CampaignConfig, *, below: Container[str], launch: Budget, graders: list[str]
+    draft: DraftFile,
+    config: CampaignConfig,
+    *,
+    below: Container[str],
+    stated: bool | None,
+    launch: Budget,
+    graders: list[str],
 ) -> dict[str, Any]:
     """*config*: what the draft resolves to; its budget is the declared ceiling a blank launch cap leaves binding.
     *below*: the evaluator parts a layer under the draft writes, which show through where the draft's own text drops.
+    *stated*: what a saved dataset's definition says of its answers, which a blank leaves standing.
     *graders*: the texts its rows may be graded by (`fitting_texts`), the `fitness` part's `examples`."""
     patch, budget, declared = EditDraftPatch.model_json_schema(), Budget.model_json_schema(), config.optimization.budget
 
@@ -375,12 +395,12 @@ def setup_schema(
         "column_query": column("column.query", "Input column"),
         "column_ground_truth": column("column.ground_truth", "Target column"),
     }
-    if isinstance(draft.basis, UploadBasis):
-        data["fixed_answers"] = {
-            "type": "string",
-            "title": "Every answer is one of a fixed set",
-            "enum": ["true", "false"],
-        }
+    data["fixed_answers"] = {
+        "type": "string",
+        "title": "Every answer is one of a fixed set",
+        "enum": ["true", "false"],
+        **({} if stated is None else {"description": f"{str(stated).lower()} in the dataset"}),
+    }
     caps = {"usd": cap("usd", launch.usd), "tokens": cap("tokens", launch.tokens)}
     caps |= {"rounds": cap("rounds"), "wall_clock_s": cap("wall_clock_s")}
     campaign = {"optimization": _object({"halt_at_fitness": halt})}

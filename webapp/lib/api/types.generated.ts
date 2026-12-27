@@ -25,7 +25,7 @@ export interface NextAct {
   field: string;
   value: string | number | boolean;
   reads: string;
-  kind: 'pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'edit-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token' | null;
+  kind: 'pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'edit-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'delete-dataset' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token' | null;
 }
 
 export interface HealthResponse {
@@ -63,7 +63,7 @@ export interface MeResponse {
   available_providers: string[];
   capabilities: string[];
   /** The kinds this account may file (`command_kinds.py::filable`). */
-  filable: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'edit-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token')[];
+  filable: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'edit-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'delete-dataset' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token')[];
   /** The kinds outside `filable`, grouped by what a control for one says. */
   filable_refusals: RefusedKinds[];
   access_state: 'active' | 'blocked';
@@ -84,7 +84,7 @@ export interface ConnectedAccount {
 
 /** Kinds outside `filable`, grouped by what a control for one says. */
 export interface RefusedKinds {
-  kinds: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'edit-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token')[];
+  kinds: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'edit-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'delete-dataset' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token')[];
   said: Said;
 }
 
@@ -681,7 +681,7 @@ export interface CampaignDeep {
   /** What `cleanup-empty-cycles` deletes now; 0 where its reader may not. */
   deletable_stubs: number;
   /** The kinds this read's reader may file. */
-  filable: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'edit-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token')[];
+  filable: ('pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'edit-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'delete-dataset' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token')[];
   /** The kinds outside `filable`, grouped by what a control for one says. */
   filable_refusals: RefusedKinds[];
   /** Its own cycles' candidates; a nested campaign's are its own. */
@@ -3330,8 +3330,8 @@ export interface DraftReopenResponse {
   draft: DraftCampaignWire;
   /** What the last resolver turn left, as `resolve-origin` answered. */
   resolution: OriginResolution;
-  /** A check-in turn is owed: none set this draft up and no prompt is authored;
-   * false, only a re-run buys one. */
+  /** A check-in turn is owed: none set this draft up and no prompt is authored, or
+   * none read a file it holds; false, only a re-run buys one. */
   turn_owed: boolean;
   /** What refuses a check-in turn now; null where one may be bought. */
   turn_refusal: Refusal | null;
@@ -3352,6 +3352,8 @@ export interface DraftCampaignWire {
   proposals: RaisedCommand[];
   /** A count: a library runs to tens of thousands. */
   answer_terms_size: number;
+  /** The files its check-in's model reads beside the rows. */
+  files: HeldFile[];
   /** The chain this draft runs, in order. */
   active_steps: string[];
   /** The pipelines its connector declares; empty where it declares none. */
@@ -3384,7 +3386,7 @@ export interface HeldDraft {
   column_query: string | null;
   /** The target header; null until one is set. */
   column_ground_truth: string | null;
-  /** Whether an upload's answers are a fixed set; null until said. */
+  /** Whether its answers are a fixed set; null until this check-in says. */
   fixed_answers: boolean | null;
   /** By checklist field id; none mints until `confirmed`. */
   field_provenance: Record<string, 'unset' | 'proposed' | 'confirmed'>;
@@ -4006,6 +4008,10 @@ export interface EditDraftPatch {
    * a reused dataset excludes the nodes its chain holds beyond them. */
   mode: string | null;
   raw_task_description: string | null;
+  /** Answers to the last turn's questions on the task, by question. They join the
+   * task's text, or the text that turn proposed where none is set, and owe it
+   * a turn. */
+  answers: Record<string, string> | null;
   /** Laid over the draft's config by `CampaignConfig`'s rule per key: an absent key
    * leaves its value, `null` drops the draft's own so the layer below shows
    * through, and `""` is the empty string. An `evaluator` mapping lays its
@@ -4016,8 +4022,8 @@ export interface EditDraftPatch {
   node_output: NodeOutputEdit | null;
   column_query: string | null;
   column_ground_truth: string | null;
-  /** Whether every answer of an upload is one of a fixed set, whose labels the
-   * solver is then shown. Another target column asks it again. */
+  /** Whether every answer is one of a fixed set, whose labels the solver is then
+   * shown; over what the dataset states. Another target column asks it again. */
   fixed_answers: boolean | null;
   origin_prompts: Record<string, Record<string, string>> | null;
   answer_terms: string[] | null;
@@ -4025,7 +4031,11 @@ export interface EditDraftPatch {
   answer_terms_column: string | null;
   /** Parse the answer terms from a file: one entry per line, or the first column of
    * a CSV/Excel. */
-  answer_terms_file: AnswerTermsFile | null;
+  answer_terms_file: UploadedFile | null;
+  /** More files for the check-in's model to read beside the rows (notes, what each
+   * label means, a prompt in use): any text or table. They join those the
+   * draft holds, one of a held name in its place, and owe it a turn. */
+  files: UploadedFile[] | null;
 }
 
 /** A check-in edit's ``config``, by `CampaignConfig`'s own paths. Only the fields
@@ -4197,11 +4207,18 @@ export interface NodeOutputEdit {
   answer_fields: string[] | null;
 }
 
-/** Uploaded answer terms, under every upload's one bound. */
-export interface AnswerTermsFile {
+/** One file as a door sends it, under every upload's one bound. */
+export interface UploadedFile {
   filename: string;
   /** The file's bytes, base64. */
   blob: unknown;
+}
+
+/** A file beside the rows (`checkin_draft.py::DroppedFile`) less its text. */
+export interface HeldFile {
+  filename: string;
+  /** How many inputs of the rows it quoted, which no model reads there. */
+  rows_left_out: number;
 }
 
 /** One pipeline the connector declares, as a check-in's Mode offers it. */
@@ -4244,7 +4261,8 @@ export interface FieldGap {
 /** The last resolver turn, kept on its draft; the mint gate is recomputed on
  * every read. */
 export interface OriginResolution {
-  /** Null until a resolver turn, and after an edit. */
+  /** Null until a resolver turn, and once other columns make another task of the
+   * rows. */
   last_resolution: OriginLastResolution | null;
   /** Proposals the last turn left unclicked. */
   raised: RaisedCommand[];
@@ -5332,6 +5350,13 @@ export interface DeleteCyclePayload {
   address: string;
 }
 
+/** Delete a dataset of your own, so its name is free again. Its uploaded file and
+ * every campaign on it stay, but none resumes until a dataset of that name is
+ * added; refused while a run or an open check-in uses it. */
+export interface DeleteDatasetPayload {
+  dataset_name: string;
+}
+
 /** Discard an open check-in for good; what its calls cost stays billed to the
  * workspace. */
 export interface DiscardDraftPayload {
@@ -5602,7 +5627,7 @@ export const TONES = ["quiet", "success", "live", "attention", "warn", "danger"]
 export type Tone = (typeof TONES)[number];
 
 // Every command kind, in its table's order (domain/command_kinds.py::CommandKind).
-export const COMMAND_KINDS = ["pause", "submit-arms", "skip-searchpoint", "set-sample-lookahead", "start-run", "fork-cycle", "mint-campaign", "start-checkin", "verify-candidate", "held-out", "cancel", "set-limits", "cancel-queued", "delete-cycle", "cleanup-empty-cycles", "archive-campaign", "unarchive-campaign", "delete-campaign", "edit-campaign", "compact-archive", "edit-draft-campaign", "resolve-origin", "discard-draft", "ingest-upload", "open-dataset-draft", "open-origin-draft", "set-user-settings", "accept-terms", "post-bulletin", "withdraw-bulletin", "dismiss-bulletin", "block-email", "unblock-email", "grant-delegation", "revoke-delegation", "set-coupon", "delete-account", "set-api-key", "remove-api-key", "mint-api-token", "revoke-api-token"] as const;
+export const COMMAND_KINDS = ["pause", "submit-arms", "skip-searchpoint", "set-sample-lookahead", "start-run", "fork-cycle", "mint-campaign", "start-checkin", "verify-candidate", "held-out", "cancel", "set-limits", "cancel-queued", "delete-cycle", "cleanup-empty-cycles", "archive-campaign", "unarchive-campaign", "delete-campaign", "edit-campaign", "compact-archive", "edit-draft-campaign", "resolve-origin", "discard-draft", "delete-dataset", "ingest-upload", "open-dataset-draft", "open-origin-draft", "set-user-settings", "accept-terms", "post-bulletin", "withdraw-bulletin", "dismiss-bulletin", "block-email", "unblock-email", "grant-delegation", "revoke-delegation", "set-coupon", "delete-account", "set-api-key", "remove-api-key", "mint-api-token", "revoke-api-token"] as const;
 
 // The views a host's page may draw (application/host_surface.py::HostView).
 export const HOST_VIEWS = ["leader", "candidates", "spend", "heatmap", "samples", "optimizer"] as const;
@@ -5619,6 +5644,7 @@ export const BROWSER_BODIES = {
   "delete-account": "json",
   "delete-campaign": "json",
   "delete-cycle": "json",
+  "delete-dataset": "json",
   "discard-draft": "json",
   "dismiss-bulletin": "json",
   "edit-campaign": "json",
@@ -5665,6 +5691,7 @@ export interface CommandPayloads {
   "delete-account": CommandSent<DeleteAccountPayload, "user_id">;
   "delete-campaign": CommandSent<DeleteCampaignPayload, "campaign_id">;
   "delete-cycle": CommandSent<DeleteCyclePayload, "address">;
+  "delete-dataset": CommandSent<DeleteDatasetPayload, "dataset_name">;
   "discard-draft": CommandSent<DiscardDraftPayload, "draft_id">;
   "dismiss-bulletin": CommandSent<DismissBulletinPayload, "bulletin_id">;
   "edit-campaign": CommandSent<EditCampaignPayload, "campaign_id">;
@@ -5701,8 +5728,9 @@ export interface CommandPayloads {
 export interface CommandForms {
   "ingest-upload": {
     /** Any tabular file (delimited text in any encoding, JSON, JSONL, XLSX, XLS,
-     * ODS), read off its bytes; any columns. */
-    file: Blob;
+     * ODS), read off its bytes, any columns; and the text or table files its
+     * check-in reads beside it. */
+    files: Blob[];
     /** Optional slug override. */
     slug?: string | null;
   };
@@ -5720,6 +5748,7 @@ export interface CommandResponses {
   "delete-account": AccountDeleted;
   "delete-campaign": CommandAcceptedBody;
   "delete-cycle": CommandAcceptedBody;
+  "delete-dataset": CommandAcceptedBody;
   "discard-draft": CommandAcceptedBody;
   "dismiss-bulletin": CommandAcceptedBody;
   "edit-campaign": CommandAcceptedBody;
@@ -5803,7 +5832,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "aef7f553d3ed3199";
+export const SERVED_CONTRACT = "db0cf64520325691";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6075,7 +6104,7 @@ export type HitSpread = 'unmeasured' | 'never' | 'partly' | 'always';
 export type SpanFact = 'model' | 'provider' | 'seconds' | 'config' | 'input_tokens' | 'output_tokens' | 'cache_read_tokens' | 'estimated';
 
 // promptpotter.domain.command_kinds::CommandKind
-export type CommandKind = 'pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'edit-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token';
+export type CommandKind = 'pause' | 'submit-arms' | 'skip-searchpoint' | 'set-sample-lookahead' | 'start-run' | 'fork-cycle' | 'mint-campaign' | 'start-checkin' | 'verify-candidate' | 'held-out' | 'cancel' | 'set-limits' | 'cancel-queued' | 'delete-cycle' | 'cleanup-empty-cycles' | 'archive-campaign' | 'unarchive-campaign' | 'delete-campaign' | 'edit-campaign' | 'compact-archive' | 'edit-draft-campaign' | 'resolve-origin' | 'discard-draft' | 'delete-dataset' | 'ingest-upload' | 'open-dataset-draft' | 'open-origin-draft' | 'set-user-settings' | 'accept-terms' | 'post-bulletin' | 'withdraw-bulletin' | 'dismiss-bulletin' | 'block-email' | 'unblock-email' | 'grant-delegation' | 'revoke-delegation' | 'set-coupon' | 'delete-account' | 'set-api-key' | 'remove-api-key' | 'mint-api-token' | 'revoke-api-token';
 
 // promptpotter.domain.command_payloads::ArchiveMode
 export type ArchiveMode = 'compact' | 'restore' | 'purge-cold' | 'reclaim';

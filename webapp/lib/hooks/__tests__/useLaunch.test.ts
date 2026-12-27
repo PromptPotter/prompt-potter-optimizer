@@ -16,6 +16,7 @@ describe("Start launches under the cap its Run step declared", () => {
     draft_id: "d1",
     held: { slug: "rows", n_samples: 3, raw_task_description: "label each row" },
     answer_terms_size: 0,
+    files: [],
     readiness: { complete: true },
     launch_refusal: null,
   } as unknown as DraftCampaignWire;

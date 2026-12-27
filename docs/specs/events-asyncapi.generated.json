@@ -1174,6 +1174,7 @@
           "edit-draft-campaign",
           "resolve-origin",
           "discard-draft",
+          "delete-dataset",
           "ingest-upload",
           "open-dataset-draft",
           "open-origin-draft",

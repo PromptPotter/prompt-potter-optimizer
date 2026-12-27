@@ -32,6 +32,7 @@ from promptpotter.domain.command_payloads import (
     CompactArchivePayload,
     CycleAddressed,
     ForkCyclePayload,
+    IngestUploadPayload,
     LaunchPayload,
     LookaheadAbreast,
     LookaheadCells,
@@ -405,6 +406,15 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
             ),
             Arg("--task-file", default=None, help="The task, in place of the dataset's task.md or a check-in's guess."),
             Arg("--task-text", default=None, help="The task, inline."),
+            Arg(
+                IngestUploadPayload.cli_spelling("files"),
+                dest="files",
+                action="append",
+                default=[],
+                metavar="PATH",
+                help="Repeatable, on a check-in: another file its model reads beside the rows (notes, what each label "
+                "means, a prompt in use), any text or table.",
+            ),
             Arg(
                 "--slug",
                 default=None,

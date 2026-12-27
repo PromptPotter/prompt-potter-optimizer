@@ -55,6 +55,7 @@ IngestReason = Literal[
     "hardened_blocked",
     "missing_column",
     "missing_value",
+    "several_tables",
 ]
 
 
@@ -139,6 +140,32 @@ def _parse_table(blob: bytes, filename: str) -> Table:
         ) from None
 
 
+def file_text(blob: bytes, filename: str) -> str:
+    """A file as a model reads it: its own text, a spreadsheet's rows as CSV."""
+    if sniff_format(blob) == "text":
+        return decode_text(blob)
+    table, out = _parse_table(blob, filename), io.StringIO()
+    writer = csv.DictWriter(out, table.headers, restval="", lineterminator="\n")
+    writer.writeheader()
+    writer.writerows(table.rows)
+    return out.getvalue()
+
+
+def reads_as_table(blob: bytes, filename: str) -> bool:
+    """Whether a file holds rows rather than prose: two columns or more, each delimited line as wide as its header."""
+    try:
+        if sniff_format(blob) == "text" and not (text := decode_text(blob)).lstrip().startswith(("{", "[")):
+            lines = [
+                line
+                for line in csv.reader(io.StringIO(text), delimiter=_delimiter(text, file_extension(filename)))
+                if line
+            ]
+            return len(lines) > 1 and len(lines[0]) > 1 and all(len(line) == len(lines[0]) for line in lines)
+        return len(_parse_table(blob, filename).headers) > 1
+    except IngestError, csv.Error:
+        return False
+
+
 def decode_text(blob: bytes) -> str:
     """A BOM names its encoding; without one, UTF-8 if it decodes, else Windows-1252 — what Excel writes."""
     for bom, encoding in (
@@ -159,10 +186,10 @@ def decode_text(blob: bytes) -> str:
     ):
         if half and nuls > 0.9 * half and clean < 0.01 * half:
             return blob.decode(encoding, errors="replace")
-    if b"\x00" in head:
+    if b"\x00" in head or blob.startswith(b"%PDF"):
         raise IngestError(
             reason="unsupported_format",
-            message=f"That looks like a binary file (a PDF or an image?), not a table. {SUPPORTED_FORMATS_HINT}",
+            message=f"That looks like a binary file (a PDF or an image?), not text. {SUPPORTED_FORMATS_HINT}",
         )
     try:
         return blob.decode("utf-8")

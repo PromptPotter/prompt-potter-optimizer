@@ -258,6 +258,7 @@ def _still_open(gaps: Sequence[FieldGap], turn: OriginResolution | None) -> str:
     questions = turn.last_resolution.questions if turn and turn.last_resolution else []
     if questions:
         lines += ["", "The resolver asked:", *(f"  - {q.prompt}".rstrip() for q in questions)]
+        lines += ["Answer in a text file by `--file PATH`, which the check-in reads and sets up from again."]
     return "\n".join(lines)
 
 
@@ -281,6 +282,8 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
     }
     flagged = {"raw_task_description": _task_text(args), "slug": args.draft and args.slug}
     named = {k: v for k, v in flagged.items() if v is not None}
+    if args.files:
+        named["files"] = await asyncio.to_thread(_files_beside, args.files)
     laid_sets = path_patch(EditDraftPatch, set_pairs(args.sets))
     if twice := sorted(named.keys() & laid_sets.keys()):
         raise OperatorInputError(f"{', '.join(twice)} is given by --set and by its own flag, one of them.")
@@ -297,7 +300,9 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
     flags = {"config": args.config, "task-file": args.task_file, "task-text": args.task_text, "slug": flagged["slug"]}
     stated_by = [(name, value) for name, value in flags.items() if value is not None]
     args.unlaid = [
-        word for name, value in (*stated_by, *(("set", s) for s in args.sets)) for word in (f"--{name}", value)
+        word
+        for name, value in (*stated_by, *(("file", f) for f in args.files), *(("set", s) for s in args.sets))
+        for word in (f"--{name}", value)
     ]
     args.checkin = payload
     try:
@@ -336,14 +341,21 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
     return started
 
 
+def _bounded_read(path: Path) -> bytes:
+    with path.open("rb") as fh:
+        return fh.read(UPLOAD_READ_BYTES)
+
+
+def _files_beside(paths: Sequence[str]) -> list[dict[str, Any]]:
+    try:
+        return [{"filename": Path(path).name, "blob": _bounded_read(Path(path))} for path in paths]
+    except OSError as unread:
+        raise OperatorInputError(f"--file is not read: {unread}") from None
+
+
 async def _ingested(args: argparse.Namespace, dispatcher: CommandDispatcher) -> str:
-    file_path = Path(args.dataset)
-
-    def _bounded_read() -> bytes:
-        with file_path.open("rb") as fh:
-            return fh.read(UPLOAD_READ_BYTES)
-
-    payload = campaign_acts.upload_payload(await asyncio.to_thread(_bounded_read), file_path.name, args.slug)
+    path = Path(args.dataset)
+    payload = campaign_acts.upload_payload([(path.name, await asyncio.to_thread(_bounded_read, path))], args.slug)
     call = CommandCall(payload, door=Door.TERMINAL)
     return (await dispatcher.answer(campaign_acts.ingest_upload, call)).result.draft_id
 
@@ -355,6 +367,11 @@ def _named_mint(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Mint
         raise refused
     if args.slug:
         raise OperatorInputError("--slug names the dataset a FILE becomes; a dataset name has its own.")
+    if args.files:
+        raise OperatorInputError(
+            f"--file is read by a check-in, and a dataset name opens none: `open-dataset-draft {args.dataset}` does, "
+            "then `new --draft ID --file PATH`."
+        )
     taken = (f"{_KNOBS}.", f"{_SPLIT}.", f"{_SEED}=")
     if stray := [s.partition("=")[0] for s in args.sets if not s.startswith(taken)]:
         raise OperatorInputError(

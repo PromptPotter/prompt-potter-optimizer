@@ -4,6 +4,19 @@ All notable changes to this project will be documented in this file.
 
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- **The check-in reads every file you drop**: your rows, and a guide, the prompt you use today or notes beside them. It sets the start up from all of them and asks only what none of them says. In a terminal, `new rows.csv --file guide.md`.
+- **`delete-dataset`**, and a Delete button beside your own datasets. Its campaigns and their results stay.
+
+### Changed
+
+- **A saved dataset takes the same check-in as a new file**, so it too learns whether its answers are a fixed list of labels. A yes is written into the dataset, and a campaign that ran without the labels then asks for a fresh start.
+- **The check-in decides by itself whether the answers are a fixed list of labels** where your rows or files show it, and asks only when unsure. Until now you confirmed it each time.
+- **An answer in the check-in joins the task's text**, and an edit keeps the other open questions. Until now each edit cleared them, and an answer replaced the text.
+
 ## [0.9.3] — 2026-12-27
 
 > **0.9.2 → 0.9.3.** A campaign can start from several origins and compares them itself, and grading is one formula you can read and change. By default DeepSeek V4.1 flash now optimizes and Hy4 flash answers new uploads. Measured before Hy4, finished prompts get 52% right instead of 43% on eleven public datasets, mostly from the better start prompt. The rebuild 0.9.0 began is largely in; the rest is listed in `docs/specs/backbone-v2.md`. Self-optimization (L4) is ready to run, not proven yet. Upgrading resets run data; accounts, money and datasets are kept. 70 commits since `v0.9.2`; the commits carry the detail.
@@ -16,7 +29,7 @@ In this order. From 0.9.1, upgrade to 0.9.2 first. The long form is this section
 2. Move your own optimizers out of the data folder and update your plugins: an old one refuses the upgrade.
 3. `promptpotter land-data --dry-run --reset` says what would go, `promptpotter land-data --reset` does it. On a server: `update.sh <tag> --reset`.
 4. If it names a `money_book.jsonl`: delete each `"on":"group"` line and the line that releases its `hold_id`; a `refund` line without `unpriced_parts` gets it, `0` where every earlier bill had a price.
-5. Then edit your own datasets: `scoring: X` becomes `evaluator: {fitness: "X"}`, and `judges:` and `dials:` become parts of that map. Delete `not_separated_stall` and `degradation_fatal_fastpath` where a file states them.
+5. Then edit your own datasets: `scoring: X` becomes `evaluator: {fitness: "X"}`, and `judges:` and `dials:` become parts of that map. Delete `not_separated_stall` and `degradation_fatal_fastpath` where a file states them. If every answer is one of a fixed list of labels, add `fixed_answers: true`: 0.9.2 found the list by itself, and without this line the model no longer sees it.
 6. Expect other scores where length or cost counts: a wrong answer no longer keeps a fifth of its row's score.
 7. On a server with the admin bot, run `deploy-linux/install-admin-bot.sh` once after the update.
 

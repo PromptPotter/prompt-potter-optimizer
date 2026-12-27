@@ -1,7 +1,9 @@
 import asyncio
+from collections.abc import Sequence
 from typing import Any
 
 from promptpotter.application.account import record_upload
+from promptpotter.application.datasets.checkin_files import with_files
 from promptpotter.application.datasets.draft_build import DraftCampaignWire, kept_draft_wire
 from promptpotter.application.datasets.draft_campaign import default_slug_from_filename, new_draft, owned_drafts
 from promptpotter.application.datasets.draft_patch import drafted_split
@@ -22,6 +24,7 @@ from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
 from promptpotter.domain.connector import ConnectorName
 from promptpotter.domain.dataset_name import validate_dataset_name
+from promptpotter.domain.draft_edit import UploadedFile
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.infrastructure.llm.capabilities import refresh_model_capabilities
 from promptpotter.infrastructure.store.dataset_access import claim_own_definition
@@ -45,7 +48,9 @@ def _first_blank_rows(headers: list[str], rows: list[dict[str, str]]) -> dict[st
     return blank
 
 
-async def ingest_draft(*, stores: Stores, blob: bytes, filename: str, slug: str | None = None) -> DraftCampaignWire:
+async def ingest_draft(
+    *, stores: Stores, blob: bytes, filename: str, slug: str | None = None, files: Sequence[UploadedFile] = ()
+) -> DraftCampaignWire:
     await _open_checkin(stores)
     table = await read_tabular(blob, filename)
     base_slug = slug or default_slug_from_filename(filename or "upload")
@@ -66,6 +71,8 @@ async def ingest_draft(*, stores: Stores, blob: bytes, filename: str, slug: str 
         headers=list(table.headers),
         first_blank_row=_first_blank_rows(list(table.headers), list(table.rows)),
     )
+    if files:
+        draft = draft.patch(files=await asyncio.to_thread(with_files, stores, draft, files), unread=True)
     served = await source_served(stores, draft_source(stores, draft))
     return await kept_draft_wire(stores, await asyncio.to_thread(drafted_split, stores, draft), served)
 

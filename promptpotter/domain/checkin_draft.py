@@ -1,5 +1,6 @@
 """A check-in draft's `draft.json`, as its reader and its `data_root.py::KINDS` row take it."""
 
+from collections.abc import Collection
 from enum import StrEnum
 from typing import Annotated, Any, Literal
 
@@ -84,10 +85,41 @@ class OriginResolution(StrictModel):
     """The last resolver turn, kept on its draft; the mint gate is recomputed on every read."""
 
     last_resolution: OriginLastResolution | None = Field(
-        default=None, description="Null until a resolver turn, and after an edit."
+        default=None, description="Null until a resolver turn, and once other columns make another task of the rows."
     )
     raised: list[RaisedCommand] = Field(default_factory=list, description="Proposals the last turn left unclicked.")
     degraded_cause: str | None = Field(default=None, description="Why the last turn came back thin or empty, or null.")
+
+    def task_questions(self) -> list[str]:
+        """Its open questions on the task: each stands until an answer or the next turn, whatever text the task takes."""
+        asked = [] if self.last_resolution is None else self.last_resolution.questions
+        return [question.prompt for question in asked if question.field == "task_description"]
+
+    def past(self, settled: Collection[str], changed: Collection[str], answered: Collection[str]) -> OriginResolution:
+        """What an edit leaves of it: less each question it *answered*, each proposal and question on a field it
+        *settled*, and each proposal over the config it *changed*; nothing past a change of columns, which every word
+        of it read."""
+        if self.last_resolution is None or {"basis", "column_query", "column_ground_truth"} & set(changed):
+            return OriginResolution()
+        turn = self.last_resolution
+        standing = set(self.task_questions()) - set(answered)
+        questions = [asked for asked in turn.questions if asked.prompt in standing or asked.field not in settled]
+        moot = "config" in changed
+        raised = [
+            c for c in self.raised if c.field not in settled and not (moot and c.payload.patch.config is not None)
+        ]
+        return OriginResolution(
+            last_resolution=turn.model_copy(update={"questions": questions, "recap": ""}), raised=raised
+        )
+
+
+class DroppedFile(FrozenModel):
+    """A file beside the rows, as the check-in's model reads it."""
+
+    filename: str
+    text: str
+    # The inputs of the rows it quoted, left out of its text: a held-out one may be among them.
+    rows_left_out: int
 
 
 class HeldDraft(FrozenModel):
@@ -101,7 +133,9 @@ class HeldDraft(FrozenModel):
     headers: tuple[str, ...]
     column_query: str | None = Field(description="The input header; null until one is set.")
     column_ground_truth: str | None = Field(description="The target header; null until one is set.")
-    fixed_answers: bool | None = Field(description="Whether an upload's answers are a fixed set; null until said.")
+    fixed_answers: bool | None = Field(
+        description="Whether its answers are a fixed set; null until this check-in says."
+    )
     field_provenance: dict[str, Provenance] = Field(description="By checklist field id; none mints until `confirmed`.")
     origin_prompts: dict[str, dict[str, str]] = Field(description="Per active step, its origin prompt's fields.")
 
@@ -119,9 +153,12 @@ class DraftFile(HeldDraft):
     first_blank_row: dict[str, int]
     decomposed_task_context: dict[str, Any]
     answer_terms: tuple[str, ...]
+    files: tuple[DroppedFile, ...] = ()
+    # A file or an answer came since the last turn.
+    unread: bool = False
     # A resolver turn has run on it: an edit keeps it, so a reopen reviews, never re-resolves.
     resolver_ran: bool
-    # What the last turn left; an edit (`patch`) clears it, the turn's own patch sets it.
+    # What the last turn left and no edit since has answered (`patch`).
     resolution: OriginResolution = Field(default_factory=OriginResolution)
 
     def at(self, draft_id: str) -> DraftFile:
@@ -139,8 +176,9 @@ class DraftFile(HeldDraft):
         return self.basis.dataset if isinstance(self.basis, DatasetBasis) else self.slug
 
     def resolver_owed(self) -> bool:
-        """No turn ever set it up, so a revisit never re-buys one or re-proposes authored prompts."""
-        return not self.resolver_ran and not self.authored_prompts()
+        """No turn ever set it up, so a revisit never re-buys one or re-proposes authored prompts; or a file or
+        an answer came that none has read."""
+        return not (self.resolver_ran or self.authored_prompts()) or self.unread
 
     def confirmed_task(self) -> str:
         assert self.raw_task_description is not None, "a Start passed a gate holding no task"
@@ -163,14 +201,16 @@ class DraftFile(HeldDraft):
             committed[node.name] = fields
         return committed
 
-    def patch(self, provenance: dict[str, Provenance] | None = None, **changes: object) -> DraftFile:
-        """Every edit clears the last turn's resolution, which a turn's own patch sets; another target column clears
-        what was said of the old one's answers."""
+    def patch(
+        self, provenance: dict[str, Provenance] | None = None, *, answered: Collection[str] = (), **changes: object
+    ) -> DraftFile:
+        """Every edit leaves what it did not answer of the last turn (`OriginResolution.past`), which a turn's own patch
+        sets; another target column clears what was said of the old one's answers."""
         retargeted = changes.get("column_ground_truth", self.column_ground_truth) != self.column_ground_truth
         return self.model_copy(
             update={
                 "updated_at": utcnow_iso(),
-                "resolution": OriginResolution(),
+                "resolution": self.resolution.past(provenance or {}, changes, answered),
                 **({"fixed_answers": None} if retargeted else {}),
                 "field_provenance": {**self.field_provenance, **(provenance or {})},
                 **changes,

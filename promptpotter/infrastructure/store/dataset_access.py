@@ -129,8 +129,8 @@ class DefinitionLayer(StrictModel):
     card: DatasetCard | None = None
     pipeline: dict[str, Any] | None = None
     source: dict[str, Any] | None = None
-    # Every answer is one of a fixed set, whose labels the solver is then shown.
-    fixed_answers: StrictBool = False
+    # Every answer is one of a fixed set, whose labels the solver is then shown; unsaid, a check-in asks.
+    fixed_answers: StrictBool | None = None
     panel: dict[str, Any] | None = None
 
 
@@ -327,12 +327,12 @@ class DefinitionDocuments:
     description: str
     framing: TaskDecomposition
     origin: dict[str, dict[str, str]]
-    fixed_answers: bool = False
+    fixed_answers: bool | None = None
 
     @property
     def sections(self) -> dict[str, Any]:
         """Its ``dataset.yaml``."""
-        stated = {"fixed_answers": True} if self.fixed_answers else {}
+        stated = {} if self.fixed_answers is None else {"fixed_answers": self.fixed_answers}
         return {"source": self.source, **stated, "pipeline": self.pipeline, "campaign": self.campaign}
 
 
@@ -351,6 +351,21 @@ def write_own_definition(roots: DatasetRoots, documents: DefinitionDocuments) ->
     staged.rename(dst / DEFINITION_SWAP_DIR)
     complete_definition_swap(dst / DEFINITION_SWAP_DIR)
     return dst
+
+
+def state_fixed_answers(roots: DatasetRoots, slug: str, said: bool) -> None:
+    """What a check-in said of the answers, on its one line of the definition the account holds: a person's file, whose
+    comments stand."""
+    path, line = roots.own / slug / DEFINITION_FILE, f"fixed_answers: {str(said).lower()}"
+    text, stated = re.subn(r"(?m)^fixed_answers:.*$", line, path.read_text(encoding="utf-8"))
+    write_text(path, text if stated else f"{text.rstrip()}\n{line}\n")
+
+
+def delete_own_definition(roots: DatasetRoots, slug: str) -> None:
+    """The definition the account holds, its side files with it; the rows it cut stay banked, as its campaigns drew them."""
+    if own_definition(roots, slug) is None:
+        raise dataset_not_found(roots, slug)
+    rmtree_robust(roots.own / slug)
 
 
 _STAGED_DIR = ".staged"

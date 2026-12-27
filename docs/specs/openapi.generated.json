@@ -571,31 +571,6 @@
         "title": "AheadArm",
         "type": "object"
       },
-      "AnswerTermsFile": {
-        "additionalProperties": false,
-        "description": "Uploaded answer terms, under every upload's one bound.",
-        "properties": {
-          "blob": {
-            "contentEncoding": "base64",
-            "contentMediaType": "application/octet-stream",
-            "description": "The file's bytes, base64.",
-            "maxLength": 26214400,
-            "title": "Blob",
-            "type": "string"
-          },
-          "filename": {
-            "default": "",
-            "maxLength": 256,
-            "title": "Filename",
-            "type": "string"
-          }
-        },
-        "required": [
-          "blob"
-        ],
-        "title": "AnswerTermsFile",
-        "type": "object"
-      },
       "ArchiveCampaignPayload": {
         "additionalProperties": false,
         "description": "Flag a campaign archived: hidden from the default listing, restorable by unarchive; the tree\ndoes not move.",
@@ -1881,11 +1856,14 @@
       },
       "Body_ingest_upload_api_v1_commands_ingest_upload_post": {
         "properties": {
-          "file": {
-            "contentMediaType": "application/octet-stream",
-            "description": "Any tabular file (delimited text in any encoding, JSON, JSONL, XLSX, XLS, ODS), read off its bytes; any columns.",
-            "title": "File",
-            "type": "string"
+          "files": {
+            "description": "Any tabular file (delimited text in any encoding, JSON, JSONL, XLSX, XLS, ODS), read off its bytes, any columns; and the text or table files its check-in reads beside it.",
+            "items": {
+              "contentMediaType": "application/octet-stream",
+              "type": "string"
+            },
+            "title": "Files",
+            "type": "array"
           },
           "slug": {
             "anyOf": [
@@ -1901,7 +1879,7 @@
           }
         },
         "required": [
-          "file"
+          "files"
         ],
         "title": "Body_ingest_upload_api_v1_commands_ingest_upload_post",
         "type": "object"
@@ -4258,6 +4236,7 @@
           "edit-draft-campaign",
           "resolve-origin",
           "discard-draft",
+          "delete-dataset",
           "ingest-upload",
           "open-dataset-draft",
           "open-origin-draft",
@@ -6152,6 +6131,24 @@
         "title": "DeleteCyclePayload",
         "type": "object"
       },
+      "DeleteDatasetPayload": {
+        "additionalProperties": false,
+        "description": "Delete a dataset of your own, so its name is free again. Its uploaded file and every campaign on it stay, but\nnone resumes until a dataset of that name is added; refused while a run or an open check-in uses it.",
+        "properties": {
+          "dataset_name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "pattern": "^[a-z0-9][a-z0-9_-]*(/[a-z0-9][a-z0-9_-]*)*$",
+            "title": "Dataset Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "dataset_name"
+        ],
+        "title": "DeleteDatasetPayload",
+        "type": "object"
+      },
       "DeterminismClamp": {
         "additionalProperties": false,
         "description": "What a campaign PINS on every optimizer call — how the draw is made and which host makes\nit. Applied last, so it beats the node's file config and any per-call override alike.",
@@ -6270,6 +6267,14 @@
           "draft_id": {
             "title": "Draft Id",
             "type": "string"
+          },
+          "files": {
+            "description": "The files its check-in's model reads beside the rows.",
+            "items": {
+              "$ref": "#/components/schemas/HeldFile"
+            },
+            "title": "Files",
+            "type": "array"
           },
           "held": {
             "$ref": "#/components/schemas/HeldDraft"
@@ -6410,7 +6415,7 @@
             "description": "The Start holding it; set, a reopen offers no second Start."
           },
           "turn_owed": {
-            "description": "A check-in turn is owed: none set this draft up and no prompt is authored; false, only a re-run buys one.",
+            "description": "A check-in turn is owed: none set this draft up and no prompt is authored, or none read a file it holds; false, only a re-run buys one.",
             "title": "Turn Owed",
             "type": "boolean"
           },
@@ -6541,13 +6546,31 @@
           "answer_terms_file": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/AnswerTermsFile"
+                "$ref": "#/components/schemas/UploadedFile"
               },
               {
                 "type": "null"
               }
             ],
             "description": "Parse the answer terms from a file: one entry per line, or the first column of a CSV/Excel."
+          },
+          "answers": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "maxLength": 4096,
+                  "pattern": "\\S",
+                  "type": "string"
+                },
+                "minProperties": 1,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Answers to the last turn's questions on the task, by question. They join the task's text, or the text that turn proposed where none is set, and owe it a turn.",
+            "title": "Answers"
           },
           "column_ground_truth": {
             "anyOf": [
@@ -6597,6 +6620,22 @@
             ],
             "title": "Connector"
           },
+          "files": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/UploadedFile"
+                },
+                "minItems": 1,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "More files for the check-in's model to read beside the rows (notes, what each label means, a prompt in use): any text or table. They join those the draft holds, one of a held name in its place, and owe it a turn.",
+            "title": "Files"
+          },
           "fixed_answers": {
             "anyOf": [
               {
@@ -6606,7 +6645,7 @@
                 "type": "null"
               }
             ],
-            "description": "Whether every answer of an upload is one of a fixed set, whose labels the solver is then shown. Another target column asks it again.",
+            "description": "Whether every answer is one of a fixed set, whose labels the solver is then shown; over what the dataset states. Another target column asks it again.",
             "title": "Fixed Answers"
           },
           "mode": {
@@ -8883,7 +8922,7 @@
                 "type": "null"
               }
             ],
-            "description": "Whether an upload's answers are a fixed set; null until said.",
+            "description": "Whether its answers are a fixed set; null until this check-in says.",
             "title": "Fixed Answers"
           },
           "headers": {
@@ -8950,6 +8989,27 @@
           "origin_prompts"
         ],
         "title": "HeldDraft",
+        "type": "object"
+      },
+      "HeldFile": {
+        "additionalProperties": false,
+        "description": "A file beside the rows (`checkin_draft.py::DroppedFile`) less its text.",
+        "properties": {
+          "filename": {
+            "title": "Filename",
+            "type": "string"
+          },
+          "rows_left_out": {
+            "description": "How many inputs of the rows it quoted, which no model reads there.",
+            "title": "Rows Left Out",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "filename",
+          "rows_left_out"
+        ],
+        "title": "HeldFile",
         "type": "object"
       },
       "HeldOutPayload": {
@@ -14679,7 +14739,7 @@
                 "type": "null"
               }
             ],
-            "description": "Null until a resolver turn, and after an edit."
+            "description": "Null until a resolver turn, and once other columns make another task of the rows."
           },
           "raised": {
             "description": "Proposals the last turn left unclicked.",
@@ -21559,6 +21619,31 @@
         "title": "UnstartedCampaign",
         "type": "object"
       },
+      "UploadedFile": {
+        "additionalProperties": false,
+        "description": "One file as a door sends it, under every upload's one bound.",
+        "properties": {
+          "blob": {
+            "contentEncoding": "base64",
+            "contentMediaType": "application/octet-stream",
+            "description": "The file's bytes, base64.",
+            "maxLength": 26214400,
+            "title": "Blob",
+            "type": "string"
+          },
+          "filename": {
+            "default": "",
+            "maxLength": 256,
+            "title": "Filename",
+            "type": "string"
+          }
+        },
+        "required": [
+          "blob"
+        ],
+        "title": "UploadedFile",
+        "type": "object"
+      },
       "UserSettings": {
         "additionalProperties": false,
         "description": "The caller's per-user preferences.",
@@ -23944,6 +24029,79 @@
         ]
       }
     },
+    "/api/v1/commands/delete-dataset": {
+      "post": {
+        "description": "The kind's payload is the body; the answer is the outcome's (`CommandOutcome.answer`), a\nlaunch's once it is launched: a Start's mint closed, unless its job queued.",
+        "operationId": "delete_dataset_api_v1_commands_delete_dataset_post",
+        "parameters": [
+          {
+            "in": "header",
+            "name": "Command-Id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 64,
+                  "minLength": 1,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Command-Id"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 256,
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteDatasetPayload"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommandAcceptedBody"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "default": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Default Response"
+          }
+        },
+        "summary": "Delete-Dataset",
+        "tags": [
+          "Commands"
+        ]
+      }
+    },
     "/api/v1/commands/discard-draft": {
       "post": {
         "description": "The kind's payload is the body; the answer is the outcome's (`CommandOutcome.answer`), a\nlaunch's once it is launched: a Start's mint closed, unless its job queued.",
@@ -24490,7 +24648,7 @@
     },
     "/api/v1/commands/ingest-upload": {
       "post": {
-        "description": "The kind's payload as a form: the file is its ``blob`` and ``filename``.",
+        "description": "The kind's payload as a form: the file that is the rows is its ``blob`` and ``filename``.",
         "operationId": "ingest_upload_api_v1_commands_ingest_upload_post",
         "parameters": [
           {

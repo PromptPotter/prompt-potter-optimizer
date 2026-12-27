@@ -151,10 +151,12 @@ def draft_bank(stores: Stores, draft: DraftFile, dataset: DatasetDefinition | No
         case UploadBasis() as upload:
             if not columns_confirmed(draft):
                 return None
-            return Bank.of(cut_bank(stores, upload_source(draft, upload))).stating(bool(draft.fixed_answers))
+            return Bank.of(cut_bank(stores, upload_source(draft, upload))).stating(draft.fixed_answers)
         case DatasetBasis():
             assert dataset is not None, "a reused basis resolves its dataset"
-            return held_bank(stores, dataset)
+            held = held_bank(stores, dataset)
+            # What this check-in says of the answers lies over what the definition does.
+            return held if held is None or draft.fixed_answers is None else held.stating(draft.fixed_answers)
         case _:
             assert_never(draft.basis)
 

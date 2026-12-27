@@ -19,6 +19,16 @@ That's it. The skill takes over from here.
 3. **Launches the campaign.** `python -m promptpotter new <name>` for a fresh one, `python -m promptpotter resume` to continue. Campaigns take minutes to hours.
 4. **Watches and explains.** It reads each round as it lands and summarizes it — what won, what failed, what the critique said, what's next.
 
+## What if I have my own data?
+
+Drop your table on the web app's start page, together with anything that says how the task is done: a guide, the prompt you use today, notes. The check-in reads them all, sets up the starting prompt from them and asks only what none of them says. In a terminal:
+
+```bash
+python -m promptpotter new my-rows.csv --file guide.md --file my-prompt.txt
+```
+
+A dataset you added earlier takes the same steps when you pick it from the list. `python -m promptpotter delete-dataset <name>` removes one, and its campaigns and their results stay.
+
 ## What if I don't have a backend?
 
 You'll need one: a dataset names its connector; the shipped datasets name the companion project [TermNorm-excel](https://github.com/runfish5/TermNorm-excel), and `/potter-run` clones and starts it beside this checkout. What a backend must expose: [`operations/backend-integration.md`](../operations/backend-integration.md).
