@@ -1,0 +1,128 @@
+One straight potter leg (offline_run.py --child potter) of main c1b3cc6ec under cProfile, on the operator's Windows desk, 12-27. 16.9 s wall, 14.4 s of processor without the profiler. First by cumulative time, then by own time: calls, own s, per call, cumulative s, per call, where.
+         17355570 function calls (16647460 primitive calls) in 20.570 seconds
+        1    0.001    0.001   20.652   20.652 scripts/offline_run.py:1(<module>)
+        1    0.000    0.000   17.974   17.974 scripts/offline_run.py:4965(main)
+        1    0.001    0.001   17.959   17.959 scripts/offline_run.py:4828(run_child_leg)
+      862    0.006    0.000   10.988    0.013 promptpotter/application\scoring\walk.py:235(_acquire)
+      258    0.002    0.000   10.902    0.042 scripts/offline_run.py:1207(run_one)
+      258    0.001    0.000   10.225    0.040 promptpotter/application\embedded_run.py:117(run_campaign)
+      246    0.001    0.000    9.575    0.039 promptpotter/application\runner\entry.py:307(run_job)
+      238    0.001    0.000    9.357    0.039 promptpotter/application\runner\entry.py:201(_run_line)
+      241    0.002    0.000    8.710    0.036 promptpotter/application\runner\round.py:526(execute_round)
+      233    0.001    0.000    8.564    0.037 promptpotter/application\runner\loop.py:43(run_round_loop)
+      233    0.001    0.000    8.563    0.037 promptpotter/application\runner\loop.py:50(_rounds)
+      237    0.001    0.000    8.554    0.036 promptpotter/application\runner\loop.py:28(enter_round)
+      248    0.004    0.000    7.039    0.028 promptpotter/application\scoring\walk.py:215(_claim_cell)
+     2465    0.034    0.000    6.165    0.003 promptpotter/infrastructure\store\read_model.py:1020(append_made)
+     2212    0.010    0.000    5.965    0.003 promptpotter/infrastructure\store\read_model.py:1015(append)
+     1436    0.010    0.000    5.454    0.004 promptpotter/infrastructure\ledger.py:36(append)
+     1179    0.012    0.000    5.088    0.004 promptpotter/infrastructure\ledger.py:61(append_record)
+      233    0.001    0.000    4.884    0.021 promptpotter/application\runner\round.py:465(_measured)
+      233    0.003    0.000    4.855    0.021 promptpotter/application\runner\measure.py:165(measure_population)
+      245    0.001    0.000    4.664    0.019 promptpotter/application\scoring\search_point_scorer.py:52(drive_pass)
+      245    0.004    0.000    4.652    0.019 promptpotter/application\scoring\turns.py:156(run_walks)
+      722    0.007    0.000    4.488    0.006 promptpotter/application\scoring\turns.py:536(step)
+      219    0.001    0.000    4.465    0.020 promptpotter/application\runner\measure.py:266(_walk_population)
+      257    0.006    0.000    3.425    0.013 promptpotter/infrastructure\llm\telemetry.py:176(claim_campaign_price)
+     2811    0.096    0.000    3.413    0.001 promptpotter/infrastructure\store\io.py:1513(append_lines)
+      862    0.012    0.000    3.262    0.004 promptpotter/application\scoring\sample_measurement.py:554(measure_sample)
+        5    0.001    0.000    3.138    0.628 promptpotter/application\runner\round.py:583(close_round)
+       18    0.001    0.000    3.120    0.173 promptpotter/infrastructure\llm\reuse_cache.py:134(answer)
+      862    0.013    0.000    3.058    0.004 promptpotter/application\scoring\sample_measurement.py:645(_send_cell)
+      248    0.003    0.000    3.049    0.012 promptpotter/application\scoring\turns.py:600(take_head)
+      614    0.004    0.000    2.697    0.004 promptpotter/infrastructure\backend.py:363(run_query)
+      614    0.002    0.000    2.680    0.004 promptpotter/infrastructure\backend.py:427(_post_until_answered)
+      614    0.014    0.000    2.678    0.004 promptpotter/infrastructure\backend.py:449(_post_once)
+        1    0.000    0.000    2.207    2.207 scripts/offline_world.py:1(<module>)
+        1    0.000    0.000    2.043    2.043 promptpotter/application\maintenance\landing.py:1(<module>)
+      248    0.007    0.000    1.805    0.007 promptpotter/application\scoring\walk.py:461(take)
+    15872    0.016    0.000    1.717    0.000 promptpotter/infrastructure\store\read_model.py:979(__exit__)
+      138    0.007    0.000    1.698    0.012 promptpotter/infrastructure\store\read_model.py:688(write)
+      276    0.003    0.000    1.399    0.005 promptpotter/infrastructure\store\io.py:641(held_bytes)
+     2807    0.060    0.000    1.339    0.000 promptpotter/infrastructure\store\io.py:253(stamp)
+      138    0.001    0.000    1.285    0.009 promptpotter/infrastructure\store\io.py:647(<lambda>)
+        1    0.000    0.000    1.125    1.125 promptpotter/connectors\__init__.py:1(<module>)
+        1    0.000    0.000    1.124    1.124 promptpotter/connectors\protocol.py:1(<module>)
+     2399    0.024    0.000    1.119    0.000 promptpotter/infrastructure\store\read_model.py:369(_take)
+     7263    0.014    0.000    1.117    0.000 promptpotter/infrastructure\store\read_model.py:1281(shielded)
+     4472    0.025    0.000    1.116    0.000 promptpotter/infrastructure\store\io.py:276(_stamped)
+      257    0.004    0.000    1.060    0.004 promptpotter/infrastructure\llm\spend_book.py:974(close)
+     1436    0.054    0.000    1.052    0.001 promptpotter/infrastructure\store\read_model.py:1307(land)
+      257    0.006    0.000    1.046    0.004 promptpotter/infrastructure\llm\spend_book.py:989(_settled)
+      248    0.005    0.000    1.017    0.004 promptpotter/application\scoring\walk.py:157(sample_scored)
+      514    0.002    0.000    0.978    0.002 promptpotter/infrastructure\llm\spend_book.py:1013(admitted)
+      257    0.004    0.000    0.973    0.004 promptpotter/infrastructure\llm\spend_book.py:927(__init__)
+     1973    0.012    0.000    0.928    0.000 promptpotter/infrastructure\store\read_model.py:1484(_feed)
+     2128    0.056    0.000    0.917    0.000 promptpotter/infrastructure\store\read_model.py:1077(line)
+      257    0.005    0.000    0.868    0.003 promptpotter/infrastructure\llm\spend_book.py:544(hold)
+  687/682    0.006    0.000    0.851    0.001 promptpotter/infrastructure\store\read_model.py:1747(derived)
+        1    0.000    0.000    0.833    0.833 promptpotter/infrastructure\llm\base.py:1(<module>)
+     3218    0.006    0.000    0.774    0.000 promptpotter/infrastructure\store\io.py:901(_taken)
+     3207    0.004    0.000    0.772    0.000 promptpotter/infrastructure\store\io.py:1501(_locked)
+        1    0.000    0.000    0.769    0.769 scripts/offline_run.py:4859(file_derived)
+      523    0.003    0.000    0.768    0.001 promptpotter/domain\strict_model.py:17(model_rebuild)
+     3218    0.029    0.000    0.768    0.000 promptpotter/infrastructure\store\io.py:887(_take)
+      496    0.004    0.000    0.767    0.002 promptpotter/application\scoring\walk.py:129(file)
+     1987    0.014    0.000    0.759    0.000 promptpotter/infrastructure\store\read_model.py:1093(_feed)
+      248    0.010    0.000    0.747    0.003 promptpotter/infrastructure\store\measurement_archive.py:300(file_answers)
+        9    0.001    0.000    0.729    0.081 promptpotter/infrastructure\store\campaign_store.py:464(spend)
+      264    0.004    0.000    0.710    0.003 promptpotter/application\run_phase_control.py:52(touch)
+        1    0.002    0.002    0.709    0.709 scripts/offline_run.py:4903(campaign_derived)
+        1    0.002    0.002    0.703    0.703 scripts/offline_run.py:4217(derived_files)
+         17355570 function calls (16647460 primitive calls) in 20.570 seconds
+     4168    1.971    0.000    2.052    0.000 {built-in method nt.open}
+     1833    1.098    0.001    1.108    0.001 {built-in method _io.open}
+     4472    0.658    0.000    0.666    0.000 promptpotter/infrastructure\store\io.py:100(_open_stamp)
+     8420    0.411    0.000    0.411    0.000 {built-in method nt.close}
+      519    0.353    0.001    0.353    0.001 {built-in method nt.fsync}
+     7048    0.290    0.000    0.290    0.000 {built-in method nt.write}
+  1342443    0.253    0.000    0.340    0.000 {method 'get' of 'dict' objects}
+   319854    0.211    0.000    0.212    0.000 {method 'sub' of 're.Pattern' objects}
+      990    0.192    0.000    0.192    0.000 {built-in method _io.open_code}
+      427    0.175    0.000    0.414    0.001 promptpotter/application\intelligence\rasch.py:102(_map_fit)
+     7850    0.161    0.000    0.161    0.000 Lib/json\encoder.py:207(iterencode)
+    10300    0.153    0.000    0.153    0.000 {built-in method nt.fstat}
+   1393/2    0.151    0.000   20.655   10.327 {built-in method builtins.exec}
+      987    0.125    0.000    0.125    0.000 {built-in method marshal.loads}
+    11256    0.110    0.000    0.174    0.000 promptpotter/domain\pipeline_params.py:127(_dump)
+     1332    0.109    0.000    0.109    0.000 {built-in method builtins.compile}
+     2322    0.106    0.000    0.177    0.000 {method 'validate_json' of 'pydantic_core._pydantic_core.SchemaValidator' objects}
+    44117    0.104    0.000    0.313    0.000 scripts/offline_run.py:3540(s)
+     2811    0.096    0.000    3.413    0.001 promptpotter/infrastructure\store\io.py:1513(append_lines)
+   102475    0.093    0.000    0.093    0.000 {method 'find' of 'str' objects}
+      391    0.092    0.000    0.411    0.001 {method 'dump' of '_pickle.Pickler' objects}
+    90548    0.092    0.000    0.130    0.000 site-packages/pydantic\fields.py:1432(__getattr__)
+    45915    0.092    0.000    0.092    0.000 {built-in method nt._getfullpathname}
+   8471/1    0.090    0.000    0.090    0.090 Lib/dataclasses.py:1508(_asdict_inner)
+     4027    0.084    0.000    0.088    0.000 promptpotter/infrastructure\store\io.py:45(_lock_at)
+    91333    0.083    0.000    0.179    0.000 <frozen ntpath>:50(normcase)
+     5306    0.076    0.000    0.078    0.000 Lib/json\decoder.py:351(raw_decode)
+     9421    0.068    0.000    0.243    0.000 promptpotter/application\scoring\formula\compiler.py:441(evaluate)
+    41030    0.067    0.000    0.109    0.000 Lib/pathlib\__init__.py:135(__init__)
+      987    0.065    0.000    0.191    0.000 <frozen importlib._bootstrap_external>:509(_compile_bytecode)
+    19316    0.065    0.000    0.104    0.000 <frozen ntpath>:99(join)
+   164806    0.064    0.000    0.064    0.000 {method 'match' of 're.Pattern' objects}
+     2549    0.064    0.000    0.064    0.000 {method '__exit__' of '_io._IOBase' objects}
+    11456    0.063    0.000    0.177    0.000 promptpotter/infrastructure\store\read_model.py:247(_tail_at)
+     3133    0.063    0.000    0.431    0.000 promptpotter/domain\spend_rollup.py:190(absorb)
+     5394    0.061    0.000    0.109    0.000 site-packages/pydantic\fields.py:228(__init__)
+   157661    0.060    0.000    0.098    0.000 promptpotter/infrastructure\store\read_model.py:621(persistent_id)
+     2807    0.060    0.000    1.339    0.000 promptpotter/infrastructure\store\io.py:253(stamp)
+    98865    0.059    0.000    0.148    0.000 promptpotter/infrastructure\store\read_model.py:599(named)
+   308150    0.059    0.000    0.059    0.000 {method 'items' of 'dict' objects}
+     1349    0.057    0.000    0.058    0.000 {method 'read' of '_io.BufferedReader' objects}
+     2128    0.056    0.000    0.917    0.000 promptpotter/infrastructure\store\read_model.py:1077(line)
+     1436    0.054    0.000    1.052    0.001 promptpotter/infrastructure\store\read_model.py:1307(land)
+    91333    0.054    0.000    0.054    0.000 {built-in method _winapi.LCMapStringEx}
+    40709    0.053    0.000    0.264    0.000 promptpotter/config\paths.py:64(short_form)
+     1196    0.052    0.000    0.076    0.000 Lib/difflib.py:305(find_longest_match)
+     1970    0.051    0.000    0.124    0.000 promptpotter/infrastructure\store\read_model.py:918(_due)
+    57074    0.050    0.000    0.242    0.000 Lib/pathlib\__init__.py:251(__str__)
+    26633    0.049    0.000    0.245    0.000 promptpotter/config\paths.py:56(long_form)
+   192201    0.048    0.000    0.048    0.000 {method 'replace' of 'str' objects}
+     1131    0.048    0.000    0.453    0.000 promptpotter/application\scoring\formula\compiler.py:1306(read_cell)
+     3962    0.047    0.000    0.049    0.000 promptpotter/infrastructure\store\io.py:57(_unlock_at)
+     9007    0.047    0.000    0.096    0.000 promptpotter/application\scoring\formula\matchers.py:88(_bbeh_equates)
+    38129    0.046    0.000    0.088    0.000 Lib/fractions.py:206(__new__)
+     9235    0.045    0.000    0.065    0.000 <frozen importlib._bootstrap_external>:101(_path_join)
+    10322    0.045    0.000    0.045    0.000 {built-in method _hashlib.openssl_sha256}
