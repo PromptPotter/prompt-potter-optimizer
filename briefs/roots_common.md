@@ -1,6 +1,6 @@
 This wave's rules (27 December 2026). They stand over `briefs/common.md` where the two differ.
 
-- **Base:** the commit your brief names, on `origin/land/roots` (not `release/next`). `git merge-base --is-ancestor <base> origin/land/roots` must hold.
+- **Base:** the commit your brief names, on the branch it names (not `release/next`); `git merge-base --is-ancestor <base> <that branch>` must hold.
 - **The operator's word:** "vibecoding a lot of unnecessary growth instead of our dogma of simplification", and "a small patch isn't good either, what about root refactor". So a link closes a root and ends SMALLER than it began: fewer hand-written lines, functions, types and comment words. The old way goes in the commit that brings the new one, with its readers, tests, docs and ledger rows. A link that ends larger is not pushed as done: stop and report the numbers.
 - No comment that tells what was there before. No wrapper of a few lines to make a deletion fit.
 - Run data is reset once when this wave lands: read ONE shape, keep no default for an old file.
