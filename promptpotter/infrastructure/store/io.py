@@ -2,7 +2,6 @@ import asyncio
 import contextlib
 import ctypes
 import glob
-import gzip
 import hashlib
 import itertools
 import json
@@ -514,12 +513,6 @@ def _created[T](path: Path, create: Callable[[], T]) -> T:
 def _synced(f: IO[Any]) -> None:
     f.flush()
     os.fsync(f.fileno())
-
-
-def gzipped(text: str) -> bytes:
-    """A line file's text as a gzip file holds it (the archive's cold tier): level 6, no mtime, so one text is one
-    byte string whichever process writes it, and no reader reads a gzip's mtime."""
-    return gzip.compress(text.encode("utf-8"), 6, mtime=0)
 
 
 def write_bytes(path: Path, data: bytes) -> None:
@@ -1556,31 +1549,7 @@ def _last_line(f: IO[bytes], end: int) -> bytes:
         start = max(0, start - _TAIL_STEP)
 
 
-class PairWrite(NamedTuple):
-    """A line file and its companion rewritten together; ``None`` is an absent companion."""
-
-    lines: Iterable[str]
-    # What the companion holds while the lines swap, so it must carry every fact either line state leans on.
-    bridge: bytes | None
-    companion: bytes | None
-
-
-class _Companion(NamedTuple):
-    path: Path
-    held: bytes | None
-    write: PairWrite
-
-
-def _put(path: Path, data: bytes | None, *, held: bytes | None) -> None:
-    if data == held:
-        return
-    if data is None:
-        unlink_robust(path)
-    else:
-        write_bytes(path, data)
-
-
-def _swap(path: Path, mark: FileMark, lines: Iterable[str], companion: _Companion | None) -> bool:
+def _swap(path: Path, mark: FileMark, lines: Iterable[str]) -> bool:
     data = "".join(lines).encode("utf-8")
     # Only the swap is locked: a big rewrite outlasts `LOCK_TIMEOUT`, where an appender gives up.
     with write_lock(path):
@@ -1594,29 +1563,23 @@ def _swap(path: Path, mark: FileMark, lines: Iterable[str], companion: _Companio
             if mark.inode is not None:
                 return False
             tail = b""
-        if companion is not None:
-            if read_bytes_optional(companion.path) != companion.held:
-                return False
-            _put(companion.path, companion.write.bridge, held=companion.held)
         # Rewritten to nothing is no file, as an absent line file reads empty.
         if body := data + tail:
             write_bytes(path, body)
         else:
             unlink_robust(path)
-        if companion is not None:
-            _put(companion.path, companion.write.companion, held=companion.write.bridge)
     return True
 
 
 _REWRITE_ATTEMPTS = 3
 # What one rewrite attempt read and would write; ``None`` lines write nothing.
-type _Attempt[T] = tuple[FileMark, Iterable[str] | None, _Companion | None, T]
+type _Attempt[T] = tuple[FileMark, Iterable[str] | None, T]
 
 
 def _rewritten[T](path: Path, attempt: Callable[[], _Attempt[T]]) -> T:
     for _ in range(_REWRITE_ATTEMPTS):
-        mark, lines, companion, result = attempt()
-        if lines is None or _swap(path, mark, lines, companion):
+        mark, lines, result = attempt()
+        if lines is None or _swap(path, mark, lines):
             return result
     raise ConflictError(
         f"{path.name} was rewritten by another writer during each of {_REWRITE_ATTEMPTS} "
@@ -1631,24 +1594,7 @@ def rewrite_lines[T](path: Path, transform: Callable[[list[str]], tuple[Iterable
     def attempt() -> _Attempt[T]:
         held, mark = _read_marked(path)
         lines, result = transform(held)
-        return mark, lines, None, result
-
-    return _rewritten(path, attempt)
-
-
-def rewrite_pair[T](
-    path: Path, companion: Path, transform: Callable[[list[str], bytes | None], tuple[PairWrite | None, T]]
-) -> T:
-    """`rewrite_lines` with a companion no appender touches, swapped under the same lock and refused if
-    it changed since read: bridge, then lines, then its final bytes, so no instant holds a fact in neither."""
-
-    def attempt() -> _Attempt[T]:
-        held, mark = _read_marked(path)
-        beside = read_bytes_optional(companion)
-        write, result = transform(held, beside)
-        if write is None:
-            return mark, None, None, result
-        return mark, write.lines, _Companion(companion, beside, write), result
+        return mark, lines, result
 
     return _rewritten(path, attempt)
 
@@ -1664,7 +1610,7 @@ def replace_lines[T](path: Path, build: Callable[[], tuple[Iterable[str], T]]) -
             st = os.fstat(f.fileno())
             mark = FileMark.at(st.st_size, st.st_ino, _last_line(f, st.st_size))
         lines, result = build()
-        return mark, lines, None, result
+        return mark, lines, result
 
     return _rewritten(path, attempt)
 

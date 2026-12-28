@@ -7,7 +7,7 @@ import re
 from collections import ChainMap
 from collections.abc import Mapping
 from functools import partial
-from typing import Annotated, Any, ClassVar, Literal, NamedTuple, Self, get_args
+from typing import Annotated, Any, ClassVar, Literal, Self, get_args
 
 from pydantic import (
     AfterValidator,
@@ -36,7 +36,6 @@ from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import RequestBody, StrictModel, UploadBytes, WireInt, filed_dump
 from promptpotter.domain.verification import VerifyStrategy
 from promptpotter.shared.named_rows import require_own_docstring
-from promptpotter.shared.worded import Worded
 
 # A dataset a payload names, as long as a store's path segment may run.
 PayloadDatasetName = Annotated[DatasetName, Field(min_length=1, max_length=64)]
@@ -508,50 +507,12 @@ class CancelPayload(CommandAddressed, CommandPayload, kind=CommandKind.CANCEL):
     answers over what it measured. One that ended is left as it ended."""
 
 
-type ArchiveMode = Literal["compact", "restore", "purge-cold", "reclaim"]
+class DeleteAnswersPayload(CommandPayload, kind=CommandKind.DELETE_ANSWERS):
+    """Delete every answer one dataset measured, for good: each is paid LLM spend and nothing puts it back. Unapplied
+    it only reports; refused while a campaign stands on one of them, naming it, or a cycle can still append."""
 
-
-class ArchiveModeInfo(NamedTuple):
-    label: str
-    sentence: str
-    # Its apply deletes for good: nothing puts the rows back.
-    irreversible: bool = False
-
-
-#: What each archive verb does, as the operator picks one.
-ARCHIVE_MODE_INFO: Worded[ArchiveMode, ArchiveModeInfo] = Worded(
-    {
-        "compact": ArchiveModeInfo(
-            "Compact",
-            "Moves the fields nothing reads out of candidate runs into a compressed store beside "
-            "them. Origin and round-parent runs are never touched — they serve almost every cache "
-            "replay.",
-        ),
-        "restore": ArchiveModeInfo("Restore", "Puts every moved field back and drops the compressed copy."),
-        "purge-cold": ArchiveModeInfo(
-            "Purge",
-            "Deletes the compressed copy for good. The rows cost real money and hours to measure "
-            "again, and nothing puts them back.",
-            irreversible=True,
-        ),
-        "reclaim": ArchiveModeInfo(
-            "Reclaim",
-            "Deletes every answer one dataset measured, and names the runs that lose them. Nothing puts them back.",
-            irreversible=True,
-        ),
-    }
-)
-
-
-class CompactArchivePayload(CommandPayload, kind=CommandKind.COMPACT_ARCHIVE):
-    """``apply`` defaults to False on every mode, including the destructive one: a preview is what
-    the operator consents on, so the write has to be asked for rather than defaulted into."""
-
-    mode: ArchiveMode
-    dataset: PayloadDatasetName | None = Field(
-        default=None, description="Scope to one dataset (default: every dataset)."
-    )
-    apply: bool = Field(default=False, description="Write (default: report only).")
+    dataset: PayloadDatasetName = Field(description="The dataset whose answers go.")
+    apply: bool = Field(default=False, description="Delete (default: report only).")
 
 
 class EditDraftCampaignPayload(DraftPayload, kind=CommandKind.EDIT_DRAFT_CAMPAIGN):

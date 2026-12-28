@@ -43,8 +43,8 @@ class CommandInput(CommandAddressed, ReadInput):
 
 class ArchiveInventoryInput(ReadInput):
     """What the measurement archive holds: configurations, answers and bytes by dataset, role and age, with the index
-    rows no answer stands behind, which make every other count an upper bound. What a reclaim is sized against, so it is
-    read before one, which destroys its own evidence. An archive the install owns only whoever runs the box may count."""
+    rows no answer stands behind, which make every other count an upper bound. What `delete-answers` is sized against,
+    so it is read before one, which destroys its own evidence. An archive the install owns only whoever runs the box may count."""
 
     dataset: DatasetName | None = Field(default=None, description="Scope to one dataset (default: every dataset).")
 

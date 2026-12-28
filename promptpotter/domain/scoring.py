@@ -324,8 +324,8 @@ class MeasuredCell:
 _CELL = WireRecord.of(
     MeasuredCell, "MeasuredCellRecord", "A :class:`MeasuredCell` on the wire, as :meth:`MeasuredCell.wire` writes it."
 )
-# Each record as its row holds it, by wire key: what a reader of the file is promised.
-CELL_ROW, PIPELINE_ROW = _CELL.typed, _PIPELINE.typed
+# The record as its row holds it, by wire key: what a reader of the file is promised.
+CELL_ROW = _CELL.typed
 
 _SAYS_EVERYTHING = MeasuredCell(
     sample_key="k",
@@ -365,13 +365,6 @@ assert all(
     and MeasuredCell.from_wire(wired).wire() == wired
     for cell in (_SAYS_EVERYTHING, MeasuredCell(sample_key="k"))
 ), "a field of a measured cell does not survive its own wire"
-
-
-# What `archive_maintenance.py` may move to the cold store.
-# No ranking may join: a row cannot tell a MOVED ranking from an empty one, so it grades a miss.
-COLD_PIPELINE_KEYS: frozenset[str] = frozenset({"reasoning_trace", "total_time", "turns", "step_phases"})
-
-assert COLD_PIPELINE_KEYS <= PIPELINE_KEYS, "an unread key must be one PipelineData declares"
 
 
 class WalkedCell(NamedTuple):
@@ -562,6 +555,10 @@ class GradedCell:
         """What the cell IS (``Sample.key``) — what two individuals pair on."""
         return self.facts.sample_key
 
+    def awaits(self) -> set[str]:
+        """Each grader's request whose reply, once it lands, moves this grade."""
+        return set(self.grade.awaits.values()) - self.facts.unanswered.keys()
+
     def filed(self, facts: MeasuredCell) -> GradedCell:
         """Only a field no formula reads may differ from the facts this grade was read off."""
         return GradedCell(facts, self.grade)
@@ -612,9 +609,8 @@ class CellSheet:
     def wire(self) -> list[dict[str, object]]:
         return [cell.wire() for cell in self.cells]
 
-    def awaits(self) -> bool:
-        """Whether a row awaits a grader's reply, so a reply landing can move this sheet."""
-        return any(key not in cell.facts.unanswered for cell in self.cells for key in cell.grade.awaits.values())
+    def awaits(self) -> set[str]:
+        return {key for cell in self.cells for key in cell.awaits()}
 
     def part(self, role: RoleWord) -> str:
         """The part the campaign's knob names for *role*."""

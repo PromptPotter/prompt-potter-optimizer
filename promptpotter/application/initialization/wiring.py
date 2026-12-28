@@ -287,7 +287,7 @@ def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
     if (
         isinstance(session, Session)
         and res.evaluator.pending
-        and (cells := origin_cells(session.store, session.campaign, cold=res.evaluator.reads_cold))
+        and (cells := origin_cells(session.store, session.campaign))
     ):
         res = res.over_origin(cells)
     res.refuse_unrunnable(dataset=dataset_name, ships_prompts=ships_prompts)

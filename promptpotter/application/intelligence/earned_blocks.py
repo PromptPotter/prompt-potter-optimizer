@@ -136,7 +136,7 @@ def _accumulate(
         if not earned:
             continue
         counted.update(one.arm for one in earned)
-        answers = walked_answers(stores, closed.walked, cold=False)
+        answers = walked_answers(stores, closed.walked)
         answer_space = answer_space_signature((cell.ground_truth for cell in answers), dataset=dataset)
         for arm, reference_id, lift in earned:
             if (reference := texts.get(reference_id)) is None:

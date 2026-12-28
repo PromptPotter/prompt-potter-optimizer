@@ -1,5 +1,5 @@
 from collections.abc import Mapping
-from dataclasses import dataclass, fields
+from dataclasses import dataclass
 from functools import cached_property
 from typing import Required, get_type_hints
 
@@ -46,10 +46,6 @@ def _stated(row: Mapping[str, object], key: str) -> str:
     return value
 
 
-def _stamp(row: Mapping[str, object], key: str) -> str | None:
-    return None if row.get(key) is None else _stated(row, key)
-
-
 def _output_keys(row: Mapping[str, object]) -> dict[str, tuple[str, ...]]:
     value = row.get("output_keys")
     if not isinstance(value, dict) or not all(
@@ -73,8 +69,6 @@ class FiledAnswer:
     provenance: str
     created_at: str
     output_keys: Mapping[str, tuple[str, ...]]
-    compaction: str | None = None
-    purged: str | None = None
 
     @classmethod
     def from_wire(cls, row: Mapping[str, object]) -> FiledAnswer:
@@ -89,12 +83,10 @@ class FiledAnswer:
             provenance=_stated(row, "provenance"),
             created_at=_stated(row, "created_at"),
             output_keys=_output_keys(row),
-            compaction=_stamp(row, "compaction"),
-            purged=_stamp(row, "purged"),
         )
 
     def wire(self) -> dict[str, object]:
-        out = {
+        return {
             **self.cell.wire(),
             "config_key": self.config_key,
             "dataset_hash": self.dataset_hash,
@@ -103,11 +95,6 @@ class FiledAnswer:
             "created_at": self.created_at,
             "output_keys": {node: list(keys) for node, keys in self.output_keys.items()},
         }
-        if self.compaction is not None:
-            out["compaction"] = self.compaction
-        if self.purged is not None:
-            out["purged"] = self.purged
-        return out
 
     @property
     def answer(self) -> str:
@@ -116,18 +103,13 @@ class FiledAnswer:
         return address
 
 
-_STAMPED = get_type_hints(FiledAnswer)
 # The row `FiledAnswer.wire` writes, by wire key: the cell's keys laid flat beside each stamp.
 FILED_ROW = typed_record(
     "FiledAnswerRecord",
     "A :class:`FiledAnswer` on the wire: its cell's keys laid flat beside each stamp.",
     {
         **get_type_hints(CELL_ROW, include_extras=True),
-        **{
-            f.name: _STAMPED[f.name] if f.default is None else Required[_STAMPED[f.name]]
-            for f in fields(FiledAnswer)
-            if f.name != "cell"
-        },
+        **{name: Required[hint] for name, hint in get_type_hints(FiledAnswer).items() if name != "cell"},
     },
     module=__name__,
     open=False,

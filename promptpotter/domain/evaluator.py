@@ -154,6 +154,8 @@ class Evaluator:
     sheet carries, never the map."""
 
     facts: EvaluatorFacts
+    # All that `reads_cell` was compiled with, which a kept grade names; its `id` is what a comparison joins on.
+    digest: str
     # The closed label set its replies are read by (`Bank.closed_labels`); ``None`` over an open bank.
     labels: tuple[str, ...] | None
     # Each part's text, by name.
@@ -167,8 +169,6 @@ class Evaluator:
     binds_rows: Callable[[Sequence[MeasuredCell]], dict[str, tuple[float, int]]]
     # The parts whose own text calls a row that sends (`Function.sends`).
     sending: frozenset[str]
-    # Whether a part reads what a compaction moves (`CellBinding.cold`): its answers are graded rejoined.
-    reads_cold: bool
     # The calls `reads_cell`'s grade makes, each reply it reads and each it awaits.
     asks_cell: Callable[[MeasuredCell], tuple[GraderAsk, ...]]
 

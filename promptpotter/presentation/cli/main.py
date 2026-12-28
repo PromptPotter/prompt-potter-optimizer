@@ -26,12 +26,11 @@ from promptpotter.domain.command_payloads import (
     PAYLOAD_MODELS,
     ROOT_GRAMMAR,
     SET_GRAMMAR,
-    ArchiveMode,
     CampaignAddressed,
     CliSpelled,
     CommandPayload,
-    CompactArchivePayload,
     CycleAddressed,
+    DeleteAnswersPayload,
     ForkCyclePayload,
     IngestUploadPayload,
     LaunchPayload,
@@ -60,7 +59,6 @@ from promptpotter.domain.read_inputs import (
 )
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_mode import OnDivergence
-from promptpotter.domain.scoring import COLD_PIPELINE_KEYS
 from promptpotter.domain.spend import Budget
 from promptpotter.shared.command_result import CommandResult
 from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError, PotterError
@@ -571,21 +569,10 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         args=(Arg("--apply", action="store_true", help="Write (default: report only)."),),
     ),
     Verb(
-        "compact-archive",
-        "cli.commands.writes:cmd_compact_archive",
-        help="Move the fields nothing reads out of candidate measurement rows into a gzip cold store beside them "
-        "(`compact`), put them back (`restore`), delete the store (`purge-cold`), or delete one dataset's answers "
-        "(`reclaim`, which needs --dataset; size it with `archive-inventory` first). A "
-        "measurement row is paid LLM spend, so `compact` never drops a field — it moves pipeline_data's "
-        + ", ".join(f"`{key}`" for key in sorted(COLD_PIPELINE_KEYS))
-        + ", and stamps the "
-        "run header with what left. Only `panel` runs (a candidate's own walk) are touched: `origin` and `adopted` "
-        "serve the overwhelming majority of cache replays. Refuses while any cycle can still append. Dry-run by "
-        "default; `purge-cold --apply` and `reclaim --apply` are the irreversible steps. Pure disk work, zero spend.",
-        args=(
-            Arg("mode", choices=get_args(ArchiveMode.__value__), help="Which step to run."),
-            *_model_args(CompactArchivePayload, "mode"),
-        ),
+        "delete-answers",
+        "cli.commands.writes:cmd_delete_answers",
+        help=f"{DeleteAnswersPayload.__doc__} Size it with `archive-inventory` first. Pure disk work, zero spend.",
+        args=_model_args(DeleteAnswersPayload),
     ),
     Verb(
         "held-out",

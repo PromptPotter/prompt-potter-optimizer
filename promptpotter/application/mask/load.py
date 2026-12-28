@@ -106,7 +106,7 @@ def load_mask_record(stores: Stores, campaign_id: str, *, lens: Lens | None, wit
                     f"a lens lays a part this run's evaluator names, {sorted(held)}: not {part[0]!r}"
                 )
             res = res.overlaid(Layer("start", {"evaluator": dict([part])}))
-            origin = origin_cells(stores, campaign, cold=res.evaluator.reads_cold)
+            origin = origin_cells(stores, campaign)
             res = res.over_origin(origin) if origin else res
         rounds: list[MaskRound] = []
         for round_file in sorted(closed_rounds(stores, hop, res.evaluator, moment=None), key=lambda rd: rd.round):

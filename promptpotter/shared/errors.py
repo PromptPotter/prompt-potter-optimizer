@@ -140,7 +140,7 @@ type Served404 = Literal["api_key_not_held", "bulletin_unknown", "command_kind_u
     "token_not_found"]
 type Served405 = Literal["method_not_allowed"]
 type Served406 = Literal["not_acceptable"]
-type Served409 = Literal["account_running", "archive_writers", "arm_halt_refused",
+type Served409 = Literal["account_running", "answers_stood_on", "archive_writers", "arm_halt_refused",
     "bank_unreadable", "banked_searchpoint_moved", "box_log_unreadable", "campaign_busy", "campaign_ceiling_held", "campaign_ceiling_unshared", "campaign_exists",
     "campaign_name_taken", "campaign_not_active", "campaign_roster_unreadable", "command_cancelled", "command_id_reused",
     "command_log_unreadable", "command_rejected", "command_voided", "config_drift", "connector_moved", "cycle_busy",
@@ -160,7 +160,7 @@ type Served422 = Literal["administered_by_host", "api_key_malformed", "archive_h
     "inner_cycle_unaddressed", "model_unlisted", "model_unpriced", "no_api_key",
     "not_on_free_tier", "optimizer_overlay", "optimizer_roster_open", "optimizer_unfit_pipeline", "origin_incomplete",
     "pass_too_large", "payload_invalid", "pipeline_config_invalid", 
-    "reclaim_names_no_dataset", "resume_declared", "root_unpriced", "roots_hold_out_none", "search_split_below_round",
+    "resume_declared", "root_unpriced", "roots_hold_out_none", "search_split_below_round",
     "source_incomplete", "spend_cap_below_round", "token_scope_unheld", "token_scope_unknown",
     "unknown_provider", "wire_key_unknown"]
 type Served429 = Literal["rate_limited"]

@@ -8,20 +8,14 @@ import sys
 import threading
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any
 
 import pytest
 from factories import LLM_ONLY, filed, filed_under
 
 from edges.factories import archive_row, run_holding
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.maintenance.archive_maintenance import (
-    archive_datasets,
-    compact_measurement_archive,
-    reclaim_dataset,
-    restore_measurement_archive,
-)
-from promptpotter.domain.archive_row import ArchiveEntry
+from promptpotter.application.maintenance.archive_maintenance import delete_dataset_answers
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain
@@ -31,6 +25,7 @@ from promptpotter.infrastructure.store.io import KeyedLocks, append_jsonl
 from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile, MeasurementArchive, ReplayFeed, standing
 from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.shared.errors import ConflictError
 
 # 1. Replay eligibility
 
@@ -189,26 +184,27 @@ def _a_run_appending(stores: Stores) -> Iterator[None]:
 
 
 @pytest.mark.usefixtures("optimizing_memory")
-def test_a_reclaim_deletes_nothing_while_a_run_appends_and_only_what_its_plan_named_after(
-    built_stores: Stores, compacted_rows: _Compacted
-) -> None:
+def test_a_deletion_takes_nothing_while_a_run_appends_and_only_what_its_plan_named_after(built_stores: Stores) -> None:
     """Paid answers deleted under a landing row, or past the plan consented to, are gone for good.
     One journey: the plan is what the apply is checked against."""
-    archive, whole = built_stores.archive, compacted_rows.whole
-    before = archive.population(whole)
+    archive, bank = built_stores.archive, Bank.of([Sample(id=0, query="q1", ground_truth="g")])
+    built_stores.tenant_datasets.put_bank(bank)
+    built_stores.tenant_datasets.relabel("mine", bank.dataset_hash)
+    mine, beside = filed_under(LLM_ONLY, bank.dataset_hash), filed_under(LLM_ONLY, "beside")
+    filed(archive, [archive_row("q1"), archive_row("q2")], mine)
+    filed(archive, [archive_row("q3")], beside)
+    before, kept = archive.population(mine), archive.population(beside)
     with _a_run_appending(built_stores):
         for apply in (False, True):
-            refused = reclaim_dataset(built_stores, dataset="compacted", apply=apply)
-            assert (refused.archive_writers, refused.files_touched) == (1, 0)
-            assert archive.population(whole) == before, "a reclaim deleted beside a live producer"
-    assert archive_datasets(built_stores).labels == ["compacted"], "the control offers no scope"
-    plan = reclaim_dataset(built_stores, dataset="compacted")
-    assert (plan.rows_moved, archive.population(whole)) == (2, before), "a dry run deleted"
-    done = reclaim_dataset(built_stores, dataset="compacted", apply=True)
-    assert (done.files_touched, done.rows_moved) == (plan.files_touched, plan.rows_moved)
-    assert archive.population(whole) == [] and archive.list_all(dataset_hash=whole.dataset_hash) == []
-    assert archive.keys(ArchiveFile.CELLS) == [], "a reclaim left the cell file it emptied"
-    assert archive_datasets(built_stores).labels == [], "the control offers a dataset it emptied"
+            with pytest.raises(ConflictError):
+                delete_dataset_answers(built_stores, dataset="mine", apply=apply)
+            assert archive.population(mine) == before, "deleted beside a live producer"
+    plan = delete_dataset_answers(built_stores, dataset="mine")
+    assert (plan.answers, archive.population(mine)) == (2, before), "a dry run deleted"
+    done = delete_dataset_answers(built_stores, dataset="mine", apply=True)
+    assert (done.files, done.answers, done.bytes) == (plan.files, plan.answers, plan.bytes)
+    assert archive.population(mine) == [] and archive.list_all(dataset_hash=mine.dataset_hash) == []
+    assert archive.population(beside) == kept, "another dataset's answer in the same file went too"
 
 
 @pytest.mark.usefixtures("optimizing_memory")
@@ -226,62 +222,3 @@ def test_four_writers_on_one_file_at_once_keep_every_row(built_stores: Stores) -
         writer.join()
     landed = sorted((row["w"], row["n"]) for row in map(json.loads, racing.read_bytes().splitlines()))
     assert landed == [(w, n) for w in range(4) for n in range(50)], "a concurrent append overwrote another writer's row"
-
-
-class _Compacted(NamedTuple):
-    configs: NodeChain
-    bank: Bank
-    refs: dict[str, str]
-    whole: ArchiveEntry
-
-
-@pytest.fixture
-def compacted_rows(built_stores: Stores) -> _Compacted:
-    """The bank named `compacted` and its two rows, each holding every field compaction moves;
-    TWO filings, so a restore clears each stamp."""
-    archive = built_stores.archive
-    compacted: NodeChain = [("llm_only", NodeCall(model="C"))]
-    compacted_bank = Bank.of(Sample(id=0, query=f"q{sid}", ground_truth="g") for sid in (1, 2))
-    compacted_hash = compacted_bank.dataset_hash
-    built_stores.tenant_datasets.put_bank(compacted_bank)
-    built_stores.tenant_datasets.relabel("compacted", compacted_hash)
-    compacted_refs: dict[str, str] = {}
-    whole = filed_under(compacted, compacted_hash)
-    for sid in (1, 2):
-        row = archive_row(
-            f"q{sid}",
-            predicted="p",
-            pipeline_data={
-                "terminal_node": "llm_only",
-                "diagnostics": {"warnings": []},
-                "step_tokens": {"llm_only": {"input": 10, "output": 5}},
-                "step_timings": {"llm_only": 0.5},
-                "reasoning_trace": "T" * 3000,
-                "result_ranking": [1, 2, 3],
-                "final_ranking": [1, 2, 3],
-                "total_time": 1.25,
-            },
-        )
-        [(_, compacted_refs[f"q{sid}"], *_)] = filed(archive, [row], whole)
-    return _Compacted(compacted, compacted_bank, compacted_refs, whole)
-
-
-@pytest.mark.usefixtures("optimizing_memory")
-def test_compaction_round_trips_every_field_it_moved(built_stores: Stores, compacted_rows: _Compacted) -> None:
-    archive, whole = built_stores.archive, compacted_rows.whole
-    before = archive.population(whole)
-    assert len(before) == 2 and not any(answer.compaction for answer in before)
-    moved_out = compact_measurement_archive(built_stores, dataset="compacted", apply=True)
-    assert (moved_out.files_touched, moved_out.rows_moved) == (1, 2) and moved_out.bytes_freed > 0
-    mid = archive.population(whole)
-    hot, full = mid[0].cell, before[0].cell
-    assert hot.pipeline.reasoning_trace is None and full.pipeline.reasoning_trace
-    # The reading campaign's evaluator re-grades from these, so compaction leaves them hot.
-    assert (hot.predicted, hot.ground_truth) == ("p", "g"), "compaction took what a regrade reads"
-    assert hot.pipeline.step_tokens == full.pipeline.step_tokens != {}
-    assert hot.pipeline.step_timings == {"llm_only": 0.5}
-    assert hot.pipeline.result_ranking == (1, 2, 3)
-    assert all(answer.compaction for answer in mid)
-    moved_back = restore_measurement_archive(built_stores, dataset="compacted", apply=True)
-    assert (moved_back.files_touched, moved_back.notes) == (1, ()), "a clean restore refuses no file"
-    assert archive.population(whole) == before, "a restore did not return every moved field"

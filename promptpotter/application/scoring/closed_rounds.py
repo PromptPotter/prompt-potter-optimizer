@@ -1,8 +1,8 @@
 from collections.abc import Collection, Mapping
-from functools import cache
 
 from promptpotter.application.pipeline_resolve import drawn_partition, resolved
 from promptpotter.application.session import drawn_bank
+from promptpotter.domain.archive_row import FiledAnswer
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign import Campaign, CampaignCycle
 from promptpotter.domain.command_kinds import MINT_FRESH, CommandKind, NextAct
@@ -13,33 +13,35 @@ from promptpotter.domain.pass_kinds import IndividualWalk, individual_cells
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.round import Round, RoundRows
-from promptpotter.domain.scoring import CellSheet, MeasuredCell, WalkedCell
+from promptpotter.domain.scoring import CellSheet, GradedCell, MeasuredCell, WalkedCell
 from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.store.archive_queries import walked_answers
 from promptpotter.infrastructure.store.io import unlink_robust, write_json
 from promptpotter.infrastructure.store.layout import ROUND_GLOB, round_number
-from promptpotter.infrastructure.store.read_model import Moment, Projection, derived, read_state
+from promptpotter.infrastructure.store.read_model import Moment, Projection, derived_rows, read_state
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import NotFoundError
 from promptpotter.shared.measurement_context import RoleScope
 
 
 def walked_rows(stores: Stores, cells: Collection[WalkedCell], evaluator: Evaluator) -> CellSheet:
-    """Replicates kept (one row per sample is ``CellSheet.standing``). A row's grade is kept under its address while its
-    filed answer stands, never under its file, which grows at each cell; it is shared, so read-only."""
-    filed, replies = stores.archive.filed(at.answer for at in cells), cache(stores.evaluator_reuse.signature)
-
-    def graded(at: WalkedCell) -> CellSheet:
-        return derived(
-            ("walked_row", stores.archive.base_dir, evaluator.id, at),
-            of=(),
-            sig=filed[at.answer],
-            compute=lambda: evaluator.sheet(walked_answers(stores, [at], cold=evaluator.reads_cold)),
-            awaits=CellSheet.awaits,
-            replies=replies,
+    """Replicates kept (one row per sample is ``CellSheet.standing``). A configuration's rows are one kept answer, each
+    signed by its filed answer; they are shared, so read-only."""
+    archive = stores.archive
+    filed = archive.filed(at.answer for at in cells)
+    signed: dict[str, dict[WalkedCell, FiledAnswer]] = {}
+    for at in cells:
+        if at.answer in filed:
+            signed.setdefault(at.answer.partition(".")[0], {})[at] = filed[at.answer]
+    graded: dict[WalkedCell, GradedCell] = {}
+    for file_key, rows in signed.items():
+        graded |= derived_rows(
+            ("walked_rows", archive.base_dir, evaluator.digest, file_key),
+            rows,
+            lambda at: evaluator.grade(filed[at.answer].cell.as_walked(at)),
+            lambda cell: map(stores.evaluator_reuse.path, cell.awaits()),
         )
-
-    return evaluator.graded(cell for at in cells if at.answer in filed for cell in graded(at))
+    return evaluator.graded(graded[at] for at in cells if at in graded)
 
 
 class LineCells:
@@ -59,13 +61,12 @@ def cycle_bank(stores: Stores, hop: CycleHop) -> Bank:
     return drawn_bank(stores, drawn_partition(stores.campaigns, hop))
 
 
-def origin_cells(stores: Stores, campaign: Campaign, *, cold: bool) -> list[MeasuredCell]:
-    """The root's origin as its round 0 filed it: what ``rows=origin`` names on every cycle; empty before it closed.
-    Rejoined where *cold* (`walked_answers`)."""
+def origin_cells(stores: Stores, campaign: Campaign) -> list[MeasuredCell]:
+    """The root's origin as its round 0 filed it: what ``rows=origin`` names on every cycle; empty before it closed."""
     close = stores.campaigns.standing_rounds(campaign.root_hop, moment=None).rounds.get(0)
     if close is None:
         return []
-    return [cell for cells in close.cells.values() for cell in walked_answers(stores, cells, cold=cold)]
+    return [cell for cells in close.cells.values() for cell in walked_answers(stores, cells)]
 
 
 def closed_rounds(
@@ -88,16 +89,13 @@ def closed_round(
 
 def _with_rows(stores: Stores, hop: CycleHop, close: RoundClosedRecord, evaluator: Evaluator) -> Round:
     def rows(cells: list[WalkedCell]) -> CellSheet:
-        walked = {at.key for at in cells}
         taken = walked_rows(stores, cells, evaluator)
-        if len(taken) != len(walked):
-            kept = {cell.key for cell in taken}
-            # The origin has no round before it: only a fresh campaign measures it again.
+        if lost := len({at.key for at in cells}) - len(taken):
+            # A landing drops an answer it cannot read. The origin has no round before it.
             before = NextAct(kind=CommandKind.START_RUN, field="mode.from_round", value=close.round - 1)
             again = "a run resumed from before it" if close.round else "only a fresh campaign"
-            said = f"round {close.round} of cycle {hop.cycle_id} closed on answers the archive lost"
-            gone = f"{said} (samples {sorted(walked - kept)}); {again} walks it again."
-            raise NotFoundError(gone, next_acts=(before if close.round else MINT_FRESH,))
+            said = f"round {close.round} of cycle {hop.cycle_id} closed on {lost} answer(s) the archive lost"
+            raise NotFoundError(f"{said}; {again} walks it again.", next_acts=(before if close.round else MINT_FRESH,))
         return taken
 
     sheets = RoundRows(cells={k: rows(v) for k, v in close.cells.items()})

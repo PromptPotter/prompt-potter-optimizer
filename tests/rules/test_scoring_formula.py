@@ -38,7 +38,7 @@ def test_a_formula_reaching_past_the_ast_allowlist_is_refused_at_compile() -> No
     ):
         with pytest.raises(ScoringFormulaError):
             evaluator_over(probe=formula)
-    # `turns` is compacted out of cold rows, so a formula reaching it is refused at COMPILE: a
+    # `turns` is no binding, so a formula reaching it is refused at COMPILE: a
     # bare Call reaches `eval()` as a NameError, which reads as a missing binding.
     for formula in ("turns[0]", "turns.index", "len(turns)"):
         with pytest.raises(ScoringFormulaError):

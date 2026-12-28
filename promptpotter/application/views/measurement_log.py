@@ -183,7 +183,6 @@ def open_cell(stores: Stores, answer: str, *, graded_at: str | None = None) -> C
     if bank is None:
         raise NotFoundError(f"Answer '{answer}' is filed under a bank no longer held")
     position = bank.position_of[filed.cell.sample_key]
-    filed = stores.archive.whole(filed)
     if graded_at is not None:
         leaf, hop = resolve_cycle_path(stores, decode_cycle_path(graded_at))
     elif (buyer := buying_cycle(stores, walk := stores.campaigns.walk_campaigns(lifecycle="all"), answer)) is not None:
@@ -375,8 +374,8 @@ def _dataset_view(stores: Stores, name: str, bank: Bank, scales: list[tuple[str,
             ruler = judging_ruler(stores.ruler, scope, reach, (), n_min=thresholds[0]).ruler or "not_fitted"
         return build_hard_samples(observations, ruler, frontier=None, slots=bank.position_of, cycle_id=None)
 
-    key = ("dataset_hard_samples", stores.ruler.path, scope, bank.dataset_hash, thresholds)
-    return derived(key, of=[stores.ruler.path], sig=reach.version, compute=build)
+    key = ("dataset_hard_samples", stores.ruler.path, scope, reach, bank.dataset_hash, thresholds)
+    return derived(key, build)
 
 
 @dataclass(frozen=True)

@@ -5,7 +5,7 @@ import { cssPct, fmtBytes } from "@/lib/format";
 import { cx } from "@/lib/cx";
 import { Empty, ReadState } from "@/components/ui";
 import { AccountSection } from "./AccountSection";
-import { ArchiveCompactionControl } from "./ArchiveCompactionControl";
+import { DeleteAnswersControl } from "./DeleteAnswersControl";
 import { LeafSplit } from "./LeafSplit";
 
 export function AccountStorageTab() {
@@ -106,9 +106,9 @@ function WorkspaceStorage({ data }: { data: WorkspaceStorageResponse }) {
       </AccountSection>
       <AccountSection
         title="Archive maintenance"
-        lede="Preview first: nothing is written until a dry run has shown what would move."
+        lede="Deletes every answer one dataset measured. Preview first: it names the runs that lose answers, and nothing puts them back."
       >
-        <ArchiveCompactionControl />
+        <DeleteAnswersControl />
       </AccountSection>
     </>
   );

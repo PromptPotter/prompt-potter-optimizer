@@ -10,6 +10,7 @@ from promptpotter.application.initialization.roots import root_name, row_name, s
 from promptpotter.application.jobs.launcher.admission import admitted
 from promptpotter.application.jobs.launcher.opening import untaken_parent
 from promptpotter.application.jobs.registry import JobRegistry
+from promptpotter.application.optimizer_manifest import manifest_files
 from promptpotter.application.pipeline_responses import Unread, campaign_runs_with, line_config
 from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.connectors import CONNECTORS
@@ -60,6 +61,7 @@ from promptpotter.domain.run_standing import LivesReading
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend import Bills
 from promptpotter.infrastructure.identity.grants import IdentityPaths
+from promptpotter.infrastructure.llm.model_catalogue import host_catalogue
 from promptpotter.infrastructure.run_state import producer_stamps
 from promptpotter.infrastructure.store.account_spend import campaign_spend, spent_under
 from promptpotter.infrastructure.store.campaign_store import CampaignWalk
@@ -610,7 +612,7 @@ def store_version(stores: Stores, campaign_ids: Collection[str] | None = None) -
 def account_version(stores: Stores) -> FoldedLogs:
     """The `account` subject's: what the account filed (its command log and workspace state), its drafts, the files a
     sign-in or the host writes for it, the host's bulletins and the install's price and model lists; each definition it
-    is offered, its own and the install's, which a hand edits; and each held draft's Start stage, which the box log
+    is offered, its own and the install's, and the host's catalogue and manifests, which a hand edits; and each held draft's Start stage, which the box log
     marks. Its charges are its store's, so a run moves none. A store reaching one campaign holds none of it
     (`Stores.holds_account`): it names its reader's, whose switch decides that it is read at all."""
     if not stores.holds_account:
@@ -620,7 +622,8 @@ def account_version(stores: Stores) -> FoldedLogs:
     starts = tuple(sorted(draft_starts(stores).items())) if stores.drafts.draft_ids() else ()
     stamps = (stores.account_state_dir / STAMP_FILE, stores.account_drafts_dir / STAMP_FILE)
     told = (stores.users.path, stores.grant.path, stores.api_keys.path, IdentityPaths(stores.projects_root).bulletins)
-    lists = sorted(stores.root.home.glob("*.json"))
+    home = stores.root.home
+    lists = (*sorted(home.glob("*.json")), host_catalogue(home), *manifest_files(stores.root))
     own = FoldedLogs(
         (ACCOUNT_SUBJECT,), (*stamps, *told, *lists), unmarked=starts, marks=(stores.jobs_dir / BOX_LOG_FILE,)
     )

@@ -337,10 +337,14 @@ class _SubjectRead(NamedTuple):
     # Its run was graded by another formula than its campaign's, which grades it here.
     regraded: bool
 
-    def awaits(self) -> bool:
-        """Whether a row it read awaits a grader's reply (`CellSheet.awaits`)."""
+    def awaits(self) -> set[str]:
+        """Each grader's reply a row it read awaits (`GradedCell.awaits`)."""
         points = (self.head.point, *(self.head.chain or ()))
-        return any(sheet.awaits() for point in points for sheet in (point.sheet, point.bench))
+        return {key for point in points for sheet in (point.sheet, point.bench) for key in sheet.awaits()}
+
+
+def _replies_awaited(stores: Stores, found: _SubjectRead | None) -> Iterable[Path]:
+    return () if found is None else map(stores.evaluator_reuse.path, found.awaits())
 
 
 def subject_evidence(
@@ -384,12 +388,10 @@ def subject_evidence(
                 folded[at.root] = spend_logs(at.root.stores, [at.root.campaign.campaign_id]).version
             read = partial(
                 derived,
-                ("evidence_subject", ledger := at.root.stores.campaigns.ledger(at.root.campaign.root_hop), spec.key),
-                of=[ledger],
+                ("evidence_subject", at.root.stores.campaigns.ledger(at.root.campaign.root_hop), spec.key),
+                read,
                 sig=(folded[at.root], at.name),
-                compute=read,
-                awaits=lambda found: found is not None and found.awaits(),
-                replies=at.root.stores.evaluator_reuse.signature,
+                awaits=partial(_replies_awaited, at.root.stores),
             )
         if (found := read_in(spec, read)) is not None:
             answering[key], reads[key] = at, found

@@ -532,7 +532,7 @@ class TrailParams(
     read=ReadKind.TRAIL,
     route="/auth/trail",
     framing="hashed",
-    logs=_account,
+    logs=_entries,
     render="application.views.render.answers:trail",
     relayed=True,
 ):
@@ -1033,8 +1033,8 @@ class ArchiveDatasetsParams(
     route="/workspace/archive/datasets",
     logs=lambda caller: store_logs(caller.stores),
 ):
-    """The datasets the account's measurement archive holds answers of, by label: the only scopes
-    a compaction pass or a reclaim can name."""
+    """The datasets the account's measurement archive holds answers of, by label: the only ones
+    whose answers can be deleted."""
 
     # Its store's stamps hold the archive's cells and the account's dataset labels.
     def answer(self, caller: Caller) -> ArchiveDatasets:

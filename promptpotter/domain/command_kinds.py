@@ -319,9 +319,9 @@ class CommandKind(StrEnum):
         True,
         follow_up="`evidence --subject <root>`, once per root, reads a campaign's roots side by side.",
     )
-    # Its purge step destroys paid spend.
-    COMPACT_ARCHIVE = Row(
-        "compact-archive", "campaign_acts:compact_archive", CAMPAIGN_LIFECYCLE_CAP, anyone("compact-archive"), True
+    # It destroys paid spend.
+    DELETE_ANSWERS = Row(
+        "delete-answers", "campaign_acts:delete_answers", CAMPAIGN_LIFECYCLE_CAP, anyone("delete-answers"), True
     )
     EDIT_DRAFT_CAMPAIGN = Row(
         "edit-draft-campaign", "campaign_acts:edit_draft_campaign", CAMPAIGN_CREATE_CAP, anyone("new"), True

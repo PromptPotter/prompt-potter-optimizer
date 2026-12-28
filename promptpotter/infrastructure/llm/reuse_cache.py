@@ -115,14 +115,14 @@ class LLMReuseCache:
         self._namespace = namespace
         self._dir = base_dir / namespace
 
-    def _path(self, key: str) -> Path:
+    def path(self, key: str) -> Path:
         return self._dir / f"{key}.json"
 
     def _replay(self, key: str, request: ChatRequest) -> tuple[LLMResponse, BaseModel | None, FiledReply | None] | None:
         """The banked reply, read as a fresh one is, or none: an unreadable entry, or one its kind now
         refuses, is a miss, so the call re-samples."""
         try:
-            if (raw := read_bytes_optional(self._path(key))) is None:
+            if (raw := read_bytes_optional(self.path(key))) is None:
                 return None
             banked = LLMResponse.model_validate_json(raw)
             reply, filed = _read(request, banked)
@@ -150,7 +150,7 @@ class LLMReuseCache:
         key = hash_call(request, provider=provider)
         priced = f"call:{key}"
         started = time.monotonic()
-        async with _claim(self._path(key)):
+        async with _claim(self.path(key)):
             if (replayed := self._replay(key, request)) is None:
                 response = await send()
                 # The send metered itself: a later replay of its reply in this campaign meters nothing.
@@ -182,18 +182,11 @@ class LLMReuseCache:
 
     def banked(self, key: str) -> LLMResponse | None:
         try:
-            raw = read_bytes_optional(self._path(key))
+            raw = read_bytes_optional(self.path(key))
             return None if raw is None else LLMResponse.model_validate_json(raw)
         except OSError, ValueError:
             return None
 
-    def signature(self) -> tuple[int, int]:
-        """The store as it stands: its entry count and its directory's ``st_mtime_ns``, which a landed reply moves."""
-        try:
-            return sum(1 for _ in self._dir.iterdir()), self._dir.stat().st_mtime_ns
-        except FileNotFoundError:
-            return 0, 0
-
     def _save(self, key: str, response: LLMResponse) -> None:
-        write_text(self._path(key), filed_json(response, indent=2))
+        write_text(self.path(key), filed_json(response, indent=2))
         logger.debug("LLMReuseCache[%s]: saved %s", self._namespace, key)

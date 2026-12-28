@@ -31,9 +31,6 @@ class CellBinding(FrozenModel):
     suffix: bool = False
     # The unit a level of it reads in (`compiler.py::_range`); ``None`` where its value set or `score` says it.
     unit: MeasurandUnit | None = None
-    # Read off what a compaction moves (`COLD_PIPELINE_KEYS`): a read handing answers to a part that reads it rejoins
-    # them (`MeasurementArchive.whole`), and no other pays.
-    cold: bool = False
     # How it is weighed: its factor in the composite part's text (`graded_parts.composite`), `{w}` the weight (0 to 1);
     # ``None`` where none weighs it (`at_origin`, `fault`, `gain`).
     factor: str | None = None
@@ -162,7 +159,6 @@ CELL_BINDINGS: Worded[str, CellBinding] = Worded(
                 "The cell's turns as a grader reads them, else its reasoning; empty where the reply gave none, unbound "
                 "where the backend files none.",
                 kind="text",
-                cold=True,
             ),
             _row("ground_truth", "cell", "The sample's label.", kind="text", tells="label", on_error=True),
             _row("n_candidates", "cell", "How wide the ranking the truth sat in was.", tells="rank"),
@@ -187,16 +183,16 @@ CELL_BINDINGS: Worded[str, CellBinding] = Worded(
             _row("diagnostics", "pipeline", "The backend's diagnostics of the cell.", kind="many"),
             _row("outcome_note", "pipeline", "The backend's note on the cell's outcome.", kind="text"),
             _row("question", "pipeline", "The question the pipeline was asked.", kind="text", on_error=True),
-            _row("reasoning_trace", "pipeline", "The reasoning the reply carried.", kind="text", cold=True),
+            _row("reasoning_trace", "pipeline", "The reasoning the reply carried.", kind="text"),
             _row("reply_slot", "pipeline", "The JSON slot the reply was asked in.", kind="text"),
             _row("result_ranking", "pipeline", "The ranking the pipeline returned.", kind="many"),
-            _row("step_phases", "pipeline", "Each step's phases.", kind="many", cold=True),
+            _row("step_phases", "pipeline", "Each step's phases.", kind="many"),
             _row("step_timings", "pipeline", "Seconds each step took.", kind="many"),
             _row("step_tokens", "pipeline", "Tokens and price each step of the answer took.", kind="many"),
             _row("other_sends", "pipeline", "What each other send of the cell came to, per step.", kind="many"),
             _row("terminal_node", "pipeline", "The node that answered.", kind="text"),
-            _row("total_time", "pipeline", "Seconds the backend took over the cell.", cold=True),
-            _row("turns", "pipeline", "The cell's agent turns.", kind="many", cold=True),
+            _row("total_time", "pipeline", "Seconds the backend took over the cell."),
+            _row("turns", "pipeline", "The cell's agent turns.", kind="many"),
             _row("n_turns", "turn", "Agent turns the cell took."),
             _row("n_tool_calls", "turn", "Tool calls the cell's turns made."),
             _row(TURN_STEP_SUFFIX, "turn", "Turns one named step took, per step.", suffix=True),

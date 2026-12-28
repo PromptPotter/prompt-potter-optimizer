@@ -90,13 +90,7 @@ from promptpotter.infrastructure.store.io import (
     unlink_robust,
 )
 from promptpotter.infrastructure.store.layout import CampaignLayout, CycleLayout, campaign_cycles_dir, in_inner_tree
-from promptpotter.infrastructure.store.measurement_archive import (
-    COLD_ROW,
-    ArchiveFile,
-    answer_of,
-    decode_cold,
-    index_row,
-)
+from promptpotter.infrastructure.store.measurement_archive import ArchiveFile, answer_of, index_row
 from promptpotter.infrastructure.store.read_model import charge_book_fold, read_fault
 from promptpotter.infrastructure.store.ruler_store import RULER_FILE
 from promptpotter.infrastructure.store.tenant_dataset_store import (
@@ -319,7 +313,6 @@ _ARCHIVE_SHAPES: dict[ArchiveFile, Shape] = {
     ArchiveFile.CONFIG: TypeAdapter(ArchiveConfig),
     # A row a wire record writes is declared by its wire keys, never its dataclass's fields.
     ArchiveFile.CELLS: Parsed(answer_of, FILED_ROW),
-    ArchiveFile.COLD: Parsed(decode_cold, list[COLD_ROW]),  # type: ignore[valid-type]
     ArchiveFile.LOCKS: HELD,
 }
 assert set(_ARCHIVE_SHAPES) == set(ArchiveFile), "an archive file no row names"
@@ -426,8 +419,8 @@ def load(path: Path, found: Found) -> None:
             _check(shape, kind, line)
 
 
-# What a reader raises on a file it cannot take; a gzip cut short is an `EOFError`.
-LOAD_ERRORS = (OSError, ValueError, TypeError, KeyError, EOFError)
+# What a reader raises on a file it cannot take.
+LOAD_ERRORS = (OSError, ValueError, TypeError, KeyError)
 
 
 def unloadable_why(path: Path, found: Found) -> str | None:

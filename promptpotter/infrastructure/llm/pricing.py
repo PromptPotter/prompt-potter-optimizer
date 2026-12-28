@@ -189,20 +189,14 @@ def _models_to_rates(models: Mapping[str, Rate]) -> RateTable:
 
 
 def load_rates(home: Path) -> RateTable:
-    """Kept by where it reads and what the files hold. The fetch lies OVER the shipped floor, and
-    a catalogue row's `rate` over both; a home is held as the rows it prices apart from the floor,
-    so a process opening many homes holds the floor's table once."""
+    """The fetch lies OVER the shipped floor, and a catalogue row's `rate` over both."""
     path = cache_path(home)
-    listed = derived(
-        ("rates", path),
-        of=[path, BUNDLED_PATH, *catalogue_files(home)],
-        compute=lambda: _apart_from(_floor(), _cached(home).models | _catalogued(home)),
-    )
-    return derived(
-        ("rates", BUNDLED_PATH, path if listed else None),
-        of=[BUNDLED_PATH, *([path, *catalogue_files(home)] if listed else ())],
-        compute=lambda: _models_to_rates(_floor() | listed),
-    )
+
+    def laid() -> RateTable:
+        floor = RatesFile.model_validate_json(BUNDLED_PATH.read_bytes()).models
+        return _models_to_rates(floor | _cached(home).models | _catalogued(home))
+
+    return derived(("rates", path), laid, of=[path, BUNDLED_PATH, *catalogue_files(home)])
 
 
 def _catalogued(home: Path) -> dict[str, Rate]:
@@ -214,15 +208,6 @@ def _catalogued(home: Path) -> dict[str, Rate]:
         for model, row in catalogue(home).models.items()
         for provider, rate in row.rate.items()
     }
-
-
-def _floor() -> dict[str, Rate]:
-    return RatesFile.model_validate_json(BUNDLED_PATH.read_bytes()).models
-
-
-def _apart_from(floor: Mapping[str, Rate], models: Mapping[str, Rate]) -> dict[str, Rate]:
-    """The rows of *models* the floor does not price as they stand."""
-    return {name: body for name, body in models.items() if floor.get(name) != body}
 
 
 def lookup_rate(home: Path, model: str | None, provider: str | None) -> Rate | None:

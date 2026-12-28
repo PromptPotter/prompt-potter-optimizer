@@ -37,7 +37,7 @@ The latest launch is the box log's fold, never a file (`records/box.py::Box.late
 
 `python -m promptpotter <verb> --help`. What `--help` does not say:
 
-- **`compact-archive` and `land-data` are the only verbs that can destroy a measurement**: `land-data` drops each banked answer this code cannot read, counted by its `--dry-run`. `compact-archive`'s `purge-cold --apply` and `reclaim --apply` (one dataset's answers, whole, its plan naming the runs it breaks) are irreversible, and `origin`/`parent` answers are never eligible for a compaction.
+- **`delete-answers` and `land-data` are the only verbs that can destroy a measurement**: `land-data` drops each banked answer this code cannot read, counted by its `--dry-run`. `delete-answers --apply` (one dataset's answers, whole; refused while a campaign stands on one, naming it) is irreversible.
 - `land-data`, `deploy-wait` and `deploy-starts` are the data-root verbs — [`../decisions.md`](../decisions.md) § 0011.
 - Nothing the loop decides reads the noise floor (`CampaignConfig.origin_replicates`). A held-out pass holds a machine slot and an account reservation, refused `409 cycle_busy` / `409 machine_busy` rather than queued.
 

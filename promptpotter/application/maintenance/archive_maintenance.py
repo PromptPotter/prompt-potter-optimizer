@@ -1,31 +1,20 @@
 import pathlib
-from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
-from dataclasses import dataclass, field, replace
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from functools import partial
-from typing import Any
 
-from pydantic import Field, computed_field
-
+from promptpotter.application.jobs.reaper import tenants
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.paths import jobs_dir
-from promptpotter.domain.archive_row import FiledAnswer
-from promptpotter.domain.scoring import COLD_PIPELINE_KEYS, PipelineData
+from promptpotter.domain.cycle_state import WALKED_ANSWERS
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.infrastructure.store.measurement_archive import (
-    ArchiveFile,
-    CellRewrite,
-    MovedFields,
-    answer_line,
-    answer_of,
-    cold_size,
-    rejoined,
-)
-from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError, fault_said
-from promptpotter.shared.measurement_context import MeasurementRole
+from promptpotter.infrastructure.store.archive_queries import CampaignWalks
+from promptpotter.infrastructure.store.layout import inner_parts
+from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
+from promptpotter.infrastructure.store.stores import Stores, build_stores
+from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError
+from promptpotter.shared.identity import default_identity
 
 
 def archive_writers(root: pathlib.Path) -> list[str]:
@@ -34,96 +23,29 @@ def archive_writers(root: pathlib.Path) -> list[str]:
     return [f"{job.what} ({job.job_id})" for job in JobRegistry.attach(jobs_dir(root)).list_holding_spend()]
 
 
-_ELIGIBLE_ROLE = MeasurementRole.PANEL
-"""Only an answer a candidate's own walk filed compacts: the origin's and the parent's are the
-ones every later campaign replays. An answer under any other role is SKIPPED and counted by role,
-never compacted on a guess."""
-
-
-def _parsed(lines: Iterable[str]) -> list[tuple[str, FiledAnswer]]:
-    return [(line, answer_of(line)) for line in lines]
-
-
-def _in_scope(answer: FiledAnswer, dataset_hash: str | None) -> bool:
-    return dataset_hash is None or answer.dataset_hash == dataset_hash
-
-
-def _scope(stores: Stores, label: str | None) -> str | None:
-    if label is None:
-        return None
+def _scope(stores: Stores, label: str) -> str:
     digest = stores.tenant_datasets.hash_of(label)
     if digest is None:
         raise NotFoundError(f"no dataset is labelled {label!r}, so it scopes no measurement")
     return digest
 
 
-def _moved(answer: FiledAnswer) -> bool:
-    return answer.compaction is not None and answer.purged is None
-
-
-def _size(lines: Iterable[str]) -> int:
-    return sum(len(line.encode("utf-8")) for line in lines)
-
-
-class ArchiveReport(StrictModel):
-    """What a pass did, or would do.
-
-    A model rather than a dataclass because it IS the wire shape: the API answers it directly and
-    the browser's type is generated from it, so a preview and an apply cannot be described in two
-    different vocabularies. ``applied`` is the only field that separates the two."""
-
-    files_touched: int = 0
-    rows_moved: int = 0
-    bytes_before: int = 0
-    bytes_after: int = 0
-    cold_bytes: int = 0
-    archive_writers: int = 0
-    purged: int = 0
-    """Answers whose payload is gone for good: a purged cold payload, or a reclaimed answer whole.
-
-    Counted apart from the answers a pass left alone: "this was measured and we dropped its
-    payload deliberately" and "this was never compacted" are different facts, and collapsing them
-    is how a purge starts reading as if it never happened."""
-    rows_skipped_by_role: Mapping[str, int] = Field(default_factory=dict)
-    applied: bool = False
-    notes: tuple[str, ...] = Field(
-        default=(),
-        description="What the counts mean where they are not a plain success — the refusal while a cycle can still "
-        "append, files refused, answers already purged — worded once for the terminal and the browser.",
-    )
-
-    @computed_field  # type: ignore[prop-decorator]
-    @property
-    def bytes_freed(self) -> int:
-        """Net, and net is the honest number: the payload does not vanish, it moves to the cold
-        store, so the hot-side saving is reported against what the cold side cost."""
-        return self.bytes_before - self.bytes_after - self.cold_bytes
-
-
-def _notes(*, conflicts: int = 0, unrestorable: int = 0) -> tuple[str, ...]:
-    notes = []
-    if conflicts:
-        notes.append(
-            f"{conflicts} cell file(s) refused — the cold payload names an answer the file no "
-            "longer holds, so nothing was touched rather than half of it."
+def _refuse_unowned_home(stores: Stores) -> None:
+    if stores.archive_home.owner == "install" and not stores.identity.host:
+        raise OperatorInputError(
+            "This archive is the install's, shared by every account: only whoever runs this box "
+            "counts it or deletes from it.",
+            code="archive_home_owned_by_install",
         )
-    if unrestorable:
-        notes.append(
-            f"{unrestorable} answer(s) were purged on purpose — nothing to put back. They still "
-            "measure difficulty and still serve a cache hit."
+
+
+def _refuse_writers(stores: Stores) -> None:
+    if writers := archive_writers(stores.shared_root):
+        raise ConflictError(
+            f"{len(writers)} cycle(s) can still append to the shared archive ({'; '.join(writers)}), so nothing was "
+            "read or written — a rewrite could lose a row one is landing. Pause and try again.",
+            code="archive_writers",
         )
-    return tuple(notes)
-
-
-def _blocked(writers: list[str]) -> ArchiveReport:
-    return ArchiveReport(archive_writers=len(writers), notes=(_writing(writers),))
-
-
-def _writing(writers: list[str]) -> str:
-    return (
-        f"{len(writers)} cycle(s) can still append to the shared archive ({'; '.join(writers)}), so nothing was read "
-        "or written — a rewrite could lose a row one is landing. Pause and try again."
-    )
 
 
 _AGE_BANDS: tuple[tuple[str, float], ...] = (("0-7d", 7.0), ("7-30d", 30.0), ("30-90d", 90.0), ("90d+", float("inf")))
@@ -144,38 +66,26 @@ class InventoryRow(StrictModel):
     key: str
     configurations: int
     answers: int
-    hot_bytes: int
-    cold_bytes: int
+    bytes: int
 
 
 @dataclass(slots=True)
 class _Tally:
     configurations: set[str] = field(default_factory=set)
     answers: int = 0
-    hot: int = 0
-    cold: float = 0.0
+    bytes: int = 0
 
-    def add(self, *, configuration: str, hot: int, cold: float) -> None:
+    def add(self, configuration: str, size: int) -> None:
         self.configurations.add(configuration)
         self.answers += 1
-        self.hot += hot
-        self.cold += cold
+        self.bytes += size
 
     def row(self, key: str) -> InventoryRow:
-        return InventoryRow(
-            key=key,
-            configurations=len(self.configurations),
-            answers=self.answers,
-            hot_bytes=self.hot,
-            cold_bytes=round(self.cold),
-        )
+        return InventoryRow(key=key, configurations=len(self.configurations), answers=self.answers, bytes=self.bytes)
 
 
 class ArchiveInventory(StrictModel):
-    """What the archive HOLDS, cut three ways — never what a pass would do to it.
-
-    Apart from :class:`ArchiveReport` because the two answer different questions: that one is a plan over the answers a
-    mode is eligible to touch, this one is a census over every answer there is."""
+    """What the archive HOLDS, cut three ways."""
 
     by_dataset: list[InventoryRow]
     by_role: list[InventoryRow]
@@ -192,7 +102,7 @@ class ArchiveInventory(StrictModel):
 
 
 class ArchiveDatasets(StrictModel):
-    """The labels a scoped pass may name: each the account's, with an answer in its archive."""
+    """The labels a deletion may name: each the account's, with an answer in its archive."""
 
     labels: list[str]
 
@@ -205,7 +115,7 @@ def archive_datasets(stores: Stores) -> ArchiveDatasets:
 
 def _by_bytes(tallies: Mapping[str, _Tally]) -> list[InventoryRow]:
     rows = [tally.row(key) for key, tally in tallies.items()]
-    rows.sort(key=lambda r: r.hot_bytes + r.cold_bytes, reverse=True)
+    rows.sort(key=lambda r: r.bytes, reverse=True)
     return rows
 
 
@@ -222,7 +132,7 @@ def inventory_measurement_archive(stores: Stores, *, dataset: str | None = None)
     """Off the cell files: an evidence read hides what lies outside its task's memory fence."""
     _refuse_unowned_home(stores)
     archive = stores.archive
-    digest = _scope(stores, dataset)
+    digest = None if dataset is None else _scope(stores, dataset)
     named: dict[str, list[str]] = {}
     for label, held_hash in sorted(stores.tenant_datasets.labels().items()):
         named.setdefault(held_hash, []).append(label)
@@ -234,23 +144,18 @@ def inventory_measurement_archive(stores: Stores, *, dataset: str | None = None)
     held: set[tuple[str, str]] = set()
 
     for file_key in archive.keys(ArchiveFile.CELLS):
-        answers = _parsed(archive.detail_lines(file_key))
-        moved = sum(1 for _, answer in answers if _moved(answer))
-        cold_each = archive.cold_bytes_on_disk(file_key) / moved if moved else 0.0
-        for line, answer in answers:
-            if not _in_scope(answer, digest):
+        for size, answer in archive.sized(file_key):
+            if digest not in (None, answer.dataset_hash):
                 continue
             configuration = answer.config_key
             held.add((configuration, answer.dataset_hash))
-            hot = len(line.encode("utf-8"))
-            cold = cold_each if _moved(answer) else 0.0
             for table, key in (
                 (by_dataset, _label(named, answer.dataset_hash)),
                 (by_role, answer.role.value),
                 (by_age, _age_band(answer.created_at, now=now)),
             ):
-                table.setdefault(key, _Tally()).add(configuration=configuration, hot=hot, cold=cold)
-            total.add(configuration=configuration, hot=hot, cold=cold)
+                table.setdefault(key, _Tally()).add(configuration, size)
+            total.add(configuration, size)
 
     orphans = sum(
         1 for entry in archive.list_all(dataset_hash=digest) if (entry.config_key, entry.dataset_hash) not in held
@@ -265,239 +170,63 @@ def inventory_measurement_archive(stores: Stores, *, dataset: str | None = None)
     )
 
 
-@dataclass(frozen=True, slots=True)
-class _Swept:
-    rows: int
-    bytes_before: int
-    bytes_after: int
-    cold_bytes: int
+class AnswersDeletion(StrictModel):
+    """What deleting one dataset's answers took, or would take where not ``applied``."""
+
+    files: int
+    answers: int
+    bytes: int
+    applied: bool
 
 
-@dataclass(frozen=True, slots=True)
-class _Purged:
-    rows: int
-    freed: int
+def _standing_on(account: Stores, gone: set[str]) -> list[str]:
+    """Its campaigns one of whose walks, or of whose inner runs', took an answer of *gone*, a replayed one too, and
+    those whose records could not say."""
+    campaigns = account.campaigns
+    ids = set(campaigns.list_campaign_ids())
+    inner = [owner for _, owner in inner_parts(campaigns.workspace.parent, campaigns.workspace.name)]
+    held = set[str]()
+    for tree in (campaigns, *(campaigns.in_inner_tree(owner) for owner in inner if owner[0].campaign_id in ids)):
+        walk = tree.walk_campaigns(lifecycle="all")
+        walks = [CampaignWalks(tree, campaign.campaign_id) for campaign in walk.foldable]
+        took = {
+            one.campaign_id
+            for one in walks
+            if gone & (walk.read(one.campaign_id, partial(one.read, WALKED_ANSWERS)) or frozenset())
+        } | walk.unreadable.keys()
+        held |= {tree.inside[0].campaign_id} if took and tree.inside else took
+    return sorted(held)
 
 
-@dataclass(frozen=True, slots=True)
-class _Conflict:
-    """The cold payload names an answer the detail file no longer holds, so nothing was touched."""
+def _refuse_stood_on(stores: Stores, gone: set[str]) -> None:
+    """A campaign without the answers it walked can be neither resumed, graded nor exported, so none is left so."""
+    accounts = [stores]
+    if stores.archive_home.owner == "install":
+        accounts = [build_stores(default_identity(home.name), root=stores.root) for home in tenants(stores.root)]
+    held = [cid if one is stores else f"{one.tenant_id}/{cid}" for one in accounts for cid in _standing_on(one, gone)]
+    if held:
+        said = f"{len(held)} campaign(s) stand on these answers or cannot be read. Delete them first: "
+        raise ConflictError(f"{said}{', '.join(held)}.", code="answers_stood_on")
 
 
-@dataclass(frozen=True, slots=True)
-class _FileOutcome:
-    # `None`: the file holds nothing this pass moves.
-    change: _Swept | _Purged | _Conflict | None
-    skipped: Mapping[str, int] = field(default_factory=dict)
-    unrestorable: int = 0
-
-
-# A cell or cold file's lines and payload, and the dataset hash it is scoped to, keyword.
-_Transform = Callable[..., tuple[CellRewrite | None, _FileOutcome]]
-
-
-def _each_file(
-    stores: Stores, kind: ArchiveFile, verb: str, transform: _Transform, *, dataset: str | None, apply: bool
-) -> ArchiveReport:
-    """Every rewriting pass's door: refused on a home not the caller's, and while a cycle can still
-    append; each file of *kind* planned, and written only where *apply*."""
+def delete_dataset_answers(stores: Stores, *, dataset: str, apply: bool = False) -> AnswersDeletion:
     _refuse_unowned_home(stores)
-    if writers := archive_writers(stores.shared_root):
-        return _blocked(writers)
-    scoped = partial(transform, dataset_hash=_scope(stores, dataset))
-
-    def gated(lines: list[str], cold: list[MovedFields]) -> tuple[CellRewrite | None, _FileOutcome]:
-        rewrite, outcome = scoped(lines, cold)
-        return (rewrite if apply else None), outcome
-
-    outcomes: list[_FileOutcome] = []
-    unread: list[str] = []
-    for file_key in stores.archive.keys(kind):
-        try:
-            outcomes.append(stores.archive.rewrite_cell_file(file_key, gated))
-        except Exception as fault:  # noqa: BLE001 -- a file it cannot rewrite is the report's note
-            unread.append(f"{verb} {file_key}: {fault_said(fault)[0]}")
-    return _folded(outcomes, applied=apply, unread=unread)
-
-
-def _folded(outcomes: Iterable[_FileOutcome], *, applied: bool, unread: list[str]) -> ArchiveReport:
-    touched = rows = before = after = cold = conflicts = purged = unrestorable = 0
-    skipped: Counter[str] = Counter()
-    for outcome in outcomes:
-        skipped.update(outcome.skipped)
-        unrestorable += outcome.unrestorable
-        match outcome.change:
-            case _Swept() as moved:
-                touched += 1
-                rows += moved.rows
-                before += moved.bytes_before
-                after += moved.bytes_after
-                cold += moved.cold_bytes
-            case _Purged() as gone:
-                touched += 1
-                rows += gone.rows
-                purged += gone.rows
-                # Rides `bytes_before` so `bytes_freed` reads positive with no negative cold figure.
-                before += gone.freed
-            case _Conflict():
-                conflicts += 1
-            case None:
-                pass
-    return ArchiveReport(
-        files_touched=touched,
-        rows_moved=rows,
-        bytes_before=before,
-        bytes_after=after,
-        cold_bytes=cold,
-        purged=purged + unrestorable,
-        rows_skipped_by_role=dict(skipped),
-        applied=applied,
-        notes=(*_notes(conflicts=conflicts, unrestorable=unrestorable), *unread),
-    )
-
-
-# A cell FILE spans datasets and roles, so scope is read off each ANSWER: by file, a pass moves another dataset's rows.
-def _compacted(
-    lines: list[str], cold: list[MovedFields], *, dataset_hash: str | None, stamped_at: str
-) -> tuple[CellRewrite | None, _FileOutcome]:
-    out: list[str] = []
-    moving: list[MovedFields] = []
-    skipped: dict[str, int] = {}
-
-    for line, answer in _parsed(lines):
-        if not _in_scope(answer, dataset_hash) or answer.compaction is not None:
-            out.append(line)
-            continue
-        if answer.role != _ELIGIBLE_ROLE:
-            skipped[answer.role.value] = skipped.get(answer.role.value, 0) + 1
-            out.append(line)
-            continue
-
-        pipeline = answer.cell.pipeline
-        moved: dict[str, Any] = {
-            f: value for f in sorted(COLD_PIPELINE_KEYS) if (value := getattr(pipeline, f)) is not None
-        }
-        if not moved:
-            out.append(line)
-            continue
-
-        moving.append(MovedFields(answer.answer, PipelineData(**moved)))
-        absent: dict[str, Any] = dict.fromkeys(moved)
-        kept = replace(answer.cell, pipeline=replace(pipeline, **absent))
-        out.append(answer_line(replace(answer, cell=kept, compaction=stamped_at)))
-
-    if not moving:
-        return None, _FileOutcome(None, skipped=skipped)
-    payload = [*cold, *moving]
-    moved_off = _Swept(len(moving), _size(lines), _size(out), cold_size(payload) - cold_size(cold))
-    return CellRewrite(out, payload), _FileOutcome(moved_off, skipped=skipped)
-
-
-def _refuse_unowned_home(stores: Stores) -> None:
-    if stores.archive_home.owner == "install" and not stores.identity.host:
-        raise OperatorInputError(
-            "This archive is the install's, shared by every account: only whoever runs this box "
-            "counts, compacts, restores or purges it.",
-            code="archive_home_owned_by_install",
-        )
-
-
-def compact_measurement_archive(stores: Stores, *, dataset: str | None = None, apply: bool = False) -> ArchiveReport:
-    transform = partial(_compacted, stamped_at=utcnow_iso())
-    return _each_file(stores, ArchiveFile.CELLS, "compact", transform, dataset=dataset, apply=apply)
-
-
-_Split = tuple[dict[str, MovedFields], list[MovedFields]]
-
-
-def _split_cold(
-    answers: list[tuple[str, FiledAnswer]], cold: list[MovedFields], dataset_hash: str | None
-) -> _Split | None:
-    scoped = {a.answer: _in_scope(a, dataset_hash) for _, a in answers}
-    mine: dict[str, MovedFields] = {}
-    rest: list[MovedFields] = []
-    for moved in cold:
-        if moved.answer not in scoped:
-            return None
-        if scoped[moved.answer]:
-            mine[moved.answer] = moved
-        else:
-            rest.append(moved)
-    return mine, rest
-
-
-def _restored(
-    lines: list[str], cold: list[MovedFields], *, dataset_hash: str | None
-) -> tuple[CellRewrite | None, _FileOutcome]:
-    answers = _parsed(lines)
-    unrestorable = sum(1 for _, a in answers if a.purged is not None and _in_scope(a, dataset_hash))
-    split = _split_cold(answers, cold, dataset_hash)
-    if split is None:
-        return None, _FileOutcome(_Conflict(), unrestorable=unrestorable)
-    mine, rest = split
-    if not mine:
-        return None, _FileOutcome(None, unrestorable=unrestorable)
-    new_lines = [
-        answer_line(replace(rejoined(a, mine[a.answer].pipeline), compaction=None)) if a.answer in mine else line
-        for line, a in answers
+    _refuse_writers(stores)
+    archive, digest = stores.archive, _scope(stores, dataset)
+    files = [
+        found
+        for file_key in archive.keys(ArchiveFile.CELLS)
+        if (found := [(size, held.answer) for size, held in archive.sized(file_key) if held.dataset_hash == digest])
     ]
-    moved_back = _Swept(len(mine), _size(lines), _size(new_lines), 0)
-    return CellRewrite(new_lines, rest), _FileOutcome(moved_back, unrestorable=unrestorable)
-
-
-def restore_measurement_archive(stores: Stores, *, dataset: str | None = None, apply: bool = False) -> ArchiveReport:
-    return _each_file(stores, ArchiveFile.CELLS, "restore", _restored, dataset=dataset, apply=apply)
-
-
-def _purged(
-    lines: list[str], cold: list[MovedFields], *, dataset_hash: str | None, stamped_at: str
-) -> tuple[CellRewrite | None, _FileOutcome]:
-    answers = _parsed(lines)
-    split = _split_cold(answers, cold, dataset_hash)
-    if split is None:
-        return None, _FileOutcome(_Conflict())
-    mine, rest = split
-    if not mine:
-        return None, _FileOutcome(None)
-    stamped = [answer_line(replace(a, purged=stamped_at)) if a.answer in mine else line for line, a in answers]
-    gone = _Purged(len(mine), cold_size(cold) - cold_size(rest))
-    return CellRewrite(stamped, rest), _FileOutcome(gone)
-
-
-def purge_cold_store(stores: Stores, *, dataset: str | None = None, apply: bool = False) -> ArchiveReport:
-    transform = partial(_purged, stamped_at=utcnow_iso())
-    return _each_file(stores, ArchiveFile.COLD, "purge", transform, dataset=dataset, apply=apply)
-
-
-def _reclaimed(
-    lines: list[str], cold: list[MovedFields], *, dataset_hash: str | None
-) -> tuple[CellRewrite | None, _FileOutcome]:
-    answers = _parsed(lines)
-    gone = [a for _, a in answers if _in_scope(a, dataset_hash)]
-    if not gone:
-        return None, _FileOutcome(None)
-    kept = [line for line, a in answers if not _in_scope(a, dataset_hash)]
-    deleted = {a.answer for a in gone}
-    rest = [moved for moved in cold if moved.answer not in deleted]
-    freed = _size(lines) - _size(kept) + cold_size(cold) - cold_size(rest)
-    return CellRewrite(kept, rest), _FileOutcome(_Purged(len(gone), freed))
-
-
-def reclaim_dataset(stores: Stores, *, dataset: str | None, apply: bool = False) -> ArchiveReport:
-    """Deletes every answer *dataset* measured, hot and cold, then the index rows left standing on nothing."""
-    if dataset is None:
-        raise OperatorInputError(
-            "A reclaim deletes ONE dataset's answers, and this one is scoped to none: name the dataset it deletes.",
-            code="reclaim_names_no_dataset",
-        )
-    report = _each_file(stores, ArchiveFile.CELLS, "reclaim", _reclaimed, dataset=dataset, apply=apply)
-    if apply and not report.archive_writers:
-        stores.archive.reindex(apply=True)
-    return report
+    gone = {answer: size for found in files for size, answer in found}
+    if gone:
+        _refuse_stood_on(stores, set(gone))
+    if apply:
+        archive.delete_measured(digest)
+    return AnswersDeletion(files=len(files), answers=len(gone), bytes=sum(gone.values()), applied=apply)
 
 
 def reindex_measurement_archive(stores: Stores, *, apply: bool = False) -> dict[str, int]:
     """Plans unless *apply*; refused, naming them, while a cycle can still append: its row would land in no index."""
-    if writers := archive_writers(stores.shared_root):
-        raise ConflictError(_writing(writers), code="archive_writers")
+    _refuse_writers(stores)
     return stores.archive.reindex(apply=apply)

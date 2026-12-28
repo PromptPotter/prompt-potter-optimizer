@@ -2,8 +2,8 @@
 
 import asyncio
 import enum
-from collections.abc import Callable, Sequence
-from typing import Final, Self, get_args
+from collections.abc import Sequence
+from typing import Final, Self
 
 from promptpotter.application.commands.dispatcher import Dispatched, DispatchedToDraft
 from promptpotter.application.datasets.checkin_files import rows_first
@@ -15,21 +15,14 @@ from promptpotter.application.datasets.origin_resolve import resolve_origin_turn
 from promptpotter.application.initialization.mint import file_root, refuse_root_named
 from promptpotter.application.initialization.roots import bare_name
 from promptpotter.application.jobs.launcher.opening import destroying, refuse_taken_campaign
-from promptpotter.application.maintenance.archive_maintenance import (
-    ArchiveReport,
-    compact_measurement_archive,
-    purge_cold_store,
-    reclaim_dataset,
-    restore_measurement_archive,
-)
+from promptpotter.application.maintenance.archive_maintenance import AnswersDeletion, delete_dataset_answers
 from promptpotter.application.pipeline_resolve import draft_pipeline, draft_source, source_served
 from promptpotter.application.views.readout import checkin_readout
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.checkin_draft import DatasetBasis, OriginResolution
 from promptpotter.domain.command_payloads import (
     ArchiveCampaignPayload,
-    ArchiveMode,
-    CompactArchivePayload,
+    DeleteAnswersPayload,
     DeleteDatasetPayload,
     DiscardDraftPayload,
     EditCampaignPayload,
@@ -228,16 +221,6 @@ async def resolve_origin(dispatched: DispatchedToDraft[ResolveOriginPayload]) ->
     return ResolveOriginResponse(resolution=turned.resolution, draft=wire)
 
 
-#: Each mode's pass, every one called alike: the stores, the dataset it is scoped to, and `apply`.
-_PASS: dict[ArchiveMode, Callable[..., ArchiveReport]] = {
-    "compact": compact_measurement_archive,
-    "restore": restore_measurement_archive,
-    "purge-cold": purge_cold_store,
-    "reclaim": reclaim_dataset,
-}
-assert set(_PASS) == set(get_args(ArchiveMode.__value__)), "an archive mode runs no pass"
-
-
-def compact_archive(dispatched: Dispatched[CompactArchivePayload]) -> ArchiveReport:
-    stores, payload = dispatched.dispatcher.stores, dispatched.payload
-    return _PASS[payload.mode](stores, dataset=payload.dataset, apply=payload.apply)
+def delete_answers(dispatched: Dispatched[DeleteAnswersPayload]) -> AnswersDeletion:
+    payload = dispatched.payload
+    return delete_dataset_answers(dispatched.dispatcher.stores, dataset=payload.dataset, apply=payload.apply)

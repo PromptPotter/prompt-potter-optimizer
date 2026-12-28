@@ -949,9 +949,9 @@ def _located(root: Root, name: str) -> tuple[Path, PipelineManifest | ManifestSw
     return directory, _read_manifest(path, file_sig(path))
 
 
-def manifest_stamps(root: Root) -> tuple[tuple[Path, Signature | None], ...]:
-    # Every manifest, so an edit to what a switch extends re-resolves the switch.
-    return tuple((path, file_sig(path)) for path in (manifest_file(root, d) for d in _folders(root).values()))
+def manifest_files(root: Root) -> list[Path]:
+    """Every manifest a selection may read, a switch's and those it extends alike."""
+    return [manifest_file(root, directory) for directory in _folders(root).values()]
 
 
 def _whole(root: Root, name: str) -> PipelineManifest:
@@ -1236,7 +1236,8 @@ def _chosen(choice: OptimizationConfig, root: Root) -> ManifestSelection:
     overlay = json.dumps({n: dict(o.config) for n, o in choice.nodes.items()}, sort_keys=True)
     # The catalogue is read here, outside the cache: what it offers is handed in, and each call finished off it.
     offered = tuple(menu(root.home, "optimizer"))
-    laid = _select(root, name, manifest_stamps(root), choice.call_target, overlay, choice.arm_gate, offered)
+    stamped = tuple((path, file_sig(path)) for path in manifest_files(root))
+    laid = _select(root, name, stamped, choice.call_target, overlay, choice.arm_gate, offered)
     floors, clamp = _effort_floors(root.home, laid.schema), choice.determinism
     calls = {n: finished_call(root.home, c, floor=floors.get(n), clamp=clamp) for n, c in laid.node_configs.items()}
     # A level or a limit is the mint's to ask (`preflight.py::call_refusal`): a card that moved closes no campaign to

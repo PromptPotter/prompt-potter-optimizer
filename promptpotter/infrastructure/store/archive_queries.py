@@ -122,15 +122,10 @@ def buying_cycle(stores: Stores, walk: CampaignWalk, answer: str) -> CycleHop | 
     return next(filter(None, found), None)
 
 
-def walked_answers(stores: Stores, cells: Collection[WalkedCell], *, cold: bool) -> list[MeasuredCell]:
-    """Each as its walk graded it, rejoined with what a compaction moved where *cold* (`Evaluator.reads_cold`), so no
-    other read pays for it."""
+def walked_answers(stores: Stores, cells: Collection[WalkedCell]) -> list[MeasuredCell]:
+    """Each as its walk graded it."""
     filed = stores.archive.filed(at.answer for at in cells)
-    return [
-        (stores.archive.whole(filed[at.answer]) if cold else filed[at.answer]).cell.as_walked(at)
-        for at in cells
-        if at.answer in filed
-    ]
+    return [filed[at.answer].cell.as_walked(at) for at in cells if at.answer in filed]
 
 
 def _configurations_on(stores: Stores, bank: Bank, keys: frozenset[str]) -> list[ArchiveEntry]:
@@ -152,14 +147,12 @@ def bench_reads(stores: Stores, *, bank: Bank, sample_keys: frozenset[str]) -> i
     return len(graded)
 
 
-def load_population(stores: Stores, entry: ArchiveEntry, bank: Bank, *, cold: bool = False) -> list[FiledAnswer]:
-    """The configuration's answers on *bank*'s rows, whichever bank measured them; rejoined with what a compaction
-    moved where *cold* (`Evaluator.reads_cold`), so only a grade reading it pays."""
+def load_population(stores: Stores, entry: ArchiveEntry, bank: Bank) -> list[FiledAnswer]:
+    """The configuration's answers on *bank*'s rows, whichever bank measured them."""
     answers = stores.archive.measured(entry, frozenset(bank.position_of))
     if (remembered := _remembered()) is not None:
         answers = [answer for answer in answers if remembered(answer)]
-    held = list(standing(answers).values())
-    return [stores.archive.whole(answer) for answer in held] if cold else held
+    return list(standing(answers).values())
 
 
 def list_populations(stores: Stores, bank: Bank) -> list[ArchiveEntry]:

@@ -103,14 +103,9 @@ class WalkState:
         return filed
 
     def replay(self, sample: Sample) -> MeasuredCell | None:
-        """Its archived answer, a deprecated one included: a pair is measured once. Rejoined, once, with what a
-        compaction moved where a part reads it (`Evaluator.reads_cold`)."""
+        """Its archived answer, a deprecated one included: a pair is measured once."""
         filed = self.advance() if self.filed is None else self.filed
-        if (held := filed.get(sample.key)) is None:
-            return None
-        if self.evaluator.reads_cold:
-            held = filed[sample.key] = self.session.store.archive.whole(held)
-        return held.cell
+        return None if (held := filed.get(sample.key)) is None else held.cell
 
     def rereads(self, sample: Sample) -> bool:
         """A replay the bound meter prices nothing for: it waits on no ceiling, takes no spend stop."""

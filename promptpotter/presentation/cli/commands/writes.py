@@ -12,12 +12,12 @@ from promptpotter.application.cycle_addressing import cycle_target
 from promptpotter.application.datasets.startability import deployment_extras
 from promptpotter.application.maintenance.archive_maintenance import reindex_measurement_archive
 from promptpotter.application.maintenance.landing import Landing, holding_landing, land, last_landing
-from promptpotter.application.views.render.maintenance import render_compaction, render_landing
+from promptpotter.application.views.render.maintenance import render_deletion, render_landing
 from promptpotter.application.views.traces import send_finished
 from promptpotter.config.logging import setup_logging
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.command_kinds import CommandKind, Door
-from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CompactArchivePayload, CyclePayload
+from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CyclePayload, DeleteAnswersPayload
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.presentation.cli.main import budget_from_args
 from promptpotter.shared.command_result import CommandResult
@@ -104,15 +104,13 @@ async def cmd_land_data(args: argparse.Namespace) -> CommandResult:
     )
 
 
-async def cmd_compact_archive(args: argparse.Namespace) -> CommandResult:
-    payload = OperatorInputError.validating(CompactArchivePayload, given_fields(args, CompactArchivePayload))
+async def cmd_delete_answers(args: argparse.Namespace) -> CommandResult:
+    payload = OperatorInputError.validating(DeleteAnswersPayload, given_fields(args, DeleteAnswersPayload))
     sent = await CommandDispatcher(args.stores).answer(
-        campaign_acts.compact_archive, CommandCall(payload, door=Door.TERMINAL)
+        campaign_acts.delete_answers, CommandCall(payload, door=Door.TERMINAL)
     )
     report = sent.result
-    return CommandResult(
-        data=report.model_dump(mode="json"), human=render_compaction(payload.mode, report, dataset=payload.dataset)
-    )
+    return CommandResult(data=report.model_dump(mode="json"), human=render_deletion(report, dataset=payload.dataset))
 
 
 async def cmd_reindex(args: argparse.Namespace) -> CommandResult:

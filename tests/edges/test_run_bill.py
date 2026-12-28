@@ -10,7 +10,7 @@ from factories import filed, filed_under, priced, replayed_call, workspace
 
 from edges.factories import laid_ledger, spend_book
 from edges.spend_world import _billing_on, _sent_on
-from promptpotter.application.maintenance.archive_maintenance import purge_cold_store
+from promptpotter.application.maintenance.archive_maintenance import delete_dataset_answers
 from promptpotter.application.scoring.sample_measurement import emit_replayed_step_tokens
 from promptpotter.config.settings import settings
 from promptpotter.domain.campaign_config import ConfigPatch
@@ -28,7 +28,7 @@ from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.read_model import money_on, read_line
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import PayloadInvalidError
-from promptpotter.shared.identity import IdentityContext, TenantId, UserId, default_identity
+from promptpotter.shared.identity import IdentityContext, TenantId, UserId
 
 
 def _replayed(book: SpendBook, ledger: CycleEventLog, usd: float) -> None:
@@ -129,7 +129,7 @@ def test_a_ledger_file_shared_by_two_writers_loses_no_bill_to_the_index(ledger_i
     )
 
 
-# The refused purge reads the cell the named home carried.
+# The refused deletion reads the cell the named home carried.
 @pytest.mark.usefixtures("run_bound")
 def test_a_cell_one_account_paid_replays_free_to_another_only_from_a_named_home(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
@@ -160,8 +160,7 @@ def test_a_cell_one_account_paid_replays_free_to_another_only_from_a_named_home(
     assert bank_and_replay("lab") == (["k"], 0), (
         "a named home did not carry one account's cell to another, or its replay billed him"
     )
-    # Only the host purges the home every account's cells live in.
+    # Only the host deletes from the home every account's cells live in.
     with pytest.raises(PayloadInvalidError):
-        purge_cold_store(account("ada-id"), apply=True)
-    assert replayed_by_bob() == ["k"], "an account's refused purge still took the shared home"
-    purge_cold_store(workspace(default_identity()), apply=True)
+        delete_dataset_answers(account("ada-id"), dataset="aime", apply=True)
+    assert replayed_by_bob() == ["k"], "an account's refused deletion still took the shared home"

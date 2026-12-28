@@ -1,4 +1,3 @@
-import gzip
 import json
 import re
 import uuid
@@ -6,7 +5,7 @@ from collections.abc import Callable, Iterable, Iterator, Mapping
 from dataclasses import replace
 from enum import Enum
 from pathlib import Path
-from typing import Any, NamedTuple, Required
+from typing import Any
 
 from promptpotter.config.paths import MEASUREMENTS_DIR
 from promptpotter.domain.archive_row import ArchiveConfig, ArchiveEntry, FiledAnswer
@@ -15,22 +14,17 @@ from promptpotter.domain.measurement_provenance import REUSABLE_MIN_GRADE, meets
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain, laid_chain
 from promptpotter.domain.pipeline_schema import config_key
 from promptpotter.domain.results_health import is_deprecated
-from promptpotter.domain.scoring import COLD_PIPELINE_KEYS, PIPELINE_ROW, MeasuredCell, PipelineData
+from promptpotter.domain.scoring import MeasuredCell
 from promptpotter.domain.strict_model import filed_dump
-from promptpotter.domain.wire_record import typed_record
 from promptpotter.infrastructure.store.io import (
     ARCHIVE_LOCKS_FILE,
     KeyedLocks,
     KeyHold,
-    PairWrite,
     archive_locks,
-    file_stat,
-    gzipped,
     iter_files,
     read_lines,
     replace_lines,
     rewrite_lines,
-    rewrite_pair,
     write_json,
 )
 from promptpotter.infrastructure.store.read_model import KeptRows, Log, RowTail, read_file
@@ -58,7 +52,6 @@ class ArchiveFile(Enum):
     INDEX = ("", "index.jsonl", False)
     CONFIG = ("configs", ".json", True)
     CELLS = ("cells", ".jsonl", True)
-    COLD = ("cold", ".jsonl.gz", True)
     # Every walk's claims, one per cell, held until its holder filed the cell's answer or gave it up, and every archive
     # file's write lock (`io.py::write_lock`): one byte per key.
     LOCKS = ("", ARCHIVE_LOCKS_FILE, False)
@@ -162,10 +155,6 @@ def answer_of(line: str | bytes) -> FiledAnswer:
     return answer
 
 
-def answer_line(answer: FiledAnswer) -> str:
-    return json.dumps(answer.wire(), separators=(",", ":"), ensure_ascii=False) + "\n"
-
-
 def standing_rank(answer: FiledAnswer) -> tuple[bool, str, str]:
     """A cell's filed answers rank by one key: a live answer (neither errored nor deprecated) first, then the
     higher provenance grade, then the oldest; so a later answer never displaces what a closed round read."""
@@ -182,59 +171,12 @@ def standing(answers: Iterable[FiledAnswer]) -> dict[str, FiledAnswer]:
     return taken
 
 
-class MovedFields(NamedTuple):
-    """What a compaction took off one answer; ``pipeline`` holds those fields and no other."""
+def _keep_lines(path: Path, stands: Callable[[str], bool]) -> None:
+    def keep(lines: list[str]) -> tuple[list[str] | None, None]:
+        kept = [line for line in lines if stands(line)]
+        return (kept if len(kept) < len(lines) else None), None
 
-    answer: str
-    pipeline: PipelineData
-
-
-def rejoined(answer: FiledAnswer, moved: PipelineData) -> FiledAnswer:
-    """Only FILLS: the answer on disk is the truth for what it still holds."""
-    hot = answer.cell.pipeline
-    back = {f: getattr(moved, f) for f in COLD_PIPELINE_KEYS if getattr(hot, f) is None}
-    return replace(answer, cell=replace(answer.cell, pipeline=replace(hot, **back)))
-
-
-class CellRewrite(NamedTuple):
-    """A cell file's detail lines and its WHOLE cold payload after a rewrite; the last entry per answer wins."""
-
-    lines: list[str]
-    cold: list[MovedFields]
-
-
-def _by_answer(moved: Iterable[MovedFields]) -> list[MovedFields]:
-    return list({m.answer: m for m in moved}.values())
-
-
-# A cold line, by wire key: the answer's address, and the pipeline fields a compaction moved (`PIPELINE_ROW`'s hints).
-_MOVED_HINTS = {key: PIPELINE_ROW.__annotations__[key] for key in sorted(COLD_PIPELINE_KEYS)}
-_MOVED = typed_record("ColdPipeline", "The fields a compaction moved.", _MOVED_HINTS, module=__name__, open=False)
-COLD_ROW = typed_record(
-    "ColdRecord",
-    "One line of a gzipped cold file, as `_encode_cold` writes it.",
-    {"k": Required[str], "pd": Required[_MOVED]},
-    module=__name__,
-    open=False,
-)
-
-
-def _encode_cold(moved: list[MovedFields]) -> bytes | None:
-    if not moved:
-        return None
-    blob = "\n".join(json.dumps({"k": m.answer, "pd": m.pipeline.wire()}, separators=(",", ":")) for m in moved)
-    return gzipped(blob)
-
-
-def decode_cold(raw: bytes) -> list[MovedFields]:
-    text = gzip.decompress(raw).decode("utf-8")
-    held = [json.loads(line) for line in text.splitlines() if line.strip()]
-    moved = [(e["k"], {k: v for k, v in e["pd"].items() if k in COLD_PIPELINE_KEYS}) for e in held]
-    return [MovedFields(key, PipelineData.from_wire(pd)) for key, pd in moved]
-
-
-def cold_size(moved: Iterable[MovedFields]) -> int:
-    return len(_encode_cold(_by_answer(moved)) or b"")
+    rewrite_lines(path, keep)
 
 
 class MeasurementArchive:
@@ -341,12 +283,6 @@ class MeasurementArchive:
         held = {key: self._cells(key) for key in set(files.values()) if is_address(key)}
         return {ref: held[key][ref] for ref, key in files.items() if ref in held.get(key, {})}
 
-    def whole(self, answer: FiledAnswer) -> FiledAnswer:
-        """*answer* with what a compaction moved off it; a purged answer comes back as it stands."""
-        cold = self.read_cold(answer.answer.partition(".")[0])
-        moved = next((m.pipeline for m in cold if m.answer == answer.answer), None)
-        return answer if moved is None else rejoined(answer, moved)
-
     def population(self, entry: ArchiveEntry) -> list[FiledAnswer]:
         found = [
             answer
@@ -377,52 +313,22 @@ class MeasurementArchive:
     def entry(self, key: str, dataset_hash: str) -> ArchiveEntry | None:
         return self._live_rows().get(_fold_key(key, dataset_hash))
 
-    def cold_path(self, file_key: str) -> Path:
-        return self.path(ArchiveFile.COLD, file_key)
+    def sized(self, file_key: str) -> list[tuple[int, FiledAnswer]]:
+        """Each answer beside the bytes its line takes."""
+        return [(len(line.encode("utf-8")), answer_of(line)) for line in read_lines(self.cell_path(file_key))]
 
-    def detail_lines(self, file_key: str) -> list[str]:
-        return read_lines(self.cell_path(file_key))
-
-    def rewrite_cell_file[T](
-        self, file_key: str, transform: Callable[[list[str], list[MovedFields]], tuple[CellRewrite | None, T]]
-    ) -> T:
-        """*transform* takes RAW detail lines and the cold payload and must hand back every line it keeps.
-        The cold file bridges through the union of both payloads: it grows before the lines swap and
-        shrinks after, so every moved field is in one file or the other at every instant."""
-
-        def paired(lines: list[str], held: bytes | None) -> tuple[PairWrite | None, T]:
-            cold = [] if held is None else decode_cold(held)
-            rewrite, result = transform(lines, cold)
-            if rewrite is None:
-                return None, result
-            union = _by_answer([*cold, *rewrite.cold])
-            bridge = held if union == cold else _encode_cold(union)
-            after = _by_answer(rewrite.cold)
-            final = bridge if after == union else _encode_cold(after)
-            return PairWrite(rewrite.lines, bridge, final), result
-
-        return rewrite_pair(self.cell_path(file_key), self.cold_path(file_key), paired)
-
-    def cold_bytes_on_disk(self, file_key: str) -> int:
-        try:
-            return file_stat(self.cold_path(file_key)).st_size
-        except OSError:
-            return 0
-
-    def read_cold(self, file_key: str) -> list[MovedFields]:
-        return read_file(self.cold_path(file_key), decode_cold) or []
+    def delete_measured(self, dataset_hash: str) -> None:
+        """Every answer the bank measured, then the index lines left standing on none."""
+        for file_key in self.keys(ArchiveFile.CELLS):
+            _keep_lines(self.cell_path(file_key), lambda line: answer_of(line).dataset_hash != dataset_hash)
+        self.drop_unanswered()
 
     def drop_unanswered(self) -> None:
         """Each index line no answer stands behind goes; one whose answers stand undescribed stays, where `reindex`
         drops it. A writer registers before it files, so its caller answers for there being none."""
         answers = (answer for file_key in self.keys(ArchiveFile.CELLS) for answer in self.answers(file_key))
         held = {_fold_key(answer.config_key, answer.dataset_hash) for answer in answers}
-
-        def keep(lines: list[str]) -> tuple[list[str] | None, None]:
-            kept = [line for line in lines if index_row(line)[0] in held]
-            return (kept if len(kept) < len(lines) else None), None
-
-        rewrite_lines(self._index_path(), keep)
+        _keep_lines(self._index_path(), lambda line: index_row(line)[0] in held)
 
     def reindex(self, *, apply: bool) -> dict[str, int]:
         if not apply:

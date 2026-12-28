@@ -70,6 +70,7 @@ from promptpotter.domain.scoring import (
 )
 from promptpotter.infrastructure.llm.reuse_cache import hash_call
 from promptpotter.shared.errors import OperatorInputError
+from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.statistics import TWO_VALUES
 
 # The eval's own helpers beside the rows; no formula writes one (the compiler's rewrite does).
@@ -996,9 +997,12 @@ def compile_evaluator(
         tuple(nodes),
         labels,
     )
+    map_id = evaluator_id({n: f.id for n, f in facts.items()}, graded_parts)
+    bottoms, ran = {n: f.lo for n, f in facts.items()}, [node.model_dump(mode="json") for node in nodes]
     return Evaluator(
+        digest=stable_hash([map_id, elected, bottoms, verifier_graded, labels, ran]),
         facts=EvaluatorFacts(
-            id=evaluator_id({n: f.id for n, f in facts.items()}, graded_parts),
+            id=map_id,
             parts=facts,
             graded_parts=graded_parts,
             value_sets={name: row.value_set for name, row in bindings.items() if row.value_set is not None},
@@ -1011,7 +1015,6 @@ def compile_evaluator(
         reads_cell=lambda cell: read_cell(cell).grade,
         binds_rows=_row_binder(parts, {text: written[text] for text in pending}, read_cell, closed_calls(labels)),
         sending=sending,
-        reads_cold=any(row.cold for name in frozenset().union(*reads.values()) if (row := bindings.get(name))),
         asks_cell=lambda cell: read_cell(cell).asks,
     )
 

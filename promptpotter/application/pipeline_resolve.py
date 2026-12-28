@@ -26,7 +26,7 @@ from promptpotter.application.datasets.draft_campaign import upload_pipeline_jso
 from promptpotter.application.datasets.prompts import declared_origin_prompts
 from promptpotter.application.datasets.startability import draft_bank
 from promptpotter.application.free_tier import FreeFence, declared_call, free_fence, free_tier_layers, free_tier_overlay
-from promptpotter.application.optimizer_manifest import ManifestSelection, manifest_stamps, select_optimizer
+from promptpotter.application.optimizer_manifest import ManifestSelection, manifest_files, select_optimizer
 from promptpotter.application.scoring.formula.compiler import (
     campaign_bindings,
     compile_evaluator,
@@ -36,7 +36,7 @@ from promptpotter.application.scoring.formula.compiler import (
 from promptpotter.application.scoring.formula.matchers import contracts, refuse_gold_outside_contract, reply_form
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Bank
-from promptpotter.domain.campaign import Campaign, CampaignCycle
+from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignRunsWith, RunsWithParam, VendorModels
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig
 from promptpotter.domain.cell_bindings import CellBinding, bound
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftBasis, DraftFile, UploadBasis
@@ -50,6 +50,7 @@ from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint, ren
 from promptpotter.domain.pipeline_overlay import (
     SteerVerdict,
     node_rule,
+    normalize_model_id,
     output_contract,
     pin_default_routes,
     steers_disallowed_model,
@@ -104,7 +105,6 @@ from promptpotter.infrastructure.llm.pricing import cache_path
 from promptpotter.infrastructure.llm.registry import default_routes, menu
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import declared_pipelines, resolve_dataset
-from promptpotter.infrastructure.store.io import file_sig
 from promptpotter.infrastructure.store.layout import CampaignLayout
 from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.infrastructure.store.root import Root
@@ -753,6 +753,28 @@ class Resolution:
         return tuple(routes)
 
     @functools.cached_property
+    def runs_with(self) -> CampaignRunsWith:
+        stripped, stamps = strip_rendered_prompt(self.params).laid_nodes, self.param_fold.stamps
+        nodes = {node.name: node for node in self.schema.declared_nodes}
+        out: list[RunsWithParam] = []
+        by_vendor: dict[str, dict[str, None]] = {}
+        for name in self.schema.running:
+            cfg = stripped.get(name, {})
+            for key in sorted(set(cfg) - {OUTPUT_SCHEMA_KEY}):
+                kind = nodes[name].param_row(key).kind
+                # A prompt, a description and a nested value are no setting one line can print.
+                if kind in {"model", "enum", "number", "bool", "string"}:
+                    out.append(RunsWithParam(node=name, key=key, value=cfg[key], source=stamps[name, key]))
+                if kind == "model" and (model := cfg[key]) is not None:
+                    by_vendor.setdefault(normalize_model_id(model).partition("/")[0], {})[model] = None
+        return CampaignRunsWith(
+            params=out,
+            vendors=[VendorModels(vendor=vendor, models=list(models)) for vendor, models in by_vendor.items()],
+            optimizer=self.cycle.config.optimization.optimizer,
+            budget_rounds=self.cycle.config.optimization.budget.rounds,
+        )
+
+    @functools.cached_property
     def stamps(self) -> dict[tuple[str, ...], ParamLayer]:
         return self.cycle.stamps(self.read.laid.stamps)
 
@@ -788,9 +810,8 @@ def resolved(stores: Stores, at: CampaignCycle) -> Resolution:
         replies=stores.evaluator_reuse.held,
         elects_on=None if wiring is None else wiring.elects_on,
     )
-    cards = snapshot_path(root.home), cache_path(root.home), *catalogue_files(root.home)
-    home = manifest_stamps(root), *map(file_sig, cards)
-    return derived(("resolved", root, stores.base_dir, hop), of=(), sig=(res, home), compute=lambda: res)
+    home = snapshot_path(root.home), cache_path(root.home), *catalogue_files(root.home), *manifest_files(root)
+    return derived(("resolved", root, stores.base_dir, hop), lambda: res, of=home, sig=res)
 
 
 def _recorded_read(stores: Stores, hop: CycleHop) -> PipelineRead | FileUnreadableError:

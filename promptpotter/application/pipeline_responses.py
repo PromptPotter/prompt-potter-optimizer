@@ -31,29 +31,20 @@ from promptpotter.config.paths import optimizers_root
 from promptpotter.domain.arms import Concluded
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import partition_bank
-from promptpotter.domain.campaign import (
-    CAMPAIGN_UNREAD,
-    Campaign,
-    CampaignCycle,
-    CampaignRunsWith,
-    RunsWithParam,
-    VendorModels,
-)
+from promptpotter.domain.campaign import CAMPAIGN_UNREAD, Campaign, CampaignCycle, CampaignRunsWith
 from promptpotter.domain.campaign_config import CampaignConfig, Estimand
 from promptpotter.domain.cell_bindings import CellBinding
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
 from promptpotter.domain.command_payloads import ForkCyclePayload
 from promptpotter.domain.cycle_config import is_node_knob
 from promptpotter.domain.cycle_paths import CycleHop, Subject
-from promptpotter.domain.cycle_state import RESOLVED_RUN
 from promptpotter.domain.layer_fold import Folded, value_at
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phase_acts import Coupling, CouplingSeverity
 from promptpotter.domain.pipeline_manifest import prompt_edits, prompt_key
-from promptpotter.domain.pipeline_overlay import SteerOutside, SteerVerdict, normalize_model_id
+from promptpotter.domain.pipeline_overlay import SteerOutside, SteerVerdict
 from promptpotter.domain.pipeline_params import NODES_PATH, laid_calls
 from promptpotter.domain.pipeline_schema import (
-    OUTPUT_SCHEMA_KEY,
     CapabilityMenu,
     NestedPipelineRef,
     NodeConfigParam,
@@ -67,17 +58,15 @@ from promptpotter.domain.pipeline_schema import (
 from promptpotter.domain.pool import Access, Pool, PoolEntry, PoolOffer, PoolSource, kept, offers
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Tone
-from promptpotter.domain.search_point import SHOTS_KEY, strip_rendered_prompt
+from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.value_tree import LeafKind
 from promptpotter.infrastructure.llm.capabilities import resolve_schema_menu
 from promptpotter.infrastructure.llm.pricing import remembered_priced
 from promptpotter.infrastructure.store.dataset_access import campaign_defaults
-from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import BadRequestError, PotterError
-from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.identity import CAMPAIGN_BABYSIT_CAP, has_capability
 from promptpotter.shared.worded import Worded
 
@@ -539,10 +528,6 @@ async def _nested(stores: Stores, ref: NestedPipelineRef, above: frozenset[str])
     return NestedPipeline(**dict(ref), pipeline=nested, unread=None)
 
 
-# A prompt, a description and a nested value are no setting one line can print.
-_RUNS_WITH_KINDS = frozenset({"model", "enum", "number", "bool", "string"})
-
-
 class Unread[T](NamedTuple):
     """``value`` ``None`` serves the readings bound to it null, never a failed list: a broken
     dataset drops its own row only, and the row serves the refusal it raised."""
@@ -554,67 +539,9 @@ class Unread[T](NamedTuple):
 
 def campaign_runs_with(stores: Stores, campaign: Campaign) -> Unread[CampaignRunsWith]:
     try:
-        key = _root_key(stores, campaign)
+        return Unread(resolved(stores, campaign.root_cycle).runs_with, None)
     except CAMPAIGN_UNREAD as exc:
         return Unread(None, str(exc))
-
-    def resolved() -> Unread[CampaignRunsWith]:
-        try:
-            return Unread(_runs_with(stores, campaign), None)
-        except CAMPAIGN_UNREAD as exc:
-            return Unread(None, str(exc))
-
-    ledger = stores.campaigns.ledger(campaign.root_hop)
-    held = derived(("runs_with", ledger), of=[ledger], sig=key, compute=resolved)
-    assert held is not None, "a keyed derivation always answers"
-    return held
-
-
-def _root_key(stores: Stores, campaign: Campaign) -> tuple[Any, ...]:
-    # VALUES, never the ledger's stat: a running root appends there on every sample.
-    cycle = cycle_config(stores, campaign.root_cycle)
-    record = stores.campaigns.read(campaign.root_hop, RESOLVED_RUN)
-    read = None if record is None else record.read
-    return (
-        stable_hash(cycle.config.model_dump(mode="json")),
-        stable_hash(cycle.start_nodes),
-        campaign.root_cycle_id,
-        stable_hash(
-            None
-            if read is None
-            else [read.declaration, laid_calls(read.dataset_overlay), laid_calls(read.laid.free_tier_overlay)]
-        ),
-    )
-
-
-def _runs_with(stores: Stores, campaign: Campaign) -> CampaignRunsWith:
-    res = resolved(stores, campaign.root_cycle)
-    stripped = strip_rendered_prompt(res.params)
-    nodes, stamps = {n.name: n for n in res.schema.declared_nodes}, res.param_fold.stamps
-    out: list[RunsWithParam] = []
-    by_vendor: dict[str, list[str]] = {}
-    for name in res.schema.running:
-        if (cfg := stripped.laid_nodes.get(name)) is None:
-            continue
-        for key in sorted(set(cfg) - {OUTPUT_SCHEMA_KEY}):
-            kind = nodes[name].param_row(key).kind
-            if kind not in _RUNS_WITH_KINDS:
-                continue
-            out.append(RunsWithParam(node=name, key=key, value=cfg[key], source=stamps[name, key]))
-            if kind == "model" and cfg[key] is not None:
-                models = by_vendor.setdefault(_vendor_of(cfg[key]), [])
-                if cfg[key] not in models:
-                    models.append(cfg[key])
-    return CampaignRunsWith(
-        params=out,
-        vendors=[VendorModels(vendor=v, models=ms) for v, ms in by_vendor.items()],
-        optimizer=res.cycle.config.optimization.optimizer,
-        budget_rounds=res.cycle.config.optimization.budget.rounds,
-    )
-
-
-def _vendor_of(model: str) -> str:
-    return normalize_model_id(model).partition("/")[0]
 
 
 # How a changed value names the layer that set it; null where none set it over its default.

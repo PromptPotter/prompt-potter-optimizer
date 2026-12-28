@@ -185,9 +185,8 @@ def feed_fold[T](fold: _Feeds[T], record: T, *, ledger: Path, offset: int, kind:
 
 logger = logging.getLogger(__name__)
 
-# What a process keeps of what it read: one weight over each line file's tail, by the bytes it read of it and never past
-# `TAIL_MAX_BYTES`, so no one file's age empties the rest, and each answer, by its own bytes (`ANSWER_BYTES` where it does
-# not pickle).
+# What a process keeps of what it read: each line file's tail, by the bytes it read of it and never past `TAIL_MAX_BYTES`,
+# so no one file's age empties the rest, and each answer, by its own bytes (`ANSWER_BYTES` where it does not pickle).
 KEPT_MAX_BYTES = 64 << 20
 TAIL_MAX_BYTES = KEPT_MAX_BYTES // 4
 ANSWER_BYTES = 32 << 10
@@ -197,21 +196,22 @@ ASKS_MAX = 64
 
 
 class _Answer(NamedTuple):
-    """It stands while its files' signature does, whatever of their content is still held."""
+    """It stands while its signature does, whatever of its files' content is still held, and no file it awaits is there."""
 
     sig: Hashable
-    # The reply store's signature it awaits a reply under; ``None`` where it awaits none.
-    awaited: Hashable
     value: Any
     size: int
+    awaited: tuple[Path, ...] = ()
+
+    def stands(self, sig: Hashable) -> bool:
+        return self.sig == sig and not any(path.exists() for path in self.awaited)
 
 
-# Guards the three dicts below, only while one moves: never a file.
+# Guards the four below, only while one moves: never a file.
 _KEPT_LOCK = threading.RLock()
-# The last used last: a tail at its key, its path or (path, fold); an answer at its own (`read_fold`, `derived`).
-_KEPT: OrderedDict[Hashable, _LineTail | _Answer] = OrderedDict()
-# Its answers' bytes, counted as they come and go; a tail grows where it stands, so is weighed when asked.
-_ANSWERED = 0
+# The last used last, each beside its weight: a tail at its key, its path or (path, fold); an answer at its own.
+_KEPT: OrderedDict[Hashable, tuple[_LineTail | _Answer, int]] = OrderedDict()
+_WEIGHT = 0
 # Every tail any holder still has, kept or not: a key has one tail while one lives, so what a holder joins to its tail
 # (a projection) is on the tail the next append is given.
 _LIVING: weakref.WeakValueDictionary[Hashable, _LineTail] = weakref.WeakValueDictionary()
@@ -222,66 +222,65 @@ _FED: dict[Path, tuple[weakref.ref[_LineTail], ...]] = {}
 
 def _tail_at[I: _LineTail](key: Hashable, make: Callable[[], I]) -> I:
     with _KEPT_LOCK:
-        if (held := _LIVING.get(key)) is None:
-            _fed_on(made := make())
-            _LIVING[key] = made
-        tail = _KEPT[key] = made if held is None else held
-        _KEPT.move_to_end(key)
-    if held is None:
-        _lighten()
+        if (tail := _LIVING.get(key)) is None:
+            tail = _LIVING[key] = make()
+            tail.key = key
+            _fed_on(tail)
+        _keep(key, tail, tail.size)
+    _lighten()
     return cast("I", tail)
 
 
-def _lighten() -> None:
-    """Past the weight the least used leave, a tail once it laid what it leaves behind (`_LineTail._parting`)."""
-    while (tail := _leaving()) is not None:
-        try:
-            _keep(tail._parting())
-        except Exception:  # noqa: BLE001 -- another file's reader is waiting: this one is read again at its next ask
-            logger.warning("%s left memory with no answer kept", tail._path, exc_info=True)
-        finally:
-            tail._lock.release()
-
-
-def _keep(answers: Mapping[Hashable, _Answer]) -> None:
-    global _ANSWERED
+def _keep(key: Hashable, held: _LineTail | _Answer, size: int) -> None:
+    global _WEIGHT
     with _KEPT_LOCK:
-        for key, answer in answers.items():
-            left = _KEPT.pop(key, None)
-            _ANSWERED += answer.size - (left.size if isinstance(left, _Answer) else 0)
-            _KEPT[key] = answer
+        _WEIGHT += size - _KEPT.pop(key, (None, 0))[1]
+        _KEPT[key] = held, size
 
 
-def _leaving() -> _LineTail | None:
-    """The least used tail past the weight, out of `_KEPT` and its lock taken; ``None`` once what is kept is within it.
-    One in use (its lock held, a projection waiting on it) stays, never waited for: this thread may hold it."""
-    global _ANSWERED
+def _answered(key: Hashable) -> _Answer | None:
     with _KEPT_LOCK:
-        tails = sum(tail.size for key, tail in _LIVING.items() if key in _KEPT)
-        if tails + _ANSWERED <= KEPT_MAX_BYTES:
+        if key not in _KEPT:
             return None
-        for path in [path for path, tails in _FED.items() if all(tail() is None for tail in tails)]:
-            del _FED[path]
-        for key, held in list(_KEPT.items())[:-1]:
+        _KEPT.move_to_end(key)
+        return cast("_Answer", _KEPT[key][0])
+
+
+def _lighten() -> None:
+    """Past the weight the least used leave, a tail once it laid what it leaves behind (`_LineTail._parting`). One in use
+    (its lock held, a projection waiting on it) counts as used now, never waited for: this thread may hold it."""
+    global _WEIGHT
+    for _ in range(len(_KEPT) - 1):
+        with _KEPT_LOCK:
+            if _WEIGHT <= KEPT_MAX_BYTES:
+                return
+            key, (held, size) = next(iter(_KEPT.items()))
             if isinstance(held, _LineTail) and (held.projects or not held._lock.acquire(blocking=False)):
+                _KEPT.move_to_end(key)
                 continue
             del _KEPT[key]
-            if isinstance(held, _LineTail):
-                return held
-            _ANSWERED -= held.size
-            if tails + _ANSWERED <= KEPT_MAX_BYTES:
-                break
-    return None
+            _WEIGHT -= size
+        if isinstance(held, _LineTail):
+            try:
+                for at, answer in held._parting().items():
+                    _keep(at, answer, answer.size)
+            except Exception:  # noqa: BLE001 -- another file's reader is waiting: this one is read again at its next ask
+                logger.warning("%s left memory with no answer kept", held._path, exc_info=True)
+            finally:
+                held._lock.release()
 
 
 def _fed_on(tail: _LineTail) -> None:
-    """Under `_KEPT_LOCK`: *tail* joins its file's fed tails, those gone with their holders leaving."""
-    _FED[tail._path] = (*(held for held in _FED.get(tail._path, ()) if held() not in (None, tail)), weakref.ref(tail))
+    """Under `_KEPT_LOCK`: *tail* joins its file's fed tails; one its holders dropped leaves at the next join."""
+    _FED[tail._path] = (*(ref for ref in _FED.get(tail._path, ()) if ref() not in (None, tail)), weakref.ref(tail))
 
 
 class _LineTail:
     """A line file's folds, its lines past the last byte read fed to its `_Feeder`. A fold's `offset` is the PHYSICAL
     0-based line index: what `CycleEventLog.append` assigns and an SSE `sequence` joins on."""
+
+    # Where it is kept (`_tail_at`); ``None`` for a tail its holder alone has.
+    key: Hashable = None
 
     def __init__(self, feeder: _Feeder) -> None:
         self._path = feeder.path
@@ -304,6 +303,11 @@ class _LineTail:
     @property
     def size(self) -> int:
         return min(self._mark.end, TAIL_MAX_BYTES)
+
+    def _weigh(self) -> None:
+        with _KEPT_LOCK:
+            if self.key in _KEPT:
+                _keep(self.key, self, self.size)
 
     @property
     def projects(self) -> bool:
@@ -329,6 +333,7 @@ class _LineTail:
             self._lines += 1
         self._mark = tail.mark
         self._sig = None if tail.mark.inode is None else sig
+        self._weigh()
 
     def _take(self, appended: Appended) -> None:
         """Under the lock: this process's append fed, where it landed at this tail's end. A tail that met its file
@@ -347,6 +352,7 @@ class _LineTail:
         # Another process may have appended past ours already: a stale signature has the next view read it.
         if sig[1] == appended.at.stop:
             self._sig = sig
+        self._weigh()
 
 
 class RowTail[R](_LineTail):
@@ -804,7 +810,7 @@ class LedgerIndex(_LineTail):
             except (pickle.PicklingError, TypeError, AttributeError) as exc:
                 logger.warning("%s: an answer not pickled: %s", self._path, exc)
                 continue
-            answers[self._path, ask] = _Answer(self._sig, None, raw, len(raw))
+            answers[self._path, ask] = _Answer(self._sig, raw, len(raw))
         return answers
 
     def live[F: LedgerFold[Any, Any]](self, fold: Callable[[], F], until: int | None = None) -> F:
@@ -920,10 +926,7 @@ def read_fold[F, T](span: LedgerSpan, fold: Callable[[], F], read: Callable[[F],
     """THE read of a ledger's part, by a *fold* and a *read* that are the same objects at every ask: the answer its
     tail left while the file has not moved since, else its tail's."""
     ask = _FoldRead(fold, span.until, read)
-    with _KEPT_LOCK:
-        if (left := _KEPT.get(key := (span.path, ask))) is not None:
-            _KEPT.move_to_end(key)
-    if isinstance(left, _Answer) and left.sig == file_sig(span.path):
+    if (left := _answered((span.path, ask))) is not None and left.stands(file_sig(span.path)):
         return cast("T", pickle.loads(left.value))
     return cast("T", LedgerIndex.of(span.path).asked(ask))
 
@@ -1090,36 +1093,52 @@ class Moment(NamedTuple):
         return out
 
 
-def derived[T](
-    key: tuple[Hashable, ...],
-    *,
-    of: Iterable[Path],
-    compute: Callable[[], T],
-    sig: Hashable = None,
-    awaits: Callable[[T], bool] = lambda _: False,
-    replies: Callable[[], Hashable] = lambda: None,
-) -> T:
-    """The answer is shared between callers, so read-only; *compute* runs outside the lock and may run twice. It stands
-    on the files *of*, signed by *sig*, else by the files themselves, and is kept by its own weight, none of their
-    content with it. One that *awaits* a reply is kept under the reply store's signature too (*replies*), the one thing
-    that moves when its reply lands."""
-    of = tuple(of)
-    signed = (of, *(map(file_sig, of) if sig is None else (sig,)))
-    at = ("derived", key)
-    with _KEPT_LOCK:
-        if (hit := _KEPT.get(at)) is not None:
-            _KEPT.move_to_end(at)
-    if isinstance(hit, _Answer) and hit.sig == signed and (hit.awaited is None or hit.awaited == replies()):
-        return cast("T", hit.value)
-    asked = replies()
+def _answer[T](sig: Hashable, compute: Callable[[], T], awaits: Callable[[T], Iterable[Path]]) -> _Answer:
     value = compute()
     try:
         size = len(pickle.dumps(value, pickle.HIGHEST_PROTOCOL))
     except Exception:  # noqa: BLE001 -- whatever a value's own pickling raises
         size = ANSWER_BYTES
-    _keep({at: _Answer(signed, asked if awaits(value) else None, value, size)})
-    _lighten()
-    return value
+    return _Answer(sig, value, size, tuple(awaits(value)))
+
+
+def derived[T](
+    key: tuple[Hashable, ...],
+    compute: Callable[[], T],
+    *,
+    of: Iterable[Path] = (),
+    sig: object = None,
+    awaits: Callable[[T], Iterable[Path]] = lambda _: (),
+) -> T:
+    """The answer is shared between callers, so read-only; *compute* runs outside the lock and may run twice. It stands
+    on the files *of* and on *sig*, and until a file it *awaits* is there; none of their content is kept with it."""
+    signed = (*((path, file_sig(path)) for path in of), sig)
+    if (held := _answered(at := ("derived", key))) is None or not held.stands(signed):
+        _keep(at, held := _answer(signed, compute, awaits), held.size)
+        _lighten()
+    return cast("T", held.value)
+
+
+def derived_rows[K, V](
+    key: tuple[Hashable, ...],
+    signed: Mapping[K, object],
+    compute: Callable[[K], V],
+    awaits: Callable[[V], Iterable[Path]],
+) -> dict[K, V]:
+    """`derived`, of an answer that grows by the row: *signed* names each row asked and what it stands on, and only a row
+    that stands no more is computed."""
+    held = _answered(at := ("derived", key))
+    rows: dict[K, _Answer] = {} if held is None else held.value
+    if moved := {
+        row: _answer(sig, partial(compute, row), awaits)
+        for row, sig in signed.items()
+        if row not in rows or not rows[row].stands(sig)
+    }:
+        rows = rows | moved
+        size = sum(row.size for row in rows.values())
+        _keep(at, _Answer(None, rows, size), size)
+        _lighten()
+    return {row: rows[row].value for row in signed}
 
 
 LedgerIndex.readers(*CYCLE_FOLDS, MoneyFold, Claimants)
