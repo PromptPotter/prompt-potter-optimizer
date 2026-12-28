@@ -15,17 +15,17 @@ from pydantic import Field, SecretStr
 from promptpotter.config.paths import jobs_dir, short_form
 from promptpotter.domain.money_fold import Claimants, Money
 from promptpotter.domain.records.money import (
+    BankedSpend,
     Bill,
     CallPrice,
     ChargeLine,
-    CouponSpend,
     Granted,
     Hold,
     Release,
     ReplayMetered,
     SpentBefore,
 )
-from promptpotter.domain.spend import ZERO_SPEND, Budget, KeySource, UserSpend
+from promptpotter.domain.spend import NO_BILLS, Bills, Budget, KeySource
 from promptpotter.domain.strict_model import FrozenModel, filed_dump, filed_json
 from promptpotter.infrastructure.holders import hold_released
 from promptpotter.infrastructure.identity import sealing
@@ -110,7 +110,7 @@ class SpentCoupons(FrozenModel):
 
     # Of the box key every fingerprint here is made under (`sealing.key_id`), stated from the first opening on.
     key_id: str
-    spent: dict[str, CouponSpend]
+    spent: dict[str, BankedSpend]
 
 
 class SpentCouponStore(Doc[SpentCoupons]):
@@ -121,22 +121,22 @@ class SpentCouponStore(Doc[SpentCoupons]):
         super().__init__(IdentityPaths(projects_root).spent_coupons, SpentCoupons)
         self._projects_root = projects_root
 
-    def of(self, user_id: str) -> CouponSpend | None:
+    def of(self, user_id: str) -> BankedSpend | None:
         """Asks the box key at every opening, a row or none, so an install that can hold none opens no account; the first
         opening files which key it is, and every later one, and every deletion, is held to that."""
         if (held := self.load()) is None:
-            self.keep(user_id, ZERO_SPEND)
+            self.keep(user_id, NO_BILLS)
             return None
         return held.spent.get(sealing.fingerprint(self._key(held), user_id))
 
-    def keep(self, user_id: str, spent: UserSpend) -> None:
+    def keep(self, user_id: str, spent: Bills) -> None:
         """*spent* laid over the account's row; none stands where it is nothing."""
         with self.editing() as held:
             key = self._key(held)
             rows = {} if held is None else {**held.spent}
             rows.pop(account := sealing.fingerprint(key, user_id), None)
-            if spent != ZERO_SPEND:
-                rows[account] = CouponSpend.of(spent)
+            if spent:
+                rows[account] = BankedSpend.of(spent)
             self.save(SpentCoupons(key_id=sealing.key_id(key).hex(), spent=dict(sorted(rows.items()))))
 
     def _key(self, held: SpentCoupons | None) -> bytes:
@@ -282,7 +282,7 @@ class ChargeBook:
             kept.save(grant := CouponGrant(face=face, granted_at=since))
         return grant
 
-    def begin(self, before: CouponSpend, *, at: str) -> None:
+    def begin(self, before: BankedSpend, *, at: str) -> None:
         """An account opening *at*'s first line, laid once: a book that holds a line is an opening's cut short, or one
         whose user file was lost, and stands."""
         line = SpentBefore(spent=before, timestamp=at)

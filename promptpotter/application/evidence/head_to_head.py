@@ -38,7 +38,7 @@ from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend import Budget
-from promptpotter.domain.spend_rollup import MeteredSpend
+from promptpotter.domain.spend_rows import MeteredSpend
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.infrastructure.store.campaign_store import CampaignWalk
 from promptpotter.infrastructure.store.stores import Stores

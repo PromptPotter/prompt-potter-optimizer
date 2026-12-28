@@ -61,14 +61,14 @@ def spent_campaign(built_stores: Stores, world: World, ran_24: Shared) -> _Spent
     stub_ledger, retried_ledger = _spent(stores, stub, 0.11), _spent(stores, retried, 0.05)
 
     def account_usd() -> float:
-        return account_bill(stores.charges).host.used_usd
+        return account_bill(stores.charges)["host"].reported_usd
 
     def cleanup(hop: CycleHop) -> bool:
         return stores.campaigns.cleanup_stub_fork_if_empty(hop)[0]
 
     def ceiling_counts_now(campaign_id: str) -> tuple[float, float, float]:
-        counted = stores.campaigns.metered_spend(campaign_id, "bill").billed
-        searched = stores.campaigns.metered_spend(campaign_id, "search_incurred").billed
+        counted = stores.campaigns.metered_spend(campaign_id, "bill")
+        searched = stores.campaigns.metered_spend(campaign_id, "search_incurred")
         return counted.usd, counted.tokens, searched.usd
 
     return _SpentCampaign(root, stub, retried, stub_ledger, retried_ledger, account_usd, cleanup, ceiling_counts_now)
@@ -128,7 +128,7 @@ def test_deleting_a_spent_stub_fork_keeps_its_money_on_the_account_and_the_ceili
         output_tokens=800,
         book=spend_book(5.0, spawner=outer_book, kind="bench"),
     )
-    billed = campaign_spend(stores.base_dir, stores.charges, outer.campaign_id).total.sent_usd
+    billed = campaign_spend(stores.base_dir, stores.charges, outer.campaign_id).sent.usd
     assert billed == pytest.approx(0.18) and ceiling_counts_now(outer.campaign_id)[::2] == pytest.approx(
         (0.18, 0.07)
     ), "an L4 campaign left out its inner run's send, or metered a bench pass's as its search"

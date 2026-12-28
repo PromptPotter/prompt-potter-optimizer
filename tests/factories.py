@@ -63,8 +63,7 @@ from promptpotter.domain.round_health import DegradationHealth
 from promptpotter.domain.ruler import AbilityReading, LevelSeries, RulerScope, RulerStamp, ThetaCaveat, flat_ruler_id
 from promptpotter.domain.run_standing import LiftLevels, RoundClocks
 from promptpotter.domain.scoring import CellSheet, GradedCell, GradedParts, MeasuredCell, RoleWord, WalkedCell
-from promptpotter.domain.spend import TokenUsageKind
-from promptpotter.domain.spend_rollup import SpendRollup
+from promptpotter.domain.spend import Spend, TokenUsageKind
 from promptpotter.domain.stop import CycleResult, RunEnd
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.dataset_access import DEFAULTS_FILE
@@ -593,9 +592,7 @@ def cycle_result(
     origin: float | None,
     rounds: list[Round],
     *,
-    cost: float = 0.03,
     stop_reason: StopReason = StopReason.ROUNDS_BUDGET,
-    billed: float | None = None,
     bench_origin: float | None = 0.5,
     bench_levels: list[float | None] | None = None,
     origin_se: float = 0.2,
@@ -605,8 +602,7 @@ def cycle_result(
     round_budget: int | None = None,
     picks: dict[int, float | None] | None = None,
 ) -> CycleResult:
-    """L1 rounds only in `rounds`/`levels`; `cost` is INCURRED, `billed` diverges under replay;
-    `picks` each round's level on the paired-lift ladder (none: no ladder read).
+    """L1 rounds only in `rounds`/`levels`; `picks` each round's level on the paired-lift ladder (none: no ladder read).
 
     The held-out curve defaults FLAT at the bench origin, one entry per level, so a test bending
     only the θ side still scores; `bench_origin=None` is an origin pass that read nothing.
@@ -645,5 +641,5 @@ def cycle_result(
         bench=bench,
         level_series=level_series(origin, levels, origin_se=origin_se, ses=ses, cold=cold, caveat=caveat),
         lift_levels=None if picks is None else LiftLevels({}, picks, {}),
-        spend=SpendRollup(total_used_usd=cost if billed is None else billed, total_incurred_usd=cost),
+        spend=Spend(),
     )

@@ -2988,22 +2988,51 @@ export const SERVED: ServedValues = {
   },
   MeteredSpend: {
    "meter": "bill",
-   "metered_usd": 0.00162,
-   "billed_usd": 0.00162,
-   "rate_priced_usd": 0.0,
-   "incurred_usd": 0.00162,
-   "billed_tokens": 293262,
+   "total": {
+    "billed_usd": 0.00162,
+    "rate_priced_usd": 0.0,
+    "incurred_usd": 0.00162,
+    "tokens": {
+     "input": 204926,
+     "output": 88336,
+     "reasoning": 0,
+     "cache_read": 0,
+     "cache_write": 0,
+     "input_text": "204.9k tok",
+     "output_text": "88.3k tok"
+    },
+    "unpriced_tokens": 0,
+    "unpriced_parts": 0,
+    "incurred_unpriced_parts": 0,
+    "sent": true,
+    "prefix": {
+     "state": "cold",
+     "share": 0.0,
+     "badge": "c0%",
+     "share_text": "0%"
+    },
+    "billed_usd_text": "$0.00162",
+    "rate_priced_usd_text": "$0.00",
+    "incurred_usd_text": "$0.00162"
+   },
    "kinds": {
     "optimizer": {
-     "counted": true,
-     "sent": true,
-     "metered_usd": 0.00162,
      "billed_usd": 0.00162,
      "rate_priced_usd": 0.0,
      "incurred_usd": 0.00162,
-     "tokens": 10800,
-     "reasoning_tokens": 0,
-     "cache_write_tokens": 0,
+     "tokens": {
+      "input": 9000,
+      "output": 1800,
+      "reasoning": 0,
+      "cache_read": 0,
+      "cache_write": 0,
+      "input_text": "9.0k tok",
+      "output_text": "1.8k tok"
+     },
+     "unpriced_tokens": 0,
+     "unpriced_parts": 0,
+     "incurred_unpriced_parts": 0,
+     "sent": true,
      "prefix": {
       "state": "cold",
       "share": 0.0,
@@ -3011,20 +3040,26 @@ export const SERVED: ServedValues = {
       "share_text": "0%"
      },
      "billed_usd_text": "$0.00162",
-     "incurred_usd_text": "$0.00162",
-     "metered_usd_text": "$0.00162",
-     "rate_priced_usd_text": "$0.00"
+     "rate_priced_usd_text": "$0.00",
+     "incurred_usd_text": "$0.00162"
     },
     "backend": {
-     "counted": true,
-     "sent": true,
-     "metered_usd": 0.0,
      "billed_usd": 0.0,
      "rate_priced_usd": 0.0,
      "incurred_usd": 0.0,
-     "tokens": 261392,
-     "reasoning_tokens": 0,
-     "cache_write_tokens": 0,
+     "tokens": {
+      "input": 181576,
+      "output": 79816,
+      "reasoning": 0,
+      "cache_read": null,
+      "cache_write": 0,
+      "input_text": "181.6k tok",
+      "output_text": "79.8k tok"
+     },
+     "unpriced_tokens": 0,
+     "unpriced_parts": 0,
+     "incurred_unpriced_parts": 0,
+     "sent": true,
      "prefix": {
       "state": "unreported",
       "share": null,
@@ -3032,20 +3067,26 @@ export const SERVED: ServedValues = {
       "share_text": null
      },
      "billed_usd_text": "$0.00",
-     "incurred_usd_text": "$0.00",
-     "metered_usd_text": "$0.00",
-     "rate_priced_usd_text": "$0.00"
+     "rate_priced_usd_text": "$0.00",
+     "incurred_usd_text": "$0.00"
     },
     "judge": {
-     "counted": true,
-     "sent": false,
-     "metered_usd": 0.0,
      "billed_usd": 0.0,
      "rate_priced_usd": 0.0,
      "incurred_usd": 0.0,
-     "tokens": 0,
-     "reasoning_tokens": null,
-     "cache_write_tokens": null,
+     "tokens": {
+      "input": 0,
+      "output": 0,
+      "reasoning": null,
+      "cache_read": null,
+      "cache_write": null,
+      "input_text": "0 tok",
+      "output_text": "0 tok"
+     },
+     "unpriced_tokens": 0,
+     "unpriced_parts": 0,
+     "incurred_unpriced_parts": 0,
+     "sent": false,
      "prefix": {
       "state": "unreported",
       "share": null,
@@ -3053,20 +3094,26 @@ export const SERVED: ServedValues = {
       "share_text": null
      },
      "billed_usd_text": "$0.00",
-     "incurred_usd_text": "$0.00",
-     "metered_usd_text": "$0.00",
-     "rate_priced_usd_text": "$0.00"
+     "rate_priced_usd_text": "$0.00",
+     "incurred_usd_text": "$0.00"
     },
     "diagnostic": {
-     "counted": true,
-     "sent": false,
-     "metered_usd": 0.0,
      "billed_usd": 0.0,
      "rate_priced_usd": 0.0,
      "incurred_usd": 0.0,
-     "tokens": 0,
-     "reasoning_tokens": null,
-     "cache_write_tokens": null,
+     "tokens": {
+      "input": 0,
+      "output": 0,
+      "reasoning": null,
+      "cache_read": null,
+      "cache_write": null,
+      "input_text": "0 tok",
+      "output_text": "0 tok"
+     },
+     "unpriced_tokens": 0,
+     "unpriced_parts": 0,
+     "incurred_unpriced_parts": 0,
+     "sent": false,
      "prefix": {
       "state": "unreported",
       "share": null,
@@ -3074,20 +3121,26 @@ export const SERVED: ServedValues = {
       "share_text": null
      },
      "billed_usd_text": "$0.00",
-     "incurred_usd_text": "$0.00",
-     "metered_usd_text": "$0.00",
-     "rate_priced_usd_text": "$0.00"
+     "rate_priced_usd_text": "$0.00",
+     "incurred_usd_text": "$0.00"
     },
     "bench": {
-     "counted": true,
-     "sent": true,
-     "metered_usd": 0.0,
      "billed_usd": 0.0,
      "rate_priced_usd": 0.0,
      "incurred_usd": 0.0,
-     "tokens": 21070,
-     "reasoning_tokens": 0,
-     "cache_write_tokens": 0,
+     "tokens": {
+      "input": 14350,
+      "output": 6720,
+      "reasoning": 0,
+      "cache_read": null,
+      "cache_write": 0,
+      "input_text": "14.3k tok",
+      "output_text": "6.7k tok"
+     },
+     "unpriced_tokens": 0,
+     "unpriced_parts": 0,
+     "incurred_unpriced_parts": 0,
+     "sent": true,
      "prefix": {
       "state": "unreported",
       "share": null,
@@ -3095,18 +3148,31 @@ export const SERVED: ServedValues = {
       "share_text": null
      },
      "billed_usd_text": "$0.00",
-     "incurred_usd_text": "$0.00",
-     "metered_usd_text": "$0.00",
-     "rate_priced_usd_text": "$0.00"
+     "rate_priced_usd_text": "$0.00",
+     "incurred_usd_text": "$0.00"
     }
    },
-   "billed_beside_incurred": "billed $0.00162 · incurred $0.00162 · 0% of the search replayed",
+   "metered_usd": {
+    "optimizer": 0.00162,
+    "backend": 0.0,
+    "judge": 0.0,
+    "diagnostic": 0.0,
+    "bench": 0.0
+   },
+   "counted_usd": 0.00162,
    "replay_line": "0% of the search replayed",
-   "buckets_line": "billed + priced at our rate $0.00162: connector $0.00 · optimizer $0.00162 · judge $0.00 · diagnostic $0.00 · bench $0.00",
-   "billed_usd_text": "$0.00162",
-   "incurred_usd_text": "$0.00162",
-   "metered_usd_text": "$0.00162",
-   "rate_priced_usd_text": "$0.00"
+   "counted": [
+    "optimizer"
+   ],
+   "metered_usd_text": {
+    "optimizer": "$0.00162",
+    "backend": "$0.00",
+    "judge": "$0.00",
+    "diagnostic": "$0.00",
+    "bench": "$0.00"
+   },
+   "billed_beside_incurred": "billed $0.00162 · incurred $0.00162 · 0% of the search replayed",
+   "buckets_line": "billed + priced at our rate $0.00162: connector $0.00 · optimizer $0.00162 · judge $0.00 · diagnostic $0.00 · bench $0.00"
   },
   NodeConfigParam: {
    "key": "persona",
@@ -4664,22 +4730,51 @@ export const SERVED: ServedValues = {
    },
    "spend_metered": {
     "meter": "bill",
-    "metered_usd": 0.00162,
-    "billed_usd": 0.00162,
-    "rate_priced_usd": 0.0,
-    "incurred_usd": 0.00162,
-    "billed_tokens": 293262,
+    "total": {
+     "billed_usd": 0.00162,
+     "rate_priced_usd": 0.0,
+     "incurred_usd": 0.00162,
+     "tokens": {
+      "input": 204926,
+      "output": 88336,
+      "reasoning": 0,
+      "cache_read": 0,
+      "cache_write": 0,
+      "input_text": "204.9k tok",
+      "output_text": "88.3k tok"
+     },
+     "unpriced_tokens": 0,
+     "unpriced_parts": 0,
+     "incurred_unpriced_parts": 0,
+     "sent": true,
+     "prefix": {
+      "state": "cold",
+      "share": 0.0,
+      "badge": "c0%",
+      "share_text": "0%"
+     },
+     "billed_usd_text": "$0.00162",
+     "rate_priced_usd_text": "$0.00",
+     "incurred_usd_text": "$0.00162"
+    },
     "kinds": {
      "optimizer": {
-      "counted": true,
-      "sent": true,
-      "metered_usd": 0.00162,
       "billed_usd": 0.00162,
       "rate_priced_usd": 0.0,
       "incurred_usd": 0.00162,
-      "tokens": 10800,
-      "reasoning_tokens": 0,
-      "cache_write_tokens": 0,
+      "tokens": {
+       "input": 9000,
+       "output": 1800,
+       "reasoning": 0,
+       "cache_read": 0,
+       "cache_write": 0,
+       "input_text": "9.0k tok",
+       "output_text": "1.8k tok"
+      },
+      "unpriced_tokens": 0,
+      "unpriced_parts": 0,
+      "incurred_unpriced_parts": 0,
+      "sent": true,
       "prefix": {
        "state": "cold",
        "share": 0.0,
@@ -4687,20 +4782,26 @@ export const SERVED: ServedValues = {
        "share_text": "0%"
       },
       "billed_usd_text": "$0.00162",
-      "incurred_usd_text": "$0.00162",
-      "metered_usd_text": "$0.00162",
-      "rate_priced_usd_text": "$0.00"
+      "rate_priced_usd_text": "$0.00",
+      "incurred_usd_text": "$0.00162"
      },
      "backend": {
-      "counted": true,
-      "sent": true,
-      "metered_usd": 0.0,
       "billed_usd": 0.0,
       "rate_priced_usd": 0.0,
       "incurred_usd": 0.0,
-      "tokens": 261392,
-      "reasoning_tokens": 0,
-      "cache_write_tokens": 0,
+      "tokens": {
+       "input": 181576,
+       "output": 79816,
+       "reasoning": 0,
+       "cache_read": null,
+       "cache_write": 0,
+       "input_text": "181.6k tok",
+       "output_text": "79.8k tok"
+      },
+      "unpriced_tokens": 0,
+      "unpriced_parts": 0,
+      "incurred_unpriced_parts": 0,
+      "sent": true,
       "prefix": {
        "state": "unreported",
        "share": null,
@@ -4708,20 +4809,26 @@ export const SERVED: ServedValues = {
        "share_text": null
       },
       "billed_usd_text": "$0.00",
-      "incurred_usd_text": "$0.00",
-      "metered_usd_text": "$0.00",
-      "rate_priced_usd_text": "$0.00"
+      "rate_priced_usd_text": "$0.00",
+      "incurred_usd_text": "$0.00"
      },
      "judge": {
-      "counted": true,
-      "sent": false,
-      "metered_usd": 0.0,
       "billed_usd": 0.0,
       "rate_priced_usd": 0.0,
       "incurred_usd": 0.0,
-      "tokens": 0,
-      "reasoning_tokens": null,
-      "cache_write_tokens": null,
+      "tokens": {
+       "input": 0,
+       "output": 0,
+       "reasoning": null,
+       "cache_read": null,
+       "cache_write": null,
+       "input_text": "0 tok",
+       "output_text": "0 tok"
+      },
+      "unpriced_tokens": 0,
+      "unpriced_parts": 0,
+      "incurred_unpriced_parts": 0,
+      "sent": false,
       "prefix": {
        "state": "unreported",
        "share": null,
@@ -4729,20 +4836,26 @@ export const SERVED: ServedValues = {
        "share_text": null
       },
       "billed_usd_text": "$0.00",
-      "incurred_usd_text": "$0.00",
-      "metered_usd_text": "$0.00",
-      "rate_priced_usd_text": "$0.00"
+      "rate_priced_usd_text": "$0.00",
+      "incurred_usd_text": "$0.00"
      },
      "diagnostic": {
-      "counted": true,
-      "sent": false,
-      "metered_usd": 0.0,
       "billed_usd": 0.0,
       "rate_priced_usd": 0.0,
       "incurred_usd": 0.0,
-      "tokens": 0,
-      "reasoning_tokens": null,
-      "cache_write_tokens": null,
+      "tokens": {
+       "input": 0,
+       "output": 0,
+       "reasoning": null,
+       "cache_read": null,
+       "cache_write": null,
+       "input_text": "0 tok",
+       "output_text": "0 tok"
+      },
+      "unpriced_tokens": 0,
+      "unpriced_parts": 0,
+      "incurred_unpriced_parts": 0,
+      "sent": false,
       "prefix": {
        "state": "unreported",
        "share": null,
@@ -4750,20 +4863,26 @@ export const SERVED: ServedValues = {
        "share_text": null
       },
       "billed_usd_text": "$0.00",
-      "incurred_usd_text": "$0.00",
-      "metered_usd_text": "$0.00",
-      "rate_priced_usd_text": "$0.00"
+      "rate_priced_usd_text": "$0.00",
+      "incurred_usd_text": "$0.00"
      },
      "bench": {
-      "counted": true,
-      "sent": true,
-      "metered_usd": 0.0,
       "billed_usd": 0.0,
       "rate_priced_usd": 0.0,
       "incurred_usd": 0.0,
-      "tokens": 21070,
-      "reasoning_tokens": 0,
-      "cache_write_tokens": 0,
+      "tokens": {
+       "input": 14350,
+       "output": 6720,
+       "reasoning": 0,
+       "cache_read": null,
+       "cache_write": 0,
+       "input_text": "14.3k tok",
+       "output_text": "6.7k tok"
+      },
+      "unpriced_tokens": 0,
+      "unpriced_parts": 0,
+      "incurred_unpriced_parts": 0,
+      "sent": true,
       "prefix": {
        "state": "unreported",
        "share": null,
@@ -4771,18 +4890,31 @@ export const SERVED: ServedValues = {
        "share_text": null
       },
       "billed_usd_text": "$0.00",
-      "incurred_usd_text": "$0.00",
-      "metered_usd_text": "$0.00",
-      "rate_priced_usd_text": "$0.00"
+      "rate_priced_usd_text": "$0.00",
+      "incurred_usd_text": "$0.00"
      }
     },
-    "billed_beside_incurred": "billed $0.00162 · incurred $0.00162 · 0% of the search replayed",
+    "metered_usd": {
+     "optimizer": 0.00162,
+     "backend": 0.0,
+     "judge": 0.0,
+     "diagnostic": 0.0,
+     "bench": 0.0
+    },
+    "counted_usd": 0.00162,
     "replay_line": "0% of the search replayed",
-    "buckets_line": "billed + priced at our rate $0.00162: connector $0.00 · optimizer $0.00162 · judge $0.00 · diagnostic $0.00 · bench $0.00",
-    "billed_usd_text": "$0.00162",
-    "incurred_usd_text": "$0.00162",
-    "metered_usd_text": "$0.00162",
-    "rate_priced_usd_text": "$0.00"
+    "counted": [
+     "optimizer"
+    ],
+    "metered_usd_text": {
+     "optimizer": "$0.00162",
+     "backend": "$0.00",
+     "judge": "$0.00",
+     "diagnostic": "$0.00",
+     "bench": "$0.00"
+    },
+    "billed_beside_incurred": "billed $0.00162 · incurred $0.00162 · 0% of the search replayed",
+    "buckets_line": "billed + priced at our rate $0.00162: connector $0.00 · optimizer $0.00162 · judge $0.00 · diagnostic $0.00 · bench $0.00"
    },
    "spend_by_round": {
     "rounds": [

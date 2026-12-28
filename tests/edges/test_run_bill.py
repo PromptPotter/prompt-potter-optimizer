@@ -119,7 +119,7 @@ def _tailed(log: CycleEventLog, stores: Stores | None = None) -> tuple[float, in
     spans = read_line(cycle_dir, LEDGER_SPEND)
     spent = spans_spend(spans, money_on((stores or account_stores("a ledger's calls")).charges.path))
     seeded = read_line(cycle_dir, last(CycleMintedRecord, CYCLE))
-    return spent.spend.total_used_usd, spent.calls, None if seeded is None else seeded.start
+    return spent.spend.sent.reported_usd, spent.calls, None if seeded is None else seeded.start
 
 
 def _cold(log: CycleEventLog) -> tuple[float, int, CycleStart | None]:

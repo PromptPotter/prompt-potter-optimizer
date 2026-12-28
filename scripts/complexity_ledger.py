@@ -48,7 +48,7 @@ from promptpotter.shared.import_walk import import_statements, package_modules, 
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 110588,
+    "package_lines": 110156,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     "model_copy_updates": 124,
     # The `__init__.py` files that re-export names instead of staying empty.
@@ -79,7 +79,7 @@ BASELINE = {
     "ladder_edges": 7,
     # Imports against the seven pieces' order (`gatehouse/layering.py::_PIECES`), counted since 2026-12-09; it only
     # falls. `--edges` prints each under its pieces' pair.
-    "piece_edges": 359,
+    "piece_edges": 358,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
     "p_record": 14,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.
@@ -103,7 +103,7 @@ BASELINE = {
     "test_files": 84,
     # Every line of test code (the suite with its helpers, and vitest) and every fact it states:
     # the default is no test (`tests/CLAUDE.md` § When a test exists), so a raise names its admitted loss.
-    "test_lines": 16744,
+    "test_lines": 16738,
     "test_facts": 234,
     # Test functions over 150 lines across them: each holds one fact (`tests/CLAUDE.md`).
     "test_functions_over_150": 0,
@@ -665,6 +665,8 @@ _READ_UNSEEN: dict[tuple[str, str], str] = {
     ("CycleFinal", "result_prompt_fields"): "`offline_run.py::INDEX`, by its dotted path",
     ("Evidence", "power"): "its sentences, `evidence/read.py::_said`",
     ("UnreadPair", "ranked_by"): "its sentence, `paired_reading.py::UnreadPair.decided_text`",
+    ("SpendRow", "incurred_unpriced_parts"): "its sentence, `spend_rows.py::SpendRow.incurred_usd_text`",
+    ("MeteredSpend", "counted_usd"): "its sentence, `spend_rows.py::MeteredSpend.buckets_line`",
     ("PromptExport", "artifact_version"): "`export.py::parse_prompt_export`, by `raw.get`",
     ("LineageEntity", "was_derived_from"): "a reader of `export.json`, as PROV-O's `wasDerivedFrom`",
     ("LineageEntity", "was_generated_by"): "a reader of `export.json`, as PROV-O's `wasGeneratedBy`",

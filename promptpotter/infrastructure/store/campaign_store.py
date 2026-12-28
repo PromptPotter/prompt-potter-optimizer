@@ -46,8 +46,7 @@ from promptpotter.domain.records.run_wiring import EvaluatorBoundRecord, Pipelin
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_standing import LiftLevels, lift_levels
 from promptpotter.domain.scoring import WalkedCell
-from promptpotter.domain.spend import Budget, CeilingMeter
-from promptpotter.domain.spend_rollup import FiledMeter
+from promptpotter.domain.spend import Bills, Budget, CeilingMeter
 from promptpotter.domain.strict_model import filed_dump
 from promptpotter.domain.value_tree import ValueLeaf
 from promptpotter.infrastructure.holders import CycleHolder, holder_of, read_box
@@ -442,7 +441,7 @@ class CampaignStore:
     def campaign_cycle_hops(self, campaign_id: str) -> list[CycleHop]:
         return [CycleHop(campaign_id=campaign_id, cycle_id=d.name) for d in self.campaign_cycle_dirs(campaign_id)]
 
-    def metered_spend(self, campaign_id: str, meter: CeilingMeter) -> FiledMeter:
+    def metered_spend(self, campaign_id: str, meter: CeilingMeter) -> Bills:
         """What each send and replay filed under the campaign meters, a deleted cycle's too (`Money.filed`)."""
         return self.metered_under(self.campaign_root_dir(campaign_id), meter)
 
@@ -451,10 +450,9 @@ class CampaignStore:
         held = self._charges.held_on(self.campaign_root_dir(campaign_id))
         return not any(ledger.startswith(f"{held}/") for ledger in money_on(self._charges.path).filed)
 
-    def metered_under(self, root: Path, meter: CeilingMeter) -> FiledMeter:
+    def metered_under(self, root: Path, meter: CeilingMeter) -> Bills:
         """What the sends and replays filed under *root* meter, its L4 inner runs' by their spawner."""
-        held = self._charges.held_on(root)
-        return money_on(self._charges.path).filings_under(held).metered[meter]
+        return money_on(self._charges.path).filed_under(self._charges.held_on(root)).metered(meter)
 
     def spend(self, hop: CycleHop, line: Line[Money, list[SpentSpan]], *, moment: Moment | None = None) -> LedgerSpend:
         """*line*'s spend at *hop*, each send priced by its bill on the account's charges, read
@@ -462,7 +460,7 @@ class CampaignStore:
         banks it as it is read (`LedgerIndex.bank`), so what is kept of a ledger is its rounds' sums."""
         spans = line.start()
         for span, own in read_spans(self._line_at(hop, line), line, moment=moment):
-            if (book := money_on(self._charges.path)).prices(own):
+            if (book := money_on(self._charges.path)).prices_more(own):
                 LedgerIndex.of(span.path).bank(span.until, book)
                 own = read_fold(span, line.fold, line.read)
             spans = line.then(spans, own, span.named)
@@ -471,9 +469,11 @@ class CampaignStore:
     def search_incurred_usd(self, hop: CycleHop) -> float | None:
         """What the search on *hop*'s line has incurred, an L4 inner run's off the account's book, so no close folds an
         inner ledger; ``None`` where a part's price is unknown."""
-        own, book = self.spend(hop, LINE_OWN_SPEND).spend, money_on(self._charges.path)
-        ledgers = [self._charges.held_on(self.ledger(on)) for on in self.line(hop)]
-        return own.search_incurred_usd(*(book.filings_under(ledger).nested for ledger in ledgers))
+        spent, book = self.spend(hop, LINE_OWN_SPEND).spend.metered("search_incurred"), money_on(self._charges.path)
+        for on in self.line(hop):
+            nested = book.filed_under(self._charges.held_on(self.ledger(on))).where(lambda key: key.nested)
+            spent = spent.plus(nested.metered("search_incurred"))
+        return None if spent.floor else spent.usd
 
     def create_campaign(self, campaign: Campaign) -> Path:
         """Never over one it holds: a second root would orphan every line banked under the first."""

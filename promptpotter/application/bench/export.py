@@ -5,10 +5,11 @@ from promptpotter.application.pipeline_resolve import drawn_partition, resolved
 from promptpotter.application.scoring.closed_rounds import closed_rounds
 from promptpotter.application.session import drawn_bank
 from promptpotter.config.settings import APP_VERSION
-from promptpotter.domain.campaign import CampaignCycle
+from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.cycle_state import CYCLE_FACTS, LEDGER_SPEND
 from promptpotter.domain.export import build_prompt_export
 from promptpotter.domain.run_standing import declared_selection
+from promptpotter.domain.spend_rows import MeteredSpend
 from promptpotter.infrastructure.store.io import write_text
 from promptpotter.infrastructure.store.read_model import Projection
 from promptpotter.infrastructure.store.stores import Stores
@@ -64,6 +65,6 @@ class ExportProjection(Projection):
             framing=res.read.laid.framing,
             demo=drawn.restored(bank.samples).demo,
             bench=bench,
-            spend=store.spend(hop, LEDGER_SPEND).spend,
+            spend=MeteredSpend.of(store.spend(hop, LEDGER_SPEND).spend, ceiling_meter(at.campaign.declaration.purpose)),
         )
         write_text(store.layout(hop).export, export.to_json())

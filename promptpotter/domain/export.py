@@ -14,12 +14,12 @@ from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import AbilityReading, UnreadAbility
 from promptpotter.domain.search_point import TaskDecomposition, strip_rendered_prompt
-from promptpotter.domain.spend_rollup import SpendRollup
+from promptpotter.domain.spend_rows import MeteredSpend
 from promptpotter.domain.strict_model import FrozenModel, filed_json
 from promptpotter.domain.treatment import Treatment
 from promptpotter.shared.worded import Worded
 
-EXPORT_ARTIFACT_VERSION = 11
+EXPORT_ARTIFACT_VERSION = 12
 """Bumped only when a reader of the old shape would MISREAD the new one, never for an added field."""
 
 type ExportTier = Literal["chat", "report", "notebook", "deploy", "package"]
@@ -129,9 +129,9 @@ class PromptExport(_ProvModel):
     measurement: ExportMeasurement
     # The deployment estimate: the same prompt on a bench set no optimizer node read.
     bench: BenchScore
-    # What the optimization spent finding it, its tokens among it: a reader amortizes it over use. Each bucket's
+    # What the optimization spent finding it, its tokens among it: a reader amortizes it over use. Each row's
     # `unpriced_parts` / `incurred_unpriced_parts` count the parts nothing priced: above 0, its bill / incurred figure is a floor. A reasoning or cache part is null where no call reported one.
-    spend: SpendRollup
+    spend: MeteredSpend
     # Every candidate the cycle proposed, origin first: the prompts stated once, then deltas.
     lineage: list[LineageEntity]
 
@@ -172,7 +172,7 @@ def build_prompt_export(
     framing: TaskDecomposition,
     demo: Sequence[Sample],
     bench: BenchScore,
-    spend: SpendRollup,
+    spend: MeteredSpend,
 ) -> PromptExport:
     """*winner* may be the origin round: a campaign that never selected past it exports round 0."""
     election, head = winner.election, winner.head

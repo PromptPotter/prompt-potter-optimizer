@@ -65,7 +65,7 @@ from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.run_standing import LivesReading
 from promptpotter.domain.said import Said
-from promptpotter.domain.spend import UserSpend
+from promptpotter.domain.spend import Bills
 from promptpotter.infrastructure.run_state import producer_stamps
 from promptpotter.infrastructure.store.account_spend import campaign_spend, spent_under
 from promptpotter.infrastructure.store.campaign_store import CampaignWalk
@@ -106,13 +106,13 @@ def _state_row(status: RunStatus) -> Figure:
     return Figure(key="state", tone=status.tone, label="State", value=status.label)
 
 
-def _spend_figure(key: FigureKey, label: str, spent: UserSpend) -> Figure:
+def _spend_figure(key: FigureKey, label: str, spent: Bills) -> Figure:
     return _figure(
         key,
         label,
         LifetimeSpend.of(spent).bill,
-        f"up to {usd_text(spent.unreported_usd)} more unreported"
-        if spent.sends_unreported
+        f"up to {usd_text(float(spent.held))} more unreported"
+        if spent.held > 0
         else rate_priced_text(spent.rate_priced_usd),
     )
 
@@ -147,7 +147,7 @@ def _cycle_figures(
     *,
     campaign_id: str,
     on_live_cycle: bool,
-    spent: UserSpend | None,
+    spent: Bills | None,
     lives: LivesReading | None,
 ) -> list[Figure]:
     bench = facts.bench
@@ -283,7 +283,7 @@ def cycle_entry(
     # Before its first launch a cycle declares no wiring, so its campaign's declared cap binds.
     cap = (None if runs_with is None else runs_with.budget_rounds) if limits is None else limits.budget.rounds
     # The account's charge book files a send's bill before its line lands, so it is never behind the ledger.
-    spent = None if moment is not None else spent_under(stores.charges, stores.campaigns.cycle_dir(hop)).total
+    spent = None if moment is not None else spent_under(stores.charges, stores.campaigns.cycle_dir(hop)).sent
     mint, task, label, spawn = cycle_shape(stores, inside, campaign, hop, index, moment)
     tags = [
         HierarchyTag(kind="dataset", value=campaign.dataset_name, label=campaign.dataset_name),
@@ -445,8 +445,7 @@ def campaign_entry(
         )
     live = cycles.get(holder.cycle_id)
     state = _run(stores, live_at, None)[1] if live is None else live.state
-    spent = campaign_spend(stores.base_dir, stores.charges, campaign.campaign_id)
-    lifetime = spent.total
+    lifetime = campaign_spend(stores.base_dir, stores.charges, campaign.campaign_id).sent
     unminted = [caveat_row("unminted", _UNMINTED), *_unresolved_lines(root)]
     return HierarchyCampaign(
         address=Subject(campaign.campaign_id, inside=inside).address,
@@ -484,7 +483,7 @@ def draft_starts(stores: Stores) -> dict[str, LaunchStage]:
 
 def unstarted_entry(stores: Stores, draft: DraftFile, *, start: LaunchStage | None) -> UnstartedCampaign:
     """An open check-in as a campaign: its spend is what the check-in cost."""
-    spent = spent_under(stores.charges, stores.drafts.ledger(draft.draft_id)).total
+    spent = spent_under(stores.charges, stores.drafts.ledger(draft.draft_id)).sent
     dataset = draft.dataset_name
     lifecycle = "unstarted" if start is None else start.value
     return UnstartedCampaign(

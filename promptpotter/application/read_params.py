@@ -497,8 +497,8 @@ def coupon_status(stores: Stores) -> CouponStatus:
             detail=words.lede,
         ),
         used_share=None if binding is None else shares[binding],
-        host_key_spend=LifetimeSpend.of(paid.host),
-        own_key_spend=LifetimeSpend.of(paid.user),
+        host_key_spend=LifetimeSpend.of(paid["host"]),
+        own_key_spend=LifetimeSpend.of(paid["user"]),
         routes=routes,
     )
 

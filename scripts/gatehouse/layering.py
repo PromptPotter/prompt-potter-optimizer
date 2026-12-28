@@ -229,7 +229,7 @@ _PIECES: tuple[tuple[str, tuple[str, ...]], ...] = (
         # The book and its admission.
         "Money",
         (
-            *_modules("domain/", "money_admit", "money_fold", "money_text", "spend", "spend_rollup", "records/money"),
+            *_modules("domain/", "money_admit", "money_fold", "money_text", "spend", "spend_rows", "records/money"),
             *_modules(_LLM, "pricing", "spend_book", "wallet"),
             *_modules(_STORE, "account_spend", "wallet_store"),
             *_modules(f"{_APP}jobs/", "install_spend", "quota", "launcher/admission"),

@@ -25,7 +25,6 @@ from promptpotter.domain.dashboard_rows import (
     DashboardCandidate,
     RunLimits,
     ServedOvershoot,
-    ServedRound,
     run_said,
 )
 from promptpotter.domain.fitness_fold import role_level
@@ -54,10 +53,12 @@ from promptpotter.domain.spend import (
     Budget,
     CapAxis,
     CeilingMeter,
+    LineKey,
     Overshoot,
+    Spend,
     SpendCount,
 )
-from promptpotter.domain.spend_rollup import MeteredSpend, SpendRollup
+from promptpotter.domain.spend_rows import BilledSpend, MeteredSpend
 from promptpotter.domain.strict_model import StrictModel, filed_dump
 from promptpotter.infrastructure.llm.spend_book import spend_counts
 from promptpotter.infrastructure.store.command_log import HeldLookahead, effective_lookahead
@@ -183,23 +184,25 @@ class SpendByRound(StrictModel):
     empty: str | None = Field(description="Said in place of the series where no round billed anything; null otherwise.")
 
     @classmethod
-    def of(cls, by_round: Mapping[int, SpendRollup]) -> SpendByRound:
-        ordered = sorted(by_round.items())
-        billed = {kind: [spent.by_kind[kind].used_usd for _, spent in ordered] for kind in SPEND_KIND_LABELS}
+    def of(cls, by_round: Mapping[int, Spend[LineKey]]) -> SpendByRound:
+        rounds = {n: {kind: own.sent for kind, own in spent.by_kind.items()} for n, spent in sorted(by_round.items())}
         return cls(
             empty=None
-            if any(any(usd) for usd in billed.values())
+            if any(bills.reported for sent in rounds.values() for bills in sent.values())
             else "Nothing billed yet: a bill lands per round as a provider reports one, and a "
             "replay or our rate's price is never one.",
-            rounds=[key for key, _ in ordered],
-            series=[KindSeries(label=label, billed_usd=billed[kind]) for kind, label in SPEND_KIND_LABELS.items()],
+            rounds=list(rounds),
+            series=[
+                KindSeries(label=label, billed_usd=[sent[kind].reported_usd for sent in rounds.values()])
+                for kind, label in SPEND_KIND_LABELS.items()
+            ],
             readings=[
-                f"round {key} · "
+                f"round {n} · "
                 + " · ".join(
-                    f"{label.lower()} {bill_text(billed[kind][at], floor=spent.by_kind[kind].bill_floor)}"
+                    f"{label.lower()} {bill_text(sent[kind].reported_usd, floor=sent[kind].floor)}"
                     for kind, label in SPEND_KIND_LABELS.items()
                 )
-                for at, (key, spent) in enumerate(ordered)
+                for n, sent in rounds.items()
             ],
         )
 
@@ -629,12 +632,11 @@ def _serve(
     # fold's count of closes and lines moving a closed arm's sends, the checks a closed arm carries (an orphaned one
     # among them), each closed round's bill, which a late bill on the account's book and an inner run's ledger move,
     # and the samples the line compares on.
-    bills = [(r.round, spend.by_round.get(r.round)) for r in state.rounds]
     stamp = stable_hash(
         [
             state.series_moves,
             [filed_dump(check) for check in checks],
-            [[at, None if bill is None else filed_dump(bill)] for at, bill in bills],
+            [None if (bill := spend.by_round.get(r.round)) is None else str(bill.by_kind) for r in state.rounds],
             compared.positions,
         ]
     )
@@ -664,10 +666,14 @@ def _serve(
     # A held series is not built: what the answer says of its closed rounds, it reads off the fold's own.
     line = [candidate(row) for row in state.line if not elided or row.reading.arm.round == unfiled]
     on_line = [row.reading for row in state.line]
-    rounds: list[ServedRound] = []
-    for r in [] if elided else state.rounds:
-        spent, own = spend.by_round.get(r.round), {row.arm.key for row in on_line if row.arm.round == r.round}
-        rounds.append(r.model_copy(update={"remainder": None if spent is None else spent.bill_beyond(own)}))
+
+    def remainder(n: int) -> BilledSpend | None:
+        """Every call of round *n* on none of its arms, one no arm names included."""
+        own = {reading.arm.key for reading in on_line if reading.arm.round == n}
+        spent = spend.by_round.get(n)
+        return None if spent is None else BilledSpend.of(spent.where(lambda key: key.arm not in own))
+
+    rounds = [] if elided else [r.model_copy(update={"remainder": remainder(r.round)}) for r in state.rounds]
     scored = sum(r.role.is_proposal and r.role is not MeasurementRole.ORIGIN and r.own is not None for r in on_line)
     replayed = sum(1 for reading in on_line if reading.samples.cached)
     return ServedDashboard(
@@ -690,7 +696,7 @@ def _serve(
         metered_line=metered_line(
             meter,
             # A replay holds nothing: the bills it folded are its whole count.
-            count=spend.spend.count(meter) if standing is None else standing.spent,
+            count=SpendCount.of(spend.spend.metered(meter)) if standing is None else standing.spent,
             cap=Budget() if standing is None else run_limits.budget,
             share=Budget() if standing is None else standing.allotment or Budget(),
         ),

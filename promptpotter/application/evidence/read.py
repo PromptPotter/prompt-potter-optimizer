@@ -78,7 +78,8 @@ from promptpotter.domain.read_inputs import MEASURAND
 from promptpotter.domain.run_standing import closed_after_origin
 from promptpotter.domain.said import Said
 from promptpotter.domain.scoring import NO_CELLS, CellSheet
-from promptpotter.domain.spend_rollup import BilledSpend, SpendRollup
+from promptpotter.domain.spend import LineKey, Spend
+from promptpotter.domain.spend_rows import BilledSpend
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.campaign_store import CampaignWalk
 from promptpotter.infrastructure.store.layout import campaign_cycles_dir
@@ -773,10 +774,11 @@ def _cell_means(channels: dict[str, dict[str, float]]) -> list[CellMean]:
     return means
 
 
-def _spend_to_round(stores: Stores, hop: CycleHop, by_round: Mapping[int, SpendRollup], rnd: int) -> BilledSpend | None:
-    """The bill through round *rnd*: each round's rollup, a round none covers adding nothing only where every
+def _spend_to_round(
+    stores: Stores, hop: CycleHop, by_round: Mapping[int, Spend[LineKey]], rnd: int
+) -> BilledSpend | None:
+    """The bill through round *rnd*: each round's spend, a round none covers adding nothing only where every
     candidate of it is served the empty bill under the dashboard's own rule (`DashboardCandidate.bill`); else unknown."""
-    total = SpendRollup()
     unread = [r for r in range(rnd + 1) if r not in by_round]
     if unread:
         dashboard = stores.campaigns.read(hop, DASHBOARD)
@@ -785,10 +787,7 @@ def _spend_to_round(stores: Stores, hop: CycleHop, by_round: Mapping[int, SpendR
         rows = [row for row in dashboard.line if row.reading.arm.round in unread]
         if any(row.bill(None, dashboard.checks) is None for row in rows):
             return None
-    for r in range(rnd + 1):
-        if (rollup := by_round.get(r)) is not None:
-            total.absorb(rollup)
-    return BilledSpend.of(total.by_kind)
+    return BilledSpend.of(Spend.sum(by_round[r] for r in range(rnd + 1) if r in by_round))
 
 
 def _cycle_basis(

@@ -14,7 +14,7 @@ from typing import NamedTuple, NoReturn
 from pydantic import Field
 
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.money_fold import NO_MONEY, Money, unpriced_usd
+from promptpotter.domain.money_fold import NO_MONEY, Money
 from promptpotter.domain.money_text import CEILING_METER_LABELS, budget_text, count_text, counted_tokens_text, usd_text
 from promptpotter.domain.paired_reading import MeasuredPass
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
@@ -40,6 +40,7 @@ from promptpotter.domain.spend import (
     RESERVE_PER_CEILING,
     USD_RESOLUTION,
     Amount,
+    Bills,
     Budget,
     CeilingMeter,
     KeySource,
@@ -354,28 +355,13 @@ class SpendBook:
             above = parent.parent
         return kind if above == self.hold_id else None
 
-    def unpriced(self, money: Money) -> list[Hold]:
-        """The unpriced bills whose bound the share counts."""
-        on = None if self.metered_on is None else money.filings_under(self.charges.held_on(self.metered_on))
-
-        def mine(hold: Hold) -> bool:
-            kind = self._filed(money, hold)
-            if kind is None:
-                return on is not None and hold.hold_id in on.unpriced
-            return self.binds(kind)
-
-        return [hold for hold in money.unpriced if mine(hold)]
-
-    def _spent(self, money: Money, *, host: bool) -> tuple[Amount, float | None]:
-        """What the share counts as billed, its run's sends' and an earlier run's on its cycle (*host*: the reserve,
-        its job's draw alone, as the wallet holds it back: `Money.kept`), and the USD their unread replays and unpriced
-        bills may have cost, ``None`` on the share where nothing bounds one of them."""
+    def _spent(self, money: Money, *, host: bool) -> Bills:
+        """What the share counts of its run's sends and an earlier run's on its cycle (*host*: the reserve, its job's
+        draw alone, a part nothing bounds at none, as the coupon it is held of counts it: `Bills.at_bound`)."""
         if host or self.metered_on is None:
             drawn = money.drawn_under(self.hold_id, host=host)
-            bounded = host or unpriced_usd(self.unpriced(money)) is not None
-            return Amount(drawn.sent_usd, drawn.used_tokens), drawn.unreported_usd if bounded else None
-        filed = money.filings_under(self.charges.held_on(self.metered_on)).metered[self.meters]
-        return filed.billed, filed.unreported_usd
+            return drawn._replace(unbounded=0) if host else drawn
+        return money.filed_under(self.charges.held_on(self.metered_on)).metered(self.meters)
 
     def _holds_out(self, money: Money, *, host: bool) -> Iterator[Hold]:
         """The calls and cells out under its live job, on the share those it meters."""
@@ -405,7 +391,6 @@ class SpendBook:
     def count(self, money: Money | None = None, *, host: bool = False) -> SpendCount:
         """THE share's (*host*: the reserve's) count, by part, as every door serves it."""
         money = self.money if money is None else money
-        billed, unreported = self._spent(money, host=host)
         holds = self._holds_out(money, host=host)
 
         def held(hold: Hold) -> MeterAmount:
@@ -418,9 +403,8 @@ class SpendBook:
             )
 
         aside = money.open.get(self._aside_id)
-        return SpendCount(
-            billed=MeterAmount.of(billed),
-            unreported=MeterAmount(usd=unreported, tokens=0),
+        return SpendCount.of(
+            self._spent(money, host=host),
             set_aside=NOTHING_METERED if aside is None else held(aside),
             out=reduce(MeterAmount.plus, map(held, holds), NOTHING_METERED),
         )
@@ -740,8 +724,8 @@ class SpendBook:
         axis the share bounds: the run's ceiling sized it, not the allowance's room, so past it is past its own."""
         share, money, before = self.allotment, self.money, NOTHING
         if self.metered_on is not None:
-            drew = money.drawn_under(self.hold_id, host=True).drawn
-            filed = money.filings_under(self.charges.held_on(self.metered_on)).spent.host.drawn
+            drew = money.drawn_under(self.hold_id, host=True).at_bound
+            filed = money.filed_under(self.charges.held_on(self.metered_on)).of("host").at_bound
             before = filed.less(drew).floored(NOTHING)
         held = self.reserve.as_amount.plus(before).budget
         return any(
@@ -809,7 +793,8 @@ def spend_counts(
     money = charges.money()
     counts = {cycle: book.count(money) for cycle, book in books.items()}
     parts = reduce(SpendCount.plus, {books[c].hold_id: n for c, n in counts.items()}.values())
-    return counts[hop], campaigns.metered_spend(hop.campaign_id, meter).beside(parts.set_aside, parts.out)
+    spent = campaigns.metered_spend(hop.campaign_id, meter)
+    return counts[hop], SpendCount.of(spent, parts.set_aside, parts.out)
 
 
 def bound_book() -> SpendBook | None:

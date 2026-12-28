@@ -189,18 +189,11 @@ class _Tree:
         return held
 
     def _call(self, key: str, record: TokenUsageRecord) -> Span:
-        booked, replayed, end = self._book.booked(record.money), record.sent is None, _at(record)
+        booked, replayed, end = self._book.prices.get(record.money.at), record.sent is None, _at(record)
         price = None if booked is None else booked.price
-        tokens = TokenAccount(
-            input=record.input_tokens,
-            output=record.output_tokens,
-            reasoning=record.reasoning_tokens,
-            cache_read=record.cache_read_tokens,
-            cache_write=record.cache_write_tokens,
-        )
         usd = None if price is None or replayed else price.usd
         model, provider = (None, None) if price is None else (price.model, price.provider)
-        span = Span(key, record.node, "call", call=Call(model, provider, tokens, usd, replayed))
+        span = Span(key, record.node, "call", call=Call(model, provider, record.tokens, usd, replayed))
         if replayed:
             span.said |= {"replayed": True, "first_took_s": record.duration_s}
             span.covers(end, end)

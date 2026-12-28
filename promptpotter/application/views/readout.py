@@ -81,7 +81,7 @@ from promptpotter.domain.round import Round
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.run_standing import round_clocks
 from promptpotter.domain.said import GLYPH, said_text
-from promptpotter.domain.spend_rollup import SpendRollup
+from promptpotter.domain.spend import LineKey, Spend
 from promptpotter.infrastructure.store.io import append_lines
 from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection, round_audits
@@ -315,7 +315,7 @@ class ReadoutProjection(CheckinReadout):
 
     def _handle_run_phase(self, record: RunPhaseRecord) -> None:
         if record.spend is not None:
-            # The stop's ledger, folded once: its line and its digest read one rollup.
+            # The stop's ledger, folded once: its line and its digest read one spend.
             spent = self._campaigns.spend(self._bound.hop, LEDGER_SPEND).spend
             self._write(render_run_spend(record.spend, spent))
             self._stop_digest(spent)
@@ -345,7 +345,7 @@ class ReadoutProjection(CheckinReadout):
         for line in rest:
             self._write(f"    {line}")
 
-    def _stop_digest(self, spent: SpendRollup) -> None:
+    def _stop_digest(self, spent: Spend[LineKey]) -> None:
         """What a stop reads off the cycle's ledger: its spend per bucket, each hold on the last
         scale, the optimizer's review and the hard samples."""
         hop, config = self._bound.hop, cycle_config(self._stores, self._bound.at).config

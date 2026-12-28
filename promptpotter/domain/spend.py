@@ -19,9 +19,10 @@ from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
-from promptpotter.domain.paired_reading import level_text
+from promptpotter.domain.paired_reading import ArmKey, level_text
 from promptpotter.domain.strict_model import FrozenModel, NonNegativeWireFloat, PositiveWireFloat, WireInt
 from promptpotter.domain.wire_record import ALWAYS, FLAT, WireRecord
+from promptpotter.shared.measurement_context import MeasurementRole
 from promptpotter.shared.worded import Worded
 
 
@@ -212,7 +213,7 @@ def draws_coupon(paid_by: KeySource | None) -> bool:
 # `search_incurred` is a controlled arm's budget: no sibling's cache or bench pass moves it.
 CeilingMeter = Literal["bill", "search_incurred"]
 
-# Prefixes a nested run's node on its outer ledger, so the outer rollup keeps those nodes apart.
+# Prefixes a nested run's node on its outer ledger, so the outer spend keeps those nodes apart.
 NESTED_NODE_PREFIX = "inner:"
 
 
@@ -440,6 +441,13 @@ class SpendCount(FrozenModel):
     set_aside: MeterAmount = Field(description="Held back for the bench's passes.")
     out: MeterAmount = Field(description="What the calls and cells still out hold.")
 
+    @classmethod
+    def of(
+        cls, spent: Bills, set_aside: MeterAmount = NOTHING_METERED, out: MeterAmount = NOTHING_METERED
+    ) -> SpendCount:
+        billed = MeterAmount(usd=spent.usd, tokens=spent.tokens)
+        return cls(billed=billed, unreported=MeterAmount(usd=spent.held_usd, tokens=0), set_aside=set_aside, out=out)
+
     @property
     def counted(self) -> MeterAmount:
         return self.billed.plus(self.unreported).plus(self.set_aside)
@@ -551,96 +559,177 @@ class HeldBudget(FrozenModel):
     share: Budget
 
 
-def bill_is_floor(unpriced: int) -> bool:
-    """A sum leaving out *unpriced* parts nothing priced is a floor."""
-    return unpriced > 0
+class Bills(NamedTuple):
+    """THE sum of bills and metered replays, exact, so it reads the same however its parts were grouped. A part no price
+    read adds no dollar: it is counted, and *held* is the most its hold or its bound lets it have cost."""
 
-
-def calls_rate_priced(rate_priced_usd: float) -> bool:
-    return rate_priced_usd > 0
-
-
-class UserSpend(NamedTuple):
-    """USD kept exact, so a sum reads as `usd_sum` over its parts however they were grouped."""
-
-    used: Fraction = Fraction()
-    used_tokens: int = 0
-    unpriced_tokens: int = 0
-    # How many bills went at no price, a token counted or not. Every wording of a floor reads `bill_floor`; the
-    # lending keeps reading `unpriced_tokens` (`money_admit.py::Coupon.drew_unpriced_tokens`).
-    unpriced_parts: int = 0
-    unreported: Fraction = Fraction()
+    # What providers reported, a replay's at what its first answer was billed.
+    reported: Fraction = Fraction()
+    # Our rate's price of the calls no provider billed: counted by every cap, never spent.
     rate_priced: Fraction = Fraction()
+    # What was sent; a replay's stand in its `split` alone, which no cap counts.
+    tokens: int = 0
+    unread_parts: int = 0
+    # The coupon's grace reads these, never the parts (`money_admit.py::Coupon.drew_unpriced_tokens`).
+    unread_tokens: int = 0
+    held: Fraction = Fraction()
+    # The unread parts nothing bounds, told apart in memory alone: no file says which of its parts were.
+    unbounded: int = 0
+    # How a ledger's lines say their tokens split; ``None`` off the account's book, which files totals.
+    split: TokenAccount | None = TokenAccount()
+
+    def __bool__(self) -> bool:
+        return any(self[:-2])
 
     @property
-    def bill_floor(self) -> bool:
-        return bill_is_floor(self.unpriced_parts)
+    def usd(self) -> float:
+        """Never a figure called spent: what our rate priced is in it."""
+        return float(self.reported + self.rate_priced)
 
     @property
-    def used_usd(self) -> float:
-        return float(self.used)
-
-    @property
-    def unreported_usd(self) -> float:
-        return float(self.unreported)
+    def reported_usd(self) -> float:
+        return float(self.reported)
 
     @property
     def rate_priced_usd(self) -> float:
         return float(self.rate_priced)
 
     @property
-    def sent_usd(self) -> float:
-        return float(self.used + self.rate_priced)
+    def held_usd(self) -> float | None:
+        """``None`` where nothing bounds an unread part."""
+        return None if self.unbounded else float(self.held)
 
     @property
-    def at_most_usd(self) -> float:
-        return float(self.used + self.rate_priced + self.unreported)
+    def floor(self) -> bool:
+        """A dollar figure of it leaves out a part no price read."""
+        return self.unread_parts > 0
 
     @property
-    def sends_unreported(self) -> bool:
-        return self.unreported > 0
+    def at_bound(self) -> Amount:
+        """An unread part counted at its bound, one nothing bounds at none: what it may have cost is not anyone's to
+        give again, and the run it admits refuses its send."""
+        return Amount(float(self.reported + self.rate_priced + self.held), self.tokens)
 
     @property
-    def drawn(self) -> Amount:
-        """An unpriced send counted at its bound: what it may have cost is not anyone's to give again."""
-        return Amount(self.at_most_usd, self.used_tokens)
+    def account(self) -> TokenAccount:
+        if self.split is None:
+            raise ValueError("the account's book files no split of its tokens")
+        return self.split
 
-    def plus(self, other: UserSpend) -> UserSpend:
-        return UserSpend(*map(operator.add, self, other, strict=True))
+    def plus(self, other: Bills) -> Bills:
+        split = None if self.split is None or other.split is None else self.split + other.split
+        return Bills._make((*map(operator.add, self[:-1], other[:-1], strict=True), split))
 
     @classmethod
-    def sum(cls, spends: Iterable[UserSpend]) -> UserSpend:
-        """THE sum of spends."""
-        return reduce(cls.plus, spends, cls())
+    def sum(cls, parts: Iterable[Bills]) -> Bills:
+        each = iter(parts)
+        return reduce(cls.plus, each, next(each, cls()))
 
-    def less(self, other: UserSpend) -> UserSpend:
+    def less(self, other: Bills) -> Bills:
         """Each figure netted, float noise none (`usd_room`): *other* may be filed in floats."""
-        netted = self.plus(UserSpend._make(-part for part in other))
-        return UserSpend._make(part if usd_room(float(part)) else type(part)() for part in netted)
+        netted = self.plus(Bills._make((*(-part for part in other[:-1]), None)))
+        return Bills._make((*(part if usd_room(float(part)) else type(part)() for part in netted[:-1]), None))
 
 
-ZERO_SPEND = UserSpend()
+NO_BILLS = Bills()
 
 
-class PaidSpend(NamedTuple):
-    """Spend split by whose key paid it: the host's key draws the coupon, the account's own never."""
+class BookKey(NamedTuple):
+    """What the account's book says of one part of a spend."""
 
-    host: UserSpend = ZERO_SPEND
-    user: UserSpend = ZERO_SPEND
+    # ``None`` on what a coupon paid before its book's first line and on a refund: their kinds went with their runs.
+    kind: TokenUsageKind | None
+    # Whose key paid; ``None`` on a replay, which none did.
+    payer: KeySource | None
+    replayed: bool = False
+    # Of a run spawned off the ledger it is filed on, at its spawner's kind.
+    nested: bool = False
+
+
+class LineKey(NamedTuple):
+    """What a ledger's line says of one, never whose key paid."""
+
+    kind: TokenUsageKind
+    replayed: bool
+    nested: bool
+    node: str
+    # Both ``None`` outside every pass.
+    role: MeasurementRole | None
+    arm: ArmKey | None
+
+
+class KindKey(NamedTuple):
+    """What a table's row tells apart."""
+
+    kind: TokenUsageKind
+    replayed: bool
+
+
+class Spend[K: BookKey | LineKey | KindKey](dict[K, Bills]):
+    """A spend as its parts are grouped: each total, meter, payer's side and table row is a selection of it."""
+
+    def add(self, key: K, bills: Bills) -> None:
+        held = self.get(key)
+        self[key] = bills if held is None else held.plus(bills)
+
+    def adding(self, key: K, bills: Bills) -> Spend[K]:
+        """For a fold whose views are out: a new one, the served one untouched."""
+        grown = Spend(self)
+        grown.add(key, bills)
+        return grown
 
     @classmethod
-    def of(cls, paid_by: KeySource, spent: UserSpend) -> PaidSpend:
-        return cls(**{paid_by: spent})
+    def sum(cls, spends: Iterable[Mapping[K, Bills]]) -> Spend[K]:
+        total: Spend[K] = Spend()
+        for spend in spends:
+            for key, bills in spend.items():
+                total.add(key, bills)
+        return total
+
+    def where(self, counts: Callable[[K], bool]) -> Spend[K]:
+        return Spend({key: bills for key, bills in self.items() if counts(key)})
+
+    def by[G](self, group: Callable[[K], G]) -> dict[G, Spend[K]]:
+        out: dict[G, Spend[K]] = {}
+        for key, bills in self.items():
+            spend_slot(out, group(key), Spend)[key] = bills
+        return out
 
     @property
-    def total(self) -> UserSpend:
-        return self.host.plus(self.user)
+    def by_kind(self: Spend[LineKey]) -> dict[TokenUsageKind, Spend[KindKey]]:
+        """Every kind, one nothing was spent on too, each summed once however many keys it has, whatever their order."""
+        kinds: dict[TokenUsageKind, Spend[KindKey]] = {
+            kind: Spend({KindKey(kind, replayed): NO_BILLS for replayed in (False, True)})
+            for kind in METER_KINDS["bill"]
+        }
+        for key, bills in self.items():
+            kinds[key.kind].add(KindKey(key.kind, key.replayed), bills)
+        return kinds
 
-    def plus(self, other: PaidSpend) -> PaidSpend:
-        return PaidSpend(*map(UserSpend.plus, self, other, strict=True))
+    @property
+    def incurred(self) -> Bills:
+        """Every part, a replay's at what it saved."""
+        return Bills.sum(self.values())
 
+    @property
+    def sent(self) -> Bills:
+        return self.where(lambda key: not key.replayed).incurred
 
-NOTHING_PAID = PaidSpend()
+    @property
+    def own(self: Spend[LineKey]) -> Spend[LineKey]:
+        """Without what the runs spawned off it spent."""
+        return self.where(lambda key: not key.nested)
+
+    def of(self: Spend[BookKey], payer: KeySource) -> Bills:
+        """The host's key draws the coupon, the account's own never."""
+        return self.where(lambda key: key.payer == payer).incurred
+
+    def priced(self, meter: CeilingMeter) -> Bills:
+        """THE meter rule: a ceiling counts what was sent, or under a replay-pricing meter all incurred."""
+        return self.incurred if METER_PRICES_REPLAYS[meter] else self.sent
+
+    def metered(self, meter: CeilingMeter) -> Bills:
+        return self.where(lambda key: key.kind in METER_KINDS[meter]).priced(meter)
 
 
 class Overshoot(FrozenModel):
@@ -675,8 +764,3 @@ METER_KINDS: dict[CeilingMeter, tuple[TokenUsageKind, ...]] = {
 }
 
 METER_PRICES_REPLAYS: dict[CeilingMeter, bool] = {"bill": False, "search_incurred": True}
-
-
-def meter_usd[T](meter: CeilingMeter, *, sent: T, incurred: T) -> T:
-    """THE meter rule: a ceiling counts what was sent, or under a replay-pricing meter all incurred."""
-    return incurred if METER_PRICES_REPLAYS[meter] else sent

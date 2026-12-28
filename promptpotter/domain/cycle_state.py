@@ -99,8 +99,7 @@ from promptpotter.domain.round_audit import NodeBlock, RoundAudit, build_node_bl
 from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.run_standing import LivesReading, RunStanding, stalls_left
 from promptpotter.domain.scoring import CellSheet, RoleWord, WalkedCell
-from promptpotter.domain.spend import spend_slot
-from promptpotter.domain.spend_rollup import SpendRollup
+from promptpotter.domain.spend import LineKey, Spend
 from promptpotter.domain.treatment import Treatment
 from promptpotter.domain.verification import BenchPass, BenchPasses
 from promptpotter.shared.clock import epoch_seconds
@@ -890,8 +889,8 @@ _Verification = EachOf(PassGradedRecord)
 
 
 class LedgerSpend(NamedTuple):
-    spend: SpendRollup
-    by_round: dict[int, SpendRollup]
+    spend: Spend[LineKey]
+    by_round: dict[int, Spend[LineKey]]
     calls: int
     worked_s: float
 
@@ -1307,16 +1306,14 @@ LINE_OWN_SPEND = replace(LEDGER_SPEND, over=SUPERSEDE_LINE)
 def spans_spend(spans: list[SpentSpan], book: Money) -> LedgerSpend:
     """A spend line's read, its sends priced off the account's *book*: its rounds not clamped by
     a rewind, since a round measured twice cost money both times."""
-    by_round: dict[int, SpendRollup] = {}
-    for span in spans:
-        for n, rollup in priced_by_round(span.money, book, enclosed=span.enclosed).items():
-            spend_slot(by_round, n, SpendRollup).absorb(rollup)
-    spend = SpendRollup()
-    for rollup in by_round.values():
-        spend.absorb(rollup)
+    priced = [priced_by_round(span.money, book, enclosed=span.enclosed) for span in spans]
+    by_round = {
+        n: Spend.sum(rounds[n] for rounds in priced if n in rounds)
+        for n in sorted({n for rounds in priced for n in rounds})
+    }
     return LedgerSpend(
-        spend,
-        dict(sorted(by_round.items())),
+        Spend.sum(by_round.values()),
+        by_round,
         sum(span.money.calls for span in spans),
         sum(span.money.worked_s for span in spans),
     )

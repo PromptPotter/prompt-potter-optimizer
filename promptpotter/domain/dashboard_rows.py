@@ -34,10 +34,12 @@ from promptpotter.domain.spend import (
     Budget,
     CapAxis,
     CeilingMeter,
+    LineKey,
     Overshoot,
+    Spend,
     SpendCount,
 )
-from promptpotter.domain.spend_rollup import BilledSpend, SpendRollup
+from promptpotter.domain.spend_rows import BilledSpend
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.domain.verification import VerifyReading
 from promptpotter.shared.clock import duration_words
@@ -122,14 +124,15 @@ class DashboardCandidate(FrozenModel):
         "verify and bench passes' in any."
     )
 
-    def bill(self, spent: SpendRollup | None, checks: Iterable[Check]) -> BilledSpend | None:
-        """Its own calls' bill off its round's (*spent*, ``None`` where it filed none): where none names it, the
-        empty bill if it sent nothing (`sent_nothing`), else unknown."""
+    def bill(self, spent: Spend[LineKey] | None, checks: Iterable[Check]) -> BilledSpend | None:
+        """Its own calls' bill off its round's (*spent*, ``None`` where it filed none), a nested one its host's: where
+        none names it, the empty bill if it sent nothing (`sent_nothing`), else unknown."""
         arm = self.reading.arm
-        if spent is not None and (filed := spent.own_bill(arm.key)) is not None:
-            return filed
+        own: Spend[LineKey] = Spend() if spent is None else spent.where(lambda key: key.arm == arm.key)
         graded = any(check.read_on(arm) is not None for check in checks)
-        return BilledSpend.empty() if sent_nothing(self.reading.samples, self.unreplayed, graded=graded) else None
+        if not own and not sent_nothing(self.reading.samples, self.unreplayed, graded=graded):
+            return None
+        return BilledSpend.of(own)
 
 
 class ServedArm(FrozenModel):

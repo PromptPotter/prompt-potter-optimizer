@@ -48,7 +48,8 @@ from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, UnreadAbility
 from promptpotter.domain.scoring import GradedParts
-from promptpotter.domain.spend_rollup import SpendBucket, SpendRollup, StopSpend
+from promptpotter.domain.spend import LineKey, Spend
+from promptpotter.domain.spend_rows import MeteredSpend, SpendRow, StopSpend
 from promptpotter.domain.verification import NoiseBand, VerifyReading
 from promptpotter.shared.answer_text import truncate
 
@@ -273,27 +274,32 @@ def to_text(phase: str, act: InitOpened | InitClosed | MeasureOpened | PassOpene
             assert_never(act)
 
 
-def render_run_spend(v: StopSpend, spent: SpendRollup) -> str:
-    return f"  {DIM}spend: {' · '.join((spent.billed_beside_incurred, *v.meter_lines()))}{RESET}"
+def render_run_spend(v: StopSpend, spent: Spend[LineKey]) -> str:
+    said = MeteredSpend.of(spent, v.meter).billed_beside_incurred
+    return f"  {DIM}spend: {' · '.join((said, *v.meter_lines()))}{RESET}"
 
 
-def render_spend_breakdown(spend: SpendRollup) -> list[str]:
+def render_spend_breakdown(spend: Spend[LineKey]) -> list[str]:
     """The cycle chain's spend per kind, per scoring pass, and per node with its prefix cache: the
     one text a host pin's verdict reads (realized cache share and $/M beside running uncached)."""
 
-    def row(name: str, bucket: SpendBucket) -> str:
-        return f"    {name}: {bucket.billed_beside_incurred}"
+    def said(name: str, row: SpendRow) -> str:
+        return f"    {name}: {row.said}"
 
-    lines = ["  spend by kind:", *(row(kind, b) for kind, b in spend.by_kind.items())]
-    if spend.by_role:
-        by_pass = sorted(spend.by_role.items(), key=lambda kv: -kv[1].incurred_usd)
+    lines = ["  spend by kind:", *(said(kind, SpendRow.of(own)) for kind, own in spend.by_kind.items())]
+    if by_role := {role: SpendRow.of(own) for role, own in spend.own.by(lambda key: key.role).items()}:
+        by_pass = sorted(by_role.items(), key=lambda kv: -kv[1].incurred_usd)
         lines.append("  spend by scoring pass:")
-        lines += [row("outside every pass" if r is None else r, b) for r, b in by_pass]
-    for header, by_node in (("node", spend.by_node), ("nested run's node", spend.by_nested_node)):
-        sent = sorted(((n, b) for n, b in by_node.items() if b.input_tokens), key=lambda kv: -kv[1].sent_usd)
-        if sent:
+        lines += [said("outside every pass" if role is None else role, row) for role, row in by_pass]
+    for header, sends in (("node", spend.own), ("nested run's node", spend.where(lambda key: key.nested))):
+        by_node = sorted(sends.by(lambda key: key.node).items(), key=lambda kv: -kv[1].sent.usd)
+        rows = [(node, row) for node, own in by_node if (row := SpendRow.of(own)).tokens.input]
+        if rows:
             lines.append(f"  spend by {header}:")
-            lines += [f"{row(n, b)} · {b.input_tokens} input tokens · prefix cache {b.prefix.badge}" for n, b in sent]
+            lines += [
+                f"{said(node, row)} · {row.tokens.input} input tokens · prefix cache {row.prefix.badge}"
+                for node, row in rows
+            ]
     return lines
 
 

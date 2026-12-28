@@ -19,19 +19,19 @@ from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.said import Tone
 from promptpotter.domain.spend import (
     MONEY_AXES,
+    NO_BILLS,
     NOTHING,
     RESERVE_PER_CEILING,
-    ZERO_SPEND,
     Amount,
+    Bills,
     Budget,
     CeilingMeter,
     HeldBudget,
     KeySource,
+    SpendCount,
     TokenUsageKind,
-    UserSpend,
     draws_coupon,
 )
-from promptpotter.domain.spend_rollup import FiledMeter
 from promptpotter.shared.errors import (
     BudgetUnenforceableError,
     ConflictError,
@@ -57,7 +57,7 @@ class CouponTerms(NamedTuple):
 class Coupon(NamedTuple):
     face: Budget
     # `Money.coupon_spent`: the account's own keys' bills never draw the coupon.
-    spent: UserSpend
+    spent: Bills
 
     @classmethod
     def of(cls, money: Money, terms: CouponTerms) -> Coupon:
@@ -72,11 +72,11 @@ class Coupon(NamedTuple):
 
     @property
     def drawn(self) -> Budget:
-        return self.spent.drawn.budget
+        return self.spent.at_bound.budget
 
     @property
     def left(self) -> Amount:
-        return self.face.as_amount.less(self.spent.drawn)
+        return self.face.as_amount.less(self.spent.at_bound)
 
     @property
     def exhausted(self) -> bool:
@@ -85,7 +85,7 @@ class Coupon(NamedTuple):
     @property
     def drew_unpriced_tokens(self) -> bool:
         """The grace's mark (the operator's rule): tokens no rate prices were drawn, never a count of parts at no price."""
-        return self.spent.unpriced_tokens > 0
+        return self.spent.unread_tokens > 0
 
 
 class ProviderSend(NamedTuple):
@@ -179,7 +179,7 @@ class AccountWallet(NamedTuple):
     # Headroom is quoted at zero, not twice: a contended account has money and needs a retry.
     contended: bool = False
     # The excluded campaign's own spend, which `headroom` makes room for: its ceiling counts it.
-    history: UserSpend = ZERO_SPEND
+    history: Bills = NO_BILLS
     # What the account's other live runs reserve of the coupon: `headroom` is net of it.
     held: Amount = NOTHING
 
@@ -187,7 +187,7 @@ class AccountWallet(NamedTuple):
     def _coupon_left(self) -> Amount:
         """`headroom` less the history it makes room for, which a campaign ceiling counts and the
         coupon already drew: what the coupon itself has for the launch."""
-        return self.headroom.as_amount.less(self.history.drawn)
+        return self.headroom.as_amount.less(self.history.at_bound)
 
     @property
     def coupon_room(self) -> Budget:
@@ -225,7 +225,7 @@ class AccountWallet(NamedTuple):
             terms.append(f"{budget_text(self.held, on=face)} held by your running jobs")
         if self.coupon.drew_unpriced_tokens and face.usd is not None:
             terms.append(
-                f"{spent.unpriced_tokens:,} tokens no rate prices, so at most {usd_text(self.grace_usd)} more is lent"
+                f"{spent.unread_tokens:,} tokens no rate prices, so at most {usd_text(self.grace_usd)} more is lent"
             )
         named: str | None = None
         match drawing:
@@ -278,7 +278,7 @@ def wallet_on(
     quotes it contended; the spend under *campaign* (its directory, `Hold.ceiling`), which its ceiling counts, is made
     room for."""
     coupon, grace_usd = Coupon.of(money, terms), terms.grace_usd
-    history = ZERO_SPEND if campaign is None else money.spent_under(campaign).host
+    history = NO_BILLS if campaign is None else money.filed_under(campaign).of("host")
     if coupon.unmetered:
         return AccountWallet(coupon, coupon.face, grace_usd=grace_usd)
     own = next((job for job in running if job.job_id == excluding), None)
@@ -289,7 +289,7 @@ def wallet_on(
     # The account's one grace, which its jobs in flight share: a ceiling, so an already-exhausted account gets nothing.
     if coupon.face.usd is not None and coupon.drew_unpriced_tokens:
         left = left._replace(usd=min(left.usd, grace_usd))
-    return AccountWallet(coupon, left.less(held).bound_over(history.drawn), grace_usd, history=history, held=held)
+    return AccountWallet(coupon, left.less(held).bound_over(history.at_bound), grace_usd, history=history, held=held)
 
 
 def capped(declared: Budget, sends: tuple[Send, ...], tier: float | None) -> Budget:
@@ -450,12 +450,12 @@ class CampaignShare(NamedTuple):
     meter: CeilingMeter
     landed: tuple[Landed, ...]
 
-    def spent(self, money: Money) -> FiledMeter:
+    def spent(self, money: Money) -> Bills:
         """What every send and replay filed under the campaign meters, a deleted cycle's included."""
-        return money.filings_under(self.directory).metered[self.meter]
+        return money.filed_under(self.directory).metered(self.meter)
 
     def metered(self, money: Money, on: Landed) -> Amount:
-        return money.filings_under(on.ledger).metered[self.meter].admitted
+        return money.filed_under(on.ledger).metered(self.meter).at_bound
 
 
 def _live(money: Money, landed: Landed) -> bool:
@@ -514,7 +514,7 @@ def _share(ceiling: Budget, money: Money, campaign: CampaignShare, job: Job | No
         # Less what its cycle has metered, which the campaign's spend counts.
         beside.append(held.as_amount.less(campaign.metered(money, other)).floored(NOTHING))
     spent, out = campaign.spent(money), reduce(Amount.plus, beside, NOTHING)
-    left = ceiling.as_amount.less(spent.admitted).less(out)
+    left = ceiling.as_amount.less(spent.at_bound).less(out)
     if left.run_out:
         # A raise by itself is divided among the live cycles alone (`reshare`): beside one, only a launch naming it is
         # admitted at it.
@@ -526,7 +526,7 @@ def _share(ceiling: Budget, money: Money, campaign: CampaignShare, job: Job | No
             )
             kind = CommandKind.START_RUN
         meter = CEILING_METER_LABELS[campaign.meter]
-        said = count_text(spent.beside(), meter, on=ceiling) or f"{budget_text(NOTHING, on=ceiling)} {meter}"
+        said = count_text(SpendCount.of(spent), meter, on=ceiling) or f"{budget_text(NOTHING, on=ceiling)} {meter}"
         raise ConflictError(
             code="campaign_ceiling_held",
             message=f"This campaign's ceiling ({budget_text(ceiling)}) is used up: {said}{remedy}",
@@ -593,7 +593,7 @@ def reshare(
         if part is None or pending:
             part = Amount(*map(max, claim.bound.as_amount.plus(past), spent, strict=True)).budget
         runs.append((claim, part, past, spent))
-    left = moved.as_amount.less(campaign.spent(money).admitted)
+    left = moved.as_amount.less(campaign.spent(money).at_bound)
     dollars, tokens = (
         _divided(room, [(part.as_amount[axis], spent[axis]) for _, part, _, spent in runs])
         for axis, room in enumerate(left)
@@ -681,7 +681,7 @@ def admit(
             excluding=job.job_id,
             campaign=None if campaign is None else campaign.directory,
         )
-        drew = NOTHING if on is None else money.filings_under(on.ledger).spent.host.drawn
+        drew = NOTHING if on is None else money.filed_under(on.ledger).of("host").at_bound
         admitted, reserve = launch_admitted(wallet, declared, ask, tier=drawn.tier, refusing=job, drew=drew)
         spawned = None
     else:

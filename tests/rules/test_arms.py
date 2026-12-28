@@ -1,7 +1,7 @@
 """`domain/arm_reading.py::sent_nothing`: whether an arm sent nothing, off the launch lines
 `domain/dashboard_rows.py::ArmSends` counts unanswered replayed, and the bill it serves on that (`DashboardCandidate.bill`)."""
 
-from factories import arm_fold_of, arm_state, priced, replayed_call
+from factories import arm_fold_of, arm_state
 
 from promptpotter.domain.arm_reading import ArmSamples, sent_nothing
 from promptpotter.domain.arms import ArmPosition
@@ -9,7 +9,7 @@ from promptpotter.domain.bench import BenchReading, OwnLevel
 from promptpotter.domain.dashboard_rows import ArmSends, Check, DashboardCandidate, LaunchedCell
 from promptpotter.domain.paired_reading import ArmKey, ArmName, ReadingState, UnreadPair
 from promptpotter.domain.round import Round
-from promptpotter.domain.spend_rollup import SpendRollup
+from promptpotter.domain.spend import Bills, LineKey, Spend
 from promptpotter.domain.verification import VerifyReading
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -88,9 +88,8 @@ def test_an_arm_sent_nothing_only_on_its_whole_known_walk_every_cell_replayed_an
     state = arm_state("a", position=ArmPosition(round=1, idx=0, total=2), total=2)
     key = ArmKey(state.individual.id)
     read = Round.read_arm(1, key, state, fold=fold, caught=0, election=None)
-    own_unread = SpendRollup()
-    call = replayed_call(node="n", arm=key, role=MeasurementRole.PANEL, input_tokens=10)
-    own_unread.bank(call, "optimizer", priced(None), billed=True, bound_usd=None)
+    unread = Bills(tokens=10, unread_parts=1, unread_tokens=10, unbounded=1)
+    own_unread = Spend({LineKey("optimizer", False, False, "n", MeasurementRole.PANEL, key): unread})
     replayed_whole = DashboardCandidate(reading=read, unreplayed=0)
     assert replayed_whole.bill(None, []) is not None, "bill: a whole replayed walk bills the empty bill"
     for kind, reading in ((MeasurementRole.VERIFY, verify), (MeasurementRole.BENCH, bench)):

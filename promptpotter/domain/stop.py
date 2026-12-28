@@ -10,7 +10,7 @@ from promptpotter.domain.cycle_result import CycleFinal
 from promptpotter.domain.phases import PauseCause, StopReason
 from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.run_standing import LiftLevels, RoundClocks
-from promptpotter.domain.spend_rollup import SpendRollup
+from promptpotter.domain.spend import LineKey, Spend
 
 if TYPE_CHECKING:
     from promptpotter.domain.fork import RebaseRequest
@@ -64,4 +64,4 @@ class CycleResult:
     level_series: LevelSeries | None
     # The line's paired-lift ladder (`campaign_store.py::CampaignStore.lift_levels`); `None` on a cycle that never started.
     lift_levels: LiftLevels | None
-    spend: SpendRollup
+    spend: Spend[LineKey]

@@ -23,7 +23,7 @@ definition, its rows HF-loaded, any departure stated in the README; every other 
 `harbor_tasks` panel laid from `assets/panels/nemo-gym/native/` and graded by its own server, no per-environment code
 (`research/datasets/nemo-gym-reasoning-gym/`).
 
-Toy and demo datasets are picked on deliberation length: prefer one-pass tasks; read `reasoning_tokens` against `output_tokens` in `dashboard.json::spend.by_kind.backend` on the first round. The pin holds because `model` starts locked (`LOCKED_AT_START`); `provider` cannot be opened (`PARAM_FORBIDDEN_KEYS`). **A verdict is an ENVIRONMENT's** — the dataset under the solver named. Each L4 seat runs the solver its own `dataset.yaml` pins.
+Toy and demo datasets are picked on deliberation length: prefer one-pass tasks; read `reasoning` against `output` in `dashboard.json::spend_metered.kinds.backend.tokens` on the first round. The pin holds because `model` starts locked (`LOCKED_AT_START`); `provider` cannot be opened (`PARAM_FORBIDDEN_KEYS`). **A verdict is an ENVIRONMENT's** — the dataset under the solver named. Each L4 seat runs the solver its own `dataset.yaml` pins.
 
 ### Rejected without trial
 

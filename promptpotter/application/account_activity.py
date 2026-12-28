@@ -4,10 +4,9 @@ from typing import Literal, NamedTuple
 
 from pydantic import Field
 
-from promptpotter.domain.money_fold import bill_paid
 from promptpotter.domain.money_text import sends_text
 from promptpotter.domain.records.money import Bill
-from promptpotter.domain.spend import KEY_SOURCE_LABELS, UserSpend, usd_sum
+from promptpotter.domain.spend import KEY_SOURCE_LABELS, NO_BILLS, Bills
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.account_spend import account_usage
 from promptpotter.infrastructure.store.stores import Stores
@@ -82,34 +81,34 @@ def account_activity(stores: Stores, *, window: ActivityWindow, group_by: Activi
     until = time.time()
     since = until - span_s
     width = span_s / _N_BUCKETS
-    spend: list[dict[str, float]] = [{} for _ in range(_N_BUCKETS)]
-    tokens: list[dict[str, int]] = [{} for _ in range(_N_BUCKETS)]
+    paid: list[dict[str, Bills]] = [{} for _ in range(_N_BUCKETS)]
     requests: list[dict[str, int]] = [{} for _ in range(_N_BUCKETS)]
     labels: dict[str, None] = {}
-    bills = account_usage(stores.charges, since=since, until=until)
-    billed = UserSpend.sum(bill_paid(bill).total for bill in bills)
+    bills, prices = account_usage(stores.charges, since=since, until=until), stores.charges.folded.prices
     for bill in bills:
         at = datetime.fromisoformat(bill.timestamp).timestamp()
         i = min(_N_BUCKETS - 1, int((at - since) / width))
         label = _series_label(bill, group_by)
         labels[label] = None
-        spend[i][label] = usd_sum(spend[i].get(label, 0.0), bill.price.cost_usd or 0.0)
-        tokens[i][label] = tokens[i].get(label, 0) + bill.tokens
+        part = bill.price.bills(bill.tokens, prices[bill.hold_id, bill.part].bound_usd)
+        paid[i][label] = paid[i].get(label, NO_BILLS).plus(part)
         requests[i][label] = requests[i].get(label, 0) + 1
-    spent = [sum(s.values()) for s in spend]
-    used = [sum(t.values()) for t in tokens]
-    asked = [sum(r.values()) for r in requests]
+    totals = [Bills.sum(series.values()) for series in paid]
     return ActivityResponse(
         window=window,
         buckets=[
-            ActivityBucket(series_spend=spend[i], series_tokens=tokens[i], series_requests=requests[i])
-            for i in range(_N_BUCKETS)
+            ActivityBucket(
+                series_spend={label: spent.reported_usd for label, spent in series.items()},
+                series_tokens={label: spent.tokens for label, spent in series.items()},
+                series_requests=sent,
+            )
+            for series, sent in zip(paid, requests, strict=True)
         ],
         series_labels=list(labels),
-        bill=sends_text(billed),
-        total_tokens=sum(used),
-        total_requests=sum(asked),
-        peak_spend_usd=_peak(spent),
-        peak_tokens=_peak(used),
-        peak_requests=_peak(asked),
+        bill=sends_text(billed := Bills.sum(totals)),
+        total_tokens=billed.tokens,
+        total_requests=len(bills),
+        peak_spend_usd=_peak([total.reported_usd for total in totals]),
+        peak_tokens=_peak([total.tokens for total in totals]),
+        peak_requests=_peak([sum(sent.values()) for sent in requests]),
     )

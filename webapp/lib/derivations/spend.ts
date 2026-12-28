@@ -1,8 +1,8 @@
 import {
   type Budget,
-  type KindSpend,
   type MeteredSpend,
   SPEND_KIND_LABELS,
+  type SpendRow,
   type TokenUsageKind,
 } from "@/lib/api/types";
 import { wordRows } from "@/lib/api/words";
@@ -10,14 +10,17 @@ import { wordRows } from "@/lib/api/words";
 interface SpendLine {
   key: TokenUsageKind;
   label: string;
-  kind: KindSpend;
+  spent: SpendRow;
+  metered: string;
+  counted: boolean;
 }
 
 // A kind the wire lacks is dropped, never zeroed.
 export function spendLines(m: MeteredSpend): SpendLine[] {
   return wordRows(SPEND_KIND_LABELS).flatMap(([key, label]) => {
-    const kind = m.kinds[key];
-    return kind === undefined ? [] : [{ key, label, kind }];
+    const [spent, metered] = [m.kinds[key], m.metered_usd_text[key]];
+    const known = spent !== undefined && metered !== undefined;
+    return known ? [{ key, label, spent, metered, counted: m.counted.includes(key) }] : [];
   });
 }
 

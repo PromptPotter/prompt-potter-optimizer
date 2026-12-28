@@ -40,6 +40,7 @@ from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, LevelSe
 from promptpotter.domain.run_standing import RoundClocks
 from promptpotter.domain.said import Said, said_text
 from promptpotter.domain.scoring import GradedParts
+from promptpotter.domain.spend_rows import MeteredSpend
 from promptpotter.domain.stop import CycleResult
 from promptpotter.shared.clock import duration_words
 
@@ -226,6 +227,7 @@ def render_holds(rounds: Sequence[ServedRound]) -> list[str]:
 
 def render_completion(
     result: CycleResult,
+    spend: MeteredSpend,
     *,
     pipeline_schema: PipelineSchema | None = None,
     dataset_name: str | None = None,
@@ -254,7 +256,7 @@ def render_completion(
     fields = [
         *stop_lines(end.reason, detail=end.detail, bench=bench_said(result.bench, campaign_dir.name), error=end.error),
         headline,
-        f"Spend        {result.spend.billed_beside_incurred}",
+        f"Spend        {spend.billed_beside_incurred}",
     ]
     if dataset_name:
         fields.append(f"Dataset      {dataset_name}")

@@ -584,7 +584,7 @@ def _reserves(money: Money, campaign: CampaignShare, shares: Sequence[Hold], res
         if (held := money.open.get(on.job.job_id)) is not None and claim is not None:
             out = money.kept(held.restated(NOTHING.budget), host=True)
             left = claim.bound.as_amount.less(campaign.metered(money, on)).less(out).floored(NOTHING)
-            runs.append((held, left, money.drawn_under(held.hold_id, host=True).drawn.plus(out)))
+            runs.append((held, left, money.drawn_under(held.hold_id, host=True).at_bound.plus(out)))
             free = free.less(out)
     whole, free = reduce(Amount.plus, (left for _, left, _ in runs), NOTHING), free.budget.as_amount
 

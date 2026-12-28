@@ -20,7 +20,7 @@ from promptpotter.config.settings import LOCK_TIMEOUT, TERMS_VERSION, settings
 from promptpotter.domain.command_kinds import CommandKind, Door, NextAct, RefusedKinds, filable, refused_kinds
 from promptpotter.domain.records.workspace import AccountEvent, AccountEventRecord
 from promptpotter.domain.said import Tone
-from promptpotter.domain.spend import ZERO_SPEND, Budget
+from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.visit_device import Device
 from promptpotter.infrastructure.identity import accounts, bulletin_board, tokens
@@ -587,7 +587,7 @@ def _keep_spent(account_dir: Path, user_id: str) -> str:
         SpentCouponStore(account_dir.parent).keep(user_id, money.coupon_spent)
         kept = (
             "nothing, as nothing counts against its free allowance."
-            if money.coupon_spent == ZERO_SPEND
+            if not money.coupon_spent
             else "a scrambled fingerprint of this account and how much of the free allowance it used, so a new account "
             "goes on from there."
         )

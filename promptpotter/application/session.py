@@ -36,7 +36,7 @@ from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.scoring import MAX_PASS_ROWS, MAX_SEAT_BENCH_ROWS
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import MONEY_AXES, Budget, HeldBudget, MeterAmount
-from promptpotter.domain.spend_rollup import StopSpend
+from promptpotter.domain.spend_rows import StopSpend
 from promptpotter.domain.stop import RunEnd
 from promptpotter.domain.strict_model import filed_dump
 from promptpotter.domain.validators import StopRule

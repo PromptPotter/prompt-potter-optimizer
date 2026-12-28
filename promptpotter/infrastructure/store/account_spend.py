@@ -3,14 +3,13 @@ whose spend is cumulative-from-seed and double-counts a fork; the account's is i
 
 from datetime import datetime
 from pathlib import Path
-from typing import ClassVar, NamedTuple
+from typing import ClassVar, NamedTuple, get_args
 
 from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_paths import Subject, WorkspaceDir
-from promptpotter.domain.money_fold import still_held
 from promptpotter.domain.records.money import Bill
 from promptpotter.domain.records.workspace import TombstoneRecord
-from promptpotter.domain.spend import PaidSpend
+from promptpotter.domain.spend import NO_BILLS, Bills, BookKey, KeySource, Spend
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.layout import campaign_root_dir_for
 from promptpotter.infrastructure.store.read_model import LedgerIndex, money_on
@@ -59,13 +58,13 @@ class _Bills:
 LedgerIndex.readers(_Tombstones, _Bills)
 
 
-def spent_under(charges: ChargeBook, root: Path) -> PaidSpend:
-    """What the sends filed under *root* (a ledger, a cycle's or a campaign's directory) cost, its L4 inner runs' by
-    their spawner (`Money.spent_under`)."""
-    return money_on(charges.path).spent_under(charges.held_on(root))
+def spent_under(charges: ChargeBook, root: Path) -> Spend[BookKey]:
+    """What is filed under *root* (a ledger, a cycle's or a campaign's directory), its L4 inner runs' by their
+    spawner (`Money.filed_under`)."""
+    return money_on(charges.path).filed_under(charges.held_on(root))
 
 
-def campaign_spend(workspace: WorkspaceDir, charges: ChargeBook, campaign_id: str) -> PaidSpend:
+def campaign_spend(workspace: WorkspaceDir, charges: ChargeBook, campaign_id: str) -> Spend[BookKey]:
     """What the campaign cost, its cycles' L4 inner runs and its deleted cycles included; the
     account's bill is :func:`account_bill`'s."""
     return spent_under(charges, campaign_root_dir_for(workspace, campaign_id))
@@ -80,9 +79,9 @@ def account_usage(charges: ChargeBook, *, since: float, until: float) -> list[Bi
     return LedgerIndex.of(charges.path).view(_Bills).window(since, until)
 
 
-def account_bill(charges: ChargeBook) -> PaidSpend:
-    """Every send since the book's first line, a deleted campaign's and an L4 inner tree's included: no campaign delete or
-    wipe reaches a charge, and a filed refund (`Refund`) is a line of its own, less. The coupon's draw: `Money.coupon_spent`."""
-    money = money_on(charges.path)
-    bill = money.spent.plus(still_held(money.unpriced))
-    return bill._replace(host=bill.host.less(money.refunded))
+def account_bill(charges: ChargeBook) -> dict[KeySource, Bills]:
+    """By whose key paid, every send since the book's first line, a deleted campaign's and an L4 inner tree's included:
+    no campaign delete or wipe reaches a charge, and a filed refund (`Refund`) is a line of its own, less. The coupon's
+    draw: `Money.coupon_spent`."""
+    spent = money_on(charges.path).spent
+    return {payer: spent.of(payer).less(NO_BILLS) for payer in get_args(KeySource)}

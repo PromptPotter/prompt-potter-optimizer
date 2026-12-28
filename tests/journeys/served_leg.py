@@ -117,7 +117,7 @@ from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO, StopReason, stop_reason_outcome
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.spend import SPEND_KIND_LABELS, Budget
-from promptpotter.domain.spend_rollup import BilledSpend
+from promptpotter.domain.spend_rows import BilledSpend
 from promptpotter.infrastructure.store.layout import ROUND_GLOB, CycleLayout, inner_cycle_ledgers, round_number
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
 from promptpotter.infrastructure.store.root import Root
@@ -451,12 +451,12 @@ def round_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
             if not isclose(served.get(at, -1.0), billed.get(at, 0.0), abs_tol=1e-6):
                 yield f"{where} round {at[0]} {at[1]} billed {billed.get(at)}, served {served.get(at)}"
         total = sum(billed.values())
-        if not isclose(metered.billed_usd, total, abs_tol=1e-6):
-            yield f"{where} billed {total} in all, served {metered.billed_usd}"
-        if metered.billed_tokens != tokens:
-            yield f"{where} was billed {tokens} tokens, served {metered.billed_tokens}"
-        if metered.billed_usd_text.startswith("≥") is not unpriced:
-            yield f"{where} filed {'an' if unpriced else 'no'} unpriced send, served {metered.billed_usd_text}"
+        if not isclose(metered.total.billed_usd, total, abs_tol=1e-6):
+            yield f"{where} billed {total} in all, served {metered.total.billed_usd}"
+        if metered.total.tokens.total != tokens:
+            yield f"{where} was billed {tokens} tokens, served {metered.total.tokens.total}"
+        if metered.total.billed_usd_text.startswith("≥") is not unpriced:
+            yield f"{where} filed {'an' if unpriced else 'no'} unpriced send, served {metered.total.billed_usd_text}"
         floored |= unpriced
     if leg.workspace.name in _UNREAD and not floored:
         yield "no cycle of this leg filed a bill read unread: its `≥` held vacuously"
@@ -831,7 +831,7 @@ def a_replayed_outer_cell_is_metered(leg: ServedLeg) -> Iterator[str]:
         )
     priced = sum(meters[r]["price"]["usd"] for r in replays if r in meters and meters[r]["price"]["usd"] is not None)
     spent = leg.stores.campaigns.spend(later.root_hop, LEDGER_SPEND).spend
-    incurred = sum(kind.incurred_usd for kind in spent.by_kind.values())
+    incurred = spent.incurred.usd
     if incurred <= 0 or not isclose(incurred, priced, abs_tol=1e-9):
         yield f"{later.campaign_id} serves ${incurred} incurred, its replays metered ${priced}"
     # What the cells it replayed cost at their prices: the bills of the inner campaigns its rows name.

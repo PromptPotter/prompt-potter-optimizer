@@ -112,7 +112,7 @@ function Tokens({ row }: { row: HeadToHeadRow }) {
   const said = (tokens: number | null) => (tokens === null ? "?" : fmtCompact(tokens));
   return Object.entries(row.spend_metered.kinds).map(([kind, k]) => (
     <span key={kind} className="text-dim">
-      {kind}: {said(k.reasoning_tokens)} reasoning · {said(k.cache_write_tokens)} cache write{" "}
+      {kind}: {said(k.tokens.reasoning)} reasoning · {said(k.tokens.cache_write)} cache write{" "}
     </span>
   ));
 }

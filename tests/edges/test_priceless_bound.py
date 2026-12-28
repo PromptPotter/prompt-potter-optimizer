@@ -33,7 +33,6 @@ from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.send_failure import FailedSendError
 from promptpotter.infrastructure.llm.spend_book import Admission, Billed, CallLabel, SendBound
 from promptpotter.infrastructure.store.account_spend import spent_under
-from promptpotter.infrastructure.store.read_model import money_on
 from promptpotter.shared.errors import CellSendRefusedError, ErrorCategory
 
 
@@ -87,7 +86,7 @@ def test_a_send_that_named_no_price_stays_held_at_its_bound_and_one_with_no_bill
     nitro = CallLabel("nitro", "optimizer")
     sends_before, before, held_usd, spent_usd = (
         _unpriced_sends(held_ledger),
-        spent_under(charges, held_ledger.path).host,
+        spent_under(charges, held_ledger.path).of("host"),
         book.count().unreported.usd_amount,
         book.count().billed.usd,
     )
@@ -97,18 +96,18 @@ def test_a_send_that_named_no_price_stays_held_at_its_bound_and_one_with_no_bill
         )
     assert book.count().billed.usd == spent_usd, "a bill naming tokens and no price read as free"
     assert book.count().unreported.usd == pytest.approx(held_usd + _HOLD_USD), "it was not held at its bound"
-    after = spent_under(charges, held_ledger.path).host
+    after = spent_under(charges, held_ledger.path).of("host")
     assert _unpriced_sends(held_ledger) == sends_before + 1, "a priceless bill's hold went unread"
-    assert after.unreported_usd == pytest.approx(before.unreported_usd + _HOLD_USD), "a priceless hold left its bound"
+    assert float(after.held) == pytest.approx(float(before.held) + _HOLD_USD), "a priceless hold left its bound"
 
 
 @pytest.mark.usefixtures("run_bound")
 def test_a_cycles_book_holds_an_unpriced_send_of_its_job_or_its_cycle_alone(tmp_path: Path) -> None:
-    # A send its kept holds trace to no job of the book's is the cycle's only where it billed there.
+    # Its share counts what was billed on its cycle, its reserve what its job drew.
     cycle, elsewhere = tmp_path / "cycle.jsonl", tmp_path / "elsewhere.jsonl"
     book = spend_book(1.0, metered_on=cycle)
 
-    def unpriced(parent: str | None, ledger: Path) -> str:
+    def unpriced(parent: str | None, ledger: Path) -> None:
         call = Hold(
             hold_id=uuid.uuid4().hex,
             on="account",
@@ -120,14 +119,15 @@ def test_a_cycles_book_holds_an_unpriced_send_of_its_job_or_its_cycle_alone(tmp_
             ledger=book.charges.held_on(ledger),
         )
         booked(book.charges, call, _bill(call.hold_id, None))
-        return call.hold_id
 
-    held = {unpriced(book.hold_id, elsewhere), unpriced(None, cycle)}
+    unpriced(book.hold_id, elsewhere)
+    unpriced(None, cycle)
     # Another job's, and one under a hold the book let go, each billed elsewhere.
     unpriced(None, elsewhere)
     unpriced(uuid.uuid4().hex, elsewhere)
-    read = {hold.hold_id for hold in book.unpriced(money_on(book.charges.path))}
-    assert read == held, "a cycle's book held an unpriced send of no job of its own or its cycle"
+    assert [book.count(host=host).unreported.usd for host in (False, True)] == [0.01, 0.01], (
+        "a cycle's book held an unpriced send of no job of its own or its cycle"
+    )
 
 
 def _restarting_backend_faults() -> dict[str, list[Any]]:

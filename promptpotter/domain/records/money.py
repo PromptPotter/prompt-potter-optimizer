@@ -21,10 +21,11 @@ from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.spend import (
     NESTED_NODE_PREFIX,
+    Bills,
     Budget,
     KeySource,
+    TokenAccount,
     TokenUsageKind,
-    UserSpend,
     cycle_axes_only,
     money_axes_only,
 )
@@ -72,6 +73,14 @@ class CallPrice(FrozenModel):
     @property
     def rate_priced_usd(self) -> float | None:
         return self.usd if self.read == "rate_priced" else None
+
+    def bills(self, tokens: int, bound_usd: float | None) -> Bills:
+        """THE reading of one part of a call, a bill's or a replay's: *bound_usd* is the most an unread one may have
+        cost, ``None`` where nothing says."""
+        if self.usd is None:
+            held, unbounded = Fraction(bound_usd or 0), int(bound_usd is None)
+            return Bills(Fraction(), Fraction(), tokens, 1, tokens, held, unbounded, split=None)
+        return Bills(Fraction(self.cost_usd or 0), Fraction(self.rate_priced_usd or 0), tokens, split=None)
 
 
 # What a hold is on: the account's money (a run's, a call's, a cell's), a campaign (its ceiling),
@@ -219,8 +228,8 @@ class Release(FrozenModel):
 
 
 class BankedSpend(FrozenModel):
-    """One wallet's `UserSpend`, as a refund banks it: the parts at no price it gives back netted as its dollars and
-    tokens are. Bills alone: an unpriced bill's held bound stays on the account, past any campaign's delete."""
+    """A sum of bills as the account's files keep one: what a coupon paid (`Money.coupon_spent`), or what a landing
+    refunded, its parts at no price netted as its dollars and tokens are."""
 
     used_usd: NonNegativeWireFloat
     # What our rate table priced the calls no provider billed (`CallPrice.rate_priced_usd`).
@@ -228,26 +237,31 @@ class BankedSpend(FrozenModel):
     used_tokens: int = Field(ge=0)
     unpriced_tokens: int = Field(ge=0)
     unpriced_parts: int = Field(ge=0)
-
-    @property
-    def spend(self) -> UserSpend:
-        used, rate_priced = Fraction(self.used_usd), Fraction(self.rate_priced_usd)
-        return UserSpend(used, self.used_tokens, self.unpriced_tokens, self.unpriced_parts, rate_priced=rate_priced)
-
-
-class CouponSpend(BankedSpend):
-    """What a coupon paid (`Money.coupon_spent`)."""
-
-    # What its unpriced bills held of their bound.
-    unreported_usd: NonNegativeWireFloat
+    # What its unpriced bills held of their bound, which a refund never gives back.
+    unreported_usd: NonNegativeWireFloat = 0.0
 
     @classmethod
-    def of(cls, spent: UserSpend) -> Self:
-        return cls(**{figure: getattr(spent, figure) for figure in cls.model_fields})
+    def of(cls, spent: Bills) -> Self:
+        return cls(
+            used_usd=spent.reported_usd,
+            rate_priced_usd=spent.rate_priced_usd,
+            used_tokens=spent.tokens,
+            unpriced_tokens=spent.unread_tokens,
+            unpriced_parts=spent.unread_parts,
+            unreported_usd=float(spent.held),
+        )
 
     @property
-    def spend(self) -> UserSpend:
-        return super().spend._replace(unreported=Fraction(self.unreported_usd))
+    def bills(self) -> Bills:
+        return Bills(
+            Fraction(self.used_usd),
+            Fraction(self.rate_priced_usd),
+            self.used_tokens,
+            self.unpriced_parts,
+            self.unpriced_tokens,
+            Fraction(self.unreported_usd),
+            split=None,
+        )
 
 
 class Refund(FrozenModel):
@@ -276,7 +290,7 @@ class SpentBefore(FrozenModel):
     draws on its coupon as a bill does."""
 
     record_type: Literal["spent_before"] = "spent_before"
-    spent: CouponSpend
+    spent: BankedSpend
     # The new account's opening.
     timestamp: str
 
@@ -323,6 +337,11 @@ class SentPart(FrozenModel):
     # As its run filed it, the call's hold's `resource`: what its cycle's clock buckets it by.
     kind: TokenUsageKind
 
+    @property
+    def at(self) -> tuple[str, int]:
+        """Where the book files its price (`Money.prices`)."""
+        return self.hold_id, self.part
+
 
 class ReplayPart(FrozenModel):
     """A replay, whose price is the account's book's alone (`ReplayMetered.replay_id`)."""
@@ -331,6 +350,10 @@ class ReplayPart(FrozenModel):
     replay_id: str
     # As its run filed it: what its cycle's clock buckets it by.
     kind: TokenUsageKind
+
+    @property
+    def at(self) -> tuple[str, int]:
+        return self.replay_id, 0
 
 
 class TokenUsageRecord(CycleRecord):
@@ -375,6 +398,16 @@ class TokenUsageRecord(CycleRecord):
     def sent(self) -> SentPart | None:
         """``None`` exactly on a replay."""
         return self.money if isinstance(self.money, SentPart) else None
+
+    @property
+    def tokens(self) -> TokenAccount:
+        return TokenAccount(
+            input=self.input_tokens,
+            output=self.output_tokens,
+            reasoning=self.reasoning_tokens,
+            cache_read=self.cache_read_tokens,
+            cache_write=self.cache_write_tokens,
+        )
 
     def filed_by_root(self) -> TokenUsageRecord:
         """This nested send as its root's folds read it: in its round and its host's pass, whatever

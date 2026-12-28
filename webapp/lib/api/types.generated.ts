@@ -2362,56 +2362,55 @@ export interface LookaheadAbreastStep {
   hint: string;
 }
 
-/** What a run's spend caps have counted, in the units they meter, by kind, and
- * its words. */
+/** What a run spent, by kind, and what its spend caps have counted of it, in the
+ * units they meter. */
 export interface MeteredSpend {
   meter: 'bill' | 'search_incurred';
-  metered_usd: number;
-  billed_usd: number;
-  rate_priced_usd: number;
-  incurred_usd: number;
-  billed_tokens: number;
-  kinds: Record<string, KindSpend>;
-  /** THE spend sentence, as `SpendRollup` words it. */
-  billed_beside_incurred: string;
-  /** What share of the search a replay served free, as `billed_beside_incurred`
-   * says it; null where the search incurred nothing. */
+  total: SpendRow;
+  kinds: Record<string, SpendRow>;
+  /** Each kind in the meter's units. */
+  metered_usd: Record<string, number>;
+  /** The kinds inside the caps, summed in the meter's units. */
+  counted_usd: number;
+  /** The share of the search a replay served free; null where it incurred nothing. */
   replay_line: string | null;
+  /** The kinds inside the caps; every other is metered beside them. */
+  counted: ('optimizer' | 'backend' | 'judge' | 'diagnostic' | 'bench')[];
+  /** SERVED: `metered_usd` in dollars. */
+  metered_usd_text: Record<string, string>;
+  /** THE spend sentence, as the terminal prints it. */
+  billed_beside_incurred: string;
   /** Each kind in the meter's units: those inside the caps, then those beside. */
   buckets_line: string;
-  /** `billed_usd` in dollars, `≥` where a part nothing priced is left out. */
-  billed_usd_text: string;
-  /** `incurred_usd` in dollars, `≥` as `billed_usd_text` reads it. */
-  incurred_usd_text: string;
-  /** SERVED: `metered_usd` in dollars. */
-  metered_usd_text: string;
-  /** SERVED: `rate_priced_usd` in dollars. */
-  rate_priced_usd_text: string;
 }
 
-/** One spend kind as every surface reads it: metered, billed, rate-priced and
- * incurred. */
-export interface KindSpend {
-  counted: boolean;
-  sent: boolean;
-  metered_usd: number;
+/** One spend, a run's whole or a kind's of it: the bill providers reported, our
+ * rate's price of the calls none billed, and what both and the replays come
+ * to. */
+export interface SpendRow {
+  /** The bill providers reported, a replay free: every surface leads with it. */
   billed_usd: number;
+  /** Our rate's price of the calls none billed: never spent, always counted. */
   rate_priced_usd: number;
   incurred_usd: number;
-  tokens: number;
-  /** The part of `tokens` spent reasoning; null if none was reported. */
-  reasoning_tokens: number | null;
-  /** Input written to the prefix cache; null if none was reported. */
-  cache_write_tokens: number | null;
+  /** What was sent, a replay's left out. */
+  tokens: TokenAccount;
+  unpriced_tokens: number;
+  /** The parts billed at no price, which the bill leaves out. */
+  unpriced_parts: number;
+  /** As `unpriced_parts`, a replay's included. */
+  incurred_unpriced_parts: number;
+  /** `false`: no provider was reached for it, so it has no prefix reading to show. */
+  sent: boolean;
+  /** Cache WRITES ride the badge: writes with no reads pay for a prefix nothing
+   * collects. */
   prefix: PrefixReading;
-  /** `billed_usd` in dollars, `≥` where a part nothing priced is left out. */
+  /** SERVED: `billed_usd` in dollars, `≥` where a part nothing priced is left out. */
   billed_usd_text: string;
-  /** `incurred_usd` in dollars, `≥` as `billed_usd_text` reads it. */
-  incurred_usd_text: string;
-  /** SERVED: `metered_usd` in dollars. */
-  metered_usd_text: string;
   /** SERVED: `rate_priced_usd` in dollars. */
   rate_priced_usd_text: string;
+  /** SERVED: `incurred_usd` in dollars, `≥` as `billed_usd_text` reads it. */
+  incurred_usd_text: string;
 }
 
 /** The cycle's bill per round, keyed by kind across rounds, in round order. */
@@ -5760,7 +5759,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "6fc84f43e69a796e";
+export const SERVED_CONTRACT = "01c558fd1eb99b36";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

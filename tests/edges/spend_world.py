@@ -72,6 +72,7 @@ from promptpotter.infrastructure.llm.spend_book import (
 )
 from promptpotter.infrastructure.llm.wallet import account_stores, coupon_terms, keyed_client
 from promptpotter.infrastructure.run_scope import held, scoped
+from promptpotter.infrastructure.store.account_spend import spent_under
 from promptpotter.infrastructure.store.read_model import money_on
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.user_store import User
@@ -287,7 +288,7 @@ def _token_bills(ledger: CycleEventLog) -> list[_Sent]:
     sends = []
     for r in ledger_records(ledger):
         if isinstance(r, TokenUsageRecord):
-            booked = book.booked(r.money)
+            booked = book.prices.get(r.money.at)
             assert booked is not None, f"{r.node}: its book files no price"
             filed = (r.node, r.input_tokens, r.output_tokens, r.cache_read_tokens, r.root_filing)
             sends.append(_Sent(*filed, booked.price, r.sent is None))
@@ -328,9 +329,7 @@ def _drawn(book: SpendBook, usd: float, *, key_source: KeySource = "host", price
 
 def _unpriced_sends(ledger: CycleEventLog) -> int:
     """The account's sends on *ledger* billed with no price, which hold their bound."""
-    charges = _charges()
-    on = charges.held_on(ledger.path)
-    return sum(hold.ledger == on for hold in money_on(charges.path).unpriced)
+    return spent_under(_charges(), ledger.path).sent.unread_parts
 
 
 def _stopped_on(book: SpendBook) -> StopReason | None:

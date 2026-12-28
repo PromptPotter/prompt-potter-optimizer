@@ -40,7 +40,7 @@ def test_forks_launched_side_by_side_hold_one_ceiling_between_them(
     bill(root, 0.25)
     job_a, held_a = launch(fork_a, 0.5)
     # The $0.25 and what the world billed the root's own run.
-    spent = built_stores.campaigns.spend(root, LEDGER_SPEND).spend.total_used_usd
+    spent = built_stores.campaigns.spend(root, LEDGER_SPEND).spend.sent.reported_usd
     assert share(held_a) == pytest.approx(0.5 - spent), "fork a was not admitted its ceiling less the spent"
     bill(fork_a, 0.125)
     job_b, held_b = launch(fork_b, 1.0)

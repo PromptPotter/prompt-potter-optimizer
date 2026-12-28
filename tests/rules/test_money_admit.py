@@ -171,13 +171,13 @@ def test_the_book_holds_and_draws_as_its_lines_stand() -> None:
         ((*restated, dead), lambda m: "c2" in open_beside_dead(m), True, "a call under a restated job read ended"),
         (
             (*restated, bill_of("c2", 0.05)),
-            lambda m: m.drawn["job"].total.at_most_usd,
+            lambda m: m.drawn["job"].sent.at_bound.usd,
             0.05,
             "a restated job drew none of the bill of the call it held above",
         ),
         (
             v0_8_21,
-            lambda m: (m.spent.host.used_usd, m.drawn["outer"].host.used_usd),
+            lambda m: (m.spent.of("host").reported_usd, m.drawn["outer"].of("host").reported_usd),
             (0.1, 0.1),
             "a base book billed otherwise, or a bill skipped its job",
         ),
@@ -195,7 +195,7 @@ def test_the_book_holds_and_draws_as_its_lines_stand() -> None:
         ),
         (
             overshot,
-            lambda m: (m.drawn["run"].total.sent_usd, m.left(run).usd),
+            lambda m: (m.drawn["run"].sent.usd, m.left(run).usd),
             (0.07, 0.93),
             "a bill past its hold drew less than its whole bill on the run's hold",
         ),
@@ -280,7 +280,7 @@ class _Ceiling:
 
     def spent(self) -> float:
         money, share = self.on()
-        return float(getattr(share.spent(money).admitted, self.axis))
+        return float(getattr(share.spent(money).at_bound, self.axis))
 
 
 def test_a_share_is_a_function_of_the_ceiling_and_the_parts() -> None:

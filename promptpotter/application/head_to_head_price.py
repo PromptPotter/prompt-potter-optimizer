@@ -27,8 +27,7 @@ from promptpotter.domain.money_text import bill_text, usd_text
 from promptpotter.domain.origin_panel import origin_panel
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Said
-from promptpotter.domain.spend import Budget, CellPrice
-from promptpotter.domain.spend_rollup import SpendBucket
+from promptpotter.domain.spend import Bills, Budget, CellPrice
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.infrastructure.llm.spend_book import SendBound
 from promptpotter.infrastructure.store.campaign_store import CampaignWalk
@@ -99,14 +98,14 @@ class RootsPrice(StrictModel):
 _PRICED_CAMPAIGNS = 8
 
 
-def _called_rounds(stores: Stores, campaign: Campaign) -> tuple[list[SpendBucket], list[int], float]:
+def _called_rounds(stores: Stores, campaign: Campaign) -> tuple[list[Bills], list[int], float]:
     """*campaign*'s optimizer calls in each round that paid for one, the cells each of those bought as it closed, and
     the calls' seconds."""
     by_round = stores.campaigns.spend(campaign.root_hop, LINE_SPEND).by_round
     # The origin opens no round: what its init sent is no round's price. A floor round is kept: dropping it
     # prices the treatment low and hides the round.
-    called = {n: rollup.by_kind["optimizer"] for n, rollup in by_round.items() if n > 0}
-    paid = {n: b for n, b in called.items() if b.incurred_usd > 0 or b.incurred_floor}
+    called = {n: spent.where(lambda key: key.kind == "optimizer").incurred for n, spent in by_round.items() if n > 0}
+    paid = {n: bills for n, bills in called.items() if bills.usd > 0 or bills.floor}
     closed = stores.campaigns.read(campaign.root_hop, LINE_CELLS_BY_ROUND)
     clocks = (launch.clock.worked_s.get("optimizer", {}) for launch in line_launches(stores, campaign))
     return [*paid.values()], [closed[n] for n in paid if n in closed], sum(sum(clock.values()) for clock in clocks)
@@ -123,8 +122,8 @@ def optimizer_round_price(stores: Stores, walk: CampaignWalk, treatment: str) ->
         return None
     paid, bought = [b for rounds, _, _ in called for b in rounds], [n for _, cells, _ in called for n in cells]
     return OptimizerRoundPrice(
-        usd=sum(b.incurred_usd for b in paid) / len(paid),
-        floor=any(b.incurred_floor for b in paid),
+        usd=sum(b.usd for b in paid) / len(paid),
+        floor=any(b.floor for b in paid),
         seconds=sum(seconds for _, _, seconds in called) / len(paid),
         cells=sum(bought) / len(bought) if bought else None,
         rounds=len(paid),

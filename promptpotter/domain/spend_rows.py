@@ -1,0 +1,226 @@
+"""A spend as every surface reads it, and the counts a stop banks."""
+
+from pydantic import Field, computed_field
+
+from promptpotter.domain.money_text import (
+    CEILING_METER_LABELS,
+    METERED_FIGURE_WORDS,
+    bill_text,
+    budget_text,
+    count_text,
+    counted_tokens_text,
+    counted_usd_text,
+    meter_text,
+    metered_line,
+    rate_priced_text,
+    replay_text,
+    usd_above,
+    usd_text,
+)
+from promptpotter.domain.spend import (
+    METER_KINDS,
+    NOTHING_METERED,
+    SEARCH_KINDS,
+    SPEND_KIND_LABELS,
+    Budget,
+    CeilingMeter,
+    KindKey,
+    LineKey,
+    MeterAmount,
+    PrefixReading,
+    Spend,
+    SpendCount,
+    TokenAccount,
+    TokenUsageKind,
+)
+from promptpotter.domain.strict_model import FrozenModel, StrictModel
+
+
+class SpendRow(StrictModel):
+    """One spend, a run's whole or a kind's of it: the bill providers reported, our rate's price of the calls none
+    billed, and what both and the replays come to."""
+
+    billed_usd: float = Field(description="The bill providers reported, a replay free: every surface leads with it.")
+    rate_priced_usd: float = Field(
+        description="Our rate's price of the calls none billed: never spent, always counted."
+    )
+    incurred_usd: float
+    tokens: TokenAccount = Field(description="What was sent, a replay's left out.")
+    unpriced_tokens: int
+    unpriced_parts: int = Field(description="The parts billed at no price, which the bill leaves out.")
+    incurred_unpriced_parts: int = Field(description="As `unpriced_parts`, a replay's included.")
+
+    @classmethod
+    def of[K: LineKey | KindKey](cls, spend: Spend[K]) -> SpendRow:
+        sent, incurred = spend.sent, spend.incurred
+        return cls(
+            billed_usd=sent.reported_usd,
+            rate_priced_usd=sent.rate_priced_usd,
+            incurred_usd=incurred.usd,
+            tokens=sent.account,
+            unpriced_tokens=sent.unread_tokens,
+            unpriced_parts=sent.unread_parts,
+            incurred_unpriced_parts=incurred.unread_parts,
+        )
+
+    @computed_field(description="`false`: no provider was reached for it, so it has no prefix reading to show.")  # type: ignore[prop-decorator]
+    @property
+    def sent(self) -> bool:
+        return self.billed_usd > 0 or self.rate_priced_usd > 0 or self.tokens.input > 0
+
+    @computed_field  # type: ignore[prop-decorator]
+    @property
+    def prefix(self) -> PrefixReading:
+        """Cache WRITES ride the badge: writes with no reads pay for a prefix nothing collects."""
+        reading, written = self.tokens.prefix(replayed=False), self.tokens.cache_write
+        return reading.model_copy(update={"badge": f"{reading.badge} ·w{written}"}) if written else reading
+
+    @computed_field(description="SERVED: `billed_usd` in dollars, `≥` where a part nothing priced is left out.")  # type: ignore[prop-decorator]
+    @property
+    def billed_usd_text(self) -> str:
+        return bill_text(self.billed_usd, floor=self.unpriced_parts > 0)
+
+    @computed_field(description="SERVED: `rate_priced_usd` in dollars.")  # type: ignore[prop-decorator]
+    @property
+    def rate_priced_usd_text(self) -> str:
+        return usd_text(self.rate_priced_usd)
+
+    @computed_field(description="SERVED: `incurred_usd` in dollars, `≥` as `billed_usd_text` reads it.")  # type: ignore[prop-decorator]
+    @property
+    def incurred_usd_text(self) -> str:
+        return bill_text(self.incurred_usd, floor=self.incurred_unpriced_parts > 0)
+
+    @property
+    def said(self) -> str:
+        """Our rate's price only where it priced a call."""
+        billed, rated = (
+            f"{METERED_FIGURE_WORDS['billed']} {self.billed_usd_text}",
+            rate_priced_text(self.rate_priced_usd),
+        )
+        return " · ".join(filter(None, (billed, rated, f"{METERED_FIGURE_WORDS['incurred']} {self.incurred_usd_text}")))
+
+
+class MeteredSpend(StrictModel):
+    """What a run spent, by kind, and what its spend caps have counted of it, in the units they meter."""
+
+    meter: CeilingMeter
+    total: SpendRow
+    kinds: dict[TokenUsageKind, SpendRow]
+    metered_usd: dict[TokenUsageKind, float] = Field(description="Each kind in the meter's units.")
+    counted_usd: float = Field(description="The kinds inside the caps, summed in the meter's units.")
+    replay_line: str | None = Field(
+        description="The share of the search a replay served free; null where it incurred nothing."
+    )
+
+    @classmethod
+    def of(cls, spend: Spend[LineKey], meter: CeilingMeter) -> MeteredSpend:
+        whole = Spend.sum((kinds := spend.by_kind).values())
+        search = whole.where(lambda key: key.kind in SEARCH_KINDS)
+        saved, incurred = search.where(lambda key: key.replayed).incurred.usd, search.incurred.usd
+        return cls(
+            meter=meter,
+            total=SpendRow.of(whole),
+            kinds={kind: SpendRow.of(own) for kind, own in kinds.items()},
+            metered_usd={kind: own.priced(meter).usd for kind, own in kinds.items()},
+            counted_usd=whole.metered(meter).usd,
+            replay_line=replay_text(saved / incurred) if incurred else None,
+        )
+
+    @computed_field(description="The kinds inside the caps; every other is metered beside them.")  # type: ignore[prop-decorator]
+    @property
+    def counted(self) -> tuple[TokenUsageKind, ...]:
+        return METER_KINDS[self.meter]
+
+    @computed_field(description="SERVED: `metered_usd` in dollars.")  # type: ignore[prop-decorator]
+    @property
+    def metered_usd_text(self) -> dict[TokenUsageKind, str]:
+        return {kind: usd_text(usd) for kind, usd in self.metered_usd.items()}
+
+    @computed_field(description="THE spend sentence, as the terminal prints it.")  # type: ignore[prop-decorator]
+    @property
+    def billed_beside_incurred(self) -> str:
+        return " · ".join(filter(None, (self.total.said, self.replay_line)))
+
+    @computed_field(description="Each kind in the meter's units: those inside the caps, then those beside.")  # type: ignore[prop-decorator]
+    @property
+    def buckets_line(self) -> str:
+        said = {kind: f"{label.lower()} {self.metered_usd_text[kind]}" for kind, label in SPEND_KIND_LABELS.items()}
+        inside = " · ".join(words for kind, words in said.items() if kind in self.counted)
+        beside = " · ".join(words for kind, words in said.items() if kind not in self.counted)
+        counted = f"{CEILING_METER_LABELS[self.meter]} {usd_text(self.counted_usd)}: {inside}"
+        return f"{counted} — beside: {beside}" if beside else counted
+
+
+class BilledSpend(FrozenModel):
+    """Calls' bill by kind, as `SpendByRound` reads a round's: what providers reported, a replay
+    free; our rate's price of the calls none billed beside it, never in it."""
+
+    billed_usd: list[float] = Field(description="The bill per kind, in `SPEND_KIND_LABELS` order.")
+    rate_priced_usd: float = Field(description="What our rate priced of its calls no provider billed; never spent.")
+    reading: str = Field(description="The bill in one line, `≥` where it is a floor, then each kind it sent to.")
+
+    @classmethod
+    def of(cls, spend: Spend[LineKey]) -> BilledSpend:
+        by_kind = spend.by_kind
+        whole, kinds = (
+            SpendRow.of(Spend.sum(by_kind.values())),
+            {kind: SpendRow.of(own) for kind, own in by_kind.items()},
+        )
+        sent = (f"{word.lower()} {kinds[k].billed_usd_text}" for k, word in SPEND_KIND_LABELS.items() if kinds[k].sent)
+        return cls(
+            billed_usd=[kinds[kind].billed_usd for kind in SPEND_KIND_LABELS],
+            rate_priced_usd=whole.rate_priced_usd,
+            reading=" · ".join(filter(None, (whole.billed_usd_text, *sent, rate_priced_text(whole.rate_priced_usd)))),
+        )
+
+
+class StopSpend(FrozenModel):
+    """A stop's spend: the caps bound the CAMPAIGN, so they pair with its count; the cycle's beside."""
+
+    meter: CeilingMeter
+    # The stopping cycle's book, and its campaign's: every cycle's (`spend_book.py::spend_counts`).
+    cycle: SpendCount
+    campaign: SpendCount
+    cap: Budget
+    # This cycle's part of the caps, what its run's book bound at the stop.
+    share: Budget
+    # What a resume holds before its first cell (`bench/cycle.py::Cycle.resume_holds`); null where that is not known.
+    resume_holds: MeterAmount | None = None
+
+    def counted_words(self) -> str:
+        """A spent share's stop, in the count it files, by part, on every axis the share bounds."""
+        said = count_text(self.cycle, CEILING_METER_LABELS[self.meter], on=self.share)
+        return f"the cycle's {budget_text(self.share)} share counted {said}"
+
+    def raise_words(self) -> str:
+        """The cap a resume runs another cell under, on each axis used up once it holds what it holds before one: the
+        share admits a send of any bound while any of it is left. Not known where a count is, or where no cap is
+        used up, so another bound stopped it."""
+        cap, holds = self.cap, self.resume_holds or MeterAmount()
+        taken = self.campaign.billed.plus(self.campaign.unreported).plus(holds)
+        if (left := cap.less(taken)) is None or not left.run_out:
+            return "the cap a resume needs to run another cell is not known"
+        named = Budget(
+            usd=usd_above(taken.usd_amount) if "usd" in left.run_out else None,
+            tokens=taken.token_amount + 1 if "tokens" in left.run_out else None,
+        )
+        again = (
+            ""
+            if holds == NOTHING_METERED
+            else f", {budget_text(Budget(**dict(holds)), on=named)} of it set aside for the bench again,"
+        )
+        return f"a cap of {budget_text(named)} or more{again} lets a resume run another cell"
+
+    def meter_lines(self) -> list[str]:
+        """The metered line, the cycle's count, then a line per cap the CAMPAIGN's count (every
+        cycle's book) is set against."""
+        meter, cap = self.meter, self.cap
+        counted = self.campaign.counted
+        lines = [metered_line(meter, count=self.cycle, cap=cap, share=self.share)]
+        if cap.usd is not None:
+            said = meter_text(meter, self.campaign)
+            lines.append(f"campaign cap {counted_usd_text(counted.usd)} of {usd_text(cap.usd)} ({said})")
+        if cap.tokens is not None:
+            said = CEILING_METER_LABELS[meter]
+            lines.append(f"campaign cap {counted_tokens_text(counted.tokens)} of {cap.tokens:,} tokens {said}")
+        return lines

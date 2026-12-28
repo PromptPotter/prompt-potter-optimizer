@@ -7,7 +7,7 @@ from promptpotter.domain.cycle_paths import SubjectKind
 from promptpotter.domain.paired_reading import Estimate
 from promptpotter.domain.ruler import AbilityReading, UnreadAbility
 from promptpotter.domain.said import Said
-from promptpotter.domain.spend_rollup import BilledSpend
+from promptpotter.domain.spend_rows import BilledSpend
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.worded import Worded
 

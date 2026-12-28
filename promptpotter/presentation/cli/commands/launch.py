@@ -63,7 +63,7 @@ from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.said import said_text
 from promptpotter.domain.spend import Budget
-from promptpotter.domain.spend_rollup import MeteredSpend
+from promptpotter.domain.spend_rows import MeteredSpend
 from promptpotter.domain.strict_model import UPLOAD_READ_BYTES
 from promptpotter.presentation.cli.first_run import ensure_api_key
 from promptpotter.presentation.cli.main import budget_from_args, lookahead_from_args
@@ -162,6 +162,7 @@ async def _watch(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> Command
                 raise
             # Stopped before its job held a cycle: its END line says so, and the terminal quits as on a Ctrl+C.
             raise KeyboardInterrupt from None
+    spend = MeteredSpend.of(ended.spend, ceiling_meter(session.purpose))
     return CommandResult(
         data={
             **ended.final.model_dump(),
@@ -169,10 +170,11 @@ async def _watch(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> Command
             "error": ended.end.error and ended.end.error.model_dump(),
             "bench": ended.bench.model_dump(),
             "level_series": ended.level_series and ended.level_series.model_dump(),
-            "spend": MeteredSpend.of(ended.spend, ceiling_meter(session.purpose)).model_dump(),
+            "spend": spend.model_dump(),
         },
         human=render_completion(
             ended,
+            spend,
             pipeline_schema=session.bound_resolution.chain,
             dataset_name=session.dataset_name,
             campaign_dir=session.store.campaigns.campaign_root_dir(session.campaign_id),

@@ -14,7 +14,7 @@ from promptpotter.domain.phases import StopOutcome, StopReason, stop_reason_outc
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import AbilityReading, ThetaCaveat, withheld
 from promptpotter.domain.scoring import GradedCell, PipelineData
-from promptpotter.domain.spend import StepUsage
+from promptpotter.domain.spend import StepUsage, usd_sum
 from promptpotter.domain.stop import CycleResult
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.errors import CellUnscoreableError
@@ -225,7 +225,7 @@ def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
             ),
             None,
         ),
-        nodes_called=sorted(result.spend.by_node),
+        nodes_called=sorted({key.node for key in result.spend.own}),
     )
 
 
@@ -234,15 +234,15 @@ def inner_step_tokens(result: CycleResult) -> dict[str, StepUsage]:
     cost where a call held no price, but the most its book counted, and each no-price send that counted no token an
     attempt left unreported."""
     steps: dict[str, StepUsage] = {}
-    for node, bucket in result.spend.by_node.items():
-        tokens, unpriced = bucket.incurred_tokens, bucket.unpriced_parts
-        if not (tokens.total or bucket.incurred_usd or bucket.incurred_floor):
+    for node, spend in result.spend.own.by(lambda key: key.node).items():
+        sent, incurred = spend.sent, spend.incurred
+        if not (incurred.account.total or incurred):
             continue
         steps[node] = StepUsage(
-            tokens=tokens,
-            cost_usd=None if bucket.incurred_floor else bucket.incurred_usd,
-            at_most_usd=bucket.incurred_at_most_usd if bucket.incurred_floor else None,
-            unreported_attempts=unpriced if unpriced and not bucket.unpriced_tokens else 0,
+            tokens=incurred.account,
+            cost_usd=None if incurred.floor else incurred.usd,
+            at_most_usd=usd_sum(incurred.usd, incurred.held_usd) if incurred.floor else None,
+            unreported_attempts=0 if sent.unread_tokens else sent.unread_parts,
         )
     return steps
 

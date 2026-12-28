@@ -2509,107 +2509,6 @@
         "title": "KindSeries",
         "type": "object"
       },
-      "KindSpend": {
-        "additionalProperties": false,
-        "description": "One spend kind as every surface reads it: metered, billed, rate-priced and incurred.",
-        "properties": {
-          "billed_usd": {
-            "title": "Billed Usd",
-            "type": "number"
-          },
-          "billed_usd_text": {
-            "description": "`billed_usd` in dollars, `≥` where a part nothing priced is left out.",
-            "title": "Billed Usd Text",
-            "type": "string"
-          },
-          "cache_write_tokens": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Input written to the prefix cache; null if none was reported.",
-            "title": "Cache Write Tokens"
-          },
-          "counted": {
-            "title": "Counted",
-            "type": "boolean"
-          },
-          "incurred_usd": {
-            "title": "Incurred Usd",
-            "type": "number"
-          },
-          "incurred_usd_text": {
-            "description": "`incurred_usd` in dollars, `≥` as `billed_usd_text` reads it.",
-            "title": "Incurred Usd Text",
-            "type": "string"
-          },
-          "metered_usd": {
-            "title": "Metered Usd",
-            "type": "number"
-          },
-          "metered_usd_text": {
-            "description": "SERVED: `metered_usd` in dollars.",
-            "readOnly": true,
-            "title": "Metered Usd Text",
-            "type": "string"
-          },
-          "prefix": {
-            "$ref": "#/components/schemas/PrefixReading"
-          },
-          "rate_priced_usd": {
-            "title": "Rate Priced Usd",
-            "type": "number"
-          },
-          "rate_priced_usd_text": {
-            "description": "SERVED: `rate_priced_usd` in dollars.",
-            "readOnly": true,
-            "title": "Rate Priced Usd Text",
-            "type": "string"
-          },
-          "reasoning_tokens": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The part of `tokens` spent reasoning; null if none was reported.",
-            "title": "Reasoning Tokens"
-          },
-          "sent": {
-            "title": "Sent",
-            "type": "boolean"
-          },
-          "tokens": {
-            "title": "Tokens",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "counted",
-          "sent",
-          "metered_usd",
-          "billed_usd",
-          "rate_priced_usd",
-          "incurred_usd",
-          "tokens",
-          "reasoning_tokens",
-          "cache_write_tokens",
-          "prefix",
-          "billed_usd_text",
-          "incurred_usd_text",
-          "metered_usd_text",
-          "rate_priced_usd_text"
-        ],
-        "title": "KindSpend",
-        "type": "object"
-      },
       "L1Edit": {
         "additionalProperties": false,
         "properties": {
@@ -3268,43 +3167,37 @@
       },
       "MeteredSpend": {
         "additionalProperties": false,
-        "description": "What a run's spend caps have counted, in the units they meter, by kind, and its words.",
+        "description": "What a run spent, by kind, and what its spend caps have counted of it, in the units they meter.",
         "properties": {
           "billed_beside_incurred": {
-            "description": "THE spend sentence, as `SpendRollup` words it.",
+            "description": "THE spend sentence, as the terminal prints it.",
+            "readOnly": true,
             "title": "Billed Beside Incurred",
-            "type": "string"
-          },
-          "billed_tokens": {
-            "title": "Billed Tokens",
-            "type": "integer"
-          },
-          "billed_usd": {
-            "title": "Billed Usd",
-            "type": "number"
-          },
-          "billed_usd_text": {
-            "description": "`billed_usd` in dollars, `≥` where a part nothing priced is left out.",
-            "title": "Billed Usd Text",
             "type": "string"
           },
           "buckets_line": {
             "description": "Each kind in the meter's units: those inside the caps, then those beside.",
+            "readOnly": true,
             "title": "Buckets Line",
             "type": "string"
           },
-          "incurred_usd": {
-            "title": "Incurred Usd",
-            "type": "number"
+          "counted": {
+            "description": "The kinds inside the caps; every other is metered beside them.",
+            "items": {
+              "$ref": "#/components/schemas/TokenUsageKind"
+            },
+            "readOnly": true,
+            "title": "Counted",
+            "type": "array"
           },
-          "incurred_usd_text": {
-            "description": "`incurred_usd` in dollars, `≥` as `billed_usd_text` reads it.",
-            "title": "Incurred Usd Text",
-            "type": "string"
+          "counted_usd": {
+            "description": "The kinds inside the caps, summed in the meter's units.",
+            "title": "Counted Usd",
+            "type": "number"
           },
           "kinds": {
             "additionalProperties": {
-              "$ref": "#/components/schemas/KindSpend"
+              "$ref": "#/components/schemas/SpendRow"
             },
             "propertyNames": {
               "$ref": "#/components/schemas/TokenUsageKind"
@@ -3321,24 +3214,27 @@
             "type": "string"
           },
           "metered_usd": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Each kind in the meter's units.",
+            "propertyNames": {
+              "$ref": "#/components/schemas/TokenUsageKind"
+            },
             "title": "Metered Usd",
-            "type": "number"
+            "type": "object"
           },
           "metered_usd_text": {
+            "additionalProperties": {
+              "type": "string"
+            },
             "description": "SERVED: `metered_usd` in dollars.",
+            "propertyNames": {
+              "$ref": "#/components/schemas/TokenUsageKind"
+            },
             "readOnly": true,
             "title": "Metered Usd Text",
-            "type": "string"
-          },
-          "rate_priced_usd": {
-            "title": "Rate Priced Usd",
-            "type": "number"
-          },
-          "rate_priced_usd_text": {
-            "description": "SERVED: `rate_priced_usd` in dollars.",
-            "readOnly": true,
-            "title": "Rate Priced Usd Text",
-            "type": "string"
+            "type": "object"
           },
           "replay_line": {
             "anyOf": [
@@ -3349,25 +3245,24 @@
                 "type": "null"
               }
             ],
-            "description": "What share of the search a replay served free, as `billed_beside_incurred` says it; null where the search incurred nothing.",
+            "description": "The share of the search a replay served free; null where it incurred nothing.",
             "title": "Replay Line"
+          },
+          "total": {
+            "$ref": "#/components/schemas/SpendRow"
           }
         },
         "required": [
           "meter",
-          "metered_usd",
-          "billed_usd",
-          "rate_priced_usd",
-          "incurred_usd",
-          "billed_tokens",
+          "total",
           "kinds",
-          "billed_beside_incurred",
+          "metered_usd",
+          "counted_usd",
           "replay_line",
-          "buckets_line",
-          "billed_usd_text",
-          "incurred_usd_text",
+          "counted",
           "metered_usd_text",
-          "rate_priced_usd_text"
+          "billed_beside_incurred",
+          "buckets_line"
         ],
         "title": "MeteredSpend",
         "type": "object"
@@ -5691,6 +5586,89 @@
           "out"
         ],
         "title": "SpendCount",
+        "type": "object"
+      },
+      "SpendRow": {
+        "additionalProperties": false,
+        "description": "One spend, a run's whole or a kind's of it: the bill providers reported, our rate's price of the calls none\nbilled, and what both and the replays come to.",
+        "properties": {
+          "billed_usd": {
+            "description": "The bill providers reported, a replay free: every surface leads with it.",
+            "title": "Billed Usd",
+            "type": "number"
+          },
+          "billed_usd_text": {
+            "description": "SERVED: `billed_usd` in dollars, `≥` where a part nothing priced is left out.",
+            "readOnly": true,
+            "title": "Billed Usd Text",
+            "type": "string"
+          },
+          "incurred_unpriced_parts": {
+            "description": "As `unpriced_parts`, a replay's included.",
+            "title": "Incurred Unpriced Parts",
+            "type": "integer"
+          },
+          "incurred_usd": {
+            "title": "Incurred Usd",
+            "type": "number"
+          },
+          "incurred_usd_text": {
+            "description": "SERVED: `incurred_usd` in dollars, `≥` as `billed_usd_text` reads it.",
+            "readOnly": true,
+            "title": "Incurred Usd Text",
+            "type": "string"
+          },
+          "prefix": {
+            "$ref": "#/components/schemas/PrefixReading",
+            "description": "Cache WRITES ride the badge: writes with no reads pay for a prefix nothing collects.",
+            "readOnly": true
+          },
+          "rate_priced_usd": {
+            "description": "Our rate's price of the calls none billed: never spent, always counted.",
+            "title": "Rate Priced Usd",
+            "type": "number"
+          },
+          "rate_priced_usd_text": {
+            "description": "SERVED: `rate_priced_usd` in dollars.",
+            "readOnly": true,
+            "title": "Rate Priced Usd Text",
+            "type": "string"
+          },
+          "sent": {
+            "description": "`false`: no provider was reached for it, so it has no prefix reading to show.",
+            "readOnly": true,
+            "title": "Sent",
+            "type": "boolean"
+          },
+          "tokens": {
+            "$ref": "#/components/schemas/TokenAccount",
+            "description": "What was sent, a replay's left out."
+          },
+          "unpriced_parts": {
+            "description": "The parts billed at no price, which the bill leaves out.",
+            "title": "Unpriced Parts",
+            "type": "integer"
+          },
+          "unpriced_tokens": {
+            "title": "Unpriced Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "billed_usd",
+          "rate_priced_usd",
+          "incurred_usd",
+          "tokens",
+          "unpriced_tokens",
+          "unpriced_parts",
+          "incurred_unpriced_parts",
+          "sent",
+          "prefix",
+          "billed_usd_text",
+          "rate_priced_usd_text",
+          "incurred_usd_text"
+        ],
+        "title": "SpendRow",
         "type": "object"
       },
       "StampedEnvelope": {

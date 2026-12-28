@@ -34,7 +34,7 @@ from promptpotter.domain.job import CampaignLaunch, LaunchMove, ScoringPass
 from promptpotter.domain.l4.proxies import OuterSampleProxies, inner_cell_facts, inner_cell_report
 from promptpotter.domain.records.money import Hold
 from promptpotter.domain.search_point import TaskDecomposition
-from promptpotter.domain.spend import NOTHING_PAID, Budget
+from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.landed import landed_stamp, landing_key
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store import io as store_io
@@ -340,9 +340,9 @@ def test_a_wipe_keeps_the_accounts_charges_coupon_and_own_dataset_byte_for_byte(
         assert {path: path.read_bytes() for path in survivors} == before, f"over key {other_key}: it wiped a survivor"
         assert not stores.campaigns.campaign_root_dir(hop.campaign_id).exists(), f"over key {other_key}: its run"
         spent = campaign_spend(stores.campaigns.workspace, book, hop.campaign_id)
-        assert account_bill(book) == bill and spent != NOTHING_PAID, f"over key {other_key}: it moved a billed number"
+        assert account_bill(book) == bill and spent, f"over key {other_key}: it moved a billed number"
     fresh = asyncio.run(World(stores, offline, tmp_path).minted())
-    assert campaign_spend(stores.campaigns.workspace, book, fresh.campaign_id) == NOTHING_PAID, "a new run bills old"
+    assert not campaign_spend(stores.campaigns.workspace, book, fresh.campaign_id), "a new run bills old"
     coupon, granted = stores.grant.load(), book.money().granted
     assert coupon is not None and granted is not None and granted.face == coupon.face, "the coupon's two faces split"
     # Its upload is kept with it, so its rows still read; one removed by hand blocks it, named by its kept file.
@@ -377,7 +377,7 @@ def test_a_mint_torn_before_its_manifest_goes_as_a_delete_takes_a_campaign_its_s
     assert [one.path for one in minting.unloadable] == [torn_dir]
     holders.release(holding.job_id)
     spent = campaign_spend(campaigns.workspace, built_stores.charges, torn_hop.campaign_id)
-    assert spent != NOTHING_PAID
+    assert spent
     # A real mint torn before its manifest, whose manifest then lands as the mint writes it.
     late_hop = asyncio.run(World(built_stores, offline, tmp_path).minted())
     late_dir = campaigns.campaign_root_dir(late_hop.campaign_id)

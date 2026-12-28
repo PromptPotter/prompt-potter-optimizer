@@ -1349,7 +1349,7 @@ async def banked(
     # Filed as it stands now (`BILL`): the held-out pass a manual launch asks below moves the ledger again.
     bill = {
         "cycle": cycle.name,
-        "billed": spend.total_used_usd,
+        "billed": spend.sent.reported_usd,
         "cells": backend.measured_usd,
         "sends": sends,
         "unmeasured": backend.unmeasured_cost,

@@ -5,16 +5,14 @@ import {
   type MeteredSpend,
   type ServedDashboard,
   PREFIX_STATE_TITLES,
-  type PrefixReading,
+  type SpendRow,
 } from "@/lib/api/types";
 import { spendLines } from "@/lib/derivations";
 
 interface BucketRow {
   key: string;
   label: string;
-  usd: Pick<MeteredSpend, "billed_usd_text" | "rate_priced_usd_text" | "incurred_usd_text">;
-  // The provider's prefix cache on this kind's sends; null on the total.
-  prefix: PrefixReading | null;
+  spent: SpendRow;
   total: boolean;
 }
 
@@ -31,8 +29,8 @@ const COLUMNS: readonly Column<BucketRow>[] = [
       ) : (
         <>
           {r.label}{" "}
-          {r.prefix?.badge ? (
-            <Term content={PREFIX_STATE_TITLES[r.prefix.state]}>{r.prefix.badge}</Term>
+          {r.spent.sent && r.spent.prefix.badge ? (
+            <Term content={PREFIX_STATE_TITLES[r.spent.prefix.state]}>{r.spent.prefix.badge}</Term>
           ) : null}
         </>
       ),
@@ -42,21 +40,21 @@ const COLUMNS: readonly Column<BucketRow>[] = [
     label: METERED_FIGURE_WORDS.billed,
     width: "9ch",
     align: "end",
-    cell: (r) => usd(r, r.usd.billed_usd_text),
+    cell: (r) => usd(r, r.spent.billed_usd_text),
   },
   {
     id: "priced",
     label: METERED_FIGURE_WORDS.rate_priced,
     width: "9ch",
     align: "end",
-    cell: (r) => usd(r, r.usd.rate_priced_usd_text),
+    cell: (r) => usd(r, r.spent.rate_priced_usd_text),
   },
   {
     id: "incurred",
     label: METERED_FIGURE_WORDS.incurred,
     width: "9ch",
     align: "end",
-    cell: (r) => usd(r, r.usd.incurred_usd_text),
+    cell: (r) => usd(r, r.spent.incurred_usd_text),
   },
 ];
 
@@ -86,14 +84,8 @@ export function SpendBuckets({
         ariaLabel="Spend by bucket"
         columns={COLUMNS}
         rows={[
-          ...lines.map((l) => ({
-            key: l.key,
-            label: l.label,
-            usd: l.kind,
-            prefix: l.kind.sent ? l.kind.prefix : null,
-            total: false,
-          })),
-          { key: "total", label: SPEND_HEADING_WORDS.total, usd: metered, prefix: null, total: true },
+          ...lines.map((l) => ({ ...l, total: false })),
+          { key: "total", label: SPEND_HEADING_WORDS.total, spent: metered.total, total: true },
         ]}
         getRowId={(r) => r.key}
       />
@@ -105,18 +97,18 @@ export function SpendBuckets({
       ))}
       <dl>
         {lines
-          .filter((l) => l.kind.counted)
+          .filter((l) => l.counted)
           .map((l) => (
-            <Fact key={l.key} label={l.label} value={l.kind.metered_usd_text} />
+            <Fact key={l.key} label={l.label} value={l.metered} />
           ))}
         {lines
-          .filter((l) => !l.kind.counted)
+          .filter((l) => !l.counted)
           .map((l) => (
             <Fact
               key={l.key}
               className="spend-buckets-beside"
               label={`${l.label}, beside the cap`}
-              value={l.kind.metered_usd_text}
+              value={l.metered}
             />
           ))}
       </dl>
