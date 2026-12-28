@@ -99,7 +99,7 @@ from promptpotter.infrastructure.store.io import (
     held_lock,
     iter_files,
     make_workspace,
-    read_text_optional,
+    read_json_tolerant,
     take_lock,
     unlink_robust,
     write_lock_name,
@@ -695,11 +695,7 @@ def _minting(jobs: Sequence[Job], unit: Path, data_root: Path) -> str | None:
 def last_landing(projects_root: Path) -> LandedStamp | None:
     """What the last landing said, for its verb; whose root it is reads off `landed_as_stamped`. ``None`` where the root
     never landed, or under a stamp of another shape."""
-    raw = read_text_optional(landed_stamp(jobs_dir(projects_root)))
-    try:
-        return LandedStamp.model_validate_json(raw) if raw.strip() else None
-    except ValidationError:
-        return None
+    return read_json_tolerant(landed_stamp(jobs_dir(projects_root)), LandedStamp.model_validate_json)
 
 
 @contextlib.contextmanager

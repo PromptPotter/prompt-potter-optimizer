@@ -23,6 +23,7 @@ from promptpotter.config.paths import (
     OPTIMIZER_REUSE_DIR,
     PRODUCERS_DIR,
     READOUT_POINTER,
+    TRACE_LOCKS,
 )
 from promptpotter.domain.archive_row import FILED_ROW, ArchiveConfig, ArchiveEntry
 from promptpotter.domain.bank import Bank
@@ -169,6 +170,7 @@ INSTALL_KINDS: tuple[Kind, ...] = (
         ("producer lock", f"{JOBS_DIR}/{PRODUCERS_DIR}/*.lock", _MACHINE, HELD),
         ("machine claim", f"{JOBS_DIR}/{PRODUCERS_DIR}/*.machine", _MACHINE, HELD),
         ("machine slot", f"{JOBS_DIR}/{MACHINE_DIR}/*/*.lock", _MACHINE, HELD),
+        ("trace send locks", f"{JOBS_DIR}/{TRACE_LOCKS}", _MACHINE, HELD),
         ("account opening lock", f"{PROJECTS_DIR}/{ACCOUNTS_LOCK}", _MACHINE, HELD),
         ("deleted account", f"{PROJECTS_DIR}/{DELETED_DIR}/**", _RUN, Opaque("what a deletion cut short left")),
         ("readout pointer", READOUT_POINTER, _RUN, FOR_A_PERSON),

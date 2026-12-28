@@ -4,12 +4,12 @@
 import functools
 from pathlib import Path
 
-from pydantic import ConfigDict, Field, ValidationError
+from pydantic import ConfigDict, Field
 
 from promptpotter.config.paths import LANDED_SCHEMA_FILE
 from promptpotter.config.settings import RELEASE_PATTERN
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.infrastructure.store.io import read_json, read_text_optional
+from promptpotter.infrastructure.store.io import read_json, read_json_tolerant
 
 # The key a data root lands under (`LandedStamp`): derived from the shapes it stores and each
 # shipped member's models a manifest shadow holds, each command's payload and kept answer and the report each shipped
@@ -39,7 +39,4 @@ def landed_stamp(jobs_dir: Path) -> Path:
 
 def landed_as_stamped(jobs_dir: Path) -> LandedAs | None:
     """``None`` where the root never landed, or under a stamp naming no ordered version."""
-    try:
-        return LandedAs.model_validate_json(read_text_optional(landed_stamp(jobs_dir)))
-    except ValidationError:
-        return None
+    return read_json_tolerant(landed_stamp(jobs_dir), LandedAs.model_validate_json)

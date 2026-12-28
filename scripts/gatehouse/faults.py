@@ -23,9 +23,6 @@ _DECLARED_SWALLOWS: dict[str, str] = {
     "application/jobs/reaper.py::_reap::NotFoundError": (
         "a cycle deleted under the sweep has no producer to declare ended; its inner tree is an orphan's"
     ),
-    "application/maintenance/landing.py::last_landing::ValidationError": (
-        "a stamp this build cannot read lands the root again"
-    ),
     "application/optimizers/rewrite.py::listed::ValueError": (
         "a reply out of form answers None, by contract; the call's record keeps it"
     ),

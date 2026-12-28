@@ -102,6 +102,7 @@ DEPLOY_LOCK = ".deploy.lock"
 LANDED_SCHEMA_FILE = ".landed-schema"
 PRODUCERS_DIR = "producers"
 MACHINE_DIR = "machine"
+TRACE_LOCKS = "trace-sends.lock"
 
 
 def jobs_dir(projects_root: Path) -> Path:

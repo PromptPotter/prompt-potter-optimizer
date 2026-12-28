@@ -2,10 +2,11 @@ import difflib
 import logging
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from typing import NamedTuple
 
-from pydantic import AwareDatetime, TypeAdapter, ValidationError
+from pydantic import AwareDatetime, TypeAdapter
 
 from promptpotter.domain.pipeline_overlay import normalize_model_id
 from promptpotter.domain.pipeline_params import NodeCall
@@ -21,7 +22,7 @@ from promptpotter.infrastructure.llm.model_catalogue import CATALOGUE_FILE, cata
 from promptpotter.infrastructure.llm.openai_compat import PROVIDER_REQUEST_PARAMS
 from promptpotter.infrastructure.llm.pricing import lookup_rate
 from promptpotter.infrastructure.llm.registry import openai_compat_spec
-from promptpotter.infrastructure.store.io import read_bytes_optional, write_bytes
+from promptpotter.infrastructure.store.io import read_json_tolerant, write_bytes
 from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.shared.tls import tls_context
 
@@ -86,15 +87,8 @@ def snapshot_path(home: Path) -> Path:
 def _cached(home: Path) -> CapabilitiesCache | None:
     """Run data: one that does not load reads as none, and the next ensure fetches it again."""
     path = snapshot_path(home)
-
-    def parse() -> CapabilitiesCache | None:
-        raw = read_bytes_optional(path)
-        try:
-            return None if raw is None else CACHE_SHAPE.validate_json(raw)
-        except ValidationError:
-            return None
-
-    return derived(("model_capabilities", path), of=[path], compute=parse)
+    read = partial(read_json_tolerant, path, CACHE_SHAPE.validate_json)
+    return derived(("model_capabilities", path), of=[path], compute=read)
 
 
 def resolve_model_capabilities(home: Path, model: str, provider: str) -> ModelCapability:

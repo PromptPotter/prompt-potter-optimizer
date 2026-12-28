@@ -34,7 +34,7 @@ def _leaf_of(path: Path, campaign_dir: Path) -> Leaf:
 @functools.lru_cache(maxsize=2048)
 def _connector_bytes_of(_path: str, _mtime_ns: int, _size: int) -> int:
     """Keyed on ``(path, mtime, size)`` so a rewritten round is re-read, never served stale."""
-    doc = read_json_tolerant(Path(_path))
+    doc = read_json_tolerant(Path(_path), json.loads)
     if not isinstance(doc, dict):
         return 0
     return sum(len(json.dumps(doc[k])) for k in _CONNECTOR_ROUND_KEYS if k in doc)

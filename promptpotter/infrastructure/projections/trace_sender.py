@@ -1,16 +1,17 @@
 """A run's trace, sent to each viewer `TRACE_VIEWERS` names: from the ledger alone, off the run's own path, and from
 where the last send of it stopped. What a viewer missed waits on the ledger, whose next send catches it up."""
 
-import json
 import logging
 import re
 import threading
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from functools import cached_property
 from pathlib import Path
 from typing import Any, ClassVar, NamedTuple
 
+from pydantic import TypeAdapter
+
+from promptpotter.config.paths import TRACE_LOCKS
 from promptpotter.config.settings import settings
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.rounds import RoundEnteredRecord
@@ -18,11 +19,12 @@ from promptpotter.domain.records.run_phase import Running, RunPhaseRecord
 from promptpotter.infrastructure.identity.accounts import is_host_account
 from promptpotter.infrastructure.projections.run_trace import traces_of
 from promptpotter.infrastructure.projections.trace_viewers import Langfuse, Mlflow, Viewer
-from promptpotter.infrastructure.store.io import read_bytes_optional, take_lock, write_bytes, write_lock_name
+from promptpotter.infrastructure.store.io import KeyedLocks, read_json_tolerant, write_json
 from promptpotter.infrastructure.store.layout import CycleLayout, in_inner_tree
 from promptpotter.infrastructure.store.read_model import Projection, fork_chain, money_on
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import PotterError, UnavailableError
+from promptpotter.shared.hashing import stable_hash
 
 _VIEWERS: tuple[type[Viewer], ...] = (Langfuse, Mlflow)
 # What a run's end waits for its last stretch to leave, and one send for another process's of the same ledger.
@@ -54,32 +56,26 @@ class _Cursor(NamedTuple):
     through: int = -1
 
 
-@contextmanager
-def _cursor(ledger: Path, viewer: Viewer) -> Iterator[tuple[_Cursor, Callable[[_Cursor], None]]]:
-    """Held for the whole send."""
-    kept = CycleLayout.of_ledger(ledger).sent_traces / f"{viewer.name}.json"
-    if (lock := take_lock(kept.with_name(write_lock_name(kept.name)), wait_s=_LAST_SEND_S)) is None:
-        raise UnavailableError("another process is still sending this run")
-    with lock:
-        raw = read_bytes_optional(kept)
-        held = _Cursor(viewer.target) if raw is None else _Cursor(*json.loads(raw))
-        yield (
-            held if held.target == viewer.target else _Cursor(viewer.target),
-            lambda moved: write_bytes(kept, json.dumps(moved).encode()),
-        )
+_CURSOR = TypeAdapter(_Cursor)
 
 
 def _send_ledger(stores: Stores, ledger: Path, viewer: Viewer, *, whole: bool) -> int:
-    """Every stretch *viewer* does not hold as the ledger states it, its open last one only where *whole*."""
-    sent = 0
-    with _cursor(ledger, viewer) as (cursor, moved):
+    """Every stretch *viewer* does not hold as the ledger states it, its open last one only where *whole*. Its lock,
+    held for the whole send, is a key under the jobs dir, no file of the run: a delete waits on no viewer."""
+    key = stable_hash([viewer.name, ledger.relative_to(stores.projects_root).as_posix()])
+    if (lock := KeyedLocks.at(stores.jobs_dir / TRACE_LOCKS).take(key, wait_s=_LAST_SEND_S)) is None:
+        raise UnavailableError("another process is still sending this run")
+    kept, sent = CycleLayout.of_ledger(ledger).sent_traces / f"{viewer.name}.json", 0
+    with lock:
+        held = read_json_tolerant(kept, _CURSOR.validate_json)
+        cursor = held if held is not None and held.target == viewer.target else _Cursor(viewer.target)
         for trace in traces_of(ledger, money_on(stores.charges.path), cursor.at):
             if trace.until is None and not whole:
                 break
             if (trace.at, trace.through) != (cursor.at, cursor.through):
                 viewer.send(trace)
                 sent += 1
-            moved(_Cursor(viewer.target, trace.at if trace.until is None else trace.until, trace.through))
+            write_json(kept, _Cursor(viewer.target, trace.at if trace.until is None else trace.until, trace.through))
     return sent
 
 

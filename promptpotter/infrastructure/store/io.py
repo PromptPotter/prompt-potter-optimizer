@@ -584,10 +584,11 @@ def read_json(path: Path) -> Any:
         return json.load(f)
 
 
-def read_json_tolerant(path: Path) -> Any:
+def read_json_tolerant[T](path: Path, read: Callable[[bytes], T]) -> T | None:
+    """What *read* makes of a file its reader does without: ``None`` where none is, and where *read* refuses it."""
     try:
-        return read_json(path)
-    except OSError, json.JSONDecodeError:
+        return read(read_bytes_optional(path) or b"")
+    except ValueError:
         return None
 
 
@@ -979,15 +980,15 @@ def _wake(at: Hashable | None, name: str = "") -> None:
         wake()
 
 
-def _wake_moved(at: str, directory: str, seen: dict[str, Signature | None]) -> dict[str, Signature | None]:
-    """`_wake` for a kernel that names no file (Windows'): each name waited at *directory* whose file moved off *seen*,
-    so another file's write costs a name one stat. Answers what it read; a file it cannot ask has moved."""
+def _wake_moved(at: str, seen: dict[str, Signature | None]) -> dict[str, Signature | None]:
+    """`_wake` for a kernel that names no file (Windows'): each name waited at the directory *at* whose file moved off
+    *seen*, so another file's write costs a name one stat. Answers what it read; a file it cannot ask has moved."""
     with _WAITS_LOCK:
         names = {name for name, _ in _WAITS.get(at, ())}
     now: dict[str, Signature | None] = {}
     for name in names:
         with contextlib.suppress(OSError):
-            now[name] = file_sig(Path(directory, name))
+            now[name] = file_sig(Path(at, name))
         if name not in now or name not in seen or now[name] != seen[name]:
             _wake(at, name)
     return now
@@ -1004,14 +1005,18 @@ if sys.platform == "win32":
     # Each directory this process listens to, and the event that ends it.
     _LISTENING: dict[str, int] = {}
 
-    def _listen(subject: Path) -> str:
-        """Its directory, told of each file or directory named, sized or written there and never which: a write is
-        told as its handle closes. Its handle lets the directory be deleted or moved, never one above it moved."""
-        at = os.path.normcase(directory := long_form(subject.parent))
+    def _listen(subject: Path) -> tuple[str, str]:
+        """Its directory, or its campaign's whole tree, told of each file or directory named, sized or written there
+        and never which, a write as its handle closes. Its handle lets that be deleted or moved, none above it moved."""
+        at, name = os.path.split(spelled := _spelled(subject))
+        home, below = _placed(at) or ("", "")
+        if campaign := _CAMPAIGN.match(below):
+            at = os.path.join(home, campaign[0])
+            name = spelled[len(at) + 1 :]
         if at in _LISTENING:
-            return at
-        named, dir_named, sized, written, forever = 0x1, 0x2, 0x8, 0x10, 0xFFFFFFFF
-        told = _kernel32.FindFirstChangeNotificationW(directory, False, named | dir_named | sized | written)
+            return at, name
+        named, dirs, sized, written, forever = 0x1, 0x2, 0x8, 0x10, 0xFFFFFFFF
+        told = _kernel32.FindFirstChangeNotificationW(long_form(at), bool(campaign), named | dirs | sized | written)
         if told in (None, ctypes.c_void_p(-1).value):
             raise ctypes.WinError(ctypes.get_last_error())
         ended = _LISTENING[at] = _kernel32.CreateEventW(None, True, False, None)
@@ -1021,7 +1026,7 @@ if sys.platform == "win32":
             waited = partial(_kernel32.WaitForMultipleObjects, 2, both, False, forever)
             seen: dict[str, Signature | None] = {}
             while waited() == 1 and _kernel32.FindNextChangeNotification(told):
-                seen = _wake_moved(at, directory, seen)
+                seen = _wake_moved(at, seen)
             # Ended, or refused by the kernel: each wait still here listens anew or raises.
             with _WAITS_LOCK:
                 if _LISTENING.get(at) == ended:
@@ -1031,7 +1036,7 @@ if sys.platform == "win32":
             _kernel32.CloseHandle(ended)
 
         threading.Thread(target=hear, name="listening", daemon=True).start()
-        return at
+        return at, name
 
     def _unlisten(at: Hashable) -> None:
         if (ended := _LISTENING.pop(str(at), None)) is not None:
@@ -1048,7 +1053,7 @@ elif sys.platform == "linux":
         told = ctypes.get_errno()
         return OSError(told, f"inotify: {what}: {os.strerror(told)}", path)
 
-    def _listen(subject: Path) -> tuple[int, int]:
+    def _listen(subject: Path) -> tuple[tuple[int, int], str]:
         """Its directory's watch, told by name of a file closed after a write there, and of a file or directory made,
         deleted, moved in or moved out: one mask for every watch, as a second ask replaces it, and asked again the
         kernel answers the same watch. The place names its handle too: a watch outlives no handle."""
@@ -1060,7 +1065,7 @@ elif sys.platform == "linux":
         told = 0x8 | 0x40 | 0x80 | 0x100 | 0x200  # Closed after a write, moved out, moved in, made, deleted.
         if (wd := _libc.inotify_add_watch(_INOTIFY[0], os.fsencode(at := str(subject.parent)), told)) < 0:
             raise _refused("watch", at)
-        return _INOTIFY[0], wd
+        return (_INOTIFY[0], wd), subject.name
 
     def _unlisten(at: Hashable) -> None:
         # A watch the kernel dropped (its directory gone) answers EINVAL, which is no error.
@@ -1091,7 +1096,7 @@ else:
     _KQUEUE: list[select.kqueue] = []
     _OPENED: dict[str, int] = {}
 
-    def _listen(subject: Path) -> str:
+    def _listen(subject: Path) -> tuple[str, str]:
         """The subject itself, or its directory until it is there (an absent one is climbed past, `_listened`): one
         deleted or renamed is opened anew at the next read. Untested: nobody runs a macOS desk."""
         at = str(subject if os.path.exists(subject) else subject.parent)
@@ -1104,7 +1109,7 @@ else:
             _KQUEUE[0].control(
                 [select.kevent(fd, select.KQ_FILTER_VNODE, select.KQ_EV_ADD | select.KQ_EV_CLEAR, told)], 0
             )
-        return at
+        return at, subject.name
 
     def _unlisten(at: Hashable) -> None:
         if (fd := _OPENED.pop(str(at), None)) is not None:
@@ -1127,14 +1132,14 @@ def _listened(subject: Path) -> tuple[Hashable, str]:
     level = subject
     while True:
         try:
-            place = _listen(level)
+            place, name = _listen(level)
         except FileNotFoundError:
             if _from_root(level.parent) is None:
                 raise
             level = level.parent
             continue
         if level == subject or not os.path.isdir(long_form(level)):
-            return place, level.name
+            return place, name
         if place not in _WAITS:
             _unlisten(place)
         level = subject
