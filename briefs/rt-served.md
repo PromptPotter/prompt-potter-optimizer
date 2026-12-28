@@ -1,0 +1,8 @@
+# rt-served: a pipeline is served in one shape
+
+Base: `df1956c4ac` on `origin/base/roots26`. Read `briefs/common.md`, `briefs/roots_common.md`, `docs/architecture.md` § 0 and § 0.5, and the `CLAUDE.md` of each folder you edit. Then `webapp/CLAUDE.md`.
+
+The campaign's pipeline and the optimizer's are served by two types that each add the same two fields (`application/pipeline_responses.py`). The web app then chooses by scope at about five places and renames the served fields on the way: `lib/derivations/connector-state.ts::nodeSchemaReading` with its type `NodeSchemaReading`, `useNodeSchema`, `PipelineFlow.tsx`, `PipelineStack.tsx`, `PipelineSetupSection.tsx`, `NodePane.tsx`; `NodeSurface` hands 11 of its 13 props on to `NodeConfigEditor`.
+
+**Look closer first:** list every place that asks "whose pipeline is this" and every field that is renamed between the wire and its box, with file and line, before you change one. Then the direct form: one served shape holds the shared fields, a layer carries its served pipeline whole, and the node editor reads the served names. A component that only passes props on goes, or takes the one object. If the list shows less than the lines above promise, do the part that is worth it and say so.
+**Wanted:** net at least 50 hand-written lines fewer, types and functions fewer, nothing a user sees moved: pictures before and after, desktop and phone, light, of the setup page, the node panel of a campaign's node and of an optimizer's node, Steer & fork, an L4 campaign, and a visitor's view, compared pixel by pixel. No key moves. Another chain (rt-pool) takes the prompt pool's own editor out of `PipelineSetupSection.tsx` and the node panel: leave what draws the pool alone. One or two links.
