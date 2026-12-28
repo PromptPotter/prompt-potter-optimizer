@@ -1,5 +1,7 @@
 # rt-mend: what the last walk found
 
+**READ THIS FIRST, 28 December, 15:45: part 1 is delivered and accepted** (`origin/arc/rt-mend`, `1e81ea5e85`; report on `origin/out/rt-mend-report`). It is being folded into the list. **Only part 2 is left.** A runner before you was cut by the usage limit: three finished commits stand on `origin/wip/rt-mend` (a pause stops a run as a pause; what a cycle runs with is its own; an act and its refusal say what stands). Go on from its tip. Deliver `arc/rt-mend-2` on top of `1e81ea5e85` and add part 2 to the report on `out/rt-mend-report`. If less than half of the findings are left when you have read this, still finish them all; a finding that needs more than it gives is left out and said so.
+
 Base: `0ba4626c41` on `origin/base/roots35`. Read `briefs/common.md`, `briefs/roots_common.md`, `CHANGELOG.md` § Unreleased, `webapp/CLAUDE.md`, `tests/CLAUDE.md`, and the findings with their pictures: `git show origin/out/rt-walk2-report:report.md`. The numbers below are that report's.
 
 The base is a list of 37 commits that waits to go to `main`. **Part 1 repairs what that list itself brought; it lands inside the list, so it comes first and alone. Part 2 is older faults and lands after it.** Find the root of each: several findings that share one cause are one repair. Where a finding turns out not to be a fault, say so and leave it.
