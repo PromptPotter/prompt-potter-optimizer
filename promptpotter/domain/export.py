@@ -22,7 +22,7 @@ from promptpotter.shared.worded import Worded
 EXPORT_ARTIFACT_VERSION = 12
 """Bumped only when a reader of the old shape would MISREAD the new one, never for an added field."""
 
-type ExportTier = Literal["prompt", "chat", "report", "notebook", "deploy"]
+type ExportTier = Literal["prompt", "chat", "report", "curl", "preset", "notebook", "deploy"]
 
 
 class ExportTierInfo(NamedTuple):
@@ -37,6 +37,8 @@ EXPORT_TIER_INFO: Worded[ExportTier, ExportTierInfo] = Worded(
         "prompt": ExportTierInfo("Prompt — the best prompt so far, alone", pasted=None),
         "chat": ExportTierInfo("Chat — the candidates as compact text", pasted=True),
         "report": ExportTierInfo("Report — that text under its provenance header", pasted=True),
+        "curl": ExportTierInfo("Curl — the best prompt as one call, ROW TEXT where the row stands", pasted=True),
+        "preset": ExportTierInfo("Preset — the call that stores it at OpenRouter under a name", pasted=True),
         "notebook": ExportTierInfo("Notebook — candidates.jsonl and its dataset card", pasted=False),
         "deploy": ExportTierInfo("Deploy — export.json", pasted=False),
     }
@@ -107,6 +109,20 @@ class ExportMeasurement(FrozenModel):
     ability: AbilityReading | UnreadAbility | None
 
 
+class SentRequest(FrozenModel):
+    """One send, whole: where it goes, the variable its key is read from, and the body, which holds no key."""
+
+    address: str
+    key_variable: str
+    body: dict[str, Any]
+
+    @property
+    def hosts(self) -> str:
+        """The hosts that alone may answer it, as a failure names them; empty where the gateway picks."""
+        order = self.body.get("provider", {}).get("order")
+        return f" on {' or '.join(order)}" if order else ""
+
+
 class PromptExport(_ProvModel):
     """One campaign's answer, self-describing. ``to_json()`` IS ``export.json``."""
 
@@ -125,6 +141,8 @@ class PromptExport(_ProvModel):
     prompts: dict[str, dict[str, str]]
     # Minus each node's rendered ``prompt``, which is ``prompts`` rendered.
     tuned_params: dict[str, dict[str, Any]]
+    # ``None`` where no single call answered a row; unset on a file written before it was kept.
+    request: SentRequest | None = None
     # The optimizer's own reading on the rows that chose it: not an estimate.
     measurement: ExportMeasurement
     # The deployment estimate: the same prompt on a bench set no optimizer node read.
@@ -169,6 +187,7 @@ def build_prompt_export(
     own: OwnLevel,
     level: AbilityReading | UnreadAbility | None,
     prompts: dict[str, dict[str, str]],
+    request: SentRequest | None,
     bench: BenchScore,
     spend: MeteredSpend,
 ) -> PromptExport:
@@ -187,6 +206,7 @@ def build_prompt_export(
         finished_at=finished_at,
         prompts=prompts,
         tuned_params=strip_rendered_prompt(head.individual.pipeline_params).laid_nodes,
+        request=request,
         measurement=ExportMeasurement(
             round=winner.round,
             formula=formula,

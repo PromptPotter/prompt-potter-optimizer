@@ -7,31 +7,46 @@ from promptpotter.application.pipeline_resolve import drawn_partition, resolved
 from promptpotter.application.scoring.closed_rounds import closed_round, closed_rounds
 from promptpotter.application.session import drawn_bank
 from promptpotter.config.settings import APP_VERSION
+from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.arms import Measuring
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.campaign_config import RunGoal
 from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_state import LEDGER_SPEND, CycleState
-from promptpotter.domain.export import build_prompt_export, prompt_text
+from promptpotter.domain.export import SentRequest, build_prompt_export, prompt_text
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.passes import BenchScoredRecord
 from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.run_standing import declared_selection
-from promptpotter.domain.search_point import strip_rendered_prompt
+from promptpotter.domain.search_point import JobSearchPoint, strip_rendered_prompt
 from promptpotter.domain.spend_rows import MeteredSpend
 from promptpotter.domain.value_tree import visibility_of
+from promptpotter.infrastructure.llm.openai_compat import sent_request
+from promptpotter.infrastructure.llm.pricing import remembered_ceiling
+from promptpotter.infrastructure.llm.registry import openai_compat_spec
 from promptpotter.infrastructure.store.io import write_text
 from promptpotter.infrastructure.store.read_model import Projection
 from promptpotter.infrastructure.store.stores import Stores
 
 
-def _as_sent(stores: Stores, at: CampaignCycle, individual: OptSearchPoint) -> dict[str, dict[str, str]]:
+def _as_sent(stores: Stores, at: CampaignCycle, individual: OptSearchPoint) -> JobSearchPoint:
     """Off the records, as every reader renders it: the cycle's resolution and the bank it drew."""
     drawn, res = drawn_partition(stores.campaigns, at.hop), resolved(stores, at)
     demo = drawn.restored(drawn_bank(stores, drawn).samples).demo
-    return individual.scored_prompts(res.schema, res.read.laid.framing, demo=demo)
+    return individual.to_job_search_point(schema=res.schema, framing=res.read.laid.framing, demo=demo)
+
+
+def _request(stores: Stores, connector: Connector, point: JobSearchPoint) -> SentRequest | None:
+    """*point*'s call as its cells send it, capped at the price last fetched; ``None`` where no single call answers."""
+    if (one_call := connector.one_call) is None:
+        return None
+    row = Sample(id=0, query="ROW TEXT", ground_truth=None)
+    provider, request = one_call(connector.wire_adapter(row, point.pipeline_params))
+    ceiling = remembered_ceiling(stores.root.home, request.model, provider, tuple(request.route_order or ()) or None)
+    return sent_request(spec, provider, request, ceiling) if (spec := openai_compat_spec(provider)) else None
 
 
 def best_prompt(stores: Stores, at: CampaignCycle, *, alone: bool = False) -> str | None:
@@ -42,7 +57,7 @@ def best_prompt(stores: Stores, at: CampaignCycle, *, alone: bool = False) -> st
     close = rounds.rounds[max(rounds.crowns)] if rounds.crowns else None
     if (arm := next((a.state for a in rounds.at(0).arms.values()), None) if close is None else close.head) is None:
         return None
-    prompts, sent_with = _as_sent(stores, at, arm.individual), arm.individual.pipeline_params
+    prompts, sent_with = _as_sent(stores, at, arm.individual).prompt_fields, arm.individual.pipeline_params
     if alone:
         return prompt_text(prompts, {})
     running, number = facts.ended is None, 0 if close is None else close.round
@@ -108,6 +123,7 @@ class ExportProjection(Projection):
         res = resolved(stores, at)
         rounds = closed_rounds(stores, hop, res.evaluator, moment=None)
         winner = declared_selection(rounds)
+        point = _as_sent(stores, at, winner.head.individual)
         export = build_prompt_export(
             winner,
             rounds,
@@ -122,7 +138,8 @@ class ExportProjection(Projection):
             formula=index.composite_formula,
             own=own_level(winner.results),
             level=series.levels[winner.round],
-            prompts=_as_sent(stores, at, winner.head.individual),
+            prompts=point.prompt_fields,
+            request=_request(stores, res.connector, point),
             bench=bench,
             spend=MeteredSpend.of(store.spend(hop, LEDGER_SPEND).spend, ceiling_meter(at.campaign.declaration.purpose)),
         )

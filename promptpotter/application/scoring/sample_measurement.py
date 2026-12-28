@@ -39,7 +39,9 @@ from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.spend import NOTHING_METERED, Budget, CellPrice, MeterAmount, StepUsage, TokenAccount
 from promptpotter.infrastructure.heartbeat import CellBeat, heartbeat
 from promptpotter.infrastructure.llm.base import hold_ceiling
+from promptpotter.infrastructure.llm.openai_compat import MAX_ROUND_TRIPS, request_bound
 from promptpotter.infrastructure.llm.pricing import PriceTier
+from promptpotter.infrastructure.llm.registry import openai_compat_spec
 from promptpotter.infrastructure.llm.send_failure import FailedSendError
 from promptpotter.infrastructure.llm.send_pacing import SendBudget
 from promptpotter.infrastructure.llm.spend_book import (
@@ -447,12 +449,13 @@ async def cell_bound(session: Launch, params: PipelineParams) -> SendBound | Non
 async def point_bound(session: Launch, point: JobSearchPoint, samples: Sequence[Sample]) -> SendBound | None:
     """The most a cell of *samples* may cost on *point*: its dearest one's own, where its connector sizes a payload."""
     connector, params = session.backend_client.connector, point.pipeline_params
-    if (sizes := connector.payload_bound) is None:
+    if (one_call := connector.one_call) is None:
         return await cell_bound(session, params)
-    sent = ((sample, interpolate_pipeline_params(params, sample.model_dump())) for sample in samples)
-    return SendBound.dearest(
-        [await sizes(session.store.root.home, connector.wire_adapter(sample, laid)) for sample, laid in sent]
-    )
+    home, laid = session.store.root.home, [interpolate_pipeline_params(params, s.model_dump()) for s in samples]
+    asked = [one_call(connector.wire_adapter(sample, sent)) for sample, sent in zip(samples, laid, strict=True)]
+    specs = [(spec, provider, request) for provider, request in asked if (spec := openai_compat_spec(provider))]
+    bound = SendBound.dearest([await request_bound(home, *call) for call in specs])
+    return None if bound is None else bound.times(MAX_ROUND_TRIPS)
 
 
 def _reported_usage(reported: Mapping[str, StepUsage], pairs: Mapping[str, PricedPair]) -> dict[str, StepUsage]:

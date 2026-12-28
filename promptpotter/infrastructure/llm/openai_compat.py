@@ -4,12 +4,13 @@ import logging
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Annotated, Any, NamedTuple, TypedDict, TypeVar
+from typing import Annotated, Any, TypedDict, TypeVar
 
 import httpx
 from pydantic import AliasPath, BaseModel, Field, TypeAdapter, ValidationError
 
 from promptpotter.domain.backend import BackpressureReading
+from promptpotter.domain.export import SentRequest
 from promptpotter.domain.failures import MIN_CONTENT_CHARS, RETRY_CLEAN_REASK, RETRY_SCHEMA_REPAIR, ReplyParseError
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
 from promptpotter.domain.pipeline_schema import sent_effort
@@ -205,7 +206,7 @@ def gateway_body(
                 "it on the node, or name a gateway as its `provider`."
             )
         return None
-    body: dict[str, Any] = {"usage": {"include": True}}
+    body: dict[str, Any] = {}
     route: dict[str, Any] = {}
     if max_price is not None:
         route["max_price"] = {"prompt": max_price.input * 1_000_000, "completion": max_price.output * 1_000_000}
@@ -297,20 +298,6 @@ def _llm_response(landed: _ParsedReply, provider_name: str) -> LLMResponse:
 _LISTED_AS = {"response_format": "structured_outputs"}
 
 
-class SentRequest(NamedTuple):
-    """One send, whole: where it goes, the variable its key is read from, and the body, which holds no key."""
-
-    address: str
-    key_variable: str
-    body: dict[str, Any]
-
-    @property
-    def hosts(self) -> str:
-        """The hosts that alone may answer it, as a failure names them; empty where the gateway picks."""
-        order = self.body.get("provider", {}).get("order")
-        return f" on {' or '.join(order)}" if order else ""
-
-
 def sent_request(spec: ProviderSpec, provider: str, request: ChatRequest, ceiling: RateCeiling | None) -> SentRequest:
     """*request* exactly as *spec*'s wire is sent it."""
     seed, top_p = request.seed, request.top_p
@@ -345,10 +332,10 @@ def sent_request(spec: ProviderSpec, provider: str, request: ChatRequest, ceilin
         }
     # A host that would drop a setting unsaid is passed over, where another takes them all: a model whose every host
     # lacks one (a temperature, a strict schema) would have none left to answer.
-    asked = {_LISTED_AS.get(key, key) for key in request_params} - {"model", "messages", "usage", "provider"}
+    asked = {_LISTED_AS.get(key, key) for key in request_params} - {"model", "messages", "provider"}
     if body is not None and ceiling is not None and any(asked <= takes for takes in ceiling.takes):
         request_params["provider"]["require_parameters"] = True
-    return SentRequest(f"{spec.base_url}/chat/completions", spec.api_key_attr, request_params)
+    return SentRequest(address=f"{spec.base_url}/chat/completions", key_variable=spec.api_key_attr, body=request_params)
 
 
 async def _sent_ceiling(home: Path, provider: str, request: ChatRequest) -> RateCeiling | None:
@@ -582,7 +569,7 @@ class OpenAICompatibleClient:
                 truncate(repair_errors[-1].broke, 900),
             )
             response, content, validation_err, parsed, rung = await self._one_attempt(
-                sent._replace(body=body), response_model, label, ceiling
+                sent.model_copy(update={"body": body}), response_model, label, ceiling
             )
             booked = booked.plus(rung)
             if validation_err is None:

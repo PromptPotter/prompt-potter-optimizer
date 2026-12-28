@@ -30,19 +30,11 @@ from promptpotter.domain.layer_fold import Rule, rules_of
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.spend import TokenAccount
 from promptpotter.domain.value_tree import Delivery
-from promptpotter.infrastructure.llm.base import ProviderKey
+from promptpotter.infrastructure.llm.base import ChatRequest, ProviderKey
 from promptpotter.infrastructure.llm.pricing import priced_pair
 from promptpotter.infrastructure.llm.send_failure import failed_send
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS
-from promptpotter.infrastructure.llm.spend_book import (
-    Billed,
-    CallLabel,
-    SendAsk,
-    SendBound,
-    admitted,
-    answered,
-    reservation_left,
-)
+from promptpotter.infrastructure.llm.spend_book import Billed, CallLabel, SendAsk, admitted, answered, reservation_left
 from promptpotter.shared.errors import InputAuthor
 from promptpotter.shared.extras import Extra
 from promptpotter.shared.tls import tls_context
@@ -67,8 +59,6 @@ class NoopSession:
 
 
 ExperimentResolver = Callable[["Stores", Mapping[str, Any]], BaseModel]
-
-PayloadBound = Callable[[Path, dict[str, Any]], Awaitable[SendBound | None]]
 
 # `(http, base_url) -> the backend's self-reported revision`, `None` where it is silent.
 VersionCheck = Callable[["httpx.AsyncClient", str], Awaitable[str | None]]
@@ -176,9 +166,9 @@ class Connector:
     cells_priced: bool
     """A cell's dollars are bounded before it is sent; ``False`` refuses a dollar ceiling at the mint."""
 
-    payload_bound: PayloadBound | None = None
-    """``(data root, a row's payload) -> the most its cell may cost``, where its sends are each held alone at their own
-    size (``None`` where unknown): it prices a run before any, and holds nothing. Undeclared, its nodes' bounds are."""
+    one_call: Callable[[dict[str, Any]], tuple[str, ChatRequest]] | None = None
+    """A row's payload -> the provider and the one call our own client answers it with: it prices a run before any send
+    and exports its best prompt. ``None``: no single call answers a row, and its nodes' bounds price it."""
 
     price_capped_on: frozenset[str] = frozenset()
     """The providers on which its backend enforces a call's laid ``max_price``, so no host priced above it serves

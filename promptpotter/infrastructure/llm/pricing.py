@@ -349,6 +349,14 @@ def route_ceiling(
     return RateCeiling(tiers=(tier,), max_output=rate.max_output_tokens)
 
 
+def remembered_ceiling(home: Path, model: str, provider: str, hosts: tuple[str, ...] | None) -> RateCeiling | None:
+    """`route_ceiling` off the last answer any process's fetch gave, however old, never a fetch."""
+    if provider.lower() != "openrouter":
+        return route_ceiling(home, model, provider, hosts=hosts)
+    answer = None if (key := _route_model(model)) is None else _route_answer(home, key)
+    return None if answer is None else answer.ceiling(hosts)
+
+
 def route_priced(home: Path, model: str, provider: str, *, hosts: tuple[str, ...] | None = None) -> bool | None:
     """Whether a dollar ceiling can hold a send on this route: the spend book's own question, asked
     before anything is sent. ``None`` while the price list is unreachable — an outage, not a verdict."""

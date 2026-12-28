@@ -2,7 +2,6 @@
 
 import json
 from collections.abc import Mapping
-from pathlib import Path
 from typing import Any
 
 from pydantic import RootModel
@@ -21,9 +20,7 @@ from promptpotter.domain.pipeline_schema import (
     SCHEMA_TOGGLE_PARAM,
 )
 from promptpotter.infrastructure.llm.base import ChatMessage, ChatRequest, LLMResponse
-from promptpotter.infrastructure.llm.openai_compat import MAX_ROUND_TRIPS, request_bound
-from promptpotter.infrastructure.llm.registry import openai_compat_spec
-from promptpotter.infrastructure.llm.spend_book import CallLabel, SendBound
+from promptpotter.infrastructure.llm.spend_book import CallLabel
 from promptpotter.infrastructure.llm.wallet import keyed_client
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ErrorCategory, cell_failure
@@ -54,13 +51,6 @@ def _asked(payload: dict[str, Any]) -> tuple[str, ChatRequest]:
     turns: list[ChatMessage] = [*system, {"role": "user", "content": payload["query"]}]
     request = ChatRequest.of(call, turns, response_model=Answer if schema else None, response_schema=schema or None)
     return call.answered_by()[0], request
-
-
-async def _payload_bound(home: Path, payload: dict[str, Any]) -> SendBound | None:
-    provider, request = _asked(payload)
-    if (spec := openai_compat_spec(provider)) is None:
-        return None
-    return (await request_bound(home, spec, provider, request)).times(MAX_ROUND_TRIPS)
 
 
 def _text(value: object) -> str:
@@ -128,7 +118,7 @@ CONNECTOR = Connector(
     sent_spend_bound=None,
     cells_priced=True,
     holds_own_sends=True,
-    payload_bound=_payload_bound,
+    one_call=_asked,
     in_process_run=_run,
     # Past it the wall clock stops falling and the call tail grows.
     max_cells_in_flight=16,

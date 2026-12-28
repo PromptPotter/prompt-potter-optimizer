@@ -136,6 +136,10 @@ def export_cycle(stores: Stores, path: CyclePath, tier: ExportTier) -> ExportFil
     entry = subtree_cycle(stores, path)
     rounds = cycle.stores.campaigns.standing_rounds(hop, moment=None)
     crowned = max(rounds.crowns, default=None)
+    export, answered, candidate = cycle.stores.campaigns.read_export(hop), "", ""
+    if export is not None and tier in ("curl", "preset"):
+        ran, candidate = resolved(cycle.stores, at), rounds.rounds[export.measurement.round].head.label
+        answered = f"in {(n := len(ran.schema.active_steps))} step{'s' * (n != 1)} on {ran.connector.name}"
     return export_files(
         tier,
         entry,
@@ -151,8 +155,10 @@ def export_cycle(stores: Stores, path: CyclePath, tier: ExportTier) -> ExportFil
             ledger_offset=offset,
         ),
         unit=unit,
-        export=cycle.stores.campaigns.read_export(hop),
+        export=export,
         prompt=best_prompt(cycle.stores, at, alone=True) if tier == "prompt" else None,
+        answered=answered,
+        candidate=candidate,
     )
 
 

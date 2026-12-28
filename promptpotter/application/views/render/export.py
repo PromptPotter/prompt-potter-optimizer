@@ -14,7 +14,7 @@ from pydantic import BaseModel
 from promptpotter.domain.bench import BenchReading
 from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.dashboard_rows import Candidate
-from promptpotter.domain.export import ExportTier, PromptExport
+from promptpotter.domain.export import ExportTier, PromptExport, SentRequest
 from promptpotter.domain.hierarchy import HierarchyCandidate, HierarchyCycle, HierarchyRound
 from promptpotter.domain.paired_reading import ReadPair, level_said
 from promptpotter.domain.treatment import Treatment
@@ -40,9 +40,12 @@ class ExportProvenance:
 
     @property
     def base(self) -> str:
-        """A file name on any system: lowercase, digits and hyphens, at most 64."""
-        slug = re.sub(r"[^a-z0-9]+", "-", f"{self.dataset_name}-{self.cycle_id}".lower())
-        return slug.strip("-")[:64].rstrip("-")
+        return _slug(self.dataset_name, self.cycle_id)[:64].rstrip("-")
+
+
+def _slug(*names: str) -> str:
+    """A name on any system: lowercase, digits and hyphens."""
+    return re.sub(r"[^a-z0-9]+", "-", "-".join(names).lower()).strip("-")
 
 
 @dataclass(frozen=True)
@@ -83,6 +86,8 @@ def export_files(
     unit: MeasuredUnit,
     export: PromptExport | None,
     prompt: str | None,
+    candidate: str,  # The exported prompt's label.
+    answered: str,  # How the run answered a row, in words.
 ) -> ExportFiles:
     def required_export() -> PromptExport:
         if export is None:
@@ -91,6 +96,14 @@ def export_files(
                 "with a round closed"
             )
         return export
+
+    def required_request() -> SentRequest:
+        if (request := required_export().request) is not None:
+            return request
+        raise ConflictError(
+            f"This run answered each row {answered}. One call would answer differently. Take the prompts "
+            "(`--tier prompt`) and the settings (`--tier deploy`) into that program."
+        )
 
     base = provenance.base
     match tier:
@@ -103,6 +116,11 @@ def export_files(
         case "report":
             text = "\n".join([*provenance_lines(provenance, "report"), "", chat_text(cycle, line, unit)])
             return ExportFiles(f"{base}-report", {"report.txt": text})
+        case "curl":
+            return ExportFiles(f"{base}-curl", {"request.txt": curl_text(required_request())})
+        case "preset":
+            text = preset_text(required_request(), _slug(provenance.campaign_id, candidate))
+            return ExportFiles(f"{base}-preset", {"preset.txt": text})
         case "notebook":
             return ExportFiles(
                 f"{base}-notebook",
@@ -115,6 +133,23 @@ def export_files(
             return ExportFiles(f"{base}-export", {"export.json": required_export().to_json()})
         case _:
             assert_never(tier)
+
+
+def curl_text(sent: SentRequest) -> str:
+    """One command a POSIX shell and an "import cURL" read alike. The body is plain ASCII and holds no single quote and no
+    doubled backslash, which a Windows curl, a parser or the fish shell each reads as something else."""
+    body = json.dumps(sent.body).replace("\\\\", "\\u005c").replace("'", "\\u0027")
+    key = f'-H "Authorization: Bearer ${sent.key_variable}"'
+    return f"curl -X POST {sent.address} {key} -H 'Content-Type: application/json' -d '{body}'\n"
+
+
+def preset_text(sent: SentRequest, name: str) -> str:
+    gateway = "https://openrouter.ai/api/v1"
+    if not sent.address.startswith(gateway):
+        raise ConflictError(f"OpenRouter alone keeps a preset, and this run asked {sent.address}: take `--tier curl`")
+    stored = {"address": f"{gateway}/presets/{name}/chat/completions", "key_variable": "OPENROUTER_MANAGEMENT_KEY"}
+    said = f"You run this, with your own management key; @preset/{name}, typed as the model, is then the whole setup."
+    return f"{curl_text(sent.model_copy(update=stored))}# {said}\n"
 
 
 def provenance_lines(p: ExportProvenance, kind: str) -> list[str]:
