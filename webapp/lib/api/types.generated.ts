@@ -1630,7 +1630,6 @@ export interface ServedDashboard {
    * refused. */
   backend_revision: BackendRevision | null;
   current_round: CurrentRound;
-  sample_coverage: SampleCoverage;
   /** What binds the cycle (`CampaignStore.run_limits`). */
   run_limits: RunLimits;
   campaign_id: string;
@@ -1647,9 +1646,7 @@ export interface ServedDashboard {
   skip_refusal: string;
   /** Why the cycle reads `paused` or `terminal`; null otherwise. */
   stop: StopReading | null;
-  /** The newest closed round's `origin_panel`, whatever its state; null before a
-   * round closes. */
-  newest_origin_panel: OverlapReading | null;
+  compared: Compared;
   /** The rows every bench pass sends; null where none ran or they differ. */
   bench_line_n: number | null;
   lookahead: SampleLookahead;
@@ -2256,22 +2253,6 @@ export interface RepairAttempt {
   broke: string;
 }
 
-/** Every sample a closed round measured, in id order: the set a sample-set picker
- * offers. */
-export interface SampleCoverage {
-  samples: SampleRounds[];
-  /** The same samples in the order the rounds first measured them. */
-  first_measured: number[];
-}
-
-export interface SampleRounds {
-  sample_id: number;
-  /** Whether every measuring round measured it */
-  in_every_round: boolean;
-  /** How many of the measuring rounds measured it, and what a bar reads on it. */
-  said: Said;
-}
-
 /** A cycle's limits: its launch's wiring and every standing patch, folded in
  * arrival order. */
 export interface RunLimits {
@@ -2300,6 +2281,17 @@ export interface ProducerReading {
   appending: boolean;
   /** Seconds since the last non-heartbeat record, or null. */
   silent_for_s: number | null;
+}
+
+/** The samples every overlap rate is read on: the origin panel, or of a pick
+ * those the origin and the winner of each round whose draw it touches all
+ * answered. */
+export interface Compared {
+  positions: number[];
+  /** The picked samples one of them did not answer; empty with none picked. */
+  left_out: number[];
+  /** That a pick leaves nothing to compare on; null otherwise. */
+  said: Said | null;
 }
 
 /** The sample look-ahead in force, its gauge of calls held ahead, and what its
@@ -2535,7 +2527,7 @@ export interface Candidate {
    * bench reading and every launch line answered replayed (`unreplayed` 0),
    * else null. */
   spend: BilledSpend | null;
-  /** Overlap on the pinned subset, else the origin panel, or null. */
+  /** Its rate on `compared.positions`; null where it did not answer them all. */
   overlap: LineRate | null;
 }
 
@@ -3306,9 +3298,9 @@ export interface CampaignConfig {
   sp_budget_origin: number;
   /** Asks each new winner, once, up to this many extra rows (per benchmark), the
    * origin's own, to show its lift on the same rows; the start's estimate
-   * shows the total. No decision reads it. `0` (default) asks none, and shows
-   * a lift only where the winner's rounds held every origin row. At most
-   * ``sp_budget_origin``. */
+   * shows the total. No decision reads it. An origin asked fewer gives all of
+   * its rows. `0` asks none, and shows a lift only where the winner's rounds
+   * held every origin row. */
   origin_panel_cells: number;
   /** The noise floor: once round 0 closes, the origin is re-scored this many times
    * fresh on the rows it recorded, and the spread of those composites is
@@ -3942,9 +3934,9 @@ export interface ConfigEdit {
   sp_budget_origin: number | null;
   /** Asks each new winner, once, up to this many extra rows (per benchmark), the
    * origin's own, to show its lift on the same rows; the start's estimate
-   * shows the total. No decision reads it. `0` (default) asks none, and shows
-   * a lift only where the winner's rounds held every origin row. At most
-   * ``sp_budget_origin``. */
+   * shows the total. No decision reads it. An origin asked fewer gives all of
+   * its rows. `0` asks none, and shows a lift only where the winner's rounds
+   * held every origin row. */
   origin_panel_cells: number | null;
   /** The noise floor: once round 0 closes, the origin is re-scored this many times
    * fresh on the rows it recorded, and the spread of those composites is
@@ -4322,9 +4314,9 @@ export interface CampaignLayer {
   sp_budget_origin: number | null;
   /** Asks each new winner, once, up to this many extra rows (per benchmark), the
    * origin's own, to show its lift on the same rows; the start's estimate
-   * shows the total. No decision reads it. `0` (default) asks none, and shows
-   * a lift only where the winner's rounds held every origin row. At most
-   * ``sp_budget_origin``. */
+   * shows the total. No decision reads it. An origin asked fewer gives all of
+   * its rows. `0` asks none, and shows a lift only where the winner's rounds
+   * held every origin row. */
   origin_panel_cells: number | null;
   /** The noise floor: once round 0 closes, the origin is re-scored this many times
    * fresh on the rows it recorded, and the spread of those composites is
@@ -5768,7 +5760,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "5147ac03810c735b";
+export const SERVED_CONTRACT = "6fc84f43e69a796e";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5800,7 +5792,7 @@ export interface ReadQueries {
     /** The `series_version` of the closed series the asker holds: matching, the
      * answer does not re-send it (`series_held`) */
     series?: string | null;
-    /** A comma-separated sample-id set each arm's overlap is read on */
+    /** A comma-separated pick of sample ids (`compared`) */
     samples?: string | null;
   };
   "cycle-export": {

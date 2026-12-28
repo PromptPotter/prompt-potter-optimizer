@@ -10,11 +10,8 @@ from promptpotter.domain.strict_model import FrozenModel
 class MaskReading(FrozenModel):
     # The level of the part the `composite` role names.
     composite: float
-    fitness: float | None
     # The level of the part the round's election was read on (`Election.elects_on`).
     elected: float | None
-    # `fitness` is the mean over exactly these.
-    n_scored: int
 
 
 class MaskCandidate(FrozenModel):

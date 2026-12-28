@@ -12,7 +12,6 @@ from promptpotter.application.mask.divergence import (
 from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.mask.record import MaskReading, MaskRecord
 from promptpotter.application.optimizer_contract import NODE_MEMBERS, Eliminator
-from promptpotter.domain.bench import BENCH_COLUMN_INFO
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Lens, Subject, lens_part
 from promptpotter.domain.hierarchy import (
     CandidateFacts,
@@ -31,13 +30,9 @@ from promptpotter.domain.hierarchy import (
     map_entries,
     rank_moves,
 )
-from promptpotter.domain.origin_panel import LineRate
-from promptpotter.domain.paired_reading import ArmName
 from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.infrastructure.store.stores import Stores, resolve_cycle_path
 from promptpotter.shared.errors import BadRequestError
-
-FITNESS = BENCH_COLUMN_INFO["fitness"].unit
 
 
 def _abort_suppress(variant: str) -> frozenset[str]:
@@ -213,13 +208,6 @@ class _Overlay:
                 )
             }
         )
-
-
-def subset_rate(arm: ArmName, reading: MaskReading | None, n: int) -> LineRate | None:
-    """An arm's rate on a pinned *n*-sample subset: one read over part of it sat a different exam, so has none."""
-    if reading is None or reading.n_scored != n or reading.fitness is None:
-        return None
-    return LineRate(arm=arm, rate=reading.fitness, unit=FITNESS, n=n)
 
 
 def read_samples(lens: Lens | None, samples: frozenset[int] | None) -> frozenset[int] | None:

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { MeasuredUnit, OverlapReading, SampleCoverage, ServedRound } from "@/lib/api/types";
+import type { MeasuredUnit, OverlapReading, ServedRound } from "@/lib/api/types";
 import { fmtSampleTag, unitCount } from "@/lib/format";
 import { cx } from "@/lib/cx";
 import { setViewKeys, useKeys } from "@/lib/state/workspace";
@@ -15,12 +15,14 @@ const LOAD_MODES: readonly Segment<LoadMode>[] = [
 
 export function SampleSetControl({
   rounds,
-  coverage,
+  universe,
+  leftOut,
   overlap,
   unit,
 }: {
   rounds: ServedRound[];
-  coverage: SampleCoverage | null;
+  universe: number[];
+  leftOut: number[];
   overlap: OverlapReading | null;
   unit: MeasuredUnit;
 }) {
@@ -28,33 +30,28 @@ export function SampleSetControl({
   const [detailOpen, setDetailOpen] = useState(false);
   const [load, setLoad] = useState<LoadMode>("measured");
 
-  if (sampleSet == null || coverage == null) return null;
+  if (sampleSet == null) return null;
 
-  const universe = coverage.samples.map((s) => s.sample_id);
-  const measuring = rounds.filter((r) => r.measured.length > 0);
-  const inSet = new Set(sampleSet);
   const read = overlapReads(overlap) ? overlap : null;
-  const shared = new Set(read?.positions ?? []);
+  const draws = rounds
+    .filter((r) => r.measured.length > 0)
+    .map(({ round, measured }) => ({ round, measured, on: measured.every((id) => sampleSet.includes(id)) }));
 
   return (
     <div className="ss-control">
       <div className="ss-strip">
-        {coverage.samples.map(({ sample_id: sid, in_every_round: inEveryRound, said }) => {
-          const on = inSet.has(sid);
-          // The served set is another read's fact (`overlap`): its clause joins the served sentence here.
-          const note = said.label + (shared.has(sid) ? " On the served set: C0 and each new best since answered it." : "");
+        {universe.map((sid) => {
+          const on = sampleSet.includes(sid);
+          const out = on && leftOut.includes(sid);
+          const said = `Sample ${fmtSampleTag(sid)} — ${out ? "picked, left out: not every winner answered it" : on ? "picked" : "not picked"}`;
           return (
-            // Three facts, three channels (fill, opacity, underline) — more than a `Chip` carries.
-            <HoverCard
-              key={sid}
-              content={`Sample ${fmtSampleTag(sid)} — ${on ? "in" : "not in"} the overlap set. ${note}`}
-            >
+            <HoverCard key={sid} content={said}>
               <button
                 type="button"
-                className={cx("ss-cell", on && "on", inEveryRound && "in-every-round", shared.has(sid) && "shared")}
+                className={cx("ss-cell", on && "on", out && "left-out")}
                 aria-pressed={on}
-                aria-label={`Sample ${sid} — ${on ? "in" : "not in"} the overlap set. ${note}`}
-                onClick={() => setViewKeys({ samples: toggleInSet(sampleSet, sid) })}
+                aria-label={said}
+                onClick={() => setViewKeys({ samples: toggleInSet(sampleSet, [sid]) })}
               >
                 {sid}
               </button>
@@ -85,13 +82,18 @@ export function SampleSetControl({
           </HoverCard>
         )}
         <ChipGroup label="round" showLabel>
-          {measuring.map(({ round, measured }) => (
+          {draws.map(({ round, measured, on }) => (
             <Chip
               key={round}
-              on={sameSampleSet(sampleSet, measured)}
+              on={on}
               ariaLabel={`Round ${round} — ${unitCount(measured.length, unit)}`}
               title={`${unitCount(measured.length, unit)} measured in round ${round}`}
-              onClick={() => setViewKeys({ samples: measured })}
+              onClick={() => {
+                const others = draws.flatMap((d) => (d.on && d.round !== round ? d.measured : []));
+                // It picks its draw and the origin's panel, which every winner answers, and leaves with its draw.
+                const ids = on ? measured : [...measured, ...(overlap?.positions ?? [])];
+                setViewKeys({ samples: toggleInSet(sampleSet, ids, others) });
+              }}
             >
               {roundLabel(round)}
             </Chip>
@@ -123,7 +125,6 @@ export function SampleSetControl({
           </div>
           <SampleTrajectorySeries
             rounds={rounds}
-            columns={coverage.first_measured}
             load={load}
             maxHeight={200}
           />

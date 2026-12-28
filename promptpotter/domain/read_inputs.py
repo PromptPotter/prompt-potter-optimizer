@@ -174,9 +174,7 @@ class CycleDashboardInput(CycleAddressed, ReadInput):
         description="The `series_version` of the closed series the asker holds: matching, the "
         "answer does not re-send it (`series_held`)",
     )
-    samples: str | None = Field(
-        default=None, description="A comma-separated sample-id set each arm's overlap is read on"
-    )
+    samples: str | None = Field(default=None, description="A comma-separated pick of sample ids (`compared`)")
 
 
 class CycleExportInput(CycleAddressed, ReadInput):

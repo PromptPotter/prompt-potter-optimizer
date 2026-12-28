@@ -136,7 +136,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   const keys = useKeys();
   const overlay = useViewedLineage();
   const bars = useCandidateBars(overlay.index);
-  const { views, areCycles, viewedNode, overlap } = bars;
+  const { views, areCycles, viewedNode, overlap, picked } = bars;
   // The drawn campaign's own (`campaignOf`), as its lanes are: an inner run's panel is not its outer's.
   const maskOpen = useViewState(overlay.tree?.address ?? null, "maskOpen");
   const showCache = useDevice("showCache");
@@ -146,7 +146,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   const facts = useViewedCycle()?.facts;
   const parts = facts?.graded_parts ?? null;
   const elected = useMemo(() => electedColumns(facts), [facts]);
-  const metric = primaryMetric(metrics, elected);
+  const metric = picked ? "fitness" : primaryMetric(metrics, elected);
   const { treeFreed } = keys;
   const { revealLane } = useCampaignForest();
   const { ranOn } = overlay.index;
@@ -190,7 +190,9 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   // Each arm with a cell out, as its own line row says: arms racing abreast pulse together.
   const inFlight = useMemo(() => views.flatMap((v, i) => (v.reading && v.in_flight ? [i] : [])), [views]);
   const rung = overlapRung(keys, bars);
-  const overlapBasis = keys.samples != null ? keys.samples.length : overlap == null ? null : overlap.positions.length;
+  const { compared } = dash;
+  const shared = compared.positions.length;
+  const overlapBasis = compared.left_out.length ? `${shared} of ${shared + compared.left_out.length}` : `${shared}`;
   const seriesCtx = useMemo(
     () => ({
       metrics,
@@ -198,13 +200,14 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
       showMask: maskOpen && keys.lens !== null && answered,
       showCache,
       showOverlap: rung > 0,
+      picked,
       views,
       overlapBasis,
       benchBasis: dash.bench_line_n,
       elected,
       parts,
     }),
-    [metrics, maskOpen, keys.lens, answered, showCache, rung, views, overlapBasis, dash.bench_line_n, elected, parts],
+    [metrics, maskOpen, keys.lens, answered, showCache, rung, picked, views, overlapBasis, dash.bench_line_n, elected, parts],
   );
   // The one x-axis, the whole run's: the cycle's line, then a slot per candidate the viewed moment is
   // behind (`dash.ahead`, which holds no value), then the inner runs it holds, which hold no round, so
@@ -262,7 +265,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   }, [seriesCtx, lay, pinMarks, views]);
   // Docked, the cost lane reads on the bars' own axis.
   const cost = useMemo(() => (keys.costDocked && !areCycles ? [costLane(dash, axis, keys)] : []), [dash, axis, keys, areCycles]);
-  const picked = usePickedDetail();
+  const detail = usePickedDetail();
   const shellDraws = useContext(SideDock) !== undefined;
   const pickedSlot = lay.slotOf(views.findIndex((v) => v.key === selectedKey));
   const standing = lay.slotOf(views.findIndex((v) => v.reading !== null && v.node.facts.stands));
@@ -273,22 +276,23 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
     onPick: (i: number) => onSelect(i === pickedSlot ? null : (viewAt(i) ?? null)),
     said: (i: number) => {
       const v = viewAt(i);
-      return v ? `${v.label} — ${barValueLabel(metric, v)}` : "";
+      return v ? `${v.label} — ${picked ? fmtPlotted("score", v.reading && (v.overlap?.rate ?? null)) : barValueLabel(metric, v)}` : "";
     },
   };
 
   return (
     <Pane
       toolbar={<CandidatesToolbar dash={dash} bars={bars} drilled={drilled} />}
-      detail={shellDraws ? null : picked}
+      detail={shellDraws ? null : detail}
     >
       <Health dash={dash}>
       {/* Freed, the tree leaves the bars a row of their own: they take the row's width. */}
       <div className={cx("fitness-body", (treeFreed || maskOpen) && "box-full", maskOpen && "mask-open")}>
         {keys.samples != null && !areCycles && (
-          <SampleSetControl rounds={bars.history} coverage={bars.coverage} overlap={overlap} unit={dash.measured_unit} />
+          <SampleSetControl rounds={bars.history} universe={bars.sampleUniverse} leftOut={compared.left_out} overlap={overlap} unit={dash.measured_unit} />
         )}
-        {overlap != null && !areCycles && <OverlapTriggers overlap={overlap} />}
+        {overlap != null && !areCycles && !picked && <OverlapTriggers overlap={overlap} />}
+        {picked && compared.said && <Said {...compared.said} />}
         <div className="fitness-chart-wrap">
           {/* Lanes with no reading to draw say so, never stand blank (I1). */}
           {views.every((v) => v.reading === null) && (
@@ -309,7 +313,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
                 axisLabels: true,
                 // served: each arm's `samples.count` caption; a run's bar holds none.
                 captions: lay.gapped(
-                  views.map((v) => v.reading?.samples.count?.value ?? null),
+                  views.map((v) => (picked ? null : (v.reading?.samples.count?.value ?? null))),
                   null,
                 ),
                 crown: standing < 0 ? null : standing,

@@ -9,8 +9,9 @@ import {
   type LineageIndex,
 } from "@/lib/derivations";
 import { useWithdrawn } from "@/lib/state/lineage";
-import { usePick, useViewed } from "@/lib/state/workspace";
+import { useKeys, usePick, useViewed } from "@/lib/state/workspace";
 import { useDevice } from "@/lib/state/view-state";
+import { sampleSet } from "@/lib/address";
 import type { CandidateBar } from "@/lib/types";
 
 const NO_LINE: Candidate[] = [];
@@ -23,11 +24,9 @@ export function useCandidateBars(index: LineageIndex) {
 
   const history: ServedRound[] = useMemo(() => dash?.rounds ?? [], [dash?.rounds]);
 
-  // served whole: `rounds` is elided while the asker holds the series.
-  const overlap = dash?.newest_origin_panel ?? null;
+  const overlap = history.at(-1)?.origin_panel ?? null;
 
-  const coverage = dash?.sample_coverage ?? null;
-  const sampleUniverse = useMemo(() => coverage?.samples.map((s) => s.sample_id) ?? [], [coverage]);
+  const sampleUniverse = useMemo(() => sampleSet(history.flatMap((r) => r.measured)), [history]);
 
   // A pick holding inner cycles is drilled into: its bars are those cycles.
   const viewedNode = useMemo(() => {
@@ -38,6 +37,8 @@ export function useCandidateBars(index: LineageIndex) {
 
   const line = dash?.line ?? NO_LINE;
   const areCycles = useMemo(() => barsAreCycles(viewedNode), [viewedNode]);
+
+  const picked = !!useKeys().samples?.length && !areCycles;
 
   const every = useDevice("everyCandidate");
   const views = useMemo<CandidateBar[]>(
@@ -55,10 +56,11 @@ export function useCandidateBars(index: LineageIndex) {
   return {
     history,
     overlap,
-    coverage,
     sampleUniverse,
     viewedNode,
     areCycles,
+    // Every bar reads on the picked samples' shared ones (`ServedDashboard.compared`), and no other bar is drawn.
+    picked,
     views,
   };
 }

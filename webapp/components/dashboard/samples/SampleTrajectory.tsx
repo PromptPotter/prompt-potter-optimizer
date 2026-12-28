@@ -6,7 +6,6 @@ import { useViewedDashboard } from "@/lib/state/dashboard";
 import { type LoadMode, SeriesView } from "./TrajectorySeriesView";
 
 const NO_ROUNDS: ServedRound[] = [];
-const NO_COLUMNS: readonly number[] = [];
 
 const VIEWS = [
   { value: "moves", label: "Moves" },
@@ -19,9 +18,7 @@ export function SampleTrajectory() {
   const [view, setView] = useState<(typeof VIEWS)[number]["value"]>("moves");
   const { dash } = useViewedDashboard();
   const rounds = dash?.rounds ?? NO_ROUNDS;
-  // served: `SampleCoverage.first_measured`.
-  const columns = dash?.sample_coverage.first_measured ?? NO_COLUMNS;
-  const sorted = useMemo(() => buildSorted(rounds, columns), [rounds, columns]);
+  const sorted = useMemo(() => buildSorted(rounds), [rounds]);
   if (sorted.rounds.length === 0) return null;
   const at = new Map(sorted.rounds.map((r, i) => [String(r.round), sorted.movements[i]!]));
   // How the drawn rounds' rows ran, as served: said once where they share it, else on each row.
@@ -46,7 +43,7 @@ export function SampleTrajectory() {
             label: roundLabel(r.round),
             title: shared === null && r.rows_ran !== null ? `rows ${ROWS_RAN_LABELS[r.rows_ran]}` : undefined,
           }))}
-          columns={columns.map((sid) => ({ key: String(sid), label: `s${sid}` }))}
+          columns={sorted.columns.map((sid) => ({ key: String(sid), label: `s${sid}` }))}
           cell={(round, sid) => {
             const kind = at.get(round)?.get(Number(sid));
             if (kind === undefined) return null;
@@ -61,17 +58,14 @@ export function SampleTrajectory() {
 
 export function SampleTrajectorySeries({
   rounds,
-  columns,
   load,
   maxHeight = 200,
 }: {
   rounds: ServedRound[];
-  // served: `SampleCoverage.first_measured`.
-  columns: readonly number[];
   load: LoadMode;
   maxHeight?: number;
 }) {
-  const sorted = useMemo(() => buildSorted(rounds, columns), [rounds, columns]);
+  const sorted = useMemo(() => buildSorted(rounds), [rounds]);
   if (sorted.rounds.length === 0) return null;
   return <SeriesView sorted={sorted} load={load} maxHeight={maxHeight} />;
 }

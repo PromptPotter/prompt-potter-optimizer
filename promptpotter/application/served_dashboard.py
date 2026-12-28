@@ -6,12 +6,11 @@ from pydantic import Field, computed_field
 
 from promptpotter.application.bench.fork import next_launch_limits, rounds_remainder
 from promptpotter.application.jobs.launcher.admission import admitted
-from promptpotter.application.mask.load import load_mask_record
-from promptpotter.application.mask.record import MaskReading
-from promptpotter.application.mask.tree_lens import subset_rate
-from promptpotter.application.pipeline_resolve import cycle_config
+from promptpotter.application.pipeline_resolve import cycle_config, resolved
+from promptpotter.application.scoring.closed_rounds import LineCells, cycle_bank
 from promptpotter.domain.backend import ServedBackpressure
 from promptpotter.domain.bank import sample_tag
+from promptpotter.domain.bench import BENCH_COLUMN_INFO
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.command_payloads import UNARMED, LookaheadAbreast, LookaheadCells
@@ -25,16 +24,16 @@ from promptpotter.domain.dashboard_rows import (
     CapReading,
     DashboardCandidate,
     RunLimits,
-    SampleCoverage,
     ServedOvershoot,
     ServedRound,
     run_said,
 )
+from promptpotter.domain.fitness_fold import role_level
 from promptpotter.domain.fork import ForkRemainder
 from promptpotter.domain.hierarchy import READ_ONLY, Figure, RunAdmission
 from promptpotter.domain.money_text import bill_text, metered_line, usd_text
 from promptpotter.domain.narration import LOOKAHEAD_WORDS, lookahead_axes
-from promptpotter.domain.origin_panel import OverlapReading, line_by_individual
+from promptpotter.domain.origin_panel import LineRate, line_by_individual
 from promptpotter.domain.paired_reading import ArmKey, ArmName
 from promptpotter.domain.phases import (
     PHASE_PAUSE_WORDS,
@@ -63,7 +62,7 @@ from promptpotter.domain.strict_model import StrictModel, filed_dump
 from promptpotter.infrastructure.llm.spend_book import spend_counts
 from promptpotter.infrastructure.store.command_log import HeldLookahead, effective_lookahead
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
-from promptpotter.infrastructure.store.read_model import Moment, fork_line_owners, money_on
+from promptpotter.infrastructure.store.read_model import Moment, fork_line_owners, line_walks, money_on
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import duration_words, epoch_seconds
 from promptpotter.shared.hashing import stable_hash
@@ -249,10 +248,18 @@ def sample_walk(taken: list[int], out: list[int], key: str) -> SampleWalk:
     return SampleWalk(ids=ids, cursor=cursor, places=[walk_place(at, cursor) for at in range(len(ids))], key=key)
 
 
+class Compared(StrictModel):
+    """The samples every overlap rate is read on: the origin panel, or of a pick those the origin and the winner of
+    each round whose draw it touches all answered."""
+
+    positions: list[int]
+    left_out: list[int] = Field(description="The picked samples one of them did not answer; empty with none picked.")
+    said: Said | None = Field(description="That a pick leaves nothing to compare on; null otherwise.")
+
+
 class ServedDashboard(DashboardFacts):
     """A cycle's dashboard as SERVED: the fold's facts and what only the serving seam can say, all required."""
 
-    sample_coverage: SampleCoverage
     run_limits: RunLimits = Field(description="What binds the cycle (`CampaignStore.run_limits`).")
     campaign_id: str
     cycle_id: str
@@ -265,9 +272,7 @@ class ServedDashboard(DashboardFacts):
     pausing_note: str = Field(description="What a pause asked now waits on, as one sentence.")
     skip_refusal: str = Field(description="Why `skip-searchpoint` is refused; empty where it is admitted.")
     stop: StopReading | None = Field(description="Why the cycle reads `paused` or `terminal`; null otherwise.")
-    newest_origin_panel: OverlapReading | None = Field(
-        description="The newest closed round's `origin_panel`, whatever its state; null before a round closes."
-    )
+    compared: Compared
     bench_line_n: int | None = Field(description="The rows every bench pass sends; null where none ran or they differ.")
     lookahead: SampleLookahead
     spend_metered: MeteredSpend = Field(
@@ -357,17 +362,42 @@ def _ahead(stores: Stores, hop: CycleHop, state: LiveDashboard) -> list[AheadArm
     ]
 
 
-def _subset_readings(stores: Stores, hop: CycleHop, samples: frozenset[int]) -> Mapping[str, MaskReading | None]:
-    """Each closed arm's reading on the pinned sample set, by the arm's address."""
-    record = load_mask_record(stores, hop.campaign_id, samples, lens=None)
-    return {
-        stores.campaigns.subject(CycleHop(campaign_id=hop.campaign_id, cycle_id=r.cycle_id))
-        ._replace(round=r.round, candidate_id=c.key)
-        .address: c.reading
-        for cycle in record.cycles
-        for r in cycle.rounds
-        for c in r.candidates
+def _on_panel(state: LiveDashboard) -> tuple[Compared, Callable[[ArmName], LineRate | None]]:
+    panel = state.rounds[-1].origin_panel if state.rounds else None
+    rates = line_by_individual(panel)
+    positions = [] if panel is None else [*panel.positions]
+    return Compared(positions=positions, left_out=[], said=None), lambda arm: rates.get(arm.key)
+
+
+def _on_pick(
+    stores: Stores, seat: CampaignCycle, state: LiveDashboard, picked: frozenset[int], moment: Moment | None
+) -> tuple[Compared, Callable[[ArmName], LineRate | None]]:
+    """What *picked* compares on, and an arm's rate there, over every pass its line files on it."""
+    walks = line_walks(stores.campaigns.cycle_dir(seat.hop), moment=moment)
+    cells = LineCells(stores, walks, resolved(stores, seat).evaluator)
+    touched = {0, *(r.round for r in state.rounds if picked.intersection(r.measured))}
+    winners = {c.reading.arm.key for c in state.line if c.reading.election.selected and c.reading.arm.round in touched}
+    answered = [cells.sheet(key).column("fitness").keys() for key in winners]
+    slots = cycle_bank(stores, seat.hop).position_of
+    shared = {
+        key: at for key, at in slots.items() if at in picked and answered and all(key in held for held in answered)
     }
+    positions = sorted(shared.values())
+    said = Said(
+        key="none_shared",
+        tone="attention",
+        label="The origin and these rounds' winners share none of the picked samples.",
+    )
+
+    def rate(arm: ArmName) -> LineRate | None:
+        sheet = cells.sheet(arm.key).where(lambda cell: cell.key in shared)
+        level = role_level("fitness", sheet, banded=False)
+        if level is None or len(sheet.scoreable) != len(shared):
+            return None
+        return LineRate(arm=arm, rate=level.value, unit=BENCH_COLUMN_INFO["fitness"].unit, n=len(shared))
+
+    left_out = sorted(picked.difference(positions))
+    return Compared(positions=positions, left_out=left_out, said=None if shared else said), rate
 
 
 class _Present(NamedTuple):
@@ -572,14 +602,14 @@ def _serve(
     standing: _Present | None,
     stores: Stores,
     held_series: str | None,
-    samples: frozenset[int] | None,
+    on: tuple[Compared, Callable[[ArmName], LineRate | None]],
     spend: LedgerSpend,
     ahead: list[AheadArm],
 ) -> ServedDashboard:
     """*standing* is ``None`` for a replay: the moment it folded, and nothing armed since;
-    *held_series* is the closed series' version its asker holds, which is not re-sent; *samples*
-    is the pinned sample set, folded only for a closed line sent; *spend* is the cycle's money lines at that moment, its L4
-    inner runs' included."""
+    *held_series* is the closed series' version its asker holds, which is not re-sent; *on* is what the line compares
+    on and an arm's rate there; *spend* is the cycle's money lines at that moment, its L4 inner runs' included."""
+    compared, rate_of = on
     banked: dict[str, Any] = {name: getattr(state, name) for name in DashboardFacts.model_fields}
     in_flight, allowed = state.in_flight, state.lookahead_allowed
     # A hold is read against the clock: a past moment has none, and a dead producer holds nothing.
@@ -598,14 +628,14 @@ def _serve(
     # The closed series' version, each part the version of an aggregate held, none a copy of a closed round: the
     # fold's count of closes and lines moving a closed arm's sends, the checks a closed arm carries (an orphaned one
     # among them), each closed round's bill, which a late bill on the account's book and an inner run's ledger move,
-    # and the pinned set's ids.
+    # and the samples the line compares on.
     bills = [(r.round, spend.by_round.get(r.round)) for r in state.rounds]
     stamp = stable_hash(
         [
             state.series_moves,
             [filed_dump(check) for check in checks],
             [[at, None if bill is None else filed_dump(bill)] for at, bill in bills],
-            None if samples is None else sorted(samples),
+            compared.positions,
         ]
     )
     elided = stamp == held_series
@@ -615,10 +645,6 @@ def _serve(
     benched = {check.rows for check in checks if check.kind is MeasurementRole.BENCH}
     owners = _addresser(stores, hop)
 
-    # A pinned set's rates are a function of the closed state and the set, so the set's ids
-    # version them and the subset is folded only for a closed line sent.
-    subset = {} if samples is None or elided else _subset_readings(stores, hop, samples)
-    panel = line_by_individual(state.rounds[-1].origin_panel if state.rounds else None)
     unfiled, measuring = state.unfiled(), {c.reading.arm.key for c in state.current_round.candidates if c.open_cells}
 
     def candidate(row: DashboardCandidate) -> Candidate:
@@ -632,11 +658,7 @@ def _serve(
             bench=checked.get((MeasurementRole.BENCH, arm.key)),
             spend=row.bill(spend.by_round.get(arm.round), checks),
             # A round in flight at the moment read has no file to fold, though it may hold one now.
-            overlap=subset_rate(arm, subset.get(address) if filed else None, len(samples))
-            if samples is not None
-            else panel.get(arm.key)
-            if filed
-            else None,
+            overlap=rate_of(arm) if filed else None,
         )
 
     # A held series is not built: what the answer says of its closed rounds, it reads off the fold's own.
@@ -650,7 +672,6 @@ def _serve(
     replayed = sum(1 for reading in on_line if reading.samples.cached)
     return ServedDashboard(
         **banked | {"rounds": rounds},
-        sample_coverage=SampleCoverage.of(state.rounds),
         run_limits=run_limits,
         campaign_id=hop.campaign_id,
         cycle_id=hop.cycle_id,
@@ -661,7 +682,7 @@ def _serve(
         " — will pause after the current sample.",
         skip_refusal=skip_refusal,
         stop=run.stop,
-        newest_origin_panel=state.rounds[-1].origin_panel if state.rounds else None,
+        compared=compared,
         bench_line_n=benched.pop() if len(benched) == 1 else None,
         lookahead=_lookahead(state, run=run, standing=standing, in_flight=in_flight, allowed=allowed),
         spend_metered=MeteredSpend.of(spend.spend, meter),
@@ -718,7 +739,7 @@ def served_dashboard(
 ) -> ServedDashboard | WarmingDashboard:
     """``at`` replays to that ledger offset: live ``run_phase`` and ``producer``, nothing armed;
     ``series`` is the closed series' version the asker holds (`ServedDashboard.series_held`);
-    ``samples`` pins the sample set each arm's `Candidate.overlap` is read on."""
+    ``samples`` are the picked ones the line is compared on (`Compared`)."""
     cycle_path = cycle_dir_for(stores.base_dir, hop)
     run = stores.campaigns.run_state(hop)
     seat = stores.campaigns.campaign_cycle(hop)
@@ -742,6 +763,7 @@ def served_dashboard(
         )
     folded = stores.campaigns.run_limits(seat, offset=at)
     assert folded is not None, "a folded state stands on its wiring"
+    on = _on_pick(stores, seat, state, samples, moment) if samples else _on_panel(state)
     spend = stores.campaigns.spend(hop, LEDGER_SPEND, moment=moment)
     if at is not None:
         return _serve(
@@ -755,7 +777,7 @@ def served_dashboard(
             standing=None,
             stores=stores,
             held_series=series,
-            samples=samples or None,
+            on=on,
             spend=spend,
             ahead=_ahead(stores, hop, state),
         )
@@ -785,7 +807,7 @@ def served_dashboard(
         ),
         stores=stores,
         held_series=series,
-        samples=samples or None,
+        on=on,
         spend=spend,
         ahead=[],
     )

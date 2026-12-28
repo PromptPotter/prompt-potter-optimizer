@@ -23,8 +23,10 @@ export interface SeriesCtx {
   showMask: boolean;
   showCache: boolean;
   showOverlap: boolean;
+  // Samples are picked: only the overlap bars stand on them.
+  picked: boolean;
   views: readonly CandidateBar[];
-  overlapBasis: number | null;
+  overlapBasis: string;
   // served: `bench_line_n`, the rows the line's bench passes send.
   benchBasis: number | null;
   // `headline-stats.ts::electedColumns`: empty where no column holds the elected part.
@@ -39,7 +41,7 @@ interface SeriesSpec {
   // served: `CANDIDATE_SERIES_WORDS`, a metric's bar named by its part instead.
   words?: CandidateSeriesWords;
   // The count its legend carries beside its words: the cells an overlap bar was read on, the rows a bench pass sent.
-  count?: (ctx: SeriesCtx) => number | null;
+  count?: (ctx: SeriesCtx) => number | string | null;
   // A `--token` name: the Plot inks with its `var()`, never a resolved colour.
   ink: (ctx: SeriesCtx) => string;
   grain: "slot" | "round";
@@ -147,14 +149,14 @@ export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
 ];
 
 export function activeSeries(ctx: SeriesCtx): SeriesSpec[] {
-  return CANDIDATE_SERIES.filter((s) => s.applies(ctx));
+  return CANDIDATE_SERIES.filter((s) => (!ctx.picked || s.key === "overlap") && s.applies(ctx));
 }
 
 // What the Plot draws of the registry under `ctx`: each applying series' column in served order, its
 // 95% band where one is served (the fitness bar's own interval, a check's), a short panel's bar hollow.
 export function plotSeries(ctx: SeriesCtx): PlotSeries<MeasurandUnit>[] {
   const { views } = ctx;
-  const hollow = views.map((v) => v.reading?.partial_panel === true);
+  const hollow = views.map((v) => !ctx.picked && v.reading?.partial_panel === true);
   return activeSeries(ctx).map((spec) => {
     const { check } = spec;
     const band = check

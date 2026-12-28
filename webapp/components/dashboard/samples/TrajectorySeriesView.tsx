@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { HoverCard, Plot, PlotCell, pressable, type PlotLane } from "@/components/ui";
+import { useViewedDashboard } from "@/lib/state/dashboard";
 import { setViewKeys, useKeys } from "@/lib/state/workspace";
 import { plotAxis, roundLabel, sameSampleSet, type SortedRounds } from "@/lib/derivations";
 import { fmtSampleTag } from "@/lib/format";
@@ -23,11 +24,17 @@ export function SeriesView({
   maxHeight?: number;
 }) {
   const { columns } = sorted;
+  const { samples: picked } = useKeys();
+  const { dash } = useViewedDashboard();
   const axis = useMemo(() => plotAxis(columns.map((sid) => ({ key: String(sid), round: null, label: String(sid), ahead: false }))), [columns]);
   const ids: PlotLane = {
     key: "id",
     label: "id",
-    cell: (c) => <PlotCell bare>{columns[c]}</PlotCell>,
+    cell: (c) => {
+      const sid = columns[c]!;
+      const on = picked?.includes(sid) === true;
+      return <PlotCell tone={on ? "attention" : undefined} bare={!on || dash?.compared.left_out.includes(sid) === true}>{sid}</PlotCell>;
+    },
     current: null,
     said: () => "",
   };

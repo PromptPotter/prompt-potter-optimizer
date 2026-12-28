@@ -6,9 +6,10 @@ export function sameSampleSet(a: number[] | null, b: number[]): boolean {
   return b.every((x) => sa.has(x));
 }
 
-export function toggleInSet(set: number[], sid: number): number[] {
-  const next = new Set(set);
-  if (next.has(sid)) next.delete(sid);
-  else next.add(sid);
-  return sampleSet([...next]);
+// *ids* join the set, or leave it where it holds them all, less what the other rounds picked (*kept*) hold of them.
+export function toggleInSet(set: number[], ids: number[], kept: number[] = []): number[] {
+  if (!ids.every((id) => set.includes(id))) return sampleSet([...set, ...ids]);
+  const rest = set.filter((id) => !ids.includes(id));
+  const left = sampleSet([...rest, ...kept]);
+  return left.length < set.length ? left : rest;
 }

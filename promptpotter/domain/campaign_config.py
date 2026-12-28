@@ -251,8 +251,8 @@ class CampaignConfig(StrictModel):
         ge=0,
         le=MAX_PASS_ROWS,
         description="Asks each new winner, once, up to this many extra rows (per benchmark), the origin's own, to show "
-        "its lift on the same rows; the start's estimate shows the total. No decision reads it. `0` (default) asks "
-        "none, and shows a lift only where the winner's rounds held every origin row. At most ``sp_budget_origin``.",
+        "its lift on the same rows; the start's estimate shows the total. No decision reads it. An origin asked fewer "
+        "gives all of its rows. `0` asks none, and shows a lift only where the winner's rounds held every origin row.",
     )
     origin_replicates: Annotated[int | None, Knob(Estimand.SPEND)] = Field(
         None,
@@ -344,15 +344,6 @@ class CampaignConfig(StrictModel):
     def _excluded_nodes_unconfigured(self) -> CampaignConfig:
         if dropped := set(self.exclude_nodes) & {*self.optimizer_narrowing, *self.pipeline_overlay}:
             raise ValueError(f"exclude_nodes drops {sorted(dropped)}, which a narrowing or overlay sets")
-        return self
-
-    @model_validator(mode="after")
-    def _origin_measures_its_panel(self) -> CampaignConfig:
-        if self.origin_panel_cells > self.sp_budget_origin:
-            raise ValueError(
-                f"origin_panel_cells {self.origin_panel_cells} exceeds sp_budget_origin {self.sp_budget_origin}: "
-                "the panel is cut from the cells the origin's round measures"
-            )
         return self
 
     def overlaid[N: str](self, *layers: Layer[N]) -> CampaignConfig:

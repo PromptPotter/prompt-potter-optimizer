@@ -59,7 +59,7 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
   const keys = useKeys();
   const { lens } = keys;
   const { tree, readUnder } = useViewedLineage();
-  const { overlap, areCycles, sampleUniverse, viewedNode } = bars;
+  const { overlap, areCycles, picked, sampleUniverse, viewedNode } = bars;
   const pick = usePick();
   const pins = usePins();
   const served = useServedCriterion();
@@ -114,7 +114,8 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
           <Chip
             key={id}
             icon
-            on={metrics.has(id)}
+            on={metrics.has(id) && !picked}
+            disabled={picked}
             ink={`var(${metricInkToken(id, elected)})`}
             ariaLabel={served[id] ?? d.title}
             title={d.title}

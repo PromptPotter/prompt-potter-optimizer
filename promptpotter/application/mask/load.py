@@ -19,7 +19,7 @@ from promptpotter.domain.fitness_fold import part_level, role_level
 from promptpotter.domain.fork import lens_overrides
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.round import Round
-from promptpotter.domain.scoring import NO_CELLS, CellSheet, measured_cells
+from promptpotter.domain.scoring import NO_CELLS, CellSheet
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError
 
@@ -28,14 +28,9 @@ def mask_reading(sheet: CellSheet, elects_on: str) -> MaskReading | None:
     """``None`` where no row carries a verdict: no reading, never a 0.0 floor."""
     if (composite := role_level("composite", sheet, banded=False)) is None:
         return None
-    fitness, elected = role_level("fitness", sheet, banded=False), part_level((sheet,), elects_on, banded=False)
+    elected = part_level((sheet,), elects_on, banded=False)
     assert not isinstance(elected, dict), "an election is read on one number per cell"
-    return MaskReading(
-        composite=composite.value,
-        fitness=None if fitness is None else fitness.value,
-        elected=None if elected is None else elected.value,
-        n_scored=len(measured_cells(sheet, sheet.part("fitness"))),
-    )
+    return MaskReading(composite=composite.value, elected=None if elected is None else elected.value)
 
 
 def load_lineage_spine(stores: Stores, at: CycleHop) -> list[SpineCycle]:

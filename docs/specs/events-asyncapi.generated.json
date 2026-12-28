@@ -904,7 +904,7 @@
                 "type": "null"
               }
             ],
-            "description": "Overlap on the pinned subset, else the origin panel, or null."
+            "description": "Its rate on `compared.positions`; null where it did not answer them all."
           },
           "reading": {
             "$ref": "#/components/schemas/ArmReading"
@@ -1316,6 +1316,45 @@
         ],
         "title": "CommandKind",
         "type": "string"
+      },
+      "Compared": {
+        "additionalProperties": false,
+        "description": "The samples every overlap rate is read on: the origin panel, or of a pick those the origin and the winner of\neach round whose draw it touches all answered.",
+        "properties": {
+          "left_out": {
+            "description": "The picked samples one of them did not answer; empty with none picked.",
+            "items": {
+              "type": "integer"
+            },
+            "title": "Left Out",
+            "type": "array"
+          },
+          "positions": {
+            "items": {
+              "type": "integer"
+            },
+            "title": "Positions",
+            "type": "array"
+          },
+          "said": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Said"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "That a pick leaves nothing to compare on; null otherwise."
+          }
+        },
+        "required": [
+          "positions",
+          "left_out",
+          "said"
+        ],
+        "title": "Compared",
+        "type": "object"
       },
       "Coverage": {
         "additionalProperties": false,
@@ -4677,33 +4716,6 @@
         "title": "Said",
         "type": "object"
       },
-      "SampleCoverage": {
-        "additionalProperties": false,
-        "description": "Every sample a closed round measured, in id order: the set a sample-set picker offers.",
-        "properties": {
-          "first_measured": {
-            "description": "The same samples in the order the rounds first measured them.",
-            "items": {
-              "type": "integer"
-            },
-            "title": "First Measured",
-            "type": "array"
-          },
-          "samples": {
-            "items": {
-              "$ref": "#/components/schemas/SampleRounds"
-            },
-            "title": "Samples",
-            "type": "array"
-          }
-        },
-        "required": [
-          "samples",
-          "first_measured"
-        ],
-        "title": "SampleCoverage",
-        "type": "object"
-      },
       "SampleLookahead": {
         "additionalProperties": false,
         "description": "The sample look-ahead in force, its gauge of calls held ahead, and what its control offers.",
@@ -4878,31 +4890,6 @@
           "cell_reserve_usd_text"
         ],
         "title": "SampleLookahead",
-        "type": "object"
-      },
-      "SampleRounds": {
-        "additionalProperties": false,
-        "properties": {
-          "in_every_round": {
-            "description": "Whether every measuring round measured it",
-            "title": "In Every Round",
-            "type": "boolean"
-          },
-          "said": {
-            "$ref": "#/components/schemas/Said",
-            "description": "How many of the measuring rounds measured it, and what a bar reads on it."
-          },
-          "sample_id": {
-            "title": "Sample Id",
-            "type": "integer"
-          }
-        },
-        "required": [
-          "sample_id",
-          "in_every_round",
-          "said"
-        ],
-        "title": "SampleRounds",
         "type": "object"
       },
       "SampleWalk": {
@@ -5082,6 +5069,9 @@
             "$ref": "#/components/schemas/ArmedCaps",
             "description": "Every cap of `run_limits.budget` read against its own book."
           },
+          "compared": {
+            "$ref": "#/components/schemas/Compared"
+          },
           "composite_formula": {
             "anyOf": [
               {
@@ -5198,17 +5188,6 @@
             "title": "Metered Line",
             "type": "string"
           },
-          "newest_origin_panel": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/OverlapReading"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The newest closed round's `origin_panel`, whatever its state; null before a round closes."
-          },
           "observed": {
             "anyOf": [
               {
@@ -5285,9 +5264,6 @@
             ],
             "description": "The run's pinned line (`run_said`); null where nothing needs the operator."
           },
-          "sample_coverage": {
-            "$ref": "#/components/schemas/SampleCoverage"
-          },
           "series_held": {
             "description": "The asker holds this `series_version`: closed rounds are not re-sent.",
             "title": "Series Held",
@@ -5349,7 +5325,6 @@
           "backpressure",
           "measured_unit",
           "current_round",
-          "sample_coverage",
           "run_limits",
           "campaign_id",
           "cycle_id",
@@ -5359,7 +5334,7 @@
           "pausing_note",
           "skip_refusal",
           "stop",
-          "newest_origin_panel",
+          "compared",
           "bench_line_n",
           "lookahead",
           "spend_metered",
