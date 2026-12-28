@@ -1,3 +1,21 @@
+# rt-clear, second pass: the same end state, in a smaller shape
+
+**Read this part first; the first brief stands below it.** Your work is on `origin/wip/rt-clear` (tip `1cdc43e074`): it does what was asked and it grew by 70 lines, so it was rightly not pushed as done. It is taken once it is no larger than its base. Start by rebasing it, squashed to its two commits, onto the new base: `4f4716856c` on `origin/base/roots17` (three changes landed meanwhile; `pipeline_resolve.py::resolved` is one of them).
+
+**What stands and stays:** a clear reaches the value whichever layer set it (`Lay.PATCH`, the null kept for the fold below); a key no run goes without refuses its null at its field; the declared axes read off the laid document; a dotted node key is one key; `label=` refused by name; the page's commit; the comparison's patch between two treatments.
+
+**What is too much, and the shape that replaces it.** Whether a null cleared anything is judged by resolving the whole run twice and comparing (`Resolution.runs`, `idle_clears`, `refuse_idle` at four doors, each building its own "without the edit": `laid_session` calling itself, `root_plans` laying a session for the clears alone, `draft_patch` building a third pipeline and weeding with `without`, `launch_resolution` split off for it, `clears` walking the patch). But the fold is where a null meets what stands below it, so **the fold already knows whether anything stood there**: a null of the edit's own layer that finds no key in any layer under it clears nothing, and is refused there, once, by its path, for every door. No second resolution, no list of idle paths, no weeding.
+- A value nobody set, that runs because it is a default, is such a case: nobody set it, so there is nothing to clear. It is refused with the same sentence, or let through if refusing takes a second mechanism: such a clear asks for exactly what runs. What must never pass in silence is a name nobody declares, and a value that goes on running after its clear.
+- A null whose layers lie in two folds (a node's call: the campaign's over the dataset's over the backend's) is judged by the last of the two.
+- `Resolution.runs` may stay if the config map reads better with it than without; not for the clear.
+- The test keeps its one table of doors and shrinks with the mechanism.
+
+If the fold cannot say it, stop and write why in ten lines: do not build a third way.
+
+**Done means:** `promptpotter/` at or below the base in lines and in functions, tests at most 35 lines up with one fact, the same table of doors as before in the report (only what differs from the first pass), the pictures as they were. The gate, the legs and the behaviour keys as in the first brief. Push `arc/rt-clear`.
+
+---
+
 # rt-clear: a cleared setting is cleared, or its press says why not (R41)
 
 Base: `d4dfe7ef0f` on `origin/base/roots15`. Read `briefs/common.md`, `briefs/roots_common.md`, `docs/architecture.md` § 0, `docs/specs/backbone-v2.md`, R41 in `docs/specs/code-debt-cleanup.md`.
