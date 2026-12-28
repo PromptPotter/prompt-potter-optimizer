@@ -1,19 +1,19 @@
 """The dotted-path grammar a door spells a patch in: each ``PATH`` walks a model's own fields, so every bound is the
-model's. The CLI's ``--set`` and ``--root`` lay their pairs through it, and a start is spelled back in it
-(`start_command`)."""
+model's. The CLI's ``--set`` and ``--root`` lay their pairs through it."""
 
 import contextlib
 import json
 import re
 import shlex
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Sequence
 from enum import StrEnum
 from types import UnionType
 from typing import Annotated, Any, Literal, Union, get_args, get_origin
 
 from pydantic import BaseModel
 
-from promptpotter.domain.command_payloads import ROOT_GRAMMAR, SET_GRAMMAR, RootStart, StartCheckinPayload
+from promptpotter.domain.command_payloads import ROOT_GRAMMAR, SET_GRAMMAR
+from promptpotter.domain.draft_edit import RootStart
 from promptpotter.domain.layer_fold import wire_value
 from promptpotter.shared.errors import OperatorInputError
 
@@ -43,7 +43,7 @@ def _members(annotation: object) -> list[object]:
 def _laid(into: object, annotation: object, rest: list[str], raw: str, path: str) -> Any:
     """*raw* laid at *rest* under a field typed *annotation*: a model by its fields, a mapping by
     any key, ``Any`` as it comes; at the leaf ``null`` clears, text keeps *raw*, or what it holds where it is one JSON
-    string whole (`spelled`), a closed set naming the word keeps it, and ``Any`` keeps a word that is no JSON for its
+    string whole, a closed set naming the word keeps it, and ``Any`` keeps a word that is no JSON for its
     own model to judge."""
     members = _members(annotation)
     if not rest:
@@ -130,47 +130,6 @@ def root_request(raw: str) -> dict[str, Any]:
     return {**root, "from_": sources[0]} if sources else root
 
 
-def root_spec(root: RootStart) -> str:
-    sets = [] if root.from_ is None else [f"from={root.from_}"]
-    sets += path_sets(root.model_dump(mode="json", exclude_unset=True, include={"origin_prompts", "config"}))
-    return ":".join([root.label, ",".join(sets)] if sets else [root.label])
-
-
-def path_sets(laid: Mapping[str, Any], under: str = "") -> list[str]:
-    """Each leaf of *laid* at its dotted path, as `path_patch` lays it: a node call's key whole, a node's knob as JSON."""
-    out = []
-    for key, value in laid.items():
-        path = f"{under}{key}"
-        if isinstance(value, dict) and value and not re.search(r"\bpipeline_overlay\.[^.]+\.$", under):
-            out += path_sets(value, f"{path}.")
-        else:
-            out.append(f"{path}={json.dumps(value) if '.nodes.' in path else spelled(value)}")
-    return out
-
-
-def spelled(value: object) -> str:
-    """A text as it stands, or as the JSON string it is where it would read as another: it holds a next knob, opens as
-    a JSON value or carries outer space."""
-    if not isinstance(value, str) or value != value.strip() or value == "null" or value.startswith(("[", "{", '"')):
-        return json.dumps(value)
-    return json.dumps(value) if _NEXT_KNOB.search(value) else value
-
-
 def evidence_command(campaign_ids: Iterable[str]) -> str:
     """The read of these roots side by side, as a terminal takes it."""
     return shlex.join(["evidence", *(word for one in campaign_ids for word in ("--subject", one))])
-
-
-def start_command(press: StartCheckinPayload) -> str:
-    """*press* as a terminal takes it, whole: the line parses back to the same press."""
-    flags: list[tuple[str, Any]] = [("draft_id", press.draft_id), ("into", press.into)]
-    flags += [("roots", root_spec(root)) for root in press.roots]
-    parts = press.model_dump(mode="json", exclude_unset=True, include={"budget", "lookahead"})
-    flags += [(f"{part}.{name}", value) for part, held in parts.items() for name, value in (held or {}).items()]
-    line = [str(press.kind.cli_verb)]
-    for path, value in flags:
-        if value is not None and value is not False:
-            # A flag's text is its own argument, read as it stands.
-            text = [value if isinstance(value, str) else json.dumps(value)]
-            line += [press.cli_spelling(path), *([] if value is True else text)]
-    return shlex.join(line)

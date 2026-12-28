@@ -17,5 +17,4 @@ export * from "./sample-trajectory";
 export * from "./search-point";
 export * from "./setup-step";
 export * from "./spend";
-export * from "./start-form";
 export * from "./time-ray";

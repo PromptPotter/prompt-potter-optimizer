@@ -7,8 +7,8 @@ from pydantic import Field
 
 from promptpotter.domain.campaign import ListingLifecycle
 from promptpotter.domain.cell_rows import HardSampleOrder, HeatmapScope
-from promptpotter.domain.command_payloads import CYCLE_ADDRESS_CHARS, CliSpelled, CommandAddressed, CycleAddressed
-from promptpotter.domain.cycle_paths import CycleAddress
+from promptpotter.domain.command_payloads import CliSpelled, CommandAddressed, CycleAddressed
+from promptpotter.domain.cycle_paths import CYCLE_ADDRESS_CHARS, CycleAddress
 from promptpotter.domain.dataset_name import DatasetName
 from promptpotter.domain.export import EXPORT_TIER_INFO, ExportTier
 from promptpotter.domain.scoring import SampleStatus

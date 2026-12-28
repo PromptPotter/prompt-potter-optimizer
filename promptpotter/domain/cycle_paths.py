@@ -271,6 +271,7 @@ def _address(pattern: str, said: str) -> tuple[FieldInfo, AfterValidator]:
 
 
 # A cycle on every wire, and what a root starts from: a hierarchy address `Subject.parse_address` reads back.
+CYCLE_ADDRESS_CHARS = 1024
 CycleAddress = Annotated[str, *_address(f"({_HOP}{HOP_SEP})*{_HOP}", "a cycle: `campaign::cycle` and no step")]
 _ROOT = f"({_HOP}{HOP_SEP})*{_ID}({UNIT_SEP}{_ID}(/r[0-9]+/.+)?)?"
 RootAddress = Annotated[str, *_address(_ROOT, "a campaign, its root cycle or a candidate: `…/r<round>/<candidate>`")]

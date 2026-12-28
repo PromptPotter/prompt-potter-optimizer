@@ -3,8 +3,9 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from promptpotter.domain.command_payloads import UNARMED, LookaheadPress, SkipSearchpointPayload, SubmitArmsPayload
+from promptpotter.domain.command_payloads import SkipSearchpointPayload, SubmitArmsPayload
 from promptpotter.domain.cycle_paths import CycleHop, Subject
+from promptpotter.domain.draft_edit import UNARMED, LookaheadPress
 from promptpotter.domain.phases import CampaignPhase, PauseCause
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.provider import NO_FLIGHT, Flight, FlightRecord

@@ -14,7 +14,6 @@ from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.bench import BenchColumn
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.command_kinds import CommandKind, filable
-from promptpotter.domain.command_payloads import UNARMED, LookaheadAbreast, LookaheadCells
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import LEDGER_SPEND, CycleState, LedgerSpend
@@ -29,6 +28,7 @@ from promptpotter.domain.dashboard_rows import (
     ServedOvershoot,
     run_said,
 )
+from promptpotter.domain.draft_edit import UNARMED, LookaheadAbreast, LookaheadCells
 from promptpotter.domain.fitness_fold import role_level
 from promptpotter.domain.fork import ForkRemainder
 from promptpotter.domain.hierarchy import READ_ONLY, Figure, RunAdmission

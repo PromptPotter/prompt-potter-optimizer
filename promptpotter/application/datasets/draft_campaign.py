@@ -6,6 +6,7 @@ from typing import Any
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.checkin_draft import DraftBasis, DraftFile
 from promptpotter.domain.cycle_paths import CycleDir
+from promptpotter.domain.draft_edit import StartAsked
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_schema import DEFAULT_PIPELINE, OUTPUT_CONTRACT_KEYS, PipelineSchema
@@ -104,6 +105,7 @@ def new_draft(
             if column is not None
         },
         origin_prompts={},
+        start=StartAsked(),
         decomposed_task_context={},
         answer_terms=(),
         resolver_ran=False,

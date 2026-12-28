@@ -3,8 +3,8 @@ import { childOf as child, type FieldSchema } from "@/lib/derivations";
 import { CAP_AXIS_INFO, type DraftPatch } from "@/lib/api/types";
 import { capRefusal, isCapAxis, numberInput } from "@/lib/run-limits";
 
-// `writeOnly`: the value rides Start and is stored nowhere; otherwise it is the draft patch at `path`.
-export type Commit = (path: string[], value: unknown, writeOnly: boolean) => void;
+// The draft patch at `path`.
+export type Commit = (path: string[], value: unknown) => void;
 
 type Json = Record<string, unknown>;
 
@@ -36,13 +36,11 @@ export function SchemaFields({
   schema,
   values,
   onCommit,
-  writeOnly = false,
   wide = false,
 }: {
   schema: FieldSchema;
   values: unknown;
   onCommit: Commit;
-  writeOnly?: boolean;
   // Text fields as tall as what they hold: an expression, read whole.
   wide?: boolean;
 }) {
@@ -53,9 +51,8 @@ export function SchemaFields({
       field={field}
       value={child(values, key)}
       required={schema.required?.includes(key) ?? false}
-      writeOnly={writeOnly || field.writeOnly === true}
       wide={wide}
-      onCommit={(path, v, w) => onCommit([key, ...path], v, w)}
+      onCommit={(path, v) => onCommit([key, ...path], v)}
     />
   ));
 }
@@ -65,7 +62,6 @@ function SchemaField({
   field,
   value,
   required,
-  writeOnly,
   wide,
   onCommit,
 }: {
@@ -73,14 +69,13 @@ function SchemaField({
   field: FieldSchema;
   value: unknown;
   required: boolean;
-  writeOnly: boolean;
   wide: boolean;
   onCommit: Commit;
 }) {
   const note = field.description ? <small> {field.description}</small> : null;
 
   if (field.type === "object") {
-    const inner = <SchemaFields schema={field} values={value} writeOnly={writeOnly} wide={wide} onCommit={onCommit} />;
+    const inner = <SchemaFields schema={field} values={value} wide={wide} onCommit={onCommit} />;
     // An untitled object only nests the patch; it draws no box of its own.
     return field.title ? (
       <fieldset>
@@ -104,7 +99,7 @@ function SchemaField({
             value={text}
             placeholder="— pick —"
             options={field.enum.map((v) => ({ value: v, label: v }))}
-            onChange={(v) => onCommit([], v, writeOnly)}
+            onChange={(v) => onCommit([], v)}
           />
         </label>
       </p>
@@ -120,10 +115,10 @@ function SchemaField({
     minLength: field.minLength,
     maxLength: field.maxLength,
     required,
-    refusal: writeOnly
+    refusal: cap
       ? capRefusal({ integer, minimum: field.minimum, exclusive_minimum: field.exclusiveMinimum, scale })
       : undefined,
-    onCommit: (draft: string) => onCommit([], parse(field, draft, scale), writeOnly),
+    onCommit: (draft: string) => onCommit([], parse(field, draft, scale)),
   };
   return (
     <p>
