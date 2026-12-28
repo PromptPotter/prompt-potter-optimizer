@@ -25,7 +25,7 @@
 **Never a reason:** reverting the fix fails it, it was red at base, a review asked, it covers a branch, it is cheap.
 
 A change that replaces a mechanism deletes the facts that pinned it in the same commit. A raise of
-a `tests_` count in `scripts/complexity_ledger.py` names its admitted loss in the commit body.
+a `tests_` count of `scripts/complexity_ledger.py` names its admitted loss in its `Size:` line.
 
 ## The holdout
 

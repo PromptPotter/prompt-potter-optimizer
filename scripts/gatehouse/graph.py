@@ -21,7 +21,7 @@ from gatehouse.engine_probes import EngineHost, Hosted, handler_tables, help_imp
 from gatehouse.faults import faults
 from gatehouse.import_closure import code
 from gatehouse.instruction_files import instruction_files
-from gatehouse.kit import EXAMPLE_PLUGIN_DIR, probe, rewrote
+from gatehouse.kit import COUNTED_ROOTS, EXAMPLE_PLUGIN_DIR, probe, rewrote
 from gatehouse.layering import layering
 from gatehouse.lockfile import lockfile
 from gatehouse.offline_legs import offline_run
@@ -70,7 +70,8 @@ class Check:
     writes: tuple[str, ...] = ()
     # The check whose untracked product it reads: asked with it, run before it, and its sources this one's.
     after: str | None = None
-    # It leaves an untracked product, so it runs each time it is asked: a kept green vouches for no file.
+    # It leaves an untracked product, or reads the commits, so it runs each time it is asked: a kept green
+    # vouches for neither.
     builds: bool = False
     # Returns `None` where ownership cannot be told, and then the whole check runs.
     narrow: Callable[[Sequence[str]], tuple[str, ...] | None] | None = None
@@ -159,10 +160,8 @@ CHECKS: tuple[Check, ...] = (
         "surface-ledger",
         "py",
         probe("scripts/complexity_ledger.py", lambda _: (0, "")),
-        reads=(
-            *("promptpotter/", "scripts/", "tests/", f"{EXAMPLE_PLUGIN_DIR}/"),
-            *(f"webapp/{root}/" for root in ("app", "components", "lib")),
-        ),
+        reads=tuple(f"{root}/" for root in COUNTED_ROOTS),
+        builds=True,
     ),
     Check("handler-tables", "py", handler_tables, reads=_ENGINE_PROBES),
     Check("refusal-words", "py", refusal_words, reads=_ENGINE_PROBES),
