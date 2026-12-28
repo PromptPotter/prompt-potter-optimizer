@@ -70,10 +70,10 @@ export function LimitReconcile({
 
   return (
     <div className="limit-reconcile">
-      <span className="limit-reconcile-title">Reconcile run limits</span>
+      <span className="text-title-xs">Reconcile run limits</span>
 
       <label className="limit-row">
-        <span className="limit-label">{ROUNDS.title}</span>
+        <span className="text-dim-sm">{ROUNDS.title}</span>
         <input
           {...numberInput(ROUNDS)}
           className="limit-input"
@@ -91,7 +91,7 @@ export function LimitReconcile({
       </label>
 
       <label className="limit-row">
-        <span className="limit-label">{WALL_CLOCK.title}</span>
+        <span className="text-dim-sm">{WALL_CLOCK.title}</span>
         <input
           {...numberInput(WALL_CLOCK)}
           className="limit-input"
@@ -109,7 +109,7 @@ export function LimitReconcile({
       </label>
 
       <div className="limit-row">
-        <span className="limit-label">{CAP_AXIS_INFO.usd.title}</span>
+        <span className="text-dim-sm">{CAP_AXIS_INFO.usd.title}</span>
         <small className="limit-note">
           {!capped
             ? "the campaign is uncapped — set its cap on the run's controls"
@@ -123,7 +123,7 @@ export function LimitReconcile({
           <div className="limit-advanced-body">
             {declared.map((l) => (
               <label key={limitKey(l)} className="limit-row">
-                <span className="limit-label">{l.label}</span>
+                <span className="text-dim-sm">{l.label}</span>
                 <input
                   {...numberInput(limitBounds(l))}
                   className="limit-input"

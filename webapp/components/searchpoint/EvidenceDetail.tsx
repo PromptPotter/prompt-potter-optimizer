@@ -43,7 +43,7 @@ export interface EvidenceControls {
 
 function Section({ title, actions, children }: { title: string; actions?: ReactNode; children: ReactNode }) {
   return (
-    <section className="ev-section" aria-label={title}>
+    <section className="stack-6" aria-label={title}>
       <Toolbar>
         <h3 className="ev-title">{title}</h3>
         {actions}
@@ -186,7 +186,7 @@ function Readings({ evidence }: { evidence: Evidence }) {
             </div>
             <div>
               <dt>subject effect</dt>
-              <dd className={cx(v.subject_sd_below_noise && "l4-dim")}>{v.subject_effect_sd_text}</dd>
+              <dd className={cx(v.subject_sd_below_noise && "text-dim")}>{v.subject_effect_sd_text}</dd>
             </div>
             <div>
               <dt>residual</dt>

@@ -1,7 +1,7 @@
 @media (max-width:640px){
   .auth-chip{height:32px;padding:0 var(--space-12);font-size:var(--text-sm)}
 
-  .wf-hero-flow{justify-content:center;gap:0;padding:var(--space-4) 0;flex-wrap:nowrap;overflow:visible;max-width:100%;min-width:0}
+  .wf-hero-flow{padding:var(--space-4) 0;max-width:100%;min-width:0}
   .wf-hero-end{
     flex:0 0 auto;min-width:0;
     padding:0 var(--space-4);gap:0;justify-content:center;

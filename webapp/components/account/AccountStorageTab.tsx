@@ -45,13 +45,13 @@ function WorkspaceStorage({ data }: { data: WorkspaceStorageResponse }) {
         <ul className="wstorage-list">
           {data.campaigns.map((c) => (
             <li key={c.campaign_id}>
-              <details className="wstorage-fold">
-                <summary className="wstorage-item">
+              <details className="fold wstorage-fold">
+                <summary className="stack-4">
                   <span className="wstorage-item-head">
                     <span className="wstorage-name" title={c.campaign_id}>
                       {c.dataset_name}
                       {c.lifecycle_status !== "active" && (
-                        <span className={cx("wstorage-tag", c.lifecycle_status)}>
+                        <span className={cx("tag wstorage-tag", c.lifecycle_status)}>
                           {LIFECYCLE_STATUS_LABELS[c.lifecycle_status]}
                         </span>
                       )}
@@ -69,7 +69,7 @@ function WorkspaceStorage({ data }: { data: WorkspaceStorageResponse }) {
               </details>
             </li>
           ))}
-          <li className="wstorage-item wstorage-aux">
+          <li className="stack-4 wstorage-aux">
             <div className="wstorage-item-head">
               <span className="wstorage-name">
                 Archive home
@@ -84,7 +84,7 @@ function WorkspaceStorage({ data }: { data: WorkspaceStorageResponse }) {
               <span className="wstorage-bytes">{fmtBytes(data.archive_home_bytes)}</span>
             </div>
           </li>
-          <li className="wstorage-item wstorage-aux">
+          <li className="stack-4 wstorage-aux">
             <div className="wstorage-item-head">
               <span className="wstorage-name">
                 Saved working copies
@@ -101,7 +101,7 @@ function WorkspaceStorage({ data }: { data: WorkspaceStorageResponse }) {
           </li>
           {/* The host's alone: null on any other account's report, which cannot see them. */}
           {(data.unowned_inner_trees ?? []).map((s) => (
-            <li key={s.key} className="wstorage-item wstorage-aux">
+            <li key={s.key} className="stack-4 wstorage-aux">
               <div className="wstorage-item-head">
                 <span className="wstorage-name">
                   Unowned inner tree <code>{s.key}</code>

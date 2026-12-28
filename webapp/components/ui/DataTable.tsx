@@ -89,7 +89,7 @@ export function DataTable<T>({
       : { ...it, ...(onRowClick && { press: () => onRowClick(it.row) }) },
   );
   const drawn = (records.rows ?? records.groups?.flatMap((g) => g.rows) ?? []).length;
-  // The phone's grid line holds the narrow columns alone; from `--bp-sm` every column has its track.
+  // The phone's grid line holds the narrow columns alone; from 640px every column has its track.
   const template = {
     "--columns": columns.map((c) => c.width).join(" "),
     "--columns-narrow": columns.flatMap((c) => (c.wide ? [] : [c.width])).join(" "),

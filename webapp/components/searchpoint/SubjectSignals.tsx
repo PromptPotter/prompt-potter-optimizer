@@ -23,7 +23,7 @@ export function SubjectSignals({
                 was.text
               ) : (
                 <>
-                  <span className="subject-signal-was">{was.text}</span>
+                  <span className="text-dim">{was.text}</span>
                   <span className="subject-signal-arrow" aria-label="origin to this searchpoint">
                     →
                   </span>

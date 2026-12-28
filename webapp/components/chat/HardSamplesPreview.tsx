@@ -50,7 +50,7 @@ function Walk({ roster }: { roster: CellsResponse }) {
           label: "Walk",
           width: "minmax(8ch, 1fr)",
           cell: (p) => (
-            <span className="hsp-tag" title={p.item?.query}>
+            <span className="text-caps-xs hsp-tag" title={p.item?.query}>
               {p.at === cursor && held !== null ? (
                 <Said tone={held.tone} label={held.label} detail={held.detail} />
               ) : (
@@ -94,7 +94,7 @@ function Walk({ roster }: { roster: CellsResponse }) {
             ))}
           </>
         ) : (
-          <span className="hsp-of">
+          <span className="text-dim-xs">
             {roster.samples.length} rows, none measured here yet
             {roster.mean_fitness_text != null ? ` · ${roster.mean_fitness_text} elsewhere` : ""}
           </span>

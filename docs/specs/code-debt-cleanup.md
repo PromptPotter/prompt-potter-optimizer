@@ -57,7 +57,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18; gt1, gt2, 12-24) | `test_lines` 16,841 · `test_facts` 230 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
-| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, r24k, r24i, r24l, ln10, h1d-2, 12-23; wm1, wr1, wr2, 12-24) | `p_served` 3 · `p_unread_fields` 1 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest |
+| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, r24k, r24i, r24l, ln10, h1d-2, 12-23; wm1, wr1, wr2, 12-24) | `p_served` 3 · `p_unread_fields` 1 · 26 files | none | R01; decided 12-11: show the acted-on fields, drop the rest |
 | D 1 | R40 | a candidate is served as one reading, whole when made, under one address | OPEN | null in one answer, filled in another 5 · 3 rows | none | first of the spine (`backbone-v2.md`) |
 | C 2 | R41 | a campaign's configuration is one document, and every change to it is one kind of patch | OPEN | types a change can be sent in 6 · 7 rows | L, T | the operator: a fork files a patch, or its ask as asked |
 | C 2 | R42 | a model call is finished once, and one menu says which models may make it | OPEN | menus of models kept by hand 6 · 6 rows | T, L | R21 |
@@ -634,7 +634,7 @@ read is a row that names what it folds, asked at its address, and its answer say
 leaf's kind and each heading are served, an untouched menu narrows nothing; wr2, 12-24: the terminal, the machine and
 the install print served lines, a check-in's among them) · probe: `complexity_ledger.py`'s `p_served` 3 (survivors
 `BenchPass`/`NoiseFloorPass`/`VerifyPass.measured_datasets`: no owner; a decision reads them) and
-`p_unread_fields` 1 (`CouponGrant.granted_at`: a survivor keeps its shape); `git ls-files webapp/lib/derivations` 25 files ·
+`p_unread_fields` 1 (`CouponGrant.granted_at`: a survivor keeps its shape); `git ls-files webapp/lib/derivations` 26 files ·
 keys: none · files: `views/`, `read_params.py`, `evidence/subjects.py`, `webapp/components/{candidates,ingest}` ·
 needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left to the operator).
 - **A prompt still formats fitness by hand** (x20-onetext, 12-03; the terminal's half closed by ev4, 12-24):
@@ -642,9 +642,6 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
   where every surface prints `level_text(.., "score")`. Root: the score unit's format sits below `domain/`. It is
   text a model is sent, so it waits for a tested prompt. **Re-test:** `git grep -nE ':\.4f' -- promptpotter` names
   neither file.
-- **Three visible windows on plain HTTP stall** (wk2, 12-24): each holds two streams, the feed and its cycle's tail, and a
-  browser opens six connections a host, so a read in the third waits and the fourth does not load. Root: a page holds one
-  stream, the feed carrying the viewed cycle's tail. **Re-test:** four windows side by side each load and move.
 - **The check-in's page keeps its own copy of the served draft and lags behind it**: an edit clears the last turn's proposals on the
   server, and the page keeps them with a live Apply until a reload. Root: the page draws the served draft. The operator
   decides whether an edit clears only the proposal it answers. **Re-test:** two proposals, apply one, reload.
@@ -656,7 +653,7 @@ Lane D, first · **OPEN** · probe: the five fields of `ArmReading` one served a
 `served_dashboard.py`, `views/render/export.py`, `webapp/lib/api/`.
 
 A candidate's reading has one constructor and five later steps that fill it; no two doors run the same ones, so a null
-means both "unknown" and "not read here", and the browser keeps nine small records of "which candidate". Two lines why it
+means both "unknown" and "not read here", and the browser names a candidate by round and key beside its address. Two lines why it
 is no row of R24: R24 counts fields nobody reads; this is one subject in several half-filled copies, and R24's probe reads
 zero while it stands.
 
@@ -666,11 +663,11 @@ zero while it stands.
   the dashboard, the round pane and the export call. **Re-test:** the export of a run with bills has `spend` null in
   `evidence/candidates.jsonl`.
 - **The dashboard's answer carries every closed candidate twice** (`line`, and `rounds[].candidates` it is built from:
-  `served_dashboard.py`), and the browser stores and merges both (`webapp/lib/api/reads.ts`), `useVerify.ts` reading half of
-  each. **Re-test:** one answer holds one candidate's reading under two keys.
-- **The browser names a candidate in nine records** with converters between them, because some answers name it by round, key and
-  label alone. Root: every served candidate carries its address. **Re-test:** count the types in `webapp/lib` holding
-  `round` and `key` and no address.
+  `served_dashboard.py`), and the browser stores and merges both (`webapp/lib/api/reads.ts`), `VerifyAction.tsx` reading half
+  of each. **Re-test:** one answer holds one candidate's reading under two keys.
+- **The browser names a candidate by round and arm** (`CandidatePick`, and `DocumentAt` over it) with converters to its address,
+  because some answers name it by round, key and label alone. Root: every served candidate carries its address. **Re-test:**
+  `git grep -n CandidatePick -- webapp`.
 
 ## R41 · A campaign's configuration is one document, and every change to it is one kind of patch
 

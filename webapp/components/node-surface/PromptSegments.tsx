@@ -7,7 +7,6 @@ import {
   withFreeText,
   withSnippetText,
   type KnownSnippet,
-  type Segment,
 } from "@/lib/derivations";
 
 // The source a block names: its lineage's first snippet's work, or none for a text the library lacks.
@@ -32,7 +31,6 @@ export function PromptSegments({
   structured,
   readOnly,
   onText,
-  onEdit,
 }: {
   label: string;
   text: string;
@@ -42,13 +40,11 @@ export function PromptSegments({
   placeholder: string | undefined;
   structured: boolean;
   readOnly: boolean;
-  onText: (text: string) => void;
-  // A block's text changed: the snippet it stood for and what it now reads.
-  onEdit: (was: KnownSnippet, text: string) => void;
+  // The field's whole text; where a block's changed, the snippet it stood for and what it now reads.
+  onText: (text: string, edit?: { was: KnownSnippet; text: string }) => void;
 }) {
   const segments = segmentPrompt(text, known);
   const holds = segments.length > 1;
-  const write = (next: readonly Segment[]) => onText(joinSegments(next));
   // Dropping a block drops one of the two newlines that stood it on its own lines.
   const remove = (i: number) => {
     let left = joinSegments(segments.slice(0, i));
@@ -75,7 +71,7 @@ export function PromptSegments({
               readOnly={readOnly}
               disabled={readOnly}
               onChange={(e) =>
-                write(segments.map((x, j) => (j === i ? withFreeText(s, e.target.value) : x)))
+                onText(joinSegments(segments.map((x, j) => (j === i ? withFreeText(s, e.target.value) : x))))
               }
             />
           );
@@ -110,8 +106,8 @@ export function PromptSegments({
                   remove(i);
                   return;
                 }
-                onEdit(s.snippet, e.target.value);
-                write(withSnippetText(segments, i, e.target.value));
+                const text = e.target.value;
+                onText(joinSegments(withSnippetText(segments, i, text)), { was: s.snippet, text });
               }}
             />
           </div>

@@ -37,7 +37,7 @@ export function KnobClashes() {
             <h3 className="mech-card-title">Clashes in this config</h3>
             <ul className="knob-clash-list">
               {active.map((c) => (
-                <li key={c.name} className="knob-clash">
+                <li key={c.name}>
                   <div className="knob-clash-head">
                     <Badge tone={COUPLING_SEVERITY_TONE[c.severity]}>{c.severity}</Badge>
                     <span className="knob-clash-knobs">{c.knobs.join(" × ")}</span>

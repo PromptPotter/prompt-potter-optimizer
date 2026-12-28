@@ -18,7 +18,6 @@
 /* A grid summary drops its marker, so the fold draws its own. */
 .prompt-field-fold > summary .prompt-field-label::before{content:"▸";display:inline-block;width:1em;color:var(--color-text-secondary);transition:transform .15s}
 .prompt-field-fold[open] > summary .prompt-field-label::before{transform:rotate(90deg)}
-@media (prefers-reduced-motion:reduce){.prompt-field-fold > summary .prompt-field-label::before{transition:none}}
 .prompt-field-fold > summary .prompt-field-label{justify-content:flex-start;padding-top:0}
 .prompt-field-first{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--text-sm);color:var(--color-text-secondary)}
 .prompt-field-first.is-empty{font-style:italic;opacity:.7}
@@ -32,7 +31,7 @@
 .prompt-field-blocks.is-unsuited{outline:1px dashed var(--color-text-secondary);outline-offset:1px}
 .prompt-segments{display:flex;flex-direction:column;gap:var(--space-4)}
 .prompt-seg-free{min-height:0}
-.prompt-snippet{display:flex;flex-direction:column;border:1px solid rgba(var(--color-accent-rgb),.55);border-left:3px solid var(--color-accent);border-radius:var(--border-radius-md);background:var(--color-background-tint-active)}
+.prompt-snippet{display:flex;flex-direction:column;border:1px solid color-mix(in srgb,var(--color-accent) 55%,transparent);border-left:3px solid var(--color-accent);border-radius:var(--border-radius-md);background:var(--color-background-tint-active)}
 .prompt-snippet.is-edited{border-style:dashed;border-left-style:solid}
 .prompt-snippet-tag{display:flex;align-items:center;gap:var(--space-4);padding:2px var(--space-4) 0 var(--space-6);font-size:var(--text-xs);color:var(--color-accent)}
 .prompt-snippet-source{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -49,16 +48,16 @@
 .snippet-library{display:flex;flex-direction:column;gap:var(--space-4);padding:var(--space-6);background:var(--color-background-secondary);border-radius:var(--border-radius-lg);border-left:3px solid var(--color-accent);box-shadow:inset 0 1px 3px rgba(0,0,0,.35)}
 .snippet-filters{display:flex;flex-direction:column;gap:var(--space-4)}
 .snippet-head{display:flex;align-items:center;gap:var(--space-6)}
-.snippet-glyph{flex:0 0 auto;width:22px;height:22px;fill:var(--color-accent)}
+.snippet-glyph{flex:0 0 auto;color:var(--color-accent)}
 .snippet-search{position:relative;flex:1 1 auto;min-width:0;display:flex}
-.snippet-search svg{position:absolute;left:var(--space-6);top:50%;width:16px;height:16px;transform:translateY(-50%);fill:none;stroke:var(--color-text-secondary);stroke-width:2;stroke-linecap:round;pointer-events:none}
+.snippet-search svg{position:absolute;left:var(--space-6);top:50%;transform:translateY(-50%);color:var(--color-text-secondary);pointer-events:none}
 .snippet-library-search{width:100%;min-width:0;font-size:var(--input-text-floor);padding-left:calc(var(--space-6) * 2 + 16px)}
 .snippet-facets{display:flex;gap:var(--space-4);overflow-x:auto;scrollbar-width:none}
 .snippet-facet{padding:2px var(--space-6);font-size:var(--text-xs);white-space:nowrap}
 .snippet-facet.is-on{color:var(--color-accent);font-weight:600}
 .snippet-active{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-4)}
 .snippet-count{font-size:var(--text-xs);color:var(--color-text-secondary);font-variant-numeric:tabular-nums}
-.snippet-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-4);overflow-y:auto}
+.snippet-list{list-style:none;display:flex;flex-direction:column;gap:var(--space-4);overflow-y:auto}
 .snippet{display:flex;flex-direction:column;gap:2px;padding:var(--space-4) var(--space-6);background:var(--color-background-primary);border:0.5px solid var(--color-border);border-radius:var(--border-radius-md)}
 .snippet[draggable=true]{cursor:grab}
 .snippet[draggable=true]:active{cursor:grabbing}
@@ -83,7 +82,7 @@
   .prompt-lib > .snippet-library{position:sticky;top:var(--space-6)}
   .snippet-list{max-height:calc(var(--box-scroll-max) * .6)}
 }
-.prompt-editor-fewshot{margin:0;font-size:var(--text-xs);color:var(--color-text-secondary)}
+.prompt-editor-fewshot{font-size:var(--text-xs);color:var(--color-text-secondary)}
 .prompt-editor.is-compact .prompt-editor-grid{gap:var(--space-4) var(--space-8)}
 .prompt-editor.is-compact .prompt-field-input{font-size:var(--text-xs)}
 .schema-head{display:flex;align-items:center;gap:var(--space-6)}
@@ -99,7 +98,6 @@
 .schema-field-add{grid-column:add}
 .schema-field-remove{grid-column:remove}
 .schema-add{align-self:flex-start}
-.setup-preview-sub{font-size:var(--text-xs);color:var(--color-text-secondary)}
 .setup-preview-divider{width:100%;height:0;border:0;border-top:0.5px solid var(--color-border);margin:2px 0}
 /* The value column keeps a floor: a `max-content` key column otherwise claims every free track first. */
 .config-editor{display:grid;grid-template-columns:minmax(0,max-content) minmax(min(10rem,60%),1fr);align-items:baseline;gap:var(--space-4) var(--space-10);font-size:var(--text-sm)}
@@ -114,7 +112,7 @@
 .config-value{display:flex;align-items:center;gap:var(--space-6);flex-wrap:wrap;min-width:0}
 .config-lock{font-size:var(--text-sm);font-weight:600;line-height:1;padding:var(--space-4);border:0;border-radius:var(--border-radius-sm);background:transparent;color:var(--color-text-secondary);cursor:pointer}
 .config-lock:hover:not(:disabled){background:var(--color-background-hover)}
-.config-lock.is-locked{color:var(--color-accent);background:rgba(var(--color-accent-rgb),0.14)}
+.config-lock.is-locked{color:var(--color-accent);background:color-mix(in srgb,var(--color-accent) 14%,transparent)}
 .config-input{flex:1;min-width:min(120px,100%);font-family:var(--font-mono)}
 textarea.config-input{resize:vertical;line-height:1.45;white-space:pre}
 .config-static{flex:1;min-width:0;font-size:var(--text-sm);font-family:var(--font-mono);color:var(--color-text-secondary);overflow-wrap:anywhere}
@@ -125,7 +123,7 @@ textarea.config-input{resize:vertical;line-height:1.45;white-space:pre}
 .model-card{flex-basis:100%;margin:var(--space-4) 0 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px var(--space-12);font-size:var(--text-xs);color:var(--color-text-secondary)}
 .model-card-name{grid-column:1/-1;color:var(--color-text-secondary);font-family:var(--font-mono);overflow-wrap:anywhere}
 .model-card-row{display:flex;gap:var(--space-4);min-width:0}
-.model-card-row dd{margin:0;min-width:0;color:var(--color-text-secondary);overflow-wrap:anywhere}
+.model-card-row dd{min-width:0;color:var(--color-text-secondary);overflow-wrap:anywhere}
 /* Needs a BOX for its separator, which `display:contents` denies, so it re-reads the two columns through `subgrid`. */
 .config-node-row{grid-column:1/-1;display:grid;grid-template-columns:subgrid;align-items:center;justify-items:start;padding-bottom:var(--space-8);margin-bottom:2px;border-bottom:0.5px solid var(--color-border)}
 .config-row + .config-node-row{margin-top:var(--space-12)}

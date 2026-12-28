@@ -1,16 +1,10 @@
 import type { PairwiseComparison, CellRow, DatasetItem } from "@/lib/api/types";
+import type { DocumentAt } from "@/lib/types";
 import { useCells } from "@/lib/hooks/useCells";
 import { failureOf, shownData } from "@/lib/hooks/useRead";
 import { cx } from "@/lib/cx";
 import { DataTable, FailureLine, HoverCard, type Column } from "@/components/ui";
 import { PLACEHOLDER, fmtSampleTag } from "@/lib/format";
-
-// A point whose cells a flip is read off, on the cycle that measured it.
-export interface FlipPoint {
-  address: string;
-  round: number;
-  key: string;
-}
 
 export function SubjectFlips({
   vsOrigin,
@@ -21,8 +15,8 @@ export function SubjectFlips({
   vsOrigin: PairwiseComparison | null;
   partial: { scored: number | null; expected: number | null } | null;
   // The two points whose cells the flips are read off, each where it ran.
-  before: FlipPoint | null;
-  after: FlipPoint | null;
+  before: DocumentAt | null;
+  after: DocumentAt;
 }) {
   if (!vsOrigin || vsOrigin.hit.state !== "read") return null;
   const { flips: counts } = vsOrigin.hit.headline;
@@ -63,10 +57,10 @@ function FlipSep() {
   );
 }
 
-type FlipArms = { before: FlipPoint | null; after: FlipPoint | null };
+type FlipArms = { before: DocumentAt | null; after: DocumentAt };
 
-const cellsOf = (p: FlipPoint | null) =>
-  p && { address: p.address, candidateId: p.key, round: p.round, scope: "cycle" as const };
+const cellsOf = (p: DocumentAt | null) =>
+  p && { address: p.address, candidateId: p.arm, round: p.round, scope: "cycle" as const };
 
 interface Flip {
   key: string;

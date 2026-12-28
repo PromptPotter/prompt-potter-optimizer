@@ -374,6 +374,14 @@ export function pickCandidate(next: CandidatePick | null, cycle?: string): void 
   navigate({ cycle: to, pick: next, at: to === viewed?.address ? (chosenOf(screen.subject)?.at ?? null) : null });
 }
 
+// A press on a candidate, which ran on `cycle`: the held pick is let go and its cycle's head opens, any other is picked.
+export function pressCandidate(pick: CandidatePick, cycle: string): void {
+  const { viewed, screen } = store.get();
+  const held = chosenOf(screen.subject)?.pick;
+  if (held && viewed && pickedAddressOf(viewed.address, held) === pickedAddressOf(cycle, pick)) navigate({ cycle });
+  else pickCandidate(pick, cycle);
+}
+
 // The roster's one writer: a pin held is let go, any other joins the end; `next` re-masking the
 // held `was` takes its place, so it keeps its ink.
 export function pin(next: Pin, was?: Pin): void {

@@ -29,14 +29,14 @@ export function AccountActivityTab() {
   return (
     <>
       <div className="activity-window-row">
-        <label htmlFor="activity-window-select">Window</label>
+        <label className="text-caps-xs" htmlFor="activity-window-select">Window</label>
         <Select
           id="activity-window-select"
           value={window}
           options={WINDOW_ORDER.map((id) => ({ value: id, label: ACTIVITY_WINDOW_INFO[id].label }))}
           onChange={setWindow}
         />
-        <label htmlFor="activity-group-select">Color by</label>
+        <label className="text-caps-xs" htmlFor="activity-group-select">Color by</label>
         <Select
           id="activity-group-select"
           value={groupBy}

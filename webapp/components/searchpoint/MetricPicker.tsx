@@ -61,7 +61,7 @@ export function MetricExpression({
   const expression = expressionOf(metric);
   return (
     <div className="ev-expr">
-      <label className="ev-expr-label" htmlFor="ev-expr-input">
+      <label className="text-dim-sm" htmlFor="ev-expr-input">
         Compose a metric
       </label>
       <CommitInput

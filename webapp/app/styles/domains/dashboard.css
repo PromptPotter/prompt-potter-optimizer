@@ -25,8 +25,6 @@
 
 .inspector-samples{margin-top:12px;border-top:0.5px solid var(--color-border);padding-top:var(--space-8)}
 
-/* A card hosted inside another reads as a section of it: a rule above, no second frame. */
-
 /* A run log under the region it belongs to, shown only while it holds entries. */
 .dash-log{margin-top:var(--space-12);padding:0 var(--space-12) var(--space-12)}
 .dash-log-title{margin:0 0 var(--space-6);font-size:var(--text-xs);letter-spacing:.06em;color:var(--color-text-secondary);text-transform:uppercase;font-weight:600}
@@ -35,13 +33,12 @@
 .dash-log-warn{color:var(--color-warn)}
 
 .knob-clashes{margin:0 0 var(--space-14);padding:var(--space-10) var(--space-12);border:0.5px solid var(--color-warn-border);border-radius:var(--border-radius-md);background:var(--color-warn-bg)}
-.knob-clash-list{list-style:none;margin:var(--space-6) 0 0;padding:0;display:flex;flex-direction:column;gap:var(--space-10)}
+.knob-clash-list{list-style:none;margin:var(--space-6) 0 0;display:flex;flex-direction:column;gap:var(--space-10)}
 .knob-clash-head{display:flex;align-items:baseline;gap:var(--space-8);flex-wrap:wrap}
 .knob-clash-knobs{font-size:var(--text-sm);font-weight:600;font-family:var(--font-mono);color:var(--color-text-primary)}
 .knob-clash-consequence{margin:var(--space-4) 0 0;font-size:var(--text-sm);line-height:1.55;color:var(--color-text-primary)}
 .knob-clash-relation{margin:var(--space-4) 0 0;font-size:var(--text-xs);line-height:1.5;color:var(--color-text-secondary)}
 
-.rounds-degraded{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:3px}
 
 .rsv-filters{display:flex;align-items:center;gap:var(--space-12);flex-wrap:wrap;padding:var(--space-4) var(--space-4) var(--space-8)}
 .rsv-cand-strip{min-width:0;max-width:100%;overflow-x:auto;padding-bottom:2px}
@@ -49,7 +46,6 @@
 .rsv-spec-row > :not(.rsv-spec){flex:0 0 auto}
 .rsv-spec{flex:1;min-width:0;border-left:2px solid var(--color-border);padding-left:var(--space-10)}
 .rsv-spec > summary{font-size:var(--text-sm);color:var(--color-text-secondary);cursor:pointer;padding:var(--space-4) 0}
-.rsv-spec[open] > summary{color:var(--color-text-secondary)}
 .rsv-spec > :not(summary){max-height:420px;overflow-y:auto}
 .rsv-groups{max-height:clamp(280px,46vh,640px);overflow-y:auto;font-family:var(--font-mono);font-size:var(--text-sm);line-height:1.5;padding:var(--space-4) 0}
 .rsv-group{margin-bottom:var(--space-8)}
@@ -58,11 +54,9 @@
 .rsv-group-head:hover{background:var(--color-background-hover)}
 .rsv-cand-label{color:var(--color-text-primary);font-weight:600}
 .rsv-tally{display:inline-flex;gap:var(--space-8);font-weight:500}
-.rsv-tally-score{color:var(--color-text-secondary)}
 .rsv-invalid{color:var(--color-danger)}
 .rsv-why{padding:var(--space-4) var(--space-8) 0;display:flex;flex-direction:column;gap:2px}
-.rsv-why > p{margin:0;font-size:var(--text-xs);overflow-wrap:anywhere}
-.rsv-changes{color:var(--color-text-secondary)}
+.rsv-why > p{font-size:var(--text-xs);overflow-wrap:anywhere}
 .rsv-reject-reason{color:var(--color-danger)}
 
 .mech-lead{margin:0 0 var(--space-12);font-size:var(--text-sm);line-height:1.5;color:var(--color-text-secondary)}
@@ -73,33 +67,27 @@
 .mech-num{font-variant-numeric:tabular-nums;font-weight:600;color:var(--color-text-primary)}
 /* A pool sits under the arms it feeds, one line per candidate part it fills. */
 .mech-borrow{display:flex;flex-direction:column;gap:var(--space-10);margin-top:var(--space-10)}
-.mech-borrow-lead{margin:0;font-size:var(--text-sm);color:var(--color-text-secondary)}
-.mech-borrow-pool{display:flex;flex-direction:column;gap:var(--space-6);min-width:0}
 .mech-borrow-pool [role=group]{flex-wrap:wrap;max-width:100%}
 .mech-borrow-packs{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-6) var(--space-8);font-size:var(--text-sm);color:var(--color-text-secondary)}
-.mech-fills{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.mech-fills{list-style:none;display:flex;flex-direction:column}
 .mech-fill{display:flex;justify-content:space-between;align-items:baseline;gap:var(--space-8);min-height:32px;padding:var(--space-4) 0;border-top:0.5px solid var(--color-border);font-size:var(--text-sm)}
 .mech-fill-part{font-weight:600;color:var(--color-text-primary)}
 .mech-fill-count{color:var(--color-text-secondary);font-variant-numeric:tabular-nums;text-align:right}
-.mech-pool-readers{list-style:none;margin:var(--space-6) 0 0;padding:0;display:flex;flex-direction:column;gap:var(--space-6);font-size:var(--text-sm);color:var(--color-text-secondary)}
+.mech-pool-readers{list-style:none;margin:var(--space-6) 0 0;display:flex;flex-direction:column;gap:var(--space-6);font-size:var(--text-sm);color:var(--color-text-secondary)}
 .mech-pool-readers li{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--space-4) var(--space-8)}
 .mech-pool-access{font-weight:600;color:var(--color-text-primary)}
-.mech-fold > summary{cursor:pointer;font-size:var(--text-sm);color:var(--color-text-secondary);padding:var(--space-4) 0;min-height:32px;display:flex;align-items:center}
+.mech-fold > summary{font-size:var(--text-sm);color:var(--color-text-secondary);padding:var(--space-4) 0;min-height:32px;display:flex;align-items:center}
 .mech-fold[open] > summary{margin-bottom:var(--space-6)}
-/* A flex summary drops its marker, so the fold draws its own. */
-.mech-fold > summary,.mech-all > summary{list-style:none}
-.mech-fold > summary::-webkit-details-marker,.mech-all > summary::-webkit-details-marker{display:none}
 .mech-fold > summary::before,.mech-all > summary::before{content:"▸";display:inline-block;width:1em;transition:transform .15s}
 .mech-fold[open] > summary::before,.mech-all[open] > summary::before{transform:rotate(90deg)}
-@media (prefers-reduced-motion:reduce){.mech-fold > summary::before,.mech-all > summary::before{transition:none}}
 .mech-card-title{display:flex;align-items:baseline;flex-wrap:wrap;gap:var(--space-6);font-size:var(--text-base);font-weight:600}
-.mech-card-text{margin:0;max-width:var(--reading-measure);font-size:var(--text-sm);line-height:1.5}
+.mech-card-text{max-width:var(--reading-measure);font-size:var(--text-sm);line-height:1.5}
 .mech-card-meta{margin:var(--space-6) 0 0;font-size:var(--text-xs);color:var(--color-text-secondary);font-variant-numeric:tabular-nums}
 .mech-group{padding-top:var(--space-12);border-top:0.5px solid var(--color-border)}
 .mech-group:first-child{padding-top:0;border-top:0}
 .mech-group > .mech-card-title{margin:0 0 var(--space-8)}
-.mech-group-desc{margin:0;font-size:var(--text-sm);line-height:1.6;color:var(--color-text-secondary)}
-.mech-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:var(--space-10)}
+.mech-group-desc{font-size:var(--text-sm);line-height:1.6;color:var(--color-text-secondary)}
+.mech-list{list-style:none;display:flex;flex-direction:column;gap:var(--space-10)}
 .mech-row{min-width:0;border-top:0.5px solid var(--color-border);padding-top:var(--space-10)}
 .mech-row:first-child{border-top:0;padding-top:0}
 .mech-row-head{display:flex;align-items:center;justify-content:space-between;gap:var(--space-8) var(--space-12);min-height:32px}
@@ -112,7 +100,7 @@
 .mech-knob-input{flex:0 0 auto;font-size:var(--input-text-floor);width:min(6.5rem,40%);text-align:right;font-variant-numeric:tabular-nums}
 .mech-knob-input.is-structured{width:min(12rem,55%);text-align:left;font-family:var(--font-mono);resize:vertical}
 .mech-all{display:flex;flex-direction:column;gap:var(--space-12)}
-.mech-all > summary{cursor:pointer;font-size:var(--text-sm);font-weight:600;color:var(--color-text-secondary);padding:var(--space-4) 0;min-height:32px;display:flex;align-items:center;gap:var(--space-6)}
+.mech-all > summary{font-size:var(--text-sm);font-weight:600;color:var(--color-text-secondary);padding:var(--space-4) 0;min-height:32px;display:flex;align-items:center;gap:var(--space-6)}
 .mech-all > summary small{font-weight:400}
 .mech-all > .mech-group:first-of-type{padding-top:var(--space-12);border-top:0.5px solid var(--color-border)}
 .mech-offer small{margin-left:var(--space-4);font-size:var(--text-xs);color:var(--color-text-secondary);font-variant-numeric:tabular-nums}

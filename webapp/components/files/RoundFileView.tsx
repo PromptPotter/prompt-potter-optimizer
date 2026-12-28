@@ -52,7 +52,7 @@ export function RoundFileView({
   const own = headline?.own;
 
   return (
-    <div className="round-file-view">
+    <div>
       <div className="round-file-summary">
         <div className="round-file-summary-row">
           <Badge className="round-file-badge">round {round}</Badge>
@@ -74,11 +74,11 @@ export function RoundFileView({
             (election.ending === "crowned" ? (
               <span className="pass">selected</span>
             ) : (
-              <span className="round-file-dim">held</span>
+              <span className="text-dim">held</span>
             ))}
         </div>
         {election?.reelection && (
-          <div className="round-file-summary-row round-file-dim">
+          <div className="round-file-summary-row">
             re-elected by {election.reelection.by.display}: {election.reelection.reason}
           </div>
         )}

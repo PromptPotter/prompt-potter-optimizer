@@ -44,7 +44,7 @@ function IdentityCard({ me }: { me: MeResponse }) {
       </div>
       <div className="account-identity-main">
         <span className="account-identity-name">{display ?? "Local workspace"}</span>
-        <span className="account-identity-sub">
+        <span className="text-dim-sm">
           {me.provider
             ? `Signed in with ${providerName(me.provider)}`
             : "Sign-in is off on this server"}
@@ -88,7 +88,7 @@ function SignInSection({ me }: { me: MeResponse }) {
   return (
     <AccountSection title="Sign-in" lede="The provider that proves this account is you.">
       {me.connected_accounts.length > 0 ? (
-        <ul className="account-providers">
+        <ul className="stack-6">
           {me.connected_accounts.map((acc) => (
             <li key={acc.provider} className="account-provider">
               <ProviderIcon provider={acc.provider} />

@@ -138,3 +138,9 @@ export const IconCirclePlus = ({ size }: GlyphProps) => (
     <path d="M9 12h6M12 9v6" />
   </Icon>
 );
+
+export const IconAttach = () => (
+  <Icon size={18} viewBox="0 0 18 18" strokeWidth={1.5}>
+    <path d="M14.5 7.5 8 14a3.5 3.5 0 0 1-4.95-4.95L9.5 2.6a2.4 2.4 0 0 1 3.4 3.4L6.4 12.5a1.3 1.3 0 0 1-1.83-1.83L11 4.2" />
+  </Icon>
+);

@@ -197,7 +197,7 @@ function KnobGroups({
         <CandidateBorrows pools={setup.pools} onToggle={onToggle} />
       </section>
       {rest.length > 0 ? (
-        <details className="mech-all">
+        <details className="fold mech-all">
           <summary>
             All knobs <small>{rest.reduce((n, g) => n + g.knobs.length, 0)}</small>
           </summary>
@@ -311,7 +311,7 @@ function CandidateBorrows({ pools, onToggle }: { pools: PoolRow[]; onToggle: OnT
   if (shown.length === 0) return null;
   return (
     <div className="mech-borrow">
-      <p className="mech-borrow-lead">Each arm&apos;s prompt may borrow</p>
+      <p className="text-dim-sm">Each arm&apos;s prompt may borrow</p>
       {shown.map((pool) => (
         <PoolInPlace key={pool.pool} pool={pool} onToggle={onToggle} />
       ))}
@@ -324,7 +324,7 @@ function PoolInPlace({ pool, onToggle }: { pool: PoolRow; onToggle: OnToggle }) 
   const named = held(pool, "packs");
   const closed = pool.drawn_by.some((d) => d.access === "closed");
   return (
-    <div className="mech-borrow-pool">
+    <div className="stack-6 mech-borrow-pool">
       {pool.packs.length > 0 ? (
         <div className="mech-borrow-packs">
           <Term
@@ -378,7 +378,7 @@ function PoolInPlace({ pool, onToggle }: { pool: PoolRow; onToggle: OnToggle }) 
         </ul>
       ) : null}
       {pool.offered.length > 0 ? (
-        <details className="mech-fold">
+        <details className="fold mech-fold">
           <summary>Pick {noun.many}</summary>
           <PoolPicker pool={pool} onToggle={onToggle} />
           <ul className="mech-pool-readers" aria-label="Read by">
@@ -444,7 +444,7 @@ function PoolPicker({ pool, onToggle }: { pool: PoolRow; onToggle: OnToggle }) {
   return (
     <>
       <ChipGroup label={inPlay}>{groups.map(chip)}</ChipGroup>
-      <details className="mech-fold">
+      <details className="fold mech-fold">
         <summary>
           {counted(entries.length, noun)}, one by one
           {entries.some((o) => pool.active.includes(o.path))

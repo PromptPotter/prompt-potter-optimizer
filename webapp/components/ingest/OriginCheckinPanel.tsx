@@ -1,18 +1,16 @@
-import type { DraftPatch, OriginLastResolution, RaisedCommand } from "@/lib/api/types";
+import type { OriginLastResolution, RaisedCommand } from "@/lib/api/types";
+import { useIngest } from "@/lib/state/ingest-flow";
 import { QuestionAnswer, TaskQuestions } from "./QuestionAnswer";
 
 // A proposal arrives already shaped as the `edit-draft-campaign` a click fires, worded — never rebuild one.
 export function OriginCheckinPanel({
   lastResolution,
   raised,
-  onApply,
-  onAnswer,
 }: {
   lastResolution: OriginLastResolution | null;
   raised: RaisedCommand[];
-  onApply: (patch: DraftPatch) => void;
-  onAnswer: (answers: Record<string, string>) => void;
 }) {
+  const { applyPatch } = useIngest();
   const questions = lastResolution?.questions ?? [];
   const onTask = questions.filter((q) => q.field === "task_description");
   if (!lastResolution?.assessment && questions.length === 0 && raised.length === 0) return null;
@@ -28,7 +26,7 @@ export function OriginCheckinPanel({
         {raised.map((cmd, i) => (
           <li key={i}>
             {cmd.label} <small>{cmd.evidence}</small>{" "}
-            <button type="button" onClick={() => onApply(cmd.payload.patch)}>
+            <button type="button" onClick={() => applyPatch(cmd.payload.patch)}>
               Apply
             </button>
           </li>
@@ -37,10 +35,10 @@ export function OriginCheckinPanel({
           .filter((q) => !onTask.includes(q))
           .map((q, i) => (
             <li key={`q${i}`}>
-              <QuestionAnswer question={q} onApply={onApply} />
+              <QuestionAnswer question={q} />
             </li>
           ))}
-        {onTask.length > 0 ? <TaskQuestions questions={onTask} onAnswer={onAnswer} /> : null}
+        {onTask.length > 0 ? <TaskQuestions questions={onTask} /> : null}
       </ul>
     </section>
   );

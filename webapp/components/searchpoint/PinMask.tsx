@@ -35,7 +35,7 @@ export function PinMask({
 
   return (
     <div className="ev-expr" role="group" aria-label={`Scoring mask for ${label}`}>
-      <p className="ev-expr-label">
+      <p className="text-dim-sm">
         What if <code>{label}</code> had been scored differently?
       </p>
       <LensEditor

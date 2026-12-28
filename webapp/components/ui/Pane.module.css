@@ -84,7 +84,7 @@
   white-space: nowrap;
 }
 
-/* In the flow: under `--bp-md` a column stacks the detail under the body; past it, beside it. The rows are equal
+/* In the flow: under 880px a column stacks the detail under the body; past it, beside it. The rows are equal
    parts of a bounded column; one that grows with its page sets `--pane-row` to their contents' own. */
 @container column (max-width: 879px) {
   .withDetail > .split > .detail {

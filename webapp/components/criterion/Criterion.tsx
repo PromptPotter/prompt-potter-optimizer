@@ -207,7 +207,7 @@ export function Criterion({
 
             {inType ? (
               <label className="criterion-field">
-                <span className="criterion-label">Score it as…</span>
+                <span className="text-dim-sm">Score it as…</span>
                 <CommitInput
                   className="criterion-input"
                   value={typed.value}
@@ -215,7 +215,7 @@ export function Criterion({
                   onCommit={typed.onType}
                 />
                 {typed.example ? (
-                  <span className="criterion-label">
+                  <span className="text-dim-sm">
                     e.g. <code className="criterion-formula">{typed.example}</code>
                   </span>
                 ) : null}
@@ -292,14 +292,14 @@ export function Criterion({
               )}
               {formula ? (
                 <div className="criterion-field">
-                  <span className="criterion-label">Scored as</span>
+                  <span className="text-dim-sm">Scored as</span>
                   <code className="criterion-formula">{formula}</code>
                 </div>
               ) : null}
               {fields}
               {onSamples && (
                 <label className="criterion-field">
-                  <span className="criterion-label">…over these samples only</span>
+                  <span className="text-dim-sm">…over these samples only</span>
                   <CommitInput
                     className="criterion-input"
                     value={samples ?? ""}

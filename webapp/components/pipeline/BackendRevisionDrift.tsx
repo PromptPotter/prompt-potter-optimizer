@@ -12,8 +12,8 @@ export function BackendRevisionDrift() {
       <h3 className="dash-log-title">Backend revision</h3>
       <div className="dash-log-body">
         <div className="dash-log-row">
-          <span className="dash-log-warn">{read}</span>
-          <span className="dash-log-dim"> · its connector expects {expected}</span>
+          <span className="dash-log-warn">{read}</span>{" "}
+          · its connector expects {expected}
         </div>
       </div>
     </section>

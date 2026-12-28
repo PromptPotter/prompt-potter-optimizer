@@ -118,7 +118,7 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
         const label = info.short;
         return (
           <div key={cap.axis} className="run-limits-row">
-            <span className="run-limits-axis">{label}</span>
+            <span className="lbl">{label}</span>
             <span className="run-limits-input">
               <input
                 {...numberInput(info)}
@@ -135,7 +135,7 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
                 }}
                 aria-label={`${info.title} in ${info.unit}`}
               />
-              <span className="run-limits-unit">{info.unit}</span>
+              <span className="text-dim-xs">{info.unit}</span>
             </span>
             <span className="run-limits-used">
               {row("used")}

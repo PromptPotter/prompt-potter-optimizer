@@ -1,10 +1,9 @@
 import asyncio
 import os
 import threading
-from collections.abc import AsyncGenerator, AsyncIterator, Callable
-from contextlib import aclosing
+import time
+from collections.abc import AsyncGenerator, AsyncIterator
 from dataclasses import dataclass, field
-from functools import partial
 from pathlib import Path
 
 from pydantic import Field
@@ -26,7 +25,7 @@ from promptpotter.application.pipeline_resolve import resolved
 from promptpotter.application.scoring.closed_rounds import closed_round
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard, served_dashboard
 from promptpotter.application.views.render.export import ExportFiles, ExportProvenance, export_files
-from promptpotter.config.settings import APP_VERSION, settings
+from promptpotter.config.settings import APP_VERSION
 from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_kinds import CommandKind, filable
@@ -47,7 +46,7 @@ from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
 from promptpotter.infrastructure.store.lineage_queries import Family, iter_family_cycles
 from promptpotter.infrastructure.store.read_model import Moment, round_audits
 from promptpotter.infrastructure.store.stores import Stores, inner_tree, resolve_cycle_path
-from promptpotter.shared.errors import BadRequestError, NotFoundError
+from promptpotter.shared.errors import BadRequestError, FileUnreadableError, NotFoundError
 
 # The least between two feed sends: a run that writes without pause moves each subject once per floor.
 _FEED_FLOOR_S = 2.0
@@ -177,75 +176,11 @@ def write_export(files: ExportFiles, root: Path) -> None:
         (root / rel).write_bytes(text.encode("utf-8"))
 
 
-async def _answers[T](caller: Caller, read: Callable[[], tuple[T, FoldedLogs] | None]) -> AsyncGenerator[T]:
-    """A stream's answers: *read*'s now, then one at each write to what it folded, at the instant that moves with no
-    write, and never on a clock. The caller's sign-in is read beside it and heard as its logs are, so a revoke, a
-    logout or an expiry ends the stream, as *read* does by answering none. A log first named is listened to and read
-    again before the wait, so a write under the read is never missed."""
-
-    def signed() -> tuple[T, FoldedLogs] | None:
-        if (stands := caller.still_signed()) is None or (got := read()) is None:
-            return None
-        return got[0], FoldedLogs.of((got[1], FoldedLogs((), marks=stands.files, until=stands.until)))
-
-    heard: tuple[Path, ...] = ()
-    with Listening() as wait:
-        while (got := await asyncio.to_thread(signed)) is not None:
-            answer, folded = got
-            yield answer
-            logs = folded.logs
-            if not (unheard := set(logs).difference(heard)):
-                await wait.rung(folded.until)
-            try:
-                wait.listen(*logs)
-            except FileNotFoundError:
-                # A definition's directory outside the data root went: the next read names what stands.
-                if unheard:
-                    raise
-                logs = ()
-            heard = logs
-
-
 class CycleFrame(ProjectionEnvelope):
-    """A cycle tail's frame: a snapshot's `payload` is the served dashboard; a record frame's is null."""
+    """A cycle's line on the feed: a snapshot's `payload` is the served dashboard; a record frame's is null."""
 
-    address: str = Field(description="The address of the cycle whose stream it is.")
+    address: str = Field(description="The address of the cycle whose line it is.")
     payload: ServedDashboard | WarmingDashboard | None
-
-
-def _batch(tail: CycleLedgerTail, cycle: ViewedCycle) -> list[CycleFrame]:
-    """The tail's next batch. A snapshot names the head its tail met, and the
-    dashboard, read after it, holds at least that head: a line landing between the two is in the dashboard and is the
-    tail's next frame too, a re-ask, never a line missed."""
-    address = Subject.of(cycle.path).address
-    return [
-        CycleFrame(
-            **dict(frame),
-            address=address,
-            payload=served_dashboard(cycle.stores, cycle.hop) if frame.kind == "stream_snapshot" else None,
-        )
-        for frame in tail.read_new()
-    ]
-
-
-async def cycle_event_frames(caller: Caller, cycle: ViewedCycle, since: int | None) -> AsyncGenerator[CycleFrame]:
-    """With no cursor a snapshot first; with one, the lines past it."""
-    tail = CycleLedgerTail(cycle.dir, cycle.hop.cycle_id, filable(cycle.stores.identity), since)
-    async with aclosing(_answers(caller, partial(_tail_read, caller, cycle, tail))) as batches:
-        async for batch in batches:
-            for frame in batch:
-                yield frame
-
-
-def _tail_read(caller: Caller, cycle: ViewedCycle, tail: CycleLedgerTail) -> tuple[list[CycleFrame], FoldedLogs] | None:
-    """The next batch and what moves it, while the caller still reads this cycle from the tenant it opened on
-    (`exhibit.py::read_stores`): a follower whose "Try & learn" went off reads its own, where the exhibit is not found."""
-    campaign_id = cycle.path[0].campaign_id
-    if read_stores(caller.stores, campaign_id).tenant_id != cycle.stores.tenant_id:
-        return None
-    follows = exhibit_marks(caller.stores) if campaign_id == settings.EXHIBIT_CAMPAIGN else ()
-    marks = (CycleLayout(cycle.dir).ledger, *follows)
-    return _batch(tail, cycle), FoldedLogs((), marks=marks)
 
 
 class FrameStamp(StrictModel):
@@ -255,7 +190,7 @@ class FrameStamp(StrictModel):
 
 
 class StampedEnvelope(CycleFrame, FrameStamp):
-    """A cycle tail's frame as the stream serves it."""
+    """A cycle's line as the stream serves it."""
 
 
 async def stamped_frames(frames: AsyncIterator[StrictModel], contract: str) -> AsyncIterator[str]:
@@ -299,11 +234,11 @@ type _Reader = tuple[CommandKind, ...]
 
 @dataclass
 class _Owned:
-    """One owner's count of moves, and each subject of it the last read found, per reader (the kinds it files, which its
-    reads' offers stand on), at its stats and `n`: one no read finds any more leaves. A reader's first read counts past
-    every move, so a grant moves its versions. Its subjects are stat'ed and counted under its own lock, so one write
-    moves a subject once for each reader; each store's inner trees are kept at the version they were found at, so an
-    unmoved store is never walked. A follower's count holds the exhibit it reads, and its inner trees, beside its own."""
+    """One account's count of moves over every subject its reads may fold, the machine's and a followed exhibit's beside
+    its own, so one `n` says all a page was told; and each the last read found, per reader (the kinds it files, which
+    its reads' offers stand on), at its stats and `n`: one no read finds any more leaves. A reader's first read counts
+    past every move, so a grant moves its versions. Stat'ed and counted under its own lock, one write moves a subject
+    once for each reader; a store's inner trees are kept at the version they were found at, an unmoved one unwalked."""
 
     moves: int = 0
     held: dict[tuple[_Reader, str], tuple[tuple[object, ...], int]] = field(default_factory=dict)
@@ -343,13 +278,8 @@ class _Owned:
         return {s: FeedVersion(process=SERVING_PROCESS, n=self.held[reader, s][1]) for s in found}
 
 
-# Keyed by what owns a subject (the account's store; the registry and the account's limit for
-# `machine`), so every reader of it shares one count.
+# Keyed by the registry and the account's store, so every reader of the account shares one count.
 _OWNED: dict[str, _Owned] = {}
-
-
-def _found(folded: FoldedLogs) -> dict[str, tuple[object, ...]]:
-    return dict.fromkeys(folded.subjects, folded.version)
 
 
 def feed_versions(stores: Stores, jobs: JobRegistry) -> dict[str, FeedVersion]:
@@ -360,21 +290,18 @@ def feed_versions(stores: Stores, jobs: JobRegistry) -> dict[str, FeedVersion]:
 
 def _feed_read(stores: Stores, jobs: JobRegistry) -> tuple[dict[str, FeedVersion], FoldedLogs]:
     """`feed_versions`, and what they folded, with what turns the exhibit on or off for the caller."""
-    owner, reader = str(stores.base_dir), filable(stores.identity)
-    owned = _OWNED.setdefault(owner, _Owned())
+    reader, owned = filable(stores.identity), _OWNED.setdefault(f"{jobs.jobs_dir}\x1f{stores.base_dir}", _Owned())
     with owned.lock:
         found, logs = owned.stores_found(stores)
         if (exhibit := exhibit_stores(stores)) is not None:
             shown, named = owned.stores_found(exhibit)
             found |= shown
             logs += named
-        account = account_version(stores)
-        versions = owned.counted(reader, found | _found(account))
-    machined = _OWNED.setdefault(f"{jobs.jobs_dir}\x1f{owner}", _Owned())
-    with machined.lock:
-        machine = machine_version(jobs)
-        versions |= machined.counted(reader, _found(machine))
-    return versions, FoldedLogs.of((*logs, account, machine, FoldedLogs((), marks=exhibit_marks(stores))))
+        for own in (account_version(stores), machine_version(jobs)):
+            found |= dict.fromkeys(own.subjects, own.version)
+            logs.append(own)
+        versions = owned.counted(reader, found)
+    return versions, FoldedLogs.of((*logs, FoldedLogs((), marks=exhibit_marks(stores))))
 
 
 def versions_said(versions: dict[str, FeedVersion]) -> str:
@@ -387,17 +314,91 @@ def feed_moves_said(stores: Stores, jobs: JobRegistry, stood: dict[str, FeedVers
     return versions_said({s: v for s, v in feed_versions(stores, jobs).items() if stood.get(s) != v})
 
 
-async def feed_frames(caller: Caller) -> AsyncIterator[FeedFrame]:
-    """Every subject once, then each move as it is written, `_FEED_FLOOR_S` apart at least."""
-    sent: dict[str, FeedVersion] = {}
-    async with aclosing(_answers(caller, partial(_feed_read, caller.stores, caller.jobs))) as reads:
-        async for versions in reads:
-            moved = {subject: version for subject, version in versions.items() if sent.get(subject) != version}
-            sent |= moved
-            for subject, version in moved.items():
-                yield FeedFrame(subject=subject, version=version)
-            if moved:
-                await asyncio.sleep(_FEED_FLOOR_S)
+@dataclass
+class _Page:
+    """What one page is told at each wake: every subject moved past the version it *stood* on, `_FEED_FLOOR_S` apart at
+    least, and the lines of the cycle at *path* past its *since*, as they land."""
+
+    caller: Caller
+    path: CyclePath | None
+    since: int | None
+    stood: FeedVersion | None
+    tail: tuple[ViewedCycle, CycleLedgerTail] | None = None
+    folded: FoldedLogs = field(default_factory=lambda: FoldedLogs(()))
+    due: float = 0.0
+
+    def read(self) -> tuple[list[FeedFrame | CycleFrame], FoldedLogs] | None:
+        """The next frames and what moves them; ``None`` once the caller's sign-in, heard as the logs are, is gone."""
+        if (stands := self.caller.still_signed()) is None:
+            return None
+        lines, moves = self._lines(), self._moves()
+        marks = stands.files if self.tail is None else (*stands.files, CycleLayout(self.tail[0].dir).ledger)
+        wakes = FoldedLogs((), marks=marks, until=stands.until)
+        floor = FoldedLogs((), until=self.due if self.due > time.time() else None)
+        return [*lines, *moves], FoldedLogs.of((self.folded, wakes, floor))
+
+    def _lines(self) -> list[CycleFrame]:
+        """Found anew at each wake: a cycle the caller does not read (not minted yet, deleted, an exhibit it follows no
+        more), or that no longer loads, has no lines and leaves the moves standing. A snapshot's dashboard is read after
+        its head: a line landing between the two is in it and the next frame too, never missed."""
+        if self.path is None:
+            return []
+        try:
+            cycle = view_cycle(read_stores(self.caller.stores, self.path[0].campaign_id), self.path)
+            if self.tail is None or self.tail[0].dir != cycle.dir:
+                kinds = filable(cycle.stores.identity)
+                self.tail = cycle, CycleLedgerTail(cycle.dir, cycle.hop.cycle_id, kinds, self.since)
+                self.since = None
+            return [
+                CycleFrame(
+                    **dict(line),
+                    address=Subject.of(cycle.path).address,
+                    payload=served_dashboard(cycle.stores, cycle.hop) if line.kind == "stream_snapshot" else None,
+                )
+                for line in self.tail[1].read_new()
+            ]
+        except NotFoundError, FileUnreadableError:
+            self.tail = None
+            return []
+
+    def _moves(self) -> list[FeedFrame]:
+        """In the order they were counted, so the last one a page read is its cursor over them all."""
+        if (now := time.time()) < self.due:
+            return []
+        versions, self.folded = _feed_read(self.caller.stores, self.caller.jobs)
+        moved = [
+            FeedFrame(subject=subject, version=version)
+            for subject, version in sorted(versions.items(), key=lambda held: held[1].n)
+            if self.stood is None or version.process != self.stood.process or version.n > self.stood.n
+        ]
+        if moved:
+            self.stood, self.due = moved[-1].version, now + _FEED_FLOOR_S
+        return moved
+
+
+async def feed_frames(
+    caller: Caller, path: CyclePath | None = None, *, since: int | None = None, stood: FeedVersion | None = None
+) -> AsyncGenerator[FeedFrame | CycleFrame]:
+    """A page's one stream (`_Page`), read at each write to what it stands on and at the instant that moves with none. A
+    log first named is listened to and read again before the wait, so a write under the read is never missed."""
+    page = _Page(caller, path, since, stood)
+    heard: tuple[Path, ...] = ()
+    with Listening() as wait:
+        while (got := await asyncio.to_thread(page.read)) is not None:
+            frames, folded = got
+            for frame in frames:
+                yield frame
+            logs = folded.logs
+            if not (unheard := set(logs).difference(heard)):
+                await wait.rung(folded.until)
+            try:
+                wait.listen(*logs)
+            except FileNotFoundError:
+                # A definition's directory outside the data root went: the next read names what stands.
+                if unheard:
+                    raise
+                logs, page.due = (), 0.0
+            heard = logs
 
 
 @dataclass(frozen=True)

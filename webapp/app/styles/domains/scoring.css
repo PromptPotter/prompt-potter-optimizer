@@ -15,14 +15,13 @@
 .criterion-range{width:100%;min-width:0;accent-color:var(--color-accent);cursor:pointer}
 .criterion-pct{width:100%;min-width:0;padding:2px var(--space-4);font-family:var(--font-mono);font-size:var(--input-text-floor);text-align:right}
 .criterion-unit,.criterion-anchor{font-size:var(--text-xs);color:var(--color-text-secondary);white-space:nowrap}
-.criterion-remove,.criterion-add{display:inline-flex;align-items:center;justify-content:center;padding:0;background:transparent;border:0;color:var(--color-text-secondary);cursor:pointer}
+.criterion-remove,.criterion-add{display:inline-flex;align-items:center;justify-content:center;background:transparent;border:0;color:var(--color-text-secondary);cursor:pointer}
 .criterion-remove:hover,.criterion-add:hover{color:var(--color-accent)}
 .criterion-add{width:18px;height:18px}
 .criterion-add svg{width:100%;height:100%}
 .criterion-add-hint{display:block;font-size:var(--text-xs);color:var(--color-text-secondary);white-space:normal}
 .criterion-full,.criterion-field{display:flex;flex-direction:column;gap:var(--space-4);min-width:0;max-width:100%}
 .criterion-full{gap:var(--space-10)}
-.criterion-label{color:var(--color-text-secondary);font-size:var(--text-sm)}
 .criterion-input{width:min(28rem,100%);padding:var(--space-6) var(--space-8);font-family:var(--font-mono);font-size:var(--input-text-floor)}
 .criterion-rows .criterion-input{width:100%}
 .criterion-full > fieldset{width:40rem;max-width:100%;min-width:0}

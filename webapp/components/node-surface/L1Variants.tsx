@@ -13,11 +13,11 @@ function shotLoci(v: L1Variant): Record<string, unknown> {
 function Edits({ edits }: { edits: L1Edit[] }) {
   if (edits.length === 0) return null;
   return (
-    <div className="l1v-block">
+    <div className="stack-4">
       <span className="l1v-block-head">Prompt edits</span>
-      <dl className="l1v-fields">
+      <dl className="opt-detail-fields l1v-fields">
         {edits.map((e, i) => (
-          <div key={i} className="l1v-field">
+          <div key={i} className="opt-detail-field">
             <dt>
               {locusLabel(e.at)} · {e.op}
             </dt>
@@ -45,11 +45,11 @@ function Overrides({ title, map }: { title: string; map: Record<string, unknown>
   });
   if (entries.length === 0) return null;
   return (
-    <div className="l1v-block">
+    <div className="stack-4">
       <span className="l1v-block-head">{title}</span>
-      <dl className="l1v-fields">
+      <dl className="opt-detail-fields l1v-fields">
         {entries.map(([k, v]) => (
-          <div key={k} className="l1v-field">
+          <div key={k} className="opt-detail-field">
             <dt>{locusLabel(k)}</dt>
             <dd>
               <pre>{fmtValue(v, { pretty: true })}</pre>
@@ -112,7 +112,7 @@ export function L1Variants({
   return (
     <section className="l1-variants" aria-label="Generated candidates">
       <div className="l1v-head">
-        <span className="l1v-title">Candidates</span>
+        <span className="l1v-block-head">Candidates</span>
         <SegmentedControl
           options={variants.map((_, i) => ({
             value: String(i),
@@ -132,7 +132,7 @@ export function L1Variants({
       {shown.mechanism && <p className="l1v-lede">{shown.mechanism}</p>}
 
       {citation && (
-        <div className="l1v-block">
+        <div className="stack-4">
           <span className="l1v-block-head">
             Cites
             {citedRow != null && <code className="l1v-panel">{fmtSampleTag(citedRow)}</code>}
@@ -144,9 +144,9 @@ export function L1Variants({
       )}
 
       {shown.targets_rows.length > 0 && (
-        <div className="l1v-block">
+        <div className="stack-4">
           <span className="l1v-block-head">Targets rows</span>
-          <p className="l1v-targets">{shown.targets_rows.map((id) => fmtSampleTag(id)).join(" ")}</p>
+          <p className="text-dim-sm">{shown.targets_rows.map((id) => fmtSampleTag(id)).join(" ")}</p>
         </div>
       )}
 
@@ -154,11 +154,11 @@ export function L1Variants({
       {asked.has("variants.shots") && <Overrides title="Shot changes" map={shotLoci(shown)} />}
       {asked.has("variants.pipeline_overlay") && <Overrides title="Param changes" map={shown.pipeline_overlay} />}
       {asked.has("recombinations") && said.recombinations.length > 0 && (
-        <div className="l1v-block">
+        <div className="stack-4">
           <span className="l1v-block-head">Recombinations</span>
-          <dl className="l1v-fields">
+          <dl className="opt-detail-fields l1v-fields">
             {said.recombinations.map((r, i) => (
-              <div key={i} className="l1v-field">
+              <div key={i} className="opt-detail-field">
                 <dt>
                   {r.main} ← {r.donor}: {r.from_donor.map(locusLabel).join(", ")}{" "}
                   <ArmsOf built={built} item={`recombinations.${i}`} />

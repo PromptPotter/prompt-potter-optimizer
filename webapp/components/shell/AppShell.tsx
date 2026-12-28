@@ -7,29 +7,19 @@ import { Sidebar } from "@/components/shell/sidebar/Sidebar";
 import { EdgeResizer } from "@/components/shell/EdgeResizer";
 import { JobsDock } from "@/components/shell/JobsDock";
 import { IngestFlowProvider } from "@/lib/state/ingest-flow";
-import { ThreadProvider } from "@/lib/state/chat-thread";
 import { CriticalAlertBanner } from "@/components/shell/CriticalAlertBanner";
 import { RemoteControl } from "@/components/shell/remote/RemoteControl";
 import { RunMasthead } from "@/components/shell/masthead/RunMasthead";
 import { DockedViews } from "@/components/shell/DockedViews";
 
 export function AppShell() {
-  return (
-    <ThreadProvider>
-      <IngestFlowProvider>
-        <AppShellInner />
-      </IngestFlowProvider>
-    </ThreadProvider>
-  );
-}
-
-function AppShellInner() {
   const views = useViews();
   const sidebarCollapsed = useDevice("sidebarCollapsed");
   // Applied inline only while expanded, so the collapsed rail's class rule still wins.
   const sidebarWidth = useDevice("sidebarWidth");
 
   return (
+    <IngestFlowProvider>
     <div
       className={cx(
         "shell",
@@ -66,5 +56,6 @@ function AppShellInner() {
       <RemoteControl />
       <VendorSprite />
     </div>
+    </IngestFlowProvider>
   );
 }

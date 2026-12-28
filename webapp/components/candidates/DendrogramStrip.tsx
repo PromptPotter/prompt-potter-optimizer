@@ -6,12 +6,12 @@ import { cssPct } from "@/lib/format";
 import { useStableContent } from "@/lib/stable";
 import { PlotLinks, pressable } from "@/components/ui";
 import type { CandidateBar } from "@/lib/types";
-import { layout, pairedRow, type PairedRow } from "./lineage-tree";
+import { paired, pairedRow, type PairedRow } from "./lineage-tree";
 
 // The paired tree, laid on the bars' own axis.
 export function usePairedTree(views: readonly CandidateBar[], axis: PlotAxis) {
   const rows = useStableContent(useMemo<PairedRow[]>(() => views.map(pairedRow), [views]));
-  return useMemo(() => layout({ paired: rows, centers: axis.centers }), [rows, axis]);
+  return useMemo(() => paired(rows, axis.centers), [rows, axis]);
 }
 
 interface Props {

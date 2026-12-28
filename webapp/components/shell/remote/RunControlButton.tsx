@@ -1,18 +1,18 @@
-import { FailureLine, Said } from "@/components/ui";
+import { FailureLine, Icon, Said } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import { useRunControl } from "@/lib/hooks/useRunControl";
 
 const PLAY_ICON = (
-  <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
-    <path d="M5 3.2v9.6l8-4.8z" fill="currentColor" />
-  </svg>
+  <Icon size={13} viewBox="0 0 16 16">
+    <path d="M5 3.2v9.6l8-4.8z" />
+  </Icon>
 );
 
 const PAUSE_ICON = (
-  <svg viewBox="0 0 16 16" width="13" height="13" fill="currentColor" aria-hidden="true">
+  <Icon size={13} viewBox="0 0 16 16">
     <rect x="4" y="3.2" width="3" height="9.6" rx="1" />
     <rect x="9" y="3.2" width="3" height="9.6" rx="1" />
-  </svg>
+  </Icon>
 );
 
 export function RunControlButton() {

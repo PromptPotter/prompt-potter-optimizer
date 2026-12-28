@@ -1,5 +1,5 @@
 // The disabled controls are INTENTIONAL placeholders (`docs/specs/roadmap.md` § Host assistant): never hide them.
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { useViewedCycle, useViewedDatasetName } from "@/lib/state/lineage";
 import { useViewed } from "@/lib/state/workspace";
 import { NEW_CHECKIN } from "@/lib/hooks/useIngestFlow";
@@ -9,9 +9,10 @@ import type { HierarchyCycle } from "@/lib/api/types";
 import { PipelineStack } from "@/components/pipeline/PipelineStack";
 import { useCycleEvents } from "@/lib/hooks/useCycleEvents";
 import {
+  appendRun,
   checkinThreadKey,
   runThreadKey,
-  useThreads,
+  useThread,
   type ThreadItem,
 } from "@/lib/state/chat-thread";
 import { Thread } from "@/components/chat/Thread";
@@ -27,13 +28,12 @@ export function ChatPane() {
   const datasetName = useViewedDatasetName();
   const viewed = useViewed();
   const subject = useCheckinSubject();
-  const threads = useThreads<HierarchyCycle>();
   const runKey = viewed ? runThreadKey(viewed.address) : null;
   const threadKey =
     subject === null && runKey !== null
       ? runKey
       : checkinThreadKey(subject === null || subject === NEW_CHECKIN ? null : subject);
-  const stored = threads.of(threadKey);
+  const stored = useThread<HierarchyCycle>(threadKey);
 
   const cycle = useViewedCycle();
 
@@ -41,15 +41,20 @@ export function ChatPane() {
   // whole on its own detach, so the ending is one served read.
   const liveCycle = cycle?.state.attached ? cycle.address : null;
   const [prevLiveCycle, setPrevLiveCycle] = useState(liveCycle);
+  const [ended, setEnded] = useState<readonly HierarchyCycle[]>([]);
   if (liveCycle !== prevLiveCycle) {
     setPrevLiveCycle(liveCycle);
     // The identity check stops a cycle switch filing another cycle under this one's ending.
-    if (runKey && prevLiveCycle && !liveCycle && cycle?.address === prevLiveCycle) {
+    if (prevLiveCycle && !liveCycle && cycle?.address === prevLiveCycle) {
       // Read under a mask or a moment, the served caveat already names which.
       // The cycle's row alone: a frozen item holds none of the entries under it.
-      threads.appendRun(runKey, cycle.address, { ...cycle, children: [] });
+      setEnded((all) => [...all, { ...cycle, children: [] }]);
     }
   }
+  // Before the paint, so no frame lacks it; an ending seen while the pane was hidden is filed as it shows.
+  useLayoutEffect(() => {
+    for (const run of ended) appendRun(runThreadKey(run.address), run.address, run);
+  }, [ended]);
 
   const live = useCycleEvents(status === "authed" ? (viewed?.address ?? null) : null);
   const mounted: ThreadItem<HierarchyCycle>[] = [];

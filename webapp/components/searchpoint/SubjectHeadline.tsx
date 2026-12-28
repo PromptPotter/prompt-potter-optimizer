@@ -21,7 +21,7 @@ export function SubjectHeadline({ reading }: { reading: ArmReading | null }) {
       >
         <span className="subject-headline-acc">
           {fitness}
-          {short?.value ? <span className="subject-headline-short"> {short.value}</span> : null}
+          {short?.value ? <span className="text-dim-xs"> {short.value}</span> : null}
         </span>
       </HoverCard>
     </div>

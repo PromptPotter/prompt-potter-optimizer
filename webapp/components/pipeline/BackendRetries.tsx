@@ -16,7 +16,7 @@ export function BackendRetries() {
           const final = w.final ? " · FINAL" : "";
           return (
             <div key={i} className="dash-log-row">
-              <span className="dash-log-dim">{fmtClock(w.timestamp)}</span>{" "}
+              {fmtClock(w.timestamp)}{" "}
               <span className="dash-log-warn">{w.kind}</span>
               {code}
               {err}

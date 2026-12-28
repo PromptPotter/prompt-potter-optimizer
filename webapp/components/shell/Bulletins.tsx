@@ -11,7 +11,7 @@ import { Button, Dialog, FailureLine, Icon } from "@/components/ui";
 function Bulletin({ bulletin }: { bulletin: ServedBulletin }) {
   return (
     <div className="bulletin">
-      <time className="bulletin-when" dateTime={bulletin.posted_at}>
+      <time className="text-dim-xs" dateTime={bulletin.posted_at}>
         {fmtDateTime(bulletin.posted_at)}
       </time>
       <p className="bulletin-text">{bulletin.text}</p>
@@ -66,7 +66,7 @@ export function Bulletins() {
           {bulletins.map((b) => (
             <li key={b.id}>
               <Bulletin bulletin={b} />
-              {b.dismissed ? <span className="bulletins-dismissed">Dismissed</span> : dismissButton(b)}
+              {b.dismissed ? <span className="text-dim-xs">Dismissed</span> : dismissButton(b)}
             </li>
           ))}
         </ul>

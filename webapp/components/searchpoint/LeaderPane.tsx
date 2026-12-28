@@ -37,8 +37,6 @@ export function LeaderPane() {
   const evidence = readyData(leader.read);
   const pinned = typeof open === "object" && open !== null ? (evidence?.subjects.find((s) => s.key === open.pin) ?? null) : null;
   const standing = useViewedCycle()?.facts.standing ?? null;
-  const address = viewed?.address ?? null;
-  const { point } = subject;
   // A new roster drops what the last one asked for: a metric another campaign lacks refuses the read.
   // By address, so a pin re-masked in place keeps the ask.
   const rosterKey = leader.roster.map((r) => r.pin.address).join("~");
@@ -102,7 +100,7 @@ export function LeaderPane() {
       }
     >
       <SearchpointDocument
-        at={address && point ? { address, round: point.round, arm: point.key, label: point.title } : null}
+        at={subject.point}
         beside={leader}
         head={
           <>

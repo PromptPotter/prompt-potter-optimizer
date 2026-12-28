@@ -117,7 +117,7 @@ export function AccountAboutTab() {
       <div className="account-row">
         <span className="account-label">Resources</span>
         <div className="account-row-main">
-          <ul className="about-unit-links">
+          <ul className="stack-6">
             <li>
               <ResourceLink href={BRAND.legal.privacy} label="Data handling & legal" />
             </li>
@@ -204,7 +204,7 @@ function OrgLine({ org }: { org: { name: string; url: string } }) {
   return (
     <span className="about-unit-org">
       <span className="about-unit-org-name">{org.name}</span>
-      <a className="about-unit-org-link" href={org.url} target="_blank" rel="noreferrer">
+      <a className="about-unit-resource" href={org.url} target="_blank" rel="noreferrer">
         {prettyHost(org.url)} ↗
       </a>
     </span>

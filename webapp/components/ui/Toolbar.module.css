@@ -20,7 +20,7 @@
   min-width: 8px;
 }
 
-/* The fold's one switch: its column (`.main`, `.view`) at the phone breakpoint (`--bp-sm`), so a
+/* The fold's one switch: its column (`.main`, `.view`) at the phone breakpoint (640px), so a
    header in a narrow view of a wide screen folds too. The ⋯ shows the actions this hid. */
 .inline {
   display: contents;

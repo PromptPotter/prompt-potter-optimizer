@@ -25,7 +25,7 @@ export function HeadToHeadVerdict({ h2h, evaluatorId }: { h2h: HeadToHead; evalu
         <span role="group" aria-label="Comparability guard">
           <GuardBadge guard={h2h.guard} />
         </span>
-        <span className="l4-dim">
+        <span className="text-dim">
           graded by <code>{evaluatorId}</code>
         </span>
       </p>
@@ -73,7 +73,7 @@ function BenchLevel({ row }: { row: HeadToHeadRow }) {
   return (
     <span>
       {level?.point ?? PLACEHOLDER}{" "}
-      <span className="l4-dim">
+      <span className="text-dim">
         {s.arm.label}
         {s.reelection === null ? "" : ` ↺ ${s.reelection.by.display}`} · {level?.band ?? PLACEHOLDER} · {s.n}/
         {bench.bench_size} rows
@@ -102,7 +102,7 @@ function Spent({ row }: { row: HeadToHeadRow }) {
   if (m === null) return PLACEHOLDER;
   return (
     <span>
-      {m.billed_beside_incurred} <span className="l4-dim">{m.buckets_line}</span>
+      {m.billed_beside_incurred} <span className="text-dim">{m.buckets_line}</span>
     </span>
   );
 }
@@ -111,7 +111,7 @@ function Tokens({ row }: { row: HeadToHeadRow }) {
   if (row.spend_metered === null) return PLACEHOLDER;
   const said = (tokens: number | null) => (tokens === null ? "?" : fmtCompact(tokens));
   return Object.entries(row.spend_metered.kinds).map(([kind, k]) => (
-    <span key={kind} className="l4-dim">
+    <span key={kind} className="text-dim">
       {kind}: {said(k.reasoning_tokens)} reasoning · {said(k.cache_write_tokens)} cache write{" "}
     </span>
   ));
@@ -176,7 +176,7 @@ const CONTRAST_COLUMNS: readonly Column<ArmContrast>[] = [
           <EstimateText estimate={lift.estimate} />
         </span>
       ) : (
-        <span className="l4-dim">under two rows</span>
+        <span className="text-dim">under two rows</span>
       ),
   },
   {

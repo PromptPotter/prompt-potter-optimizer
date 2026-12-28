@@ -1,12 +1,12 @@
 import { type ReactNode, useMemo } from "react";
 import { cx } from "@/lib/cx";
 import { PHONE, useMediaQuery } from "@/lib/hooks/useMediaQuery";
-import { useSelectNode } from "@/lib/hooks/useSelectNode";
 import {
   candidatesOf,
   figureOf,
   groupByRoot,
   hasTag,
+  pickOf,
   type RetiredGroup,
   type RootGroup,
   splitRetired,
@@ -25,7 +25,7 @@ import type {
 import { CANDIDATES_EMPTY_WORDS } from "@/lib/api/types";
 import { useLineageTree } from "@/lib/state/lineage";
 import { useDevice } from "@/lib/state/view-state";
-import { navigate, openView, useCheckin, usePick, useViewed } from "@/lib/state/workspace";
+import { navigate, openView, pressCandidate, useCheckin, usePick, useViewed } from "@/lib/state/workspace";
 import { fmtAgo, PLACEHOLDER } from "@/lib/format";
 import { CROWN, HoverCard, ReadState, Said, Tree, TreeBranch, TreeRow, type TreeNode, type TreeRowAt } from "@/components/ui";
 import { CampaignMenu } from "./CampaignMenu";
@@ -222,22 +222,25 @@ function SidebarRow({ node, row }: { node: SidebarNode; row: TreeRowAt }) {
   }
 }
 
-// The row's frame, spelled once: the family, its twist, and the button a press of the row lands on.
+// The row's frame, spelled once: the family, its twist, and the press the whole row takes.
 function Family({
   row,
   press,
   current,
+  withheld,
   className,
   children,
 }: {
   row: TreeRowAt;
   press?: (() => void) | undefined;
   current?: boolean;
+  withheld?: boolean;
   className?: string | false | undefined;
   children: ReactNode;
 }) {
+  const classes = cx("sidebar-tree-family", current && "selected", (press !== undefined || withheld) && "pressable", className);
   return (
-    <TreeRow row={row} press={press} current={current} className={cx("sidebar-tree-family", className)} twistClassName="sidebar-tree-twist">
+    <TreeRow row={row} press={press} current={current} withheld={withheld} className={classes}>
       {children}
     </TreeRow>
   );
@@ -250,7 +253,7 @@ function CampaignNameRow({ node, row }: RowProps<"campaign_name">) {
       <span className="sidebar-tree-item origin-label">
         <span className="sidebar-tree-name">
           {node.campaignName}
-          <span className="sidebar-tree-kind">{`${n} root${n === 1 ? "" : "s"}`}</span>
+          <span className="tag sidebar-tree-kind">{`${n} root${n === 1 ? "" : "s"}`}</span>
         </span>
       </span>
     </Family>
@@ -268,7 +271,7 @@ function OriginRow({ node, row }: RowProps<"origin">) {
         >
           <span className="sidebar-tree-name">
             spec {label}
-            <span className="sidebar-tree-kind">{campaigns.length} runs</span>
+            <span className="tag sidebar-tree-kind">{campaigns.length} runs</span>
           </span>
         </HoverCard>
       </span>
@@ -284,16 +287,10 @@ function UnstartedRow({ node, row }: RowProps<"unstarted">) {
   const press = () => navigate({ draftId: campaign.address });
   return (
     <RowHoverCard card={campaign}>
-      <Family row={row} press={press} current={selected} className={selected && "selected"}>
-        <button
-          type="button"
-          tabIndex={-1}
-          className="sidebar-tree-item"
-          onClick={press}
-          aria-current={selected ? "true" : undefined}
-        >
+      <Family row={row} press={press} current={selected}>
+        <span className="sidebar-tree-item">
           <CampaignRowLabel campaign={campaign} />
-        </button>
+        </span>
         <CampaignMenu campaign={campaign} />
       </Family>
     </RowHoverCard>
@@ -308,17 +305,10 @@ function RunRow({ node, row }: RowProps<"run">) {
   const press = archived ? undefined : () => navigate({ campaign: campaign.address }, { resume: true });
   return (
     <RowHoverCard card={campaign}>
-      <Family row={row} press={press} current={selected} className={cx(selected && "selected", archived && "archived")}>
-        <button
-          type="button"
-          tabIndex={-1}
-          className="sidebar-tree-item"
-          onClick={press}
-          aria-current={selected ? "true" : undefined}
-          disabled={archived}
-        >
+      <Family row={row} press={press} current={selected} withheld={archived} className={archived && "archived"}>
+        <span className="sidebar-tree-item">
           <CampaignRowLabel campaign={campaign} />
-        </button>
+        </span>
         <PinToggle campaign={campaign} />
         <CampaignMenu campaign={campaign} />
       </Family>
@@ -334,14 +324,8 @@ function InnerCampaignRow({ node, row }: RowProps<"inner">) {
   const selected = viewed?.campaign === campaign.address && (pick === null || node.branch === undefined);
   const press = () => navigate({ campaign: campaign.address }, { resume: true });
   return (
-    <Family row={row} press={press} current={selected} className={selected && "selected"}>
-      <button
-        type="button"
-        tabIndex={-1}
-        className="sidebar-tree-item"
-        onClick={press}
-        aria-current={selected ? "true" : undefined}
-      >
+    <Family row={row} press={press} current={selected}>
+      <span className="sidebar-tree-item">
         <span className="sidebar-tree-row">
           <span className="sidebar-tree-name">{campaign.label}</span>
           <span className="sidebar-tree-meta sidebar-tree-meta-marked">
@@ -354,7 +338,7 @@ function InnerCampaignRow({ node, row }: RowProps<"inner">) {
             )}
           </span>
         </span>
-      </button>
+      </span>
     </Family>
   );
 }
@@ -366,15 +350,8 @@ function CycleRow({ node, row }: RowProps<"cycle">) {
   const press = archived ? undefined : () => navigate({ cycle: cycle.address }, { resume: true });
   return (
     <RowHoverCard card={cycle}>
-      <Family row={row} press={press} current={selected} className={cx(selected && "selected", archived && "archived")}>
-        <button
-          type="button"
-          tabIndex={-1}
-          className="sidebar-tree-item"
-          onClick={press}
-          aria-current={selected ? "true" : undefined}
-          disabled={archived}
-        >
+      <Family row={row} press={press} current={selected} withheld={archived} className={archived && "archived"}>
+        <span className="sidebar-tree-item">
           <span className="sidebar-tree-row">
             <span className="sidebar-tree-name">{cycle.label}</span>
             <span className="sidebar-tree-meta sidebar-tree-meta-marked">
@@ -382,7 +359,7 @@ function CycleRow({ node, row }: RowProps<"cycle">) {
               <span title={lift}>{lift}</span>
             </span>
           </span>
-        </button>
+        </span>
       </Family>
     </RowHoverCard>
   );
@@ -396,7 +373,7 @@ function RetiredGroupRow({ node, row }: RowProps<"retired">) {
       <span className="sidebar-tree-item">
         <span className="sidebar-tree-row">
           <span className="sidebar-tree-name">
-            <span className="sidebar-tree-kind">⑂ {tagLabel(first ?? null, "superseded")}</span>
+            <span className="tag sidebar-tree-kind">⑂ {tagLabel(first ?? null, "superseded")}</span>
           </span>
           <span className="sidebar-tree-meta">
             <span className="sidebar-tree-status">{`${n} attempt${n === 1 ? "" : "s"}`}</span>
@@ -409,16 +386,15 @@ function RetiredGroupRow({ node, row }: RowProps<"retired">) {
 
 function CandidateRow({ node, row }: RowProps<"candidate">) {
   const { cand, cycle, archived } = node;
-  const { isPicked, pick } = useSelectNode({ resume: true });
   const phone = useMediaQuery(PHONE);
-  const selected = isPicked(cand);
+  const selected = usePick()?.address === cand.address;
   const retired = tagValue(cand, "superseded") !== null;
   const elected = tagValue(cand, "verdict") === "elected";
   const [headline] = cand.figures;
   const press = archived
     ? undefined
     : () => {
-        pick(cand, cycle);
+        pressCandidate(pickOf(cand), cycle);
         // With no side panel it reads in the Candidates view.
         if (phone && !selected) openView("candidates");
       };
@@ -428,16 +404,10 @@ function CandidateRow({ node, row }: RowProps<"candidate">) {
         row={row}
         press={press}
         current={selected}
-        className={cx(selected && "selected", retired && "retired", archived && "archived")}
+        withheld={archived}
+        className={cx(retired && "retired", archived && "archived")}
       >
-        <button
-          type="button"
-          tabIndex={-1}
-          className="sidebar-tree-item candidate-label"
-          onClick={press}
-          aria-pressed={selected}
-          disabled={archived}
-        >
+        <span className="sidebar-tree-item candidate-label">
           <span className="sidebar-tree-row">
             <span className="sidebar-tree-name">
               {cand.label}
@@ -449,7 +419,7 @@ function CandidateRow({ node, row }: RowProps<"candidate">) {
             </span>
             {headline && <span className="sidebar-tree-meta">{headline.value}</span>}
           </span>
-        </button>
+        </span>
       </Family>
     </RowHoverCard>
   );

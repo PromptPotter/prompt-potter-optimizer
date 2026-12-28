@@ -4,10 +4,10 @@ import { HeartIcon } from "./HeartIcon";
 
 // The served `lives` row: its value's pips drawn as hearts, an empty bank its skull, never an empty
 // row, which reads as "no lives mode".
-export const Hearts = memo(function Hearts({ row, className }: { row: Said; className?: string }) {
+export const Hearts = memo(function Hearts({ row }: { row: Said }) {
   const label = row.sub ?? row.label;
   return (
-    <span className={className ?? "hearts"} title={label} aria-label={label} role="img">
+    <span className="topstrip-hearts" title={label} aria-label={label} role="img">
       {row.value === LIVES_WORDS.empty ? (
         <span className="hearts-dead" aria-hidden="true">
           {LIVES_WORDS.empty}

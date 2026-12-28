@@ -88,7 +88,7 @@ function RootKnobs({
   const count = movesOf(root).length;
   const groups = knobGroups(setup);
   return (
-    <details className="mech-all">
+    <details className="fold mech-all">
       <summary>
         Knobs <small>{count === 0 ? "as the setup above" : `${count} moved`}</small>
       </summary>

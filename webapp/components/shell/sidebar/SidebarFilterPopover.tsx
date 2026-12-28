@@ -32,7 +32,7 @@ export function SidebarFilterPopover({ datasetNames }: { datasetNames: string[] 
       renderTrigger={({ open, toggle }) => (
         <button
           type="button"
-          className={cx("sidebar-tree-filter-btn", (open || active) && "on")}
+          className={cx("quiet-btn sidebar-tree-filter-btn", (open || active) && "on")}
           onClick={toggle}
           aria-expanded={open}
           aria-label="Filter campaigns"

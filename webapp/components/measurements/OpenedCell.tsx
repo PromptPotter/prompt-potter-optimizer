@@ -135,7 +135,7 @@ function CellBody({ cell }: { cell: Cell }) {
       </details>
       {span && (
         <div className="cell-trace">
-          <ol className="cell-spans" aria-label="Pipeline nodes">
+          <ol className="stack-4" aria-label="Pipeline nodes">
             {cell.spans.map((sp, i) => (
               <li key={sp.node}>
                 <button

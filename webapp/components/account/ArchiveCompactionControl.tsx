@@ -72,7 +72,7 @@ export function ArchiveCompactionControl() {
   const blocked = report !== null && report.archive_writers > 0;
 
   return (
-    <div className="wsmaint">
+    <div>
       <SegmentedControl
         options={MODES}
         value={mode}

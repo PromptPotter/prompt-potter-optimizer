@@ -137,7 +137,7 @@ A new field goes to one of these three, by that rule.
 ### Graph and Document
 
 - **Graph**: the pipeline and the Forest. A node's detail is a Document, not a family.
-  - The Forest is laid out by `lineage-tree.ts::layout`, as the paired lane is. One tree is paired or freed by one
+  - The Forest is laid out by `lineage-tree.ts::freed`, the paired lane by its `paired`. One tree is paired or freed by one
     button.
   - It shares the tree-link mark and the round ticks with the Plot.
 - **Document**: the chat thread, a node's config, a file, and one searchpoint document. It is

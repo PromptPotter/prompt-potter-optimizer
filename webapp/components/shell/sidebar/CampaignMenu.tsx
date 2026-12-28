@@ -96,7 +96,7 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
         renderTrigger={({ open, toggle }) => (
           <button
             type="button"
-            className="campaign-menu-trigger"
+            className="quiet-btn campaign-menu-trigger"
             onClick={toggle}
             aria-haspopup="menu"
             aria-expanded={open}
@@ -196,7 +196,7 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
         }
       >
         <p>The same setup and origin again, on the next draw, in the same campaign.</p>
-        <label className="campaign-rename-field">
+        <label className="stack-4">
           <span>Name</span>
           <CommitInput value={copying ?? ""} onCommit={(name) => setCopying(name.trim())} />
         </label>
@@ -226,7 +226,7 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
             runEdit(editing === "into" ? { into: said } : { label: said });
           }}
         >
-          <label className="campaign-rename-field">
+          <label className="stack-4">
             <span>{editing === "into" ? "Campaign" : "Name"}</span>
             <input
               type="text"

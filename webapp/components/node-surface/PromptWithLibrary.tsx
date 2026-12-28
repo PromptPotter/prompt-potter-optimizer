@@ -7,7 +7,7 @@ type Props = Omit<ComponentProps<typeof PromptFieldsEditor>, "ref" | "target" | 
 // One node's prompt with the snippet library under it: browsed beside a banked prompt, a tap lands a
 // snippet in the field last opened where the prompt is editable.
 export function PromptWithLibrary(props: Props) {
-  const editable = !props.readOnly && props.onApply != null;
+  const editable = props.onApply !== undefined;
   const [opened, setField] = useState<string | null>(null);
   // The field last opened while the node still has it, else its first: a field gone takes nothing.
   const field = opened !== null && props.fields.includes(opened) ? opened : (props.fields[0] ?? null);

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useRef, type ReactNode } from "react";
+import { createContext, useContext, type ReactNode } from "react";
 import {
   NEW_CHECKIN,
   useIngestFlow,
@@ -6,7 +6,7 @@ import {
   type IngestFlow,
 } from "@/lib/hooks/useIngestFlow";
 import type { DraftCampaignWire } from "@/lib/api/types";
-import { navigate, useCheckin, useViewed } from "@/lib/state/workspace";
+import { useCheckin, useViewed } from "@/lib/state/workspace";
 
 // The viewed check-in: a draft id, `NEW_CHECKIN` before one is minted, null while a run is viewed.
 // Nothing viewed at all (no run yet, or none followed) is a fresh check-in too.
@@ -24,24 +24,7 @@ export function useCheckinSubject(): CheckinSubject {
 const IngestFlowContext = createContext<IngestFlow | null>(null);
 
 export function IngestFlowProvider({ children }: { children: ReactNode }) {
-  const subject = useCheckinSubject();
-  // Read by the flow's continuations, which outlive the render that started them.
-  const subjectRef = useRef(subject);
-  useEffect(() => {
-    subjectRef.current = subject;
-  });
-  const flow = useIngestFlow({
-    subject,
-    onMint: (cycle) => navigate({ cycle }),
-    // Only a fresh check-in still on screen follows its draft: a run viewed meanwhile stays viewed.
-    onDraft: (draftId) => {
-      if (subjectRef.current === NEW_CHECKIN) navigate({ draftId });
-    },
-    onDiscarded: (draftId) => {
-      if (subjectRef.current === draftId) navigate({ draftId: null });
-    },
-    onCompose: () => navigate({ draftId: null }),
-  });
+  const flow = useIngestFlow(useCheckinSubject());
   return <IngestFlowContext.Provider value={flow}>{children}</IngestFlowContext.Provider>;
 }
 

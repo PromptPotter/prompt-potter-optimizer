@@ -26,13 +26,6 @@ interface BackendReading {
 
 const NO_BACKENDS: BackendResponse[] = [];
 
-export function useCampaignPipeline(
-  campaign: string | null,
-  at: string | null,
-): ReadResult<CampaignPipelineResponse> {
-  return useRead(campaign ? campaignPipelineRead(campaign, at) : null);
-}
-
 // Read at the viewed leaf's address, so an L4 inner run resolves its OWN pipeline; or at the cycle *address*
 // names (a pin's), whose campaign may be another than the viewed one.
 export function useConnector(address: string | null = null): ReadResult<CampaignPipelineResponse> {
@@ -41,7 +34,9 @@ export function useConnector(address: string | null = null): ReadResult<Campaign
   const checkin = useCheckinDraft();
   const draft = address === null ? checkin : null;
   const { campaign } = address === null ? (viewed ?? placed) : placed;
-  const served = useCampaignPipeline(draft ? null : campaign, address ?? viewed?.address ?? null);
+  const served = useRead(
+    !draft && campaign ? campaignPipelineRead(campaign, address ?? viewed?.address ?? null) : null,
+  );
   // A viewed check-in's draft (`resolve_pipeline_for_draft`) is a second transport of the same answer, never a second source.
   return useMemo(
     () => (draft ? heldRead(draft.pipeline) : served),

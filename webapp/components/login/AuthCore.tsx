@@ -1,10 +1,10 @@
-import { Said } from "@/components/ui";
+import { Icon, Said } from "@/components/ui";
 import { SIGN_IN_REFUSAL_INFO } from "@/lib/api/types";
 import type { SignInRefusal } from "@/lib/state/auth";
 
 function GoogleMark() {
   return (
-    <svg className="google-mark" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true">
+    <Icon className="google-mark" size={18} viewBox="0 0 18 18">
       <path
         fill="#4285F4"
         d="M17.64 9.2c0-.64-.06-1.25-.16-1.84H9v3.48h4.84a4.14 4.14 0 0 1-1.8 2.71v2.26h2.92a8.78 8.78 0 0 0 2.68-6.61z"
@@ -21,7 +21,7 @@ function GoogleMark() {
         fill="#EA4335"
         d="M9 3.58c1.32 0 2.5.45 3.44 1.35l2.58-2.59A9 9 0 0 0 9 0 9 9 0 0 0 .96 4.96l3.01 2.34C4.68 5.16 6.66 3.58 9 3.58z"
       />
-    </svg>
+    </Icon>
   );
 }
 

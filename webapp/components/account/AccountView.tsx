@@ -45,7 +45,7 @@ export function AccountView({ tab }: { tab: string | null }) {
   const toolbar = (
     <>
       <nav className="account-nav" aria-label="Account tabs">
-        {shown && <span className="account-nav-item active account-nav-shown">{shown.label}</span>}
+        {shown && <span className="quiet-btn account-nav-item active account-nav-shown">{shown.label}</span>}
         <ToolbarFold
           label="Account tabs"
           actions={GROUPS.map((group) => (
@@ -56,7 +56,7 @@ export function AccountView({ tab }: { tab: string | null }) {
                   <li key={t.key}>
                     <button
                       type="button"
-                      className={cx("account-nav-item", t === shown && "active")}
+                      className={cx("quiet-btn account-nav-item", t === shown && "active")}
                       aria-current={t === shown ? "page" : undefined}
                       onClick={() => openView("account", t.key)}
                     >

@@ -27,7 +27,7 @@ export function RunSummaryItem({ cycle }: { cycle: HierarchyCycle }) {
   const changes = cycle.facts.standing?.changes;
   const nextStep = runNextStep(cycle.state);
   return (
-    <div className="chat-msg ai run-summary-item" role="note">
+    <div className="chat-msg ai stack-4" role="note">
       <SummaryBlock dense entry={cycle} />
       {nextStep ? <p className="run-summary-line">{nextStep}</p> : null}
       {changes ? <p className="run-summary-line">{changes}</p> : null}

@@ -1,6 +1,6 @@
 import { ReadState, Said } from "@/components/ui";
-import type { CampaignPipelineResponse, Evidence } from "@/lib/api/types";
-import { type ObserveConfig, promptFieldLabel } from "@/lib/derivations";
+import type { CampaignPipelineResponse, Evidence, ServedArm } from "@/lib/api/types";
+import { promptFieldLabel } from "@/lib/derivations";
 import { useConnector } from "@/lib/hooks/useConnector";
 import type { OriginChanges } from "@/lib/hooks/useLeaderEvidence";
 import { shownData } from "@/lib/hooks/useRead";
@@ -8,26 +8,28 @@ import type { ReadResult } from "@/lib/read-cache";
 import { NodeSurface } from "@/components/node-surface/NodeSurface";
 
 export function SubjectDiff({
-  cfg,
+  label,
+  arm,
   changes,
   read,
 }: {
-  cfg: ObserveConfig;
+  label: string;
+  arm: ServedArm;
   changes: OriginChanges;
   read: ReadResult<Evidence>;
 }) {
   return (
     <details className="subject-diff">
       <summary>
-        <span className="subject-diff-label">{cfg.label}</span>
+        <span className="text-mono-xs">{label}</span>
         <span className="subject-diff-changes">
           <Changes changes={changes} read={read} />
         </span>
       </summary>
       <NodeSurface
         node={null}
-        point={{ origin_prompts: cfg.prompts, pipeline_overlay: {} }}
-        overlay={cfg.config}
+        prompts={arm.prompts ?? {}}
+        overlay={arm.resolved_params ?? {}}
         mode="values"
         compact
       />
@@ -49,7 +51,7 @@ function Changes({ changes, read }: { changes: OriginChanges; read: ReadResult<E
       ) : (
         <>
           <ChangedLeaves keys={changes.keys} />
-          <span className="l4-dim">{changes.same} keys the same</span>
+          <span className="text-dim">{changes.same} keys the same</span>
         </>
       );
   }
@@ -88,7 +90,7 @@ function ChangedLeaves({ keys }: { keys: readonly string[] }) {
           <span className="subject-diff-key" aria-hidden="true">
             {mark}
           </span>
-          <span className="subject-diff-node" aria-hidden="true">
+          <span className="text-mono-xs" aria-hidden="true">
             {node}
           </span>
           <span aria-hidden="true">{names.join(", ")}</span>

@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { ACCOUNT, commands } from "@/lib/api";
 import {
-  type DatasetIndexEntry,
   type DatasetIndexResponse,
   type OriginEntry,
   type OriginListResponse,
@@ -12,36 +11,29 @@ import { refusalText } from "@/lib/derivations";
 import { fmtAgo, PLACEHOLDER } from "@/lib/format";
 import { useCommand } from "@/lib/hooks/useCommand";
 import type { ReadResult } from "@/lib/read-cache";
+import { useIngest } from "@/lib/state/ingest-flow";
+import { navigate } from "@/lib/state/workspace";
 import { Button, Dialog, FailureLine, ReadState } from "@/components/ui";
 
 export function DatasetPickList({
   drafts,
   datasets: datasetsRead,
   origins: originsRead,
-  onReopenDraft,
-  onDiscarded,
-  onOpenOrigin,
-  onPick,
-  busy,
 }: {
   // The unstarted campaigns: each `address` is its draft id.
   drafts: readonly UnstartedCampaign[];
   // Their own reads: the open check-ins list while these load.
   datasets: ReadResult<DatasetIndexResponse>;
   origins: ReadResult<OriginListResponse>;
-  onReopenDraft: (draftId: string) => void;
-  onDiscarded: (draftId: string) => void;
-  onOpenOrigin: (entry: OriginEntry) => void;
-  onPick: (entry: DatasetIndexEntry) => void;
-  busy: boolean;
 }) {
+  const { busy, discarded, openOrigin, pickDataset } = useIngest();
   // Its spend stays banked to the account: a discard deletes the draft, never what it cost.
   const discard = useCommand<"discard">("checkin-picklist", ACCOUNT);
   const discardDraft = (draftId: string) =>
     void discard.run(
       "discard",
       () => commands["discard-draft"]({ draft_id: draftId }),
-      () => onDiscarded(draftId),
+      () => discarded(draftId),
     );
   const removal = useCommand<"delete">("dataset-delete", ACCOUNT);
   const [leaving, setLeaving] = useState<string | null>(null);
@@ -57,7 +49,7 @@ export function DatasetPickList({
   return (
     <div className="chat-msg ai ingest-picklist">
       {drafts.length > 0 ? (
-        <div className="ingest-picklist-group">
+        <div className="stack-6">
           <span className="ingest-picklist-head">Open check-ins</span>
           <ul className="ingest-picklist-items ingest-picklist-scroll">
             {drafts.map((d) => (
@@ -67,9 +59,9 @@ export function DatasetPickList({
                   className="ingest-pick-btn"
                   disabled={busy}
                   aria-label={`${d.label}, edited ${fmtAgo(d.span.last_at)}`}
-                  onClick={() => onReopenDraft(d.address)}
+                  onClick={() => navigate({ draftId: d.address })}
                 >
-                  <span className="ingest-pick-name">{d.label}</span>
+                  <span>{d.label}</span>
                   <span className="ingest-pick-meta">{fmtAgo(d.span.last_at)}</span>
                 </button>
                 <Button
@@ -101,7 +93,7 @@ export function DatasetPickList({
               ) : (
                 <>
       {origins.length > 0 ? (
-        <div className="ingest-picklist-group">
+        <div className="stack-6">
           <span className="ingest-picklist-head">Origins</span>
           <ul className="ingest-picklist-items ingest-picklist-scroll">
             {origins.map((o) => (
@@ -111,9 +103,9 @@ export function DatasetPickList({
                   className="ingest-pick-btn"
                   disabled={busy}
                   title="Open this origin to review, then start"
-                  onClick={() => onOpenOrigin(o)}
+                  onClick={() => openOrigin(o)}
                 >
-                  <span className="ingest-pick-name">
+                  <span>
                     {o.label ? `${o.dataset_name} — ${o.label}` : o.dataset_name}
                   </span>
                   <span className="ingest-pick-meta">{originMeta(o)}</span>
@@ -128,7 +120,7 @@ export function DatasetPickList({
       ))}
 
       {datasets.length > 0 ? (
-        <div className="ingest-picklist-group">
+        <div className="stack-6">
           <Dialog
             open={leaving !== null}
             title={`Delete “${leaving ?? ""}”?`}
@@ -157,9 +149,9 @@ export function DatasetPickList({
                   className="ingest-pick-btn"
                   disabled={busy || d.start_block !== null}
                   title="Make an origin with the check-in assistant"
-                  onClick={() => onPick(d)}
+                  onClick={() => pickDataset(d)}
                 >
-                  <span className="ingest-pick-name">
+                  <span>
                     {d.title ? `${d.name} — ${d.title}` : d.name}
                   </span>
                   <span className="ingest-pick-meta">{d.n_samples ?? PLACEHOLDER}</span>

@@ -39,7 +39,7 @@ export function SidebarContent() {
           </span>
           <button
             type="button"
-            className="sidebar-tree-active-filter-clear"
+            className="quiet-btn sidebar-tree-active-filter-clear"
             onClick={clearListedFilter}
             title="Clear filters"
             aria-label="Clear filters"

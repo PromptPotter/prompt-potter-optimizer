@@ -10,7 +10,7 @@ export const TopStrip = memo(function TopStrip() {
 
   return (
     <div className="topstrip box-full">
-      <Hearts row={lives} className="topstrip-hearts" />
+      <Hearts row={lives} />
     </div>
   );
 });

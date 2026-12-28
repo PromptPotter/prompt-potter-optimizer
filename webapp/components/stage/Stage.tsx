@@ -1,8 +1,9 @@
 import { Figure, FigureRow } from "@/components/shell/FigureRow";
 import { Loading, ReadState, Said } from "@/components/ui";
+import { activeRead } from "@/lib/api/reads";
 import type { HierarchyCycle } from "@/lib/api/types";
 import { figureOf, type FigureKey } from "@/lib/derivations";
-import { useActivePointer } from "@/lib/hooks/useRegistry";
+import { useRead } from "@/lib/hooks/useRead";
 import { LINEAGE_WARMING, useViewedCycle, useViewedLineage } from "@/lib/state/lineage";
 
 // The live round's figures, then the lift, as the masthead's row serves them.
@@ -13,7 +14,7 @@ const SHOWN: readonly FigureKey[] = ["state", "rounds", "lift"];
 // served figures; the served line says whose run it is, or why there is none.
 // It holds no control.
 export function Stage() {
-  const { read } = useActivePointer();
+  const read = useRead(activeRead());
   return (
     <main className="stage-screen">
       <ReadState read={read} subject="the run to follow">

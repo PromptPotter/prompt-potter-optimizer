@@ -1,6 +1,4 @@
 import {
-  API,
-  door,
   failureKind,
   failurePasses,
   type Conditional,
@@ -8,10 +6,10 @@ import {
   type FeedVersions,
 } from "@/lib/api/client";
 import { operatorMessage } from "@/lib/api/errors";
-import { READ_ROUTES, type FeedVersion, type StampedFeedFrame } from "@/lib/api/types";
+import type { FeedVersion, StampedFeedFrame } from "@/lib/api/types";
 import { RECONNECT_POLL_MS } from "@/lib/cadence";
 import { reportIncident } from "@/lib/diagnostics";
-import { openLiveStream } from "@/lib/live-stream";
+import { followFeed } from "@/lib/live-stream";
 
 export const READ_CACHE_MAX_KEYS = 64;
 export const GONE_CONFIRM_LIMIT = 3;
@@ -354,15 +352,6 @@ export function dropCachedRead(id: string): void {
   ask(slot, true);
 }
 
-// The account's feed is the signed-in identity's alone: an anon page opens none (I5).
-function followFeed(signedIn: boolean): void {
-  closeFeedStream?.();
-  closeFeedStream =
-    signedIn && door.streams()
-      ? openLiveStream<StampedFeedFrame>(() => `${API}${READ_ROUTES.feed}`, { surface: "feed" }, { frame: moved })
-      : null;
-}
-
 // Whose the cached bodies are: `undefined` until the session's probe names it.
 let identity: string | null | undefined;
 
@@ -372,7 +361,7 @@ let identity: string | null | undefined;
 export function clearReadCache(signedIn: boolean, said?: string): void {
   identity = undefined;
   keeps.clear();
-  followFeed(signedIn);
+  followFeed(signedIn ? moved : null);
   for (const slot of [...slots.values()]) {
     if (slot.id === said) continue;
     supersede(slot);
@@ -395,7 +384,7 @@ export function clearReadCache(signedIn: boolean, said?: string): void {
 // under the session it names, and an auth read waited in `useRead`'s gate. A flip forgets the last's.
 export function adoptIdentity(next: string | null, said: string): void {
   if (next === identity) return;
-  if (identity === undefined) followFeed(next !== null);
+  if (identity === undefined) followFeed(next === null ? null : moved);
   else clearReadCache(next !== null, said);
   identity = next;
 }
@@ -458,8 +447,6 @@ export function retireRead(id: string): void {
 // a hint, never the body: it re-asks every mounted read whose answer is `behind` it, and what the
 // read answers is what the cache keeps. Compared with the version each answer stood on, never the
 // frame before: an answer read before the feed's first frame misses no move between them.
-let closeFeedStream: (() => void) | null = null;
-
 function moved({ subject, version }: Pick<StampedFeedFrame, "subject" | "version">): void {
   for (const slot of mounted()) {
     // What the answer in the air stands on is known once it lands, so it owes every move until then.

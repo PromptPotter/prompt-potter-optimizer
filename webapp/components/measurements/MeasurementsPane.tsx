@@ -315,7 +315,7 @@ export function MeasurementsPane({ preset = {}, keyed }: { preset?: Measurements
   return (
     <Pane toolbar={toolbar} detail={detail} read={read} subject="the measurements">
       <div className="ms-body">
-        <p className="ms-summary">{summary}</p>
+        <p className="text-dim-sm">{summary}</p>
         {by === "matrix" ? (
           <Matrix
             ariaLabel="Measured cells, sample by candidate"

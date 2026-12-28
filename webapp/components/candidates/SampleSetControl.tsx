@@ -6,8 +6,7 @@ import { setViewKeys, useKeys } from "@/lib/state/workspace";
 import { overlapReads, roundLabel, sameSampleSet, toggleInSet } from "@/lib/derivations";
 import { Button, Chip, ChipGroup, HoverCard, SegmentedControl, type Segment } from "@/components/ui";
 import { SampleTrajectorySeries } from "@/components/dashboard/samples/SampleTrajectory";
-
-type LoadMode = "measured" | "planned";
+import type { LoadMode } from "@/components/dashboard/samples/TrajectorySeriesView";
 
 const LOAD_MODES: readonly Segment<LoadMode>[] = [
   { value: "measured", label: "measured only" },
@@ -112,9 +111,9 @@ export function SampleSetControl({
         {detailOpen ? "hide detail" : "pick a state in detail…"}
       </button>
       {detailOpen && (
-        <div className="ss-detail">
+        <div className="stack-6">
           <div className="ss-row">
-            <span className="ss-label">a square loads:</span>
+            <span className="text-mono-xs">a square loads:</span>
             <SegmentedControl
               options={LOAD_MODES}
               value={load}
@@ -125,7 +124,7 @@ export function SampleSetControl({
           <SampleTrajectorySeries
             rounds={rounds}
             columns={coverage.first_measured}
-            selectMode={load === "planned" ? "all" : "measured"}
+            load={load}
             maxHeight={200}
           />
         </div>

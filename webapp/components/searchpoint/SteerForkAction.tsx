@@ -1,21 +1,15 @@
 import { useState } from "react";
-import type { SelectedCandidate } from "@/lib/types";
+import type { DocumentAt } from "@/lib/types";
 import { Dialog, HoverCard } from "@/components/ui";
 import { useFiles } from "@/lib/hooks/useFiles";
 import { navigate } from "@/lib/state/workspace";
 import { SteerForkPanel } from "./SteerForkPanel";
 
-export function SteerForkAction({
-  candidate,
-  address,
-}: {
-  candidate: SelectedCandidate;
-  address: string | null;
-}) {
+export function SteerForkAction({ at }: { at: DocumentAt }) {
   const [open, setOpen] = useState(false);
-  const files = useFiles(address)("fork-cycle");
+  const files = useFiles(at.address)("fork-cycle");
 
-  if (!address || !files) return null;
+  if (!files) return null;
 
   return (
     <>
@@ -27,12 +21,11 @@ export function SteerForkAction({
       {open && (
         <Dialog
           open
-          title={`Steer & fork · ${candidate.label}`}
+          title={`Steer & fork · ${at.label}`}
           onClose={() => setOpen(false)}
         >
           <SteerForkPanel
-            candidate={candidate}
-            address={address}
+            at={at}
             // The press asked for this fork, so the view opens it.
             onDone={(fork) => {
               setOpen(false);

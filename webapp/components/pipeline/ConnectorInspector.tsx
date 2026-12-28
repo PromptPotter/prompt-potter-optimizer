@@ -77,7 +77,7 @@ export function ConnectorInspector() {
               {authHeader ? `auth: ${authHeader}` : "no auth"}
             </span>
             <a
-              className="sec-doc"
+              className="about-unit-resource sec-doc"
               href={SECURITY_DOC_URL}
               target="_blank"
               rel="noopener noreferrer"
@@ -97,11 +97,11 @@ export function ConnectorInspector() {
       )}
       {others.length > 0 && (
         <div className="connector-pop-switch">
-          <div className="head">
+          <div className="text-caps-xs head">
             Other backends ·{" "}
             <Term content="Switching is read-only today — see the connection-security docs.">read-only</Term>
           </div>
-          <ul>
+          <ul className="stack-3">
             {others.map((b) => (
               <li key={b.id}>
                 <button

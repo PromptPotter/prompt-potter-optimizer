@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { BRAND } from "@/lib/brand";
 import { useAuth } from "@/lib/state/auth";
-import { ACCOUNT, acceptTerms } from "@/lib/api";
+import { ACCOUNT, commands } from "@/lib/api";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { Button, Dialog, FailureLine } from "@/components/ui";
 
@@ -22,9 +22,11 @@ export function ConsentGate() {
 
   // A 409 means the displayed terms went stale mid-session; the re-probe pulls the current ones.
   const onAccept = () =>
-    void cmd.run("accept-terms", () => acceptTerms(me.terms_version), refresh).then((r) => {
-      if (!r.ok) refresh();
-    });
+    void cmd
+      .run("accept-terms", () => commands["accept-terms"]({ version: me.terms_version }), refresh)
+      .then((r) => {
+        if (!r.ok) refresh();
+      });
 
   return (
     <Dialog

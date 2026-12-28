@@ -20,7 +20,7 @@ export function SummaryBlock({
         <div className="summary-block-titleline">
           <span className="summary-block-title">{entry.label}</span>
           {entry.tags.map((t) => (
-            <span key={`${t.kind}:${t.value}`} className="summary-block-tag">
+            <span key={`${t.kind}:${t.value}`} className="tag summary-block-tag">
               {t.label}
             </span>
           ))}

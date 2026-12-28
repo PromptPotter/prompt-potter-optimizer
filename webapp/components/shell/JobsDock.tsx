@@ -3,8 +3,8 @@ import { navigate, openView, useViewed } from "@/lib/state/workspace";
 import { cx } from "@/lib/cx";
 import { fmtAgo } from "@/lib/format";
 import { RUN_PHASE_INFO, type HierarchyCycle, type MachineJob } from "@/lib/api/types";
-import { readyData } from "@/lib/hooks/useRead";
-import { useMachineStatus } from "@/lib/hooks/useMachineStatus";
+import { machineStatusRead } from "@/lib/api/reads";
+import { readyData, useRead } from "@/lib/hooks/useRead";
 import { Menu, MenuCheck, MenuItem } from "@/components/ui";
 import { PotterMark } from "@/components/brand/PotterMark";
 
@@ -18,7 +18,7 @@ function passLabel(s: MachineJob): string {
 export function JobsDock() {
   const { running, byAddress } = useRegistry();
   const viewedRoot = useViewed()?.root ?? null;
-  const machine = readyData(useMachineStatus());
+  const machine = readyData(useRead(machineStatusRead()));
   // A slot holding a cycle is that cycle, already listed above; only a cycleless pass is the
   // machine read's alone.
   const passes = (machine?.running ?? []).filter(
@@ -111,7 +111,7 @@ export function JobsDock() {
               >
                 <span className="jobs-dock-row">
                   <StateChip cycle={r} />
-                  <span className="jobs-dock-item-label">{wordsOf(r)[0]}</span>
+                  <span className="ellipsis">{wordsOf(r)[0]}</span>
                   {wordsOf(r)[1] !== null && (
                     <span className="jobs-dock-item-cycle">{wordsOf(r)[1]}</span>
                   )}
@@ -131,7 +131,7 @@ export function JobsDock() {
                     <span className="phase-dot" aria-hidden="true" />
                     {s.stage}
                   </span>
-                  <span className="jobs-dock-item-label">{passLabel(s)}</span>
+                  <span className="ellipsis">{passLabel(s)}</span>
                 </span>
               </MenuItem>
             ))}

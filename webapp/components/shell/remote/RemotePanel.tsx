@@ -1,7 +1,9 @@
 import { Term } from "@/components/ui";
 import { RunLimitsControl } from "@/components/shell/remote/RunLimitsControl";
-import { SamplesInFlight } from "./SamplesInFlight";
-import type { RemoteModel } from "./useRemoteModel";
+import { useEntry } from "@/lib/hooks/useRegistry";
+import { useViewedDashboard } from "@/lib/state/dashboard";
+import { useViewed } from "@/lib/state/workspace";
+import { SamplesInFlight, type RemoteCommand } from "./SamplesInFlight";
 
 // The panel says what the masthead does not: whether an operator's hand is on this cycle.
 function Provenance() {
@@ -18,16 +20,19 @@ function Provenance() {
   );
 }
 
-export function RemotePanel({ model: m }: { model: RemoteModel }) {
+export function RemotePanel({ cmd }: { cmd: RemoteCommand }) {
+  const entry = useEntry(useViewed()?.address ?? null);
+  const { dash } = useViewedDashboard();
+  if (!dash) return null;
   return (
     <div className="remote-panel" role="region" aria-label="Job status and configuration">
-      {m.babysat && <Provenance />}
-      <SamplesInFlight model={m} />
+      {entry?.entry_kind === "cycle" && entry.state.intervened && <Provenance />}
+      <SamplesInFlight cmd={cmd} />
       <div className="remote-panel-section">
         <div className="section-title">
           Finishing criteria <span className="section-aside">whichever trips first</span>
         </div>
-        <RunLimitsControl caps={m.caps} overshoot={m.overshoot} overshot={m.overshot} />
+        <RunLimitsControl caps={dash.caps.caps} overshoot={dash.run_limits.overshoot} overshot={dash.overshot} />
       </div>
     </div>
   );

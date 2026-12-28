@@ -165,7 +165,7 @@ function RunFacts({ viewed, campaign }: { viewed: ViewedCycle; campaign: Hierarc
         <div className="run-setup-lines">
           {inner && (
             <span className="inner-breadcrumb">
-              <span className="inner-breadcrumb-sep" aria-hidden="true">
+              <span className="text-dim" aria-hidden="true">
                 ⤷
               </span>
               <span className="inner-breadcrumb-label" title={inner.address}>

@@ -17,6 +17,12 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The check-in decides by itself whether the answers are a fixed list of labels** where your rows or files show it, and asks only when unsure. Until now you confirmed it each time.
 - **An answer in the check-in joins the task's text**, and an edit keeps the other open questions. Until now each edit cleared them, and an answer replaced the text.
 - **The admin bot's daily visitor message names the install's address and counts a scraper as no person**: a person's browser ran a page of the app. Its "unsure" line is gone.
+- **API: one live stream.** `GET /feed?address=<cycle>` carries that run's lines beside every move, resumed on `since`; `/cycles/{address}/events:subscribe` is gone.
+
+### Fixed
+
+- **Several windows side by side keep up over plain HTTP**: a page holds one live stream where it held two.
+- **Steer & fork takes the first press on Confirm** after you type in a prompt field.
 
 ## [0.9.3] — 2026-12-27
 

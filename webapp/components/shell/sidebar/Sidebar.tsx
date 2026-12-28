@@ -8,14 +8,10 @@ import { BRAND } from "@/lib/brand";
 import { TERMS } from "@/lib/terms";
 import { Icon, Term } from "@/components/ui";
 import { PotterMark } from "@/components/brand/PotterMark";
-import { applyTheme, readStoredTheme } from "@/lib/theme";
+import { flipTheme } from "@/lib/theme";
 import { Bulletins } from "@/components/shell/Bulletins";
 import { AccountSpend } from "./AccountSpend";
 import { SidebarContent } from "./SidebarContent";
-
-function flipTheme() {
-  applyTheme(readStoredTheme() === "light" ? "dark" : "light");
-}
 
 export function Sidebar() {
   // `+ New campaign`: a fresh check-in's address.
@@ -34,7 +30,7 @@ export function Sidebar() {
     <nav className="sidebar" aria-label="Primary">
       <button
         type="button"
-        className="sidebar-toggle"
+        className="quiet-btn sidebar-toggle"
         onClick={() => setDevice({ sidebarCollapsed: !collapsed })}
         title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
         aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
@@ -98,7 +94,7 @@ export function Sidebar() {
           {status === "authed" ? (
             <button
               type="button"
-              className="account-trigger"
+              className="quiet-btn account-trigger"
               aria-label="Open account"
               onClick={() => openView("account")}
             >

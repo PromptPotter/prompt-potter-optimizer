@@ -182,13 +182,6 @@ export function plotSeries(ctx: SeriesCtx): PlotSeries<MeasurandUnit>[] {
   });
 }
 
-// A slot of the cost lane as its bill is addressed: the round it ran in and its arm's key
-// (`reading.arm.key`); a slot of no arm (a run's bar, a round no arm is served of) holds no bill.
-export interface CostSlot {
-  round: number | null;
-  arm: string | null;
-}
-
 export type CostBill = { spend: ServedDashboard["rounds"][number]["candidates"][number]["reading"]["spend"] };
 
 // Each served arm's own bill by `round/arm`: a filed round's, and the live round's so far.
@@ -202,13 +195,9 @@ export const COST_REMAINDER_KEY = "cost-remainder";
 // The cost rows, one per served kind in served order, its ink its place. Per round: the round's
 // bill, a stacked band across its candidates. Per candidate: each arm's own bill as served (none
 // filed is unknown, never $0; a served 0 is a measured zero), and beside them the round's remainder
-// as its own outlined mark: the calls its arms share are the round's, split nowhere.
-export function costSeries(
-  dash: ServedDashboard,
-  axis: PlotAxis,
-  slots: readonly CostSlot[],
-  perCandidate: boolean,
-): PlotSeries<MeasurandUnit>[] {
+// as its own outlined mark: the calls its arms share are the round's, split nowhere. A slot of no
+// arm, or ahead of the viewed moment, holds no bill, so none is unknown there.
+export function costSeries(dash: ServedDashboard, axis: PlotAxis, perCandidate: boolean): PlotSeries<MeasurandUnit>[] {
   const { rounds, series } = dash.spend_by_round;
   const kind = (k: number, label: string) => ({ key: `cost-${k}`, label, ink: seriesVar(k), unit: "usd" as const, mark: "stack" as const });
   if (!perCandidate) {
@@ -219,14 +208,14 @@ export function costSeries(
     }));
   }
   const bills = costBills(dash);
-  const own = slots.map((slot) => (slot.arm === null ? null : (bills.get(`${slot.round}/${slot.arm}`) ?? null)));
+  const own = axis.slots.map(({ round, arm, ahead }) => (ahead || arm == null ? null : { spend: bills.get(`${round}/${arm}`)?.spend }));
   const rest = axis.rounds.map(({ round }) => dash.rounds.find((r) => r.round === round)?.remainder ?? null);
   return [
     ...series.map((sr, k) => ({
       ...kind(k, sr.label),
       grain: "slot" as const,
       values: own.map((bill) => bill?.spend?.billed_usd[k] ?? null),
-      unknown: own.map((bill, i) => slots[i]?.arm != null && !bill?.spend),
+      unknown: own.map((bill) => bill !== null && !bill.spend),
     })),
     {
       key: COST_REMAINDER_KEY,

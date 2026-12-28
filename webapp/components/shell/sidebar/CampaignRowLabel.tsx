@@ -30,7 +30,7 @@ export function CampaignRowLabel({ campaign }: { campaign: ListedCampaign | Hier
             ))}
           </span>
         )}
-        <span className="sidebar-tree-name-head">{campaign.label}</span>
+        <span className="ellipsis">{campaign.label}</span>
       </span>
       <span className="sidebar-tree-meta sidebar-tree-meta-marked">
         {started && <PhaseMark status={started.state.status} />}

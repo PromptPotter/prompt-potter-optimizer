@@ -31,7 +31,7 @@ export function LiveSegment({
   const busy = cmd.pending !== null || address === null;
 
   return (
-    <div className="chat-live">
+    <div className="stack-6">
       {notices.map((a) => (
         <div key={a.key} className={cx("chat-activity", `tone-${a.tone}`)}>
           <span className="chat-activity-icon tone-mark" aria-hidden="true" />

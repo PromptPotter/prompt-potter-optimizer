@@ -1,9 +1,6 @@
 import { useEffect, useState } from "react";
-import { readUrl } from "@/lib/api";
-import { API, door } from "@/lib/api/client";
-import { openLiveStream } from "@/lib/live-stream";
-import { useGoneAddress } from "@/lib/state/workspace";
-import type { ActivityState, StampedEnvelope } from "@/lib/api/types";
+import { followCycle } from "@/lib/live-stream";
+import type { ActivityState } from "@/lib/api/types";
 
 interface CycleEventsState extends ActivityState {
   connected: boolean;
@@ -22,27 +19,10 @@ export function useCycleEvents(address: string | null): CycleEventsState {
     setConnected(false);
   }
 
-  const goneAddress = useGoneAddress();
-  const addressGone = goneAddress?.cause === "gone" && goneAddress.address === address;
-
   useEffect(() => {
-    if (address === null || addressGone || !door.streams()) return;
-    // The newest frame's cursor, sent back as read: a reopen asks only what came after it.
-    let cursor: { since: string } | null = null;
-    return openLiveStream<StampedEnvelope>(
-      () => API + readUrl("cycle-events", { address }, cursor ?? {}),
-      { surface: "cycle-events", address },
-      {
-        connected: setConnected,
-        frame: (env) => {
-          // A frame queued across a reconnect would paint and linger: this feed never re-validates.
-          if (env.address !== address) return;
-          cursor = env.sequence === null ? null : { since: String(env.sequence) };
-          setActivity(env.activity);
-        },
-      },
-    );
-  }, [address, addressGone]);
+    if (address === null) return;
+    return followCycle({ address, connected: setConnected, line: (env) => setActivity(env.activity) });
+  }, [address]);
 
   return { ...activity, connected };
 }

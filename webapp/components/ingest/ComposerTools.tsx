@@ -1,4 +1,4 @@
-import { Popover, Switch } from "@/components/ui";
+import { Icon, Popover, Switch } from "@/components/ui";
 
 const THINK_ICON = (
   <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
@@ -15,19 +15,19 @@ const SEARCH_ICON = (
 );
 
 const CODE_ICON = (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <Icon size={16} viewBox="0 0 16 16" strokeWidth={1.4}>
     <path d="M5 4 1.5 8 5 12" />
     <path d="M11 4l3.5 4L11 12" />
     <path d="M9.5 3.5l-3 9" opacity=".6" />
-  </svg>
+  </Icon>
 );
 
 const TOOLS_ICON = (
-  <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true">
+  <Icon size={16} viewBox="0 0 16 16" strokeWidth={1.4}>
     <path d="M2 4.5h5M11 4.5h3M2 11.5h3M9 11.5h5" />
     <circle cx="9" cy="4.5" r="1.8" />
     <circle cx="7" cy="11.5" r="1.8" />
-  </svg>
+  </Icon>
 );
 
 export function ComposerTools() {

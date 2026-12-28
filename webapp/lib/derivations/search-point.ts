@@ -1,14 +1,13 @@
 import type {
   ServedDashboard,
   ArmName,
-  ArmReading,
   CellRow,
-  NodePrompt,
   RunStanding,
   ServedArm,
   ServedRound,
 } from "@/lib/api/types";
 import { OBSERVE_STATES, type ObserveState } from "@/lib/address";
+import type { DocumentAt } from "@/lib/types";
 
 const OBSERVE_LABELS: Record<ObserveState, string> = {
   best: "Best",
@@ -16,91 +15,48 @@ const OBSERVE_LABELS: Record<ObserveState, string> = {
   round: "Round",
 };
 
-export interface ObserveConfig {
-  // `OptSearchPoint.prompts`: per prompt node, its fields and shots.
-  prompts: Record<string, NodePrompt>;
-  config: Record<string, unknown>;
-  // The header its reader names ("selected · C1.3"); never a join key.
-  label: string;
+// One arm of a round, in flight or filed: both reads serve the one `ServedArm` shape.
+export function servedArm(arms: readonly ServedArm[], key: string | null): ServedArm | null {
+  if (!key) return null;
+  return arms.find((a) => a.reading.arm.key === key) ?? null;
 }
 
 // The lead of a failed cells read beside a copy: the copy offers no cells.
 export const COPY_WITHOUT_CELLS = "Copies carry no cells:";
 
 // Keys are the served names, so a paste greps against `round_NNNN.json`; cells are ALL of them, never the render cap.
-export function searchpointCopyChoices({
-  cfg,
-  reading,
-  cells = [],
-}: {
-  cfg: ObserveConfig | null;
-  reading: ArmReading | null;
-  cells?: readonly CellRow[];
-}): { key: string; label: string; data: unknown }[] {
-  const label = reading?.arm.label;
-  const spec = cfg
-    ? {
-        // Only a reading's served label greps against the round file; the decorated header rides `shown_as`.
-        ...(label !== undefined ? { label } : { shown_as: cfg.label }),
-        resolved_params: cfg.config,
-        prompts: cfg.prompts,
-      }
-    : null;
-  const scored = reading ? { ...(spec ?? { label }), scored: reading } : null;
+export function searchpointCopyChoices(
+  arm: ServedArm,
+  cells: readonly CellRow[],
+): { key: string; label: string; data: unknown }[] {
+  const spec = armSpec(arm);
+  const scored = { ...spec, scored: arm.reading };
+  const full = { key: "full", label: `Spec + scores + ${cells.length} cells`, data: { ...scored, cells } };
+  return [
+    { key: "spec", label: "Searchpoint spec", data: spec },
+    { key: "scored", label: "Spec + scores", data: scored },
+    ...(cells.length > 0 ? [full] : []),
+    { key: "text", label: "Prompt + config as text", data: searchpointText(spec) },
+  ];
+}
 
-  const choices: { key: string; label: string; data: unknown }[] = [];
-  if (spec) choices.push({ key: "spec", label: "Searchpoint spec", data: spec });
-  if (scored) choices.push({ key: "scored", label: "Spec + scores", data: scored });
-  if (scored && cells.length > 0) {
-    choices.push({
-      key: "full",
-      label: `Spec + scores + ${cells.length} cells`,
-      data: { ...scored, cells },
-    });
-  }
-  return choices;
+// What an arm ran, as a copy carries it: `{}` where the arm is not announced or resolved yet.
+export function armSpec({ reading, resolved_params, prompts }: ServedArm) {
+  return { label: reading.arm.label, resolved_params: resolved_params ?? {}, prompts: prompts ?? {} };
 }
 
 // NOT the runnable string: the backend renders that per node, and nothing serves it.
-export function searchpointText(cfg: ObserveConfig): string {
+function searchpointText({ resolved_params, prompts }: ReturnType<typeof armSpec>): string {
   const lines: string[] = [];
-  for (const [node, p] of Object.entries(cfg.prompts)) {
+  for (const [node, p] of Object.entries(prompts)) {
     for (const [key, v] of Object.entries(p.fields)) {
       if (v.trim()) lines.push(`${node}.${key}:\n${v.trim()}\n`);
     }
     if (p.shots.length > 0) lines.push(`${node}.shots: ${p.shots.join(", ")}\n`);
   }
   if (lines.length === 0) lines.push("(this searchpoint carries no prompt fields)\n");
-  lines.push(`pipeline config:\n${JSON.stringify(cfg.config, null, 2)}`);
+  lines.push(`pipeline config:\n${JSON.stringify(resolved_params, null, 2)}`);
   return lines.join("\n");
-}
-
-// A node asks for the prompt IT runs (absent = none); the whole searchpoint for every node's.
-export function armObserveConfig(
-  arm: ServedArm | null,
-  label: string,
-  nodeId?: string | null,
-): ObserveConfig | null {
-  if (!arm) return null;
-  const prompts = arm.prompts ?? {};
-  const own = nodeId ? prompts[nodeId] : undefined;
-  return {
-    prompts: nodeId ? (own ? { [nodeId]: own } : {}) : prompts,
-    config: arm.resolved_params ?? {},
-    label,
-  };
-}
-
-type ObserveTarget = Pick<ArmName, "key" | "round" | "label">;
-
-// Served `leading` is the arm the selector read the round off, so a held round still has one.
-function roundObserveTarget(dash: ServedDashboard | null, round: number): ObserveTarget | null {
-  return dash?.rounds.find((x) => x.round === round)?.leading ?? null;
-}
-
-// Names the arm alone: its reading is the round read's (`useRound`), the one source of a round.
-export interface ObservePoint extends ObserveTarget {
-  title: string;
 }
 
 export interface ObserveSelection {
@@ -111,7 +67,8 @@ export interface ObserveSelection {
 export interface ObserveSubject {
   state: ObserveState;
   options: { value: ObserveState; label: string }[];
-  point: ObservePoint | null;
+  // Its label says how it stands ("best · C1.3").
+  point: DocumentAt | null;
   // The round as served, its verdict too, so a card names one round; null for the one no file
   // holds yet (`round_axis.unfiled`).
   reading: ServedRound | null;
@@ -119,7 +76,7 @@ export interface ObserveSubject {
   live: boolean;
 }
 
-function subjectTitle(state: ObserveState, target: ObserveTarget, inFlight: boolean): string {
+function subjectTitle(state: ObserveState, target: ArmName, inFlight: boolean): string {
   switch (state) {
     case "round":
       return `round ${target.round} · ${target.label}`;
@@ -135,7 +92,9 @@ function closedRound(dash: ServedDashboard | null, round: number): ServedRound |
   return dash.rounds.find((x) => x.round === round) ?? null;
 }
 
+// *address* is the viewed cycle's, whose *dash* and *standing* these are.
 export function resolveObserveSubject(
+  address: string | null,
   dash: ServedDashboard | null,
   standing: RunStanding | null,
   selection: ObserveSelection,
@@ -144,10 +103,11 @@ export function resolveObserveSubject(
   const latest = dash?.observed ?? null;
   const liveRound = dash?.round_axis.live ?? null;
   const inFlight = latest !== null && latest.round === liveRound;
-  const targets: Record<ObserveState, ObserveTarget | null> = {
+  const targets: Record<ObserveState, ArmName | null> = {
     best: standing?.selection ?? null,
     latest,
-    round: selection.round != null ? roundObserveTarget(dash, selection.round) : null,
+    // Served `leading` is the arm the selector read the round off, so a held round still has one.
+    round: dash?.rounds.find((x) => x.round === selection.round)?.leading ?? null,
   };
   const asked = selection.observe && targets[selection.observe] ? selection.observe : null;
   const followsLive = !asked && !targets.round;
@@ -163,7 +123,10 @@ export function resolveObserveSubject(
       value: s,
       label: s === "round" && selection.round != null ? `Round ${selection.round}` : OBSERVE_LABELS[s],
     })),
-    point: target && { ...target, title: subjectTitle(state, target, state === "latest" && inFlight) },
+    point:
+      address === null || target === null
+        ? null
+        : { address, round: target.round, arm: target.key, label: subjectTitle(state, target, inFlight) },
     reading,
     round,
     live: round != null && round === liveRound,

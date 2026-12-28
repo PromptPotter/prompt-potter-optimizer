@@ -5,7 +5,6 @@ const WIDTH = 11;
 export const HeartIcon = memo(function HeartIcon({ filled = true }: { filled?: boolean }) {
   return (
     <svg
-      className="heart-icon"
       width={WIDTH}
       height={(WIDTH / 7) * 6}
       viewBox="0 0 7 6"

@@ -18,16 +18,15 @@ import {
 } from "@/lib/api/types";
 import { cssPct, filled, fmtAgo } from "@/lib/format";
 import { readyData, useRead } from "@/lib/hooks/useRead";
-import { useMachineStatus } from "@/lib/hooks/useMachineStatus";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
 import { openView } from "@/lib/state/workspace";
-import { ACCOUNT, couponRead, quotaRead, commands } from "@/lib/api";
+import { ACCOUNT, couponRead, machineStatusRead, quotaRead, commands } from "@/lib/api";
 
 export function AccountUsageTab() {
   const read = useRead(quotaRead());
   const coupon = useRead(couponRead());
-  const machine = readyData(useMachineStatus());
+  const machine = readyData(useRead(machineStatusRead()));
   return (
     <>
       <ReadState read={coupon} subject="your allowance">

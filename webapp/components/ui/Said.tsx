@@ -27,7 +27,7 @@ export function Said({
     <span className={cx("said", `tone-${tone}`, className)} role={live ? "status" : undefined}>
       {detail ? <Term content={detail}>{label}</Term> : label}
       {value ? <strong className="said-value"> {value}</strong> : null}
-      {sub ? <span className="said-sub"> {sub}</span> : null}
+      {sub ? ` ${sub}` : null}
     </span>
   );
 }

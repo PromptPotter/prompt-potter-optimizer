@@ -22,7 +22,7 @@
 .line.dashed{stroke-dasharray:6 4}
 .dots{fill:none;stroke:var(--ink);stroke-width:4;stroke-linecap:round}
 .ribbon{fill:var(--ink);fill-opacity:.16}
-.whisker{fill:none;stroke:var(--color-ci);stroke-width:1.5}
+.whisker{fill:none;stroke:var(--color-text-secondary);stroke-width:1.5}
 .glyph{overflow:visible}
 .point{fill:var(--color-background-primary);stroke:var(--ink);stroke-width:1.5}
 .point.filled{fill:var(--ink)}
@@ -102,7 +102,7 @@
 /* A row inks its marks with its own colour (a tone its caller's class sets) unless it is handed a categorical ink. */
 .interval{stroke:currentColor;stroke-width:1.5}
 .rowPoint{fill:var(--ink,currentColor)}
-.row[style] .interval{stroke:var(--color-ci)}
+.row[style] .interval{stroke:var(--color-text-secondary)}
 .rowValue{flex:0 0 auto}
 @container column (max-width: 640px){
   .rowValue{flex-basis:100%}

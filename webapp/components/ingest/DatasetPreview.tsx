@@ -29,7 +29,7 @@ export function DatasetPreview({ held }: { held: HeldDraft }) {
   }));
 
   return (
-    <div className="ds-preview">
+    <div>
       <p className="ds-preview-caption">
         First {rows.length} of {held.n_samples.toLocaleString()} rows
       </p>

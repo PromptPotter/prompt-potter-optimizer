@@ -54,7 +54,7 @@ export function LeaderRoster({ leader, onRead }: { leader: LeaderEvidence; onRea
           ) : (
             <span className="ev-subject">{reading?.label ?? r.label ?? r.pin.address}</span>
           )}{" "}
-          <span className="l4-dim">
+          <span className="text-dim">
             {reading ? SUBJECT_KIND_LABELS[reading.kind] : "not read"} · {r.lead}
             {r.pin.lens ? " · masked" : ""}
             {r.pin.samples ? ` · ${r.pin.samples.length} samples` : ""}
@@ -90,7 +90,7 @@ export function LeaderRoster({ leader, onRead }: { leader: LeaderEvidence; onRea
     },
   ];
   return (
-    <section className="ev-roster" aria-label="What Leader reads">
+    <section className="stack-6" aria-label="What Leader reads">
       <DataTable ariaLabel="What Leader reads" columns={columns} rows={rows} getRowId={(r) => pinText(r.pin)} maxHeight="40vh" />
       {evidence?.comparability.roster_note && <p className="note-info">{evidence.comparability.roster_note}</p>}
       {rows.map((r) => r.refused && <Said key={pinText(r.pin)} tone="warn" label={`${r.pin.address}: ${r.refused}`} />)}
