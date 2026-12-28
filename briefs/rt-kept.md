@@ -1,0 +1,16 @@
+# rt-kept: a kept answer names everything it was made from, and keeping one costs nothing that grows
+
+Base: `3b6482f060` on `origin/base/roots21`. Read `briefs/common.md`, `briefs/roots_common.md`, `docs/architecture.md` § 0 and § 0.5, and `application/read_model.py` whole.
+
+An outside reader compared a living process with a fresh one over 124 random steps and 10,610 reads: no page showed a wrong number. It found what follows. One root holds them: the keeper (`read_model.py`) is told a name and a weight by hand at each place, so a name can miss an input and a weight can be paid again.
+
+**1. Past the kept weight (64 MiB), every cell is graded again at each ask, and each new answer walks the whole kept list** (`read_model.py::_leaving`, about 11 ms a cell). Every arm's sheet asked twice, 200 cells an arm: 7,000 cells of 10 KB took 11.5 s and then 14.0 s, where the code before `perf(reads)` took 6.0 and 5.3; 22,000 cells of 1.2 KB took 60.7 s and then **233 s**, before 8.6 s and 0.02 s.
+   Wanted: the oldest leaves from the front with a running weight, no copy and no walk; an arm's rows are ONE answer, signed by their filed answers; the evaluator's facts (1,480 of a cell's 2,690 bytes) are held once and not with each cell. A round of asks larger than what fits must not cost more than grading once each. Measure with a script of your own, on one machine, before (the commit before `perf(reads): an open page costs what moved`) against after, several times; the second ask at 22,000 cells is the number that counts.
+**2. A kept grade does not name the part the optimizer elects on** (`closed_rounds.py`, the key holds `evaluator.id`; `formula/compiler.py` files why a part is missing only for the parts a role or `elects_on` reads). In one process that ran campaign A (elects on `fitness`), campaign B with the same map (elects on a part one cell in four cannot answer) elects for two rounds where alone it halts in round 1. Reaches programs that run several campaigns in one process. Wanted: the evaluator states one digest of all its reader was compiled with (its id, the elected part, verifier-graded, the running nodes); the id stays what a comparison uses.
+**3. `runs_with`** (`pipeline_responses.py`) signs the config and not the model cards its resolution reads, so after a host's edit of `model_catalogue.yaml` a tree names a level the campaign no longer resolves to. Wanted: no second signature, the answer is held on the `Resolution`.
+**4. The account's trail is not told that a run halted**: `TrailParams` (`read_params.py`) names the store's logs beside the account's.
+**5. The smaller ones, if the shape you build closes them by itself:** `load_rates` keeps twice, the second signed by newer files than it was made from: one keeping. An evaluator that reads a cold file's fields signs its kept rows by that file too. `account_version` (`hierarchy_listing.py`) lists `*.json` only, so a hand edit of `model_catalogue.yaml` or of an optimizer's manifest tells no open page.
+
+**Size:** the keeper ends smaller, in lines and in the arguments a caller hands it. No number a page shows moves, no key, no request.
+**Proof:** the timings; 2 and 3 as throwaways through the real doors; a random walk of your own over reads and writes, living against fresh, a few minutes.
+At most three links.
