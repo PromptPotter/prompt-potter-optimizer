@@ -49,6 +49,7 @@ from promptpotter.infrastructure.llm.spend_book import (
     Billed,
     CallLabel,
     ReportedSpend,
+    SendAsk,
     SendBound,
     SendOutcome,
     SpendBook,
@@ -365,8 +366,6 @@ def _pay(
     with (
         scoped(ledger=ledger),
         scoped(book=spend_book() if book is None else book),
-        admitted(
-            CallLabel("backend", "backend"), bound_send, model="openai/gpt-4o", provider="openrouter", paid_by="host"
-        ) as send,
+        admitted(SendAsk(CallLabel("backend", "backend"), bound_send, "host", "openai/gpt-4o", "openrouter")) as send,
     ):
         send.close(_billed(Billed(TokenAccount(input=input_tokens, output=output_tokens), cost_usd)))

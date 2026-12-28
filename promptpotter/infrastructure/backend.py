@@ -15,7 +15,6 @@ from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import (
     BackendUnreachableError,
     CellConnector,
-    InProcessRun,
     InProcessWorkload,
     PricedPair,
     ReplyReader,
@@ -43,6 +42,7 @@ from promptpotter.infrastructure.llm.spend_book import (
     CallLabel,
     HeldOut,
     ReportedSpend,
+    SendAsk,
     SendBound,
     SendOutcome,
     admitted,
@@ -382,85 +382,58 @@ class BackendClient[C: CellConnector]:
         still be working: a read timeout is terminal."""
         payload = self._connector.wire_adapter(sample, pipeline_params)
         paid_by = self.cells_paid_by(pipeline_params)
+        ask = None if bound is None else SendAsk(CELL, bound, paid_by)
         if self._connector.execution != "remote_http":
-            return await self._in_process_until_admitted(
-                sample, payload, bound=bound, pairs=pairs, billed=billed, paid_by=paid_by
-            )
-        if bound is None:
+            # A `HeldOut` leaves as raised, its ticket and slot given back: its phase sends the row again.
+            while True:
+                # Backpressure before the slot: a cell held by a cooldown must hold no machine slot.
+                machine = self._machine_slots.hold() if self._machine_slots is not None else contextlib.nullcontext()
+                async with self.backpressure.send() as ticket, machine:
+                    try:
+                        data = await self._in_process_cell(sample, payload, pairs, ask, billed)
+                    except CellThrottledError as exc:
+                        self.backpressure.throttled(ticket, headers=None, body=str(exc))
+                        continue
+                    self.backpressure.eased(ticket)
+                    return data
+        if ask is None:
             raise RuntimeError("a remote cell is held whole, so it needs the bound its nodes serve")
         sends = CellSends(sample.query, drawn_budget())
-        answer = await self._post_until_answered(payload, sends, bound=bound, billed=billed, paid_by=paid_by)
+        answer = await self._post_until_answered(payload, sends, ask, billed)
         if answer.outcome.failure is not None:
             raise FailedSendError(answer.outcome)
         if answer.data is None:
             raise ValueError(f"backend answered HTTP {answer.outcome.status} with no answer to read")
         return answer.data
 
-    async def _in_process_until_admitted(
-        self,
-        sample: Sample,
-        payload: dict[str, Any],
-        *,
-        bound: SendBound | None,
-        pairs: Mapping[str, PricedPair],
-        billed: CellBilling,
-        paid_by: KeySource,
-    ) -> dict[str, Any]:
-        run = self._connector.in_process_run
-        if run is None:
-            raise RuntimeError(f"execution={self._connector.execution!r} but no in_process_run wired")
-        # A `HeldOut` leaves as raised, its ticket and slot given back: its phase sends the row again.
-        while True:
-            # Backpressure before the slot: a cell held by a cooldown must hold no machine slot.
-            machine = self._machine_slots.hold() if self._machine_slots is not None else contextlib.nullcontext()
-            async with self.backpressure.send() as ticket, machine:
-                try:
-                    data = await self._in_process_cell(
-                        run, sample, payload, bound=bound, pairs=pairs, billed=billed, paid_by=paid_by
-                    )
-                except CellThrottledError as exc:
-                    self.backpressure.throttled(ticket, headers=None, body=str(exc))
-                    continue
-                self.backpressure.eased(ticket)
-                return data
-
     async def _post_until_answered(
-        self, payload: dict[str, Any], sends: CellSends, *, bound: SendBound, billed: CellBilling, paid_by: KeySource
+        self, payload: dict[str, Any], sends: CellSends, ask: SendAsk, billed: CellBilling
     ) -> _Answered:
         # Its first send held out (`HeldOut`) is handed back to its phase; a resend has begun, and
         # its resend budget and outage clock ride this call, so it waits for the room at its door.
-        answer = await self._post_once(payload, sends, bound=bound, billed=billed, paid_by=paid_by)
         waited = None
+        answer = await self._post_once(payload, sends, ask, billed, waited)
         while not isinstance(answer, _Answered):
             if isinstance(answer, _Unreachable):
                 await self._wait_out_outage(answer, sends)
             elif answer.wait_s:
                 await send_pacing.held_wait(answer.wait_s, "backend")
-            waited = await room(CELL, bound, model=None, paid_by=paid_by, waited=waited)
+            waited = await room(ask, waited)
             try:
-                answer = await self._post_once(
-                    payload, sends, bound=bound, billed=billed, paid_by=paid_by, waited=waited
-                )
+                answer = await self._post_once(payload, sends, ask, billed, waited)
                 waited = None
             except HeldOut:
                 answer = _Resend(0.0)
         return answer
 
     async def _post_once(
-        self,
-        payload: dict[str, Any],
-        sends: CellSends,
-        *,
-        bound: SendBound,
-        billed: CellBilling,
-        paid_by: KeySource,
-        waited: str | None = None,
+        self, payload: dict[str, Any], sends: CellSends, ask: SendAsk, billed: CellBilling, waited: str | None
     ) -> _Answered | _Resend | _Unreachable:
         """One send, its ticket and admission closed before it returns; one the door holds out
         raises `HeldOut`, its ticket given back."""
         client = self.http
         async with self.backpressure.send() as ticket:
-            with admitted(CELL, bound, model=None, provider=None, paid_by=paid_by, waited=waited) as admission:
+            with admitted(ask, waited) as admission:
                 lap = stopwatch()
                 try:
                     # The cell's envelope and the run's wall clock end the wait, as a HALTED cut.
@@ -538,21 +511,21 @@ class BackendClient[C: CellConnector]:
 
     async def _in_process_cell(
         self,
-        run: InProcessRun,
         sample: Sample,
         payload: dict[str, Any],
-        *,
-        bound: SendBound | None,
         pairs: Mapping[str, PricedPair],
+        ask: SendAsk | None,
         billed: CellBilling,
-        paid_by: KeySource,
     ) -> dict[str, Any]:
+        run = self._connector.in_process_run
+        if run is None:
+            raise RuntimeError(f"execution={self._connector.execution!r} but no in_process_run wired")
         with contextlib.ExitStack() as hold:
             admission: Admission | None = None
-            if bound is not None and self._connector.holds_own_sends:
-                hold.enter_context(reserved(CELL, bound, paid_by=paid_by))
-            elif bound is not None:
-                admission = hold.enter_context(admitted(CELL, bound, model=None, provider=None, paid_by=paid_by))
+            if ask is not None and self._connector.holds_own_sends:
+                hold.enter_context(reserved(ask))
+            elif ask is not None:
+                admission = hold.enter_context(admitted(ask))
             lap = stopwatch()
             try:
                 result = await run(self.workload, sample, payload, pairs)

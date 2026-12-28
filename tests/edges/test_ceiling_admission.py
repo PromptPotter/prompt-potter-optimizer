@@ -20,7 +20,8 @@ from promptpotter.domain.cycle_state import LEDGER_SPEND
 from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.spend import Budget, HeldBudget
-from promptpotter.infrastructure.llm.spend_book import SendBound
+from promptpotter.infrastructure.backend import CELL
+from promptpotter.infrastructure.llm.spend_book import SendAsk, SendBound
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import PotterError
 
@@ -47,7 +48,7 @@ def test_forks_launched_side_by_side_hold_one_ceiling_between_them(
     )
     beside = _armed(built_stores, fork_b, held_b)
     eighth = SendBound(input_tokens=0, output_tokens=0, usd=0.125)
-    assert beside.fits(eighth, paid_by="host", kind="backend") == 4, (
+    assert beside.fits(SendAsk(CELL, eighth, "host")) == 4, (
         "fork b's book spends what fork a still holds: two forks, two ceilings"
     )
     # A third fork is refused while its siblings hold the ceiling whole.

@@ -29,6 +29,7 @@ from promptpotter.infrastructure.llm.spend_book import (
     CallLabel,
     HeldOut,
     ReportedSpend,
+    SendAsk,
     admitted,
     answered,
 )
@@ -169,9 +170,7 @@ class _ProgramCalls:
                 sent=sent,
                 max_tokens=max_tokens,
             )
-            admission = hold.enter_context(
-                admitted(_SEND, bound, model=model, provider=provider, paid_by=self.key.paid_by)
-            )
+            admission = hold.enter_context(admitted(SendAsk(_SEND, bound, self.key.paid_by, model, provider)))
         except (SendRefusedError, HeldOut) as unsent:
             raise self.end(unsent) from None
         return hold, admission

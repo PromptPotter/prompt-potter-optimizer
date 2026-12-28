@@ -18,7 +18,7 @@ from promptpotter.infrastructure.llm.registry import openai_compat_spec
 from promptpotter.infrastructure.llm.reuse_cache import recorded_reply
 from promptpotter.infrastructure.llm.send_failure import FailedSendError, failed_send
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, SendBudget
-from promptpotter.infrastructure.llm.spend_book import CallLabel, HeldOut, bound_book, filed, room
+from promptpotter.infrastructure.llm.spend_book import CallLabel, HeldOut, SendAsk, bound_book, filed, room
 from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.infrastructure.llm.wallet import account_stores, keyed_client, sending_key
 from promptpotter.infrastructure.run_scope import scoped
@@ -84,15 +84,13 @@ async def _held(one: GraderAsk) -> str | None:
     book, spec = bound_book(), openai_compat_spec(one.provider)
     if book is None or spec is None or account_stores(f"grader {one.part}").evaluator_reuse.held(one.key) is not None:
         return None
-    label = filed(CallLabel(one.part, "judge"))
-    bound = await request_bound(account_stores(label.node).root.home, spec, one.provider, request)
-    paid_by = sending_key(one.provider).paid_by
-    what, waited = f"{label.node} on {request.model}", None
+    bound = await request_bound(account_stores(one.part).root.home, spec, one.provider, request)
+    send = filed(SendAsk(CallLabel(one.part, "judge"), bound, sending_key(one.provider).paid_by, request.model))
+    waited = None
     while True:
-        waited = await room(label, bound, model=request.model, paid_by=paid_by, waited=waited)
+        waited = await room(send, waited)
         with suppress(HeldOut):
-            each = book.expected(bound, label.node)
-            return book.hold(each, label, what=what, paid_by=paid_by, ledger=None, waited=waited)
+            return book.hold(book.expected(send), ledger=None, waited=waited)
 
 
 async def ask_amount(one: GraderAsk) -> MeterAmount:

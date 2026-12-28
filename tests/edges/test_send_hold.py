@@ -22,7 +22,7 @@ from promptpotter.domain.phases import StopReason
 from promptpotter.domain.records.money import CallPrice, Hold
 from promptpotter.domain.spend import Budget, KeySource, TokenAccount
 from promptpotter.infrastructure.ledger import CycleEventLog
-from promptpotter.infrastructure.llm.spend_book import Billed, CallLabel, SendBound, admitted
+from promptpotter.infrastructure.llm.spend_book import Billed, CallLabel, SendAsk, SendBound, admitted
 from promptpotter.infrastructure.producer_lock import this_producer
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store import io
@@ -55,19 +55,13 @@ def test_a_settle_lands_its_bills_and_its_close_in_one_locked_write(
         raise OSError("the ledger's disk is full")
 
     for ledger_refuses in (False, True):
-        book = spend_book(1.0)
+        book, bound = spend_book(1.0), SendBound(input_tokens=2_000, output_tokens=800, usd=0.5)
         with (
             scoped(ledger=CycleEventLog(tmp_path / f"ledger-{ledger_refuses}.jsonl")),
             scoped(book=book),
             pytest.raises(OSError) if ledger_refuses else contextlib.nullcontext(),
             monkeypatch.context() as spy,
-            admitted(
-                CallLabel("backend", "backend"),
-                SendBound(input_tokens=2_000, output_tokens=800, usd=0.5),
-                model="openai/gpt-4o",
-                provider="openrouter",
-                paid_by="host",
-            ) as parts,
+            admitted(SendAsk(_CELL, bound, "host", "openai/gpt-4o", "openrouter")) as parts,
         ):
             before, locked[:] = len(read_lines(built_stores.charges.path)), []
             spy.setattr(io, "_locked", spied_lock)
@@ -81,10 +75,10 @@ def test_a_settle_lands_its_bills_and_its_close_in_one_locked_write(
         assert locked.count(built_stores.charges.path) == 1, "a settle took the book's lock twice"
         assert _room(book).usd == pytest.approx(1.0 - 0.05), "a settle left its book holding another sum than it billed"
     # A hold lost to a crash bills less than was spent; a settle lost leaves its hold out.
-    charges, bound = ChargeBook(tmp_path), Budget(usd=0.2, tokens=0)
+    charges, held = ChargeBook(tmp_path), Budget(usd=0.2, tokens=0)
     price = CallPrice(kind="backend", model=None, provider=None, read="reported", usd=0.1)
     acts: list[tuple[str, Callable[[], object], int]] = [
-        ("hold", lambda: charges.file(Hold.account("h1", bound, parent=None)), 1),
+        ("hold", lambda: charges.file(Hold.account("h1", held, parent=None)), 1),
         ("settle", lambda: charges.settle("h1", "host", [(price, 5)]), 0),
         ("release", lambda: charges.release("h1"), 0),
     ]
@@ -146,13 +140,13 @@ def test_a_duplicate_key_refuses_inside_the_write_under_two_writers(tmp_path: Pa
 
 @pytest.mark.usefixtures("run_bound")
 def test_every_level_holds_a_sends_whole_bound_whatever_such_sends_billed_before() -> None:
-    worst = SendBound(input_tokens=0, output_tokens=1000, usd=0.125)
+    worst = SendAsk(_CELL, SendBound(input_tokens=0, output_tokens=1000, usd=0.125), "host")
     for reserve in (0.5, None, 1.0):
         own = spend_book(0.5, usd_reserve=reserve)
-        assert own.fits(worst, paid_by="host", kind="backend") == 4, f"reserve {reserve}: the bound holds"
-        held = [own.hold(worst, _CELL, what="cell", paid_by="host", ledger="cells.jsonl") for _ in range(4)]
+        assert own.fits(worst) == 4, f"reserve {reserve}: the bound holds"
+        held = [own.hold(worst, ledger="cells.jsonl") for _ in range(4)]
         for hold in held:
-            booked(own.charges, _bill(hold, worst.usd or 0.0))
+            booked(own.charges, _bill(hold, 0.125))
         assert own.exhausted() is ErrorCategory.SPEND_CEILING, f"reserve {reserve}: billed, no stop"
     # A host-paid send asks the box's reserve its whole bound whatever key its level spends: an own-key cell
     # lends it nothing, and the own key's spend draws none of the reserve.
@@ -188,7 +182,7 @@ def test_every_level_holds_a_sends_whole_bound_whatever_such_sends_billed_before
         with scoped(reservation=reservation) if reservation else contextlib.nullcontext():
             for bound, paid_by, ledger, refused in sends:
                 with pytest.raises(HostAllowanceExhaustedError) if refused else contextlib.nullcontext() as past:
-                    book.hold(bound, _OPTIMIZER, what="a send", paid_by=paid_by, ledger=ledger)
+                    book.hold(SendAsk(_OPTIMIZER, bound, paid_by), ledger=ledger)
                 assert past is None or run_end(past.value).reason is StopReason.HOST_ALLOWANCE, (
                     f"{name}: a run stopped past the coupon read as another stop"
                 )

@@ -28,10 +28,9 @@ from promptpotter.domain.phases import CampaignPhase
 from promptpotter.domain.records.run_phase import PhaseRecord, Running, RunPhaseRecord
 from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.run_mode import RunMode
-from promptpotter.infrastructure.backend import CELL
 from promptpotter.infrastructure.ledger import CycleEventLog, append_record, bound_ledger
 from promptpotter.infrastructure.llm.pricing import refresh_rates
-from promptpotter.infrastructure.llm.spend_book import SpendBook, bound_book, filed
+from promptpotter.infrastructure.llm.spend_book import SendAsk, SpendBook, bound_book, filed
 from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
 from promptpotter.infrastructure.run_scope import held, rescope, run_scope
 from promptpotter.infrastructure.store.read_model import LedgerIndex, Projecting, Projection
@@ -54,9 +53,8 @@ async def open_launch(session: Session) -> Concluded:
 
     if (book := bound_book()) is not None and (cell := await cell_bound(session, session.pipeline_params)) is not None:
         # After the evaluator, which the stop this raises is finalized with.
-        book.refuse_unpriced(
-            cell, filed(CELL).kind, NEXT_CELL, session.backend_client.cells_paid_by(session.pipeline_params)
-        )
+        ask = filed(SendAsk(NEXT_CELL, cell, session.backend_client.cells_paid_by(session.pipeline_params)))
+        book.refuse_unpriced(ask, ask.label.kind)
     # The launch's one session open, before round 0's door sends a cell.
     await session.backend_client.init_session(session.bank.samples, session.answer_terms)
     return launch_origin(session, list(session.drawn.search))

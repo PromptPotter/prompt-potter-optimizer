@@ -35,7 +35,7 @@ from promptpotter.infrastructure.llm.base import ProviderKey
 from promptpotter.infrastructure.llm.pricing import priced_pair
 from promptpotter.infrastructure.llm.send_failure import failed_send
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS
-from promptpotter.infrastructure.llm.spend_book import Billed, CallLabel, admitted, answered, reservation_left
+from promptpotter.infrastructure.llm.spend_book import Billed, CallLabel, SendAsk, admitted, answered, reservation_left
 from promptpotter.shared.errors import InputAuthor
 from promptpotter.shared.extras import Extra
 from promptpotter.shared.tls import tls_context
@@ -135,7 +135,7 @@ async def container_send[R](
     tokens: Callable[[R], TokenAccount | None],
 ) -> tuple[R, TokenAccount | None]:
     """One send settled on what the container reports it spent: its every attempt is the container's."""
-    with admitted(label, reservation_left(), model=model, provider=provider, paid_by=key.paid_by) as admission:
+    with admitted(SendAsk(label, reservation_left(), key.paid_by, model, provider)) as admission:
         try:
             ran = await run()
         except Exception as exc:

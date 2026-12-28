@@ -32,10 +32,9 @@ from promptpotter.domain.records.rounds import RoundWarningRecord
 from promptpotter.domain.scoring import GradedCell
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
-from promptpotter.infrastructure.backend import CELL
 from promptpotter.infrastructure.ledger import append_record
-from promptpotter.infrastructure.llm.spend_book import SendBound, bound_book, filed, until_moved
-from promptpotter.infrastructure.llm.telemetry import bound_round
+from promptpotter.infrastructure.llm.spend_book import CallLabel, SendAsk, SendBound, bound_book, filed, until_moved
+from promptpotter.infrastructure.llm.telemetry import bound_round, filed_kind
 from promptpotter.infrastructure.run_scope import held, run_scope
 from promptpotter.infrastructure.store.command_log import LookaheadWindow, effective_lookahead
 from promptpotter.infrastructure.store.io import Listening
@@ -57,7 +56,7 @@ def _dearest(bounds: Sequence[SendBound | None]) -> SendBound | None:
     )
 
 
-NEXT_CELL = "the next cell"
+NEXT_CELL = CallLabel("the next cell", "backend")
 
 
 def _armed(session: Session, kind: MeasurementRole) -> LookaheadWindow:
@@ -264,18 +263,18 @@ class _ScoringPhase[K: Hashable]:
         self.gauge = None if (flight := run_scope().flight) is None else held(flight, FlightGauge)
         self.client = self.session.backend_client
         self.cancels = self.client.connector.cancel_stops_billing
-        self.payer = self.client.cells_paid_by(*(w.ctx.search_point.pipeline_params for w in self.walks if w))
+        payer = self.client.cells_paid_by(*(w.ctx.search_point.pipeline_params for w in self.walks if w))
         self.ceiling = self.client.connector.max_cells_in_flight
         self.book = bound_book()
-        self.label = filed(CELL)
+        self.ask = None if self.cell is None else filed(SendAsk(NEXT_CELL, self.cell, payer))
         # A pass the book's ceilings do not meter is neither admitted against them nor stopped by them.
-        self.unbounded = self.book is not None and not self.book.binds(self.label.kind)
+        self.unbounded = self.book is not None and not self.book.binds(filed_kind(NEXT_CELL.kind))
 
     def affordable(self) -> int:
         # Calls out are counted here, not read off the book: a cell launched this step holds nothing yet.
-        if self.book is None or self.cell is None or self.unbounded:
+        if self.book is None or self.ask is None or self.unbounded:
             return sys.maxsize
-        return self.book.fits(self.cell, paid_by=self.payer, kind=self.label.kind) - self.out()
+        return self.book.fits(self.ask) - self.out()
 
     def racing(self) -> dict[int, Walk]:
         return {i: walk for i, walk in enumerate(self.walks) if walk is not None and walk.outcome is None}
@@ -590,15 +589,13 @@ class _ScoringPhase[K: Hashable]:
         if not calls and not full:
             # The door's own read: it raises the refusal `hold` would, naming the ceiling that binds, or answers the
             # sends of a run beside this one that fill the room, whose close rings this wait.
-            book, cell, label, payer = self.book, self.cell, self.label, self.payer
-            on = () if book is None or cell is None else book.reading(cell, label, what=NEXT_CELL, paid_by=payer)
+            book, ask = self.book, self.ask
+            on = () if book is None or ask is None else book.reading(ask, book.money)
             if not on:
                 at = f"{len(walk.results)}/{walk.budget}"
                 raise RuntimeError(f"scoring phase stalled: nothing out or to take at query {at}")
-            assert book is not None and cell is not None, "a reading waits on sends of its book"
-            pause = run_scope().pause
-            closed = until_moved(book, cell, label, what=NEXT_CELL, paid_by=payer, waits_on=on, pause=pause)
-            polls.append(asyncio.ensure_future(closed))
+            assert book is not None and ask is not None, "a reading waits on sends of its book"
+            polls.append(asyncio.ensure_future(until_moved(book, ask, on)))
         watched = set[asyncio.Future[Any]](calls)
         rung_by = run_control().rung_by
         if rung_by and armed[:2] != effective_lookahead(MAX_SPEED, self.ceiling)[:2]:

@@ -48,6 +48,7 @@ from promptpotter.infrastructure.llm.spend_book import (
     Booked,
     CallLabel,
     HeldOut,
+    SendAsk,
     SendBound,
     admitted,
     answered,
@@ -420,28 +421,24 @@ class OpenAICompatibleClient:
 
     async def _admitted_send(
         self,
-        label: CallLabel,
+        ask: SendAsk,
+        backpressure: Backpressure,
         *,
-        model: str,
         hosts: str,
-        bound: SendBound,
         send: Callable[[], Awaitable[_R]],
         billed: Callable[[_R], Billed | None],
     ) -> tuple[_R, Booked]:
         """``billed`` answers ``None`` for a reply that reports no usage, which leaves the send
         unreported; beside the reply, what every attempt booked, each read as its admission closed."""
-        backpressure = self._backpressure.setdefault(model, Backpressure(f"{self._provider_name} {model}"))
         budget = drawn_budget()
         booked = Booked()
         waited = None
         while True:
             # The spend book's room first, then the brake: a send waiting on either holds nothing.
-            waited = await room(label, bound, model=model, paid_by=self._key.paid_by, waited=waited)
+            waited = await room(ask, waited)
             try:
                 async with backpressure.send() as ticket:
-                    with admitted(
-                        label, bound, model=model, provider=self._provider, paid_by=self._key.paid_by, waited=waited
-                    ) as admission:
+                    with admitted(ask, waited) as admission:
                         waited = None
                         try:
                             reply = await send()
@@ -451,7 +448,7 @@ class OpenAICompatibleClient:
                             booked = booked.plus(admission.booked)
                             refused = {
                                 ErrorCategory.PROVIDER_CREDIT: "refused the call for lack of credit",
-                                ErrorCategory.KEY_REJECTED: f"rejected the {KEY_SOURCE_LABELS[self._key.paid_by]}",
+                                ErrorCategory.KEY_REJECTED: f"rejected the {KEY_SOURCE_LABELS[ask.paid_by]}",
                             }
                             if outcome.failure in refused:
                                 raise SendRefusedError(
@@ -466,7 +463,7 @@ class OpenAICompatibleClient:
                             wire = isinstance(exc, httpx.HTTPError | FailedSendError)
                             if not wire and outcome.failure is not ErrorCategory.CONNECTION:
                                 raise
-                            what = f"{self._provider_name} {label.node}{hosts}"
+                            what = f"{self._provider_name} {ask.label.node}{hosts}"
                             wait = budget.resend_wait(what, type(exc).__name__, lost=not outcome.resendable)
                             if wait is None:
                                 said = f"asked{hosts}: {outcome.detail}" if hosts else outcome.detail
@@ -478,7 +475,7 @@ class OpenAICompatibleClient:
             except HeldOut:
                 # Its ticket is given back: it waits for the room again.
                 continue
-            await send_pacing.held_wait(wait, f"{label.node} {self._provider_name}")
+            await send_pacing.held_wait(wait, f"{ask.label.node} {self._provider_name}")
 
     async def _post(self, body: dict[str, Any]) -> httpx.Response:
         http = wire_client(self._spec.base_url, timeout_s=self._spec.timeout)
@@ -638,11 +635,11 @@ class OpenAICompatibleClient:
                 raise FailedSendError(replied(code, headers=reply.headers, said=reply.text))
             return said
 
+        model, bound = request_params["model"], _sent_bound(self._spec, request_params, ceiling)
         response, booked = await self._admitted_send(
-            label,
-            model=request_params["model"],
+            SendAsk(label, bound, self._key.paid_by, model, self._provider),
+            self._backpressure.setdefault(model, Backpressure(f"{self._provider_name} {model}")),
             hosts=_hosts_asked(request_params),
-            bound=_sent_bound(self._spec, request_params, ceiling),
             send=send,
             billed=ChatReply.bill,
         )

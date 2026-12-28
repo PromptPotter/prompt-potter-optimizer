@@ -42,7 +42,7 @@ from promptpotter.domain.records.box import JobStarted
 from promptpotter.domain.records.money import Bill, CallPrice, Hold
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.ledger import CycleEventLog
-from promptpotter.infrastructure.llm.spend_book import CallLabel, SendBound
+from promptpotter.infrastructure.llm.spend_book import CallLabel, SendAsk, SendBound
 from promptpotter.infrastructure.llm.wallet import keyed_client, paying_key, provider_send
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.user_store import User
@@ -259,10 +259,10 @@ def test_every_paid_door_admits_its_declared_ceiling_and_holds_what_the_coupon_h
     graded = spend_book(None, usd_reserve=0.05, meters="search_incurred", metered_on=compared.path)
     compared.append(sent_call(_charges(), compared.path, 0.03, kind="bench", parent=graded.hold_id))
     with pytest.raises(HostAllowanceExhaustedError):
-        graded.hold(send, _BENCH, what="b", paid_by="host", ledger="b")
+        graded.hold(SendAsk(_BENCH, send, "host"), ledger="b")
     unpriced_send = SendBound(input_tokens=1, output_tokens=1, usd=None)
     with pytest.raises(SendRefusedError) as unpriced:
-        graded.hold(unpriced_send, CallLabel("d", "diagnostic"), what="d", paid_by="host", ledger="d")
+        graded.hold(SendAsk(CallLabel("d", "diagnostic"), unpriced_send, "host"), ledger="d")
     assert unpriced.value.category is ErrorCategory.NO_RATE, "an unpriced bench send went out"
 
 
