@@ -86,11 +86,8 @@ def fmt_query_result(
     if (scored := outer_proxies_of(pd)) is not None and (inner := inner_facts_of(pd)) is not None:
         fitness, unit = evaluator.part("fitness"), evaluator.role("fitness").unit
         fit_col = f" fit {level_text(cell.value(fitness), unit)}" if cell.scored(fitness) else ""
-        lift = inner.mean_round_delta
-        delta_col = " θ Δ —" if lift is None else f" θ Δ {lift:+.3f} logits"
-        held, se = scored.held_out_lift, scored.held_out_lift_se
-        band = "" if se is None else f" ±{se * 100:.1f}"
-        lift_col = "floored" if held is None else f"held-out lift {held * 100:+.1f}{band} pts"
+        delta_col = f" θ Δ {'—' if inner.mean_round_delta is None else inner.mean_round_delta.point}"
+        lift_col = "floored" if scored.held_out_lift is None else f"held-out lift {scored.held_out_lift.text}"
         line = f"{indent}{time_col} {sid_col} {lift_col}{delta_col}{fit_col}{step_block}{tok_col} q:{q!r}"
         if inner.series_reason is None:
             return line

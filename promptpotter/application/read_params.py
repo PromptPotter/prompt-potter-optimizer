@@ -663,7 +663,7 @@ class HierarchyParams(
 
 
 class HierarchyStepsParams(ReadParams, read=ReadKind.HIERARCHY_STEPS, route="/hierarchy/{address:path}/@"):
-    """The cycle's chronology: its steps, its forks' and its inner runs', merged by time.
+    """The cycle's chronology: its own steps and its inner runs', merged by time.
 
     The replay read: the feed's lines begin at the head, so history has no other home. Windowed
     newest-first, delivered oldest-first; ``before`` is the opaque ``cursor_prev`` of a prior
@@ -697,7 +697,7 @@ class HierarchySubtreeParams(ReadParams, read=ReadKind.HIERARCHY_SUBTREE, route=
 
     ``at`` is a line of the ledger of ``at_cycle``: a cycle minted later is not in the subtree,
     and run-state stays live. ``lens`` re-grades rows with one part of the evaluator laid anew
-    (``evaluator:<name>=<expression>``), or with early abort off (``abort:all_off``); ``samples`` masks to those sample ids. With neither, the subtree is the
+    (``evaluator:<name>=<expression>``), or with early abort off (``abort:all_off``); without one, the subtree is the
     raw read. Not found where no entry stands at ``address``.
 
     A nested address answers about its own campaign: a lens compiles against it and what is under it, a fault
@@ -708,7 +708,6 @@ class HierarchySubtreeParams(ReadParams, read=ReadKind.HIERARCHY_SUBTREE, route=
     lens: str | None = Field(
         default=None, max_length=4096, description="`evaluator:<name>=<expression>` or `abort:<variant>`"
     )
-    samples: str | None = Field(default=None, description="A comma-separated sample-id mask")
     at: int | None = Field(default=None, ge=0, description="A line of `at_cycle`'s own ledger")
     at_cycle: str | None = Field(default=None, description="A whole cycle path, root hop included; absent, the root's")
 
@@ -739,7 +738,6 @@ class HierarchySubtreeParams(ReadParams, read=ReadKind.HIERARCHY_SUBTREE, route=
             stores,
             self.address,
             parse_lens(self.lens, allow_abort=True) if self.lens else None,
-            parse_sample_ids(self.samples),
             moment=subtree_moment(stores, self.address, self.at, decode_cycle_path(self.at_cycle)),
         )
 

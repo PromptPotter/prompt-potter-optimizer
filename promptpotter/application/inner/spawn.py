@@ -371,8 +371,7 @@ async def run_inner_cycle(
         # Every other no-evidence shape, which `measure_sample` resolves: its row says what the run spent all the same.
         raise CellUnscoreableError(f"{unscored}; {said}", spent=step_tokens) from unscored
     curve = result.final.curve
-    area = None if scored.floored or curve is None else curve.area
-    held = "floored" if area is None else f"held-out lift {area.estimate.text}"
+    held = "floored" if scored.held_out_lift is None else f"held-out lift {scored.held_out_lift.text}"
 
     data: dict[str, Any] = {
         # A summary line, not an answer to be matched: this cell carries no label, so add no hit/miss reader.

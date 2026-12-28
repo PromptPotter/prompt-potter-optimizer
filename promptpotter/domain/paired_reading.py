@@ -118,7 +118,7 @@ READING_STATE_INFO: Worded[ReadingState, ReadingStateInfo] = Worded(
             "no cells held", "The cell set this reading is taken on holds no cell.", False
         ),
         ReadingState.NOT_TURNED_ON: ReadingStateInfo(
-            "not measured", "Grade held-out compares on rows kept back. The dataset file had this off at start.", False
+            "not measured", "Asking winners the origin's questions was off at start (`origin_panel_cells` 0).", False
         ),
         ReadingState.NO_HOLDOUT: ReadingStateInfo(
             "no rows held out", "The campaign's dataset_split holds no rows out, so the bench has none to grade.", False
@@ -327,7 +327,8 @@ class MeasurandKind(StrEnum):
 
 
 # Every unit a read number is in: θ is a fit's logit, which a seed cell carries off its inner run.
-type MeasurandUnit = Literal["rate", "score", "theta", "seconds", "usd", "tokens", "rank", "rounds"]
+# `none` is a formula's whose text says none.
+type MeasurandUnit = Literal["rate", "score", "theta", "seconds", "usd", "tokens", "rank", "rounds", "none"]
 
 
 class Measurand(FrozenModel):
@@ -373,6 +374,7 @@ UNIT_FORMATS: Worded[MeasurandUnit, UnitFormat] = Worded(
         "tokens": UnitFormat(1.0, 0, "", " tok", 0, "tok", "token", True),
         "rank": UnitFormat(1.0, 2, "", "", 2, "ranks", "rank", False),
         "rounds": UnitFormat(1.0, 1, "", "", 1, "rounds", "round", False),
+        "none": UnitFormat(1.0, 3, "", "", 3, "in no unit", "unit", False),
     }
 )
 
@@ -452,9 +454,15 @@ class Estimate(FrozenModel):
         return cls(value=value, ci_lo=value - half, ci_hi=value + half, n=n, se=se, unit=unit, form=form)
 
     @classmethod
-    def unbanded(cls, value: float, *, n: int | None, unit: MeasurandUnit) -> Estimate:
-        """A level read with no spread taken."""
-        return cls(value=value, ci_lo=None, ci_hi=None, n=n, se=None, unit=unit, form="level")
+    def unbanded(cls, value: float, *, n: int | None, unit: MeasurandUnit, form: EstimateForm = "level") -> Estimate:
+        """An estimate read with no spread taken."""
+        return cls(value=value, ci_lo=None, ci_hi=None, n=n, se=None, unit=unit, form=form)
+
+    @classmethod
+    def filed(cls, value: object) -> Estimate | None:
+        """The estimate a cell's report files under a key (`filed_dump`); ``None`` where it files anything else."""
+        is_one = isinstance(value, Mapping) and value.keys() == cls.model_fields.keys()
+        return cls.model_validate(value) if is_one else None
 
     @computed_field(description="SERVED: the interval alone, null with no spread.")  # type: ignore[prop-decorator]
     @property
@@ -539,10 +547,16 @@ class MeasuredLift(FrozenModel):
     side: LiftSide = Field(
         description="The one verdict, off its test's p: its family's corrected one where it has one."
     )
-    p_value: float = Field(description="The Student-t p, never below `p_floor`.")
+    p_value: float = Field(description="The p of `test`, never below `p_floor`.")
     p_floor: float = Field(description="The least p an exact sign test reaches on the differing cells.")
     flips: FlipCounts
     family: TestFamily | None
+
+    @computed_field(description="SERVED: the test `p_value` is of.")  # type: ignore[prop-decorator]
+    @property
+    def test(self) -> Literal["exact sign test", "Student-t"]:
+        """A graded difference alike on every cell has no spread, so no t."""
+        return "exact sign test" if self.measurand.binary or self.estimate.se is None else "Student-t"
 
     @computed_field(description="SERVED: `rate_a` in its measurand's unit.")  # type: ignore[prop-decorator]
     @property

@@ -65,7 +65,7 @@ export function LeaderRoster({ leader, onRead }: { leader: LeaderEvidence; onRea
     // `?` under a changed setup: nothing ran at the steer draft's edit.
     measured("fitness", (r) => ({ estimate: r.withdrawn ? null : (r.reading?.estimate ?? null) }), evidence?.metric.spec.label ?? PLACEHOLDER),
     measured("lift", (r) => ({ reading: r.withdrawn || r.subject === originKey ? null : vsOrigin(r.subject), reference: null }), "Lift over origin"),
-    measured("cells", (r) => (r.withdrawn ? null : (r.reading?.n_cells ?? null))),
+    measured("cells", (r) => (r.withdrawn ? null : (r.reading?.n_cells ?? null)), "All cells held"),
     // Its own cycle's facts: what that branch billed up to the round it reads at, how many rounds
     // it scored, and how many of its cells replayed an archived answer.
     { id: "spent", label: "Spent to its round", width: "minmax(10ch, auto)", align: "end", cell: (r) => r.reading?.spend_to_round?.reading ?? PLACEHOLDER },
@@ -95,7 +95,7 @@ export function LeaderRoster({ leader, onRead }: { leader: LeaderEvidence; onRea
       {evidence?.comparability.roster_note && <p className="note-info">{evidence.comparability.roster_note}</p>}
       {rows.map((r) => r.refused && <Said key={pinText(r.pin)} tone="warn" label={`${r.pin.address}: ${r.refused}`} />)}
       {rows.map((r) =>
-        r.reading && r.reading.comparable !== true && !evidence?.comparability.roster_note ? (
+        r.reading?.comparable_note && !evidence?.comparability.roster_note ? (
           <Said key={pinText(r.pin)} tone="warn" label={`${r.reading.label}: ${r.reading.comparable_note}`} />
         ) : null,
       )}

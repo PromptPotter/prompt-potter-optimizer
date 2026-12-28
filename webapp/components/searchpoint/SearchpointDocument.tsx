@@ -237,10 +237,10 @@ function CheckFact({ k, check, hint }: { k: string; check: Check | null; hint: s
   return <Fact k={k} hint={hint} v={v} />;
 }
 
-// "on 12/20" where the arm is served a count sentence: short of its walk, or caught up.
+// "on 12/20 round cells" where the arm is served a count sentence: short of its walk, or caught up.
 function onPanel({ scored, count }: ArmReading["samples"]): string {
   if (scored == null) return "";
-  return ` on ${count?.value ?? scored}`;
+  return ` on ${count?.value ?? scored} round cells`;
 }
 
 function Fact({ k, v, hint }: { k: string; v: ReactNode; hint?: string }) {

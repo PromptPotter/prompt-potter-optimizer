@@ -275,8 +275,7 @@ PASS_REFUSAL_INFO: Worded[PassRefusal, str] = Worded(
             "An archived or deleted campaign scores nothing more; restore an archived one to grade its line."
         ),
         PassRefusal.DEFINITION_UNREAD: (
-            "This campaign's dataset no longer reads as a definition naming a connector, so "
-            "nothing grades its line until it does."
+            "This campaign's dataset is gone or cannot be read, so nothing grades its line until it is restored."
         ),
         PassRefusal.CONNECTOR_MOVED: (
             "This campaign's dataset now names another connector than the one it was minted on, "

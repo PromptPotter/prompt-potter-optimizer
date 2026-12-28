@@ -19,7 +19,6 @@ from promptpotter.domain.paired_reading import (
     ReadingState,
     level_text,
 )
-from promptpotter.domain.read_inputs import MEASURAND
 from promptpotter.domain.ruler import AbilityReading
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.statistics import min_detectable_effect, rank_correlation, two_way_effect_sds
@@ -57,13 +56,7 @@ def metric_measurand(spec: MetricSpec, compiled: CompiledExpression, evaluator: 
         for name, facts in evaluator.facts.parts.items()
         if name in compiled.names or "ground_truth_rank" in compiled.names
     }
-    return Measurand(
-        kind=kind,
-        key=spec.expression,
-        parts=parts,
-        binary=spec.key == MEASURAND and evaluator.role("fitness").binary,
-        unit=spec.unit,
-    )
+    return Measurand(kind=kind, key=spec.expression, parts=parts, binary=spec.binary, unit=spec.unit)
 
 
 class ConfigKeys(StrictModel):
@@ -170,13 +163,14 @@ def metric_reading(
     members: Mapping[str, SubjectMember],
     measurand: Measurand,
     evaluator: Evaluator,
+    units: Mapping[str, MeasurandUnit],
     graded_by: str | None,
 ) -> MetricReading:
     scored = [r for r in rows if r.values]
     pairwise = _pairwise(rows, members, measurand, evaluator, graded_by)
     return MetricReading(
         spec=spec,
-        catalogue=list(catalogue_for(available, evaluator)),
+        catalogue=list(catalogue_for(available, evaluator, units)),
         namespace=sorted(available),
         scored_cells=sorted(set.intersection(*(set(r.values) for r in scored))) if scored else [],
         covered_cells=sorted({c for r in rows for c in (*r.values, *r.unscorable_cells)}),
@@ -242,8 +236,8 @@ def _row_verdicts(rows: list[SubjectReading]) -> list[_RowVerdict]:
             return _RowVerdict(
                 False,
                 "rulers_differ",
-                "Read on a cold ruler, or another than the rest of this selection — its cells "
-                "still pair where they overlap, its absolute level is on another scale.",
+                "Do not compare this level with another run's: its difficulty scale is too new, or is not "
+                "the one most runs here were read on. The cells two runs share still compare.",
             )
         return _RowVerdict(True, "one_ruler", "")
 
@@ -284,18 +278,17 @@ _SELECTION_VERDICT: dict[ComparabilityReason, tuple[bool | None, str]] = {
     ),
     "ruler_unstamped": (
         None,
-        "Comparability UNKNOWN — at least one subject carries no level on a δ ruler, which is not "
-        "the same as yes. Absolute levels above may sit on different δ scales: pair on cells, "
-        "do not read the value column across campaigns.",
+        "Comparability UNKNOWN — at least one of these levels does not say which difficulty scale it was read on, which "
+        "is not the same as yes. Compare on the cells two runs share, not down the value column.",
     ),
     "rulers_differ": (
         False,
-        "Comparability NO — these subjects' levels were read on different δ rulers, so their "
-        "absolute values are not one quantity. Only within-ruler comparisons hold.",
+        "Comparability NO — these levels were read on different difficulty scales, so their values are not one quantity. "
+        "The cells two runs share still compare.",
     ),
     "one_ruler": (
         True,
-        "Comparability YES — these subjects' levels were read on one δ ruler, so their values are directly comparable.",
+        "Comparability YES — these levels were read on one difficulty scale, so their values compare directly.",
     ),
 }
 assert set(_SELECTION_VERDICT) == set(get_args(ComparabilityReason))

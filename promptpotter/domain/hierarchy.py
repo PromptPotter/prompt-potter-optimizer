@@ -278,7 +278,7 @@ class CycleDeep(FrozenModel):
     )
     lens_shift: LensShift | None = Field(description="How the lens reorders its candidates; null without a rank.")
     lens_fork: LensFork | None = Field(
-        description="Where a fork applying the lens or sample mask cuts; null without either, and on a line forked "
+        description="Where a fork applying the lens cuts; null without one, and on a line forked "
         "after an ancestor's parting, which parts on no round of its own (its fork is that ancestor's)."
     )
     origin: str | None = Field(description="The round-0 arm its standing pairs against; null on a branch cut before.")
@@ -314,18 +314,13 @@ class LensFork(FrozenModel):
 
     @classmethod
     def at(
-        cls, round_: int, *, parts: bool, path: CyclePath, lensed: tuple[str, str] | None, sampled: bool, replays: bool
+        cls, round_: int, *, parts: bool, path: CyclePath, lensed: tuple[str, str] | None, replays: bool
     ) -> LensFork:
         """The cut at *round_* of the cycle at *path*, its press laying the *lensed* evaluator part from it, unless no
         round is kept (its optimizer was edited since round 0) or a `LensForkBar` stands, which the lede then says.
         *replays*: the rounds were sent under the reply form the part asks (`launching.py::fork_lay`)."""
         way: LensForkWay = "held" if not parts else "parts" if round_ else "none_kept"
-        bars: dict[LensForkBar, bool] = {
-            "inner": len(path) > 1,
-            "sampled": sampled,
-            "no_part": lensed is None,
-            "other_reply": not replays,
-        }
+        bars: dict[LensForkBar, bool] = {"inner": len(path) > 1, "no_part": lensed is None, "other_reply": not replays}
         bar = next((why for why, stands in bars.items() if stands), None)
         *lead, applied = LENS_FORK_WORDS[way]
         kept = f"{round_} measured round" + ("" if round_ == 1 else "s")
@@ -366,11 +361,10 @@ LENS_FORK_WORDS: Worded[LensForkWay, tuple[str, str, str, str]] = Worded(
     }
 )
 # Why no fork applies the lens, whatever round it parts at.
-type LensForkBar = Literal["inner", "sampled", "no_part", "other_reply"]
+type LensForkBar = Literal["inner", "no_part", "other_reply"]
 LENS_FORK_BAR_WORDS: Worded[LensForkBar, str] = Worded(
     {
         "inner": INNER_LAUNCH_REFUSAL,
-        "sampled": "No fork applies a sample mask: a fork measures every sample.",
         "no_part": "No fork applies it: it lays no part of the evaluator.",
         "other_reply": "No fork applies it and keeps these rounds: it asks another reply form than they were sent under, "
         "so none would replay.",

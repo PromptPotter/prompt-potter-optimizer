@@ -890,12 +890,14 @@ export interface MeasuredLift {
   /** The one verdict, off its test's p: its family's corrected one where it has
    * one. */
   side: 'above' | 'below' | 'spans';
-  /** The Student-t p, never below `p_floor`. */
+  /** The p of `test`, never below `p_floor`. */
   p_value: number;
   /** The least p an exact sign test reaches on the differing cells. */
   p_floor: number;
   flips: FlipCounts;
   family: TestFamily | null;
+  /** SERVED: the test `p_value` is of. */
+  test: 'exact sign test' | 'Student-t';
   /** SERVED: `rate_a` in its measurand's unit. */
   rate_a_text: string;
   /** SERVED: `rate_b` in its measurand's unit. */
@@ -913,7 +915,7 @@ export interface Measurand {
   /** DECLARED, never inferred from the values: every cell is 0 or 1, so a cell can
    * flip. */
   binary: boolean;
-  unit: 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds';
+  unit: 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds' | 'none';
 }
 
 /** THE estimate off cells, a level or a lift in its unit with its 95% band:
@@ -927,7 +929,7 @@ export interface Estimate {
   n: number | null;
   /** Its standard error; null where none was taken. */
   se: number | null;
-  unit: 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds';
+  unit: 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds' | 'none';
   form: 'level' | 'lift';
   /** SERVED: the interval alone, null with no spread. */
   band: string | null;
@@ -1067,9 +1069,9 @@ export interface CycleDeep {
   lens_criterion: string | null;
   /** How the lens reorders its candidates; null without a rank. */
   lens_shift: LensShift | null;
-  /** Where a fork applying the lens or sample mask cuts; null without either, and
-   * on a line forked after an ancestor's parting, which parts on no round of
-   * its own (its fork is that ancestor's). */
+  /** Where a fork applying the lens cuts; null without one, and on a line forked
+   * after an ancestor's parting, which parts on no round of its own (its fork
+   * is that ancestor's). */
   lens_fork: LensFork | null;
   /** The round-0 arm its standing pairs against; null on a branch cut before. */
   origin: string | null;
@@ -2039,8 +2041,10 @@ export interface OverlapReading {
   lead: ReadPair | UnreadPair;
   /** Each earlier pick over C0 on the panel, oldest first. */
   earlier: (ReadPair | UnreadPair)[];
-  /** Arms off the line a trigger fired for. */
+  /** Arms off the line a trigger fired for, that hold the whole panel. */
   triggered: TriggeredReading[];
+  /** SERVED: each triggered arm that holds the whole panel, at its level there. */
+  triggered_rates: TriggeredRate[];
 }
 
 /** Fired once, re-read every round the panel reads: a later cut or lost election
@@ -2049,6 +2053,14 @@ export interface TriggeredReading {
   trigger: 'n_min';
   /** The arm (`b`) over C0 (`a`) on the origin panel. */
   reading: ReadPair | UnreadPair;
+}
+
+/** A triggered arm's level, on every cell of the panel. */
+export interface TriggeredRate {
+  arm: ArmName;
+  /** Over the cells it and C0 both scored; its `n` is those it holds scoreable. */
+  level: Estimate;
+  trigger: 'n_min';
 }
 
 /** How sharply each cell was measured, against how far apart the cells landed. */
@@ -3323,9 +3335,11 @@ export interface MetricSpec {
   key: string;
   label: string;
   expression: string;
-  unit: 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds';
+  unit: 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds' | 'none';
   /** `lift` where each value is a difference off an origin, so it reads signed */
   form: 'level' | 'lift';
+  /** DECLARED: every cell reads 0 or 1 */
+  binary: boolean;
   higher_is_better: boolean | null;
   description: string;
   /** The label, plus the unit only where it names something new; served, so no
@@ -4075,7 +4089,7 @@ export interface CellBinding {
   on_error: boolean;
   value_set: number[] | null;
   suffix: boolean;
-  unit: 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds' | null;
+  unit: 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds' | 'none' | null;
   cold: boolean;
   factor: string | null;
   primary: boolean;
@@ -4610,7 +4624,7 @@ export interface CellsResponse {
   unreadable_campaigns: Record<string, string>;
   /** What every `fitness` here reads in: its `fitness` role part's. Null where no
    * criterion grades a cell. */
-  unit: 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds' | null;
+  unit: 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds' | 'none' | null;
   /** Mean graded fitness across those cells; null when none. */
   mean_fitness: number | null;
   /** `measured_samples` by `hit_spread`, each that holds a sample, in
@@ -5582,7 +5596,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "b8bba53bbaab1660";
+export const SERVED_CONTRACT = "2f69382cbb3a91b5";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5760,8 +5774,6 @@ export interface ReadQueries {
   "hierarchy-subtree": {
     /** `evaluator:<name>=<expression>` or `abort:<variant>` */
     lens?: string | null;
-    /** A comma-separated sample-id mask */
-    samples?: string | null;
     /** A line of `at_cycle`'s own ledger */
     at?: number | null;
     /** A whole cycle path, root hop included; absent, the root's */
@@ -5876,7 +5888,7 @@ export type CandidatesEmpty = 'no_candidates' | 'no_reading' | 'no_rounds' | 'no
 export type CycleMint = 'root' | 'fork' | 'inner';
 
 // promptpotter.domain.hierarchy::LensForkBar
-export type LensForkBar = 'inner' | 'sampled' | 'no_part' | 'other_reply';
+export type LensForkBar = 'inner' | 'no_part' | 'other_reply';
 
 // promptpotter.domain.hierarchy::LensForkWay
 export type LensForkWay = 'parts' | 'held' | 'none_kept';
@@ -5900,7 +5912,7 @@ export type CellSetName = 'origin_panel' | 'reference_cells' | 'bench_split' | '
 export type ReadingState = 'read' | 'not_asked' | 'pending' | 'not_held' | 'not_turned_on' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs';
 
 // promptpotter.domain.paired_reading::MeasurandUnit
-export type MeasurandUnit = 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds';
+export type MeasurandUnit = 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds' | 'none';
 
 // promptpotter.domain.phases::StopReason
 export type StopReason = 'rounds_budget' | 'lives_exhausted' | 'paused' | 'panel_hole' | 'adapter_output_owed' | 'crashed' | 'diverged' | 'optimizer_abort' | 'optimizer_exhausted' | 'nothing_kept' | 'hard_cap_reached' | 'target_hit' | 'spend_budget' | 'token_budget' | 'host_allowance' | 'wall_clock' | 'origin_gate' | 'backend_unreachable' | 'backend_hole' | 'provider_credit_exhausted' | 'provider_throttled' | 'key_rejected' | 'price_list_unreachable' | 'no_rate' | 'render_error' | 'optimizer_timeout' | 'rebased_to_fork' | 'producer_vanished' | 'input_refused' | 'optimizer_output_refused' | 'backend_answer_refused';
@@ -6312,7 +6324,7 @@ export const PASS_REFUSAL_INFO: Record<PassRefusal, string> = {
   "inner": "An inner run is one cell of its outer campaign; no command grades its line.",
   "held_elsewhere": "Another cycle (`held_by`) holds this campaign's line, and the bench grades the campaign's result. Ask for that cycle.",
   "campaign_not_active": "An archived or deleted campaign scores nothing more; restore an archived one to grade its line.",
-  "definition_unread": "This campaign's dataset no longer reads as a definition naming a connector, so nothing grades its line until it does.",
+  "definition_unread": "This campaign's dataset is gone or cannot be read, so nothing grades its line until it is restored.",
   "connector_moved": "This campaign's dataset now names another connector than the one it was minted on, so its line grades on neither. Point the dataset back, or start a fresh campaign.",
   "no_holdout": "The campaign's dataset_split holds no rows out, so the bench has none to grade.",
   "in_flight": "A pass is scoring this cycle now; its reading lands when it ends.",
@@ -6509,7 +6521,6 @@ export const CYCLE_MINT_INFO: Record<CycleMint, CycleMintInfo> = {
 // Mirror of domain/hierarchy.py::LENS_FORK_BAR_WORDS, in display order.
 export const LENS_FORK_BAR_WORDS: Record<LensForkBar, string> = {
   "inner": "An inner run is launched by the outer cell that measures it.",
-  "sampled": "No fork applies a sample mask: a fork measures every sample.",
   "no_part": "No fork applies it: it lays no part of the evaluator.",
   "other_reply": "No fork applies it and keeps these rounds: it asks another reply form than they were sent under, so none would replay.",
 };
@@ -6572,8 +6583,8 @@ export const LOOKAHEAD_WORDS: Record<string, string> = {
   "scope_this_round": "this round",
   "no_further_cell": "holds no further cell",
   "more_affordable": "more affordable",
-  "holds_every_round": "Every round's scoring runs with these calls in flight, up to {pick_max} per candidate, until switched off. A cut discards at most one call. The measurement is unchanged and the cycle is NOT marked babysat.",
-  "holds_this_round": "Runs this round's scoring with these calls in flight, up to {pick_max} per candidate, then resets to one at a time. A cut discards at most one call. The measurement is unchanged and the cycle is NOT marked babysat.",
+  "holds_every_round": "Every round's scoring runs with these calls in flight, up to {pick_max} per candidate, until switched off. A cut discards at most one call. The measurements stay the same, and the run still counts as a controlled one.",
+  "holds_this_round": "Runs this round's scoring with these calls in flight, up to {pick_max} per candidate, then resets to one at a time. A cut discards at most one call. The measurements stay the same, and the run still counts as a controlled one.",
   "depth_one": "One at a time",
   "depth_many": "Hold {cells} in flight per candidate",
   "depth_max": "Max · {ceiling}",
@@ -6616,7 +6627,7 @@ export const READING_STATE_INFO: Record<ReadingState, ReadingStateInfo> = {
   "not_asked": { label: "not asked", sentence: "Nobody has asked for the pass this reading is taken on yet.", fault: false },
   "pending": { label: "pending", sentence: "The pass this reading waits on has not finished.", fault: false },
   "not_held": { label: "no cells held", sentence: "The cell set this reading is taken on holds no cell.", fault: false },
-  "not_turned_on": { label: "not measured", sentence: "Grade held-out compares on rows kept back. The dataset file had this off at start.", fault: false },
+  "not_turned_on": { label: "not measured", sentence: "Asking winners the origin's questions was off at start (`origin_panel_cells` 0).", fault: false },
   "no_holdout": { label: "no rows held out", sentence: "The campaign's dataset_split holds no rows out, so the bench has none to grade.", fault: false },
   "held_elsewhere": { label: "held elsewhere", sentence: "The cycle holding this line takes the reading, not this one.", fault: false },
   "pass_stopped": { label: "pass stopped", sentence: "The pass that measures a member stopped before its last cell, so it reads nothing.", fault: true },
@@ -6644,6 +6655,7 @@ export const UNIT_FORMATS: Record<MeasurandUnit, UnitFormat> = {
   "tokens": { scale: 1.0, digits: 0, prefix: "", suffix: " tok", lift_digits: 0, lift_word: "tok", lift_name: "token", compact: true },
   "rank": { scale: 1.0, digits: 2, prefix: "", suffix: "", lift_digits: 2, lift_word: "ranks", lift_name: "rank", compact: false },
   "rounds": { scale: 1.0, digits: 1, prefix: "", suffix: "", lift_digits: 1, lift_word: "rounds", lift_name: "round", compact: false },
+  "none": { scale: 1.0, digits: 3, prefix: "", suffix: "", lift_digits: 3, lift_word: "in no unit", lift_name: "unit", compact: false },
 };
 
 // Mirror of domain/phase_acts.py::ROWS_RAN_LABELS, in display order.
@@ -6944,7 +6956,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [EXPORT_TIER_INFO, ["chat", "report", "notebook", "deploy", "package"]],
   [CANDIDATES_EMPTY_WORDS, ["no_candidates", "no_reading", "no_rounds", "no_registry"]],
   [CYCLE_MINT_INFO, ["root", "fork", "inner"]],
-  [LENS_FORK_BAR_WORDS, ["inner", "sampled", "no_part", "other_reply"]],
+  [LENS_FORK_BAR_WORDS, ["inner", "no_part", "other_reply"]],
   [LENS_FORK_WORDS, ["parts", "held", "none_kept"]],
   [RANK_MOVE_INFO, ["up", "down", "unchanged"]],
   [REFUSED_WITH_WORDS, ["refused_with"]],
@@ -6957,7 +6969,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [CELL_SET_NAME_WORDS, ["origin_panel", "reference_cells", "bench_split", "measured_by_both"]],
   [LIFT_SIDE_INFO, ["above", "below", "spans"]],
   [READING_STATE_INFO, ["read", "not_asked", "pending", "not_held", "not_turned_on", "no_holdout", "held_elsewhere", "pass_stopped", "past_tolerance", "member_unscoreable", "under_two_cells", "no_selection", "same_individual", "ranked", "run_failed", "scope_differs", "measurand_differs", "dataset_differs", "cell_set_differs", "instrument_differs"]],
-  [UNIT_FORMATS, ["rate", "score", "theta", "seconds", "usd", "tokens", "rank", "rounds"]],
+  [UNIT_FORMATS, ["rate", "score", "theta", "seconds", "usd", "tokens", "rank", "rounds", "none"]],
   [ROWS_RAN_LABELS, ["random", "informative", "cold"]],
   [PRODUCER_STATE_INFO, ["live", "wedged", "held", "silent", "claimed", "absent"]],
   [RUN_PHASE_INFO, ["queued", "starting", "running", "scoring", "pausing", "paused", "gate", "minted", "detached", "terminal"]],

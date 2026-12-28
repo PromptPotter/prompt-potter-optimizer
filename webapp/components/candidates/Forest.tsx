@@ -1,5 +1,4 @@
 import { memo, useCallback, useMemo, useRef } from "react";
-import { PLACEHOLDER } from "@/lib/format";
 import { useWidth } from "@/lib/hooks/useWidth";
 import { cx } from "@/lib/cx";
 import { pressable } from "@/components/ui";
@@ -9,7 +8,6 @@ import {
   type CycleMint,
   type CycleSpawn,
   type HierarchyCampaign,
-  type BenchColumn,
 } from "@/lib/api/types";
 import {
   HEADER_H,
@@ -38,6 +36,7 @@ export interface CladogramCtx {
   invalidated?: ReadonlySet<string>;
   // `ViewedLineage.answered`.
   answered: boolean;
+  levelOf: (n: RoundNodePos) => string;
 }
 
 function SpawnGlyph({ kind, spawn }: { kind: CycleMint; spawn: CycleSpawn | null }) {
@@ -155,15 +154,13 @@ const CandidateNode = memo(function CandidateNode({
 
 export function Forest({
   tree,
-  metric,
   part,
   expanded,
   onLaneActivate,
   ctx,
 }: {
   tree: HierarchyCampaign;
-  metric: BenchColumn;
-  // The part `metric` reads, by its served name.
+  // The part each level reads, by its served name.
   part: string;
   expanded: ReadonlySet<string>;
   onLaneActivate: (cycleKey: string) => void;
@@ -171,8 +168,7 @@ export function Forest({
 }) {
   const boxRef = useRef<HTMLDivElement>(null);
   const boxW = useWidth(boxRef);
-  const { viewedKey, isPicked, onPickCandidate, pins, answered } = ctx;
-  const levelOf = (n: RoundNodePos): string => n.node.facts.reading.own?.[metric]?.point ?? PLACEHOLDER;
+  const { viewedKey, isPicked, onPickCandidate, pins, answered, levelOf } = ctx;
   const { laneByKey, ends, width, totalLaneRows, maxCol, d, nodes: laid, segs } = useMemo(
     () => freed(tree, expanded, boxW),
     [tree, expanded, boxW],

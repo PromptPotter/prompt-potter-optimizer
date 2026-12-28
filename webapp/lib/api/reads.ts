@@ -468,12 +468,6 @@ export function evidenceRead(
   };
 }
 
-// `lens` is `evaluator:<name>=<expression>` or `abort:<variant>`; `samples` is ignored under `abort:`.
-export interface SubtreeMask {
-  lens: string | null;
-  samples: readonly number[] | null;
-}
-
 // `cycle` owns the ledger `at` is an offset into: the viewed leaf, not the campaign's root.
 export interface SubtreeMoment {
   at: number;
@@ -510,20 +504,19 @@ export function entryRead(address: string): ReadDescriptor<RunEntry> {
   return { ...entryAt(address, new URLSearchParams(), isRun), final: (entry) => entry.entry_kind === "cycle" };
 }
 
-// The campaign at `address` with every level under it.
+// The campaign at `address` with every level under it; `lens` is `evaluator:<name>=<expression>` or `abort:<variant>`.
 export function subtreeRead(
   address: string,
-  mask: SubtreeMask | null,
+  lens: string | null,
   moment: SubtreeMoment | null,
 ): ReadDescriptor<HierarchyCampaign> {
   const params = new URLSearchParams();
-  if (mask?.lens) params.set(LENS, mask.lens);
-  if (mask?.samples && mask.samples.length > 0) params.set("samples", mask.samples.join(","));
+  if (lens) params.set(LENS, lens);
   if (moment) {
     params.set("at", String(moment.at));
     params.set("at_cycle", moment.cycle);
   }
-  // A mask or moment re-keys the read; the campaign's last tree stands meanwhile.
+  // A lens or moment re-keys the read; the campaign's last tree stands meanwhile.
   return { ...entryAt(address, params, isCampaign), keep: readUrl("hierarchy-subtree", { address }) };
 }
 

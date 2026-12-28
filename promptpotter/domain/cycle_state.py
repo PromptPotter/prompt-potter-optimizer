@@ -1144,14 +1144,7 @@ def index_of(own: CycleState) -> Callable[..., CycleIndex] | None:
         intervened_at=own.intervened_at,
         superseded_by=facts.superseded_by,
         taken_forks=sorted(facts.taken_forks),
-        rounds=[
-            IndexRound(
-                round=n,
-                fitness=None if (fold := close.fold) is None else fold.value("fitness"),
-                health=RoundHealth.of(close),
-            )
-            for n, close in standing.rounds.items()
-        ],
+        rounds=[IndexRound(round=n, health=RoundHealth.of(close)) for n, close in standing.rounds.items()],
         elects_on=standing.elections[max(standing.elections)].elects_on if standing.elections else None,
         standing=standing.standing,
     )

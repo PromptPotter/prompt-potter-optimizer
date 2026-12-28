@@ -91,10 +91,10 @@ LOOKAHEAD_WORDS: Worded[str, str] = Worded(
         "more_affordable": "more affordable",
         "holds_every_round": "Every round's scoring runs with these calls in flight, up to "
         "{pick_max} per candidate, until switched off. A cut discards at most one call. The "
-        "measurement is unchanged and the cycle is NOT marked babysat.",
+        "measurements stay the same, and the run still counts as a controlled one.",
         "holds_this_round": "Runs this round's scoring with these calls in flight, up to "
         "{pick_max} per candidate, then resets to one at a time. A cut discards at most one call. "
-        "The measurement is unchanged and the cycle is NOT marked babysat.",
+        "The measurements stay the same, and the run still counts as a controlled one.",
         "depth_one": "One at a time",
         "depth_many": "Hold {cells} in flight per candidate",
         "depth_max": "Max · {ceiling}",

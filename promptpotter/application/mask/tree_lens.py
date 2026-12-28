@@ -2,13 +2,7 @@ from collections import Counter
 from collections.abc import Callable
 from typing import cast
 
-from promptpotter.application.mask.divergence import (
-    Verdict,
-    find_divergences,
-    make_abort_verdict,
-    replay_verdict,
-    reranked,
-)
+from promptpotter.application.mask.divergence import Verdict, find_divergences, make_abort_verdict, replay_verdict
 from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.mask.record import MaskReading, MaskRecord
 from promptpotter.application.optimizer_contract import NODE_MEMBERS, Eliminator
@@ -49,7 +43,7 @@ def _abort_suppress(variant: str) -> frozenset[str]:
 
 
 def _mask_records(
-    stores: Stores, root: HierarchyCampaign, samples: frozenset[int] | None, lens: Lens | None, *, with_replay: bool
+    stores: Stores, root: HierarchyCampaign, lens: Lens, *, with_replay: bool
 ) -> dict[CyclePath, MaskRecord]:
     """One per campaign, keyed by a cycle's PATH: one inner campaign id sits in several sibling inner trees."""
     out: dict[CyclePath, MaskRecord] = {}
@@ -62,7 +56,7 @@ def _mask_records(
             continue
         seen.add(campaign)
         leaf_store, leaf = resolve_cycle_path(stores, path)
-        out[path] = load_mask_record(leaf_store, leaf.campaign_id, samples, lens=lens, with_replay=with_replay)
+        out[path] = load_mask_record(leaf_store, leaf.campaign_id, lens=lens, with_replay=with_replay)
     return out
 
 
@@ -105,14 +99,11 @@ def _move(before: int | None, after: int | None) -> RankMove | None:
 
 
 class _Overlay:
-    def __init__(
-        self, records: dict[CyclePath, MaskRecord], verdict_on: Callable[[MaskRecord], Verdict], *, sampled: bool
-    ):
-        self.sampled = sampled
+    def __init__(self, records: dict[CyclePath, MaskRecord], verdict_on: Callable[[MaskRecord], Verdict]):
         self.diverged: dict[tuple[CyclePath, int], LineageDivergence] = {}
         self.readings: dict[tuple[CyclePath, int, str], MaskReading | None] = {}
         self.electable: set[tuple[CyclePath, int, str]] = set()
-        # Presence is what serves a `lens_value`: an `abort:` lens and a bare sample mask name none.
+        # Presence is what serves a `lens_value`: an `abort:` lens names none.
         self.criteria = {path: record.criterion for path, record in records.items()}
         self.kept: set[CyclePath] = set()
         dimmed: set[tuple[CyclePath, int]] = set()
@@ -173,7 +164,7 @@ class _Overlay:
         replays = path in self.kept
         fork = None
         if path not in self.forked_after:
-            fork = LensFork.at(cut, parts=bool(parted), path=path, lensed=part, sampled=self.sampled, replays=replays)
+            fork = LensFork.at(cut, parts=bool(parted), path=path, lensed=part, replays=replays)
         self._stamped |= {a: c.facts.model_copy(update={"lens_rank_move": moves[a]}) for a, c in read.items()}
         return {
             "facts": entry.facts.model_copy(
@@ -210,24 +201,10 @@ class _Overlay:
         )
 
 
-def read_samples(lens: Lens | None, samples: frozenset[int] | None) -> frozenset[int] | None:
-    """The sample mask a lens reads under: an abort lens reads the firing log, so the full set."""
-    return None if lens is not None and lens.kind == "abort" else samples
-
-
-def lensed(
-    stores: Stores, root: HierarchyCampaign, lens: Lens | None, samples: frozenset[int] | None
-) -> HierarchyCampaign:
-    """The subtree as the request's lens and sample mask read it."""
-    samples = read_samples(lens, samples)
-    aborts = make_abort_verdict(_abort_suppress(lens.body)) if lens is not None and lens.kind == "abort" else None
-    # An evaluator lens over every sample is asked what the launch laying it is asked.
-    replays = aborts is None and samples is None
-
-    def verdict_on(record: MaskRecord) -> Verdict:
-        return aborts or (replay_verdict(record, []) if replays else reranked)
-
-    records = _mask_records(stores, root, samples, lens, with_replay=replays)
-    out = map_entries(root, _Overlay(records, verdict_on, sampled=samples is not None))
+def lensed(stores: Stores, root: HierarchyCampaign, lens: Lens) -> HierarchyCampaign:
+    """The subtree as *lens* reads it: what WOULD have been elected, beside the filed elections."""
+    aborts = make_abort_verdict(_abort_suppress(lens.body)) if lens.kind == "abort" else None
+    records = _mask_records(stores, root, lens, with_replay=aborts is None)
+    out = map_entries(root, _Overlay(records, lambda record: aborts or replay_verdict(record, [])))
     assert isinstance(out, HierarchyCampaign)
     return out

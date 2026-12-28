@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { entryRead, subtreeRead, type SubtreeMask, type SubtreeMoment } from "@/lib/api/reads";
+import { entryRead, subtreeRead, type SubtreeMoment } from "@/lib/api/reads";
 import type { Said, HierarchyCampaign, HierarchyCycle } from "@/lib/api/types";
 import {
   cycleAt,
@@ -18,7 +18,7 @@ type CampaignTree = ReadResult<HierarchyCampaign>;
 
 interface TreeKey {
   address: string | null;
-  mask: SubtreeMask | null;
+  lens: string | null;
   moment: SubtreeMoment | null;
 }
 
@@ -27,11 +27,10 @@ interface TreeKey {
 function useViewedTreeKey(): TreeKey {
   const viewed = useViewed();
   const at = useAt();
-  const keys = useKeys();
-  const samples = keys.samples && keys.samples.length > 0 ? keys.samples : null;
+  const { lens } = useKeys();
   return {
     address: viewed?.campaign ?? null,
-    mask: keys.lens || samples ? { lens: keys.lens, samples } : null,
+    lens,
     // The offset is the viewed LEAF's, which the campaign-keyed subtree is not addressed by.
     moment: at !== null && viewed !== null ? { at, cycle: viewed.address } : null,
   };
@@ -40,7 +39,7 @@ function useViewedTreeKey(): TreeKey {
 // No `onGone`: the dashboard read owns that verdict, and this reader may be another campaign's row.
 function useTree(key: TreeKey | null): CampaignTree {
   const address = key?.address ?? null;
-  return useRead(key && address ? subtreeRead(address, key.mask, key.moment) : null);
+  return useRead(key && address ? subtreeRead(address, key.lens, key.moment) : null);
 }
 
 // A read standing without the cycle asked of it: transient, as the feed re-asks once it moves.
@@ -52,7 +51,7 @@ interface ViewedLineage {
   tree: HierarchyCampaign | null;
   // The read of the leaf's own campaign, at any depth.
   treeRead: CampaignTree;
-  // Whether the tree answers the mask on screen. Under one just asked, or refused, it is the last one's, and
+  // Whether the tree answers the lens on screen. Under one just asked, or refused, it is the last one's, and
   // so are its lens facts: a surface draws none of them.
   answered: boolean;
   // Every address of the read, at any depth.
@@ -137,6 +136,6 @@ export function useViewedDatasetName(): string | null {
 // A campaign's tree by its address at any depth: the viewed leaf's campaign's under the viewed lens and moment.
 export function useLineageTree(address: string, enabled: boolean): CampaignTree {
   const viewedKey = useViewedTreeKey();
-  const key = !enabled ? null : viewedKey.address === address ? viewedKey : { address, mask: null, moment: null };
+  const key = !enabled ? null : viewedKey.address === address ? viewedKey : { address, lens: null, moment: null };
   return useTree(key);
 }

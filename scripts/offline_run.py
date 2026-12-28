@@ -1959,7 +1959,7 @@ INDEX: Pick = {
     "mode": "final.mode",
     "prompt_fields": "final.result_prompt_fields",
     "pipeline_params": "final.result_pipeline_params",
-    "rounds": Each("rounds", {"round": "round", "fitness": "fitness", "health": "health.grade"}),
+    "rounds": Each("rounds", {"round": "round", "health": "health.grade"}),
 }
 # What the held-out passes read and how far each got, never the served answer around them
 # (can-run, the control, cost).

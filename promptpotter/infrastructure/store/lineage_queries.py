@@ -1,11 +1,9 @@
 from collections.abc import Iterator
 from functools import partial
-from pathlib import Path
 from typing import NamedTuple
 
 from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.arms import ArmState, GeneMatch
-from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath
 from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.hierarchy import UnreadableEntry
@@ -21,84 +19,30 @@ MAX_CYCLE_DEPTH = 3
 class FamilyCycle(NamedTuple):
     store: Stores
     path: CyclePath
-    # Not `index`: a NamedTuple field by that name shadows `tuple.index`.
-    manifest: CycleIndex | None
-    inner: bool
     depth: int = 0
-
-    @property
-    def created_at(self) -> str:
-        return "" if self.manifest is None else self.manifest.created_at
 
 
 class Family(NamedTuple):
+    """A cycle, then the inner runs under it, each level's in turn."""
+
     cycles: list[FamilyCycle]
     unreadable: list[UnreadableEntry]
 
 
-class _Reads:
-    """Per-walk and thrown away: a memo outliving the request serves a round that has closed."""
-
-    def __init__(self) -> None:
-        self._cycles: dict[tuple[Path, str], list[tuple[CycleHop, CycleIndex]]] = {}
-        # Keyed on the full identity: a cycle_id is a content hash, so campaigns and inner cells repeat it.
-        self.seen: set[tuple[Path, str, str]] = set()
-        self.unreadable: list[UnreadableEntry] = []
-
-    def cycles(self, stores: Stores, campaign_id: str) -> list[tuple[CycleHop, CycleIndex]]:
-        if (key := (stores.base_dir, campaign_id)) not in self._cycles:
-            self._cycles[key] = stores.campaigns.campaign_cycles(campaign_id)
-        return self._cycles[key]
-
-
-def _child_cycles(stores: Stores, path: CyclePath, reads: _Reads) -> list[FamilyCycle]:
-    leaf = path[-1]
-    reads.seen.add((stores.base_dir, leaf.campaign_id, leaf.cycle_id))
-    out: list[FamilyCycle] = []
-    for hop, index in reads.cycles(stores, leaf.campaign_id):
-        if index.parent_cycle_id != leaf.cycle_id:
-            continue
-        if (key := (stores.base_dir, hop.campaign_id, hop.cycle_id)) in reads.seen:
-            continue
-        reads.seen.add(key)
-        out.append(FamilyCycle(store=stores, path=(*path[:-1], hop), manifest=index, inner=False))
-
-    tree = inner_tree(stores, (leaf,))
-    walk = tree.campaigns.walk_campaigns(None, lifecycle="all")
-    for campaign in walk.readable:
-        for hop, index in walk.read(campaign.campaign_id, partial(reads.cycles, tree, campaign.campaign_id)) or ():
-            if index.parent_cycle_id:
-                continue
-            if (key := (tree.base_dir, hop.campaign_id, hop.cycle_id)) in reads.seen:
-                continue
-            reads.seen.add(key)
-            out.append(FamilyCycle(store=tree, path=(*path, hop), manifest=index, inner=True))
-    reads.unreadable += walk.entries()
-    return out
-
-
 def iter_family_cycles(stores: Stores, path: CyclePath) -> Family:
     """An inner campaign that does not read is named beside the cycles that do, as the tree read names it."""
-    reads = _Reads()
-    root_store, _ = resolve_cycle_path(stores, path)
-    root = FamilyCycle(
-        store=root_store, path=path, manifest=root_store.campaigns.load(path[-1], moment=None), inner=False
-    )
-    out = [root]
-    frontier = [root]
-    while frontier:
-        level: list[FamilyCycle] = []
-        for cycle in frontier:
-            for child in _child_cycles(cycle.store, cycle.path, reads):
-                depth = len(child.path) - len(path)
-                if depth > MAX_CYCLE_DEPTH:
-                    continue
-                level.append(child._replace(depth=depth))
-        # Stable order: the time-ray's ETag must hold across identical requests.
-        level.sort(key=lambda c: (c.created_at, c.path[-1].campaign_id, c.path[-1].cycle_id))
-        out.extend(level)
-        frontier = level
-    return Family(out, reads.unreadable)
+    family = Family([FamilyCycle(resolve_cycle_path(stores, path)[0], path)], [])
+    # Each cycle's inner runs join the end of the list walked.
+    for cycle in family.cycles:
+        if cycle.depth == MAX_CYCLE_DEPTH:
+            continue
+        tree = inner_tree(cycle.store, cycle.path[-1:])
+        walk = tree.campaigns.walk_campaigns(None, lifecycle="all")
+        for inner in walk.readable:
+            held = walk.read(inner.campaign_id, partial(tree.campaigns.campaign_cycles, inner.campaign_id))
+            family.cycles.extend(FamilyCycle(tree, (*cycle.path, hop), cycle.depth + 1) for hop, _ in held or ())
+        family.unreadable.extend(walk.entries())
+    return family
 
 
 def family_campaigns(

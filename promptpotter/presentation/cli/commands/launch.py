@@ -31,6 +31,7 @@ from promptpotter.application.jobs.machine_status import machine_status
 from promptpotter.application.jobs.reaper import deaths_swept
 from promptpotter.application.origin_listing import no_dataset_hint
 from promptpotter.application.path_patch import evidence_command, path_patch, root_request, set_pairs, start_command
+from promptpotter.application.pipeline_responses import STEER_OUTSIDE_INFO
 from promptpotter.application.read_params import CommandParams
 from promptpotter.application.runner.entry import run_job
 from promptpotter.application.views.readout import checkin_readout
@@ -522,10 +523,9 @@ def _confirm_steer(dispatcher: CommandDispatcher, hop: CycleHop, payload: ForkCy
         return preview.press
     overlay = preview.press.start.config.block("pipeline_overlay")
     steered = ", ".join(f"{n}.{p}={v!r}" for n, cfg in sorted(overlay.items()) for p, v in sorted((cfg or {}).items()))
-    print(
-        f"\n⚠  Steering {steered} — NOT permitted by\n   the origin: {preview.permitted or '{} (nothing sanctioned)'}."
-        "\n   This branch will be marked babysat (its cells capped at grade B); the origin's C0 is inherited.\n"
-    )
+    permitted = "; ".join(f"{n}: {', '.join(models) or 'none'}" for n, models in sorted(preview.permitted.items()))
+    outside = STEER_OUTSIDE_INFO[preview.steer]
+    print(f"\n⚠  {outside.title}\n   Asked: {steered}. Permitted models: {permitted or 'none'}.\n   {outside.detail}\n")
     if _confirmed("Proceed with the babysit steer?") is False:
         raise SystemExit("Cancelled. The active campaign is unchanged.")
     return preview.press

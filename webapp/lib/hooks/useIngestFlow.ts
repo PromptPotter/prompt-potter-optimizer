@@ -240,7 +240,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     if (!now) return setPhase({ stage: "reopening" });
     const turn = r.ok ? now.resolution : null;
     if (turn?.degraded_cause) say(turn.degraded_cause, "warn");
-    say(turn?.last_resolution?.recap || turn?.last_resolution?.assessment || now.draft.recap);
+    say(turn?.last_resolution?.recap || now.draft.recap);
     // Even a complete draft lands in review: a launch spends money, so no path here mints.
     setPhase({ stage: "ready" });
   };
@@ -354,8 +354,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     );
     if (resolution.degraded_cause) say(resolution.degraded_cause, "warn");
     const turn = resolution.last_resolution;
-    const recap = turn?.recap || turn?.assessment;
-    if (recap) say(recap);
+    if (turn?.recap) say(turn.recap);
     if (draft.files.length > 0)
       say(`Beside your rows it reads ${draft.files.map((file) => file.filename).join(", ")}.`);
     if (draft.answer_terms_size > 0)

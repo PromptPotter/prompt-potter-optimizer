@@ -35,7 +35,7 @@ from promptpotter.domain.results_health import health_reading, origin_said
 from promptpotter.domain.round import Election, Round
 from promptpotter.domain.round_ending import ROUND_ADVANCE_INFO, StallEffect
 from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, LevelSeries, UnreadAbility
-from promptpotter.domain.run_standing import RoundClocks
+from promptpotter.domain.run_standing import RoundClocks, closed_after_origin
 from promptpotter.domain.said import Said, said_text
 from promptpotter.domain.scoring import GradedParts
 from promptpotter.domain.spend_rows import MeteredSpend
@@ -181,7 +181,7 @@ def render_advance_status(election: Election, stall: int) -> str:
     if election.stall is StallEffect.RESETS:
         return _node_line(f"{GREEN}✓ {info.label}, auto-continuing...{RESET}")
     rounds = "round" if stall == 1 else "rounds"
-    return _node_line(f"{YELLOW}⚠ {info.label} — {stall} {rounds} without an advance{RESET}")
+    return _node_line(f"{YELLOW}⚠ {info.label} — {stall} {rounds} since one separated{RESET}")
 
 
 def render_round_block(served: ServedRound) -> list[str]:
@@ -232,7 +232,9 @@ def render_completion(
         case _:
             assert_never(info.outcome)
 
-    headline = f"Rounds       {result.n_rounds_after_origin:<15d}"
+    # The rounds that stand on the line, never one a rewind replaced.
+    standing = 0 if result.lift_levels is None else closed_after_origin(list(result.lift_levels.picks))
+    headline = f"Rounds       {standing:<15d}"
     if result.final.result_fitness is not None:
         headline += f"Selected     fitness {result.final.result_fitness.point} (round {result.final.result_round})"
     # Repeated under a terminal's readout: a notebook cell has no readout, only this box.

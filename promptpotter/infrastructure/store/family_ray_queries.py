@@ -97,7 +97,7 @@ def build_family_ray(family: Family, *, limit: int, before: RayCursor | None) ->
         pool = pool[-limit:]
         truncated = True
 
-    # Family-wide: a fork's step after its parent's long, beating call ends no silence of its own.
+    # Family-wide: a cycle whose inner run beats is not silent.
     heard = sorted(
         {row.epoch for _key, _path, row in pool} | {row.heard for _key, _path, row in pool if row.heard is not None}
     )

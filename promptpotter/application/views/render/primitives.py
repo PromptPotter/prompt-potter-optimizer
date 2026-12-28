@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.money_text import usd_text
-from promptpotter.domain.origin_panel import LineRate, OverlapReading, overlap_line, triggered_rates
+from promptpotter.domain.origin_panel import LineRate, OverlapReading, overlap_line
 from promptpotter.domain.paired_reading import (
     READING_STATE_INFO,
     Coverage,
@@ -45,7 +45,6 @@ def overlap_series(overlap: OverlapReading) -> str:
     line = overlap_line(overlap)
     if not line:
         return f"origin panel: {READING_STATE_INFO[overlap.lead.state].label}"
-    triggered = triggered_rates(overlap)
 
     def rate(m: LineRate) -> str:
         return level_said(m.arm.label, m.level)
@@ -55,7 +54,7 @@ def overlap_series(overlap: OverlapReading) -> str:
     bought = sum(member.bought for member in (lead.a, *(reading.b for reading in readings)) if member is not None)
     paid = f", +{bought} measured" if bought else ""
     arms = "  →  ".join(map(rate, line))
-    side = f"  ·  triggered: {', '.join(map(rate, triggered))}" if triggered else ""
+    side = f"  ·  triggered: {', '.join(map(rate, overlap.triggered_rates))}" if overlap.triggered_rates else ""
     return f"origin panel of {len(overlap.positions)}{paid}: {arms}{side}"
 
 

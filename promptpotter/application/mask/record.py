@@ -26,7 +26,7 @@ class MaskCandidate(FrozenModel):
 
 
 class MaskRound(FrozenModel):
-    """``parent`` is round ``N-1``'s winner under the record's evaluator; under a SAMPLE-SET mask, ``load.py::_parent``."""
+    """``parent`` is round ``N-1``'s winner under the record's evaluator."""
 
     cycle_id: str
     round: int

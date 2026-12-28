@@ -1,10 +1,12 @@
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 
 from pydantic import Field, computed_field
 
-from promptpotter.application.scoring.formula.compiler import CompiledExpression, compile_expression
+from promptpotter.application.scoring.formula.compiler import CompiledExpression, compile_expression, unit_said
+from promptpotter.domain.cell_bindings import CELL_BINDINGS
 from promptpotter.domain.evaluator import Evaluator
-from promptpotter.domain.fitness_fold import CELL_CHANNELS, cell_channels_of
+from promptpotter.domain.fitness_fold import CELL_CHANNELS, cell_channels_of, mean_level
+from promptpotter.domain.l4.proxies import INNER_CELL_BINDINGS
 from promptpotter.domain.paired_reading import Estimate, EstimateForm, MeasurandUnit
 from promptpotter.domain.read_inputs import MEASURAND
 from promptpotter.domain.scoring import CellSheet
@@ -24,6 +26,7 @@ class MetricSpec(StrictModel):
     expression: str
     unit: MeasurandUnit
     form: EstimateForm = Field(description="`lift` where each value is a difference off an origin, so it reads signed")
+    binary: bool = Field(description="DECLARED: every cell reads 0 or 1")
     # `None` on a composed expression: `lift / latency` is up, `latency / lift` down, and nothing can tell.
     higher_is_better: bool | None
     description: str
@@ -35,7 +38,7 @@ class MetricSpec(StrictModel):
         return self.label if self.unit in _UNNAMED_UNITS else f"{self.label} ({self.unit})"
 
 
-_UNNAMED_UNITS: frozenset[MeasurandUnit] = frozenset({"rate", "score", "theta"})
+_UNNAMED_UNITS: frozenset[MeasurandUnit] = frozenset({"rate", "score", "theta", "none"})
 
 
 def cell_channels(sheet: CellSheet) -> dict[str, dict[str, float]]:
@@ -60,14 +63,27 @@ def available_channels(channels_by_campaign: Mapping[str, dict[str, dict[str, fl
     return frozenset.intersection(*per_campaign) if per_campaign else frozenset()
 
 
+def channel_units(sheets: Iterable[CellSheet]) -> dict[str, MeasurandUnit]:
+    """Each channel's unit: its binding's, or the one every cell filed its reading in."""
+    units: dict[str, set[MeasurandUnit]] = {
+        row.name: {row.unit} for row in (*CELL_BINDINGS.values(), *INNER_CELL_BINDINGS) if row.unit is not None
+    }
+    for cell in (cell for sheet in sheets for cell in sheet):
+        for name, value in cell.facts.pipeline.cell_report.items():
+            if (held := Estimate.filed(value)) is not None:
+                units.setdefault(name, set()).add(held.unit)
+    return {name: next(iter(said)) for name, said in units.items() if len(said) == 1}
+
+
 def merge_cells(values: dict[str, float], metric: MetricSpec) -> Estimate | None:
-    """No bracket below two cells; ``None`` on none."""
+    """``None`` on no cell. A level is banded where its support is known, the fitness part's alone."""
     ordered = [values[c] for c in sorted(values)]
     if not ordered:
         return None
-    # Unbounded: a merged metric may be a lift.
+    if metric.form == "level":
+        return mean_level(ordered, binary=metric.binary, unit=metric.unit, banded=metric.key == MEASURAND)
     value, lo, hi, _, se = paired_mean_t(ordered, [0.0] * len(ordered))
-    return Estimate(value=value, ci_lo=lo, ci_hi=hi, n=len(ordered), se=se, unit=metric.unit, form=metric.form)
+    return Estimate(value=value, ci_lo=lo, ci_hi=hi, n=len(ordered), se=se, unit=metric.unit, form="lift")
 
 
 def _row(
@@ -76,16 +92,18 @@ def _row(
     unit: MeasurandUnit,
     form: EstimateForm,
     better: bool | None,
-    expr: str = "",
+    expr: str,
     *,
+    binary: bool = False,
     description: str,
 ) -> MetricSpec:
     return MetricSpec(
         key=key,
         label=label,
-        expression=expr or key,
+        expression=expr,
         unit=unit,
         form=form,
+        binary=binary,
         higher_is_better=better,
         description=description,
     )
@@ -109,36 +127,41 @@ _DESCRIPTIONS = {
     "tokens": "Tokens per cell, on the same two sources as Cost.",
     "rank": "Where the true answer landed in the pipeline's ranking. Lower is better.",
 }
-# (key, label, unit, form, higher_is_better[, expression]); each row's description is its `_DESCRIPTIONS` entry.
-_ENTRIES: tuple[MetricSpec, ...] = tuple(
-    _row(*fields, description=_DESCRIPTIONS[fields[0]])
-    for fields in (
-        ("final_lift", "Final lift", "score", "lift", True),
-        ("peak_lift", "Peak lift", "score", "lift", True),
-        ("rounds", "Rounds run", "rounds", "level", False),
-        ("round_budget", "Rounds available", "rounds", "level", None),
-        ("unworked", "Time not working", "seconds", "level", False),
-        ("latency", "Time to reply", "seconds", "level", False),
-        ("cost", "Cost", "usd", "level", False),
-        ("tokens", "Tokens", "tokens", "level", False),
-        ("rank", "Ground-truth rank", "rank", "level", False, "ground_truth_rank"),
-    )
+# Each is described by its `_DESCRIPTIONS` entry.
+_ENTRIES: tuple[tuple[str, str, str, EstimateForm, bool | None], ...] = (
+    ("final_lift", "final_lift", "Final lift", "lift", True),
+    ("peak_lift", "peak_lift", "Peak lift", "lift", True),
+    ("rounds", "rounds", "Rounds run", "level", False),
+    ("round_budget", "round_budget", "Rounds available", "level", None),
+    ("unworked", "unworked", "Time not working", "level", False),
+    ("latency", "latency", "Time to reply", "level", False),
+    ("cost", "cost", "Cost", "level", False),
+    ("tokens", "tokens", "Tokens", "level", False),
+    ("rank", "ground_truth_rank", "Ground-truth rank", "level", False),
 )
 
 
-def catalogue_for(available: frozenset[str], evaluator: Evaluator) -> tuple[MetricSpec, ...]:
+def catalogue_for(
+    available: frozenset[str], evaluator: Evaluator, units: Mapping[str, MeasurandUnit]
+) -> tuple[MetricSpec, ...]:
     """The Fitness row reads the part *evaluator*, the grader, gives the role."""
+    facts = evaluator.role("fitness")
     fitness = _row(
         MEASURAND,
         "Fitness",
-        evaluator.role("fitness").unit,
+        facts.unit,
         "level",
         True,
         evaluator.part("fitness"),
+        binary=facts.binary,
         description="The value each cell was scored at, under the one formula every campaign here declares. A cell "
         "here is a sample, which has no origin of its own to lift over.",
     )
-    return tuple(m for m in (fitness, *_ENTRIES) if m.expression in available)
+    channels = (
+        _row(key, label, units.get(name, "none"), form, better, name, description=_DESCRIPTIONS[key])
+        for key, name, label, form, better in _ENTRIES
+    )
+    return tuple(m for m in (fitness, *channels) if m.expression in available)
 
 
 def compile_metric(expression: str, available: frozenset[str]) -> CompiledExpression:
@@ -155,26 +178,27 @@ def compile_metric(expression: str, available: frozenset[str]) -> CompiledExpres
 
 
 def resolve_metric(
-    selector: str, available: frozenset[str], evaluator: Evaluator
+    selector: str, available: frozenset[str], evaluator: Evaluator, units: Mapping[str, MeasurandUnit]
 ) -> tuple[MetricSpec, CompiledExpression]:
     if selector.startswith(CUSTOM_METRIC_PREFIX):
         expression = selector[len(CUSTOM_METRIC_PREFIX) :].strip()
         if not expression:
             raise BadRequestError(f"{CUSTOM_METRIC_PREFIX!r} was given no expression.")
+        compiled = compile_metric(expression, available)
         return (
             _row(
                 CUSTOM_METRIC_KEY,
                 expression,
-                "score",
+                unit_said(compiled, evaluator.facts, units),
                 "level",
                 None,
                 expression,
                 description="Composed from the channels this selection carries.",
             ),
-            compile_metric(expression, available),
+            compiled,
         )
 
-    catalogue = catalogue_for(available, evaluator)
+    catalogue = catalogue_for(available, evaluator, units)
     named = next((m for m in catalogue if m.key == selector), None)
     if named is None:
         offered = sorted(m.key for m in catalogue)

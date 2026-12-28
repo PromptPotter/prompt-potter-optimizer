@@ -24,8 +24,8 @@ export function PairwisePanel({ evidence }: { evidence: Evidence }) {
         is optimistic by an amount nothing here can compute.
       </p>
       <p className="note-info">
-        The interval and <code>p</code> are Student-t on the per-cell differences. <code>p floor</code> is the
-        smallest <code>p</code> an exact sign test can reach on the cells that differ: a <code>p</code> below it
+        The interval is Student-t on the per-cell differences, and each <code>p</code> names its own test.{" "}
+        <code>p floor</code> is the smallest <code>p</code> an exact sign test can reach on the cells that differ: a <code>p</code> below it
         claims more than those cells can show.
       </p>
     </>
@@ -40,10 +40,10 @@ const liftOf = (row: PairwiseComparison): MeasuredLift | null => {
 function pairColumns(names: ReadonlyMap<string, string>): Column<PairwiseComparison>[] {
   // A pair names served subjects; a key the roster lacks is shown whole.
   const subject = (key: string) => <code title={key}>{names.get(key) ?? key}</code>;
-  const num = (id: string, label: string, value: (lift: MeasuredLift) => string): Column<PairwiseComparison> => ({
+  const num = (id: string, label: string, value: (lift: MeasuredLift) => string, width = "12ch"): Column<PairwiseComparison> => ({
     id,
     label,
-    width: "12ch",
+    width,
     align: "end",
     cell: (row) => {
       const lift = liftOf(row);
@@ -66,7 +66,7 @@ function pairColumns(names: ReadonlyMap<string, string>): Column<PairwiseCompari
       const pair = readPaired(row.reading);
       return pair.read ? pair.cells : null;
     }),
-    num("p", "p", (lift) => fmtPValue(lift.p_value)),
+    num("p", "p", (lift) => `${fmtPValue(lift.p_value)} · ${lift.test}`, "25ch"),
     num("p-holm", "p (Holm)", (lift) => fmtPValue(lift.family?.p_adjusted ?? null)),
     num("p-floor", "p floor", (lift) => lift.p_floor.toPrecision(2)),
   ];

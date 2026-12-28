@@ -16,10 +16,7 @@ from promptpotter.domain.strict_model import FrozenModel
 
 
 class IndexRound(FrozenModel):
-    """The level is ``None`` where the round folded no cell."""
-
     round: int
-    fitness: float | None
     health: RoundHealth
 
 

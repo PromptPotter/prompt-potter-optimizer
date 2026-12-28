@@ -31,10 +31,10 @@ def test_an_inner_cell_scores_its_held_out_curve_and_excludes_what_it_cannot_rea
     # The scored term is the held-out curve's area (`bench/line.py::read_curve`): churn on the
     # search split's θ scores ZERO.
     churned = cyc([0.55, 0.55], bench_origin=0.40, bench_levels=[0.40, 0.40])
-    churn = (inner_cell_facts(churned[0]).mean_round_delta, compute_outer_proxies(*churned))
-    assert (churn[0], churn[1].held_out_lift) == pytest.approx((0.25, 0.0))
+    churn = (inner_cell_facts(churned[0]).mean_round_delta, compute_outer_proxies(*churned).held_out_lift)
+    assert [read and read.value for read in churn] == pytest.approx([0.25, 0.0])
     lifted = cyc([0.55, 0.55], bench_origin=0.40, bench_levels=[0.50, 0.50])
-    assert compute_outer_proxies(*lifted).held_out_lift == pytest.approx(0.10)
+    assert (held := compute_outer_proxies(*lifted).held_out_lift) and held.value == pytest.approx(0.10)
 
     # EXCLUDED, never floored: the -1 floor would punish the optimizer prompt for a slow provider.
     tooling = [round_result(1, parse_failure=PARSE_FAILURE_TOOLING)]
@@ -50,7 +50,7 @@ def test_an_inner_cell_scores_its_held_out_curve_and_excludes_what_it_cannot_rea
     # A series that differences nothing is a SERVED fact beside the scored term, never an exclusion.
     for unread in (cyc([0.40, 0.55], caveat=ThetaCaveat.COLD_RULER), cyc([0.40, None]), cyc([0.40, 0.55], origin=None)):
         facts = inner_cell_facts(unread[0])
-        assert compute_outer_proxies(*unread).held_out_lift == pytest.approx(0.0), (
+        assert (held := compute_outer_proxies(*unread).held_out_lift) and held.value == pytest.approx(0.0), (
             "a cold or holed search series excluded a cell its held-out lift scores"
         )
         assert facts.mean_round_delta is None and facts.series_reason, (
@@ -76,7 +76,7 @@ def test_an_inner_cell_scores_its_held_out_curve_and_excludes_what_it_cannot_rea
             bench_levels=[0.45, 0.50],
         )
 
-    floor = OuterSampleProxies(floored=1, held_out_lift=None, held_out_lift_se=None)
+    floor = OuterSampleProxies(floored=1, held_out_lift=None)
     for ended, floored, why in (
         (cyc([0.40, 0.40], rounds=[spoiled(1, PARSE_FAILURE_TOOLING)]), True, "every proposal tooled out, scored"),
         (cyc([0.40, 0.40], rounds=[spoiled(1), spoiled(2)]), True, "every reply malformed, scored"),

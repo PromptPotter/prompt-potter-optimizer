@@ -107,8 +107,8 @@ def campaign_refusal(stores: Stores, campaign: Campaign) -> CampaignRefusedError
     if unread is not None:
         return CampaignRefusedError(
             "definition_unread",
-            f"campaign {campaign.campaign_id} runs on {campaign.dataset_name}, which reads as no "
-            f"definition naming a connector, so nothing ran: {unread}",
+            f"nothing ran: the dataset {campaign.dataset_name} of campaign {campaign.campaign_id} is gone or "
+            f"cannot be read. Restore it, or start a fresh campaign on another. Its read said: {unread}",
         )
     if named != campaign.connector:
         return CampaignRefusedError(

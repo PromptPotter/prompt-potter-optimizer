@@ -402,6 +402,17 @@ class Grader(NamedTuple):
     # The campaigns its evaluator grades, by address: every other campaign's subjects are unread.
     grades: frozenset[str]
 
+    def regrades(self, runs: Sequence[str]) -> Said:
+        """*runs*, by label, that a rewind under another formula left behind: this read's and their own page's part."""
+        parts = dict.fromkeys((self.evaluator.part("fitness"), self.evaluator.part("composite")))
+        reads = ", ".join(f"{part} = {self.evaluator.texts[part]}" for part in parts)
+        return Said(
+            key="regraded",
+            tone="attention",
+            label=f"{', '.join(runs)}: read here under {reads}, the formula its campaign runs under now.",
+            sub="Its own page keeps the scores of the formula it ran under.",
+        )
+
 
 class _Entry(NamedTuple):
     row: HeadToHeadRow

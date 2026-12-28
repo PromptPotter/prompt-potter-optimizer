@@ -48,6 +48,7 @@ from promptpotter.domain.evaluator import (
     evaluator_id,
 )
 from promptpotter.domain.fitness_fold import ROW_HEALTH, cell_channels_of, cell_record, filed_record
+from promptpotter.domain.paired_reading import MeasurandUnit
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_schema import NodeRole, PipelineNode
 from promptpotter.domain.scoring import (
@@ -874,9 +875,15 @@ def _filed_ranges(facts: EvaluatorFacts) -> dict[str, Range]:
     """What each name a knob's text reads off a filed cell answers, for the door that takes the text (`proven_text`)
     and the race that reads it (`_field_folded`) alike."""
     return {name: Range.of(values) for name, values in facts.value_sets.items()} | {
-        n: Range(f.value_set, -math.inf if f.lo is None else f.lo, math.inf if f.hi is None else f.hi)
+        n: Range(f.value_set, -math.inf if f.lo is None else f.lo, math.inf if f.hi is None else f.hi, f.unit)
         for n, f in facts.parts.items()
     }
+
+
+def unit_said(compiled: CompiledExpression, facts: EvaluatorFacts, units: Mapping[str, MeasurandUnit]) -> MeasurandUnit:
+    """The unit a level of *compiled* reads in, off its parts' and its channels' (*units*)."""
+    named = {name: Range(unit=unit) for name, unit in units.items()}
+    return _range(compiled.tree.body, named | _filed_ranges(facts)).unit or "none"
 
 
 def own_parts(graded_parts: GradedParts) -> set[str]:

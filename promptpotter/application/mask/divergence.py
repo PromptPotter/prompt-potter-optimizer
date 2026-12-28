@@ -62,15 +62,6 @@ def masked_election(rnd: MaskRound, parent: MaskReading | None) -> MaskedElectio
     return MaskedElection(decidable=True, winner_key=leader)
 
 
-def reranked(rnd: MaskRound) -> VerdictOutcome:
-    """A sample mask's verdict: no decision was taken on a subset, so it re-ranks the round on the subset's levels."""
-    # A round read against no parent (round 0's origin) is undecidable, so it never parts.
-    recorded_winner = next((c.key for c in rnd.candidates if c.is_selected), None)
-    election = masked_election(rnd, rnd.parent)
-    diverged = election.decidable and election.winner_key != recorded_winner
-    return VerdictOutcome(diverged=diverged, alternative_candidate_id=election.winner_key if diverged else None)
-
-
 class ReplayMismatch(FrozenModel):
     """Evidence, not a departure point: where a branch stops carrying over is a *divergence*."""
 

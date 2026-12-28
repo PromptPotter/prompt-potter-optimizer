@@ -38,7 +38,7 @@ export function barsAreCycles(viewedNode: LineageNode | undefined): boolean {
 
 // The served origin panel holds a line to draw: its lead read, or an arm a trigger read onto it.
 export function overlapReads(overlap: OverlapReading | null): overlap is OverlapReading {
-  return overlap != null && [overlap.lead, ...overlap.triggered.map((t) => t.reading)].some((r) => r.state === "read");
+  return overlap != null && (overlap.lead.state === "read" || overlap.triggered_rates.length > 0);
 }
 
 // The overlap reading's rung: 2 a picked set, 1 the served overlap shown, 0 neither.

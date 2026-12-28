@@ -24,7 +24,7 @@ export function WinnerStanding({ standing }: { standing: RunStanding }) {
       <Details
         summary="standing"
         facts={[
-          { key: "rounds_without_advance", label: <>rounds without an advance</>, value: fmtCompact(standing.rounds_without_advance) },
+          { key: "rounds_without_advance", label: <>rounds since one separated</>, value: fmtCompact(standing.rounds_without_advance) },
           { key: "candidates_tested", label: <>candidates tested</>, value: fmtCompact(standing.candidates_tested) },
           { key: "search_usd", label: <>search spend</>, value: standing.search_usd_text ?? PLACEHOLDER },
           { key: "worked_s", label: <>worked</>, value: fmtDuration(standing.worked_s) },

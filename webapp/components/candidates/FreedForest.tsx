@@ -31,7 +31,9 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
   const cycle = useViewedCycle();
   const facts = cycle?.facts;
   const selection = facts?.standing?.selection ?? null;
-  const metric = primaryMetric(shownMetrics(useKeys().metrics, dash.display_metric), electedColumns(facts));
+  const { metrics, samples } = useKeys();
+  const picked = !!samples?.length;
+  const metric = picked ? "fitness" : primaryMetric(shownMetrics(metrics, dash.display_metric), electedColumns(facts));
   const { tree, index, answered } = useViewedLineage();
   const { expanded, onLaneActivate } = useCampaignForest();
   const candidates = tree?.facts.deep?.candidates ?? null;
@@ -51,8 +53,9 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
 
   const pins = usePinMarks();
   const invalidated = useWithdrawn();
-  const ctx = useMemo<CladogramCtx>(
-    () => ({
+  const ctx = useMemo<CladogramCtx>(() => {
+    const compared = new Map(dash.line.map((c) => [c.address, c.overlap?.level.point]));
+    return {
       viewedKey: address,
       // The pins, in the ink Leader reads each in; `?` under an open steer draft's edit.
       pins,
@@ -60,9 +63,10 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
       answered,
       isPicked: (n) => n.node.address === pick,
       onPickCandidate: (n) => pickCandidate(n.node.address === pick ? null : n.node.address),
-    }),
-    [address, pick, pins, invalidated, answered],
-  );
+      // Under picked samples, the bars' own level (`ServedDashboard.compared`): none off the viewed line.
+      levelOf: ({ node }) => (picked ? compared.get(node.address) : node.facts.reading.own?.[metric]?.point) ?? PLACEHOLDER,
+    };
+  }, [address, pick, pins, invalidated, answered, dash.line, picked, metric]);
 
   return (
     <section className="box-full" aria-label="Campaign lineage">
@@ -95,7 +99,6 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
           {tree && (
             <Forest
               tree={tree}
-              metric={metric}
               part={facts?.graded_parts?.[metric] ?? PLACEHOLDER}
               expanded={expanded}
               onLaneActivate={onLaneActivate}

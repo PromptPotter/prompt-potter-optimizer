@@ -73,6 +73,7 @@ function Read({ evidence, invalid, inkOf, controls }: { evidence: Evidence; inva
   const hasBranch = evidence.branch_subjects > 0;
   return (
     <div className="ev-detail">
+      <EvidenceSaid evidence={evidence} keys={(k) => k === "regraded"} />
       {evidence.head_to_head && (
         <Section title="Head-to-head">
           <HeadToHeadVerdict h2h={evidence.head_to_head} evaluatorId={evidence.evaluator_id} />

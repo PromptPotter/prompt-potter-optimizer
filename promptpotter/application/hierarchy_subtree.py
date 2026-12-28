@@ -26,7 +26,7 @@ from promptpotter.application.hierarchy_listing import (
 )
 from promptpotter.application.initialization.roots import row_name
 from promptpotter.application.jobs.launcher.opening import deletable_stubs
-from promptpotter.application.mask.tree_lens import lensed, read_samples
+from promptpotter.application.mask.tree_lens import lensed
 from promptpotter.domain.arm_reading import ARM_VERDICT_LABELS, arm_verdict
 from promptpotter.domain.arms import GeneMatch, donated_loci
 from promptpotter.domain.campaign import Campaign
@@ -686,19 +686,14 @@ class _Build:
         )
 
 
-def _read_under(
-    root: HierarchyCampaign, lens: Lens | None, samples: frozenset[int] | None, moment: Moment | None
-) -> HierarchyCampaign:
+def _read_under(root: HierarchyCampaign, lens: Lens | None, moment: Moment | None) -> HierarchyCampaign:
     """Every cycle says what re-read its stats, so a frozen copy never passes as the record."""
-    samples = read_samples(lens, samples)
     # Every cycle is cut at the moment's wall clock; its offset is only the viewed leaf's line.
     instant = None if moment is None else moment.instant
     # (the tag a toolbar badge carries, the clause the sentence behind it reads)
     under: list[tuple[str, str]] = []
     if lens is not None:
         under.append(("abort off" if lens.kind == "abort" else "re-scored", f"the {lens.spelling} lens"))
-    if samples:
-        under.append(("sample set", f"a {len(samples)}-sample set"))
     if instant is not None and math.isfinite(instant):
         at = datetime.fromtimestamp(instant, UTC).isoformat(timespec="seconds")
         under.append(("rewound", f"the moment {at}"))
@@ -720,14 +715,12 @@ def _read_under(
     return rebuilt
 
 
-def hierarchy_subtree(
-    stores: Stores, address: str, lens: Lens | None, samples: frozenset[int] | None, *, moment: Moment | None
-) -> HierarchyEntry:
+def hierarchy_subtree(stores: Stores, address: str, lens: Lens | None, *, moment: Moment | None) -> HierarchyEntry:
     """The entry at *address* with everything under it; *moment* replays the ledgers only."""
     tree = _Build(moment).holding(stores, address)
-    if lens is not None or samples:
-        tree = lensed(stores, tree, lens, samples)
-    tree = _read_under(tree, lens, samples, moment)
+    if lens is not None:
+        tree = lensed(stores, tree, lens)
+    tree = _read_under(tree, lens, moment)
     found = next((entry for entry in entries_under(tree) if entry.address == address), None)
     if found is None:
         subject = Subject.parse_address(address)

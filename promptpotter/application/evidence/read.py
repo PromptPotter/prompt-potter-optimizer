@@ -38,6 +38,7 @@ from promptpotter.application.evidence.metric_catalogue import (
     MetricSpec,
     available_channels,
     cell_channels,
+    channel_units,
     merge_cells,
     resolve_metric,
 )
@@ -142,9 +143,7 @@ class Evidence(StrictModel):
     )
 
 
-def _said(
-    e: Evidence, unit: MeasurandUnit, why: Mapping[str, str], chain_points: int | None, regraded: str
-) -> list[Said]:
+def _said(e: Evidence, unit: MeasurandUnit, why: Mapping[str, str], chain_points: int | None) -> list[Said]:
     """Every sentence a surface prints about this read, worded once beside the numbers it states; *why* each unread
     subject no plain lack of cells explains is absent."""
     m, v, p, g, at = e.metric, e.variance, e.power, e.grid, partial(level_text, unit=unit)
@@ -163,8 +162,6 @@ def _said(
         say("unread", f"Not read under {m.spec.label}: {'; '.join(absent)}.", "Absent from every number, never low.")
     if missing := [f"{r.label} ({len(r.unscorable_cells)})" for r in e.subjects if r.unscorable_cells]:
         say("unreadable", f"Cells measured but unreadable: {', '.join(missing)}.", "Absent, never zero.")
-    if regraded:
-        say("regraded", f"Graded here by their campaign's formula, on their own page by their run's: {regraded}.")
     shared = f"{len(m.covered_cells)} cell(s) any subject reached; {len(m.scored_cells)} shared by all of them,"
     say("coverage", shared, "which is what the pairs and the variance split are over.")
     if chain_points is not None:
@@ -421,7 +418,8 @@ def subject_evidence(
     available = available_channels({key: found.channels for key, found in reads.items()}) | frozenset(
         grader.evaluator.facts.parts
     )
-    spec_metric, compiled = resolve_metric(metric, available, grader.evaluator)
+    units = channel_units(found.head.point.sheet for found in reads.values())
+    spec_metric, compiled = resolve_metric(metric, available, grader.evaluator, units)
     refuse_reply_read(compiled, grader.evaluator)
 
     measurand = metric_measurand(spec_metric, compiled, grader.evaluator)
@@ -471,6 +469,7 @@ def subject_evidence(
         members=members,
         measurand=measurand,
         evaluator=grader.evaluator,
+        units=units,
         graded_by=graded_by and graded_by.key,
     )
     arms = [
@@ -501,8 +500,9 @@ def subject_evidence(
     }
     why |= dict.fromkeys(ungraded, f"another evaluator than {grader.evaluator.id} grades it")
     why |= dict.fromkeys(anchored, "read on its own origin's scale under this metric, which no other's shares")
-    regraded = ", ".join(r.label for r in rows if reads[r.key].regraded)
-    answer.said += _said(answer, spec_metric.unit, why, chain_points, regraded)
+    answer.said += _said(answer, spec_metric.unit, why, chain_points)
+    if left := [r.label for r in rows if reads[r.key].regraded]:
+        answer.said.append(grader.regrades(left))
     return answer
 
 
@@ -671,7 +671,7 @@ def _masked(point: _ChainPoint, keys: frozenset[str] | None) -> _ChainPoint:
 
 
 def _scenario(stores: Stores, spec: Subject, cycle: _Cycle) -> tuple[Said, list[_ChainPoint]] | None:
-    record = load_mask_record(stores, spec.campaign_id, spec.samples, lens=spec.lens)
+    record = load_mask_record(stores, spec.campaign_id, lens=spec.lens)
     if (recorded := next((c for c in record.cycles if c.cycle_id == spec.cycle_id), None)) is None:
         return None
     steps = scenario_spine(recorded)

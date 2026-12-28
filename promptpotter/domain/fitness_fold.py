@@ -2,6 +2,7 @@
 decides a round."""
 
 from collections.abc import Callable, Iterable, Mapping, Sequence
+from functools import partial
 
 from promptpotter.domain.arms import ArmState
 from promptpotter.domain.cell_bindings import CELL_BINDINGS
@@ -16,7 +17,6 @@ from promptpotter.domain.scoring import (
     GradedCell,
     GradedParts,
     MeasuredCell,
-    PartFacts,
     PipelineData,
     RoleWord,
     TurnRecord,
@@ -75,6 +75,12 @@ assert {n for n, row in CELL_BINDINGS.items() if row.source == "row health"} == 
 )
 
 
+def _reported(pipeline: PipelineData) -> dict[str, object]:
+    """The connector's report as a formula reads it: an estimate by its value."""
+    said = pipeline.cell_report.items()
+    return {key: value if (held := Estimate.filed(value)) is None else held.value for key, value in said}
+
+
 def cell_channels_of(facts: MeasuredCell, grade: Grade | None = None) -> dict[str, float]:
     """A key absent from the result is a channel the cell cannot answer."""
     out: dict[str, float] = {}
@@ -82,9 +88,9 @@ def cell_channels_of(facts: MeasuredCell, grade: Grade | None = None) -> dict[st
         value = read(facts, grade)
         if value is not None:
             out[name] = value
-    for name, value in facts.pipeline.cell_report.items():
-        if isinstance(value, int | float) and not isinstance(value, bool):
-            out[name] = float(value)
+    for name, said in _reported(facts.pipeline).items():
+        if isinstance(said, int | float) and not isinstance(said, bool):
+            out[name] = float(said)
     return out
 
 
@@ -144,7 +150,7 @@ def cell_record(
     terms = facts.pipeline.terms()
     terms.pop("cell_report", None)
     # The connector's report is bound key by key; the cell's own names win.
-    for key, val in {**facts.pipeline.cell_report, **terms}.items():
+    for key, val in {**_reported(facts.pipeline), **terms}.items():
         if isinstance(val, Mapping) or key not in record:
             record[key] = val
     health = {name: read(facts) for name, read in ROW_HEALTH.items()}
@@ -174,13 +180,13 @@ def limit_nodes(schema: PipelineSchema) -> list[tuple[PipelineNode, int]]:
 Level = Estimate | dict[str, Estimate]
 
 
-def _mean(values: Sequence[float], facts: PartFacts, *, banded: bool) -> Estimate:
-    """A part two-valued by its text that holds another value refuses, whether or not its band is solved."""
-    if facts.binary:
+def mean_level(values: Sequence[float], *, binary: bool, unit: MeasurandUnit, banded: bool) -> Estimate:
+    """THE level of *values*, each one cell's. Declared *binary*, another value refuses, *banded* or not."""
+    if binary:
         values = within_value_set(values, TWO_VALUES)
-    lo, hi = (bounded_mean_interval(values, binary=facts.binary) if banded else None) or (None, None)
+    lo, hi = (bounded_mean_interval(values, binary=binary) if banded else None) or (None, None)
     return Estimate(
-        value=sum(values) / len(values), ci_lo=lo, ci_hi=hi, n=len(values), se=None, unit=facts.unit, form="level"
+        value=sum(values) / len(values), ci_lo=lo, ci_hi=hi, n=len(values), se=None, unit=unit, form="level"
     )
 
 
@@ -190,14 +196,18 @@ def part_level(sheets: Sequence[CellSheet], name: str, *, banded: bool) -> Level
     if len({s.evaluator.id for s in sheets}) > 1:
         raise ValueError("a level pools only sheets graded under one evaluator")
     held = [value for s in sheets for value in s.held(name).values()]
+    if not held:
+        return None
+    facts = sheets[0].evaluator.parts[name]
+    level = partial(mean_level, binary=facts.binary, unit=facts.unit, banded=banded)
     per_key: dict[str, list[float]] = {}
     for value in held:
         for key, number in value.items() if isinstance(value, dict) else ():
             per_key.setdefault(key, []).append(number)
     if per_key:
-        return {key: _mean(numbers, sheets[0].evaluator.parts[name], banded=banded) for key, numbers in per_key.items()}
+        return {key: level(numbers) for key, numbers in per_key.items()}
     numbers = [float(value) for value in held if not isinstance(value, dict)]
-    return _mean(numbers, sheets[0].evaluator.parts[name], banded=banded) if numbers else None
+    return level(numbers) if numbers else None
 
 
 def role_level(role: RoleWord, *sheets: CellSheet, banded: bool = True) -> Estimate | None:

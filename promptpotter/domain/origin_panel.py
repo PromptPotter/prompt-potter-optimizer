@@ -1,7 +1,7 @@
 from collections.abc import Iterable
 from enum import StrEnum
 
-from pydantic import Field
+from pydantic import Field, computed_field
 
 from promptpotter.domain.arms import ArmState, Measured, walked_short
 from promptpotter.domain.bank import Sample
@@ -48,6 +48,19 @@ class TriggeredReading(FrozenModel):
     reading: PairedReading = Field(description="The arm (`b`) over C0 (`a`) on the origin panel.")
 
 
+class LineRate(FrozenModel):
+    """One member of the best-so-far line as an overlap reading holds it."""
+
+    arm: ArmName
+    level: Estimate = Field(description="Over the cells it and C0 both scored; its `n` is those it holds scoreable.")
+
+
+class TriggeredRate(LineRate):
+    """A triggered arm's level, on every cell of the panel."""
+
+    trigger: PanelTrigger
+
+
 class OverlapReading(FrozenModel):
     """The best-so-far line on the ORIGIN PANEL: each pick paired with C0 on one set of cells, every
     member topped up to the whole set. A monitor: a round's advance is its election's (`Election.advance`)."""
@@ -57,7 +70,21 @@ class OverlapReading(FrozenModel):
     positions: tuple[int, ...]
     lead: PairedReading = Field(description="The standing pick (`b`) over C0 (`a`) on the origin panel.")
     earlier: tuple[PairedReading, ...] = Field(description="Each earlier pick over C0 on the panel, oldest first.")
-    triggered: tuple[TriggeredReading, ...] = Field(description="Arms off the line a trigger fired for.")
+    triggered: tuple[TriggeredReading, ...] = Field(
+        description="Arms off the line a trigger fired for, that hold the whole panel."
+    )
+
+    @computed_field(  # type: ignore[prop-decorator]
+        description="SERVED: each triggered arm that holds the whole panel, at its level there."
+    )
+    @property
+    def triggered_rates(self) -> tuple[TriggeredRate, ...]:
+        return tuple(
+            TriggeredRate(arm=rate.arm, level=rate.level, trigger=t.trigger)
+            for t in self.triggered
+            for rate in _read_b_rates((t.reading,))
+            if rate.level.n == len(self.positions)
+        )
 
     @classmethod
     def unpaired(cls, state: UnreadState) -> OverlapReading:
@@ -67,13 +94,6 @@ class OverlapReading(FrozenModel):
     def unasked(panel_cells: int) -> UnreadState:
         """Why a pick nobody has read on the panel is unread: its pass is off (`origin_panel_cells` 0) or to come."""
         return ReadingState.NOT_ASKED if panel_cells else ReadingState.NOT_TURNED_ON
-
-
-class LineRate(FrozenModel):
-    """One member of the best-so-far line as an overlap reading holds it."""
-
-    arm: ArmName
-    level: Estimate = Field(description="Over the cells it and C0 both scored; its `n` is those it holds scoreable.")
 
 
 def overlap_line(overlap: OverlapReading) -> list[LineRate]:
@@ -102,16 +122,12 @@ def _read_b_rates(readings: Iterable[PairedReading]) -> list[LineRate]:
     ]
 
 
-def triggered_rates(overlap: OverlapReading) -> list[LineRate]:
-    return _read_b_rates(t.reading for t in overlap.triggered)
-
-
 def line_by_individual(overlap: OverlapReading | None) -> dict[str, LineRate]:
     """Only members holding the WHOLE panel: a rate over a shorter denominator sat a different exam."""
     if overlap is None:
         return {}
     whole = len(overlap.positions)
-    rates = (*triggered_rates(overlap), *overlap_line(overlap))
+    rates = (*overlap.triggered_rates, *overlap_line(overlap))
     return {r.arm.key: r for r in rates if r.level.n == whole}
 
 

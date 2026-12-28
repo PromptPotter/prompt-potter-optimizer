@@ -4,19 +4,19 @@ from enum import StrEnum
 from types import NoneType
 from typing import Any, Literal, Self, get_args
 
-from pydantic import BaseModel, Field, create_model, model_validator
+from pydantic import BaseModel, create_model, model_validator
 from pydantic.fields import FieldInfo
 
 from promptpotter.domain.cell_bindings import CellBinding, at_origin
 from promptpotter.domain.l4.inner_facts import InnerCellFacts, SeriesGap
-from promptpotter.domain.paired_reading import READING_STATE_INFO
+from promptpotter.domain.paired_reading import READING_STATE_INFO, Estimate, MeasurandUnit
 from promptpotter.domain.phases import StopOutcome, StopReason, stop_reason_outcome
 from promptpotter.domain.round import Round
-from promptpotter.domain.ruler import AbilityReading, ThetaCaveat, withheld
+from promptpotter.domain.ruler import ThetaCaveat, withheld
 from promptpotter.domain.scoring import GradedCell, PipelineData
 from promptpotter.domain.spend import StepUsage, usd_sum
 from promptpotter.domain.stop import CycleResult
-from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.strict_model import FrozenModel, filed_dump
 from promptpotter.shared.errors import CellUnscoreableError
 from promptpotter.shared.statistics import sample_sd
 
@@ -27,18 +27,14 @@ class OuterSampleProxies(FrozenModel):
     # 1 where the optimizer prompt spoiled the inner run (`floor_reason`): no lift was measured.
     floored: Literal[0, 1]
     # The standing selection's headline on the cell's held-out rows minus the origin's on the same
-    # rows, in headline points, averaged over the round budget (`BenchCurve.area`'s estimate):
-    # what ranks and separates outer cells. ``None`` on a floored cell.
-    held_out_lift: float | None = Field(ge=-1.0, le=1.0)
-    # That estimate's SE, a precision the formula never reads; ``None`` where it took none.
-    held_out_lift_se: float | None = Field(ge=0.0)
+    # rows, averaged over the round budget (`BenchCurve.area`'s estimate): what ranks and separates
+    # outer cells. ``None`` on a floored cell.
+    held_out_lift: Estimate | None
 
     @model_validator(mode="after")
     def _a_floor_measured_no_lift(self) -> Self:
         if (self.held_out_lift is None) != bool(self.floored):
             raise ValueError("a floored cell carries no held-out lift, and a measured one does")
-        if self.floored and self.held_out_lift_se is not None:
-            raise ValueError("a floored cell carries no SE")
         return self
 
 
@@ -56,9 +52,9 @@ INNER_CAMPAIGN_KEY = "inner_campaign"
 
 
 def _term(
-    name: str, description: str, kind: Literal["number", "text", "many"] = "number", factor: str | None = None
+    name: str, description: str, kind: Literal["number", "text", "many"] = "number", **facets: Any
 ) -> CellBinding:
-    return CellBinding(name=name, source="connector", description=description, kind=kind, factor=factor)
+    return CellBinding(name=name, source="connector", description=description, kind=kind, **facets)
 
 
 # The `promptpotter` connector's cell bindings (`Connector.cell_bindings`): its ranked terms, then what it reports.
@@ -69,12 +65,11 @@ INNER_CELL_BINDINGS: tuple[CellBinding, ...] = (
     _term("held_out_final_lift", "The held-out lift the inner campaign ended on."),
     _term("final_lift", "The paired fitness lift over its origin the inner campaign ended on."),
     _term("peak_lift", "The best paired fitness lift over its origin the inner campaign reached."),
-    _term("rounds", "Rounds the inner campaign ran.", factor=at_origin("rounds")),
-    _term("round_budget", "Rounds the inner campaign was allowed."),
+    _term("rounds", "Rounds the inner campaign ran.", unit="rounds", factor=at_origin("rounds")),
+    _term("round_budget", "Rounds the inner campaign was allowed.", unit="rounds"),
     _term(INNER_FACTS_KEY, "The inner campaign's facts no ranked term names: its θ series and its reason.", "many"),
     _term(BENCH_ROWS_KEY, "The per-row matrix the held-out area reads, banked whole.", "many"),
     _term(INNER_CAMPAIGN_KEY, "The content id of the campaign the cell ran.", "text"),
-    _term("held_out_lift_se", "The held-out lift's SE, a precision no formula reads."),
 )
 
 # Each reported key's `InnerCellFacts` field: the fact rides ONCE, under the key, never in `inner`.
@@ -119,8 +114,8 @@ assert set(_REPORT) == {row.name for row in INNER_CELL_BINDINGS}, "a reported ke
 
 def inner_cell_report(facts: InnerCellFacts, proxies: OuterSampleProxies) -> dict[str, object]:
     """An absent value is a key left out: a bound 0 would score a measurement nobody took."""
-    dumped = facts.model_dump(mode="json")
-    reported = {**proxies.model_dump(), **{key: dumped[field] for key, field in _FACT_OF_KEY.items()}}
+    dumped = filed_dump(facts)
+    reported = {**filed_dump(proxies), **{key: dumped[field] for key, field in _FACT_OF_KEY.items()}}
     return {
         **{key: value for key, value in reported.items() if value is not None},
         INNER_FACTS_KEY: {k: v for k, v in dumped.items() if k not in _FACT_OF_KEY.values()},
@@ -186,15 +181,19 @@ def parent_levels(result: CycleResult) -> tuple[float, list[float]] | None:
     return levels[0], levels[1:]
 
 
-def _ladder_lifts(result: CycleResult) -> tuple[float, float] | None:
-    """The line's final and peak picks on its paired-lift ladder (origin 0), in fitness units; ``None``
-    where it closed no round past its origin or a rung of it was never read."""
+def _unspread(value: float, unit: MeasurandUnit) -> Estimate:
+    return Estimate.unbanded(value, n=None, unit=unit, form="lift")
+
+
+def _ladder_lifts(result: CycleResult) -> tuple[Estimate, Estimate] | None:
+    """The line's final and peak picks on its paired-lift ladder (origin 0); ``None`` where it closed no round past
+    its origin or a rung of it was never read."""
     picks = {} if result.lift_levels is None else result.lift_levels.picks
     climbed = [picks[n] for n in sorted(picks) if n > 0]
-    if not climbed or None in climbed:
+    if not climbed or None in climbed or (fitness := result.final.result_fitness) is None:
         return None
     read = [level for level in climbed if level is not None]
-    return read[-1], max(read)
+    return _unspread(read[-1], fitness.unit), _unspread(max(read), fitness.unit)
 
 
 def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
@@ -202,29 +201,21 @@ def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
     origin = None if held is None else held[0]
     levels = [] if held is None else held[1]
     padded = _held_forward(levels, result)
-    series, curve = result.level_series, result.final.curve
+    curve = result.final.curve
     bench_origin = None if curve is None else curve.origin
     bench_last = curve.levels[-1] if curve is not None and curve.levels else None
     lifts = _ladder_lifts(result)
     return InnerCellFacts(
-        origin_level=origin,
         final_lift=None if lifts is None else lifts[0],
         peak_lift=None if lifts is None else lifts[1],
-        mean_round_delta=None if origin is None else sum(padded) / len(padded) - origin,
+        mean_round_delta=None if origin is None else _unspread(sum(padded) / len(padded) - origin, "theta"),
         series_reason=series_reason(result),
         rounds_ran=result.n_rounds_after_origin,
         round_budget=result.final.round_budget,
-        bench_origin_level=None if bench_origin is None else bench_origin.value,
-        bench_final_lift=None if bench_origin is None or bench_last is None else bench_last.value - bench_origin.value,
-        # One scale for every level (`LevelSeries.stamp`): its first fitted reading names it.
-        calibration_model=next(
-            (
-                read.calibration_model
-                for read in (series.levels.values() if series is not None else ())
-                if isinstance(read, AbilityReading) and read.calibration_model is not None
-            ),
-            None,
-        ),
+        bench_origin_level=bench_origin,
+        bench_final_lift=None
+        if bench_origin is None or bench_last is None
+        else _unspread(bench_last.value - bench_origin.value, bench_last.unit),
         nodes_called=sorted({key.node for key in result.spend.own}),
     )
 
@@ -302,7 +293,7 @@ def compute_outer_proxies(result: CycleResult, rounds: Sequence[Round]) -> Outer
     it, a SUCCESS ``StopOutcome`` or an upstream-owned abort is a measurement, its area read over
     the rounds it ran: any other cut-short run reads flawless to every aggregate."""
     if floor_reason(result, rounds) is not None:
-        return OuterSampleProxies(floored=1, held_out_lift=None, held_out_lift_se=None)
+        return OuterSampleProxies(floored=1, held_out_lift=None)
     outcome = stop_reason_outcome(result.end.reason)
     if outcome is not StopOutcome.SUCCESS and result.end.reason is not StopReason.OPTIMIZER_ABORT:
         # The inner cycle forwarded its own spend onto the outer ledger as it ran.
@@ -315,8 +306,7 @@ def compute_outer_proxies(result: CycleResult, rounds: Sequence[Round]) -> Outer
     state = result.bench.state if curve is None else curve.state
     if curve is None or curve.area is None:
         raise CellUnscoreableError(f"its held-out area reads {state}: {READING_STATE_INFO[state].sentence}", spent={})
-    held = curve.area.estimate
-    return OuterSampleProxies(floored=0, held_out_lift=held.value, held_out_lift_se=held.se)
+    return OuterSampleProxies(floored=0, held_out_lift=curve.area.estimate)
 
 
 class PanelPrecision(FrozenModel):
@@ -333,12 +323,12 @@ class PanelPrecision(FrozenModel):
 
 def _lift(pipeline: PipelineData) -> float | None:
     held = outer_proxies_of(pipeline)
-    return None if held is None else held.held_out_lift
+    return None if held is None or held.held_out_lift is None else held.held_out_lift.value
 
 
 def _lift_se(pipeline: PipelineData) -> float | None:
     held = outer_proxies_of(pipeline)
-    return None if held is None else held.held_out_lift_se
+    return None if held is None or held.held_out_lift is None else held.held_out_lift.se
 
 
 def cell_values(rows: Iterable[GradedCell], read: Callable[[PipelineData], float | None]) -> dict[str, float]:
