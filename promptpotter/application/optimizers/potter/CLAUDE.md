@@ -13,6 +13,10 @@
 - **Boundary stops are the bench's** (`application/run_stop.py::standing_tripped`); potter's `escalation` node stops on its own exhaustion, a layer through `terminate_proposal`. No round-number threshold inside the loops.
 - **`escalation_ladder` (`full` / `l1_l2` / `l1`) is the ablation arm**: a patience paces the ladder, never shortens it, and L1's prompt is identical across arms.
 
+## The election is the fair test
+
+An arm is crowned only on the samples it shares with the adopted pick (`election.py::RoundWinner`), never on rates read on different samples ([`architecture.md`](../../../../docs/architecture.md) § A winner is elected on the same samples).
+
 ## L1 — what `l1_generate` may propose
 
 - **Mutate only with cause** (stall, critique / axis-memory evidence, the frozen `task_context`); a panel speaking against a mutation vetoes it.
@@ -21,16 +25,17 @@
 - **A citation is scored, never a refusal**: `validators.py::l1_evidence_grounding` files where the quote was found, and a variant is measured whatever it quoted.
 - **L1 edits, never restates**: an `edits` entry names one field's verbatim `anchor`, applied to the parent in `l1.py::applied_edits` alone; an empty anchor is the whole field; one absent or held twice is the arm's `edit_anchor_not_one_span`.
 - **An arm's statement names every lever its overlay moves**, as `node.param`, or the reply is refused back naming it (`dispatch/schemas.py::_stated_moves`); a value its node already runs is no write (`domain/pipeline_overlay.py::moved_writes`).
-- **A cluster spans two marked rows at least**, whatever the detectable move; a variant's edit holds for every row it `targets_rows`, no per-row patch.
+- **A cluster spans two marked rows at least**, whatever the detectable move; a variant's edit holds for every row it `targets_rows`, no per-row patch, and is asked two of them after the election unless it was cut (`Round.on_targets`).
 - **An arm is refused as a no-op or a twin of its own round alone** (`validators.py::detect_invariants`): L1 reads what lost in `mutation_memory`, and nothing refuses an arm for its words.
 
 ## L2 — what `l2_context` (and L3's `l3_plan`) may write
 
-**L2 fires on L1 stall, an unusable L1 reply or evidence starvation; `escalation.py` routes, never diagnoses; its own stop is `NextAction.STOP_L3_PATIENCE` → `OPTIMIZER_EXHAUSTED`** (`NOTHING_KEPT` where no round kept a child, `run_stop.py::kept_end`). L2 judges recoverability; `terminate_proposal` is its exit for a backend fault.
+**L2 fires on L1 stall, a round's edits all aimed at one of its critique's clusters, an unusable L1 reply or evidence starvation; `escalation.py` routes, never diagnoses; its own stop is `NextAction.STOP_L3_PATIENCE` → `OPTIMIZER_EXHAUSTED`** (`NOTHING_KEPT` where no round kept a child, `run_stop.py::kept_end`). L2 judges recoverability; `terminate_proposal` is its exit for a backend fault.
 
-- **L2 writes exactly `l1_layout` and `l1_overrides`, one node overlay on `l1_generate`** (`optimizer_contract.py::Steer`, laid on the round's selection alone), never `pipeline_params`; as recombination host, `recombinations` (ids and loci only); plus the layer-control channel. Each steer cites an axis, sample or yield number.
+- **L2 judges whether L1's edits are diverse and tailored enough, and acts where they are not** ([`architecture.md`](../../../../docs/architecture.md) § Escalation — potter's controller). Its `note` reaches L1 in `escalation_panel` until the line advances (`L2Memory.standing_note`).
+- **Beside the note L2 writes exactly `l1_layout` and `l1_overrides`, one node overlay on `l1_generate`** (`optimizer_contract.py::Steer`, laid on the round's selection alone), never `pipeline_params`; as recombination host, `recombinations` (ids and loci only); plus the layer-control channel. The note cites the edits by label or the rows by id.
 - **No layer writes `task_context`**: no wire schema has its field; target text is L1's alone, through `edits`. <!-- probe: git grep -cE "task_context:" -- promptpotter/application/optimizers/potter/dispatch/schemas.py == 0 -->
-- **L3 fires on L2 stall, or on `l1_layout_refused` (`escalation.py::decide_heal`)**, and writes a strategic replan (`L3Memory.plan`) every prompt reads.
+- **L3 fires on L2 stall, or on `l1_layout_refused` (`members.py::Escalation.act`)**, and writes a strategic replan (`L3Memory.plan`) every prompt reads.
 
 ## The layer-control channel — `fork_proposal` + `terminate_proposal`
 

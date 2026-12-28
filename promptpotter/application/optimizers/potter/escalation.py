@@ -1,7 +1,7 @@
 """A predicate is False when its signal is unavailable, so an early cycle falls through, never fires blind."""
 
 import enum
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Self
 
@@ -30,31 +30,29 @@ from promptpotter.shared.identity import Principal
 
 
 class NextAction(enum.StrEnum):
-    CONTINUE = "continue"
     FIRE_L2 = "fire_l2"
     FIRE_L3 = "fire_l3"
     STOP_L3_PATIENCE = "stop_l3_patience"
 
 
-@dataclass(frozen=True)
-class EscalationEvent:
-    next_action: NextAction
-    rule: EscalationRule
-
-
 class EscalationRule(enum.StrEnum):
-    """Every name a decision below stamps on its `EscalationEvent`."""
+    """Every cause a layer fires on."""
 
-    L1_ONLY_LADDER = "l1_only_ladder"
     L1_GENERATE_UNUSABLE = "l1_generate_unusable"
     L1_EVIDENCE_STARVED = "l1_evidence_starved"
-    L1_CONTINUE = "l1_continue"
+    L1_EDITS_ALIKE = "l1_edits_alike"
     L1_TO_L2 = "l1_to_l2"
-    L2_WITHIN_PATIENCE = "l2_within_patience"
     L2_PATIENCE_SPENT = "l2_patience_spent"
-    L3_PATIENCE_SPENT = "l3_patience_spent"
     L1_LAYOUT_REFUSED = "l1_layout_refused"
-    L2_LANDED = "l2_landed"
+
+
+def edits_alike(edits: Iterable[ArmState], clusters: Sequence[Collection[int]]) -> bool:
+    """Whether every edit aims inside ONE of the failure *clusters* its critique named beside others; one naming no
+    row aims at nothing known, so it is like none."""
+    aims = [edit.individual.lineage.targets_rows for edit in edits]
+    if len(aims) < 2 or len(clusters) < 2 or not all(aims):
+        return False
+    return any(all(set(cluster).issuperset(rows) for rows in aims) for cluster in clusters)
 
 
 def decide_escalation(
@@ -65,34 +63,29 @@ def decide_escalation(
     l1_mandatory_breach: bool,
     l1_zero_candidates: bool,
     evidence_starved: bool,
-) -> EscalationEvent:
-    """Every rule above `l1_continue` preempts patience; `l1_only_ladder` preempts every FIRE_L2 below it.
+    l1_edits_alike: bool,
+) -> EscalationRule | None:
+    """What fires L2, none where L1 goes on; every rule above `l1_to_l2` preempts patience.
     A starved evidence fires L2 and NEVER stops the loop here: the stop authority stays with the LLM tier."""
     if not escalation_ladder.fires_l2:
-        return EscalationEvent(NextAction.CONTINUE, EscalationRule.L1_ONLY_LADDER)
+        return None
     if l1_mandatory_breach or l1_zero_candidates:
-        return EscalationEvent(NextAction.FIRE_L2, EscalationRule.L1_GENERATE_UNUSABLE)
+        return EscalationRule.L1_GENERATE_UNUSABLE
     if evidence_starved:
-        return EscalationEvent(NextAction.FIRE_L2, EscalationRule.L1_EVIDENCE_STARVED)
-    if l1_stall_count < l1_patience:
-        return EscalationEvent(NextAction.CONTINUE, EscalationRule.L1_CONTINUE)
-    return EscalationEvent(NextAction.FIRE_L2, EscalationRule.L1_TO_L2)
+        return EscalationRule.L1_EVIDENCE_STARVED
+    if l1_edits_alike:
+        return EscalationRule.L1_EDITS_ALIKE
+    return None if l1_stall_count < l1_patience else EscalationRule.L1_TO_L2
 
 
 def decide_climb(
     ladder: EscalationLadder, l2_stall: int, l2_patience: int, l3_stall: int, l3_patience: int | Unbounded
-) -> EscalationEvent:
+) -> NextAction:
     if not ladder.fires_l3 or l2_stall < l2_patience:
-        return EscalationEvent(NextAction.FIRE_L2, EscalationRule.L2_WITHIN_PATIENCE)
+        return NextAction.FIRE_L2
     if l3_patience == UNBOUNDED or l3_stall < l3_patience:
-        return EscalationEvent(NextAction.FIRE_L3, EscalationRule.L2_PATIENCE_SPENT)
-    return EscalationEvent(NextAction.STOP_L3_PATIENCE, EscalationRule.L3_PATIENCE_SPENT)
-
-
-def decide_heal(ladder: EscalationLadder, *, l1_layout_refused: bool) -> EscalationEvent:
-    if ladder.fires_l3 and l1_layout_refused:
-        return EscalationEvent(NextAction.FIRE_L3, EscalationRule.L1_LAYOUT_REFUSED)
-    return EscalationEvent(NextAction.CONTINUE, EscalationRule.L2_LANDED)
+        return NextAction.FIRE_L3
+    return NextAction.STOP_L3_PATIENCE
 
 
 class PotterPhase(enum.StrEnum):
@@ -154,7 +147,7 @@ def ask_l2_escalation(
     l2 = _read_layer(ladder.l2, rounds)
     l3 = _read_layer(ladder.l3, rounds)
     climb = decide_climb(escalation_ladder, l2.stall_count, l2_patience, l3.stall_count, l3_patience)
-    return LadderAsk(next_action=climb.next_action, l2=l2, l3=l3)
+    return LadderAsk(next_action=climb, l2=l2, l3=l3)
 
 
 def as_read_by(ladder: Ladder, ask: LadderAsk) -> Ladder:
@@ -179,21 +172,21 @@ def l3_fired(read: LayerCounters) -> Ladder:
 
 @dataclass
 class TransitionResult:
-    # The layer's own, whole; empty where it gave none.
+    # The layer's own, whole; empty where it gave none. L2's is the `note` L1 reads.
     rationale: str
     steer: dict[str, Any] = field(default_factory=dict)
     # None where L3 answered a control alone: the standing plan stays.
     plan: str | None = None
     l3_note: str = ""
-    axis_targeted: str = ""
     l1_layout: L1Layout | None = None
     # The L3 force-trigger reads this, never the L2 guard breaches, which also carry SOFT reports.
     l1_layout_refused: bool = False
     l2_guard_breaches: list[ValidatorOutcome] = field(default_factory=list)
     l3_guard_breaches: list[ValidatorOutcome] = field(default_factory=list)
     controls: LayerControls = field(default_factory=LayerControls)
-    # L2's as a recombination host: the children the next round's L1 adds, and that round.
+    # L2's as a recombination host: the children the next round's L1 adds.
     recombinations: list[Recombination] = field(default_factory=list)
+    # The round L2 wrote for.
     for_round: int | None = None
 
 

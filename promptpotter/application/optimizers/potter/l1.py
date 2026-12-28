@@ -14,7 +14,6 @@ from promptpotter.application.optimizer_contract import (
     Proposals,
     ReviewReading,
     ReviewStat,
-    Ruler,
 )
 from promptpotter.application.optimizers.potter.behavior_checks import (
     ValidatorContext,
@@ -81,7 +80,6 @@ from promptpotter.domain.search_point import SHOTS_KEY
 class L1Generation:
     proposals: list[Proposal]
     parse_failure: ValidationReason | None
-    exploration_budget: str
 
 
 async def l1_generate(view: PotterView) -> L1Generation:
@@ -94,8 +92,7 @@ async def l1_generate(view: PotterView) -> L1Generation:
     opt_sp = view.lineage.parent
     pipeline_schema = view.pipeline_schema
     filled = DispatchHub.fill(calls.prompt(), view)
-    budget = view.exploration_budget
-    citable = citable_fields(view.layout, exploration_budget=budget, rendered=filled.rendered)
+    citable = citable_fields(view.layout, exploration_budget=view.exploration_budget, rendered=filled.rendered)
     schema_field_rename = knobs.schema_field_rename
     field_names = effective_l1_field_names(calls.levers())
     # Under `closed` the wire takes an active entry's id where a pooled field's text would go.
@@ -105,7 +102,7 @@ async def l1_generate(view: PotterView) -> L1Generation:
         else None
     )
     recombination = view.recombination_offer("l1_generate")
-    marked = len(clustered_sample_ids(view))
+    marked = clustered_sample_ids(view)
     output_schema = build_l1_response_schema(
         pipeline_schema,
         silent_panels=view.silent_l1_panels,
@@ -115,7 +112,7 @@ async def l1_generate(view: PotterView) -> L1Generation:
         recombination=recombination,
         field_names=field_names,
         length_budget=knobs.length_budget,
-        marked=marked,
+        marked=len(marked),
         k_max=knobs.k_max,
     )
     # The wire speaks the DEMO POOL panel's ids; an individual holds sample keys.
@@ -125,7 +122,7 @@ async def l1_generate(view: PotterView) -> L1Generation:
     hosted = l2.recombinations if l2.for_round == view.round_num else []
     try:
         generated = await calls.answer(
-            build_l1_response_model(field_names, marked=marked, recombination=recombination, moved=moved),
+            build_l1_response_model(field_names, marked=len(marked), recombination=recombination, moved=moved),
             replace(filled, prompt_vars={"n_variants": str(n_variants), **filled.prompt_vars}),
             response_schema=output_schema,
         )
@@ -133,7 +130,7 @@ async def l1_generate(view: PotterView) -> L1Generation:
         # TOOLING is never charged, a truncation always: a prompt that outgrew max_tokens owns its failure.
         # Either way an L4 cell whose every round yields nothing FLOORS (`l4/proxies.py::floor_reason`).
         reason = PARSE_FAILURE_TOOLING if parse_err.is_empty else PARSE_FAILURE_MALFORMED
-        return L1Generation([], reason, budget)
+        return L1Generation([], reason)
 
     children = ctx.read(Children)
     offers = param_offers(pipeline_schema, schema_field_rename=schema_field_rename)
@@ -164,6 +161,7 @@ async def l1_generate(view: PotterView) -> L1Generation:
                 prompt_loci=prompt_loci,
                 changes_description=v.mechanism,
                 evidence_grounding=grounding,
+                targets_rows=[row for row in v.targets_rows if row in marked],
                 built_from=[generated.item(f"variants.{i}")],
             )
         )
@@ -177,7 +175,7 @@ async def l1_generate(view: PotterView) -> L1Generation:
     # What L2's last fire named for this round, L1 the node that adds it.
     population.extend(_recombined(children, hosted, lineage, pipeline_schema, opt_sp))
 
-    return L1Generation(population, None, budget)
+    return L1Generation(population, None)
 
 
 def applied_edits(
@@ -318,9 +316,8 @@ def parse_population(
     return parsed
 
 
-def l1_readout(ctx: NodeContext, generation: L1Generation) -> L1Readout:
+def l1_readout(generation: L1Generation) -> L1Readout:
     """Called once every reject posture has read *generation*: the yield is counted here alone."""
-    axes = ctx.read(Ruler).axes
     rejected = Counter(
         fatal[0].reason for cp in generation.proposals if (fatal := fatal_validation_failures(cp.validation_failures))
     )
@@ -330,8 +327,6 @@ def l1_readout(ctx: NodeContext, generation: L1Generation) -> L1Readout:
         l1_proposed=proposed,
         l1_rejected=dict(rejected),
         l1_parse_failure=generation.parse_failure,
-        l1_exploration_budget=generation.exploration_budget,
-        axis_memory_peaked=sorted(axes.peaked_axes()) if axes else [],
     )
 
 
@@ -342,7 +337,7 @@ async def propose_l1_population(ctx: NodeContext, layout_spec: NodeLayoutSpec) -
     checked = detect_invariants(generation.proposals, lineage.parent)
     parsed = parse_population(checked, lineage.parent, view.pipeline_schema, runtime_failures=target.runtime_failures())
     generation = replace(generation, proposals=parsed)
-    ctx.emit(l1_readout(ctx, generation))
+    ctx.emit(l1_readout(generation))
     return Proposals(proposals=generation.proposals)
 
 
@@ -385,6 +380,15 @@ def yield_facts(round_result: Round) -> list[OptimizerFact]:
     return [stat_fact("l1_yield", "L1 yield", text, state.l1_yield)]
 
 
+def targets_facts(round_result: Round) -> list[OptimizerFact]:
+    text = " · ".join(
+        f"{round_result.arms[key].label} {len(on.right)} of {asked}"
+        for key, on in round_result.on_targets.items()
+        if (asked := len(on.right) + len(on.wrong))
+    )
+    return [stat_fact("on_targets", "Right on the rows it was written for", text, None)] if text else []
+
+
 def critique_facts(round_result: Round) -> list[OptimizerFact]:
     if not (critique := format_l1_critique_for_prompt(round_result.closed_state.feedback())):
         return []
@@ -398,7 +402,6 @@ def _behavior_per_round(
     l2_out: list[list[CheckResult]] = []
     prior_audits: list[RoundAudit] = []
     for round_data, audit in zip(rounds, audits, strict=True):
-        payload = round_data.closed_state.output(L1Readout)
         # The critique its opening wrote off the round before, which its generator read.
         read_critique = round_data.closed_state.feedback() or {}
         clusters = tuple(frozenset(c["sample_ids"]) for c in read_critique.get("failure_highlights", []))
@@ -412,8 +415,6 @@ def _behavior_per_round(
             clusters=clusters,
             prior_rounds=list(prior_audits),
             context_object=context_object,
-            exploration_budget=payload.l1_exploration_budget,
-            peaked_axes=frozenset(payload.axis_memory_peaked),
             groundings={
                 item.item: arm.individual.lineage.evidence_grounding
                 for arm in round_data.proposed.values()

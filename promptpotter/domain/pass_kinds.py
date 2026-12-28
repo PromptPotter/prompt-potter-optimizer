@@ -69,6 +69,8 @@ PASSES: dict[MeasurementRole, Pass] = {
         _pass(MeasurementRole.ADOPTED, _DECISION, arm=True),
         _pass(MeasurementRole.PROPOSER, _DECISION, arm=True),
         _pass(MeasurementRole.OVERLAP, _REPORT, keeps=True),
+        # Rows picked because the parent missed them flatter whoever is asked, so it joins no reading.
+        _pass(MeasurementRole.TARGETS, frozenset(), keeps=True),
         _pass(
             MeasurementRole.VERIFY,
             _REPORT,

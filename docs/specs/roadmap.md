@@ -494,8 +494,8 @@ the origin gate on the verdict; `survey_proposal`; L4 admission; the `at_init` a
 
 ## Probe rounds
 
-A probe round spends its budget on ONE narrow question: the target picked from measurement (a peaked
-axis, a recurring failure cluster), `n_variants` widened for that round, samples chosen by relevance to
+A probe round spends its budget on ONE narrow question: the target picked from measurement (a failure
+cluster no edit acted on), `n_variants` widened for that round, samples chosen by relevance to
 the hypothesis. `L2ContextOutput` carries no `action` field for it yet. It chooses which rows a round
 measures, so it is built with the loop's row choice (one hook choosing rows at each block close), which
 answers three things with the offline replay: an L2 reply field or a verdict the loop imposes; whether the

@@ -316,7 +316,7 @@ export interface CampaignLaunch {
 /** A paid pass scoring outside any run: its hop is the cycle it scores, or none
  * at all. */
 export interface ScoringPass {
-  pass_kind: 'origin' | 'panel' | 'adopted' | 'proposer' | 'overlap' | 'verify' | 'bench' | 'noise_floor';
+  pass_kind: 'origin' | 'panel' | 'adopted' | 'proposer' | 'overlap' | 'targets' | 'verify' | 'bench' | 'noise_floor';
   kind: 'scoring_pass';
 }
 
@@ -853,7 +853,7 @@ export interface MemberAddress {
   /** The arm the individual was measured as; null for a pass that is no arm. */
   arm: ArmName | null;
   /** Which pass, where the same individual is read by more than one. */
-  pass_role: 'origin' | 'panel' | 'adopted' | 'proposer' | 'overlap' | 'verify' | 'bench' | 'noise_floor' | null;
+  pass_role: 'origin' | 'panel' | 'adopted' | 'proposer' | 'overlap' | 'targets' | 'verify' | 'bench' | 'noise_floor' | null;
 }
 
 /** The cells a pair is read on, as an identity two readings can be compared by. */
@@ -2253,19 +2253,13 @@ export interface L1Recombination {
 export interface L2ContextReply {
   terminate_proposal: TerminateProposal | null;
   fork_proposal: StandingForkProposal | null;
-  /** Where the failure cluster's fix lands in the TARGET prompt, as
-   * `<node>.<field>` for a semantic failure or a param for a quantitative one
-   * — even where it shares a name with an l1_layout region. Name it on every
-   * fire; it is the anchor the lever is judged against, not a label for the
-   * lever. */
-  axis_targeted: string;
+  /** What L1 reads before its next edits, in at most 3 sentences: which tried
+   * edits, by label, are one mechanism or act on no cluster, then what the
+   * next ones must do differently — or that they are diverse and tailored as
+   * they are. Required on every fire, including one that pulls no lever. */
+  note: string;
   l1_layout: Record<string, string[]>;
   l1_overrides: L1Overrides;
-  /** Why this fire, in 1-2 sentences: the failure cluster you are attacking and the
-   * named data point behind it — a sample id, a count, a yield number.
-   * Required on every fire, including one that pulls no lever; a lever with
-   * no diagnosis behind it cannot be told from a guess. */
-  rationale: string;
   recombinations: L1Recombination[];
 }
 
@@ -2595,7 +2589,7 @@ export interface LineArm {
 
 /** The latest verify or bench pass on one arm, as its records left it. */
 export interface VerificationMark {
-  kind: 'origin' | 'panel' | 'adopted' | 'proposer' | 'overlap' | 'verify' | 'bench' | 'noise_floor';
+  kind: 'origin' | 'panel' | 'adopted' | 'proposer' | 'overlap' | 'targets' | 'verify' | 'bench' | 'noise_floor';
   /** The arm the pass measures; `arm.key` joins it to its row. */
   arm: ArmName;
   state: 'running' | 'done' | 'failed';
@@ -5798,7 +5792,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "2cef5b26d4d9f6d5";
+export const SERVED_CONTRACT = "684430cbb4c67f12";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

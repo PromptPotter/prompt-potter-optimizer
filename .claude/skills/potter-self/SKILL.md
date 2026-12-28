@@ -98,11 +98,11 @@ Parse failures, no-ops, missed anchors and verbatim duplicates: no edit there wi
 
 3. **Round-trace checklist**, beyond what `validators.py` and `admission_failures()` enforce: `runtime_failures`
    empty in round 1 while sibling forks failed is broken inheritance; `l1_config_not_in_runtime_failures`
-   catches exact `(param, value)` only (flag a near value); standing constraints (PEAKED axes, param axes
-   last, numeric envelopes) read off the prompt; Jaccard ≥ 0.5 over a pair's `changes_description` →
+   catches exact `(param, value)` only (flag a near value); standing constraints (param axes last,
+   numeric envelopes) read off the prompt; Jaccard ≥ 0.5 over a pair's `changes_description` →
    `intra_round_paraphrase`, a theme word in ≥ N/2 → `theme_mode_collapse`; `pipeline_overlay` keys are
-   real `param_keys`. Report violations at the TOP of the reply (`✗ peaked_axis_violation (C1.1: …)` ·
-   `⚠ intra_round_paraphrase (C1.2 ↔ C1.4 Jaccard 0.58)`).
+   real `param_keys`. Report violations at the TOP of the reply
+   (`⚠ intra_round_paraphrase (C1.2 ↔ C1.4 Jaccard 0.58)`).
 4. **Propose, predict, re-run one round**: a unified diff against `l1_generate/1`, a one-line prediction,
    `resume` (`--on-divergence fork` keeps prior runs comparable). Held → lock it in; else reclassify —
    **never reword a failed edit**.

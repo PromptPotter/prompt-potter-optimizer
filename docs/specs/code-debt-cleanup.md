@@ -234,10 +234,6 @@ it asks past its own cell's reservation.
   dearest price. A stated pin spelled so is refused by name (`preflight.py::route_refusal`). Root: a host has one
   spelling, its listed tag's. The respelling moves a shipped default and re-keys its banked calls. **Re-test:** each
   `default_route` serves a row of its model's OpenRouter list.
-- **Potter's prompt words the money set aside as spent** (mo1, 12-24): `panels.py::_r_budget_state` prints "spend $X of
-  $Y" from `spend_used_usd`, the cap's own count, which holds the final check's reserve: on `potter/crossed` nearly all of
-  X is reserve. Root: the line says what is billed apart from what is set aside. It is prompt text, so it moves with a
-  paid read (key P). **Re-test:** the `budget_state` block names the reserve, or counts none.
 - **A grader's second ask near a cap depends on timing** (rg1, 12-24; by reading): an ask behind a condition enters the
   book as the first reply lands (`scoring/replies.py`), so near a ceiling which one is refused is the replies' order; and
   the mean bill can rise between a grader's hold and its call's admission. Root: an ask is held whole, once, in the

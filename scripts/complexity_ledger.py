@@ -48,9 +48,9 @@ from promptpotter.shared.import_walk import import_statements, package_modules, 
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 111479,
+    "package_lines": 110956,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
-    "model_copy_updates": 132,
+    "model_copy_updates": 131,
     # The `__init__.py` files that re-export names instead of staying empty.
     "reexport_shims": 0,
     # Campaign-config knobs, plus the node knobs each optimizer member declares.
@@ -64,9 +64,9 @@ BASELINE = {
     # Models that opt out of `StrictModel`'s `extra="forbid"`.
     "models_lax": 12,
     # Injections the optimizers' members price — each a block an optimizer prompt can carry.
-    "injections": 23,
+    "injections": 22,
     # Escalation rules, priced the same way: every cause a layer above L1 fires on.
-    "escalation_rules": 10,
+    "escalation_rules": 6,
     # Function-local imports of the package's own modules. The bare invocation's first-run check
     # is an application read, and `--help` loads no use case, so it is named as a string in `main()`,
     # as is the account the terminal door opens and hands each verb (`args.stores`), and the release
@@ -79,7 +79,7 @@ BASELINE = {
     "ladder_edges": 7,
     # Imports against the seven pieces' order (`gatehouse/layering.py::_PIECES`), counted since 2026-12-09; it only
     # falls. `--edges` prints each under its pieces' pair.
-    "piece_edges": 360,
+    "piece_edges": 359,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
     "p_record": 14,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.
@@ -103,7 +103,7 @@ BASELINE = {
     "test_files": 86,
     # Every line of test code (the suite with its helpers, and vitest) and every fact it states:
     # the default is no test (`tests/CLAUDE.md` § When a test exists), so a raise names its admitted loss.
-    "test_lines": 16982,
+    "test_lines": 16957,
     "test_facts": 236,
     # Test functions over 150 lines across them: each holds one fact (`tests/CLAUDE.md`).
     "test_functions_over_150": 0,

@@ -122,6 +122,14 @@ class RoundRows(FrozenModel):
         return {k: v.addresses() for k, v in self.cells.items()}
 
 
+class TargetsReading(FrozenModel):
+    """An arm on the rows its edit was written for (`IndividualLineage.targets_rows`), its round's draw and its
+    `targets` pass together; a row in neither list got no answer."""
+
+    right: list[int]
+    wrong: list[int]
+
+
 class Round(FrozenModel):
     """THE round, stated once: its close (`RoundClosedRecord`) is it on the ledger with its rows'
     addresses, and its file is it with its rows."""
@@ -138,6 +146,8 @@ class Round(FrozenModel):
     election: Election
     # Not `improved`, the selector's point estimate. Its reading is `pending` until the line's pass lands.
     origin_panel: OverlapReading
+    # Each arm no cut kept from leading, where its author named rows. No race, election, level or stop reads it.
+    on_targets: dict[ArmKey, TargetsReading] = Field(default_factory=dict)
     # Graded against the rounds before it, so it is stamped, never re-derived from this one.
     health: DegradationHealth
     # How the origin reads as a start, on its permanent read alone (`results_health.py::compute_round_health`).

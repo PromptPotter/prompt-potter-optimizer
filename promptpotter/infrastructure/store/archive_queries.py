@@ -1,11 +1,8 @@
 """Where a run files answers and its memory scope is applied; maintenance rewrites the archive itself."""
 
-from collections import Counter
 from collections.abc import Callable, Iterable
 from functools import partial
-from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, assert_never
-
-from pydantic import Field
+from typing import TYPE_CHECKING, ClassVar, NamedTuple, assert_never
 
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.bank import Bank
@@ -14,11 +11,9 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import BOUGHT_ANSWERS, WALKED_ANSWERS
 from promptpotter.domain.records.passes import UntakenBoughtRecord
 from promptpotter.domain.scoring import MeasuredCell, WalkedCell
-from promptpotter.domain.strict_model import FrozenModel, filed_dump
 from promptpotter.infrastructure.run_scope import held, run_scope
-from promptpotter.infrastructure.store.io import write_jsonl
-from promptpotter.infrastructure.store.measurement_archive import ArchiveFile, file_keys, standing
-from promptpotter.infrastructure.store.read_model import LedgerIndex, read_line, read_rows
+from promptpotter.infrastructure.store.measurement_archive import standing
+from promptpotter.infrastructure.store.read_model import LedgerIndex, read_line
 from promptpotter.shared.measurement_context import MeasurementRole
 
 if TYPE_CHECKING:
@@ -170,57 +165,3 @@ def list_populations(stores: Stores, bank: Bank) -> list[ArchiveEntry]:
     if _remembered() is None:
         return entries
     return [e for e in entries if load_population(stores, e, bank)]
-
-
-def signed_populations(stores: Stores, bank: Bank) -> list[tuple[ArchiveEntry, list[list[Any]]]]:
-    """Each configuration beside what moves its population: its cell files and, for a task remembering its own walks,
-    how many of them sit in each (a replay moves no file), or, for one leaving out what its walks bought and none took,
-    how many of those sit in each, negated. A configuration in none of a task's walks is left out unread."""
-    sigs = stores.archive.cell_signatures()
-    own: Counter[str] | None = None
-    left: Counter[str] = Counter()
-    match scope := memory_scope():
-        case ArmOf(walks=walks):
-            own = Counter(ref.partition(".")[0] for ref in walks.read(WALKED_ANSWERS))
-        case OpenAt(walks=walks):
-            if walks is not None:
-                left = Counter(ref.partition(".")[0] for ref in _left_out(walks))
-        case _:
-            assert_never(scope)
-    out: list[tuple[ArchiveEntry, list[list[Any]]]] = []
-    for entry in _configurations_on(stores, bank, frozenset(bank.position_of)):
-        sig = [list(part) for part in stores.archive.signature(entry, sigs) or ()]
-        if own is not None:
-            walked = [[key, own[key]] for key in file_keys(entry) if own[key]]
-            if not walked:
-                continue
-            sig += walked
-        sig += [[key, -left[key]] for key in file_keys(entry) if left[key]]
-        out.append((entry, sig))
-    return out
-
-
-class SampleFoldRow(FrozenModel):
-    config_key: str
-    # The part the fold reads (the `hit` role's), by name: its closure id. Another id refolds.
-    parts: dict[str, str]
-    sig: list[list[Any]]
-    # The reply store as it stood where a row left out awaits a grader's reply (`LLMReuseCache.signature`); a move refolds.
-    replies: tuple[int, int] | None = None
-    # ``(slot, hit, failure_mode)`` per cell, in walk order; a slot in the fold's own bank.
-    cells: list[tuple[int, bool, str | None]] = Field(default_factory=list)
-    # ``(slot, query, ground_truth)`` per sample this row was first to introduce.
-    new_samples: list[tuple[int, str, str]] = Field(default_factory=list)
-
-
-def sample_fold_rows(stores: Stores, *, dataset_hash: str) -> list[SampleFoldRow]:
-    """Every campaign's, as it stands: a task remembering less reads none."""
-    if not every_campaign_now():
-        return []
-    return read_rows(stores.archive.path(ArchiveFile.SAMPLE_FOLD, dataset_hash), SampleFoldRow.model_validate_json)
-
-
-def write_sample_fold(stores: Stores, *, dataset_hash: str, rows: Iterable[SampleFoldRow]) -> None:
-    if not every_campaign_now():
-        return
-    write_jsonl(stores.archive.path(ArchiveFile.SAMPLE_FOLD, dataset_hash), (filed_dump(row) for row in rows))

@@ -10,7 +10,6 @@ from promptpotter.application.bench.fork import stand_held_budget
 from promptpotter.application.bench.resume import resume_with_divergence_check
 from promptpotter.application.initialization.wiring import bind_resolution, declare_run_wiring
 from promptpotter.application.intelligence.earned_blocks import CampaignSurvey
-from promptpotter.application.intelligence.indexes.sample import SampleIndex
 from promptpotter.application.jobs.launcher.opening import open_spend_book, supersede_parent
 from promptpotter.application.origin import launch_origin
 from promptpotter.application.pipeline_resolve import cycle_config
@@ -262,12 +261,6 @@ async def open_line_cycle(origin: Concluded, *, session: Session, mode: RunMode)
 def close_init(cycle: Cycle) -> None:
     """On the scope's ledger, which a fork rescoped: INIT exits on the cycle the loop runs."""
     session = cycle.session
-    cycle.sample_index = SampleIndex.ensure_for(
-        session.store,
-        evaluator=session.evaluator_setup.evaluator,
-        bank=session.bank,
-        sample_ids=session.drawn.admitted_ids,
-    )
     partition = session.drawn
     # A RUNNING cycle's readout reads its formula off this bracket (`composite_formula`).
     append_record(

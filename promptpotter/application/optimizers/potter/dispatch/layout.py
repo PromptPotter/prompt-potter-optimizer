@@ -25,6 +25,10 @@ L1_MANDATORY: frozenset[str] = frozenset(
         "recombination_pool",
         # The one carrier of the rows `targets_rows` names.
         "failing_samples",
+        # The one carrier of what was tried, so a dropped row is an edit proposed twice.
+        "mutation_memory",
+        # The one carrier of L2's note.
+        "escalation_panel",
     }
 )
 
@@ -94,7 +98,7 @@ L1_GENERATE_LAYOUT = NodeLayoutSpec(
     # An edit places evidence, never a position: the region names read as the target's fields.
     regions=(VOLATILE_REGION,),
     caller_extras=frozenset({"n_variants"}),
-    extras=frozenset({"diagnostics", "axis_memory"}),
+    extras=frozenset({"diagnostics"}),
     mandatory=L1_MANDATORY,
     floor=L1Layout(
         # The one floor placement ahead of `VOLATILE_REGION`, free because it is prefix-stable.
@@ -123,7 +127,7 @@ L1_GENERATE_LAYOUT = NodeLayoutSpec(
 
 # The rows and their transcripts sit on the floor; an L4 row's transcript is its inner run.
 L1_CRITIQUE_LAYOUT = NodeLayoutSpec(
-    extras=frozenset({"measurand", "axis_memory"}),
+    extras=frozenset({"measurand"}),
     # The prompt the rows failed under, whole or the call does not run; the rows a cluster may
     # span and their runs, as many as its `TranscriptKnobs` declare. `mutation_memory` is the
     # one carrier of the tried mechanisms a cluster must not restate.
@@ -151,8 +155,10 @@ L2_CONTEXT_LAYOUT = NodeLayoutSpec(
     extras=frozenset({"task_context"}),
     mandatory=frozenset(
         {
+            # What L2 judges (`docs/architecture.md` § Escalation — potter's controller): the edits tried, side by side,
+            # against the clusters they should act on and the prompt they were made on.
+            "mutation_memory",
             "critique",
-            # The subject L2 steers L1 on, as L1's own is: a grown prompt never drops it.
             "rendered_prompt",
             "l1_signal_catalogue",
             "diagnostics",
@@ -173,7 +179,7 @@ L2_CONTEXT_LAYOUT = NodeLayoutSpec(
             "diagnostics",
             "evidence_health",
             "guard_breaches",
-            "axis_memory",
+            "mutation_memory",
             "critique",
             "l1_overrides",
             "l1_layout",
@@ -198,7 +204,6 @@ L3_PLAN_LAYOUT = NodeLayoutSpec(
             "diagnostics",
             "evidence_health",
             "l1_failures",
-            "axis_memory",
             "guard_breaches",
             "critique",
             "skill_tiers",

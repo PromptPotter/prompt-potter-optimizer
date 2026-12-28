@@ -14,7 +14,7 @@ potter's loop — another optimizer is its own manifest and inherits none of it.
 | Layer | Fires | What it does |
 |---|---|---|
 | **L1 · generate, evaluate, critique** | every round | Mutates a generation of individuals, measures each one's fitness on the search split, reads the per-sample misses to steer the next generation. |
-| **L2 · refine context** | when L1 stalls | Rewrites *how* L1 searches: which evidence it sees and how hard it explores. |
+| **L2 · refine context** | when L1 stalls, or its edits are alike | Judges whether the edits L1 wrote are diverse and tailored enough, and acts where they are not: a note L1 reads, which evidence it sees, how hard it explores. |
 | **L3 · modify plan** | when L2 stalls | Rewrites the strategic plan L1 works within. |
 
 The loop exits on a **stopping rule** — `halt_at_fitness`, a budget axis spent, lives exhausted, the

@@ -727,8 +727,7 @@ class ByCallIdentity:
             obj["priority_fix"] = f"track every negation explicitly (critique {call})"
             obj["suggested_axes"] = axes[:2]
         elif layer == "l2_context":
-            obj["axis_targeted"] = "instruction"
-            obj["rationale"] = f"L2 fire {call}: L1 stalled on the instruction axis."
+            obj["note"] = f"L2 fire {call}: the edits tried are one mechanism, stricter each time; test another."
             _recombine(obj, filler.resolve(schema)["properties"], filler, call)
             obj.pop("fork_proposal", None)
             if self.rebasing:

@@ -70,7 +70,7 @@ if TYPE_CHECKING:
     from promptpotter.domain.ruler import AbilityReading, DeltaRuler, UnreadAbility
     from promptpotter.domain.scoring import GradedCell
     from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
-    from promptpotter.domain.value_tree import Delivery, LeafKind
+    from promptpotter.domain.value_tree import Delivery
 
 # How many of the pipeline's prompt nodes a member writes: a `one` refuses any other roster before the mint.
 PromptArity = Literal["none", "one", "each"]
@@ -281,13 +281,6 @@ class Parent(CycleRead, Protocol):
     async def measure(self, individual_id: str, cells: list[Sample]) -> CellSheet: ...
 
 
-class AxisMemory(Protocol):
-    """What the campaign's axis memory says of the axes its rounds moved (`intelligence/indexes/axis.py::AxisIndex`)."""
-
-    def peaked_axes(self) -> frozenset[str]: ...
-    def digest(self, *, only: LeafKind | None) -> dict[str, str] | None: ...
-
-
 class Ruler(CycleRead, Protocol):
     @property
     def delta_ruler(self) -> DeltaRuler | None:
@@ -296,8 +289,6 @@ class Ruler(CycleRead, Protocol):
     def frontier(self, sheet: CellSheet) -> AbilityReading | UnreadAbility | None:
         """*sheet*'s θ on that scale, or the absence that says why none stands; ``None`` where none is scored."""
 
-    @property
-    def axes(self) -> AxisMemory | None: ...
     @property
     def position_of(self) -> Mapping[str, int]: ...
 
@@ -444,6 +435,7 @@ class Children(CycleRead, Protocol):
         prompt_loci: Mapping[Locus, Any] | None = None,
         changes_description: str = "",
         evidence_grounding: EvidenceGrounding | None = None,
+        targets_rows: Sequence[int] = (),
         built_from: Sequence[ReplyItem] = (),
     ) -> Proposal:
         """*overlay* lays config over the FIRST parent's; *built_from* names the reply items that wrote it."""

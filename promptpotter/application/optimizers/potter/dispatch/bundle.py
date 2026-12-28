@@ -35,10 +35,6 @@ L3_NOTE_MAX_CHARS = 150
 # Above the critique distiller's whole quota (`schemas.py::L1CritiqueOutput`): `CLUSTERS_MAX`
 # clusters (mechanism, `CLUSTER_IDS_SHOWN` ids, claim) + priority_fix + axes; a runaway backstop.
 CRITIQUE_MAX_CHARS = 2400
-# The rebut a PEAKED axis is mutated under, which the escalation panel tells L1 to write and the
-# behaviour score reads back (`behavior_checks.py::_has_peaked_rebut`).
-WIDE_REBUT = "exploration_budget=wide"
-
 SCHEMA_DESCRIPTIONS_INSTRUCTION = (
     "Each `output_schema_descriptions.<path>` key rewrites the JSON-Schema "
     "`description` of that field on this node's OWN output schema. This prose sits "
@@ -71,6 +67,7 @@ AXES_ENUM_PREVIEW = 4
 NEAR_MISS_RENDER_CAP = 2
 SAMPLE_RENDER_CAP = 2
 TRANSCRIPT_QUERY_CAP = 1200
+SHARED_OPENING_MARK = "[…the shared opening]"
 TRANSCRIPT_PREDICTED_CAP = 60
 SAMPLE_QUERY_CAP = 70
 GROUND_TRUTH_CAP = 60
@@ -85,7 +82,9 @@ MISS_STEP_CAP = 160
 # The panel is mandatory on the critique, so this is what bounds its prompt on a dataset of any size: a row's
 # query takes `TRANSCRIPT_QUERY_CAP` of it at most, and as many rows show as it holds.
 MISS_PANEL_CHARS = 8000
+# These two bound the mandatory `mutation_memory`: its rounds, and an edit's mechanism before the newest of them.
 MEMORY_ROUND_CAP = 4
+OLDER_MECHANISM_CAP = 160
 # One loss is a noisy cell's chance flip; from here it is evidence about EDITING.
 LOST_CELL_MIN = 2
 NODE_FAILURE_RENDER_CAP = 3

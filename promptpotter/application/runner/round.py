@@ -32,7 +32,7 @@ from promptpotter.application.optimizer_contract import (
 from promptpotter.application.origin import checkin_plan, noise_floor, origin_gate
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import panel_gate_tripped, standing_tripped
-from promptpotter.application.runner.measure import measure_overlap, measure_population
+from promptpotter.application.runner.measure import measure_overlap, measure_population, measure_targets
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.application.session import Session
 from promptpotter.domain.arms import ArmState, Measured, Proposal, gene_sources, joined_items, leaves_reading
@@ -534,13 +534,14 @@ async def execute_round(cycle: Cycle, round_num: int) -> RoundWalked:
     result = await _crowned(ctx, measured, selection)
     # δ folds after the election, which read the race's ruler: the round's cells reach the next draw.
     cycle.difficulty.fold(result)
+    on_targets, targets_cut = await measure_targets(ctx, measured, pool)
     overlap, overlap_cut = await measure_overlap(ctx, pool)
-    result = cycle.lay(result.model_copy(update={"origin_panel": overlap}))
+    result = cycle.lay(result.model_copy(update={"on_targets": on_targets, "origin_panel": overlap}))
     if (controller := plan.controller) is not None:
         rule = controller.bank_round(BenchContext(ctx, controller), result)
         result = result.model_copy(update={"controller_rule": rule})
     closed = await close_round(cycle, result, round_num, cycle.session)
-    return RoundWalked(ctx, closed, measured.cut or overlap_cut)
+    return RoundWalked(ctx, closed, measured.cut or targets_cut or overlap_cut)
 
 
 async def _verify_saturation(cycle: Cycle, closed: Round) -> None:
@@ -589,10 +590,7 @@ async def close_round(cycle: Cycle, round_result: Round, round_num: int, session
     )
     # Before the close it reads beside: a series no close stands on is read by nothing.
     at = append_record(line_series(closing, cycle.rounds, cycle.difficulty), close)
-    round_result = cycle.lay(closing.model_copy(update={"at_offset": at}))
-    if cycle.sample_index is not None:
-        cycle.sample_index.refresh(session.store, evaluator=session.evaluator_setup.evaluator)
-    return round_result
+    return cycle.lay(closing.model_copy(update={"at_offset": at}))
 
 
 async def post_round(cycle: Cycle, walked: RoundWalked) -> None:

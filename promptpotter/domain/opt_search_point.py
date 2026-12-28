@@ -101,6 +101,10 @@ class IndividualLineage(StrictModel):
         "individual the bench minted as an origin. A later node appends its own and rewrites none.",
     )
     evidence_grounding: EvidenceGrounding | None = None
+    targets_rows: list[int] = Field(
+        default_factory=list,
+        description="The rows its author wrote the change for, by their `[#id]`; empty where it named none.",
+    )
 
     @property
     def source(self) -> str:
@@ -336,6 +340,7 @@ class OptSearchPoint(FrozenModel):
         changes: Mapping[Locus, Any] | None = None,
         changes_description: str = "",
         evidence_grounding: EvidenceGrounding | None = None,
+        targets_rows: Iterable[int] = (),
     ) -> OptSearchPoint:
         """*take* maps a locus to its donor's position in *parents* (`taken`); a locus *changes*
         also writes is the change's, never donated."""
@@ -349,6 +354,7 @@ class OptSearchPoint(FrozenModel):
             changes_description=changes_description,
             variations=[variation.stepped(candidate_delta(child, base).names, donated)],
             evidence_grounding=evidence_grounding,
+            targets_rows=list(targets_rows),
         )
         return child.model_copy(update={"lineage": lineage})
 

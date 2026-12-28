@@ -118,7 +118,7 @@ def test_older_code_refuses_to_land_a_root_newer_code_landed_and_drops_nothing(b
     newer = {**landed.model_dump(mode="json"), "key": "other", "version": "999.0.0", "added": 1}
     write_text(landed_stamp(jobs_dir(projects_root)), json.dumps(newer))
     # A cache this code cannot read: a landing it ran would drop what the newer code wrote.
-    fold = built_stores.archive.path(ArchiveFile.SAMPLE_FOLD, "0" * ADDRESS_HEX)
+    fold = built_stores.archive.path(ArchiveFile.CELLS, "0" * ADDRESS_HEX)
     write_jsonl(fold, [{"config_key": "c", "sp": "s", "sig": [], "graded": []}])
     with pytest.raises(PotterError, match=r"v999\.0\.0 landed it"):
         apply_landing(built_stores.root, plan_landing(built_stores.root, reset=False))
@@ -216,7 +216,7 @@ def test_a_file_no_row_names_refuses_a_landing_and_a_reset_moves_it_but_beside_a
     stores, events = unread.stores, unread.events
     stray = stores.projects_root.parent / "stray.json"
     beside = events.parent.parent / "charges.jsonl"  # an older release's bills
-    fold = stores.archive.path(ArchiveFile.SAMPLE_FOLD, "0" * ADDRESS_HEX)
+    fold = stores.archive.path(ArchiveFile.CELLS, "0" * ADDRESS_HEX)
     users = UserStore(stores.campaigns.workspace)
     lay = {
         stray: "{}",

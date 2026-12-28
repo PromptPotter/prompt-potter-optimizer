@@ -8,8 +8,6 @@ from typing import TYPE_CHECKING, cast
 
 from promptpotter.application.bench.difficulty import DifficultyView
 from promptpotter.application.intelligence.earned_blocks import CampaignSurvey
-from promptpotter.application.intelligence.indexes.axis import AxisIndex
-from promptpotter.application.intelligence.indexes.sample import SampleIndex
 from promptpotter.application.optimizer_contract import RoundSamples, Steer
 from promptpotter.application.optimizer_manifest import ManifestSelection, RoundPlan, steered_selection
 from promptpotter.application.scoring.formula.compiler import grader_calls
@@ -92,13 +90,11 @@ class Cycle:
     _seated: Round
     # By round, what each round not yet closed has produced, which its close banks (`close_state`).
     outputs: dict[int, dict[str, RoundOutput]] = field(default_factory=dict)
-    _axes: AxisIndex | None = None
     _sibling_failures: list[RuntimeFailure] | None = None
 
     # The rounds laid over the seat by number, so ``rounds[0]`` is never absent (`restate_rounds`).
     _rounds: list[Round] = field(default_factory=list)
     population: list[OptSearchPoint] = field(default_factory=list)
-    sample_index: SampleIndex | None = None
     pending_decisions: list[DecisionRecord] = field(default_factory=list)
     bench_passes: BenchPasses | None = None
     # Bumped by every write to `_rounds`: the memos below key on it, never on a round's address.
@@ -362,16 +358,6 @@ class Cycle:
                 if kind.kind in produced or not kind.written_first()
             },
         )
-
-    def axes(self) -> AxisIndex | None:
-        """Over the CLOSED rounds: a round's adapt reads the flips before its own, as a resume does."""
-        if self.sample_index is None:
-            return None
-        if self._axes is None:
-            unit = self.session.evaluator_setup.evaluator.role("fitness").unit
-            self._axes = AxisIndex(self.sample_index, self.session.bound_resolution.chain, unit)
-        self._axes.refresh(self.closed_rounds)
-        return self._axes
 
     def runtime_failures(self) -> list[RuntimeFailure]:
         """Concluded sibling forks' first, then this cycle's own rounds, each distinct config once."""

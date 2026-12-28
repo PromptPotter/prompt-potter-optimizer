@@ -5,7 +5,7 @@ from itertools import product
 
 from factories import defaulted_config, measurements, round_result, sheet
 
-from promptpotter.application.optimizers.potter.escalation import NextAction, decide_escalation
+from promptpotter.application.optimizers.potter.escalation import EscalationRule, decide_escalation
 from promptpotter.application.optimizers.potter.knobs import EscalationLadder
 from promptpotter.application.run_stop import standing_tripped
 from promptpotter.domain.origin_panel import OverlapReading
@@ -15,9 +15,9 @@ from promptpotter.domain.phases import StopReason
 
 def test_the_l1_only_arm_reaches_no_layer_above_it_over_the_whole_predicate_space() -> None:
     # A deferral that never fires in one run is no suppression.
-    grid = list(product([0, 1, 5], [0, 3], [False, True], [False, True], [False, True]))
+    grid = list(product([0, 1, 5], [0, 3], [False, True], [False, True], [False, True], [False, True]))
 
-    def actions(ladder: EscalationLadder) -> set[NextAction]:
+    def fired(ladder: EscalationLadder) -> set[EscalationRule | None]:
         return {
             decide_escalation(
                 l1_stall_count=stall,
@@ -26,12 +26,13 @@ def test_the_l1_only_arm_reaches_no_layer_above_it_over_the_whole_predicate_spac
                 l1_mandatory_breach=mandatory,
                 l1_zero_candidates=zero,
                 evidence_starved=starved,
-            ).next_action
-            for stall, patience, mandatory, zero, starved in grid
+                l1_edits_alike=alike,
+            )
+            for stall, patience, mandatory, zero, starved, alike in grid
         }
 
-    assert actions(EscalationLadder.L1) == {NextAction.CONTINUE}, "the L1 arm escalated"
-    assert NextAction.FIRE_L2 in actions(EscalationLadder.FULL), "not vacuous: the full ladder fires"
+    assert fired(EscalationLadder.L1) == {None}, "the L1 arm escalated"
+    assert EscalationRule.L1_TO_L2 in fired(EscalationLadder.FULL), "not vacuous: the full ladder fires"
 
 
 _LIVED = defaulted_config({"optimization": {"lives": {"start": 2, "cap": 4}}}).optimization

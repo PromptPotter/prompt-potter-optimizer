@@ -47,7 +47,7 @@ What to read:
 
 - **`L1 stalled rounds`** — rounds with no improvement; the line under it says how many bring in the next layer:
   - **L1** — the normal generate-score-critique loop
-  - **L2** — engaged when L1 stalls; it re-aims which evidence L1 looks at and how widely it explores
+  - **L2** — engaged when L1 stalls, or when a round's edits all aim at one failure; it re-aims which evidence L1 looks at and how widely it explores
   - **L3** — engaged when L2 also stalls; it replans the strategy
 - **`Cells`** — read it first: how many samples the candidate holds, over those asked of it where it holds fewer. A candidate cut at `14/50` is not comparable to one at `50`.
 - **`✓ SELECTED`** or **`· HELD`** — which candidate won, or that the best so far stands. The winner is the candidate with the largest gain over the best so far on the samples both answered, not the highest fitness column. **`→ MOVED C3.1, uncrowned`** means no candidate won, but the round's leader did not lose either: the next round mutates it, and is still measured against the best so far. **`↺ RE-ELECTED`** marks a round an L2/L3 fork restated onto another arm. Its `decided on:` line reads that arm against the arm the line stood on, and it never counts as an improvement.

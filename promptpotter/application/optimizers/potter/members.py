@@ -78,7 +78,7 @@ from promptpotter.application.optimizers.potter.escalation import (
     ask_l2_escalation,
     bank_round,
     decide_escalation,
-    decide_heal,
+    edits_alike,
     l2_fired,
     l3_fired,
     rebase_request,
@@ -96,6 +96,7 @@ from promptpotter.application.optimizers.potter.l1 import (
     distil_critique,
     propose_l1_population,
     review_reading,
+    targets_facts,
     yield_facts,
 )
 from promptpotter.application.optimizers.potter.records import (
@@ -300,7 +301,8 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
     def round_facts(self, selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
         # A roster with no L2 reads no L2 block.
         l2_row = next((n for n in selected.member_nodes if isinstance(selected.member(n), L2Context)), None)
-        return [*yield_facts(closing.round), *review_facts(closing, selected.roster_one(L1Generate), l2_row)]
+        facts = [*yield_facts(closing.round), *targets_facts(closing.round)]
+        return [*facts, *review_facts(closing, selected.roster_one(L1Generate), l2_row)]
 
     async def propose(self, ctx: NodeContext, _proposals: Proposals) -> Proposals:
         return await propose_l1_population(ctx, self.layout_spec)
@@ -415,9 +417,8 @@ class L2Context(LayoutNode):
         steer, accepted, layout_result = l2_steer(raw, ctx.read(Calls).levers(ctx.row(L1Generate)))
         named = raw.recombinations if isinstance(raw, L2RecombiningOutput) else []
         return TransitionResult(
-            rationale=raw.rationale,
+            rationale=raw.note,
             steer=steer,
-            axis_targeted=raw.axis_targeted,
             l1_layout=accepted,
             l1_layout_refused=not layout_result.is_valid,
             l2_guard_breaches=list(layout_result.outcomes),
@@ -436,9 +437,10 @@ class L2Context(LayoutNode):
         ctx.put(
             ctx.slice(L2Memory).model_copy(
                 update={
+                    "note": result.rationale,
                     "guard_breaches": list(result.l2_guard_breaches),
                     "recombinations": result.recombinations,
-                    "for_round": result.for_round if result.recombinations else None,
+                    "for_round": result.for_round,
                 }
             )
         )
@@ -469,7 +471,6 @@ class L2Context(LayoutNode):
                 "l1_layout panels": None
                 if result.l1_layout is None
                 else CountFact(value=len(result.l1_layout.all_placeholders())),
-                "axis": TextFact(value=result.axis_targeted) if result.axis_targeted else None,
                 "decided": TextFact(value=result.rationale),
             },
             audit=self.name,
@@ -621,7 +622,7 @@ class Escalation(optimizer_contract.Controller):
     name: str = "escalation"
     kind: ClassVar[NodeKind] = NodeKind.CONTROLLER
     knobs: ClassVar[type[StrictModel]] = EscalationKnobs
-    reads: ClassVar[frozenset[type[StatePart]]] = frozenset({L1Readout, Ladder})
+    reads: ClassVar[frozenset[type[StatePart]]] = frozenset({L1Readout, Ladder, Critique})
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({Ladder})
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Ruler, Bounds, Replay})
     fires: ClassVar[frozenset[type]] = frozenset({L2Context, L3Plan})
@@ -642,7 +643,9 @@ class Escalation(optimizer_contract.Controller):
     def bank_round(self, ctx: NodeContext, round_result: Round) -> str | None:
         knobs = ctx.knobs(EscalationKnobs)
         ladder = bank_round(ctx.slice(Ladder), round_result.election.stall)
-        event = decide_escalation(
+        critique = ctx.recall(Critique, round_result.round).readout
+        ctx.put(ladder)
+        return decide_escalation(
             l1_stall_count=ladder.l1_stall_count,
             l1_patience=knobs.l1_patience,
             escalation_ladder=knobs.escalation_ladder,
@@ -656,9 +659,12 @@ class Escalation(optimizer_contract.Controller):
             l1_zero_candidates=(ctx.recall(L1Readout, round_result.round).l1_parse_failure is not None),
             # The stamped grade's own rates, so routing and verdict cannot diverge.
             evidence_starved=(evidence_starved_node(round_result.health.node_failure_rates) is not None),
+            l1_edits_alike=edits_alike(
+                round_result.proposed.values(),
+                # The clusters the round's own L1 read.
+                [c["sample_ids"] for c in (critique or {}).get("failure_highlights", [])],
+            ),
         )
-        ctx.put(ladder)
-        return event.rule if event.next_action == NextAction.FIRE_L2 else None
 
     async def act(self, ctx: NodeContext, cause: str) -> None:
         opt = ctx.knobs(EscalationKnobs)
@@ -680,15 +686,10 @@ class Escalation(optimizer_contract.Controller):
         breaches: list[str] = []
         if ask.next_action == NextAction.FIRE_L2:
             result = await _fire_layer(ctx, L2Context, Fire(cause, ask))
-            refused = result is not None and result.l1_layout_refused
-            heal = decide_heal(opt.escalation_ladder, l1_layout_refused=refused)
-            if heal.next_action is not NextAction.FIRE_L3:
+            if result is None or not (result.l1_layout_refused and opt.escalation_ladder.fires_l3):
                 return
-            assert result is not None
-            fire = Fire(heal.rule, LadderAsk.held(ctx.slice(Ladder)))
+            fire = Fire(EscalationRule.L1_LAYOUT_REFUSED, LadderAsk.held(ctx.slice(Ladder)))
             breaches = [o.validator_id for o in result.l2_guard_breaches]
-        elif ask.next_action is NextAction.CONTINUE:
-            return
         else:
             fire = Fire(EscalationRule.L2_PATIENCE_SPENT, ask)
 

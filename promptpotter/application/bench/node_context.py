@@ -19,7 +19,6 @@ from promptpotter.application.intelligence.earned_blocks import answer_space_sig
 from promptpotter.application.mask.backprop import select_branch_round
 from promptpotter.application.mask.load import load_lineage_spine
 from promptpotter.application.optimizer_contract import (
-    AxisMemory,
     Bounds,
     Calls,
     Children,
@@ -405,10 +404,6 @@ class BenchRuler(_BenchRead, Ruler):
         return self._cycle.difficulty.judging.frontier(sheet)
 
     @property
-    def axes(self) -> AxisMemory | None:
-        return self._cycle.axes()
-
-    @property
     def position_of(self) -> Mapping[str, int]:
         return self._cycle.session.bank.position_of
 
@@ -575,6 +570,7 @@ class BenchChildren(_BenchRead, Children):
         prompt_loci: Mapping[Locus, Any] | None = None,
         changes_description: str = "",
         evidence_grounding: EvidenceGrounding | None = None,
+        targets_rows: Sequence[int] = (),
         built_from: Sequence[ReplyItem] = (),
     ) -> Proposal:
         schema = self._cycle.session.bound_resolution.chain
@@ -600,6 +596,7 @@ class BenchChildren(_BenchRead, Children):
             changes={**loci_of(config), **prompts},
             changes_description=changes_description,
             evidence_grounding=evidence_grounding,
+            targets_rows=targets_rows,
         )
         individual = configured(self._cycle.session.store.root.home, derived, schema)
         admitted = [

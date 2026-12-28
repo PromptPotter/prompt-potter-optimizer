@@ -17,6 +17,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A saved dataset takes the same check-in as a new file**, so it too learns whether its answers are a fixed list of labels. A yes is written into the dataset, and a campaign that ran without the labels then asks for a fresh start.
 - **The check-in decides by itself whether the answers are a fixed list of labels** where your rows or files show it, and asks only when unsure. Until now you confirmed it each time.
 - **An answer in the check-in joins the task's text**, and an edit keeps the other open questions. Until now each edit cleared them, and an answer replaced the text.
+- **potter's writer reads every edit the last rounds tried**, where a long list was cut before. A long opening that every question shares is shown once, so each excerpt shows the question's own part.
+- **potter's second layer judges the edits**: whether they differ enough and aim at real failures. Its note reaches the writer until a round wins. Until now its reasons reached no other layer.
 - **The admin bot's daily visitor message names the install's address and counts a scraper as no person**: a person's browser ran a page of the app. Its "unsure" line is gone.
 - **API: one live stream.** `GET /feed?address=<cycle>` carries that run's lines beside every move, resumed on `since`; `/cycles/{address}/events:subscribe` is gone.
 
@@ -28,7 +30,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Removed
 
 - **potter's settings `dispatch`, `shape`, `read_order` and `refit`** (node `pobb`) and **`pool_parent`** (node `paired_election`): the way potter ships is now the only one. A file that states one is refused until the line is deleted.
-- **The working copies of each run's log**, kept under `.cache/fold-checkpoints`. The first page after a restart takes some three seconds longer with 18 runs. Delete that folder: `land-data` refuses files it no longer names. The storage page's row, `working_copy_bytes` and the `home:fold-checkpoints` health line go with them.
+- **The working copies of each run's log**, kept under `.cache/fold-checkpoints`. The first page after a restart takes some three seconds longer with 18 runs. Delete that folder: `land-data` refuses files it no longer names. Delete `measurements/sample_folds` with it: the tally of settings that peaked and questions that always fail is gone too, and no page showed it. The storage page's row, `working_copy_bytes` and the `home:fold-checkpoints` health line go with them.
 
 ## [0.9.3] — 2026-12-27
 

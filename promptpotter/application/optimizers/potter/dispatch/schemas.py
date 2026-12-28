@@ -448,27 +448,18 @@ class L1Overrides(OptimizerResponseModel):
 class L2ContextOutput(OptimizerResponseModel):
     """Carries neither ``task_context`` (operator-authored, frozen for the run) nor ``action``."""
 
-    axis_targeted: Annotated[str, BeforeValidator(_truncate_marked(60)), _PROSE] = Field(
+    # First, so the edits are judged before a lever is named; optional at PARSE time only, so a fire that omits it
+    # still lands its layout edit.
+    note: Annotated[str, BeforeValidator(_truncate_marked(400)), _PROSE] = Field(
         default="",
         description=(
-            "Where the failure cluster's fix lands in the TARGET prompt, as `<node>.<field>` for "
-            "a semantic failure or a param for a quantitative one — even where it shares a name "
-            "with an l1_layout region. Name it on every fire; it is the anchor the lever is judged "
-            "against, not a label for the lever."
+            "What L1 reads before its next edits, in at most 3 sentences: which tried edits, by label, are one "
+            "mechanism or act on no cluster, then what the next ones must do differently — or that they are diverse "
+            "and tailored as they are. Required on every fire, including one that pulls no lever."
         ),
     )
     l1_layout: Annotated[dict[str, list[str]], *_layout_edit(frozenset())] = Field(default_factory=dict)
     l1_overrides: L1Overrides = Field(default_factory=L1Overrides)
-    # Optional at PARSE time only, so a fire that omits it still lands its layout edit.
-    rationale: Annotated[str, BeforeValidator(_truncate_marked(400)), _PROSE] = Field(
-        default="",
-        description=(
-            "Why this fire, in 1-2 sentences: the failure cluster you are attacking and the "
-            "named data point behind it — a sample id, a count, a yield number. Required on "
-            "every fire, including one that pulls no lever; a lever with no diagnosis behind "
-            "it cannot be told from a guess."
-        ),
-    )
 
 
 class L2RecombiningOutput(L2ContextOutput):
@@ -600,8 +591,8 @@ class L3PlanOutput(OptimizerResponseModel):
     plan: _Plan = Field(
         description=(
             "The strategy every later prompt reads until the next replan. Say what L2 and L1 "
-            "should DO with the levers they hold — L2 moves which panels L1 sees and how wide it "
-            "explores; L1 rewrites the target prompt's fields. A plan written in the solver's "
+            "should DO — L2 tells L1 where its edits are alike or aimed at no failure, and moves which "
+            "panels it sees and how wide it explores; L1 rewrites the target prompt's fields. A plan written in the solver's "
             "vocabulary instructs neither, and rides every downstream call regardless."
         )
     )

@@ -300,6 +300,7 @@ def _left_out(plan: CyclePlan, sent: _Passes, calls: OptimizerRoundPrice | None)
     left = {
         "graders' calls": plan.session.bound_resolution.evaluator.sending,
         _VERIFY: rounds_follow,
+        "the rows an edit was written for, where its round did not draw them": rounds_follow,
         "optimizer calls nothing here priced": rounds_follow and (calls is None or calls.floor),
     }
     return [what for what, held in left.items() if held]

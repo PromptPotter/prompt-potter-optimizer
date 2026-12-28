@@ -1,4 +1,5 @@
 import enum
+from collections.abc import Sequence
 from typing import cast
 
 from pydantic import Field
@@ -6,6 +7,8 @@ from pydantic import Field
 from promptpotter.domain.arms import ReplyItem
 from promptpotter.domain.failures import ValidationReason
 from promptpotter.domain.optimizer_state import RoundOutput, StateSlice
+from promptpotter.domain.round import Round
+from promptpotter.domain.round_ending import StallEffect
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.domain.validators import ValidatorOutcome
 
@@ -40,17 +43,29 @@ class Recombination(FrozenModel):
 class L2Memory(StateSlice, kind="l2_memory"):
     """What `l2_context` alone writes; a fire landing after its round's close restates it there."""
 
+    note: str = Field(
+        default="",
+        description=(
+            "What L2's last fire says of the edits tried: whether they are diverse and tailored, and what the "
+            "next ones do differently."
+        ),
+    )
     recombinations: list[Recombination] = Field(
         default_factory=list,
         description="The children L2's last fire named for ``l1_generate`` to add in ``for_round``.",
     )
     for_round: int | None = Field(
-        default=None, description="The round those children join; any other round's L1 adds none of them."
+        default=None, description="The round that fire wrote for; any other round's L1 adds none of its children."
     )
     guard_breaches: list[ValidatorOutcome] = Field(
         default_factory=list,
         description="What the post-parse guards caught on L2's last output; rendered to L2 next fire.",
     )
+
+    def standing_note(self, rounds: Sequence[Round]) -> str:
+        """The note, until the line advances: a new parent leaves the edits it judged behind."""
+        since = [] if self.for_round is None else [r for r in rounds if r.round >= self.for_round]
+        return "" if any(r.election.stall is StallEffect.RESETS for r in since) else self.note
 
 
 class L3Memory(StateSlice, kind="l3_memory"):
@@ -94,19 +109,16 @@ class L1Readout(RoundOutput, kind="l1_readout"):
     l1_yield: float | None = None
     l1_proposed: int = 0
     l1_rejected: dict[ValidationReason, int] = Field(default_factory=dict)
-    l1_exploration_budget: str | None = None
     # The round owns it: a parse failure yields no candidate to charge.
     l1_parse_failure: ValidationReason | None = None
-    # The AxisIndex's peaked axes as L1 proposed, which no later reading of the index rebuilds.
-    axis_memory_peaked: list[str] = Field(default_factory=list)
 
 
 class ExplorationBudget(enum.StrEnum):
-    """ONE source for the ``escalation_panel`` signal and the review writer's ``ValidatorContext``: prompt and validator agree."""
+    """ONE source for the ``escalation_panel`` signal and what a citation may be (`registry.py::citable_fields`)."""
 
     TIGHT = "tight"  # improving — exploit the parent
     NORMAL = "normal"  # stalling — an empty citation permitted
-    WIDE = "wide"  # patience exhausted — explore freely; a PEAKED axis is mutable with a wide rebut
+    WIDE = "wide"  # patience exhausted — explore freely
 
 
 def exploration_budget(stall_count: int, l1_patience: int) -> ExplorationBudget:

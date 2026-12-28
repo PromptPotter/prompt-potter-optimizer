@@ -19,7 +19,6 @@ from world import Shared, World
 from edges.factories import archive_row, revise_matcher, run_holding
 from promptpotter.application.bench.difficulty import ruler_rows
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
-from promptpotter.application.intelligence.indexes.sample import SampleIndex
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance.archive_maintenance import (
     archive_datasets,
@@ -52,7 +51,6 @@ from promptpotter.infrastructure.store.archive_queries import (
     bench_reads,
     list_populations,
     load_population,
-    sample_fold_rows,
 )
 from promptpotter.infrastructure.store.io import Appended, KeyedLocks, append_jsonl
 from promptpotter.infrastructure.store.layout import CycleLayout, campaigns_root_dir_for
@@ -201,20 +199,12 @@ def test_a_cell_banked_under_one_formula_reads_under_another_as_a_fresh_walk_wou
     assert span.lo is not None and span.hi is not None
     response = {k: (w - span.lo) / (span.hi - span.lo) for k, w in worth.items()}
     assert {k: y for _, k, y in ruled} == pytest.approx(response), "the ruler read the banked formula's grades"
-    # A matcher's revised contract moves its grader's id, and the sample fold, the ruler and a pass's
-    # verification each read under the id they were filed by.
+    # A matcher's revised contract moves its grader's id, and the ruler and a pass's verification each read under
+    # the id they were filed by.
     stores, records = adopted.stores, adopted.records(hop)
     revise_matcher(monkeypatch, "label_match", revision=3, call=lambda *_: 0.0)
     now = resolved(stores, stores.campaigns.campaign(hop.campaign_id).root_cycle).evaluator
     assert now.id != banked_by.id, "a matcher's changed contract kept its grader's id"
-    bank = stores.tenant_datasets.labelled(DATASET)
-    assert bank is not None
-    for reader in (banked_by, now):
-        ids = frozenset(bank.position_of.values())
-        assert SampleIndex.ensure_for(stores, evaluator=reader, bank=bank, sample_ids=ids)
-        folded = sample_fold_rows(stores, dataset_hash=bank.dataset_hash)
-        hit = {reader.part("hit"): reader.role("hit").id}
-        assert folded and all(row.parts == hit for row in folded), "the sample fold carried another grader's rows"
     reach = RulerReach(version=stores.ruler.version(), own=None)
     spans = [fold.scope for fold in stores.ruler._folds() if fold is not None]
     # The line folds under its grader and the fork under its lens; neither is the revised grader.

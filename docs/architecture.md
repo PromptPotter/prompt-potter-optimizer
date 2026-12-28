@@ -22,7 +22,8 @@ automatically, never left to review. A narrower rule this one covers is deleted,
 #### Pipeline-agnostic
 
 A backend is optimizable by publishing a `pipeline.yaml` of its tunables, so a new backend is a new
-file and no PromptPotter code ([`developer/node-standard.md`](developer/node-standard.md)).
+file and no PromptPotter code ([`developer/node-standard.md`](developer/node-standard.md)). A node
+PromptPotter runs itself is generic; an application's own step stays in its backend.
 
 #### Two-layer searchpoints + self-optimization
 
@@ -32,6 +33,12 @@ rewrites none. `task_context` is the campaign's, on no individual. **An optimize
 not in the individual**: it rides the round as `optimizer_state`. Every optimizer runs on a
 `pipeline.yaml` of a backend's shape, so accumulated individuals are the dataset for **optimizing
 the optimizer** (L4).
+
+**L4 exists so that every run gains sooner**: it scores the area under an inner run's held-out curve,
+never its last level ([`concepts/l4.md`](concepts/l4.md) § The measurand). **A model is judged by what it
+does for the optimization**: an answering model by the information its answers buy per cent, an
+optimizer's model by how fast and how cheaply it climbs, neither by its percent right. In L4 the solver's
+model, effort, token cap and temperature are the instrument, never what the inner search moves.
 
 #### The bench runs optimizers; it is not one
 
@@ -50,6 +57,9 @@ party ships an optimizer with no edit here. **The bench walks `default` once per
 `initial_population` in a round entered with no population; every other pipeline is the
 optimizer's own.**
 
+**One loop, and everything else is a switch on it**: a method worth comparing is a value of a switch; a
+defect is fixed, with no switch beside it ([`decisions.md`](decisions.md) § 0007).
+
 #### A round is a neutral envelope
 
 PROPOSE, MEASURE, SELECT, ADAPT (`domain/round.py::Round`). **The headline is derived,
@@ -61,6 +71,21 @@ are one optimizer's state, landing on the ledger stamped with it.
 **No optimizer node sees the bench set, and the bench grades the pick the optimizer DECLARED**
 with one evaluator — never one made by comparing rounds read on different rows:
 [`concepts/scoring-and-memory.md`](concepts/scoring-and-memory.md) § The bench headline.
+
+#### A winner is elected on the same samples
+
+An optimizer promotes a candidate on whatever rows or test it likes; before the candidate wins it passes
+the optimizer's gates. Potter ships one, **the fair test**: head to head with the adopted pick, on the
+samples both answered, it gains more than it loses (`paired_election.config.crown`). Rates read on
+different samples elect nobody, and an arm its race cut never leads. More gates may follow
+([#94](https://github.com/PromptPotter/prompt-potter-optimizer/issues/94)); none replaces this one. That
+the average edit loses, and that a winner loses some samples, is the price of searching, not a fault.
+
+**Whether an edit does what it was meant to is a second question, asked after the election**
+(`runner/measure.py::measure_targets`): each arm no cut kept from leading answers two of the rows its
+edit was written for (`TARGETS_ASKED`), beside those the draw held. Its parent missed those rows, so
+they flatter every edit: no race, election, level or stop reads the answers; the layers that judge the
+edits do.
 
 #### Three identities — what was measured, what ran, what graded it
 
@@ -80,7 +105,8 @@ is **controlled**; every mechanism reading past the declaration asks that predic
 ([`decisions.md`](decisions.md) § 0009). The campaign pins one bench set; under it search is the
 prompt's own fields, memory is the root's own line on a frozen ruler (the cache still replays), and
 one served guard labels each pair: what graded two roots apart leaves no verdict, what only searched
-them apart (a budget, a steer, an act) serves it as not controlled.
+them apart (a budget, a steer, an act) serves it as not controlled. **A comparison is one campaign with
+several origins**, of prompts, settings or optimizers, never a second mechanism.
 
 ### Central loop
 
@@ -96,11 +122,31 @@ entry-point registry.
 #### Origin, parent, and check-in
 
 **Origin is C0** and the **parent at offset 0**; never "baseline":
-[`concepts/the-loop.md`](concepts/the-loop.md) § Origin and check-in.
+[`concepts/the-loop.md`](concepts/the-loop.md) § Origin and check-in. It differs from a candidate in its
+values, its acts (check-in writes it, a gate admits it) and its name, never in type, path or page.
+
+#### Off on purpose
+
+Neither dead code nor a gap: each waits for the evidence named, and is neither removed nor switched on
+before it.
+
+- **Crossover and recombination** (`mating.offspring`, `l1_generate.recombine`, both 0), until a paid
+  comparison shows what mixing two parents adds: [`specs/roadmap.md`](specs/roadmap.md) § Variation and pools.
+- **Probe rounds**, a round spent on one narrow question: no reply asks for one yet
+  ([`specs/roadmap.md`](specs/roadmap.md) § Probe rounds).
+- **Asking for more of the parent's misses late in a climb.** The hardest samples are what is left to win
+  near the end, but a paid test gained nothing by showing the critique more of them (2026-12-25).
 
 ### Escalation — potter's controller
 
-Potter's, not the bench's: [`concepts/the-loop.md`](concepts/the-loop.md) § Escalation.
+Potter's, not the bench's: [`concepts/the-loop.md`](concepts/the-loop.md) § Escalation. The loop is
+always generate, score and critique, under L2 and L3. A layer that earns little is under-designed, not
+dead, and none leaves without the operator's word.
+
+**L2's purpose is to recognize when the generated edits aren't diverse or tailored enough, and then to
+act** (operator, 2026-12-27). Diverse: they test different mechanisms, not one mechanism reworded.
+Tailored: each acts on a failure its parent has. A round whose edits all aim at one failure calls it at
+once, no stall awaited. What failed is the critique's to say, and the wording of an edit L1's.
 
 ### Errors heal upward, tolerantly
 
@@ -142,6 +188,9 @@ runs*. **The effective-config seam consumes the dataset-file seam, never the rev
 scopes to dataset or workspace; configuration resolves per campaign —
 [`../promptpotter/infrastructure/store/CLAUDE.md`](../promptpotter/infrastructure/store/CLAUDE.md)
 § The archive is not scoped by campaign.
+
+**Campaigns are trees, and trees are joined, split and copied after the fact.** An edit the tree cannot
+express means its shape is wrong; it is never a verb beside it.
 
 ### State + persistence — the five I/O kinds
 

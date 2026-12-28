@@ -1,13 +1,11 @@
-"""Rules of the held-out partition (`promptpotter/domain/bench.py::partition_bank`): no held-out row reaches the search side, a
-shot or the index the optimizers read."""
+"""Rules of the held-out partition (`promptpotter/domain/bench.py::partition_bank`): no held-out row reaches the search side
+or a shot."""
 
 from promptpotter.application.datasets.loaders import samples_from_dicts
 from promptpotter.application.inner.tasks import InnerTasks, ResolvedInnerPanel
-from promptpotter.application.intelligence.indexes.sample import SampleIndex
 from promptpotter.application.optimizers.potter.validators import l1_shots_in_demo_pool
-from promptpotter.domain.bank import Bank, Sample
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import DatasetSplit, partition_bank
-from promptpotter.infrastructure.store.archive_queries import SampleFoldRow
 from rules.identity_values import _GEOMETRY, _split_bank
 
 
@@ -46,19 +44,6 @@ def test_no_held_out_row_sits_on_the_search_side_or_in_a_shot() -> None:
         assert {s.id for s in partition_bank(pinned, split, seed=0).bench} == {s.id for s in part.bench}, (
             f"pinning instrument {instrument!r} re-drew the bench"
         )
-    # However many bench passes file the held rows, the index the optimizers' panels read holds none.
-    index = SampleIndex(bank=Bank.of(bank), sample_ids=part.admitted_ids)
-    for n in range(12):
-        index.replay_row(
-            SampleFoldRow(
-                config_key=f"bench_{n}",
-                parts={"hit": "formula"},
-                sig=[],
-                cells=[(sid, True, None) for sid in held],
-                new_samples=[(sid, f"claim {sid}", "TRUE") for sid in held],
-            )
-        )
-    assert not index.records(), "a held-out row reached the index the optimizer's panels read"
     # An L4 panel's held-out seat is a bench row, never a searched one.
     task = {"id": "gsm_hard/8b", "inner_dataset": "gsm_hard", "inner_model": "m"}
     other = {**task, "id": "hotpotqa/8b", "inner_dataset": "hotpotqa"}

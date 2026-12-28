@@ -1,4 +1,3 @@
-import contextlib
 import gzip
 import json
 import re
@@ -24,9 +23,7 @@ from promptpotter.infrastructure.store.io import (
     KeyedLocks,
     KeyHold,
     PairWrite,
-    Signature,
     archive_locks,
-    file_sig,
     file_stat,
     gzipped,
     iter_files,
@@ -65,7 +62,6 @@ class ArchiveFile(Enum):
     # Every walk's claims, one per cell, held until its holder filed the cell's answer or gave it up, and every archive
     # file's write lock (`io.py::write_lock`): one byte per key.
     LOCKS = ("", ARCHIVE_LOCKS_FILE, False)
-    SAMPLE_FOLD = ("sample_folds", ".jsonl", True)
 
     def __init__(self, folder: str, suffix: str, keyed: bool) -> None:
         self.folder = folder
@@ -384,24 +380,6 @@ class MeasurementArchive:
 
     def entry(self, key: str, dataset_hash: str) -> ArchiveEntry | None:
         return self._live_rows().get(_fold_key(key, dataset_hash))
-
-    def cell_signatures(self) -> dict[str, Signature]:
-        """Each cell file's `io.py::file_sig`: an append moves its size, a rewrite its inode,
-        which a listing's stat does not carry on Windows."""
-        out: dict[str, Signature] = {}
-        with contextlib.suppress(OSError):
-            for key, path in self._named(ArchiveFile.CELLS):
-                if (sig := file_sig(path)) is not None:
-                    out[key] = sig
-        return out
-
-    def signature(
-        self, entry: ArchiveEntry | None = None, sigs: dict[str, Signature] | None = None
-    ) -> tuple[tuple[str, int, int, int], ...] | None:
-        sigs = self.cell_signatures() if sigs is None else sigs
-        keys = sorted(sigs) if entry is None else file_keys(entry)
-        held = tuple((key, *sigs[key]) for key in keys if key in sigs)
-        return held or None
 
     def cold_path(self, file_key: str) -> Path:
         return self.path(ArchiveFile.COLD, file_key)

@@ -1,5 +1,6 @@
 """The round's MEASURE phase: its population walked on the round's cells beside the adopted pick's
-re-read, and after the election the line topped up and read on the origin panel (`measure_overlap`).
+re-read, and after the election each arm that could lead it asked its own targets (`measure_targets`) and the
+line topped up and read on the origin panel (`measure_overlap`).
 
 Why the origin panel is fixed at C0 rather than re-chosen: ``domain/origin_panel.py::origin_panel``."""
 
@@ -25,6 +26,7 @@ from promptpotter.domain.arms import (
     Proposed,
     arm_name,
     is_electable,
+    is_leader_eligible,
     leaves_reading,
     walked_short,
 )
@@ -33,7 +35,7 @@ from promptpotter.domain.fitness_fold import arm_folds
 from promptpotter.domain.origin_panel import OverlapReading, PanelTrigger, TriggeredReading, origin_panel, panel_trigger
 from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReading, ReadingState
 from promptpotter.domain.records.rounds import ArmRecord
-from promptpotter.domain.round import Round
+from promptpotter.domain.round import Round, TargetsReading
 from promptpotter.domain.run_standing import LineStep, best_line, walked_position
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, WalkedCell
 from promptpotter.domain.search_point import JobSearchPoint
@@ -57,6 +59,52 @@ def line_origin_panel(ctx: RoundContext, scoring_pool: list[Sample]) -> tuple[in
         [by_key[key] for key in dict.fromkeys(cell.key for cell in origin.results if origin.results.scored(cell))],
         size=ctx.cycle.config.origin_panel_cells or len(scoring_pool),
     )
+
+
+# Rows an arm is asked past the ones its walk holds: an edit answers a mechanism, and two rows show one. An edit may
+# name every row its parent missed, and each is a bought answer.
+TARGETS_ASKED = 2
+
+
+async def _asked_beside(
+    cycle: Cycle, owed: Mapping[ArmKey, WalkOpening], kind: MeasurementRole
+) -> tuple[dict[ArmKey, CellSheet], StopLoop | None]:
+    """One pass beside the round's own; a spent budget cuts it, and is handed back."""
+    if not owed:
+        return {}, None
+    cut = None
+    driven = await drive_pass(owed, cycle.session, kind=kind)
+    if driven.stop is not None and (cut := budget_cut(driven.stop)) is None:
+        raise driven.stop
+    return {key: walk.sheet for key, walk in driven.walks.items() if walk is not None}, cut
+
+
+async def measure_targets(
+    ctx: RoundContext, measured: MeasuredRound, scoring_pool: list[Sample]
+) -> tuple[dict[ArmKey, TargetsReading], StopLoop | None]:
+    """After the election, one `targets` pass asks each arm no cut kept from leading `TARGETS_ASKED` of the rows its
+    edit was written for that its walk does not hold, first named first: whether the edit does what it was meant to,
+    never how good it is."""
+    by_slot = {int(s.id): s for s in scoring_pool}
+    aimed = {
+        key: rows
+        for key in measured.electable
+        if is_leader_eligible(arm := measured.arms[key]) and (rows := arm.individual.lineage.targets_rows)
+    }
+    owed: dict[ArmKey, WalkOpening] = {}
+    for key, rows in aimed.items():
+        held, individual = measured.rows[key].by_key(), measured.arms[key].individual
+        if gaps := [by_slot[row] for row in rows if by_slot[row].key not in held]:
+            owed[key] = WalkOpening(ctx.cycle.points.job(individual), gaps[:TARGETS_ASKED], individual.pass_arm)
+    sheets, cut = await _asked_beside(ctx.cycle, owed, MeasurementRole.TARGETS)
+    readings: dict[ArmKey, TargetsReading] = {}
+    for key, rows in aimed.items():
+        hits = measured.rows[key].filled_from(sheets.get(key, NO_CELLS)).column("hit")
+        answered = {row: hit for row in rows if (hit := hits.get(by_slot[row].key)) is not None}
+        readings[key] = TargetsReading(
+            right=[row for row, hit in answered.items() if hit], wrong=[row for row, hit in answered.items() if not hit]
+        )
+    return readings, cut
 
 
 async def measure_overlap(ctx: RoundContext, scoring_pool: list[Sample]) -> tuple[OverlapReading, StopLoop | None]:
@@ -99,13 +147,8 @@ async def measure_overlap(ctx: RoundContext, scoring_pool: list[Sample]) -> tupl
         for step in ordered
         if (gaps := short(step, held))
     }
-    bought: dict[str, int] = {}
-    cut = None
-    if owed:
-        driven = await drive_pass(owed, cycle.session, kind=MeasurementRole.OVERLAP)
-        if driven.stop is not None and (cut := budget_cut(driven.stop)) is None:
-            raise driven.stop
-        bought = {key: fresh_cells(walk.sheet) for key, walk in driven.walks.items() if walk is not None}
+    asked, cut = await _asked_beside(cycle, owed, MeasurementRole.OVERLAP)
+    bought: dict[str, int] = {key: fresh_cells(sheet) for key, sheet in asked.items()}
     topped = _topped_up(cycle)
 
     c0, *picks = ordered

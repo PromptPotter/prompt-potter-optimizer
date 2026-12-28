@@ -10,6 +10,7 @@ class MeasurementRole(enum.StrEnum):
     PROPOSER = "proposer"  # A proposer's read of the individual it mutates (GEPA's minibatch parent).
     # The origin panel beside a draw: the round's election pools it, no cross-round read does.
     OVERLAP = "overlap"
+    TARGETS = "targets"  # The rows a surviving edit was written for, beyond its round's draw.
     VERIFY = "verify"
     BENCH = "bench"
     NOISE_FLOOR = "noise_floor"

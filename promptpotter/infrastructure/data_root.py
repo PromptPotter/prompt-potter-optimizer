@@ -47,7 +47,6 @@ from promptpotter.infrastructure.llm.base import LLMResponse
 from promptpotter.infrastructure.llm.model_catalogue import CATALOGUE_FILE, CATALOGUE_SHAPE
 from promptpotter.infrastructure.llm.pricing import ROUTE_ANSWER, ROUTE_ANSWERS_DIR, RatesFile
 from promptpotter.infrastructure.outbound import NOTICES_FILE, FiledNotice, filed_notice
-from promptpotter.infrastructure.store.archive_queries import SampleFoldRow
 from promptpotter.infrastructure.store.command_log import COMMAND_LOG_FILE
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_FILE,
@@ -329,7 +328,6 @@ _ARCHIVE_SHAPES: dict[ArchiveFile, Shape] = {
     ArchiveFile.CELLS: Parsed(answer_of, FILED_ROW),
     ArchiveFile.COLD: Parsed(decode_cold, list[COLD_ROW]),  # type: ignore[valid-type]
     ArchiveFile.LOCKS: HELD,
-    ArchiveFile.SAMPLE_FOLD: TypeAdapter(SampleFoldRow),
 }
 assert set(_ARCHIVE_SHAPES) == set(ArchiveFile), "an archive file no row names"
 _REUSED = TypeAdapter(LLMResponse)
@@ -348,7 +346,7 @@ ARCHIVE_KINDS: tuple[Kind, ...] = rows(
 
 # The caches a person paid for: an answer, a reply, and the configuration no answer reads without. The rest is derived
 # or fetched again, free.
-_FREE = {archive_glob(f) for f in (ArchiveFile.INDEX, ArchiveFile.LOCKS, ArchiveFile.SAMPLE_FOLD)}
+_FREE = {archive_glob(f) for f in (ArchiveFile.INDEX, ArchiveFile.LOCKS)}
 PAID_CACHES = frozenset(kind for kind in ARCHIVE_KINDS if kind.glob not in _FREE)
 
 

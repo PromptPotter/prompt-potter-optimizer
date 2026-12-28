@@ -6,7 +6,6 @@ from dataclasses import dataclass, field
 from typing import Any, cast
 
 from promptpotter.application.optimizer_contract import CheckResult
-from promptpotter.application.optimizers.potter.dispatch.bundle import WIDE_REBUT
 from promptpotter.application.optimizers.potter.dispatch.facade import injection_table
 from promptpotter.application.optimizers.potter.dispatch.injections.layer_state import (
     EMPTY_PROMPT_FIELD_MARK,
@@ -30,16 +29,12 @@ from promptpotter.domain.round_audit import RoundAudit
 
 @dataclass(frozen=True)
 class ValidatorContext:
-    """``exploration_budget`` is ``None`` on a round that banked no call."""
-
     # The rows `audit.nodes` files `L1Generate`'s and `L2Context`'s calls under, each read at its newest
     # (`RoundAudit.newest`: a re-ask after a resume is the call the round's arms came from); ``None`` where no row runs L2.
     l1_row: str
     l2_row: str | None
     prior_rounds: list[RoundAudit] = field(default_factory=list)
     context_object: list[str] = field(default_factory=list)
-    exploration_budget: str | None = None
-    peaked_axes: frozenset[str] = field(default_factory=frozenset)
     # The row sets of the critique this round's generator read; empty where it read none.
     clusters: tuple[frozenset[int], ...] = ()
     # Per reply item (`variants.<i>`), its arm's grounding: ``None`` where no panel holds the quote. An item
@@ -149,7 +144,7 @@ def _check_evidence_grounding_present(
     offenders: list[tuple[str, str]] = []
     for i, v in enumerate(variants):
         label = f"C{i + 1}"
-        if (eg := v.evidence_grounding) is None:
+        if v.evidence_grounding is None:
             offenders.append((label, "missing"))
             continue
         if (item := f"variants.{i}") in ctx.groundings:
@@ -159,10 +154,6 @@ def _check_evidence_grounding_present(
             if found.field in uncitable:
                 offenders.append((label, f"uncitable={found.field}"))
                 continue
-        citation = eg.citation.strip()
-        peaked_hit = _cited_peaked_axis(v, citation, ctx)
-        if peaked_hit and not _has_peaked_rebut(v, citation, ctx):
-            offenders.append((label, f"axis_memory_peaked={peaked_hit}"))
 
     if offenders:
         sample = ", ".join(f"{label}({reason})" for label, reason in offenders[:3])
@@ -229,43 +220,6 @@ def run_all_checks(audit: RoundAudit, ctx: ValidatorContext) -> list[CheckResult
     return judged(CHECK_REGISTRY, variants, audit, ctx) if variants else []
 
 
-# The escalation panel's own rebut, the critique fields a citation may lean on, and the
-# spellings a model writes for the rebut when it paraphrases.
-_REBUT_SIGNALS: tuple[str, ...] = (
-    "priority_fix",
-    "suggested_axes",
-    "critique names",
-    WIDE_REBUT,
-    "exploration_budget = wide",
-    "wide exploration",
-)
-
-
-def _cited_peaked_axis(variant: L1Variant, citation: str, ctx: ValidatorContext) -> str | None:
-    """Whatever panel holds the citation: the audit banks no panel's own text to find it in."""
-    if not ctx.peaked_axes:
-        return None
-    flat_pp_axes: set[str] = set()
-    for node, params in variant.pipeline_overlay.items():
-        for p in params:
-            flat_pp_axes.add(f"{node}.{p}")
-            flat_pp_axes.add(p)
-    for axis in ctx.peaked_axes:
-        if axis in citation or axis in flat_pp_axes:
-            return axis
-        _, _, leaf = axis.partition(".")
-        if leaf and (leaf in citation or leaf in flat_pp_axes):
-            return axis
-    return None
-
-
-def _has_peaked_rebut(variant: L1Variant, citation: str, ctx: ValidatorContext) -> bool:
-    if ctx.exploration_budget == "wide":
-        return True
-    blob = " ".join([citation, variant.mechanism]).lower()
-    return any(sig in blob for sig in _REBUT_SIGNALS)
-
-
 def _touches_param_scope(pipeline_overlay: dict[str, Any]) -> bool:
     for key, value in pipeline_overlay.items():
         if key in PARAM_SCOPE_KEYS:
@@ -304,10 +258,10 @@ def _stale_prompt_field(ctx: ValidatorContext, shown: dict[str, str | None]) -> 
     return next((locus for locus, mark in shown.items() if mark is None and locus not in mutated), None)
 
 
-L2_RATIONALE_FLOOR_CHARS = 40
+L2_NOTE_FLOOR_CHARS = 40
 
-# A bare integer is not a citation: `\d` alone passes "round 2".
-_EVIDENCE_RE = re.compile(r"#\d+|\d+\.\d+|\d+\s*%|\d+\s*/\s*\d+")
+# An edit's label or a row's id. A bare integer names neither: `\d` alone passes "round 2".
+_EVIDENCE_RE = re.compile(r"#\d+|\bC\d+\.\d+")
 
 
 def _l2_reply(audit: RoundAudit, row: str | None) -> FiledReply | None:
@@ -317,45 +271,26 @@ def _l2_reply(audit: RoundAudit, row: str | None) -> FiledReply | None:
     return reply if reply is not None and reply.kind == L2_REPLY_KIND else None
 
 
-def _steer(reply: FiledReply) -> L2ContextReply:
-    return cast(L2ContextReply, reply.said)
+def _note(reply: FiledReply) -> str:
+    return cast(L2ContextReply, reply.said).note.strip()
 
 
-def _check_rationale_substantive(reply: FiledReply, _audit: RoundAudit, _ctx: ValidatorContext) -> tuple[bool, str]:
-    rationale = _steer(reply).rationale.strip()
-    if len(rationale) >= L2_RATIONALE_FLOOR_CHARS:
-        return True, f"rationale {len(rationale)} chars"
-    return False, f"rationale {len(rationale)} chars < floor {L2_RATIONALE_FLOOR_CHARS}"
+def _check_note_substantive(reply: FiledReply, _audit: RoundAudit, _ctx: ValidatorContext) -> tuple[bool, str]:
+    said = f"note {len(_note(reply))} chars"
+    if len(_note(reply)) >= L2_NOTE_FLOOR_CHARS:
+        return True, said
+    return False, f"{said} < floor {L2_NOTE_FLOOR_CHARS}"
 
 
 def _check_evidence_anchored(reply: FiledReply, _audit: RoundAudit, _ctx: ValidatorContext) -> tuple[bool, str]:
-    steer = _steer(reply)
-    if axis := steer.axis_targeted.strip():
-        return True, f"axis_targeted={axis!r}"
-    if _EVIDENCE_RE.search(steer.rationale):
-        return True, "rationale cites a sample/number"
-    return False, "no axis_targeted and rationale cites no sample/axis/number"
-
-
-def _check_targets_l1_surface(reply: FiledReply, _audit: RoundAudit, _ctx: ValidatorContext) -> tuple[bool, str]:
-    """``axis_targeted`` is not a surface: it is prose, and L1 reads its axes from measurement. A recombination
-    counts only where the call offered the field."""
-    steer = _steer(reply)
-    pulled = {
-        "l1_layout": bool(steer.l1_layout),
-        # An override is pulled where one knob is set.
-        "l1_overrides": any(v is not None for v in steer.l1_overrides.model_dump().values()),
-        "recombinations": "recombinations" in reply.offered and bool(steer.recombinations),
-    }
-    if touched := [name for name, held in pulled.items() if held]:
-        return True, f"L2 touched: {touched}"
-    return False, "L2 fired but changed nothing L1 reads"
+    if named := _EVIDENCE_RE.findall(_note(reply)):
+        return True, f"note names {named[:3]}"
+    return False, "note names no edit and no row"
 
 
 L2_CHECK_REGISTRY: dict[str, CheckFn[FiledReply]] = {
-    "l2_rationale_substantive": _check_rationale_substantive,
+    "l2_note_substantive": _check_note_substantive,
     "l2_evidence_anchored": _check_evidence_anchored,
-    "l2_targets_l1_surface": _check_targets_l1_surface,
 }
 
 
