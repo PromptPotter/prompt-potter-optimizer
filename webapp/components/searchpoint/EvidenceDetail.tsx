@@ -127,7 +127,7 @@ function Read({ evidence, invalid, inkOf, controls }: { evidence: Evidence; inva
           {evidence.subjects.some((s) => s.scenario) && (
             <Section title="What the scoring mask changed">
               {evidence.subjects.flatMap((s) =>
-                s.scenario ? [<Said key={s.key} tone={s.scenario.tone} label={`${s.label} ${s.scenario.label}`} detail={s.scenario.detail} />] : [],
+                s.scenario ? [<Said key={s.key} tone={s.scenario.tone} label={`${s.label} ${s.scenario.label}`} />] : [],
               )}
             </Section>
           )}

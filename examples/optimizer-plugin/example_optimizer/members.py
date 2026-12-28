@@ -11,9 +11,7 @@ from promptpotter.application import optimizer_contract
 from promptpotter.application.optimizer_contract import Calls, Children, Lineage, Replay, RewriteKnobs, Target
 from promptpotter.application.optimizers.rewrite import Rewrite, rewritten, shown
 from promptpotter.domain.campaign_config import Estimand, Knob
-from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import NodeKind
-from promptpotter.domain.records.decision import DecisionInputs
 from promptpotter.domain.records.llm_calls import REPLY_KINDS
 from promptpotter.domain.strict_model import StrictModel
 
@@ -28,12 +26,6 @@ if TYPE_CHECKING:
     )
     from promptpotter.domain.bank import Sample
     from promptpotter.domain.scoring import GradedParts
-
-
-class ExampleKept(DecisionInputs, kind="example_kept"):
-    """Archived on the ledger; a ``Replayed`` subclass would have a resume re-derive it."""
-
-    ranked: list[ArmKey]
 
 
 class DrawKnobs(StrictModel):
@@ -114,22 +106,15 @@ class Keep(optimizer_contract.RankingSelector):
 
     name: str = "example_keep"
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
-    sees = frozenset({Lineage, Replay})
 
     def elects_on(self, _selected: SelectedOptimizer, graded: GradedParts) -> str:
         """The part the campaign's `graded_parts` names `composite`: the fold `rank` reads."""
         return graded.composite
 
     def rank(self, ctx: NodeContext, measured: MeasuredRound) -> Ranking:
-        folds = measured.folds
-        # An arm with no composite is unread, never ranked; a parent with none sets no bar.
-        fitness = {key: value for key in measured.electable if (value := folds[key].value("composite")) is not None}
-        ranked = sorted(fitness, key=lambda key: -fitness[key])
-        ctx.read(Replay).decide(ExampleKept(ranked=ranked), ranked)
-        bar = folds[measured.adopted.key].value("composite")
         return optimizer_contract.Ranking(
-            standing=fitness if bar is None else {measured.adopted.key: bar, **fitness},
-            arms=fitness,
+            elects_on=measured.adopted.rows.part("composite"),
+            arms=measured.electable,
             ranked=list(ctx.read(Lineage).population),
         )
 

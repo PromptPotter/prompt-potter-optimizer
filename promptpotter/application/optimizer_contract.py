@@ -5,6 +5,7 @@ knob types they trade. The built-in optimizers register from above (`optimizers/
 import copy
 import functools
 import json
+import math
 import typing
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -13,6 +14,7 @@ from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, NamedTuple,
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, InstanceOf, ValidationError
 
+from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.application.scoring.paired import RoundPairs
 from promptpotter.application.scoring.race_protocol import RoundRace
 from promptpotter.config.paths import PACKAGE_ROOT
@@ -36,7 +38,8 @@ from promptpotter.domain.pipeline_schema import (
     PipelineSchema,
 )
 from promptpotter.domain.pool import Access, DemoPool, Pool, PoolEntry
-from promptpotter.domain.round import OptimizerFact, Round
+from promptpotter.domain.records.decision import ReplayContext, Replayed
+from promptpotter.domain.round import InRunCells, OptimizerFact, Round
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.round_ending import ChoiceRule, Decided, Reelection, RoundEnding, foremost
 from promptpotter.domain.scoring import CellSheet, GradedParts
@@ -951,40 +954,91 @@ class Selector(NodeMember, Protocol):
     def select(self, ctx: NodeContext, measured: MeasuredRound) -> Selection: ...
 
 
+class RankedCells(StateSlice, kind="ranked_cells"):
+    """The cells a round's arms rank on, where its optimizer fixes them: one that lacks any is unread."""
+
+    # Sample keys, in the order every round walks them.
+    keys: list[str] = Field(default_factory=list)
+
+
+class RankedWinner(Replayed, kind="ranked_winner"):
+    """Every ranking selector's election, filed by the backbone: a replay reads the round's rows and its `RankedCells`."""
+
+    # In walk order, the incumbent never among them.
+    arms: list[ArmKey]
+    # ``None`` where none stands: the round's best is crowned over no one.
+    incumbent: ArmKey | None
+    elects_on: str
+    # Whether an arm is read on its cells of the line's earlier rounds too.
+    whole_line: bool
+
+    def decide(
+        self, rows: Mapping[ArmKey, CellSheet], on: StateSlice | None
+    ) -> tuple[ArmKey | None, ArmKey | None, dict[ArmKey, ChoiceRule]]:
+        """The arm that leads, the arm crowned and what set each other behind: the best is crowned strictly above the
+        incumbent's level, the first walked on a tie; a tie never advances, nor does an incumbent no cell reads."""
+        cells = on.keys if isinstance(on, RankedCells) else None
+        read = {key: at for key in rows if (at := ranked_level(self.elects_on, rows[key], cells)) is not None}
+        leading, behind = foremost([key for key in self.arms if key in read], {"ranking": read})
+        bar = -math.inf if self.incumbent is None else read.get(self.incumbent, math.inf)
+        return leading, None if leading is None or read[leading] <= bar else leading, behind
+
+    def replay(self, ctx: ReplayContext) -> ArmKey | None:
+        rd = ctx.round_data
+        before = [rr for rr in ctx.line if rr.round < rd.round] if self.whole_line else []
+        held = InRunCells([*before, rd])
+        rows = {key: held.sheet(key) for key in rd.arms}
+        return self.decide(rows, rd.closed_state.slices.get(RankedCells.kind))[1]
+
+    def stands_on(self, outcome: object) -> str | None:
+        return cast("str | None", outcome)
+
+
+def ranked_level(elects_on: str, rows: CellSheet, cells: Sequence[str] | None) -> float | None:
+    """The mean of *elects_on* on *cells*, ``None`` where one is missing; on every cell held where none are named."""
+    held = compile_expression(elects_on, source="elects_on").cells(rows)
+    read = list(held) if cells is None else cells
+    return sum(held[key] for key in read) / len(read) if read and held.keys() >= set(read) else None
+
+
 @dataclass(frozen=True)
 class Ranking:
-    """A ranking selector's reading of its round, on its own objective: the backbone crowns off it
-    (`RankingSelector.select`)."""
+    """What a ranking selector hands the backbone, which reads the levels and crowns (`RankedWinner`)."""
 
-    # Every candidate it keeps, by id, on the score its crown ranks: the incumbent where read.
-    standing: Mapping[ArmKey, float]
-    # This round's arms it read, in walk order, on that score: a held round leads with the best.
-    arms: Mapping[ArmKey, float]
+    elects_on: str
+    # This round's arms that may win, in walk order.
+    arms: Sequence[ArmKey]
     # What it keeps, best first (`Selection.ranked`).
     ranked: Sequence[OptSearchPoint]
+    # False where the arms replace the incumbent, whatever it reads.
+    incumbent_stands: bool = True
+    whole_line: bool = False
 
 
 class RankingSelector(Selector, Protocol):
-    """A peer's selector: it ranks, and the backbone owns the crown, the tie rule and the hold."""
+    """A peer's selector: it ranks, and the backbone owns the crown, the tie rule, the hold and their record."""
+
+    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Replay})
 
     def rank(self, ctx: NodeContext, measured: MeasuredRound) -> Ranking: ...
 
     def select(self, ctx: NodeContext, measured: MeasuredRound) -> Selection:
-        """The top of the standing is crowned where it is this round's arm, the first walked on a
-        tie. A tie never advances: the incumbent at the top holds, as does a round none stands in.
-        A held round leads with its best arm but the incumbent, the first walked on a tie."""
         ranking, incumbent = self.rank(ctx, measured), measured.adopted.key
-        top = max(ranking.standing.values(), default=None)
-        crowned = top is not None and ranking.standing.get(incumbent) != top
-        score = ranking.standing if crowned else ranking.arms
-        leading, behind = foremost(
-            [key for key in ranking.arms if key != incumbent and key in score], {"ranking": score}
+        inputs = RankedWinner(
+            arms=[key for key in ranking.arms if key != incumbent],
+            incumbent=incumbent if ranking.incumbent_stands else None,
+            elects_on=ranking.elects_on,
+            whole_line=ranking.whole_line,
         )
-        if crowned and (leading is None or score[leading] != top):
-            raise ValueError(f"{self.name}: the best standing is neither the incumbent nor this round's")
+        rows = {key: read.rows for key, read in measured.filed.items()}
+        if ranking.whole_line:
+            rows = {key: ctx.read(Lineage).own_rows(key).merged(own) for key, own in rows.items()}
+        on = ctx.slice(RankedCells) if RankedCells in self.reads else None
+        leading, crowned, behind = inputs.decide(rows, on)
+        ctx.read(Replay).decide(inputs, crowned)
         return Selection(
             leading=leading,
-            ending=RoundEnding.CROWNED if crowned else RoundEnding.HELD,
+            ending=RoundEnding.HELD if crowned is None else RoundEnding.CROWNED,
             electable=measured.electable,
             ranked=ranking.ranked,
             # Decided by its ranking: the race's pairing is not what decided it.

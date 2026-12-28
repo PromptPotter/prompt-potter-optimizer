@@ -1,34 +1,12 @@
-from promptpotter.application.mask.record import (
-    MaskCandidate,
-    MaskCycle,
-    MaskReading,
-    MaskRecord,
-    MaskRound,
-    ReplayedUnder,
-    SpineCycle,
-)
-from promptpotter.application.optimizer_manifest import ManifestSelection
+from promptpotter.application.mask.record import MaskCycle, MaskRecord, SpineCycle
 from promptpotter.application.pipeline_resolve import resolved
 from promptpotter.application.scoring.closed_rounds import closed_rounds, origin_cells
-from promptpotter.domain.arms import ArmState, arm_elimination, is_electable, is_leader_eligible
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.cycle_paths import CycleHop, Lens, lens_part
 from promptpotter.domain.cycle_state import CycleState
-from promptpotter.domain.fitness_fold import part_level, role_level
 from promptpotter.domain.layer_fold import Layer
-from promptpotter.domain.paired_reading import ArmKey
-from promptpotter.domain.scoring import NO_CELLS, CellSheet
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError
-
-
-def mask_reading(sheet: CellSheet, elects_on: str) -> MaskReading | None:
-    """``None`` where no row carries a verdict: no reading, never a 0.0 floor."""
-    if (composite := role_level("composite", sheet, banded=False)) is None:
-        return None
-    elected = part_level((sheet,), elects_on, banded=False)
-    assert not isinstance(elected, dict), "an election is read on one number per cell"
-    return MaskReading(composite=composite, elected=None if elected is None else elected.value)
 
 
 def load_lineage_spine(stores: Stores, at: CycleHop) -> list[SpineCycle]:
@@ -64,31 +42,7 @@ def load_lineage_spine(stores: Stores, at: CycleHop) -> list[SpineCycle]:
     return cycles
 
 
-def _mask_candidate(
-    key: ArmKey, arm: ArmState, sheet: CellSheet, elects_on: str, bar: CellSheet, crowned: str
-) -> MaskCandidate:
-    return MaskCandidate(
-        key=key,
-        reading=mask_reading(sheet, elects_on),
-        is_selected=key == crowned,
-        is_eligible=is_leader_eligible(arm) and is_electable(arm, sheet.cells, bar),
-        abort=_abort_contributor(arm),
-    )
-
-
-def _abort_contributor(arm: ArmState) -> str | None:
-    """Never inferred from the cut kind, which cannot tell a collapse from an ε cut."""
-    if (elimination := arm_elimination(arm)) is None:
-        return None
-    gate = elimination.context.get("gate")
-    return None if gate is None else str(gate)
-
-
-def replayed_under(optimizer: ManifestSelection) -> ReplayedUnder:
-    return ReplayedUnder(prompt_hashes=optimizer.prompt_hashes(), made_initial=optimizer.initial_sources)
-
-
-def load_mask_record(stores: Stores, campaign_id: str, *, lens: Lens | None, with_replay: bool = False) -> MaskRecord:
+def load_mask_record(stores: Stores, campaign_id: str, *, lens: Lens | None) -> MaskRecord:
     """Every cycle's WHOLE line off its chain (a lifted round is crowned where its parent ran it), graded under the
     cycle's own evaluator, *lens*'s part laid over it."""
     campaign = stores.campaigns.campaign(campaign_id)
@@ -96,10 +50,7 @@ def load_mask_record(stores: Stores, campaign_id: str, *, lens: Lens | None, wit
 
     cycles: list[MaskCycle] = []
     for hop, index in stores.campaigns.campaign_cycles(campaign_id):
-        cid = hop.cycle_id
-        carried: CellSheet | None = None
-        standing = stores.campaigns.standing_rounds(hop, moment=None)
-        res = ran = resolved(stores, CampaignCycle(campaign, cid))
+        res = ran = resolved(stores, CampaignCycle(campaign, hop.cycle_id))
         if part is not None:
             if part[0] not in (held := res.evaluator.texts):
                 raise OperatorInputError(
@@ -108,38 +59,15 @@ def load_mask_record(stores: Stores, campaign_id: str, *, lens: Lens | None, wit
             res = res.overlaid(Layer("start", {"evaluator": dict([part])}))
             origin = origin_cells(stores, campaign)
             res = res.over_origin(origin) if origin else res
-        rounds: list[MaskRound] = []
-        for round_file in sorted(closed_rounds(stores, hop, res.evaluator, moment=None), key=lambda rd: rd.round):
-            rn, elects_on = round_file.round, round_file.election.elects_on
-            crowned = standing.crowns.get(rn, "")
-            adopted = round_file.election.adopted
-            bar = NO_CELLS if adopted is None else round_file.rows(adopted.arm)
-            candidates = [
-                _mask_candidate(key, arm, round_file.rows(key), elects_on, bar, crowned)
-                # A round that proposed none (round 0, on its origin) races its reference alone.
-                for key, arm in (round_file.proposed or round_file.arms).items()
-            ]
-            rounds.append(
-                MaskRound(
-                    cycle_id=cid,
-                    round=rn,
-                    candidates=candidates,
-                    parent=None if carried is None else mask_reading(carried, elects_on),
-                    round_data=round_file,
-                    decisions=standing.at(rn).decisions,
-                )
-            )
-            won = round_file.rows(ArmKey(crowned)) if crowned else None
-            if won:
-                carried = won
         cycles.append(
             MaskCycle(
-                cycle_id=cid,
+                cycle_id=hop.cycle_id,
+                rounds=sorted(closed_rounds(stores, hop, res.evaluator, moment=None), key=lambda rd: rd.round),
+                standing=stores.campaigns.standing_rounds(hop, moment=None),
+                optimizer=res.optimizer,
                 parent_cycle_id=index.parent_cycle_id,
                 cut_round=index.cut_round,
-                rounds=rounds,
                 kept=part is None or res.asks_as(ran),
-                replay=replayed_under(res.optimizer) if with_replay else None,
             )
         )
     return MaskRecord(cycles=cycles, criterion=None if part is None else "=".join(part))

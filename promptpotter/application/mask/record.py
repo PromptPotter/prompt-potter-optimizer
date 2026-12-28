@@ -1,67 +1,43 @@
-from pydantic import Field
+from dataclasses import dataclass
+from functools import cached_property
 
+from promptpotter.application.optimizer_manifest import ManifestSelection
 from promptpotter.domain.arms import Concluded
-from promptpotter.domain.paired_reading import ArmKey, Estimate
-from promptpotter.domain.records.decision import DecisionRecord
+from promptpotter.domain.cycle_state import StandingRounds
+from promptpotter.domain.records.decision import ReplayContext
 from promptpotter.domain.round import Round
 from promptpotter.domain.strict_model import FrozenModel
 
 
-class MaskReading(FrozenModel):
-    # The level of the part the `composite` role names.
-    composite: Estimate
-    # The level of the part the round's election was read on (`Election.elects_on`).
-    elected: float | None
-
-
-class MaskCandidate(FrozenModel):
-    """``is_eligible`` is a recorded fact, invariant under a scoring swap."""
-
-    key: ArmKey
-    reading: MaskReading | None = None
-    is_selected: bool = False
-    is_eligible: bool = True
-    # The ``Elimination.context["gate"]`` that stopped it; ``None`` ran to completion.
-    abort: str | None = None
-
-
-class MaskRound(FrozenModel):
-    """``parent`` is round ``N-1``'s winner under the record's evaluator."""
+@dataclass(frozen=True, eq=False)
+class MaskCycle:
+    """``rounds`` is the cycle's whole line, ascending, its rows graded as the record reads the cycle; a fork's parent
+    stood below ``cut_round`` at its start (`CycleIndex.cut_round`)."""
 
     cycle_id: str
-    round: int
-    candidates: list[MaskCandidate] = Field(default_factory=list)
-    parent: MaskReading | None = None
-    # Its rows graded as the record reads its cycle.
-    round_data: Round
-    decisions: list[DecisionRecord]
-
-
-class ReplayedUnder(FrozenModel):
-    """What the optimizer a cycle loads answers a replay (`ManifestSelection.prompt_hashes`, `.initial_sources`)."""
-
-    prompt_hashes: dict[str, str]
-    made_initial: frozenset[str]
-
-
-class MaskCycle(FrozenModel):
-    """``rounds`` is the cycle's whole line; a fork's parent stood below ``cut_round`` at its start
-    (`CycleIndex.cut_round`)."""
-
-    cycle_id: str
+    rounds: list[Round]
+    standing: StandingRounds
+    # The one the cycle loads now, which a replay is asked under.
+    optimizer: ManifestSelection
     parent_cycle_id: str | None = None
     cut_round: int | None = None
-    rounds: list[MaskRound] = Field(default_factory=list)
     # Whether a fork laying the lens may keep them (`Resolution.asks_as`).
     kept: bool = True
-    # Carried only under ``with_replay``.
-    replay: ReplayedUnder | None = None
+
+    @cached_property
+    def prompt_hashes(self) -> dict[str, str]:
+        return self.optimizer.prompt_hashes()
+
+    def context(self, rd: Round) -> ReplayContext:
+        decisions = self.standing.at(rd.round).decisions
+        return ReplayContext(rd, decisions, tuple(self.rounds), self.optimizer.initial_sources)
 
 
-class MaskRecord(FrozenModel):
-    cycles: list[MaskCycle] = Field(default_factory=list)
+@dataclass(frozen=True, eq=False)
+class MaskRecord:
+    cycles: list[MaskCycle]
     # The `<name>=<expression>` an `evaluator:` lens lays into the map, which a fork applying it carries.
-    criterion: str | None = None
+    criterion: str | None
 
 
 class SpineCycle(FrozenModel):

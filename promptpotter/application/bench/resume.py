@@ -1,4 +1,4 @@
-"""A resume asks the one validity question ``ab`` and an evaluator lens ask (`replay_verdict`): decisions are a pure
+"""A resume asks the one validity question ``ab`` and an evaluator lens ask (`replay_mismatches`): decisions are a pure
 function of a round's recorded measurements, so replay costs no LLM call."""
 
 import asyncio
@@ -6,9 +6,8 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from promptpotter.application.bench.fork import cut_run_fork
-from promptpotter.application.mask.divergence import ReplayMismatch, find_divergences, replay_verdict
-from promptpotter.application.mask.load import replayed_under
-from promptpotter.application.mask.record import MaskCycle, MaskRecord, MaskRound
+from promptpotter.application.mask.divergence import ReplayMismatch, replay_mismatches
+from promptpotter.application.mask.record import MaskCycle
 from promptpotter.application.scoring.closed_rounds import closed_rounds
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import CycleState, StandingRounds
@@ -25,23 +24,10 @@ if TYPE_CHECKING:
 
 
 def line_divergence(session: Session, rounds: Sequence[Round], standing: StandingRounds) -> ReplayMismatch | None:
-    """The first of *rounds*, graded under the session's evaluator, that *replay_verdict* refuses."""
-    cid = session.hop.cycle_id
-    line = MaskCycle(
-        cycle_id=cid,
-        rounds=[
-            MaskRound(cycle_id=cid, round=t.round, round_data=t, decisions=standing.at(t.round).decisions)
-            for t in rounds
-        ],
-        replay=replayed_under(session.optimizer),
-    )
-    found: list[ReplayMismatch] = []
-    record = MaskRecord(cycles=[line])
-    walked = find_divergences(record, replay_verdict(record, found))
-    if not walked.divergences:
-        return None
-    at = walked.divergences[0].round
-    return next(m for m in found if m.round_num == at)
+    """The first of *rounds*, graded under the session's evaluator, that *replay_mismatches* refuses."""
+    ascending = sorted(rounds, key=lambda rd: rd.round)
+    line = MaskCycle(cycle_id=session.hop.cycle_id, rounds=ascending, standing=standing, optimizer=session.optimizer)
+    return next((m for rd in line.rounds for m in replay_mismatches(line, rd)), None)
 
 
 def _stale_generation(

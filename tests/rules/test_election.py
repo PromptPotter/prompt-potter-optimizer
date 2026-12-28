@@ -1,12 +1,12 @@
 """Electing a round winner: the crown and its bar (`application/optimizers/potter/election.py::RoundWinner`,
-`knobs.py::ElectionKnobs`), and a peer's crown (`application/optimizer_contract.py::RankingSelector`)."""
+`knobs.py::ElectionKnobs`), and a peer's crown (`application/optimizer_contract.py::RankedWinner`)."""
 
 from collections.abc import Mapping
-from typing import ClassVar, cast
+from typing import cast
 
 from factories import PARENT, arm_key, arm_state, fact_root, measurements, round_result, sheet
 
-from promptpotter.application.optimizer_contract import MeasuredRound, NodeContext, Ranking, RankingSelector, ReadArm
+from promptpotter.application.optimizer_contract import RankedCells, RankedWinner
 from promptpotter.application.optimizer_manifest import bench_choice, select_optimizer
 from promptpotter.application.optimizers.potter.election import RoundDecision, RoundWinner
 from promptpotter.application.optimizers.potter.escalation import stand_decline
@@ -16,11 +16,10 @@ from promptpotter.application.scoring.paired import MemberRows
 from promptpotter.domain.arms import ArmPosition
 from promptpotter.domain.fork import Declined, ForkDecline
 from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReading, ReadPair, RoundArm
-from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.domain.round import InRunCells
 from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.run_standing import declared_selection, line_reference
-from promptpotter.domain.scoring import CellSheet, GradedParts
+from promptpotter.domain.scoring import CellSheet
 from rules.scoring_values import _PAIRS
 
 
@@ -121,43 +120,22 @@ def test_a_point_reading_crowns_the_green_bar_its_interval_spans() -> None:
     assert [c.key for c in InRunCells([survey]).sheet(c1)] == [c.key for c in starts[c1]], "a start read off others"
 
 
-class _Ranked(RankingSelector):
-    """A peer ranking as it is told: what is read is the backbone's crown off its ranking."""
-
-    name: ClassVar[str] = "ranked"
-    kind: ClassVar[NodeKind] = NodeKind.SELECTOR
-
-    def __init__(self, ranking: Ranking) -> None:
-        self.ranking = ranking
-
-    def rank(self, ctx: NodeContext, measured: MeasuredRound) -> Ranking:  # noqa: ARG002 -- it ranks as told
-        return self.ranking
-
-    def elects_on(self, _selected: object, graded: GradedParts) -> str:
-        return graded.composite
-
-
-def test_a_ranking_crowns_the_top_of_its_standing_only_where_it_is_this_rounds_arm() -> None:
-    """`application/optimizer_contract.py::RankingSelector.select`, the crown of capo, capo-pobb, gepa and levi:
-    the top of the standing is crowned where it is this round's arm, the first walked on a tie. A tie never
-    advances: the incumbent at the top holds, as does a round none stands in, leading with its best arm but the
-    incumbent, the first walked on a tie."""
-    inc, a, b, c = ArmKey("incumbent"), ArmKey("a"), ArmKey("b"), ArmKey("c")
-    measured = MeasuredRound(
-        arms={}, rows={}, adopted=ReadArm(inc, arm_state("incumbent"), sheet([])), filed={}, folds={},
-        vs_reference={}, electable=[], coverage_floor=0, cut=None, raced={}, pairs=_PAIRS,
-    )  # fmt: skip
-    crowned, held = RoundEnding.CROWNED, RoundEnding.HELD
-    # (case, the standing it keeps, this round's arms in walk order on that score, the arm it leads with, its end)
-    table: list[tuple[str, dict[ArmKey, float], dict[ArmKey, float], ArmKey | None, RoundEnding]] = [
-        ("the top is this round's arm", {inc: 0.5, a: 0.7, b: 0.6}, {a: 0.7, b: 0.6}, a, crowned),
-        ("a tie at the top crowns the first walked", {inc: 0.5, a: 0.7, b: 0.7}, {b: 0.7, a: 0.7}, b, crowned),
-        ("a tie with the incumbent never advances", {inc: 0.7, a: 0.7}, {a: 0.7}, a, held),
-        ("the incumbent on top leads with the first walked best", {inc: 0.9, a: 0.6, b: 0.6, c: 0.4}, {c: 0.4, b: 0.6, a: 0.6}, b, held),
-        ("an incumbent raced as an arm leads none of its own", {inc: 0.9, a: 0.5}, {inc: 0.9, a: 0.5}, a, held),
-        ("a round none stands in", {}, {}, None, held),
-    ]  # fmt: skip
-    for case, standing, arms, leading, ending in table:
-        ranking = Ranking(standing=standing, arms=arms, ranked=[])
-        picked = _Ranked(ranking).select(cast("NodeContext", None), measured)
-        assert (picked.leading, picked.ending) == (leading, ending), case
+def test_a_ranking_crowns_its_best_arm_only_strictly_above_the_incumbent() -> None:
+    """`application/optimizer_contract.py::RankedWinner.decide`, the crown of capo, capo-pobb, gepa and levi."""
+    inc, a, b = ArmKey("incumbent"), ArmKey("a"), ArmKey("b")
+    whole, short = [1.0, 1.0, 0.0, 0.0], [1.0, 1.0]
+    # (case, whether the incumbent stands, each one's fitness by cell, the arm that leads, the arm crowned)
+    table: list[tuple[str, bool, dict[ArmKey, list[float]], ArmKey | None, ArmKey | None]] = [
+        ("the first walked holds a tie at the top", True, {inc: [0.0] * 4, a: whole, b: whole}, a, a),
+        ("a tie with the incumbent never advances", True, {inc: whole, a: whole}, a, None),
+        ("an incumbent no cell reads holds", True, {inc: [], a: whole}, a, None),
+        ("an incumbent replaced bars no one", False, {inc: [1.0] * 4, a: whole}, a, a),
+        ("an arm short of a ranked cell is unread", True, {inc: [0.0] * 4, a: short, b: whole}, b, b),
+        ("a round none is read in", True, {inc: whole, a: short}, None, None),
+    ]
+    for case, stands, fitness, leading, crowned in table:
+        sheets = {key: sheet(measurements(read)) for key, read in fitness.items()}
+        arms = [key for key in fitness if key != inc]
+        inputs = RankedWinner(arms=arms, incumbent=inc if stands else None, elects_on="fitness", whole_line=False)
+        cells = RankedCells(keys=[cell.key for cell in sheet(measurements(whole))])
+        assert inputs.decide(sheets, cells)[:2] == (leading, crowned), case

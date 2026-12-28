@@ -1,31 +1,26 @@
 from collections import defaultdict
-from collections.abc import Callable, Mapping, Sequence
-from typing import Any, NamedTuple
+from collections.abc import Callable
+from typing import Any
 
 from pydantic import Field
 
-from promptpotter.application.mask.record import MaskCycle, MaskReading, MaskRecord, MaskRound
-from promptpotter.domain.arm_reading import order_floor
-from promptpotter.domain.paired_reading import ArmKey
-from promptpotter.domain.records.decision import DecisionRecord, ReplayContext, Replayed
+from promptpotter.application.mask.record import MaskCycle, MaskRecord
+from promptpotter.domain.arms import arm_elimination
+from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.round import Round
 from promptpotter.domain.strict_model import FrozenModel
 
 
-class VerdictOutcome(FrozenModel):
+class Divergence(FrozenModel):
     """``alternative_candidate_id`` names the one-step counterfactual only where it was MEASURED, else ``None``."""
 
-    diverged: bool
-    alternative_candidate_id: str | None = None
-
-
-Verdict = Callable[[MaskRound], VerdictOutcome]
-
-
-class Divergence(FrozenModel):
     cycle_id: str
     round: int
     alternative_candidate_id: str | None = None
+
+
+# Where a cycle's round would have gone another way, ``None`` where it stands.
+Verdict = Callable[[MaskCycle, Round], Divergence | None]
 
 
 class DivergenceResult(FrozenModel):
@@ -35,31 +30,6 @@ class DivergenceResult(FrozenModel):
     divergences: list[Divergence] = Field(default_factory=list)
     divergent: list[tuple[str, int]] = Field(default_factory=list)
     forked_after: list[str] = Field(default_factory=list)
-
-
-class MaskedElection(NamedTuple):
-    """``winner_key`` ``None`` is "the parent held", a real outcome; no parent reading is ``decidable`` False."""
-
-    decidable: bool
-    winner_key: ArmKey | None
-
-
-class ScenarioStep(NamedTuple):
-    round: int
-    scenario_key: ArmKey
-    recorded_key: ArmKey
-
-
-def masked_election(rnd: MaskRound, parent: MaskReading | None) -> MaskedElection:
-    """The arm that beats *parent* highest on the part the round's election was read on, the first walked on a tie."""
-    if parent is None:
-        return MaskedElection(decidable=False, winner_key=None)
-    best = order_floor(parent.elected)
-    leader: ArmKey | None = None
-    for c in rnd.candidates:
-        if c.is_eligible and c.reading is not None and order_floor(c.reading.elected) > best:
-            best, leader = order_floor(c.reading.elected), c.key
-    return MaskedElection(decidable=True, winner_key=leader)
 
 
 class ReplayMismatch(FrozenModel):
@@ -74,27 +44,29 @@ class ReplayMismatch(FrozenModel):
     stands_on: str | None
 
 
-def replay_all_mismatches(
-    round_data: Round, decisions: list[DecisionRecord], line: Sequence[Round], made_initial: frozenset[str]
-) -> list[ReplayMismatch]:
-    ctx = ReplayContext(round_data, decisions, tuple(line), made_initial)
+def replay_all_mismatches(ctx: ReplayContext) -> list[ReplayMismatch]:
     return [
         ReplayMismatch(
-            round_num=round_data.round,
+            round_num=ctx.round_data.round,
             kind=rec.kind,
             recorded_outcome=rec.outcome,
             current_outcome=current,
             inputs=rec.inputs.model_dump(mode="json"),
             stands_on=rec.inputs.stands_on(current),
         )
-        for rec in decisions
+        for rec in ctx.decisions
         if isinstance(rec.inputs, Replayed) and (current := rec.inputs.replay(ctx)) != rec.outcome
     ]
 
 
-def _identity(rd: Round, current: Mapping[str, str]) -> list[ReplayMismatch]:
+def measured_instead(found: list[ReplayMismatch], rd: Round) -> str | None:
+    """The arm of *rd* its decisions as re-derived stand on, where one of *found* names one it measured."""
+    return next((m.stands_on for m in found if m.stands_on is not None and m.stands_on in rd.proposed), None)
+
+
+def _identity(cycle: MaskCycle, rd: Round) -> list[ReplayMismatch]:
     """Asked PER ROUND so an edit to the optimizer forks from where it bites."""
-    recorded = rd.closed_state.prompt_hashes
+    recorded, current = rd.closed_state.prompt_hashes, cycle.prompt_hashes
     moved = sorted(n for n, h in recorded.items() if current.get(n) != h)
     if not moved:
         return []
@@ -110,22 +82,20 @@ def _identity(rd: Round, current: Mapping[str, str]) -> list[ReplayMismatch]:
     ]
 
 
-def replay_verdict(record: MaskRecord, sink: list[ReplayMismatch]) -> Verdict:
+def replay_mismatches(cycle: MaskCycle, rd: Round) -> list[ReplayMismatch]:
     """THE validity check, a resume's, ``ab``'s and an evaluator lens's alike: a round stands while the optimizer that
     produced it is the one its cycle loads and every decision it recorded re-derives off its rows, beside its cycle's
-    whole line, as *record* graded them."""
-    replays = {c.cycle_id: (c.replay, [r.round_data for r in c.rounds]) for c in record.cycles}
+    whole line, as the record graded them."""
+    return [*_identity(cycle, rd), *replay_all_mismatches(cycle.context(rd))]
 
-    def verdict(rnd: MaskRound) -> VerdictOutcome:
-        (loaded, line), rd = replays[rnd.cycle_id], rnd.round_data
-        assert loaded is not None, "a replayed record names what each cycle loads"
-        found = [
-            *_identity(rd, loaded.prompt_hashes),
-            *replay_all_mismatches(rd, rnd.decisions, line, loaded.made_initial),
-        ]
+
+def replay_verdict(sink: list[ReplayMismatch]) -> Verdict:
+    def verdict(cycle: MaskCycle, rd: Round) -> Divergence | None:
+        found = replay_mismatches(cycle, rd)
         sink.extend(found)
-        alternative = next((m.stands_on for m in found if m.stands_on is not None and m.stands_on in rd.proposed), None)
-        return VerdictOutcome(diverged=bool(found), alternative_candidate_id=alternative)
+        if not found:
+            return None
+        return Divergence(cycle_id=cycle.cycle_id, round=rd.round, alternative_candidate_id=measured_instead(found, rd))
 
     return verdict
 
@@ -133,36 +103,12 @@ def replay_verdict(record: MaskRecord, sink: list[ReplayMismatch]) -> Verdict:
 def make_abort_verdict(suppress: frozenset[str]) -> Verdict:
     """Suppressing a contributor that DID fire is record-computable; ADDING one needs the ``p_best`` stream."""
 
-    # Round 0's plan holds no eliminator, so its origin carries no contributor.
-    def verdict(rnd: MaskRound) -> VerdictOutcome:
-        fired = any(c.abort in suppress for c in rnd.candidates)
-        return VerdictOutcome(diverged=fired)
+    def verdict(cycle: MaskCycle, rd: Round) -> Divergence | None:
+        # The gate it names, never inferred from the cut kind, which cannot tell a collapse from an ε cut.
+        fired = (e.context.get("gate") for arm in rd.proposed.values() if (e := arm_elimination(arm)) is not None)
+        return Divergence(cycle_id=cycle.cycle_id, round=rd.round) if any(g in suppress for g in fired) else None
 
     return verdict
-
-
-def scenario_spine(cycle: MaskCycle) -> list[ScenarioStep]:
-    """ENDS on the round the two readings part: past it the run stands on a parent nothing measured."""
-    rounds = sorted(cycle.rounds, key=lambda r: r.round)
-    first = rounds[0] if rounds else None
-    origin = next((c for c in first.candidates if c.reading), None) if first else None
-    if origin is None or first is None:
-        return []
-    standing = origin
-    steps = [ScenarioStep(first.round, origin.key, origin.key)]
-    for rnd in rounds[1:]:
-        by_key = {c.key: c for c in rnd.candidates}
-        election = masked_election(rnd, standing.reading)
-        elected = by_key.get(election.winner_key) if election.winner_key else None
-        # An undecidable round and one that HELD both carry the parent forward: neither is a parting.
-        scenario_winner = elected if elected is not None else standing
-        crowned = next((c for c in rnd.candidates if c.is_selected), None)
-        recorded = crowned if crowned is not None else standing
-        steps.append(ScenarioStep(rnd.round, scenario_winner.key, recorded.key))
-        if scenario_winner.key != recorded.key:
-            break
-        standing = scenario_winner
-    return steps
 
 
 def find_divergences(record: MaskRecord, verdict: Verdict) -> DivergenceResult:
@@ -190,20 +136,12 @@ def _walk(
     forked_after: list[str],
 ) -> None:
     div_round: int | None = None
-    for rnd in sorted(cycle.rounds, key=lambda r: r.round):
-        if div_round is None:
-            outcome = verdict(rnd)
-            if outcome.diverged:
-                div_round = rnd.round
-                divergences.append(
-                    Divergence(
-                        cycle_id=cycle.cycle_id,
-                        round=rnd.round,
-                        alternative_candidate_id=outcome.alternative_candidate_id,
-                    )
-                )
-        else:
+    for rnd in cycle.rounds:
+        if div_round is not None:
             divergent.append((cycle.cycle_id, rnd.round))
+        elif (parted := verdict(cycle, rnd)) is not None:
+            div_round = rnd.round
+            divergences.append(parted)
 
     for child in sorted(children.get(cycle.cycle_id, []), key=lambda c: c.cycle_id):
         rooted_after = div_round is not None and child.cut_round is not None and child.cut_round > div_round

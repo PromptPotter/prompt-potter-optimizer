@@ -53,7 +53,7 @@ from promptpotter.application.evidence.subjects import (
 )
 from promptpotter.application.hierarchy_listing import FoldedLogs, account_version, producer_of, spend_logs, store_logs
 from promptpotter.application.initialization.roots import root_name
-from promptpotter.application.mask.divergence import scenario_spine
+from promptpotter.application.mask.divergence import ReplayMismatch, measured_instead, replay_all_mismatches
 from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
 from promptpotter.application.scoring.closed_rounds import LineCells, cycle_bank
@@ -673,23 +673,38 @@ def _masked(point: _ChainPoint, keys: frozenset[str] | None) -> _ChainPoint:
 
 
 def _scenario(stores: Stores, spec: Subject, cycle: _Cycle) -> tuple[Said, list[_ChainPoint]] | None:
+    """The branch under its lens, ENDING on the first round a decision of which re-derives elsewhere: past it the run
+    stands on a parent nothing measured. An optimizer edited since the run is no part of what a lens asks."""
+    assert spec.lens is not None, "a scenario is a lensed subject's"
     record = load_mask_record(stores, spec.campaign_id, lens=spec.lens)
     if (recorded := next((c for c in record.cycles if c.cycle_id == spec.cycle_id), None)) is None:
         return None
-    steps = scenario_spine(recorded)
-    if not (points := [p for s in steps if (p := cycle.point(s.round, candidate_id=s.scenario_key))]):
+    crowns, stood = cycle.walked.crowns, ""
+    steps: list[tuple[int, str]] = []
+    parted, instead = None, None
+    found: list[ReplayMismatch] = []
+    for rd in recorded.rounds:
+        if found := replay_all_mismatches(recorded.context(rd)):
+            parted, instead = rd, measured_instead(found, rd)
+            break
+        stood = crowns.get(rd.round, stood)
+        steps.append((rd.round, stood))
+    kept = len(steps)
+    if parted is not None and instead is not None:
+        steps.append((parted.round, instead))
+    # A line that parts on its origin's own round still stands on the origin.
+    points = [p for n, key in steps or [(0, "")] if (p := cycle.point(n, candidate_id=key))]
+    if not points:
         return None
-    last = steps[-1]
-    parted = last.scenario_key != last.recorded_key
     keys = cycle.mask(spec.samples)
     return (
         scenario_said(
-            spec.lens.spelling if spec.lens else None,
-            recorded_winner_key=last.recorded_key,
-            scenario_winner_key=last.scenario_key,
-            first_divergent_round=last.round if parted else None,
-            invariant_rounds=len(steps) - 1 if parted else len(steps),
-            # The cycle's, not the chain's: the chain stops at the parting.
+            spec.lens.spelling,
+            parted=None if parted is None else parted.round,
+            on=sorted({m.kind for m in found}),
+            recorded="" if parted is None else parted.election.ended_on,
+            instead=instead,
+            invariant_rounds=kept,
             total_rounds=len(recorded.rounds),
             n_samples_scored=len(_masked(points[-1], keys).sheet),
         ),

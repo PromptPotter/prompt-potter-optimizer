@@ -1,4 +1,4 @@
-"""``ab``: a campaign's every recorded decision re-derived off its rows (`mask/divergence.py::replay_verdict`)."""
+"""``ab``: a campaign's every recorded decision re-derived off its rows (`mask/divergence.py::replay_mismatches`)."""
 
 from collections import Counter
 from typing import TYPE_CHECKING
@@ -33,14 +33,14 @@ class AbReport(FrozenModel):
 
 def ab_replay_cycle(hop: CycleHop, session: Session) -> AbReport:
     """The walk is the CAMPAIGN's: a fork shares its parent's measurements, read under its own evaluator."""
-    record = load_mask_record(session.store, hop.campaign_id, lens=None, with_replay=True)
+    record = load_mask_record(session.store, hop.campaign_id, lens=None)
     if not any(rnd.round == 0 for cyc in record.cycles if cyc.cycle_id == hop.cycle_id for rnd in cyc.rounds):
         raise DiagnosticError(
             f"{hop.campaign_id}/{hop.cycle_id} has no scored round 0, so it names no origin and "
             "every replayed decision would be read against nothing."
         )
     mismatches: list[ReplayMismatch] = []
-    result = find_divergences(record, replay_verdict(record, mismatches))
+    result = find_divergences(record, replay_verdict(mismatches))
     n_rounds = sum(len(c.rounds) for c in record.cycles)
     return AbReport(
         campaign_id=hop.campaign_id,

@@ -17,7 +17,6 @@ from factories import (
 )
 
 from promptpotter.application.mask.divergence import replay_all_mismatches
-from promptpotter.application.optimizers.capo.members import PopulationKept
 from promptpotter.application.optimizers.potter.election import RoundWinner
 from promptpotter.application.optimizers.potter.knobs import NextParent
 from promptpotter.application.optimizers.race import (
@@ -35,7 +34,7 @@ from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.domain.evaluator import PartReading
 from promptpotter.domain.origin_panel import OverlapReading
 from promptpotter.domain.paired_reading import ArmKey, ReadingState
-from promptpotter.domain.records.decision import Replayed, decision
+from promptpotter.domain.records.decision import ReplayContext, Replayed, decision
 from promptpotter.domain.round import Round, RoundRows
 from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.scoring import CellSheet
@@ -140,7 +139,6 @@ def test_every_replayer_reads_an_absent_arm_as_no_cut_no_gain_and_no_winner() ->
         ("an absent arm's paired-t cut", PairedTCut(text="outscored_p(fitness, over=rival)", reading=PartReading(value=None, terms={}), arm=c1, cells=cells_of({c1: walked, bar_arm: full}), alpha=0.05, survivors=1, raced_against=[bar_arm], outscored_by=[bar_arm]), True, {}, (nothing, None)),
         ("an absent arm's stage gate", StageRead(arm=c1, stage=1, text="average(objective) >= 0", over=None, cells=cells_of({c1: walked}), reading=PartReading(value=1.0, terms={})), True, {}, (nothing, None)),
         ("an absent arm's crown", _winner([c1], bar_arm, coverage_floor=1, next_parent="not_lost"), [RoundEnding.CROWNED, c1], {}, (nothing, None)),
-        ("an absent arm kept", PopulationKept(survivors=[c1], earlier={}, elects_on="fitness"), [c1], {}, (nothing, None)),
         ("a cut on the cells it was fit on", fit, True, {c1: walked, bar_arm: full}, None),
         ("a cut whose rival now misses every cell", fit, True, {c1: walked, bar_arm: _graded_ten(dict.fromkeys(range(10), 0.0))}, ((False,), None)),
         ("a stop on the crown's bound, on its seven flips, past 1/alpha = 6.7", bound, True, {c1: lost_all, bar_arm: full}, None),
@@ -154,25 +152,17 @@ def test_every_replayer_reads_an_absent_arm_as_no_cut_no_gain_and_no_winner() ->
         _elected([_TIED], "crowned", RoundEnding.HELD, None),
     ]  # fmt: skip
     for case, inputs, recorded, cells, replays_as in table:
-        found = replay_all_mismatches(_round(cells), [decision(inputs, recorded, node=None)], [], frozenset())
+        found = replay_all_mismatches(
+            ReplayContext(_round(cells), [decision(inputs, recorded, node=None)], (), frozenset())
+        )
         outcomes, stands_on = replays_as or ((), None)
         read = [(m.current_outcome in outcomes, m.stands_on) for m in found]
         assert read == ([] if replays_as is None else [(True, stands_on)]), f"{case}: {found}"
-    # The reference's reading: each survivor on every cell it was read on, earlier rounds' included,
-    # so an incumbent's deeper blocks outrank an offspring's one lucky block.
-    chars = {"target_prompt_chars": 10}
-    lucky = sheet(measurements([1.0, 1.0, 0.0, 0.0], sample_ids=[10, 11, 12, 13], pipeline_data=chars))
-    rows = {c1: lucky, bar_arm: sheet(measurements([0.0] * 4, pipeline_data=chars))}
-    for earlier, ranked in (({bar_arm: {f"e{i}": 1.0 for i in range(8)}}, [bar_arm, c1]), ({}, [c1, bar_arm])):
-        survived = PopulationKept(survivors=[c1, bar_arm], earlier=earlier, elects_on="fitness")
-        assert survived.rank(rows) == ranked, f"population_kept on {earlier} ranked otherwise"
 
 
 def _replays(read: StageRead, passed: bool, rows: Sequence[Any]) -> bool:
-    return (
-        replay_all_mismatches(_round({read.arm: sheet(rows)}), [decision(read, passed, node=None)], [], frozenset())
-        == []
-    )
+    held = _round({read.arm: sheet(rows)})
+    return replay_all_mismatches(ReplayContext(held, [decision(read, passed, node=None)], (), frozenset())) == []
 
 
 def test_a_gates_thresholds_are_its_stages_and_a_walk_past_the_last_passed() -> None:

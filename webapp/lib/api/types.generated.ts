@@ -5486,7 +5486,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "9e2b9d186c059d51";
+export const SERVED_CONTRACT = "194a2f1cf8732fa0";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5581,8 +5581,7 @@ export interface ReadQueries {
      * and `;lens=evaluator:<part>=<expression>` (cycles only) re-decides the
      * branch's elections under another criterion and reads it at the winner
      * that would have stood. The response carries what that changed in
-     * `subjects[].scenario`, worded once as `scenario.said`, its caveat the
-     * said's detail. */
+     * `subjects[].scenario`, worded once. */
     subject?: string[];
     /** Expand to one subject per campaign measuring the bank this dataset name labels
      * now, in addition to any named by `subject`; an inner tree's opens on its

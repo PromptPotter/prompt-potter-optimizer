@@ -12,13 +12,13 @@ The **record** is the realized lineage — a tree. A mask splits it: **invariant
 |---|---|---|
 | **A different scoring formula** | `?lens=evaluator:<part>=<expression>` on `GET /hierarchy/{address}` (one part of the evaluator replaced; each candidate gets a `lens_value`, and the part's text is served as `lens_criterion`) | Yes — the arm the re-taken election stands on, where one does |
 | **Early abort switched off** | `?lens=abort:all_off` (an `Eliminator`'s `abort_lenses`) | No — the continuation was never measured |
-| **A changed engine or evaluator** | `python -m promptpotter ab [--campaign <id>]` | Where a `round_winner` flips, yes |
+| **A changed engine or evaluator** | `python -m promptpotter ab [--campaign <id>]` | Where an election flips (`round_winner`, `ranked_winner`), yes |
 
 **A lens is scored the way the run is.** `evaluator:name=F` is the cycle's own evaluator with part `name` set to `F` (the `config.evaluator` a fork applying it sends), run over each arm's rows — a `lens_value` is what a fresh run under `F` reports, never `F` over a round's means ([`persistence-and-state.md`](persistence-and-state.md) § Changing the composite formula); a parent carried across a fork edge is re-graded under the child's evaluator.
 
-**An `evaluator:` lens, `ab` and a resume ask one check** (`application/mask/divergence.py::replay_verdict`): each decision a round recorded, its race's cuts as its election, is re-taken off the round's rows under the evaluator asked, and the first that lands elsewhere is the departure, so the round a lens parts at is the round its launch can keep up to. **A sample pick re-takes no election**: a round's winner is the filed one, so the tree takes no pick, and the levels read on one are the dashboard's (`?samples=<id,…>` on `GET /cycles/{address}/dashboard`, served as `compared`).
+**An `evaluator:` lens, `ab` and a resume ask one check** (`application/mask/divergence.py::replay_mismatches`): each decision a round recorded, its race's cuts as its election, is re-taken off the round's rows under the evaluator asked, and the first that lands elsewhere is the departure, so the round a lens parts at is the round its launch can keep up to. **A sample pick re-takes no election**: a round's winner is the filed one, so the tree takes no pick, and the levels read on one are the dashboard's (`?samples=<id,…>` on `GET /cycles/{address}/dashboard`, served as `compared`).
 
-**A pin's mask.** `GET /evidence` carries the same segments on a subject (`subject=<c>::<cy>;lens=evaluator:<part>=<F>;samples=3,7`), the mask part of the subject KEY. One election under the lens, on every row a round holds, decides each round, its `samples` restrict the levels alone, and the walk ends on the round the two part, served as one line; θ is not re-fitted, so the parting round is a boundary, not a verdict.
+**A pin's mask.** `GET /evidence` carries the same segments on a subject (`subject=<c>::<cy>;lens=evaluator:<part>=<F>;samples=3,7`), the mask part of the subject KEY. Its rounds are asked the same replay, of their decisions alone (an optimizer edited since the run parts the tree, never a pin), its `samples` restrict the levels alone, and the walk ends on the round the two part, on the candidate standing there where the decision names one, served as one line.
 
 ### Applying one — the preview IS the fork point
 

@@ -70,7 +70,7 @@ class EvidenceInput(ReadInput):
             "every value to those samples, and `;lens=evaluator:<part>=<expression>` (cycles only) "
             "re-decides the branch's elections under another criterion and reads it at the "
             "winner that would have stood. The response carries what that changed in "
-            "`subjects[].scenario`, worded once as `scenario.said`, its caveat the said's detail."
+            "`subjects[].scenario`, worded once."
         ),
     )
     dataset: str = Field(

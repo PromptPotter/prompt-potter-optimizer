@@ -20,16 +20,18 @@ from promptpotter.application.optimizer_contract import (
     MeasuredRound,
     NodeContext,
     Proposals,
+    RankedCells,
     Ranking,
     Replay,
     RewriteKnobs,
     RoundSamples,
     SelectedOptimizer,
     Target,
+    ranked_level,
 )
 from promptpotter.application.optimizers.fence import UntrustedText, fence_untrusted
 from promptpotter.application.optimizers.rewrite import Rewrite, shown, task_description
-from promptpotter.application.optimizers.round_values import mean_on, round_samples, stat_fact
+from promptpotter.application.optimizers.round_values import round_samples, stat_fact
 from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.domain.arms import Proposal
 from promptpotter.domain.bank import Sample
@@ -55,8 +57,6 @@ class DescriptorStats(StrictModel):
 
 
 class LeviCalibration(StrictModel):
-    # Sample keys, in the order every later round walks them.
-    proxy: list[str]
     centroids: list[list[float]]
     stats: DescriptorStats
 
@@ -215,7 +215,7 @@ class ProxyCss(optimizer_contract.Sampler):
     name: str = "proxy_css"
     kind: ClassVar[NodeKind] = NodeKind.SAMPLER
     knobs: ClassVar[type[StrictModel]] = ProxyCssKnobs
-    reads: ClassVar[frozenset[type[StatePart]]] = frozenset({DescriptorCalibration})
+    reads: ClassVar[frozenset[type[StatePart]]] = frozenset({RankedCells})
     size_knob: ClassVar[str | None] = None
 
     def drawn(self, knobs: ProxyCssKnobs, search: int, pipeline: str) -> optimizer_contract.DrawSize:
@@ -226,8 +226,8 @@ class ProxyCss(optimizer_contract.Sampler):
         return optimizer_contract.DrawSize(cells=cells, block_size=cells)
 
     def draw(self, ctx: NodeContext, pool: list[Sample]) -> RoundSamples:
-        calibration = ctx.slice(DescriptorCalibration).calibration
-        if calibration is None:
+        proxy = ctx.slice(RankedCells).keys
+        if not proxy:
             knobs = ctx.knobs(ProxyCssKnobs)
             if knobs.discovery > len(pool):
                 raise ValueError(
@@ -236,9 +236,9 @@ class ProxyCss(optimizer_contract.Sampler):
                 )
             return round_samples(pool[: knobs.discovery], knobs.discovery)
         by_key = {s.key: s for s in pool}
-        if missing := [key for key in calibration.proxy if key not in by_key]:
+        if missing := [key for key in proxy if key not in by_key]:
             raise ValueError(f"proxy_css: {len(missing)} proxy cells left the search split")
-        return round_samples([by_key[key] for key in calibration.proxy], len(calibration.proxy))
+        return round_samples([by_key[key] for key in proxy], len(proxy))
 
 
 def _lloyd(points: np.ndarray, k: int, rng: np.random.Generator, iterations: int) -> tuple[np.ndarray, np.ndarray]:
@@ -363,16 +363,16 @@ def _calibrate(
     rng = _generator(ctx)
     draws = rng.uniform(seen.min(axis=0), seen.max(axis=0), size=(knobs.cvt_samples, seen.shape[1]))
     centres, _ = _lloyd(draws, knobs.centroids, rng, knobs.lloyd_iterations)
-    return LeviCalibration(proxy=proxy, centroids=centres.tolist(), stats=stats)
+    ctx.put(RankedCells(keys=proxy))
+    return LeviCalibration(centroids=centres.tolist(), stats=stats)
 
 
 class MapElites(optimizer_contract.RankingSelector):
     name: str = "map_elites"
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
     knobs: ClassVar[type[StrictModel]] = MapElitesKnobs
-    reads: ClassVar[frozenset[type[StatePart]]] = frozenset({DescriptorCalibration, EliteArchive})
-    writes: ClassVar[frozenset[type[StatePart]]] = frozenset({DescriptorCalibration, EliteArchive})
-    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Replay})
+    reads: ClassVar[frozenset[type[StatePart]]] = frozenset({DescriptorCalibration, EliteArchive, RankedCells})
+    writes: ClassVar[frozenset[type[StatePart]]] = frozenset({DescriptorCalibration, EliteArchive, RankedCells})
     consults: ClassVar[frozenset[type]] = frozenset({ProxyCss})
 
     def elects_on(self, selected: SelectedOptimizer, _graded: GradedParts) -> str:
@@ -382,7 +382,7 @@ class MapElites(optimizer_contract.RankingSelector):
         state = closing.round.closed_state
         if (calibration := state.slice(DescriptorCalibration).calibration) is None:
             return []
-        elites, k = len(state.slice(EliteArchive).elites), len(calibration.proxy)
+        elites, k = len(state.slice(EliteArchive).elites), len(state.slice(RankedCells).keys)
         return [
             stat_fact("archive", "Archive", f"{elites} of {len(calibration.centroids)} cells", elites),
             stat_fact("proxy", "Proxy K", str(k), k),
@@ -398,39 +398,29 @@ class MapElites(optimizer_contract.RankingSelector):
             offered.insert(0, (parent.key, parent.individual, parent.rows))
             order = [cell.key for cell in measured.adopted.rows]
             calibration = _calibrate(ctx, offered, order)
-        stats = calibration.stats
+        stats, proxy = calibration.stats, ctx.slice(RankedCells).keys
         elites = {e.cell: e for e in ctx.slice(EliteArchive).elites}
-        placed = kept = 0
-        arms = set(measured.arms)
-        placed_scores: dict[ArmKey, float] = {}
-        part = compile_expression(knobs.elects_on, source="map_elites.elects_on")
+        placed: list[ArmKey] = []
         # Alg. 2's TRYINSERT, in walk order.
         for key, ind, rows in offered:
-            graded = part.cells(rows)
-            x = _coordinates(rows, calibration.proxy, knobs.descriptors)
-            if x is None or any(c not in graded for c in calibration.proxy):
+            score = ranked_level(knobs.elects_on, rows, proxy)
+            x = _coordinates(rows, proxy, knobs.descriptors)
+            if x is None or score is None:
                 continue
-            placed += 1
             stats = _welford(stats, x)
             cell = _nearest(calibration.centroids, _normalized(stats, x))
-            score = mean_on(graded, calibration.proxy)
-            if key in arms:
-                placed_scores[key] = score
+            if key in measured.arms:
+                placed.append(key)
             if cell not in elites or score > elites[cell].score:
-                kept += 1
                 elites[cell] = LeviElite(cell=cell, score=score, round=ctx.round_num, individual_id=ind.id)
         calibration = calibration.model_copy(update={"stats": stats})
         archive = sorted(elites.values(), key=lambda e: e.cell)
         lineage = ctx.read(Lineage)
         held = {ind.id: ind for ind in (*lineage.population, *(ind for _, ind, _ in offered))}
-        # An individual holding two cells stands on its better.
-        standing: dict[ArmKey, float] = {}
-        for e in archive:
-            at = ArmKey(e.individual_id)
-            standing[at] = max(e.score, standing.get(at, e.score))
         ctx.put(DescriptorCalibration(calibration=calibration))
         ctx.put(EliteArchive(elites=archive))
-        return Ranking(standing=standing, arms=placed_scores, ranked=[held[cid] for cid in standing])
+        ranked = [held[cid] for cid in dict.fromkeys(e.individual_id for e in archive)]
+        return Ranking(elects_on=knobs.elects_on, arms=placed, ranked=ranked)
 
 
 class LeviParadigmShiftKnobs(RewriteKnobs):
@@ -567,7 +557,7 @@ class LeviRefine(Rewrite):
         {"problem_description", "parent_score", "parent_prompt", "feedback_section", "inspirations_section"}
     )
     knobs: ClassVar[type[StrictModel]] = LeviRefineKnobs
-    reads: ClassVar[frozenset[type[StatePart]]] = frozenset({DescriptorCalibration, EliteArchive})
+    reads: ClassVar[frozenset[type[StatePart]]] = frozenset({EliteArchive, RankedCells})
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Calls, Children, Lineage, Replay, Target})
     consults: ClassVar[frozenset[type]] = frozenset({LeviParadigmShift, MapElites})
 
@@ -575,9 +565,9 @@ class LeviRefine(Rewrite):
         return selected.reached_knobs(self, LeviParadigmShiftKnobs).interval - 1
 
     async def propose(self, ctx: NodeContext, _proposals: Proposals) -> Proposals:
-        if (calibration := ctx.slice(DescriptorCalibration).calibration) is None:
+        if not (elites := ctx.slice(EliteArchive).elites):
             raise ValueError("levi_refine: no calibration stands, so no elite to refine")
-        proxy, elites = set(calibration.proxy), ctx.slice(EliteArchive).elites
+        proxy = set(ctx.slice(RankedCells).keys)
         shift = ctx.knobs(LeviParadigmShiftKnobs)
         asked = [self._refinement(ctx, proxy, elites, i) for i in range(shift.interval - 1)]
         replies = await ctx.read(Calls).ask_each({i: p for i, (_, p) in enumerate(asked)})

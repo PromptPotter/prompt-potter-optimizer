@@ -269,6 +269,7 @@ sqlite_cache = true
 module = [
     "promptpotter.application.optimizers.*",
     "promptpotter.application.bench.node_context",
+    "promptpotter.application.optimizer_contract",
     "example_optimizer.*",
 ]
 disable_error_code = ["type-abstract"]

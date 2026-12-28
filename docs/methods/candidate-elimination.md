@@ -147,7 +147,7 @@ CAPO's survival selection (arXiv 2504.16005 §4, App. B) takes PoBB's row 4 for 
 
 ## CAPO's population and operators
 
-The manifest (`assets/optimizers/capo/pipeline.yaml`, every value cited there): `mating` draws two random parents per offspring (c per round), `capo_crossover` merges prompts, `shot_crossover` samples shots, `capo_mutate` rephrases, `few_shot` mutates shots, `population` keeps the race's survivors best-first as promptolution's CAPO ranks them — mean raw score (no length penalty) over every cell each was read on, earlier rounds' included (the decision carries them, `capo/members.py::PopulationKept.earlier`) — cut to μ: a `population_kept` decision, REPLAYED. The population rides `optimizer_state` (resume and fork re-seat it); the round advances when its best is not the incumbent. Departures from the paper:
+The manifest (`assets/optimizers/capo/pipeline.yaml`, every value cited there): `mating` draws two random parents per offspring (c per round), `capo_crossover` merges prompts, `shot_crossover` samples shots, `capo_mutate` rephrases, `few_shot` mutates shots, `population` keeps the race's survivors best-first as promptolution's CAPO ranks them — mean raw score (no length penalty) over every cell each was read on, earlier rounds' included — cut to μ; its winner is the `ranked_winner` decision every ranking selector files (`optimizer_contract.py::RankedWinner`), REPLAYED off the line's rows. The population rides `optimizer_state` (resume and fork re-seat it); the round advances when its best is not the incumbent. Departures from the paper:
 
 - **The prompt** is the individual's whole text: an operator reads its fields as rendered (`OptSearchPoint.render`) and its reply replaces them, riding `instruction` with every other field emptied (`rewritten`).
 - **The shots** render the demo row's ground truth (paper: a reasoning chain, label as fallback, §4).
@@ -169,14 +169,14 @@ LEVI (arXiv 2605.09764) races nothing: its manifest (`assets/optimizers/levi/pip
 | Seed pass `M_l.DIVERSESEED`, 4 seeds (Alg. 1, Table 5) | `levi_seed`, the `initial_population` pipeline the bench walks as round 1, `n_diverse_seeds: 4` |
 | Calibration matrix on the discovery set, N_init = 5 (§3.3, App. A) | round 1 scores the origin (its parent) and the seeds on `proxy_css.discovery`, the pool's first 150 in bank order (App. I) |
 | Proxy by greedy column subset, K_proxy = 30, (r, s, c) = (0.5, 0.5, 0.15) | `proxy_css`: `size`, `rank_weight`, `separation_weight`, `redundancy_weight`; `shared/statistics.py::greedy_column_subset`; a `proxy_selected` decision, REPLAYED |
-| f restricted to the proxy (Alg. 1 line 11) | `proxy_css` draws the proxy, in one order, every round after calibration |
+| f restricted to the proxy (Alg. 1 line 11) | `proxy_css` draws the proxy (the `ranked_cells` slice), in one order, every round after calibration |
 | Welford z-score + sigmoid, CVT with 50 centroids, TRYINSERT (§3, Alg. 1-2) | `map_elites`: `centroids: 50`; the statistics ride `LeviCalibration.stats` |
 | Behavioural descriptors, input- and output-side (§3.1) | `map_elites.descriptors`, texts of the campaign's evaluator: a rows text (`average(target_prompt_chars)`) one coordinate, a cell text one per proxy cell; `map_elites.elects_on` the part the archive and proxy rank on |
 | Refinement route: small model, ~90% of calls (§3.2) | `levi_refine`, `interval - 1` calls a round, `max_tokens` 16,384; the bench's one model, not the paper's Qwen3-8B (§4.2) |
 | Parent ∝ exp(f / T), T ∈ {0.3, 0.7, 1.0, 1.2}; one inspiration, dropped 20% (App. B) | `levi_refine`: `sampler_temperatures`, `n_inspirations`, `inspiration_drop` |
 | Paradigm shift every 10 evaluations, k = 3 clusters, `max_tokens` 4,096 (App. F) | `levi_paradigm_shift`: `interval`, `n_clusters`; the bench's one model, not the paper's Gemini 3 Flash (App. A) |
 | Templates E.6 and E.7 | `resolved_prompts`, verbatim |
-| Budget B; the best elite returned | the campaign's budget; the round selects the best elite unless it is the incumbent |
+| Budget B; the best elite returned | the campaign's budget; the round selects the best elite unless it is the incumbent — a `ranked_winner` decision, REPLAYED |
 
 Departures from the paper:
 
@@ -196,7 +196,7 @@ GEPA (arXiv 2507.19457) races children against their parents, not each other: it
 
 | Paper | Node · config |
 |---|---|
-| Split D_train into D_feedback and D_pareto (Alg. 1 line 1) | `minibatch.pareto_size` 50, a row count as the paper states each benchmark's (App. E.1); the Pareto set rides the `pareto_set` slice (`gepa/members.py::ParetoSet`), seeded at run init (`gepa/members.py::Minibatch.seed`) |
+| Split D_train into D_feedback and D_pareto (Alg. 1 line 1) | `minibatch.pareto_size` 50, a row count as the paper states each benchmark's (App. E.1); the Pareto set rides the `ranked_cells` slice (`optimizer_contract.py::RankedCells`), seeded at run init (`gepa/members.py::Minibatch.seed`) |
 | P ← [Φ], Φ scored on D_pareto (lines 2-5) | round 1 mutates the incumbent, the origin; `pareto` seats it with its Pareto-set scores off the bench's re-score, which reads the Pareto set alone (`Selector.adopted_cells`) |
 | SELECTCANDIDATE (line 7, Alg. 2) | `pareto`, at each round's close: per-cell fronts, the dominated removed, the next parent drawn ∝ cells led — `ParetoScores.parent_id` |
 | SELECTMODULE, round-robin (line 8, §3) | an individual renders one prompt, so the module is its whole prompt every round |
@@ -205,7 +205,7 @@ GEPA (arXiv 2507.19457) races children against their parents, not each other: it
 | UPDATEPROMPT (line 11, App. C) | `gepa_reflect/1`, verbatim but for the reply form the solver is also sent, shown as fixed; the reply's fenced block is the child's instruction |
 | σ′ improved on σ (lines 13-14) | `minibatch_gate`'s one stage `lift(objective, over=parent) > 0`: a child not strictly above its parent's mean objective on the minibatch cells both hold is cut — a `stage_gate` decision, REPLAYED off the child's and the parent's rows in the round, both regraded |
 | Φ′ added to P, scored on D_pareto (lines 15-18) | an accepted child walks the rest of the panel, the Pareto set; `pareto` admits it with its per-cell scores |
-| Return the best average on D_pareto (line 21) | the round selects the best aggregate unless it is the incumbent; a tie holds |
+| Return the best average on D_pareto (line 21) | the round selects the best aggregate unless it is the incumbent; a tie holds — a `ranked_winner` decision, REPLAYED |
 | The reflection on the system's own model: Qwen3 8B at 0.6, top-p 0.95, a 16,384-token window (App. E.2) | `gepa_reflect`, `temperature` 0.6, `top_p` 0.95, `max_tokens` 16,384, on the bench's one model — Qwen3 8B is retired on OpenRouter |
 | Budget B in rollouts (Eq. 2), matched to MIPROv2's per benchmark (App. E.4) | the campaign's round, spend and token ceilings |
 

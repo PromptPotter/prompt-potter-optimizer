@@ -64,44 +64,37 @@ class SubjectMask(StrictModel):
     samples: list[int] | None
 
 
-_SCENARIO_CAVEAT = (
-    "This re-ranks the RECORD under the formula you named — it does not re-run the campaign. θ is not re-fitted and no "
-    "election is replayed, so the round named here is where the two readings first part, not a verdict the campaign "
-    "reached. The chain STOPS at that round: past it the run would have stood on a parent it never had, and no "
-    "measurement says what that produces. `ab` replay is what re-derives an election exactly."
-)
-
-
 def scenario_said(
-    lens: str | None,
+    lens: str,
     *,
-    recorded_winner_key: str | None,
-    scenario_winner_key: str | None,
-    first_divergent_round: int | None,
+    parted: int | None,
+    on: list[str],
+    recorded: str,
+    instead: str | None,
     invariant_rounds: int,
     total_rounds: int,
     n_samples_scored: int,
 ) -> Said:
-    """What the mask did to this branch: ``warn`` where it parts, its detail the caveat no surface can be trusted to
-    remember. Both winners are read at *first_divergent_round* (else the last), never two different rounds."""
-    verdict = (
-        "never parts from the record"
-        if first_divergent_round is None
-        else (
-            f"parts from the record at round {first_divergent_round}, where it would have crowned "
-            f"{(scenario_winner_key or '-')[:8]} instead of {(recorded_winner_key or '-')[:8]}"
+    """What the mask did to this branch: ``warn`` where it parts, *on* the decisions of round *parted* that land
+    elsewhere, the line then standing on *instead* where they name an arm the round measured."""
+    verdict = "no decision it recorded lands elsewhere"
+    if parted is not None and instead is not None and instead != recorded:
+        verdict = (
+            f"parts from the record at round {parted}, where it would have stood on {instead[:8]} "
+            f"instead of {recorded[:8]}"
         )
-    )
+    elif parted is not None:
+        decided = ", ".join(kind.replace("_", " ") for kind in on)
+        verdict = f"parts from the record at round {parted} on a decision that names no other candidate ({decided})"
     rounds = "round" if total_rounds == 1 else "rounds"
     samples = "sample" if n_samples_scored == 1 else "samples"
     return Said(
         key="scenario",
-        tone="quiet" if first_divergent_round is None else "warn",
+        tone="quiet" if parted is None else "warn",
         label=(
-            f"under {lens or '-'}: {verdict}. {invariant_rounds} of {total_rounds} {rounds} "
+            f"under {lens}: {verdict}. {invariant_rounds} of {total_rounds} {rounds} "
             f"unchanged; the head reads over {n_samples_scored} {samples}."
         ),
-        detail=_SCENARIO_CAVEAT,
     )
 
 
