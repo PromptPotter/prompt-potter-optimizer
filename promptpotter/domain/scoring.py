@@ -278,6 +278,11 @@ class MeasuredCell:
         return self.errored and not self.charged
 
     @property
+    def cut_off(self) -> bool:
+        step = self.pipeline.step_tokens.get(self.pipeline.terminal_node or "")
+        return not self.errored and step is not None and step.finish_reason == "length"
+
+    @property
     def verifier_graded(self) -> bool:
         return is_verifier_graded(self.ground_truth)
 

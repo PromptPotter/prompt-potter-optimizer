@@ -67,10 +67,9 @@ HEALTH_CAUSE_INFO: Worded[HealthCause, HealthCauseInfo] = Worded(
             "failing structurally", "Consider aborting and fixing the config before spending more rounds."
         ),
         "unscoreable": HealthCauseInfo(
-            "no extractable answer",
-            "Read one reply: the model ignores the form the prompt asks for, its matcher's (or the "
-            "answer_format authored where the matcher declares none). Fix that on a new campaign, "
-            "then re-score — don't optimize against it.",
+            "answers cut off or blank",
+            "For cut ones, raise the answering node's `max_tokens` or have it reason less. For blank ones that were "
+            "not cut, read one reply against the form the prompt asks for.",
         ),
         "holed": HealthCauseInfo(
             "cells returned nothing",
@@ -159,7 +158,7 @@ class OriginReading(FrozenModel):
 
 
 class DegradationHealth(FrozenModel):
-    """A round's pipeline verdict from the backend's warning stamps; it never stops the run.
+    """A round's pipeline verdict from what the backend reported; it never stops the run.
 
     Facts only: its words are read off them, never stamped (`results_health.py::health_reading`)."""
 
@@ -172,8 +171,10 @@ class DegradationHealth(FrozenModel):
     structural_count: int
     # Attempted cells that reported nothing (re-run).
     hole_count: int
-    # Attempted cells whose answer carried no extractable label: in ``samples``.
+    # Attempted cells that came back blank: in ``samples``.
     no_result_count: int
+    # Reported cut at the token limit, blank or not (`MeasuredCell.cut_off`).
+    cut_count: int
     # Panel cells never SENT: no row, and outside ``samples``.
     not_attempted: int
     # Sent and measured, a part a decision reads absent (`CellSheet.lacks`): in ``samples``, no rate.

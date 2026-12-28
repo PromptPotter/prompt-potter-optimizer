@@ -155,8 +155,8 @@ names the five entry points. `→` chains, `·` runs abreast.
      nothing · TermNorm serving `/version`, then the probe that reads it.
    - *The box landing*, after the account and identity logs, so the box is reset once: its run data
      goes, its accounts stay.
-3. **Condensing, by what goes:** the webapp's steps 2–5 ([`webapp-v2.md`](webapp-v2.md)) · one reading type per
-   bench read · the route roster on `Resolution` · one wire model per subject · a cheaper gate and suite.
+3. **Condensing, by what goes:** the webapp's steps 2–5 ([`webapp-v2.md`](webapp-v2.md)) · the route
+   roster on `Resolution` · one wire model per subject · a cheaper gate and suite.
 4. **Features, each after the backbone it needs.**
    - The induced judge ([#101](https://github.com/PromptPotter/prompt-potter-optimizer/issues/101)).
    - After window B and the keep-rule and sampler node kinds (so a preset is yaml over shared kinds, and the peers'

@@ -47,7 +47,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | C 4 | R33 | an outer run varies declared levers | PARTLY (lv1, lv1c, lv2, 12-23) | `outer_levers` 0 · 6 rows | L (moved), T, P, B (moved) | next w97c |
 | C 4 | R35 | a campaign is one root's tree; the roots filed under one name share a `campaign_name` | PARTLY (cmp2a2, cmp2b, cmp2c, 12-23; cm1, hp1, r35, 12-24) | the set typed as a bare `campaign` 0 · 2 rows | L (moved) | — |
 | C 4 | R36 | an outer cell's transcript is its optimizer's run | DONE (op1, 12-23) | `CLAIM_CAP`, `_steer` 0 · 0 rows | none | — |
-| C 5 | R22 | a bench read is one type; the panel is a monitor | PARTLY (bn1, 12-24) | `COLUMN_GRADE` and `bound_resolution, launch=` 0 · 1 row | L (moved once) | decided 12-11: the defaults stand |
+| C 5 | R22 | a bench read is one type; the panel is a monitor | DONE (bn1, 12-24; 12-27) | `COLUMN_GRADE`, `bound_resolution, launch=`, `UnreadBench` 0 · 0 rows | L (moved twice) | decided 12-11: the defaults stand |
 | C 6 | R27 | potter's wire is declared | PARTLY (pw1, ln17, 12-24) | the import of `dispatch/schemas.py` and `l1_wire_schema.py` (`unbounded_arrays`: 0 unbounded lists), 0 bare dataset texts · 2 rows | P (moved; paid proof the lander's) | `roadmap.md` cites its heading |
 | C 6 | R28 | a matcher declares its contract | PARTLY | hostile-gold rule 0 · 3 rows | T (moved once) | `induced-judge.md` cites its heading |
 | C 7 | R32 | a campaign's evaluator is one map of named expressions | PARTLY (B1 = b1b2 + b1b3, 12-22; e2b, lb1, 12-23; ev2, ev3, gt2, 12-24) | P-scorer 0 · P-grade 41 (`two_valued`) · P-kinds 3 · P-readers 0 · 8 rows | L, T, P, B | next C2's `two_valued`, and C1's label in potter's prompt |
@@ -465,15 +465,11 @@ write; this says what the outer reads of the run they made.
 
 ## R22 · A bench read is one type; the origin panel is a monitor that keys nothing
 
-Lane C, after R19 · **PARTLY** (read end to end 12-25, the rows below) (bn1, 12-24: the origin's round files the panel) · probe: `git grep -cE "session\.bound_resolution, launch=|COLUMN_GRADE" -- promptpotter` is 0;
-1 row stands · keys: L (`bench_scored`), moved once; the standing serves the origin panel's pair,
+Lane C, after R19 · **DONE** (bn1, 12-24: the origin's round files the panel; 12-27: `domain/bench.py::BenchScore` is the one
+comparison) · probe: `git grep -cE "session\.bound_resolution, launch=|COLUMN_GRADE|UnreadBench" -- promptpotter` is 0;
+no row stands · keys: L (`bench_scored`), moved twice; the standing serves the origin panel's pair,
 which prices the climb (`run_standing.py::_climb`). Operator, 12-17: every best-line member is
 bought the panel cells it lacks, billed to the run, so winners read 1-to-1 (`runner/measure.py::measure_overlap`).
-
-- **One held-out grade goes through about 14 forms** (`bench/line.py`, `domain/bench.py`): "read or not" and "paired or not" split
-  every stage into twin types, and `_Standing` repeats `_BenchScore`'s fields. Root: one reading with an optional pair and an optional
-  reason why there is none, one validator keeping a number without its pair impossible. **Re-test:** count the types that hold
-  a held-out mean.
 
 ## R27 · Potter's wire is declared: every list bounded, every dataset- or reply-derived string fenced, one vocabulary in code and prompt
 

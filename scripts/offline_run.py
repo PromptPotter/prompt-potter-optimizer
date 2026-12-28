@@ -190,7 +190,7 @@ from promptpotter.connectors import termnorm
 from promptpotter.domain.arm_reading import ScoreboardRow
 from promptpotter.domain.arms import Measuring, candidate_label
 from promptpotter.domain.bank import Bank, Sample
-from promptpotter.domain.bench import BenchScore, BenchTrigger, ReadBench
+from promptpotter.domain.bench import BenchScore, BenchTrigger
 from promptpotter.domain.campaign import Compare
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_events import WORKSPACE_SUBJECT, CommandRecord
@@ -232,6 +232,7 @@ from promptpotter.domain.l4.cells import cell_key
 from promptpotter.domain.layer_fold import UNBOUNDED, Layer
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
+from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.phases import RunPhase, StopReason, stop_reason_outcome
 from promptpotter.domain.pipeline_manifest import prompt_key
 from promptpotter.domain.pipeline_params import NodeCall, laid_chain
@@ -3290,7 +3291,7 @@ async def run_joined_needs_rows(workspace: Path, *, rows: int) -> None:
     passes = {}
     for label, session, result in ran:
         closed = stores.campaigns.standing_rounds(session.hop, moment=None).last_closed
-        if not isinstance(session.purpose, Compare) or closed != 0 or not isinstance(result.bench, ReadBench):
+        if not isinstance(session.purpose, Compare) or closed != 0 or result.bench.state is not ReadingState.READ:
             raise SystemExit(f"offline run: {label} ended {session.purpose}, round {closed}, bench {result.bench}")
         lines = _jsonl(CycleLayout(Path(stores.campaigns.cycle_dir(session.hop))).ledger)
         passes[label] = sum(line["record_type"] == "pass_graded" for line in lines)

@@ -13,7 +13,7 @@ from promptpotter.application.jobs.launcher.admission import next_launch_budget
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import drawn_partition, resolved
 from promptpotter.application.scoring.paired import MemberRows, grade_measurands, in_family, read_arms
-from promptpotter.domain.bench import BENCH_HEADLINE, BenchColumn, BenchScore, BenchTrigger, ReadBench, bench_said
+from promptpotter.domain.bench import BENCH_HEADLINE, BenchColumn, BenchScore, BenchTrigger, bench_said
 from promptpotter.domain.campaign import (
     BenchSet,
     Campaign,
@@ -32,7 +32,7 @@ from promptpotter.domain.cycle_index import RunStatus
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.cycle_state import ARM_ACTS, LINE_SPEND, ORIGIN_PAIRINGS
 from promptpotter.domain.evaluator import Evaluator
-from promptpotter.domain.paired_reading import Measurand, MeasuredLift, PairedReading, ReadPair
+from promptpotter.domain.paired_reading import Measurand, MeasuredLift, PairedReading, ReadingState, ReadPair
 from promptpotter.domain.pipeline_params import CellIdentity
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.records.partition import PartitionRecord
@@ -488,7 +488,7 @@ def head_to_head(
         return None
     # A root whose candidate another here started from keeps its row, and that one reads in its place.
     replaced = {source for g in read for source in g.sources}
-    graded = [g for g in read if isinstance(g.row.bench, ReadBench) and g.row.campaign_id not in replaced]
+    graded = [g for g in read if g.row.bench.state is ReadingState.READ and g.row.campaign_id not in replaced]
     measured, doubled = _measured(graded)
     origins = _origins_read(graded, evaluator)
 
@@ -512,7 +512,7 @@ def head_to_head(
     pending = [
         _called(g)
         for g in counted
-        if not isinstance(g.row.bench, ReadBench)
+        if g.row.bench.state is not ReadingState.READ
         and record is not None
         and record.fences(g.member)
         and not g.member.left_comparison
@@ -543,7 +543,7 @@ def head_to_head(
             g.row.model_copy(
                 update={
                     "guard": g.row.guard
-                    if reference is None or not isinstance(g.row.bench, ReadBench)
+                    if reference is None or g.row.bench.state is not ReadingState.READ
                     else _guard([g, reference], None, origins),
                     "swapped_in": sorted(g.walks - everywhere),
                 }
@@ -567,7 +567,7 @@ def head_to_head(
             read,
             graded,
             doubled,
-            sum(not isinstance(g.row.bench, ReadBench) and _called(g) not in waited for g in read),
+            sum(g.row.bench.state is not ReadingState.READ and _called(g) not in waited for g in read),
         ),
     )
 
@@ -585,7 +585,7 @@ def _called(entry: _Entry) -> str:
 
 def _awaited(roots: CampaignRoots, counted: Sequence[_Entry]) -> list[str]:
     """Each root a verdict over *counted* waits for: one that runs and no bench grades yet, or one still opening."""
-    ungraded = {g.row.campaign_id for g in counted if not isinstance(g.row.bench, ReadBench)}
+    ungraded = {g.row.campaign_id for g in counted if g.row.bench.state is not ReadingState.READ}
     running = [n for n, r in roots.standing.items() if r.in_flight and r.root.campaign_id in ungraded]
     return [*running, *roots.opening]
 
@@ -595,7 +595,7 @@ def _measured(read: Sequence[_Entry]) -> tuple[list[_Entry], list[tuple[_Entry, 
     is that one's measurement again; and each of those beside the one counted, the oldest graded, else the oldest."""
     first: dict[object, _Entry] = {}
     doubled = []
-    for g in sorted(read, key=lambda g: not isinstance(g.row.bench, ReadBench)):
+    for g in sorted(read, key=lambda g: g.row.bench.state is not ReadingState.READ):
         older = first.setdefault((g.member.side, g.member.run_seed, g.member.draw), g)
         if older is not g:
             doubled.append((g, older))
@@ -675,9 +675,8 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
     selected = select_optimizer(config.optimization, stores.root)
     passes = line_passes(stores, campaign)
     run = live_cycle_run(stores, hop)
-    line, bench, (_, selected_pass) = read_bench(
-        stores, passes, evaluator, line=bench_line(stores, at, config, run=run)
-    )
+    line = bench_line(stores, at, config, run=run)
+    bench, selected_pass = read_bench(stores, passes, evaluator, line=line)
     drawn = line.drawn
     walked = stores.campaigns.standing_rounds(hop, moment=None)
     rounds = walked.rounds

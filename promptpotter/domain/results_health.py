@@ -44,11 +44,6 @@ class ResultClassification:
     def all_codes(self) -> list[str]:
         return sorted(self.advisory_codes | self.infra_codes | self.fatal_codes)
 
-    @property
-    def dominant_fatal(self) -> str | None:
-        """``fatal_codes`` ONLY: an infra deprecation never takes the one-sighting fast path."""
-        return next(iter(sorted(self.fatal_codes)), None)
-
 
 # Head-anchored: a refusal opens with the apology, and one mid-reasoning is not a refusal.
 _REFUSAL_PATTERN = re.compile(
@@ -80,13 +75,6 @@ def _advisory_key(warning: NodeWarning) -> str:
     return f"{warning.step or UNKNOWN_STEP}:{warning.code or 'unknown'}"
 
 
-def _terminal_llm_shape(facts: MeasuredCell, node: str) -> tuple[str | None, int | None]:
-    usage = facts.pipeline.step_tokens.get(node)
-    if usage is None:
-        return (None, None)
-    return (usage.finish_reason, usage.tokens.reasoning)
-
-
 def _answered(facts: MeasuredCell) -> bool:
     predicted = facts.predicted.strip()
     return bool(predicted) and predicted != NO_RESULT
@@ -94,10 +82,7 @@ def _answered(facts: MeasuredCell) -> bool:
 
 def ran_to_output_ceiling(facts: MeasuredCell) -> bool:
     """An answer cut at its token ceiling: a miss the prompt's length owns, never infra."""
-    node = facts.pipeline.terminal_node
-    return (
-        node is not None and not facts.errored and _answered(facts) and _terminal_llm_shape(facts, node)[0] == "length"
-    )
+    return facts.cut_off and _answered(facts)
 
 
 def classify_result(facts: MeasuredCell) -> ResultClassification:
@@ -111,22 +96,16 @@ def classify_result(facts: MeasuredCell) -> ResultClassification:
     fatals: set[str] = set()
 
     node = facts.pipeline.terminal_node
-    finish_reason, reasoning_tokens = (None, None) if node is None else _terminal_llm_shape(facts, node)
     # A reply with no answer: every extractor reads it `none`. ``content_empty`` describes ONE
     # ATTEMPT (the backend retries, and that retry can answer); a cut at the ceiling is the result's.
-    if (
-        node is not None
-        and not _answered(facts)
-        and (f"{node}:content_empty" in advisories or finish_reason == "length")
-    ):
+    if node is not None and not _answered(facts) and (facts.cut_off or f"{node}:content_empty" in advisories):
+        step = facts.pipeline.step_tokens.get(node)
         # Reasoning tokens prove the model WORKED, so an empty answer is the ROUTE's, never the candidate's;
         # neither a reported zero nor an unreported count proves it.
-        if reasoning_tokens:
-            infra.add(
-                f"{node}:reasoning_budget_exhausted" if finish_reason == "length" else f"{node}:reasoning_only_response"
-            )
+        if step is not None and step.tokens.reasoning:
+            infra.add(f"{node}:{'reasoning_budget_exhausted' if facts.cut_off else 'reasoning_only_response'}")
         else:
-            infra.add(f"{node}:{'output_truncated' if finish_reason == 'length' else 'empty_response'}")
+            infra.add(f"{node}:{'output_truncated' if facts.cut_off else 'empty_response'}")
 
     for adv in advisories:
         if adv.endswith((":content_filtered", ":model_refusal")):
@@ -200,6 +179,7 @@ class _Counted(NamedTuple):
     structural_count: int
     hole_count: int
     no_result_count: int
+    cut_count: int
     not_attempted: int
     degraded_rate: float
     consecutive_degraded_rounds: int
@@ -215,7 +195,8 @@ def _grade(counted: _Counted, permanent: bool) -> tuple[HealthGrade, HealthCause
     sent, missing = counted.samples, counted.hole_count + counted.unscored
     if counted.structural_count / sent >= STRUCTURAL_FLAG_RATE:
         return "critical", "structural"
-    if counted.no_result_count / sent >= UNSCOREABLE_RATE:
+    # A cut's blank fails its node too: read below that, it would blame an enricher.
+    if counted.cut_count / sent >= EVIDENCE_STARVED_RATE or counted.no_result_count / sent >= UNSCOREABLE_RATE:
         return "critical", "unscoreable"
     if missing / sent >= UNSCOREABLE_RATE:
         return "critical", "holed"
@@ -229,6 +210,8 @@ def _grade(counted: _Counted, permanent: bool) -> tuple[HealthGrade, HealthCause
     if permanent and (missing or counted.not_attempted):
         # ANY missing cell, not a rate: this baseline is permanent. A blank reply is no missing cell: it is graded.
         return "degraded", "origin_incomplete"
+    if counted.cut_count / sent >= DEGRADED_RATE_FLAG:
+        return "degraded", "unscoreable"
     if counted.degraded_rate >= DEGRADED_RATE_FLAG:
         return "degraded", "degraded" if counted.structural_count else "transient"
     return "healthy", None
@@ -258,10 +241,9 @@ def health_finding(health: DegradationHealth, cause: HealthCause) -> str:
                 f"starved (e.g. quota / rate-limit exhausted), not a prompt fault.{reported}"
             )
         case "unscoreable":
-            pct = round(health.no_result_count / sent * 100)
             return (
-                f"the pipeline produced no extractable answer on {pct}% of samples — the model's output isn't matching "
-                "what the grader reads (it ran successfully, but no parseable answer came back)."
+                f"{health.cut_count} of {sent} answers were reported cut off at their token limit, and {health.no_result_count} came "
+                "back blank, cut ones included."
             )
         case "origin_unmeasured" | "holed" | "asks_failed" | "replies_ungraded" | "terms_absent":
             # Counts, not a percentage: a walk cut short sent few. None where the connector returned an empty list.
@@ -404,7 +386,7 @@ def compute_round_health(
     reads_answer = any(_OF_ANSWER & sheet.evaluator.role(role).reads for role in get_args(RoleWord))
     # Each cell holding no measurement or no grade: which, and its words.
     faults = [(_absence(sheet, r), said) for r in results if (said := sheet.fault(r)) is not None]
-    structural = transient = no_result = holes = 0
+    structural = transient = no_result = cut = holes = 0
     structural_nodes: dict[str, int] = {}
     failed_rows: dict[str, int] = {}
     warned: dict[str, dict[str, str]] = {}
@@ -421,8 +403,9 @@ def compute_round_health(
                 warned.setdefault(w.step, {}).setdefault(code, (w.message.strip() or code)[:200])
         for n in failed:
             failed_rows[n] = failed_rows.get(n, 0) + 1
-        if reads_answer and r.facts.predicted == NO_RESULT:
-            no_result += 1
+        if reads_answer:
+            no_result += r.facts.predicted == NO_RESULT
+            cut += r.facts.cut_off
         # A typed non-transport error carries no diagnostics: uncounted, it joins the denominator alone.
         if r.facts.errored:
             holes += 1
@@ -444,6 +427,7 @@ def compute_round_health(
         structural_count=structural,
         hole_count=holes,
         no_result_count=no_result,
+        cut_count=cut,
         not_attempted=not_attempted,
         degraded_rate=(structural + transient) / classifiable if measured and classifiable else 0.0,
         # An ``unmeasured`` prior (a probe round, zero samples) is TRANSPARENT: neither clean nor a chain break.
@@ -488,7 +472,7 @@ def compute_round_health(
         none_right=wrong and constant_floor is not None and constant_floor.below,
         headroom=sum(scored) / len(scored) < 1.0 if scored else None,
         misses=len(misses),
-        misses_out_of_form=sum(r.grade.out_of_form for r in misses),
+        misses_out_of_form=sum(r.grade.out_of_form and not r.facts.cut_off for r in misses),
         hits=len(hits),
         hits_out_of_form=sum(r.grade.out_of_form for r in hits),
     )

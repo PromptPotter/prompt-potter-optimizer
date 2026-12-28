@@ -39,7 +39,7 @@ from promptpotter.domain.arms import (
     degradation_reading,
 )
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.bench import BenchCurve, LiveCycleRun, OwnLevel, bench_score
+from promptpotter.domain.bench import BenchCurve, BenchScore, LiftCost, OwnLevel, PassRefusal
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cell_bindings import CELL_BINDINGS, one_table
 from promptpotter.domain.cycle_result import CycleFinal, WallClock
@@ -384,6 +384,7 @@ def degradation_health(*, samples: int = 24, degraded_rate: float = 0.0, no_resu
         structural_count=0,
         hole_count=0,
         no_result_count=no_result,
+        cut_count=0,
         not_attempted=0,
         unscored=0,
         degraded_rate=degraded_rate,
@@ -613,22 +614,12 @@ def cycle_result(
     if bench_levels is None:
         bench_levels = [bench_origin if bench_origin is not None else 0.5] * len(levels)
     curve = bench_curve(bench_origin, bench_levels)
-    bench = bench_score(
-        None,
-        evaluator_id="",
-        usd=None,
-        cell_set=None,
-        instrument_id=None,
-        trigger="at_end",
-        bench_size=0,
-        on_live_cycle=True,
-        inner=False,
-        refused=None,
-        held_by=None,
-        # selecting, passing, pass_open, ending, selection, rounds_closed, reelection, search_usd
-        run=LiveCycleRun(False, False, False, stop_reason, None, 0, None, None),
-        files=True,
-    )
+    bench = BenchScore(
+        can_run=False, refusal=PassRefusal.NO_HOLDOUT, bench_size=0, evaluator_id="", headline="fitness", offered=False,
+        subject=None, held_by=None, stop=None, scored=None, expected=None, reads_before=None,
+        vs_origin=UnreadPair(state=ReadingState.NO_HOLDOUT), cost=LiftCost.of(None, None),
+        state=ReadingState.NO_HOLDOUT, origin=None, selected=None,
+    )  # fmt: skip
     return CycleResult(
         end=RunEnd(stop_reason),
         final=CycleFinal(

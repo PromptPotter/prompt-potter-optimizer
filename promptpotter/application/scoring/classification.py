@@ -32,22 +32,19 @@ class DegradationCheck:
         n = len(results)
         # Deprecated samples only: an advisory transient must not eliminate a candidate.
         degraded = sum(1 for r in results if is_deprecated(r.facts))
-        if results:
-            classification = classify_result(results[-1].facts)
-            fatal = classification.dominant_fatal
-            if fatal is not None:
-                return BrokenSignal(
-                    self.name,
-                    "broken",
-                    degradation_reading(
-                        source=self.name,
-                        degraded_count=degraded,
-                        total_scored=n,
-                        warning_types=dict.fromkeys(classification.fatal_codes, 1),
-                        dominant_warning=fatal,
-                        fatal=True,
-                    ),
-                )
+        if results and (fatal := sorted(classify_result(results[-1].facts).fatal_codes)):
+            return BrokenSignal(
+                self.name,
+                "broken",
+                degradation_reading(
+                    source=self.name,
+                    degraded_count=degraded,
+                    total_scored=n,
+                    warning_types=dict.fromkeys(fatal, 1),
+                    dominant_warning=fatal[0],
+                    fatal=True,
+                ),
+            )
 
         if n < self.min_samples or degraded / n < self.threshold:
             return None
