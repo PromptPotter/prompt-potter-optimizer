@@ -11,13 +11,12 @@ from typing import Any, assert_never
 
 from pydantic import BaseModel
 
-from promptpotter.domain.bench import BenchReading, bench_said
+from promptpotter.domain.bench import BenchReading
 from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.dashboard_rows import Candidate
 from promptpotter.domain.export import ExportTier, PromptExport
 from promptpotter.domain.hierarchy import HierarchyCandidate, HierarchyCycle, HierarchyRound
 from promptpotter.domain.paired_reading import ReadPair, level_said
-from promptpotter.domain.said import said_text
 from promptpotter.domain.treatment import Treatment
 from promptpotter.domain.verification import VERIFY_STRATEGY_LABELS, VerifyReading
 from promptpotter.shared.errors import ConflictError
@@ -41,7 +40,7 @@ class ExportProvenance:
 
     @property
     def base(self) -> str:
-        """An Agent Skills name: lowercase, digits and hyphens, at most 64."""
+        """A file name on any system: lowercase, digits and hyphens, at most 64."""
         slug = re.sub(r"[^a-z0-9]+", "-", f"{self.dataset_name}-{self.cycle_id}".lower())
         return slug.strip("-")[:64].rstrip("-")
 
@@ -114,17 +113,6 @@ def export_files(
             )
         case "deploy":
             return ExportFiles(f"{base}-export", {"export.json": required_export().to_json()})
-        case "package":
-            winner = required_export()
-            return ExportFiles(
-                base,
-                {
-                    "SKILL.md": skill_md(winner, provenance),
-                    **{f"prompts/{node}.md": winner.render(node) + "\n" for node in winner.prompts},
-                    "export.json": winner.to_json(),
-                    "evidence/candidates.jsonl": candidates_jsonl(cycle, line),
-                },
-            )
         case _:
             assert_never(tier)
 
@@ -300,64 +288,6 @@ def dataset_card(p: ExportProvenance, data_file: str) -> str:
             "```",
             *provenance_lines(p, "notebook"),
             "```",
-            "",
-        ]
-    )
-
-
-def skill_md(export: PromptExport, p: ExportProvenance) -> str:
-    """Agent Skills' envelope: ``name`` and ``description`` required, the binding in ``metadata``."""
-    models = ", ".join(f"{node}={model}" for node, model in p.models.items()) or "—"
-    bench = said_text(bench_said(export.bench, export.campaign_id))
-    m = export.measurement
-    description = (
-        f"Run the prompt PromptPotter selected for {export.dataset_name} on {models}. "
-        "Use it on that model only: an optimized prompt does not carry across models."
-    )
-    metadata = {
-        "model": models,
-        "dataset": export.dataset_name,
-        "dataset_hash": export.dataset_hash,
-        "evaluator": export.bench.evaluator_id,
-        "bench": bench,
-        "campaign_id": export.campaign_id,
-        "cycle_id": export.cycle_id,
-        "tool_version": export.tool_version,
-    }
-
-    run = [
-        f"- `{node}`: send `prompts/{node}.md` as its prompt, on "
-        f"`{export.tuned_params.get(node, {}).get('model', '—')}`; the rest of its params are "
-        f"`export.json` → `tuned_params.{node}`."
-        for node in export.prompts
-    ]
-    return "\n".join(
-        [
-            "---",
-            f"name: {p.base}",
-            f"description: {_yaml_str(description)}",
-            "metadata:",
-            *(f"  {key}: {_yaml_str(value)}" for key, value in metadata.items()),
-            "---",
-            "",
-            f"# {export.dataset_name} — the selected prompt",
-            "",
-            "## Run it",
-            "",
-            *run,
-            "",
-            "## How good it is",
-            "",
-            f"- its own level, round {m.round}, under `{m.formula or '—'}`: "
-            f"{level_said(m.own.graded_parts.fitness, m.own.fitness)}, on the rows that chose it — not an estimate",
-            f"- held out: {bench}",
-            "",
-            "## Files",
-            "",
-            "- `export.json` — the machine record: the prompt by field name, its provenance, and `lineage`, every "
-            "candidate as a delta over its parent (PROV-O keys, JSON-LD `@context`).",
-            "- `evidence/candidates.jsonl` — every candidate's served reading, one record each, all "
-            "of this `campaign_id` and `cycle_id` (arm keys only, no address).",
             "",
         ]
     )
