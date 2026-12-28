@@ -4,16 +4,18 @@ Base: `0ba4626c41` on `origin/base/roots35`. Read `briefs/common.md`, `briefs/ro
 
 **The root.** The repository keeps files that a script writes from other files of the repository. Each landing rebuilds them, each parallel branch collides in them, a check stands guard over each copy, and most of the last regroup's repairs were theirs. The operator's word: no generated files in the repository. What is made is made where it is needed, once, by one door, or it is not needed.
 
+**The operator's test for each file:** it goes if that brings clarity and simplicity and removes a redundancy, never for its size. A file that fails the test stays, and the report says why.
+
 **The files, with what the reading so far says. Prove or refute each row before you build it.**
 
 | File | Reading | Likely end |
 |---|---|---|
 | `webapp/lib/api/types.generated.ts` (337 KB, moved by 126 commits between v0.9.0 and v0.9.3) | needed to type-check and to edit the page; `vite build` itself drops types | ignored by git, written by one door before type check, tests and dev; a missing Python env is refused by name, with the command |
 | `webapp/components/ui/vendor-marks.generated.ts` with `scripts/build_vendor_marks.py` and the `vendor-marks` check | the marks are SVG files in `simple-icons` and in `webapp/assets/vendor-marks/`; the bundler can import them as text | the file, the script and the check go; the page imports the SVGs; the vendor table stands where it is drawn |
-| `docs/specs/data-root.generated.json` (200 KB, 67 commits) with `scripts/build_specs.py` and the `specs` check | read by one step of a release: which kept file's shape moved since the last tag. The landing's dry run on a copy of the real data answers the same, and better | the file goes; the release step asks the dry run, or the script prints both trees' shapes on demand, whichever leaves less |
+| `docs/specs/data-root.generated.json` (200 KB, 67 commits) | a duplicate: `landing_key.json`, written by the same script, holds a digest of every row, so two revisions' tables already name each row whose shape moved | the file goes with `data_root()`, its description and `_by_row`; the release step and the docs that point at it read `landing_key.json`, and the row's own code for the detail |
 | `promptpotter/presentation/api/served_contract.py` | written by `build_ts_types.py`, read by the running app | taken from the source it is written from, at import or at the build of the wheel; no slower start |
-| `promptpotter/infrastructure/landing_key.json` | a hash over the shapes, read at a landing and at a start | computed where it is asked if that costs a start nothing worth naming (measure); else it stays, and say why |
-| `promptpotter/assets/estimator_corpus.json` (380 KB, shipped in the wheel) | at run time it is only hashed against the key beside it | the file and its hash check leave the package; the offline run still writes it into its own output folder, where a reader opens it |
+| `promptpotter/infrastructure/landing_key.json` | `deploy-linux/update.sh` reads the target's out of git before any of its code runs | stays, with its script and its check. Say so where it is declared |
+| `promptpotter/assets/estimator_corpus.json` (380 KB on one line, shipped in the wheel) | the only fingerprint that carries its input; at run time it is hashed against the key beside it and nothing else reads it | the file, its size bound, its hash check and the key file's field go, so all fingerprints are kept alike; the offline run leaves the same data in its own output folder, where a reader opens it |
 | `promptpotter/assets/behaviour_keys.json` (277 bytes) | the installed program stamps runs with it; making it takes the whole offline run | stays: it is a measurement, not a copy. Say so where it is declared |
 | the size baseline in `scripts/complexity_ledger.py` | a ratchet's memory, not a copy | stays |
 
