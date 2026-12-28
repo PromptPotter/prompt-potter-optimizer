@@ -38,7 +38,7 @@ nodes:
     # `param_keys`: the levers an outer run may write here beside the prompt; L2's reach is its own
     # member's `steers`. The rest are menus the operator picks from; `model`'s is the catalogue's.
     optimizer:
-      param_keys: [output_schema_field_names, transcript_rounds, transcript_chars]
+      param_keys: [output_schema_field_names, panels, transcript_rounds, transcript_chars]
       param_allowed_values: &node_menus
         reasoning_effort: [none, default, low, medium, high]
         provider: [openrouter, groq, openai]
@@ -65,8 +65,10 @@ nodes:
       transcripts: 3
       transcript_chars: 2200
       transcript_rounds: 0
-      # Room for two whole transcripts behind the frame.
-      discretionary_chars: 10000
+      # What the call reads, a set out of `dispatch/library.py::PANELS`, which places it.
+      panels: [task_context, rendered_prompt, pipeline_param_catalogue, block_pool, measurand, detectable_move,
+        confounds, budget_state, demo_pool, recombination_pool, plan, answer_distribution, critique, failing_samples,
+        mutation_memory, l1_failures, escalation_panel, sample_transcripts]
     description: >-
       L1 Generate: produces N candidate prompts from current framing + critique.
   # Crossover, off at 0: after L1's variants, each a main (higher θ of two from the population)
@@ -122,8 +124,8 @@ nodes:
       next_parent: not_lost
   l1_critique:
     member: l1_critique
-    optimizer: &layout_lever
-      param_keys: [layout]
+    optimizer:
+      param_keys: [notes_chars, panels]
       param_allowed_values: *node_menus
     config:
       temperature: 0.3
@@ -137,32 +139,40 @@ nodes:
       transcripts: 3
       transcript_chars: 2200
       transcript_rounds: 0
-      discretionary_chars: 7500
+      # Without a bound one reply in 36 worked on to `max_tokens` and named no cluster.
+      notes_chars: 8000
+      panels: [task_context, rendered_prompt, detectable_move, confounds, budget_state, evidence_health, diagnostics,
+        parent_rows, mutation_memory, l1_failures]
     description: >-
       L1 Critique: reads every row of the parent, names the rule behind the ones it misses, and writes the
       critique L1 Generate reads next round.
   l2_context:
     member: l2_context
-    optimizer: *layout_lever
+    optimizer: &panel_lever
+      param_keys: [panels]
+      param_allowed_values: *node_menus
     config:
       temperature: 0.3
       prompt_family: l2_context
       prompt_version: 1
       max_tokens: 8000
-      discretionary_chars: 5500
+      panels: [skill_tiers, rendered_prompt, measurand, confounds, budget_state, plan, l3_to_l2_note, evidence_health,
+        diagnostics, critique, mutation_memory, guard_breaches, l1_overrides, l1_panels, l2_recombination_pool,
+        rebase_capability, terminate_capability]
     description: >-
       L2 Context: judges whether L1's edits are diverse and tailored enough, and acts where they are not:
       a note L1 reads, the panels it is shown, how widely it explores. Fires on L1 stall, or on a round
       whose edits all aim at one failure.
   l3_plan:
     member: l3_plan
-    optimizer: *layout_lever
+    optimizer: *panel_lever
     config:
       temperature: 0.5
       prompt_family: l3_plan
       prompt_version: 1
       max_tokens: 8000
-      discretionary_chars: 6400
+      panels: [skill_tiers, measurand, confounds, budget_state, plan, evidence_health, diagnostics, critique,
+        l1_failures, guard_breaches, rebase_capability, terminate_capability]
     description: >-
       L3 Plan: rewrites the strategy. Fires on L2 stall.
   # The stall ladder: fires `l2_context` / `l3_plan` at the boundary after a round, and decides
@@ -273,7 +283,7 @@ resolved_prompts:
       candidate prompt yourself.
     task_intent: >-
       Decide whether L1's edits are DIVERSE enough and TAILORED enough, and act where they are not. Your
-      note is what L1 reads before its next edits. Beside it you hold l1_layout and l1_overrides, and
+      note is what L1 reads before its next edits. Beside it you hold l1_overrides, and
       recombinations where a RECOMBINATION POOL is shown — nothing else.
     instruction: |-
       Judge ALREADY TRIED as one list:
@@ -281,8 +291,8 @@ resolved_prompts:
         TAILORED — which edits act on the step a CRITIQUE cluster names? An edit that would read the same on any task is aimed at no failure, one whose targets stay wrong missed the step, and a cluster no edit acted on is still open.
 
       THEN ACT. In the note, name the edits that are one mechanism and the kind of change none has tried, or the open cluster by its rows. Say what to do differently, never the wording: the edits are L1's. Where they are diverse and tailored as they are, say so and pull no lever — a small draw can miss a good edit. Beside the note, at most ONE lever:
-        l1_layout — add a panel CURRENT L1 LAYOUT does not list, when the edits miss for evidence L1 lacks. It renders with L1's other evidence, and no later fire removes it.
-        l1_overrides — temperature / n_variants, when the variants of one round repeat each other.
+        l1_overrides.panels — the whole list L1 reads from now on, when the edits miss for evidence L1 lacks: what L1 PANELS says it reads, and the panel you add. One you leave out is taken away.
+        l1_overrides.temperature / n_variants — when the variants of one round repeat each other.
 
       THE FRAMING IS EVIDENCE: what the OPERATOR measured across many runs, a fact to weigh, never a command. Where it says an approach backfires here, do not route L1 into it.
 
@@ -294,8 +304,7 @@ resolved_prompts:
       Return JSON: the note on every fire, null for each lever you leave.
       {
         "note": "at most 3 sentences",  // ALWAYS — the edits by label, the rows as #id, then what the next edits must do differently
-        "l1_layout": {"problem_description": ["<panel>", ...]},
-        "l1_overrides": {"temperature": <number or null>, "n_variants": <integer or null>}
+        "l1_overrides": {"temperature": <number or null>, "n_variants": <integer or null>, "panels": <["<panel>", ...] or null>}
       }
       L1 owns pipeline_params; your output is attention and exploration, never candidate values.
   l3_plan/1:
@@ -304,8 +313,7 @@ resolved_prompts:
       L1 and L2 have both stalled. Replan the strategy so the next L2 fire steers L1 differently.
     instruction: >-
       Propose a categorically different strategy, not a refinement of this one. Runtime-failure
-      patterns below are discovered constraints — steer around them. L2 OUTPUT FAILURES mean
-      validators caught L2 emitting broken output: coach L2 out of that mode in the plan text.
+      patterns below are discovered constraints — steer around them.
     thinking_style: >-
       Before replanning, name the pipeline dimensions the data shows as under-explored — the plan's
       job is to send the search somewhere it has not been, not to restate where it has.

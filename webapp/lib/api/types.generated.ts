@@ -2326,7 +2326,6 @@ export interface L2ContextReply {
    * next ones must do differently — or that they are diverse and tailored as
    * they are. Required on every fire, including one that pulls no lever. */
   note: string;
-  l1_layout: Record<string, string[]>;
   l1_overrides: L1Overrides;
   recombinations: L1Recombination[];
 }
@@ -2355,6 +2354,8 @@ export interface L1Overrides {
   temperature: number | null;
   /** How many variants L1 writes. */
   n_variants: number | null;
+  /** Every panel L1 reads from now on: one left out is taken away. */
+  panels: string[] | null;
 }
 
 export interface L3PlanReply {
@@ -2890,7 +2891,7 @@ export interface RoundAudit {
 export interface RoundWarningRecord {
   timestamp: string;
   record_type: 'round_warning';
-  kind: 'layer_parse_failure' | 'injection_budget_overrun' | 'derived_file_stale' | 'cells_unbanked' | 'origin_unpaired';
+  kind: 'layer_parse_failure' | 'derived_file_stale' | 'cells_unbanked' | 'origin_unpaired';
   severity: 'warning' | 'error';
   message: string;
   round: number | null;
@@ -5442,7 +5443,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "6dda7b0dffd2be12";
+export const SERVED_CONTRACT = "93243419c7034ed7";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

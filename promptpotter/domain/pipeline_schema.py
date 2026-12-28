@@ -729,6 +729,14 @@ class NodeParam(NamedTuple):
     value_schema: dict[str, Any] | None  # its stated JSON Schema; `None`: the node states a type alone
     knob: Mapping[str, Any]  # the `NodeConfigParam` facts its member's knob declares; `{}` where none
 
+    def read(self, value: Any) -> Any:
+        """*value* as it is laid: a set (``uniqueItems``) in its schema's own order, so an order is no second value."""
+        schema = self.value_schema or {}
+        if not schema.get("uniqueItems") or not isinstance(value, list):
+            return value
+        words = schema["items"]["enum"]
+        return [*(word for word in words if word in value), *(said for said in value if said not in words)]
+
 
 # The layer that laid a value, stamped BY a fold, never diffed against it; declared in fold order,
 # a later layer winning. A run's config folds `default` (`defaults.yaml`) through `start`, a

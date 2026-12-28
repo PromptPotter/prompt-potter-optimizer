@@ -72,12 +72,10 @@ campaign:
         config:
           n_variants: 3
           length_budget: 2000
-          # Up to two seats' whole inner runs, every round and arm, as far as the share holds them.
+          # Up to two seats' inner runs, every round and arm, each cut past what two of them cost whole.
           transcripts: 2
-          transcript_chars: unbounded
-          discretionary_chars: 18000
-      # The critique reads every search seat's whole inner run. Its transcripts are mandatory, so
-      # they sit outside its share.
+          transcript_chars: 8000
+      # The critique reads every search seat's whole inner run.
       l1_critique:
         config:
           transcripts: unbounded

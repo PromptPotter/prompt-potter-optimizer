@@ -100,7 +100,7 @@ def carried_writes(
                 shown = f"{value!r} ({type(value).__name__})"
                 failures.append(_off_carrier(locus, shown, [row.json_type, *row.words], ValidationReason.TYPE_MISMATCH))
             else:
-                config.setdefault(name, {})[key] = value
+                config.setdefault(name, {})[key] = row.read(value)
     return prompts, config, failures
 
 

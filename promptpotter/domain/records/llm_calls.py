@@ -117,15 +117,8 @@ class LLMCallStartRecord(CycleRecord):
     round: int | None = None
     model: str | None = None
     prompt_chars: int = 0
-    # Injection name → rendered chars. Empty for a node composing no layout and on a cache replay.
+    # Injection name → rendered chars. Empty for a node reading no panel and on a cache replay.
     injection_chars: dict[str, int] = Field(default_factory=dict)
-    # What the node's ceiling REFUSED, per panel; `injection_chars` reports only what SURVIVED.
-    injection_dropped: dict[str, int] = Field(default_factory=dict)
-
-    @property
-    def refused_panels(self) -> list[str]:
-        """Dropped WHOLE, nothing surviving in ``injection_chars``; a THINNED panel is not one."""
-        return sorted(n for n in self.injection_dropped if n not in self.injection_chars)
 
 
 class LLMCallProgressRecord(CycleRecord):

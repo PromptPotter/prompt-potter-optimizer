@@ -162,7 +162,7 @@ class Consultation(NamedTuple):
 
     @property
     def filled(self) -> FilledPrompt:
-        return FilledPrompt({}, {"consultation_instruction": self.instruction})
+        return FilledPrompt({"consultation_instruction": self.instruction})
 
 
 async def checkin_ask(asked: Consultation, stores: Stores) -> CallAsk:

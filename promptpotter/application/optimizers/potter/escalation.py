@@ -13,7 +13,7 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
     StandingForkProposal,
 )
 from promptpotter.application.optimizers.potter.knobs import EscalationLadder, L1GenerateKnobs
-from promptpotter.application.optimizers.potter.records import L1Layout, Ladder, LayerCounters, Recombination
+from promptpotter.application.optimizers.potter.records import Ladder, LayerCounters, Recombination
 from promptpotter.domain.arms import ArmState, is_leader_eligible
 from promptpotter.domain.campaign_config import ConfigPatch
 from promptpotter.domain.fork import Declined, ForkDecline, ForkSpec, ForkTrigger, RebaseRequest
@@ -43,7 +43,6 @@ class EscalationRule(enum.StrEnum):
     L1_EDITS_ALIKE = "l1_edits_alike"
     L1_TO_L2 = "l1_to_l2"
     L2_PATIENCE_SPENT = "l2_patience_spent"
-    L1_LAYOUT_REFUSED = "l1_layout_refused"
 
 
 def edits_alike(edits: Iterable[ArmState], clusters: Sequence[Collection[int]]) -> bool:
@@ -96,7 +95,7 @@ class PotterPhase(enum.StrEnum):
 @dataclass(frozen=True, kw_only=True)
 class LadderAsk:
     """L3's gate is read on every ask and binds only past L2's patience; each layer as the ask read
-    it off the ladder it asks of, its ``entered_round`` ``None`` only on a heal's unseeded layer."""
+    it off the ladder it asks of."""
 
     next_action: NextAction
     l2: LayerCounters
@@ -105,11 +104,6 @@ class LadderAsk:
     @property
     def stop_reason(self) -> StopReason | None:
         return StopReason.OPTIMIZER_EXHAUSTED if self.next_action is NextAction.STOP_L3_PATIENCE else None
-
-    @classmethod
-    def held(cls, ladder: Ladder) -> Self:
-        """A heal's: no gate read it, so it fires L3 on the counters the ladder holds."""
-        return cls(next_action=NextAction.FIRE_L3, l2=ladder.l2, l3=ladder.l3)
 
 
 def bank_round(ladder: Ladder, stall: StallEffect) -> Ladder:
@@ -178,10 +172,6 @@ class TransitionResult:
     # None where L3 answered a control alone: the standing plan stays.
     plan: str | None = None
     l3_note: str = ""
-    l1_layout: L1Layout | None = None
-    # The L3 force-trigger reads this, never the L2 guard breaches, which also carry SOFT reports.
-    l1_layout_refused: bool = False
-    l2_guard_breaches: list[ValidatorOutcome] = field(default_factory=list)
     l3_guard_breaches: list[ValidatorOutcome] = field(default_factory=list)
     controls: LayerControls = field(default_factory=LayerControls)
     # L2's as a recombination host: the children the next round's L1 adds.
@@ -193,12 +183,7 @@ class TransitionResult:
 @dataclass(frozen=True)
 class Fire:
     cause: str
-    # A heal's is `LadderAsk.held`: it answers a refused L2 edit, not a stall, and spends no L3 patience.
     ask: LadderAsk
-
-    @property
-    def heal(self) -> bool:
-        return self.cause == EscalationRule.L1_LAYOUT_REFUSED
 
 
 def stand_decline(arm: ArmState, reading: PairedReading) -> Declined | None:
@@ -271,5 +256,3 @@ class L2EscalationTrigger(DecisionInputs, kind="l2_escalation_trigger"):
 
 class L3EscalationTrigger(DecisionInputs, kind="l3_escalation_trigger"):
     reading: EscalationReading
-    heal: bool
-    l2_guard_breaches: list[str]

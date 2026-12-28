@@ -37,7 +37,7 @@ def test_a_full_chain_answer_never_replays_across_a_later_nodes_change(tmp_path:
     later_node_changed: NodeChain = [
         ("l1_generate", NodeCall()),
         ("l1_critique", NodeCall()),
-        ("l2_context", NodeCall.model_validate({"layout": {"problem_description": ["critique"]}})),
+        ("l2_context", NodeCall.model_validate({"panels": ["critique"]})),
         ("l3_plan", NodeCall()),
     ]
     kept, aime = filed_under(chain, "promptpotter-self"), filed_under(dataset_hash="aime")

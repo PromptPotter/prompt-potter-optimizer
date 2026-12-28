@@ -53,6 +53,10 @@ class InnerCellFacts(FrozenModel):
     bench_final_lift: Estimate | None = Field(
         description="The last standing selection's held-out headline less the origin's"
     )
+    search_usd_at_most: float = Field(
+        description="What its search incurred, a replayed call at its first bill and no held-out pass in it; a call whose "
+        "bill was never read at the most it may have cost"
+    )
     nodes_called: list[str] = Field(
         description="Sorted, each node its run's ledger banked a call of: the nodes that ran"
     )

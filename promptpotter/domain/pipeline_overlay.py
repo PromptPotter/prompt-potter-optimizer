@@ -58,6 +58,7 @@ def moved_writes(
     for name, written in overlay.items():
         held: dict[str, object] = params.node(name).laid_keys()
         if (node := schema.get_node(name)) is not None:
+            written = {key: node.param_row(key).read(value) for key, value in written.items()}
             for key in written.keys() - held.keys():
                 if (runs := runs_or_default(node, key, held)) is not None:
                     held[key] = runs

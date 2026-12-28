@@ -9,12 +9,7 @@ from pydantic import BaseModel
 
 from promptpotter.domain.arms import Replied
 from promptpotter.domain.failures import OptimizerPromptParseError
-from promptpotter.domain.optimizer_template import (
-    NO_INJECTIONS,
-    FilledPrompt,
-    InjectionBreakdown,
-    OptimizerPromptTemplate,
-)
+from promptpotter.domain.optimizer_template import FilledPrompt, OptimizerPromptTemplate
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.records.llm_calls import REPLY_KINDS, FiledReply, LLMCallRecord, LLMCallStartRecord
 from promptpotter.domain.spend import Budget, TokenAccount
@@ -98,7 +93,7 @@ class _Call:
     merged: NodeCall
     request: ChatRequest
     context: LLMCallContext
-    injections: InjectionBreakdown
+    injection_chars: dict[str, int]
     started: float
     call_id: str
 
@@ -116,7 +111,7 @@ def _sampled_at(merged: NodeCall) -> float:
 
 
 def _announce(call: _Call) -> None:
-    context, label, injections = call.context, call.label, call.injections
+    context, label = call.context, call.label
     prompt_chars = sum(len(m.get("content") or "") for m in call.request.messages)
     start_record = LLMCallStartRecord(
         call_id=call.call_id,
@@ -124,8 +119,7 @@ def _announce(call: _Call) -> None:
         round=context.round_num,
         model=call.merged.model,
         prompt_chars=prompt_chars,
-        injection_chars=dict(injections.chars),
-        injection_dropped=dict(injections.dropped),
+        injection_chars=call.injection_chars,
     )
     append_record(start_record)
 
@@ -198,7 +192,7 @@ def _failed_record(call: _Call, failure: BaseException, trace_meta: dict[str, An
 
 async def llm_call(messages: list[ChatMessage], *, context: LLMCallContext) -> Replied[LLMResponse]:
     """A free-text call: its reply as sent, with the call that said it."""
-    call_id, answered = await _asked(messages, context=context)
+    call_id, answered = await _asked(messages, context=context, injection_chars={})
     return Replied(answered.response, call_id, context.node)
 
 
@@ -226,7 +220,7 @@ async def _asked(
     messages: list[ChatMessage],
     *,
     context: LLMCallContext,
-    injections: InjectionBreakdown = NO_INJECTIONS,
+    injection_chars: dict[str, int],
     trace_meta: dict[str, Any] | None = None,
     response_model: type[BaseModel] | None = None,
     response_schema: dict[str, Any] | None = None,
@@ -241,7 +235,7 @@ async def _asked(
         merged=merged,
         request=_request(merged, messages, response_model, response_schema),
         context=context,
-        injections=injections,
+        injection_chars=injection_chars,
         started=time.monotonic(),
         call_id=uuid.uuid4().hex,
     )
@@ -298,7 +292,7 @@ async def answer[M: BaseModel](
         response_model=reply,
         response_schema=response_schema,
         context=context,
-        injections=filled.injections,
+        injection_chars={name: len(text) for name, text in filled.rendered.items() if text},
         trace_meta={"template_name": context.node, "template_fields": template.prompt_fields()},
     )
     # The cache bound the reply to *reply* before it kept or replayed it.

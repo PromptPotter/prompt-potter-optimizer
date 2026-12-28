@@ -410,7 +410,7 @@ What is true of L4 is [`../concepts/l4.md`](../concepts/l4.md)'s. Owed:
      [#97](https://github.com/PromptPotter/prompt-potter-optimizer/issues/97)). Once L2 writes them (chain w97c), a
      run started at NPO's point under `escalation_ladder: full` screens variations of it on evidence.
    - **Across runs, L4 learns those parameters.** A layer's steer is a lever
-     (`application/optimizer_manifest.py::_steer_levers`), so the outer arms lay the same values, with NPO's start
+     (`application/optimizer_manifest.py::ManifestSelection.lever_schemas`), so the outer arms lay the same values, with NPO's start
      as the outer origin.
    - **Then L4 unfreezes structure, one switch at a time:** the keep rule, the selector, the race, the minibatch
      size. Each becomes an outer lever until L4 searches potter's full space rather than NPO's. A manifest row

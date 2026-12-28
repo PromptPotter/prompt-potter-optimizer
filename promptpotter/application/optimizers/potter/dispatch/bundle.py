@@ -32,9 +32,6 @@ SCHEMA_DESCRIPTION_MAX_CHARS = 400
 
 L3_PLAN_MAX_CHARS = 800
 L3_NOTE_MAX_CHARS = 150
-# Above the critique distiller's whole quota (`schemas.py::L1CritiqueOutput`): `CLUSTERS_MAX`
-# clusters (mechanism, `CLUSTER_IDS_SHOWN` ids, claim) + priority_fix + axes; a runaway backstop.
-CRITIQUE_MAX_CHARS = 6000
 SCHEMA_DESCRIPTIONS_INSTRUCTION = (
     "Each `output_schema_descriptions.<path>` key rewrites the JSON-Schema "
     "`description` of that field on this node's OWN output schema. This prose sits "
@@ -53,16 +50,6 @@ SCHEMA_RENAME_INSTRUCTION = (
     "honour makes the round unparseable and scores it maximally dirty."
 )
 
-LAYOUT_SCHEMA_INSTRUCTION = (
-    "Where in the reader node's own prompt each evidence panel is rendered. A region is a "
-    "position in that prompt, never the target-prompt field the evidence is about: the "
-    "reader gets every placed panel whichever region holds it. Keyed by REGION — the "
-    "properties are the only regions there are — each listing the panels to place there: a "
-    "listed panel MOVES to that region, an omitted one stays where it is, and a panel is only "
-    "ever in one place."
-)
-
-
 AXES_ENUM_PREVIEW = 4
 TRANSCRIPT_QUERY_CAP = 1200
 SHARED_OPENING_MARK = "[…the shared opening]"
@@ -75,13 +62,19 @@ LOOP_NOVELTY = 0.05
 DEGENERATE_TRACE_CAP = 600
 MISS_NOTE_CAP = 120
 MISS_STEP_CAP = 160
-# Each bounds a mandatory panel, so its node's prompt, on a dataset of any size: a row's query takes
+# Each bounds a panel, so its node's prompt, on a dataset of any size: a row's query takes
 # `TRANSCRIPT_QUERY_CAP` of it at most, and as many rows show as it holds. `failing_samples` on `l1_generate`:
 MISS_PANEL_CHARS = 8000
 # `parent_rows` on the critique, whose largest measured one ran 32,523, and the least it cuts a question to:
 PARENT_ROWS_CHARS = 40000
 ROW_QUERY_MIN = 300
-# These two bound the mandatory `mutation_memory`: its rounds, and an edit's mechanism before the newest of them.
+# `sample_transcripts`, and in it one row's run and each of its other texts where `transcript_chars` is unbounded,
+# so the first row always fits:
+TRANSCRIPTS_CHARS = 120000
+TRANSCRIPT_RUN_MAX = 60000
+TRANSCRIPT_TEXT_MAX = 10000
+BLOCK_POOL_CHARS = 8000
+# These two bound `mutation_memory`: its rounds, and an edit's mechanism before the newest of them.
 MEMORY_ROUND_CAP = 4
 OLDER_MECHANISM_CAP = 160
 # One loss is a noisy cell's chance flip; from here it is evidence about EDITING.

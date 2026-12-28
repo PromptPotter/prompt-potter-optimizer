@@ -1,6 +1,5 @@
 import enum
 from collections.abc import Sequence
-from typing import cast
 
 from pydantic import Field
 
@@ -9,24 +8,8 @@ from promptpotter.domain.failures import ValidationReason
 from promptpotter.domain.optimizer_state import RoundOutput, StateSlice
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import StallEffect
-from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.validators import ValidatorOutcome
-
-
-class L1Layout(StrictModel):
-    # Declared in render order: `model_dump()` puts it on disk and `dispatch/layout.py` asserts it.
-    persona: list[str] = Field(default_factory=list)
-    task_intent: list[str] = Field(default_factory=list)
-    thinking_style: list[str] = Field(default_factory=list)
-    problem_description: list[str] = Field(default_factory=list)
-
-    def all_placeholders(self) -> list[str]:
-        return [name for region in type(self).model_fields for name in self.region(region)]
-
-    def region(self, name: str) -> list[str]:
-        if name not in type(self).model_fields:
-            raise KeyError(f"Unknown L1 layout region: {name}")
-        return cast("list[str]", getattr(self, name))
 
 
 class Recombination(FrozenModel):
@@ -56,10 +39,6 @@ class L2Memory(StateSlice, kind="l2_memory"):
     )
     for_round: int | None = Field(
         default=None, description="The round that fire wrote for; any other round's L1 adds none of its children."
-    )
-    guard_breaches: list[ValidatorOutcome] = Field(
-        default_factory=list,
-        description="What the post-parse guards caught on L2's last output; rendered to L2 next fire.",
     )
 
     def standing_note(self, rounds: Sequence[Round]) -> str:
@@ -114,7 +93,7 @@ class L1Readout(RoundOutput, kind="l1_readout"):
 
 
 class ExplorationBudget(enum.StrEnum):
-    """ONE source for the ``escalation_panel`` signal and what a citation may be (`registry.py::citable_fields`)."""
+    """ONE source for the ``escalation_panel`` and what a citation may be (`l1.py::citable_fields`)."""
 
     TIGHT = "tight"  # improving — exploit the parent
     NORMAL = "normal"  # stalling — an empty citation permitted

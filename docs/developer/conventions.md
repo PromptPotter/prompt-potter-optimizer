@@ -27,7 +27,7 @@ Rules not derivable from the code. Root [`CLAUDE.md`](../../CLAUDE.md) holds the
 - **Schema field order IS generation order.** Reasoning fields go above the fields they justify; a `description=` is prompt, measured like any prompt edit ([`../research/structured-output.md`](../research/structured-output.md)).
 - **A parameter that changes what a number MEANS takes no default** (`WalkOpening` takes `measured`).
 - **A query module reads a persisted document through its MODEL**, never as a dict; a dict walk survives only in a cross-cycle survey (`read_json_tolerant(path, json.loads)`).
-- **String-keyed *call* dispatch is a defect** — a `match` with literal calls, a registration decorator (`@signal`), or an enum-keyed dict with an import-time completeness assert. String-keyed *data* is fine.
+- **String-keyed *call* dispatch is a defect** — a `match` with literal calls, a registration decorator, or an enum-keyed dict with an import-time completeness assert. String-keyed *data* is fine.
 - **A function-local import of our own package goes to module scope**; an optional extra's own import stays where it is used ([`../decisions.md`](../decisions.md) § 0006).
 - **An immutable record is written one way per role**: a record crossing a seam (disk, wire, ledger) is a `FrozenModel`; a local value is a `NamedTuple`. A frozen `dataclass` or a `StrictModel` standing for either converts when a chain touches its file, never in a sweep.
 - **Simplify by subtracting a concept, never relocating one.** A shared helper earns its place at ≥3 call sites, or when it removes a concept or holds an invariant callers must not diverge from.
@@ -36,7 +36,7 @@ Rules not derivable from the code. Root [`CLAUDE.md`](../../CLAUDE.md) holds the
 
 Ask in order: what enforces the fitness contract (bounded, subset-invariant, candidate-varying)? where does missing data become a plausible number? what is unbounded? what fact has two owners? Report only after call sites are traced and bodies read, and fix it in the pass that found it; only blocked or multi-arc work is filed, under its root ([`../specs/code-debt-cleanup.md`](../specs/code-debt-cleanup.md)).
 
-**Not debt:** UI placeholders naming themselves; per-injection `char_cap`; the `application/intelligence/ ↮ application/bench/` split; abstract/`Protocol` bodies; guards at external-input sites; validators on `extra='forbid'` config models; a private helper with one caller in the same file.
+**Not debt:** UI placeholders naming themselves; a panel's own character bound; the `application/intelligence/ ↮ application/bench/` split; abstract/`Protocol` bodies; guards at external-input sites; validators on `extra='forbid'` config models; a private helper with one caller in the same file.
 
 ## Git
 

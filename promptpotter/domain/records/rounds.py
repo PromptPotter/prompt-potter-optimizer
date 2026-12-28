@@ -150,8 +150,6 @@ class ArmRecord(CycleRecord):
 RoundWarningKind = Literal[
     # An L2/L3 reply that never parsed: its refinement is discarded, the prior framing kept.
     "layer_parse_failure",
-    # A state panel over its runaway backstop: the items past it never reach the LLM.
-    "injection_budget_overrun",
     # A projection that could not write its derived file: the line landed, the file is stale until its next write.
     "derived_file_stale",
     # A stopped walk whose returned cells could not be banked: a resume re-measures them.

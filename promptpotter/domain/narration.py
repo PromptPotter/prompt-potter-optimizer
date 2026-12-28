@@ -511,17 +511,9 @@ class Narration:
         return _Line("warn", f"{held} holds for your arms", detail, round=live)
 
     def _call_start(self, record: LLMCallStartRecord) -> _Line:
-        # The alarm is a REFUSED panel, never a big prompt: a mandatory floor is admitted whatever it costs.
-        refused, chars = record.refused_panels, record.prompt_chars
-        detail = _joined(
-            [
-                record.model or "default",
-                f"{chars:,}c prompt" if chars > 0 else None,
-                f"NO ROOM: {', '.join(refused[:3])}" if refused else None,
-            ]
-        )
-        label = _node_label(record.node, record.round)
-        return _Line("warn" if refused else "live", label, detail, round=record.round)
+        chars = record.prompt_chars
+        detail = _joined([record.model or "default", f"{chars:,}c prompt" if chars > 0 else None])
+        return _Line("live", _node_label(record.node, record.round), detail, round=record.round)
 
     def _call(self, record: LLMCallRecord) -> _Line:
         self._waits.pop(record.call_id, None)

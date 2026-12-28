@@ -96,14 +96,14 @@ A fatal code is one row of the failure map, and every failure is two axes. The D
 its score effect and lifecycle; the NURSE OWNER falls out of the record: only a `RuntimeFailure` carries a choice,
 `owner: NurseOwner` ∈ {L1, OPERATOR}.
 
-| | Failure 1 | Failure 2 | Failure 3 | Failure 4 |
-|---|---|---|---|---|
-| Producer → Nurse | L1 → L1 | L1 → L1 / OPERATOR | L2 → L3 | L2 → L3 |
-| Detector | `children.py::admission_failures`, potter's `validators.py`, at parse | `DegradationCheck`, mid-eval | L2's patience (`potter/members.py::Escalation.act`) | `dispatch/layout.py::validate_l1_layout`, post-parse |
-| Record | `ValidationFailure` | `RuntimeFailure` | (patience event) | `ValidatorOutcome` |
-| Storage | the arm's `validation_failures`; a round with no arm, `L1Readout.l1_parse_failure` | `Cycle.runtime_failures`, off the banked rounds | the ladder's L2 `stall_count` | `L2Memory.guard_breaches` |
-| Nurse's writeback | L1 re-proposes a valid override | L1 retunes the node · or the operator trims schema/model | `L3Memory.plan` | `L3Memory.plan` |
-| Score effect | synthetic 0 | real score, candidate eliminated mid-eval | none | none: fires after L2 ran |
+| | Failure 1 | Failure 2 | Failure 3 |
+|---|---|---|---|
+| Producer → Nurse | L1 → L1 | L1 → L1 / OPERATOR | L2 → L3 |
+| Detector | `children.py::admission_failures`, potter's `validators.py`, at parse | `DegradationCheck`, mid-eval | L2's patience (`potter/members.py::Escalation.act`) |
+| Record | `ValidationFailure` | `RuntimeFailure` | (patience event) |
+| Storage | the arm's `validation_failures`; a round with no arm, `L1Readout.l1_parse_failure` | `Cycle.runtime_failures`, off the banked rounds | the ladder's L2 `stall_count` |
+| Nurse's writeback | L1 re-proposes a valid override | L1 retunes the node · or the operator trims schema/model | `L3Memory.plan` |
+| Score effect | synthetic 0 | real score, candidate eliminated mid-eval | none |
 
 Two rules a new row keeps: every `content_empty` row is gated on the result not having answered (the advisory
 describes one ATTEMPT; the backend's retry beside it can succeed), and a fatal code is deterministic for the whole

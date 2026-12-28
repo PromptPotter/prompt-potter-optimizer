@@ -50,9 +50,9 @@ The layout (`dataset.yaml` with `source:` / `pipeline:` / `campaign:` / `panel:`
 
 ---
 
-## 4. DispatchHub injection keys
+## 4. DispatchHub panels
 
-The contract is the mechanism, not the slot list: `dispatch/facade.py::injection_table()`, per-slot detail in [`dispatch-hub.md`](../concepts/dispatch-hub.md) § Reference.
+The contract is the mechanism, not the list: `dispatch/library.py::PANELS`, per-panel detail in [`dispatch-hub.md`](../concepts/dispatch-hub.md) § Reference.
 
 ## 4b. Roots — where the package reads and writes
 

@@ -22,11 +22,10 @@ from pydantic_core import PydanticCustomError
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     L3_NOTE_MAX_CHARS,
     L3_PLAN_MAX_CHARS,
-    LAYOUT_SCHEMA_INSTRUCTION,
     MARKUP,
     RecombinationOffer,
 )
-from promptpotter.application.optimizers.potter.dispatch.layout import L1_GENERATE_LAYOUT, layout_json_schema
+from promptpotter.application.optimizers.potter.dispatch.library import PANELS, Names, Shown, panel_set
 from promptpotter.domain.failures import ValidationReason
 from promptpotter.domain.optimizer_template import FILED, OptimizerResponseModel, on_arrival, unbounded_arrays
 from promptpotter.domain.records.llm_calls import REPLY_KINDS
@@ -35,12 +34,9 @@ from promptpotter.shared.answer_text import truncate
 
 
 def _truncate(max_len: int) -> Callable[[Any], Any]:
-    """Pydantic's ``max_length`` alone would discard the ENTIRE reply on one overrun and force a paid repair.
-    A dict's lists are each cut: a layout edit's regions."""
+    """Pydantic's ``max_length`` alone would discard the ENTIRE reply on one overrun and force a paid repair."""
 
     def _v(value: Any) -> Any:
-        if isinstance(value, dict):
-            return {key: _v(held) for key, held in value.items()}
         if isinstance(value, (str, list)) and len(value) > max_len:
             return value[:max_len]
         return value
@@ -103,9 +99,6 @@ CRITIQUE_SENTENCE_WORDS = 35
 # A cluster is a MECHANISM, and one row shows no mechanism: the next generator rewrites around that row.
 CLUSTER_ROWS_MIN = 2
 CLUSTERS_MAX = 8
-# The wire's own `maxLength`: no prompt reads the notes, so a host's grammar may cut them where it stands and the reply
-# goes on to its clusters; without it one reply in 36 worked on to `max_tokens` and named none.
-CRITIQUE_NOTES_MAX = 8000
 
 
 class VariantEvidenceGrounding(OptimizerResponseModel):
@@ -150,15 +143,18 @@ class L1Variant(OptimizerResponseModel):
         )
     )
     # Rows, never a label: a name is coined freely, an id is checked against the prompt.
-    targets_rows: list[int] = Field(
+    targets_rows: Annotated[list[int], Names(Shown.ROWS)] = Field(
         default_factory=list,
         json_schema_extra={"minItems": CLUSTER_ROWS_MIN},
         description="The rows this edit must hold for, by their `[#id]` marks — at least two.",
     )
     # A field left unedited is no key, so nothing restates the parent.
-    edits: list[L1Edit] = Field(default_factory=list)
+    edits: Annotated[list[L1Edit], Names(Shown.PROMPT)] = Field(default_factory=list)
     pipeline_overlay: Annotated[
-        dict[str, dict[str, Any]], WithJsonSchema(_PER_PIPELINE), on_arrival(_one_script_values)
+        dict[str, dict[str, Any]],
+        WithJsonSchema(_PER_PIPELINE),
+        on_arrival(_one_script_values),
+        Names(Shown.PARAMS, optional=True),
     ] = Field(
         default_factory=dict,
         description=(
@@ -170,7 +166,7 @@ class L1Variant(OptimizerResponseModel):
             "already runs at is no change."
         ),
     )
-    shots: Annotated[dict[str, list[int]], WithJsonSchema(_PER_PIPELINE)] = Field(
+    shots: Annotated[dict[str, list[int]], WithJsonSchema(_PER_PIPELINE), Names(Shown.SHOTS, optional=True)] = Field(
         default_factory=dict,
         description="Per prompt node, the shots it runs with: demo-pool ids from the DEMO POOL "
         "panel, in order. Replaces that node's list; null keeps it.",
@@ -280,7 +276,7 @@ class FailureCluster(OptimizerResponseModel):
         )
     )
     # A host may ignore `minItems`; `critique_response_model` drops what it does not hold.
-    sample_ids: list[int] = Field(
+    sample_ids: Annotated[list[int], Names(Shown.ROWS)] = Field(
         json_schema_extra={"minItems": CLUSTER_ROWS_MIN},
         description=(
             "The rows showing this mechanism, by the `[#id]` marks in the panels — at least two, "
@@ -296,7 +292,6 @@ class L1CritiqueOutput(OptimizerResponseModel):
     # truncation takes.
     notes: str = Field(
         default="",
-        json_schema_extra={"maxLength": CRITIQUE_NOTES_MAX},
         description="Your working, before any cluster: each condition with its answer, tested on the rows shown.",
     )
     # A host may ignore `maxItems`: the cap is `_capped`'s, after the drop.
@@ -345,16 +340,17 @@ def _struck(clusters: list[FailureCluster], *, marked: frozenset[int]) -> list[F
     return kept[:CLUSTERS_MAX]
 
 
-def critique_response_model(marked: frozenset[int], *, notes: bool) -> type[L1CritiqueOutput]:
+def critique_response_model(marked: frozenset[int], *, notes_chars: int) -> type[L1CritiqueOutput]:
     """`_struck` over the *marked* roster; the reply's valid clusters, fix and axes stand. The wire
     bounds a cluster's ids by that roster's size, the one bound `_struck` already parses to, and a
-    call asked for its *notes* must say them, a nullable field being one a model may skip; one not asked has no such field."""
+    call asked for its notes must say them, a nullable field being one a model may skip. No prompt reads them, so a
+    host's grammar may cut them at *notes_chars* and the reply goes on to its clusters; at 0 it has no such field."""
 
     def _capped(_cls: type, clusters: list[FailureCluster]) -> list[FailureCluster]:
         return _struck(clusters, marked=marked)
 
     ids, working = FailureCluster.model_fields["sample_ids"], L1CritiqueOutput.model_fields["notes"]
-    said = Field(json_schema_extra=working.json_schema_extra, description=working.description)
+    said = Field(json_schema_extra={"maxLength": notes_chars}, description=working.description)
     highlights = L1CritiqueOutput.model_fields["failure_highlights"]
     spans: dict[str, Any] = {"minItems": CLUSTER_ROWS_MIN, "maxItems": rows_bound(len(marked))}
     cluster = create_model(
@@ -365,7 +361,7 @@ def critique_response_model(marked: frozenset[int], *, notes: bool) -> type[L1Cr
     return create_model(
         "L1CritiqueOutput",
         __base__=L1CritiqueOutput,
-        notes=(str, said) if notes else (SkipJsonSchema[str], ""),
+        notes=(str, said) if notes_chars else (SkipJsonSchema[str], ""),
         failure_highlights=(
             list.__class_getitem__(cluster),
             Field(
@@ -442,26 +438,34 @@ class LayerControls(OptimizerResponseModel):
         return reply if isinstance(reply, LayerControls) else cls()
 
 
-def _layout_edit(withheld: frozenset[str]) -> tuple[BeforeValidator, WithJsonSchema]:
-    """What `l1_layout` carries less the *withheld* panels, on a plain dict on purpose (typed, one
-    off-enum panel fails the whole model before `validate_l1_layout` can report it): each region's
-    list cut at the panels it may place, as its wire's ``maxItems`` states."""
-    spec = L1_GENERATE_LAYOUT
-    schema = layout_json_schema(spec, description=LAYOUT_SCHEMA_INSTRUCTION, withheld=withheld)
-    return BeforeValidator(_truncate(len(spec.possible - withheld))), WithJsonSchema(schema)
+# A `panels` list as any schema states it: `domain/pipeline_schema.py::NodeParam.read` orders by its enum.
+PANEL_MENU: dict[str, Any] = {
+    "type": "array",
+    "items": {"type": "string", "enum": list(PANELS)},
+    "maxItems": len(PANELS),
+    "uniqueItems": True,
+}
 
 
 class L1Overrides(OptimizerResponseModel):
     temperature: NonNegativeWireFloat | None = Field(None, description="L1's sampling temperature.")
     n_variants: WireInt | None = Field(None, ge=1, description="How many variants L1 writes.")
+    panels: (
+        Annotated[
+            list[str],
+            WithJsonSchema(PANEL_MENU),
+            on_arrival(lambda asked: panel_set(asked, "l1_generate", L1GenerateOutput)),
+        ]
+        | None
+    ) = Field(None, description="Every panel L1 reads from now on: one left out is taken away.")
 
 
 class L2ContextOutput(OptimizerResponseModel):
     """Carries neither ``task_context`` (operator-authored, frozen for the run) nor ``action``."""
 
     # First, so the edits are judged before a lever is named; optional at PARSE time only, so a fire that omits it
-    # still lands its layout edit.
-    note: Annotated[str, BeforeValidator(_truncate_marked(400)), _PROSE] = Field(
+    # still lands its lever.
+    note: Annotated[str, BeforeValidator(_truncate_marked(400)), _PROSE, Names(Shown.EDITS)] = Field(
         default="",
         description=(
             "What L1 reads before its next edits, in at most 3 sentences: which tried edits, by label, are one "
@@ -469,7 +473,6 @@ class L2ContextOutput(OptimizerResponseModel):
             "and tailored as they are. Required on every fire, including one that pulls no lever."
         ),
     )
-    l1_layout: Annotated[dict[str, list[str]], *_layout_edit(frozenset())] = Field(default_factory=dict)
     l1_overrides: L1Overrides = Field(default_factory=L1Overrides)
 
 
@@ -567,7 +570,6 @@ def control_alone(reply: BaseModel) -> bool:
 
 @functools.lru_cache(maxsize=4)
 def build_l2_response_model(
-    withheld: frozenset[str],
     recombination: RecombinationOffer | None = None,
     terminating: bool = False,
     forking: bool = False,
@@ -575,13 +577,10 @@ def build_l2_response_model(
 ) -> type[L2ContextOutput]:
     """``None`` *recombination* offers no field; no *forking*, no fork field; an empty *stand_on*
     offers no re-election."""
-    base = L2ContextOutput if recombination is None else L2RecombiningOutput
-    fields: dict[str, Any] = {}
-    if withheld:
-        fields["l1_layout"] = (Annotated[dict[str, list[str]], *_layout_edit(withheld)], Field(default_factory=dict))
+    steer = L2ContextOutput
     if recombination is not None:
-        fields["recombinations"] = _recombinations_field(recombination)
-    steer = create_model("L2ContextOutput", __base__=base, **fields) if fields else base
+        offered: Any = _recombinations_field(recombination)
+        steer = create_model("L2ContextOutput", __base__=L2RecombiningOutput, recombinations=offered)
     return _controls(steer, OneMove, terminating, forking, stand_on)
 
 
@@ -659,8 +658,10 @@ _one_locus = RecombinationOffer(children=1, mains=("a",), labels=("b",), loci=("
 _open = [
     f"{name}{at}"
     for name, wire in {
-        "L1CritiqueOutput": critique_response_model(frozenset(range(CLUSTER_ROWS_MIN)), notes=True).model_json_schema(),
-        "L2ContextOutput": build_l2_response_model(frozenset(), _one_locus, True, True, ("a",)).model_json_schema(),
+        "L1CritiqueOutput": critique_response_model(
+            frozenset(range(CLUSTER_ROWS_MIN)), notes_chars=1
+        ).model_json_schema(),
+        "L2ContextOutput": build_l2_response_model(_one_locus, True, True, ("a",)).model_json_schema(),
         "L3PlanOutput": build_l3_response_model(terminating=True, forking=True, stand_on=("a",)).model_json_schema(),
         "recombinations": recombinations_schema(_one_locus),
     }.items()

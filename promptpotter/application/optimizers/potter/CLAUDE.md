@@ -33,9 +33,10 @@ An arm is crowned only on the samples it shares with the adopted pick (`election
 **L2 fires on L1 stall, a round's edits all aimed at one of its critique's clusters, an unusable L1 reply or evidence starvation; `escalation.py` routes, never diagnoses; its own stop is `NextAction.STOP_L3_PATIENCE` → `OPTIMIZER_EXHAUSTED`** (`NOTHING_KEPT` where no round kept a child, `run_stop.py::kept_end`). L2 judges recoverability; `terminate_proposal` is its exit for a backend fault.
 
 - **L2 judges whether L1's edits are diverse and tailored enough, and acts where they are not** ([`architecture.md`](../../../../docs/architecture.md) § Escalation — potter's controller). Its `note` reaches L1 in `escalation_panel` until the line advances (`L2Memory.standing_note`).
-- **Beside the note L2 writes exactly `l1_layout` and `l1_overrides`, one node overlay on `l1_generate`** (`optimizer_contract.py::Steer`, laid on the round's selection alone), never `pipeline_params`; as recombination host, `recombinations` (ids and loci only); plus the layer-control channel. The note cites the edits by label or the rows by id.
+- **Beside the note L2 writes exactly `l1_overrides`, one node overlay on `l1_generate`** (`optimizer_contract.py::Steer`, laid on the round's selection alone): its panels, temperature and count, never `pipeline_params`; as recombination host, `recombinations` (ids and loci only); plus the layer-control channel. The note cites the edits by label or the rows by id.
 - **No layer writes `task_context`**: no wire schema has its field; target text is L1's alone, through `edits`. <!-- probe: git grep -cE "task_context:" -- promptpotter/application/optimizers/potter/dispatch/schemas.py == 0 -->
-- **L3 fires on L2 stall, or on `l1_layout_refused` (`members.py::Escalation.act`)**, and writes a strategic replan (`L3Memory.plan`) every prompt reads.
+- **What a call reads is its row's `panels`, a set out of `dispatch/library.py::PANELS`**, one line a campaign, L4 and L2's steer all write whole; one rule refuses a set (`library.py::panel_set`), and no condition or per-panel option enters the row.
+- **L3 fires on L2 stall** (`members.py::Escalation.act`), and writes a strategic replan (`L3Memory.plan`) every prompt reads.
 
 ## The layer-control channel — `fork_proposal` + `terminate_proposal`
 

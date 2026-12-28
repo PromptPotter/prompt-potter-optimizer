@@ -11,7 +11,6 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     SCHEMA_DESCRIPTION_MAX_CHARS,
 )
 from promptpotter.application.optimizers.potter.dispatch.injections.panels import holds_run, word_tokens
-from promptpotter.application.optimizers.potter.dispatch.injections.registry import STALL_EXPLORATION
 from promptpotter.domain.arms import Proposal
 from promptpotter.domain.failures import (
     COLLAPSE_WORDS,
@@ -26,6 +25,9 @@ from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.validators import ValidatorOutcome
 from promptpotter.shared.answer_text import truncate
+
+# The one citable name that is NOT a panel: an empty citation's, which a measured stall licenses.
+STALL_EXPLORATION = "stall_exploration"
 
 
 def l1_prompt_fields_open(
@@ -201,7 +203,6 @@ def detect_invariants(proposals: list[Proposal], parent: OptSearchPoint) -> list
 PLAN_LENGTH_FLOOR_CHARS = 60
 
 
-# Soft signals; the HARD layout validators live in `dispatch/layout.py`.
 def l3_plan_breaches(plan: str, *, prior_plan: str) -> list[ValidatorOutcome]:
     text, prev = plan.strip(), prior_plan.strip()
     breaches: list[ValidatorOutcome] = []

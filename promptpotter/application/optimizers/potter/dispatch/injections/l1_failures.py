@@ -9,18 +9,13 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     Item,
     trusted,
 )
-from promptpotter.application.optimizers.potter.dispatch.facade import InjectionKind, PotterView, signal
+from promptpotter.application.optimizers.potter.dispatch.facade import PotterView
 from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import param_offers
-from promptpotter.application.optimizers.potter.dispatch.layout import L1_GENERATE_LAYOUT
-from promptpotter.application.optimizers.potter.records import L2Memory, L3Memory
+from promptpotter.application.optimizers.potter.records import L3Memory
 from promptpotter.domain.failures import NurseOwner, RuntimeFailure
-from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
 from promptpotter.domain.pipeline_params import WHO_ANSWERS_KEYS, NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import ParamKind
-from promptpotter.domain.validators import ValidatorOutcome
 
-# Closed vocabularies, safe in an UNFENCED panel; any other LLM-authored value reports its size.
-_PLAIN_EVIDENCE_VALUES = L1_GENERATE_LAYOUT.possible | frozenset(OptimizerPromptTemplate.RENDER_ORDER)
 # A key of these kinds is a lever L1 turns by picking a value; a free-text key is a prompt edit.
 _PLAIN_PARAM_KINDS: frozenset[ParamKind] = frozenset({"model", "enum", "number", "bool"})
 
@@ -104,49 +99,25 @@ def _runtime_block(b: PotterView) -> str:
 
 
 # Uncapped: truncating mid-list would invite L1 to re-propose a dropped config.
-@signal("l1_failures", kind=InjectionKind.MEASUREMENT, char_cap=None, citable=True)
 def _r_l1_failures(b: PotterView) -> list[Item]:
     # One item per block: the composition fences the run, so no selection splits the pair across a tag.
     return [Item(UntrustedText(blk)) for blk in (_validation_block(b), _runtime_block(b)) if blk]
 
 
 def _guard_evidence(evidence: dict[str, Any]) -> str:
-    """WHICH signals breached: on the id alone L2 cannot see what its edit tripped, and re-sends it."""
-    parts: list[str] = []
-    for key, value in evidence.items():
-        items = list(value) if isinstance(value, list | tuple) else [value]
-        if all(
-            isinstance(v, bool | int | float) or (isinstance(v, str) and v in _PLAIN_EVIDENCE_VALUES) for v in items
-        ):
-            parts.append(f"{key}: {', '.join(str(v) for v in items)}")
-        else:
-            size = len(items) if isinstance(value, list | tuple) else f"{len(str(value))} chars"
-            parts.append(f"{key}: ({size} withheld)")
-    return "; ".join(parts)
+    """This panel is unfenced, so a text a model wrote says its size alone."""
+    return "; ".join(
+        f"{key}: {value}" if isinstance(value, bool | int | float) else f"{key}: ({len(str(value))} chars withheld)"
+        for key, value in evidence.items()
+    )
 
 
-def _render_guard_breaches(outcomes: list[ValidatorOutcome], layer: str) -> str:
-    if not outcomes:
-        return ""
-    lines = [f"{layer} GUARD BREACHES (post-parse guards on {layer}'s output caught thrashing):"]
-    for o in outcomes:
-        detail = _guard_evidence(o.evidence)
-        lines.append(f"  • {o.validator_id}" + (f" — {detail}" if detail else ""))
-    return "\n".join(lines)
-
-
-@signal("guard_breaches", kind=InjectionKind.MEASUREMENT, char_cap=None, citable=True)
 def _r_guard_breaches(b: PotterView) -> list[Item]:
     """Prompt evidence only: no escalation rule reads the stream (``escalation.py``)."""
-    blocks = [
-        blk
-        for blk in (
-            _render_guard_breaches(b.ctx.slice(L2Memory).guard_breaches, "L2"),
-            _render_guard_breaches(b.ctx.slice(L3Memory).guard_breaches, "L3"),
-        )
-        if blk
-    ]
-    return trusted("\n".join(blocks))
+    if not (outcomes := b.ctx.slice(L3Memory).guard_breaches):
+        return []
+    lines = [f"  • {o.validator_id} — {_guard_evidence(o.evidence)}" for o in outcomes]
+    return trusted("\n".join(["L3 GUARD BREACHES (post-parse guards on L3's output caught thrashing):", *lines]))
 
 
 def _format_runtime_failure_lines(rf: RuntimeFailure, keys: set[str]) -> list[str]:

@@ -864,17 +864,10 @@ def _refuse_couplings(selected: ManifestSelection) -> None:
 def _refuse_unheld_steers(selected: ManifestSelection) -> None:
     laid = {n.name: n.current_config.laid_keys() for n in selected.schema.declared_nodes}
     for target, keys in selected.steered_axes.items():
-        held = set(laid.get(target, {})) | _steer_levers(selected.node_members, target, keys)
-        if unheld := sorted(keys - held):
+        if unheld := sorted(keys - set(laid.get(target, {}))):
             raise ValueError(
                 f"optimizer {selected.name!r} steers {unheld} on node {target!r}, whose config holds no such key."
             )
-
-
-def _steer_levers(members: Mapping[str, NodeMember], node: str, keys: set[str]) -> set[str]:
-    """The steered keys of *node* no call setting or knob holds: levers its render lays."""
-    knobs = members[node].knobs.model_fields if node in members else {}
-    return keys - set(NodeCall.model_fields) - set(knobs)
 
 
 def _knobs(member: NodeMember, kind: NodeKind | None, config: Mapping[str, Any]) -> StrictModel:
@@ -1032,12 +1025,8 @@ def _select(
     schema = _carrying_knobs(parsed, manifest, members)
     # NOW, never mid-round: a bad overlay or an llm node naming no model stops the run before it spends.
     llm = schema.declared_llm_nodes
-    stated, steered = _llm_members(members), _steered_axes(members, (n.name for n in llm))
-    levers = {
-        n.name: {*stated[n.name].lever_schemas, *_steer_levers(members, n.name, steered.get(n.name, set()))}
-        for n in llm
-        if n.name in stated
-    }
+    stated = _llm_members(members)
+    levers = {n.name: stated[n.name].lever_schemas for n in llm if n.name in stated}
     node_configs = {
         n.name: checked_call(
             f"optimizer {name!r}",

@@ -12,9 +12,10 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     rotated_by_round,
     trusted,
 )
-from promptpotter.application.optimizers.potter.dispatch.facade import InjectionKind, PotterView, signal
+from promptpotter.application.optimizers.potter.dispatch.facade import PotterView
 from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import param_offers
-from promptpotter.application.optimizers.potter.dispatch.layout import L1_GENERATE_LAYOUT
+from promptpotter.application.optimizers.potter.dispatch.library import PANELS, needed
+from promptpotter.application.optimizers.potter.dispatch.schemas import L1GenerateOutput
 from promptpotter.application.scoring.formula.matchers import reads_said
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.pipeline_schema import (
@@ -55,8 +56,6 @@ def _schema_toggle_block(rows: tuple[str, ...], form: ReplyForm | None) -> list[
     return [*trusted("\n".join(lines)), *labels]
 
 
-# Uncitable: a value-space menu is what a mutation may SAY, never why it should be made.
-@signal("pipeline_param_catalogue", kind=InjectionKind.DERIVED, char_cap=None, citable=False)
 def _r_pipeline_param_catalogue(b: PotterView) -> list[Item]:
     schema = b.pipeline_schema
     # What the wire withholds, listed, would advertise a mutation L1 cannot make.
@@ -100,7 +99,6 @@ def _r_pipeline_param_catalogue(b: PotterView) -> list[Item]:
     return [*trusted("PIPELINE PARAM CATALOGUE:"), *items] if items else []
 
 
-@signal("block_pool", kind=InjectionKind.DERIVED, char_cap=None, citable=False)
 def _r_block_pool(b: PotterView) -> list[Item]:
     window = b.block_window()
     if not window:
@@ -114,7 +112,6 @@ def _r_block_pool(b: PotterView) -> list[Item]:
     ]
 
 
-@signal("demo_pool", kind=InjectionKind.DERIVED, char_cap=None, citable=False)
 def _r_demo_pool(b: PotterView) -> list[Item]:
     if not b.offers_shots:
         return []
@@ -173,24 +170,22 @@ def _pool_items(b: PotterView, joins: str) -> list[Item]:
     return items
 
 
-@signal("recombination_pool", kind=InjectionKind.DERIVED, char_cap=None, citable=False)
 def _r_recombination_pool(b: PotterView) -> list[Item]:
     return _pool_items(b, "beside your variants") if b.recombines("l1_generate") else []
 
 
-# L2's own: a lever beside the layout and the overrides, its children L1's next round adds.
-@signal("l2_recombination_pool", kind=InjectionKind.DERIVED, char_cap=None, citable=False)
+# L2's own: a lever beside the overrides, its children L1's next round adds.
 def _r_l2_recombination_pool(b: PotterView) -> list[Item]:
     return _pool_items(b, "that join the next round's arms") if b.recombines("l2_context") else []
 
 
-@signal("l1_signal_catalogue", kind=InjectionKind.DERIVED, char_cap=None, citable=False)
-def _r_l1_signal_catalogue(b: PotterView) -> list[Item]:
-    """ONLY what the wire schema cannot say: a constraint ACROSS the regions, binding the MERGED layout."""
-    mandatory = sorted(L1_GENERATE_LAYOUT.mandatory - b.silent_l1_panels)
+def _r_l1_panels(b: PotterView) -> list[Item]:
+    """The set L2 edits, whole: what L1 reads, what it may read besides, and what the reply's check asks of it."""
+    reads = b.generate.panels
+    others = [f"    {name}: {panel.makes}" for name, panel in PANELS.items() if name not in reads]
+    keeps = [" or ".join(of) for of in needed("l1_generate", L1GenerateOutput).values()]
     return trusted(
-        "L1 LAYOUT — the response schema's `l1_layout` carries the legal regions and the signal "
-        "enum; pick from there and invent nothing.\n"
-        "  The one rule it cannot state: after your edit is applied, each of these must still sit "
-        f"under SOME region, or the whole edit rolls back —\n    {', '.join(mandatory)}"
+        f"L1 PANELS — what l1_generate reads: {', '.join(reads)}\n"
+        f"  It cannot do without: {', '.join(dict.fromkeys(keeps))}\n"
+        "  It may also read:\n" + "\n".join(others)
     )

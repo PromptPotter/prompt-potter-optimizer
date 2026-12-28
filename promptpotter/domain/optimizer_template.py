@@ -78,7 +78,7 @@ def _drop_class_description(schema: dict[str, Any], _model: type[BaseModel]) -> 
 
 
 # The response model holds these after the call; a decoder held to them pads or cuts to fit.
-_HELD_AFTER = frozenset({"minLength", "minProperties"})
+_HELD_AFTER = frozenset({"minLength", "minProperties", "uniqueItems"})
 _TYPED = frozenset({"type", "enum", "const", "anyOf", "oneOf", "allOf", "$ref"})
 
 
@@ -198,32 +198,18 @@ class OptimizerResponseModel(StrictModel):
 
 
 @dataclass(frozen=True)
-class InjectionBreakdown:
-    chars: dict[str, int] = field(default_factory=dict)
-    dropped: dict[str, int] = field(default_factory=dict)
-
-
-NO_INJECTIONS = InjectionBreakdown()
-
-
-@dataclass(frozen=True)
 class FilledPrompt:
-    """``rendered`` is what the node was SHOWN, after selection, so the ledger's breakdown and the prompt agree."""
+    """``rendered`` is what the node was SHOWN, by panel, so the ledger's breakdown and the prompt agree."""
 
-    # Each region's placed panel text, joined behind the region's own text once its slots fill.
-    panels: dict[str, str]
     prompt_vars: dict[str, str]
+    # Its panels' text by the field it stands behind.
+    panels: dict[str, str] = field(default_factory=dict)
     rendered: dict[str, str] = field(default_factory=dict)
-    injections: InjectionBreakdown = NO_INJECTIONS
     # Each `[#id]` row's own placed text, by panel: what a grounding citing that row is read in.
     rows: dict[int, dict[str, str]] = field(default_factory=dict)
 
     def compose(self, template: OptimizerPromptTemplate) -> OptimizerPromptTemplate:
         """Injected text is data: no slot inside a panel or a slot's value is ever filled."""
         own = template.filled(self.prompt_vars)
-        return own.model_copy(
-            update={
-                region: "\n\n".join(t for t in (getattr(own, region), text) if t)
-                for region, text in self.panels.items()
-            }
-        )
+        behind = {at: "\n\n".join(t for t in (getattr(own, at), text) if t) for at, text in self.panels.items()}
+        return own.model_copy(update=behind)

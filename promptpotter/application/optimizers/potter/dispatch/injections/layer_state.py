@@ -3,22 +3,10 @@ from collections.abc import Collection, Sequence
 
 from promptpotter.application.optimizer_contract import Steer
 from promptpotter.application.optimizers.fence import UntrustedText
-from promptpotter.application.optimizers.potter.dispatch.bundle import (
-    CRITIQUE_MAX_CHARS,
-    L3_NOTE_MAX_CHARS,
-    L3_PLAN_MAX_CHARS,
-    ElectionRow,
-    Item,
-    election_table_rows,
-    trusted,
-)
-from promptpotter.application.optimizers.potter.dispatch.facade import InjectionKind, PotterView, l1_overrides, signal
+from promptpotter.application.optimizers.potter.dispatch.bundle import ElectionRow, Item, election_table_rows, trusted
+from promptpotter.application.optimizers.potter.dispatch.facade import PotterView, l1_overrides
 from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import offers_param, param_offers
-from promptpotter.application.optimizers.potter.dispatch.layout import (
-    L1_GENERATE_LAYOUT,
-    L1_LAYOUT_REGIONS,
-    VOLATILE_REGION,
-)
+from promptpotter.application.optimizers.potter.dispatch.library import Shown, shows
 from promptpotter.application.optimizers.potter.dispatch.schemas import CLUSTERS_MAX
 from promptpotter.application.optimizers.potter.records import L3Memory
 from promptpotter.domain.arm_reading import ArmSamples
@@ -37,14 +25,11 @@ _PLAN_HEADER = "PLAN:\n"
 _L3_NOTE_HEADER = "L3 NOTE TO L2:\n"
 
 
-# Each cap carries its header's width: without it the cap re-cuts a legal full-length text UNMARKED.
-@signal("plan", kind=InjectionKind.TRACE, char_cap=L3_PLAN_MAX_CHARS + len(_PLAN_HEADER), citable=True)
 def _r_plan(b: PotterView) -> list[Item]:
     plan = b.ctx.slice(L3Memory).plan
     return trusted(_PLAN_HEADER + plan if plan else "")
 
 
-@signal("l3_to_l2_note", kind=InjectionKind.DIRECTIVE, char_cap=L3_NOTE_MAX_CHARS + len(_L3_NOTE_HEADER), citable=False)
 def _r_l3_to_l2_note(b: PotterView) -> list[Item]:
     note = b.ctx.slice(L3Memory).note
     return trusted(_L3_NOTE_HEADER + note if note else "")
@@ -69,7 +54,6 @@ def _field_text(b: PotterView, node: PipelineNode, field: str) -> str:
 
 
 # Never cut: an edit anchors on its text, and `L1GenerateKnobs.length_budget` bounds its growth.
-@signal("rendered_prompt", kind=InjectionKind.TRACE, char_cap=None, citable=False)
 def _r_rendered_prompt(b: PotterView) -> list[Item]:
     # Field by field: as one blob a replacement sweeps in neighbours, SPLICED it absorbs the framing.
     # A HELD field still renders: the fields replaced must fit around it. So does an EMPTY open one: `at` offers it.
@@ -89,34 +73,12 @@ def _r_rendered_prompt(b: PotterView) -> list[Item]:
     ]
 
 
-@signal("l1_overrides", kind=InjectionKind.TRACE, char_cap=None, citable=False)
 def _r_l1_overrides(b: PotterView) -> list[Item]:
     overrides = l1_overrides(b.ctx.slice(Steer), b.generate_row)
     return trusted(f"CURRENT L1 CONFIG: {json.dumps(overrides)}" if overrides else "")
 
 
-@signal("l1_layout", kind=InjectionKind.TRACE, char_cap=None, citable=False)
-def _r_l1_layout(b: PotterView) -> list[Item]:
-    """Listed region → panels, the shape an edit takes, so each line is an edit ready to answer."""
-    layout = b.generate_layout
-    lines = [
-        f'  "{region}": {json.dumps([p for p in layout.region(region) if p not in b.silent_l1_panels])}'
-        for region in L1_LAYOUT_REGIONS
-    ]
-    offered = L1_GENERATE_LAYOUT.possible - b.silent_l1_panels
-    if unplaced := sorted(offered - set(layout.all_placeholders())):
-        lines.append(
-            f"  in no region; to place one, add it to a region's list — {VOLATILE_REGION!r} unless the "
-            f"failures need it read earlier: {json.dumps(unplaced)}"
-        )
-    return trusted(
-        "CURRENT L1 LAYOUT — each region of l1_generate's OWN prompt, and the panels it reads "
-        "there today:\n" + "\n".join(lines)
-    )
-
-
 # Never truncated: a renderer cannot know which half of an authored sentence matters.
-@signal("task_context", kind=InjectionKind.TRACE, char_cap=None, citable=True)
 def _r_task_context(b: PotterView) -> list[Item]:
     tc = b.target.framing
     if not tc:
@@ -135,25 +97,21 @@ CLUSTER_IDS_SHOWN = 12
 
 
 def critique_axes(b: PotterView) -> tuple[str, ...]:
-    """The one axis vocabulary: the critique names from it, and its panel keeps only what it names."""
-    schema = b.pipeline_schema
+    """The one axis vocabulary, what L1 is shown to write: the critique names from it, and its panel keeps only what
+    it names."""
+    schema, l1_reads = b.pipeline_schema, b.generate.panels
     out: list[str] = []
     for node in schema.prompt_nodes():
         out.extend(Locus(node.name, f).name for f in node.open_prompt_fields)
-        if b.offers_shots:
+        if b.offers_shots and shows(l1_reads, Shown.SHOTS):
             out.append(Locus(node.name, SHOTS_KEY).name)
-    for node in schema.running_nodes:
+    for node in schema.running_nodes if shows(l1_reads, Shown.PARAMS) else ():
         out.extend(
             f"{node.name}.{pk}" if node.name else pk
             for pk in sorted(node.param_keys)
             if offers_param(schema, node, pk, schema_field_rename=b.generate.schema_field_rename)
         )
     return tuple(dict.fromkeys(out))
-
-
-@signal("critique_axes", kind=InjectionKind.DIRECTIVE, char_cap=None, citable=False)
-def _r_critique_axes(b: PotterView) -> list[Item]:
-    return trusted(", ".join(critique_axes(b)))
 
 
 def format_l1_critique_for_prompt(critique: CritiqueReadout | None, axes: Collection[str] | None = None) -> str:
@@ -183,7 +141,6 @@ def format_l1_critique_for_prompt(critique: CritiqueReadout | None, axes: Collec
     return "\n".join(["CRITIQUE (last round's failures, distilled):", *parts])
 
 
-@signal("critique", kind=InjectionKind.TRACE, char_cap=CRITIQUE_MAX_CHARS, citable=True)
 def _r_critique(b: PotterView) -> list[Item]:
     return trusted(format_l1_critique_for_prompt(b.critique, critique_axes(b)))
 
@@ -198,7 +155,6 @@ _SKILL_TIERS_TEXT = (
 )
 
 
-@signal("skill_tiers", kind=InjectionKind.DIRECTIVE, char_cap=None, citable=False)
 def _r_skill_tiers(b: PotterView) -> list[Item]:
     if visibility_of(b.target.prompt_delivery(b.lineage.parent)) != "on_demand":
         return []
@@ -220,7 +176,6 @@ _SCHEMA_RENAME_UNLOCK_TEXT = (
 )
 
 
-@signal("rebase_capability", kind=InjectionKind.DIRECTIVE, char_cap=None, citable=False)
 def _r_rebase_capability(b: PotterView) -> list[Item]:
     if not b.rebase_offered:
         return []
@@ -322,7 +277,6 @@ _TERMINATE_CAPABILITY_TEXT = (
 )
 
 
-@signal("terminate_capability", kind=InjectionKind.DIRECTIVE, char_cap=None, citable=False)
 def _r_terminate_capability(b: PotterView) -> list[Item]:
     if (starved := b.terminate_offer) is None:
         return []

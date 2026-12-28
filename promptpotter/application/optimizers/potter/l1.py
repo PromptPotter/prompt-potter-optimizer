@@ -21,24 +21,33 @@ from promptpotter.application.optimizers.potter.behavior_checks import (
     run_all_l2_checks,
 )
 from promptpotter.application.optimizers.potter.dispatch.facade import DispatchHub, PotterView
-from promptpotter.application.optimizers.potter.dispatch.injections.layer_state import format_l1_critique_for_prompt
-from promptpotter.application.optimizers.potter.dispatch.injections.panels import clustered_sample_ids
-from promptpotter.application.optimizers.potter.dispatch.injections.registry import citable_fields
+from promptpotter.application.optimizers.potter.dispatch.injections.layer_state import (
+    critique_axes,
+    format_l1_critique_for_prompt,
+)
+from promptpotter.application.optimizers.potter.dispatch.injections.panels import clustered_sample_ids, critique_working
 from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import (
     ParamOffer,
     build_l1_response_schema,
     effective_l1_field_names,
     param_offers,
 )
-from promptpotter.application.optimizers.potter.dispatch.layout import NodeLayoutSpec
+from promptpotter.application.optimizers.potter.dispatch.library import PANELS
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
     L1Edit,
     build_l1_response_model,
     critique_response_model,
 )
 from promptpotter.application.optimizers.potter.knobs import L1GenerateKnobs
-from promptpotter.application.optimizers.potter.records import L1Readout, L2Memory, Ladder, Recombination
+from promptpotter.application.optimizers.potter.records import (
+    ExplorationBudget,
+    L1Readout,
+    L2Memory,
+    Ladder,
+    Recombination,
+)
 from promptpotter.application.optimizers.potter.validators import (
+    STALL_EXPLORATION,
     detect_invariants,
     l1_config_not_in_runtime_failures,
     l1_evidence_grounding,
@@ -81,6 +90,14 @@ class L1Generation:
     parse_failure: ValidationReason | None
 
 
+def citable_fields(view: PotterView, rendered: Mapping[str, str]) -> tuple[str, ...]:
+    """The panels a citation is found in, in order, narrowed to what RENDERED."""
+    names = [name for name in view.panels if PANELS[name].citable and rendered.get(name)]
+    if not names or view.exploration_budget != ExplorationBudget.TIGHT:
+        names.append(STALL_EXPLORATION)
+    return tuple(sorted(names))
+
+
 async def l1_generate(view: PotterView) -> L1Generation:
     """Under the round's knobs and call settings, L2's steer laid (`L1Generate.bounded_steer`)."""
     ctx = view.ctx
@@ -90,15 +107,15 @@ async def l1_generate(view: PotterView) -> L1Generation:
         raise ValueError(f"n_variants must be >0, got {n_variants}")
     opt_sp = view.lineage.parent
     pipeline_schema = view.pipeline_schema
-    filled = DispatchHub.fill(calls.prompt(), view)
-    citable = citable_fields(view.layout, exploration_budget=view.exploration_budget, rendered=filled.rendered)
+    filled = DispatchHub.fill(view, n_variants=str(n_variants))
+    citable = citable_fields(view, filled.rendered)
     schema_field_rename = knobs.schema_field_rename
     field_names = effective_l1_field_names(calls.levers())
     recombination = view.recombination_offer("l1_generate")
     marked = clustered_sample_ids(view)
     output_schema = build_l1_response_schema(
         pipeline_schema,
-        silent_panels=view.silent_l1_panels,
+        shown={shown for name, text in filled.rendered.items() if text and (shown := PANELS[name].shows)},
         schema_field_rename=schema_field_rename,
         n_variants=n_variants,
         recombination=recombination,
@@ -115,7 +132,7 @@ async def l1_generate(view: PotterView) -> L1Generation:
     try:
         generated = await calls.answer(
             build_l1_response_model(field_names, marked=len(marked), recombination=recombination, moved=moved),
-            replace(filled, prompt_vars={"n_variants": str(n_variants), **filled.prompt_vars}),
+            filled,
             response_schema=output_schema,
         )
     except OptimizerPromptParseError as parse_err:
@@ -225,13 +242,13 @@ def _recombined(
     return out
 
 
-async def distil_critique(ctx: NodeContext, generate_row: str, layout_spec: NodeLayoutSpec) -> Critique:
+async def distil_critique(ctx: NodeContext, generate_row: str) -> Critique:
     """Of the round *ctx* stands on, whether the round adapts or a later walk re-runs it; the readout a dict so persistence does not drag Pydantic into the domain serialization path, the notes left on the call that wrote them."""
-    view = PotterView(ctx, ctx.slice(Ladder), generate_row, layout_spec)
-    calls = ctx.read(Calls)
-    filled = DispatchHub.fill(calls.prompt(), view)
-    marked, notes = frozenset(clustered_sample_ids(view)), bool(filled.prompt_vars.get("critique_notes"))
-    result = await calls.answer(critique_response_model(marked, notes=notes), filled)
+    view = PotterView(ctx, ctx.slice(Ladder), generate_row)
+    notes_chars, asks = critique_working(view)
+    filled = DispatchHub.fill(view, critique_axes=", ".join(critique_axes(view)), **asks)
+    reply = critique_response_model(frozenset(clustered_sample_ids(view)), notes_chars=notes_chars)
+    result = await ctx.read(Calls).answer(reply, filled)
     return Critique(readout=cast(CritiqueReadout, result.said.model_dump(exclude={"notes"})))
 
 
@@ -309,8 +326,8 @@ def l1_readout(generation: L1Generation) -> L1Readout:
     )
 
 
-async def propose_l1_population(ctx: NodeContext, layout_spec: NodeLayoutSpec) -> Proposals:
-    view = PotterView(ctx, ctx.slice(Ladder), ctx.node, layout_spec)
+async def propose_l1_population(ctx: NodeContext) -> Proposals:
+    view = PotterView(ctx, ctx.slice(Ladder), ctx.node)
     lineage, target = view.lineage, view.target
     generation = await l1_generate(view)
     checked = detect_invariants(generation.proposals, lineage.parent)

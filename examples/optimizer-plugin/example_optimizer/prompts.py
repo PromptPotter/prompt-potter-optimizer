@@ -21,4 +21,4 @@ def rephrase_prompt(ctx: NodeContext, *, instruction: str) -> str:
 
 def reword_filled(ctx: NodeContext, *, instruction: str) -> FilledPrompt:
     node = ctx.read(Target).prompt_node
-    return FilledPrompt({}, {"task_description": task_description(ctx, node), "instruction": instruction})
+    return FilledPrompt({"task_description": task_description(ctx, node), "instruction": instruction})

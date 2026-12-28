@@ -6,11 +6,11 @@ from dataclasses import dataclass, field
 from typing import Any, cast
 
 from promptpotter.application.optimizer_contract import CheckResult
-from promptpotter.application.optimizers.potter.dispatch.facade import injection_table
 from promptpotter.application.optimizers.potter.dispatch.injections.layer_state import (
     EMPTY_PROMPT_FIELD_MARK,
     HELD_PROMPT_FIELD_MARK,
 )
+from promptpotter.application.optimizers.potter.dispatch.library import PANELS
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
     CLUSTER_ROWS_MIN,
     L1_REPLY_KIND,
@@ -140,7 +140,7 @@ def _check_evidence_grounding_present(
     variants: Variants, _audit: RoundAudit, ctx: ValidatorContext
 ) -> tuple[bool, str]:
     """Where the quote was found is its arm's fact (`validators.py::l1_evidence_grounding`), scored here alone."""
-    uncitable = {name for name, panel in injection_table().items() if not panel.citable}
+    uncitable = {name for name, panel in PANELS.items() if not panel.citable}
     offenders: list[tuple[str, str]] = []
     for i, v in enumerate(variants):
         label = f"C{i + 1}"

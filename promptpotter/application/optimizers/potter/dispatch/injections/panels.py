@@ -1,7 +1,6 @@
 import math
 import os
 import re
-import sys
 import zlib
 from collections import Counter
 from collections.abc import Iterable, Mapping, Sequence
@@ -31,12 +30,15 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     ROW_QUERY_MIN,
     SHARED_OPENING_MARK,
     TRANSCRIPT_QUERY_CAP,
+    TRANSCRIPT_RUN_MAX,
+    TRANSCRIPT_TEXT_MAX,
+    TRANSCRIPTS_CHARS,
     Item,
     rotated_by_round,
     trusted,
 )
-from promptpotter.application.optimizers.potter.dispatch.facade import InjectionKind, PotterView, signal, view_fact
-from promptpotter.application.optimizers.potter.knobs import ElectionKnobs, TranscriptKnobs, crown_said
+from promptpotter.application.optimizers.potter.dispatch.facade import PotterView, view_fact
+from promptpotter.application.optimizers.potter.knobs import ElectionKnobs, L1CritiqueKnobs, TranscriptKnobs, crown_said
 from promptpotter.application.optimizers.potter.records import ExplorationBudget, L2Memory
 from promptpotter.application.scoring.formula.matchers import spelled_fields
 from promptpotter.application.scoring.paired import FlippedCells, flipped_keys
@@ -64,7 +66,6 @@ from promptpotter.domain.scoring import CellSheet, GradedCell, all_verifier_grad
 from promptpotter.shared.answer_text import tail, truncate
 
 
-@signal("escalation_panel", kind=InjectionKind.DERIVED, char_cap=None, citable=True)
 def _r_escalation_panel(b: PotterView) -> list[Item]:
     budget = b.exploration_budget
     guidance = {
@@ -77,7 +78,6 @@ def _r_escalation_panel(b: PotterView) -> list[Item]:
     return trusted(f"{stall}\nL2 ON THE EDITS TRIED, act on it: {note}" if note else stall)
 
 
-@signal("evidence_health", kind=InjectionKind.DERIVED, char_cap=None, citable=True)
 def _r_evidence_health(b: PotterView) -> list[Item]:
     rates = b.latest.health.node_failure_rates
     if not rates:
@@ -97,7 +97,6 @@ def _r_evidence_health(b: PotterView) -> list[Item]:
     return trusted(body)
 
 
-@signal("diagnostics", kind=InjectionKind.DERIVED, char_cap=None, citable=True)
 def _r_diagnostics(b: PotterView) -> list[Item]:
     sections: list[Item] = []
     # The round number is `budget_state`'s, the L1 stall EVOLUTION's: each said once.
@@ -280,29 +279,39 @@ def _trace_excerpt(trace: str, cap: int) -> str:
     return _edges_at_line(trace, cap)
 
 
-@signal("sample_transcripts", kind=InjectionKind.MEASUREMENT, char_cap=None, citable=True)
-def _r_sample_transcripts(b: PotterView) -> list[Item]:
+@view_fact
+def _transcripts(b: PotterView) -> list[tuple[GradedCell, Item]]:
+    """The plan's rows, as many as `TRANSCRIPTS_CHARS` holds."""
     if (plan := _transcript_plan(b)) is None:
         return []
     chars = b.ctx.knobs(TranscriptKnobs).transcript_chars
-    query, run, answer = (sys.maxsize,) * 3 if chars == UNBOUNDED else (TRANSCRIPT_QUERY_CAP, chars, ANSWER_CAP)
-    sections = trusted(
+    whole = (TRANSCRIPT_TEXT_MAX, TRANSCRIPT_RUN_MAX, TRANSCRIPT_TEXT_MAX)
+    cuts = whole if chars == UNBOUNDED else (TRANSCRIPT_QUERY_CAP, chars, ANSWER_CAP)
+    return _held(TRANSCRIPTS_CHARS, ((r, _transcript(b, r, plan, *cuts)) for r in plan.shown))
+
+
+def _transcript(b: PotterView, r: GradedCell, plan: _TranscriptPlan, query: int, run: int, answer: int) -> Item:
+    parts = [f"[{sample_tag(b.ruler.position_of[r.key])}] QUERY:\n{_query_excerpt(b, r, query)}"]
+    if (loss := plan.losses.get(r.key)) is not None:
+        parts.append(f"{loss.hit} HIT THIS — {loss.lost} of {loss.tried} edits missed it; this is {loss.by}'s run.")
+    if (by := plan.earlier.get(r.key)) is not None:
+        parts.append(f"AN EARLIER CANDIDATE'S RUN — {by}'s, not {_parent_name(b)}'s.")
+    if (said := _run_said(b, r)) is not None:
+        parts.append(f"{said.heading}:\n{_trace_excerpt(said.text, run)}")
+    parts.append(" | ".join(_outcome(b, r, answer)))
+    return Item(UntrustedText("\n".join(parts)), row=b.ruler.position_of[r.key], whole=True)
+
+
+def _r_sample_transcripts(b: PotterView) -> list[Item]:
+    if not (shown := _transcripts(b)):
+        return []
+    header = (
         f"SAMPLE TRANSCRIPTS ({unit_plural(b.target.measured_unit)} {_parent_name(b)} still misses, each marked where "
         "edits keep missing it or the run is an earlier candidate's — each trace is the LAST run to miss that "
         "row, so read it as a live failure mode rather than this round's score. Quote the broken "
         "reasoning step, not just the label):"
     )
-    for r in plan.shown:
-        parts = [f"[{sample_tag(b.ruler.position_of[r.key])}] QUERY:\n{_query_excerpt(b, r, query)}"]
-        if (loss := plan.losses.get(r.key)) is not None:
-            parts.append(f"{loss.hit} HIT THIS — {loss.lost} of {loss.tried} edits missed it; this is {loss.by}'s run.")
-        if (by := plan.earlier.get(r.key)) is not None:
-            parts.append(f"AN EARLIER CANDIDATE'S RUN — {by}'s, not {_parent_name(b)}'s.")
-        if (said := _run_said(b, r)) is not None:
-            parts.append(f"{said.heading}:\n{_trace_excerpt(said.text, run)}")
-        parts.append(" | ".join(_outcome(b, r, answer)))
-        sections.append(Item(UntrustedText("\n".join(parts)), row=b.ruler.position_of[r.key], whole=True))
-    return sections
+    return [*trusted(header), *_opening_said(b, (item.text for _, item in shown)), *(item for _, item in shown)]
 
 
 # How a reply missed, off the one reading its grade took (`answer_text.py::AnswerForm`).
@@ -326,12 +335,18 @@ def _answer_read(cell: GradedCell, cap: int) -> str:
 def clustered_sample_ids(b: PotterView) -> list[int]:
     """The rows a critique cluster may span, each marked ``[#id]`` by a panel of the node: the misses shown, the cells
     edits keep losing and the rows whose transcript is shown."""
-    if "parent_rows" in b.layout.all_placeholders() and not _no_labels(b):
-        rows = [r for r, _ in _row_lines(b) if not b.parent_rows.hit(r)]
-    else:
-        plan = _transcript_plan(b)
-        rows = [*(r for r, _ in _shown_misses(b)), *(() if plan is None else plan.shown)]
-    keys = dict.fromkeys((*(r.key for r in rows), *(key for key, _ in _repeatedly_lost(b))))
+    shown = {*b.panels}
+    rows: list[GradedCell] = []
+    if "parent_rows" in shown and _no_labels(b):
+        shown |= {"failing_samples", "sample_transcripts"}
+    elif "parent_rows" in shown:
+        rows += [r for r, _ in _row_lines(b) if not b.parent_rows.hit(r)]
+    if "failing_samples" in shown:
+        rows += [r for r, _ in _shown_misses(b)]
+    if "sample_transcripts" in shown:
+        rows += [r for r, _ in _transcripts(b)]
+    lost = _repeatedly_lost(b) if "mutation_memory" in shown else ()
+    keys = dict.fromkeys((*(r.key for r in rows), *(key for key, _ in lost)))
     return [b.ruler.position_of[key] for key in keys]
 
 
@@ -361,7 +376,6 @@ def _tally(counts: Counter[str], total: int, *, rows: int | None = None) -> str:
     return " | ".join(parts)
 
 
-@signal("answer_distribution", kind=InjectionKind.MEASUREMENT, char_cap=None, citable=True)
 def _r_answer_distribution(b: PotterView) -> list[Item]:
     rows = b.parent_rows
     # Mean fitness, never a `fitness >= 1.0` count, which reads 0.00 on every graded fitness part.
@@ -535,7 +549,6 @@ def _row_lines(b: PotterView) -> list[tuple[GradedCell, Item]]:
     return [*_held(for_missed, missed), *_held(for_right, right)]
 
 
-@signal("parent_rows", kind=InjectionKind.MEASUREMENT, char_cap=None, citable=True)
 def _r_parent_rows(b: PotterView) -> list[Item]:
     """The parent's answers beside the true ones, over the rows it misses and the rows it gets right: a rule read off
     the first is tested on both. A verifier's rows hold no true answer, so their misses are read by their runs."""
@@ -560,7 +573,7 @@ def _r_parent_rows(b: PotterView) -> list[Item]:
     ]
 
 
-_CRITIQUE_NOTES_TEXT = """
+_NOTES_ASK = """
 
 notes: write it FIRST, before any cluster, as long as the rows need, up to about 900 words. Group the rows shown by their true
 answer. For each group find what its inputs share that the rows of the other groups lack: a word, a kind of thing, a place, an amount,
@@ -569,22 +582,22 @@ is a number, and test it on every row shown: name each row that contradicts it b
 exception. The clusters, and the change, are then written from the conditions that stood."""
 
 
-@signal("critique_notes", kind=InjectionKind.DIRECTIVE, char_cap=None, citable=False)
-def _r_critique_notes(b: PotterView) -> list[Item]:
-    """A verifier's rows hold no true answer to group by."""
-    return [] if _no_labels(b) else trusted(_CRITIQUE_NOTES_TEXT)
-
-
-@signal("critique_notes_key", kind=InjectionKind.DIRECTIVE, char_cap=None, citable=False)
-def _r_critique_notes_key(b: PotterView) -> list[Item]:
-    return [] if _no_labels(b) else trusted('"notes": "<your working, condition by condition>",\n  ')
+def critique_working(b: PotterView) -> tuple[int, dict[str, str]]:
+    """The most characters of `notes` the critique is asked for, and the two slots of its template that ask: empty at 0,
+    as for rows a verifier graded, which hold no true answer to group by."""
+    chars = 0 if _no_labels(b) else b.ctx.knobs(L1CritiqueKnobs).notes_chars
+    asks = {
+        "critique_notes": _NOTES_ASK,
+        "critique_notes_key": '"notes": "<your working, condition by condition>",\n  ',
+    }
+    return chars, {slot: ask if chars else "" for slot, ask in asks.items()}
 
 
 def _miss_row(b: PotterView, r: GradedCell, delta: float | None, tied: frozenset[float]) -> Item:
     at, said = b.ruler.position_of[r.key], _run_said(b, r)
     head = f"  [{sample_tag(at)}] " + ("δ=?" if delta is None else ("δ=tied" if delta in tied else f"δ={delta:+.2f}"))
     step = "" if said is None else f" | last step: {tail(said.text, MISS_STEP_CAP)}"
-    # A row whose transcript is PLACED says nothing twice; one the budget dropped says it here.
+    # A row whose transcript the call shows says nothing twice.
     return Item(
         UntrustedText(f"{head} | {_row_line(b, r)}{step}"),
         row=at,
@@ -592,7 +605,6 @@ def _miss_row(b: PotterView, r: GradedCell, delta: float | None, tied: frozenset
     )
 
 
-@signal("failing_samples", kind=InjectionKind.MEASUREMENT, char_cap=None, citable=True)
 def _r_failing_samples(b: PotterView) -> list[Item]:
     rows = _misses(b)
     errored = _errored(b)
@@ -773,7 +785,6 @@ def _theta_fit_on_formula(b: PotterView) -> bool:
     return b.target.composite_text is not None
 
 
-@signal("mutation_memory", kind=InjectionKind.DERIVED, char_cap=None, citable=True)
 def _r_mutation_memory(b: PotterView) -> list[Item]:
     # This cycle alone under either purpose; an arm's own search is what is compared.
     items: list[Item] = []
@@ -821,7 +832,6 @@ def _edit_outcome(b: PotterView, edit: _Edit, mechanism: str) -> str:
     return f"{edit.verdict}: {scored} · {mechanism}{cells}"
 
 
-@signal("measurand", kind=InjectionKind.DERIVED, char_cap=None, citable=True)
 def _r_measurand(b: PotterView) -> list[Item]:
     if (fold := b.latest.fold) is None or (level := fold.role("composite")) is None:
         return []
@@ -865,7 +875,6 @@ def detectable_rows(b: PotterView) -> int | None:
     return max(1, round(expected_score_gain(a.theta, move, keys, ruler)))
 
 
-@signal("detectable_move", kind=InjectionKind.DERIVED, char_cap=None, citable=True)
 def _r_detectable_move(b: PotterView) -> list[Item]:
     if (rows := detectable_rows(b)) is None:
         return []
@@ -895,7 +904,6 @@ def _caveat_measure(a: AbilityReading | UnreadAbility, units: str) -> str:
             return ""
 
 
-@signal("confounds", kind=InjectionKind.DERIVED, char_cap=None, citable=True)
 def _r_confounds(b: PotterView) -> list[Item]:
     rows: list[str] = []
     if (a := b.parent_ability) is not None and a.caveat is not None:
@@ -915,7 +923,6 @@ def _r_confounds(b: PotterView) -> list[Item]:
     )
 
 
-@signal("budget_state", kind=InjectionKind.DERIVED, char_cap=None, citable=False)
 def _r_budget_state(b: PotterView) -> list[Item]:
     rounds, cap = b.bounds.budget_rounds, b.bounds.spend_cap_usd()
     parts = [f"ROUND {b.round_num}" + (f" of {rounds}" if rounds else "")]

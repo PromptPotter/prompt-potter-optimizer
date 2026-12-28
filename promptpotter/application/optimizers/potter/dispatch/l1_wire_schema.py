@@ -10,8 +10,10 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     SCHEMA_DESCRIPTIONS_INSTRUCTION,
     RecombinationOffer,
 )
+from promptpotter.application.optimizers.potter.dispatch.library import Shown, named
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
     L1GenerateOutput,
+    L1Variant,
     recombinations_schema,
     rows_bound,
 )
@@ -116,18 +118,10 @@ def param_offers(schema: PipelineSchema, *, schema_field_rename: bool) -> dict[s
     return out
 
 
-# A field whose panel produced nothing is withdrawn: L1 cannot fill a value space it was not shown.
-_FIELD_PANEL: dict[str, str] = {
-    "edits": "rendered_prompt",
-    "pipeline_overlay": "pipeline_param_catalogue",
-    "shots": "demo_pool",
-}
-
-
 def build_l1_response_schema(
     pipeline_schema: PipelineSchema,
     *,
-    silent_panels: Collection[str] = (),
+    shown: Collection[Shown],
     schema_field_rename: bool = False,
     n_variants: int | None = None,
     recombination: RecombinationOffer | None = None,
@@ -137,7 +131,7 @@ def build_l1_response_schema(
     k_max: int,
 ) -> dict[str, Any]:
     """Returns the BARE schema: an envelope nests it where the provider reads no ``type`` and every constraint goes inert.
-    ``None`` *recombination* withdraws the field."""
+    ``None`` *recombination* withdraws the field, as does an optional one's panel saying nothing (*shown*)."""
     raw_schema = L1GenerateOutput.model_json_schema()
     defs = raw_schema.pop("$defs", {})
     inlined = _inline_refs(raw_schema, defs)
@@ -189,8 +183,8 @@ def build_l1_response_schema(
     else:
         del variant_props["shots"]
 
-    for field, panel in _FIELD_PANEL.items():
-        if panel in silent_panels:
+    for field, mark in named(L1Variant):
+        if mark.optional and mark.shown not in shown:
             variant_props.pop(field, None)
 
     variant_props["evidence_grounding"] = _said(variant_props["evidence_grounding"])
@@ -211,6 +205,7 @@ _smallest = build_l1_response_schema(
         declared_nodes=[PipelineNode(name="n", tunes_llm=False, prompt_info=NodePromptInfo(fields=("f",)))],
         pipelines={"default": ["n"]},
     ),
+    shown=tuple(Shown),
     n_variants=1,
     recombination=RecombinationOffer(children=1, mains=("a",), labels=("b",), loci=("f",)),
     field_names={},

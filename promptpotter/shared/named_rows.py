@@ -13,9 +13,9 @@ def imported(package: str, row: str) -> object:
     return reduce(getattr, attr.split("."), importlib.import_module(f"{package}.{module}"))
 
 
-def walked(package: types.ModuleType, *, skip: str | None = None) -> tuple[types.ModuleType, ...]:
+def walked(package: types.ModuleType) -> tuple[types.ModuleType, ...]:
     """Every module of *package*, imported in name order: a hand-kept list silently drops one."""
-    found = sorted(m.name for m in pkgutil.iter_modules(package.__path__) if m.name != skip)
+    found = sorted(m.name for m in pkgutil.iter_modules(package.__path__))
     return tuple(importlib.import_module(f"{package.__name__}.{name}") for name in found)
 
 

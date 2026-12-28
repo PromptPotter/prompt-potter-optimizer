@@ -4,9 +4,17 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Annotated, ClassVar, Literal
 
-from pydantic import Field
+from pydantic import BaseModel, Field, field_validator
 
 from promptpotter.application.optimizer_contract import ElectsOnKnobs, LengthKnobs
+from promptpotter.application.optimizers.potter.dispatch.library import PANELS, panel_set
+from promptpotter.application.optimizers.potter.dispatch.schemas import (
+    PANEL_MENU,
+    L1CritiqueOutput,
+    L1GenerateOutput,
+    L2ContextOutput,
+    L3PlanOutput,
+)
 from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.evaluator import PartText
@@ -81,20 +89,37 @@ class AdaptiveQueueKnobs(StrictModel):
     )
 
 
-class PanelShareKnobs(StrictModel):
-    """How much evidence a node's prompt carries beyond the panels its layout makes mandatory."""
+class PanelKnobs(StrictModel):
+    """What a call reads, checked at every selection against what its *reply* names (`library.py::panel_set`)."""
 
-    discretionary_chars: Annotated[int, Knob(Estimand.SEARCH)] = Field(
-        ge=1,
+    call: ClassVar[str]
+    reply: ClassVar[type[BaseModel]]
+
+    panels: Annotated[list[str], Knob(Estimand.SEARCH)] = Field(
+        json_schema_extra=PANEL_MENU,
         description=(
-            "The most characters the node's discretionary panels fill, placed in layout order: a "
-            "whole panel that does not fit is dropped, a divisible one thinned by rows. Its "
-            "mandatory panels are placed whatever they cost, outside it."
+            "Every panel this call reads, in no order: one left out is taken away, and one its reply needs is refused. "
+            f"{'; '.join(f'``{name}``: {panel.makes}' for name, panel in PANELS.items())}."
         ),
     )
 
+    @field_validator("panels")
+    @classmethod
+    def _held(cls, asked: list[str]) -> list[str]:
+        return panel_set(asked, cls.call, cls.reply)
 
-class TranscriptKnobs(PanelShareKnobs):
+
+class L2ContextKnobs(PanelKnobs):
+    call = "l2_context"
+    reply = L2ContextOutput
+
+
+class L3PlanKnobs(PanelKnobs):
+    call = "l3_plan"
+    reply = L3PlanOutput
+
+
+class TranscriptKnobs(PanelKnobs):
     """How much of the line's failing rows' runs a node reads in ``sample_transcripts``."""
 
     transcripts: Annotated[Annotated[int, Field(ge=1)] | Unbounded, Knob(Estimand.SEARCH)] = Field(
@@ -107,7 +132,7 @@ class TranscriptKnobs(PanelShareKnobs):
         description=(
             "The most characters of the run one row's transcript quotes, its head and tail kept around an "
             "elided middle, the row's query, gold answer, reply and grader's reason cut beside it; "
-            "``unbounded`` shows the row whole. A run that loops is head and tail at either."
+            "``unbounded`` cuts a text only past what the panel holds. A run that loops is head and tail at either."
         )
     )
     transcript_rounds: Annotated[Annotated[int, Field(ge=0)] | Unbounded, Knob(Estimand.SEARCH)] = Field(
@@ -120,7 +145,23 @@ class TranscriptKnobs(PanelShareKnobs):
     )
 
 
+class L1CritiqueKnobs(TranscriptKnobs):
+    call = "l1_critique"
+    reply = L1CritiqueOutput
+
+    notes_chars: Annotated[int, Knob(Estimand.SEARCH)] = Field(
+        ge=0,
+        description=(
+            "The most characters of working the critique writes before its clusters, which no later call reads. ``0`` "
+            "takes ``notes`` out of the reply and the ask for them out of the prompt. Rows a verifier graded ask for none."
+        ),
+    )
+
+
 class L1GenerateKnobs(TranscriptKnobs, LengthKnobs):
+    call = "l1_generate"
+    reply = L1GenerateOutput
+
     n_variants: Annotated[int, Knob(Estimand.SEARCH)] = Field(ge=1, description="Candidates per round")
     n_variants_steer_cap: Annotated[int, Knob(Estimand.SEARCH)] = Field(
         ge=1, description="The most a steer of ``n_variants`` lays, as times the knob's."
@@ -266,8 +307,8 @@ class EscalationKnobs(StrictModel):
     escalation_ladder: Annotated[EscalationLadder, Knob(Estimand.CONTROLLER), LadderRung(None)] = Field(
         description=(
             "How far up the L1 → L2 → L3 ladder this campaign may climb, the ablation arm. "
-            "``full``: the whole ladder. ``l1_l2``: L2 fires and L3 never, its layout-refusal "
-            "trigger included. ``l1``: no layer above L1 fires, so neither the ``l2_context`` nor "
+            "``full``: the whole ladder. ``l1_l2``: L2 fires and L3 never. "
+            "``l1``: no layer above L1 fires, so neither the ``l2_context`` nor "
             "the ``l3_plan`` prompt is composed. A patience paces the ladder and never shortens "
             "it, and L1's own prompt is identical across the arms: they differ in what the loop "
             "does, never in what it says."

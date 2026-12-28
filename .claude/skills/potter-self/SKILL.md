@@ -18,7 +18,7 @@ written the turn they land. Name the card you take. Thinking is free and a test 
 banked, name the result that would change the next decision, and check the instrument can resolve it
 (`evidence --subject`) before buying.
 
-**Never name a panel from memory**: the citable set is `citable_fields` (`dispatch/injections/registry.py`).
+**Never name a panel from memory**: the panels are `dispatch/library.py::PANELS`, a call's own set `panels` in its row.
 
 ## Where the evidence is
 
@@ -26,7 +26,7 @@ banked, name the result that would change the next decision, and check the instr
 cell lives under the flat `.promptpotter/.inner/{key}/…`. `{cycle_dir}/rounds/round_NNNN.json` holds
 candidates, scores and critique; `{cycle_dir}/.runtime/cycle_events.jsonl` is **the only place the rendered
 optimizer prompt survives** (`llm_call` records' `template_fields`, as sent; `llm_call_start` carries
-`injection_dropped`; `race_standing` shows stratification or collapse). Node I/O per round:
+`injection_chars`, a panel's size; `race_standing` shows stratification or collapse). Node I/O per round:
 `GET …/rounds/{n}/audit`. A replayed round runs no proposer: its walk is `round_proposed`'s `walked`.
 
 ## Live-run supervision
@@ -39,7 +39,7 @@ with `resume`**, `new` only after a prompt/config change.
 Each self-firing wake reads the newest outer round's audit plus the ledger's rendered input (a log tail is
 not supervision):
 
-1. **`l1_generate`**: panels populated (a dropped `L1_MANDATORY` panel is stop-and-diagnose)? Outer:
+1. **`l1_generate`**: panels populated (one its set names and no render shows is stop-and-diagnose)? Outer:
    each search seat's inner run in `sample_transcripts`, none `UNREADABLE`? Variants: each citation quotes ONE panel line verbatim (the
    round's `evidence_grounding_present` names each one no citable panel holds); hypotheses distinct; no hallucinated node/param.
 2. **`l1_critique`**: `priority_fix` / `failure_highlights` quote CONCRETE evidence and name a steer the
@@ -109,7 +109,7 @@ Parse failures, no-ops, missed anchors and verbatim duplicates: no edit there wi
 
 **Edit etiquette.** One edit per pass; no hidden defaults. No new response field from the prompt side
 (`L1Variant` is `extra="forbid"`; `targets_rows` is the shipped answer to semantic restatement, not to be
-re-prescribed in prose). A new `{{slot}}` is an `@signal` renderer
+re-prescribed in prose). New evidence is a new panel
 ([`dispatch-hub.md`](../../../docs/concepts/dispatch-hub.md)), never a summary at the prompt site.
 
 ## Authored mode — you are the proposer
@@ -121,7 +121,7 @@ spend is zero and only the measurement bills; read the round before in their pla
 `rounds/round_NNNN.json` and `GET …/rounds/{n}/audit`. An arm edits
 the round's parent, one per hypothesis, a combined arm only beside its parts. Before an arm earns a cell:
 
-1. **The lever is in the node's sight**: its `possible` set in `dispatch/layout.py` and its rendered prompt in a banked round.
+1. **The lever is in the node's sight**: its row's `panels` and its rendered prompt in a banked round.
    The field is one the round's SPs table lists. `l1_generate.answer_format` is held from the outer's proposer, not
    from you: your arm on it is measured in the inner runs (leg `potter/l4-authored`).
 2. **The lever binds**: an axis the inner solver never reaches, or one the inner

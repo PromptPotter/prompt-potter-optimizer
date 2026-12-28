@@ -116,7 +116,7 @@ One round is the manifest's `default` pipeline, scored through the **sole scorin
 #### Four single-place-to-extend mechanisms
 
 **Scoring** through the scoring gateway, **persistence** through `CycleEventLog.append`,
-**prompt-fill** through `injection_table()`, **an optimizer node's implementation** through the one
+**prompt-fill** through potter's `PANELS`, **an optimizer node's implementation** through the one
 entry-point registry.
 
 #### Origin, parent, and check-in
@@ -159,7 +159,8 @@ transient abort are not second verdicts. An L1 validation failure reaches L1's o
 
 ### Dispatch hub
 
-**New prompt information is one new injection renderer.** **Everything that reaches a model is
+**The wiring is configuration over a small library of panels** (operator, 2026-12-28): what each call reads is
+a set its row names, which a campaign sets, L4 evolves and L2 steers. **New prompt information is one new panel.** **Everything that reaches a model is
 bounded where it is PRODUCED**; a composition site selects whole items, never cuts one —
 [`concepts/dispatch-hub.md`](concepts/dispatch-hub.md) § Every item that reaches an LLM carries an upper limit.
 
