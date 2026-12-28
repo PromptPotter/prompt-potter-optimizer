@@ -20,7 +20,6 @@ from promptpotter.application.optimizers.potter.behavior_checks import (
     run_all_checks,
     run_all_l2_checks,
 )
-from promptpotter.application.optimizers.potter.dispatch.bundle import RECOMBINATION_ID_CHARS
 from promptpotter.application.optimizers.potter.dispatch.facade import DispatchHub, PotterView
 from promptpotter.application.optimizers.potter.dispatch.injections.layer_state import format_l1_critique_for_prompt
 from promptpotter.application.optimizers.potter.dispatch.injections.panels import clustered_sample_ids
@@ -70,7 +69,7 @@ from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.pipeline_overlay import moved_writes, overlaid
 from promptpotter.domain.pipeline_schema import PipelineSchema, never_axis
 from promptpotter.domain.pool import BlockPool, DemoPool
-from promptpotter.domain.round import OptimizerFact, Round
+from promptpotter.domain.round import OptimizerFact, Round, walked_labels
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.run_standing import rounds_without_advance
 from promptpotter.domain.search_point import SHOTS_KEY
@@ -222,15 +221,16 @@ def _recombined(
     children: Children, specs: Sequence[Recombination], lineage: Lineage, schema: PipelineSchema, parent: OptSearchPoint
 ) -> list[Proposal]:
     """Each spec a child of its main, a population member, and its donor, any other measured
-    individual, both by id head, the donor giving the loci it names: from one to `most_donated` of
+    individual, both by label, the donor giving the loci it names: from one to `most_donated` of
     those the two differ on. A spec failing any of these is a refused child of its main (else the
     round's *parent*) saying which."""
-    by_id = {individual.id[:RECOMBINATION_ID_CHARS]: individual for individual in lineage.measured}
+    labels = walked_labels(lineage.rounds)
+    by_label = {labels[individual.id]: individual for individual in lineage.measured}
     mains = {individual.id for individual in lineage.population}
     out: list[Proposal] = []
     for spec in specs:
         described, built_from = spec.changes_description, [spec.source]
-        main, donor = by_id.get(spec.main), by_id.get(spec.donor)
+        main, donor = by_label.get(spec.main), by_label.get(spec.donor)
         if main is None or donor is None or main.id not in mains:
             refused = ValidationReason.RECOMBINATION_PARENT_UNKNOWN
         else:

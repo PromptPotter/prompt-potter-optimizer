@@ -93,7 +93,8 @@ def displaced(tmp_path_factory: pytest.TempPathFactory, line: Shared) -> Shared:
 
     async def act(world: World) -> _Displaced:
         parent, _ = line.made
-        before = sorted(world.stores.campaigns.standing_rounds(parent, moment=None).arms)
+        rounds = world.stores.campaigns.standing_rounds(parent, moment=None).held
+        before = sorted((n, key) for n, held in rounds.items() for key in held.arms)
         fork = (await world.fork(parent, 2, keep_rounds=True, budget=Budget(rounds=3))).hop
         return _Displaced(parent, fork, before)
 

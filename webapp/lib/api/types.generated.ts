@@ -1339,8 +1339,7 @@ export interface Variation {
   donated: string[];
 }
 
-/** One arm of one round, read: every part lands when its fact exists, so an arm
- * in flight sets fewer. */
+/** One arm of one round, read, off that round alone: an arm in flight sets fewer. */
 export interface ArmReading {
   /** THE key, and where the arm was walked. */
   arm: ArmName;
@@ -1369,22 +1368,6 @@ export interface ArmReading {
   /** Over the individual it was judged against; null on C0. */
   vs_reference: ReadPair | UnreadPair | null;
   election: ArmElection;
-  /** On the held-out bench set; null unless a pass graded it. */
-  bench: BenchReading | null;
-  /** Its last `verify` pass, on search cells its rounds never bought. */
-  verify: VerifyReading | null;
-  /** Its launch lines no scored row answered replayed, in any launch: its walks' in
-   * its round, its verify and bench passes' in any. Null where unread (off
-   * the dashboard). */
-  launches_unreplayed: number | null;
-  /** Its own calls' bill: every pass on it filed in its round, so far on the live
-   * round, a shared call never split in. Null off the dashboard; where no
-   * call names it, the empty bill if it took its whole walk, all of it
-   * replayed, with no verify or bench reading and every launch line answered
-   * replayed (`launches_unreplayed` 0), else null. */
-  spend: BilledSpend | null;
-  /** Its rate on the origin panel, per the newest overlap reading. */
-  on_origin_panel: LineRate | null;
   /** SERVED: `vs_reference`'s lift named; null beside a null `vs_reference`. */
   vs_reference_name: string | null;
   /** SERVED: it holds less than its panel: still measuring, or its own walks drew
@@ -1458,51 +1441,6 @@ export interface ArmElection {
   leading: boolean;
   /** How a selected arm advanced; null on every arm not selected. */
   crown: 'elected' | 'uncontested' | null;
-}
-
-/** A verify pass under a named evaluator: the candidate on fresh cells, beside
- * its decided ones. */
-export interface VerifyReading {
-  label: string;
-  /** The grader every number here was read under; another grader re-reads. */
-  evaluator_id: string;
-  /** `random` from the unmeasured split, or `hard`: highest-δ first. */
-  strategy: 'random' | 'hard';
-  /** The level on the fresh cells alone, with its band. */
-  fresh: OwnLevel;
-  /** The level on every cell a round's decision read it on, re-read here. */
-  recorded: OwnLevel;
-  /** `fresh` minus `recorded`, hit rate; unpaired cells. */
-  fitness_difference: Estimate | null;
-  /** `fresh` minus `recorded` on the composite. */
-  composite_difference: Estimate | null;
-  /** Over the campaign origin, on every non-bench cell both measured. */
-  vs_origin: ReadPair | UnreadPair;
-  /** Whether the 95% band of fresh minus recorded reaches 0. */
-  held: boolean | null;
-}
-
-/** Calls' bill by kind, as `SpendByRound` reads a round's: what providers
- * reported, a replay free; our rate's price of the calls none billed beside
- * it, never in it. */
-export interface BilledSpend {
-  /** The bill per kind, in `SPEND_KIND_LABELS` order. */
-  billed_usd: number[];
-  /** What our rate priced of its calls no provider billed; never spent. */
-  rate_priced_usd: number;
-  /** The bill in one line, `≥` where it is a floor, then each kind it sent to. */
-  reading: string;
-}
-
-/** One member of the best-so-far line as an overlap reading holds it. */
-export interface LineRate {
-  arm: ArmName;
-  /** Its level over the panel cells it and C0 both scored. */
-  rate: number;
-  /** The unit `rate` reads in: its headline's. */
-  unit: 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds';
-  /** How many of the panel's cells it holds scoreable. */
-  n: number;
 }
 
 export interface MainLineStep {
@@ -1738,7 +1676,7 @@ export interface ServedDashboard {
   /** The fork a supersede moved this line to; null where it is its own. */
   successor: Said | null;
   /** The cycle's candidate line, read across its fork chain. */
-  line: LineArm[];
+  line: Candidate[];
   /** At a moment, the head's candidates it does not yet hold; empty at the head. */
   ahead: AheadArm[];
   /** The masthead's CANDIDATES figure: the proposals the whole line scored. */
@@ -1760,8 +1698,8 @@ export interface ServedDashboard {
   said: Said | null;
 }
 
-/** A closed round as a dashboard serves it: its arms, its election and its
- * health. */
+/** A closed round as a dashboard serves it: its election and its health; its arms
+ * are the line's. */
 export interface ServedRound {
   round: number;
   /** The one arm this round is read off, as its selector named it. */
@@ -1773,7 +1711,6 @@ export interface ServedRound {
   crown: ReadPair | UnreadPair | null;
   /** The reading the round was decided on, worded; null where none is banked. */
   decided_on: string | null;
-  candidates: DashboardCandidate[];
   selection: number[];
   health: RoundHealth;
   origin_panel: OverlapReading;
@@ -1801,11 +1738,6 @@ export interface ServedRound {
   /** Where a fork's own evaluator parts the series at this round, in words; null
    * where none does. */
   regraded: string | null;
-}
-
-/** One candidate as `dashboard.json` serves it, the same shape live or closed. */
-export interface DashboardCandidate {
-  reading: ArmReading;
 }
 
 /** A round's degradation grade as a surface reads it, worded now off the facts
@@ -1864,6 +1796,18 @@ export interface OptimizerFact {
   text: string;
   value: number | null;
   kind: 'stat' | 'note';
+}
+
+/** Calls' bill by kind, as `SpendByRound` reads a round's: what providers
+ * reported, a replay free; our rate's price of the calls none billed beside
+ * it, never in it. */
+export interface BilledSpend {
+  /** The bill per kind, in `SPEND_KIND_LABELS` order. */
+  billed_usd: number[];
+  /** What our rate priced of its calls no provider billed; never spent. */
+  rate_priced_usd: number;
+  /** The bill in one line, `≥` where it is a floor, then each kind it sent to. */
+  reading: string;
 }
 
 /** An attempt that failed and will be retried: a transport fault or a 5xx, never
@@ -2237,10 +2181,10 @@ export interface L1Edit {
 /** A recombination spec: ids and loci only, so a child carries no text of L1's
  * own. */
 export interface L1Recombination {
-  /** A RECOMBINATION POOL id marked main: the line the child continues, giving
+  /** A RECOMBINATION POOL label marked main: the line the child continues, giving
    * every locus `from_donor` omits. */
   main: string;
-  /** Another pool id, of any round: it gives the `from_donor` loci. */
+  /** Another pool label, of any round: it gives the `from_donor` loci. */
   donor: string;
   /** The loci, as `node.field`, the donor gives: fewer than half of those the two
    * differ on, one where they differ on two; more drops the child
@@ -2572,22 +2516,32 @@ export interface ActiveNode {
 }
 
 /** One arm of a cycle's served line, a closed row and a live one in one shape. */
-export interface LineArm {
+export interface Candidate {
   reading: ArmReading;
+  /** Its launch lines no scored row answered replayed, in any launch: its walks' in
+   * its round, its verify and bench passes' in any. */
+  unreplayed: number;
   /** The candidate's address on the cycle that ran it. */
   address: string;
   /** Whether a cell of it is out now; false on a closed round. */
   in_flight: boolean;
-  /** This arm's latest verify pass, in flight or ended. */
-  verify: VerificationMark | null;
-  /** The same, of its held-out bench pass. */
-  bench: VerificationMark | null;
+  /** Its latest verify pass, on search cells its rounds never bought. */
+  verify: Check | null;
+  /** Its latest held-out bench pass. */
+  bench: Check | null;
+  /** Its own calls' bill: every pass on it filed in its round, so far on the live
+   * round, a shared call never split in. Where no call names it, the empty
+   * bill if it took its whole walk, all of it replayed, with no verify or
+   * bench reading and every launch line answered replayed (`unreplayed` 0),
+   * else null. */
+  spend: BilledSpend | null;
   /** Overlap on the pinned subset, else the origin panel, or null. */
   overlap: LineRate | null;
 }
 
-/** The latest verify or bench pass on one arm, as its records left it. */
-export interface VerificationMark {
+/** The latest pass of one kind on one individual, and what the last one graded
+ * read. */
+export interface Check {
   kind: 'origin' | 'panel' | 'adopted' | 'proposer' | 'overlap' | 'targets' | 'verify' | 'bench' | 'noise_floor';
   /** The arm the pass measures; `arm.key` joins it to its row. */
   arm: ArmName;
@@ -2600,12 +2554,50 @@ export interface VerificationMark {
   level: Estimate | null;
   /** How a `failed` pass reads; null otherwise. */
   failed_as: 'read' | 'not_asked' | 'pending' | 'not_held' | 'not_turned_on' | 'no_holdout' | 'held_elsewhere' | 'pass_stopped' | 'past_tolerance' | 'member_unscoreable' | 'under_two_cells' | 'no_selection' | 'same_individual' | 'ranked' | 'run_failed' | 'scope_differs' | 'measurand_differs' | 'dataset_differs' | 'cell_set_differs' | 'instrument_differs' | null;
+  /** What its last graded pass read, which a later pass running or failed leaves;
+   * null before one. */
+  reading: VerifyReading | BenchReading | null;
+  /** The round of the arm `reading` measured; null beside it. */
+  read_round: number | null;
+}
+
+/** A verify pass under a named evaluator: the candidate on fresh cells, beside
+ * its decided ones. */
+export interface VerifyReading {
+  label: string;
+  /** The grader every number here was read under; another grader re-reads. */
+  evaluator_id: string;
+  /** `random` from the unmeasured split, or `hard`: highest-δ first. */
+  strategy: 'random' | 'hard';
+  /** The level on the fresh cells alone, with its band. */
+  fresh: OwnLevel;
+  /** The level on every cell a round's decision read it on, re-read here. */
+  recorded: OwnLevel;
+  /** `fresh` minus `recorded`, hit rate; unpaired cells. */
+  fitness_difference: Estimate | null;
+  /** `fresh` minus `recorded` on the composite. */
+  composite_difference: Estimate | null;
+  /** Over the campaign origin, on every non-bench cell both measured. */
+  vs_origin: ReadPair | UnreadPair;
+  /** Whether the 95% band of fresh minus recorded reaches 0. */
+  held: boolean | null;
+}
+
+/** One member of the best-so-far line as an overlap reading holds it. */
+export interface LineRate {
+  arm: ArmName;
+  /** Its level over the panel cells it and C0 both scored. */
+  rate: number;
+  /** The unit `rate` reads in: its headline's. */
+  unit: 'rate' | 'score' | 'theta' | 'seconds' | 'usd' | 'tokens' | 'rank' | 'rounds';
+  /** How many of the panel's cells it holds scoreable. */
+  n: number;
 }
 
 /** A candidate the head holds that a past moment does not: where it sits on the
  * axis, and no value. */
 export interface AheadArm {
-  /** The candidate's address on the cycle that ran it, as its `LineArm`'s. */
+  /** The candidate's address on the cycle that ran it, as its `Candidate`'s. */
   address: string;
   arm: ArmName;
 }
@@ -5776,7 +5768,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "3866d176909d47b6";
+export const SERVED_CONTRACT = "5147ac03810c735b";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

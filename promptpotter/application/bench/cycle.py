@@ -287,7 +287,7 @@ class Cycle:
 
     def banked_walk(self, round_num: int) -> RoundProposedRecord | None:
         session = self.session
-        return session.store.campaigns.standing_rounds(session.hop, moment=None).proposals.get(round_num)
+        return session.store.campaigns.standing_rounds(session.hop, moment=None).at(round_num).proposed
 
     def resume_holds(self) -> MeterAmount | None:
         """What a resume's book holds before its first cell: the bench's set-aside again, once round 0 closed

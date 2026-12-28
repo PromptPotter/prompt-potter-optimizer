@@ -589,12 +589,12 @@ _VALUES_PATH = REPO / "webapp" / "lib" / "served-values.generated.ts"
 # the first the offline world's served run answers, so none is hand-written.
 _SERVED_TYPES = (
     *("ArmReading", "ArmedCaps", "CampaignDeep", "CapReading", "CouponStatus", "CurrentRound", "CycleDeep"),
-    *("DashboardCandidate", "DeleteAct", "Estimate", "StartedCampaign", "HierarchyCandidate", "HierarchyCycle"),
+    *("Candidate", "Check", "DeleteAct", "Estimate", "StartedCampaign", "HierarchyCandidate", "HierarchyCycle"),
     *("HierarchyRound", "HierarchyState", "HierarchyStep", "HierarchyTag", "InnerCampaignOutline"),
     *("InnerCycleOutline", "LifetimeSpend"),
     *("LiveCandidate", "MeteredSpend", "NodeConfigParam", "OverlapReading", "OwnLevel"),
     *("ProducerReading", "ProviderRoute", "ReadPair", "RoundHealth", "RoundView", "RunStanding"),
-    *("ServedArm", "ServedDashboard", "ServedRound", "VerificationMark"),
+    *("ServedArm", "ServedDashboard", "ServedRound"),
 )
 # A wall clock's readings, which no two runs share: each held at one value, so the file moves only
 # where the served shape or the world's decisions did.

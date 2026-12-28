@@ -58,7 +58,7 @@ def fork_edge(standing: StandingRounds, cut_round: int, named: RoundArm | None) 
     """The parent CANDIDATE a fork branches from: *named* — a round's re-read named as the candidate it re-read — else
     the pick the parent's line stood on going into *cut_round*: its origin until an election crowned another."""
     if named is not None:
-        arm = standing.arms.get((named.round, named.arm))
+        arm = standing.at(named.round).arms.get(named.arm)
         if arm is None:
             raise OperatorInputError(f"round {named.round} of the parent holds no arm {named.arm}")
         if arm.state.invalid:
@@ -75,9 +75,8 @@ def fork_edge(standing: StandingRounds, cut_round: int, named: RoundArm | None) 
             )
         return RoundArm(round=position.round, arm=named.arm)
     # Off the announced arms: a line whose origin walk never closed still names its origin.
-    origin = next(
-        (key for (r, key), arm in standing.arms.items() if r == 0 and arm.state.role is MeasurementRole.ORIGIN), None
-    )
+    walked = standing.at(0).arms.items()
+    origin = next((key for key, arm in walked if arm.state.role is MeasurementRole.ORIGIN), None)
     if origin is None:
         raise ConflictError("the parent's line measured no origin to branch from", next_acts=(MINT_FRESH,))
     below = [close for r, close in sorted(standing.rounds.items()) if r < max(cut_round, 1)]

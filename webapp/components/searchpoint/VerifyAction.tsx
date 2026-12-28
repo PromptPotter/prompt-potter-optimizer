@@ -57,11 +57,8 @@ export function VerifyAction({ at }: { at: DocumentAt }) {
 
   if (!label) return null;
 
-  // The arm's last filed verification, then its last pass on the line: an arm may stand in several rounds.
-  const reading = dash?.rounds
-    .flatMap((r) => r.candidates)
-    .findLast((c) => c.reading.arm.key === arm && c.reading.verify)?.reading.verify;
-  const last = dash?.line.findLast((a) => a.reading.arm.key === arm && a.verify)?.verify;
+  const last = dash?.line.find((c) => c.reading.arm.key === arm)?.verify;
+  const reading = last?.reading && "fresh" in last.reading ? last.reading : null;
   const flying = last?.state === "running" ? last : null;
   const busy = sending || flying !== null;
   // Held as typed, so a count that is none keeps its mark past the menu, and no verify runs under another.

@@ -140,7 +140,7 @@ async def origin_gate(ctx: RoundContext, result: Round, _cut: StopLoop | None) -
 
 def origin_gate_passed(session: Session, round_num: int) -> bool:
     standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
-    return any(isinstance(d.inputs, OriginGatePass) for d in standing.decisions.get(round_num, ()))
+    return any(isinstance(d.inputs, OriginGatePass) for d in standing.at(round_num).decisions)
 
 
 async def noise_floor(cycle: Cycle, result: Round) -> None:

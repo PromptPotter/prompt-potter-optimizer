@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { useViewedDashboard } from "@/lib/state/dashboard";
-import type { LineArm, ServedRound } from "@/lib/api/types";
+import type { Candidate, ServedRound } from "@/lib/api/types";
 import {
   barsAreCycles,
   candidateBars,
@@ -13,7 +13,7 @@ import { usePick, useViewed } from "@/lib/state/workspace";
 import { useDevice } from "@/lib/state/view-state";
 import type { CandidateBar } from "@/lib/types";
 
-const NO_LINE: LineArm[] = [];
+const NO_LINE: Candidate[] = [];
 
 export function useCandidateBars(index: LineageIndex) {
   const { dash } = useViewedDashboard();

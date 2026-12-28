@@ -15,13 +15,11 @@ const GRAINS = [
 // is served of one slot of its own, so a bill is never dropped for want of a bar; then, at a past
 // moment, a slot per candidate ahead of it (`dash.ahead`), which holds no bill.
 function costAxis(dash: ServedDashboard): PlotAxis {
-  const arms = new Map(dash.rounds.map((r) => [r.round, r.candidates.map((c) => c.reading.arm)]));
-  const live = dash.current_round;
-  if (!arms.has(live.round) && live.candidates.length > 0) arms.set(live.round, live.candidates.map((c) => c.reading.arm));
-  const rounds = [...new Set([...dash.spend_by_round.rounds, ...arms.keys()])].sort((a, b) => a - b);
+  const arms = dash.line.map((c) => c.reading.arm);
+  const rounds = [...new Set([...dash.spend_by_round.rounds, ...[...dash.rounds, ...arms].map((r) => r.round)])].sort((a, b) => a - b);
   return plotAxis([
     ...rounds.flatMap((round): AxisSlot[] => {
-      const own = arms.get(round) ?? [];
+      const own = arms.filter((arm) => arm.round === round);
       return own.length > 0
         ? own.map((arm) => ({ key: `r${round}/${arm.key}`, round, label: arm.label, arm: arm.key, ahead: false }))
         : [{ key: `r${round}`, round, label: roundLabel(round), ahead: false }];
@@ -30,7 +28,7 @@ function costAxis(dash: ServedDashboard): PlotAxis {
   ]);
 }
 
-// How the bill splits, as served (`SpendByRound`, each arm's `ArmReading.spend`); the bill itself is
+// How the bill splits, as served (`SpendByRound`, each arm's `Candidate.spend`); the bill itself is
 // the masthead's SPEND. The same lane docks under the candidates' bars (`;spend=docked`).
 export const SpendPane = memo(function SpendPane() {
   const { dash, read } = useViewedDashboard();

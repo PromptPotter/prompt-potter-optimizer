@@ -693,7 +693,7 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
     ]
     elected = pick if pick is not None and pick.round > 0 else None
     stands_on = (
-        walked.arms[elected.round, elected.key].state.individual
+        walked.at(elected.round).arms[elected.key].state.individual
         if elected is not None
         else None
         if origin_round is None

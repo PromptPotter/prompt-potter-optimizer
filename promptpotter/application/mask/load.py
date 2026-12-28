@@ -170,7 +170,7 @@ def load_mask_record(
                     candidates=candidates,
                     parent=None if parent_rows is None else mask_reading(parent_rows, elects_on),
                     round_data=round_file,
-                    decisions=standing.decisions.get(rn, []),
+                    decisions=standing.at(rn).decisions,
                 )
             )
             won = round_file.rows(ArmKey(crowned)) if crowned else None

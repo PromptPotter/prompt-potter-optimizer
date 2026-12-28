@@ -7,9 +7,8 @@ from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.arms import ArmState, GeneMatch
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath
-from promptpotter.domain.cycle_state import BENCH_READINGS, RECORD_ROUNDS, VERIFY_LEDGER
+from promptpotter.domain.cycle_state import RECORD_ROUNDS
 from promptpotter.domain.hierarchy import UnreadableEntry
-from promptpotter.domain.origin_panel import line_by_individual
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.round import Election, Round
 from promptpotter.infrastructure.store.read_model import Moment
@@ -138,15 +137,6 @@ class CycleRoundsRead(NamedTuple):
 def read_cycle(stores: Stores, hop: CycleHop, *, moment: Moment | None) -> CycleRoundsRead:
     """One cycle's own record: its arms in round and position order, read, and each round's election."""
     standing = stores.campaigns.read(hop, RECORD_ROUNDS, moment=moment)
-    closes = [standing.rounds[r] for r in sorted(standing.rounds, reverse=True)]
-    line = line_by_individual(closes[0].origin_panel if closes else None)
-    # A replay reads no verify: the verdict a fresh read banks is the head's, never the moment's.
-    verify = (
-        {}
-        if moment is not None
-        else {key: read for key, (_, read) in stores.campaigns.read(hop, VERIFY_LEDGER).graded.items()}
-    )
-    bench = stores.campaigns.read(hop, BENCH_READINGS, moment=moment)
 
     def election_of(rnd: int) -> Election | None:
         if (election := standing.elections.get(rnd)) is not None:
@@ -156,9 +146,9 @@ def read_cycle(stores: Stores, hop: CycleHop, *, moment: Moment | None) -> Cycle
 
     arms: list[CycleArm] = []
     rereads: dict[tuple[int, ArmKey], RoundArm] = {}
-    for (rnd, key), held in sorted(
-        standing.arms.items(),
-        key=lambda kv: (kv[0][0], 0 if kv[1].state.position is None else kv[1].state.position.idx),
+    walked = [(n, key, arm) for n, held in sorted(standing.held.items()) for key, arm in held.arms.items()]
+    for rnd, key, held in sorted(
+        walked, key=lambda at: (at[0], 0 if at[2].state.position is None else at[2].state.position.idx)
     ):
         if not held.state.role.is_proposal:
             if (position := held.state.position) is not None:
@@ -167,14 +157,6 @@ def read_cycle(stores: Stores, hop: CycleHop, *, moment: Moment | None) -> Cycle
         reading = Round.read_arm(
             rnd, key, held.state, fold=held.fold, caught=len(held.caught), election=election_of(rnd)
         )
-        arms.append(
-            CycleArm(
-                rnd,
-                key,
-                held.state,
-                reading.on_line(line).model_copy(update={"verify": verify.get(key), "bench": bench.get((rnd, key))}),
-                standing.gene_sources.get((rnd, key)),
-            )
-        )
-    numbers = sorted({rnd for rnd, _ in standing.arms} | set(standing.rounds))
+        arms.append(CycleArm(rnd, key, held.state, reading, standing.at(rnd).sources.get(key)))
+    numbers = sorted({rnd for rnd, _, _ in walked} | set(standing.rounds))
     return CycleRoundsRead(arms, {rnd: election_of(rnd) for rnd in numbers}, rereads, standing.entered)

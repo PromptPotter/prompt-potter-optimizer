@@ -7,18 +7,16 @@ import { SERVED, fixture } from "@/lib/test-fixtures";
 
 // The Spend lane's bills: round 0's one arm filed no call; round 1's first arm was replayed whole (a served $0), its second billed.
 const bill = (billed_usd: number[], reading: string): BilledSpend => ({ billed_usd, rate_priced_usd: 0, reading });
-const arm = (round: number, key: string, spend: BilledSpend | null) => ({
-  reading: fixture("ArmReading", { arm: { round, key, label: key.toUpperCase() }, spend }),
+const arm = (round: number, key: string, spend: BilledSpend | null) => fixture("Candidate", {
+  reading: fixture("ArmReading", { arm: { round, key, label: key.toUpperCase() } }),
+  spend,
 });
 const SPEND: ServedDashboard = {
   ...SERVED.ServedDashboard,
   spend_by_round: { rounds: [0, 1], series: [{ label: "Connector", billed_usd: [0.1, 0.3] }], readings: [], empty: null },
-  rounds: [
-    fixture("ServedRound", { round: 0, candidates: [arm(0, "c0", null)] }),
-    fixture("ServedRound", { round: 1, candidates: [arm(1, "c1a", bill([0], "$0.00")), arm(1, "c1b", bill([0.2], "$0.20"))] }),
-  ],
+  line: [arm(0, "c0", null), arm(1, "c1a", bill([0], "$0.00")), arm(1, "c1b", bill([0.2], "$0.20"))],
 };
-const ARMS = SPEND.rounds.flatMap((r) => r.candidates.map((c) => c.reading.arm));
+const ARMS = SPEND.line.map((c) => c.reading.arm);
 const AXIS = plotAxis(ARMS.map(({ round, key, label }) => ({ key: `r${round}/${key}`, round, arm: key, label, ahead: false })));
 
 describe("a missing value draws blank, never as a measurement", () => {

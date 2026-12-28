@@ -460,7 +460,9 @@ def _cycle_cells(
     columns: dict[str, CellCandidate] = {}
     cells: list[ScopeCell] = []
     own: list[ScopeCell] = []
-    for (round_no, arm_key), arm in standing.arms.items():
+    for round_no, arm_key, arm in (
+        (n, key, arm) for n, held in standing.held.items() for key, arm in held.arms.items()
+    ):
         state = arm.state
         if state.invalid:
             continue

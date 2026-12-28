@@ -8,7 +8,7 @@ from promptpotter.domain.arm_reading import ArmElection, ArmReading, ScoreboardR
 from promptpotter.domain.arms import ArmState, Concluded, arm_name, leaves_reading
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.optimizer_state import OptimizerState
-from promptpotter.domain.origin_panel import OverlapReading, line_by_individual
+from promptpotter.domain.origin_panel import OverlapReading
 from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState, ReadPair, RoundArm, UnreadPair
 from promptpotter.domain.pass_kinds import SCOPE_ROLES, IndividualWalk
 from promptpotter.domain.round_ending import Reelection, RoundAdvance, RoundEnding, StallEffect, round_advance
@@ -241,7 +241,6 @@ class Round(FrozenModel):
         )
 
     def arm_readings(self) -> list[ArmReading]:
-        line = line_by_individual(self.origin_panel)
         return [
             self.read_arm(
                 self.round,
@@ -250,7 +249,7 @@ class Round(FrozenModel):
                 fold=self.folds.get(key),
                 caught=len(self.caught.get(key, ())),
                 election=self.election,
-            ).on_line(line)
+            )
             for key, arm in self.arms.items()
         ]
 
@@ -317,6 +316,13 @@ def initial_rows(line: Sequence[Round], at: Round, made_by: Collection[str]) -> 
     began = initial_round(line, at.round)
     held = at if began == at.round else next((rd for rd in line if rd.round == began), None)
     return () if held is None else tuple(held.rows(key) for key in initial_arms(held.arms, made_by))
+
+
+def walked_labels(rounds: Sequence[Round]) -> dict[str, str]:
+    """Each individual *rounds* walked, by the one label its newest walk gave it; a refused arm walked none. No two of
+    a line share one: a round run again labels on from what it displaced (`Proposals.arms`)."""
+    arms = (arm for rr in rounds for arm in rr.arms.values())
+    return {arm.individual.id: arm.position.label for arm in arms if arm.position is not None and not arm.invalid}
 
 
 def sealed(rounds: Sequence[Round]) -> tuple[Round, ...]:

@@ -184,7 +184,8 @@ def _topped_up(cycle: Cycle) -> dict[str, CellSheet]:
     """Each individual's overlap passes on the line's ledger, graded by the evaluator that reads the round."""
     session = cycle.session
     walked: dict[str, list[WalkedCell]] = {}
-    for (_, individual_id, role), sheet in cycle.closes.passes.items():
+    passes = (one for held in cycle.closes.held.values() for one in held.passes.items())
+    for (individual_id, role), sheet in passes:
         if role is MeasurementRole.OVERLAP:
             walked.setdefault(individual_id, []).extend(sheet.addresses())
     return {
@@ -321,7 +322,7 @@ async def _walk_population(
             sps[adopted] = cycle.adopted_point
     session = cycle.session
     standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
-    walks = {key: standing.walk(round_num, key) for key in walking}
+    walks, skipped = {key: standing.walk(round_num, key) for key in walking}, standing.at(round_num).skipped
     catch_ups = None
     if race is not None:
         catch_ups = CatchUps(
@@ -340,7 +341,7 @@ async def _walk_population(
         for key, arm in walking.items()
     }
     openings = {
-        key: _arm_opening(arm, sps[key], panel, walks[key], standing.skip_at(round_num, key, walks[key]))
+        key: _arm_opening(arm, sps[key], panel, walks[key], skipped.get((key, walks[key])))
         for key, arm in walking.items()
     }
 
@@ -398,8 +399,8 @@ def _walked_arms(ctx: RoundContext, elected: Mapping[ArmKey, CellSheet] | None =
         key: ReadArm(
             key, state, walked_rows(stores, arm.rows.addresses(), evaluator, lacked.get(key, ())).said_by(arm.rows)
         )
-        for (rnd, key), arm in standing.arms.items()
-        if rnd == ctx.round_num and isinstance(state := arm.state, Cut | Measured)
+        for key, arm in standing.at(ctx.round_num).arms.items()
+        if isinstance(state := arm.state, Cut | Measured)
     }
 
 

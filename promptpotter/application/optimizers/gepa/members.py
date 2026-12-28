@@ -39,7 +39,7 @@ from promptpotter.domain.optimizer_state import StatePart, StateSlice
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.domain.records.decision import DecisionInputs
-from promptpotter.domain.round import OptimizerFact
+from promptpotter.domain.round import OptimizerFact, walked_labels
 from promptpotter.domain.scoring import CellSheet, GradedCell, GradedParts
 from promptpotter.domain.strict_model import StrictModel
 
@@ -176,9 +176,8 @@ class GepaReflect(Rewrite):
             reply_form="" if not form or form in instruction else _reply_form(form),
             examples=fence_untrusted(UntrustedText(examples)),
         )
-        proposal = self.child(
-            ctx, node, [parent], await calls.ask(prompt, 0), f"reflect on {parent.id[:6]}'s {node.name}"
-        )
+        label = walked_labels(lineage.rounds)[parent.id]
+        proposal = self.child(ctx, node, [parent], await calls.ask(prompt, 0), f"reflect on {label}'s {node.name}")
         advanced = (at + 1) % len(modules)
         ctx.put(ReflectionModules(modules={**held, parent.id: advanced, proposal.individual.id: advanced}))
         return optimizer_contract.Proposals(proposals=[proposal])

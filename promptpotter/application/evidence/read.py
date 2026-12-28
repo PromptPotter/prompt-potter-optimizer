@@ -62,14 +62,8 @@ from promptpotter.domain.arms import Concluded, Proposed, arm_name
 from promptpotter.domain.campaign import CAMPAIGN_UNREAD, Campaign, CampaignCycle
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject, parse_pool, validate_path_component
-from promptpotter.domain.cycle_state import (
-    DASHBOARD,
-    LEDGER_SPEND,
-    STANDING_ROUNDS,
-    VERIFY_LEDGER,
-    StandingArm,
-    StandingRounds,
-)
+from promptpotter.domain.cycle_state import DASHBOARD, LEDGER_SPEND, STANDING_ROUNDS, StandingRounds
+from promptpotter.domain.narration import StandingArm
 from promptpotter.domain.opt_search_point import loci_text
 from promptpotter.domain.paired_reading import (
     ArmKey,
@@ -304,13 +298,15 @@ class _Cycle(NamedTuple):
         return self.cells.sheet(individual_id, scope)
 
     def point(self, round_num: int | None, *, candidate_id: str = "") -> _ChainPoint | None:
-        for (rnd, found), arm in self.walked.arms.items():
-            if rnd != round_num or (candidate_id and found != candidate_id):
+        if round_num is None:
+            return None
+        for found, arm in self.walked.at(round_num).arms.items():
+            if candidate_id and found != candidate_id:
                 continue
             return _ChainPoint(
-                round=rnd,
+                round=round_num,
                 candidate_id=found,
-                label=arm_name(found, arm.state, rnd).label,
+                label=arm_name(found, arm.state, round_num).label,
                 sheet=self.sheet(found),
                 bench=self.sheet(found, RoleScope.BENCH),
                 arm=arm,
@@ -779,20 +775,16 @@ def _cell_means(channels: dict[str, dict[str, float]]) -> list[CellMean]:
 
 def _spend_to_round(stores: Stores, hop: CycleHop, by_round: Mapping[int, SpendRollup], rnd: int) -> BilledSpend | None:
     """The bill through round *rnd*: each round's rollup, a round none covers adding nothing only where every
-    candidate of it is served the empty bill under the dashboard's own rule (`ArmReading.served`); else unknown."""
+    candidate of it is served the empty bill under the dashboard's own rule (`DashboardCandidate.bill`); else unknown."""
     total = SpendRollup()
     unread = [r for r in range(rnd + 1) if r not in by_round]
     if unread:
         dashboard = stores.campaigns.read(hop, DASHBOARD)
-        graded = stores.campaigns.read(hop, VERIFY_LEDGER).graded
-        closed = {} if dashboard is None else {row.round: row for row in dashboard.rounds}
-        for r in unread:
-            if r not in closed:
-                return None
-            for row in closed[r].candidates:
-                verify = None if (got := graded.get(row.reading.arm.key)) is None else got[1]
-                if row.reading.served(verify, None).spend is None:
-                    return None
+        if dashboard is None or not {row.round for row in dashboard.rounds}.issuperset(unread):
+            return None
+        rows = [row for row in dashboard.line if row.reading.arm.round in unread]
+        if any(row.bill(None, dashboard.checks) is None for row in rows):
+            return None
     for r in range(rnd + 1):
         if (rollup := by_round.get(r)) is not None:
             total.absorb(rollup)
@@ -896,8 +888,8 @@ def _campaign_edits(
     address = origin.rows.address
     hop = address.path[-1]
     accums: dict[str, _Accum] = {}
-    for (round_num, cand_id), arm in cycle.walked.arms.items():
-        state = arm.state
+    walked = [(n, key, arm.state) for n, held in cycle.walked.held.items() for key, arm in held.arms.items()]
+    for round_num, cand_id, state in walked:
         if not isinstance(state, Concluded) or state.sp_hash == anchor_hash:
             continue
         acc = accums.setdefault(state.sp_hash, _Accum(arm_name(cand_id, state, round_num)))

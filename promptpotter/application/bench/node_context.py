@@ -141,8 +141,7 @@ def bank_proposals(round_: RoundContext, proposals: Sequence[Proposal], *, comma
                 WalkRead(
                     individual_id=arm.state.individual.id, cells=[key_of[sid] for sid in arm.asked], role=arm.state.role
                 )
-                for (at, _), arm in standing.arms.items()
-                if at == rnd
+                for arm in standing.at(rnd).arms.values()
             ],
             opened_on=cycle.difficulty.stamp.reach,
             submitted=command_id is not None,
@@ -171,7 +170,7 @@ async def measure_reference(
     key = ArmKey(individual.id)
     # The walk so far is what its lines file: the arm's state and the ids its openers asked.
     standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
-    held = None if (walking := standing.arms.get((rnd, key))) is None else walking.state
+    held = None if (walking := standing.at(rnd).arms.get(key)) is None else walking.state
     kept = NO_CELLS
     # A proposed arm keeps its own state: a read of it adds only its cells' records, and a cell its
     # walk scored already is read off its row, never filed again.
@@ -189,7 +188,7 @@ async def measure_reference(
         sample_order=[s.id for s in cells],
     )
     # Only an announced walk files its end, so only its skip stands to be replayed.
-    skip_at = standing.skip_at(rnd, key, ordinal) if announce else None
+    skip_at = standing.at(rnd).skipped.get((key, ordinal)) if announce else None
     if announce:
         append_record(ArmRecord(round=rnd, arm=key, state=arm, fold=None))
     walk = None
@@ -752,15 +751,15 @@ class BenchParts(_BenchRead, Parts):
 
     def references(self, text: str, arm: ArmKey) -> dict[str, tuple[ArmKey, CellSheet]]:
         session, rnd = self._cycle.session, self._round.round_num
-        standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
+        arms = session.store.campaigns.standing_rounds(session.hop, moment=None).at(rnd).arms
         out: dict[str, tuple[ArmKey, CellSheet]] = {}
         for name in self._compiled(text).aggregates:
             if name == "parent":
-                lineage = standing.arms[(rnd, arm)].state.individual.lineage
+                lineage = arms[arm].state.individual.lineage
                 if len(lineage.parent_ids) != 1:
                     raise ValueError(f"{text!r} reads arm {arm[:8]}'s parent, and it has {len(lineage.parent_ids)}")
                 reference = ArmKey(lineage.parent_ids[0])
-                if (filed := standing.arms.get((rnd, reference))) is None or not filed.rows:
+                if (filed := arms.get(reference)) is None or not filed.rows:
                     raise LookupError(
                         f"{text!r} reads arm {arm[:8]} against its {name} {reference[:8]}, which filed no cell in "
                         f"round {rnd}"
@@ -813,7 +812,7 @@ class BenchParts(_BenchRead, Parts):
         if initial_round(cycle.closed_rounds, rnd) != rnd:
             sheets = initial_rows(cycle.closed_rounds, cycle.closed_rounds[-1], made_by)
             return tuple(evaluator.graded(sheet.cells) for sheet in sheets)
-        live = {key: arm.state for (at, key), arm in standing.arms.items() if at == rnd}
+        live = {key: arm.state for key, arm in standing.at(rnd).arms.items()}
         return tuple(evaluator.graded(walked[key]) for key in initial_arms(live, made_by) if key in walked)
 
 

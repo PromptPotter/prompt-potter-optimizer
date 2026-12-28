@@ -10,30 +10,31 @@ from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.mask.record import MaskReading
 from promptpotter.application.mask.tree_lens import subset_rate
 from promptpotter.application.pipeline_resolve import cycle_config
-from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.backend import ServedBackpressure
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.command_payloads import UNARMED, LookaheadAbreast, LookaheadCells
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import DASHBOARD, LEDGER_SPEND, VERIFY_LEDGER, LedgerSpend, VerifyLedger
+from promptpotter.domain.cycle_state import DASHBOARD, LEDGER_SPEND, LedgerSpend
 from promptpotter.domain.dashboard_fold import ActiveNode, DashboardFacts, LiveDashboard, WaitingOn
 from promptpotter.domain.dashboard_rows import (
     AheadArm,
     ArmedCaps,
+    Candidate,
     CapReading,
-    LineArm,
+    DashboardCandidate,
     RunLimits,
     SampleCoverage,
     ServedOvershoot,
+    ServedRound,
     run_said,
 )
 from promptpotter.domain.fork import ForkRemainder
 from promptpotter.domain.hierarchy import READ_ONLY, Figure, RunAdmission
 from promptpotter.domain.money_text import bill_text, metered_line, usd_text
 from promptpotter.domain.narration import LOOKAHEAD_WORDS, lookahead_axes
-from promptpotter.domain.origin_panel import OverlapReading
+from promptpotter.domain.origin_panel import OverlapReading, line_by_individual
 from promptpotter.domain.paired_reading import ArmKey, ArmName
 from promptpotter.domain.phases import (
     PHASE_PAUSE_WORDS,
@@ -62,7 +63,7 @@ from promptpotter.domain.strict_model import StrictModel, filed_dump
 from promptpotter.infrastructure.llm.spend_book import spend_counts
 from promptpotter.infrastructure.store.command_log import HeldLookahead, effective_lookahead
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
-from promptpotter.infrastructure.store.read_model import Moment, fork_line_owners, money_on, read_line
+from promptpotter.infrastructure.store.read_model import Moment, fork_line_owners, money_on
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import duration_words, epoch_seconds
 from promptpotter.shared.hashing import stable_hash
@@ -213,7 +214,8 @@ class RoundAxis(StrictModel):
 
 
 def _round_axis(state: LiveDashboard, *, live: bool) -> RoundAxis:
-    completed = [r.round for r in state.rounds if r.candidates]
+    arms = {row.reading.arm.round for row in state.line}
+    completed = [r.round for r in state.rounds if r.round in arms]
     current = state.current_round.round
     in_flight = current if live and not state.round_closed() else None
     return RoundAxis(completed=completed, live=in_flight, unfiled=state.unfiled())
@@ -223,8 +225,8 @@ def _observed(state: LiveDashboard, *, live: bool) -> ArmName | None:
     current = state.current_round
     if live and (rows := current.candidates):
         return ([c for c in rows if c.open_cells] or rows)[-1].reading.arm
-    closed = [r for r in state.rounds if r.candidates]
-    return closed[-1].candidates[-1].reading.arm if closed else None
+    closed = [row for row in state.line if row.reading.arm.round != state.unfiled()]
+    return closed[-1].reading.arm if closed else None
 
 
 def _walk(state: LiveDashboard, hop: CycleHop, *, live: bool) -> SampleWalk | None:
@@ -284,7 +286,7 @@ class ServedDashboard(DashboardFacts):
     live: bool = Field(description="Whether a producer is appending now: the one liveness the others follow.")
     active: ActiveNode | None = Field(description="The node running now; null unless the cycle is appending.")
     successor: Said | None = Field(description="The fork a supersede moved this line to; null where it is its own.")
-    line: list[LineArm] = Field(description="The cycle's candidate line, read across its fork chain.")
+    line: list[Candidate] = Field(description="The cycle's candidate line, read across its fork chain.")
     ahead: list[AheadArm] = Field(
         description="At a moment, the head's candidates it does not yet hold; empty at the head."
     )
@@ -347,14 +349,10 @@ def _ahead(stores: Stores, hop: CycleHop, state: LiveDashboard) -> list[AheadArm
     assert head is not None, "a moment folds off a head"
     owners = _addresser(stores, hop)
 
-    def arms(fold: LiveDashboard, live: bool) -> list[ArmName]:
-        closed = [c.reading.arm for r in fold.rounds for c in r.candidates]
-        return closed + ([c.reading.arm for c in fold.current_round.candidates] if live else [])
-
-    held = {owners(arm.round, arm.key) for arm in arms(state, live=True)}
+    held = {owners(row.reading.arm.round, row.reading.arm.key) for row in state.line}
     return [
         AheadArm(address=address, arm=arm)
-        for arm in arms(head, live=head.unfiled() is not None)
+        for arm in (row.reading.arm for row in head.line)
         if (address := owners(arm.round, arm.key)) not in held
     ]
 
@@ -377,7 +375,6 @@ class _Present(NamedTuple):
 
     allotment: Budget | None
     lookahead: HeldLookahead
-    verify: VerifyLedger
     # A pass still running on the ledger that no attached run and no paid pass's job scores.
     orphaned: bool
     fork_remainder: ForkRemainder
@@ -587,74 +584,73 @@ def _serve(
     in_flight, allowed = state.in_flight, state.lookahead_allowed
     # A hold is read against the clock: a past moment has none, and a dead producer holds nothing.
     banked["backpressure"] = None
-    passes = state.verification
-    if standing is not None:
+    checks = state.checks
+    if standing is None:
+        checks = [check.unread() for check in checks]
+    else:
         if not run.producer.appending:
             # A killed run never publishes its closing zero, so it would go on reporting calls out.
             in_flight = allowed = 0
         if standing.orphaned:
-            passes = state.orphaned()
+            checks = [check.orphaned() for check in checks]
         elif (held := state.backpressure) is not None:
             banked["backpressure"] = ServedBackpressure.at(held, standing.at)
-    verify = None if standing is None else standing.verify
     # The closed series' version, each part the version of an aggregate held, none a copy of a closed round: the
-    # fold's count of closes, graded passes and lines moving a closed arm's sends, the marks a closed arm carries (an
-    # orphaned pass among them), how many passes the verify line graded (a replay reads none), each closed round's
-    # bill, which a late bill on the account's book and an inner run's ledger move, and the pinned set's ids.
+    # fold's count of closes and lines moving a closed arm's sends, the checks a closed arm carries (an orphaned one
+    # among them), each closed round's bill, which a late bill on the account's book and an inner run's ledger move,
+    # and the pinned set's ids.
     bills = [(r.round, spend.by_round.get(r.round)) for r in state.rounds]
     stamp = stable_hash(
         [
             state.series_moves,
-            [filed_dump(m) for m in passes],
-            None if verify is None else len(verify.passes),
+            [filed_dump(check) for check in checks],
             [[at, None if bill is None else filed_dump(bill)] for at, bill in bills],
             None if samples is None else sorted(samples),
         ]
     )
     elided = stamp == held_series
-    graded = {} if verify is None else {key: read for key, (_, read) in verify.graded.items()}
-    # A held series is not built: what the answer says of its closed rounds, it reads off the fold's own.
-    rounds = state.rounds if elided else [r.served(graded, spend.by_round.get(r.round)) for r in state.rounds]
-    current = banked["current_round"] = state.current_round.served(spend.by_round.get(state.current_round.round))
     live = standing is not None and run.producer.appending
     axis = _round_axis(state, live=live)
-    marks = {(m.kind, m.arm.key): m for m in passes}
-    benched = {m.rows for m in passes if m.kind is MeasurementRole.BENCH}
+    checked = {(check.kind, check.arm.key): check for check in checks}
+    benched = {check.rows for check in checks if check.kind is MeasurementRole.BENCH}
     owners = _addresser(stores, hop)
 
-    def line_arm(
-        round_: int, reading: ArmReading, subset: Mapping[str, MaskReading | None] | None, in_flight: bool = False
-    ) -> LineArm:
-        key = reading.arm.key
-        address = owners(round_, key)
-        return LineArm(
-            address=address,
-            reading=reading,
-            in_flight=in_flight,
-            verify=marks.get((MeasurementRole.VERIFY, key)),
-            bench=marks.get((MeasurementRole.BENCH, key)),
-            # A round in flight at the moment read has no file to fold, though it may hold one now.
-            overlap=reading.on_origin_panel
-            if samples is None
-            else subset_rate(reading.arm, (subset or {}).get(address), len(samples)),
-        )
-
-    in_flight_line = [
-        line_arm(current.round, c.reading, None, bool(c.open_cells))
-        for c in current.candidates
-        if state.unfiled() is not None
-    ]
     # A pinned set's rates are a function of the closed state and the set, so the set's ids
     # version them and the subset is folded only for a closed line sent.
-    subset = None if samples is None or elided else _subset_readings(stores, hop, samples)
-    closed_line = [] if elided else [line_arm(r.round, c.reading, subset) for r in rounds for c in r.candidates]
-    # The line's counts read every arm on it, sent or held: a closed arm off the fold.
-    on_line = [c.reading for r in state.rounds for c in r.candidates] + [arm.reading for arm in in_flight_line]
+    subset = {} if samples is None or elided else _subset_readings(stores, hop, samples)
+    panel = line_by_individual(state.rounds[-1].origin_panel if state.rounds else None)
+    unfiled, measuring = state.unfiled(), {c.reading.arm.key for c in state.current_round.candidates if c.open_cells}
+
+    def candidate(row: DashboardCandidate) -> Candidate:
+        arm = row.reading.arm
+        address, filed = owners(arm.round, arm.key), arm.round != unfiled
+        return Candidate(
+            **dict(row),
+            address=address,
+            in_flight=not filed and arm.key in measuring,
+            verify=checked.get((MeasurementRole.VERIFY, arm.key)),
+            bench=checked.get((MeasurementRole.BENCH, arm.key)),
+            spend=row.bill(spend.by_round.get(arm.round), checks),
+            # A round in flight at the moment read has no file to fold, though it may hold one now.
+            overlap=subset_rate(arm, subset.get(address) if filed else None, len(samples))
+            if samples is not None
+            else panel.get(arm.key)
+            if filed
+            else None,
+        )
+
+    # A held series is not built: what the answer says of its closed rounds, it reads off the fold's own.
+    line = [candidate(row) for row in state.line if not elided or row.reading.arm.round == unfiled]
+    on_line = [row.reading for row in state.line]
+    rounds: list[ServedRound] = []
+    for r in [] if elided else state.rounds:
+        spent, own = spend.by_round.get(r.round), {row.arm.key for row in on_line if row.arm.round == r.round}
+        rounds.append(r.model_copy(update={"remainder": None if spent is None else spent.bill_beyond(own)}))
     scored = sum(r.role.is_proposal and r.role is not MeasurementRole.ORIGIN and r.own is not None for r in on_line)
     replayed = sum(1 for reading in on_line if reading.samples.cached)
     return ServedDashboard(
-        **banked | {"rounds": [] if elided else rounds},
-        sample_coverage=SampleCoverage.of(rounds),
+        **banked | {"rounds": rounds},
+        sample_coverage=SampleCoverage.of(state.rounds),
         run_limits=run_limits,
         campaign_id=hop.campaign_id,
         cycle_id=hop.cycle_id,
@@ -665,7 +661,7 @@ def _serve(
         " — will pause after the current sample.",
         skip_refusal=skip_refusal,
         stop=run.stop,
-        newest_origin_panel=rounds[-1].origin_panel if rounds else None,
+        newest_origin_panel=state.rounds[-1].origin_panel if state.rounds else None,
         bench_line_n=benched.pop() if len(benched) == 1 else None,
         lookahead=_lookahead(state, run=run, standing=standing, in_flight=in_flight, allowed=allowed),
         spend_metered=MeteredSpend.of(spend.spend, meter),
@@ -693,7 +689,7 @@ def _serve(
         successor=run.successor,
         series_version=stamp,
         series_held=elided,
-        line=[*closed_line, *in_flight_line],
+        line=line,
         ahead=ahead,
         line_count=Figure(key="candidates", tone="quiet", label="Candidates", value=str(scored)),
         line_replayed=Figure(
@@ -708,7 +704,7 @@ def _serve(
         walk=_walk(state, hop, live=live),
         round_axis=axis,
         held_call=held_call(run.producer, state.waiting_on if live else None),
-        said=run_said(state.error, run, rounds[-1].health if rounds else None, producer_row(run.producer)),
+        said=run_said(state.error, run, state.rounds[-1].health if state.rounds else None, producer_row(run.producer)),
     )
 
 
@@ -722,7 +718,7 @@ def served_dashboard(
 ) -> ServedDashboard | WarmingDashboard:
     """``at`` replays to that ledger offset: live ``run_phase`` and ``producer``, nothing armed;
     ``series`` is the closed series' version the asker holds (`ServedDashboard.series_held`);
-    ``samples`` pins the sample set each arm's `LineArm.overlap` is read on."""
+    ``samples`` pins the sample set each arm's `Candidate.overlap` is read on."""
     cycle_path = cycle_dir_for(stores.base_dir, hop)
     run = stores.campaigns.run_state(hop)
     seat = stores.campaigns.campaign_cycle(hop)
@@ -778,9 +774,7 @@ def served_dashboard(
         standing=_Present(
             allotment=_allotment(stores, hop, run),
             lookahead=stores.commands.book().lookahead(stores.campaigns.subject(hop)),
-            verify=read_line(cycle_path, VERIFY_LEDGER),
-            orphaned=any(mark.state == "running" for mark in state.verification)
-            and stores.campaigns.holder(hop) is None,
+            orphaned=any(check.state == "running" for check in state.checks) and stores.campaigns.holder(hop) is None,
             fork_remainder=remainder,
             caps=caps,
             spent=spent,

@@ -135,9 +135,9 @@ def export_cycle(stores: Stores, path: CyclePath, tier: ExportTier) -> ExportFil
     dash = served_dashboard(cycle.stores, hop)
     # A cycle that declared no wiring yet has no arm, so no count needs its unit.
     unit: MeasuredUnit = "sample"
-    offset = None
+    offset, line = None, {}
     if not isinstance(dash, WarmingDashboard):
-        unit, offset = dash.measured_unit, dash.at_offset
+        unit, offset, line = dash.measured_unit, dash.at_offset, {c.address: c for c in dash.line}
     entry = subtree_cycle(stores, path)
     standing = entry.facts.standing
     selection = None if standing is None else standing.selection
@@ -153,6 +153,7 @@ def export_cycle(stores: Stores, path: CyclePath, tier: ExportTier) -> ExportFil
     return export_files(
         tier,
         entry,
+        line,
         ExportProvenance(
             tool_version=APP_VERSION,
             campaign_id=hop.campaign_id,

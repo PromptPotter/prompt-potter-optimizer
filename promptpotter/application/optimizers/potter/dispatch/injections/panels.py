@@ -51,7 +51,7 @@ from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.paired_reading import ArmKey, LiftSide, PairedReading, ReadingState, ReadPair
 from promptpotter.domain.results_health import evidence_starved_node, ran_to_output_ceiling
-from promptpotter.domain.round import Round
+from promptpotter.domain.round import Round, walked_labels
 from promptpotter.domain.round_ending import ROUND_ADVANCE_INFO, RoundEnding
 from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, ThetaCaveat, UnreadAbility, detectable
 from promptpotter.domain.scoring import CellSheet, GradedCell, all_verifier_graded, constant_answer, graded_answer
@@ -396,19 +396,8 @@ def clustered_sample_ids(b: PotterView) -> list[int]:
     return [b.ruler.position_of[key] for key in keys]
 
 
-@view_fact
-def _labels(b: PotterView) -> dict[str, str]:
-    """Each individual a round of the cycle walked, by the one label its newest walk gave it; a refused arm walked none."""
-    return _walked_labels(b.lineage.rounds)
-
-
-def _walked_labels(rounds: Sequence[Round]) -> dict[str, str]:
-    arms = (arm for rr in rounds for arm in rr.arms.values())
-    return {arm.individual.id: arm.position.label for arm in arms if arm.position is not None and not arm.invalid}
-
-
 def _parent_name(b: PotterView) -> str:
-    label = _labels(b).get(b.lineage.parent.id)
+    label = walked_labels(b.lineage.rounds).get(b.lineage.parent.id)
     return "the parent" if label is None else f"the parent {label}"
 
 
@@ -726,7 +715,7 @@ def _edits(b: PotterView) -> list[_Edit]:
         *((rr, True) for rr in dropped),
         *((rr, False) for rr in rounds if rr.round >= cut),
     ]
-    named = {False: _labels(b), True: _labels(b) | _walked_labels(dropped)}
+    named = {False: walked_labels(rounds), True: walked_labels([*rounds, *dropped])}
     by_round = [
         [
             _Edit(rr, key, cand, _made_from(cand, named[off]), off)

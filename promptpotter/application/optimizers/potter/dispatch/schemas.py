@@ -180,10 +180,10 @@ class L1Recombination(OptimizerResponseModel):
     """A recombination spec: ids and loci only, so a child carries no text of L1's own."""
 
     main: str = Field(
-        description="A RECOMBINATION POOL id marked main: the line the child continues, giving "
+        description="A RECOMBINATION POOL label marked main: the line the child continues, giving "
         "every locus `from_donor` omits."
     )
-    donor: str = Field(description="Another pool id, of any round: it gives the `from_donor` loci.")
+    donor: str = Field(description="Another pool label, of any round: it gives the `from_donor` loci.")
     from_donor: list[str] = Field(
         description="The loci, as `node.field`, the donor gives: fewer than half of those the two "
         "differ on, one where they differ on two; more drops the child mechanically."
@@ -467,13 +467,13 @@ class L2RecombiningOutput(L2ContextOutput):
 
 
 def recombinations_schema(offer: RecombinationOffer) -> dict[str, Any]:
-    """The `recombinations` field's wire shape, closed on the pool's id heads and the loci a main can take."""
+    """The `recombinations` field's wire shape, closed on the pool's labels and the loci a main can take."""
     described = L1Recombination.model_fields
     spec = {
         "type": "object",
         "properties": {
             "main": {"type": "string", "enum": list(offer.mains), "description": described["main"].description},
-            "donor": {"type": "string", "enum": list(offer.ids), "description": described["donor"].description},
+            "donor": {"type": "string", "enum": list(offer.labels), "description": described["donor"].description},
             "from_donor": {
                 "type": "array",
                 "items": {"type": "string", "enum": list(offer.loci)},
@@ -644,7 +644,7 @@ del _leaky
 
 # The wires the builders above emit at their smallest offer, none with an array unbounded (`l1_wire_schema.py` holds
 # L1's): a list with no `maxItems` is one a decoder may run to `max_tokens`.
-_one_locus = RecombinationOffer(children=1, mains=("a",), ids=("b",), loci=("f",))
+_one_locus = RecombinationOffer(children=1, mains=("a",), labels=("b",), loci=("f",))
 _open = [
     f"{name}{at}"
     for name, wire in {

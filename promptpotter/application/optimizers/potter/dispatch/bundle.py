@@ -94,8 +94,6 @@ ANSWER_LABEL_STEM = 40
 ANSWER_TALLY_ROWS = 5
 DEMO_QUERY_STEM = 80
 RECOMBINATION_VALUE_STEM = 160
-# An id is shown, and answered, by its head, resolved over every individual the cycle measured.
-RECOMBINATION_ID_CHARS = 8
 LENGTH_BUDGET_TEXT = (
     "Together a variant's edits may lengthen or shorten CURRENT PROMPTS by at most {} characters; "
     "past it, either way, the variant is refused."
@@ -184,21 +182,18 @@ class PoolParent:
     population a main is drawn from."""
 
     individual: OptSearchPoint
+    label: str
     level: float | None
     main: bool
 
-    @property
-    def id(self) -> str:
-        return self.individual.id[:RECOMBINATION_ID_CHARS]
-
 
 class RecombinationOffer(NamedTuple):
-    """What a host's `recombinations` field is closed on: the children it may name, the id heads a main
+    """What a host's `recombinations` field is closed on: the children it may name, the labels a main
     and a donor may take, and the locus names a donor may give."""
 
     children: int
     mains: tuple[str, ...]
-    ids: tuple[str, ...]
+    labels: tuple[str, ...]
     loci: tuple[str, ...]
 
 

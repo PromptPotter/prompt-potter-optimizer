@@ -188,7 +188,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
     return idx >= 0 ? idx : null;
   }, [lensFork, views]);
   // Each arm with a cell out, as its own line row says: arms racing abreast pulse together.
-  const inFlight = useMemo(() => views.flatMap((v, i) => (v.reading && v.inFlight ? [i] : [])), [views]);
+  const inFlight = useMemo(() => views.flatMap((v, i) => (v.reading && v.in_flight ? [i] : [])), [views]);
   const rung = overlapRung(keys, bars);
   const overlapBasis = keys.samples != null ? keys.samples.length : overlap == null ? null : overlap.positions.length;
   const seriesCtx = useMemo(

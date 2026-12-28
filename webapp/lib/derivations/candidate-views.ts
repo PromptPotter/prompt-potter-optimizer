@@ -1,7 +1,7 @@
 import {
+  type Candidate,
   type HierarchyCandidate,
   type InnerCycleOutline,
-  type LineArm,
   type LineageNode,
   BENCH_COLUMN_INFO,
   type BenchColumn,
@@ -52,13 +52,13 @@ export function overlapRung(
   return !keys.overlapHidden && overlapReads(overlap) ? 1 : 0;
 }
 
-type Row = { node: InnerCycleOutline; arm: null } | { node: HierarchyCandidate; arm: LineArm };
+type Row = { node: InnerCycleOutline; arm: null } | { node: HierarchyCandidate; arm: Candidate };
 
 interface CandidateBarsInput {
   index: LineageIndex;
   viewedNode: LineageNode | undefined;
   // served: `dash.line`, the viewed cycle's live line across its fork chain; a bar is a mask over it.
-  line: readonly LineArm[];
+  line: readonly Candidate[];
   // Off, a held round reads as its leading arm, the one its election is read off; a round not yet
   // held shows every arm it races.
   every: boolean;
@@ -93,8 +93,6 @@ export function candidateBars({
   );
   return shown.map<CandidateBar>(({ node, arm }) => {
     const bar = { key: node.address, label: node.label, withdrawn: withdrawn.has(node.address) };
-    if (arm === null) return { ...bar, node, reading: null };
-    const { reading, in_flight: inFlight, overlap, verify, bench } = arm;
-    return { ...bar, node, reading, inFlight, overlap, verify, bench };
+    return arm === null ? { ...bar, node, reading: null } : { ...arm, ...bar, node };
   });
 }

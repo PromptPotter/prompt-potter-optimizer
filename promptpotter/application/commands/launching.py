@@ -177,7 +177,7 @@ def fork_press(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> 
     subject, own = Subject.of((at.hop,)), {}
     if named is not None:
         subject = subject._replace(candidate_id=named.arm, round=named.round)
-        arm = stores.campaigns.standing_rounds(at.hop, moment=None).arms.get((named.round, named.arm))
+        arm = stores.campaigns.standing_rounds(at.hop, moment=None).at(named.round).arms.get(named.arm)
         own = {} if arm is None else arm.state.individual.prompts
     prompts = {n: p for n, p in start.origin_prompts.items() if n not in own or p.fields != own[n].fields}
     overlay: dict[str, dict[str, Any]] = {}

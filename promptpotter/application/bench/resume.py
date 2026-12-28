@@ -2,7 +2,7 @@
 function of a round's recorded measurements, so replay costs no LLM call."""
 
 import asyncio
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from promptpotter.application.bench.fork import cut_run_fork
@@ -13,7 +13,6 @@ from promptpotter.application.scoring.closed_rounds import closed_rounds
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import RESUMED_FROM_ROUND, StandingRounds
 from promptpotter.domain.fork import ForkSpec, ForkTrigger
-from promptpotter.domain.records.decision import DecisionRecord
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.round import Round
 from promptpotter.domain.run_mode import OnDivergence, RunMode
@@ -25,15 +24,14 @@ if TYPE_CHECKING:
     from promptpotter.application.session import Session
 
 
-def line_divergence(
-    session: Session, rounds: Sequence[Round], decisions: Mapping[int, list[DecisionRecord]]
-) -> ReplayMismatch | None:
+def line_divergence(session: Session, rounds: Sequence[Round], standing: StandingRounds) -> ReplayMismatch | None:
     """The first of *rounds*, graded under the session's evaluator, that *replay_verdict* refuses."""
     cid = session.hop.cycle_id
     line = MaskCycle(
         cycle_id=cid,
         rounds=[
-            MaskRound(cycle_id=cid, round=t.round, round_data=t, decisions=decisions.get(t.round, [])) for t in rounds
+            MaskRound(cycle_id=cid, round=t.round, round_data=t, decisions=standing.at(t.round).decisions)
+            for t in rounds
         ],
         replay=replayed_under(session.optimizer),
     )
@@ -52,7 +50,7 @@ def _stale_generation(
     """A walk banked by another optimizer or another prompt of its nodes is a divergence, which its
     replay would carry in unseen."""
 
-    held = standing.proposals.get(resumed_from_round)
+    held = standing.at(resumed_from_round).proposed
     if held is None:
         return None
     recorded = (held.walked.manifest, held.walked.prompt_hashes)
@@ -85,7 +83,7 @@ async def resume_with_divergence_check(cycle: Cycle, mode: RunMode) -> CycleHop 
 
     standing = campaign_store.standing_rounds(hop, moment=None)
     if rewind is not None:
-        standing = standing.displaced(resumed_from_round, resumed_from_round)
+        standing = standing.reopened(resumed_from_round, rewound=True)
     found = None if accept else _divergence(cycle, prior, standing, resumed_from_round)
     if found is not None and not found[1] and mode.on_divergence == OnDivergence.HALT:
         div = found[0]
@@ -125,7 +123,7 @@ def _divergence(
 ) -> tuple[ReplayMismatch, bool] | None:
     """The first divergence of the line, and whether this resume CAUSED it."""
     session = cycle.session
-    div = line_divergence(session, prior, standing.decisions)
+    div = line_divergence(session, prior, standing)
     if div is not None:
         return div, False
     # The round about to run has no round file, so the walk cannot visit it.

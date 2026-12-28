@@ -21,7 +21,7 @@ from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_effects import VerifySaturated
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import VERIFY_LEDGER
+from promptpotter.domain.cycle_state import CHECKS
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.paired_reading import ArmKey, ArmName, CellSetName, Estimate, MeasurandUnit, ReadingState
 from promptpotter.domain.phases import stop_refused
@@ -59,8 +59,8 @@ def verify_due(round_num: int, last: int | None) -> bool:
 def _verified(stores: Stores, hop: CycleHop) -> list[int]:
     """The rounds of the cycle's OWN verify passes: a fork inherits its parent's measurements, not its assurance."""
     stores.campaigns.ledger(hop)
-    graded = stores.campaigns.read(hop, VERIFY_LEDGER).graded.values()
-    return [banked.arm.round for banked, _ in graded]
+    checks = stores.campaigns.read(hop, CHECKS)
+    return [c.read_round for c in checks if c.kind is MeasurementRole.VERIFY and c.read_round is not None]
 
 
 def pick_fresh(

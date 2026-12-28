@@ -319,7 +319,7 @@ async function loadDashboard(url: string, etag: string | null, signal: AbortSign
 }
 
 // `at` is a leaf-cycle ledger offset (`StepFacts.offset`); `samples` the pinned sample set each
-// arm's served overlap is read on (`LineArm.overlap`).
+// arm's served overlap is read on (`Candidate.overlap`).
 export function dashboardRead(
   address: string,
   at: number | null,

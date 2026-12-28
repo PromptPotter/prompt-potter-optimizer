@@ -58,7 +58,7 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
 | D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 0 · 0 rows | none | R24 cites its heading |
 | D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, r24k, r24i, r24l, ln10, h1d-2, 12-23; wm1, wr1, wr2, 12-24) | `p_served` 3 · `p_unread_fields` 1 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest |
-| D 1 | R40 | a candidate is served as one reading, whole when made, under one address | OPEN | null in one answer, filled in another 5 · 3 rows | none | first of the spine (`backbone-v2.md`) |
+| D 1 | R40 | a candidate is served as one reading, whole when made, under one address | PARTLY (rt-arm, 12-27) | null in the export, held on the line 2 · 2 rows | none | first of the spine (`backbone-v2.md`) |
 | C 2 | R41 | a campaign's configuration is one document, and every change to it is one kind of patch | OPEN | types a change can be sent in 6 · 8 rows | L, T | the operator: a fork files a patch, or its ask as asked |
 | C 2 | R42 | a model call is finished once, and one menu says which models may make it | OPEN | menus of models kept by hand 6 · 6 rows | T, L | R21 |
 
@@ -146,9 +146,9 @@ promptpotter/application/scoring/turns.py` 0; no row stands · keys: L moved by 
   (`cycle_state.py`, `cycle_line.py`). Root: what a fork inherits is answered twice, by the state it starts from and by reading its
   parent's file again. First the ten, by reading the state itself; time a large ledger before and after. **Re-test:** count the
   `Line(` constants whose `read` is a field of `CycleState`.
-- **A round has no object in the state**: 25 collections keyed by round, and "entering a round reopens it" written in six places
-  (`StandingRounds.displaced`, `CycleState._enter` twice, `Narration.enter`, `DashboardFold.enter`, `EarnedRounds`). Root: one round with
-  an asked and a ran part. Stop if it needs a flag for each field. **Re-test:** the six places.
+- **The entry rule stands twice**: `cycle_state.py::StandingRound.entered`, and `campaign_store.py::EarnedRounds`, which folds the
+  closes and entries again. Root: the earned blocks read the standing rounds; time a campaign's start over its old ledgers before
+  and after. **Re-test:** `git grep -c "class EarnedRounds"`.
 
 ## R14 · A fault is a filed fact some surface reports; no error ends in a log or a note
 
@@ -600,22 +600,16 @@ needs: nothing; both forks are decided ([`roadmap.md`](roadmap.md) § Forks left
 
 ## R40 · A candidate is served as one reading, whole when made, under one address
 
-Lane D, first · **OPEN** · probe: the five fields of `ArmReading` one served answer leaves null and another fills (5) · keys: none · files: `domain/arm_reading.py`,
-`served_dashboard.py`, `views/render/export.py`, `webapp/lib/api/`.
+Lane D, first · **PARTLY** (rt-arm, 12-27: `dashboard_rows.py::Candidate`, built in one place) · probe: the fields `views/render/export.py::_late` writes null
+though the line holds them (2) · keys: none · files: `views/render/export.py`, `webapp/lib/address.ts`.
 
-A candidate's reading has one constructor and five later steps that fill it; no two doors run the same ones, so a null
-means both "unknown" and "not read here", and the browser names a candidate by round and key beside its address. Two lines why it
-is no row of R24: R24 counts fields nobody reads; this is one subject in several half-filled copies, and R24's probe reads
-zero while it stands.
+The export leaves out what its candidate holds, and the browser names a candidate by round and key beside its address.
+No row of R24, which counts fields nobody reads.
 
-- **The export says a candidate's bill was not taken where the dashboard shows it**: `arm_reading.py::ArmReading.of` sets
-  `spend`, `launches_unreplayed`, `verify`, `bench` and `on_origin_panel` to null; `views/render/export.py::candidate_records`
-  writes the tree's reading, which never fills `spend`. Root: the five fields live on the one served arm, built by one function
-  the dashboard, the round pane and the export call. **Re-test:** the export of a run with bills has `spend` null in
+- **The export says a candidate's bill was not taken where the dashboard shows it**: `views/render/export.py::_late` writes
+  `spend` and `launches_unreplayed` null beside the line's `Candidate` that holds both. Root: the export writes that
+  candidate; its readers see a bill, so the operator says so. **Re-test:** the export of a run with bills has `spend` null in
   `evidence/candidates.jsonl`.
-- **The dashboard's answer carries every closed candidate twice** (`line`, and `rounds[].candidates` it is built from:
-  `served_dashboard.py`), and the browser stores and merges both (`webapp/lib/api/reads.ts`), `VerifyAction.tsx` reading half
-  of each. **Re-test:** one answer holds one candidate's reading under two keys.
 - **The browser names a candidate by round and arm** (`CandidatePick`, and `DocumentAt` over it) with converters to its address,
   because some answers name it by round, key and label alone. Root: every served candidate carries its address. **Re-test:**
   `git grep -n CandidatePick -- webapp`.

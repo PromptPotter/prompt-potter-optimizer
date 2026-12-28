@@ -139,8 +139,8 @@ async def arms_word(dispatcher: CommandDispatcher, payload: SubmitArmsPayload, c
         held = campaigns.run_state(hop).run_phase is RunPhase.GATE
         if stores.commands.book().status(command_id) != "accepted":
             return True
-        submitted = campaigns.standing_rounds(hop, moment=None).submitted.values()
-        return True if any(banked.command_id == command_id for banked in submitted) else None if held else False
+        answered = campaigns.standing_rounds(hop, moment=None).answered
+        return True if command_id in answered else None if held else False
 
     async with deaths_swept(stores.root):
         answered = await Listening().until(heard, stores.commands.path, campaigns.layout(hop).ledger)

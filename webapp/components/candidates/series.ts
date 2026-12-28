@@ -1,13 +1,14 @@
 import {
   CANDIDATE_SERIES_WORDS,
   BENCH_COLUMN_INFO,
+  type Candidate,
   type CandidateSeries,
   type CandidateSeriesWords,
+  type Check,
   type BenchColumn,
   type GradedParts,
   type MeasurandUnit,
   type ServedDashboard,
-  type VerificationMark,
 } from "@/lib/api/types";
 import type { PlotSeries } from "@/components/ui";
 import { barLevel, type PlotAxis } from "@/lib/derivations";
@@ -46,7 +47,7 @@ interface SeriesSpec {
   unit: MeasurandUnit;
   // A point is a diamond at its candidate's slot: a check on the bar, never a second bar.
   mark: PlotSeries["mark"];
-  check?: { of: (v: CandidateBar) => VerificationMark | null; filled: boolean };
+  check?: { of: (v: CandidateBar) => Check | null; filled: boolean };
   valueOf: (v: CandidateBar) => number | null;
   applies: (ctx: SeriesCtx) => boolean;
 }
@@ -64,7 +65,7 @@ const metricInk =
 const verifyOf = (v: CandidateBar) => (v.reading ? v.verify : null);
 const benchOf = (v: CandidateBar) => (v.reading ? v.bench : null);
 
-const markLevel = (m: VerificationMark | null): number | null => m?.level?.value ?? null;
+const markLevel = (m: Check | null): number | null => m?.level?.value ?? null;
 
 // Array order is draw order.
 export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
@@ -182,12 +183,9 @@ export function plotSeries(ctx: SeriesCtx): PlotSeries<MeasurandUnit>[] {
   });
 }
 
-export type CostBill = { spend: ServedDashboard["rounds"][number]["candidates"][number]["reading"]["spend"] };
-
-// Each served arm's own bill by `round/arm`: a filed round's, and the live round's so far.
-export function costBills(dash: ServedDashboard): Map<string, CostBill> {
-  const rows = [...dash.rounds.flatMap((r) => r.candidates), ...dash.current_round.candidates];
-  return new Map(rows.map(({ reading }) => [`${reading.arm.round}/${reading.arm.key}`, { spend: reading.spend }]));
+// Each served arm by `round/arm`, its own bill on it: a filed round's, and the live round's so far.
+export function costBills(dash: ServedDashboard): Map<string, Candidate> {
+  return new Map(dash.line.map((c) => [`${c.reading.arm.round}/${c.reading.arm.key}`, c]));
 }
 
 export const COST_REMAINDER_KEY = "cost-remainder";

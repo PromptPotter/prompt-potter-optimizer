@@ -40,7 +40,7 @@ from promptpotter.domain.optimizer_state import StatePart, StateSlice
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import INITIAL_POPULATION, NodeKind
 from promptpotter.domain.records.decision import ReplayContext, Replayed
-from promptpotter.domain.round import OptimizerFact
+from promptpotter.domain.round import OptimizerFact, walked_labels
 from promptpotter.domain.scoring import CellSheet, GradedCell, GradedParts
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.statistics import greedy_column_subset
@@ -575,10 +575,10 @@ class LeviRefine(Rewrite):
         shift = ctx.knobs(LeviParadigmShiftKnobs)
         asked = [self._refinement(ctx, proxy, elites, i) for i in range(shift.interval - 1)]
         replies = await ctx.read(Calls).ask_each({i: p for i, (_, p) in enumerate(asked)})
-        node = ctx.read(Target).prompt_node
+        node, labels = ctx.read(Target).prompt_node, walked_labels(ctx.read(Lineage).rounds)
         return optimizer_contract.Proposals(
             [
-                self.child(ctx, node, [parent], raw, f"refine {parent.id[:6]}")
+                self.child(ctx, node, [parent], raw, f"refine {labels[parent.id]}")
                 for (parent, _), raw in zip(asked, replies, strict=True)
             ]
         )

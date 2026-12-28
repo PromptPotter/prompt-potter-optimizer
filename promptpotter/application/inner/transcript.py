@@ -246,7 +246,8 @@ def inner_transcript(
         if i:
             lines.append(_rebase_line(span, spans[i - 1]))
         if own := span.own:
-            series = span.standing.series[own[-1].round]
+            series = span.standing.at(own[-1].round).series
+            assert series is not None, "a close banks its series beside it"
             closes = [close for _, close in sorted(span.standing.rounds.items())]
             audits = round_audits(Path(campaigns.cycle_dir(span.hop)), [close.round for close in own])
             for close, audit in zip(own, audits, strict=True):

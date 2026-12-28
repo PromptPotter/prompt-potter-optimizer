@@ -101,7 +101,7 @@ from promptpotter.domain.campaign import Compare
 from promptpotter.domain.command_payloads import ForkCyclePayload, RootsPayload, StartCheckinPayload
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.cycle_state import LEDGER_SPEND
-from promptpotter.domain.dashboard_rows import DashboardCandidate
+from promptpotter.domain.dashboard_rows import Candidate
 from promptpotter.domain.hierarchy import (
     HierarchyCampaign,
     HierarchyCycle,
@@ -261,9 +261,8 @@ class ServedCycle(NamedTuple):
         live = self.dashboard.current_round
         for one in live.candidates:
             rows[live.round, one.reading.arm.key].append(one.reading)
-        for r in self.dashboard.rounds:
-            for closed in r.candidates:
-                rows[r.round, closed.reading.arm.key].append(closed.reading)
+        for closed in self.dashboard.line:
+            rows[closed.reading.arm.round, closed.reading.arm.key].append(closed.reading)
         stand, _ = filed_arms(self.chain)
         for n, key in sorted({*stand, *rows}):
             for reading in rows.get((n, key), [None]):
@@ -535,14 +534,16 @@ class FiledSends(NamedTuple):
                 yield f"{where}/{key} filed {own}, served {spend.billed_usd}"
 
 
-def sent_nothing_of(candidates: Iterable[DashboardCandidate]) -> set[str]:
+def sent_nothing_of(candidates: Iterable[Candidate]) -> set[str]:
     """The arms served as having filed no send and owing none (`arm_reading.py::sent_nothing`), off
     the reading each is served: the empty bill is theirs, null every other unsent arm's."""
     return {
         c.reading.arm.key
         for c in candidates
         if sent_nothing(
-            c.reading.samples, c.reading.launches_unreplayed, verify=c.reading.verify, bench=c.reading.bench
+            c.reading.samples,
+            c.unreplayed,
+            graded=any(check is not None and check.read_on(c.reading.arm) is not None for check in (c.verify, c.bench)),
         )
     }
 
@@ -574,9 +575,10 @@ def arm_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
                 continue
             live, sends = moment.dashboard.current_round, FiledSends.of(moment)
             where = f"{cycle.entry.address}@{len(moment.own) - 1}/r{live.round}"
-            served = [(c.reading.arm.key, c.reading.spend) for c in live.candidates]
+            arms = [c for c in moment.dashboard.line if c.reading.arm.round == live.round]
+            served = [(c.reading.arm.key, c.spend) for c in arms]
             billed += any(spend is not None and any(spend.billed_usd) for _, spend in served)
-            yield from sends.arms_wrong(where, live.round, served, sent_nothing_of(live.candidates))
+            yield from sends.arms_wrong(where, live.round, served, sent_nothing_of(arms))
             rest = sends.beyond(live.round, {key for key, _ in served})
             parts = [rest, *(spend.billed_usd for _, spend in served if spend is not None)]
             yield from _sums_wrong(where, parts, _round_bill(moment.dashboard, live.round))
@@ -584,9 +586,10 @@ def arm_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
             continue
         sends = FiledSends.of(cycle)
         for r in cycle.dashboard.rounds:
-            where, keys = f"{cycle.entry.address}/r{r.round}", {c.reading.arm.key for c in r.candidates}
-            served = [(c.reading.arm.key, c.reading.spend) for c in r.candidates]
-            empty = sent_nothing_of(r.candidates)
+            arms = [c for c in cycle.dashboard.line if c.reading.arm.round == r.round]
+            where, keys = f"{cycle.entry.address}/r{r.round}", {c.reading.arm.key for c in arms}
+            served = [(c.reading.arm.key, c.spend) for c in arms]
+            empty = sent_nothing_of(arms)
             if r.remainder is None:
                 if any(n == r.round for n, _ in sends.filed):
                     yield f"{where} filed sends, served no remainder"

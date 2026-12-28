@@ -556,7 +556,7 @@
         "description": "A candidate the head holds that a past moment does not: where it sits on the axis, and no value.",
         "properties": {
           "address": {
-            "description": "The candidate's address on the cycle that ran it, as its `LineArm`'s.",
+            "description": "The candidate's address on the cycle that ran it, as its `Candidate`'s.",
             "title": "Address",
             "type": "string"
           },
@@ -887,22 +887,11 @@
       },
       "ArmReading": {
         "additionalProperties": false,
-        "description": "One arm of one round, read: every part lands when its fact exists, so an arm in flight sets fewer.",
+        "description": "One arm of one round, read, off that round alone: an arm in flight sets fewer.",
         "properties": {
           "arm": {
             "$ref": "#/components/schemas/ArmName",
             "description": "THE key, and where the arm was walked."
-          },
-          "bench": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BenchReading"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "On the held-out bench set; null unless a pass graded it."
           },
           "changes_description": {
             "title": "Changes Description",
@@ -936,29 +925,6 @@
             ],
             "description": "How its walk ended short of its panel; null while running or run whole.",
             "title": "End"
-          },
-          "launches_unreplayed": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Its launch lines no scored row answered replayed, in any launch: its walks' in its round, its verify and bench passes' in any. Null where unread (off the dashboard).",
-            "title": "Launches Unreplayed"
-          },
-          "on_origin_panel": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/LineRate"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Its rate on the origin panel, per the newest overlap reading."
           },
           "own": {
             "anyOf": [
@@ -1019,17 +985,6 @@
             "title": "Sp Hash",
             "type": "string"
           },
-          "spend": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/BilledSpend"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Its own calls' bill: every pass on it filed in its round, so far on the live round, a shared call never split in. Null off the dashboard; where no call names it, the empty bill if it took its whole walk, all of it replayed, with no verify or bench reading and every launch line answered replayed (`launches_unreplayed` 0), else null."
-          },
           "state": {
             "description": "Where the arm's walk stands: proposed, being measured, or ended.",
             "enum": [
@@ -1051,17 +1006,6 @@
               }
             ],
             "description": "The BACKEND bucket, replays excluded; null until a report folds."
-          },
-          "verify": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/VerifyReading"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Its last `verify` pass, on search cells its rounds never bought."
           },
           "vs_reference": {
             "anyOf": [
@@ -1109,11 +1053,6 @@
           "prefix",
           "vs_reference",
           "election",
-          "bench",
-          "verify",
-          "launches_unreplayed",
-          "spend",
-          "on_origin_panel",
           "vs_reference_name",
           "partial_panel"
         ],
@@ -2937,6 +2876,86 @@
         "title": "CancelQueuedRunPayload",
         "type": "object"
       },
+      "Candidate": {
+        "additionalProperties": false,
+        "description": "One arm of a cycle's served line, a closed row and a live one in one shape.",
+        "properties": {
+          "address": {
+            "description": "The candidate's address on the cycle that ran it.",
+            "title": "Address",
+            "type": "string"
+          },
+          "bench": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Check"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its latest held-out bench pass."
+          },
+          "in_flight": {
+            "description": "Whether a cell of it is out now; false on a closed round.",
+            "title": "In Flight",
+            "type": "boolean"
+          },
+          "overlap": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LineRate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Overlap on the pinned subset, else the origin panel, or null."
+          },
+          "reading": {
+            "$ref": "#/components/schemas/ArmReading"
+          },
+          "spend": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/BilledSpend"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its own calls' bill: every pass on it filed in its round, so far on the live round, a shared call never split in. Where no call names it, the empty bill if it took its whole walk, all of it replayed, with no verify or bench reading and every launch line answered replayed (`unreplayed` 0), else null."
+          },
+          "unreplayed": {
+            "description": "Its launch lines no scored row answered replayed, in any launch: its walks' in its round, its verify and bench passes' in any.",
+            "title": "Unreplayed",
+            "type": "integer"
+          },
+          "verify": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Check"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Its latest verify pass, on search cells its rounds never bought."
+          }
+        },
+        "required": [
+          "reading",
+          "unreplayed",
+          "address",
+          "in_flight",
+          "verify",
+          "bench",
+          "spend",
+          "overlap"
+        ],
+        "title": "Candidate",
+        "type": "object"
+      },
       "CandidateFacts": {
         "additionalProperties": false,
         "description": "One arm a round proposed; everything measured or decided about it is its `reading`.",
@@ -4220,6 +4239,100 @@
           "address"
         ],
         "title": "ChangeRunLimitsPayload",
+        "type": "object"
+      },
+      "Check": {
+        "additionalProperties": false,
+        "description": "The latest pass of one kind on one individual, and what the last one graded read.",
+        "properties": {
+          "arm": {
+            "$ref": "#/components/schemas/ArmName",
+            "description": "The arm the pass measures; `arm.key` joins it to its row."
+          },
+          "failed_as": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReadingState"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "How a `failed` pass reads; null otherwise."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/MeasurementRole"
+          },
+          "level": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Estimate"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Fitness over the rows scored; null before a row and on a failed pass."
+          },
+          "read_round": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The round of the arm `reading` measured; null beside it.",
+            "title": "Read Round"
+          },
+          "reading": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VerifyReading"
+              },
+              {
+                "$ref": "#/components/schemas/BenchReading"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What its last graded pass read, which a later pass running or failed leaves; null before one.",
+            "title": "Reading"
+          },
+          "rows": {
+            "description": "Rows the pass sends.",
+            "title": "Rows",
+            "type": "integer"
+          },
+          "scored": {
+            "description": "Rows of it scored so far.",
+            "title": "Scored",
+            "type": "integer"
+          },
+          "state": {
+            "enum": [
+              "running",
+              "done",
+              "failed"
+            ],
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "arm",
+          "state",
+          "rows",
+          "scored",
+          "level",
+          "failed_as",
+          "reading",
+          "read_round"
+        ],
+        "title": "Check",
         "type": "object"
       },
       "CheckinQuestion": {
@@ -5669,20 +5782,6 @@
           }
         },
         "title": "CycleStart",
-        "type": "object"
-      },
-      "DashboardCandidate": {
-        "additionalProperties": false,
-        "description": "One candidate as `dashboard.json` serves it, the same shape live or closed.",
-        "properties": {
-          "reading": {
-            "$ref": "#/components/schemas/ArmReading"
-          }
-        },
-        "required": [
-          "reading"
-        ],
-        "title": "DashboardCandidate",
         "type": "object"
       },
       "DashboardSample": {
@@ -10258,7 +10357,7 @@
             "type": "string"
           },
           "donor": {
-            "description": "Another pool id, of any round: it gives the `from_donor` loci.",
+            "description": "Another pool label, of any round: it gives the `from_donor` loci.",
             "title": "Donor",
             "type": "string"
           },
@@ -10271,7 +10370,7 @@
             "type": "array"
           },
           "main": {
-            "description": "A RECOMBINATION POOL id marked main: the line the child continues, giving every locus `from_donor` omits.",
+            "description": "A RECOMBINATION POOL label marked main: the line the child continues, giving every locus `from_donor` omits.",
             "title": "Main",
             "type": "string"
           }
@@ -10890,68 +10989,6 @@
           "absent"
         ],
         "title": "LiftCost",
-        "type": "object"
-      },
-      "LineArm": {
-        "additionalProperties": false,
-        "description": "One arm of a cycle's served line, a closed row and a live one in one shape.",
-        "properties": {
-          "address": {
-            "description": "The candidate's address on the cycle that ran it.",
-            "title": "Address",
-            "type": "string"
-          },
-          "bench": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/VerificationMark"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The same, of its held-out bench pass."
-          },
-          "in_flight": {
-            "description": "Whether a cell of it is out now; false on a closed round.",
-            "title": "In Flight",
-            "type": "boolean"
-          },
-          "overlap": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/LineRate"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Overlap on the pinned subset, else the origin panel, or null."
-          },
-          "reading": {
-            "$ref": "#/components/schemas/ArmReading"
-          },
-          "verify": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/VerificationMark"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "This arm's latest verify pass, in flight or ended."
-          }
-        },
-        "required": [
-          "reading",
-          "address",
-          "in_flight",
-          "verify",
-          "bench",
-          "overlap"
-        ],
-        "title": "LineArm",
         "type": "object"
       },
       "LineRate": {
@@ -18760,7 +18797,7 @@
           "line": {
             "description": "The cycle's candidate line, read across its fork chain.",
             "items": {
-              "$ref": "#/components/schemas/LineArm"
+              "$ref": "#/components/schemas/Candidate"
             },
             "title": "Line",
             "type": "array"
@@ -19020,7 +19057,7 @@
       },
       "ServedRound": {
         "additionalProperties": false,
-        "description": "A closed round as a dashboard serves it: its arms, its election and its health.",
+        "description": "A closed round as a dashboard serves it: its election and its health; its arms are the line's.",
         "properties": {
           "advance": {
             "anyOf": [
@@ -19032,13 +19069,6 @@
               }
             ],
             "description": "Its election's advance of the line; null where it holds none."
-          },
-          "candidates": {
-            "items": {
-              "$ref": "#/components/schemas/DashboardCandidate"
-            },
-            "title": "Candidates",
-            "type": "array"
           },
           "crown": {
             "anyOf": [
@@ -21551,71 +21581,6 @@
           "models"
         ],
         "title": "VendorModels",
-        "type": "object"
-      },
-      "VerificationMark": {
-        "additionalProperties": false,
-        "description": "The latest verify or bench pass on one arm, as its records left it.",
-        "properties": {
-          "arm": {
-            "$ref": "#/components/schemas/ArmName",
-            "description": "The arm the pass measures; `arm.key` joins it to its row."
-          },
-          "failed_as": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/ReadingState"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "How a `failed` pass reads; null otherwise."
-          },
-          "kind": {
-            "$ref": "#/components/schemas/MeasurementRole"
-          },
-          "level": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Estimate"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Fitness over the rows scored; null before a row and on a failed pass."
-          },
-          "rows": {
-            "description": "Rows the pass sends.",
-            "title": "Rows",
-            "type": "integer"
-          },
-          "scored": {
-            "description": "Rows of it scored so far.",
-            "title": "Scored",
-            "type": "integer"
-          },
-          "state": {
-            "enum": [
-              "running",
-              "done",
-              "failed"
-            ],
-            "title": "State",
-            "type": "string"
-          }
-        },
-        "required": [
-          "kind",
-          "arm",
-          "state",
-          "rows",
-          "scored",
-          "level",
-          "failed_as"
-        ],
-        "title": "VerificationMark",
         "type": "object"
       },
       "VerificationPass": {

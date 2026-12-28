@@ -4,19 +4,24 @@ import io
 import json
 import re
 import zipfile
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import Any, assert_never
 
-from promptpotter.domain.bench import bench_said
+from pydantic import BaseModel
+
+from promptpotter.domain.bench import BenchReading, bench_said
 from promptpotter.domain.connector import MeasuredUnit, unit_count
+from promptpotter.domain.dashboard_rows import Candidate
 from promptpotter.domain.export import ExportTier, PromptExport
 from promptpotter.domain.hierarchy import HierarchyCandidate, HierarchyCycle, HierarchyRound
+from promptpotter.domain.origin_panel import LineRate
 from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.said import said_text
 from promptpotter.domain.scoring import GradedParts
 from promptpotter.domain.treatment import Treatment
-from promptpotter.domain.verification import VERIFY_STRATEGY_LABELS
+from promptpotter.domain.verification import VERIFY_STRATEGY_LABELS, VerifyReading
 from promptpotter.shared.errors import ConflictError
 
 
@@ -68,9 +73,14 @@ class ExportFiles:
         return buf.getvalue()
 
 
+# The served dashboard's line by address: what each of the tree's candidates ran beside its reading.
+type ServedLine = Mapping[str, Candidate]
+
+
 def export_files(
     tier: ExportTier,
     cycle: HierarchyCycle,
+    line: ServedLine,
     provenance: ExportProvenance,
     *,
     unit: MeasuredUnit,
@@ -87,15 +97,15 @@ def export_files(
     base = provenance.base
     match tier:
         case "chat":
-            return ExportFiles(f"{base}-chat", {"candidates.txt": chat_text(cycle, unit)})
+            return ExportFiles(f"{base}-chat", {"candidates.txt": chat_text(cycle, line, unit)})
         case "report":
-            text = "\n".join([*provenance_lines(provenance, "report"), "", chat_text(cycle, unit)])
+            text = "\n".join([*provenance_lines(provenance, "report"), "", chat_text(cycle, line, unit)])
             return ExportFiles(f"{base}-report", {"report.txt": text})
         case "notebook":
             return ExportFiles(
                 f"{base}-notebook",
                 {
-                    "candidates.jsonl": candidates_jsonl(cycle),
+                    "candidates.jsonl": candidates_jsonl(cycle, line),
                     "README.md": dataset_card(provenance, "candidates.jsonl"),
                 },
             )
@@ -109,7 +119,7 @@ def export_files(
                     "SKILL.md": skill_md(winner, provenance),
                     **{f"prompts/{node}.md": winner.render(node) + "\n" for node in winner.prompts},
                     "export.json": winner.to_json(),
-                    "evidence/candidates.jsonl": candidates_jsonl(cycle),
+                    "evidence/candidates.jsonl": candidates_jsonl(cycle, line),
                 },
             )
         case _:
@@ -143,7 +153,7 @@ def _live(cycle: HierarchyCycle) -> list[HierarchyCandidate]:
     ]
 
 
-def chat_text(cycle: HierarchyCycle, unit: MeasuredUnit) -> str:
+def chat_text(cycle: HierarchyCycle, line: ServedLine, unit: MeasuredUnit) -> str:
     """One block per candidate in round order, every number a served one under its served name."""
     arms = _live(cycle)
     label_of = {c.address: c.label for c in arms}
@@ -153,11 +163,13 @@ def chat_text(cycle: HierarchyCycle, unit: MeasuredUnit) -> str:
     # Each level under its part's name; under its role's word where the campaign's config is unread.
     parts = cycle.facts.graded_parts or GradedParts(fitness="fitness", composite="composite", hit="hit")
     for c in arms:
-        lines += ["", *_arm_lines(c, label_of, unit, parts)]
+        lines += ["", *_arm_lines(c, line.get(c.address), label_of, unit, parts)]
     return "\n".join(lines) + "\n"
 
 
-def _arm_lines(c: HierarchyCandidate, label_of: dict[str, str], unit: MeasuredUnit, parts: GradedParts) -> list[str]:
+def _arm_lines(
+    c: HierarchyCandidate, on_line: Candidate | None, label_of: dict[str, str], unit: MeasuredUnit, parts: GradedParts
+) -> list[str]:
     r = c.facts.reading
     # The served descent, by address: a parent off this cycle is named by its address.
     parents = [label_of.get(a, a) for a in (c.facts.descends_from, c.facts.donor) if a is not None]
@@ -192,22 +204,32 @@ def _arm_lines(c: HierarchyCandidate, label_of: dict[str, str], unit: MeasuredUn
         out.append(f"  {' — '.join(part for part in (changed, description) if part)}")
 
     extras: list[str] = []
-    if (bench := r.bench) is not None:
+    late = _late(on_line)
+    if isinstance(bench := late["bench"], BenchReading):
         shown = "—" if bench.level is None else bench.level.text
         extras.append(f"bench {shown} n={bench.n} held out")
-    if (verify := r.verify) is not None:
+    if isinstance(verify := late["verify"], VerifyReading):
         fresh = verify.fresh
         extras.append(
             f"verify {parts.fitness} {'—' if fresh.fitness is None else fresh.fitness.point} on "
             f"{unit_count(fresh.n, unit)} fresh, {VERIFY_STRATEGY_LABELS[verify.strategy]}"
         )
-    if (line := r.on_origin_panel) is not None:
-        extras.append(f"overlap {level_text(line.rate, line.unit)} on {unit_count(line.n, unit)} shared")
-    if r.launches_unreplayed:
-        extras.append(f"{r.launches_unreplayed} launch lines no scored row answered replayed")
+    if isinstance(overlap := late["on_origin_panel"], LineRate):
+        extras.append(f"overlap {level_text(overlap.rate, overlap.unit)} on {unit_count(overlap.n, unit)} shared")
     if extras:
         out.append(f"  {' · '.join(extras)}")
     return out
+
+
+def _late(c: Candidate | None) -> dict[str, BaseModel | None]:
+    """What the line serves of it beside its reading."""
+    return {
+        "bench": c and c.bench and c.bench.read_on(c.reading.arm),
+        "verify": c and c.verify and c.verify.reading,
+        "launches_unreplayed": None,
+        "spend": None,
+        "on_origin_panel": c and c.overlap,
+    }
 
 
 def _flat(value: dict[str, Any], prefix: str = "") -> dict[str, Any]:
@@ -224,7 +246,7 @@ def _flat(value: dict[str, Any], prefix: str = "") -> dict[str, Any]:
 _CYCLE_ADDRESS: dict[str, Any] = {"vs_reference": {"a": {"address": {"path"}}, "b": {"address": {"path"}}}}
 
 
-def candidate_records(cycle: HierarchyCycle) -> list[dict[str, Any]]:
+def candidate_records(cycle: HierarchyCycle, line: ServedLine) -> list[dict[str, Any]]:
     """One flat record per candidate, its reading keyed by the names the API serves it under."""
     return [
         {
@@ -237,13 +259,14 @@ def candidate_records(cycle: HierarchyCycle) -> list[dict[str, Any]]:
             "loci": list(dict.fromkeys(locus for v in c.facts.variations for locus in v.loci)),
             "members": [v.node for v in c.facts.variations],
             **_flat(c.facts.reading.model_dump(mode="json", exclude=_CYCLE_ADDRESS)),
+            **_flat({k: v and v.model_dump(mode="json") for k, v in _late(line.get(c.address)).items()}),
         }
         for c in _live(cycle)
     ]
 
 
-def candidates_jsonl(cycle: HierarchyCycle) -> str:
-    return "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in candidate_records(cycle))
+def candidates_jsonl(cycle: HierarchyCycle, line: ServedLine) -> str:
+    return "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in candidate_records(cycle, line))
 
 
 def _yaml_str(text: str) -> str:

@@ -1,11 +1,12 @@
 from collections import Counter
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Iterable, Sequence
 from typing import Any, Literal, NamedTuple, get_args
 
 from pydantic import Field, computed_field
 
-from promptpotter.domain.arm_reading import ArmReading
+from promptpotter.domain.arm_reading import ArmReading, sent_nothing
 from promptpotter.domain.arms import ArmState, Proposed, ReplyItem
+from promptpotter.domain.bench import BenchReading
 from promptpotter.domain.failures import ValidationFailure
 from promptpotter.domain.l4.proxies import PanelPrecision
 from promptpotter.domain.layer_fold import Unbounded
@@ -113,19 +114,28 @@ class DashboardSample(StrictModel):
 
 
 class DashboardCandidate(FrozenModel):
-    """One candidate as `dashboard.json` serves it, the same shape live or closed."""
+    """One arm of a line as its ledger holds it: its round's reading, and what it launched."""
 
     reading: ArmReading
+    unreplayed: int = Field(
+        description="Its launch lines no scored row answered replayed, in any launch: its walks' in its round, its "
+        "verify and bench passes' in any."
+    )
 
-    def spend_line(self, unread: str) -> str:
-        """Its own bill as the terminal prints it, *unread* where none is served."""
-        spend = self.reading.spend
-        return f"  {self.reading.arm.label} {unread if spend is None else spend.reading}"
+    def bill(self, spent: SpendRollup | None, checks: Iterable[Check]) -> BilledSpend | None:
+        """Its own calls' bill off its round's (*spent*, ``None`` where it filed none): where none names it, the
+        empty bill if it sent nothing (`sent_nothing`), else unknown."""
+        arm = self.reading.arm
+        if spent is not None and (filed := spent.own_bill(arm.key)) is not None:
+            return filed
+        graded = any(check.read_on(arm) is not None for check in checks)
+        return BilledSpend.empty() if sent_nothing(self.reading.samples, self.unreplayed, graded=graded) else None
 
 
-class ServedArm(DashboardCandidate):
+class ServedArm(FrozenModel):
     """One arm as every round read serves it: its reading, its searchpoint and why it was refused."""
 
+    reading: ArmReading
     rank: int | None = Field(
         description="`Round.ranked`'s rank over every arm the round read, the re-read parent included, so a place "
         "the parent held is a gap among the served arms; null where nothing is ranked (unfiled or live)."
@@ -167,20 +177,26 @@ class LiveCandidate(ServedArm):
     )
 
 
-class LineArm(DashboardCandidate):
+class Candidate(DashboardCandidate):
     """One arm of a cycle's served line, a closed row and a live one in one shape."""
 
     address: str = Field(description="The candidate's address on the cycle that ran it.")
     in_flight: bool = Field(description="Whether a cell of it is out now; false on a closed round.")
-    verify: VerificationMark | None = Field(description="This arm's latest verify pass, in flight or ended.")
-    bench: VerificationMark | None = Field(description="The same, of its held-out bench pass.")
+    verify: Check | None = Field(description="Its latest verify pass, on search cells its rounds never bought.")
+    bench: Check | None = Field(description="Its latest held-out bench pass.")
+    spend: BilledSpend | None = Field(
+        description="Its own calls' bill: every pass on it filed in its round, so far on the live round, a shared call "
+        "never split in. Where no call names it, the empty bill if it took its whole walk, all of it replayed, with "
+        "no verify or bench reading and every launch line answered replayed (`unreplayed` 0), else null."
+    )
+    # The one level two arms of different rounds may be differenced on.
     overlap: LineRate | None = Field(description="Overlap on the pinned subset, else the origin panel, or null.")
 
 
 class AheadArm(FrozenModel):
     """A candidate the head holds that a past moment does not: where it sits on the axis, and no value."""
 
-    address: str = Field(description="The candidate's address on the cycle that ran it, as its `LineArm`'s.")
+    address: str = Field(description="The candidate's address on the cycle that ran it, as its `Candidate`'s.")
     arm: ArmName
 
 
@@ -343,36 +359,39 @@ def _cap_words(axis: CapAxis, value: float) -> str:
     return f"{int(value):,}" if axis == "rounds" else f"{int(value):,} tokens"
 
 
-VerificationState = Literal["running", "done", "failed"]
+CheckState = Literal["running", "done", "failed"]
 
 
-class VerificationMark(FrozenModel):
-    """The latest verify or bench pass on one arm, as its records left it."""
+class Check(FrozenModel):
+    """The latest pass of one kind on one individual, and what the last one graded read."""
 
     kind: MeasurementRole
     arm: ArmName = Field(description="The arm the pass measures; `arm.key` joins it to its row.")
-    state: VerificationState
+    state: CheckState
     rows: int = Field(description="Rows the pass sends.")
     scored: int = Field(description="Rows of it scored so far.")
     level: Estimate | None = Field(description="Fitness over the rows scored; null before a row and on a failed pass.")
     failed_as: ReadingState | None = Field(description="How a `failed` pass reads; null otherwise.")
+    reading: VerifyReading | BenchReading | None = Field(
+        description="What its last graded pass read, which a later pass running or failed leaves; null before one."
+    )
+    read_round: int | None = Field(description="The round of the arm `reading` measured; null beside it.")
 
-    def scored_one(self, level: Estimate | None) -> VerificationMark:
-        return self.model_copy(update={"scored": self.scored + 1, "level": level})
+    def read_on(self, arm: ArmName) -> VerifyReading | BenchReading | None:
+        """`reading` as *arm*'s row holds it: a survivor stands in several rounds, a held-out one graded one of them."""
+        here = arm.key == self.arm.key and (self.kind is MeasurementRole.VERIFY or arm.round == self.read_round)
+        return self.reading if here else None
 
-    def ended(self, *, scored: int, level: Estimate | None, failed_as: ReadingState | None) -> VerificationMark:
-        state: VerificationState = "done" if failed_as is None else "failed"
-        return self.model_copy(
-            update={
-                "state": state,
-                "scored": scored,
-                "level": level if failed_as is None else None,
-                "failed_as": failed_as,
-            }
-        )
+    def orphaned(self) -> Check:
+        """Still running with its process gone, it ended stopped, ungraded."""
+        if self.state != "running":
+            return self
+        return self.model_copy(update={"state": "failed", "level": None, "failed_as": ReadingState.PASS_STOPPED})
 
-    def orphaned(self) -> VerificationMark:
-        return self.ended(scored=self.scored, level=None, failed_as=ReadingState.PASS_STOPPED)
+    def unread(self) -> Check:
+        """As a fork of its ledger or a past moment holds it: no verify's reading, a fork's assurance being its own."""
+        unread = {"reading": None, "read_round": None}
+        return self.model_copy(update=unread) if self.kind is MeasurementRole.VERIFY else self
 
 
 class RoundHealth(FrozenModel):
@@ -395,14 +414,19 @@ class RoundHealth(FrozenModel):
 ARM_BILL_UNKNOWN = "unknown: no call names it, it may have paid"
 
 
-def round_spend_lines(rnd: int, remainder: BilledSpend | None, arms: Sequence[DashboardCandidate]) -> list[str]:
-    """A closed round's remainder, then each arm's own bill, a null one unknown: the terminal's rendering."""
+def round_spend_lines(rnd: int, remainder: BilledSpend | None, line: Sequence[Candidate]) -> list[str]:
+    """Closed round *rnd*'s remainder, then its arms' bills off *line*, a null one unknown: the terminal's rendering."""
     head = "no call filed" if remainder is None else f"beyond its arms {remainder.reading}"
-    return [f"round {rnd} · {head}", *(arm.spend_line(ARM_BILL_UNKNOWN) for arm in arms)]
+    return [f"round {rnd} · {head}", *arm_spend_lines(rnd, line, ARM_BILL_UNKNOWN)]
+
+
+def arm_spend_lines(rnd: int, line: Sequence[Candidate], unread: str) -> list[str]:
+    own = [c for c in line if c.reading.arm.round == rnd]
+    return [f"  {c.reading.arm.label} {unread if c.spend is None else c.spend.reading}" for c in own]
 
 
 class ServedRound(FrozenModel):
-    """A closed round as a dashboard serves it: its arms, its election and its health."""
+    """A closed round as a dashboard serves it: its election and its health; its arms are the line's."""
 
     round: int
     leading: ArmName | None = Field(description="The one arm this round is read off, as its selector named it.")
@@ -413,14 +437,12 @@ class ServedRound(FrozenModel):
     decided_on: str | None = Field(
         default=None, description="The reading the round was decided on, worded; null where none is banked."
     )
-    # The round's own arms: a reference it re-read is no row of it.
-    candidates: list[DashboardCandidate] = Field(default_factory=list)
     # Measurement order, off the longest candidate sequence: PoBB truncates losers.
     selection: list[int] = Field(default_factory=list)
     health: RoundHealth
     # C0 and each new best since on ONE shared set of cells: the only basis two rounds can be differenced on.
     origin_panel: OverlapReading
-    # ``None`` on a non-L4 round. The VERDICT rides `candidates[].reading.vs_reference`.
+    # ``None`` on a non-L4 round. The VERDICT rides `line[].reading.vs_reference`.
     panel_precision: PanelPrecision | None = None
     optimizer_facts: list[OptimizerFact] = Field(default_factory=list)
     panel_precision_verdict: PrecisionVerdict | None = Field(description="The lever `panel_precision` calls for.")
@@ -440,20 +462,6 @@ class ServedRound(FrozenModel):
     regraded: str | None = Field(
         description="Where a fork's own evaluator parts the series at this round, in words; null where none does."
     )
-
-    def served(self, verify: Mapping[ArmKey, VerifyReading], spent: SpendRollup | None) -> ServedRound:
-        """Each candidate with its arm's verify reading and its own calls' bill, the round with the rest of
-        *spent* (its calls priced on the account's book; ``None`` where it filed none): only the serving seam
-        holds them."""
-        remainder = None if spent is None else spent.bill_beyond({row.reading.arm.key for row in self.candidates})
-        candidates = [
-            DashboardCandidate(reading=row.reading.served(verify.get(row.reading.arm.key), spent))
-            for row in self.candidates
-        ]
-        return self.model_copy(update={"candidates": candidates, "remainder": remainder})
-
-    def spend_lines(self) -> list[str]:
-        return round_spend_lines(self.round, self.remainder, self.candidates)
 
 
 def sample_movements(selection: Sequence[int], previous: Sequence[int], seen: Collection[int]) -> list[SampleMovement]:

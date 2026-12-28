@@ -1136,13 +1136,14 @@ def _walk_banked(stores: Stores, at: int | None, from_round: int) -> bool:
     walk, or replayed, is none."""
     if at is None or at < from_round:
         return False
-    return stores.campaigns.standing_rounds(_run_hop(stores), moment=None).proposals.get(at) is not None
+    return stores.campaigns.standing_rounds(_run_hop(stores), moment=None).at(at).proposed is not None
 
 
 def _skipped(stores: Stores, hop: CycleHop) -> SkipSearchpointPayload:
     """A skip of the first arm of *hop*'s round with its walk open."""
-    arms = stores.campaigns.standing_rounds(hop, moment=None).arms
-    walking = next(key for (_, key), arm in arms.items() if isinstance(arm.state, Measuring))
+    rounds = stores.campaigns.standing_rounds(hop, moment=None).held.values()
+    arms = (one for held in rounds for one in held.arms.items())
+    walking = next(key for key, arm in arms if isinstance(arm.state, Measuring))
     return SkipSearchpointPayload(address=hop.address, candidate_id=walking)
 
 
@@ -1545,7 +1546,7 @@ async def run_gated(optimizer: str, workspace: Path, *, rows: int) -> None:
     backend = harness.backend
 
     def passes(hop: CycleHop) -> list[str]:
-        decided = stores.campaigns.standing_rounds(hop, moment=None).decisions.get(0, [])
+        decided = stores.campaigns.standing_rounds(hop, moment=None).at(0).decisions
         return [d.inputs.by for d in decided if isinstance(d.inputs, OriginGatePass)]
 
     read = []
@@ -2725,7 +2726,8 @@ async def run_controlled(workspace: Path, *, rows: int) -> None:
         seen = memory(cid)
         read["unwalked"][name] = len(seen & foreign_only | seen - filed(cid))
         hop = CycleHop(campaign_id=cid, cycle_id=cycle.name)
-        series = stores.campaigns.standing_rounds(hop, moment=None).series.values()
+        held = stores.campaigns.standing_rounds(hop, moment=None).held.values()
+        series = [stood.series for stood in held if stood.series is not None]
         own = RulerOwn(campaign=cid, since=frozen)
         read["elections"][name] = len(series)
         read["off_freeze"][name] = sum(s.stamp.own != own for s in series)

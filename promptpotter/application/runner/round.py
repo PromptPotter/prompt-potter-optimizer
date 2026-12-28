@@ -142,7 +142,7 @@ async def operator_arms(ctx: RoundContext, drafts: list[Proposal]) -> list[Propo
     operator's own that cannot run is refused whole, which its door waits for (`cycle_acts.py::_arms_word`)."""
     session = ctx.cycle.session
     standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
-    if (answered := standing.submitted.get(ctx.round_num)) is not None:
+    if (answered := standing.at(ctx.round_num).submitted) is not None:
         return list(answered.proposals)
     ran_at = {draft.individual.id: ran for draft in drafts if (ran := _ran_at(ctx.cycle, draft))}
     append_record(gate := RunPhaseRecord(state=ArmsGate(drafts=list(drafts), ran_at=ran_at)))
@@ -235,12 +235,9 @@ def _round_result(ctx: RoundContext, measured: MeasuredRound, selection: Selecti
     adopted = RoundArm(round=declared.round, arm=declared.election.selected)
     assert adopted.arm == measured.adopted.key, "a round re-reads the adopted on its draw"
     # Off the fold: the cells each arm's lines drew as a catch-up.
-    standing = cycle.session.store.campaigns.standing_rounds(cycle.session.hop, moment=None).arms
-    caught = {
-        key: list(held.caught)
-        for key in measured.filed
-        if (held := standing.get((ctx.round_num, key))) is not None and held.caught
-    }
+    standing = cycle.session.store.campaigns.standing_rounds(cycle.session.hop, moment=None)
+    arms = standing.at(ctx.round_num).arms
+    caught = {key: list(held.caught) for key in measured.filed if (held := arms.get(key)) is not None and held.caught}
     return ended_on(
         Election(
             leading=selection.leading,
@@ -433,7 +430,7 @@ async def _parent_blocks(ctx: RoundContext, arms: Sequence[Proposal]) -> None:
     campaigns, hop, block = ctx.cycle.session.store.campaigns, ctx.cycle.session.hop, ctx.panel.order
     block = block[: ctx.panel.block_size]
     for parent in dict.fromkeys(p for arm in arms if not arm.invalid for p in arm.individual.lineage.parent_ids):
-        held = campaigns.standing_rounds(hop, moment=None).arms.get((ctx.round_num, ArmKey(parent)))
+        held = campaigns.standing_rounds(hop, moment=None).at(ctx.round_num).arms.get(ArmKey(parent))
         if held is None or any(sample.key not in held.rows.by_key() for sample in block):
             await BenchParent(ctx, OPERATOR_SEAT).measure(parent, block)
 

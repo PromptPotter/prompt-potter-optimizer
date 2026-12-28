@@ -153,6 +153,3 @@ CAMPAIGN = LineScope("campaign", of_campaign=True)
 CAMPAIGN_WALKS = LineScope("campaign_walks", of_campaign=True)
 # Each ledger of the line from a cycle, read whole: what a superseded cycle did past its cut is the line's too.
 SUPERSEDE_LINE = LineScope("supersede_line")
-# A cycle's own record, as the lineage tree reads it: a sibling fork's lifted rounds are its
-# parent's, so it reads its own ledger; a cycle cut from ANOTHER tree reads its chain.
-OWN_RECORD = LineScope("own_record")

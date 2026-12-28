@@ -40,7 +40,7 @@ fifth, and the lines of code did not fall. Read end to end on 2026-12-25:
 |---|---|---|
 | A **candidate** as served | one reading, completed by five later steps, no two doors the same; nine "which candidate" records in the browser | one served candidate: its address, its scores, its bill, its checks |
 | A **campaign's configuration** | one document, but four vocabularies for changing it, and a dataset's values kept in two places | one document; a start, a root, a fork and a check-in edit are each one layer of it |
-| A **run's state** | one fold, and a fork's share of it read again off its parent's file; a round spread over 25 collections | the state itself, with its rounds in it |
+| A **run's state** | one fold, read through 34 named lines and seven scopes; a round spread over 25 collections | the state itself, with its rounds in it |
 | A **start** | seven places that may refuse it; a slot first, the money later | one list of refusals an act; slot and money in one step |
 | A **held-out grade** | about 14 types | one reading, with its pair or the reason there is none |
 | A **tunable** | five maps in the file, three row types, six derived maps | one row, from the file to the page |
@@ -86,13 +86,19 @@ workspace, read the way a dataset is.
 
 ## What is left, in order
 
-The roots of [`code-debt-cleanup.md`](code-debt-cleanup.md), in the order they stand there: what a cell cost, one patch for every
-change of a configuration, what a model may be asked, one grade for an answer, one sentence for a score. The configuration decides
-whether campaigns can be joined, split, copied and pooled as the trees they are: all four lay a layer on a document. Then the old
-ways, each when its event comes ([`roadmap.md`](roadmap.md) § The old ways).
+Each line is a root of [`code-debt-cleanup.md`](code-debt-cleanup.md). Each keeps every decision and request of the offline
+legs unchanged, unless its brief names a move, and writes its missing fact as a test first.
 
-Each root keeps every decision and request of the offline legs unchanged, unless its brief names a move, and ends in fewer lines
-and fewer forms than it began.
+1. **The candidate** (R40). First, because the export's bill is wrong today, it touches no stored event, and every page to
+   come draws candidates: the chat's widgets, the comparison, the records.
+2. **The run's state** (R13): the ten named lines that only pick a part of the state, then the round as an object, alone,
+   with nothing else in flight on that file.
+3. **The configuration** (R41): the dataset's one home first, then one patch at every door. It decides whether
+   campaigns can be joined, split, copied and pooled as the trees they are: all four lay a layer on a document. It
+   reopens the choice to file a fork's ask as it was asked, so the operator decides.
+4. **The start** (R16, R01): only if a fork can take slot, money and cut in one step, settled on paper before any code.
+5. **The tunable** (R21), beside any of these.
+6. **The old ways**, each when its event comes ([`roadmap.md`](roadmap.md) § The old ways).
 
 ## How progress is judged
 

@@ -177,7 +177,7 @@ def _pool_items(b: PotterView, joins: str) -> list[Item]:
         main = " main" if entry.main else ""
         own = " (the parent)" if entry.individual.id == b.lineage.parent.id else ""
         level = "unread" if entry.level is None else f"{entry.level:+.3f}"
-        lines = [f"{entry.id} level {level}{main}{own}"]
+        lines = [f"{entry.label} level {level}{main}{own}"]
         lines.extend(
             f"  [{locus.name}] "
             + (" ".join(str(loci[locus]).split())[:RECOMBINATION_VALUE_STEM] if locus in loci else "(unset)")

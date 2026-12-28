@@ -4,16 +4,16 @@
 import copy
 import sys
 from bisect import bisect_left, bisect_right
-from collections.abc import Callable, Iterable, Mapping
-from dataclasses import replace
+from collections.abc import Callable
+from dataclasses import dataclass, field, replace
 from functools import partial
 from itertools import pairwise
 from operator import attrgetter, methodcaller
 from typing import Any, ClassVar, NamedTuple, assert_never, cast, get_args
 
 from promptpotter.domain.activity import ActivityAt
-from promptpotter.domain.arms import ArmState, Cut, GeneMatch, Measured, Measuring, Proposed, Skipped
-from promptpotter.domain.bench import BenchReading, BenchScore
+from promptpotter.domain.arms import Cut, GeneMatch, Measured, Measuring, Proposed, Skipped
+from promptpotter.domain.bench import BenchScore
 from promptpotter.domain.campaign_config import LivesConfig
 from promptpotter.domain.cycle_index import CycleIndex, IndexRound
 from promptpotter.domain.cycle_line import (
@@ -21,7 +21,6 @@ from promptpotter.domain.cycle_line import (
     CAMPAIGN_WALKS,
     CHAIN,
     CYCLE,
-    OWN_RECORD,
     SUPERSEDE_LINE,
     EachOf,
     LastOf,
@@ -36,13 +35,21 @@ from promptpotter.domain.cycle_line import (
 )
 from promptpotter.domain.cycle_result import WallClock
 from promptpotter.domain.dashboard_fold import DashboardFold, LiveDashboard
-from promptpotter.domain.dashboard_rows import RoundHealth, RunLimits
+from promptpotter.domain.dashboard_rows import Check, RoundHealth, RunLimits
 from promptpotter.domain.evaluator import role_ids
-from promptpotter.domain.fitness_fold import ArmFold, FoldBasis
+from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.money_fold import Money, MoneyFold, filed, priced_by_round
-from promptpotter.domain.narration import Narrated, NarratedRecord, Narration, on_enclosing_ray, row_basis
+from promptpotter.domain.narration import (
+    Narrated,
+    NarratedRecord,
+    Narration,
+    StandingArm,
+    StandingArms,
+    on_enclosing_ray,
+    row_basis,
+)
 from promptpotter.domain.paired_reading import ArmKey, PairedReading, RoundArm
-from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened
+from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened, MeasureOpened, RowsRan
 from promptpotter.domain.phases import CampaignPhase, StopReason
 from promptpotter.domain.record_kinds import RECORDS
 from promptpotter.domain.records import CycleRecord
@@ -67,6 +74,7 @@ from promptpotter.domain.records.passes import (
     FoldBasisRecord,
     OriginBenchPairedRecord,
     PassGradedRecord,
+    RaceStandingRecord,
     SampleScoredRecord,
 )
 from promptpotter.domain.records.provider import FlightRecord, ProviderEasedRecord, ProviderHoldRecord
@@ -94,7 +102,7 @@ from promptpotter.domain.scoring import CellSheet, RoleWord, WalkedCell
 from promptpotter.domain.spend import spend_slot
 from promptpotter.domain.spend_rollup import SpendRollup
 from promptpotter.domain.treatment import Treatment
-from promptpotter.domain.verification import BenchPass, BenchPasses, VerificationPass, VerifyReading
+from promptpotter.domain.verification import BenchPass, BenchPasses
 from promptpotter.shared.clock import epoch_seconds
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -209,114 +217,113 @@ def _fact(held: CycleFacts, record: _CycleFact) -> CycleFacts:
     return held
 
 
-class StandingArm(NamedTuple):
-    """One arm of one round as its records left it; ``fold`` is `Narration.fold`."""
+@dataclass(slots=True)
+class StandingRound:
+    """One round of the chain: what was asked of it, and what it ran since it was last entered."""
 
-    state: ArmState
-    fold: ArmFold | None
-    # Of its cells, those its race caught it up on (`Narration.caught`).
-    caught: tuple[str, ...]
-    # The live round's walk as its lines file it (`Narration.walked`): its rows, and the sample
-    # ids its openers asked, in order; none once its round closes.
-    rows: CellSheet
-    asked: tuple[int, ...]
+    number: int
+    # Its last close, `landed` at its offset, and the δ scale's reading banked beside it.
+    close: RoundClosedRecord | None = None
+    series: LevelSeries | None = None
+    proposed: RoundProposedRecord | None = None
+    # The operator's answer at the arm gate, beside the drafts it answered and never over them.
+    submitted: RoundProposedRecord | None = None
+    # The cells an operator's skip left a walk at, by its arm and ordinal.
+    skipped: dict[tuple[ArmKey, int], int] = field(default_factory=dict)
+    # How many labels its rewound entries displaced: run again, it labels its arms on past them.
+    labels: int = 0
+    # Every arm that walked it, an individual walked in two rounds one of each.
+    arms: dict[ArmKey, StandingArm] = field(default_factory=dict)
+    # Every pass no arm walks (a bench pass, an overlap top-up), its rows by the walk fill as an arm's.
+    passes: dict[tuple[str, MeasurementRole], CellSheet] = field(default_factory=dict)
+    # Each proposed arm's gene sources as its proposal filed them; no entry = none filed (unread).
+    sources: dict[ArmKey, list[GeneMatch]] = field(default_factory=dict)
+    # Stamped with the round, never placed by the ledger: a round can close more than once.
+    decisions: list[DecisionRecord] = field(default_factory=list)
+    # How its last measure's rows ran.
+    rows_ran: RowsRan | None = None
+    # Its launch's, kept as its first close filed it.
+    treatment: Treatment | None = None
+    # The closure id of the part each role read as it closed, an earlier close's kept past a fork's cut.
+    graded_under: dict[RoleWord, str] | None = None
 
+    def entered(self, *, rewound: bool) -> StandingRound:
+        """THE entry rule, for the round entered and each past it: nothing it ran stands, and a rewind (a fork's cut)
+        drops what was asked of it too."""
+        if not rewound:
+            asked = StandingRound(self.number, proposed=self.proposed, submitted=self.submitted, labels=self.labels)
+            return replace(asked, skipped=self.skipped)
+        spots = [arm.state.position for arm in self.arms.values() if arm.state.role.is_proposal]
+        past = (spot.idx + 1 for spot in spots if spot is not None and spot.round == self.number)
+        return StandingRound(self.number, labels=max(self.labels, *past, 0))
 
-_Pass = tuple[int, str, MeasurementRole]
+    def arms_by(self, step: Callable[[StandingArm], StandingArm]) -> StandingRound:
+        return replace(self, arms={key: step(arm) for key, arm in self.arms.items()})
 
-
-def _kept[V](held: Mapping[Any, V], keep: Callable[[int], bool]) -> dict[Any, V]:
-    return {k: v for k, v in held.items() if keep(k if isinstance(k, int) else k[0])}
-
-
-def _before[V](held: Mapping[Any, V], rnd: int | None) -> dict[Any, V]:
-    return dict(held) if rnd is None else _kept(held, lambda n: n < rnd)
-
-
-# The parts a rewind alone displaces: what was asked of a round stands past a plain re-entry.
-_ASKED_PARTS = frozenset({"proposals", "submitted", "skipped"})
+    def handed(self) -> StandingRound:
+        """A copy no later line moves, a closed round's arms without the rows its close states."""
+        held = self.arms_by(StandingArm.handed)
+        held.skipped, held.sources, held.passes = {**self.skipped}, {**self.sources}, {**self.passes}
+        held.decisions = [*self.decisions]
+        return held
 
 
 class StandingRounds(NamedTuple):
-    # Each round's last close, `landed` at its offset.
-    rounds: dict[int, RoundClosedRecord]
-    proposals: dict[int, RoundProposedRecord]
-    # The operator's answer at the arm gate, beside the drafts it answered and never over them.
-    submitted: dict[int, RoundProposedRecord]
-    # An individual is an arm of every round that walked it: ``(round, key)`` is the join.
-    arms: dict[tuple[int, ArmKey], StandingArm]
-    # Every pass no arm walks (a bench pass, an overlap top-up), its rows by the walk fill as an arm's.
-    passes: dict[_Pass, CellSheet]
-    # The δ scale's reading of the line at each close, banked beside it.
-    series: dict[int, LevelSeries]
-    # Keyed on the record's round STAMP, never ledger position: a round can close more than once.
-    decisions: dict[int, list[DecisionRecord]]
-    # The cells an operator's skip left a walk at, by ``(round, arm, walk)``: it stands as its
-    # proposal does, past a re-entry.
-    skipped: dict[tuple[int, ArmKey, int], int]
-    # The ordinal each arm's next walk in its round opens on: one past the last its opener or a cell of it filed.
-    walks: dict[tuple[int, ArmKey], int]
-    # Each proposed arm's gene sources as its round's proposal filed them; no entry = none filed (unread).
-    gene_sources: dict[tuple[int, ArmKey], list[GeneMatch]]
-    # The treatment each round closed under: its launch's, kept as its first close filed it.
-    treatments: dict[int, Treatment]
-    # The closure id of the part each role read as the round closed, an earlier close's kept past a fork's cut.
-    graded_under: dict[int, dict[RoleWord, str]]
+    # By number, one a rewind alone left standing included: it holds its labels, and no arm.
+    held: dict[int, StandingRound]
     # The first round the chain entered: its root's, or on an own read, the ledger's own first.
     entered: int | None = None
 
-    @classmethod
-    def none(cls) -> StandingRounds:
-        return cls._make((*({} for _ in cls._fields[:-1]), None))
+    def at(self, rnd: int) -> StandingRound:
+        return self.held.get(rnd) or StandingRound(rnd)
 
-    def displaced(self, entered: int | None, rewound: int | None) -> StandingRounds:
-        parts: Iterable[tuple[str, Mapping[Any, Any]]] = zip(self._fields[:-1], self[:-1], strict=True)
-        held = (_before(part, rewound if name in _ASKED_PARTS else entered) for name, part in parts)
-        return StandingRounds._make((*held, self.entered))
+    def reopened(self, rnd: int, *, rewound: bool) -> StandingRounds:
+        """As an entry into *rnd* leaves them: the rounds before it keep all but their arms' rows."""
+        held = {
+            n: held.entered(rewound=rewound) if n >= rnd else held.arms_by(StandingArm.emptied)
+            for n, held in self.held.items()
+        }
+        return StandingRounds(held, _earliest(self.entered, rnd))
 
     def walk(self, rnd: int, key: ArmKey) -> int:
-        return self.walks.get((rnd, key), 0)
+        """The ordinal *key*'s next walk in *rnd* opens on."""
+        return 0 if (arm := self.at(rnd).arms.get(key)) is None else arm.walk
 
     def asked(self, rnd: int, key: ArmKey) -> tuple[int, ...]:
         """The sample ids *key*'s walks of *rnd* were asked so far, as their openers filed them."""
-        return () if (arm := self.arms.get((rnd, key))) is None else arm.asked
+        return () if (arm := self.at(rnd).arms.get(key)) is None else arm.asked
 
-    def file_walk(self, rnd: int, key: ArmKey, state: ArmState) -> None:
-        """The walk *state* names is filed: the arm's next opens past it, and a skip stands on it alone."""
-        if isinstance(state, Proposed):
-            return
-        self.walks[rnd, key] = state.walk + 1
-        match state:
-            case Cut(reason=Skipped(depth=depth)):
-                self.skipped[rnd, key, state.walk] = depth
-            case Cut() | Measured():
-                self.skipped.pop((rnd, key, state.walk), None)
-
-    def skip_at(self, rnd: int, key: ArmKey, walk: int) -> int | None:
-        return self.skipped.get((rnd, key, walk))
+    @property
+    def answered(self) -> set[str]:
+        """The presses whose arms stand banked."""
+        banked = (held.submitted for held in self.held.values() if held.submitted is not None)
+        return {answer.command_id for answer in banked if answer.command_id is not None}
 
     def walks_on(self, candidate_id: str) -> bool:
         """The round in flight has a walk of *candidate_id* open or to come: what a skip naming it cuts."""
+        walked = (held.arms.get(ArmKey(candidate_id)) for held in self.held.values() if held.close is None)
         return any(
-            key == candidate_id and rnd not in self.rounds and isinstance(arm.state, Proposed | Measuring)
-            for (rnd, key), arm in self.arms.items()
-            if not arm.state.invalid
+            arm is not None and not arm.state.invalid and isinstance(arm.state, Proposed | Measuring) for arm in walked
         )
 
     def within(self, own: set[int], entered: int | None) -> StandingRounds:
         """The rounds in *own* alone: what one ledger of the chain ran or restated."""
-        return StandingRounds._make((*(_kept(part, own.__contains__) for part in self[:-1]), entered))
+        return StandingRounds({n: held for n, held in self.held.items() if n in own}, entered)
+
+    @property
+    def rounds(self) -> dict[int, RoundClosedRecord]:
+        """Each closed round's last close, by number."""
+        return {n: held.close for n, held in sorted(self.held.items()) if held.close is not None}
 
     @property
     def last_closed(self) -> int | None:
-        return max(self.rounds) if self.rounds else None
+        return max(self.rounds, default=None)
 
     def lives(self, config: LivesConfig | None) -> LivesReading | None:
         """The life bank the line leaves under the reader's *config*; ``None`` where none banks."""
         if config is None:
             return None
-        line = [close for _, close in sorted(self.rounds.items())]
-        return LivesReading(left=stalls_left(line, config.bank), cap=config.cap)
+        return LivesReading(left=stalls_left([*self.rounds.values()], config.bank), cap=config.cap)
 
     @property
     def standing(self) -> RunStanding | None:
@@ -326,7 +333,7 @@ class StandingRounds(NamedTuple):
     @property
     def level_series(self) -> LevelSeries | None:
         # The run stands where its LATEST round's last statement says, whichever was stated last.
-        return self.series.get(max(self.rounds)) if self.rounds else None
+        return None if (last := self.last_closed) is None else self.at(last).series
 
     @property
     def elections(self) -> dict[int, Election]:
@@ -341,14 +348,14 @@ class StandingRounds(NamedTuple):
     @property
     def regraded(self) -> dict[int, list[RoleWord]]:
         """Each round closed with a role reading another part than the round before it, with those roles."""
-        line = sorted(self.graded_under.items())
+        line = [(n, ids) for n, held in sorted(self.held.items()) if (ids := held.graded_under) is not None]
         parted = {n: [role for role in ids if ids[role] != was[role]] for (_, was), (n, ids) in pairwise(line)}
         return {n: roles for n, roles in parted.items() if roles}
 
     @property
     def treatment(self) -> Treatment | None:
         """The treatment the round that crowned the line's prompt closed under (`declared_selection`'s round)."""
-        return self.treatments.get(max(self.crowns, default=-1))
+        return self.at(max(self.crowns, default=-1)).treatment
 
 
 def _walked_cell(scored: SampleScoredRecord) -> WalkedCell | None:
@@ -375,6 +382,8 @@ _RoundStep = (
     | ProviderEasedRecord
 )
 _ROUND_STEPS: RecordClasses = get_args(_RoundStep)
+# The lines that move an arm of their round, or are told off its arms.
+_ARMED = (ArmRecord, SampleScoredRecord, RoundClosedRecord, RaceStandingRecord, DecisionRecord)
 
 
 class RayRow(NamedTuple):
@@ -495,21 +504,15 @@ class CycleState:
     def __init__(self) -> None:
         self.at_offset = -1
         self._limits = _RunLimitsFold()
-        # The rounds held now, never snapshotted: a view reads it at once and keeps none of it
-        # (`value` fills in its arms).
-        self.standing = StandingRounds.none()
+        # The rounds held now, never snapshotted: a view reads it at once and keeps none of it.
+        self.standing = StandingRounds({})
         # The chain's last init formula, which a fork's own facts never restate.
         self.formula: CellFormula | None = None
-        # Every round's arms and the run's holds: each narrated line is read once, here.
+        # The run's holds and each narrated line's words, read once, here.
         self.narration = Narration()
         self._dashboard = DashboardFold()
-        # Each round's held-out reading, the chain's, kept until its round is entered again.
-        self._benched: dict[int, BenchReading] = {}
         # The round last entered (a fork's cut, a re-entry's round), the one cursor every part reads.
         self.live: int | None = None
-        # Each round's labels the chain's rewound entries displaced (a fork's cut, a `--from` re-entry): a round run
-        # again labels its arms on past them, whatever its line's head says since.
-        self.labels_displaced: dict[int, int] = {}
         # The round of the line's first human act: a fork keeps its parent's below its cut.
         self.intervened_at: int | None = None
         # The treatment the chain's last launch ran: a close files it for its round, a fork's below its cut.
@@ -552,21 +555,24 @@ class CycleState:
         and dashboard carry on; its own facts, standing budget, audits, chat and ray start empty."""
         made = copy.deepcopy(self)
         made._start_own()
+        checks = made._dashboard.checks
+        checks |= {key: check.unread() for key, check in checks.items()}
         return made
 
     def feed(self, record: CycleRecord) -> None:
-        closes, live = self.standing.rounds, self.live
-        restated = isinstance(record, RoundClosedRecord) and Narration.restates(record, closes, live)
-        said = (
-            self.narration.read(self.at_offset, cast("NarratedRecord", record), closes, live, self.filed_basis)
-            if isinstance(record, Narration.records)
-            else None
-        )
+        live, closed = self.live, record if isinstance(record, RoundClosedRecord) else None
+        closes = {} if closed is None else self.standing.rounds
+        restated, said = closed is not None and Narration.restates(closed, closes, live), None
+        if isinstance(record, Narration.records):
+            arms = self._round(rnd).arms if isinstance(record, _ARMED) and (rnd := record.round) is not None else {}
+            narrated, moved = cast("NarratedRecord", record), self._moved(record, arms)
+            said = self.narration.read(self.at_offset, narrated, arms, moved, closes, live, self.filed_basis)
+            arms.update(moved)
         self.told = LineSaid(said, restated)
-        if isinstance(record, RoundClosedRecord) and not restated:
-            walked = record.cells.values()
+        if closed is not None and not restated:
+            walked = closed.cells.values()
             bought = sum(not replayed for walk in walked for _, _, replayed in walk)
-            self.bought[record.round] = self.bought.get(record.round, 0) + bought
+            self.bought[closed.round] = self.bought.get(closed.round, 0) + bought
         if said is not None and said.lifetime == "status":
             self._status = said
         elif said is not None:
@@ -575,8 +581,10 @@ class CycleState:
         if isinstance(record, RunWiringRecord):
             self._seats.append((self.at_offset, record.seated_by))
             self._ran_under = record.treatment
-        if isinstance(record, PhaseRecord) and (formula := _init_formula(record)) is not None:
-            self.formula = formula
+        if isinstance(record, PhaseRecord):
+            self.formula = _init_formula(record) or self.formula
+            if isinstance(record.act, MeasureOpened):
+                self._round(live or 0).rows_ran = record.act.rows
         # A cycle's last moment is its newest record's, whichever fold takes it.
         facts = self.facts._replace(updated_at=record.timestamp)
         self.facts = _fact(facts, cast("_CycleFact", record)) if isinstance(record, _FACTS) else facts
@@ -588,18 +596,29 @@ class CycleState:
             self._audit(cast("_Audited", record))
         if isinstance(record, _ROUND_STEPS):
             self._step(cast("_RoundStep", record))
-        # A declared bench carries the line's readings, graded off passes a fork's own ledger never holds.
-        benched = (
-            (record.bench.origin, record.bench.selected)
-            if isinstance(record, BenchScoredRecord)
-            else (record.reading,)
-            if isinstance(record, PassGradedRecord)
-            else ()
-        )
-        for reading in benched:
-            if isinstance(reading, BenchReading):
-                self._benched[reading.arm.round] = reading
         self._dashboard.feed(record, self.live or 0, self.filed_basis)
+
+    def _round(self, rnd: int) -> StandingRound:
+        """Round *rnd* to write on."""
+        held = self.standing.held[rnd] = self.standing.at(rnd)
+        return held
+
+    def _moved(self, record: CycleRecord, arms: StandingArms) -> dict[ArmKey, StandingArm]:
+        """The arms *record* moves off its round's *arms*, as it leaves them."""
+        match record:
+            case ArmRecord():
+                return {record.arm: (arms.get(record.arm) or StandingArm(record.state)).announced(record)}
+            case SampleScoredRecord(arm=key) if key is not None:
+                if (held := arms.get(key)) is None:
+                    raise LookupError(
+                        f"a round {record.round} cell names arm {key}, which its own cycle file never "
+                        "announced: the SSE tail and the ray fold one file, so each file announces its arms"
+                    )
+                return {key: held.took(record, row_basis(self.filed_basis, record))}
+            case RoundClosedRecord():
+                stated = record.arms.items()
+                return {key: (arms.get(key) or StandingArm(state)).stated(record, key) for key, state in stated}
+        return {}
 
     def _audit(self, record: _Audited) -> None:
         rnd = self.live or 0
@@ -669,34 +688,36 @@ class CycleState:
         if rnd is None:
             return
         self._own.add(rnd)
-        held, offset = self.standing, self.at_offset
+        if isinstance(record, RoundEnteredRecord):
+            self._enter(rnd, rewound=record.rewound, at=record.timestamp)
+            return
+        held = self._round(rnd)
         match record:
-            case RoundEnteredRecord():
-                self._enter(rnd, rewound=record.rewound, at=record.timestamp)
             case LevelSeriesRecord():
-                held.series[rnd] = record.series
+                held.series = record.series
             case DecisionRecord():
-                held.decisions.setdefault(rnd, []).append(record)
+                held.decisions.append(record)
             case RoundClosedRecord():
-                self.narration.close(record, record.arms)
-                held.rounds[rnd] = record.landed(offset)
-                if self._ran_under is not None:
-                    held.treatments.setdefault(rnd, self._ran_under)
+                held.close = record.landed(self.at_offset)
+                held.treatment = held.treatment or self._ran_under
                 if self.filed_basis is not None and not self.told.restated:
-                    held.graded_under[rnd] = role_ids(self.filed_basis.evaluator)
+                    held.graded_under = role_ids(self.filed_basis.evaluator)
+            case RoundProposedRecord(submitted=True):
+                held.submitted = record
             case RoundProposedRecord():
-                (held.submitted if record.submitted else held.proposals)[rnd] = record
+                held.proposed = record
+            case ArmRecord(arm=key, state=Cut(reason=Skipped(depth=depth), walk=walk)):
+                held.skipped[key, walk] = depth
+            case ArmRecord(arm=key, state=Cut(walk=walk) | Measured(walk=walk)):
+                held.skipped.pop((key, walk), None)
             case ArmRecord():
-                held.file_walk(rnd, record.arm, record.state)
+                pass
             case GeneSourcesRecord():
-                held.gene_sources.update({(rnd, key): sources for key, sources in record.arms.items()})
+                held.sources.update(record.arms)
             case SampleScoredRecord():
-                if (walking := record.arm) is not None:
-                    # A reference read of a walking arm announces nothing: its cells alone file its ordinal.
-                    held.walks[rnd, walking] = max(held.walk(rnd, walking), (record.walk or 0) + 1)
-                # An arm's cells are its narrated rows (`Narration.walked`); a pass's stand by the same fill.
-                elif _walked_cell(record) is not None:
-                    pass_ = (rnd, record.individual_id, record.role)
+                # An arm's cells are its rows (`_moved`); a pass's stand by the same fill.
+                if record.arm is None and _walked_cell(record) is not None:
+                    pass_ = (record.individual_id, record.role)
                     line = row_basis(self.filed_basis, record).sheet([record.result])
                     stood = held.passes.get(pass_)
                     # A fork grades its parent's pass again under its own evaluator: its sheet starts anew.
@@ -710,11 +731,6 @@ class CycleState:
         """The one entry (a fork's mint enters its cut): every part reopens *rnd* and those past it."""
         self._answer(self.live or 0)
         if rewound:
-            for walked, key in self.narration:
-                state = self.narration.state(walked, key)
-                spot = state.position
-                if walked >= rnd and state.role.is_proposal and spot is not None and spot.round == walked:
-                    self.labels_displaced[walked] = max(self.labels_displaced.get(walked, 0), spot.idx + 1)
             # A displaced round's audit is no round the cycle ran.
             for audited in (self._calls, self._warned, self._opened, self._closed):
                 for n in [n for n in audited if n >= rnd]:
@@ -725,10 +741,7 @@ class CycleState:
         if rnd not in self._answers or rnd not in self._opened:
             self._opened[rnd] = at
         self.narration.enter(rnd, self.live)
-        self._dashboard.enter(rnd)
-        self._benched = _before(self._benched, rnd)
-        held = self.standing
-        self.standing = held.displaced(rnd, rnd if rewound else None)._replace(entered=_earliest(held.entered, rnd))
+        self.standing = self.standing.reopened(rnd, rewound=rewound)
         self._own.add(rnd)
         self._own_entered = _earliest(self._own_entered, rnd)
         if rewound or self._launch_entered is None:
@@ -739,13 +752,11 @@ class CycleState:
         """A human act stands at the live round, a babysat mint's at its cut."""
         self.intervened_at = _earliest(self.intervened_at, self.live or 0)
 
-    def _standing_arm(self, rnd: int, key: ArmKey) -> StandingArm:
-        return StandingArm(
-            self.narration.state(rnd, key),
-            self.narration.fold(rnd, key),
-            self.narration.caught(rnd, key),
-            *self.narration.walked(rnd, key),
-        )
+    def _read(self) -> dict[int, StandingRound]:
+        """The rounds, each arm with its fold, kept: a reader folds a walking arm once per row it takes."""
+        for held in self.standing.held.values():
+            held.arms = {key: arm.read() for key, arm in held.arms.items()}
+        return self.standing.held
 
     @property
     def limits(self) -> RunLimits | None:
@@ -758,16 +769,17 @@ class CycleState:
         return max(self.standing.rounds, default=-1) + 1 if entered is None else entered
 
     @property
+    def checks(self) -> list[Check]:
+        """Each individual's latest pass of each kind; a verify's reading is this ledger's own (`forked`)."""
+        return [*self._dashboard.checks.values()]
+
+    @property
     def standing_budget(self) -> StandingBudgetRecord:
         return self._limits.standing
 
     def value(self) -> StandingRounds:
-        """A copy of the rounds standing, a closed round's arms as its close stated them."""
-        held = self.standing
-        parts = ({k: v.copy() if isinstance(v, dict | list) else v for k, v in part.items()} for part in held[:-1])
-        return StandingRounds._make((*parts, held.entered))._replace(
-            rounds=dict(sorted(held.rounds.items())), arms={at: self._standing_arm(*at) for at in self.narration}
-        )
+        """A copy of the rounds standing, a closed round's arms without the rows its close states."""
+        return self.standing._replace(held={n: held.handed() for n, held in sorted(self._read().items())})
 
     def own_rounds(self) -> StandingRounds:
         """The rounds this ledger ran or restated, never those it stands on: a rebase fork stands on
@@ -782,9 +794,10 @@ class CycleState:
 
     def dashboard(self) -> LiveDashboard | None:
         """`dashboard.json`: ``None`` before the first `RunWiringRecord`."""
-        held, live = self.standing, self.live or 0
+        rounds, held, live = self._read(), self.standing, self.live or 0
         return self._dashboard.composed(
-            self.narration,
+            {n: held.arms for n, held in rounds.items()},
+            self.narration.longest_hold,
             self.at_offset,
             held.rounds,
             held.level_series,
@@ -793,7 +806,7 @@ class CycleState:
             graded_parts=None if self.filed_basis is None else self.filed_basis.evaluator.graded_parts,
             error=self.facts.error,
             nodes={node: list(calls) for node, calls in self._calls.get(live, {}).items()},
-            bench=self._benched,
+            rows_ran={n: held.rows_ran for n, held in rounds.items()},
             regraded=held.regraded,
         )
 
@@ -870,12 +883,6 @@ class _Answers:
 
     def bought(self) -> frozenset[str]:
         return frozenset(self._bought)
-
-
-class VerifyLedger(NamedTuple):
-    graded: dict[ArmKey, tuple[VerificationPass, VerifyReading]]
-    # EVERY graded pass, oldest first: a later one buys other cells and retires none.
-    passes: list[VerificationPass]
 
 
 # Every graded held-out pass of either kind, oldest first; a reader keys it `(kind, arm.key)`.
@@ -1098,29 +1105,15 @@ BENCH_PASSES: Line[list[PassGradedRecord], BenchPasses | None] = Line(
 )
 
 
-BENCH_READINGS: Line[list[PassGradedRecord], dict[tuple[int, ArmKey], BenchReading]] = Line(
-    _Verification,
-    dict,
-    lambda held, own, _: (
-        held
-        | {
-            (view.reading.arm.round, view.reading.arm.key): view.reading
-            for view in own
-            if view.verification.kind == MeasurementRole.BENCH and isinstance(view.reading, BenchReading)
-        }
-    ),
-    OWN_RECORD,
-)
-
-
 def _own[V](_held: V, own: V, _span: NamedSpan) -> V:
     return own
 
 
 # A `CycleState` line reads ONE span, the cycle's own ledger, whose state is its chain's.
-STANDING_ROUNDS: Line[StandingRounds, StandingRounds] = Line(CycleState, StandingRounds.none, _own, CYCLE)
+STANDING_ROUNDS: Line[StandingRounds, StandingRounds] = Line(CycleState, lambda: StandingRounds({}), _own, CYCLE)
 OWN_ROUNDS = replace(STANDING_ROUNDS, read=methodcaller("own_rounds"))
 RECORD_ROUNDS = replace(STANDING_ROUNDS, read=methodcaller("record_rounds"))
+CHECKS: Line[list[Check], list[Check]] = Line(CycleState, list, _own, CYCLE, read=attrgetter("checks"))
 DASHBOARD: Line[LiveDashboard | None, LiveDashboard | None] = Line(
     CycleState, lambda: None, _own, CYCLE, read=methodcaller("dashboard")
 )
@@ -1133,9 +1126,6 @@ STANDING_BUDGET: Line[StandingBudgetRecord, StandingBudgetRecord] = Line(
     CycleState, StandingBudgetRecord, _own, CYCLE, read=attrgetter("standing_budget")
 )
 RESUMED_FROM_ROUND: Line[int, int] = Line(CycleState, int, _own, CYCLE, read=attrgetter("resumed_from_round"))
-LABELS_DISPLACED: Line[dict[int, int], dict[int, int]] = Line(
-    CycleState, dict, _own, CYCLE, read=lambda state: dict(state.labels_displaced)
-)
 
 
 def _index_of(own: CycleState) -> Callable[..., CycleIndex] | None:
@@ -1187,21 +1177,6 @@ CYCLE_INDEX: Line[Callable[..., CycleIndex] | None, CycleIndex | None] = Line(
 
 _Span = tuple[float, float]
 _CallSpan = tuple[str, str, float, float]
-
-
-def _verify_then(held: VerifyLedger, own: list[PassGradedRecord], _: NamedSpan) -> VerifyLedger:
-    for view in own:
-        # A pass with no reading verified no round: a refused one sent nothing, an unscoreable one read nothing.
-        if view.verification.kind == MeasurementRole.VERIFY and isinstance(view.reading, VerifyReading):
-            held.graded[view.verification.arm.key] = view.verification, view.reading
-            held.passes.append(view.verification)
-    return held
-
-
-# Read on a cycle's own ledger: a fork inherits its parent's measurements, not its assurance.
-VERIFY_LEDGER: Line[list[PassGradedRecord], VerifyLedger] = Line(
-    _Verification, lambda: VerifyLedger({}, []), _verify_then, CYCLE
-)
 
 
 def _phase_spans(

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { pickCandidate, usePick, useViewed } from "@/lib/state/workspace";
 import { useRound } from "@/lib/hooks/useRound";
-import { ARM_END_INFO, type MeasuredUnit, type ServedArm } from "@/lib/api/types";
+import { ARM_END_INFO, type ServedArm, type ServedDashboard } from "@/lib/api/types";
 import type { CellsPreset } from "@/lib/hooks/useCells";
 import { useViewedDashboard } from "@/lib/state/dashboard";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
@@ -60,7 +60,7 @@ export function MeasurementRun({
                     : `Round ${round} carries no candidates.`}
                 </Empty>
               ) : (
-                arms(dash.measured_unit)
+                arms(dash)
               )
             }
           </ReadState>
@@ -69,7 +69,7 @@ export function MeasurementRun({
     </section>
   );
 
-  function arms(unit: MeasuredUnit) {
+  function arms({ measured_unit: unit, line }: ServedDashboard) {
     return (
     <>
       <div className="rsv-filters">
@@ -92,6 +92,7 @@ export function MeasurementRun({
           const invalid = end === "invalid";
           // An invalid arm never started a walk: it renders as its served end below, never as a stop.
           const early = reading.walked_short ? end : null;
+          const unreplayed = isLiveView && line.find((l) => l.reading.arm.key === arm.key && l.reading.arm.round === round)?.unreplayed;
           const fitness = reading.own?.fitness?.point ?? null;
           const isCandSelected = pick?.round === arm.round && pick.arm === arm.key;
           const { cached, cached_share: cachedShare } = reading.samples;
@@ -120,7 +121,7 @@ export function MeasurementRun({
                       {[
                         reading.samples.scored != null ? `${reading.samples.scored} scored` : null,
                         fitness,
-                        reading.launches_unreplayed ? `${reading.launches_unreplayed} launches unreplayed` : null,
+                        unreplayed ? `${unreplayed} launches unreplayed` : null,
                       ]
                         .filter((part) => part !== null)
                         .join(" · ")}

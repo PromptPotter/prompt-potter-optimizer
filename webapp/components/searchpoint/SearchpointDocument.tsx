@@ -1,11 +1,11 @@
 import { useMemo, useState, type ReactNode } from "react";
 import {
   type ArmReading,
+  type Check,
   type Evidence,
   type PairwiseComparison,
   type ReadingState,
   type SubjectReading,
-  type VerificationMark,
   LIFT_SIDE_INFO,
   PREFIX_STATE_TITLES,
   READING_STATE_INFO,
@@ -151,7 +151,7 @@ function ArmFacts({
 }: {
   address: string;
   reading: ArmReading | null;
-  benchPass: VerificationMark | null;
+  benchPass: Check | null;
 }) {
   const parts = useCycleAt(address)?.facts.graded_parts;
   if (reading === null) return null;

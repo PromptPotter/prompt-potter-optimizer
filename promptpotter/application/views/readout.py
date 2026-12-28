@@ -57,6 +57,7 @@ from promptpotter.domain.bench import bench_said
 from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_state import LEDGER_SPEND, RESOLVED_RUN, STANDING_ROSTER, CycleState
 from promptpotter.domain.dashboard_rows import ServedRound
+from promptpotter.domain.narration import StandingArm, blocks_said
 from promptpotter.domain.paired_reading import ArmKey, ReadingState
 from promptpotter.domain.phase_acts import InitClosed, ProposeClosed, ProposeOpened
 from promptpotter.domain.phases import RUN_PHASE_INFO, CampaignPhase, StopOutcome, stop_reason_outcome
@@ -271,10 +272,7 @@ class ReadoutProjection(CheckinReadout):
                     proposer=self._opened.node,
                     origin=self._closed_round(0),
                     parent=self._closed_round(self._opened.parent_round),
-                    arms=[
-                        self._cycle.narration.state(record.round, k)
-                        for k in self._cycle.narration.announced(record.round)
-                    ],
+                    arms=[arm.state for arm in self._arms(record.round).values()],
                     schema=self._schema,
                 )
             case _:
@@ -303,6 +301,9 @@ class ReadoutProjection(CheckinReadout):
     # stands, with the δ scale's reading banked before each.
     def _closed_round(self, round_num: int) -> RoundClosedRecord:
         return self._cycle.standing.rounds[round_num]
+
+    def _arms(self, round_num: int) -> dict[ArmKey, StandingArm]:
+        return self._cycle.standing.at(round_num).arms
 
     def _closes(self) -> list[RoundClosedRecord]:
         standing = self._cycle.standing.rounds
@@ -430,9 +431,9 @@ class ReadoutProjection(CheckinReadout):
                 self.on_arm_concluded(state, record.round, record.arm)
 
     def on_arm_concluded(self, scores: Concluded, round_num: int, arm: ArmKey) -> None:
-        w, narration = 66, self._cycle.narration
+        w, arms = 66, self._arms(round_num)
         # Of its cells, those its race caught it up on: it was decided in its own walk.
-        fold, caught = narration.fold(round_num, arm), len(narration.caught(round_num, arm))
+        fold, caught = arms[arm].fold, len(arms[arm].caught)
         assert scores.position is not None
         label, total = scores.label, scores.position.total
         cut = isinstance(scores, Cut)
@@ -451,12 +452,12 @@ class ReadoutProjection(CheckinReadout):
         # A gate read against one arm (`race.py::StageGate`) cuts on their cells alone, so each prints its terms.
         stop, basis = arm_elimination(scores), self._cycle.filed_basis
         if cut and stop is not None and basis is not None and (over := stop.context.get("over")) is not None:
-            (_, own), (_, held) = narration.tape(round_num, arm), narration.tape(round_num, over)
-            for line in gate_lines(label, own, held, basis):
+            for line in gate_lines(label, arms[arm].tape, arms[over].tape, basis):
                 self._write(line)
 
     def on_round_complete(self, round_result: RoundClosedRecord) -> None:
-        series = self._cycle.standing.series[round_result.round]
+        series = self._cycle.standing.at(round_result.round).series
+        assert series is not None, "a close banks its series beside it"
         rn = round_result.round
         elapsed_label = ""
         if self._round_started_at is not None:
@@ -487,7 +488,7 @@ class ReadoutProjection(CheckinReadout):
         table = render_progress_table(closes, series, graded.graded_parts)
         for line in table.split("\n"):
             self._write(line)
-        for block in self._cycle.narration.blocks(rn):
+        for block in blocks_said(self._arms(rn).values()):
             self._write(_node_line(said_text(block)))
         election = round_result.election
         if not verdict:

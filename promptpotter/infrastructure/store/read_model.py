@@ -24,7 +24,6 @@ from promptpotter.domain.cycle_line import (
     CAMPAIGN_WALKS,
     CHAIN,
     CYCLE,
-    OWN_RECORD,
     SUPERSEDE_LINE,
     EachOf,
     LastOf,
@@ -47,7 +46,6 @@ from promptpotter.domain.cycle_state import (
     LineSaid,
 )
 from promptpotter.domain.money_fold import Claimants, Money, MoneyFold
-from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pass_kinds import IndividualWalk, by_individual
 from promptpotter.domain.record_kinds import RECORDS
 from promptpotter.domain.records import CycleRecord
@@ -969,11 +967,6 @@ def supersede_line(cycle_dir: Path, moment: Moment | None = None) -> list[Path]:
     return [cycle_dir.parent / cycle_id for cycle_id in (cycle_dir.name, *walk.ahead)]
 
 
-def _own_record(cycle_dir: Path) -> list[LedgerSpan]:
-    minted = read_line(cycle_dir, CYCLE_FACTS).minted
-    return fork_chain(cycle_dir) if minted is not None and minted.cut_from_another_tree else _own_ledger(cycle_dir)
-
-
 # Each scope's resolver, by the name a line carries.
 _SCOPES: dict[str, Callable[[Path], list[LedgerSpan]]] = {
     CYCLE.name: _own_ledger,
@@ -981,7 +974,6 @@ _SCOPES: dict[str, Callable[[Path], list[LedgerSpan]]] = {
     CAMPAIGN.name: lambda root: [LedgerSpan(p) for p in cycle_ledgers(root)],
     CAMPAIGN_WALKS.name: _widest_walks,
     SUPERSEDE_LINE.name: lambda d: [LedgerSpan(CycleLayout(p).ledger) for p in supersede_line(d)],
-    OWN_RECORD.name: _own_record,
 }
 
 
@@ -1004,18 +996,16 @@ def scope_spans(scope: LineScope, at: Path) -> list[LedgerSpan]:
 
 def line_walks(cycle_dir: Path, *, moment: Moment | None) -> dict[str, list[IndividualWalk[WalkedCell]]]:
     standing = read_line(cycle_dir, STANDING_ROUNDS, moment=moment)
-    closed = standing.rounds
-    walks = [walk for held in closed.values() for walk in held.walks()]
+    walks = [walk for close in standing.rounds.values() for walk in close.walks()]
     # Per round: one individual walked in two open rounds is two walks.
-    open_rounds: dict[int, dict[ArmKey, list[WalkedCell]]] = {}
-    for (round_num, key), fold in standing.arms.items():
-        if round_num not in closed and (cells := fold.rows.addresses()):
-            open_rounds.setdefault(round_num, {})[key] = cells
-    walks += [walk for arms in open_rounds.values() for walk in round_walks(arms)]
+    for held in standing.held.values():
+        if held.close is None:
+            walks += round_walks({key: cells for key, arm in held.arms.items() if (cells := arm.rows.addresses())})
     # A close files its arms' rows alone: every pass beside them stands on its own records.
     walks += [
         IndividualWalk(individual_id, frozenset({role}), taken.addresses())
-        for (_, individual_id, role), taken in standing.passes.items()
+        for held in standing.held.values()
+        for (individual_id, role), taken in held.passes.items()
     ]
     # The whole chain: a fork inherits its parent's verify CELLS, though not its assurance.
     walks += [

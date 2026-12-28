@@ -349,7 +349,7 @@ class OutscoredRace(Test):
         self._walked.update(rows)
         stops: dict[ArmKey, StopSignal] = {}
         for cid, arm_rows in rows.items():
-            rivals = sorted(pid for pid in rows if pid != cid)
+            rivals = [pid for pid in rows if pid != cid]
             read = {
                 pid: self._parts.read(self._beaten_on, cid, arm_rows, rival=rows[pid], walked=self._walked)
                 for pid in rivals
@@ -362,7 +362,7 @@ class OutscoredRace(Test):
             p_best = min(tested.values())
             self._progress.race_standing(RaceSnapshot(p_best, cid, len(arm_rows), tested))
             # Uncorrected for the multiple tests, as CAPO races: a correction makes cuts rarer.
-            beaten_by = sorted(pid for pid in rivals if outscored(read[pid], self._alpha))
+            beaten_by = [pid for pid in rivals if outscored(read[pid], self._alpha)]
             if len(beaten_by) >= self._survivors:
                 # The terms every rival's read shares (its divisor), never a rival's own p.
                 own = compile_expression(self._beaten_on, source="paired_t.beaten_on").aggregates.get("rival", {})
@@ -383,7 +383,7 @@ class OutscoredRace(Test):
             for cid in left:
                 if len(rows[cid]) < self.n_cells:
                     stops[cid] = self.stop(
-                        "locked_in", "settled", len(rows[cid]), raced_against=sorted(pid for pid in rows if pid != cid)
+                        "locked_in", "settled", len(rows[cid]), raced_against=[pid for pid in rows if pid != cid]
                     )
         return stops
 
@@ -391,13 +391,9 @@ class OutscoredRace(Test):
         if signal is None or (context := self.block_context(signal)) is None:
             return None
         cr = signal.check_result
-
-        def walk_order(keys: list[ArmKey]) -> list[ArmKey]:
-            return [key for key in labels if key in keys]
-
         context["block"] = -(-cr["queries_scored"] // self.block_size)
         context["blocks"] = -(-cr["total_samples"] // self.block_size)
-        context["raced_against"] = walk_order(cr["raced_against"])
+        context["raced_against"] = cr["raced_against"]
         where = f"at block {context['block']}/{context['blocks']} (q{cr['queries_scored']}/{cr['total_samples']})"
         if signal.outcome != "eliminated":
             reason = f"settled {where}: {self._survivors} or fewer left racing"
@@ -415,7 +411,7 @@ class OutscoredRace(Test):
             ),
             True,
         )
-        context["outscored_by"] = walk_order(cr["outscored_by"])
+        context["outscored_by"] = cr["outscored_by"]
         outscored, raced = context["outscored_by"], context["raced_against"]
         named = _labels([labels[k] for k in outscored])
         reason = f"outscored {where} by {len(outscored)} of {len(raced)}: {named}"
@@ -791,7 +787,7 @@ class PoBBCheck:
         self.thetas = {ArmKey(key): theta for key, theta in theta_on_ruler(fit, self.ruler).items()}
         stops: dict[ArmKey, StopSignal] = {}
         for key in (key for key in racing if key in draws):
-            rivals = {ArmKey(pid): held[pid] for pid in draws if pid != key}
+            rivals = [pid for pid in draws if pid != key]
             paired_breakdown = {pid: float(np.mean(draws[key] > draws[pid])) for pid in rivals}
 
             n = len(field[key].cells)
@@ -811,8 +807,7 @@ class PoBBCheck:
                     "gate": _GATES["p_best"],
                     "epsilon": float(bar),
                 },
-                # The arm last, as its field was fit: the draws are seeded in that order.
-                cells=LookCells.of({**{pid: [c.key for c in rival] for pid, rival in rivals.items()}, key: cells}),
+                cells=cells_of({pid: held[pid] for pid in draws}),
                 paired_breakdown=paired_breakdown,
                 text=self.cuts_on,
                 paired_on=standing_text if fits_apart else self.cuts_on,
@@ -861,7 +856,7 @@ class PoBBCheck:
 
 class EliminationCut(RaceRead, kind="elimination_cut"):
     """`text` is what `p_best` and `leader` were read off, `paired_on` the text whose fit drew `paired_breakdown`: one
-    text, one fit. Its cells are those the field was fit on, the arm's last."""
+    text, one fit. Its cells are those the field was fit on, each member at its place."""
 
     adopted: ArmKey
     queries_scored: int

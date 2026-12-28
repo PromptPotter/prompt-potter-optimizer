@@ -241,7 +241,7 @@ _smallest = build_l1_response_schema(
         pipelines={"default": ["n"]},
     ),
     n_variants=1,
-    recombination=RecombinationOffer(children=1, mains=("a",), ids=("b",), loci=("f",)),
+    recombination=RecombinationOffer(children=1, mains=("a",), labels=("b",), loci=("f",)),
     field_names={},
     length_budget=1,
     marked=2,

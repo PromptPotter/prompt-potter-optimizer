@@ -1,5 +1,4 @@
 import math
-from collections.abc import Mapping
 from typing import Literal, get_args
 
 from pydantic import Field, computed_field
@@ -16,15 +15,12 @@ from promptpotter.domain.arms import (
     Refused,
     arm_end,
 )
-from promptpotter.domain.bench import BenchReading, OwnLevel
+from promptpotter.domain.bench import OwnLevel
 from promptpotter.domain.fitness_fold import ArmFold, Level
-from promptpotter.domain.origin_panel import LineRate
 from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, PairedReading, level_text, lift_versus
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend import PrefixReading, TokenAccount
-from promptpotter.domain.spend_rollup import BilledSpend, SpendRollup
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.domain.verification import VerifyReading
 from promptpotter.shared.measurement_context import MeasurementRole
 from promptpotter.shared.worded import Worded
 
@@ -166,7 +162,7 @@ def arm_verdict(reading: ArmReading, *, retired: bool) -> ArmVerdict:
 
 
 class ArmReading(FrozenModel):
-    """One arm of one round, read: every part lands when its fact exists, so an arm in flight sets fewer."""
+    """One arm of one round, read, off that round alone: an arm in flight sets fewer."""
 
     arm: ArmName = Field(description="THE key, and where the arm was walked.")
     role: ArmRole = Field(description="The origin, a proposal, or a reference (adopted, proposer) read on its cells.")
@@ -187,22 +183,6 @@ class ArmReading(FrozenModel):
     )
     vs_reference: PairedReading | None = Field(description="Over the individual it was judged against; null on C0.")
     election: ArmElection
-    bench: BenchReading | None = Field(description="On the held-out bench set; null unless a pass graded it.")
-    verify: VerifyReading | None = Field(description="Its last `verify` pass, on search cells its rounds never bought.")
-    launches_unreplayed: int | None = Field(
-        description="Its launch lines no scored row answered replayed, in any launch: its walks' in its round, its "
-        "verify and bench passes' in any. Null where unread (off the dashboard)."
-    )
-    spend: BilledSpend | None = Field(
-        description="Its own calls' bill: every pass on it filed in its round, so far on the live round, a shared call "
-        "never split in. Null off the dashboard; "
-        "where no call names it, the empty bill if it took its whole walk, all of it replayed, with no verify or "
-        "bench reading and every launch line answered replayed (`launches_unreplayed` 0), else null."
-    )
-    # The one level two arms of different rounds may be differenced on; null off the best-so-far line and untriggered.
-    on_origin_panel: LineRate | None = Field(
-        description="Its rate on the origin panel, per the newest overlap reading."
-    )
 
     @computed_field(description="SERVED: `vs_reference`'s lift named; null beside a null `vs_reference`.")  # type: ignore[prop-decorator]
     @property
@@ -228,7 +208,7 @@ class ArmReading(FrozenModel):
         election: ArmElection,
         vs_reference: PairedReading | None,
     ) -> ArmReading:
-        """*fold* is its round's, or `narration.py::Narration.fold` in flight, *caught* the cells
+        """*fold* is its round's, or `narration.py::StandingArm.fold` in flight, *caught* the cells
         its lines drew as a catch-up; *vs_reference* the election's pairing of it, ``None`` until held."""
         walked = None if isinstance(arm, Proposed) else arm
         samples = ArmSamples.of(arm, fold, caught)
@@ -258,43 +238,14 @@ class ArmReading(FrozenModel):
             prefix=None if tokens is None else tokens.prefix(replayed=False),
             vs_reference=vs_reference,
             election=election,
-            bench=None,
-            verify=None,
-            launches_unreplayed=None,
-            spend=None,
-            on_origin_panel=None,
         )
 
-    def on_line(self, line: Mapping[str, LineRate]) -> ArmReading:
-        return self.model_copy(update={"on_origin_panel": line.get(self.arm.key)})
 
-    def launches(self, unreplayed: int) -> ArmReading:
-        """With its launch lines not answered replayed, as the dashboard's fold reads them."""
-        return self.model_copy(update={"launches_unreplayed": unreplayed})
-
-    def served(self, verify: VerifyReading | None, spent: SpendRollup | None) -> ArmReading:
-        """With its verify reading and its own bill off its round's calls (*spent*, priced on the
-        account's book; ``None`` where the round filed none): only the serving seam holds them."""
-        nothing = sent_nothing(self.samples, self.launches_unreplayed, verify=verify, bench=self.bench)
-        return self.model_copy(update={"verify": verify, "spend": arm_bill(self.arm.key, spent, sent_nothing=nothing)})
-
-
-def sent_nothing(
-    samples: ArmSamples, unreplayed: int | None, *, verify: VerifyReading | None, bench: BenchReading | None
-) -> bool:
+def sent_nothing(samples: ArmSamples, unreplayed: int, *, graded: bool) -> bool:
     """Whether an arm no call line names sent nothing: it took the whole walk its round asked (a known
-    length), held a cell, every one replayed, every launch line of it answered replayed (*unreplayed* 0;
-    null is unread, never 0), and no verify or bench pass graded it."""
+    length), held a cell, every one replayed, every launch line of it answered replayed (*unreplayed* 0),
+    and no verify or bench pass *graded* it."""
     own, expected, scored = samples.own, samples.expected, samples.scored
     whole = own is not None and expected is not None and own >= expected
     replayed = bool(scored) and samples.cached == scored and unreplayed == 0
-    return whole and replayed and verify is None and bench is None
-
-
-def arm_bill(arm: ArmKey, spent: SpendRollup | None, *, sent_nothing: bool) -> BilledSpend | None:
-    """What *arm* billed in its round, off its round's calls (*spent*, ``None`` where it filed none):
-    where none names it, the empty bill if it sent nothing (`sent_nothing`), else unknown."""
-    filed = None if spent is None else spent.own_bill(arm)
-    if filed is not None:
-        return filed
-    return BilledSpend.empty() if sent_nothing else None
+    return whole and replayed and not graded

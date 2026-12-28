@@ -24,7 +24,7 @@ from promptpotter.application.optimizers.round_values import stat_fact
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, VariationMode
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
-from promptpotter.domain.round import OptimizerFact
+from promptpotter.domain.round import OptimizerFact, walked_labels
 from promptpotter.domain.strict_model import StrictModel
 
 MatingPool = Literal["population", "measured"]
@@ -103,13 +103,16 @@ class Mating(optimizer_contract.Proposer):
             if rivals := [donor for donor in donors if donor.id != main.id]:
                 drawn = rng.sample(rivals, min(knobs.tournament, len(rivals)))
                 pairs.append(Cross(main, _fittest(drawn, by)))
+        # A round's own seed is walked by none yet: its place is its order.
+        labels = {seed.id: f"seed {n}" for n, seed in enumerate(mains, 1)} | walked_labels(lineage.rounds)
         children = ctx.read(Children)
         return optimizer_contract.Proposals(
             [
                 *proposals.proposals,
                 *(
                     children.child(
-                        cross, changes_description=(f"crossover of {cross.main.id[:6]}, donor {cross.donor.id[:6]}")
+                        cross,
+                        changes_description=f"crossover of {labels[cross.main.id]}, donor {labels[cross.donor.id]}",
                     )
                     for cross in pairs
                 ),

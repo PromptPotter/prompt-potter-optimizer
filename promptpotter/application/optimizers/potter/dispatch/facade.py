@@ -54,7 +54,7 @@ from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.pool import EARNED_SOURCE, BlockPool, DemoPool, PoolEntry
 from promptpotter.domain.records.rounds import RoundWarningRecord
 from promptpotter.domain.results_health import evidence_starved_node
-from promptpotter.domain.round import Round
+from promptpotter.domain.round import Round, walked_labels
 from promptpotter.domain.round_diagnostics import RoundDiagnostics
 from promptpotter.domain.ruler import AbilityReading, UnreadAbility
 from promptpotter.domain.run_standing import rounds_without_advance
@@ -275,7 +275,7 @@ def _recombination(lineage: Lineage, schema: PipelineSchema, generate: L1Generat
     one, and the loci a main can take from another entry; none where no pair can trade."""
     if not generate.recombine:
         return _Recombination((), ())
-    levels = lineage.lift_levels
+    levels, labels = lineage.lift_levels, walked_labels(lineage.rounds)
     ranked = sorted(
         ((i, levels.get(i.id)) for i in lineage.measured),
         key=lambda it: (it[1] is not None, it[1] or 0.0),
@@ -285,7 +285,7 @@ def _recombination(lineage: Lineage, schema: PipelineSchema, generate: L1Generat
     window = generate.pool_window
     mains = [i.id for i, _ in ranked if i.id in population][:window]
     kept = {*mains, *[i.id for i, _ in ranked if i.id not in population][:window]}
-    pool = tuple(PoolParent(i, t, main=i.id in population) for i, t in ranked if i.id in kept)
+    pool = tuple(PoolParent(i, labels[i.id], t, main=i.id in population) for i, t in ranked if i.id in kept)
     loci = dict.fromkeys(
         locus
         for main in pool
@@ -452,8 +452,8 @@ class PotterView:
         pool = self.recombination.pool
         return RecombinationOffer(
             self.recombine,
-            tuple(p.id for p in pool if p.main),
-            tuple(p.id for p in pool),
+            tuple(p.label for p in pool if p.main),
+            tuple(p.label for p in pool),
             tuple(locus.name for locus in self.recombination.loci),
         )
 

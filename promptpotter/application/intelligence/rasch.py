@@ -180,7 +180,7 @@ def fit_rasch(observations: Sequence[Observation], *, binary: bool, free_a: bool
     graded arm's θ SE is scaled by its own residuals' dispersion, on the freedom the δ fit on them leaves."""
     if not observations:
         return RaschPosterior(theta={}, theta_se={}, delta={}, delta_se={})
-    candidate_ids = sorted({o.candidate_id for o in observations})
+    candidate_ids = list(dict.fromkeys(o.candidate_id for o in observations))
     keys = sorted({o.key for o in observations})
     c_idx = {cid: i for i, cid in enumerate(candidate_ids)}
     s_idx = {key: j for j, key in enumerate(keys)}
@@ -308,14 +308,13 @@ def p_best_shares[K: str](
 ) -> tuple[dict[K, float], dict[K, NDArray[np.float64]], RaschPosterior]:
     """Each member's posterior probability of being the field's best, each read on the cells it answered (by key, on
     its range): one hierarchical Rasch fit of the field, θ and δ together, so a cell a member never answered is no
-    hole, and a Monte Carlo over its θ draws, seeded by *seed* (the count of cells read) so a replay draws the same.
-    The shares sum to 1; the draws and the fit ride beside them."""
+    hole, and a Monte Carlo over its θ draws, seeded by *seed* (the count of cells read) and drawn by a member's place
+    in *responses*, never its name. The shares sum to 1; the draws and the fit ride beside them."""
     observations = [Observation(key, cell, y) for key, held in responses.items() for cell, y in held.items()]
     fit = fit_rasch(observations, binary=binary)
     if not fit.theta:
         return {}, {}, fit
     rng = np.random.default_rng(seed)
-    # In the fit's order (its sorted ids), the order the draws are seeded in.
     draws = {cast("K", key): rng.normal(fit.theta[key], fit.theta_se[key], _DRAWS) for key in fit.theta}
     best = np.argmax(np.vstack(list(draws.values())), axis=0)
     shares = np.bincount(best, minlength=len(draws)) / _DRAWS
@@ -344,17 +343,14 @@ def _loglik(observations: list[Observation], post: RaschPosterior) -> float:
     )
 
 
-def _fold_of(o: Observation) -> int:
-    """Hashed on the observation's identity, never its position: stride folds follow walk order."""
-    return int(stable_hash([o.candidate_id, o.key]), 16) % _N_FOLDS
-
-
 def _cv_loglik(observations: list[Observation]) -> tuple[float, float] | None:
     if len(observations) < _N_FOLDS * 4:
         return None
     folds: list[list[Observation]] = [[] for _ in range(_N_FOLDS)]
+    place = {arm: i for i, arm in enumerate(dict.fromkeys(o.candidate_id for o in observations))}
     for o in observations:
-        folds[_fold_of(o)].append(o)
+        # Hashed on the arm's place and the cell: stride folds follow walk order, and an id hashes its settings.
+        folds[int(stable_hash([place[o.candidate_id], o.key]), 16) % _N_FOLDS].append(o)
     ll_1, ll_2, n_eval = 0.0, 0.0, 0
     for k, test in enumerate(folds):
         train = [o for j, f in enumerate(folds) if j != k for o in f]

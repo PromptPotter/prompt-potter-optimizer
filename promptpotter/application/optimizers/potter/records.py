@@ -30,7 +30,7 @@ class L1Layout(StrictModel):
 
 
 class Recombination(FrozenModel):
-    """One recombination spec as a host wrote it: the main's and the donor's pool id heads, the
+    """One recombination spec as a host wrote it: the main's and the donor's pool labels, the
     loci the donor gives, and the reply item that wrote it."""
 
     main: str

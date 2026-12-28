@@ -68,7 +68,7 @@ def test_the_collapse_refusal_reads_the_answer_against_the_parents_never_the_lab
         assert is_answer_collapsed(cells, parent) == collapsed, case
 
 
-def test_the_fields_p_best_sums_to_one_discriminates_graded_rows_and_reads_no_slot() -> None:
+def test_the_fields_p_best_sums_to_one_discriminates_graded_rows_and_reads_no_name() -> None:
     """`rasch.py::p_best_shares` and the race's standings a cut and a crown read off it."""
 
     def uncharged(*values: float) -> CellSheet:
@@ -82,8 +82,8 @@ def test_the_fields_p_best_sums_to_one_discriminates_graded_rows_and_reads_no_sl
     p_best = shares(field)
     assert sum(p_best.values()) == pytest.approx(1.0), "the field's shares do not sum to 1"
     assert p_best[ArmKey("a")] < 0.05, f"a graded arm 0.20 behind is cut inside twelve cells: {p_best}"
-    reordered = shares(dict(reversed(field.items())))
-    assert reordered == p_best, "the order the field was walked in moved an arm's p_best"
+    renamed = shares({ArmKey(name): rows for name, rows in zip("zyx", field.values(), strict=True)})
+    assert list(renamed.values()) == list(p_best.values()), "an arm's name moved the field's p_best"
     ties = shares({ArmKey("a"): weak, ArmKey("c"): weak})
     assert ties[ArmKey("a")] == pytest.approx(0.5, abs=0.03), "a tie reads as a coin"
 

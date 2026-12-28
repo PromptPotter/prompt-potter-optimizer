@@ -16,7 +16,6 @@ from promptpotter.domain.cycle_paths import CycleDir, CycleHop, CyclePath, Subje
 from promptpotter.domain.cycle_state import (
     CYCLE_FACTS,
     CYCLE_INDEX,
-    LABELS_DISPLACED,
     LINE_OWN_SPEND,
     OWN_ROUNDS,
     RESOLVED_RUN,
@@ -326,8 +325,7 @@ class CampaignStore:
         untaken = self._commands.book().untaken(self.subject(hop), sparing=sparing)
         if not untaken:
             return
-        answered = {r.command_id for r in self.standing_rounds(hop, moment=None).submitted.values()}
-        banked = set(untaken) & {c for c in answered if c is not None}
+        banked = self.standing_rounds(hop, moment=None).answered & set(untaken)
         for command_id in banked:
             self._commands.ack(command_id, "applied", "its arms were banked before its run ended")
         self._commands.void([c for c in untaken if c not in banked], f"{detail} of {hop.cycle_id}")
@@ -678,7 +676,7 @@ class CampaignStore:
     def labels_held(self, hop: CycleHop, round_num: int) -> int:
         """How many of *round_num*'s labels *hop*'s chain displaced at its rewound entries (`CycleState`'s), so a
         round run again labels its arms on from them."""
-        return self.read(hop, LABELS_DISPLACED).get(round_num, 0)
+        return self.standing_rounds(hop, moment=None).at(round_num).labels
 
     def live_cycle(self, hop: CycleHop, *, moment: Moment | None = None) -> CycleHop:
         return self.line(hop, moment=moment)[-1]
@@ -775,7 +773,7 @@ class CampaignStore:
         named, candidate = cut.candidate, None
         if (
             named is not None
-            and (arm := self.standing_rounds(parent, moment=moment).arms.get((named.round, named.arm))) is not None
+            and (arm := self.standing_rounds(parent, moment=moment).at(named.round).arms.get(named.arm)) is not None
         ):
             candidate = arm.state
         return LaidSpan.at_cut(start, cut, candidate, self.read(parent, RESOLVED_RUN, moment=moment))
