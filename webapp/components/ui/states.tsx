@@ -6,6 +6,7 @@ import { cx } from "@/lib/cx";
 import { shownData } from "@/lib/hooks/useRead";
 import type { ReadResult } from "@/lib/read-cache";
 import { useAuth } from "@/lib/state/auth";
+import { coded } from "./Said";
 
 export function Empty({
   title,
@@ -53,7 +54,7 @@ export function FailureLine({
   return (
     <span className={cx("note-failure", className)} role="alert">
       {lead ? `${lead} ` : null}
-      {failure.message}
+      {coded(failure.message)}
     </span>
   );
 }

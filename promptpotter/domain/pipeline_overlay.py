@@ -1,9 +1,9 @@
 import copy
 from collections.abc import Mapping
-from typing import Any, Literal
+from typing import Literal
 
 from promptpotter.domain.layer_fold import Laid, Lay, Layer, Rule, fold_layers, patch_between
-from promptpotter.domain.pipeline_params import WHO_ANSWERS_KEYS, NodeCall, PipelineParams, call_rule
+from promptpotter.domain.pipeline_params import WHO_ANSWERS_KEYS, PipelineParams, call_rule
 from promptpotter.domain.pipeline_schema import (
     ANSWER_AS_TEXT,
     OUTPUT_CONTRACT_KEYS,
@@ -33,7 +33,7 @@ def node_rule(schema: PipelineSchema) -> Rule:
 
 
 def overlaid(
-    params: PipelineParams, overlay: Mapping[str, Mapping[str, Any]], schema: PipelineSchema
+    params: PipelineParams, overlay: Mapping[str, Mapping[str, object]], schema: PipelineSchema
 ) -> PipelineParams:
     """*overlay* laid over *params*' nodes; a node *schema* does not declare refuses."""
     if undeclared := sorted(overlay.keys() - {n.name for n in schema.declared_nodes}):
@@ -68,21 +68,18 @@ def moved_writes(
     return out
 
 
-def overlay_is_locked_axis_only(overlay: Mapping[str, NodeCall]) -> bool:
+def overlay_is_locked_axis_only(overlay: Mapping[str, Mapping[str, object]]) -> bool:
     """Gates the C0 inherit. :data:`WHO_ANSWERS_KEYS`, not the forbidden subset, which misses a model-only steer."""
-    keys = [k for call in overlay.values() for k in call.laid_keys()]
-    return bool(keys) and all(k in WHO_ANSWERS_KEYS for k in keys)
+    return all(cfg.keys() <= WHO_ANSWERS_KEYS for cfg in overlay.values())
 
 
-def steers_disallowed_model(
-    permitted: Mapping[str, list[str]], overlay: Mapping[str, Mapping[str, Any]] | None
-) -> bool:
+def steers_disallowed_model(permitted: Mapping[str, list[str]], overlay: Mapping[str, Mapping[str, object]]) -> bool:
     """The babysit trigger: *overlay* moves a key past what a bound steer may pick, a model past its node's
     *permitted* list (`pipeline_resolve.py::permitted_models`); a ``null`` clears, and moves nothing past either."""
     return any(
         (pick := pickable(key, steer_bound=True)) == "none"
         or (pick == "permitted" and value not in permitted.get(node, ()))
-        for node, cfg in (overlay or {}).items()
+        for node, cfg in overlay.items()
         for key, value in cfg.items()
         if value is not None
     )

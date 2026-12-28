@@ -42,10 +42,11 @@ from promptpotter.application.scoring.formula.matchers import (
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign import Campaign, CampaignCycle
-from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig, CycleConfig, LaidSpan, is_node_knob
+from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig
 from promptpotter.domain.cell_bindings import CellBinding, bound
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftBasis, DraftFile, UploadBasis
 from promptpotter.domain.connector import PROBE_WORKLOAD
+from promptpotter.domain.cycle_config import CycleConfig, LaidSpan, is_node_knob
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import RESOLVED_RUN
 from promptpotter.domain.evaluator import BoundValue, Evaluator, ReplyRead
@@ -133,28 +134,26 @@ class ParamLayers:
     schema: PipelineSchema
     # The data root whose model cards answer a running model the schema's menu lacks (`_floors`).
     home: Path
-    # Each layer's node document; `model_floor` and `output_contract` read the params laid before them.
+    # Each layer's node document, a line's *starts* one each; `_running` reads the two that stand on the params before them.
     laid: Mapping[ParamLayer, Mapping[str, Any]] = field(default_factory=dict)
+    starts: Sequence[Mapping[str, Any]] = ()
 
     def fold(self) -> LaidParams:
-        layers = [Layer(source, functools.partial(self._running, source)) for source in PARAM_LAYERS]
-        folded = fold_layers(node_rule(self.schema), layers)
+        laid = {at: self.starts if at == "start" else [self.laid.get(at, {})] for at in PARAM_LAYERS}
+        layers = [Layer(at, functools.partial(self._running, at, nodes)) for at in laid for nodes in laid[at]]
+        # A null stays over the dataset's own value alone: where it set none, its backend's still runs.
+        folded = fold_layers(node_rule(self.schema), layers, onto=self.laid.get("dataset", {}))
         return LaidParams(self._params(folded.document), folded)
 
     def _params(self, nodes: Mapping[str, Mapping[str, Any]]) -> PipelineParams:
         return PipelineParams.model_validate({STEPS_KEY: list(self.schema.active_steps), **nodes})
 
-    def _running(self, source: ParamLayer, laid: Mapping[str, Any]) -> dict[str, Any]:
-        running = self.schema.running
-        layer = self._layer(source, self._params(laid))
-        return {node: cfg for node, cfg in layer.items() if node in running}
-
-    def _layer(self, source: ParamLayer, params: PipelineParams) -> Mapping[str, Any]:
+    def _running(self, source: ParamLayer, nodes: Mapping[str, Any], laid: Mapping[str, Any]) -> dict[str, Any]:
         if source == "model_floor":
-            return laid_calls(self._floors(params))
-        if source == "output_contract":
-            return output_contract(params.laid_nodes, self.schema)
-        return self.laid.get(source, {})
+            nodes = laid_calls(self._floors(self._params(laid)))
+        elif source == "output_contract":
+            nodes = output_contract(self._params(laid).laid_nodes, self.schema)
+        return {node: cfg for node, cfg in nodes.items() if node in self.schema.running}
 
     def _floors(self, params: PipelineParams) -> dict[str, NodeCall]:
         if not params.nodes:
@@ -366,11 +365,12 @@ def laid_reply_form(schema: PipelineSchema, form: ReplyForm | None) -> PipelineS
 
 
 def laid_config(
-    stores: Stores, layers: ConfigLayers, *, connector: Connector, schema: PipelineSchema | None
+    stores: Stores, layers: ConfigLayers, *, connector: Connector, read: PipelineRead | None
 ) -> tuple[CampaignConfig, MintLaid]:
     """THE read of a run's config, the draft's and the mint's: the dataset's block, the door's edit, an L4 seat's arm,
-    then a free account's tier, bound to each node of *schema* (``None`` binds none), and what its mint lays of the read."""
-    folded = layers.folded()
+    then a free account's tier, bound to each node *read* declares (``None`` binds none), and what its mint lays of it."""
+    schema = None if read is None else read.declared_schema()
+    folded = layers.folded(None if read is None else laid_calls(read.dataset_overlay))
     config, selected = selected_config(folded.document, stores.root)
     if (arm := layers.outer_arm) is not None:
         # The fold beneath it selected, so what the arm breaks is its author's.
@@ -403,7 +403,7 @@ def laid_config(
 
 def source_config(stores: Stores, source: DraftSource) -> CampaignConfig:
     """The draft's config, bound to no node: what its Start sends reads no pipeline."""
-    return laid_config(stores, source.layers, connector=source.connector, schema=None)[0]
+    return laid_config(stores, source.layers, connector=source.connector, read=None)[0]
 
 
 def defaults_drift(
@@ -601,8 +601,22 @@ class Resolution:
         self.connector.prompt_delivery(self.params)
 
     def refuse_unoffered(self) -> None:
-        """A lock on a node or key the pipeline does not declare, or one opened that its dataset does not offer."""
+        """A value its start sets that no key of the pipeline takes, a lock on a node or key it does not declare, or one
+        opened that its dataset does not offer."""
         nodes = {n.name: n for n in self.declared.declared_nodes}
+        for name, keys in (self.cycle.spans[-1].edit if self.cycle.spans else {}).items():
+            kinds = nodes[name].param_types if name in nodes else {}
+            untaken = [
+                key
+                for key, value in keys.items()
+                if key not in kinds or (value is not None and isinstance(value, str) is not (kinds[key] == "string"))
+            ]
+            if name not in nodes or untaken:
+                path = ".".join(["start.config.pipeline_overlay", name, *untaken[:1]])
+                takes = ", ".join(f"{k} ({kind})" for k, kind in kinds.items()) or f"its nodes are {', '.join(nodes)}"
+                raise OperatorInputError(
+                    f"{path} is no value its pipeline takes: {takes}", code="pipeline_config_invalid"
+                )
         for name, locks in self.cycle.config.optimizer_narrowing.items():
             node, said = nodes.get(name), ""
             pressed = {key: lock.open for key, lock in locks.items() if lock.open is not None}
@@ -627,9 +641,7 @@ class Resolution:
                 node.taking(prompts[node.name].fields, by="the start's origin", author=InputAuthor.OPERATOR)
 
     def overlaid(self, *layers: Layer[str]) -> Self:
-        return self.configured_as(self.cycle.config.overlaid(*layers))
-
-    def configured_as(self, config: CampaignConfig) -> Self:
+        config = self.cycle.config.overlaid(*layers)
         return replace(self, cycle=CycleConfig(**{**dict(self.cycle), "config": config}))
 
     @property
@@ -643,7 +655,8 @@ class Resolution:
         """The read's pipeline, its evaluator's reply form laid (`laid_reply_form`) with the closed
         labels of the bank it grades."""
         form = reply_form(fitness_rows(self.cycle.config), self.labels)
-        return laid_reply_form(self.read.declared_schema(), form)
+        laid = laid_calls(self.cycle.config.pipeline_overlay), *self.cycle.start_nodes
+        return laid_reply_form(self.read.declared_schema(*laid), form)
 
     def asks_as(self, ran: Resolution) -> bool:
         """Whether its scored node asks the reply form *ran*'s was sent under: one that does not replays no round of it."""
@@ -654,7 +667,7 @@ class Resolution:
         """The running chain, narrowed and excluded as the config declares, keyed with the route pins."""
         config = self.cycle.config
         laid = laid_calls(config.pipeline_overlay), laid_calls(self.read.laid.free_tier_overlay)
-        runs = lay_nodes(*laid, self.cycle.start_overlay)
+        runs = lay_nodes(*laid, *self.cycle.start_nodes, as_patch=True)
         narrowed = config.searched(running_only(self.declared, exclude=config.exclude_nodes), runs=runs)
         held = narrowed.model_copy(update={"default_routes": default_routes(self.root.home)})
         # LAST, over the narrowed schema, so `resolve_schema_menu` reads the nodes as the run holds them.
@@ -676,11 +689,10 @@ class Resolution:
             "dataset": laid_calls(self.read.dataset_overlay),
             "campaign": laid_calls(self.cycle.config.pipeline_overlay),
             "free_tier": laid_calls(self.read.laid.free_tier_overlay),
-            "start": self.cycle.start_overlay,
             "evolved": self.evolved,
             "origin_prompt": self.rendered_origin(),
         }
-        return ParamLayers(self.schema, self.root.home, laid).fold()
+        return ParamLayers(self.schema, self.root.home, laid, self.cycle.start_nodes).fold()
 
     def rendered_origin(self) -> dict[str, dict[str, str]]:
         """Its dataset's starting prompts, rendered on its own nodes: a field a node takes from no one and a
@@ -851,14 +863,13 @@ def merge_outside_run(
     *config_layers* over *local* as a mint would lay them, graded as *bank* is (``None``: no bank
     yet, so labelled), opening no session."""
     templated = with_node_templates(local)
-    declaration, declared = served.declared(templated)
-    config, laid = laid_config(stores, config_layers, connector=served.connector, schema=declared)
-    read = pipeline_read(declaration, templated).laying(laid)
+    read = pipeline_read(served.declared(templated)[0], templated)
+    config, laid = laid_config(stores, config_layers, connector=served.connector, read=read)
     return Resolution(
         verifier_graded=bank is not None and bank.verifier_graded,
         closed_labels=None if bank is None else bank.closed_labels,
         two_valued_observations=served.two_valued_observations,
-        recorded=read,
+        recorded=read.laying(laid),
         cycle=CycleConfig.laid(config, ()),
         connector=served.connector,
         root=stores.root,
@@ -907,7 +918,7 @@ def permitted_models(stores: Stores, at: CampaignCycle) -> dict[str, list[str]]:
     return {n.name: n.param_allowed_values.get("model", []) for n in nodes}
 
 
-def steer_verdict(stores: Stores, permitted: Mapping[str, list[str]], overlay: dict[str, Any] | None) -> SteerVerdict:
+def steer_verdict(stores: Stores, permitted: Mapping[str, list[str]], overlay: Mapping[str, Any]) -> SteerVerdict:
     """The babysit act (decisions.md § 0005): a steer outside what the node permits needs `campaign.babysit`."""
     if not steers_disallowed_model(permitted, overlay):
         return "clean"

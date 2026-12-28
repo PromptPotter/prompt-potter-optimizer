@@ -6,18 +6,18 @@ starts:
     into: bbeh-cmp-usd2
     budget: {usd: 2.0, rounds: unbounded}
     roots: &roots
-      - {label: potter-s1, patch: &potter {config_overrides: {optimizer: potter}}}
-      - {label: potter-s2, patch: *potter}
-      - {label: potter-s3, patch: *potter}
-      - {label: capo-s1, patch: &capo {config_overrides: {optimizer: capo}}}
-      - {label: capo-s2, patch: *capo}
-      - {label: capo-s3, patch: *capo}
-      - {label: levi-s1, patch: &levi {config_overrides: {optimizer: levi}}}
-      - {label: levi-s2, patch: *levi}
-      - {label: levi-s3, patch: *levi}
-      - {label: gepa-s1, patch: &gepa {config_overrides: {optimizer: gepa}}}
-      - {label: gepa-s2, patch: *gepa}
-      - {label: gepa-s3, patch: *gepa}
+      - {label: potter-s1, config: &potter {optimization: {optimizer: potter}}}
+      - {label: potter-s2, config: *potter}
+      - {label: potter-s3, config: *potter}
+      - {label: capo-s1, config: &capo {optimization: {optimizer: capo}}}
+      - {label: capo-s2, config: *capo}
+      - {label: capo-s3, config: *capo}
+      - {label: levi-s1, config: &levi {optimization: {optimizer: levi}}}
+      - {label: levi-s2, config: *levi}
+      - {label: levi-s3, config: *levi}
+      - {label: gepa-s1, config: &gepa {optimization: {optimizer: gepa}}}
+      - {label: gepa-s2, config: *gepa}
+      - {label: gepa-s3, config: *gepa}
   - dataset_name: bbeh
     into: bbeh-cmp-usd8
     budget: {usd: 8.0, rounds: unbounded}

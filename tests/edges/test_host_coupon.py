@@ -325,7 +325,8 @@ def test_a_cell_keying_its_own_sends_is_paid_as_its_providers_keys_pay() -> None
         (remote, ["openrouter/x"], "host"),
     ]
     for connector, models, payer in table:
-        config = defaulted_config({"pipeline_overlay": {f"n{i}": {"model": m} for i, m in enumerate(models)}})
+        laid = {f"n{i}": {"model": m} if m else {} for i, m in enumerate(models)}
+        config = defaulted_config({"pipeline_overlay": laid})
         cells, *_ = sends_on(stores, config, connector)
         assert (cells.payer, sends_draw_coupon((cells,))) == (payer, payer == "host"), (
             f"{models} on a {'library' if connector.holds_own_sends else 'remote'} backend "

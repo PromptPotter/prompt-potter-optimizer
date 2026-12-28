@@ -94,7 +94,7 @@ export function configRows(
   });
 }
 
-type Locks = NonNullable<NonNullable<ForkAsk["start"]>["optimizer_narrowing"]>;
+type Locks = NonNullable<NonNullable<NonNullable<ForkAsk["start"]>["config"]>["optimizer_narrowing"]>;
 
 // Per node, only the locks pressed and the ticks moved off what is served: `optimizer_narrowing`, on a draft and a fork.
 export function movedLocks(rows: ConfigRow[]): Locks {
@@ -141,8 +141,7 @@ export function flatConfigKey(node: string, param: string): string {
   return `${node}.${param}`;
 }
 
-// A seeded key whose box an edit emptied is `null`, the wire's clear: the fork drops the
-// candidate's value and the layer below shows through.
+// A key whose box an edit emptied is `null`, the wire's clear: the fork runs without the value.
 export function seedOverlayFromRows(
   rows: ConfigRow[],
   edits: Record<string, string>,
@@ -153,7 +152,7 @@ export function seedOverlayFromRows(
     const edit = edits[flatConfigKey(r.node, r.key)];
     if (!r.inSeed && (edit === undefined || edit === r.text)) continue;
     const raw = edit ?? r.text;
-    const value = raw.trim() === "" ? (r.inSeed ? null : undefined) : parseParam(r, raw);
+    const value = raw.trim() !== "" ? parseParam(r, raw) : raw === r.text ? undefined : null;
     if (value === undefined) continue;
     (overlay[r.node] ??= {})[r.key] = value;
   }

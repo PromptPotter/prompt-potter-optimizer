@@ -7,6 +7,7 @@ from pydantic import Field, computed_field
 from promptpotter.domain.arm_reading import ArmReading, Crown
 from promptpotter.domain.bench import BenchScore, PassAdmission
 from promptpotter.domain.campaign import CampaignRunsWith, LifecycleStatus
+from promptpotter.domain.campaign_config import ConfigPatch
 from promptpotter.domain.command_kinds import (
     INNER_LAUNCH_REFUSAL,
     CommandKind,
@@ -18,7 +19,7 @@ from promptpotter.domain.command_kinds import (
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, ForkCyclePayload
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus
 from promptpotter.domain.cycle_paths import CyclePath
-from promptpotter.domain.fork import ForkDirection, ForkSpec, ForkTrigger, lens_overrides
+from promptpotter.domain.fork import ForkDirection, ForkSpec, ForkTrigger
 from promptpotter.domain.opt_search_point import Variation
 from promptpotter.domain.paired_reading import ArmKey, ReadPair, level_text
 from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, StopReading, worded_refusal
@@ -332,7 +333,8 @@ class LensFork(FrozenModel):
         label, value, sub = (w.format(at=round_, last=round_ - 1, applied=applied) for w in lead)
         press = None
         if bar is None and way != "none_kept":
-            start = CycleStart(config_overrides=lens_overrides(lensed))
+            assert lensed is not None, "a lens laying no part is barred"
+            start = CycleStart(config=ConfigPatch(evaluator=dict([lensed])))
             press = ForkCyclePayload(address=path[0].address, round=round_, start=start, keep_rounds=True)
         lede = Said(key=f"lens_fork_{way}", tone="quiet", label=label, value=value, sub=sub)
         return cls(round=round_, parts=parts, lede=lede, press=press)

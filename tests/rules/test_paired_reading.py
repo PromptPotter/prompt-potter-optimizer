@@ -33,7 +33,8 @@ from promptpotter.application.evidence.head_to_head import (
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, as_family, grade_measurands, read_arms
 from promptpotter.domain.arms import ArmPosition, CutKind, walked_short
 from promptpotter.domain.bank import Bank, Sample
-from promptpotter.domain.campaign import BenchSet, Optimize, StoppingRule
+from promptpotter.domain.campaign import BenchSet, Optimize
+from promptpotter.domain.campaign_config import StoppingRule
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.fitness_fold import role_level
 from promptpotter.domain.opt_search_point import OptSearchPoint

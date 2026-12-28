@@ -87,7 +87,7 @@ const FORK: [string, NodeConfigParam[], Record<string, unknown>, Record<string, 
   ["an untouched dialog re-emits exactly the candidate overlay, never the floor it seeds over", [], OWN, {}, OWN],
   ["lets the operator override the model", [], OWN, { "llm_only.model": "openai/gpt-oss-20b" }, { llm_only: { reasoning_effort: "high", model: "openai/gpt-oss-20b" } }],
   ["emits a nested param as its OBJECT", [NESTED], {}, { "llm_only.layout": '{"instruction":["critique"]}' }, { llm_only: { layout: { instruction: ["critique"] } } }],
-  ["emits a seeded key whose box is emptied as null, the wire's clear", [NESTED], { llm_only: { layout: { instruction: ["plan"] } } }, { "llm_only.layout": "" }, { llm_only: { layout: null } }],
+  ["emits an emptied box as null, the wire's clear, and one that held nothing not at all", [], { llm_only: { reasoning_effort: null } }, { "llm_only.temperature": "" }, { llm_only: { temperature: null } }],
   ["lets the operator set a schema-owned key", [OWNED, HELD], { llm_only: { answer_fields: ["answer"] } }, { "llm_only.answer_fields": '["reasoning"]' }, { llm_only: { answer_fields: ["reasoning"] } }],
   ["keeps a prompt's text out of the overlay", [prompt("instruction", true), prompt("persona", false)], { llm_only: { instruction: "evolved" } }, {}, {}],
 ];

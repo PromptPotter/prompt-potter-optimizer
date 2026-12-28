@@ -15,11 +15,11 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
 from promptpotter.application.optimizers.potter.knobs import EscalationLadder, L1GenerateKnobs
 from promptpotter.application.optimizers.potter.records import L1Layout, Ladder, LayerCounters, Recombination
 from promptpotter.domain.arms import ArmState, is_leader_eligible
-from promptpotter.domain.fork import ConfigOverrides, Declined, ForkDecline, ForkSpec, ForkTrigger, RebaseRequest
+from promptpotter.domain.campaign_config import ConfigPatch
+from promptpotter.domain.fork import Declined, ForkDecline, ForkSpec, ForkTrigger, RebaseRequest
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.paired_reading import PairedReading, ReadPair
 from promptpotter.domain.phases import StopReason
-from promptpotter.domain.pipeline_schema import ManifestNodeOverlay
 from promptpotter.domain.records.decision import DecisionInputs
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.round import Round
@@ -245,10 +245,8 @@ def rebase_request(
     return RebaseRequest(
         fork_from_round=branch + 1,
         ask=ForkSpec(trigger=ForkTrigger.OPTIMIZER_REBASE, reason=reason, layer=layer_id),
-        config_overrides=(
-            ConfigOverrides(nodes={generate: ManifestNodeOverlay(config={"schema_field_rename": True})})
-            if unlock
-            else None
+        config=ConfigPatch.model_validate(
+            {"optimization": {"nodes": {generate: {"config": {"schema_field_rename": True}}}}} if unlock else {}
         ),
         hangs_from=hangs_from,
     )

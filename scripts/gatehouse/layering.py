@@ -265,7 +265,7 @@ _PIECES: tuple[tuple[str, tuple[str, ...]], ...] = (
             *_modules(
                 "domain/",
                 *("round_audit", "round_diagnostics", "round_health", "cycle_line", "cycle_result", "cycle_state"),
-                *("cycle_index", "cell_rows", "arm_reading", "bench", "phases", "stop"),
+                *("cycle_config", "cycle_index", "cell_rows", "arm_reading", "bench", "phases", "stop"),
                 *("pass_kinds", "run_mode", "run_standing", "fork", "fitness_fold", "origin_panel", "ruler"),
                 *("origin_provenance", "verification", "results_health", "campaign", "hierarchy"),
                 *("records/decision", "records/lineage", "records/partition", "records/passes", "records/rounds"),

@@ -14,7 +14,7 @@ The **record** is the realized lineage — a tree. A mask splits it: **invariant
 | **Early abort switched off** | `?lens=abort:all_off` (an `Eliminator`'s `abort_lenses`) | No — the continuation was never measured |
 | **A changed engine or evaluator** | `python -m promptpotter ab [--campaign <id>]` | Where a `round_winner` flips, yes |
 
-**A lens is scored the way the run is.** `evaluator:name=F` is the cycle's own evaluator with part `name` set to `F` (the overrides a fork applying it carries, `domain/fork.py::lens_overrides`), run over each arm's rows — a `lens_value` is what a fresh run under `F` reports, never `F` over a round's means ([`persistence-and-state.md`](persistence-and-state.md) § Changing the composite formula); a parent carried across a fork edge is re-graded under the child's evaluator.
+**A lens is scored the way the run is.** `evaluator:name=F` is the cycle's own evaluator with part `name` set to `F` (the `config.evaluator` a fork applying it sends), run over each arm's rows — a `lens_value` is what a fresh run under `F` reports, never `F` over a round's means ([`persistence-and-state.md`](persistence-and-state.md) § Changing the composite formula); a parent carried across a fork edge is re-graded under the child's evaluator.
 
 **An `evaluator:` lens, `ab` and a resume ask one check** (`application/mask/divergence.py::replay_verdict`): each decision a round recorded, its race's cuts as its election, is re-taken off the round's rows under the evaluator asked, and the first that lands elsewhere is the departure, so the round a lens parts at is the round its launch can keep up to. **A sample mask re-ranks the RECORD** (`divergence.py::reranked`): no decision was taken on a subset, so each round is ranked on the subset's level of the part its election was read on. `?samples=<id,…>` composes with an `evaluator:` lens and re-scores the arms and the parent (`Round.reference_rows`) alike.
 
@@ -22,7 +22,7 @@ The **record** is the realized lineage — a tree. A mask splits it: **invariant
 
 ### Applying one — the preview IS the fork point
 
-The round an `evaluator:` mask parts at is the round the fork is cut at: `fork-cycle` with `keep_rounds` mints an `OPERATOR_REWIND` (rounds `0..N-1` lifted) and `ConfigOverrides.evaluator` carries `{part: F}` over the parent's evaluator. A part that asks the scored node for another reply form keeps no round: the press is not served, and a fork measures from round 0. **Two settings preview; everything else forks blind**: a criterion and a sample subset re-project measured rows; a node parameter, a model or a prompt field has no measurement at the edited value, so the honest render is unknown. Budget and look-ahead alone move a RUNNING cycle in place.
+The round an `evaluator:` mask parts at is the round the fork is cut at: `fork-cycle` with `keep_rounds` mints an `OPERATOR_REWIND` (rounds `0..N-1` lifted) and its start's `config.evaluator` carries `{part: F}` over the parent's evaluator. A part that asks the scored node for another reply form keeps no round: the press is not served, and a fork measures from round 0. **Two settings preview; everything else forks blind**: a criterion and a sample subset re-project measured rows; a node parameter, a model or a prompt field has no measurement at the edited value, so the honest render is unknown. Budget and look-ahead alone move a RUNNING cycle in place.
 
 ## What it will not claim
 

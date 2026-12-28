@@ -77,8 +77,8 @@ def stands_in(stores: Stores, campaign_name: str) -> dict[str, str]:
             continue
         spec, own = root.declaration.spec, walk.read(source.campaign_id, partial(start_of, stores, source))
         regrades = (
-            spec.budget.rounds == 0
-            and spec != source.declaration.spec
+            spec.whole_budget.rounds == 0
+            and spec.model_dump() != source.declaration.spec.model_dump()
             and root.treatment.digest == source.treatment.digest
             and start.model_dump(exclude={"came_from"}) == (own or CycleStart()).model_dump(exclude={"came_from"})
         )

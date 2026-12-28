@@ -24,6 +24,8 @@ class Lay(Enum):
     WHOLE = "whole"
     # A node's call: key by key, and a new model laid without its own route or thinking level drops the old one's.
     CALL = "call"
+    # A `CALL` that is a patch of what a later fold lays under it: a key it clears stays a ``null`` for that fold.
+    PATCH = "patch"
 
 
 @dataclass(frozen=True)
@@ -87,21 +89,27 @@ def laid_by[N: str](rule: Rule, stamps: Mapping[tuple[str, ...], N], path: tuple
     whole over it; ``None`` where no layer laid it (a mapping laid key by key stamps each key)."""
     for end in range(len(path), 0, -1):
         if (name := stamps.get(path[:end])) is not None:
-            laid_whole = rule(path[:end]).lay not in (Lay.KEYS, Lay.CALL)
+            laid_whole = rule(path[:end]).lay is Lay.WHOLE
             return name if end == len(path) or laid_whole else None
     return None
 
 
 def fold_layers[N: str](
-    rule: Rule, layers: Iterable[Layer[N]], *, under: Folded[N] | None = None, as_patch: bool = False
+    rule: Rule,
+    layers: Iterable[Layer[N]],
+    *,
+    under: Folded[N] | None = None,
+    as_patch: bool = False,
+    onto: Mapping[str, object] | None = None,
 ) -> Folded[N]:
     """*as_patch*: *layers* are one patch's own, so a key they clear stays a ``null`` for the fold it is laid on, and what
-    one typed under the sibling another leaves (`ScopedBy`) is refused."""
+    one name typed under the sibling it leaves (`ScopedBy`) is refused. *onto*: what a later fold lays under them: a
+    ``null`` stays over a value of it alone, and one that finds none there nor in a layer below its own is refused."""
     document = copy.deepcopy(under.document) if under is not None else {}
     stamps = dict(under.stamps) if under is not None else {}
     for layer in layers:
         patch = layer.patch(document) if callable(layer.patch) else layer.patch
-        document = _laid(rule, (), document, patch, layer.name, stamps, as_patch)
+        document = _laid(rule, (), document, patch, layer.name, stamps, as_patch, onto)
     return Folded(document, stamps)
 
 
@@ -113,12 +121,13 @@ def _laid[N: str](
     name: N,
     stamps: dict[tuple[str, ...], N],
     as_patch: bool,
+    onto: Mapping[str, object] | None,
 ) -> dict[str, object]:
     out = dict(held)
     for key in list(out):
         scope = rule((*at, key)).scope
         if scope is not None and scope in patch and scope in held and patch[scope] != held[scope]:
-            if as_patch and isinstance(gone := out[key], Mapping) and gone:
+            if as_patch and stamps.get((*at, key)) == name and isinstance(gone := out[key], Mapping) and gone:
                 raise OperatorInputError(
                     f"`{'.'.join((*at, key))}` sets {', '.join(gone)} for {scope} {held[scope]!r}, and {patch[scope]!r} "
                     f"is named beside it. Name one {scope}, and set its own.",
@@ -128,25 +137,28 @@ def _laid[N: str](
             _unstamp(stamps, (*at, key), itself=True)
     for key, value in patch.items():
         path = (*at, key)
-        # A null removes its key on every layer, so the layer below shows through.
         if value is None:
-            out.pop(key, None)
+            stays = as_patch or (rule(at).lay is Lay.PATCH if onto is None else value_at(onto, path) is not None)
+            if out.pop(key, None) is None and onto is not None and not stays:
+                said = f"`{'.'.join(path)}`: nobody set a value there, so there is nothing to clear and its default runs on"
+                raise OperatorInputError(said, code="campaign_config_invalid")
             _unstamp(stamps, path, itself=True)
-            if as_patch:
+            if stays:
                 out[key] = None
             continue
         laid_at = rule(path)
         current, lay = out.get(key), laid_at.lay
-        if lay in (Lay.KEYS, Lay.CALL) and isinstance(value, Mapping):
+        if lay is not Lay.WHOLE and isinstance(value, Mapping):
             base: Mapping[str, object] = current if isinstance(current, Mapping) else {}
             if base is not current:
                 _unstamp(stamps, path, itself=False)
-            laid = _laid(rule, path, base, value, name, stamps, as_patch)
-            if not laid and value and _only_clears(value):
+            laid = _laid(rule, path, base, value, name, stamps, as_patch, onto)
+            # A container a patch only clears, left empty, goes with it: it reads as never laid.
+            if not laid and value:
                 out.pop(key, None)
                 _unstamp(stamps, path, itself=True)
                 continue
-            if lay is Lay.CALL and value.get("model", base.get("model")) != base.get("model"):
+            if lay is not Lay.KEYS and value.get("model", base.get("model")) != base.get("model"):
                 for of_model in {"route_order", "reasoning_effort"} - value.keys():
                     laid.pop(of_model, None)
                     _unstamp(stamps, (*path, of_model), itself=True)
@@ -158,15 +170,16 @@ def _laid[N: str](
     return out
 
 
-def _only_clears(patch: Mapping[str, object]) -> bool:
-    """A container a patch only clears, left empty, goes with it: it reads as never laid."""
-    return all(v is None or (isinstance(v, Mapping) and _only_clears(v)) for v in patch.values())
+def value_at(held: Any, path: tuple[str, ...]) -> Any:
+    """What the document *held* holds at *path*; ``None`` where it holds nothing."""
+    for key in path:
+        held = held.get(key) if isinstance(held, Mapping) else None
+    return held
 
 
 def patch_between(rule: Rule, under: Mapping[str, object], over: Mapping[str, object], *at: str) -> dict[str, object]:
-    """The patch (``null`` clears) *rule* lays over *under* to make
-    *over*: what *over* states beyond *under*, and nothing *under* already holds. A list no
-    patch lays (a subset that widens, a union that is not *under*'s plus extras) is refused."""
+    """The patch (``null`` clears) *rule* lays over *under* to make *over*: what *over* states beyond *under*, and nothing
+    *under* already holds."""
     out: dict[str, object] = {}
     rescoped = {
         k
@@ -179,12 +192,11 @@ def patch_between(rule: Rule, under: Mapping[str, object], over: Mapping[str, ob
         path = (*at, key)
         laid_at = rule(path)
         held = {} if key in rescoped else under.get(key)
-        lay = laid_at.lay
-        if lay in (Lay.KEYS, Lay.CALL) and isinstance(value, Mapping) and isinstance(held, Mapping):
+        if laid_at.lay is not Lay.WHOLE and isinstance(value, Mapping) and isinstance(held, Mapping):
             sub = patch_between(rule, held, value, *path)
             if sub or key not in under or key in rescoped:
                 out[key] = sub
-        elif key not in under or held != value:
+        elif held != value:
             out[key] = value
     return out
 
@@ -218,27 +230,22 @@ def _rule(model: type[BaseModel], at: tuple[str, ...]) -> Laid:
     annotation: Any = model
     metadata: list[object] = []
     for key in at:
-        annotation, _ = _unwrapped(annotation)
-        if _is_model(annotation):
-            info = annotation.model_fields.get(key)
-            if info is None:
-                return Laid(Lay.WHOLE)
+        annotation, _ = unwrapped(annotation)
+        if get_origin(annotation) is dict:
+            annotation, metadata = get_args(annotation)[1], []
+        elif is_block(annotation) and (info := annotation.model_fields.get(key)) is not None:
             annotation, metadata = info.annotation, list(info.metadata)
             if (laid_as := next((m for m in metadata if isinstance(m, LaidAs)), None)) is not None:
                 annotation = laid_as.model
-        elif get_origin(annotation) is dict:
-            annotation, metadata = get_args(annotation)[1], []
         else:
             return Laid(Lay.WHOLE)
-    base, more = _unwrapped(annotation)
+    base, more = unwrapped(annotation)
     metadata += more
-    lay = next((m for m in metadata if isinstance(m, Lay)), None)
-    if lay is None:
-        lay = Lay.KEYS if _is_model(base) or get_origin(base) is dict else Lay.WHOLE
+    lay = next((m for m in metadata if isinstance(m, Lay)), Lay.KEYS if is_block(base) else Lay.WHOLE)
     return Laid(lay, next((m.sibling for m in metadata if isinstance(m, ScopedBy)), None))
 
 
-def _unwrapped(annotation: object) -> tuple[Any, list[object]]:
+def unwrapped(annotation: object) -> tuple[Any, list[object]]:
     """*annotation* less its ``Annotated`` and its ``None`` arm, and the metadata it carried."""
     metadata: list[object] = []
     while True:
@@ -254,5 +261,7 @@ def _unwrapped(annotation: object) -> tuple[Any, list[object]]:
             return annotation, metadata
 
 
-def _is_model(annotation: object) -> bool:
-    return isinstance(annotation, type) and issubclass(annotation, BaseModel)
+def is_block(annotation: object) -> bool:
+    """Whether a value of it has keys of its own: a model, or a mapping."""
+    held, _ = unwrapped(annotation)
+    return get_origin(held) is dict or (isinstance(held, type) and issubclass(held, BaseModel))

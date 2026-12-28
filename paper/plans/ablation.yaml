@@ -4,12 +4,12 @@ starts:
   - dataset_name: justlogic/d234-held
     into: m14-ladder-own
     roots:
-      - {label: l1-s1, patch: &l1 {config_overrides: {optimizer: potter, nodes: {escalation: {config: {escalation_ladder: l1}}}}}}
-      - {label: l1-s2, patch: *l1}
-      - {label: l1-s3, patch: *l1}
-      - {label: l1_l2-s1, patch: &l1_l2 {config_overrides: {optimizer: potter, nodes: {escalation: {config: {escalation_ladder: l1_l2}}}}}}
-      - {label: l1_l2-s2, patch: *l1_l2}
-      - {label: l1_l2-s3, patch: *l1_l2}
-      - {label: full-s1, patch: &full {config_overrides: {optimizer: potter, nodes: {escalation: {config: {escalation_ladder: full}}}}}}
-      - {label: full-s2, patch: *full}
-      - {label: full-s3, patch: *full}
+      - {label: l1-s1, config: &l1 {optimization: {optimizer: potter, nodes: {escalation: {config: {escalation_ladder: l1}}}}}}
+      - {label: l1-s2, config: *l1}
+      - {label: l1-s3, config: *l1}
+      - {label: l1_l2-s1, config: &l1_l2 {optimization: {optimizer: potter, nodes: {escalation: {config: {escalation_ladder: l1_l2}}}}}}
+      - {label: l1_l2-s2, config: *l1_l2}
+      - {label: l1_l2-s3, config: *l1_l2}
+      - {label: full-s1, config: &full {optimization: {optimizer: potter, nodes: {escalation: {config: {escalation_ladder: full}}}}}}
+      - {label: full-s2, config: *full}
+      - {label: full-s3, config: *full}

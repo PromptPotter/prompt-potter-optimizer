@@ -9,16 +9,14 @@ from promptpotter import connectors
 from promptpotter.application.datasets.tabular_ingest import _dedup_terms, read_answer_terms_file
 from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
 from promptpotter.connectors.protocol import Connector
-from promptpotter.domain.campaign import Environment, RunSpec
-from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig
+from promptpotter.domain.campaign import RunSpec
+from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig, ConfigPatch
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
 from promptpotter.domain.dataset_source import Source
-from promptpotter.domain.draft_edit import CampaignLayer
 from promptpotter.domain.layer_fold import UNBOUNDED, Folded, Layer, fold_layers, patch_between, untyped_rule
 from promptpotter.domain.pipeline_parsing import merge_node_blocks
 from promptpotter.domain.pipeline_schema import ParamLayer
 from promptpotter.domain.search_point import TaskDecomposition
-from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.store.dataset_access import (
     DEFAULTS_FILE,
     DEFINITION_FILE,
@@ -90,27 +88,17 @@ def defaults_config(root: Root) -> CampaignConfig:
     return validated_campaign_config(campaign_defaults(root), path=root.install_datasets_root / DEFAULTS_FILE)
 
 
-# What the target runs on and is graded by: the declaration's environment, every other key its loop.
-_ENVIRONMENT_KEYS = frozenset({"pipeline_overlay", "exclude_nodes", "task_framing", "evaluator"})
-
-
 def declare_run(config: CampaignConfig, *, root: Root, dataset_hash: str, connector: str) -> RunSpec:
-    """Every door's config becomes ONE spec: the fold patch it lays over today's defaults, which it files whole."""
-    defaults = defaults_config(root)
-    named = patch_between(CAMPAIGN_RULE, _unbudgeted(defaults), _unbudgeted(config))
-    budget, standing = config.optimization.budget, defaults.optimization.budget
+    """Every door's config becomes ONE spec: the patch it lays over today's defaults, which it files whole. An axis the
+    defaults bound and the config lifts runs with none: the patch clears it."""
+    defaults, whole = defaults_config(root).model_dump(mode="json"), config.model_dump(mode="json")
+    budget = whole["optimization"]["budget"]
+    whole["optimization"]["budget"] = {axis: bound for axis, bound in budget.items() if bound != UNBOUNDED}
     return RunSpec(
         dataset_hash=dataset_hash,
-        run_seed=config.run_seed if "run_seed" in named else None,
-        loop={k: v for k, v in named.items() if k not in _ENVIRONMENT_KEYS | {"run_seed"}},
-        # An axis the defaults bound and the config cleared runs with none: the declaration lifts it.
-        budget=Budget(**dict.fromkeys(standing.named - budget.named, UNBOUNDED)).over(
-            budget.only(
-                a for a in budget.named if a not in standing.named or getattr(budget, a) != getattr(standing, a)
-            )
-        ),
-        environment=Environment(connector=connector, target={k: v for k, v in named.items() if k in _ENVIRONMENT_KEYS}),
-        bench_defaults=defaults.model_dump(mode="json"),
+        connector=connector,
+        config=ConfigPatch.model_validate(patch_between(CAMPAIGN_RULE, defaults, whole)),
+        bench_defaults=defaults,
     )
 
 
@@ -118,17 +106,9 @@ def effective_config(declaration: RunSpec, root: Root) -> CampaignConfig:
     """The ONE derivation of what a declaration runs: its patch laid over the defaults it filed. Today's supply a knob
     added since, whole, and never a key of one it filed: an evaluator's new part is no part of an older campaign's."""
     today, filed = defaults_config(root).model_dump(mode="json"), declaration.bench_defaults
-    budget = declaration.whole_budget.model_dump()
-    standing = {**today, **filed, "optimization": {**today["optimization"], **filed["optimization"], "budget": budget}}
-    seed = {} if declaration.run_seed is None else {"run_seed": declaration.run_seed}
-    sent = {**declaration.loop, **declaration.environment.target, **seed}
-    laid = fold_layers(CAMPAIGN_RULE, [Layer("default", standing), Layer("campaign", sent)])
+    standing = {**today, **filed, "optimization": {**today["optimization"], **filed["optimization"]}}
+    laid = fold_layers(CAMPAIGN_RULE, [Layer("default", standing), Layer("campaign", declaration.config.stated)])
     return CampaignConfig.model_validate(laid.document)
-
-
-def _unbudgeted(config: CampaignConfig) -> dict[str, Any]:
-    """*config* as a fold document, less its budget: a declaration states the budget's axes apart."""
-    return config.model_dump(mode="json", exclude={"optimization": {"budget"}})
 
 
 class OuterArm(NamedTuple):
@@ -150,23 +130,18 @@ class ConfigLayers(NamedTuple):
     outer_arm: OuterArm | None = None
 
     @classmethod
-    def of(cls, root: Root, dataset: DatasetDefinition, stated: CampaignLayer | None) -> ConfigLayers:
-        return cls(dataset.campaign_layers, {}) if stated is None else cls.stating(root, stated)
-
-    @classmethod
-    def stating(cls, root: Root, stated: CampaignLayer) -> ConfigLayers:
-        return cls.over_defaults(root, stated.model_dump(mode="json", exclude_unset=True))
-
-    @classmethod
     def over_defaults(cls, root: Root, edit: Mapping[str, Any]) -> ConfigLayers:
         """*edit* laid over `defaults.yaml` alone, as a definition is."""
         return cls((Layer("default", campaign_defaults(root)),), edit)
 
-    def over(self, optimization: Mapping[str, Any]) -> ConfigLayers:
-        """*optimization*, sent beside the edit in one act: one patch, laid as one."""
-        layers = [Layer("campaign", self.campaign), Layer("campaign", {"optimization": dict(optimization)})]
-        typed = fold_layers(CAMPAIGN_RULE, layers, as_patch=True).document
-        return self._replace(campaign=fold_layers(CAMPAIGN_RULE, [Layer("campaign", typed)]).document)
+    def beside(self, sent: Mapping[str, Any]) -> ConfigLayers:
+        """*sent* in one act with the edit: one patch, laid as one."""
+        layers = [Layer("campaign", self.campaign), Layer("campaign", sent)]
+        return self._replace(campaign=fold_layers(CAMPAIGN_RULE, layers, as_patch=True).document)
+
+    def under(self, edit: Mapping[str, Any]) -> ConfigLayers:
+        """*edit* laid over them all, the door's own a layer of its basis."""
+        return self._replace(basis=(*self.basis, Layer("campaign", self.campaign)), campaign=edit)
 
     def addressed(self) -> dict[str, Any]:
         """The edit, naming the optimizer its `nodes` are typed for: its own, else the one its basis runs."""
@@ -176,8 +151,10 @@ class ConfigLayers(NamedTuple):
         runs = self.folded().document["optimization"]["optimizer"]
         return {**self.campaign, "optimization": {**loop, "optimizer": runs}}
 
-    def folded(self) -> Folded[ParamLayer]:
-        return fold_layers(CAMPAIGN_RULE, [*self.basis, Layer("campaign", self.campaign)])
+    def folded(self, dataset: Mapping[str, Mapping[str, Any]] | None = None) -> Folded[ParamLayer]:
+        """*dataset*: the calls its dataset sets, which its nodes lie over; without them, or a basis, no clear is judged."""
+        onto = {"pipeline_overlay": dataset} if self.basis and dataset is not None else None
+        return fold_layers(CAMPAIGN_RULE, [*self.basis, Layer("campaign", self.campaign)], onto=onto)
 
     def config(self, root: Root) -> CampaignConfig:
         """Both layers laid; the optimizer it names must select under *root*."""

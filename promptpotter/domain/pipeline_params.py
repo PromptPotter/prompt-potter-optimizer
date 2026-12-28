@@ -2,7 +2,7 @@
 
 from collections.abc import Mapping
 from enum import Enum
-from typing import Annotated, Any, Self, cast
+from typing import Annotated, Any, ClassVar, Self
 
 from pydantic import (
     AfterValidator,
@@ -20,7 +20,7 @@ from pydantic_core import CoreSchema
 
 from promptpotter.domain.layer_fold import Laid, Lay, Layer, fold_layers
 from promptpotter.domain.optimizer_template import AUTHORED_ROOT, authored_output_schema
-from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.strict_model import FrozenModel, as_read
 
 # Where the laid document names the chain beside its nodes: the wire's spelling, and the dump's.
 STEPS_KEY = "steps"
@@ -84,12 +84,6 @@ class _LaidOrder(tuple[str, ...]):
         return 0
 
 
-def _as_read(core: CoreSchema) -> CoreSchema:
-    """A laid document dumps to what it reads, so its schema, both ways, is its core's less the serializer."""
-    held = {k: _as_read(v) if k == "schema" else v for k, v in core.items() if k != "serialization"}
-    return cast(CoreSchema, held)
-
-
 class NodeCall(FrozenModel):
     """A node's engine call keys typed as laid (strict: a wrong type refuses, a number stays the int
     or float it was hashed as), each field its key's one spelling; other keys are its backend's."""
@@ -98,6 +92,8 @@ class NodeCall(FrozenModel):
     # The dump keeps the laid order (pydantic's lists the declared fields first); a copy, which
     # validates nothing, keeps its source's, and its updated keys follow.
     _laid: _LaidOrder = PrivateAttr(_LaidOrder())
+    # A null key is unset, a backend's as a call key: equality and the digest read one shape.
+    keeps_nulls: ClassVar[bool] = False
 
     provider: Annotated[str | None, _Roster.WHO_ANSWERS, _Roster.FORBIDDEN] = None
     model: Annotated[str | None, _Roster.WHO_ANSWERS] = None
@@ -117,9 +113,7 @@ class NodeCall(FrozenModel):
     def _keeps_order(cls, laid: object, handler: ModelWrapValidatorHandler[Self]) -> Self:
         if not isinstance(laid, Mapping):
             return handler(laid)
-        # A null key is unset, a backend's as a call key (null clears on every layer): equality
-        # and the digest read one shape.
-        laid = {k: v for k, v in laid.items() if v is not None}
+        laid = {k: v for k, v in laid.items() if v is not None or cls.keeps_nulls}
         call = handler(laid)
         call._laid = _LaidOrder(laid)
         return call
@@ -138,7 +132,7 @@ class NodeCall(FrozenModel):
 
     @classmethod
     def __get_pydantic_json_schema__(cls, core: CoreSchema, handler: GetJsonSchemaHandler) -> JsonSchemaValue:
-        return handler(_as_read(core))
+        return handler(as_read(core))
 
     def laid_keys(self) -> dict[str, Any]:
         """Each key as laid to its value, in its laid order, the backend's beside the call keys: what
@@ -152,22 +146,38 @@ class NodeCall(FrozenModel):
         return self.provider, self.model
 
 
+def _needed(value: object) -> object:
+    if value is None:
+        raise ValueError("takes no null, since no run goes without it: set another value, or leave it out")
+    return value
+
+
+# On a patch's key no run goes without: a ``null`` there is refused at its path.
+NEEDED = AfterValidator(_needed)
+
+
+class CallPatch(NodeCall):
+    """A patch of a call, never a finished one: a key it empties stays its ``null``, for the fold to read."""
+
+    keeps_nulls = True
+    model: Annotated[str | None, _Roster.WHO_ANSWERS, NEEDED] = None
+
+
 def _closed_contract(call: NodeCall) -> NodeCall:
     """*call* with the output contract it lays closed as an authored one is (`authored_output_schema`)."""
     if (schema := (call.model_extra or {}).get("output_schema")) is None:
         return call
     if not isinstance(schema, dict):
         raise ValueError(f"an output_schema is a JSON schema object, not {type(schema).__name__}")
-    return NodeCall.model_validate({**call.laid_keys(), "output_schema": authored_output_schema(schema)})
+    return type(call).model_validate({**call.laid_keys(), "output_schema": authored_output_schema(schema)})
 
 
 # An operator's call (a dataset's or a campaign's overlay): a contract it lays is closed, an open one refused;
 # a backend's served call keeps its own.
-OperatorCall = Annotated[
-    NodeCall,
-    AfterValidator(_closed_contract),
-    Field(json_schema_extra={"properties": {"output_schema": {"type": ["object", "null"], **AUTHORED_ROOT}}}),
-]
+_AUTHORED = Field(json_schema_extra={"properties": {"output_schema": {"type": ["object", "null"], **AUTHORED_ROOT}}})
+OperatorCall = Annotated[NodeCall, AfterValidator(_closed_contract), _AUTHORED]
+# A campaign's lies over its dataset's (`pipeline_resolve.py::ParamLayers`), so it is a patch of one.
+OperatorPatch = Annotated[CallPatch, AfterValidator(_closed_contract), _AUTHORED, Lay.PATCH]
 
 
 def laid_calls(calls: Mapping[str, NodeCall]) -> dict[str, dict[str, Any]]:
@@ -225,7 +235,7 @@ class PipelineParams(FrozenModel):
     @classmethod
     def __get_pydantic_json_schema__(cls, core: CoreSchema, handler: GetJsonSchemaHandler) -> JsonSchemaValue:
         """The laid document both ways: ``steps`` beside each node's call, under the node's own name."""
-        served = handler(_as_read(core))
+        served = handler(as_read(core))
         document = handler.resolve_ref_schema(served)
         document |= {"additionalProperties": document["properties"].pop("nodes")["additionalProperties"]}
         return served
@@ -270,6 +280,6 @@ def call_rule(at: tuple[str, ...]) -> Laid:
     return Laid(Lay.CALL if len(at) == 1 else Lay.WHOLE)
 
 
-def lay_nodes(*layers: Mapping[str, Mapping[str, Any]]) -> dict[str, dict[str, Any]]:
+def lay_nodes(*layers: Mapping[str, Mapping[str, Any]], as_patch: bool = False) -> dict[str, dict[str, Any]]:
     """*layers* of a node document, each over the last, by `call_rule`."""
-    return fold_layers(call_rule, [Layer("node", layer) for layer in layers]).document
+    return fold_layers(call_rule, [Layer("node", layer) for layer in layers], as_patch=as_patch).document

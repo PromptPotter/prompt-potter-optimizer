@@ -710,9 +710,9 @@ class PipelineNode(FrozenModel):
 
 def runs_at(node: PipelineNode, key: str, laid: Mapping[str, object]) -> object:
     """The value *node* runs *key* at under *laid*: UNSET is a value too, since the fold writes nothing."""
-    current = node.current_config.laid_keys()
-    if key in laid or key in current:
-        return laid.get(key, current.get(key))
+    held = laid[key] if key in laid else node.current_config.laid_keys().get(key)
+    if held is not None:
+        return held
     if key == SCHEMA_TOGGLE_PARAM:
         return ANSWER_AS_JSON if node.output_schema else ANSWER_AS_TEXT
     if (path := description_path(key)) is None:

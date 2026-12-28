@@ -3,24 +3,24 @@
 import enum
 import os
 from pathlib import Path
-from typing import Any, Literal
+from typing import Literal
 
 from pydantic import ConfigDict, Field, model_validator
 
 from promptpotter.domain.arms import GeneMatch
+from promptpotter.domain.campaign_config import ConfigPatch
 from promptpotter.domain.cycle_paths import sibling_cycle_id
 from promptpotter.domain.cycle_result import CycleFinal, WallClock
-from promptpotter.domain.fork import ConfigOverrides, ForkSpec
+from promptpotter.domain.fork import ForkSpec
 from promptpotter.domain.opt_search_point import CarriesSnippetVersions, NodePrompt
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
-from promptpotter.domain.pipeline_schema import KeyLock
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.measurement_context import MeasurementRole
 
 
 class CycleStart(CarriesSnippetVersions):
-    """One cycle's own ask, as sent: a root's origin, a rebase's overrides, a fork's edit. Laid over its parent's
+    """One cycle's own ask, as sent: a root's origin, a rebase's or a fork's edit. Laid over its parent's
     laid starts and what its cut read (`CycleConfig.laid`)."""
 
     model_config = ConfigDict(frozen=True)
@@ -28,16 +28,10 @@ class CycleStart(CarriesSnippetVersions):
     origin_prompts: dict[str, NodePrompt] = Field(
         default_factory=dict, description="C0's prompt loci, per prompt node; empty when the start carries no origin."
     )
-    pipeline_overlay: dict[str, dict[str, Any]] = Field(
-        default_factory=dict,
-        description="Per node, its keys laid over the forked candidate's: `null` drops the "
-        "candidate's own value, so the layer below shows through.",
-    )
-    config_overrides: ConfigOverrides = Field(default_factory=ConfigOverrides)
-    optimizer_narrowing: dict[str, dict[str, KeyLock]] = Field(
-        default_factory=dict,
-        description="Per node, each lock pressed and each list of ticks moved, laid key by key over the "
-        "campaign's `optimizer_narrowing` for this cycle only.",
+    config: ConfigPatch = Field(
+        default=ConfigPatch(),
+        description="Laid over its campaign's config for this cycle only. Of `pipeline_overlay`, each node's keys lie over "
+        "the forked candidate's: `null` clears a value, whichever layer set it, and is refused where that moves nothing.",
     )
 
     came_from: str | None = Field(
@@ -48,24 +42,6 @@ class CycleStart(CarriesSnippetVersions):
 
     def prompt_texts(self) -> list[str]:
         return [text for prompt in self.origin_prompts.values() for text in prompt.fields.values()]
-
-    @property
-    def cleared(self) -> dict[str, dict[str, None]]:
-        """The keys the start clears, as a patch of the node document it is laid over."""
-        return {
-            node: kept
-            for node, keys in self.pipeline_overlay.items()
-            if (kept := {k: v for k, v in keys.items() if v is None})
-        }
-
-    @property
-    def laid(self) -> dict[str, dict[str, object]]:
-        """The values the start sets, its clears apart."""
-        return {
-            node: kept
-            for node, keys in self.pipeline_overlay.items()
-            if (kept := {k: v for k, v in keys.items() if v is not None})
-        }
 
 
 class CutRead(FrozenModel):

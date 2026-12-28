@@ -1,6 +1,4 @@
 import functools
-import types
-import typing
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -10,6 +8,7 @@ from pydantic import BaseModel
 from promptpotter.application.optimizer_contract import SelectedOptimizer
 from promptpotter.domain.campaign import RunDeclaration
 from promptpotter.domain.campaign_config import CampaignConfig, Estimand, Knob
+from promptpotter.domain.layer_fold import unwrapped
 from promptpotter.domain.phase_acts import Coupling, CouplingFacts, CouplingSeverity
 from promptpotter.domain.pipeline_params import node_config_path
 from promptpotter.domain.said import Tone
@@ -30,15 +29,6 @@ class KnobDecl:
         return ".".join(self.path)
 
 
-def _unwrap_optional(annotation: object) -> object:
-    origin = typing.get_origin(annotation)
-    if origin is typing.Union or origin is types.UnionType:
-        non_none = [a for a in typing.get_args(annotation) if a is not type(None)]
-        if len(non_none) == 1:
-            return non_none[0]
-    return annotation
-
-
 def knob_decls(model_cls: type[BaseModel], prefix: tuple[str, ...] = ()) -> list[KnobDecl]:
     """Every knob *model_cls* declares, its nested models walked, each on its path under *prefix*."""
     out: list[KnobDecl] = []
@@ -48,7 +38,7 @@ def knob_decls(model_cls: type[BaseModel], prefix: tuple[str, ...] = ()) -> list
         if knob is not None:
             out.append(KnobDecl(path, knob, field.annotation, model_cls))
             continue
-        inner = _unwrap_optional(field.annotation)
+        inner, _ = unwrapped(field.annotation)
         if isinstance(inner, type) and issubclass(inner, BaseModel):
             out.extend(knob_decls(inner, path))
             continue
@@ -74,9 +64,9 @@ def node_decls(selected: SelectedOptimizer) -> dict[tuple[str, ...], KnobDecl]:
 _UNMEASURED = frozenset({Estimand.SPEND, Estimand.DISPLAY})
 
 
-def _measured(loop: Mapping[str, Any], prefix: tuple[str, ...]) -> dict[str, Any]:
+def _measured(config: Mapping[str, Any], prefix: tuple[str, ...]) -> dict[str, Any]:
     out: dict[str, Any] = {}
-    for key, value in loop.items():
+    for key, value in config.items():
         path = (*prefix, key)
         decl = KNOBS.get(path)
         if decl is not None:
@@ -90,11 +80,10 @@ def _measured(loop: Mapping[str, Any], prefix: tuple[str, ...]) -> dict[str, Any
 
 
 def measured_address(declaration: RunDeclaration) -> dict[str, Any]:
-    """What a root id addresses: the declaration less its budget, filed defaults and spend- or display-only keys."""
-    spec = declaration.spec
-    dumped = spec.model_dump(mode="json", exclude={"budget", "bench_defaults", "loop"})
-    purpose = declaration.model_dump(mode="json", include={"purpose"})
-    return {**dumped, **purpose, "loop": _measured(spec.loop, ())}
+    """What a root id addresses: the declaration less its filed defaults and its spend- or display-only keys."""
+    spec, purpose = declaration.spec, declaration.model_dump(mode="json", include={"purpose"})
+    dumped = spec.model_dump(mode="json", exclude={"bench_defaults"})
+    return {**dumped, **purpose, "config": _measured(dumped["config"], ())}
 
 
 # The badge an ACTIVE coupling wears; an inactive one wears none.
@@ -142,7 +131,7 @@ def coupling_decls(
                 CouplingDecl(Coupling(**c.model_dump(exclude={"knobs"}), knobs=paths, predicate=c.predicate), node, at)
             )
         for name, field in cls.model_fields.items():
-            inner = _unwrap_optional(field.annotation)
+            inner, _ = unwrapped(field.annotation)
             if (
                 not any(isinstance(m, Knob) for m in field.metadata)
                 and isinstance(inner, type)

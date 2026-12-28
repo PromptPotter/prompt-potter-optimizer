@@ -1,43 +1,32 @@
-import functools
-from collections.abc import Mapping, Sequence
+import types
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Annotated, Any, ClassVar, Literal, get_args
+from typing import Annotated, Any, ClassVar, Literal, NamedTuple, Union, get_args, get_origin
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    GetJsonSchemaHandler,
+    JsonValue,
+    SerializerFunctionWrapHandler,
+    create_model,
+    model_serializer,
+    model_validator,
+)
+from pydantic.fields import FieldInfo
+from pydantic.json_schema import JsonSchemaValue
+from pydantic_core import CoreSchema
 
-from promptpotter.domain.arms import ArmState, Cut, Measured, Measuring, Proposed
 from promptpotter.domain.bench import BenchColumn, BenchTrigger, DatasetSplit
-from promptpotter.domain.campaign import DeterminismClamp, StoppingRule
 from promptpotter.domain.cell_rows import HardSampleOrder
-from promptpotter.domain.evaluator import BoundValue
-from promptpotter.domain.fork import ConfigOverrides
-from promptpotter.domain.layer_fold import Folded, Lay, Layer, ScopedBy, fold_layers, laid_by, rules_of, wire_value
-from promptpotter.domain.opt_search_point import NodePrompt
+from promptpotter.domain.layer_fold import Folded, Layer, ScopedBy, Unbounded, fold_layers, is_block, rules_of, value_at
 from promptpotter.domain.phase_acts import Coupling
-from promptpotter.domain.pipeline_overlay import steers_disallowed_model
-from promptpotter.domain.pipeline_params import (
-    NODES_PATH,
-    NodeCall,
-    OperatorCall,
-    PipelineParams,
-    laid_calls,
-    lay_nodes,
-)
-from promptpotter.domain.pipeline_schema import (
-    LOCKED_AT_START,
-    KeyLock,
-    ManifestNodeOverlay,
-    ParamLayer,
-    PipelineSchema,
-    closing,
-)
-from promptpotter.domain.records.lineage import CutRead, CycleStart
-from promptpotter.domain.records.run_wiring import EvaluatorBoundRecord, ResolvedRunRecord
+from promptpotter.domain.pipeline_params import NEEDED, CallPatch, OperatorPatch
+from promptpotter.domain.pipeline_schema import LOCKED_AT_START, KeyLock, ManifestNodeOverlay, PipelineSchema, closing
 from promptpotter.domain.scoring import MAX_PASS_ROWS, GradedParts
-from promptpotter.domain.spend import LIFTABLE, Budget
-from promptpotter.domain.strict_model import FrozenModel, StrictModel
-from promptpotter.shared.errors import OperatorInputError
+from promptpotter.domain.spend import LIFTABLE, LIFTED, Budget
+from promptpotter.domain.strict_model import FrozenModel, StrictModel, as_read
 
 GateMode = Literal["strict", "off"]
 ArmGateMode = Literal["off", "review", "author"]
@@ -93,6 +82,38 @@ class CallTarget(FrozenModel):
 
     provider: str = Field(min_length=1)
     model: str = Field(min_length=1)
+
+
+class StoppingRule(FrozenModel):
+    """What stops a run short of its budget, so no arm outlasts another on a stall."""
+
+    lives: dict[str, int] | None
+
+
+class DeterminismClamp(StrictModel):
+    """What a campaign PINS on every optimizer call — how the draw is made and which host makes
+    it. Applied last, so it beats the node's file config and any per-call override alike."""
+
+    temperature: float | None = Field(
+        None,
+        ge=0.0,
+        le=2.0,
+        description=(
+            "Sampling temperature EVERY optimizer node runs at, overriding its own — including "
+            "`l1_generate`'s `temperature`, the dominant run-to-run noise source. "
+            "`None` (default) leaves each node the value its pipeline file declares."
+        ),
+    )
+    route_order: dict[str, list[str]] | None = Field(
+        None,
+        description=(
+            "Per model, the upstream HOSTS behind the gateway, in order, every optimizer call to that model is routed "
+            "to (each a host's `tag` on the gateway's price list, or the part before its `/`; any other "
+            "spelling is refused by name). A route names one model's hosts, so a call to a model it does not key keeps its own. Hosts of "
+            "one model disagree systematically, so an unpinned route makes a measurement whose producer nothing can "
+            "name. `None` (default) lets the gateway re-rank per call."
+        ),
+    )
 
 
 class OptimizationConfig(StrictModel):
@@ -269,9 +290,7 @@ class CampaignConfig(StrictModel):
         "`off` runs UNFRAMED on purpose — the ablation arm — even where framing exists, and the campaign manifest "
         "keeps the delta, so the result never reads as a framed one."
     )
-    pipeline_overlay: Annotated[dict[str, Annotated[OperatorCall, Lay.CALL]], Knob(Estimand.SEARCH)] = Field(
-        default_factory=dict
-    )
+    pipeline_overlay: Annotated[dict[str, OperatorPatch], Knob(Estimand.SEARCH)] = Field(default_factory=dict)
     optimizer_narrowing: Annotated[dict[str, dict[str, KeyLock]], Knob(Estimand.SEARCH)] = Field(
         default_factory=dict,
         description="Per node and key, a lock over the dataset's optimizer search space, beside `exclude_nodes` "
@@ -386,173 +405,110 @@ def _nested_models(annotation: object, seen: dict[type[BaseModel], None]) -> dic
 refuse_code_defaults(CampaignConfig)
 
 
-def start_layer(overrides: ConfigOverrides) -> Layer[str]:
-    """A fork's delta: an ``evaluator`` mapping is laid part by part, as the ``evaluator:<name>=<expression>`` lens."""
-    return Layer("start", _started(overrides))
+class _Patch(FrozenModel):
+    """A patch of a document: it dumps the keys it states, a ``null`` the clear, and no other."""
 
-
-def _started(overrides: ConfigOverrides) -> dict[str, Any]:
-    optimization: dict[str, Any] = {}
-    if overrides.budget.named:
-        optimization["budget"] = overrides.budget.model_dump(mode="json", exclude_unset=True)
-    if overrides.nodes:
-        optimization["nodes"] = {n: o.model_dump(mode="json") for n, o in overrides.nodes.items()}
-    patch: dict[str, Any] = {"optimization": optimization} if optimization else {}
-    if overrides.evaluator:
-        patch["evaluator"] = overrides.evaluator
-    return patch
-
-
-class LaidSpan(FrozenModel):
-    """One ledger of a cycle's chain: its own start as asked, and the ``rows=origin`` values it bound. A fork's start
-    is laid over what its cut read: the mint's own (*cut*) and its parent's span as it stood then (*candidate*, the
-    arm the ask named; *declared*, the pipeline its chain recorded)."""
-
-    start: CycleStart | None
-    bound: EvaluatorBoundRecord | None = None
-    cut: CutRead | None = None
-    candidate: ArmState | None = None
-    declared: PipelineSchema | None = None
+    @model_serializer(mode="wrap")
+    def _stated(self, dump: SerializerFunctionWrapHandler) -> dict[str, JsonValue]:
+        return {key: value for key, value in dump(self).items() if key in self.model_fields_set}
 
     @classmethod
-    def at_cut(
-        cls, start: CycleStart, cut: CutRead, candidate: ArmState | None, resolved: ResolvedRunRecord | None
-    ) -> LaidSpan:
-        """A fork's *start* over what its *cut* read, *candidate* and its chain's *resolved* run as they stood then:
-        the pipeline that run declared is read only where the start lays a value."""
-        declared = None
-        if resolved is not None and start.laid:
-            declared = resolved.read.declared_schema()
-        return cls(start=start, cut=cut, candidate=candidate, declared=declared)
+    def __get_pydantic_json_schema__(cls, core: CoreSchema, handler: GetJsonSchemaHandler) -> JsonSchemaValue:
+        return handler(as_read(core))
+
+
+def _partial(model: type[BaseModel]) -> Any:
+    """*model*'s fields, each left out at will, so only the fold is read whole: a ``null`` clears one *model* can be
+    without, and no other takes it, so a knob's "none" (`LIFTABLE`, a budget axis's `LIFTED`) is a word here."""
+    fields: dict[str, Any] = {}
+    for name, info in model.model_fields.items():
+        lifts = [m for m in info.metadata if m in (LIFTABLE, LIFTED)]
+        bounds = [m for m in info.metadata if m not in lifts and not isinstance(m, Knob)]
+        annotation: Any = Annotated[_partial_of(info.annotation), *bounds, FieldInfo()]
+        said = FieldInfo(description=info.description)
+        needs = [] if type(None) in get_args(info.annotation) else [NEEDED]
+        fields[name] = (Annotated[(annotation | Unbounded if lifts else annotation) | None, *needs, said], None)
+    return create_model(f"_{model.__name__}Fields", __base__=_Patch, **fields)
+
+
+def _partial_of(annotation: object) -> Any:
+    """*annotation* with each model but a call's patch as its partial, and each mapping's value clearable unless it is a
+    block: a list is laid whole."""
+    origin, args = get_origin(annotation), get_args(annotation)
+    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
+        return annotation if annotation is CallPatch else _partial(annotation)
+    if origin is Annotated:
+        return Annotated[_partial_of(args[0]), *args[1:]]
+    if origin in (Union, types.UnionType):
+        return Union[tuple(_partial_of(a) for a in args)]  # noqa: UP007
+    if origin is not dict:
+        return annotation
+    value = _partial_of(args[1]) | None
+    return types.GenericAlias(dict, (args[0], Annotated[value, NEEDED] if is_block(args[1]) else value))
+
+
+class ConfigPatch(_partial(CampaignConfig)):  # type: ignore[misc]
+    """THE change of a campaign's config, by `CampaignConfig`'s own paths, at every door and in every record: a layer of
+    `CAMPAIGN_RULE`'s fold, which alone is read whole. A knob it does not name (a retired one) refuses."""
 
     @property
-    def walked(self) -> Measuring | Cut | Measured | None:
-        """Its named candidate, where it ran a config of its own: a proposal never did."""
-        return None if isinstance(self.candidate, Proposed) else self.candidate
+    def stated(self) -> dict[str, Any]:
+        """The layer it is."""
+        return dict(self.model_dump(mode="json"))
+
+    def block(self, *at: str) -> dict[str, Any]:
+        """What it states under *at*; empty where it says nothing there."""
+        return value_at(self.stated, at) or {}
 
     @property
-    def origin_prompts(self) -> dict[str, NodePrompt]:
-        """C0's prompts as the start states them, over its named candidate's."""
-        if self.start is None:
-            return {}
-        return {**(self.candidate.individual.prompts if self.candidate else {}), **self.start.origin_prompts}
-
-    @functools.cached_property
-    def typed(self) -> dict[str, NodeCall]:
-        """Each value the start sets, in its param's declared type, as every door sends it
-        (`layer_fold.py::wire_value`)."""
-        typed: dict[str, NodeCall] = {}
-        for node, cfg in (self.start.laid if self.start is not None else {}).items():
-            assert self.declared is not None, "a start that steers is laid on the pipeline its chain declared"
-            declared = self.declared.get_node(node)
-            if declared is None:
-                names = ", ".join(n.name for n in self.declared.declared_nodes) or "(none)"
-                raise OperatorInputError(f"payload.start steers no node called {node!r}; nodes: {names}")
-            params: dict[str, object] = {}
-            for param, value in cfg.items():
-                kind = declared.param_types.get(param)
-                if kind is None:
-                    known = ", ".join(sorted(declared.param_types)) or "(none)"
-                    raise OperatorInputError(f"payload.start: {node!r} carries no {param!r}; params: {known}")
-                if isinstance(value, str):
-                    try:
-                        value = wire_value(value, text=kind == "string")
-                    except ValueError as exc:
-                        raise OperatorInputError(
-                            f"payload.start steers {node}.{param}, declared {kind}: {exc}"
-                        ) from None
-                params[param] = value
-            typed[node] = OperatorInputError.validating(NodeCall, params, under=("start", "pipeline_overlay", node))
-        return typed
-
-    @functools.cached_property
-    def runs(self) -> dict[str, dict[str, Any]]:
-        """Each node's config the start itself lays: its named candidate's documents, where it walked, under the edit."""
-        if self.start is None:
-            return {}
-        documents = PipelineParams.model_validate(walked.resolved_params).laid_nodes if (walked := self.walked) else {}
-        return lay_nodes(documents, self.start.cleared, laid_calls(self.typed))
-
-    def over(self, held: Mapping[str, Mapping[str, object]]) -> dict[str, dict[str, object]]:
-        """*held*, the node documents its line's starts laid, under this start: a named candidate's documents stand
-        whole over them, their cleared keys showing the layer below; an edit naming none patches *held* itself."""
-        if self.start is None:
-            return {node: dict(cfg) for node, cfg in held.items()}
-        if self.walked is not None:
-            return lay_nodes(held, self.runs)
-        return lay_nodes(held, self.start.cleared, laid_calls(self.typed))
-
-    def layers(self) -> list[Layer[str]]:
-        layers: list[Layer[str]] = []
-        if (start := self.start) is not None:
-            overrides = start.config_overrides
-            if self.cut is not None and self.cut.rounds is not None:
-                # A rounds axis the ask names wins, ``0`` and a lift included.
-                capped = Budget(rounds=self.cut.rounds).over(overrides.budget)
-                overrides = overrides.model_copy(update={"budget": capped})
-            locks = start.model_dump(mode="json", exclude_unset=True, include={"optimizer_narrowing"})
-            layers += [start_layer(overrides), Layer("start", locks)]
-        return layers
+    def budget(self) -> Budget:
+        return Budget.model_validate(self.block("optimization", "budget"))
 
 
-def is_node_knob(path: tuple[str, ...]) -> bool:
-    """An optimizer node's config key (`pipeline_params.py::node_config_path`)."""
-    return len(path) == 5 and path[:2] == NODES_PATH
+class _Door(NamedTuple):
+    # Each path it sets, everything under it included.
+    sets: tuple[str, ...]
+    # Where any other path is set.
+    elsewhere: str
 
 
-class CycleConfig(FrozenModel):
-    """What one cycle runs: its chain's spans laid in order over the declaration, each child's over
-    its parent's, so no reader lays a part of one again. Built by ``laid`` alone."""
+# Who may set what: a mint, a definition's file, an embedded run and a teleprompter set any path.
+MAY_SET: dict[Literal["check-in", "root", "fork", "rebase"], _Door] = {
+    "check-in": _Door(
+        (
+            *(name for name in CampaignConfig.model_fields if name != "optimization"),
+            *(f"optimization.{name}" for name in ("optimizer", "nodes", "arm_gate", "halt_at_fitness")),
+        ),
+        "a budget is the start's own `budget`, any other loop knob the `campaign` block of the dataset's file",
+    ),
+    "root": _Door(
+        ("optimization.optimizer", "optimization.nodes", "optimization.arm_gate"),
+        "every root runs its act's budget to its end, on its act's config: set it there",
+    ),
+    "fork": _Door(
+        ("pipeline_overlay", "optimizer_narrowing", "evaluator", "optimization.nodes"),
+        "a fork's budget is its own `budget`, and any other knob a new campaign's",
+    ),
+    "rebase": _Door(
+        ("evaluator", "optimization.nodes", "optimization.budget.rounds", "optimization.budget.wall_clock_s"),
+        "money bounds the campaign, and any other knob is a new campaign's",
+    ),
+}
 
-    config: CampaignConfig
-    # One per ledger of the cycle's chain, its root's first and its own last.
-    spans: tuple[LaidSpan, ...]
-    start_overlay: dict[str, dict[str, Any]]
-    # Each path a start of the line laid.
-    start_laid: frozenset[tuple[str, ...]]
 
-    @classmethod
-    def laid(cls, declared: CampaignConfig, spans: Sequence[LaidSpan]) -> CycleConfig:
-        under: Folded[str] = Folded(declared.model_dump(mode="json", exclude_unset=True))
-        folded = fold_layers(CAMPAIGN_RULE, [layer for span in spans for layer in span.layers()], under=under)
-        return cls(
-            config=CampaignConfig.model_validate(folded.document),
-            spans=tuple(spans),
-            start_overlay=functools.reduce(lambda held, span: span.over(held), spans, {}),
-            start_laid=frozenset(p for p, layer in folded.stamps.items() if layer == "start"),
-        )
+def refuse_past(door: Literal["check-in", "root", "fork", "rebase"], config: ConfigPatch) -> ConfigPatch:
+    """*config*, refused by the first path *door* does not set (`MAY_SET`)."""
+    sets, elsewhere = MAY_SET[door]
 
-    def steers_outside(self, permitted: Mapping[str, list[str]]) -> bool:
-        """The babysit act (decisions.md § 0005): a start of the line steers outside what the nodes *permitted*."""
-        return any(steers_disallowed_model(permitted, laid_calls(span.typed)) for span in self.spans)
+    def strays(laid: Mapping[str, object], at: str) -> Iterator[str]:
+        for key, value in laid.items():
+            if (path := f"{at}{key}") in sets:
+                continue
+            if isinstance(value, Mapping) and any(own.startswith(f"{path}.") for own in sets):
+                yield from strays(value, f"{path}.")
+            else:
+                yield path
 
-    def stamps(self, recorded: Mapping[str, ParamLayer]) -> dict[tuple[str, ...], ParamLayer]:
-        """The layer that last set each knob, by its config path: a start of the line, else the
-        one *recorded* at the mint (`run_wiring.py::MintLaid.stamps`)."""
-        starts: dict[tuple[str, ...], ParamLayer] = dict.fromkeys(self.start_laid, "start")
-        laid = {path: layer for path, layer in starts.items() if is_node_knob(path)}
-        for dotted, layer in recorded.items():
-            path = tuple(dotted.split("."))
-            laid.setdefault(path, laid_by(CAMPAIGN_RULE, starts, path) or layer)
-        return laid
-
-    @property
-    def bound(self) -> dict[str, BoundValue]:
-        """Each ``rows=origin`` aggregate's value as its line bound it, a later span's over an earlier's."""
-        return {k: v for span in self.spans if span.bound is not None for k, v in span.bound.values.items()}
-
-    def binding(self, values: Mapping[str, BoundValue]) -> CycleConfig:
-        """Itself with *values* bound on its own ledger, whose last record states every value its line holds."""
-        *above, own = self.spans
-        held = own.model_copy(update={"bound": EvaluatorBoundRecord(values={**self.bound, **values})})
-        return self.model_copy(update={"spans": (*above, held)})
-
-    @property
-    def own_start(self) -> CycleStart | None:
-        """The start the cycle's own ledger holds; ``None`` where it wrote none."""
-        return self.spans[-1].start if self.spans else None
-
-    @property
-    def origin(self) -> LaidSpan | None:
-        """The last span whose start stated C0's prompts: a child that states none runs its parent's."""
-        return next((span for span in reversed(self.spans) if span.origin_prompts), None)
+    if (stray := next(strays(config.stated, ""), None)) is not None:
+        raise ValueError(f"a {door} sets no `config.{stray}`: {elsewhere}")
+    return config

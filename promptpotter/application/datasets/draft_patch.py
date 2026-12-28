@@ -22,7 +22,7 @@ from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, OriginRes
 from promptpotter.domain.draft_edit import EditDraftPatch, NodeOutputEdit
 from promptpotter.domain.layer_fold import Layer, fold_layers
 from promptpotter.domain.origin_provenance import Provenance
-from promptpotter.domain.pipeline_params import PipelineParams
+from promptpotter.domain.pipeline_params import PipelineParams, laid_calls
 from promptpotter.domain.pipeline_schema import (
     ANSWER_FIELDS_KEY,
     OUTPUT_SCHEMA_KEY,
@@ -71,12 +71,16 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         changes["fixed_answers"] = patch.fixed_answers
     was = draft_pipeline(stores, draft, held)
     config = draft.config
-    sent = {} if patch.config is None else patch.config.model_dump(mode="json", exclude_unset=True)
+    sent = {} if patch.config is None else patch.config.stated
     if patch.config is not None:
         provenance |= _operator_laid(sent)
-        config = fold_layers(CAMPAIGN_RULE, [Layer("draft", config), Layer("edit", sent)]).document
+        source = draft_source(stores, draft)
+        # An upload's definition is written off the draft itself, so it sets no call beneath it.
+        nodes = {} if source.dataset is None else laid_calls(was.read.dataset_overlay)
+        onto = {**source.layers._replace(campaign={}).folded().document, "pipeline_overlay": nodes}
+        config = fold_layers(CAMPAIGN_RULE, [Layer("draft", config), Layer("edit", sent)], onto=onto).document
         # Filed naming it, so a basis that runs another drops them (`ScopedBy`).
-        config = draft_source(stores, draft).layers._replace(campaign=config).addressed()
+        config = source.layers._replace(campaign=config).addressed()
     if patch.mode is not None:
         config = _picked_mode(changes, draft, config, patch.mode, served, was.declared)
     if patch.node_output is not None:
@@ -143,12 +147,12 @@ def _columns(
 
 
 def _operator_laid(sent: dict[str, Any]) -> dict[str, Provenance]:
-    """A value an upload's columns draft is the operator's once laid, until dropped: they never re-draft it
+    """A value an upload's columns draft is the operator's once laid: they never re-draft it
     (`_drafted_evaluator`, `drafted_split`)."""
-    laid = {f"evaluator.{name}": text for name, text in _block(sent.get("evaluator")).items()}
-    if "dataset_split" in sent and (not (split := _block(sent["dataset_split"])) or "bench" in split):
-        laid["dataset_split.bench"] = split.get("bench")
-    return {key: Provenance.UNSET if value is None else Provenance.CONFIRMED for key, value in laid.items()}
+    laid = [f"evaluator.{name}" for name in _block(sent.get("evaluator"))]
+    if "bench" in _block(sent.get("dataset_split")):
+        laid.append("dataset_split.bench")
+    return dict.fromkeys(laid, Provenance.CONFIRMED)
 
 
 def drafted_split(stores: Stores, draft: DraftFile) -> DraftFile:

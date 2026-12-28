@@ -55,6 +55,6 @@ const overridesOf = (r: RootDraft) => ({
 // The form as it stands, asked of the draft's start preview, whose `press` is what Start posts.
 export function startAsk({ launch, compared: { into, roots } }: StartForm): StartCheckinOptions {
   if (roots.length === 0) return launch;
-  const asked = roots.map((r) => ({ label: r.label, patch: { config_overrides: overridesOf(r) } }));
+  const asked = roots.map((r) => ({ label: r.label, config: { optimization: overridesOf(r) } }));
   return { ...launch, into, roots: asked };
 }

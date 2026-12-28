@@ -12,11 +12,10 @@ from promptpotter.application.pipeline_resolve import resolved
 from promptpotter.application.scoring.closed_rounds import closed_rounds, cycle_bank, origin_cells
 from promptpotter.domain.arms import ArmState, arm_elimination, is_electable, is_leader_eligible
 from promptpotter.domain.campaign import CampaignCycle
-from promptpotter.domain.campaign_config import start_layer
 from promptpotter.domain.cycle_paths import CycleHop, Lens, lens_part
 from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.fitness_fold import part_level, role_level
-from promptpotter.domain.fork import lens_overrides
+from promptpotter.domain.layer_fold import Layer
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.round import Round
 from promptpotter.domain.scoring import NO_CELLS, CellSheet
@@ -125,7 +124,6 @@ def load_mask_record(
     cycle's own evaluator, *lens*'s part laid over it."""
     campaign = stores.campaigns.campaign(campaign_id)
     part = lens_part(lens.body) if lens is not None and lens.kind == "evaluator" else None
-    overrides = lens_overrides(part)
 
     cycles: list[MaskCycle] = []
     for hop, index in stores.campaigns.campaign_cycles(campaign_id):
@@ -138,7 +136,7 @@ def load_mask_record(
                 raise OperatorInputError(
                     f"a lens lays a part this run's evaluator names, {sorted(held)}: not {part[0]!r}"
                 )
-            res = res.overlaid(start_layer(overrides))
+            res = res.overlaid(Layer("start", {"evaluator": dict([part])}))
             origin = origin_cells(stores, campaign, cold=res.evaluator.reads_cold)
             res = res.over_origin(origin) if origin else res
         # The mask names slots in the bank the cycle drew; its rows pair on keys.

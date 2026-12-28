@@ -6,6 +6,7 @@ from typing import Annotated, Any, Literal, NamedTuple, TypedDict, assert_never
 from pydantic import Field
 
 from promptpotter.domain.bench import DatasetSplit, PassRefusal
+from promptpotter.domain.campaign_config import ConfigPatch
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.paired_reading import CellSet
 from promptpotter.domain.pipeline_params import CellIdentity, PipelineParams
@@ -77,38 +78,6 @@ def graded_apart(graded: Sequence[tuple[BenchSet, CellIdentity]]) -> list[str]:
     return [f for f in BenchSet.model_fields if f in moved and f != "origin"]
 
 
-class StoppingRule(FrozenModel):
-    """What stops a run short of its budget, so no arm outlasts another on a stall."""
-
-    lives: dict[str, int] | None
-
-
-class DeterminismClamp(StrictModel):
-    """What a campaign PINS on every optimizer call — how the draw is made and which host makes
-    it. Applied last, so it beats the node's file config and any per-call override alike."""
-
-    temperature: float | None = Field(
-        None,
-        ge=0.0,
-        le=2.0,
-        description=(
-            "Sampling temperature EVERY optimizer node runs at, overriding its own — including "
-            "`l1_generate`'s `temperature`, the dominant run-to-run noise source. "
-            "`None` (default) leaves each node the value its pipeline file declares."
-        ),
-    )
-    route_order: dict[str, list[str]] | None = Field(
-        None,
-        description=(
-            "Per model, the upstream HOSTS behind the gateway, in order, every optimizer call to that model is routed "
-            "to (each a host's `tag` on the gateway's price list, or the part before its `/`; any other "
-            "spelling is refused by name). A route names one model's hosts, so a call to a model it does not key keeps its own. Hosts of "
-            "one model disagree systematically, so an unpinned route makes a measurement whose producer nothing can "
-            "name. `None` (default) lets the gateway re-rank per call."
-        ),
-    )
-
-
 # A root's label as its start asks it, or the name of the campaign it is filed under.
 RootName = Annotated[str, Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$")]
 
@@ -131,35 +100,23 @@ class Compare(FrozenModel):
 Purpose = Annotated[Optimize | Compare, Field(discriminator="kind")]
 
 
-class Environment(FrozenModel):
-    """What the target runs on and is graded by, behind ``connector``, whose identity contributions
-    derive from it and the dataset: ``target`` is its node models', host pins', chain's, framing's
-    and grader's fold patch over the defaults (``null`` clears), as ``RunSpec.loop`` is the loop's."""
-
-    connector: str = Field(min_length=1)
-    target: dict[str, Any]
-
-
 class RunSpec(FrozenModel):
-    """What a run runs, before what it is FOR: every part is what a layer named, never a default
-    restated, beside ``bench_defaults``, the defaults it is a delta over as they stood when it was
-    declared, so an edited default moves no declared run — its optimizer's are its campaign's ``Treatment``."""
+    """What a run runs, before what it is FOR: one patch, holding what a layer named and never a default restated,
+    beside ``bench_defaults``, the defaults it is a delta over as they stood when it was declared, so an edited default
+    moves no declared run — its optimizer's are its campaign's ``Treatment``."""
 
     dataset_hash: str = Field(min_length=1)
-    run_seed: int | None
-    # The loop's fold patch over the defaults (`null` clears), less the budget and the run seed.
-    loop: dict[str, Any]
-    # Only the axes that differ from the default.
-    budget: Budget
-    environment: Environment
+    # Its identity contributions derive from it and the dataset.
+    connector: str = Field(min_length=1)
+    config: ConfigPatch
     # `defaults.yaml`'s campaign, every knob it held then at its value.
     bench_defaults: dict[str, Any]
 
     @property
     def whole_budget(self) -> Budget:
-        """Its bounds alone: an axis the declaration lifts off the defaults runs with none."""
-        laid = Budget.model_validate(self.bench_defaults["optimization"]["budget"]).over(self.budget)
-        return laid.only(axis for axis in laid.named if getattr(laid, axis) is not None)
+        """Its bounds alone: an axis the declaration clears off the defaults runs with none."""
+        axes = {**self.bench_defaults["optimization"]["budget"], **self.config.block("optimization", "budget")}
+        return Budget.model_validate(axes)
 
 
 class RunDeclaration(FrozenModel):
@@ -275,7 +232,7 @@ class Campaign(FrozenModel):
     @property
     def connector(self) -> str:
         """FROZEN at mint: a campaign outlives its dataset dir, so re-pointing a slug must not re-kind it."""
-        return self.declaration.spec.environment.connector
+        return self.declaration.spec.connector
 
     @property
     def active(self) -> bool:

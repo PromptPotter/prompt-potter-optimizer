@@ -20,10 +20,10 @@ from promptpotter.application.session import Session
 from promptpotter.application.views.readout import StatusFn
 from promptpotter.config.logging import setup_logging
 from promptpotter.domain.bank import Sample
+from promptpotter.domain.campaign_config import ConfigPatch
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import MintCampaignPayload, StartRunPayload
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.draft_edit import CampaignLayer
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.stop import CycleResult
@@ -95,7 +95,7 @@ async def _tell_release(readout_sink: StatusFn | None) -> None:
 
 async def run_campaign(
     target: str | CycleHop | DefinitionDocuments,
-    campaign_config: CampaignLayer | None = None,
+    config: ConfigPatch | None = None,
     *,
     stores: Stores | None = None,
     program: object | None = None,
@@ -106,7 +106,7 @@ async def run_campaign(
     mode: RunMode,
 ) -> tuple[Session, CycleResult]:
     """*target* is a dataset (a host's, written past the one `enter`, since a landing refuses a
-    definition written before it that does not load), whose campaign the run mints under *campaign_config* (the dataset's own where none),
+    definition written before it that does not load), whose campaign the run mints under *config* over the dataset's own,
     or a cycle, which it resumes under its campaign's declaration and *mode*. Filed as `mint-campaign` or `start-run` at
     the host's door, its job run here on the host's slot (`CommandCall.here`). Answers the session bound to the cycle the run ended on, whose backend client
     it closes on every exit. Under ``origin_gate: strict`` an unhealthy origin halts it, and a resume proceeds; under an
@@ -117,7 +117,7 @@ async def run_campaign(
         documents, target = target, target.slug
     payload: StartRunPayload | MintCampaignPayload
     if isinstance(target, CycleHop):
-        if campaign_config is not None or rows is not None:
+        if config is not None or rows is not None:
             raise OperatorInputError(
                 f"{target.cycle_id} resumes under its campaign's declaration and bank: pass "
                 "no config and no rows to resume it",
@@ -125,9 +125,7 @@ async def run_campaign(
             )
         payload = StartRunPayload(address=target.address, budget=budget, step_rounds=step_rounds, mode=mode)
     else:  # a mint has no record for *mode* to rewind or diverge from
-        payload = MintCampaignPayload(
-            dataset_name=target, budget=budget, step_rounds=step_rounds, campaign_config=campaign_config
-        )
+        payload = MintCampaignPayload(dataset_name=target, budget=budget, step_rounds=step_rounds, config=config)
     call = CommandCall(payload, door=Door.HOST, here=True, slot="host", program=program, rows=rows, documents=documents)
     (launch,) = (await CommandDispatcher(stores).answer(begin, call)).result.launches
     return await run_job(launch.job_id, stores, job_act(program, rows, documents), readout_sink=readout_sink)

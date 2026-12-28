@@ -383,10 +383,6 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
             "filename": "the FILE positional: its name",
             "blob": "the FILE positional: its bytes",
             "patch": "`--config`'s section, then `--set`, `--slug` and `--task-*`",
-            "optimization": "`--set KNOB=VALUE`, folded per knob",
-            "campaign_config": "`--config FILE`'s `campaign` section",
-            "dataset_split": "`--set config.dataset_split.bench=N`, folded per count",
-            "run_seed": "`--set config.run_seed=N`",
             "rerun": "a FILE form buys only the turn its draft owes; the browser's re-run forces one",
         },
         help="Mint a fresh campaign from a dataset NAME or a raw FILE (CSV). A file is ingested, "
@@ -396,7 +392,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
             Arg(
                 "--config",
                 default=None,
-                help="A definition file whose `campaign` section replaces the dataset's own, or is laid on the check-in.",
+                help="A definition file whose `campaign` section lies over the dataset's own, or on the check-in.",
             ),
             Arg(
                 StartCheckinPayload.cli_spelling("draft_id"),
@@ -427,13 +423,13 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 action="append",
                 default=[],
                 metavar=SET_GRAMMAR,
-                help="Repeatable. PATH is a check-in edit's own dotted path (`EditDraftPatch`). Both forms take the "
-                "campaign knobs — `--set config.optimization.optimizer=capo`, `--set "
-                "config.optimization.nodes.<node>.config.<knob>=VALUE` — the split — `--set "
-                "config.dataset_split.bench=N`, rows held out of every search — and the seed that draws it, `--set "
-                "config.run_seed=N`; a launch's bound is `--max-*`'s. The file form also confirms an origin field or an "
-                "evaluator part, e.g. `--set raw_task_description='map names to codes'`, `--set column_query=input` or `--set "
-                "config.evaluator.fitness='clamp(em_match(predicted, ground_truth))'`, applied before the resolver runs.",
+                help="Repeatable, laid over `--config`'s file. Both forms take any path of the campaign's config — `--set "
+                "config.optimization.optimizer=capo`, `--set config.optimization.nodes.<node>.config.<knob>=VALUE`, "
+                "`--set config.dataset_split.bench=N`, rows held out of every search, `--set config.run_seed=N`, the "
+                "seed that draws it, `--set config.pipeline_overlay.<node>.<param>=null` to clear the dataset's own; a "
+                "launch's bound is `--max-*`'s. The file form also confirms an origin field, by a check-in edit's own "
+                "path (`EditDraftPatch`), e.g. `--set raw_task_description='map names to codes'` or `--set "
+                "column_query=input`, applied before the resolver runs.",
             ),
             Arg(
                 MintCampaignPayload.cli_spelling("roots"),
@@ -443,7 +439,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 metavar=ROOT_GRAMMAR,
                 help="Repeatable, one per root: its name in its campaign, the campaign or candidate it starts from "
                 "(the dataset's or the check-in's origin where none is named), and what it lays over that — `--root "
-                "b:from=ADDRESS`, `--root capo:config_overrides.optimizer=capo`; a text holding `,name=` goes in double quotes, as a "
+                "b:from=ADDRESS`, `--root capo:config.optimization.optimizer=capo`; a text holding `,name=` goes in double quotes, as a "
                 "JSON string. One root from another with nothing "
                 "laid is that root again on its next draw; two or more are one comparison, admitted together or not at "
                 "all, each run in its own process on the budget below, and read by `evidence`.",
@@ -468,13 +464,11 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "cli.commands.launch:cmd_resume",
         welcome=True,
         unspelled={
-            "keep_rounds": "`--rewind` keeps them, a bare `--steer` does not",
+            "keep_rounds": "`--rewind` keeps them, a bare `--set` does not",
             "start.came_from": "a root's alone, filed by its mint",
-            "start.pipeline_overlay": "`--steer NODE.PARAM=VALUE`, folded per node",
+            "start.config": "`--set config.PATH=VALUE`, one patch",
             "start.origin_prompts": "a terminal fork edits no prompt; the browser's steer-fork does",
             "start.snippet_versions": "a terminal fork edits no prompt, so it versions no snippet",
-            "start.config_overrides": "a fork's caps are its parent's remainder; `--max-*` bound it",
-            "start.optimizer_narrowing": "a terminal fork moves no lock; the browser's steer-fork does",
             "candidate_id": "a terminal fork starts from a round's line, never a named candidate",
         },
         help="Continue the active campaign. Bare `resume` picks up where it "
@@ -518,17 +512,17 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 "ignored unless `--rewind ROUND` is set.",
             ),
             Arg(
-                "--steer",
-                dest="steer",
+                "--set",
+                dest="sets",
                 action="append",
-                default=None,
-                metavar="NODE.PARAM=VALUE",
-                help="Mint an operator-steered fork whose seed overlay sets one node param "
-                "(repeatable) — any key the served node-config rows carry: "
-                "`--steer llm_only.model=gpt-5`, `--steer llm_only.temperature=0.2`, "
-                '`--steer llm_only.output_schema=\'{"type":"object",...}\'`. A value is read '
-                "in the param's declared type, so a number, bool or object is spelled as JSON. "
-                "Steering a node to a gateway or to a model it does not permit is a babysit act: "
+                default=[],
+                metavar=SET_GRAMMAR,
+                help="Repeatable: mint an operator-steered fork whose start lays PATH of its campaign's config — a node's "
+                "value (any key the served node-config rows carry), a lock, an evaluator part, an optimizer's node: "
+                "`--set config.pipeline_overlay.llm_only.model=gpt-5`, `--set "
+                "config.pipeline_overlay.llm_only.temperature=0.2`, `--set "
+                "config.optimizer_narrowing.llm_only.model.open=false`. A number, bool or object is spelled as JSON, "
+                "and `null` clears a value, whichever layer set it. Steering a node to a gateway or to a model it does not permit is a babysit act: "
                 "it requires the `campaign.babysit` capability and caps the fork's cells at grade B.",
             ),
             STEP_ROUNDS,

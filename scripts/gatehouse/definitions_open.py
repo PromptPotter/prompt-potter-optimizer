@@ -18,7 +18,7 @@ from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.shared.identity import default_identity
 stores = build_stores(default_identity(), root=entry_root())
 def opened(name, definition):
-    connector, layers = definition.owner, ConfigLayers.of(stores.root, definition, None)
+    connector, layers = definition.owner, ConfigLayers(definition.campaign_layers, {})
     layers.config(stores.root)
     if connector.serves_pipeline:
         return f"short   {name}: config; its graph is its backend's, unknown offline"

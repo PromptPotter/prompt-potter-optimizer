@@ -8,8 +8,8 @@ export type Commit = (path: string[], value: unknown, writeOnly: boolean) => voi
 
 type Json = Record<string, unknown>;
 
-// The draft patch setting one stored field. A blank is sent as the field's served `blank`, else as null, which
-// drops the draft's own value: a key left out would keep it.
+// The draft patch setting one stored field. A blank is sent as the field's served `blank`, else as null, the clear: a
+// key left out would keep it.
 export const patchAt = (path: string[], value: unknown): DraftPatch =>
   path.reduceRight<unknown>((inner, key) => ({ [key]: inner }), value) as DraftPatch;
 

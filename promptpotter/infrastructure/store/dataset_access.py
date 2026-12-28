@@ -12,8 +12,8 @@ from typing import Annotated, Any, Literal
 import yaml
 from pydantic import Field, StrictBool, StringConstraints, TypeAdapter, ValidationError
 
+from promptpotter.domain.campaign_config import ConfigPatch
 from promptpotter.domain.dataset_name import validate_dataset_name
-from promptpotter.domain.draft_edit import CampaignLayer
 from promptpotter.domain.pipeline_schema import DEFAULT_PIPELINE
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
@@ -125,7 +125,7 @@ class DefinitionLayer(StrictModel):
     """One layer of a definition as its reader parses it: ``campaign`` (a retired knob refuses) and ``card`` typed;
     ``pipeline``, ``source`` and ``panel`` open mappings, typed only on the fold of every layer."""
 
-    campaign: CampaignLayer | None = None
+    campaign: ConfigPatch | None = None
     card: DatasetCard | None = None
     pipeline: dict[str, Any] | None = None
     source: dict[str, Any] | None = None

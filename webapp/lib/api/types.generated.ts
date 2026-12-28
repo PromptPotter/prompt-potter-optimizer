@@ -1178,8 +1178,8 @@ export interface RunMode {
   on_divergence: 'halt' | 'accept' | 'fork';
 }
 
-/** One cycle's own ask, as sent: a root's origin, a rebase's overrides, a fork's
- * edit. Laid over its parent's laid starts and what its cut read
+/** One cycle's own ask, as sent: a root's origin, a rebase's or a fork's edit.
+ * Laid over its parent's laid starts and what its cut read
  * (`CycleConfig.laid`). */
 export interface CycleStart {
   /** Library snippets this prompt text edits, each banked into the account's pack
@@ -1188,13 +1188,10 @@ export interface CycleStart {
   snippet_versions: SnippetVersion[] | null;
   /** C0's prompt loci, per prompt node; empty when the start carries no origin. */
   origin_prompts: Record<string, NodePrompt>;
-  /** Per node, its keys laid over the forked candidate's: `null` drops the
-   * candidate's own value, so the layer below shows through. */
-  pipeline_overlay: Record<string, Record<string, unknown>>;
-  config_overrides: ConfigOverrides;
-  /** Per node, each lock pressed and each list of ticks moved, laid key by key over
-   * the campaign's `optimizer_narrowing` for this cycle only. */
-  optimizer_narrowing: Record<string, Record<string, KeyLock>>;
+  /** Laid over its campaign's config for this cycle only. Of `pipeline_overlay`,
+   * each node's keys lie over the forked candidate's: `null` clears a value,
+   * whichever layer set it, and is refused where that moves nothing. */
+  config: ConfigPatch;
   /** The address a root's start was laid from, a root's or a candidate's; null from
    * a dataset, and on a fork, whose mint names its parent. */
   came_from: string | null;
@@ -1218,23 +1215,290 @@ export interface NodePrompt {
   shots: string[];
 }
 
-/** A fork's campaign-config delta, in which an absent field inherits the parent's
- * value. */
-export interface ConfigOverrides {
-  budget: Budget;
-  nodes: Record<string, ManifestNodeOverlay>;
-  evaluator: Record<string, string>;
+/** THE change of a campaign's config, by `CampaignConfig`'s own paths, at every
+ * door and in every record: a layer of `CAMPAIGN_RULE`'s fold, which alone is
+ * read whole. A knob it does not name (a retired one) refuses. */
+export interface ConfigPatch {
+  /** Origin eval budget — how many bank samples the origin (C0) is scored on at
+   * check-in. The bench's, whatever the optimizer: a round's own panel is its
+   * sampler's knob. Wide because origin breadth is the one breadth that is
+   * nearly free: θ_origin is the term EVERY delta subtracts, and its rows are
+   * content-addressed cache replayed into every candidate arm, fork and
+   * resume — paid once per config. Candidate breadth is paid per candidate,
+   * per round. Every comparison downstream is matched by sample key or
+   * θ-space, so an origin scored on a superset stays like-for-like. A bank
+   * smaller than this scores on the whole bank (`sample_dataset` is a prefix
+   * slice) — not an error. */
+  sp_budget_origin?: number | null;
+  /** Asks each new winner, once, up to this many extra rows (per benchmark), the
+   * origin's own, to show its lift on the same rows; the start's estimate
+   * shows the total. No decision reads it. An origin asked fewer gives all of
+   * its rows. `0` asks none, and shows a lift only where the winner's rounds
+   * held every origin row. */
+  origin_panel_cells?: number | null;
+  /** The noise floor: once round 0 closes, the origin is re-scored this many times
+   * fresh on the rows it recorded, and the spread of those composites is
+   * served beside the recorded level as the run's own run-to-run noise. Each
+   * replicate pays a call per row; the loop decides nothing on it. Unset
+   * sends no replicate. */
+  origin_replicates?: number | null | null;
+  exclude_nodes?: string[] | null;
+  /** Which task framing every target render splices in. `committed` (default) runs
+   * under the front matter of the dataset's `task.md`, which the first mint
+   * decomposes from its body when none is committed yet. `off` runs UNFRAMED
+   * on purpose — the ablation arm — even where framing exists, and the
+   * campaign manifest keeps the delta, so the result never reads as a framed
+   * one. */
+  task_framing?: 'committed' | 'off' | null;
+  pipeline_overlay?: Record<string, CallPatch | null> | null;
+  /** Per node and key, a lock over the dataset's optimizer search space, beside
+   * `exclude_nodes` (whole node). **`open` is the switch, `allowed` the
+   * values it may take**, a REPLACEMENT of the dataset's own list, which is
+   * what lets an operator ADD a model or a reasoning rung no
+   * `dataset.yaml::pipeline` on disk carries. `model` and `reasoning_effort`
+   * are closed and every other key open where nothing is said;
+   * `provider`/`route_order` are always locked, and a key the dataset does
+   * not offer opens nowhere. `model`'s `allowed` is also the ONE permitted
+   * model set: what the optimizer may pick, and what a human fork may steer
+   * to without tainting the branch. A steer outside it is a
+   * `campaign.babysit` act — warned + its cells capped at B (`steer_verdict`,
+   * asked when a fork's start is parsed). No list for a node = nothing
+   * sanctioned there, the restrictive default. */
+  optimizer_narrowing?: Record<string, Record<string, _KeyLockFields | null> | null> | null;
+  /** The campaign's evaluator: one map of named parts, each an expression over a
+   * cell's bindings and the parts it names, compiled once per run.
+   * `graded_parts` names which part plays each role. */
+  evaluator?: Record<string, string | null> | null;
+  /** Which evaluator part each role reads: `fitness` (a cell's score, a number per
+   * cell), `composite` (what selection ranks) and `hit` (a cell's 0/1 hit). */
+  graded_parts?: _GradedPartsFields | null;
+  /** Which fitness number the operator's round and candidate views display first
+   * (lineage node value, Best tile, sidebar). DISPLAY config, not search
+   * state — the optimizer's selector decides on the part its `elects_on`
+   * names, and the campaign's headline is the bench score; this only picks
+   * the column the human READS, client-overridable per session. Rides the
+   * `composite_formula` serve path to `dashboard.json::display_metric`; never
+   * on `OptSearchPoint`. */
+  display_metric?: 'fitness' | 'composite' | null;
+  /** Which key ranks the hard-sample leaderboard — the heatmap, the table and the
+   * `readout.log` heatmap, which all read ONE served rank. `info_gain` sorts
+   * by the queue mechanism's acquisition score (`pick_value`: decision-
+   * information gain + δ learning gain) read on the cycle's ruler at the
+   * frontier's stamped ability, contested-at-the-frontier samples first;
+   * `difficulty` sorts by the ruler's δ_s alone, hardest first, and is what a
+   * scope with no stamped ability (dataset scope) is served whatever this
+   * says. DISPLAY config: it picks the order the human READS and never what
+   * the engine scores, which is the round's draw (`AdaptiveQueue.draw`).
+   * Client-overridable per session, like `display_metric`. */
+  hard_sample_order?: 'info_gain' | 'difficulty' | null;
+  /** How run init partitions the bank into the search split every optimizer draw
+   * reads, the held-out bench set the headline is scored on, a demo pool, and
+   * a validation set no optimizer draws from. The zero split holds out only
+   * the rows the bank declares `held_out`. */
+  dataset_split?: _DatasetSplitFields | null;
+  /** The run's one seed. It seeds which rows fall where and the order the search
+   * pool reads in: each row ranks by this and its content (`Sample.key`),
+   * never its slot, so a reordered bank holds out the same rows and reads
+   * them in the same order; it keys every draw the optimizer makes
+   * (`Cycle.rng`). An L4 seat seeds its solver node from it too. */
+  run_seed?: number | null;
+  /** When the line's bench passes are sent — each a cell per bench row, the ranked
+   * `dataset_split.bench` and every bench-only row the bank declares.
+   * `manual` (default): a launch sends none and sets nothing aside for one;
+   * the operator asks for the headline (`held-out`), which grades the origin
+   * and the selection as they then stand. `at_end`: the origin's pass at
+   * launch, its price set aside under the ceiling, and the selection's once
+   * the run ends. `every_adoption`: as `at_end`, and the end grades every
+   * selection the line adopted, one pass each, so the line's held-out curve
+   * reads. No round is graded on the bench, so no selection reads the test
+   * set. A root of a comparison is minted `at_end` where this says `manual`:
+   * its comparison is the bench score. */
+  bench_trigger?: 'manual' | 'at_end' | 'every_adoption' | null;
+  optimization?: _OptimizationConfigFields | null;
 }
 
-/** One optimizer node's delta over its manifest's ``config``. */
-export interface ManifestNodeOverlay {
-  config: Record<string, unknown>;
+/** A patch of a call, never a finished one: a key it empties stays its ``null``,
+ * for the fold to read. */
+export interface CallPatch {
+  provider?: string | null;
+  model?: string | null;
+  route_order?: string[] | null;
+  temperature?: number | null;
+  max_tokens?: number | null;
+  reasoning_effort?: string | null;
+  top_p?: number | null;
+  seed?: number | null;
+  prompt_family?: string | null;
+  prompt_version?: number | null;
+  schema_family?: string | null;
+  schema_version?: number | null;
+  [key: string]: unknown;
 }
 
-/** One key's padlock and its ticks; a null says nothing, as an absent field does. */
-export interface KeyLock {
-  open: boolean | null;
-  allowed: string[] | null;
+export interface _KeyLockFields {
+  open?: boolean | null | null;
+  allowed?: string[] | null | null;
+}
+
+export interface _GradedPartsFields {
+  fitness?: string | null;
+  composite?: string | null;
+  hit?: string | null;
+}
+
+export interface _DatasetSplitFields {
+  /** Distinct samples the split ranks away from the search as the bench set, with
+   * every row that repeats one: no optimizer node ever reads one, and the
+   * headline is scored on them. A row the bank declares `held_out` is held
+   * out beside them, never counted here. */
+  bench?: number | null;
+  /** Distinct samples reserved as the demo pool — the rows an individual's `shots`
+   * name by `Sample.key`, rendered into its prompt as query and ground truth,
+   * never scored. */
+  demo?: number | null;
+  /** Distinct samples ranked away from the search after the bench set and the demo
+   * pool, so neither moves: a gate's held-out set no optimizer node ever
+   * reads or draws from. Nothing reads them until a gate names them. */
+  validation?: number | null;
+  /** Bench rows a pass may end with no verdict on — a provider fault, or a cell the
+   * formula cannot grade — and still be a reading. Past it the pass reads
+   * nothing: a headline over a population other than the one sent is not the
+   * bench score. */
+  tolerance?: number | null;
+}
+
+export interface _OptimizationConfigFields {
+  /** The optimizer manifest this campaign runs — a directory under
+   * ``promptpotter/assets/optimizers/``. Every entry point selects it here;
+   * nothing selects it install-wide. */
+  optimizer?: string | null;
+  /** This campaign's overlay on the selected manifest, keyed by node name —
+   * ``{node: {config: {...}}}``, the shape a target pipeline's overlay takes.
+   * An optimizer's knobs and a paper's configuration ride here; each node
+   * validates its own knobs when the optimizer is selected. */
+  nodes?: Record<string, _ManifestNodeOverlayFields | null> | null;
+  /** The provider and model every llm node of the optimizer calls, laid under each
+   * node's own ``config``: a node its manifest or ``nodes`` routes elsewhere
+   * keeps it. */
+  call_target?: _CallTargetFields | null;
+  /** Hold every round, before any arm is measured, until the operator answers with
+   * the arms it measures (`submit-arms`). ``off`` (default) never holds.
+   * ``review``: the proposers run, their proposals are drafts, and the
+   * operator keeps any of them by index, adds arms of their own, or both.
+   * ``author``: no proposer runs and every arm is the operator's. An arm of
+   * theirs is an edit of the round's parent — prompt fields, a pipeline
+   * overlay — and is measured and elected like any other. The hold has no
+   * deadline; a pause ends it resumably, and a resume holds again unless an
+   * answer was already banked. */
+  arm_gate?: 'off' | 'review' | 'author' | null;
+  /** The campaign's own layer of the run's budget. ``usd`` / ``tokens`` bound the
+   * CAMPAIGN's cumulative spend (optimizer + backend), shared by its live
+   * cycles and asked before every call; ``rounds`` caps one cycle's closed
+   * rounds after the origin (0 measures the origin and stops; ``unbounded``
+   * leaves only ``HARD_CAP_ARMS``); ``wall_clock_s`` bounds one launch,
+   * cutting a remote cell still open at its edge. A fork start, a standing
+   * ``set-limits`` and a launch flag each lay over it axis by axis, and the
+   * account admits the result whole or refuses the launch. An ``unbounded``
+   * axis lifts; a null one clears. ``tokens`` is unset by default: a token is
+   * worth a different amount on every route, so set it only where a backend
+   * bills but reports no cost (``unpriced_tokens`` on the dashboard is the
+   * tell). */
+  budget?: _BudgetFields | null;
+  /** Opt-in improvement-banked round budget ('hearts'), under any optimizer: +1
+   * life per round whose stall `resets` (`Election.stall`), -1 per round it
+   * `counts`, banked up to ``cap``, and the run stops ``lives_exhausted`` at
+   * 0. A round no arm of which reached the election banks nothing. ``None`` →
+   * ``budget.rounds`` governs. It still caps from above, so a lives run
+   * wanting the full bank sets ``budget: {rounds: unbounded}``. */
+  lives?: _LivesConfigFields | null | null;
+  /** Stop ``target_hit`` once the adopted prompt's own fitness reaches this at its
+   * lower bound, read on the rounds that measured it again after it won;
+   * before one did, no stop. A layer's ``unbounded`` states no such stop,
+   * over one a layer below declares. Refused on a root of a comparison, which
+   * stops only on its record's rule. */
+  halt_at_fitness?: number | null | 'unbounded' | null;
+  /** End a candidate at this share of degraded samples, or at its first fatal one
+   * (a backend 4xx, structurally broken); 0 disables both. The bench's, run
+   * on every optimizer's arms. */
+  degradation_threshold?: number | null;
+  /** Minimum distinct samples before θ is read as ability: the δ ruler stays flat
+   * below it, and no eliminator cuts an arm (nor a selector crowns one) on
+   * fewer — the floor on n for a posterior to be meaningful. */
+  elimination_n_min?: number | null;
+  /** Halt at the end of a round whose electable candidates carry HOLES — cells the
+   * loop attempted and got no measurement back from, or no grade a role or
+   * the election reads (its grader's ask failed, its reply held no grade, a
+   * term is absent), or a spend or token ceiling left unbought — instead of
+   * electing a winner from a comparison whose arms ran different cell sets.
+   * ``strict`` (default) halts on any hole; ``off`` disarms, and a selector
+   * that can elect on a cut panel then does. The halt is resumable and the
+   * round is not persisted, so a ``start-run`` re-runs it once the bound that
+   * cut the cells has room: the cached candidates replay, the missing cells
+   * are re-measured, and the round decides on a complete panel, or names the
+   * cells that answered and still hold no grade, without those that lack the
+   * part it elects on. A PoBB elimination is NOT a hole (a rule stopped that
+   * arm on evidence) and neither is a classifier-deprecated sample. */
+  panel_gate?: 'strict' | 'off' | null;
+  /** Halt after round 0 when the origin's degradation verdict is non-healthy,
+   * instead of optimizing against a broken floor — the common failure while
+   * bringing up a new connector. ``strict`` (default) halts on ``critical``
+   * or ``degraded``; ``off`` disarms the gate. Resuming re-measures the cells
+   * the origin lost and grades it again; an origin still unhealthy when
+   * resumed proceeds into the search. */
+  origin_gate?: 'strict' | 'off' | null;
+  /** Pin the optimizer's decoding and its route so a re-run reproduces this
+   * campaign's trajectory and can name the host that produced each number.
+   * `None` (default) → every node runs at its own file settings and the
+   * gateway routes per call. An L4 inner cell is one caller among the rest:
+   * its panel's `inner_campaign` lays it as any campaign block does. */
+  determinism?: _DeterminismClampFields | null | null;
+}
+
+export interface _ManifestNodeOverlayFields {
+  config?: Record<string, unknown | null> | null;
+}
+
+export interface _CallTargetFields {
+  provider?: string | null;
+  model?: string | null;
+}
+
+export interface _BudgetFields {
+  /** The campaign's USD, in its ceiling meter: one book its live cycles share. */
+  usd?: number | null | 'unbounded' | null;
+  /** The campaign's billed tokens, shared like `usd`; the axis that still binds
+   * where a model has no rate on file. */
+  tokens?: number | null | 'unbounded' | null;
+  /** Closed rounds after the origin, per cycle, read at each round boundary; 0
+   * measures the origin only. */
+  rounds?: number | null | 'unbounded' | null;
+  /** Seconds ONE launch runs, its clock afresh at every launch; a remote cell still
+   * open at the edge is cut and the run stops `wall_clock`. */
+  wall_clock_s?: number | null | 'unbounded' | null;
+}
+
+export interface _LivesConfigFields {
+  /** Lives a run starts with (a fully-stalling run does exactly this many rounds). */
+  start?: number | null;
+  /** Bank ceiling — lives never exceed this no matter how long the improving streak
+   * runs. */
+  cap?: number | null;
+}
+
+export interface _DeterminismClampFields {
+  /** Sampling temperature EVERY optimizer node runs at, overriding its own —
+   * including `l1_generate`'s `temperature`, the dominant run-to-run noise
+   * source. `None` (default) leaves each node the value its pipeline file
+   * declares. */
+  temperature?: number | null | null;
+  /** Per model, the upstream HOSTS behind the gateway, in order, every optimizer
+   * call to that model is routed to (each a host's `tag` on the gateway's
+   * price list, or the part before its `/`; any other spelling is refused by
+   * name). A route names one model's hosts, so a call to a model it does not
+   * key keeps its own. Hosts of one model disagree systematically, so an
+   * unpinned route makes a measurement whose producer nothing can name.
+   * `None` (default) lets the gateway re-rank per call. */
+  route_order?: Record<string, string[] | null> | null | null;
 }
 
 /** A campaign whose manifest or ledger this build cannot read, listed by its
@@ -3319,7 +3583,7 @@ export interface CampaignConfig {
    * campaign manifest keeps the delta, so the result never reads as a framed
    * one. */
   task_framing: 'committed' | 'off';
-  pipeline_overlay: Record<string, NodeCall>;
+  pipeline_overlay: Record<string, CallPatch>;
   /** Per node and key, a lock over the dataset's optimizer search space, beside
    * `exclude_nodes` (whole node). **`open` is the switch, `allowed` the
    * values it may take**, a REPLACEMENT of the dataset's own list, which is
@@ -3386,23 +3650,10 @@ export interface CampaignConfig {
   optimization: OptimizationConfig;
 }
 
-/** A node's engine call keys typed as laid (strict: a wrong type refuses, a
- * number stays the int or float it was hashed as), each field its key's one
- * spelling; other keys are its backend's. */
-export interface NodeCall {
-  provider?: string | null;
-  model?: string | null;
-  route_order?: string[] | null;
-  temperature?: number | null;
-  max_tokens?: number | null;
-  reasoning_effort?: string | null;
-  top_p?: number | null;
-  seed?: number | null;
-  prompt_family?: string | null;
-  prompt_version?: number | null;
-  schema_family?: string | null;
-  schema_version?: number | null;
-  [key: string]: unknown;
+/** One key's padlock and its ticks; a null says nothing, as an absent field does. */
+export interface KeyLock {
+  open: boolean | null;
+  allowed: string[] | null;
 }
 
 /** The bench's own loop config, plus which optimizer runs and its overlay. An
@@ -3493,6 +3744,11 @@ export interface OptimizationConfig {
    * gateway routes per call. An L4 inner cell is one caller among the rest:
    * its panel's `inner_campaign` lays it as any campaign block does. */
   determinism: DeterminismClamp | null;
+}
+
+/** One optimizer node's delta over its manifest's ``config``. */
+export interface ManifestNodeOverlay {
+  config: Record<string, unknown>;
 }
 
 /** Where an optimizer's llm calls go: the provider and the model it serves. */
@@ -3887,11 +4143,11 @@ export interface EditDraftPatch {
    * a turn. */
   answers: Record<string, string> | null;
   /** Laid over the draft's config by `CampaignConfig`'s rule per key: an absent key
-   * leaves its value, `null` drops the draft's own so the layer below shows
-   * through, and `""` is the empty string. An `evaluator` mapping lays its
-   * parts name by name over the map the draft runs; a part it lays is the
-   * operator's, never re-drafted by an upload's columns. */
-  config: ConfigEdit | null;
+   * leaves its value, `null` clears it (refused where that moves nothing),
+   * and `""` is the empty string. An `evaluator` mapping lays its parts name
+   * by name over the map the draft runs; a part it lays is the operator's,
+   * never re-drafted by an upload's columns. */
+  config: ConfigPatch | null;
   node_output: NodeOutputEdit | null;
   column_query: string | null;
   column_ground_truth: string | null;
@@ -3909,165 +4165,6 @@ export interface EditDraftPatch {
    * label means, a prompt in use): any text or table. They join those the
    * draft holds, one of a held name in its place, and owe it a turn. */
   files: UploadedFile[] | null;
-}
-
-/** A check-in edit's ``config``, by `CampaignConfig`'s own paths. Only the fields
- * sent move anything: its ``exclude_unset`` dump is a layer of
- * `campaign_config.py::CAMPAIGN_RULE`'s fold. */
-export interface ConfigEdit {
-  /** Origin eval budget — how many bank samples the origin (C0) is scored on at
-   * check-in. The bench's, whatever the optimizer: a round's own panel is its
-   * sampler's knob. Wide because origin breadth is the one breadth that is
-   * nearly free: θ_origin is the term EVERY delta subtracts, and its rows are
-   * content-addressed cache replayed into every candidate arm, fork and
-   * resume — paid once per config. Candidate breadth is paid per candidate,
-   * per round. Every comparison downstream is matched by sample key or
-   * θ-space, so an origin scored on a superset stays like-for-like. A bank
-   * smaller than this scores on the whole bank (`sample_dataset` is a prefix
-   * slice) — not an error. */
-  sp_budget_origin: number | null;
-  /** Asks each new winner, once, up to this many extra rows (per benchmark), the
-   * origin's own, to show its lift on the same rows; the start's estimate
-   * shows the total. No decision reads it. An origin asked fewer gives all of
-   * its rows. `0` asks none, and shows a lift only where the winner's rounds
-   * held every origin row. */
-  origin_panel_cells: number | null;
-  /** The noise floor: once round 0 closes, the origin is re-scored this many times
-   * fresh on the rows it recorded, and the spread of those composites is
-   * served beside the recorded level as the run's own run-to-run noise. Each
-   * replicate pays a call per row; the loop decides nothing on it. Unset
-   * sends no replicate. */
-  origin_replicates: number | null;
-  exclude_nodes: string[] | null;
-  /** Which task framing every target render splices in. `committed` (default) runs
-   * under the front matter of the dataset's `task.md`, which the first mint
-   * decomposes from its body when none is committed yet. `off` runs UNFRAMED
-   * on purpose — the ablation arm — even where framing exists, and the
-   * campaign manifest keeps the delta, so the result never reads as a framed
-   * one. */
-  task_framing: 'committed' | 'off' | null;
-  pipeline_overlay: Record<string, NodeCall> | null;
-  /** Per node and key, a lock over the dataset's optimizer search space, beside
-   * `exclude_nodes` (whole node). **`open` is the switch, `allowed` the
-   * values it may take**, a REPLACEMENT of the dataset's own list, which is
-   * what lets an operator ADD a model or a reasoning rung no
-   * `dataset.yaml::pipeline` on disk carries. `model` and `reasoning_effort`
-   * are closed and every other key open where nothing is said;
-   * `provider`/`route_order` are always locked, and a key the dataset does
-   * not offer opens nowhere. `model`'s `allowed` is also the ONE permitted
-   * model set: what the optimizer may pick, and what a human fork may steer
-   * to without tainting the branch. A steer outside it is a
-   * `campaign.babysit` act — warned + its cells capped at B (`steer_verdict`,
-   * asked when a fork's start is parsed). No list for a node = nothing
-   * sanctioned there, the restrictive default. */
-  optimizer_narrowing: Record<string, Record<string, KeyLock>> | null;
-  /** The campaign's evaluator: one map of named parts, each an expression over a
-   * cell's bindings and the parts it names, compiled once per run.
-   * `graded_parts` names which part plays each role. */
-  evaluator: Record<string, string | null> | null;
-  /** Which evaluator part each role reads: `fitness` (a cell's score, a number per
-   * cell), `composite` (what selection ranks) and `hit` (a cell's 0/1 hit). */
-  graded_parts: _GradedPartsFields | null;
-  /** Which fitness number the operator's round and candidate views display first
-   * (lineage node value, Best tile, sidebar). DISPLAY config, not search
-   * state — the optimizer's selector decides on the part its `elects_on`
-   * names, and the campaign's headline is the bench score; this only picks
-   * the column the human READS, client-overridable per session. Rides the
-   * `composite_formula` serve path to `dashboard.json::display_metric`; never
-   * on `OptSearchPoint`. */
-  display_metric: 'fitness' | 'composite' | null;
-  /** Which key ranks the hard-sample leaderboard — the heatmap, the table and the
-   * `readout.log` heatmap, which all read ONE served rank. `info_gain` sorts
-   * by the queue mechanism's acquisition score (`pick_value`: decision-
-   * information gain + δ learning gain) read on the cycle's ruler at the
-   * frontier's stamped ability, contested-at-the-frontier samples first;
-   * `difficulty` sorts by the ruler's δ_s alone, hardest first, and is what a
-   * scope with no stamped ability (dataset scope) is served whatever this
-   * says. DISPLAY config: it picks the order the human READS and never what
-   * the engine scores, which is the round's draw (`AdaptiveQueue.draw`).
-   * Client-overridable per session, like `display_metric`. */
-  hard_sample_order: 'info_gain' | 'difficulty' | null;
-  /** How run init partitions the bank into the search split every optimizer draw
-   * reads, the held-out bench set the headline is scored on, a demo pool, and
-   * a validation set no optimizer draws from. The zero split holds out only
-   * the rows the bank declares `held_out`. */
-  dataset_split: _DatasetSplitFields | null;
-  /** The run's one seed. It seeds which rows fall where and the order the search
-   * pool reads in: each row ranks by this and its content (`Sample.key`),
-   * never its slot, so a reordered bank holds out the same rows and reads
-   * them in the same order; it keys every draw the optimizer makes
-   * (`Cycle.rng`). An L4 seat seeds its solver node from it too. */
-  run_seed: number | null;
-  /** When the line's bench passes are sent — each a cell per bench row, the ranked
-   * `dataset_split.bench` and every bench-only row the bank declares.
-   * `manual` (default): a launch sends none and sets nothing aside for one;
-   * the operator asks for the headline (`held-out`), which grades the origin
-   * and the selection as they then stand. `at_end`: the origin's pass at
-   * launch, its price set aside under the ceiling, and the selection's once
-   * the run ends. `every_adoption`: as `at_end`, and the end grades every
-   * selection the line adopted, one pass each, so the line's held-out curve
-   * reads. No round is graded on the bench, so no selection reads the test
-   * set. A root of a comparison is minted `at_end` where this says `manual`:
-   * its comparison is the bench score. */
-  bench_trigger: 'manual' | 'at_end' | 'every_adoption' | null;
-  optimization: OptimizationOverrides | null;
-}
-
-export interface _GradedPartsFields {
-  fitness: string | null;
-  composite: string | null;
-  hit: string | null;
-}
-
-export interface _DatasetSplitFields {
-  /** Distinct samples the split ranks away from the search as the bench set, with
-   * every row that repeats one: no optimizer node ever reads one, and the
-   * headline is scored on them. A row the bank declares `held_out` is held
-   * out beside them, never counted here. */
-  bench: number | null;
-  /** Distinct samples reserved as the demo pool — the rows an individual's `shots`
-   * name by `Sample.key`, rendered into its prompt as query and ground truth,
-   * never scored. */
-  demo: number | null;
-  /** Distinct samples ranked away from the search after the bench set and the demo
-   * pool, so neither moves: a gate's held-out set no optimizer node ever
-   * reads or draws from. Nothing reads them until a gate names them. */
-  validation: number | null;
-  /** Bench rows a pass may end with no verdict on — a provider fault, or a cell the
-   * formula cannot grade — and still be a reading. Past it the pass reads
-   * nothing: a headline over a population other than the one sent is not the
-   * bench score. */
-  tolerance: number | null;
-}
-
-/** An ``optimization`` an operator sends: a check-in edit's, a mint's, a root's,
- * laid over the one it names. Every other knob is the dataset's declaration. */
-export interface OptimizationOverrides {
-  /** The optimizer manifest this campaign runs — a directory under
-   * ``promptpotter/assets/optimizers/``. Every entry point selects it here;
-   * nothing selects it install-wide. */
-  optimizer: string | null;
-  /** This campaign's overlay on the selected manifest, keyed by node name —
-   * ``{node: {config: {...}}}``, the shape a target pipeline's overlay takes.
-   * An optimizer's knobs and a paper's configuration ride here; each node
-   * validates its own knobs when the optimizer is selected. */
-  nodes: Record<string, ManifestNodeOverlay> | null;
-  /** Hold every round, before any arm is measured, until the operator answers with
-   * the arms it measures (`submit-arms`). ``off`` (default) never holds.
-   * ``review``: the proposers run, their proposals are drafts, and the
-   * operator keeps any of them by index, adds arms of their own, or both.
-   * ``author``: no proposer runs and every arm is the operator's. An arm of
-   * theirs is an edit of the round's parent — prompt fields, a pipeline
-   * overlay — and is measured and elected like any other. The hold has no
-   * deadline; a pause ends it resumably, and a resume holds again unless an
-   * answer was already banked. */
-  arm_gate: 'off' | 'review' | 'author' | null;
-  /** Stop ``target_hit`` once the adopted prompt's own fitness reaches this at its
-   * lower bound, read on the rounds that measured it again after it won;
-   * before one did, no stop. A layer's ``unbounded`` states no such stop,
-   * over one a layer below declares. Refused on a root of a comparison, which
-   * stops only on its record's rule. */
-  halt_at_fitness: number | 'unbounded' | null;
 }
 
 /** One node's authored output contract: the schema whole, and the fields carrying
@@ -4211,26 +4308,19 @@ export interface StartCheckinPayload {
 }
 
 /** One root a start mints: what its campaign calls it, what it starts from, and
- * what it lays over that. */
+ * what it lays over that, last. The split, the seed, the budget, the stopping
+ * rule and the evaluator are the act's, so no root holds one. */
 export interface RootStart {
   label: string;
   /** Null starts from the dataset. A campaign's address brings that root's origin
    * and treatment; a candidate's brings its prompts, pipeline values and
    * snippet versions, laid as a fork lays them. */
   from_: string | null;
-  /** Laid over what it starts from, last. */
-  patch: RootPatch;
-}
-
-/** What one root lays over what it starts from, by a cycle start's own keys. The
- * split, the seed, the budget, the stopping rule and the evaluator are the
- * act's, so no root holds one. */
-export interface RootPatch {
   /** Its origin's prompts, each prompt node it names whole. */
   origin_prompts: Record<string, NodePrompt>;
-  /** Its `optimizer`, `nodes` and `arm_gate`; `halt_at_fitness` is refused, since a
-   * root runs its act's budget to its end. */
-  config_overrides: OptimizationOverrides;
+  /** Its `optimization`'s `optimizer`, `nodes` and `arm_gate`; any other path is
+   * refused. */
+  config: ConfigPatch;
 }
 
 /** Mint the roots of a campaign on an authored dataset and launch each; none
@@ -4250,249 +4340,14 @@ export interface MintCampaignPayload {
    * dataset's. */
   budget: Budget;
   dataset_name: string;
-  /** Laid over the dataset's own `dataset_split`; `bench` rows leave every root's
-   * search. */
-  dataset_split: SplitLayer | null;
-  /** Laid over the dataset's own `run_seed`, which draws the rows each split holds. */
-  run_seed: number | null;
   step_rounds: number | null;
-  /** Laid over the dataset's own `optimization` before the mint freezes it; only
-   * the fields sent move anything */
-  optimization: OptimizationOverrides | null;
-  /** A campaign declaration standing in for the dataset's own
-   * `dataset.yaml::campaign`, laid over the defaults; `optimization` still
-   * lays over it */
-  campaign_config: CampaignLayer | null;
+  /** Laid over the dataset's own `campaign` block before the mint freezes it, by
+   * its own paths; only the keys sent move anything, and `null` clears the
+   * dataset's value. Its `optimization.budget` is each root's standing one,
+   * under the act's `budget`. */
+  config: ConfigPatch | null;
   /** The task description to frame from, in place of the dataset's own */
   task_text: string | null;
-}
-
-/** A `dataset_split` an operator sends, laid over the dataset's own. */
-export interface SplitLayer {
-  /** Distinct samples the split ranks away from the search as the bench set, with
-   * every row that repeats one: no optimizer node ever reads one, and the
-   * headline is scored on them. A row the bank declares `held_out` is held
-   * out beside them, never counted here. */
-  bench: number | null;
-  /** Distinct samples reserved as the demo pool — the rows an individual's `shots`
-   * name by `Sample.key`, rendered into its prompt as query and ground truth,
-   * never scored. */
-  demo: number | null;
-  /** Distinct samples ranked away from the search after the bench set and the demo
-   * pool, so neither moves: a gate's held-out set no optimizer node ever
-   * reads or draws from. Nothing reads them until a gate names them. */
-  validation: number | null;
-  /** Bench rows a pass may end with no verdict on — a provider fault, or a cell the
-   * formula cannot grade — and still be a reading. Past it the pass reads
-   * nothing: a headline over a population other than the one sent is not the
-   * bench score. */
-  tolerance: number | null;
-}
-
-/** One layer of a ``campaign`` declaration, by `CampaignConfig`'s own paths: a
- * definition file's, or a mint's stand-in for the dataset's own. Its budget
- * is the declaration's standing one at every door
- * (`authored.py::ConfigLayers.of`); a knob it does not name (a retired one)
- * refuses where the layer is read. */
-export interface CampaignLayer {
-  /** Origin eval budget — how many bank samples the origin (C0) is scored on at
-   * check-in. The bench's, whatever the optimizer: a round's own panel is its
-   * sampler's knob. Wide because origin breadth is the one breadth that is
-   * nearly free: θ_origin is the term EVERY delta subtracts, and its rows are
-   * content-addressed cache replayed into every candidate arm, fork and
-   * resume — paid once per config. Candidate breadth is paid per candidate,
-   * per round. Every comparison downstream is matched by sample key or
-   * θ-space, so an origin scored on a superset stays like-for-like. A bank
-   * smaller than this scores on the whole bank (`sample_dataset` is a prefix
-   * slice) — not an error. */
-  sp_budget_origin: number | null;
-  /** Asks each new winner, once, up to this many extra rows (per benchmark), the
-   * origin's own, to show its lift on the same rows; the start's estimate
-   * shows the total. No decision reads it. An origin asked fewer gives all of
-   * its rows. `0` asks none, and shows a lift only where the winner's rounds
-   * held every origin row. */
-  origin_panel_cells: number | null;
-  /** The noise floor: once round 0 closes, the origin is re-scored this many times
-   * fresh on the rows it recorded, and the spread of those composites is
-   * served beside the recorded level as the run's own run-to-run noise. Each
-   * replicate pays a call per row; the loop decides nothing on it. Unset
-   * sends no replicate. */
-  origin_replicates: number | null;
-  exclude_nodes: string[] | null;
-  /** Which task framing every target render splices in. `committed` (default) runs
-   * under the front matter of the dataset's `task.md`, which the first mint
-   * decomposes from its body when none is committed yet. `off` runs UNFRAMED
-   * on purpose — the ablation arm — even where framing exists, and the
-   * campaign manifest keeps the delta, so the result never reads as a framed
-   * one. */
-  task_framing: 'committed' | 'off' | null;
-  pipeline_overlay: Record<string, NodeCall> | null;
-  /** Per node and key, a lock over the dataset's optimizer search space, beside
-   * `exclude_nodes` (whole node). **`open` is the switch, `allowed` the
-   * values it may take**, a REPLACEMENT of the dataset's own list, which is
-   * what lets an operator ADD a model or a reasoning rung no
-   * `dataset.yaml::pipeline` on disk carries. `model` and `reasoning_effort`
-   * are closed and every other key open where nothing is said;
-   * `provider`/`route_order` are always locked, and a key the dataset does
-   * not offer opens nowhere. `model`'s `allowed` is also the ONE permitted
-   * model set: what the optimizer may pick, and what a human fork may steer
-   * to without tainting the branch. A steer outside it is a
-   * `campaign.babysit` act — warned + its cells capped at B (`steer_verdict`,
-   * asked when a fork's start is parsed). No list for a node = nothing
-   * sanctioned there, the restrictive default. */
-  optimizer_narrowing: Record<string, Record<string, KeyLock>> | null;
-  /** The campaign's evaluator: one map of named parts, each an expression over a
-   * cell's bindings and the parts it names, compiled once per run.
-   * `graded_parts` names which part plays each role. */
-  evaluator: Record<string, string> | null;
-  /** Which evaluator part each role reads: `fitness` (a cell's score, a number per
-   * cell), `composite` (what selection ranks) and `hit` (a cell's 0/1 hit). */
-  graded_parts: _GradedPartsFields | null;
-  /** Which fitness number the operator's round and candidate views display first
-   * (lineage node value, Best tile, sidebar). DISPLAY config, not search
-   * state — the optimizer's selector decides on the part its `elects_on`
-   * names, and the campaign's headline is the bench score; this only picks
-   * the column the human READS, client-overridable per session. Rides the
-   * `composite_formula` serve path to `dashboard.json::display_metric`; never
-   * on `OptSearchPoint`. */
-  display_metric: 'fitness' | 'composite' | null;
-  /** Which key ranks the hard-sample leaderboard — the heatmap, the table and the
-   * `readout.log` heatmap, which all read ONE served rank. `info_gain` sorts
-   * by the queue mechanism's acquisition score (`pick_value`: decision-
-   * information gain + δ learning gain) read on the cycle's ruler at the
-   * frontier's stamped ability, contested-at-the-frontier samples first;
-   * `difficulty` sorts by the ruler's δ_s alone, hardest first, and is what a
-   * scope with no stamped ability (dataset scope) is served whatever this
-   * says. DISPLAY config: it picks the order the human READS and never what
-   * the engine scores, which is the round's draw (`AdaptiveQueue.draw`).
-   * Client-overridable per session, like `display_metric`. */
-  hard_sample_order: 'info_gain' | 'difficulty' | null;
-  /** How run init partitions the bank into the search split every optimizer draw
-   * reads, the held-out bench set the headline is scored on, a demo pool, and
-   * a validation set no optimizer draws from. The zero split holds out only
-   * the rows the bank declares `held_out`. */
-  dataset_split: _DatasetSplitFields | null;
-  /** The run's one seed. It seeds which rows fall where and the order the search
-   * pool reads in: each row ranks by this and its content (`Sample.key`),
-   * never its slot, so a reordered bank holds out the same rows and reads
-   * them in the same order; it keys every draw the optimizer makes
-   * (`Cycle.rng`). An L4 seat seeds its solver node from it too. */
-  run_seed: number | null;
-  /** When the line's bench passes are sent — each a cell per bench row, the ranked
-   * `dataset_split.bench` and every bench-only row the bank declares.
-   * `manual` (default): a launch sends none and sets nothing aside for one;
-   * the operator asks for the headline (`held-out`), which grades the origin
-   * and the selection as they then stand. `at_end`: the origin's pass at
-   * launch, its price set aside under the ceiling, and the selection's once
-   * the run ends. `every_adoption`: as `at_end`, and the end grades every
-   * selection the line adopted, one pass each, so the line's held-out curve
-   * reads. No round is graded on the bench, so no selection reads the test
-   * set. A root of a comparison is minted `at_end` where this says `manual`:
-   * its comparison is the bench score. */
-  bench_trigger: 'manual' | 'at_end' | 'every_adoption' | null;
-  optimization: OptimizationLayer | null;
-}
-
-/** One layer of a declaration's ``optimization``: every knob, its budget the
- * standing one. */
-export interface OptimizationLayer {
-  /** The optimizer manifest this campaign runs — a directory under
-   * ``promptpotter/assets/optimizers/``. Every entry point selects it here;
-   * nothing selects it install-wide. */
-  optimizer: string | null;
-  /** This campaign's overlay on the selected manifest, keyed by node name —
-   * ``{node: {config: {...}}}``, the shape a target pipeline's overlay takes.
-   * An optimizer's knobs and a paper's configuration ride here; each node
-   * validates its own knobs when the optimizer is selected. */
-  nodes: Record<string, ManifestNodeOverlay> | null;
-  /** The provider and model every llm node of the optimizer calls, laid under each
-   * node's own ``config``: a node its manifest or ``nodes`` routes elsewhere
-   * keeps it. */
-  call_target: _CallTargetFields | null;
-  /** Hold every round, before any arm is measured, until the operator answers with
-   * the arms it measures (`submit-arms`). ``off`` (default) never holds.
-   * ``review``: the proposers run, their proposals are drafts, and the
-   * operator keeps any of them by index, adds arms of their own, or both.
-   * ``author``: no proposer runs and every arm is the operator's. An arm of
-   * theirs is an edit of the round's parent — prompt fields, a pipeline
-   * overlay — and is measured and elected like any other. The hold has no
-   * deadline; a pause ends it resumably, and a resume holds again unless an
-   * answer was already banked. */
-  arm_gate: 'off' | 'review' | 'author' | null;
-  /** The campaign's own layer of the run's budget. ``usd`` / ``tokens`` bound the
-   * CAMPAIGN's cumulative spend (optimizer + backend), shared by its live
-   * cycles and asked before every call; ``rounds`` caps one cycle's closed
-   * rounds after the origin (0 measures the origin and stops; ``unbounded``
-   * leaves only ``HARD_CAP_ARMS``); ``wall_clock_s`` bounds one launch,
-   * cutting a remote cell still open at its edge. A fork start, a standing
-   * ``set-limits`` and a launch flag each lay over it axis by axis, and the
-   * account admits the result whole or refuses the launch. An ``unbounded``
-   * axis lifts; a null one clears. ``tokens`` is unset by default: a token is
-   * worth a different amount on every route, so set it only where a backend
-   * bills but reports no cost (``unpriced_tokens`` on the dashboard is the
-   * tell). */
-  budget: Budget | null;
-  /** Opt-in improvement-banked round budget ('hearts'), under any optimizer: +1
-   * life per round whose stall `resets` (`Election.stall`), -1 per round it
-   * `counts`, banked up to ``cap``, and the run stops ``lives_exhausted`` at
-   * 0. A round no arm of which reached the election banks nothing. ``None`` →
-   * ``budget.rounds`` governs. It still caps from above, so a lives run
-   * wanting the full bank sets ``budget: {rounds: unbounded}``. */
-  lives: _LivesConfigFields | null;
-  /** Stop ``target_hit`` once the adopted prompt's own fitness reaches this at its
-   * lower bound, read on the rounds that measured it again after it won;
-   * before one did, no stop. A layer's ``unbounded`` states no such stop,
-   * over one a layer below declares. Refused on a root of a comparison, which
-   * stops only on its record's rule. */
-  halt_at_fitness: number | 'unbounded' | null;
-  /** End a candidate at this share of degraded samples, or at its first fatal one
-   * (a backend 4xx, structurally broken); 0 disables both. The bench's, run
-   * on every optimizer's arms. */
-  degradation_threshold: number | null;
-  /** Minimum distinct samples before θ is read as ability: the δ ruler stays flat
-   * below it, and no eliminator cuts an arm (nor a selector crowns one) on
-   * fewer — the floor on n for a posterior to be meaningful. */
-  elimination_n_min: number | null;
-  /** Halt at the end of a round whose electable candidates carry HOLES — cells the
-   * loop attempted and got no measurement back from, or no grade a role or
-   * the election reads (its grader's ask failed, its reply held no grade, a
-   * term is absent), or a spend or token ceiling left unbought — instead of
-   * electing a winner from a comparison whose arms ran different cell sets.
-   * ``strict`` (default) halts on any hole; ``off`` disarms, and a selector
-   * that can elect on a cut panel then does. The halt is resumable and the
-   * round is not persisted, so a ``start-run`` re-runs it once the bound that
-   * cut the cells has room: the cached candidates replay, the missing cells
-   * are re-measured, and the round decides on a complete panel, or names the
-   * cells that answered and still hold no grade, without those that lack the
-   * part it elects on. A PoBB elimination is NOT a hole (a rule stopped that
-   * arm on evidence) and neither is a classifier-deprecated sample. */
-  panel_gate: 'strict' | 'off' | null;
-  /** Halt after round 0 when the origin's degradation verdict is non-healthy,
-   * instead of optimizing against a broken floor — the common failure while
-   * bringing up a new connector. ``strict`` (default) halts on ``critical``
-   * or ``degraded``; ``off`` disarms the gate. Resuming re-measures the cells
-   * the origin lost and grades it again; an origin still unhealthy when
-   * resumed proceeds into the search. */
-  origin_gate: 'strict' | 'off' | null;
-  /** Pin the optimizer's decoding and its route so a re-run reproduces this
-   * campaign's trajectory and can name the host that produced each number.
-   * `None` (default) → every node runs at its own file settings and the
-   * gateway routes per call. An L4 inner cell is one caller among the rest:
-   * its panel's `inner_campaign` lays it as any campaign block does. */
-  determinism: DeterminismClamp | null;
-}
-
-export interface _CallTargetFields {
-  provider: string | null;
-  model: string | null;
-}
-
-export interface _LivesConfigFields {
-  /** Lives a run starts with (a fully-stalling run does exactly this many rounds). */
-  start: number | null;
-  /** Bank ceiling — lives never exceed this no matter how long the improving streak
-   * runs. */
-  cap: number | null;
 }
 
 /** Every root of a start, priced at what the archive says a cell of this bank
@@ -5754,7 +5609,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "391f22b428ed8020";
+export const SERVED_CONTRACT = "7c9a6470e8502692";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

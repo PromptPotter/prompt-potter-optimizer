@@ -20,7 +20,7 @@ from promptpotter.application.optimizer_contract import NodeMember
 from promptpotter.domain.command_events import recorded_shape
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.kinds import KindTable
-from promptpotter.domain.pipeline_params import NodeCall
+from promptpotter.domain.pipeline_params import CallPatch
 from promptpotter.infrastructure.data_root import KINDS
 from promptpotter.infrastructure.landed import SHIPPED_KEY
 from promptpotter.infrastructure.store.file_kinds import Fate, Kind, Opaque, Shape
@@ -176,7 +176,7 @@ def refuse_open_requests() -> None:
     schemas = [body.model_json_schema() for body in request_bodies()]
     nodes = [node for schema in schemas for node in (schema, *schema.get("$defs", {}).values())]
     opened = {n["title"] for n in nodes if "properties" in n and n.get("additionalProperties") is not False}
-    assert opened <= {NodeCall.__name__}, f"request bodies keep unknown keys: {opened}"
+    assert opened <= {CallPatch.__name__}, f"request bodies keep unknown keys: {opened}"
 
 
 def _dumped(document: object, *, indent: int | None = None) -> str:

@@ -1,13 +1,13 @@
-"""A fork: its trigger and the side a cut continues on, its config delta, and a rebase's request."""
+"""A fork: its trigger and the side a cut continues on, and a rebase's request."""
 
 import enum
-from typing import NamedTuple, Self
+from functools import partial
+from typing import Annotated, NamedTuple, Self
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import AfterValidator, Field, model_validator
 
-from promptpotter.domain.pipeline_schema import ManifestNodeOverlay
+from promptpotter.domain.campaign_config import ConfigPatch, refuse_past
 from promptpotter.domain.records.rounds import RoundClosedRecord
-from promptpotter.domain.spend import Budget, cycle_axes_only
 from promptpotter.domain.strict_model import FrozenModel
 
 
@@ -77,24 +77,6 @@ if _undirected:
 del _undirected
 
 
-class ConfigOverrides(FrozenModel):
-    """A fork's campaign-config delta, in which an absent field inherits the parent's value."""
-
-    # Laid axis by axis over the parent's `optimization.budget`.
-    budget: Budget = Budget()
-    # Laid key by key onto the parent's `optimization.nodes`; nothing here switches the manifest.
-    nodes: dict[str, ManifestNodeOverlay] = Field(default_factory=dict)
-    # Laid part by part over the parent's `CampaignConfig.evaluator`; `{name: E}` is the `evaluator:name=E` lens.
-    evaluator: dict[str, str] = Field(default_factory=dict)
-
-    _cycle_axes = field_validator("budget")(cycle_axes_only)
-
-
-def lens_overrides(part: tuple[str, str] | None) -> ConfigOverrides:
-    """The `evaluator:<name>=<expression>` lens as a fork's delta, or no delta without one."""
-    return ConfigOverrides(evaluator=dict([part])) if part else ConfigOverrides()
-
-
 class ForkRemainder(FrozenModel):
     """What a cycle's rounds cap has left, which an offshoot takes as its own."""
 
@@ -115,11 +97,6 @@ class ForkRemainder(FrozenModel):
         if self.rounds is None:
             return self
         return self.model_copy(update={"rounds": max(cut_round - 1, 0) + self.rounds})
-
-    def under(self, overrides: ConfigOverrides) -> ConfigOverrides:
-        """A rounds axis the overrides NAME wins, ``0`` and a lift included."""
-        left = Budget() if self.rounds is None else Budget(rounds=self.rounds)
-        return overrides.model_copy(update={"budget": left.over(overrides.budget)})
 
 
 class ForkSpec(FrozenModel):
@@ -142,7 +119,7 @@ class RebaseRequest(FrozenModel):
     # The cut: the first round the fork runs, every round below it lifted.
     fork_from_round: int = Field(ge=1)
     ask: ForkSpec
-    config_overrides: ConfigOverrides | None = None
+    config: Annotated[ConfigPatch, AfterValidator(partial(refuse_past, "rebase"))] = ConfigPatch()
     # The round the fork hangs from, re-elected to the arm a layer named; ``None`` keeps the round's own pick.
     hangs_from: RoundClosedRecord | None = None
 

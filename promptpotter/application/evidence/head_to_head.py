@@ -19,15 +19,14 @@ from promptpotter.domain.campaign import (
     Campaign,
     CampaignCycle,
     Compare,
-    DeterminismClamp,
     Purpose,
     RunSpec,
-    StoppingRule,
     bench_set_of,
     ceiling_meter,
     graded_apart,
     worked_seconds,
 )
+from promptpotter.domain.campaign_config import DeterminismClamp, StoppingRule
 from promptpotter.domain.cycle_index import RunStatus
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.cycle_state import ARM_ACTS, LINE_SPEND, ORIGIN_PAIRINGS
@@ -723,7 +722,7 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
         left_comparison=tuple(left),
         campaign_name=None if joined is None else joined.campaign_name,
         cell_identity=drawn.cell_identity,
-        run_seed=place.declaration.spec.run_seed,
+        run_seed=place.declaration.spec.config.run_seed,
         draw=place.draw,
         bench_trigger=config.bench_trigger,
         halt_at_fitness=config.optimization.halt_at_fitness,

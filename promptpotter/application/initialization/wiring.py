@@ -34,8 +34,9 @@ from promptpotter.connectors import CONNECTORS
 from promptpotter.connectors.protocol import PACKAGE_CACHE_KEY, Connector
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign import CampaignCycle
-from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig
+from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.connector import BackendUnreachableError, InProcessWorkload
+from promptpotter.domain.cycle_config import CycleConfig
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.run_wiring import BackendRevision, RunWiringRecord
 from promptpotter.domain.run_handles import PressWait
@@ -250,10 +251,7 @@ def declare_run_wiring(session: Session, budget: Budget) -> None:
 def laid_session[L: Launch](session: L, layers: ConfigLayers) -> tuple[L, CampaignConfig]:
     """The mint's `laid_config`: *session* records what its mint lays of the read, its dataset's framing as filed now."""
     config, laid = laid_config(
-        session.store,
-        layers,
-        connector=session.backend_client.connector,
-        schema=session.pipeline_read.declared_schema(),
+        session.store, layers, connector=session.backend_client.connector, read=session.pipeline_read
     )
     framing = campaign_framing(session.store, config, session.dataset)
     return replace(session, pipeline_read=session.pipeline_read.laying(laid)).framed(framing), config

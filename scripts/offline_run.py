@@ -111,7 +111,7 @@ from promptpotter.domain.arms import Measuring, candidate_label
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import BenchScore
 from promptpotter.domain.campaign import Compare
-from promptpotter.domain.campaign_config import CampaignConfig
+from promptpotter.domain.campaign_config import CampaignConfig, ConfigPatch
 from promptpotter.domain.command_events import WORKSPACE_SUBJECT, CommandRecord
 from promptpotter.domain.command_kinds import CommandKind, Door, ReadKind
 from promptpotter.domain.command_payloads import (
@@ -121,7 +121,6 @@ from promptpotter.domain.command_payloads import (
     LookaheadPress,
     MintCampaignPayload,
     PauseCyclePayload,
-    RootPatch,
     RootsPayload,
     RootStart,
     SetSampleLookaheadPayload,
@@ -132,7 +131,6 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_paths import CycleHop, Subject, sibling_cycle_id
 from promptpotter.domain.cycle_state import LEDGER_SPEND, WALKED_ANSWERS, CycleState
-from promptpotter.domain.draft_edit import CampaignLayer, OptimizationOverrides
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.phases import StopReason, stop_reason_outcome
 from promptpotter.domain.pipeline_manifest import prompt_key
@@ -370,10 +368,10 @@ def campaign_config(optimizer: str, rounds: int, knobs: dict[str, dict[str, Any]
     return CampaignConfig.model_validate(raw)
 
 
-def stated(config: CampaignConfig) -> CampaignLayer:
-    """*config* as a door states it: the layer `ConfigLayers.stating` lays over `defaults.yaml`."""
-    layer: CampaignLayer = CampaignLayer.model_validate(config.model_dump(mode="json", exclude_unset=True))
-    return layer
+def stated(config: CampaignConfig) -> ConfigPatch:
+    """*config* as a door states it."""
+    patch: ConfigPatch = ConfigPatch.model_validate(config.model_dump(mode="json", exclude_unset=True))
+    return patch
 
 
 def text_templates(config: CampaignConfig) -> dict[str, Asked]:
@@ -1508,7 +1506,7 @@ def left(stores: Stores) -> dict[str, Any]:
         "state": str(state),
         "phase": state.run_phase,
         "held": state.producer.attached or any(not job.released for job in jobs),
-        "minted_config": mint.campaign_config is not None,
+        "minted_config": mint.config is not None,
         "started": len(started),
     }
 
@@ -1548,25 +1546,25 @@ def asked_roots(
         dataset_name=DATASET,
         roots=[root_of(config) for config in configs.values()],
         into="h2h",
-        campaign_config=shared_by(configs[names[0]]),
+        config=shared_by(configs[names[0]]),
     )
     return stores, harness, start
 
 
-def shared_by(config: CampaignConfig) -> CampaignLayer:
+def shared_by(config: CampaignConfig) -> ConfigPatch:
     """What every root of a start shares: *config*'s declaration less what each root lays over it."""
     shared = config.model_dump(mode="json", exclude_unset=True)
     for knob in ("optimizer", "nodes"):
         shared["optimization"].pop(knob, None)
-    layer: CampaignLayer = CampaignLayer.model_validate(shared)
-    return layer
+    patch: ConfigPatch = ConfigPatch.model_validate(shared)
+    return patch
 
 
 def root_of(config: CampaignConfig) -> RootStart:
     """The root labelled by *config*'s optimizer, laying that optimizer and its node knobs."""
     laid = config.model_dump(mode="json", exclude_unset=True)["optimization"]
-    overrides = OptimizationOverrides.model_validate({"optimizer": laid["optimizer"], "nodes": laid.get("nodes", {})})
-    return RootStart(label=laid["optimizer"], patch=RootPatch(config_overrides=overrides))
+    own = {"optimization": {"optimizer": laid["optimizer"], "nodes": laid.get("nodes", {})}}
+    return RootStart(label=laid["optimizer"], config=ConfigPatch.model_validate(own))
 
 
 async def run_roots(workspace: Path, names: list[str], *, rounds: int, rows: int) -> dict[str, tuple[Path, str]]:

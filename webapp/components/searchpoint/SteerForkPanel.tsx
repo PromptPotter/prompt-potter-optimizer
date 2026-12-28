@@ -66,9 +66,11 @@ export function SteerForkPanel({
     start: {
       origin_prompts: seeded,
       ...(typed.length > 0 ? { snippet_versions: typed } : {}),
-      pipeline_overlay: edited,
-      config_overrides: limits?.nodes ? { nodes: limits.nodes } : {},
-      optimizer_narrowing: locks,
+      config: {
+        pipeline_overlay: edited,
+        optimizer_narrowing: locks,
+        ...(limits?.nodes ? { optimization: { nodes: limits.nodes } } : {}),
+      },
     },
     ...(limits?.budget ? { budget: limits.budget } : {}),
   };

@@ -33,7 +33,6 @@ from promptpotter.application.initialization.mint import (
     CyclePlan,
     OpenedSource,
     assert_origin_ready,
-    laid_over,
     mint,
     open_draft,
     open_source,
@@ -63,7 +62,6 @@ from promptpotter.application.jobs.launcher.admission import (
 from promptpotter.application.jobs.launcher.opening import Opening, supersede_parent, untaken_parent
 from promptpotter.application.jobs.reaper import deaths_swept, sweep
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import (
     draft_pipeline,
     draft_source,
@@ -81,7 +79,7 @@ from promptpotter.application.views.readout import checkin_readout
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle, Optimize
-from promptpotter.domain.campaign_config import CycleConfig
+from promptpotter.domain.campaign_config import ConfigPatch
 from promptpotter.domain.command_effects import LaunchAnswer, LaunchedJob
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import (
@@ -94,13 +92,11 @@ from promptpotter.domain.command_payloads import (
     SetSampleLookaheadPayload,
     StartCheckinPayload,
     StartRunPayload,
-    sent,
 )
+from promptpotter.domain.cycle_config import CycleConfig
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.job import CampaignLaunch, Job, LaunchCommand, Slot
-from promptpotter.domain.layer_fold import wire_value
 from promptpotter.domain.money_admit import LaunchAsk
-from promptpotter.domain.pipeline_schema import NodeConfigParam
 from promptpotter.domain.records.box import Box
 from promptpotter.domain.records.lineage import ArmAct, CutRead, CycleStart
 from promptpotter.domain.refusal import Refusal, RefusalError
@@ -129,17 +125,18 @@ def fork_lay(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> tu
     it runs. Refused where its asker may not babysit its steer (decisions.md § 0005), then by the lay itself: a steer the
     rounds it keeps would overrule, an evaluator that asks another reply than they were sent under, an unknown candidate,
     a knob its optimizer does not take."""
-    if steer_verdict(stores, permitted_models(stores, at), payload.start.laid) == "refused":
+    steer = payload.start.config.block("pipeline_overlay")
+    if steer_verdict(stores, permitted_models(stores, at), steer) == "refused":
         raise NotFoundError("Not found", code="not_found")
-    if payload.keep_rounds and payload.start.pipeline_overlay:
-        named = ", ".join(f"{node}.{key}" for node, keys in payload.start.pipeline_overlay.items() for key in keys)
+    if payload.keep_rounds and steer:
+        named = ", ".join(f"{node}.{key}" for node, keys in steer.items() for key in keys)
         said = f"A rewind keeps rounds that carry their own settings, so its steer of {named} would never run."
         raise OperatorInputError(f"{said} Steer without `--rewind` (`keep_rounds`) to start from an edited origin.")
     cut = cut_read(stores, at, payload)
     laid = fork_config(stores, at, payload.start, cut)
-    select_optimizer(laid.config.optimization, stores.root)
-    forked = (ran := resolved(stores, at)).configured_as(laid.config)
+    forked = replace(ran := resolved(stores, at), cycle=laid)
     forked.refuse_unoffered()
+    forked.proven_evaluator()
     if payload.keep_rounds and not forked.asks_as(ran):
         reads = ", ".join(fitness_rows(laid.config)) or "the evaluator's `fitness`"
         said = f"A rewind keeps rounds sent under their own reply form, and {reads} asks another: none would replay."
@@ -150,9 +147,9 @@ def fork_lay(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> tu
 def fork_press(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> ForkCyclePayload:
     """*payload* as asked, its start cut to what moved off what the fork of *at* starts from: the named candidate's
     own start (its prompts, and each row its pipeline read serves at it), or with none named what the cut lays with
-    no arm under it (`campaign_config.py::LaidSpan.at_cut`: no prompt, and each row *at* serves). A prompt node rides
-    where its fields differ, an overlay key where its value differs in its row's type, a snippet version where a
-    prompt that rides holds its text, a lock as asked."""
+    no arm under it (`campaign_store.py::CampaignStore.cut_span`: no prompt, and each row *at* serves). A prompt node
+    rides where its fields differ, an overlay key where its value differs or its node's `model` moves, which drops what
+    the old one was sent with, a snippet version where a prompt that rides holds its text, all else as asked."""
     start, named = payload.start, named_candidate(payload)
     subject, own = Subject.of((at.hop,)), {}
     if named is not None:
@@ -160,36 +157,22 @@ def fork_press(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> 
         arm = stores.campaigns.standing_rounds(at.hop, moment=None).at(named.round).arms.get(named.arm)
         own = {} if arm is None else arm.state.individual.prompts
     prompts = {n: p for n, p in start.origin_prompts.items() if n not in own or p.fields != own[n].fields}
-    overlay: dict[str, dict[str, Any]] = {}
-    if start.pipeline_overlay:
-        rows = resolve_pipeline_for_campaign(stores, at.campaign, at=subject).node_config_schema
-        for node, keys in start.pipeline_overlay.items():
-            served = {row.key: row for row in rows.get(node, [])}
-            if moved := {key: value for key, value in keys.items() if _moved(value, served.get(key))}:
-                overlay[node] = moved
+    config = start.config.stated
+    if typed := config.pop("pipeline_overlay", None):
+        rows, overlay = resolve_pipeline_for_campaign(stores, at.campaign, at=subject).node_config_schema, {}
+        for node, keys in typed.items():
+            served = {row.key: row.value for row in rows.get(node, [])}
+            # A clear is the lay's to answer (`fork_lay`).
+            moved = {k: v for k, v in keys.items() if v is None or k not in served or v != served[k]}
+            if moved:
+                overlay[node] = keys if "model" in moved else moved
+        config |= {"pipeline_overlay": overlay} if overlay else {}
     texts = [text for prompt in prompts.values() for text in prompt.fields.values()]
     versions = [v for v in start.snippet_versions or () if any(v.text in text for text in texts)]
     cut = CycleStart(
-        origin_prompts=prompts,
-        pipeline_overlay=overlay,
-        config_overrides=start.config_overrides,
-        optimizer_narrowing=start.optimizer_narrowing,
-        snippet_versions=versions or None,
+        origin_prompts=prompts, config=ConfigPatch.model_validate(config), snippet_versions=versions or None
     )
     return ForkCyclePayload(**{**dict(payload), "start": cut})
-
-
-def _moved(asked: object, row: NodeConfigParam | None) -> bool:
-    """Whether *asked* differs from what *row* serves, read in the row's type: a word typed at a door is read as every
-    door reads it (`layer_fold.py::wire_value`) where the row holds no text."""
-    if row is None:
-        return True
-    if isinstance(asked, str) and row.value is not None and not isinstance(row.value, str):
-        try:
-            asked = wire_value(asked, text=False)
-        except ValueError:
-            return True
-    return bool(asked != row.value)
 
 
 class Planned(NamedTuple):
@@ -308,11 +291,7 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
                 dataset = offered_dataset(stores, payload.dataset_name)
             else:
                 dataset = await asyncio.to_thread(documents_definition, stores.dataset_roots, documents)
-            layers = ConfigLayers.of(stores.root, dataset, payload.campaign_config).over(sent(payload.optimization))
-            if payload.dataset_split is not None:
-                layers = laid_over(layers, {"dataset_split": sent(payload.dataset_split)})
-            if payload.run_seed is not None:
-                layers = laid_over(layers, {"run_seed": payload.run_seed})
+            layers = ConfigLayers(dataset.campaign_layers, {} if payload.config is None else payload.config.stated)
             await refuse_unreachable(stores, dataset, dataset.owner, dataset.endpoint)
             source = open_source(stores, dataset, layers, program=self.program, rows=self.rows, documents=documents)
         async with source as opened:
@@ -404,7 +383,8 @@ def fork_preview(stores: Stores, hop: CycleHop, payload: ForkCyclePayload) -> Fo
     at, refusal = stores.campaigns.campaign_cycle(hop), None
     start = start_of(stores, payload, uuid4().hex)
     assert isinstance(start, _Fork)
-    steer = steer_verdict(stores, permitted := permitted_models(stores, at), start.payload.start.laid)
+    overlay = start.payload.start.config.block("pipeline_overlay")
+    steer = steer_verdict(stores, permitted := permitted_models(stores, at), overlay)
     try:
         refuse_money(stores, [start.laid()[2]])
     except PotterError as refused:
@@ -630,7 +610,7 @@ class _RootsAsked:
 
     def over(self, layers: ConfigLayers) -> ConfigLayers:
         budget = self.budget.model_dump(mode="json", exclude_unset=True)
-        return layers.over({"budget": budget}) if self.fenced and budget else layers
+        return layers.beside({"optimization": {"budget": budget}}) if self.fenced and budget else layers
 
 
 def _roots_asked(stores: Stores, dataset_name: str, payload: RootsPayload, command_id: str) -> _RootsAsked | None:
@@ -647,7 +627,7 @@ def _roots_asked(stores: Stores, dataset_name: str, payload: RootsPayload, comma
                 raise OperatorInputError(
                     f"{address} measured {source.dataset_name}, this start {dataset_name}: start it on its own dataset"
                 )
-            root, held = RootStart(label=root.label, from_=address, patch=root.patch), source
+            root, held = root.model_copy(update={"from_": address}), source
         roots.append(root)
     compared, copies = len(roots) > 1, payload.copies
     named = campaign_asked(stores, payload.into, command_id, held if copies else None)

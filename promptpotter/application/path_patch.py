@@ -13,14 +13,7 @@ from typing import Annotated, Any, Literal, Union, get_args, get_origin
 
 from pydantic import BaseModel
 
-from promptpotter.domain.command_payloads import (
-    ROOT_GRAMMAR,
-    SET_GRAMMAR,
-    RootPatch,
-    RootStart,
-    StartCheckinPayload,
-    sent,
-)
+from promptpotter.domain.command_payloads import ROOT_GRAMMAR, SET_GRAMMAR, RootStart, StartCheckinPayload
 from promptpotter.domain.layer_fold import wire_value
 from promptpotter.shared.errors import OperatorInputError
 
@@ -49,11 +42,13 @@ def _members(annotation: object) -> list[object]:
 
 def _laid(into: object, annotation: object, rest: list[str], raw: str, path: str) -> Any:
     """*raw* laid at *rest* under a field typed *annotation*: a model by its fields, a mapping by
-    any key, ``Any`` as it comes; at the leaf text keeps *raw*, or what it holds where it is one JSON string whole
-    (`spelled`), a closed set naming the word keeps it, and ``Any`` keeps a word that is no JSON for its own model to
-    judge."""
+    any key, ``Any`` as it comes; at the leaf ``null`` clears, text keeps *raw*, or what it holds where it is one JSON
+    string whole (`spelled`), a closed set naming the word keeps it, and ``Any`` keeps a word that is no JSON for its
+    own model to judge."""
     members = _members(annotation)
     if not rest:
+        if raw == "null":
+            return None
         words = [w for m in members for w in _words(m)]
         if str in members and raw.startswith('"'):
             with contextlib.suppress(ValueError):
@@ -80,10 +75,13 @@ def _laid(into: object, annotation: object, rest: list[str], raw: str, path: str
 def _lay(body: dict[str, Any], model: type[BaseModel], path: list[str], raw: str, whole: str) -> Any:
     head, *rest = path
     info = model.model_fields.get(head)
-    if info is None and model.model_config.get("extra") != "allow":
-        raise OperatorInputError(
-            f"{whole!r} names no field of {model.__name__}: {head!r} is not one of {', '.join(model.model_fields)}."
-        )
+    if info is None:
+        if model.model_config.get("extra") != "allow":
+            raise OperatorInputError(
+                f"{whole!r} names no field of {model.__name__}: {head!r} is not one of {', '.join(model.model_fields)}."
+            )
+        # A node's own key, its dots included.
+        head, rest = ".".join(path), []
     body[head] = _laid(body.get(head), Any if info is None else info.annotation, rest, raw, whole)
     return body
 
@@ -120,28 +118,30 @@ def _knob_split(spec: str) -> list[str]:
 
 
 def root_request(raw: str) -> dict[str, Any]:
-    """`from` is the address it starts from; every other path is its patch's own."""
+    """`from` is the address it starts from; every other path is the root's own."""
     label, sep, spec = raw.partition(":")
     pairs = set_pairs(_knob_split(spec)) if spec else []
     sources = [value for path, value in pairs if path == "from"]
     if not label or bool(sep) != bool(spec) or len(sources) > 1:
         raise OperatorInputError(f"a root is spelled {ROOT_GRAMMAR}, got {raw!r}")
-    root = {"label": label, "patch": path_patch(RootPatch, [pair for pair in pairs if pair[0] != "from"])}
+    if said := {"label", "from_"} & {path for path, _ in pairs}:
+        raise OperatorInputError(f"`{said.pop()}` is no setting of a root, spelled {ROOT_GRAMMAR}, got {raw!r}")
+    root = {**path_patch(RootStart, [pair for pair in pairs if pair[0] != "from"]), "label": label}
     return {**root, "from_": sources[0]} if sources else root
 
 
 def root_spec(root: RootStart) -> str:
     sets = [] if root.from_ is None else [f"from={root.from_}"]
-    sets += path_sets(root.patch.model_dump(mode="json", exclude_unset=True))
+    sets += path_sets(root.model_dump(mode="json", exclude_unset=True, include={"origin_prompts", "config"}))
     return ":".join([root.label, ",".join(sets)] if sets else [root.label])
 
 
 def path_sets(laid: Mapping[str, Any], under: str = "") -> list[str]:
-    """Each leaf of *laid* at its dotted path, as `path_patch` lays it; a node's knob is laid as JSON (`_laid`), a string's quotes included."""
+    """Each leaf of *laid* at its dotted path, as `path_patch` lays it: a node call's key whole, a node's knob as JSON."""
     out = []
     for key, value in laid.items():
         path = f"{under}{key}"
-        if isinstance(value, dict) and value:
+        if isinstance(value, dict) and value and not re.search(r"\bpipeline_overlay\.[^.]+\.$", under):
             out += path_sets(value, f"{path}.")
         else:
             out.append(f"{path}={json.dumps(value) if '.nodes.' in path else spelled(value)}")
@@ -151,7 +151,7 @@ def path_sets(laid: Mapping[str, Any], under: str = "") -> list[str]:
 def spelled(value: object) -> str:
     """A text as it stands, or as the JSON string it is where it would read as another: it holds a next knob, opens as
     a JSON value or carries outer space."""
-    if not isinstance(value, str) or value != value.strip() or value.startswith(("[", "{", '"')):
+    if not isinstance(value, str) or value != value.strip() or value == "null" or value.startswith(("[", "{", '"')):
         return json.dumps(value)
     return json.dumps(value) if _NEXT_KNOB.search(value) else value
 
@@ -165,8 +165,8 @@ def start_command(press: StartCheckinPayload) -> str:
     """*press* as a terminal takes it, whole: the line parses back to the same press."""
     flags: list[tuple[str, Any]] = [("draft_id", press.draft_id), ("into", press.into)]
     flags += [("roots", root_spec(root)) for root in press.roots]
-    for part in ("budget", "lookahead"):
-        flags += [(f"{part}.{name}", value) for name, value in sent(getattr(press, part)).items()]
+    parts = press.model_dump(mode="json", exclude_unset=True, include={"budget", "lookahead"})
+    flags += [(f"{part}.{name}", value) for part, held in parts.items() for name, value in (held or {}).items()]
     line = [str(press.kind.cli_verb)]
     for path, value in flags:
         if value is not None and value is not False:

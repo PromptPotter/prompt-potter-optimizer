@@ -1,76 +1,13 @@
-import functools
 import json
-import types
-from collections.abc import Collection
-from typing import Annotated, Any, Union, get_args, get_origin
+from functools import partial
+from typing import Annotated, Any
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, create_model
-from pydantic.fields import FieldInfo
+from pydantic import AfterValidator, ConfigDict, Field
 
-from promptpotter.domain.campaign_config import CampaignConfig, FormulaText, Knob, OptimizationConfig
-from promptpotter.domain.layer_fold import Unbounded
+from promptpotter.domain.campaign_config import ConfigPatch, refuse_past
 from promptpotter.domain.opt_search_point import CarriesSnippetVersions
 from promptpotter.domain.optimizer_template import AUTHORED_ROOT, PROMPT_FIELDS, authored_output_schema
-from promptpotter.domain.spend import LIFTABLE
 from promptpotter.domain.strict_model import StrictModel, UploadBytes
-
-
-@functools.cache
-def _partial(model: type[BaseModel], *, only: Collection[str] | None = None, **nested: Any) -> Any:
-    """*model*'s fields, or *only* the ones named, each optional with no default: a layer names
-    only what it sets, a nested instance's keys included, so only the fold is read whole. A ``null``
-    clears, so a `LIFTABLE` knob's "none" is a word here."""
-    fields: dict[str, Any] = {}
-    for name, info in model.model_fields.items():
-        if only is not None and name not in only:
-            continue
-        bounds = [m for m in info.metadata if m is not LIFTABLE and not isinstance(m, Knob)]
-        annotation: Any = nested.get(name) or _partial_of(info.annotation)
-        if LIFTABLE in info.metadata:
-            annotation |= Unbounded
-        fields[name] = (Annotated[annotation | None, *bounds, FieldInfo(description=info.description)], None)
-    return create_model(f"_{model.__name__}Fields", __base__=StrictModel, **fields)
-
-
-def _partial_of(annotation: object) -> Any:
-    """*annotation* with each model the fold lays key by key as its partial: a list is laid whole,
-    and a model requiring no field is its own (a node's call keeps its backend's keys)."""
-    origin, args = get_origin(annotation), get_args(annotation)
-    if isinstance(annotation, type) and issubclass(annotation, BaseModel):
-        required = any(info.is_required() for info in annotation.model_fields.values())
-        return _partial(annotation) if required else annotation
-    if origin is Annotated:
-        return Annotated[_partial_of(args[0]), *args[1:]]
-    if origin in (Union, types.UnionType):
-        return Union[tuple(_partial_of(a) for a in args)]  # noqa: UP007
-    return types.GenericAlias(dict, (args[0], _partial_of(args[1]))) if origin is dict else annotation
-
-
-# An edit's `optimization` takes no `budget`: a launch's bound is its payload's own field, the one
-# door on every launch kind; a declaration's (`CampaignLayer`) is its standing budget.
-class OptimizationOverrides(
-    _partial(OptimizationConfig, only=("optimizer", "nodes", "arm_gate", "halt_at_fitness"))  # type: ignore[misc]
-):
-    """An ``optimization`` an operator sends: a check-in edit's, a mint's, a root's,
-    laid over the one it names. Every other knob is the dataset's declaration."""
-
-
-class ConfigEdit(
-    _partial(CampaignConfig, optimization=OptimizationOverrides, evaluator=dict[str, FormulaText | None])  # type: ignore[misc]
-):
-    """A check-in edit's ``config``, by `CampaignConfig`'s own paths. Only the fields sent move
-    anything: its ``exclude_unset`` dump is a layer of `campaign_config.py::CAMPAIGN_RULE`'s fold."""
-
-
-class OptimizationLayer(_partial(OptimizationConfig)):  # type: ignore[misc]
-    """One layer of a declaration's ``optimization``: every knob, its budget the standing one."""
-
-
-class CampaignLayer(_partial(CampaignConfig, optimization=OptimizationLayer)):  # type: ignore[misc]
-    """One layer of a ``campaign`` declaration, by `CampaignConfig`'s own paths: a definition
-    file's, or a mint's stand-in for the dataset's own. Its budget is the declaration's standing
-    one at every door (`authored.py::ConfigLayers.of`); a knob it does not name (a retired one)
-    refuses where the layer is read."""
 
 
 # The shipped datasets' largest schema is 293 characters of JSON.
@@ -123,10 +60,10 @@ class EditDraftPatch(CarriesSnippetVersions):
         description="Answers to the last turn's questions on the task, by question. They join the task's text, or the "
         "text that turn proposed where none is set, and owe it a turn.",
     )
-    config: ConfigEdit | None = Field(
+    config: Annotated[ConfigPatch, AfterValidator(partial(refuse_past, "check-in"))] | None = Field(
         default=None,
         description="Laid over the draft's config by `CampaignConfig`'s rule per key: an absent "
-        "key leaves its value, `null` drops the draft's own so the layer below shows through, and "
+        "key leaves its value, `null` clears it (refused where that moves nothing), and "
         '`""` is the empty string. An `evaluator` mapping lays its parts name by name over the '
         "map the draft runs; a part it lays is the operator's, never re-drafted by an upload's columns.",
     )
@@ -163,8 +100,7 @@ class EditDraftPatch(CarriesSnippetVersions):
 
     def prompt_texts(self) -> list[str]:
         """The prompt text it sets: each origin prompt field, and each optimizer node's prompt fields."""
-        config = self.config.model_dump(exclude_unset=True) if self.config else {}
-        nodes = (config.get("optimization") or {}).get("nodes") or {}
+        nodes = {} if self.config is None else self.config.block("optimization", "nodes")
         return [
             *(text for fields in (self.origin_prompts or {}).values() for text in fields.values()),
             *(

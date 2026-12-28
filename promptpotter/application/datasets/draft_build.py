@@ -51,7 +51,7 @@ from promptpotter.domain.checkin_draft import (
 from promptpotter.domain.command_events import CommandRecord, draft_subject
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.draft_edit import EditDraftPatch
-from promptpotter.domain.layer_fold import UNBOUNDED, Layer
+from promptpotter.domain.layer_fold import Layer
 from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.money_text import budget_text
 from promptpotter.domain.origin_provenance import Provenance
@@ -218,12 +218,10 @@ def row_proposals(draft: DraftFile, pipeline: Resolution) -> list[RaisedCommand]
 def part_refusal(pipeline: Resolution, patch: EditDraftPatch) -> PotterError | None:
     """What refuses the evaluator parts *patch* lays over *pipeline*, answered, never raised: asked before a proposal
     offers them, as the edit that applies them is."""
-    if patch.config is None or not (
-        sent := patch.config.model_dump(mode="json", include={"evaluator"}, exclude_unset=True)
-    ):
+    if patch.config is None or not (parts := patch.config.block("evaluator")):
         return None
     try:
-        pipeline.overlaid(Layer("proposal", sent)).proven_evaluator()
+        pipeline.overlaid(Layer("proposal", {"evaluator": parts})).proven_evaluator()
     except (OperatorInputError, ScoringFormulaError) as refused:
         return refused
     return None
@@ -390,8 +388,6 @@ def setup_schema(
     over = "with no rounds cap" if rounds is None else f"over {'1 round' if rounds == 1 else f'up to {rounds} rounds'}"
     said = "Stop once the adopted prompt, measured again, surely reaches this; blank never stops on fitness."
     halt = _field(OptimizationConfig.model_json_schema(), "halt_at_fitness", "Halt at fitness", said)
-    # What its blank states, over a halt the dataset declares: a null would let that one show through.
-    halt["blank"] = UNBOUNDED
     data = {
         "slug": _field(patch, "slug", "Name"),
         "column_query": column("column.query", "Input column"),
@@ -409,7 +405,7 @@ def setup_schema(
     if isinstance(draft.basis, UploadBasis):
         said = "The search never reads them, and grading on them is a press of its own, so a start costs nothing more."
         bench = _field(config.dataset_split.model_json_schema(), "bench", "Rows kept for the final check", said)
-        campaign["dataset_split"] = _object({"bench": bench})
+        campaign["dataset_split"] = _object({"bench": bench}, required=["bench"])
     run = {
         "config": _object(campaign, title="This campaign"),
         "budget": _object(

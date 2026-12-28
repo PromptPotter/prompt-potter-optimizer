@@ -13,6 +13,7 @@ from edges.spend_world import _billing_on, _sent_on
 from promptpotter.application.maintenance.archive_maintenance import purge_cold_store
 from promptpotter.application.scoring.sample_measurement import emit_replayed_step_tokens
 from promptpotter.config.settings import settings
+from promptpotter.domain.campaign_config import ConfigPatch
 from promptpotter.domain.cycle_line import CYCLE, last
 from promptpotter.domain.cycle_state import LEDGER_SPEND, spans_spend
 from promptpotter.domain.pipeline_params import NodeCall
@@ -60,8 +61,7 @@ def _bill_calls(log: CycleEventLog, n: int, *, stores: Stores | None = None) -> 
 
 
 def _seed(log: CycleEventLog, model: str) -> None:
-    overlay = {"llm_only": {"model": model}}
-    log.append(CycleMintedRecord(start=CycleStart(pipeline_overlay=overlay)))
+    log.append(CycleMintedRecord(start=CycleStart(config=ConfigPatch(pipeline_overlay={"llm_only": {"model": model}}))))
 
 
 def _tailed(log: CycleEventLog, stores: Stores | None = None) -> tuple[float, int, CycleStart | None]:

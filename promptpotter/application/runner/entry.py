@@ -45,7 +45,7 @@ from promptpotter.domain.command_payloads import ForkCyclePayload, StartRunPaylo
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_result import CycleFinal
 from promptpotter.domain.cycle_state import CYCLE_TIMELINES, LEDGER_SPEND, CycleState, wall_clock_of
-from promptpotter.domain.fork import ConfigOverrides, RebaseRequest
+from promptpotter.domain.fork import RebaseRequest
 from promptpotter.domain.job import Job
 from promptpotter.domain.optimizer_state import StateSlice
 from promptpotter.domain.paired_reading import RoundArm
@@ -178,7 +178,7 @@ async def open_line(
 
 
 def _cut_rebase_fork(session: Session, rebase_req: RebaseRequest, learned: dict[str, StateSlice]) -> CycleHop:
-    """``config_overrides`` land on the fork's start, which its resolution lays (`onto_fork`). The fork's cap is what
+    """The request's ``config`` lands on the fork's start, which its resolution lays (`onto_fork`). The fork's cap is what
     its line has left; its working state is what the optimizer *learned* on the line up to the fire that asked for the
     fork, since the cut rewinds the line, never that. A re-election is the round it hangs from, so the line continues
     from the arm a layer named. Untaken: `onto_fork` takes it."""
@@ -191,7 +191,7 @@ def _cut_rebase_fork(session: Session, rebase_req: RebaseRequest, learned: dict[
         cut,
         rebase_req.ask,
         named=None if picked is None else RoundArm(round=cut - 1, arm=picked),
-        rebased=rebase_req.config_overrides or ConfigOverrides(),
+        rebased=rebase_req.config,
     )
     branch = hung or store.standing_rounds(fork, moment=None).rounds[cut - 1]
     store.append(fork, branch.restated(branch.optimizer_state.model_copy(update={"slices": learned})))

@@ -29,7 +29,7 @@ from promptpotter.application.datasets.loaders import samples_from_dicts
 from promptpotter.application.embedded_run import DefinitionDocuments, run_campaign
 from promptpotter.application.maintenance.landing import entry_root
 from promptpotter.connectors.dspy_module import PROGRAM_NODE, SCORE_KEY, DspyProgram, dataset_pipeline
-from promptpotter.domain.draft_edit import CampaignLayer, OptimizationLayer
+from promptpotter.domain.campaign_config import ConfigPatch
 from promptpotter.domain.export import PromptExport
 from promptpotter.domain.phases import STOP_REASON_INFO, StopOutcome
 from promptpotter.domain.run_mode import RunMode
@@ -39,11 +39,11 @@ from promptpotter.domain.spend import Budget
 logger = logging.getLogger(__name__)
 
 
-def compile_loop(**knobs: Any) -> OptimizationLayer:
+def compile_loop(**knobs: Any) -> ConfigPatch:
     """The knobs a compile sets, laid over `defaults.yaml` as its definition will be: refused here."""
-    loop: OptimizationLayer = OptimizationLayer.model_validate(knobs)
+    loop: ConfigPatch = ConfigPatch.model_validate({"optimization": knobs})
     root = entry_root()
-    ConfigLayers.stating(root, CampaignLayer(optimization=loop)).config(root)
+    ConfigLayers.over_defaults(root, loop.stated).config(root)
     return loop
 
 
@@ -65,7 +65,7 @@ class PromptPotterOpt(Teleprompter):  # type: ignore[misc]  # dspy is follow_imp
         *,
         metric: Callable[[Any, Any], Any],
         dataset_name: str,
-        loop: OptimizationLayer | None = None,
+        loop: ConfigPatch | None = None,
         node: Node | None = None,
         task_description: str = "",
         scoring: str = f"clamp({SCORE_KEY})",
@@ -114,9 +114,9 @@ class PromptPotterOpt(Teleprompter):  # type: ignore[misc]  # dspy is follow_imp
                 allowed=self.node.allowed,
             ),
             campaign={
+                **self.loop.stated,
                 # The caller's metric already graded the sample; the formula carries it through.
                 "evaluator": {"fitness": self.scoring},
-                "optimization": self.loop.model_dump(mode="json", exclude_unset=True),
                 "optimizer_narrowing": {PROGRAM_NODE: {key: {"open": True} for key in self.node.tune}},
             },
             description=self.task_description,

@@ -9,7 +9,7 @@ import logging
 import shlex
 import signal
 import sys
-from collections.abc import Callable, Coroutine, Iterator, Sequence
+from collections.abc import Callable, Coroutine, Iterator, Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -38,7 +38,7 @@ from promptpotter.application.views.render import answers
 from promptpotter.application.views.render.phase import refusal_text, render_completion, stop_next_lines
 from promptpotter.config.logging import setup_logging
 from promptpotter.domain.campaign import ceiling_meter
-from promptpotter.domain.campaign_config import CAMPAIGN_RULE
+from promptpotter.domain.campaign_config import CAMPAIGN_RULE, ConfigPatch
 from promptpotter.domain.checkin_draft import OriginResolution
 from promptpotter.domain.command_effects import LaunchAnswer, LaunchedJob
 from promptpotter.domain.command_kinds import CommandKind, Door
@@ -51,10 +51,9 @@ from promptpotter.domain.command_payloads import (
     ResolveOriginPayload,
     StartCheckinPayload,
     StartRunPayload,
-    sent,
 )
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.draft_edit import CampaignLayer, EditDraftPatch, OptimizationOverrides
+from promptpotter.domain.draft_edit import EditDraftPatch
 from promptpotter.domain.job import Job
 from promptpotter.domain.layer_fold import Layer, fold_layers
 from promptpotter.domain.phases import StopOutcome, StopReason, stop_reason_outcome, worst_exit
@@ -62,7 +61,6 @@ from promptpotter.domain.records.box import Box
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.said import said_text
-from promptpotter.domain.spend import Budget
 from promptpotter.domain.spend_rows import MeteredSpend
 from promptpotter.domain.strict_model import UPLOAD_READ_BYTES
 from promptpotter.presentation.cli.first_run import ensure_api_key
@@ -206,10 +204,19 @@ def _confirmed(prompt: str, *, context: str = "") -> bool | None:
         return False
 
 
-# A dataset name confirms no check-in field: its `--set` lays the campaign knobs alone.
-_KNOBS = "config.optimization"
-_SPLIT = "config.dataset_split"
-_SEED = "config.run_seed"
+def _config(args: argparse.Namespace, typed: Mapping[str, Any]) -> dict[str, Any]:
+    """`--config`'s `campaign` section under what `--set config.…` *typed*: one patch."""
+    filed = campaign_file_block(Path(args.config)) if args.config else {}
+    asked = [OperatorInputError.validating(ConfigPatch, part, under=("config",)).stated for part in (filed, typed)]
+    return fold_layers(CAMPAIGN_RULE, [Layer("asked", part) for part in asked], as_patch=True).document
+
+
+def _config_sets(args: argparse.Namespace) -> dict[str, Any]:
+    """`--set` where no draft is edited: a config's paths alone."""
+    pairs = set_pairs(args.sets)
+    if stray := [path for path, _ in pairs if not path.startswith("config.")]:
+        raise OperatorInputError(f"--set {', '.join(stray)} edits a draft, and this opens none: set config.PATH=VALUE.")
+    return dict(path_patch(CycleStart, pairs).get("config", {}))
 
 
 def _task_text(args: argparse.Namespace) -> str | None:
@@ -281,13 +288,15 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
         raise OperatorInputError("a check-in starts from a FILE or a kept --draft, one of them.")
     if args.step_rounds is not None:
         raise OperatorInputError("--step-rounds steps a dataset NAME's start; bound a check-in's by --max-rounds.")
-    block = campaign_file_block(Path(args.config)) if args.config else {}
-    stated = OperatorInputError.validating(CampaignLayer, block)
-    layer = stated.model_dump(mode="json", exclude_unset=True, exclude={"optimization": {"budget"}})
-    OperatorInputError.validating(OptimizationOverrides, layer.get("optimization") or {}, under=(_KNOBS,))
+    typed = path_patch(EditDraftPatch, set_pairs(args.sets))
+    if config := _config(args, typed.pop("config", None) or {}):
+        typed["config"] = config
     start = {
-        # The launch's own bound, which no draft holds; its flags lay over the file's.
-        "budget": {**sent(stated.optimization and stated.optimization.budget), **sent(budget_from_args(args))},
+        # The launch's own bound, which no draft holds; its flags lay over the config's.
+        "budget": {
+            **((config.get("optimization") or {}).pop("budget", None) or {}),
+            **budget_from_args(args).model_dump(mode="json", exclude_unset=True),
+        },
         "lookahead": lookahead_from_args(args),
         "roots": [root_request(raw) for raw in args.roots],
         "into": args.into,
@@ -296,15 +305,10 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
     named = {k: v for k, v in flagged.items() if v is not None}
     if args.files:
         named["files"] = await asyncio.to_thread(_files_beside, args.files)
-    laid_sets = path_patch(EditDraftPatch, set_pairs(args.sets))
-    if twice := sorted(named.keys() & laid_sets.keys()):
+    if twice := sorted(named.keys() & typed.keys()):
         raise OperatorInputError(f"{', '.join(twice)} is given by --set and by its own flag, one of them.")
-    typed = laid_sets | named
+    typed |= named
     # All refused before the file is read, which then names the draft; one edit, so it is laid whole or not at all.
-    OperatorInputError.validating(EditDraftPatch, typed)
-    layers = [Layer("file", layer), Layer("typed", typed.get("config") or {})]
-    if config := fold_layers(CAMPAIGN_RULE, layers, as_patch=True).document:
-        typed["config"] = config
     patch = OperatorInputError.validating(EditDraftPatch, typed)
     OperatorInputError.validating(StartCheckinPayload, {"draft_id": args.draft or "to-ingest", **start})
     draft_id = args.draft or await _ingested(args, dispatcher)
@@ -384,28 +388,15 @@ def _named_mint(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Mint
             f"--file is read by a check-in, and a dataset name opens none: `open-dataset-draft {args.dataset}` does, "
             "then `new --draft ID --file PATH`."
         )
-    taken = (f"{_KNOBS}.", f"{_SPLIT}.", f"{_SEED}=")
-    if stray := [s.partition("=")[0] for s in args.sets if not s.startswith(taken)]:
-        raise OperatorInputError(
-            f"--set {', '.join(stray)} edits a draft, and a dataset name opens none. On a name: {_KNOBS}.<knob>, "
-            f"{_SPLIT}.<count> or {_SEED}."
-        )
-    pairs, axis = set_pairs(args.sets), f"{_KNOBS}.budget."
-    config = path_patch(EditDraftPatch, [pair for pair in pairs if not pair[0].startswith(axis)]).get("config", {})
-    # The launch's own bound, which no draft holds; its flags lay over it.
-    capped = path_patch(Budget, [(path.removeprefix(axis), raw) for path, raw in pairs if path.startswith(axis)])
     return OperatorInputError.validating(
         MintCampaignPayload,
         {
             "dataset_name": args.dataset,
             "roots": [root_request(raw) for raw in args.roots],
             "into": args.into,
-            "dataset_split": config.get("dataset_split"),
-            "run_seed": config.get("run_seed"),
-            "optimization": config.get("optimization"),
-            "campaign_config": args.config and campaign_file_block(Path(args.config)),
+            "config": _config(args, _config_sets(args)) or None,
             "task_text": _task_text(args),
-            "budget": {**capped, **budget_from_args(args).model_dump(exclude_unset=True)},
+            "budget": budget_from_args(args),
             "step_rounds": args.step_rounds,
             "lookahead": lookahead_from_args(args),
         },
@@ -499,7 +490,7 @@ async def _watch_all(args: argparse.Namespace, dispatcher: CommandDispatcher, an
 
 
 def _payload(args: argparse.Namespace, hop: CycleHop) -> StartRunPayload | ForkCyclePayload:
-    """The whole payload the flags spell, refused as every door refuses one: a `--rewind` or a `--steer` cuts a fork."""
+    """The whole payload the flags spell, refused as every door refuses one: a `--rewind` or a `--set` cuts a fork."""
     shared = {
         "address": hop.address,
         "budget": budget_from_args(args),
@@ -508,27 +499,15 @@ def _payload(args: argparse.Namespace, hop: CycleHop) -> StartRunPayload | ForkC
     }
     if args.step_rounds is not None:
         shared["step_rounds"] = args.step_rounds
-    if args.rewind_to_round is None and not args.steer:
+    if args.rewind_to_round is None and not args.sets:
         return OperatorInputError.validating(StartRunPayload, shared)
     fork = {
         "round": args.rewind_to_round or 0,
         "keep_rounds": args.rewind_to_round is not None,
         "reason": args.rewind_reason.strip(),
-        "start": CycleStart(pipeline_overlay=_steer_overlay(args.steer or [])),
+        "start": {"config": _config_sets(args)},
     }
     return OperatorInputError.validating(ForkCyclePayload, {**shared, **fork})
-
-
-def _steer_overlay(specs: list[str]) -> dict[str, dict[str, str]]:
-    """Split only: the server reads each value in its param's declared type (`campaign_config.py::LaidSpan.typed`)."""
-    overlay: dict[str, dict[str, str]] = {}
-    for spec in specs:
-        key, sep, raw = spec.partition("=")
-        node, dot, param = key.strip().partition(".")
-        if not sep or not dot or not node or not param:
-            raise OperatorInputError(f"--steer expects NODE.PARAM=VALUE, got {spec!r}")
-        overlay.setdefault(node, {})[param] = raw.strip()
-    return overlay
 
 
 def _confirm_steer(dispatcher: CommandDispatcher, hop: CycleHop, payload: ForkCyclePayload) -> ForkCyclePayload:
@@ -541,8 +520,8 @@ def _confirm_steer(dispatcher: CommandDispatcher, hop: CycleHop, payload: ForkCy
         raise RefusalError(preview.refusal)
     if preview.steer == "clean":
         return preview.press
-    overlay = preview.press.start.pipeline_overlay
-    steered = ", ".join(f"{n}.{p}={v!r}" for n, cfg in sorted(overlay.items()) for p, v in sorted(cfg.items()))
+    overlay = preview.press.start.config.block("pipeline_overlay")
+    steered = ", ".join(f"{n}.{p}={v!r}" for n, cfg in sorted(overlay.items()) for p, v in sorted((cfg or {}).items()))
     print(
         f"\n⚠  Steering {steered} — NOT permitted by\n   the origin: {preview.permitted or '{} (nothing sanctioned)'}."
         "\n   This branch will be marked babysat (its cells capped at grade B); the origin's C0 is inherited.\n"

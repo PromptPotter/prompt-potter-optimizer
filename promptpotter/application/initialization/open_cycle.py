@@ -167,7 +167,7 @@ async def onto_fork(session: Session, parent: EnteredCycle, fork: CycleHop) -> t
     try:
         # A rebase's own caps over the parent's run, wired as its projections open.
         if (start := session.bound_resolution.cycle.own_start) is not None:
-            budget = budget.over(start.config_overrides.budget)
+            budget = budget.over(start.config.budget)
         declare_run_wiring(session, budget)
         # The line's every emit lands on the cycle it moved onto, under the launch's one scope.
         rescope(ledger=CycleEventLog.open(CycleDir(session.store.campaigns.cycle_dir(session.hop))))

@@ -39,13 +39,14 @@ from promptpotter.domain.campaign import (
     RunsWithParam,
     VendorModels,
 )
-from promptpotter.domain.campaign_config import CampaignConfig, Estimand, is_node_knob
+from promptpotter.domain.campaign_config import CampaignConfig, Estimand
 from promptpotter.domain.cell_bindings import CellBinding
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
 from promptpotter.domain.command_payloads import ForkCyclePayload
+from promptpotter.domain.cycle_config import is_node_knob
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.cycle_state import RESOLVED_RUN
-from promptpotter.domain.layer_fold import Folded
+from promptpotter.domain.layer_fold import Folded, value_at
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phase_acts import Coupling, CouplingSeverity
 from promptpotter.domain.pipeline_manifest import prompt_edits, prompt_key
@@ -603,7 +604,7 @@ def _root_key(stores: Stores, campaign: Campaign) -> tuple[Any, ...]:
     read = None if record is None else record.read
     return (
         stable_hash(cycle.config.model_dump(mode="json")),
-        stable_hash(cycle.start_overlay),
+        stable_hash(cycle.start_nodes),
         campaign.root_cycle_id,
         stable_hash(
             None
@@ -675,18 +676,6 @@ class ConfigMapResponse(StrictModel):
     active: list[str] = Field(description="The `couplings` this config violates: what the preflight notes")
 
 
-_MISSING = object()
-
-
-def _at(data: Any, path: tuple[str, ...]) -> Any:
-    cur: Any = data
-    for part in path:
-        if not isinstance(cur, dict) or part not in cur:
-            return _MISSING
-        cur = cur[part]
-    return cur
-
-
 def _knob_rows(res: Resolution) -> list[tuple[NodeConfigParam, frozenset[Estimand]]]:
     config, selected, stamps = res.cycle.config, res.optimizer, res.stamps
     dumped = config.model_dump(mode="json")
@@ -698,7 +687,7 @@ def _knob_rows(res: Resolution) -> list[tuple[NodeConfigParam, frozenset[Estiman
         (
             NodeConfigParam(
                 key=decl.dotted,
-                value=None if (value := _at(dumped, path)) is _MISSING else value,
+                value=value_at(dumped, path),
                 source=stamps.get(path[:5] if path[:2] == NODES_PATH else path, "unset"),
                 pickable="any",
                 **knob_row(schemas[decl.owner]["properties"][path[-1]], schemas[decl.owner].get("$defs") or {}),

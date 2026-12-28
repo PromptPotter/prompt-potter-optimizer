@@ -6,14 +6,14 @@ import json
 import re
 from collections import ChainMap
 from collections.abc import Mapping
-from typing import Annotated, Any, ClassVar, Literal, NamedTuple, Self, TypeVar, get_args
+from functools import partial
+from typing import Annotated, Any, ClassVar, Literal, NamedTuple, Self, get_args
 
 from pydantic import (
-    BaseModel,
+    AfterValidator,
     ConfigDict,
     Field,
     JsonValue,
-    PlainSerializer,
     SecretStr,
     SerializerFunctionWrapHandler,
     field_validator,
@@ -23,10 +23,11 @@ from pydantic import (
 
 from promptpotter.domain.bulletin import BULLETIN_TEXT_CHARS
 from promptpotter.domain.campaign import RootName
+from promptpotter.domain.campaign_config import ConfigPatch, refuse_past
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.cycle_paths import CycleAddress, CycleHop, CyclePath, RootAddress, Subject
 from promptpotter.domain.dataset_name import DatasetName
-from promptpotter.domain.draft_edit import CampaignLayer, EditDraftPatch, OptimizationOverrides, UploadedFile
+from promptpotter.domain.draft_edit import EditDraftPatch, UploadedFile
 from promptpotter.domain.opt_search_point import NodePrompt
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.run_mode import RunMode
@@ -382,8 +383,7 @@ class ForkCyclePayload(ReasonedPayload, LaunchPayload, CyclePayload, kind=Comman
                 "keep_rounds re-runs round `round` from where its line stood going into it, so it "
                 "names no candidate; fork without keep_rounds to start from one"
             )
-        if self.start.config_overrides.budget.named:
-            raise ValueError("a fork's budget is the payload's own `budget`, not the seed's")
+        refuse_past("fork", self.start.config)
         if self.start.came_from is not None:
             raise ValueError("a fork is cut at its own `address`, `round` and `candidate_id`, never `came_from`")
         if self.keep_rounds and self.start.origin_prompts:
@@ -574,16 +574,6 @@ class ResolveOriginPayload(DraftPayload, kind=CommandKind.RESOLVE_ORIGIN):
     )
 
 
-def sent(stated: BaseModel | None) -> dict[str, JsonValue]:
-    """The fields *stated* was sent with: a default there records a knob nobody set."""
-    return {} if stated is None else stated.model_dump(mode="json", exclude_unset=True)
-
-
-# The CommandRecord carries what was sent of a payload's part, never its defaults.
-_M = TypeVar("_M", bound=BaseModel)
-Sent = Annotated[_M, PlainSerializer(sent, return_type=dict[str, JsonValue])]
-
-
 # The terminal's spelling of a `--set` pair.
 SET_GRAMMAR = "PATH=VALUE"
 
@@ -591,28 +581,9 @@ SET_GRAMMAR = "PATH=VALUE"
 ROOT_GRAMMAR = f"LABEL[:from=ADDRESS][,{SET_GRAMMAR}…]"
 
 
-class RootPatch(StrictModel):
-    """What one root lays over what it starts from, by a cycle start's own keys. The split, the seed, the budget, the
-    stopping rule and the evaluator are the act's, so no root holds one."""
-
-    origin_prompts: dict[str, NodePrompt] = Field(
-        default_factory=dict, description="Its origin's prompts, each prompt node it names whole."
-    )
-    config_overrides: Sent[OptimizationOverrides] = Field(
-        default_factory=OptimizationOverrides,
-        description="Its `optimizer`, `nodes` and `arm_gate`; `halt_at_fitness` is refused, since a root runs its "
-        "act's budget to its end.",
-    )
-
-    @model_validator(mode="after")
-    def _halts_on_no_fitness(self) -> RootPatch:
-        if "halt_at_fitness" in self.config_overrides.model_fields_set:
-            raise ValueError("a root sets no halt_at_fitness: it runs its act's budget to its end")
-        return self
-
-
 class RootStart(StrictModel):
-    """One root a start mints: what its campaign calls it, what it starts from, and what it lays over that."""
+    """One root a start mints: what its campaign calls it, what it starts from, and what it lays over that, last. The
+    split, the seed, the budget, the stopping rule and the evaluator are the act's, so no root holds one."""
 
     label: RootName
     from_: RootAddress | None = Field(
@@ -621,7 +592,17 @@ class RootStart(StrictModel):
         description="Null starts from the dataset. A campaign's address brings that root's origin and treatment; a "
         "candidate's brings its prompts, pipeline values and snippet versions, laid as a fork lays them.",
     )
-    patch: Sent[RootPatch] = Field(default_factory=RootPatch, description="Laid over what it starts from, last.")
+    origin_prompts: dict[str, NodePrompt] = Field(
+        default_factory=dict, description="Its origin's prompts, each prompt node it names whole."
+    )
+    config: Annotated[ConfigPatch, AfterValidator(partial(refuse_past, "root"))] = Field(
+        default=ConfigPatch(),
+        description="Its `optimization`'s `optimizer`, `nodes` and `arm_gate`; any other path is refused.",
+    )
+
+    @property
+    def lays(self) -> bool:
+        return bool(self.origin_prompts or self.config.stated)
 
 
 class RootsPayload(LaunchPayload):
@@ -672,33 +653,17 @@ class StartCheckinPayload(RootsPayload, DraftPayload, kind=CommandKind.START_CHE
     cli_spellings: ClassVar[Mapping[str, str]] = {"draft_id": "--draft"}
 
 
-_STATED = "A campaign declaration standing in for the dataset's own `dataset.yaml::campaign`, laid over the defaults"
-
-
-# The split as `CampaignLayer` lays it: each count optional, only the sent ones moving.
-class SplitLayer(get_args(CampaignLayer.model_fields["dataset_split"].annotation)[0]):  # type: ignore[misc]
-    """A `dataset_split` an operator sends, laid over the dataset's own."""
-
-
 class MintCampaignPayload(RootsPayload, kind=CommandKind.MINT_CAMPAIGN):
     """Mint the roots of a campaign on an authored dataset and launch each; none named is one root from the dataset."""
 
     cli_spellings: ClassVar[Mapping[str, str]] = {"dataset_name": "dataset"}
     dataset_name: PayloadDatasetName
-    dataset_split: Sent[SplitLayer] | None = Field(
-        default=None, description="Laid over the dataset's own `dataset_split`; `bench` rows leave every root's search."
-    )
-    run_seed: int | None = Field(
-        default=None, description="Laid over the dataset's own `run_seed`, which draws the rows each split holds."
-    )
     step_rounds: StepRounds = None
-    optimization: Sent[OptimizationOverrides] | None = Field(
+    config: ConfigPatch | None = Field(
         default=None,
-        description="Laid over the dataset's own `optimization` before the mint freezes it; only "
-        "the fields sent move anything",
-    )
-    campaign_config: Sent[CampaignLayer] | None = Field(
-        default=None, description=f"{_STATED}; `optimization` still lays over it"
+        description="Laid over the dataset's own `campaign` block before the mint freezes it, by its own paths; only "
+        "the keys sent move anything, and `null` clears the dataset's value. Its `optimization.budget` is each root's "
+        "standing one, under the act's `budget`.",
     )
     task_text: str | None = Field(
         default=None,
@@ -709,10 +674,9 @@ class MintCampaignPayload(RootsPayload, kind=CommandKind.MINT_CAMPAIGN):
 
     @property
     def copies(self) -> bool:
-        laid = (self.optimization, self.campaign_config, self.dataset_split, self.run_seed, self.task_text)
         match self.roots:
             case [RootStart(from_=str(address)) as root]:
-                whole = not root.patch.model_fields_set and all(part is None for part in laid)
+                whole = not root.lays and self.config is None and self.task_text is None
                 return whole and not Subject.parse_address(address).candidate_id
         return False
 

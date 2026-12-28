@@ -18,7 +18,7 @@ from promptpotter.application.scoring.walk import filed_entry
 from promptpotter.application.session import Session
 from promptpotter.domain.arms import ArmPosition, Concluded, Proposed
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.campaign_config import LaidSpan
+from promptpotter.domain.cycle_config import LaidSpan
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.opt_search_point import OptSearchPoint, VariationMode
@@ -156,7 +156,7 @@ def edge_cells(session: Session, origin: OptSearchPoint) -> frozenset[str] | Non
     re-walks them, so C0 stands on the cells the operator forked. ``None`` re-draws the prefix."""
     # A non-locked param edit changes what the origin measures → re-draw.
     cycle = session.bound_resolution.cycle
-    if cycle.spans and (steered := cycle.spans[-1].typed) and not overlay_is_locked_axis_only(steered):
+    if cycle.spans and (steered := cycle.spans[-1].edit) and not overlay_is_locked_axis_only(steered):
         return None
     store = session.store.campaigns
     index = store.load(session.hop, moment=None)

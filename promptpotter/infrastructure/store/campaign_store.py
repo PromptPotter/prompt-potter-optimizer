@@ -7,9 +7,9 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Literal, NamedTuple, Unpack
 
 from promptpotter.domain.campaign import CAMPAIGN_UNREAD, Campaign, CampaignCycle, CampaignEdit, LifecycleFilter
-from promptpotter.domain.campaign_config import LaidSpan
 from promptpotter.domain.command_events import CampaignRootRecord
 from promptpotter.domain.command_kinds import CommandKind, NextAct
+from promptpotter.domain.cycle_config import LaidSpan
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_line import CHAIN, CYCLE, Line, each_last, last
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop, CyclePath, Subject, WorkspaceDir, sibling_cycle_id
@@ -677,7 +677,7 @@ class CampaignStore:
             and (arm := self.standing_rounds(parent, moment=moment).at(named.round).arms.get(named.arm)) is not None
         ):
             candidate = arm.state
-        return LaidSpan.at_cut(start, cut, candidate, self.read(parent, RESOLVED_RUN, moment=moment))
+        return LaidSpan(start=start, cut=cut, candidate=candidate)
 
     def read_standing_budget(self, hop: CycleHop) -> StandingBudgetRecord:
         """Read live by the book at each send, so a running change binds its next one."""

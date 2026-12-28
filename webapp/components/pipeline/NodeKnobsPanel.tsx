@@ -75,7 +75,7 @@ export function NodeKnobsPanel({ onApply }: { onApply?: (edit: DraftEdit) => voi
   const onToggle: OnToggle = onApply
     ? (pool, list, item) => onApply(poolToggle(pool, list, item))
     : undefined;
-  // `null`, the wire's clear: the draft's own value dropped, so the layer below shows through.
+  // `null`, the wire's clear.
   const onReset: OnReset = onApply
     ? (node, key) =>
         onApply({ config: { optimization: { nodes: { [node]: { config: { [key]: null } } } } } })

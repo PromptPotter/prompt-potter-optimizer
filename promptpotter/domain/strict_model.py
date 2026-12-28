@@ -3,9 +3,10 @@
 import copy
 import threading
 from collections.abc import Mapping
-from typing import Annotated, Any, Literal, Self
+from typing import Annotated, Any, Literal, Self, cast
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, JsonValue
+from pydantic_core import CoreSchema
 
 _BUILDING = threading.RLock()
 
@@ -52,6 +53,12 @@ class RequestBody(StrictModel):
 
     # Built at once: FastAPI builds a body's validator under a warning filter that a deferred build escapes.
     model_config = ConfigDict(defer_build=False)
+
+
+def as_read(core: CoreSchema) -> CoreSchema:
+    """A laid document dumps to what it reads, so its schema, both ways, is its core's less the serializer."""
+    held = {k: as_read(v) if k == "schema" else v for k, v in core.items() if k != "serialization"}
+    return cast(CoreSchema, held)
 
 
 def filed_dump(model: BaseModel, *, mode: Literal["json", "python"] = "json", **narrowing: Any) -> dict[str, JsonValue]:

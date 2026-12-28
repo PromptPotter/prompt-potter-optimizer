@@ -65,14 +65,15 @@ from promptpotter.domain.campaign import (
     bench_set_of,
     graded_apart,
 )
-from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig, CycleConfig, LaidSpan
+from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
 from promptpotter.domain.command_events import CampaignRootRecord, CommandLanded, draft_subject
 from promptpotter.domain.command_kinds import CommandKind, NextAct
-from promptpotter.domain.command_payloads import RootStart, sent
+from promptpotter.domain.command_payloads import RootStart
+from promptpotter.domain.cycle_config import CycleConfig, LaidSpan
 from promptpotter.domain.cycle_paths import CycleHop, Subject, validate_path_component
 from promptpotter.domain.cycle_state import LAUNCH_WIRING, RESOLVED_RUN
-from promptpotter.domain.layer_fold import Layer, fold_layers
+from promptpotter.domain.layer_fold import Layer, patch_between
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint, SnippetVersion
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.pipeline_params import CellIdentity, PipelineParams, laid_calls, moved_leaves
@@ -269,7 +270,7 @@ def refuse_untasked(plan: CyclePlan, *, owed: str | None, raised: Budget | None 
     """Refused where a member the rounds walk states the task in its call (`NodeMember.asks_task`) and *plan* holds no
     word of it: no framing, none *owed* that its launch pays for, no reply form its origin asks. A cycle declared at no
     round walks once its budget is *raised*."""
-    session, budget = plan.session, plan.spec.budget.over(raised or Budget())
+    session, budget = plan.session, plan.spec.whole_budget.over(raised or Budget())
     res = session.bound_resolution
     asking = [m.name for m in res.optimizer.plan.first_walk if m.asks_task]
     if owed or session.framing or not asking or budget.rounds == 0:
@@ -431,55 +432,45 @@ def _held_versions(
     return [version for version in versions if any(version.text in text for text in texts)] or None
 
 
-def laid_over(layers: ConfigLayers, edit: Mapping[str, Any]) -> ConfigLayers:
-    """*edit*, by a campaign block's own keys, laid into the act's edit, last."""
-    held = [Layer("campaign", layers.campaign), Layer("campaign", dict(edit))]
-    return layers._replace(campaign=fold_layers(CAMPAIGN_RULE, held).document)
-
-
 # What a root started beside others brings of its source, by a campaign block's own keys; all else is its act's.
 _ORIGIN_KEYS = ("pipeline_overlay", "exclude_nodes")
 _TREATMENT_KEYS = {"optimizer", "nodes", "arm_gate"}
 
 
-def _edit(root: RootStart) -> dict[str, Any]:
-    return {"optimization": sent(root.patch.config_overrides)}
-
-
-def typed_shares(
-    stores: Stores, layers: ConfigLayers, roots: Sequence[RootStart], *, alone: bool
-) -> tuple[ConfigLayers, list[RootStart]]:
-    """THE answer to whose a node typed for an act is: the act's *layers* without them, and each of its *roots* with its
-    share under its own patch. They are the optimizer's the act names (a draft's are filed naming it,
-    `ConfigLayers.addressed`), so a root running another takes none; where it names none, the one its layers run where
-    a root runs it, else each root's whose manifest declares them. One no such manifest declares is refused."""
+def laid_roots(
+    stores: Stores, layers: ConfigLayers, roots: Sequence[RootStart], *, alone: bool, start: CycleStart | None
+) -> dict[str, tuple[ConfigLayers, CycleStart | None]]:
+    """Each of an act's *roots* laid (`root_lay`), under its own patch its share of the nodes typed for the act. They are
+    the optimizer's the act names (a draft's are filed naming it, `ConfigLayers.addressed`), so a root running another
+    takes none and one no root runs is refused; where it names none, the one its layers run where a root runs it, else
+    each root's whose manifest declares them. One no such manifest declares is refused."""
 
     def runs(held: ConfigLayers) -> str:
         return str(held.folded().document["optimization"]["optimizer"])
 
     loop = dict(layers.campaign.get("optimization") or {})
-    if not (typed := loop.pop("nodes", None)):
-        return layers, list(roots)
-    bare, act = layers._replace(campaign={**layers.campaign, "optimization": loop}), runs(layers)
-    names = {root.label: runs(root_lay(stores, bare, root, alone=alone)[0]) for root in roots}
+    typed = loop.pop("nodes", None)
+    bare = layers._replace(campaign={**layers.campaign, "optimization": loop}) if typed else layers
+    laid = {root.label: root_lay(stores, bare, root, alone=alone, start=start) for root in roots}
+    if not typed:
+        return laid
+    names, act = {label: runs(own) for label, (own, _) in laid.items()}, runs(layers)
     owners = {act} if loop.get("optimizer") or act in names.values() else {*names.values()}
-    rosters = {n: select_optimizer(bench_choice(stores.root, n), stores.root).manifest.nodes for n in owners}
+    ran = owners & {*names.values()}
+    rosters = {n: select_optimizer(bench_choice(stores.root, n), stores.root).manifest.nodes for n in ran}
     if stray := sorted(typed.keys() - set().union(*rosters.values())):
-        said = f"optimization.nodes names {stray}, which no optimizer it is typed for declares ("
-        said += f"{', '.join(sorted(rosters))}): type another optimizer's node on its own root"
+        said = f"config.optimization.nodes names {stray}, which no root takes: they are typed for "
+        said += f"{', '.join(sorted(owners))}, and the roots run {', '.join(sorted({*names.values()}))}"
         raise OperatorInputError(said, code="optimizer_overlay", details={"refused": said})
-    shared = []
-    for root in roots:
-        nodes = {node: held for node, held in typed.items() if node in rosters.get(names[root.label], ())}
-        share = {"optimizer": names[root.label]} | ({"nodes": nodes} if nodes else {})
-        held = [Layer("act", {"optimization": share}), Layer("root", _edit(root))]
-        edit = fold_layers(CAMPAIGN_RULE, held, as_patch=True).document["optimization"]
-        shared.append(RootStart.model_validate(sent(root) | {"patch": sent(root.patch) | {"config_overrides": edit}}))
-    return bare, shared
+    for label, (own, started) in laid.items():
+        nodes = {node: held for node, held in typed.items() if node in rosters.get(names[label], ())}
+        share = {"optimization": {"optimizer": names[label], "nodes": nodes}}
+        laid[label] = own._replace(basis=(*own.basis, Layer("campaign", share))), started
+    return laid
 
 
 def root_lay(
-    stores: Stores, layers: ConfigLayers, root: RootStart, *, alone: bool, start: CycleStart | None = None
+    stores: Stores, layers: ConfigLayers, root: RootStart, *, alone: bool, start: CycleStart | None
 ) -> tuple[ConfigLayers, CycleStart | None]:
     """*root* over its act's *layers* and the origin its act starts from (*start*): what it is started from, then its
     patch. Alone, its source's whole declaration stands under the act's edit; beside others its source brings its
@@ -488,9 +479,8 @@ def root_lay(
     if root.from_ is not None:
         subject, source = root_source(stores, root.from_)
         spec = source.declaration.spec
-        env, config = spec.environment.target, effective_config(spec, stores.root)
-        origin: Mapping[str, Any]
-        origin = {key: env[key] for key in _ORIGIN_KEYS if key in env}
+        declared = spec.config.stated
+        origin: list[Mapping[str, Any]] = [{key: declared[key] for key in _ORIGIN_KEYS if key in declared}]
         if subject.candidate_id:
             at = CampaignCycle(source, subject.cycle_id)
             own: CycleStart | None
@@ -498,24 +488,20 @@ def root_lay(
                 stores, at, RoundArm(round=subject.round or 0, arm=ArmKey(subject.candidate_id))
             )
             narrowing = laid.config.model_dump(mode="json", exclude_unset=True, include={"optimizer_narrowing"})
-            origin = laid_over(ConfigLayers((), origin), {"pipeline_overlay": laid.start_overlay, **narrowing}).campaign
+            origin += [narrowing, *({"pipeline_overlay": nodes} for nodes in laid.start_nodes)]
         else:
             own = start_of(stores, source)
         start, came_from = own, subject.address
         if alone:
-            seed = {} if spec.run_seed is None else {"run_seed": spec.run_seed}
-            declared = laid_over(
-                ConfigLayers((), {**spec.loop, **env, **seed}),
-                {**origin, "optimization": {"budget": spec.budget.model_dump(mode="json")}},
-            )
-            basis = ConfigLayers.over_defaults(stores.root, {}).basis
-            layers = ConfigLayers((*basis, Layer("campaign", declared.campaign)), layers.campaign)
+            layers, origin = ConfigLayers.over_defaults(stores.root, declared), [*origin, layers.campaign]
         else:
-            treatment = config.optimization.model_dump(mode="json", exclude_unset=True, include=_TREATMENT_KEYS)
-            layers = laid_over(layers, {**origin, "optimization": treatment})
-    layers = laid_over(layers, _edit(root))
-    if came_from is not None or root.patch.origin_prompts:
-        start = _started(start or CycleStart(), came_from, root.patch.origin_prompts)
+            its, act = effective_config(spec, stores.root).model_dump(mode="json"), layers.folded().document
+            ran, runs = ({k: v for k, v in held["optimization"].items() if k in _TREATMENT_KEYS} for held in (its, act))
+            origin.append({"optimization": patch_between(CAMPAIGN_RULE, runs, ran, "optimization")})
+        layers = functools.reduce(ConfigLayers.under, origin, layers)
+    layers = layers.under(root.config.stated)
+    if came_from is not None or root.origin_prompts:
+        start = _started(start or CycleStart(), came_from, root.origin_prompts)
     return layers, start
 
 
@@ -637,8 +623,8 @@ async def root_plans(
     plans: list[CyclePlan] = []
     # Over every root of the act, *only* one of them planned: whose a typed node is, is the act's to say.
     alone = len(roots) == 1 and not compared
-    bare, shared = (layers, roots) if copies else typed_shares(stores, layers, roots, alone=alone)
-    for root in shared:
+    laid = {} if copies else laid_roots(stores, layers, roots, alone=alone, start=start)
+    for root in roots:
         if only not in (None, root.label):
             continue
         source = sources[root.label][1] if root.label in sources else None
@@ -646,7 +632,7 @@ async def root_plans(
             assert source is not None, "a copy names the root it copies"
             plan = _copied(session, source, dataset)
         else:
-            own, laid = root_lay(stores, bare, root, alone=alone, start=start)
+            own, started = laid[root.label]
             armed, config = laid_session(session, own)
             ran = None if source is None else stores.campaigns.read(source.root_hop, RESOLVED_RUN)
             # The origin it starts from is sent under its campaign's framing, not its dataset's.
@@ -659,16 +645,16 @@ async def root_plans(
                     "a compared root stops on its budget, never on a fitness: drop the halt fitness",
                     code="arm_halt_refused",
                 )
-            plan = resolve_cycle_plan(armed, config, purpose, dataset, start=laid)
+            plan = resolve_cycle_plan(armed, config, purpose, dataset, start=started)
         plans.append(replace(plan, campaign_name=campaign_name, label=root.label))
     # What `stands_in` will read of them once minted: the act's roots share its budget.
-    grades_origins = not copies and plans[0].spec.budget.rounds == 0
+    grades_origins = not copies and plans[0].spec.whole_budget.rounds == 0
     places = frozenset(
         source.campaign_id
         for root in roots
         if (named := sources.get(root.label)) is not None
         for subject, source in (named,)
-        if subject.candidate_id or (grades_origins and not root.patch.model_fields_set and not elected(stores, source))
+        if subject.candidate_id or (grades_origins and not root.lays and not elected(stores, source))
     )
     plans = [replace(plan, places=places) for plan in plans]
     await refuse_unjoinable(plans)
@@ -708,7 +694,7 @@ def _compared_trigger(campaign_config: CampaignConfig) -> BenchTrigger:
 def _prompt_axes_only(session: Launch, campaign_config: CampaignConfig) -> dict[str, dict[str, KeyLock]]:
     return {
         node.name: closing(node.param_keys, campaign_config.optimizer_narrowing.get(node.name))
-        for node in session.pipeline_read.declared_schema().declared_nodes
+        for node in session.pipeline_read.declared_schema(laid_calls(campaign_config.pipeline_overlay)).declared_nodes
     }
 
 

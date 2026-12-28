@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { Fragment, useEffect, useId, useRef, useState } from "react";
 import {
   type Refusal,
   type SetupStep as Step,
@@ -157,10 +157,13 @@ function RefusedBeside({ refusal }: { refusal: Refusal | null }) {
 // The pages a refusal's acts read (its doors: an issue tracker, a profile), each a link.
 function RefusalDoors({ refusal }: { refusal: Refusal }) {
   const doors = refusal.next_acts.filter((a) => /^https?:\/\//.test(a.reads));
-  return doors.map((a) => (
-    <a key={a.reads} href={a.reads} target="_blank" rel="noreferrer">
-      {a.reads}
-    </a>
+  return doors.map((a, i) => (
+    <Fragment key={a.reads}>
+      {i > 0 ? " · " : " "}
+      <a href={a.reads} target="_blank" rel="noreferrer">
+        {a.reads}
+      </a>
+    </Fragment>
   ));
 }
 

@@ -10,22 +10,23 @@ from promptpotter.application.pipeline_resolve import cycle_config, declared_con
 from promptpotter.application.session import run_stop_record
 from promptpotter.domain.arms import arm_name
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
-from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig, LaidSpan
+from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig, ConfigPatch
 from promptpotter.domain.command_kinds import MINT_FRESH
 from promptpotter.domain.command_payloads import ForkCyclePayload
+from promptpotter.domain.cycle_config import CycleConfig, LaidSpan
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop, parent_address
 from promptpotter.domain.cycle_state import StandingRounds
 from promptpotter.domain.dashboard_rows import RunLimits
-from promptpotter.domain.fork import ConfigOverrides, ForkDirection, ForkRemainder, ForkSpec, ForkTrigger
+from promptpotter.domain.fork import ForkDirection, ForkRemainder, ForkSpec, ForkTrigger
+from promptpotter.domain.layer_fold import Layer, fold_layers
 from promptpotter.domain.money_admit import forked
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.phases import RunState, StopReason
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
-from promptpotter.domain.pipeline_params import laid_calls
 from promptpotter.domain.records.lineage import CutRead, CycleMintedRecord, CycleStart
 from promptpotter.domain.records.money import StandingBudgetRecord
 from promptpotter.domain.run_standing import closed_after_origin, line_reference
-from promptpotter.domain.spend import CYCLE_AXES, HeldBudget
+from promptpotter.domain.spend import CYCLE_AXES, Budget, HeldBudget
 from promptpotter.domain.stop import RunEnd
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.stores import Stores
@@ -134,7 +135,7 @@ def cut_fork(
     # steered outside what its campaign's root permits, which every fork of it carries.
     at = CampaignCycle(campaign, parent.cycle_id)
     laid = fork_config(stores, at, start, cut)
-    steered = steers_disallowed_model(permitted_models(stores, at), laid_calls(laid.spans[-1].typed))
+    steered = steers_disallowed_model(permitted_models(stores, at), laid.spans[-1].edit)
     babysat = steered or laid.steers_outside(permitted_models(stores, campaign.root_cycle))
     parent_dir = campaign_store.cycle_dir(parent)
     new_dir = campaign_store.cycle_dir(child)
@@ -164,7 +165,7 @@ def cut_run_fork(
     ask: ForkSpec,
     *,
     named: RoundArm | None = None,
-    rebased: ConfigOverrides | None = None,
+    rebased: ConfigPatch | None = None,
 ) -> CycleHop:
     """THE in-run cut, a rebase's and a divergence's, under the run's admission gate with its job
     landed on the child and the parent's REBASED stop filed, as `launching.py::_Fork.cut` cuts an
@@ -181,8 +182,10 @@ def cut_run_fork(
             raise RuntimeError(f"a run forks only on its own job, and {held.job_id} is gone")
         start = None
         if rebased is not None:
-            left = fork_remainder(stores, parent).past_cut(fork_from_round)
-            start = CycleStart(config_overrides=left.under(rebased))
+            left = Budget(rounds=fork_remainder(stores, parent).past_cut(fork_from_round).rounds).model_dump()
+            asked = [Layer("left", {"optimization": {"budget": left}}), Layer("rebased", rebased.stated)]
+            laid_as_one = fold_layers(CAMPAIGN_RULE, asked, as_patch=True).document
+            start = CycleStart(config=ConfigPatch.model_validate(laid_as_one))
         fork = cut_fork(stores, parent, fork_from_round, ask, named=named, start=start)
         claim = stores.campaigns.claim(parent, job.job_id)
         if claim is None:
@@ -191,7 +194,7 @@ def cut_run_fork(
         # What stands on the line now, a set-limits past the launch's admission included, less an axis its start names,
         # and what its step has left, past the rounds the fork lifts.
         standing = stores.campaigns.read_standing_budget(parent)
-        laid = frozenset[str]() if start is None else start.config_overrides.budget.named
+        laid = frozenset[str]() if start is None else start.config.budget.named
         cycle, overshoot, step = standing.budget.only(CYCLE_AXES - laid), standing.overshoot, standing.pause_at_round
         if step is not None:
             closed = stores.campaigns.standing_rounds(parent, moment=None).last_closed or 0

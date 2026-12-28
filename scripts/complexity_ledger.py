@@ -17,38 +17,20 @@ from gatehouse.layering import ladder, ladder_knots, piece_pairs, pieces, walked
 from processes import REPO, replace_changed
 
 BASELINE = {
-    # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
-    # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 109568,
-    # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
-    "model_copy_updates": 122,
-    # The `__init__.py` files that re-export names instead of staying empty.
-    "reexport_shims": 0,
-    # Campaign-config knobs, plus the node knobs each optimizer member declares.
-    "config_leaf_fields": 108,
-    # `Settings` fields — what the environment can set.
-    "settings_env": 37,
-    # Parameters annotated `Any`.
-    "any_params": 29,
-    # `dict[str, Any]` maps declared in `domain/`.
-    "domain_any_maps": 51,
-    # Models that opt out of `StrictModel`'s `extra="forbid"`.
-    "models_lax": 12,
-    # Injections the optimizers' members price — each a block an optimizer prompt can carry.
-    "injections": 22,
-    # Escalation rules, priced the same way: every cause a layer above L1 fires on.
-    "escalation_rules": 6,
-    # Function-local imports of the package's own modules. The bare invocation's first-run check
-    # is an application read, and `--help` loads no use case, so it is named as a string in `main()`,
-    # as is the account the terminal door opens and hands each verb (`args.stores`), and the release
-    # line the welcome, `new` and `resume` say on entry (`_say_release`).
-    "deferred_imports": 9,
-    # `TYPE_CHECKING` imports on a file-level import cycle: a knot hidden, not cut (`_type_cycles`).
-    "type_cycles": 0,
-    # Imports against the import ladder (`gatehouse/layering.py::_LADDER`), a member's past its fence among them;
-    # `--edges` prints each under the knot that holds it.
+    "package_lines": 109395,
+    "package_functions": 6774,
+    "package_types": 1860,
+    "scripts_lines": 8622,
+    "scripts_functions": 446,
+    "scripts_types": 30,
+    "tests_lines": 10302,
+    "tests_functions": 508,
+    "tests_types": 47,
+    # The webapp's TypeScript and styles, vitest's files among them.
+    "browser_lines": 34220,
+    # Imports against `gatehouse/layering.py`'s two orders: `_LADDER` (a member's past its fence too) and `_PIECES`.
     "ladder_edges": 7,
-    "piece_edges": 358,
+    "piece_edges": 354,
 }
 
 # The one Python file a script writes.

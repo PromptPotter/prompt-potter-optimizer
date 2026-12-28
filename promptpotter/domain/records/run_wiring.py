@@ -1,5 +1,6 @@
 """What a launch wired and run init resolved: the run's wiring, its locked scoring, its resolved pipeline."""
 
+from collections.abc import Mapping
 from typing import Annotated, Any, ClassVar, Literal
 
 from pydantic import Field
@@ -9,9 +10,9 @@ from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.evaluator import BoundValue
 from promptpotter.domain.phases import CampaignPhase
-from promptpotter.domain.pipeline_params import NodeCall, OperatorCall
-from promptpotter.domain.pipeline_parsing import parse_pipeline_response
-from promptpotter.domain.pipeline_schema import ParamLayer, PipelineSchema
+from promptpotter.domain.pipeline_params import NodeCall, OperatorCall, lay_nodes
+from promptpotter.domain.pipeline_parsing import merge_node_blocks, parse_dataset_declaration
+from promptpotter.domain.pipeline_schema import OUTPUT_CONTRACT_KEYS, ParamLayer, PipelineSchema
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.records.run_phase import PhaseRecord
@@ -155,9 +156,14 @@ class PipelineRead(FrozenModel):
     def laying(self, laid: MintLaid) -> PipelineRead:
         return self.model_copy(update={"laid": laid})
 
-    def declared_schema(self) -> PipelineSchema:
-        """The chain as declared, before a line narrows it or a node is laid on its route."""
-        return parse_pipeline_response(self.declaration)
+    def declared_schema(self, *overlays: Mapping[str, Mapping[str, object]]) -> PipelineSchema:
+        """The chain as declared, before a line narrows it or a node is laid on its route, each node under the answer
+        contract *overlays* lay on it: its fields are the axes it declares."""
+        nodes, laid = self.declaration.get("nodes") or {}, lay_nodes(*overlays, as_patch=True)
+        contracts = {
+            n: {"config": {k: c[k] for k in OUTPUT_CONTRACT_KEYS if k in c}} for n, c in laid.items() if n in nodes
+        }
+        return parse_dataset_declaration({**self.declaration, "nodes": merge_node_blocks(nodes, contracts)})
 
 
 class ResolvedRunRecord(CycleRecord):

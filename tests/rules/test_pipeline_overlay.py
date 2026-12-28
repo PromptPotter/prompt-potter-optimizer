@@ -1,12 +1,11 @@
-"""Rules of a campaign's overlay (`domain/pipeline_overlay.py`, `domain/campaign_config.py::CycleConfig`): what a
+"""Rules of a campaign's overlay (`domain/pipeline_overlay.py`, `domain/cycle_config.py::CycleConfig`): what a
 cycle's start lays, and the steer a campaign never sanctioned."""
 
-from promptpotter.domain.campaign_config import CycleConfig, LaidSpan
-from promptpotter.domain.fork import ConfigOverrides
+from promptpotter.domain.campaign_config import ConfigPatch
+from promptpotter.domain.cycle_config import CycleConfig, LaidSpan
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
 from promptpotter.domain.pipeline_schema import KeyLock, pickable
 from promptpotter.domain.records.lineage import CutRead, CycleStart
-from promptpotter.domain.spend import Budget
 from rules.identity_values import _connector_config
 
 
@@ -14,7 +13,7 @@ def test_a_cycle_runs_each_start_over_its_parents() -> None:
     # Spans lay root first: a start overrides only what it names, key by key.
     declared = _connector_config(optimizer_narrowing={"a": {"t": {"allowed": ["x"]}, "k": {"open": False}}})
     start = CycleStart(
-        optimizer_narrowing={"a": {"t": KeyLock(open=True)}}, config_overrides=ConfigOverrides(budget=Budget(rounds=4))
+        config=ConfigPatch(optimizer_narrowing={"a": {"t": {"open": True}}}, optimization={"budget": {"rounds": 4}})
     )
     drawn_on = CutRead(candidate=None, rounds=9)
     for spans, rounds, opened in (
