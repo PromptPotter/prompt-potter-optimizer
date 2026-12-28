@@ -18,13 +18,13 @@ import { useRound } from "@/lib/hooks/useRound";
 import { useCycleAt } from "@/lib/state/lineage";
 import { useDashboard } from "@/lib/state/dashboard";
 import { Button, CopyButton, Empty, EstimateText, FailureLine, ReadState, Said, Term } from "@/components/ui";
+import { ActButton } from "@/components/act/ActMenu";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
 import { SteerForkAction } from "./SteerForkAction";
 import { SubjectDiff } from "./SubjectDiff";
 import { SubjectFlips } from "./SubjectFlips";
 import { SubjectHeadline } from "./SubjectHeadline";
 import { SubjectSignals } from "./SubjectSignals";
-import { VerifyAction } from "./VerifyAction";
 
 // What the searchpoint is read beside: the origin, its own evidence row and their pairing on shared cells.
 export interface BesideOrigin {
@@ -98,7 +98,7 @@ export function SearchpointDocument({
         <Button variant="ghost" aria-expanded={cells} onClick={() => setCells((c) => !c)}>
           Cells
         </Button>
-        <VerifyAction cycle={cycle} candidate={line} label={label} />
+        <ActButton act={line.acts.find((act) => act.kind === "verify-candidate")} subject={cycle} of={label} noted />
         <SteerForkAction cycle={cycle} candidate={line} label={label} />
       </div>
       {cells && (

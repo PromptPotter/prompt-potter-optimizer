@@ -4,6 +4,7 @@ from pathlib import Path
 
 from promptpotter.domain.activity import ActivityAt
 from promptpotter.domain.command_kinds import CommandKind
+from promptpotter.domain.cycle_paths import CyclePath, Subject
 from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.projection_envelope import ProjectionEnvelope
 from promptpotter.infrastructure.store.layout import CycleLayout
@@ -16,8 +17,8 @@ class CycleLedgerTail:
     line; on none, its first batch is a snapshot. It opens no file, so a caller on an event loop offloads only the
     index's own read of another process's appends (``asyncio.to_thread``)."""
 
-    def __init__(self, cycle_dir: Path, cycle_id: str, kinds: Collection[CommandKind], since: int | None) -> None:
-        self._cycle_id = cycle_id
+    def __init__(self, cycle_dir: Path, path: CyclePath, kinds: Collection[CommandKind], since: int | None) -> None:
+        self._path = path
         self._kinds = kinds
         self._ledger_path = CycleLayout(cycle_dir).ledger
         self._line = None if since is None else since + 1
@@ -37,7 +38,6 @@ class CycleLedgerTail:
         return self._frames(feed, lines)
 
     def _frames(self, feed: ActivityAt, lines: Sequence[tuple[int | None, str]]) -> list[ProjectionEnvelope]:
-        activity = feed.read_by(self._kinds)
-        return [
-            ProjectionEnvelope(kind=kind, cycle_id=self._cycle_id, sequence=at, activity=activity) for at, kind in lines
-        ]
+        activity = feed.read_by(self._kinds, Subject.of(self._path).address)
+        cycle_id = self._path[-1].cycle_id
+        return [ProjectionEnvelope(kind=kind, cycle_id=cycle_id, sequence=at, activity=activity) for at, kind in lines]

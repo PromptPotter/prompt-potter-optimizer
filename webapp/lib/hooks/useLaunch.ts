@@ -73,10 +73,10 @@ export function useLaunch<V extends string>(
      *  `refusal` where that says the same). */
     endedRefused: cmd.failure === null && launch.stage === "ended",
     failure: cmd.failure ?? (launch.stage === "ended" ? launch.failure : null),
-    send: (verb: V, post: () => Promise<{ command_id: string; launches?: unknown[] }>, then?: () => void) => {
+    send: <R extends { command_id: string; launches?: unknown[] }>(verb: V, post: () => Promise<R>, then?: (r: R) => void) => {
       setSent(null);
       return cmd.run(verb, post, (answered) => {
-        then?.();
+        then?.(answered);
         if (answered.launches?.length) setSent({ scope, commandId: answered.command_id });
       });
     },

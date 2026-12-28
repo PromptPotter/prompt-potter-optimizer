@@ -8,6 +8,7 @@ from promptpotter.domain.arm_reading import ArmReading, sent_nothing
 from promptpotter.domain.arms import ArmState, Proposed, ReplyItem
 from promptpotter.domain.bench import BenchReading
 from promptpotter.domain.change import ChangedFrom, changed_from
+from promptpotter.domain.command_payloads import Act
 from promptpotter.domain.failures import ValidationFailure
 from promptpotter.domain.l4.proxies import PanelPrecision
 from promptpotter.domain.layer_fold import Unbounded
@@ -40,7 +41,7 @@ from promptpotter.domain.spend import (
 )
 from promptpotter.domain.spend_rows import BilledSpend
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
-from promptpotter.domain.verification import VerifyOffer, VerifyReading
+from promptpotter.domain.verification import VerifyReading
 from promptpotter.shared.clock import duration_words
 from promptpotter.shared.measurement_context import MeasurementRole
 from promptpotter.shared.worded import Worded, Wording
@@ -154,7 +155,7 @@ class Candidate(DashboardCandidate):
     address: str = Field(description="The candidate's address on the cycle that ran it.")
     in_flight: bool = Field(description="Whether a cell of it is out now; false on a closed round.")
     verify: Check | None = Field(description="Its latest verify pass, on search cells its rounds never bought.")
-    verify_offer: VerifyOffer = Field(description="What a verify of it buys now.")
+    acts: list[Act] = Field(description="What its reader may do to it.")
     bench: Check | None = Field(description="Its latest held-out bench pass.")
     spend: BilledSpend | None = Field(
         description="Its own calls' bill: every pass on it filed in its round, so far on the live round, a shared call "

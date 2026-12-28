@@ -333,7 +333,7 @@ class _Page:
             cycle = view_cycle(read_stores(self.caller.stores, self.path[0].campaign_id), self.path)
             if self.tail is None or self.tail[0].dir != cycle.dir:
                 kinds = filable(cycle.stores.identity)
-                self.tail = cycle, CycleLedgerTail(cycle.dir, cycle.hop.cycle_id, kinds, self.since)
+                self.tail = cycle, CycleLedgerTail(cycle.dir, cycle.path, kinds, self.since)
                 self.since = None
             return [
                 CycleFrame(

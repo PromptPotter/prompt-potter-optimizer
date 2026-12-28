@@ -8,7 +8,7 @@ from typing import NamedTuple
 from pydantic import JsonValue
 
 from promptpotter.application.bench.fork import binding_run_limits
-from promptpotter.application.bench.line import cycle_bench, cycle_verify
+from promptpotter.application.bench.line import cycle_bench
 from promptpotter.application.datasets.draft_campaign import owned_drafts
 from promptpotter.application.initialization.roots import root_name, row_name, stands_in
 from promptpotter.application.jobs.launcher.admission import admissions, open_jobs, run_marks
@@ -19,7 +19,7 @@ from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.arms import ARM_END_INFO
-from promptpotter.domain.bench import BenchScore, bench_said, unread_bench
+from promptpotter.domain.bench import PASS_REFUSAL_INFO, BenchScore, PassRefusal, bench_said, unread_bench
 from promptpotter.domain.campaign import (
     CAMPAIGN_UNREAD,
     LIFECYCLE_STATUS_LABELS,
@@ -32,7 +32,7 @@ from promptpotter.domain.campaign import (
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_kinds import CommandKind, filable
-from promptpotter.domain.command_payloads import PAYLOAD_MODELS, Act, Asked, DeleteCampaignPayload
+from promptpotter.domain.command_payloads import Act, Asked, DeleteCampaignPayload
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus, SupersedeLine, supersede_walk
 from promptpotter.domain.cycle_line import CYCLE, last
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject, encode_cycle_path
@@ -58,7 +58,14 @@ from promptpotter.domain.hierarchy import (
     UnstartedCampaign,
 )
 from promptpotter.domain.money_text import LifetimeSpend, rate_priced_text, usd_text
-from promptpotter.domain.paired_reading import READING_STATE_INFO, PairedReading, ReadingState, UnreadPair, lift_versus
+from promptpotter.domain.paired_reading import (
+    READING_STATE_INFO,
+    PairedReading,
+    ReadingState,
+    ReadingStateKind,
+    UnreadPair,
+    lift_versus,
+)
 from promptpotter.domain.phases import RUN_PHASE_INFO, RunState
 from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.records.run_wiring import RunWiringRecord
@@ -297,7 +304,6 @@ def cycle_entry(
         graded_parts=None if line.value is None else line.value.graded_parts,
         composite_formula=index.composite_formula,
         bench=bench,
-        verify=cycle_verify(stores, at),
         deep=None,
     )
     return HierarchyCycle(
@@ -320,6 +326,7 @@ def cycle_entry(
         ),
         climb=_cycle_climb(facts),
         lines=_cycle_said_lines(ran, line),
+        acts=_cycle_acts(hop, bench),
         state=state,
         span=HierarchySpan(opened_at=index.created_at, last_at=index.updated_at),
         facts=facts,
@@ -481,16 +488,29 @@ def unstarted_entry(stores: Stores, draft: DraftFile) -> UnstartedCampaign:
         figures=[_spend_figure("spend_lifetime", "Spent", spent)],
         lines=[],
         span=HierarchySpan(opened_at=draft.created_at, last_at=draft.updated_at),
-        acts=[_deleted(discard, draft.slug, {"draft_id": draft.draft_id})]
+        acts=[Act.deletes(discard, draft.slug, {"draft_id": draft.draft_id})]
         if discard in filable(stores.identity)
         else [],
     )
 
 
-def _deleted(kind: CommandKind, label: str, sends: dict[str, JsonValue], asks: Asked | None = None) -> Act:
-    says = str(PAYLOAD_MODELS[kind].__doc__)
-    title = f'Delete "{label}"?'
-    return Act(kind=kind, sends=sends, label="Delete", title=title, says=says, asks=asks, button="Delete", removes=True)
+def _cycle_acts(hop: CycleHop, bench: BenchScore | None) -> list[Act]:
+    """Its bench's pass: offered where it is admitted, or where its reading is waited on."""
+    if bench is None or bench.refusal in (PassRefusal.INNER, PassRefusal.READ_ONLY):
+        return []
+    if bench.refusal is not None and bench.state.kind is not ReadingStateKind.WAITING:
+        return []
+    return [
+        Act(
+            kind=CommandKind.HELD_OUT,
+            sends={"campaign_id": hop.campaign_id},
+            label="Grade held-out",
+            doing="Grading…",
+            running=bench.refusal is PassRefusal.IN_FLIGHT,
+            refusal=None if bench.refusal is None else PASS_REFUSAL_INFO[bench.refusal],
+            stops="",
+        )
+    ]
 
 
 def _campaign_acts(entry: HierarchyCampaign, files: Collection[CommandKind]) -> list[Act]:
@@ -508,7 +528,7 @@ def _campaign_acts(entry: HierarchyCampaign, files: Collection[CommandKind]) -> 
                 title=f'Duplicate "{label}"',
                 says="The same setup and origin again, on the next draw, in the same campaign.",
                 # A root's name is letters, digits, "-" and "_" (`campaign.py::RootName`).
-                asks=Asked(field="roots.0.label", label="Name", value=f"{re.sub('[^A-Za-z0-9_-]+', '-', label)}-2"),
+                asks=[Asked(field="roots.0.label", label="Name", value=f"{re.sub('[^A-Za-z0-9_-]+', '-', label)}-2")],
                 priced_by="start-preview",
                 button="Start",
             )
@@ -521,7 +541,7 @@ def _campaign_acts(entry: HierarchyCampaign, files: Collection[CommandKind]) -> 
         note=entry.address,
         required=True,
     )
-    acts.append(edit(sends=here, label="Move to campaign…", title=f'Move "{label}" to a campaign', asks=into))
+    acts.append(edit(sends=here, label="Move to campaign…", title=f'Move "{label}" to a campaign', asks=[into]))
     if joined is not None:
         acts.append(edit(sends={**here, "into": None}, label="Remove from campaign"))
     name = Asked(
@@ -531,14 +551,14 @@ def _campaign_acts(entry: HierarchyCampaign, files: Collection[CommandKind]) -> 
         placeholder=dataset.value if dataset else "",
         note=entry.address,
     )
-    acts.append(edit(sends=here, label="Rename", title=f'Rename "{label}"', asks=name))
+    acts.append(edit(sends=here, label="Rename", title=f'Rename "{label}"', asks=[name]))
     if entry.facts.lifecycle == "archived":
         acts.append(Act(kind=CommandKind.UNARCHIVE_CAMPAIGN, sends=here, label="Unarchive"))
     else:
         acts.append(Act(kind=CommandKind.ARCHIVE_CAMPAIGN, sends=here, label="Archive"))
     spares = str(DeleteCampaignPayload.model_fields["keep_results"].description)
     keep = Asked(field="keep_results", label="Keep its results", value=False, note=spares)
-    acts.append(_deleted(CommandKind.DELETE_CAMPAIGN, label, here, keep))
+    acts.append(Act.deletes(CommandKind.DELETE_CAMPAIGN, label, here, keep))
     return [act for act in acts if act.kind in files]
 
 
@@ -729,8 +749,27 @@ def list_hierarchy(
     started = [entry for group in rooted.values() for entry in group]
     attached = [c for entry in started for c in entry.children if c.state.attached]
     attached.sort(key=lambda c: RUN_PHASE_INFO[c.state.status.run_phase].dock_priority)
+    delete, goes = CommandKind.DELETE_CAMPAIGN, "Its folder goes for good. What it spent stays on your account."
+    unread = [
+        entry
+        if not entry.older or delete not in files
+        else entry.model_copy(
+            update={
+                "acts": [
+                    Act.deletes(
+                        delete,
+                        entry.campaign_id,
+                        {"campaign_id": entry.campaign_id, "keep_results": False},
+                        says=f"{entry.fault}\n\n{goes}",
+                    )
+                ]
+            }
+        )
+        for entry in walk.entries()
+        if campaign_id in (None, entry.campaign_id)
+    ]
     return HierarchyResponse(
         entries=[*unstarted, *(StartedCampaign(**dict(entry), acts=_campaign_acts(entry, files)) for entry in started)],
         docked=[cycle.address for cycle in attached],
-        unreadable=[u for u in walk.entries() if campaign_id in (None, u.campaign_id)],
+        unreadable=unread,
     )

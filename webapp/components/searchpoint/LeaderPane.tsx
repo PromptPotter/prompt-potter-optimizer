@@ -10,8 +10,8 @@ import { useViewedCycle } from "@/lib/state/lineage";
 import { useViewedDashboard } from "@/lib/state/dashboard";
 import { setViewKeys, useViewed } from "@/lib/state/workspace";
 import { readyData } from "@/lib/hooks/useRead";
+import { ActButton } from "@/components/act/ActMenu";
 import { OuterSignalPanel } from "@/components/dashboard/scoring/OuterSignalPanel";
-import { BenchGradeAction } from "./BenchGradeAction";
 import { EvidenceDetail } from "./EvidenceDetail";
 import type { EvidenceView } from "./EvidenceCharts";
 import { LeaderRoster } from "./LeaderRoster";
@@ -37,7 +37,8 @@ export function LeaderPane() {
   const leader = useLeaderEvidence(point, ask);
   const evidence = readyData(leader.read);
   const pinned = typeof open === "object" && open !== null ? (evidence?.subjects.find((s) => s.key === open.pin) ?? null) : null;
-  const standing = useViewedCycle()?.facts.standing ?? null;
+  const cycle = useViewedCycle();
+  const standing = cycle?.facts.standing ?? null;
   // A new roster drops what the last one asked for: a metric another campaign lacks refuses the read.
   // By address, so a pin re-masked in place keeps the ask.
   const rosterKey = leader.roster.map((r) => r.pin.address).join("~");
@@ -50,7 +51,9 @@ export function LeaderPane() {
     <Pane
       toolbar={
         <>
-          <BenchGradeAction />
+          <span className="bench-grade">
+            <ActButton act={cycle?.acts.find((act) => act.kind === "held-out")} subject={viewed?.address ?? null} />
+          </span>
           <Button
             aria-expanded={open === "evidence"}
             disabled={leader.roster.length === 0}

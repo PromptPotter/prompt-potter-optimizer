@@ -722,14 +722,16 @@ if _faults := [
 
 
 class Asked(FrozenModel):
-    """The one field of its payload an act asks its presser for."""
+    """One field of its payload an act asks its presser for."""
 
     field: str = Field(description="Where the answer goes in `sends`, by its dotted path.")
     label: str
     value: str | bool = Field(description="What its box opens with; a switch where a bool.")
     placeholder: str = ""
-    note: str = Field("", description="The words beside its box.")
+    note: str = Field("", description="The words beside its box; a count's, said of a text that is none.")
     required: bool = False
+    options: dict[str, str] = Field({}, description="The values it is picked from, each with its words.")
+    counts: bool = Field(False, description="A whole number from 1; left blank it is not sent.")
 
 
 class Act(FrozenModel):
@@ -738,14 +740,34 @@ class Act(FrozenModel):
     kind: CommandKind
     sends: dict[str, JsonValue] = Field(description="The body it posts, but what `asks` fills.")
     label: str
+    doing: str = Field("", description="Its label while it runs.")
+    running: bool = Field(False, description="Whether it runs now, whoever pressed it.")
+    refusal: str | None = Field(None, description="Why it cannot be pressed now; null where it can.")
+    costs: str = Field("", description="What a press costs, where that is known before it.")
+    stops: str | None = Field(None, description="What a `cancel` of it does while it runs; null where none stops it.")
     title: str | None = Field(None, description="Its dialog's; null sends at the press.")
-    says: str = Field("", description="What it does.")
-    asks: Asked | None = None
+    says: str = Field("", description="What it does; where a button holds its questions, what they set.")
+    asks: list[Asked] = Field([], description="What its presser may answer first; none sends `sends` as it is.")
     priced_by: Literal["start-preview"] | None = Field(
         None, description="The read that takes its body and answers what it costs, or why not."
     )
     button: str = Field("", description="What its dialog sends by.")
     removes: bool = Field(False, description="Its subject is gone once it lands.")
+
+    @classmethod
+    def deletes(
+        cls, kind: CommandKind, label: str, sends: dict[str, JsonValue], *asks: Asked, says: str | None = None
+    ) -> Act:
+        return cls(
+            kind=kind,
+            sends=sends,
+            label="Delete",
+            title=f'Delete "{label}"?',
+            says=says or str(PAYLOAD_MODELS[kind].__doc__),
+            asks=[*asks],
+            button="Delete",
+            removes=True,
+        )
 
 
 class CommandAcceptedBody(StrictModel):

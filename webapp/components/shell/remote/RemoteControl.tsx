@@ -1,14 +1,15 @@
 import { useEffect, useState } from "react";
 import { FailureLine, HoverCard, Icon } from "@/components/ui";
 import { hopAddress } from "@/lib/address";
-import { commands } from "@/lib/api";
 import { cx } from "@/lib/cx";
+import { candidateOn } from "@/lib/derivations";
 import { useCapDrafts } from "@/lib/hooks/useCapDrafts";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useShellHeight } from "@/lib/hooks/useShellHeight";
 import { useViewedDashboard } from "@/lib/state/dashboard";
 import { setViewState } from "@/lib/state/view-state";
 import { navigate, useViewed } from "@/lib/state/workspace";
+import { ActButton } from "@/components/act/ActMenu";
 import { RunControlButton } from "@/components/shell/remote/RunControlButton";
 import { RemotePanel } from "./RemotePanel";
 import type { RemoteCommand } from "./SamplesInFlight";
@@ -43,8 +44,6 @@ export function RemoteControl() {
   if (!viewed || !leaf || !dash) return null;
   const { root } = viewed;
   const innerHop = isLive ? dash.current_round.inner : null;
-  // The arm the page follows, and the one the press names.
-  const skipping = dash.observed;
 
   return (
     <div
@@ -79,23 +78,16 @@ export function RemoteControl() {
         </HoverCard>
       ) : null}
       <RunControlButton boxes={boxes} />
-      {dash.skip_refusal === "" && skipping && (
-        <button
-          type="button"
-          className="remote-btn remote-skip"
-          onClick={() =>
-            void cmd.run("skip", () =>
-              commands["skip-searchpoint"]({ address: leaf, candidate_id: skipping.key }),
-            )
-          }
-          disabled={cmd.pending !== null}
-          aria-label={`Skip the rest of ${skipping.label}`}
-          title="Accept the partial score, keep running; marks it babysat"
-        >
-          {SKIP_ICON}
-          <span className="remote-btn-label">Skip {skipping.label}</span>
-        </button>
-      )}
+      <ActButton
+        act={candidateOn(dash, dash.observed?.address ?? null)?.acts.find((act) => act.kind === "skip-searchpoint")}
+        subject={leaf}
+        look={(press, text) => (
+          <button type="button" className="remote-btn remote-skip" aria-label={text} {...press}>
+            {SKIP_ICON}
+            <span className="remote-btn-label">{text}</span>
+          </button>
+        )}
+      />
       <button
         type="button"
         className={cx("remote-readout", open && "remote-readout-on")}
