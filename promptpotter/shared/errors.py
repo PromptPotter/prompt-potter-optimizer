@@ -391,14 +391,16 @@ class NoApiKeyError(SendRefusedError):
 
     code = "no_api_key"
 
-    def __init__(self, *, provider: str, key: str) -> None:
+    def __init__(self, *, provider: str, key: str, named: str | None) -> None:
         message = (
-            f"No key pays a send on {provider}. Add your own {provider} key to this account, under the name the "
-            f"campaign's `keys` gives it; where it names none, the box's operator may set {key} and restart the app."
+            f"No key pays a send on {provider}. Add your own {provider} key to this account, or the box's operator may "
+            f"set {key} and restart the app."
+            if named is None
+            else f"This campaign pays on the key {named}, which this account does not hold. Add it, or pick another."
         )
         super().__init__(
             message,
-            category=ErrorCategory.CLIENT,
+            category=ErrorCategory.KEY_REJECTED,
             details={"provider": provider, "key": key, "reason": LaunchRefusalReason.NO_KEY},
         )
         self.tab = "keys"

@@ -12,7 +12,7 @@ from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.jobs.launcher.opening import Opening, open_spend_book, refuse_taken_cycle
 from promptpotter.application.jobs.quota import check_daily_quota, refused_place, slot_rate
 from promptpotter.application.jobs.registry import JobRegistry, launch_interrupted
-from promptpotter.application.optimizer_manifest import select_optimizer
+from promptpotter.application.optimizer_manifest import seat_place, select_optimizer
 from promptpotter.application.pipeline_resolve import cycle_config, home_files
 from promptpotter.application.run_phase_control import RunBoundary, close_dead_bench
 from promptpotter.connectors import CONNECTORS
@@ -50,7 +50,7 @@ from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.spend import CYCLE_AXES, MONEY_AXES, Budget, CeilingMeter, HeldBudget
 from promptpotter.infrastructure.holders import in_flight, read_box
 from promptpotter.infrastructure.llm.spend_book import SpendBook, draws_on
-from promptpotter.infrastructure.llm.wallet import cells_paid_by, coupon_terms, provider_send
+from promptpotter.infrastructure.llm.wallet import cells_paid_by, coupon_terms, laid_sends, provider_send
 from promptpotter.infrastructure.run_scope import held, run_scope, scoped
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERRORS, definition_places, resolve_dataset
 from promptpotter.infrastructure.store.io import file_sig
@@ -438,7 +438,7 @@ async def _to_its_end(act: asyncio.Future[Any]) -> None:
 
 
 @asynccontextmanager
-async def paid_call(stores: Stores, call: CallAsk) -> AsyncIterator[None]:
+async def paid_call(stores: Stores, call: CallAsk, *, keys: Mapping[str, str]) -> AsyncIterator[None]:
     """*call* on no cycle and beside no run, slotless so a chat turn never queues behind campaigns: a job whose hold its
     sends draw on, closed with it or by its dead producer's reap."""
 
@@ -450,7 +450,7 @@ async def paid_call(stores: Stores, call: CallAsk) -> AsyncIterator[None]:
         await asyncio.to_thread(opening.start)
         # Its job's own hold, under no ceiling.
         book = SpendBook(charges=stores.charges, hold_id=opening.job_id, metered_on=None, meters="bill")
-        with scoped(account=stores, book=book):
+        with scoped(account=stores, keys=keys, book=book):
             yield
 
 
@@ -472,12 +472,12 @@ async def paid_pass(
 ) -> AsyncIterator[SpendBook]:
     """Never queues: its caller waits on the answer. On a cycle it holds it, so the one pause stops it; *acting* is the
     command it acts for, whose `cancel` stops it too. Opened and closed off the loop: both wait on the gate."""
-    ask = LaunchAsk(at, None if at is None else at.campaign, declared, sends)
+    ask, keys = LaunchAsk(at, None if at is None else at.campaign, declared, sends), run_scope().keys
     if at is not None:
         # On a cycle, under the ceiling its next launch would run under.
         config = (await asyncio.to_thread(cycle_config, stores, at)).config
         ceiling = config.optimization.budget.over(await asyncio.to_thread(stores.campaigns.armed_budget, at))
-        stores = stores.naming(config.keys)
+        keys = config.keys
         ask = ask._replace(declared=ceiling.only(MONEY_AXES).over(declared))
     asked = await admitted_off_loop(
         partial(
@@ -505,6 +505,7 @@ async def paid_pass(
             try:
                 with scoped(
                     account=stores,
+                    keys=keys,
                     book=book,
                     # The rate-limit and slot waits poll the cycle's pause too, as a loop's do.
                     pause=run_scope().pause if holding is None else holding.control,
@@ -619,15 +620,14 @@ def launch_bound(wallet: AccountWallet, sends: tuple[Send, ...]) -> Budget:
 
 
 def sends_on(stores: Stores, config: CampaignConfig, connector: Connector) -> tuple[Send, ...]:
-    """What a run declaring *config* on *connector* sends, and who pays each: its cells on the providers its overlay
-    lays (`cells_paid_by`), then each provider its `keys` or its `ManifestSelection.model_calls` name."""
-    stores = stores.naming(config.keys)
-    calls = select_optimizer(config.optimization, stores.root).model_calls(config.evaluator)
-    cells = (connector.priced_as(cfg, stores.root.home)[1] for cfg in config.pipeline_overlay.values())
-    called = (call.answered_by()[0] for _, call in calls)
+    """What a run declaring *config* on *connector* sends, and who pays each: its cells as its overlay lays their
+    calls (`cells_paid_by`), then each key its answers are laid on and each of its `ManifestSelection.model_calls`."""
+    keys, cells = config.keys, config.pipeline_overlay.items()
+    seats = select_optimizer(config.optimization, stores.root).model_calls(config.evaluator)
+    called = (provider_send(stores, keys, seat_place(seat), call.answered_by()[0]) for seat, call in seats)
     return (
-        BackendCells(connector.name, cells_paid_by(connector, cells, stores=stores), connector.cells_priced),
-        *(provider_send(stores.api_keys, provider) for provider in dict.fromkeys((*config.keys, *called))),
+        BackendCells(connector.name, cells_paid_by(connector, cells, stores=stores, laid=keys), connector.cells_priced),
+        *dict.fromkeys((*laid_sends(stores, keys), *called)),
     )
 
 

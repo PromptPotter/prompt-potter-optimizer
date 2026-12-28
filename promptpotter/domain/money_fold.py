@@ -31,6 +31,7 @@ from promptpotter.domain.spend import (
     BookKey,
     Budget,
     CeilingMeter,
+    KeySource,
     LineKey,
     Overshoot,
     Spend,
@@ -101,6 +102,8 @@ class Money(NamedTuple):
     overshot: dict[str, Overshoot]
     # A nested run's ledger's sends as its root files them (`TokenUsageRecord.filed_by_root`).
     enclosed: Money | None
+    # Each key's latest answer, and whether it was its provider turning the key away.
+    answered: dict[KeySource, tuple[str, bool]]
 
     def leased(self, ended: Callable[[str], bool]) -> Money:
         """This account's money as its jobs stand: each open hold under a root whose job *ended*
@@ -264,6 +267,7 @@ class MoneyFold:
         # What each kept call's bills drew, by its hold.
         self._cost: dict[str, Bills] = {}
         self._by_node: dict[tuple[str, str], NodeCalls] = {}
+        self._answered: dict[KeySource, tuple[str, bool]] = {}
         # A copy, since the next feed banks into the live sums; one per feed, not per read.
         self._view: Money | None = None
 
@@ -281,6 +285,8 @@ class MoneyFold:
                 self._bill(record)
             case Release():
                 self._close(record.hold_id)
+                if record.refused is not None:
+                    self._answered[record.refused] = (record.timestamp, True)
             case Refund():
                 self._pay(record.timestamp, BookKey(None, "host"), NO_BILLS.less(record.refunded.bills))
             case Granted():
@@ -371,6 +377,7 @@ class MoneyFold:
 
     def _bill(self, bill: Bill) -> None:
         price, call = bill.price, self._holds.get(bill.hold_id)
+        self._answered[bill.key_source] = (bill.timestamp, False)
         filings = [] if call is None else self._filings(call.ledger, call.resource, call.parent)
         # A call counts its hold's bound once, at its first unpriced bill.
         counted = self._cost.get(bill.hold_id, NO_BILLS).floor
@@ -461,6 +468,7 @@ class MoneyFold:
                 dict(self._by_node),
                 dict(self._overshot),
                 None if self._enclosed is None else self._enclosed.value(),
+                dict(self._answered),
             )
         return self._view
 

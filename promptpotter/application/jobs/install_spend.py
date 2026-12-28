@@ -5,7 +5,7 @@ from typing import NamedTuple
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.money_admit import Coupon
 from promptpotter.domain.money_text import budget_text, sends_text, unpriced_parts_text, usd_text
-from promptpotter.domain.spend import NO_BILLS, Bills, Budget, usd_sum
+from promptpotter.domain.spend import HOST, NO_BILLS, Bills, Budget, usd_sum
 from promptpotter.infrastructure.identity.accounts import is_host_account
 from promptpotter.infrastructure.llm.wallet import coupon_terms
 from promptpotter.infrastructure.store.account_spend import account_bill
@@ -89,13 +89,14 @@ def _unreadable_row(tenant_dir: WorkspaceDir, why: str) -> AccountUsage:
 def _account_row(user: User, campaigns: CampaignStore) -> AccountUsage:
     tenant_dir = campaigns.workspace
     book = ChargeBook(tenant_dir)
-    host, own = (paid := account_bill(book))["host"], paid["user"]
+    spent = Bills.sum((paid := account_bill(book)).values())
+    host = paid[HOST]
     face = Coupon.of(book.money(), coupon_terms(host=is_host_account(user.user_id, user.email))).face
     return AccountUsage(
         user_id=user.user_id,
         email=user.email,
-        spent=host.plus(own),
-        own=own,
+        spent=spent,
+        own=spent.less(host),
         face=face,
         over=Budget(
             usd=0.0 if face.usd is None else max(0.0, usd_sum(host.usd, -face.usd)),

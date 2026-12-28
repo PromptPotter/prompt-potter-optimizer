@@ -213,6 +213,8 @@ class Release(FrozenModel):
 
     record_type: Literal["release"] = "release"
     hold_id: str
+    # The key its provider turned away, where that is why nothing billed.
+    refused: KeySource | None = None
     timestamp: str = Field(default_factory=utcnow_iso)
 
 

@@ -1054,7 +1054,7 @@ class _AgentModel:
                 f"{provider!r} with context limit {limit!r}, which `_sent_spend_bound` refuses before a "
                 "cell is bought."
             )
-        self._client = keyed_client(provider)
+        self._client = keyed_client(_AGENT_SEND, provider)
         self._episode, self._call, self._model, self._provider = episode, call, model, provider
         self._context_limit = limit
         self.usage: TokenAccount | None = TokenAccount()
@@ -1194,7 +1194,7 @@ async def _installed_run(trial: Trial, episode: _Episode) -> tuple[TrialResult, 
         # No model of ours (`_sent_spend_bound`): no key of ours reaches it, so nothing it sends is.
         result = await trial.run()
         return result, _trial_tokens(result)
-    key = sending_key(provider)
+    key = sending_key(_AGENT_SEND, provider)
     # Private, as `_install_model`: so `config.json` never holds it, and Harbor scrubs its logs.
     trial.agent._extra_env[host_key_attr(provider)] = key.secret.get_secret_value()
     return await container_send(_AGENT_SEND, key, model, provider, trial.run, _trial_tokens)

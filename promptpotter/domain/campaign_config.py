@@ -352,9 +352,11 @@ class CampaignConfig(StrictModel):
     )
     keys: Annotated[dict[str, str], Knob(Estimand.SPEND)] = Field(
         default_factory=dict,
-        description="Per provider, the NAME of the account's own key its sends pay on; an L4 inner run that names none "
-        "pays on its outer's. A name the account does not hold refuses the start and the send. Unnamed: the "
-        "account's own, else the box's.",
+        description="Which key pays, by place: a provider (`openrouter`), a part of the campaign (`optimizer`, "
+        "`backend` its answers, `judge` its graders), or one node (`optimizer/l1_generate`, `backend/solve`); the "
+        "nearest naming a key of the call's provider pays. A key is `provider` or `provider/name` as the account "
+        "holds it, `provider/host` the box's; one not held refuses the start and the send. An L4's `backend` pays its "
+        "inner campaigns. Unnamed: the account's unnamed key, else the box's.",
     )
 
     optimization: OptimizationConfig
@@ -495,7 +497,7 @@ MAY_SET: dict[Literal["check-in", "root", "fork", "rebase"], _Door] = {
         "every root runs its act's budget to its end, on its act's config: set it there",
     ),
     "fork": _Door(
-        ("pipeline_overlay", "optimizer_narrowing", "evaluator", "optimization.nodes"),
+        ("pipeline_overlay", "optimizer_narrowing", "evaluator", "optimization.nodes", "keys"),
         "a fork's budget is its own `budget`, and any other knob a new campaign's",
     ),
     "rebase": _Door(

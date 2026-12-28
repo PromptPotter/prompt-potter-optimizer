@@ -364,7 +364,8 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
                 ask = LaunchAsk(None, None, declared, sends, requested=requested, pause_at_round=steps, meter=meter)
                 # One call frames each root that owes it.
                 if owed is not None and drafted is None and all(each.ask.call is None for each in planned):
-                    ask = ask._replace(call=await checkin_ask(_framing_asked(plan.session, owed), plan.session.store))
+                    framing = _framing_asked(plan.session, owed)
+                    ask = ask._replace(call=await checkin_ask(framing, plan.session.store, config.keys))
                 planned.append(Planned(plan, ask, opened))
             yield planned
 
@@ -387,7 +388,7 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
                 if not framing:
                     paid.enter_context(stores.drafts.discarding(draft_id := mint_draft_id()))
                     make_dirs(stores.drafts.draft_dir(draft_id))
-                    async with paid_call(stores, call):
+                    async with paid_call(stores, call, keys=payer.plan.cycle.config.keys):
                         framing = await _decomposed(session, draft_id, description)
                     framing.check_budget(source=f"the framing of {'its task text' if task_text else dataset}")
                     if not task_text:

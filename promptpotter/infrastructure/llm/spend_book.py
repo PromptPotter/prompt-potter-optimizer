@@ -83,6 +83,10 @@ class CallLabel:
     node: str
     kind: TokenUsageKind
 
+    @property
+    def place(self) -> str:
+        return f"{self.kind}/{self.node}"
+
 
 @dataclass(frozen=True)
 class SendBound:
@@ -916,21 +920,23 @@ class Admission:
         unread = outcome.closed_unread
         priced = (*parts, *self._unread()) if unread else parts
         usd = None if unread else usd_sum(*(one.price.cost_usd for one in priced))
-        self._settled(priced, Booked((BankedSend(usd=usd, closed_unread=unread, bound=self._ask.bound.budget),)))
+        booked = Booked((BankedSend(usd=usd, closed_unread=unread, bound=self._ask.bound.budget),))
+        self._settled(priced, booked, refused=outcome.failure is ErrorCategory.KEY_REJECTED)
 
     def _unread(self) -> tuple[_Part]:
         ask = self._ask
         unread = CallPrice(kind=ask.label.kind, model=ask.model, provider=ask.provider, read="unread", usd=None)
         return (_Part(Billed(TokenAccount(), None), unread, 0),)
 
-    def _settled(self, priced: Sequence[_Part], booked: Booked) -> None:
+    def _settled(self, priced: Sequence[_Part], booked: Booked, *, refused: bool = False) -> None:
         # Every part is on the account, in one append, before any ledger write can raise.
         if self.closed:
             # A second close would close the hold twice and file a release nobody sent.
             raise RuntimeError(f"{self._ask.label.node}: an admission is closed once")
         self.closed = True
         self.booked = booked
-        bills = self._charges.settle(self._hold_id, self._ask.paid_by, [(one.price, one.tokens) for one in priced])
+        charged = [(one.price, one.tokens) for one in priced]
+        bills = self._charges.settle(self._hold_id, self._ask.paid_by, charged, refused=refused)
         took = time.monotonic() - self._started
         usage = [
             token_usage_record(

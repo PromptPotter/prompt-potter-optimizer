@@ -164,10 +164,9 @@ def _priced_wire(offline: Router) -> _Provider:
 async def _owned_chat(node: str, content: str = "x", *, max_tokens: int = 10) -> Any:
     """One optimizer send through the registry's client, owned as an entry owns it."""
     with scoped(send_budget=SendBudget(None, attempts=SEND_ATTEMPTS)):
-        return await keyed_client("openai").chat(
-            ChatRequest([{"role": "user", "content": content}], "gpt-x", max_tokens=max_tokens),
-            label=CallLabel(node, "optimizer"),
-        )
+        label = CallLabel(node, "optimizer")
+        request = ChatRequest([{"role": "user", "content": content}], "gpt-x", max_tokens=max_tokens)
+        return await keyed_client(label, "openai").chat(request, label=label)
 
 
 @contextlib.contextmanager
@@ -262,7 +261,7 @@ _WEB = "https://accounts.google.com"
 _UNPRICED_CELLS = (BackendCells("n8n", "host", priced=False),)
 
 
-_OWN_ONLY = (ProviderSend("openrouter", "user", "OPENROUTER_API_KEY"),)
+_OWN_ONLY = (ProviderSend("openrouter", "openrouter", "OPENROUTER_API_KEY", None),)
 
 
 def _other(user: User, tenant: str) -> User:

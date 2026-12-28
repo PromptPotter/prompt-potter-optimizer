@@ -61,7 +61,7 @@ function Meter({ share, warn = false }: { share: number; warn?: boolean }) {
 function AllowanceSection({ coupon }: { coupon: CouponStatus }) {
   const own = coupon.own_key_spend;
   const said = coupon.headline;
-  const held = coupon.routes.filter((r) => r.key !== null).length;
+  const held = coupon.keys.filter((key) => key.last4 !== null).length;
   return (
     <AccountSection
       title="Host allowance"

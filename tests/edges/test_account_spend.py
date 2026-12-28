@@ -5,7 +5,7 @@ import asyncio
 import contextlib
 import random
 from pathlib import Path
-from typing import Any, get_args
+from typing import Any
 
 import pytest
 from offline_world import Router
@@ -28,14 +28,14 @@ from promptpotter.domain.money_admit import (
 from promptpotter.domain.money_text import CEILING_METER_LABELS
 from promptpotter.domain.phases import RunPhase
 from promptpotter.domain.records.money import CallPrice, PriceRead
-from promptpotter.domain.spend import NOTHING, Budget, KeySource
+from promptpotter.domain.spend import HOST, NOTHING, Budget, KeySource
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import CallLabel, HeldOut, SendAsk, SendBound, SpendBook
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.errors import PotterError, SendRefusedError
 
 _BURST_CEILING_USD = 0.03
-_PAYERS: tuple[KeySource, ...] = get_args(KeySource)
+_PAYERS: tuple[KeySource, ...] = (HOST, "openrouter", "openrouter/team")
 
 
 def _burst(tmp_path: Path, offline: Router) -> tuple[CycleEventLog, SpendBook, list[Any]]:

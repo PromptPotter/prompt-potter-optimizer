@@ -9,7 +9,6 @@ import json
 import os
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from types import MappingProxyType
 
 from pydantic import Field, SecretStr
 
@@ -163,12 +162,10 @@ def _held_or_first_key(projects_root: Path) -> bytes:
 
 
 class TenantApiKeyStore:
-    """One key per slot, a provider or `provider/name`; read on every send's resolution, so a removal binds the next
-    send. *named* is the name each provider's sends pay on (`CampaignConfig.keys`). An account holding none has no
-    file."""
+    """One key per id, `provider` or `provider/name`; read on every send's resolution, so a removal binds the next
+    send. An account holding none has no file."""
 
-    def __init__(self, account_dir: Path, named: Mapping[str, str] = MappingProxyType({})) -> None:
-        self.named = named
+    def __init__(self, account_dir: Path) -> None:
         self.path = account_dir / API_KEYS_FILE
         self.tenant = account_dir.name
 
@@ -266,12 +263,15 @@ class ChargeBook:
     def land(self, draft: Path, onto: Path) -> None:
         self._log.append(BillsLanded(ledger=self.held_on(draft), onto=self.held_on(onto)))
 
-    def settle(self, hold_id: str, key_source: KeySource, priced: Sequence[tuple[CallPrice, int]]) -> list[Bill]:
-        """A call's close, in one append: its bills, each naming its part, or its release where nothing billed."""
+    def settle(
+        self, hold_id: str, key_source: KeySource, priced: Sequence[tuple[CallPrice, int]], *, refused: bool = False
+    ) -> list[Bill]:
+        """A call's close, in one append: its bills, each naming its part, or its release where nothing billed, naming
+        the key its provider *refused*."""
         bills = [
             Bill(hold_id=hold_id, part=n, key_source=key_source, price=p, tokens=t) for n, (p, t) in enumerate(priced)
         ]
-        closing: list[ChargeLine] = [*bills] if bills else [Release(hold_id=hold_id)]
+        closing: list[ChargeLine] = [*bills] or [Release(hold_id=hold_id, refused=key_source if refused else None)]
         self._log.append(*closing)
         return bills
 

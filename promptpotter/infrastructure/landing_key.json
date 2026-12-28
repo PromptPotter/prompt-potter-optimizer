@@ -25,11 +25,11 @@
     "open-origin-draft": "3816ffe43ae03b8a",
     "pause": "0f374c4d4d8b846e",
     "post-bulletin": "f645fa726f32e7ea",
-    "remove-api-key": "0371cb36cc6e92f1",
+    "remove-api-key": "95ceecb8c0662e3b",
     "resolve-origin": "317a30f839ddb99e",
     "revoke-api-token": "0e1d25425e89c86f",
     "revoke-delegation": "de843e8409b23074",
-    "set-api-key": "d6263e3fe2e307b4",
+    "set-api-key": "77306d78ae347a5f",
     "set-coupon": "5c7af8578c9a2b6b",
     "set-limits": "01a89e83663edf75",
     "set-sample-lookahead": "3ecde623627d0620",
@@ -44,7 +44,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_landing_key.py`.",
-  "key": "1bca105c3627b980",
+  "key": "66f123ed689f5130",
   "kinds": {
     "account opening lock": "7389225e5e11d2f3",
     "admission lock": "18e16ac73a615ae6",
@@ -64,7 +64,7 @@
     "box log": "d22639a01ddbe95f",
     "bulletins": "b1bd3dac7ca7091d",
     "campaign manifest": "30e4bbaa397d8986",
-    "charges": "6aa1cdf21ad8b0c8",
+    "charges": "5a9a67ade98ef369",
     "check-in manifest": "f374f1150608eab8",
     "command log": "d0a1aac8f699220c",
     "consent trail": "583865f3ddf6bc26",
@@ -126,7 +126,7 @@
     "task context claim": "5069adbbeea4c023",
     "trace send locks": "c905175036a79d19",
     "upload": "332d4b274086e276",
-    "user": "3c5f2e93f46f2d01",
+    "user": "89d8d2672098dd76",
     "workspace ledger": "f7add949d34f90ac"
   },
   "members": {

@@ -72,7 +72,7 @@ async def _run(
 ) -> dict[str, Any]:
     provider, request = _asked(payload)
     try:
-        reply = await keyed_client(provider).chat(request, label=CallLabel(NODE, "backend"))
+        reply = await keyed_client(label := CallLabel(NODE, "backend"), provider).chat(request, label=label)
     except ReplyParseError as exc:
         spent = {NODE: exc.spent.wire()}
         raise cell_failure(f"row {sample.id}: {exc}", ErrorCategory.REPLY_UNPARSED, spent=spent) from exc

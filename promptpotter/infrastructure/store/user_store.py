@@ -48,6 +48,9 @@ class User(FrozenModel):
         description="Follow the host's exhibit, read-only, while nothing of the account's runs "
         "(`application/exhibit.py`). On by default; the account toggles it in its preferences.",
     )
+    keys: dict[str, str] = Field(
+        default_factory=dict, description="Per provider, the key a new campaign starts on (`CampaignConfig.keys`)."
+    )
     created_at: str
 
 

@@ -85,15 +85,16 @@ class Coupon(NamedTuple):
 
 
 class ProviderSend(NamedTuple):
-    """A send this process makes on *provider*, paid per `paying_key`; ``None`` where no key pays,
-    refused naming *key*, the box's setting that would hold one (`host_key_attr`)."""
+    """A send this process makes on *provider*, paid per `paying_key`; ``None`` where no key pays, refused naming
+    the key its campaign *named*, or *key*, the box's setting that would hold one (`host_key_attr`)."""
 
     provider: str
     payer: KeySource | None
     key: str
+    named: str | None
 
     def unpaid(self) -> NoApiKeyError:
-        return NoApiKeyError(provider=self.provider, key=self.key)
+        return NoApiKeyError(provider=self.provider, key=self.key, named=self.named)
 
 
 class BackendCells(NamedTuple):
