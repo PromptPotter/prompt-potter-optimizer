@@ -9,7 +9,7 @@ from promptpotter.application.optimizers.fence import FENCE_CLOSE, FENCE_OPEN_PR
 from promptpotter.domain.arms import arm_name, leaves_reading
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.paired_reading import ArmKey, PairedReading, RoundArm
-from promptpotter.domain.pipeline_schema import NodeSearchNarrowing, PipelineSchema
+from promptpotter.domain.pipeline_schema import PipelineSchema, closing
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import RoundEnding
 
@@ -165,12 +165,13 @@ def reelection_roster(rounds: Sequence[Round]) -> dict[str, RoundArm]:
 def l1_target_schema(schema: PipelineSchema, nodes_ran: frozenset[str] | None) -> PipelineSchema:
     """The target as every potter node reads it: `L1_HELD_PROMPT_FIELDS` held on each prompt node,
     and a node *nodes_ran* (`Target.nodes_ran`) observed never running held whole."""
-    held = NodeSearchNarrowing(prompt_fields_held=list(L1_HELD_PROMPT_FIELDS))
     return schema.narrow(
         {
-            node.name: held
-            if nodes_ran is None or node.name in nodes_ran
-            else NodeSearchNarrowing(param_keys=[], prompt_fields_held=list(node.prompt_fields))
+            node.name: closing(
+                L1_HELD_PROMPT_FIELDS
+                if nodes_ran is None or node.name in nodes_ran
+                else (*node.param_keys, *node.prompt_fields)
+            )
             for node in schema.prompt_nodes()
         }
     )

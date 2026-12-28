@@ -1148,8 +1148,8 @@ def unfit_pipeline(selected: SelectedOptimizer, schema: PipelineSchema, connecto
         )
         return (
             f"this campaign leaves its optimizer nothing to edit: {prompts} and no config axis is "
-            "open on any node, so each variant would be a no-op. Open a prompt field "
-            "(`prompt_fields_held`) or a config axis (`param_keys`) in `optimizer_narrowing`."
+            "open on any node, so each variant would be a no-op. Open one: "
+            "`optimizer_narrowing.<node>.<key>.open=true`."
         )
     roster = [node.name for node in prompt_nodes]
     for name in selected.member_nodes:

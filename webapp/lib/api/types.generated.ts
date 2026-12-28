@@ -1192,9 +1192,9 @@ export interface CycleStart {
    * candidate's own value, so the layer below shows through. */
   pipeline_overlay: Record<string, Record<string, unknown>>;
   config_overrides: ConfigOverrides;
-  /** Per node, the rows as drawn; overrides the campaign's narrowing for this cycle
-   * only, and a node it does not name inherits. */
-  node_narrowing: Record<string, ParamIntent[]>;
+  /** Per node, each lock pressed and each list of ticks moved, laid key by key over
+   * the campaign's `optimizer_narrowing` for this cycle only. */
+  optimizer_narrowing: Record<string, Record<string, KeyLock>>;
   /** The address a root's start was laid from, a root's or a candidate's; null from
    * a dataset, and on a fork, whose mint names its parent. */
   came_from: string | null;
@@ -1231,11 +1231,10 @@ export interface ManifestNodeOverlay {
   config: Record<string, unknown>;
 }
 
-/** What an operator set on one config row: its padlock, and an axis's ticks. */
-export interface ParamIntent {
-  key: string;
-  open: boolean;
-  allowed: string[];
+/** One key's padlock and its ticks; a null says nothing, as an absent field does. */
+export interface KeyLock {
+  open: boolean | null;
+  allowed: string[] | null;
 }
 
 /** A campaign whose manifest or ledger this build cannot read, listed by its
@@ -3334,22 +3333,20 @@ export interface CampaignConfig {
    * one. */
   task_framing: 'committed' | 'off';
   pipeline_overlay: Record<string, NodeCall>;
-  /** Per-node declaration over the dataset's optimizer search space — the per-
-   * campaign param-lock + value-space lever beside `exclude_nodes` (whole
-   * node). `provider`/`route_order` are always locked. **`param_keys` names
-   * the config axes left open, `prompt_fields_held` holds the prompt fields
-   * it names, and `param_allowed_values` REPLACES** (`PipelineSchema.narrow`,
-   * applied at pipeline setup). A node whose `param_keys` is unstated starts
-   * with `model` and `reasoning_effort` locked. A campaign may only open axes
-   * the dataset offers, but the value space is its own statement — which is
+  /** Per node and key, a lock over the dataset's optimizer search space, beside
+   * `exclude_nodes` (whole node). **`open` is the switch, `allowed` the
+   * values it may take**, a REPLACEMENT of the dataset's own list, which is
    * what lets an operator ADD a model or a reasoning rung no
-   * `dataset.yaml::pipeline` on disk carries. `param_allowed_values['model']`
-   * is also the ONE permitted model set: what the optimizer may pick, and
-   * what a human fork may steer to without tainting the branch. A steer
-   * outside it is a `campaign.babysit` act — warned + its cells capped at B
-   * (`steer_verdict`, asked when a fork's start is parsed). Nothing declared
-   * for a node = nothing sanctioned there, the restrictive default. */
-  optimizer_narrowing: Record<string, NodeSearchNarrowing>;
+   * `dataset.yaml::pipeline` on disk carries. `model` and `reasoning_effort`
+   * are closed and every other key open where nothing is said;
+   * `provider`/`route_order` are always locked, and a key the dataset does
+   * not offer opens nowhere. `model`'s `allowed` is also the ONE permitted
+   * model set: what the optimizer may pick, and what a human fork may steer
+   * to without tainting the branch. A steer outside it is a
+   * `campaign.babysit` act — warned + its cells capped at B (`steer_verdict`,
+   * asked when a fork's start is parsed). No list for a node = nothing
+   * sanctioned there, the restrictive default. */
+  optimizer_narrowing: Record<string, Record<string, KeyLock>>;
   /** The campaign's evaluator: one map of named parts, each an expression over a
    * cell's bindings and the parts it names, compiled once per run.
    * `graded_parts` names which part plays each role. */
@@ -3419,14 +3416,6 @@ export interface NodeCall {
   schema_family?: string | null;
   schema_version?: number | null;
   [key: string]: unknown;
-}
-
-/** A campaign's own declaration over the dataset's, whose three parts compose
- * differently. */
-export interface NodeSearchNarrowing {
-  param_keys: string[] | null;
-  prompt_fields_held: string[];
-  param_allowed_values: Record<string, string[]>;
 }
 
 /** The bench's own loop config, plus which optimizer runs and its overlay. An
@@ -3925,7 +3914,6 @@ export interface EditDraftPatch {
    * parts name by name over the map the draft runs; a part it lays is the
    * operator's, never re-drafted by an upload's columns. */
   config: ConfigEdit | null;
-  node_narrowing: Record<string, ParamIntent[]> | null;
   node_output: NodeOutputEdit | null;
   column_query: string | null;
   column_ground_truth: string | null;
@@ -3981,22 +3969,20 @@ export interface ConfigEdit {
    * one. */
   task_framing: 'committed' | 'off' | null;
   pipeline_overlay: Record<string, NodeCall> | null;
-  /** Per-node declaration over the dataset's optimizer search space — the per-
-   * campaign param-lock + value-space lever beside `exclude_nodes` (whole
-   * node). `provider`/`route_order` are always locked. **`param_keys` names
-   * the config axes left open, `prompt_fields_held` holds the prompt fields
-   * it names, and `param_allowed_values` REPLACES** (`PipelineSchema.narrow`,
-   * applied at pipeline setup). A node whose `param_keys` is unstated starts
-   * with `model` and `reasoning_effort` locked. A campaign may only open axes
-   * the dataset offers, but the value space is its own statement — which is
+  /** Per node and key, a lock over the dataset's optimizer search space, beside
+   * `exclude_nodes` (whole node). **`open` is the switch, `allowed` the
+   * values it may take**, a REPLACEMENT of the dataset's own list, which is
    * what lets an operator ADD a model or a reasoning rung no
-   * `dataset.yaml::pipeline` on disk carries. `param_allowed_values['model']`
-   * is also the ONE permitted model set: what the optimizer may pick, and
-   * what a human fork may steer to without tainting the branch. A steer
-   * outside it is a `campaign.babysit` act — warned + its cells capped at B
-   * (`steer_verdict`, asked when a fork's start is parsed). Nothing declared
-   * for a node = nothing sanctioned there, the restrictive default. */
-  optimizer_narrowing: Record<string, NodeSearchNarrowing> | null;
+   * `dataset.yaml::pipeline` on disk carries. `model` and `reasoning_effort`
+   * are closed and every other key open where nothing is said;
+   * `provider`/`route_order` are always locked, and a key the dataset does
+   * not offer opens nowhere. `model`'s `allowed` is also the ONE permitted
+   * model set: what the optimizer may pick, and what a human fork may steer
+   * to without tainting the branch. A steer outside it is a
+   * `campaign.babysit` act — warned + its cells capped at B (`steer_verdict`,
+   * asked when a fork's start is parsed). No list for a node = nothing
+   * sanctioned there, the restrictive default. */
+  optimizer_narrowing: Record<string, Record<string, KeyLock>> | null;
   /** The campaign's evaluator: one map of named parts, each an expression over a
    * cell's bindings and the parts it names, compiled once per run.
    * `graded_parts` names which part plays each role. */
@@ -4363,22 +4349,20 @@ export interface CampaignLayer {
    * one. */
   task_framing: 'committed' | 'off' | null;
   pipeline_overlay: Record<string, NodeCall> | null;
-  /** Per-node declaration over the dataset's optimizer search space — the per-
-   * campaign param-lock + value-space lever beside `exclude_nodes` (whole
-   * node). `provider`/`route_order` are always locked. **`param_keys` names
-   * the config axes left open, `prompt_fields_held` holds the prompt fields
-   * it names, and `param_allowed_values` REPLACES** (`PipelineSchema.narrow`,
-   * applied at pipeline setup). A node whose `param_keys` is unstated starts
-   * with `model` and `reasoning_effort` locked. A campaign may only open axes
-   * the dataset offers, but the value space is its own statement — which is
+  /** Per node and key, a lock over the dataset's optimizer search space, beside
+   * `exclude_nodes` (whole node). **`open` is the switch, `allowed` the
+   * values it may take**, a REPLACEMENT of the dataset's own list, which is
    * what lets an operator ADD a model or a reasoning rung no
-   * `dataset.yaml::pipeline` on disk carries. `param_allowed_values['model']`
-   * is also the ONE permitted model set: what the optimizer may pick, and
-   * what a human fork may steer to without tainting the branch. A steer
-   * outside it is a `campaign.babysit` act — warned + its cells capped at B
-   * (`steer_verdict`, asked when a fork's start is parsed). Nothing declared
-   * for a node = nothing sanctioned there, the restrictive default. */
-  optimizer_narrowing: Record<string, NodeSearchNarrowing> | null;
+   * `dataset.yaml::pipeline` on disk carries. `model` and `reasoning_effort`
+   * are closed and every other key open where nothing is said;
+   * `provider`/`route_order` are always locked, and a key the dataset does
+   * not offer opens nowhere. `model`'s `allowed` is also the ONE permitted
+   * model set: what the optimizer may pick, and what a human fork may steer
+   * to without tainting the branch. A steer outside it is a
+   * `campaign.babysit` act — warned + its cells capped at B (`steer_verdict`,
+   * asked when a fork's start is parsed). No list for a node = nothing
+   * sanctioned there, the restrictive default. */
+  optimizer_narrowing: Record<string, Record<string, KeyLock>> | null;
   /** The campaign's evaluator: one map of named parts, each an expression over a
    * cell's bindings and the parts it names, compiled once per run.
    * `graded_parts` names which part plays each role. */
@@ -5792,7 +5776,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "684430cbb4c67f12";
+export const SERVED_CONTRACT = "3866d176909d47b6";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

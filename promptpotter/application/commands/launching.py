@@ -76,7 +76,7 @@ from promptpotter.application.pipeline_resolve import (
     cycle_config,
     draft_pipeline,
     draft_source,
-    permitted_narrowing,
+    permitted_models,
     resolved,
     source_served,
     steer_verdict,
@@ -110,8 +110,8 @@ from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.job import CampaignLaunch, Job, LaunchCommand
 from promptpotter.domain.layer_fold import wire_value
 from promptpotter.domain.money_admit import LaunchAsk
-from promptpotter.domain.pipeline_overlay import SteerVerdict, permitted_models_from_narrowing
-from promptpotter.domain.pipeline_schema import NodeConfigParam, ParamIntent, narrowing_of
+from promptpotter.domain.pipeline_overlay import SteerVerdict
+from promptpotter.domain.pipeline_schema import NodeConfigParam
 from promptpotter.domain.records.box import Box
 from promptpotter.domain.records.lineage import ArmAct, CutRead, CycleStart
 from promptpotter.domain.refusal import Refusal, RefusalError
@@ -127,14 +127,9 @@ from promptpotter.shared.identity import Asker
 
 def cut_read(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> CutRead:
     """What a fork of *at* reads at its cut that no ledger of its line holds, filed on its mint beside the ask: the
-    candidate it names, the rows *at* serves its asker for each node it narrows (a row's menu is its cycle's own
-    declaration, never the root's), and the rounds *at*'s cap has left, the ones on screen, which an offshoot takes."""
-    rows: dict[str, list[NodeConfigParam]] = {}
-    if narrowed := payload.start.node_narrowing:
-        served = resolve_pipeline_for_campaign(stores, at.campaign, at=Subject.of((at.hop,))).node_config_schema
-        rows = {node: served.get(node, []) for node in narrowed}
+    candidate it names, and the rounds *at*'s cap has left, the ones on screen, which an offshoot takes."""
     rounds = None if payload.keep_rounds else fork_remainder(stores, at.hop).rounds
-    return CutRead(candidate=named_candidate(payload), rows=rows, rounds=rounds)
+    return CutRead(candidate=named_candidate(payload), rounds=rounds)
 
 
 def fork_lay(
@@ -145,7 +140,7 @@ def fork_lay(
     and what it runs. A refusal past the steer is the lay's own, raised: a steer the rounds it keeps would overrule, an
     evaluator that asks another reply than they were sent under, an unknown candidate, a knob its optimizer does not
     take."""
-    steer = steer_verdict(stores, permitted_narrowing(stores, at), payload.start.laid)
+    steer = steer_verdict(stores, permitted_models(stores, at), payload.start.laid)
     if steer == "refused":
         return steer, NotFoundError("Not found", code="not_found")
     if payload.keep_rounds and payload.start.pipeline_overlay:
@@ -155,7 +150,9 @@ def fork_lay(
     cut = cut_read(stores, at, payload)
     laid = fork_config(stores, at, payload.start, cut)
     select_optimizer(laid.config.optimization, stores.root)
-    if payload.keep_rounds and not (ran := resolved(stores, at)).configured_as(laid.config).asks_as(ran):
+    forked = (ran := resolved(stores, at)).configured_as(laid.config)
+    forked.refuse_unoffered()
+    if payload.keep_rounds and not forked.asks_as(ran):
         reads = ", ".join(fitness_rows(laid.config)) or "the evaluator's `fitness`"
         said = f"A rewind keeps rounds sent under their own reply form, and {reads} asks another: none would replay."
         raise OperatorInputError(f"{said} Fork without `--rewind` (`keep_rounds`) to measure from round 0 under it.")
@@ -175,7 +172,7 @@ def fork_press(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> 
     own start (its prompts, and each row its pipeline read serves at it), or with none named what the cut lays with
     no arm under it (`campaign_config.py::LaidSpan.at_cut`: no prompt, and each row *at* serves). A prompt node rides
     where its fields differ, an overlay key where its value differs in its row's type, a snippet version where a
-    prompt that rides holds its text, a node's narrowing where it lays other than its rows' own intents."""
+    prompt that rides holds its text, a lock as asked."""
     start, named = payload.start, named_candidate(payload)
     subject, own = Subject.of((at.hop,)), {}
     if named is not None:
@@ -190,17 +187,13 @@ def fork_press(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> 
             served = {row.key: row for row in rows.get(node, [])}
             if moved := {key: value for key, value in keys.items() if _moved(value, served.get(key))}:
                 overlay[node] = moved
-    narrowing = start.node_narrowing
-    if narrowing:
-        read = cut_read(stores, at, payload).rows
-        narrowing = {node: asked for node, asked in narrowing.items() if _narrows(read.get(node, []), asked)}
     texts = [text for prompt in prompts.values() for text in prompt.fields.values()]
     versions = [v for v in start.snippet_versions or () if any(v.text in text for text in texts)]
     cut = CycleStart(
         origin_prompts=prompts,
         pipeline_overlay=overlay,
         config_overrides=start.config_overrides,
-        node_narrowing=narrowing,
+        optimizer_narrowing=start.optimizer_narrowing,
         snippet_versions=versions or None,
     )
     return ForkCyclePayload(**{**dict(payload), "start": cut})
@@ -219,15 +212,6 @@ def _moved(asked: object, row: NodeConfigParam | None) -> bool:
     return bool(asked != row.value)
 
 
-def _narrows(rows: list[NodeConfigParam], asked: list[ParamIntent]) -> bool:
-    """Whether *asked* lays other than *rows*' own intents: each row's padlock and ticks as served."""
-    own = [ParamIntent(key=row.key, open=bool(row.movable_by), allowed=row.permitted) for row in rows]
-    try:
-        return narrowing_of(rows, asked) != narrowing_of(rows, own)
-    except ValueError:
-        return True
-
-
 def _fork_ask(stores: Stores, parent: CampaignCycle, payload: ForkCyclePayload, config: CampaignConfig) -> LaunchAsk:
     """What a fork's money admission asks, on its parent's campaign before any cut, so a refused fork writes nothing:
     bounded as a start-run is, the payload's own budget, admitted from what the parent leaves. It inherits no standing
@@ -243,7 +227,7 @@ def fork_preview(stores: Stores, hop: CycleHop, payload: ForkCyclePayload) -> Fo
     at = stores.campaigns.campaign_cycle(hop)
     press = fork_press(stores, at, payload)
     steer, lay = fork_lay(stores, at, press)
-    permitted = permitted_models_from_narrowing(permitted_narrowing(stores, at))
+    permitted = permitted_models(stores, at)
     if isinstance(lay, NotFoundError):
         return ForkPreviewResponse(steer=steer, permitted=permitted, refusal=Refusal.of(lay), press=None)
     refused = ask_refusal(stores, _fork_ask(stores, at, press, lay[1].config))

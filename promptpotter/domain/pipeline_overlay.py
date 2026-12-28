@@ -8,7 +8,6 @@ from promptpotter.domain.pipeline_schema import (
     ANSWER_AS_TEXT,
     OUTPUT_CONTRACT_KEYS,
     SCHEMA_TOGGLE_PARAM,
-    NodeSearchNarrowing,
     PipelineNode,
     PipelineSchema,
     described_field,
@@ -75,21 +74,11 @@ def overlay_is_locked_axis_only(overlay: Mapping[str, NodeCall]) -> bool:
     return bool(keys) and all(k in WHO_ANSWERS_KEYS for k in keys)
 
 
-def permitted_models_from_narrowing(narrowing: Mapping[str, NodeSearchNarrowing]) -> dict[str, list[str]]:
-    return {
-        node: list(block.param_allowed_values["model"])
-        for node, block in narrowing.items()
-        if "model" in block.param_allowed_values
-    }
-
-
 def steers_disallowed_model(
-    narrowing: Mapping[str, NodeSearchNarrowing], overlay: Mapping[str, Mapping[str, Any]] | None
+    permitted: Mapping[str, list[str]], overlay: Mapping[str, Mapping[str, Any]] | None
 ) -> bool:
-    """The babysit trigger: *overlay* moves a key past what a bound steer may pick, a model past
-    its node's permitted list (:func:`permitted_models_from_narrowing`, which a surface naming that
-    list serves); a ``null`` clears, and moves nothing past either."""
-    permitted = permitted_models_from_narrowing(narrowing)
+    """The babysit trigger: *overlay* moves a key past what a bound steer may pick, a model past its node's
+    *permitted* list (`pipeline_resolve.py::permitted_models`); a ``null`` clears, and moves nothing past either."""
     return any(
         (pick := pickable(key, steer_bound=True)) == "none"
         or (pick == "permitted" and value not in permitted.get(node, ()))

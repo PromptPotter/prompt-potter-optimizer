@@ -77,7 +77,7 @@ from promptpotter.domain.layer_fold import Layer, fold_layers
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint, SnippetVersion
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.pipeline_params import CellIdentity, PipelineParams, laid_calls, moved_leaves
-from promptpotter.domain.pipeline_schema import NodeSearchNarrowing, PipelineSchema
+from promptpotter.domain.pipeline_schema import KeyLock, PipelineSchema, closing
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records.lineage import CutRead, CycleMintedRecord, CycleStart
 from promptpotter.domain.records.partition import PartitionRecord
@@ -408,7 +408,7 @@ def _candidate_laid(stores: Stores, at: CampaignCycle, named: RoundArm) -> tuple
     """A candidate of *at* as an origin, laid as a fork that names it and edits nothing (`bench/fork.py::fork_config`),
     and the start that states it whole, so the new root reads nothing of its source's."""
     arm = fork_edge(stores.campaigns.standing_rounds(at.hop, moment=None), named.round, named)
-    laid = fork_config(stores, at, CycleStart(), CutRead(candidate=arm, rows={}, rounds=None))
+    laid = fork_config(stores, at, CycleStart(), CutRead(candidate=arm, rounds=None))
     prompts = {} if laid.origin is None else laid.origin.origin_prompts
     filed = [version for span in laid.spans if span.start for version in span.start.snippet_versions or ()]
     return laid, CycleStart(origin_prompts=prompts, snippet_versions=_held_versions(filed, prompts))
@@ -696,11 +696,9 @@ def _compared_trigger(campaign_config: CampaignConfig) -> BenchTrigger:
     return "at_end" if campaign_config.bench_trigger == "manual" else campaign_config.bench_trigger
 
 
-def _prompt_axes_only(session: Launch, campaign_config: CampaignConfig) -> dict[str, NodeSearchNarrowing]:
+def _prompt_axes_only(session: Launch, campaign_config: CampaignConfig) -> dict[str, dict[str, KeyLock]]:
     return {
-        node.name: campaign_config.optimizer_narrowing.get(node.name, NodeSearchNarrowing()).model_copy(
-            update={"param_keys": []}
-        )
+        node.name: closing(node.param_keys, campaign_config.optimizer_narrowing.get(node.name))
         for node in session.pipeline_read.declared_schema().declared_nodes
     }
 

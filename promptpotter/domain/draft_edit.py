@@ -11,7 +11,6 @@ from promptpotter.domain.campaign_config import CampaignConfig, FormulaText, Kno
 from promptpotter.domain.layer_fold import Unbounded
 from promptpotter.domain.opt_search_point import CarriesSnippetVersions
 from promptpotter.domain.optimizer_template import AUTHORED_ROOT, PROMPT_FIELDS, authored_output_schema
-from promptpotter.domain.pipeline_schema import ParamIntent
 from promptpotter.domain.spend import LIFTABLE
 from promptpotter.domain.strict_model import StrictModel, UploadBytes
 
@@ -131,7 +130,6 @@ class EditDraftPatch(CarriesSnippetVersions):
         '`""` is the empty string. An `evaluator` mapping lays its parts name by name over the '
         "map the draft runs; a part it lays is the operator's, never re-drafted by an upload's columns.",
     )
-    node_narrowing: dict[str, list[ParamIntent]] | None = None
     node_output: NodeOutputEdit | None = None
     column_query: str | None = Field(default=None, max_length=256)
     column_ground_truth: str | None = Field(default=None, max_length=256)

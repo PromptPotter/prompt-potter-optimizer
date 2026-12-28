@@ -8,7 +8,7 @@ from world import Shared, World
 from promptpotter.application.bench.fork import cut_operator_fork
 from promptpotter.application.commands.launching import fork_laid
 from promptpotter.application.jobs.launcher.opening import supersede_parent
-from promptpotter.application.pipeline_resolve import cycle_config, permitted_narrowing
+from promptpotter.application.pipeline_resolve import cycle_config, permitted_models
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CycleConfig
 from promptpotter.domain.command_payloads import ForkCyclePayload
@@ -64,7 +64,7 @@ async def test_an_applied_scenario_forks_at_its_round_keeps_the_holdout_and_carr
     # A steer outside what the campaign permits is the babysit act, run to its origin, and a fork of that fork
     # lays its start over its parent's: steering nothing more, it still runs babysat, and its mint
     # stamps the intervention every answer it files is graded by.
-    permitted = permitted_narrowing(stores, store.campaign(hop.campaign_id).root_cycle)
+    permitted = permitted_models(stores, store.campaign(hop.campaign_id).root_cycle)
     steer = CycleStart(pipeline_overlay={"llm_only": {"model": "openai/gpt-oss-120b"}})
     babysat = (await world.fork(applied, 0, start=steer, budget=Budget(rounds=0))).hop
     assert _laid(stores, babysat).steers_outside(permitted), "an unpermitted steer forked clean"

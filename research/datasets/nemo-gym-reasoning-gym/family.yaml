@@ -60,6 +60,8 @@ pipeline:
         - thinking_style
         - answer_format
         - temperature
+        - model
+        - reasoning_effort
         observation_name: agent
         observation_mappings:
         # The server's reward, in [0, 1] (`manifest.yaml::reward.range`): the score itself.

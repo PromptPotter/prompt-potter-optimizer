@@ -4,7 +4,6 @@ import { readyData, shownData, useRead } from "@/lib/hooks/useRead";
 import { useLaunch } from "@/lib/hooks/useLaunch";
 import {
   type NodePrompt,
-  type ParamIntent,
   type SnippetVersion,
   STEER_OUTSIDE_INFO,
 } from "@/lib/api/types";
@@ -13,7 +12,7 @@ import { pickedAddressOf } from "@/lib/address";
 import { setViewState, viewStateOf } from "@/lib/state/view-state";
 import { usePlaceAt } from "@/lib/state/lineage";
 import { useEntry } from "@/lib/hooks/useRegistry";
-import { phaseWalks, refusalText, servedArm } from "@/lib/derivations";
+import { type movedLocks, phaseWalks, refusalText, servedArm } from "@/lib/derivations";
 import type { DocumentAt } from "@/lib/types";
 import { NodeSurface } from "@/components/node-surface/NodeSurface";
 import {
@@ -54,7 +53,7 @@ export function SteerForkPanel({
   const [edited, setEdited] = useState<Record<string, Record<string, unknown>>>(NO_OVERLAY);
   // Each node's snippet versions, as its last patch typed them, banked by the fork as a draft's edit banks its own.
   const [versions, setVersions] = useState<Record<string, SnippetVersion[]>>({});
-  const [narrowing, setNarrowing] = useState<Record<string, ParamIntent[]>>({});
+  const [locks, setLocks] = useState<ReturnType<typeof movedLocks>>({});
   // Null while a typed limit is refused: a fork sent without it would drop it unsaid.
   const [limits, setLimits] = useState<RunLimitOverrides | null>({});
   const [refusedFields, setRefusedField] = useRefusedFields();
@@ -68,7 +67,7 @@ export function SteerForkPanel({
       ...(typed.length > 0 ? { snippet_versions: typed } : {}),
       pipeline_overlay: edited,
       config_overrides: limits?.nodes ? { nodes: limits.nodes } : {},
-      node_narrowing: narrowing,
+      optimizer_narrowing: locks,
     },
     ...(limits?.budget ? { budget: limits.budget } : {}),
   };
@@ -182,7 +181,7 @@ export function SteerForkPanel({
           setEdited(o);
           setViewState(rootCampaign, { steerEdited: steered });
         }}
-        onNarrowing={(nodeId, n) => setNarrowing((was) => ({ ...was, [nodeId]: n }))}
+        onNarrowing={setLocks}
       />
       </RefusedProvider>
 

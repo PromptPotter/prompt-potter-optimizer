@@ -14,6 +14,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Changed
 
 - **A start or a round with a fifth or more of its answers cut off at their token limit says so**, and names what to change. Such a start waits for your word. Until now it read as healthy, or blamed the form of the replies.
+- **A setting is locked by one switch**: `--set config.optimizer_narrowing.<node>.<setting>.open=true` at a terminal, the padlock on the page. `allowed` beside it lists the values. A single allowed value no longer closes a setting, and opening one the dataset does not offer is refused by name. A definition or script that states `param_keys` or `param_allowed_values` under `optimizer_narrowing` says it this way now.
 - **A saved dataset takes the same check-in as a new file**, so it too learns whether its answers are a fixed list of labels. A yes is written into the dataset, and a campaign that ran without the labels then asks for a fresh start.
 - **The check-in decides by itself whether the answers are a fixed list of labels** where your rows or files show it, and asks only when unsure. Until now you confirmed it each time.
 - **An answer in the check-in joins the task's text**, and an edit keeps the other open questions. Until now each edit cleared them, and an answer replaced the text.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { configRows, rowIntents, seedOverlayFromRows } from "../node-config";
+import { configRows, movedLocks, seedOverlayFromRows } from "../node-config";
 import type { NodeConfigParam } from "@/lib/api/types";
 import { fixture } from "@/lib/test-fixtures";
 
@@ -72,24 +72,26 @@ const prompt = (key: string, open: boolean): NodeConfigParam =>
 const HELD = fixture("NodeConfigParam", { key: "num_results", kind: "number", movable_by: [] });
 const OWN = { llm_only: { reasoning_effort: "high" } };
 
-// The fork's start, sent with no round trip: the values emission is its `pipeline_overlay`, the
-// rows' intents its `node_narrowing`. Each row: the params beside the schema's, the candidate's
-// overlay, the operator's edits, the overlay sent, and the params sent held.
-const FORK: [string, NodeConfigParam[], Record<string, unknown>, Record<string, string>, Record<string, Record<string, unknown>>, string[]][] = [
-  ["keeps candidate params + operator edits, drops inherited-untouched", [], OWN, { "llm_only.temperature": "0.7" }, { llm_only: { reasoning_effort: "high", temperature: 0.7 } }, []],
-  ["an untouched dialog re-emits exactly the candidate overlay, never the floor it seeds over", [], OWN, {}, OWN, []],
-  ["lets the operator override the model", [], OWN, { "llm_only.model": "openai/gpt-oss-20b" }, { llm_only: { reasoning_effort: "high", model: "openai/gpt-oss-20b" } }, []],
-  ["emits a nested param as its OBJECT", [NESTED], {}, { "llm_only.layout": '{"instruction":["critique"]}' }, { llm_only: { layout: { instruction: ["critique"] } } }, []],
-  ["emits a seeded key whose box is emptied as null, the wire's clear", [NESTED], { llm_only: { layout: { instruction: ["plan"] } } }, { "llm_only.layout": "" }, { llm_only: { layout: null } }, []],
-  ["lets the operator set a schema-owned key, and never makes it an axis", [OWNED], { llm_only: { answer_fields: ["answer"] } }, { "llm_only.answer_fields": '["reasoning"]' }, { llm_only: { answer_fields: ["reasoning"] } }, ["answer_fields"]],
-  ["keeps a prompt's text out of the overlay, and a held prompt held", [prompt("instruction", true), prompt("persona", false)], { llm_only: { instruction: "evolved" } }, {}, {}, ["persona"]],
-  ["sends a param the campaign holds as held", [HELD], {}, {}, {}, ["num_results"]],
+// The fork's start, sent with no round trip: the values emission is its `pipeline_overlay`, the moved locks its
+// `optimizer_narrowing`. Each row: the params beside the schema's, the candidate's overlay, the operator's edits, the
+// overlay sent.
+const FORK: [string, NodeConfigParam[], Record<string, unknown>, Record<string, string>, Record<string, Record<string, unknown>>][] = [
+  ["keeps candidate params + operator edits, drops inherited-untouched", [], OWN, { "llm_only.temperature": "0.7" }, { llm_only: { reasoning_effort: "high", temperature: 0.7 } }],
+  ["an untouched dialog re-emits exactly the candidate overlay, never the floor it seeds over", [], OWN, {}, OWN],
+  ["lets the operator override the model", [], OWN, { "llm_only.model": "openai/gpt-oss-20b" }, { llm_only: { reasoning_effort: "high", model: "openai/gpt-oss-20b" } }],
+  ["emits a nested param as its OBJECT", [NESTED], {}, { "llm_only.layout": '{"instruction":["critique"]}' }, { llm_only: { layout: { instruction: ["critique"] } } }],
+  ["emits a seeded key whose box is emptied as null, the wire's clear", [NESTED], { llm_only: { layout: { instruction: ["plan"] } } }, { "llm_only.layout": "" }, { llm_only: { layout: null } }],
+  ["lets the operator set a schema-owned key", [OWNED, HELD], { llm_only: { answer_fields: ["answer"] } }, { "llm_only.answer_fields": '["reasoning"]' }, { llm_only: { answer_fields: ["reasoning"] } }],
+  ["keeps a prompt's text out of the overlay", [prompt("instruction", true), prompt("persona", false)], { llm_only: { instruction: "evolved" } }, {}, {}],
 ];
 
 describe("the fork's start", () => {
-  it.each(FORK)("%s", (_, extra, seed, edits, sent, held) => {
+  it.each(FORK)("%s", (_, extra, seed, edits, sent) => {
     const rows = configRows({ llm_only: [...schema.llm_only!, ...extra] }, seed, "values");
     expect(seedOverlayFromRows(rows, edits)).toEqual(sent);
-    expect(rowIntents(rows).filter((r) => !r.open).map((r) => r.key)).toEqual(held);
+    expect(movedLocks(rows), "a lock no one pressed was sent").toEqual({});
+    const pressed = rows.map((r) => (r.key === "model" ? { ...r, allowed: ["b"] } : { ...r, locked: !r.locked }));
+    const locks = rows.map((r) => [r.key, r.key === "model" ? { allowed: ["b"] } : { open: r.locked }]);
+    expect(movedLocks(pressed)).toEqual({ llm_only: Object.fromEntries(locks) });
   });
 });

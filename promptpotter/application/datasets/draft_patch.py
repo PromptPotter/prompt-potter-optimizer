@@ -20,7 +20,7 @@ from promptpotter.domain.bench import partition_bank, upload_bench
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
 from promptpotter.domain.draft_edit import EditDraftPatch, NodeOutputEdit
-from promptpotter.domain.layer_fold import Folded, Layer, fold_layers
+from promptpotter.domain.layer_fold import Layer, fold_layers
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import (
@@ -32,7 +32,6 @@ from promptpotter.domain.pipeline_schema import (
     description_key,
     description_path,
     description_paths,
-    narrowing_of,
 )
 from promptpotter.infrastructure.store.dataset_access import claim_own_definition
 from promptpotter.infrastructure.store.stores import Stores
@@ -84,17 +83,6 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         if (declared := was.chain.get_node(patch.node_output.node)) is None:
             raise OperatorInputError(f"patch.node_output.node {patch.node_output.node!r} is no node of the pipeline.")
         config = _authored_contract(config, was.params, patch.node_output, declared)
-    if patch.node_narrowing is not None:
-        narrowed = _block(config.get("optimizer_narrowing"))
-        # Stated against what every other layer permits, so a list a layer below narrowed widens back.
-        unnarrowed = draft.patch(config={k: v for k, v in draft.config.items() if k != "optimizer_narrowing"})
-        below = draft_pipeline(stores, unnarrowed, held).schema.node_config_schema(steer_bound=False, laid=Folded())
-        for node, intents in patch.node_narrowing.items():
-            try:
-                narrowed[node] = narrowing_of(below.get(node, []), intents).model_dump()
-            except ValueError as exc:
-                raise OperatorInputError(f"patch.node_narrowing.{node}: {exc}") from exc
-        config["optimizer_narrowing"] = narrowed
     if isinstance(draft.basis, UploadBasis) and changes.keys() & {"column_query", "column_ground_truth"}:
         config = _drafted_evaluator(stores, draft.patch(provenance, **changes), config, was)
     if config != draft.config:
@@ -102,7 +90,7 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         if sent.keys() & {"evaluator", "optimization"}:
             # Proven here, so a map no cell could be graded by, or a knob's text it cannot read, is refused, never stored.
             laid.proven_evaluator()
-        changes["config"] = _narrowing_follows_schema(config, was, laid)
+        changes["config"] = _locks_follow_schema(config, was, laid)
     if (task := _task(draft, patch)) is not None:
         changes["raw_task_description"] = task
         provenance["task_description"] = Provenance.CONFIRMED
@@ -230,18 +218,12 @@ def _authored_contract(
     out = {**config, "pipeline_overlay": {**overlay, edit.node: node}}
     if _block(running.get(OUTPUT_SCHEMA_KEY)) or not declared.reads(SCHEMA_TOGGLE_PARAM):
         return out
-    # A narrowing written before any schema existed could only tick `text`: re-open the axis.
+    # A lock written before any schema existed could only tick `text`: re-open the axis.
     node[SCHEMA_TOGGLE_PARAM] = "json"
     narrowed = _block(config.get("optimizer_narrowing"))
     if edit.node in narrowed:
-        narrowing = _block(narrowed[edit.node])
-        allowed = _block(narrowing.get("param_allowed_values"))
-        allowed.pop(SCHEMA_TOGGLE_PARAM, None)
-        narrowing["param_allowed_values"] = allowed
-        keys = narrowing.get("param_keys")
-        if isinstance(keys, list) and SCHEMA_TOGGLE_PARAM not in keys:
-            narrowing["param_keys"] = [*keys, SCHEMA_TOGGLE_PARAM]
-        out["optimizer_narrowing"] = {**narrowed, edit.node: narrowing}
+        locks = {k: lock for k, lock in _block(narrowed[edit.node]).items() if k != SCHEMA_TOGGLE_PARAM}
+        out["optimizer_narrowing"] = {**narrowed, edit.node: locks}
     return out
 
 
@@ -253,23 +235,19 @@ def _description_keys(pipeline: Resolution) -> dict[str, list[str]]:
     }
 
 
-def _narrowing_follows_schema(config: dict[str, Any], was: Resolution, laid: Resolution) -> dict[str, Any]:
-    """A stored ``param_keys`` names description keys by PATH, so it follows an edited schema."""
+def _locks_follow_schema(config: dict[str, Any], was: Resolution, laid: Resolution) -> dict[str, Any]:
+    """A lock names a description by its PATH: one its schema lost goes, one it gained under a closed parent closes."""
     before, after = _description_keys(was), _description_keys(laid)
-    narrowed = _block(config.get("optimizer_narrowing"))
-    out = dict(narrowed)
-    for name, narrowing in narrowed.items():
-        keys = narrowing.get("param_keys") if isinstance(narrowing, dict) else None
-        old, new = set(before.get(name, [])), after.get(name, [])
-        if not isinstance(keys, list) or set(new) == old:
-            continue
-        kept = [k for k in keys if description_path(k) is None or k in new]
-        for key in new:
-            parent = (description_path(key) or "").rpartition(".")[0]
-            if key not in old and (not parent or description_key(parent) in kept):
-                kept.append(key)
-        out[name] = {**narrowing, "param_keys": kept}
-    return {**config, "optimizer_narrowing": out} if out != narrowed else config
+    out: dict[str, Any] = {}
+    for name, held in _block(config.get("optimizer_narrowing")).items():
+        old, new = before.get(name, []), after.get(name, [])
+        locks = {k: lock for k, lock in _block(held).items() if k not in old or k in new}
+        for key in (k for k in new if k not in old):
+            parent = locks.get(description_key((description_path(key) or "").rpartition(".")[0]))
+            if _block(parent).get("open") is False:
+                locks.setdefault(key, {"open": False})
+        out[name] = locks
+    return {**config, "optimizer_narrowing": out} if out else config
 
 
 async def _answer_terms(stores: Stores, draft: DraftFile, patch: EditDraftPatch) -> tuple[str, ...] | None:

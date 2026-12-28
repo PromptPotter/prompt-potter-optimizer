@@ -474,7 +474,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
             "start.origin_prompts": "a terminal fork edits no prompt; the browser's steer-fork does",
             "start.snippet_versions": "a terminal fork edits no prompt, so it versions no snippet",
             "start.config_overrides": "a fork's caps are its parent's remainder; `--max-*` bound it",
-            "start.node_narrowing": "a terminal fork narrows no node; the browser's steer-fork does",
+            "start.optimizer_narrowing": "a terminal fork moves no lock; the browser's steer-fork does",
             "candidate_id": "a terminal fork starts from a round's line, never a named candidate",
         },
         help="Continue the active campaign. Bare `resume` picks up where it "

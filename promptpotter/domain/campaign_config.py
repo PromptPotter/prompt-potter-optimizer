@@ -1,8 +1,8 @@
 import functools
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Annotated, Any, ClassVar, Literal, cast, get_args
+from typing import Annotated, Any, ClassVar, Literal, get_args
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -26,12 +26,11 @@ from promptpotter.domain.pipeline_params import (
 )
 from promptpotter.domain.pipeline_schema import (
     LOCKED_AT_START,
+    KeyLock,
     ManifestNodeOverlay,
-    NodeSearchNarrowing,
     ParamLayer,
     PipelineSchema,
-    narrowing_of,
-    running_only,
+    closing,
 )
 from promptpotter.domain.records.lineage import CutRead, CycleStart
 from promptpotter.domain.records.run_wiring import EvaluatorBoundRecord, ResolvedRunRecord
@@ -273,19 +272,17 @@ class CampaignConfig(StrictModel):
     pipeline_overlay: Annotated[dict[str, Annotated[OperatorCall, Lay.CALL]], Knob(Estimand.SEARCH)] = Field(
         default_factory=dict
     )
-    optimizer_narrowing: Annotated[dict[str, NodeSearchNarrowing], Knob(Estimand.SEARCH)] = Field(
+    optimizer_narrowing: Annotated[dict[str, dict[str, KeyLock]], Knob(Estimand.SEARCH)] = Field(
         default_factory=dict,
-        description="Per-node declaration over the dataset's optimizer search space — the per-campaign param-lock + "
-        "value-space lever beside `exclude_nodes` (whole node). `provider`/`route_order` are always locked. "
-        "**`param_keys` names the config axes left open, `prompt_fields_held` holds the prompt fields it names, and "
-        "`param_allowed_values` REPLACES** (`PipelineSchema.narrow`, applied at pipeline setup). A node whose "
-        "`param_keys` is unstated starts with `model` and `reasoning_effort` locked. A campaign may only open "
-        "axes the dataset offers, but the value space is its own statement — which is what lets an operator ADD "
-        "a model or a reasoning rung no `dataset.yaml::pipeline` on disk carries. `param_allowed_values['model']` is "
-        "also the ONE permitted model set: what the optimizer may pick, and what a human fork may steer to without "
-        "tainting the branch. A steer outside it is a `campaign.babysit` act — warned + its cells capped at B (`steer_verdict`, "
-        "asked when a fork's start is parsed). Nothing declared for a node = nothing sanctioned there, the restrictive "
-        "default.",
+        description="Per node and key, a lock over the dataset's optimizer search space, beside `exclude_nodes` "
+        "(whole node). **`open` is the switch, `allowed` the values it may take**, a REPLACEMENT of the dataset's "
+        "own list, which is what lets an operator ADD a model or a reasoning rung no `dataset.yaml::pipeline` on "
+        "disk carries. `model` and `reasoning_effort` are closed and every other key open where nothing is said; "
+        "`provider`/`route_order` are always locked, and a key the dataset does not offer opens nowhere. `model`'s "
+        "`allowed` is also the ONE permitted model set: what the optimizer may pick, and what a human fork may "
+        "steer to without tainting the branch. A steer outside it is a `campaign.babysit` act — warned + its cells "
+        "capped at B (`steer_verdict`, asked when a fork's start is parsed). No list for a node = nothing "
+        "sanctioned there, the restrictive default.",
     )
     evaluator: Annotated[dict[str, FormulaText], Knob(Estimand.GATE)] = Field(
         description="The campaign's evaluator: one map of named parts, each an expression over a cell's bindings and "
@@ -335,15 +332,13 @@ class CampaignConfig(StrictModel):
 
     optimization: OptimizationConfig
 
-    def searched(self, schema: PipelineSchema) -> PipelineSchema:
-        """*schema* as this config lets a search move it, `LOCKED_AT_START` where it states no open list."""
-        stated = {n for n, narrowing in self.optimizer_narrowing.items() if narrowing.param_keys is not None}
-        locked = {
-            n.name: NodeSearchNarrowing(param_keys=sorted(n.param_keys - LOCKED_AT_START))
-            for n in schema.declared_nodes
-            if n.name not in stated
-        }
-        return schema.narrow(locked).narrow(self.optimizer_narrowing)
+    def searched(
+        self, schema: PipelineSchema, *, runs: Mapping[str, Mapping[str, object]] | None = None
+    ) -> PipelineSchema:
+        """*schema* as this config lets a search move it, `LOCKED_AT_START` under its own locks (*runs*:
+        `PipelineSchema.narrow`)."""
+        start = schema.narrow({n.name: closing(LOCKED_AT_START) for n in schema.declared_nodes})
+        return start.narrow(self.optimizer_narrowing, runs=runs)
 
     @model_validator(mode="after")
     def _excluded_nodes_unconfigured(self) -> CampaignConfig:
@@ -433,9 +428,9 @@ class LaidSpan(FrozenModel):
         cls, start: CycleStart, cut: CutRead, candidate: ArmState | None, resolved: ResolvedRunRecord | None
     ) -> LaidSpan:
         """A fork's *start* over what its *cut* read, *candidate* and its chain's *resolved* run as they stood then:
-        the pipeline that run declared is read only where the start lays a value or the candidate walked."""
+        the pipeline that run declared is read only where the start lays a value."""
         declared = None
-        if resolved is not None and (start.laid or not isinstance(candidate, Proposed | None)):
+        if resolved is not None and start.laid:
             declared = resolved.read.declared_schema()
         return cls(start=start, cut=cut, candidate=candidate, declared=declared)
 
@@ -480,25 +475,6 @@ class LaidSpan(FrozenModel):
         return typed
 
     @functools.cached_property
-    def narrowing(self) -> dict[str, NodeSearchNarrowing]:
-        """The rows the ask drew, frozen on the rows its cut was served; a value it sets outside them refuses."""
-        if self.start is None or not self.start.node_narrowing:
-            return {}
-        rows = self.cut.rows if self.cut is not None else {}
-        try:
-            narrowing = {n: narrowing_of(rows.get(n, []), asked) for n, asked in self.start.node_narrowing.items()}
-        except ValueError as exc:
-            raise OperatorInputError(f"payload.start.node_narrowing invalid: {exc}") from exc
-        for node, call in self.typed.items():
-            allowed = narrowing[node].param_allowed_values if node in narrowing else {}
-            for param, value in call.laid_keys().items():
-                if param in allowed and str(value) not in allowed[param]:
-                    raise OperatorInputError(
-                        f"payload.start steers {node}.{param}={value!r} outside its own node_narrowing {allowed[param]}"
-                    )
-        return narrowing
-
-    @functools.cached_property
     def runs(self) -> dict[str, dict[str, Any]]:
         """Each node's config the start itself lays: its named candidate's documents, where it walked, under the edit."""
         if self.start is None:
@@ -515,34 +491,6 @@ class LaidSpan(FrozenModel):
             return lay_nodes(held, self.runs)
         return lay_nodes(held, self.start.cleared, laid_calls(self.typed))
 
-    def _narrowed(self, held: Mapping[str, object]) -> dict[str, object]:
-        """Its narrowing with each value it runs declared at the head of what *held*'s nodes permit: without it the
-        fork runs ``model=X`` beside a permitted set that excludes X."""
-        declared = dict(self.narrowing)
-        permitted = self._permitted(held) if self.runs else {}
-        for node, cfg in self.runs.items():
-            listed = permitted.get(node, {})
-            own = declared.get(node)
-            values = dict(own.param_allowed_values) if own else {}
-            for param, value in cfg.items():
-                if param in values or (param != "model" and param not in listed):
-                    continue
-                steered = str(value)
-                values[param] = [steered, *(v for v in listed.get(param) or () if v != steered)]
-            if values:
-                declared[node] = (own or NodeSearchNarrowing()).model_copy(update={"param_allowed_values": values})
-        # A typed narrowing's unset part narrows nothing here: laid null, it would clear the fold's.
-        return {"optimizer_narrowing": {n: v.model_dump(mode="json", exclude_none=True) for n, v in declared.items()}}
-
-    def _permitted(self, held: Mapping[str, object]) -> dict[str, dict[str, list[str]]]:
-        """What each node permits under *held*, the config its parent's line laid."""
-        assert self.declared is not None, "a start that runs a node's config is laid on the pipeline its chain declared"
-        narrowed = cast("Mapping[str, object]", held.get("optimizer_narrowing") or {})
-        below = {n: NodeSearchNarrowing.model_validate(v) for n, v in narrowed.items()}
-        excluded = cast("Iterable[str]", held.get("exclude_nodes") or ())
-        schema = running_only(self.declared, exclude=excluded).narrow(below)
-        return {n.name: dict(n.param_allowed_values) for n in schema.declared_nodes if n.param_allowed_values}
-
     def layers(self) -> list[Layer[str]]:
         layers: list[Layer[str]] = []
         if (start := self.start) is not None:
@@ -551,7 +499,8 @@ class LaidSpan(FrozenModel):
                 # A rounds axis the ask names wins, ``0`` and a lift included.
                 capped = Budget(rounds=self.cut.rounds).over(overrides.budget)
                 overrides = overrides.model_copy(update={"budget": capped})
-            layers += [start_layer(overrides), Layer("start", self._narrowed)]
+            locks = start.model_dump(mode="json", exclude_unset=True, include={"optimizer_narrowing"})
+            layers += [start_layer(overrides), Layer("start", locks)]
         return layers
 
 
@@ -582,7 +531,7 @@ class CycleConfig(FrozenModel):
             start_laid=frozenset(p for p, layer in folded.stamps.items() if layer == "start"),
         )
 
-    def steers_outside(self, permitted: Mapping[str, NodeSearchNarrowing]) -> bool:
+    def steers_outside(self, permitted: Mapping[str, list[str]]) -> bool:
         """The babysit act (decisions.md § 0005): a start of the line steers outside what the nodes *permitted*."""
         return any(steers_disallowed_model(permitted, laid_calls(span.typed)) for span in self.spans)
 

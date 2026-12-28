@@ -101,7 +101,7 @@ def _bounded_narrowing(schema: PipelineSchema, tier: FreeTier, laid: Mapping[str
                 for m, admits in tier.task_models.items()
                 if m in options and all(set(vs) <= set(admits.get(p, vs)) for p, vs in allowed.items())
             ]
-        narrowing[node.name] = {"param_allowed_values": allowed}
+        narrowing[node.name] = {key: {"allowed": values} for key, values in allowed.items()}
     return {"optimizer_narrowing": narrowing}
 
 

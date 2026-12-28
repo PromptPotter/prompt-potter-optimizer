@@ -20,14 +20,13 @@ pipeline:
 
 campaign:
   # The list above rides `optimizer_narrowing`, which is the ONE permitted set — what the optimizer
-  # may pick where an axis is open, and what a human may steer to un-tainted where it is not. A
-  # `param_allowed_values` entry REPLACES the node's own list rather than intersecting with it
+  # may pick where an axis is open, and what a human may steer to un-tainted where it is not. An
+  # `allowed` list REPLACES the node's own rather than intersecting with it
   # (`PipelineSchema.narrow`), so this file may name a model the manifest predates. It is a
   # permission, not an instrument: no cell's key (`domain/l4/cells.py::cell_key`) reads it.
   optimizer_narrowing:
     l1_generate: &pp_self_narrowing
-      param_allowed_values:
-        model: *pp_self_models
+      model: {allowed: *pp_self_models}
     # `l1_score` is absent on purpose, and is the only node here that is: it is the measurement
     # node, so it runs no model and a permitted model set on it names nothing.
     l1_critique: *pp_self_narrowing

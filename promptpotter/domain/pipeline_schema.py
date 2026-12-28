@@ -1052,58 +1052,22 @@ def sent_effort(effort: str | None) -> str | None:
     return None if effort == "default" else effort
 
 
-#: What starts locked where a config states no `param_keys` for its node: who answers, and how long it thinks.
+#: What starts locked where nothing is said: who answers, and how long it thinks.
 LOCKED_AT_START = frozenset({"model", "reasoning_effort"})
 
 
-class NodeSearchNarrowing(FrozenModel):
-    """A campaign's own declaration over the dataset's, whose three parts compose differently.
+class KeyLock(FrozenModel):
+    """One key's padlock and its ticks; a null says nothing, as an absent field does."""
 
-    ``param_keys`` names the config axes left open, of those the dataset offers, and never touches a prompt field;
-    ``prompt_fields_held`` holds the prompt fields it names, and only those;
-    ``param_allowed_values`` REPLACES its value space, so an operator may ADD a value.
-    """
-
-    param_keys: list[str] | None = None
-    prompt_fields_held: Annotated[list[str], Lay.UNION] = Field(default_factory=list)
-    param_allowed_values: dict[str, list[str]] = Field(default_factory=dict)
+    open: bool | None = None
+    # REPLACES the key's value space, so an operator may ADD a value; `[]` is "nothing may be picked".
+    allowed: list[str] | None = None
 
 
-class ParamIntent(FrozenModel):
-    """What an operator set on one config row: its padlock, and an axis's ticks."""
-
-    key: str
-    open: bool
-    allowed: list[str]
-
-
-def narrowing_of(params: Iterable[NodeConfigParam], intents: list[ParamIntent]) -> NodeSearchNarrowing:
-    """*intents* over *params*, the rows of the layer it is laid over. An axis whose ticks are its row's `permitted`, as
-    a set, is untouched and states nothing; any other states its list. Never "is a subset": axes may widen."""
-    served = {p.key: p for p in params}
-    keys: list[str] = []
-    held: list[str] = []
-    allowed: dict[str, list[str]] = {}
-    for intent in intents:
-        param = served.get(intent.key)
-        if param is None:
-            raise ValueError(f"{intent.key!r} is not a param of this node")
-        if param.kind == "prompt":
-            if not intent.open:
-                held.append(intent.key)
-            continue
-        axis = param.kind in ("enum", "model")
-        moved = axis and set(intent.allowed) != set(param.permitted)
-        if param.lockable or not axis:
-            # One value left on an axis locks it.
-            opens = intent.open and not (axis and len(intent.allowed) == 1)
-        else:
-            opens = len(intent.allowed) > 1 if moved else not param.held
-        if opens:
-            keys.append(intent.key)
-        if moved and intent.allowed:
-            allowed[intent.key] = intent.allowed
-    return NodeSearchNarrowing(param_keys=keys, prompt_fields_held=held, param_allowed_values=allowed)
+def closing(keys: Iterable[str], over: Mapping[str, KeyLock] | None = None) -> dict[str, KeyLock]:
+    """*over* with each of *keys* locked, its ticks kept: a key left unnamed stays open."""
+    held = over or {}
+    return {**held, **{k: held.get(k, KeyLock()).model_copy(update={"open": False}) for k in keys}}
 
 
 class ManifestNodeOverlay(FrozenModel):
@@ -1365,33 +1329,30 @@ class PipelineSchema(FrozenModel):
         """Its declared llm nodes, in declaration order."""
         return [n for n in self.declared_nodes if n.kind is NodeKind.LLM]
 
-    def narrow(self, narrowing: dict[str, NodeSearchNarrowing] | None) -> PipelineSchema:
-        """Keys SUBSET, values REPLACE (:class:`NodeSearchNarrowing`)."""
-        if not narrowing:
-            return self
-
+    def narrow(
+        self, locks: Mapping[str, Mapping[str, KeyLock]], *, runs: Mapping[str, Mapping[str, object]] | None = None
+    ) -> PipelineSchema:
+        """Each key locked or opened as *locks* say, never one the dataset does not offer; the value a node *runs*
+        joins a stated list of several (a list of one is a lock)."""
         out: list[PipelineNode] = []
         for n in self.declared_nodes:
-            nv = narrowing.get(n.name)
-            if nv is None:
-                out.append(n)
-                continue
-            kept = None if nv.param_keys is None else set(nv.param_keys)
-            held = set(n.prompt_fields) & set(nv.prompt_fields_held)
+            laid, running = locks.get(n.name, {}), (runs or {}).get(n.name, {})
             params: dict[str, ParamFacts] = {}
-            # The replaced lists first, as `params` keeps them; then every other key, in its order.
-            for key in dict.fromkeys([*n.param_allowed_values, *nv.param_allowed_values, *n.params, *held]):
-                facts = n.params.get(key) or ParamFacts()
-                update: dict[str, object] = {}
-                # Accumulated: narrowing composes (config, frozen snapshot, fork seed).
-                if facts.open and kept is not None and key not in kept:
-                    update |= {"open": False, "held": True}
-                if key in held:
-                    update["held"] = True
-                if (values := nv.param_allowed_values.get(key)) is not None:
+            listed = [k for k, lock in laid.items() if lock.allowed is not None]
+            prompts = [k for k in laid if k in n.prompt_fields]
+            for key in dict.fromkeys([*n.param_allowed_values, *listed, *n.params, *prompts]):
+                facts, lock = n.params.get(key) or ParamFacts(), laid.get(key, KeyLock())
+                prompt, update = key in n.prompt_fields, dict[str, object]()
+                if lock.open is not None and (prompt or facts.open or facts.held):
+                    update = {"open": lock.open and not prompt, "held": not lock.open}
+                allowed = facts.allowed if lock.allowed is None else lock.allowed
+                run = running.get(key)
+                if allowed is not None and len(allowed) > 1 and run is not None and str(run) not in allowed:
+                    allowed = [str(run), *allowed]
+                if allowed is not facts.allowed:
                     # A list restating the declaration closed nothing.
-                    narrowed = facts.narrowed or set(values) != set(facts.allowed or ())
-                    update |= {"allowed": list(values), "narrowed": narrowed}
+                    narrowed = facts.narrowed or set(allowed or ()) != set(facts.allowed or ())
+                    update |= {"allowed": allowed, "narrowed": narrowed}
                 params[key] = facts.model_copy(update=update)
             out.append(n.model_copy(update={"params": params}))
         return self.model_copy(update={"declared_nodes": out})

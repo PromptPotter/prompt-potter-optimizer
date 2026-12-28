@@ -3,7 +3,6 @@ import {
   type DraftPatch,
   type ModelCapability,
   type NodeConfigParam,
-  type ParamIntent,
   MOVABLE_AGENT_LABELS,
 } from "@/lib/api/types";
 import { CommitInput, HoverCard, ReadState, Switch, Term, ValueList } from "@/components/ui";
@@ -13,9 +12,9 @@ import {
   configRows,
   flatConfigKey,
   parseParam,
+  movedLocks,
   nodeOverlayPatch,
   pickedRoute,
-  rowIntents,
   seedOverlayFromRows,
   type ConfigMode,
   type ConfigRow,
@@ -33,7 +32,7 @@ export function NodeConfigEditor(props: {
   readOnly: boolean;
   compact: boolean | undefined;
   onApply: ((patch: DraftPatch) => void) | undefined;
-  onNarrowing: ((node: string, rows: ParamIntent[]) => void) | undefined;
+  onNarrowing: ((locks: ReturnType<typeof movedLocks>) => void) | undefined;
   onChange: ((overlay: Record<string, Record<string, unknown>>) => void) | undefined;
   keysAskedElsewhere: readonly string[] | undefined;
 }) {
@@ -97,9 +96,7 @@ export function NodeConfigEditor(props: {
 
   const persist = (next: ConfigRow[], marks: ReadonlySet<string>) => {
     onApply?.(nodeOverlayPatch(nodeId, next));
-    for (const n of new Set(next.map((r) => r.node))) {
-      onNarrowing?.(n, rowIntents(next.filter((r) => r.node === n)));
-    }
+    onNarrowing?.(movedLocks(next));
     const edits = Object.fromEntries(
       next
         .filter((r) => marks.has(flatConfigKey(r.node, r.key)))

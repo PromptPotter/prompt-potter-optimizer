@@ -6,12 +6,7 @@ from typing import TYPE_CHECKING
 from promptpotter.application.jobs.launcher.admission import next_launch_budget
 from promptpotter.application.jobs.launcher.opening import land_job
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.pipeline_resolve import (
-    cycle_config,
-    declared_config,
-    drawn_partition,
-    permitted_narrowing,
-)
+from promptpotter.application.pipeline_resolve import cycle_config, declared_config, drawn_partition, permitted_models
 from promptpotter.application.session import run_stop_record
 from promptpotter.domain.arms import arm_name
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
@@ -140,8 +135,8 @@ def cut_fork(
     # steered outside what its campaign's root permits, which every fork of it carries.
     at = CampaignCycle(campaign, parent.cycle_id)
     laid = fork_config(stores, at, start, cut)
-    steered = steers_disallowed_model(permitted_narrowing(stores, at), laid_calls(laid.spans[-1].typed))
-    babysat = steered or laid.steers_outside(permitted_narrowing(stores, campaign.root_cycle))
+    steered = steers_disallowed_model(permitted_models(stores, at), laid_calls(laid.spans[-1].typed))
+    babysat = steered or laid.steers_outside(permitted_models(stores, campaign.root_cycle))
     parent_dir = campaign_store.cycle_dir(parent)
     new_dir = campaign_store.cycle_dir(child)
     if new_dir.exists():

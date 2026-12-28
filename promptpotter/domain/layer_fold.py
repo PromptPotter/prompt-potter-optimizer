@@ -24,8 +24,6 @@ class Lay(Enum):
     WHOLE = "whole"
     # A node's call: key by key, and a new model laid without its own route or thinking level drops the old one's.
     CALL = "call"
-    # A list gains, in order, what it lacks.
-    UNION = "union"
 
 
 @dataclass(frozen=True)
@@ -139,15 +137,7 @@ def _laid[N: str](
             continue
         laid_at = rule(path)
         current, lay = out.get(key), laid_at.lay
-        if lay is Lay.UNION and not isinstance(value, list):
-            raise OperatorInputError(
-                f"`{'.'.join(path)}` lays as a {lay.value} and takes a list, not {type(value).__name__}",
-                code="pipeline_config_invalid",
-                details={"path": ".".join(path)},
-            )
-        if lay is Lay.UNION and isinstance(current, list) and isinstance(value, list):
-            out[key] = _gained(current, value)
-        elif lay in (Lay.KEYS, Lay.CALL) and isinstance(value, Mapping):
+        if lay in (Lay.KEYS, Lay.CALL) and isinstance(value, Mapping):
             base: Mapping[str, object] = current if isinstance(current, Mapping) else {}
             if base is not current:
                 _unstamp(stamps, path, itself=False)
@@ -195,22 +185,8 @@ def patch_between(rule: Rule, under: Mapping[str, object], over: Mapping[str, ob
             if sub or key not in under or key in rescoped:
                 out[key] = sub
         elif key not in under or held != value:
-            if (
-                lay is Lay.UNION
-                and isinstance(held, list)
-                and isinstance(value, list)
-                and _gained(held, value) != value
-            ):
-                raise OperatorInputError(
-                    f"`{'.'.join(path)}` lays as a {lay.value} over {held!r}, so no patch makes it {value!r}",
-                    code="fold_unexpressible",
-                )
             out[key] = value
     return out
-
-
-def _gained(held: list[object], value: list[object]) -> list[object]:
-    return [*held, *(v for v in value if v not in held)]
 
 
 def wire_value(raw: str, *, text: bool) -> Any:

@@ -9,9 +9,7 @@ pipeline:
 campaign:
   optimizer_narrowing:
     l1_generate: &pin_models
-      param_allowed_values:
-        model:
-          - openai/gpt-6-luna
+      model: {allowed: [openai/gpt-6-luna]}
     l1_critique: *pin_models
     l2_context: *pin_models
     l3_plan: *pin_models

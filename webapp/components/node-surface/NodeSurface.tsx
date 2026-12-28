@@ -3,7 +3,6 @@ import {
   type NodeOutputSchema,
   type NodePrompt,
   type NodeReach,
-  type ParamIntent,
   SCHEMA_DESCRIPTION_PREFIX,
   type PipelineViewNode,
 } from "@/lib/api/types";
@@ -13,6 +12,7 @@ import {
   authoredAnswerFields,
   authoredOutputSchema,
   descriptionSubtree,
+  type movedLocks,
   nodeLockPatch,
 } from "@/lib/derivations";
 import { Button } from "@/components/ui";
@@ -52,7 +52,7 @@ export function NodeSurface({
   onApply?: ((patch: DraftPatch) => void) | undefined;
   asTyped?: boolean | undefined;
   onConfigChange?: ((overlay: Record<string, Record<string, unknown>>) => void) | undefined;
-  onNarrowing?: ((node: string, rows: ParamIntent[]) => void) | undefined;
+  onNarrowing?: ((locks: ReturnType<typeof movedLocks>) => void) | undefined;
 }) {
   const kind = node?.kind;
   const schema = useNodeSchema(promptScope, address);

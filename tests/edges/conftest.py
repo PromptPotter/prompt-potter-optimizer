@@ -162,7 +162,7 @@ def free_fence() -> _FreeFence:
         "a backend's cells, paid by the box whatever the account holds, left the tier's fence"
     )
     oss = "openai/gpt-oss-20b"
-    opened = {"optimizer_narrowing": {"llm_only": {"param_keys": ["model", "reasoning_effort"]}}}  # their locks clicked
+    opened = {"optimizer_narrowing": {"llm_only": {k: {"open": True} for k in ("model", "reasoning_effort")}}}
     config = _budgeted(Budget(usd=UNBOUNDED)).overlaid(Layer("campaign", opened))
     schema = parse_pipeline_response(
         {

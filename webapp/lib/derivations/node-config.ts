@@ -1,9 +1,9 @@
+import type { ForkAsk } from "@/lib/api";
 import {
   type CapabilityMenu,
   type DraftPatch,
   type ModelCapability,
   type NodeConfigParam,
-  type ParamIntent,
   SCHEMA_DESCRIPTION_PREFIX,
 } from "@/lib/api/types";
 
@@ -94,8 +94,18 @@ export function configRows(
   });
 }
 
-export function rowIntents(rows: ConfigRow[]): ParamIntent[] {
-  return rows.map((r) => ({ key: r.key, open: !r.locked, allowed: r.allowed }));
+type Locks = NonNullable<NonNullable<ForkAsk["start"]>["optimizer_narrowing"]>;
+
+// Per node, only the locks pressed and the ticks moved off what is served: `optimizer_narrowing`, on a draft and a fork.
+export function movedLocks(rows: ConfigRow[]): Locks {
+  const locks: Locks = {};
+  for (const r of rows) {
+    const open = r.locked === (r.movable_by.length > 0) ? { open: !r.locked } : {};
+    const allowed = r.allowed.join("\n") === r.permitted.join("\n") ? {} : { allowed: r.allowed };
+    const lock = { ...open, ...allowed };
+    if (Object.keys(lock).length > 0) (locks[r.node] ??= {})[r.key] = lock;
+  }
+  return locks;
 }
 
 // Only the node's changed knobs: the server lays `config` over the draft's by its paths, a box
@@ -108,9 +118,8 @@ export function nodeOverlayPatch(node: string, rows: ConfigRow[]): DraftPatch {
       if (value !== undefined) config[r.key] = value;
     }
   }
-  const narrowing = { node_narrowing: { [node]: rowIntents(rows) } };
-  if (Object.keys(config).length === 0) return narrowing;
-  return { config: { pipeline_overlay: { [node]: config } }, ...narrowing };
+  const overlay = Object.keys(config).length > 0 ? { pipeline_overlay: { [node]: config } } : {};
+  return { config: { ...overlay, optimizer_narrowing: movedLocks(rows) } };
 }
 
 export function nodeLockPatch(

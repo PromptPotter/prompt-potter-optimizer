@@ -38,6 +38,8 @@ pipeline:
         - instruction
         - thinking_style
         - answer_format
+        - model
+        - reasoning_effort
         observation_name: llm_only
         observation_mappings:
         - pipeline_key: final_ranking

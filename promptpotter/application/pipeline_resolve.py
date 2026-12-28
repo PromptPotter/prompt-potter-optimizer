@@ -66,6 +66,7 @@ from promptpotter.domain.pipeline_params import (
     OperatorCall,
     PipelineParams,
     laid_calls,
+    lay_nodes,
     node_config_path,
 )
 from promptpotter.domain.pipeline_parsing import (
@@ -81,7 +82,6 @@ from promptpotter.domain.pipeline_schema import (
     OUTPUT_SCHEMA_KEY,
     REPLY_FORM_FIELD,
     NodeOutputSchema,
-    NodeSearchNarrowing,
     ParamLayer,
     PipelineSchema,
     ReplyForm,
@@ -603,12 +603,7 @@ class Resolution:
         """What run init refuses before its first row read (`wiring.py::bind_resolution`), asked as well
         where no bank is held: so a channel the connector cannot run stops init, not every cell of the origin,
         and a Start's origin stops before its mint opens a campaign."""
-        narrowed = self.cycle.config.optimizer_narrowing
-        if unknown := sorted(narrowed.keys() - {n.name for n in self.declared.declared_nodes}):
-            raise OperatorInputError(
-                f"dataset {dataset!r}: optimizer_narrowing names {unknown}, which its pipeline does not declare",
-                code="pipeline_config_invalid",
-            )
+        self.refuse_unoffered()
         refuse_unreached_prompts(self.schema, ships_prompts=ships_prompts, dataset=dataset)
         self.refuse_untaken_start()
         refuse_unowned_models(self.params, self.schema, dataset=dataset)
@@ -625,6 +620,21 @@ class Resolution:
         if breached:
             raise OperatorInputError(f"dataset {dataset!r}: " + "; ".join(breached), code="pipeline_config_invalid")
         self.connector.prompt_delivery(self.params)
+
+    def refuse_unoffered(self) -> None:
+        """A lock on a node or key the pipeline does not declare, or one opened that its dataset does not offer."""
+        nodes = {n.name: n for n in self.declared.declared_nodes}
+        for name, locks in self.cycle.config.optimizer_narrowing.items():
+            node, said = nodes.get(name), ""
+            pressed = {key: lock.open for key, lock in locks.items() if lock.open is not None}
+            if node is None:
+                said = f"names {[name]}, which its pipeline does not declare"
+            elif unknown := sorted(pressed.keys() - {*node.params, *node.prompt_fields}):
+                said = f"locks or opens {unknown} on {name!r}, which carries no such key"
+            elif closed := sorted(k for k, opened in pressed.items() if opened and not node.param_row(k).open):
+                said = f"opens {closed} on {name!r}, which its dataset does not offer (`optimizer.param_keys`)"
+            if said:
+                raise OperatorInputError(f"optimizer_narrowing {said}", code="pipeline_config_invalid")
 
     def refuse_untaken_start(self) -> None:
         """C0's prompts as its start states them (`CycleConfig.origin`) on each node the origin reads them on
@@ -664,7 +674,9 @@ class Resolution:
     def schema(self) -> PipelineSchema:
         """The running chain, narrowed and excluded as the config declares, keyed with the route pins."""
         config = self.cycle.config
-        narrowed = config.searched(running_only(self.declared, exclude=config.exclude_nodes))
+        laid = laid_calls(config.pipeline_overlay), laid_calls(self.read.laid.free_tier_overlay)
+        runs = lay_nodes(*laid, self.cycle.start_overlay)
+        narrowed = config.searched(running_only(self.declared, exclude=config.exclude_nodes), runs=runs)
         held = narrowed.model_copy(update={"default_routes": default_routes(self.root.home)})
         # LAST, over the narrowed schema, so `resolve_schema_menu` reads the nodes as the run holds them.
         return (
@@ -913,21 +925,16 @@ def campaign_admits(cfg: CampaignConfig, schema: PipelineSchema) -> frozenset[Pr
     return admits(schema, fitness_rows(cfg))
 
 
-def permitted_narrowing(stores: Stores, at: CampaignCycle) -> dict[str, NodeSearchNarrowing]:
-    """What each node permits *at* a cycle: its recorded schema's value spaces narrowed by its line,
-    never the root's nor the campaign's own layer alone, which holds none of the dataset's optimizer
-    blocks. A steer launched at *at* outside them is the babysit act (decisions.md § 0005)."""
-    return {
-        n.name: NodeSearchNarrowing(param_allowed_values=dict(n.param_allowed_values))
-        for n in resolved(stores, at).schema.declared_nodes
-        if n.param_allowed_values
-    }
+def permitted_models(stores: Stores, at: CampaignCycle) -> dict[str, list[str]]:
+    """The models each node permits *at* a cycle: its line's locks over what its recorded pipeline offers, never
+    the value it runs. A steer launched at *at* outside them is the babysit act (decisions.md § 0005)."""
+    res = resolved(stores, at)
+    nodes = res.cycle.config.searched(res.declared).declared_nodes
+    return {n.name: n.param_allowed_values.get("model", []) for n in nodes}
 
 
-def steer_verdict(
-    stores: Stores, narrowing: Mapping[str, NodeSearchNarrowing], overlay: dict[str, Any] | None
-) -> SteerVerdict:
+def steer_verdict(stores: Stores, permitted: Mapping[str, list[str]], overlay: dict[str, Any] | None) -> SteerVerdict:
     """The babysit act (decisions.md § 0005): a steer outside what the node permits needs `campaign.babysit`."""
-    if not steers_disallowed_model(narrowing, overlay):
+    if not steers_disallowed_model(permitted, overlay):
         return "clean"
     return "babysat" if has_capability(stores.identity, CAMPAIGN_BABYSIT_CAP) else "refused"

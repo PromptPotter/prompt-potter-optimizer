@@ -60,7 +60,7 @@ pipeline:
           - answer
       optimizer:
         # `provider` is a cost lever, never an axis.
-        param_keys: [temperature, max_tokens, reasoning_effort]
+        param_keys: [model, temperature, max_tokens, reasoning_effort]
         observation_name: llm_only
         observation_mappings:
           - {pipeline_key: final_ranking, output_field: generated_text, is_llm: true}

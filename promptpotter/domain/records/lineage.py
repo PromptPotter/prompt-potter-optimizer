@@ -13,7 +13,7 @@ from promptpotter.domain.cycle_result import CycleFinal, WallClock
 from promptpotter.domain.fork import ConfigOverrides, ForkSpec
 from promptpotter.domain.opt_search_point import CarriesSnippetVersions, NodePrompt
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
-from promptpotter.domain.pipeline_schema import NodeConfigParam, ParamIntent
+from promptpotter.domain.pipeline_schema import KeyLock
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -34,10 +34,10 @@ class CycleStart(CarriesSnippetVersions):
         "candidate's own value, so the layer below shows through.",
     )
     config_overrides: ConfigOverrides = Field(default_factory=ConfigOverrides)
-    node_narrowing: dict[str, list[ParamIntent]] = Field(
+    optimizer_narrowing: dict[str, dict[str, KeyLock]] = Field(
         default_factory=dict,
-        description="Per node, the rows as drawn; overrides the campaign's narrowing for this "
-        "cycle only, and a node it does not name inherits.",
+        description="Per node, each lock pressed and each list of ticks moved, laid key by key over the "
+        "campaign's `optimizer_narrowing` for this cycle only.",
     )
 
     came_from: str | None = Field(
@@ -74,9 +74,6 @@ class CutRead(FrozenModel):
     candidate: RoundArm | None = Field(
         description="The parent's arm the ask named, whose prompts and node documents the start is laid over; "
         "null where it named none."
-    )
-    rows: dict[str, list[NodeConfigParam]] = Field(
-        description="Each node the ask narrows, as its parent's cycle served its rows to the asker."
     )
     rounds: int | None = Field(
         description="The rounds its parent's cap had left, which an offshoot's start is capped by; null where "

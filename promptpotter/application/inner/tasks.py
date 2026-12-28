@@ -20,7 +20,7 @@ from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.l4.cells import DECLARED, CellOptimizer, InnerCell, InnerCells, PinnedCell, Seat
 from promptpotter.domain.layer_fold import LaidAs, Layer
 from promptpotter.domain.paired_reading import MeasuredPass
-from promptpotter.domain.pipeline_schema import ManifestNodeOverlay, NodeKind, PipelineNode
+from promptpotter.domain.pipeline_schema import ManifestNodeOverlay, NodeKind, PipelineNode, closing
 from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.backend import CELL
@@ -323,7 +323,10 @@ def seat_layer(cell: Seat, solver: Sequence[PipelineNode]) -> Layer[str]:
             "pipeline_overlay": {node.name: call for node in solver},
             # The solver's SPEND AXES — model, effort, output cap, temperature — are the instrument, so the
             # inner generator writes prompt text alone: a lift bought with tokens is not optimizer learning.
-            "optimizer_narrowing": {node.name: {"param_keys": []} for node in solver},
+            "optimizer_narrowing": {
+                node.name: {key: lock.model_dump(exclude_unset=True) for key, lock in closing(node.param_keys).items()}
+                for node in solver
+            },
         },
     )
 
