@@ -356,7 +356,7 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
                 )
                 # One call frames each root that owes it.
                 if owed is not None and drafted is None and all(each.ask.call is None for each in planned):
-                    ask = ask._replace(call=await checkin_ask(_framing_asked(plan.session, owed), self.stores))
+                    ask = ask._replace(call=await checkin_ask(_framing_asked(plan.session, owed), plan.session.store))
                 planned.append(Planned(plan, ask, opened))
             yield planned
 
@@ -369,7 +369,7 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
         if (payer := next((each for each in planned if each.ask.call is not None), None)) is None:
             yield planned
             return
-        stores, session, task_text = self.stores, payer.plan.session, self.task_text
+        stores, session, task_text = payer.plan.session.store, payer.plan.session, self.task_text
         dataset, draft_id = session.measured_dataset, None
         call, description = payer.ask.call, description_owed(payer.plan, task_text)
         assert call is not None and description is not None, "a root asks the call its description owes"

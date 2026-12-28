@@ -373,14 +373,14 @@ class CycleBusyError(ConflictError):
 
 
 class NoApiKeyError(SendRefusedError):
-    """Refused before the wire, so nothing is billed: neither the account nor the box holds a key."""
+    """Refused before the wire, so nothing is billed: no key pays it (`wallet.py::paying_key`)."""
 
     code = "no_api_key"
 
     def __init__(self, *, provider: str, key: str) -> None:
         message = (
-            f"No {provider} key is held by this account or this box. Add your own {provider} key to this account, or "
-            f"the box's operator sets {key} and restarts the app."
+            f"No key pays a send on {provider}. Add your own {provider} key to this account, under the name the "
+            f"campaign's `keys` gives it; where it names none, the box's operator may set {key} and restart the app."
         )
         super().__init__(
             message,

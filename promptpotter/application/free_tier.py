@@ -59,14 +59,13 @@ def free_fence(stores: Stores, connector: Connector, calls: Iterable[NodeCall] |
     where its cells, sending as its nodes' *calls* name, draw it; ``None`` binds no node: any provider may be sent on."""
     if not on_free_tier(stores):
         return None
-    keys = stores.api_keys.load()
     named = providers() if calls is None else [connector.priced_as(call, stores.root.home)[1] for call in calls]
     fence = FreeFence(
         task=draws_coupon(cells_paid_by(connector, named, stores=stores)),
         providers=frozenset(
             provider
             for provider in providers()
-            if (key := paying_key(keys, provider)) is not None and draws_coupon(key.paid_by)
+            if (key := paying_key(stores.api_keys, provider)) is not None and draws_coupon(key.paid_by)
         ),
         tier=free_tier(stores.root),
         task_models={m: levels for m, levels in menu(stores.root.home, "task").items() if levels},

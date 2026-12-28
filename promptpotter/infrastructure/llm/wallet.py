@@ -3,7 +3,7 @@
 here (`sending_key`), none from the process environment; what the coupon has left is DERIVED from
 its face less what the account's book says the box's keys paid in its window (`money_admit.py::Coupon.of`)."""
 
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable
 
 from promptpotter.config.settings import settings
 from promptpotter.domain.connector import CellConnector
@@ -15,7 +15,7 @@ from promptpotter.infrastructure.llm.registry import get_llm_client, host_key, h
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.run_scope import bound_account, held
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.infrastructure.store.wallet_store import HeldKey
+from promptpotter.infrastructure.store.wallet_store import TenantApiKeyStore
 
 
 def coupon_terms(*, host: bool) -> CouponTerms:
@@ -26,16 +26,18 @@ def coupon_terms(*, host: bool) -> CouponTerms:
     return CouponTerms(default_face=face, host=host, grace_usd=settings.UNPRICED_GRACE_USD)
 
 
-def paying_key(keys: Mapping[str, HeldKey], provider: str) -> ProviderKey | None:
+def paying_key(keys: TenantApiKeyStore, provider: str) -> ProviderKey | None:
     """THE payer rule: the account's own key for *provider*, else the box's; ``None`` where
-    neither holds one. Every send, admission, the free tier and `/auth/coupon` ask it."""
-    own = keys.get(provider)
+    neither holds one. Where the run names a key (`CampaignConfig.keys`), that one or ``None``.
+    Every send, admission, the free tier and `/auth/coupon` ask it."""
+    name = keys.named.get(provider)
+    own = keys.load().get(provider if name is None else f"{provider}/{name}")
     if own is not None:
         return ProviderKey(own.secret, "user")
-    return host_key(provider)
+    return host_key(provider) if name is None else None
 
 
-def provider_send(keys: Mapping[str, HeldKey], provider: str) -> ProviderSend:
+def provider_send(keys: TenantApiKeyStore, provider: str) -> ProviderSend:
     key = paying_key(keys, provider)
     return ProviderSend(provider, None if key is None else key.paid_by, host_key_attr(provider))
 
@@ -51,7 +53,7 @@ def cells_paid_by(connector: CellConnector, providers: Iterable[str | None], *, 
     pays each provider it names, and it names one."""
     if not connector.holds_own_sends:
         return "host"
-    keys = (account_stores("a backend's cells") if stores is None else stores).api_keys.load()
+    keys = (account_stores("a backend's cells") if stores is None else stores).api_keys
     paid = {None if p is None else provider_send(keys, p).payer for p in providers}
     return "user" if paid == {"user"} else "host"
 
@@ -62,7 +64,7 @@ def sending_key(provider: str) -> ProviderKey:
     exists; one its ceiling sized refuses the send at its admission, as that ceiling."""
     what = f"a send on {provider}"
     stores = account_stores(what)
-    keys = stores.api_keys.load()
+    keys = stores.api_keys
     if (key := paying_key(keys, provider)) is None:
         raise provider_send(keys, provider).unpaid()
     book = require_spend_book(what).root()

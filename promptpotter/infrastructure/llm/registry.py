@@ -43,7 +43,7 @@ def providers() -> frozenset[str]:
 
 
 def host_key_attr(provider: str) -> str:
-    return _HOST_KEY_ATTRS[provider]
+    return _HOST_KEY_ATTRS.get(provider, provider)
 
 
 def host_key(provider: str) -> ProviderKey | None:

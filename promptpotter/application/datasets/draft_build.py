@@ -254,7 +254,8 @@ def turn_refusal(
     reopened draft serves it; a route stands, since a turn may set the model that clears it."""
     if (refused := unrunnable_refusal(pipeline, draft.dataset_name, dataset)) is not None:
         return refused
-    send = provider_send(stores.api_keys.load(), checkin_manifest(stores.root).config.answered_by()[0])
+    keys = stores.naming(pipeline.cycle.config.keys).api_keys
+    send = provider_send(keys, checkin_manifest(stores.root).config.answered_by()[0])
     return send.unpaid() if send.payer is None else None
 
 

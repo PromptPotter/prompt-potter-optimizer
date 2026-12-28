@@ -73,7 +73,7 @@ def _running(stores: Stores, registry: JobRegistry, reserve: Budget) -> None:
 
 
 def _call(stores: Stores, provider: str, most: Budget) -> AbstractAsyncContextManager[None]:
-    return paid_call(stores, CallAsk(provider_send(stores.api_keys.load(), provider), most))
+    return paid_call(stores, CallAsk(provider_send(stores.api_keys, provider), most))
 
 
 async def _turn(stores: Stores, _net: Router, provider: str = "openrouter") -> None:
@@ -273,7 +273,7 @@ def test_an_accounts_own_key_wins_and_the_boxs_key_sends_only_on_a_live_coupon(
     # Per provider; the box's refusal names the provider an own key would free. An account no door above rated.
     user = User(user_id="sub-8", tenant_id="sub-8", created_at="2026-01-01")
     spent_out = _account_stores(issuer=_WEB, user=user, spent=_SPENT_THE_COUPON, own_key="openrouter")
-    own = paying_key(spent_out.api_keys.load(), "openrouter")
+    own = paying_key(spent_out.api_keys, "openrouter")
     assert own is not None and (own.paid_by, own.secret.get_secret_value()) == ("user", "sk-own"), (
         "an account's own key lost to the box's"
     )
@@ -308,7 +308,7 @@ def test_an_accounts_own_key_wins_and_the_boxs_key_sends_only_on_a_live_coupon(
     fresh = _account_stores(issuer=_WEB, user=_other(user, "fresh"), spent=None)
     with monkeypatch.context() as patched:
         patched.setattr(settings, "GROQ_API_KEY", SecretStr(""))
-        assert provider_send(fresh.api_keys.load(), "groq").payer is None, "a provider no key holds read as paid"
+        assert provider_send(fresh.api_keys, "groq").payer is None, "a provider no key holds read as paid"
 
 
 def test_a_cell_keying_its_own_sends_is_paid_as_its_providers_keys_pay() -> None:

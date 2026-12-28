@@ -1,4 +1,5 @@
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from promptpotter.config import paths
@@ -49,6 +50,11 @@ class Stores:
     charges: ChargeBook
     # The account's, shared by every inner tree under it: what was asked, of every subject.
     commands: CommandLog
+
+    def naming(self, keys: Mapping[str, str]) -> Stores:
+        """This bag paying on *keys* (`CampaignConfig.keys`), the nearest name upward where they say nothing."""
+        named = {**self.api_keys.named, **keys}
+        return replace(self, api_keys=TenantApiKeyStore(self.account_dir, named))
 
     @property
     def shared_root(self) -> Path:
@@ -153,7 +159,7 @@ def inner_tree(stores: Stores, hops: CyclePath) -> Stores:
             projects_root=inner_tree_dir(stores.shared_root, (*stores.campaigns.inside, hop)),
             inside=(*stores.campaigns.inside, hop),
             reaches=stores.account.reaches,
-        )
+        ).naming(stores.api_keys.named)
     return stores
 
 

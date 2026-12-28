@@ -347,6 +347,12 @@ class CampaignConfig(StrictModel):
         "line adopted, one pass each, so the line's held-out curve reads. No round is graded on the bench, so no "
         "selection reads the test set."
     )
+    keys: Annotated[dict[str, str], Knob(Estimand.SPEND)] = Field(
+        default_factory=dict,
+        description="Per provider, the NAME of the account's own key its sends pay on; an L4 inner run that names none "
+        "pays on its outer's. A name the account does not hold refuses the start and the send. Unnamed: the "
+        "account's own, else the box's.",
+    )
 
     optimization: OptimizationConfig
 

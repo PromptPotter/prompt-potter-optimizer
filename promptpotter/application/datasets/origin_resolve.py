@@ -145,6 +145,7 @@ def _grading_block(pipeline: Resolution) -> str:
 async def resolve_origin_turn(*, stores: Stores, draft: DraftFile, pipeline: Resolution) -> DraftFile:
     """Keeps no draft: its caller keeps the turn's once the answer is built."""
     consultation = build_origin_consultation(draft, pipeline)
+    stores = stores.naming(pipeline.cycle.config.keys)
     # No launch admitted this call and no run's book watches it; a check-in has no producer.
     with scoped(ledger=draft_ledger(stores, draft.draft_id)):
         async with paid_call(stores, await checkin_ask(consultation, stores)):

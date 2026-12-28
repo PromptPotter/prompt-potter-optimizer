@@ -9,6 +9,7 @@ import json
 import os
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from types import MappingProxyType
 
 from pydantic import Field, SecretStr
 
@@ -162,10 +163,12 @@ def _held_or_first_key(projects_root: Path) -> bytes:
 
 
 class TenantApiKeyStore:
-    """One key per provider; read on every send's resolution, so a removal binds the next send.
-    An account holding none has no file."""
+    """One key per slot, a provider or `provider/name`; read on every send's resolution, so a removal binds the next
+    send. *named* is the name each provider's sends pay on (`CampaignConfig.keys`). An account holding none has no
+    file."""
 
-    def __init__(self, account_dir: Path) -> None:
+    def __init__(self, account_dir: Path, named: Mapping[str, str] = MappingProxyType({})) -> None:
+        self.named = named
         self.path = account_dir / API_KEYS_FILE
         self.tenant = account_dir.name
 

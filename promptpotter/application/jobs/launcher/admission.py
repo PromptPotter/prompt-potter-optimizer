@@ -450,9 +450,9 @@ async def paid_pass(
     ask = LaunchAsk(at, None if at is None else at.campaign, declared, sends)
     if at is not None:
         # On a cycle, under the ceiling its next launch would run under.
-        ceiling = await asyncio.to_thread(
-            lambda: next_launch_budget(cycle_config(stores, at).config, stores=stores, at=at)
-        )
+        config = (await asyncio.to_thread(cycle_config, stores, at)).config
+        ceiling = await asyncio.to_thread(next_launch_budget, config, stores=stores, at=at)
+        stores = stores.naming(config.keys)
         ask = ask._replace(declared=ceiling.only(MONEY_AXES).over(declared))
     asked = await admitted_off_loop(
         partial(
@@ -645,13 +645,14 @@ def next_launch_budget(config: CampaignConfig, *, stores: Stores, at: CampaignCy
 
 def sends_on(stores: Stores, config: CampaignConfig, connector: Connector) -> tuple[Send, ...]:
     """What a run declaring *config* on *connector* sends, and who pays each: its cells on the providers its overlay
-    lays (`cells_paid_by`), then each provider its `ManifestSelection.model_calls` name."""
-    keys = stores.api_keys.load()
+    lays (`cells_paid_by`), then each provider its `keys` or its `ManifestSelection.model_calls` name."""
+    stores = stores.naming(config.keys)
     calls = select_optimizer(config.optimization, stores.root).model_calls(config.evaluator)
     cells = (connector.priced_as(cfg, stores.root.home)[1] for cfg in config.pipeline_overlay.values())
+    called = (call.answered_by()[0] for _, call in calls)
     return (
         BackendCells(connector.name, cells_paid_by(connector, cells, stores=stores), connector.cells_priced),
-        *(provider_send(keys, provider) for provider in dict.fromkeys(call.answered_by()[0] for _, call in calls)),
+        *(provider_send(stores.api_keys, provider) for provider in dict.fromkeys((*config.keys, *called))),
     )
 
 

@@ -373,7 +373,7 @@ def laid_config(
         config, selected = selected_config(folded.document, stores.root, author=arm.author)
     # Asked of the declared nodes, before the tier's layer, which lays a model and its bounds on them.
     calls = None if schema is None else [declared_call(config, n) for n in schema.declared_nodes if n.is_llm]
-    fence = free_fence(stores, connector, calls)
+    fence = free_fence(stores.naming(config.keys), connector, calls)
     if fence is not None:
         folded = fold_layers(
             CAMPAIGN_RULE, free_tier_layers(config, folded, selected.manifest.nodes, schema, fence), under=folded
@@ -736,7 +736,7 @@ class Resolution:
 
     def fence(self, stores: Stores) -> FreeFence | None:
         """The free tier's fence as the account stands now, asked of the nodes as laid."""
-        return free_fence(stores, self.connector, self.params.nodes.values())
+        return free_fence(stores.naming(self.cycle.config.keys), self.connector, self.params.nodes.values())
 
     @functools.cached_property
     def routes(self) -> tuple[Route, ...]:

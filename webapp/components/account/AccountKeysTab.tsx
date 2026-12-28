@@ -34,6 +34,7 @@ export function ProviderKeys({ coupon }: { coupon: CouponStatus }) {
   const cmd = useCommand<KeyVerb>("account-keys", ACCOUNT);
   const files = useFiles("account");
   const busy = cmd.pending !== null;
+  const [naming, setNaming] = useState<string | null>(null);
 
   // The secret goes out once; every read after names its last four characters alone.
   const save = (provider: string, secret: string) =>
@@ -44,7 +45,7 @@ export function ProviderKeys({ coupon }: { coupon: CouponStatus }) {
   return (
     <AccountSection
       title="Your provider keys"
-      lede="A key you hold pays every send on its provider, and draws nothing from the host's allowance."
+      lede="A key you hold pays every send on its provider and draws nothing from the host's allowance. A named key pays only for the campaigns that name it."
     >
       {coupon.routes.length === 0 ? (
         <Empty>This server names no provider a key could be held for.</Empty>
@@ -61,6 +62,30 @@ export function ProviderKeys({ coupon }: { coupon: CouponStatus }) {
               onRemove={files("remove-api-key") ? () => remove(route.provider) : null}
             />
           ))}
+          {!files("set-api-key") ? null : naming === null ? (
+            <li className="account-key">
+              <CommitInput
+                className="account-key-input"
+                value=""
+                disabled={busy}
+                placeholder="Name another key, as openrouter/team"
+                aria-label="Name another key"
+                onCommit={setNaming}
+              />
+            </li>
+          ) : (
+            <KeyRow
+              provider={naming}
+              payer={null}
+              held={null}
+              busy={busy}
+              onSave={(secret) => {
+                save(naming, secret);
+                setNaming(null);
+              }}
+              onRemove={null}
+            />
+          )}
         </ul>
       )}
       <FailureLine failure={cmd.failure} />

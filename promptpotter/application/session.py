@@ -112,7 +112,7 @@ class Launch:
         """THE bind of a launch to *res*: its evaluator is proven here, where the resolution meets its
         connector, so a refused name raises before any spend reads it."""
         res.proven_evaluator()
-        return replace(self, resolution=res)
+        return replace(self, resolution=res, store=self.store.naming(res.cycle.config.keys))
 
     def framed(self, framing: TaskDecomposition) -> Self:
         """What its mint files as its campaign's framing (`MintLaid.framing`)."""

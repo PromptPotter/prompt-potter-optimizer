@@ -623,7 +623,8 @@ def delete_account(root: Root, user_id: str, *, actor: str) -> AccountDeleted:
 
 # An account's own provider keys; who pays a send is `infrastructure/llm/wallet.py::paying_key`'s.
 def check_provider(provider: str) -> str:
-    if provider not in providers():
+    """*provider*, or a named key's `provider/name`."""
+    if provider.partition("/")[0] not in providers() or provider.endswith("/"):
         raise OperatorInputError(
             f"No provider is named {provider!r}. Known: {', '.join(sorted(providers()))}.", code="unknown_provider"
         )

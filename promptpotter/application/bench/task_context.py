@@ -169,7 +169,7 @@ async def checkin_ask(asked: Consultation, stores: Stores) -> CallAsk:
     """What *asked* asks of money, nothing sent."""
     context, home = checkin_call_context(stores), stores.root.home
     most = await call_bound(context, asked.response_model, asked.filled, user_content=asked.user_content, home=home)
-    return CallAsk(provider_send(stores.api_keys.load(), context.config.answered_by()[0]), most)
+    return CallAsk(provider_send(stores.api_keys, context.config.answered_by()[0]), most)
 
 
 async def run_checkin(asked: Consultation, stores: Stores) -> tuple[CheckinOutput, int]:

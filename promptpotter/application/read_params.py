@@ -452,7 +452,9 @@ class CouponStatus(StrictModel):
         description="What the box's keys paid for this account, and what the allowance had paid on its sign-in before it."
     )
     own_key_spend: LifetimeSpend = Field(description="What this account's own keys paid.")
-    routes: list[ProviderRoute] = Field(description="Every provider a node may name.")
+    routes: list[ProviderRoute] = Field(
+        description="Every provider a node may name, and `provider/name` per named key held."
+    )
 
 
 def _routes(stores: Stores) -> list[ProviderRoute]:
@@ -460,12 +462,12 @@ def _routes(stores: Stores) -> list[ProviderRoute]:
     return [
         ProviderRoute(
             provider=provider,
-            payer=None if (paying := paying_key(keys, provider)) is None else paying.paid_by,
+            payer=None if (paying := paying_key(stores.api_keys, provider)) is None else paying.paid_by,
             key=None
             if (held := keys.get(provider)) is None
             else account.AccountKey(provider=provider, last4=held.last4, added_at=held.added_at),
         )
-        for provider in sorted(providers())
+        for provider in sorted({*providers(), *keys})
     ]
 
 
