@@ -61,7 +61,7 @@ from promptpotter.application.optimizers.variation.members import Cross, crossab
 from promptpotter.domain.arms import Proposal
 from promptpotter.domain.failures import (
     COLLAPSE_WORDS,
-    OptimizerPromptParseError,
+    ReplyParseError,
     RuntimeFailure,
     ValidationFailure,
     ValidationReason,
@@ -135,7 +135,7 @@ async def l1_generate(view: PotterView) -> L1Generation:
             filled,
             response_schema=output_schema,
         )
-    except OptimizerPromptParseError as parse_err:
+    except ReplyParseError as parse_err:
         # TOOLING is never charged, a truncation always: a prompt that outgrew max_tokens owns its failure.
         # Either way an L4 cell whose every round yields nothing FLOORS (`l4/proxies.py::floor_reason`).
         reason = PARSE_FAILURE_TOOLING if parse_err.is_empty else PARSE_FAILURE_MALFORMED

@@ -57,8 +57,8 @@ Next: [Your first campaign](03-first-campaign.md).
 | `GROQ_API_KEY` | using Groq |
 | `OPENAI_API_KEY` | using OpenAI |
 | `ANTHROPIC_API_KEY` | the `dbllmbench` connector's writer on `provider: anthropic` |
-| `TERMNORM_ENDPOINTS` | the TermNorm backends by name, as a dataset's `pipeline.endpoint` names one (unset: TermNorm is not configured; locally `{"local": "http://127.0.0.1:8000"}`) |
-| `TERMNORM_TOKEN` | a TermNorm backend that requires auth |
+| `TERMNORM_ENDPOINTS` | the `termnorm` connector: its backends by name, as a dataset's `pipeline.endpoint` names one (locally `{"local": "http://127.0.0.1:8000"}`) |
+| `TERMNORM_TOKEN` | the `termnorm` connector, where its backend requires auth |
 | `N8N_HARNESS_ENDPOINTS` | the `n8n` connector: its eval-harness webhooks by name |
 | `N8N_WEBHOOK_SECRET` | the one secret every n8n webhook the app calls checks (the harness, the new-account forward, the trail), sent as `X-Webhook-Secret` |
 | `TRACE_VIEWERS` | sending your own runs' traces to `langfuse` or `mlflow` ([how](../operations/observability.md)); unset, none leaves, whatever keys are set |

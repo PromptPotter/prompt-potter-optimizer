@@ -40,6 +40,8 @@ class ErrorCategory(enum.StrEnum):
     PIPELINE = "PIPELINE"
     # The program under test could not read the model's reply: the configuration's miss, on this cell alone.
     REPLY_UNPARSED = "REPLY_UNPARSED"
+    # The row and its prompt are longer than the model reads: a miss on this row, whatever its neighbours did.
+    INPUT_TOO_LONG = "INPUT_TOO_LONG"
     # A bound WE declared: re-measuring ends at the same place, so a repair leaves it alone.
     HALTED = "HALTED"
     UNSCOREABLE = "UNSCOREABLE"
@@ -669,7 +671,11 @@ class FileUnreadableError(PotterError[Served409 | Served500]):
 
 
 class UngeneratedRequestError(ServerFaultError):
-    """A request refused before any generation: terminal, never resent, never billed."""
+    """A request longer than the provider takes, refused before any generation: terminal, never resent, never billed."""
+
+    category = ErrorCategory.INPUT_TOO_LONG
+    # As `CellUnscoreableError.spent`.
+    spent: ClassVar[Mapping[str, Mapping[str, object]]] = {}
 
 
 class RequestTooLargeError(UngeneratedRequestError):
@@ -680,13 +686,8 @@ class RequestTooLargeError(UngeneratedRequestError):
         self.limit = limit
         self.requested = requested
         super().__init__(
-            f"{provider_name}: single request exceeds tier TPM cap (limit={limit}, requested={requested}). Retrying "
-            "will not help — the request alone is larger than the per-minute token allowance.\nThis is one optimizer "
-            "(L1) call; n_variants is the per-round candidate count (parallel calls), NOT a single-request lever — "
-            "lowering it does not shrink this request. Biggest lever first:\n  - point the optimizer node `provider` "
-            f"in `promptpotter/assets/optimizers/potter/pipeline.yaml` at a tier whose per-minute cap exceeds "
-            f"{requested} tokens (e.g. OpenRouter, or a paid Groq tier) — the free Groq on_demand tier caps at {limit}"
-            "\n  - or shorten the optimizer prompt (the dataset's task.md).",
+            f"{provider_name}: one request of {requested} tokens is past this tier's {limit} a minute, so no retry "
+            "helps. Point the node's `provider` at a tier that takes it, or shorten its prompt.",
             details={"provider": provider_name},
         )
 

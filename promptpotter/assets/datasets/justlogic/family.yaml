@@ -17,9 +17,7 @@ source:
   per_stratum: 200
 
 pipeline:
-  # JustLogic (Chen 2025): a synthetic, knowledge-independent deductive benchmark, routed through
-  # TermNorm /matches with the llm_only pipeline.
-  connector: termnorm
+  # JustLogic (Chen 2025): a synthetic, knowledge-independent deductive benchmark.
   # One model under two ROUTES (`:nitro` and plain), and the `model` axis stays closed on it: this is
   # the L4 inner instrument, and opening the axis would let L1 flip the host while reporting a prompt,
   # which is the confound `route_order` is forbidden for, wearing a model name.
@@ -61,9 +59,6 @@ pipeline:
       optimizer:
         # `provider` is a cost lever, never an axis.
         param_keys: [model, temperature, max_tokens, reasoning_effort]
-        observation_name: llm_only
-        observation_mappings:
-          - {pipeline_key: final_ranking, output_field: generated_text, is_llm: true}
 
 campaign:
   evaluator:

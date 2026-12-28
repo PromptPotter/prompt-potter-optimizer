@@ -13,7 +13,7 @@ Symptom-first reference. Each entry: what you see → why it happens → what to
 **What to try:**
 - Wait, then `python -m promptpotter resume`. Nothing is lost.
 - Use your own key with that provider.
-- On a dataset whose agent PromptPotter calls itself (Harbor, DB-LLM-Bench), route the node to another host (`route_order` in its config). TermNorm never sends `route_order`, so there it picks no host; `max_price` in the node's config (`{prompt: …, completion: …}`, dollars a million tokens) keeps out every host that costs more.
+- Where PromptPotter calls the model itself (a plain prompt, Harbor, DB-LLM-Bench), route the node to another host (`route_order` in its config). TermNorm never sends `route_order`, so there it picks no host; `max_price` in the node's config (`{prompt: …, completion: …}`, dollars a million tokens) keeps out every host that costs more.
 - Upgrade to a paid tier.
 
 ---
@@ -22,7 +22,7 @@ Symptom-first reference. Each entry: what you see → why it happens → what to
 
 **What you see:** The launch is refused with `Backend '<name>' at <url> is not reachable`, or a running campaign stops as **Backend unreachable**.
 
-**Why:** The backend service isn't running, or isn't reachable at the URL you configured.
+**Why:** The dataset names a backend of its own (`pipeline.connector`), and that service isn't running, or isn't reachable at the URL you configured.
 
 **What to try:**
 - Check the backend is up: `curl http://127.0.0.1:8000/status` (substitute your URL).

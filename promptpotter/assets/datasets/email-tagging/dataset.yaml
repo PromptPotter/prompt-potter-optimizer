@@ -116,9 +116,7 @@ source:
     ground_truth: financial
 
 pipeline:
-  # Pilot: a single llm_only node against TermNorm /matches, exact-match scoring; mirrors the live
-  # n8n subject-classifier-LM tagging decision.
-  connector: termnorm
+  # Pilot: one call a row, exact-match scoring; mirrors the live n8n subject-classifier-LM tagging decision.
   available_models:
     - openai/gpt-oss-20b
   description: >-
@@ -131,9 +129,6 @@ pipeline:
       optimizer:
         # `model` is a measurement premise, so its axis stays closed; `provider` is a cost lever.
         param_keys: [temperature, max_tokens, reasoning_effort]
-        observation_name: llm_only
-        observation_mappings:
-          - {pipeline_key: final_ranking, output_field: generated_text, is_llm: true}
 
 campaign:
   optimization:

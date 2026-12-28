@@ -18,7 +18,7 @@ from promptpotter.application.pipeline_resolve import (
     draft_source,
     source_served,
 )
-from promptpotter.connectors import upload_connector
+from promptpotter.connectors import uploading
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
 from promptpotter.domain.connector import ConnectorName
@@ -26,7 +26,7 @@ from promptpotter.domain.dataset_name import validate_dataset_name
 from promptpotter.domain.draft_edit import UploadedFile
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.infrastructure.llm.capabilities import refresh_model_capabilities
-from promptpotter.infrastructure.store.dataset_access import claim_own_definition
+from promptpotter.infrastructure.store.dataset_access import claim_own_definition, shipped_defaults
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import NotFoundError
 from promptpotter.shared.identity import CAMPAIGN_CREATE_CAP, require_capability
@@ -62,9 +62,10 @@ async def ingest_draft(
     kept = stores.tenant_datasets.keep_upload(blob, file_extension(filename))
     record_upload(stores, filename=filename, kept=kept)
 
+    connector = uploading(shipped_defaults(stores.root, "pipeline")["connector"]).name
     draft = new_draft(
         slug=base_slug,
-        basis=UploadBasis(connector=ConnectorName(upload_connector().name), kept=kept.name),
+        basis=UploadBasis(connector=ConnectorName(connector), kept=kept.name),
         n_samples=len(table.rows),
         sample_preview=list(table.rows),
         headers=list(table.headers),

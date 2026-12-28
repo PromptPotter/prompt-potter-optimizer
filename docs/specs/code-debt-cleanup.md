@@ -69,12 +69,6 @@ Not this tree's shape; each belongs to the list named.
 
 Belongs to the TermNorm repo's own list:
 
-- **TermNorm serves no rewrite field**: TermNorm's `GET /pipeline` `llm_only.prompt_info` lacks
-  `rewrite_field`. Action (TermNorm repo): serve `rewrite_field: instruction`, then
-  `connectors/termnorm.py`'s `prompt_info` template line goes. **Re-test:**
-  `git grep -n "rewrite_field" -- promptpotter/connectors/termnorm.py` is empty.
-- **TermNorm ships no schema**, so our check opens nine of its definitions to their config alone; a start reads the live one.
-  **Re-test:** `definitions_open.py`'s probe, run in an empty home, prints no `short` line.
 - **PromptPotter does not read TermNorm's served wire contract**: the probe reads `/status` while
   TermNorm's `xconn` branch serves `GET /version` (`{revision, contract}`); `connectors/termnorm.py`
   probes `/status` and states no `expected_revision`, so a co-owned backend fix replays stale results;

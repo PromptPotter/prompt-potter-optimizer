@@ -224,8 +224,8 @@ async def panel_estimate(plans: Sequence[CyclePlan], requested: Budget) -> str |
 
 
 async def _cell_bounds(plan: CyclePlan, rounds: int | None) -> tuple[SendBound | None, SendBound | None]:
-    """The most a cell may cost on the prompt *plan* starts from, sized to its rows, and on one its *rounds* are yet to
-    write, which has no size and so stands at the backend's own limit; with no round to write one, the first is both."""
+    """The most a cell may cost on the prompt *plan* starts from, and on one its *rounds* are yet to write, which has no
+    size and so stands at the backend's own limit, if it has one; with no round to write one, the first is both."""
     written = await point_bound(plan.session, plan.origin_point, [*plan.partition.search, *plan.partition.bench])
     return written, written if rounds == 0 else await cell_bound(plan.session, plan.session.pipeline_params)
 
@@ -332,8 +332,11 @@ async def start_cost(plan: CyclePlan, requested: Budget, *, framed: bool) -> flo
         return "a model grades its answers, and nothing bounds a grader's call before the answer it reads is written"
     cell, elected = await _cell_bounds(plan, budget.rounds)
     if cell is None or cell.usd is None or elected is None or elected.usd is None:
-        unpriced = () if elected is None else elected.unpriced
-        return f"no rate on file prices {', '.join(unpriced)}" if unpriced else "its backend bounds no cell"
+        if (known := elected or cell) is not None and known.unpriced:
+            return f"no rate on file prices {', '.join(known.unpriced)}"
+        if cell is not None and elected is None:
+            return "a pass past its dollar cap sends a prompt its rounds are yet to write, whose length nothing bounds"
+        return "its backend bounds no cell"
     searched = sent.origin * cell.usd if budget.rounds == 0 or budget.usd is None else budget.usd
     of_origin, of_elected = sent.replicates + sent.origin_bench, sent.elected_bench + sent.verified
     return searched + of_origin * cell.usd + of_elected * elected.usd
