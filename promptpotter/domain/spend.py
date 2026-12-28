@@ -230,12 +230,12 @@ class Budget(FrozenModel):
     seconds are what each root's money bought, and differ by root."""
 
     usd: Annotated[NonNegativeWireFloat | None, LIFTED] = Field(
-        default=None, description="The campaign's USD, in its ceiling meter: one book its live cycles share."
+        default=None, description="The campaign's USD, in its ceiling meter: one book its runs draw on."
     )
     tokens: Annotated[WireInt | None, LIFTED] = Field(
         default=None,
         ge=0,
-        description="The campaign's billed tokens, shared like `usd`; the axis that still binds "
+        description="The campaign's billed tokens, drawn on like `usd`; the axis that still binds "
         "where a model has no rate on file.",
     )
     rounds: Annotated[WireInt | None, LIFTED] = Field(
@@ -435,7 +435,7 @@ class SpendCount(FrozenModel):
         return SpendCount(**{part: mine.plus(getattr(other, part)) for part, mine in self})
 
 
-#: The book a cap reads its used figure off: the campaign's ceiling its live cycles share, this
+#: The book a cap reads its used figure off: the campaign's ceiling its runs draw on, this
 #: cycle's closed rounds, or this launch's clock, afresh at every launch.
 CapBook = Literal["campaign", "cycle", "launch"]
 
@@ -501,13 +501,10 @@ class CellPrice(FrozenModel):
     cells: int = Field(description="Archive rows the means are over.")
 
 
-# The campaign's: one book its live cycles share. The rest bind one cycle (`rounds`) or launch.
+# The campaign's: one book its runs draw on. The rest bind one cycle (`rounds`) or launch.
 MoneyAxis = Literal["usd", "tokens"]
 MONEY_AXES = frozenset(get_args(MoneyAxis))
 CYCLE_AXES = frozenset({"rounds", "wall_clock_s"})
-# What the coupon reserves of a run per axis its ceiling caps, at most the coupon's room: a run past
-# a reserve this sized is past its own ceiling (`SpendBook.reserve_is_own`), not the allowance.
-RESERVE_PER_CEILING = 2
 
 
 def cycle_axes_only(budget: Budget) -> Budget:
@@ -532,8 +529,8 @@ class HeldBudget(FrozenModel):
     admitted: Budget
     # The registry job holding its reservation.
     job_id: str
-    # Its share of the campaign's ceiling as admitted.
-    share: Budget
+    # The campaign's ceiling as composed at its admission, which one filed on the book since lies over.
+    ceiling: Budget
 
 
 class Bills(NamedTuple):

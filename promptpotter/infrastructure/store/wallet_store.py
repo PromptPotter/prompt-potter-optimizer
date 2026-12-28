@@ -253,15 +253,15 @@ class ChargeBook:
         LedgerIndex.of(self.path).view(Claimants)
 
     def file(self, *lines: Hold | ReplayMetered | Granted) -> None:
-        """*lines* filed or restated in one write: an admission's hold, claim and reshare, a set-limits' every move of
-        a ceiling, its claims and its run's hold, a call's hold, a replay's meter, a grant's face."""
+        """*lines* filed or restated in one write: an admission's hold and claim, a set-limits' every move of a
+        ceiling, a purse and its runs' holds, a call's hold, a replay's meter, a grant's face."""
         if lines:
             self._log.append(*lines)
 
-    def file_claim(self, job_id: str, ledger: Path, share: Budget, part: Budget | None = None) -> None:
-        """*job_id*'s claim of the cycle *ledger* is, at *share* and *part* (`Hold.part`): unshared (a zero *share*)
-        until its admission shares it, it makes the job the cycle's holder (`holders.py::holder_of`)."""
-        self._log.append(self.folded.refiling(Hold.claim(job_id, self.held_on(ledger), share).restated(share, part)))
+    def file_claim(self, job_id: str, ledger: Path, purse: Budget) -> None:
+        """*job_id*'s claim of the cycle *ledger* is, at the *purse* its run joined with, none naming none: it makes the
+        job the cycle's holder (`holders.py::holder_of`)."""
+        self._log.append(self.folded.refiling(Hold.claim(job_id, self.held_on(ledger), purse)))
 
     def land(self, draft: Path, onto: Path) -> None:
         self._log.append(BillsLanded(ledger=self.held_on(draft), onto=self.held_on(onto)))

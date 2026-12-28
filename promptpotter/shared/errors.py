@@ -144,7 +144,7 @@ type Served404 = Literal["api_key_not_held", "bulletin_unknown", "command_kind_u
 type Served405 = Literal["method_not_allowed"]
 type Served406 = Literal["not_acceptable"]
 type Served409 = Literal["account_running", "answers_stood_on", "archive_writers", "arm_halt_refused",
-    "bank_unreadable", "banked_searchpoint_moved", "box_log_unreadable", "campaign_ceiling_held", "campaign_ceiling_unshared", "campaign_exists",
+    "bank_unreadable", "banked_searchpoint_moved", "box_log_unreadable", "campaign_ceiling_held", "campaign_exists",
     "campaign_name_taken", "campaign_not_active", "campaign_roster_unreadable", "command_cancelled", "command_id_reused",
     "command_log_unreadable", "command_rejected", "command_voided", "config_drift", "connector_moved", "cycle_busy",
     "cycle_minted_otherwise", "definition_unread", "diagnostic_refused", "draft_held", "export_unreadable",

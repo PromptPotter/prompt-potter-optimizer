@@ -409,7 +409,7 @@ class BenchBounds(_BenchRead, Bounds):
         return self._cycle.session.run_budget().rounds
 
     def spend_cap_usd(self) -> float | None:
-        return require_spend_book("the run's spend cap").allotment.usd
+        return require_spend_book("the run's spend cap").purse.usd
 
     def spend_used_usd(self) -> float:
         count = (book := require_spend_book("the run's spend")).count()

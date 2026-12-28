@@ -60,8 +60,8 @@ def cells_paid_by(connector: CellConnector, providers: Iterable[str | None], *, 
 
 def sending_key(provider: str) -> ProviderKey:
     """The key a send under the bound account goes out on, a library's included: `paying_key`'s,
-    refused where the box's key would pay past what the allowance reserved the run, or none
-    exists; one its ceiling sized refuses the send at its admission, as that ceiling."""
+    refused where the box's key would pay past what the run took of the allowance, or none
+    exists; one past its own purse too refuses the send at its admission, as that purse."""
     what = f"a send on {provider}"
     stores = account_stores(what)
     keys = stores.api_keys
@@ -70,7 +70,7 @@ def sending_key(provider: str) -> ProviderKey:
     book = require_spend_book(what).root()
     # Past what settled alone: room the sends out fill is the hold door's to wait for.
     left = book.reserve.less(book.count(host=True).counted) if draws_coupon(key.paid_by) else None
-    if left is not None and left.run_out and not book.reserve_is_own():
+    if left is not None and left.run_out and book.exhausted() is None:
         money, terms = stores.charges.money(), coupon_terms(host=stores.identity.host)
         held = money.held_back((book.hold_id,))
         raise AccountWallet(Coupon.of(money, terms), left.budget, grace_usd=terms.grace_usd, held=held).refused(

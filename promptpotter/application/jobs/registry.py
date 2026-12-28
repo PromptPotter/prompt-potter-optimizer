@@ -111,6 +111,7 @@ class JobRegistry:
         holder: JobHolder,
         command: LaunchCommand | None = None,
         mints: bool = False,
+        after: str | None = None,
     ) -> JobAsked:
         """A job's first line, unfiled: what its place is asked on (`placed`) and `ask` files."""
         return JobAsked(
@@ -124,6 +125,7 @@ class JobRegistry:
             created_at=utcnow_iso(),
             producer_id=self._producer(),
             mints=mints,
+            after=after,
             granted=None,
         )
 
@@ -151,12 +153,15 @@ class JobRegistry:
         """THE rule of a place, every door's: which jobs one is free for now. Those that wait come first, least-served
         first, then *asking*, asked together. On the machine's slot each takes a free one and a launch stays under its
         account's run limit, every place given before it counted; a closed admission gives none. Any other slot is its
-        spawner's or its host's to give."""
+        spawner's or its host's to give. On any slot one waits for the runs it *follows* (`Job.follows`)."""
         with self.admission_gate():
             free = 0 if self.admission_closed() is not None else max(0, self._capacity - self.occupied())
             placed: list[Job] = []
             promised: Counter[str] = Counter()
+            running = self._live(self._box(), lambda j: not j.placeless, user_id=None)
             for job in (*self.queue_order(), *asking):
+                if any(job.follows(other) for other in (*running, *placed) if other.job_id != job.job_id):
+                    continue
                 if job.holder.slot == "machine":
                     given = promised[job.user_id]
                     if not free or (job.person_launch and self.account_full(job.user_id, self._workspace(job), given)):

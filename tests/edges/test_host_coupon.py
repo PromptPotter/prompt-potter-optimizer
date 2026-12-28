@@ -105,7 +105,7 @@ async def _beside_a_scoring_pass(stores: Stores, _net: Router) -> None:
     held = paid_pass(stores=stores, pass_kind=MeasurementRole.VERIFY, at=None, declared=Budget(), sends=_CELLS)
     async with held as pass_book:
         assert pass_book.reserve.usd, "guard: the pass held none of the coupon"
-        await asyncio.to_thread(_launch_admitted, stores, JobRegistry.attach(stores.jobs_dir), "job-a", Budget())
+        await asyncio.to_thread(_launch_admitted, stores, JobRegistry.attach(stores.jobs_dir), Budget())
 
 
 _SPENT_THE_COUPON = {
@@ -176,10 +176,10 @@ def _doors() -> tuple[_Door, ...]:
         # A hand-set grant of the default face: off the free tier, whose ceiling binds below.
         _Door(_UNBOUNDED, (0.30, _FACE.tokens), _WEB, full),
         # A USD ceiling holds no tokens: every send under it is priced, so the dollars bound it.
-        _Door((0.15, None), (0.30, None), _WEB, full, declared=0.15),
+        _Door((0.15, None), (0.15, None), _WEB, full, declared=0.15),
         _Door(HostAllowanceExhaustedError, issuer=_WEB, face=full, declared=10.0),
         # The free tier's ceiling bounds what a launch holds, a lift's included (bl2.B5).
-        _Door((0.03, None), (0.06, None), _WEB),
+        _Door((0.03, None), (0.03, None), _WEB),
         # A run none of whose sends the box's keys pay is refused nothing and reserves nothing.
         _Door((10.0, None), (0.0, 0), _WEB, sends=_OWN_ONLY, declared=10.0),
         _Door(HostAllowanceExhaustedError, issuer=_WEB, running=full),
@@ -187,7 +187,7 @@ def _doors() -> tuple[_Door, ...]:
         # The account's one grace: a live launch holding it whole leaves the next none.
         _Door(HostAllowanceExhaustedError, issuer=_WEB, face=full, spent=_UNPRICEABLE, running=Budget(usd=settings.UNPRICED_GRACE_USD)),
         _Door(_UNBOUNDED, _UNBOUNDED),
-        _Door((10.0, None), (20.0, None), _WEB, hand_set, declared=10.0),
+        _Door((10.0, None), (10.0, None), _WEB, hand_set, declared=10.0),
         _Door(HostAllowanceExhaustedError, issuer=_WEB, spent=_SPENT_THE_COUPON),
         _Door(_UNBOUNDED, (0, 0), _WEB, sends=_OWN_ONLY, spent=_SPENT_THE_COUPON),
         # A coupon the host sets over a bill draws it; one set afresh draws from now, a bill after it once.
@@ -215,7 +215,7 @@ def _doors() -> tuple[_Door, ...]:
 def _launch(door: _Door, stores: Stores, registry: JobRegistry) -> tuple[Budget, Budget]:
     declared = Budget() if door.declared is None else Budget(usd=door.declared)
     sends = _CELLS if door.sends is None else door.sends
-    return _launch_admitted(stores, registry, "job-a", declared, sends=sends)
+    return _launch_admitted(stores, registry, declared, sends=sends)
 
 
 @pytest.mark.usefixtures("run_bound")

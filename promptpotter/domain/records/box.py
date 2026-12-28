@@ -31,6 +31,8 @@ class JobAsked(FrozenModel):
     created_at: str
     producer_id: str
     mints: bool
+    # The campaign whose runs in flight end before it starts (`admission.py::waits_after`).
+    after: str | None
     granted: HeldBudget | None
 
 
