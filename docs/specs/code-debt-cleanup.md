@@ -38,6 +38,18 @@ After the money root, which owns the same files · keys: L · files: `store/camp
   `readout.log` without its end. Root: a writer picks the projections by hand, where the run's own come from a registry
   that takes a `Session`. **Re-test:** cancel a paused run, then `tail readout.log` names the stop.
 
+## R45 · A read costs what moved, never what was ever written
+
+After the money root, which owns the book · keys: L · files: `domain/money_fold.py`, `store/wallet_store.py`, `store/read_model.py`.
+
+- **An account's charge book is folded whole by each process that opens it** (operator, 12-28, on an L4 home): 113 MB for
+  $0.85 of calls, 17 to 28 s before a restarted server or a new run answers. Root: a job's lines are read again long after
+  it ended, where one line could state what it drew. **Re-test:** time `money_on` of a home's `money_book.jsonl`, cold.
+- **A run with more open inner logs than the shelf holds folds them again at each write** (same home): some 20 open logs and
+  the book pass `TAILS_MAX_BYTES`, each pushes out the next, and the page falls minutes behind. 160 MB held them, for about
+  250 MB more memory. Root: a tail weighs its file's bytes, whatever folding it again costs. **Re-test:** open the page of an
+  L4 run at `--abreast all` and count the folds of one log in a minute: more than one.
+
 ## Struck, and what brings one back
 
 A re-test of every row (12-28) struck these: nobody meets them, or nobody has seen them. None is filed again without its event.

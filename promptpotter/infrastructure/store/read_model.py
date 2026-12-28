@@ -798,12 +798,13 @@ class LedgerIndex(_LineTail):
 
     def asked(self, ask: _FoldRead) -> Any:
         """`view`, by a reader that asks the same again: answered off this ledger's signature once its tail left
-        (`_parting`)."""
+        (`_parting`). What a kept answer is made of is asked again by none while that stands (`_answer`)."""
         with self._lock:
-            self._asks[ask] = None
-            self._asks.move_to_end(ask)
-            while len(self._asks) > ASKS_MAX:
-                self._asks.popitem(last=False)
+            if not _MAKING.__dict__.get("kept"):
+                self._asks[ask] = None
+                self._asks.move_to_end(ask)
+                while len(self._asks) > ASKS_MAX:
+                    self._asks.popitem(last=False)
             return ask.read(self._slot(ask.fold, ask.until))
 
     def _parting(self) -> dict[Hashable, _Answer]:
@@ -869,6 +870,8 @@ class LedgerIndex(_LineTail):
 
 
 _FORKED = methodcaller("forked")
+# Whether this thread is making an answer that is kept (`_answer`).
+_MAKING = threading.local()
 # The cycle dirs whose chain this thread is starting: a mint naming one of them describes a cycle.
 _STARTING = threading.local()
 
@@ -1092,7 +1095,11 @@ class Moment(NamedTuple):
 
 
 def _answer[T](sig: Hashable, compute: Callable[[], T], awaits: Callable[[T], Iterable[Path]]) -> _Answer:
-    value = compute()
+    outer, _MAKING.kept = _MAKING.__dict__.get("kept"), True
+    try:
+        value = compute()
+    finally:
+        _MAKING.kept = outer
     try:
         size = len(pickle.dumps(value, pickle.HIGHEST_PROTOCOL))
     except Exception:  # noqa: BLE001 -- whatever a value's own pickling raises

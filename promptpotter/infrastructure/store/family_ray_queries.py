@@ -86,17 +86,23 @@ def build_family_ray(family: Family, *, limit: int, before: RayCursor | None) ->
     pool: list[tuple[RayCursor, CyclePath, RayRow]] = []
     truncated = False
 
-    for cycle in family.cycles:
+    # The latest first: once the window is full, a cycle silent since before its oldest row holds none of it, nor does any
+    # after, so no ledger past those is read.
+    for cycle in sorted(family.cycles, key=lambda cycle: cycle.last_at, reverse=True):
+        if before is not None and cycle.first_at > before[0]:
+            continue
+        if len(pool) == limit and cycle.last_at < pool[0][0][0]:
+            truncated = True
+            break
         key = Subject.of(cycle.path).address
         rows, dropped = _page(cycle, key, limit, before)
         truncated = truncated or dropped
         for row in rows:
             pool.append(((row.epoch, key, row.offset), cycle.path, row))
-
-    pool.sort(key=lambda entry: entry[0])
-    if len(pool) > limit:
-        pool = pool[-limit:]
-        truncated = True
+        pool.sort(key=lambda entry: entry[0])
+        if len(pool) > limit:
+            pool = pool[-limit:]
+            truncated = True
 
     # Family-wide: a cycle whose inner run beats is not silent.
     heard = sorted(
