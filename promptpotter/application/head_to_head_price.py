@@ -17,6 +17,7 @@ from promptpotter.application.initialization.mint import CyclePlan
 from promptpotter.application.inner.spawn import seat_plans
 from promptpotter.application.inner.tasks import ResolvedInnerPanel
 from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price, point_bound
+from promptpotter.domain.bench import HELD_OUT_SHARE
 from promptpotter.domain.campaign import Campaign, Purpose, ceiling_meter
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.command_payloads import MintCampaignPayload, StartCheckinPayload
@@ -169,8 +170,11 @@ def costs_text(plans: Sequence[CyclePlan], costs: Sequence[float | str], panel: 
     session, rows = plans[0].session, len(plans[0].partition.bench)
     if rows and plans[0].cycle.config.bench_trigger == "at_end":
         cell = measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)
+        cut = len(session.bank.samples) - len(plans[0].partition.bank)
+        held_out = f"{rows} of the {rows + cut}" if cut else f"the {rows}"
         about = "" if cell is None else f", about {usd_text(2 * rows * len(plans) * cell.usd)} of it"
-        said += f" The start prompt and the winner are each asked the {rows} rows the search never sees{about}."
+        why = f": {HELD_OUT_SHARE:.0%} of its budget pays no more" if cut else ""
+        said += f" The start prompt and the winner are each asked {held_out} rows the search never sees{about}{why}."
     return said if panel is None else f"{said} {panel}"
 
 

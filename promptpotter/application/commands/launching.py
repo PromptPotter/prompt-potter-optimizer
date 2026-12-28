@@ -359,6 +359,7 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
                 refuse_untasked(plan, owed=(owed := description_owed(plan, self.task_text)))
                 config = effective_config(plan.spec, self.stores.root)
                 declared, meter = config.optimization.budget, ceiling_meter(plan.purpose)
+                plan = plan.held_out_within(declared.over(requested))
                 sends = sends_on(self.stores, config, plan.session.backend_client.connector)
                 ask = LaunchAsk(None, None, declared, sends, requested=requested, pause_at_round=steps, meter=meter)
                 # One call frames each root that owes it.

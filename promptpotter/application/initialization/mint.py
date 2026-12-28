@@ -50,7 +50,7 @@ from promptpotter.application.scoring.sample_measurement import measured_cell_pr
 from promptpotter.application.session import Launch, Session
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank, Sample
-from promptpotter.domain.bench import BankPartition, partition_bank
+from promptpotter.domain.bench import HELD_OUT_SHARE, BankPartition, bench_split, partition_bank
 from promptpotter.domain.campaign import (
     BenchSet,
     Campaign,
@@ -61,6 +61,7 @@ from promptpotter.domain.campaign import (
     RunDeclaration,
     RunSpec,
     bench_set_of,
+    ceiling_meter,
     graded_apart,
     most_share,
 )
@@ -175,6 +176,22 @@ class CyclePlan:
 
     def framed(self, framing: TaskDecomposition) -> CyclePlan:
         return replace(self, session=bind_resolution(self.session.framed(framing), self.cycle))
+
+    def held_out_within(self, budget: Budget) -> CyclePlan:
+        """A start's, its held-out rows cut to those `HELD_OUT_SHARE` of *budget* asks twice, the start prompt's pass and
+        the winner's, at the archive's price of a cell: all of them where it holds none, or no cap counts the passes."""
+        session, rows = self.session, self.partition.bench
+        counts = self.cycle.config.bench_trigger != "manual" and ceiling_meter(self.purpose) == "bill"
+        if self.copied or not rows or not counts or budget.usd is None:
+            return self
+        cell = measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)
+        if cell is None or HELD_OUT_SHARE * budget.usd >= 2 * len(rows) * cell.usd:
+            return self
+        most = max(1, int(HELD_OUT_SHARE * budget.usd / (2 * cell.usd)))
+        partition = self.partition.asking(most, seed=self.cycle.config.run_seed)
+        bench_rows = bench_split((s.key for s in partition.bench), session.bank.dataset_hash)
+        drawn = self.drawn.model_copy(update={"bench_ids": [s.id for s in partition.bench], "bench_rows": bench_rows})
+        return replace(self, partition=partition, drawn=drawn)
 
 
 def resumed_session(plan: CyclePlan) -> Session:

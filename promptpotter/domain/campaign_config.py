@@ -344,11 +344,11 @@ class CampaignConfig(StrictModel):
     bench_trigger: Annotated[BenchTrigger, Knob(Estimand.SPEND)] = Field(
         description="When the line's bench passes are sent — each a cell per bench row, the ranked "
         "`dataset_split.bench` and every bench-only row the bank declares. `at_end` (default): the origin's pass at "
-        "launch, its price set aside under the ceiling, and the selection's once the run ends. `manual`: a launch sends "
-        "none and sets nothing aside for one; the operator asks for the headline (`held-out`), which grades the origin "
-        "and the selection as they then stand. `every_adoption`: as `at_end`, and the end grades every selection the "
-        "line adopted, one pass each, so the line's held-out curve reads. No round is graded on the bench, so no "
-        "selection reads the test set."
+        "launch, its price set aside under the ceiling, and the selection's once the run ends, over as many of those "
+        "rows as a quarter of the USD cap pays for both. `manual`: a launch sends none and sets nothing aside for one; "
+        "the operator asks for the headline (`held-out`), which grades the origin and the selection as they then stand. "
+        "`every_adoption`: as `at_end`, and the end grades every selection the line adopted, one pass each, so the "
+        "line's held-out curve reads. No round is graded on the bench, so no selection reads the test set."
     )
     keys: Annotated[dict[str, str], Knob(Estimand.SPEND)] = Field(
         default_factory=dict,
