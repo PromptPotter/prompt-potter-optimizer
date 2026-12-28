@@ -204,10 +204,10 @@ CHECKS: tuple[Check, ...] = (
     Check("tsc", "web", tsc, tier="commit", reads=(*_WEBAPP_READS, *web_tools.CODE)),
     Check("vitest", "web", vitest, reads=(*_WEBAPP_READS, *web_tools.CODE), narrow=web_modules),
     Check("vite-build", "web", vite_build, reads=(*_WEBAPP_READS, *web_tools.CODE), builds=True),
+    Check("doc-claims", "py", doc_claims, reads=_TREE, writes=("*.md",)),
     Check("ruff-format", "py", ruff("format", "--check"), tier="commit", reads=_TREE, narrow=PY_FILES),
     Check("ruff-check", "py", ruff("check"), tier="commit", reads=_TREE, narrow=PY_FILES),
     Check("deptry", "py", deptry, reads=_PYTHON),
-    Check("doc-claims", "py", doc_claims, reads=_TREE),
     Check("instruction-files", "py", instruction_files, tier="commit", reads=_TREE),
     Check(
         "extras",
