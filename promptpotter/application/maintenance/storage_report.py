@@ -132,7 +132,7 @@ class WorkspaceStorageResponse(StrictModel):
         + ") — survive delete; under an install-owned home, every account's"
     )
     other_bytes: int = Field(
-        description="Everything else under the tenant: sessions, workspace ledger, dataset/backend stores, and its "
+        description="Everything else under the tenant: runs set aside, workspace ledger, dataset/backend stores, and its "
         "part of an inner tree whose root campaign it does not list"
     )
     campaigns: list[WorkspaceStorageEntry] = Field(description="Fattest-first per-campaign totals (active + archived)")
