@@ -64,7 +64,7 @@ def gate_lines(
 
 
 def individual_summary(
-    report: Concluded, fold: ArmFold | None, caught: int, *, unit: MeasuredUnit
+    report: Concluded, fold: ArmFold | None, caught: int, basis: FoldBasis, *, unit: MeasuredUnit
 ) -> IndividualSummary:
     """Takes no parent: an arm concludes before the election pairs it against one; *caught* is
     the cells its race caught it up on."""
@@ -113,6 +113,6 @@ def individual_summary(
         detail_lines.append(f"{YELLOW}✂ refused: {cut.parameter}{RESET}")
 
     detail_lines += composite_lines(fold, None, None)
-    detail_lines += [level_said(name, held) for name, held in fold.keyed.items()]
+    detail_lines += [level_said(name, held) for name, held in basis.keyed(fold).items()]
 
     return IndividualSummary(tag=tag, body_line=body_line, detail_lines=tuple(detail_lines))
