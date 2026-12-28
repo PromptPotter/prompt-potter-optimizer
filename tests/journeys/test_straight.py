@@ -2,7 +2,7 @@
 and the comparison legs read of their own live run (`offline_run.py::READ`)."""
 
 from last_green import CONTROLLED_KIND
-from offline_run import CLI_HOST, DIVERGED, GATED, REBASED, REPLICATED, REPLICATES, leg_ledger, leg_read
+from offline_run import CLI_HOST, GATED, REBASED, REPLICATED, REPLICATES, leg_ledger, leg_read
 
 from journeys.conftest import Legs
 from promptpotter.application.evidence.head_to_head import GuardState
@@ -46,7 +46,6 @@ def test_a_refused_origin_halts_at_the_gate_and_its_resume_sends_each_cell_once(
     assert fixed["resumed"]["passes"] == [] and fixed["lost"], fixed
     assert fixed["resent"] == fixed["resent_once"] and fixed["lost_resent"] == fixed["lost"], fixed
     assert (fixed["forked"], fixed["cycles"], fixed["exit_code"]) == (False, 1, 0), fixed
-    assert (legs(CLI_HOST, DIVERGED) / "run.log").is_file()
 
 
 def test_a_line_forking_at_every_l2_spends_one_budget_and_steers_l1(legs: Legs) -> None:

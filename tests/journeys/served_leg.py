@@ -16,11 +16,10 @@ from statistics import fmean
 from typing import Any, NamedTuple
 
 from last_green import CONTROLLED_KIND, FULL, NESTED
-from leg_store import CONTROLLED, L4_PIN, ROWS
+from leg_store import CONTROLLED, ROWS
 from offline_run import (
     ARM_ANSWERED,
     ARM_HOLED,
-    ARM_UNANSWERED,
     ARMS_UNREAD,
     AUTHORED_ARM,
     AUTHORED_TEMPERATURE,
@@ -34,7 +33,6 @@ from offline_run import (
     COUPON_CLAMPED,
     CRITERIA,
     CROSSED,
-    DIVERGED,
     DROPPED_REPLAYED,
     FORKED_DRIFTED,
     FORKED_ORIGINS,
@@ -47,8 +45,6 @@ from offline_run import (
     JOINED_VERDICT,
     L4,
     L4_FORKED_IN_WALK,
-    L4_FORKED_RESUMED,
-    L4_LEVERS_REVERSED,
     L4_MIXED,
     L4_RENAMED_ROWS,
     L4_SEAT_REFUSED,
@@ -629,7 +625,7 @@ def fork_stands_on_its_parents_partition(leg: ServedLeg) -> Iterator[str]:
         }
         if len(drawn) != 1:
             yield f"{address}'s chain holds {len(drawn)} distinct partitions"
-    if leg.workspace.name in (DIVERGED, REBASED) and not judged:
+    if leg.workspace.name == REBASED and not judged:
         yield "no cycle of this leg is a fork: the rule held vacuously"
 
 
@@ -1120,13 +1116,12 @@ def authored_arm_measured_inner(leg: ServedLeg) -> Iterator[str]:
         if banked is None:
             yield f"{where} banks no submitted answer"
             continue
-        if len(proposals := banked["proposals"]) != 1:
-            yield f"{where} banks {len(proposals)} proposals on the operator's one arm"
+        authored = [p for p in banked["proposals"] if AUTHORED_TEXT in json.dumps(p["individual"])]
+        if len(authored) != 1:
+            yield f"{where} banks {len(authored)} proposals with the operator's text, written on one arm"
             continue
-        if proposals[0]["validation_failures"]:
-            yield f"{where} refuses the operator's arm: {proposals[0]['validation_failures']}"
-        if AUTHORED_TEXT not in json.dumps(proposals[0]["individual"]):
-            yield f"{where} proposes the operator's arm without its text"
+        if authored[0]["validation_failures"]:
+            yield f"{where} refuses the operator's arm: {authored[0]['validation_failures']}"
         arms = {
             line["arm"]
             for line in cycle.own
@@ -1494,7 +1489,7 @@ def a_fork_origin_reads_or_rescores(leg: ServedLeg) -> Iterator[str]:
 
 
 # The legs whose start a root is refused of, by the code its job ends on.
-_REFUSED_ROOT = {CONTROLLED[2]: "backend_unreachable"}
+_REFUSED_ROOT = {CONTROLLED[1]: "backend_unreachable"}
 
 
 def a_refused_root_reads_by_its_label(leg: ServedLeg) -> Iterator[str]:
@@ -1973,42 +1968,47 @@ def a_seat_with_no_backend_is_a_hole(leg: ServedLeg) -> Iterator[str]:
 
 
 def an_arm_its_backend_failed_is_not_broken(leg: ServedLeg) -> Iterator[str]:
-    """An arm whose backend stops answering it (`ARM_UNANSWERED`) is at no fault: its walk ends before its panel does,
-    it is filed no breakage and no optimizer call is told the error, the run stops inside that round naming it, and
-    the resume buys each cell the backend failed once and none the arm had answered. Judged on `ARM_UNANSWERED` alone."""
-    if leg.workspace.name != ARM_UNANSWERED:
+    """An arm whose backend stops answering it is at no fault: its walk ends before its panel does, it is filed no
+    breakage and no optimizer call is told the error, the run stops inside that round naming it, and the resume buys
+    each cell the backend failed once and none the arm had answered. Judged on `GRADED_UNANSWERED` alone."""
+    if leg.workspace.name != GRADED_UNANSWERED:
         return
     read, own = leg_read(leg.workspace), leg.ledger
     scored = [(n, line) for n, line in enumerate(own) if line["record_type"] == "sample_scored"]
-    lost = [line for _, line in scored if line["result"]["error"] is not None]
-    if len(arms := {(line["round"], line["individual_id"]) for line in lost}) != 1:
-        yield f"the leg files {len(lost)} failed cells of {len(arms)} arms, not those of the one its world failed"
+    lost = {
+        (line["round"], line["individual_id"]): line["result"]["error"] for _, line in scored if line["result"]["error"]
+    }
+    # The arms its world failed, in the order each was first asked.
+    begun = ((r["round"], r["individual_id"]) for r in own if r["record_type"] == "sample_started" and r["round"] == 1)
+    arms = list(dict.fromkeys(begun))[: len(read["failed"])]
+    if set(arms) != set(lost):
+        yield f"the leg files failed cells of {sorted(lost)}, not of {arms}, the arms its world failed"
         return
-    ((at,), error, failed) = (arms, lost[0]["result"]["error"], read["failed"])
-    states = [line["state"] for line in own if line["record_type"] == "arm" and (line["round"], line["arm"]) == at]
-    if (left := states[-1]["expected_samples"] - ARM_ANSWERED) <= len(failed):
-        yield f"the failing backend was asked {len(failed)} of the arm's {left} rows left"
-    if any((state.get("reason") or {}).get("kind") == "broken" for state in states):
-        yield f"the arm is filed broken on {error!r}, which it does not answer for"
+    error = lost[arms[0]]
     if told := sorted(p.name for p in (leg.workspace / "requests").iterdir() if error in p.read_text(encoding="utf-8")):
-        yield f"{told} are told {error!r} of the arm"
+        yield f"{told} are told {error!r} of an arm"
     if read["end"] not in ARM_HOLED or error not in read["detail"]:
         yield f"the run ended {read['end']} ({read['detail']}), naming no failed cell"
-    if any(line["record_type"] == "round_closed" and line["round"] == at[0] for line in own[: read["lines"]]):
-        yield f"round {at[0]} closed on cells nobody measured"
-    bought = [
-        (n >= read["lines"], line["result"]["query"])
-        for n, line in scored
-        if (line["round"], line["individual_id"]) == at
-        and line["result"]["error"] is None
-        and not line["result"]["cached"]
-    ]
-    if any(bought.count((True, query)) != 1 for query in failed):
-        yield f"the resume bought the arm {[q for resumed, q in bought if resumed]}, not each of {failed} once"
-    if len(answered := {q for resumed, q in bought if not resumed}) != ARM_ANSWERED or answered & {
-        q for resumed, q in bought if resumed
-    }:
-        yield f"the arm had answered {sorted(answered)}, and the resume bought {bought}"
+    if any(line["record_type"] == "round_closed" and line["round"] == 1 for line in own[: read["lines"]]):
+        yield "round 1 closed on cells nobody measured"
+    for at, failed in zip(arms, read["failed"], strict=True):
+        states = [line["state"] for line in own if line["record_type"] == "arm" and (line["round"], line["arm"]) == at]
+        if (left := states[-1]["expected_samples"] - ARM_ANSWERED) <= len(failed):
+            yield f"the failing backend was asked {len(failed)} of {at}'s {left} rows left"
+        if any((state.get("reason") or {}).get("kind") == "broken" for state in states):
+            yield f"{at} is filed broken on {error!r}, which it does not answer for"
+        bought = [
+            (n >= read["lines"], line["result"]["query"])
+            for n, line in scored
+            if (line["round"], line["individual_id"]) == at
+            and line["result"]["error"] is None
+            and not line["result"]["cached"]
+        ]
+        again = {query for resumed, query in bought if resumed}
+        if any(bought.count((True, query)) != 1 for query in failed):
+            yield f"the resume bought {at} {sorted(again)}, not each of {failed} once"
+        if len(answered := {query for resumed, query in bought if not resumed}) != ARM_ANSWERED or answered & again:
+            yield f"{at} had answered {sorted(answered)}, and the resume bought {sorted(again)}"
 
 
 def an_unread_replay_meters_at_its_bound(leg: ServedLeg) -> Iterator[str]:
@@ -2339,10 +2339,10 @@ class Invariant(NamedTuple):
 
 
 # The nested entry's L4 campaign nests in its straight run; potter's pinned one is a leg of its own.
-_L4 = ((NESTED, ""), (FULL, f"{L4}-{L4_PIN}"))
+_L4 = ((NESTED, ""), (FULL, f"{L4}-replayed"))
 # The walks that press past the record: a press, its resume, billed and not, and a press under a cap.
 _PRESSED = ((FULL, PRESSED), (FULL, PRESSED_RESUMED), (FULL, PAUSED_BILLED), (FULL, CAPPED))
-# The legs that press billing's edges: a pause inside a walk, a cap, an unpriced model. Other legs bill too (controlled, diverged).
+# The legs that press billing's edges: a pause inside a walk, a cap, an unpriced model. Other legs bill too (controlled).
 _BILLED = ((FULL, PAUSED_BILLED), (FULL, CAPPED), (FULL, UNPRICED), (FULL, CAPPED_GRADED))
 # The legs whose bills read `unread`, a send nothing priced, so a bill and a row read `≥`: zero-token lines, sends
 # with tokens, and a send an interrupt cut.
@@ -2356,15 +2356,14 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(candidates_its_own, _L4),
     Invariant(closed_as_lined, _PRESSED),
     Invariant(
-        walked_once,
-        tuple((FULL, leg) for leg in (PRESSED, PRESSED_RESUMED, RESUMED, STEPPED, PAUSED_BILLED, CROSSED, GATED)),
+        walked_once, tuple((FULL, leg) for leg in (PRESSED, PRESSED_RESUMED, STEPPED, PAUSED_BILLED, CROSSED, GATED))
     ),
     Invariant(read_within_draw, _PRESSED),
     Invariant(round_bills_as_filed, (*_BILLED, *_FLOORED)),
     Invariant(row_spend_is_its_own_filed_bill, (*_BILLED, *_L4, (FULL, REBASED), *_FLOORED)),
     Invariant(
         arm_bills_as_filed,
-        (*_BILLED, *((FULL, n) for n in (RESUMED, PRESSED_RESUMED, f"{SKIPPED}-{RESUMED}", STEPPED, L4_MIXED))),
+        (*_BILLED, *((FULL, n) for n in (PRESSED_RESUMED, f"{SKIPPED}-{RESUMED}", STEPPED, L4_MIXED))),
     ),
     Invariant(an_edit_reaches_the_seat_it_names, ((FULL, L4_MIXED),)),
     Invariant(a_halted_seat_reports_the_rounds_it_closed, ((FULL, L4_MIXED),)),
@@ -2376,7 +2375,7 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(an_arms_averages_are_its_rows, ((FULL, CROSSED),)),
     Invariant(a_limit_moved_mid_run_binds, ((FULL, LIMITS_MOVED),)),
     Invariant(no_closed_round_reentered, ((FULL, GATE_LOST),)),
-    Invariant(fork_stands_on_its_parents_partition, ((FULL, DIVERGED), (FULL, REBASED))),
+    Invariant(fork_stands_on_its_parents_partition, ((FULL, REBASED),)),
     Invariant(
         served_cap_is_its_books_count,
         ((FULL, CAPPED), (FULL, UNPRICED), (FULL, COUPON_CLAMPED), *((FULL, n) for n in _UNREPORTED)),
@@ -2385,7 +2384,7 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(banked_answer_applied, ((FULL, BANKED_ARMS),)),
     Invariant(authored_arm_applied, ((FULL, AUTHORED_ARM),)),
     Invariant(authored_arm_measured_inner, ((FULL, f"{L4}-authored"),)),
-    Invariant(a_lever_arm_runs_its_overlay, ((FULL, f"{L4}-authored"), (FULL, L4_LEVERS_REVERSED))),
+    Invariant(a_lever_arm_runs_its_overlay, ((FULL, f"{L4}-authored"),)),
     Invariant(a_replayed_outer_cell_is_metered, ((FULL, f"{L4}-replayed"),)),
     Invariant(bench_counts_as_filed, ((CONTROLLED_KIND, ""),)),
     Invariant(a_cut_reply_is_asked_again, ((FULL, HEALED_CUT),)),
@@ -2404,14 +2403,14 @@ INVARIANTS: tuple[Invariant, ...] = (
     # The full potter legs that bill, web-priced's sends in two parts, and the L4 runs'.
     Invariant(a_send_never_bills_past_its_hold, (*_BILLED, (FULL, CAPPED_UNMEASURED), (FULL, WEB_PRICED), *_L4)),
     # Its legs only say who must be stored: its "no bill" on every banked out keeps the guard on every leg.
-    Invariant(a_bill_is_what_its_world_answered, (*_BILLED, (FULL, L4_FORKED_RESUMED))),
+    Invariant(a_bill_is_what_its_world_answered, (*_BILLED, (FULL, L4_FORKED_IN_WALK))),
     Invariant(a_renamed_row_runs_its_member, ((FULL, RENAMED_ROWS),)),
     Invariant(a_waiting_send_names_holds_that_were_open, ((FULL, CAPPED_GRADED),)),
-    Invariant(a_fork_leaves_its_parent_and_replays_its_cells, ((FULL, L4_FORKED_RESUMED), (FULL, L4_FORKED_IN_WALK))),
+    Invariant(a_fork_leaves_its_parent_and_replays_its_cells, ((FULL, L4_FORKED_IN_WALK),)),
     Invariant(an_outer_reads_a_renamed_rows_lever, ((FULL, L4_RENAMED_ROWS),)),
     Invariant(a_seat_refusal_the_operator_owes_stops_the_outer, ((FULL, L4_SEAT_REFUSED),)),
     Invariant(a_seat_with_no_backend_is_a_hole, ((FULL, L4_SEAT_UNREACHED),)),
-    Invariant(an_arm_its_backend_failed_is_not_broken, ((FULL, ARM_UNANSWERED),)),
+    Invariant(an_arm_its_backend_failed_is_not_broken, ((FULL, GRADED_UNANSWERED),)),
     Invariant(an_unread_replay_meters_at_its_bound, ((FULL, ARMS_UNREAD),)),
     Invariant(a_replay_of_a_dropped_send_reads_unread, ((FULL, DROPPED_REPLAYED),)),
     Invariant(a_replay_of_a_dropped_cell_reads_unread, ((FULL, DROPPED_REPLAYED),)),

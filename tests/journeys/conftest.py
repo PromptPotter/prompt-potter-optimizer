@@ -27,10 +27,14 @@ class Legs:
     laid out as one run lays its legs (`<home>/<workspace>/<leg>/`)."""
 
     homes: dict[str, dict[str, Path]]
+    # The legs of `offline_run.py::WINDOWS_LEGS` alone: a fact reading another is Linux's.
+    windows: bool = False
 
     def __call__(self, optimizer: str, leg: str = "", *, kind: str = "full") -> Path:
         """*optimizer*'s leg *leg* (its straight run's, `""`): a fact reading a sibling names it here,
         so a leg its entry lacks fails the fact."""
+        if self.windows and not (kind in self.homes and (self.homes[kind][optimizer] / optimizer / leg).is_dir()):
+            pytest.skip(f"no Windows leg: {optimizer}/{leg}")
         at = self.homes[kind][optimizer] / optimizer / leg
         assert at.is_dir(), f"{at}: the store filed an entry without this leg"
         return at
@@ -66,21 +70,22 @@ def pytest_addoption(parser: pytest.Parser) -> None:
         metavar="NAME=HOME",
         help="judge this straight entry alone (repeatable): a home laid out as a straight run lays it; no plan is read",
     )
+    parser.addoption("--windows", action="store_true", help="judge the legs CI's `windows (legs)` job builds alone")
 
 
-def legs_over(handed: Sequence[str]) -> Legs:
+def legs_over(handed: Sequence[str], *, windows: bool = False) -> Legs:
     """The legs a journey judges. Over the entries *handed* (`--entry NAME=HOME`), those homes alone,
     each a straight entry's, and no plan is read: a check that built one entry of its own names it
     (`gatehouse/optimizer_plugin.py`). None handed: the entries the default run asks
-    (`leg_store.py::Plan`), as this tree's store holds them, and one the store lacks fails the tier,
+    (`leg_store.py::Plan`; *windows*, those legs' alone), as this tree's store holds them, and one the store lacks fails the tier,
     naming it (`leg_store.py::where`)."""
     homes: dict[str, dict[str, Path]] = {}
     for name, _, home in (entry.partition("=") for entry in handed):
         homes.setdefault(STRAIGHT, {})[name] = Path(home)
     if not handed:
-        for name, entry in where(EntriesAsked()).items():
+        for name, entry in where(EntriesAsked(windows=windows)).items():
             homes.setdefault(entry.kind, {})[workspace_of(name, entry).name] = entry.home
-    return Legs(homes)
+    return Legs(homes, windows)
 
 
 def _handed(legs: Legs) -> list[str]:
@@ -91,7 +96,7 @@ def _handed(legs: Legs) -> list[str]:
 
 @pytest.fixture(scope="session")
 def legs(request: pytest.FixtureRequest) -> Legs:
-    return legs_over(request.config.getoption("entry"))
+    return legs_over(request.config.getoption("entry"), windows=request.config.getoption("windows"))
 
 
 @pytest.fixture(scope="session")
@@ -109,7 +114,7 @@ def otherwise_than_filed(legs: Legs) -> dict[str, list[str]]:
             for name, said in wrong.items():
                 found[name] += said
     held = {legs.leg_of(root) for root in roots}
-    for rule, fed_by in [] if _handed(legs) else INVARIANTS:
+    for rule, fed_by in [] if _handed(legs) or legs.windows else INVARIANTS:
         if not held.intersection(fed_by):
             found[rule.__name__].append(f"no stored leg feeds it: the store holds none of {sorted(fed_by)}")
     return found

@@ -1,3 +1,4 @@
+import gc
 import json
 import os
 import subprocess
@@ -97,17 +98,11 @@ print(json.dumps(paid))
 
 # Each child by the session fixture that reads it.
 _started: dict[str, tuple[subprocess.Popen[str], tempfile.TemporaryDirectory[str]]] = {}
-_pays_session_setup: list[str] = []
 
 
 def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
     """The facts reading the dspy child run last, so the child has finished beside the others."""
     items.sort(key=lambda item: "dspy_child" in getattr(item, "fixturenames", ()))
-
-
-def pytest_terminal_summary(terminalreporter: Any) -> None:
-    """Names the facts whose setup pays a session fixture (`cold_start`, `dspy_child`)."""
-    terminalreporter.write_line(f"session setup: {' '.join(_pays_session_setup)}")
 
 
 def _start(name: str, code: str) -> None:
@@ -138,11 +133,10 @@ def _start(name: str, code: str) -> None:
 def pytest_collection_finish(session: pytest.Session) -> None:
     """The dspy child starts here, while this process is still small, and computes beside the
     first facts: the gate meters the two together (`scripts/metering.py::close_group`). A session
-    that runs no fact reading it starts none."""
-    # The payers are named from the items that will run, `-k`'s deselection made.
-    reading = [i for i in session.items if "dspy_child" in getattr(i, "fixturenames", ())]
-    _pays_session_setup[:] = [i.nodeid for i in (session.items[:1] + reading[:1])]
-    if reading:
+    that runs no fact reading it starts none. The engine's modules are loaded for good: frozen, no
+    collection walks them, the exit's included (~2 s)."""
+    gc.freeze()
+    if any("dspy_child" in getattr(i, "fixturenames", ()) for i in session.items):
         _start("dspy_child", _DSPY_CHILD)
 
 
@@ -166,14 +160,13 @@ def dspy_child() -> dict[str, Any]:
 
 
 @pytest.fixture(autouse=True, scope="session")
-def cold_start(request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory) -> None:
+def cold_start(request: pytest.FixtureRequest) -> None:
     """The process's first run pays its cold start (its first imports, the landing's key): paid
-    once here, by an origin measured through the entry that lands (`embedded_run.py`), never by
-    whichever fact or shared run comes first, beside the children that started at collection; a
-    session running no world pays none."""
+    once here, by `ran_24`, never by whichever fact comes first, beside the child that started at
+    collection; a session running no world pays none."""
     asked = [getattr(item, "fixturenames", ()) for item in request.session.items]
     if any("world" in names for names in asked):
-        shared_run(tmp_path_factory, lambda world: world.campaign(rounds=0))
+        request.getfixturevalue("ran_24")
 
 
 @pytest.fixture(scope="session")
@@ -182,7 +175,7 @@ def ran_24(tmp_path_factory: pytest.TempPathFactory) -> Shared:
     (~0.5 s once, ~25 ms a fact that adopts it, none one that reads it in place)."""
 
     async def act(world: World) -> CycleHop:
-        return (await world.campaign(rows=24)).hop
+        return (await world.campaign()).hop
 
     return shared_run(tmp_path_factory, act)
 

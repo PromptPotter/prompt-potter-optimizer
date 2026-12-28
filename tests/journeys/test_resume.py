@@ -1,5 +1,4 @@
-"""An operator inside a run: a press, a pause inside a walk or a bench pass and its resume, a skip,
-crossover resumed, each held to the twin it ran beside."""
+"""An operator inside a run: a press, a pause and its resume, a skip, a crossover, each held to its unbroken twin."""
 
 from typing import Any
 
@@ -8,7 +7,7 @@ from offline_run import (
     BENCHED,
     CROSSED,
     L4,
-    L4_LEVERS_REVERSED,
+    LEVER_ARMS,
     PRESS,
     PRESSED,
     PRESSED_RESUMED,
@@ -21,7 +20,7 @@ from offline_run import (
 )
 
 from journeys.conftest import Legs
-from journeys.leg_reads import PAUSE_AFTER, PressBill, Twin, decided, resumed_otherwise, the_record
+from journeys.leg_reads import PAUSE_AFTER, PressBill, Twin, decided, resumed_otherwise, stopped_at, the_record
 from journeys.served_leg import lever_seats
 from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.phases import StopReason
@@ -30,52 +29,52 @@ from promptpotter.domain.phases import StopReason
 def test_a_press_moves_the_bill_never_the_record_or_a_request(legs: Legs) -> None:
     """The press reached the walk, a cut wasted at most the press, the ledger's and the dashboard's
     discards are one count; an optimizer request reading a cell the press bought past a close read
-    the running campaign's banked spend as its memory."""
-    for name in legs.names():
-        warm, pressed = legs(name, WARM), legs(name, PRESSED)
-        bill = PressBill.read(pressed, leg_ledger(pressed))
-        sent = {leg: BehaviourTrace.read(at) for leg, at in ((WARM, warm), (PRESSED, pressed))}
-        cells = [sent[leg].decisions["harness"]["backend_cells"] for leg in (WARM, PRESSED)]
-        said = f"{name}: pressed {PRESS.cells} cells x {PRESS.abreast} on a warm ruler, backend cells {cells}"
-        assert the_record(sent[PRESSED]) == the_record(sent[WARM]), f"{said}, record MOVED"
+    the running campaign's banked spend as its memory. Potter's pressed run alone, then each
+    optimizer's paused inside a walk and resumed too: what an optimizer remembers comes back off the
+    disk, so it decides and asks what its warm run did."""
+    for name, leg in (("potter", PRESSED), *((name, PRESSED_RESUMED) for name in legs.names())):
+        pressed, ledger = legs(name, leg), leg_ledger(legs(name, leg))
+        bill = PressBill.read(pressed, ledger)
+        sent = [BehaviourTrace.read(at) for at in (legs(name, WARM), pressed)]
+        said = f"{name}/{leg}: pressed {PRESS.cells} cells x {PRESS.abreast} on a warm ruler"
+        records = [the_record(trace) for trace in sent]
+        if leg == PRESSED_RESUMED:
+            at, inside = stopped_at(ledger, StopReason.PAUSED)
+            assert inside and at > PAUSE_AFTER, f"{said}, paused round {at}, NOT inside a walk past the boundary"
+            records = [decided(trace, after=PAUSE_AFTER) | {"harness": None} for trace in sent]
+        assert records[0] == records[1], f"{said}, record MOVED"
         assert bill.depth == PRESS.cells and bill.most_wasted <= PRESS.cells, (
             f"{said}, at depth {bill.depth} a walk wasted at most {bill.most_wasted} (NOT the press it was handed)"
         )
         assert bill.discarded == bill.served, f"{said}, {bill.discarded} discarded (dashboard {bill.served})"
-        asked = sorted(n for n, h in sent[PRESSED].requests.items() if sent[WARM].requests.get(n) != h)
+        asked = sorted(n for n, h in sent[1].requests.items() if sent[0].requests.get(n) != h)
         assert not asked, f"{said}, requests MOVED {asked}"
 
 
 def test_a_walk_paused_and_resumed_decides_what_its_twin_did(legs: Legs) -> None:
-    """Each leg paused and resumed decides what the twin it ran beside did
+    """Each of potter's legs paused and resumed decides what the twin it ran beside did
     (`leg_reads.py::resumed_otherwise`): inside a round past the boundary, whose walk banked, a
-    resume of the warm run, of a press, of a skip standing from round 0, and of a pause that a cell
-    landed inside (`offline_world.py::_acted`); at the boundary, crossover's, whose origin's
-    charged errors stop its bench pass."""
-    every = [
-        Twin(WARM, RESUMED, PAUSE_AFTER),
+    resume of a press, of a skip standing from round 0, and of a pause that a cell landed inside
+    (`offline_world.py::_acted`); at the boundary, crossover's, whose origin's charged errors stop
+    its bench pass."""
+    twins = [
         Twin(PRESSED, PRESSED_RESUMED, PAUSE_AFTER),
         Twin(SKIPPED, f"{SKIPPED}-{RESUMED}", 0),
-    ]
-    potter = [
         Twin(WARM, STEPPED, PAUSE_AFTER),
         Twin(CROSSED, f"{CROSSED}-{RESUMED}", PAUSE_AFTER, inside=False, origin_stopped=True),
     ]
-    wrong = [
-        f"{row}: {said}"
-        for name in legs.names()
-        for row in (*every, *(potter if name == "potter" else ()))
-        if (said := resumed_otherwise(name, legs(name), row))
-    ]
+    homes = {at: legs("potter", at) for row in twins for at in (row.straight, row.leg)}
+    wrong = [f"{row}: {said}" for row in twins if (said := resumed_otherwise("potter", homes, row))]
     assert not wrong, "\n".join(wrong)
 
 
 def test_an_l4_seat_reads_alike_whether_it_asks_first_or_replays_its_sibling(legs: Legs) -> None:
-    """One set of lever arms pressed in two orders: a request two arms' seats share is sent by whichever asks
-    first, and no seat's reading follows who sent it."""
-    one, other = (lever_seats(legs("potter", leg)) for leg in (f"{L4}-authored", L4_LEVERS_REVERSED))
-    assert {at: read for at, (read, _) in one.items()} == {at: read for at, (read, _) in other.items()}
-    assert any(sent != other[at][1] for at, (_, sent) in one.items()), "one seat asks first in both orders"
+    """Two lever arms whose seats send one request (`offline_run.py::LEVER_ARMS`): each seat of the one asks, the
+    other's replays it, and neither's reading follows who sent it."""
+    seats = lever_seats(legs("potter", f"{L4}-authored"))
+    asked, replayed = ({at: held for (arm, at), held in seats.items() if arm == str(laid)} for laid in LEVER_ARMS[1:])
+    assert asked and {at: read for at, (read, _) in asked.items()} == {at: read for at, (read, _) in replayed.items()}
+    assert any(sent != replayed[at][1] for at, (_, sent) in asked.items()), "no seat replayed its sibling's request"
 
 
 def test_a_pause_inside_a_bench_pass_banks_what_it_walked_and_the_resume_replays_it(legs: Legs) -> None:

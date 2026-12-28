@@ -1,11 +1,8 @@
-"""What the gate keeps between its runs, in the clone's cache: each job's last wall, the homes a writer
-names (every other is pruned), and the heavy lock one gate per clone holds. Stdlib only."""
+"""What the gate keeps between its runs, in the clone's cache: the homes a writer names (every other is pruned), and the heavy lock one gate per clone holds. Stdlib only."""
 
-import json
 import os
 import shutil
 import time
-from dataclasses import dataclass, field
 from pathlib import Path
 
 from leg_store import STORE_HOMES
@@ -17,46 +14,11 @@ from processes import (
     REPO,
     SURFACE_LEDGER,
     clone_cache,
-    exclusive,
     lock_name,
     locked,
     long_path,
-    replace_changed,
     tree_cache,
 )
-
-
-@dataclass
-class Walls:
-    """Each named job's wall, in seconds, on the run that last ran it, filed at *path* in the clone's
-    cache: an order for a scheduler, never a fact, so no key or verdict reads it. A job never timed
-    is unknown, never a zero (`of`)."""
-
-    path: Path
-    secs: dict[str, float]
-    fresh: dict[str, float] = field(default_factory=dict)
-
-    @classmethod
-    def read(cls, path: Path) -> Walls:
-        try:
-            return cls(path, dict(json.loads(path.read_text(encoding="utf-8"))))
-        except OSError, ValueError, TypeError:
-            return cls(path, {})
-
-    def of(self, name: str) -> float:
-        """Its last wall; `inf` where none was timed, so a longest-first order starts it first."""
-        return self.secs.get(name, float("inf"))
-
-    def ran(self, name: str, secs: float) -> None:
-        self.fresh[name] = round(secs, 1)
-
-    def file(self) -> None:
-        """This run's walls, merged under the file's lock into what a sibling run filed meanwhile."""
-        self.path.parent.mkdir(parents=True, exist_ok=True)
-        with exclusive(self.path.with_name(lock_name(self.path.name))):
-            merged = Walls.read(self.path).secs | self.fresh
-            replace_changed(self.path, json.dumps(merged, indent=1, sort_keys=True) + "\n")
-
 
 #: Every entry a writer names in the clone's cache; `prune_caches` removes every other.
 CLONE_CACHE_HOMES = (LEG_STORE, GREENS, lock_name(GREENS), GATE_LOCK, SURFACE_LEDGER)

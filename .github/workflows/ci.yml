@@ -49,8 +49,7 @@ jobs:
 
       # The leg store holds each entry by the content it reaches (`leg_store.py::Stored`), so an
       # entry restored from an earlier run is one this tree would build. A push to main
-      # restores none: its run builds every leg cold, the one proof of a clean build. The store holds
-      # the walls file the gate's schedule reads (`last_green.py::WALLS`), restored with it.
+      # restores none: its run builds every leg cold, the one proof of a clean build.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         if: github.ref != 'refs/heads/main'
         with:
@@ -95,7 +94,8 @@ jobs:
 
   # The checks whose verdict is the platform's (`Check.platform_job`), on Windows, the
   # desk's platform: a push to main reads this run's word on its tip and runs nothing itself.
-  # Two jobs side by side (`graph.py::PLATFORM_JOBS`): the suite, and the legs with their readers.
+  # Two jobs side by side (`kit.py::PLATFORM_JOBS`): the suite, and the legs that meet what Windows
+  # does otherwise (`offline_run.py::WINDOWS_LEGS`), with their readers. Every other leg is `check`'s.
   windows:
     runs-on: windows-latest
     # As `check`'s, with room for Windows' slower process starts.

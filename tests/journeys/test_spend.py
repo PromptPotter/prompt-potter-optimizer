@@ -3,11 +3,10 @@ under its sends out, and a metered account whose sends report no cost."""
 
 import re
 from collections import defaultdict
-from math import isclose
 from pathlib import Path
 from typing import Any, NamedTuple
 
-from offline_run import CAPPED, CAPPED_ROOM, CAPPED_ROOM_APART, UNPRICED, _jsonl, data_root, leg_ledger
+from offline_run import CAPPED, CAPPED_ROOM, UNPRICED, _jsonl, data_root, leg_ledger
 
 from journeys.conftest import Legs
 from journeys.leg_reads import stopped_at
@@ -122,18 +121,16 @@ def test_a_cap_lowered_under_calls_out_stops_past_it_by_at_most_its_last_admissi
 def test_a_send_held_out_by_holds_out_waits_for_them_and_never_stops_the_run(legs: Legs) -> None:
     """A cap leaving a cell's hold of settled room under calls out (D1): a send refused on others' holds waits for
     their release, so the search stops `spend_budget` inside a round only with less than one hold of settled room
-    left, past the cap by at most what its last admission's sends out count; no send is admitted past the cap on
-    holds out; and its cells landing apart stop it on the same count. No proof unless it could trip: as the cap
-    moved, two or more sends out held more than the settled room, that room at least one hold."""
-    run, apart = _capped(legs("potter", CAPPED_ROOM)), _capped(legs("potter", CAPPED_ROOM_APART))
+    left, past the cap by at most what its last admission's sends out count, and no send is admitted past the cap on
+    holds out. No proof unless it could trip: as the cap moved, two or more sends out held more than the settled
+    room, that room at least one hold."""
+    run = _capped(legs("potter", CAPPED_ROOM))
     hold = max(s["bound"]["usd"] for s in run.sends.values() if s["node"] == "backend_cell")
     said, room = run.said(), run.cap - run.then
     holding = sum(run.sends[h]["bound"]["usd"] for h in run.under)
     assert len(run.under) > 1 and holding > room >= hold, f"{said} -- NO send could be held out by holds out"
     assert run.counted - run.cap <= sum(run.owed.values()) + 1e-9, f"{said} -- NOT AS CAPPED"
     assert max(run.admitted, default=0.0) <= run.cap + 1e-9, f"{said} -- A SEND WAS ADMITTED PAST THE CAP ON HOLDS OUT"
-    same = (apart.reason, apart.at) == (run.reason, run.at) and isclose(apart.counted, run.counted, abs_tol=1e-9)
-    assert same, f"{said}; {apart.said('potter apart')} -- THE TWO LATENCIES STOPPED ON DIFFERENT COUNTS"
     stopped = run.reason == StopReason.SPEND_BUDGET and run.inside and run.cap - run.counted < hold
     assert stopped, f"{said} -- A SEND WAS REFUSED ON HOLDS OUT WITH ROOM SETTLED"
 

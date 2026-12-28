@@ -9,9 +9,9 @@ from typing import Any, NamedTuple, cast
 import pytest
 from factories import fact_root, workspace
 from fastapi.testclient import TestClient
-from offline_run import DATASET, campaign_config, stated
+from offline_run import DATASET, stated
 from offline_world import Router
-from world import World
+from world import World, scripted
 
 from edges.factories import box_workspace
 from edges.security_world import _promoted, _sent, _SignUp, _TokenBox
@@ -114,13 +114,13 @@ class _FullBox(NamedTuple):
 
 @pytest.fixture
 async def full_box(token_box: _TokenBox, offline: Router, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> _FullBox:
-    """~2 s once a fact: owner-9's account and writer-1's (its session's email), each a campaign."""
+    """~0.2 s once a fact: owner-9's account and writer-1's (its session's email), each a campaign."""
     for user_id, email in (("owner-9", None), ("writer-1", token_box.writer.email)):
         _owned(token_box.paths, user_id, email)
         await World(
             workspace(account.registered_or_default_identity(fact_root(), user_id)), offline, tmp_path / user_id
         ).minted()
-    config = stated(campaign_config("potter", 0, bench_trigger="at_end"))
+    config = stated(scripted(0, 24).config)
     asked = {
         "dataset_name": DATASET,
         "campaign_config": config.model_dump(mode="json", exclude_unset=True),

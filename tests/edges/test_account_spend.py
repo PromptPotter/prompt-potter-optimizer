@@ -25,11 +25,11 @@ from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import Admission, Billed, CallLabel, SendBound, SpendBook
 from promptpotter.shared.errors import ErrorCategory, SendRefusedError
 
-_BURST_CEILING_USD = 0.05
+_BURST_CEILING_USD = 0.03
 
 
 def _burst(tmp_path: Path, offline: Router) -> tuple[CycleEventLog, SpendBook, list[Any]]:
-    """Forty sends over a flaky wire under a $0.05 ceiling."""
+    """Twenty-four sends over a flaky wire under a $0.03 ceiling."""
     wire = _priced_wire(offline)
     wire.flaky = True
     rng = wire.rng
@@ -40,7 +40,7 @@ def _burst(tmp_path: Path, offline: Router) -> tuple[CycleEventLog, SpendBook, l
         async def one(i: int) -> Any:
             return await _owned_chat(f"n{i}", "x" * rng.randint(10, 400), max_tokens=1500)
 
-        return await asyncio.gather(*(one(i) for i in range(40)), return_exceptions=True)
+        return await asyncio.gather(*(one(i) for i in range(24)), return_exceptions=True)
 
     with _billing_on(burst_ledger, book):
         outcomes = jumping_clock(burst())

@@ -14,7 +14,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
 
-from gate_upkeep import Walls
 from last_green import ENGINE_RUNTIME, LEG_OUTPUTS, OFFLINE_RUN, OFFLINE_RUN_READS, LastGreen, digest, reads
 from leg_store import at_once, needed, planned, read_reach
 from metering import OFFLINE_RUN_CAP_MB, OFFLINE_RUN_WIDEST, close_group, free_mb, held_mb, open_group
@@ -276,10 +275,10 @@ CHECKS: tuple[Check, ...] = (
         "mypy",
         "py",
         mypy,
-        # One measured line per platform, cold: 570 MB Windows, 663 Linux (cloud, 4 cores, the tree's
-        # resident set sampled off /proc, 12-10).
-        mb=round(1.25 * (570 if sys.platform == "win32" else 663)),
-        read_on=_BOTH,
+        # Both platforms' passes, cold: 1310 MB Linux (cloud, 4 cores, resident set sampled off /proc, 12-27).
+        mb=round(1.25 * 1310),
+        read_on=("linux",),
+        slots=2,  # 1.99
         reads=_PYTHON,
     ),
     Check(
@@ -634,14 +633,13 @@ def _verdict(check: Check, run: Callable[[Selection], Outcome], sel: Selection, 
 
 
 def schedule(
-    checks: Sequence[Check], asked: Sequence[Check], sel: Selection, store: LastGreen | None, walls: Walls
+    checks: Sequence[Check], asked: Sequence[Check], sel: Selection, store: LastGreen | None
 ) -> tuple[list[Result], list[tuple[Host, int | None]]]:
     """Each check's verdict, those *asked* and the builders they pulled in (`with_builders`), a pulled one
     building only what the others read; and the peak of each host that answered one: a hosted check runs inside
     `ENGINE_HOST`, which is scheduled as one check is, once, its members' producers met but its own.
     Each check once its producers are done, while a core is free and memory holds it; first the
-    one with the longest path still behind it (its last wall and its longest waiter's path, *walls*),
-    then the one most others wait on, then the widest. A core is free while the running checks keep fewer
+    one most others wait on, then the widest. A core is free while the running checks keep fewer
     busy than the box has (their `slots`), so a check as wide as the box still starts beside a
     narrow one rather than waiting out every check started after it. Memory is counted once: what the box
     has available now already excludes what each running check holds, so a running check reserves
@@ -656,11 +654,6 @@ def schedule(
     groups: dict[Check | Host, MeteredGroup] = {}
     hosts: list[tuple[Host, int | None]] = []
     waiting = Counter(p for c in checks for p in _producers(c, checks))
-    path_left: dict[Check, float] = {}
-    for check in reversed(_graph_order()):  # every waiter's path before its producer's
-        if check in checks:
-            behind = [path_left[w] for w in checks if check in _producers(w, checks)]
-            path_left[check] = walls.of(check.name) + max(behind, default=0.0)
     hosted = [c for c in _HOSTED if c in checks]
     units: list[Check | Host] = [c for c in checks if c not in hosted] + [ENGINE_HOST] * bool(hosted)
 
@@ -746,15 +739,7 @@ def schedule(
             # Read first: a unit ending while the table is read is out of `running` before `ready` is asked.
             short, free, reserved = False, free_mb(), reserved_mb()
             ready = [u for u in units if u not in started and done.keys() >= needs[u]]
-            for unit in sorted(
-                ready,
-                key=lambda u: (
-                    -max(path_left[c] for c in members(u)),
-                    -sum(waiting[c] for c in members(u)),
-                    -slots(u),
-                    -u.mb,
-                ),
-            ):
+            for unit in sorted(ready, key=lambda u: (-sum(waiting[c] for c in members(u)), -slots(u), -u.mb)):
                 over = bool(running) and reserved + unit.mb > free
                 short = short or over
                 if over or sum(slots(u) for u in running) >= CORES:
@@ -790,15 +775,6 @@ def owed_readings(peaks: Sequence[tuple[Check | Host, int | None]]) -> list[str]
         for capped, peak in peaks
         if peak is not None and sys.platform not in capped.read_on
     ]
-
-
-def file_walls(results: Sequence[Result], walls: Walls) -> None:
-    """Each green build's wall into *walls*' file: a red run's or a kept verdict's measures no build,
-    and a leg store builder's (`offline-run`) is filed by its own build, which alone knows it built."""
-    for r in results:
-        if not r.kept and not r.rc and not r.check.stored:
-            walls.ran(r.check.name, r.secs)
-    walls.file()
 
 
 # How often a check held on memory reads the box again.

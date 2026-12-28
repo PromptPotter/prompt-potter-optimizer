@@ -110,10 +110,9 @@ account's limit waits in line, one admission rule, `JobRegistry.starts_now`) · 
 
 Lane A · **DONE** (r02, 12-16: the storage total, an inner run's steps, the unseen inner tree's feed half; r02b,
 12-16: an outer serves its inner calls' overshoot, an L4 fork runs and bills its inner campaigns in its own tree,
-one step moving the borrowed ones, and one `_Hang.of` walk places a nested address, its leg
-`potter/l4-forked-resumed` landed with it; judge h02b reads that leg's bill and the fork's tree, and, by its link 2
-with r13f, 12-16, a rule reads an L4 fork's inner tree on both fork legs, `potter/l4-forked-in-walk` pausing the
-outer inside a round; r02c, 12-17: `RunControl.cycle` holds the cycle a control is for, a scoring pass runs under
+one step moving the borrowed ones, and one `_Hang.of` walk places a nested address; judge h02b reads its leg's bill
+and the fork's tree, and, by its link 2 with r13f, 12-16, a rule reads an L4 fork's inner tree on
+`potter/l4-forked-in-walk`, which pauses the outer inside a round; r02c, 12-17: `RunControl.cycle` holds the cycle a control is for, a scoring pass runs under
 its holder's control, and `RunBoundary` is the one writer of `cycle` and `hold`) · probe: `git grep -cE
 "sandbox_store|descend_store|slotless_opening|InnerRun|retarget_inner_spawn" -- promptpotter` 0; 0 rows stand ·
 keys: L (moved by r02b).
@@ -211,7 +210,7 @@ payer reads the account only past `holds_own_sends`; an unknown part makes a USD
 held out only by others' holds waits for its book's next write, a node's send and a cell's resend at its door
 (`room`), a cell's first send with its scoring phase, which is handed it back unsent and sends its rows again in
 its own order as its calls land, one poll `spend_book.py::until_moved`; the planner reads every level the door refuses on; a Harbor node's
-`context_limit` holds its episode), judged by h16c's `potter/capped-room` legs; the replayed outer cell (D3)
+`context_limit` holds its episode), judged by h16c's `potter/capped-room` leg; the replayed outer cell (D3)
 landed by r16e2 (12-16) on r16e link A's key half, judged by `scn/r16e`; D5 and D6 landed by r16c (12-17: an
 unread replay meters at its bound or is refused `no_rate`; a banked reply and a cell row count their sends that
 closed unread), judged by h16d's `potter/arms-unread` and `capo/dropped-replayed`. Decisions in [`roadmap.md`](roadmap.md) § Forks

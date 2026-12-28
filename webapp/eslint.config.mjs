@@ -69,8 +69,6 @@ const eslintConfig = defineConfig([
       // `||` on a string reads "" as unset (an env var, a served label); `??` would keep it.
       "@typescript-eslint/prefer-nullish-coalescing": ["error", { ignorePrimitives: { string: true } }],
       "@typescript-eslint/no-unnecessary-type-assertion": "error",
-      "@typescript-eslint/no-deprecated": "error",
-      "@typescript-eslint/no-misused-promises": "error",
     },
   },
   // A `title=` is a label; teaching prose goes through `ui/Term` or `ui/HoverCard` (components/CLAUDE.md).

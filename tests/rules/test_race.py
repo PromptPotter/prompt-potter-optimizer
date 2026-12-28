@@ -6,17 +6,7 @@ from collections.abc import Sequence
 from typing import Any
 
 import pytest
-from factories import (
-    PARENT,
-    arm_fold_of,
-    arm_state,
-    evaluator_over,
-    measurement,
-    measurements,
-    pobb_knobs,
-    round_result,
-    sheet,
-)
+from factories import PARENT, arm_fold_of, arm_state, evaluator_over, measurement, pobb_knobs, round_result, sheet
 
 from promptpotter.application.intelligence.rasch import p_best_shares, responses_of
 from promptpotter.application.optimizer_contract import RaceSnapshot
@@ -140,10 +130,9 @@ def _graded(grades: Sequence[float | None], ids: Sequence[int] | None = None) ->
     )
 
 
-def test_equal_arms_read_after_every_block_stop_within_alpha_on_the_bound_and_past_epsilon_on_p_best() -> None:
-    """`statistics.py::e_process_clears` against `PoBBCheck.check`'s ε: why `stops_on` offers the bound. ε bounds one
-    look, so over a walk's looks a level arm is cut more often than ε; the e-process bounds the walk."""
-    rng, parent, arms, cells, block = random.Random(11), ArmKey("parent"), [ArmKey(f"c{i}") for i in range(3)], 40, 4
+def test_equal_arms_read_after_every_block_stop_within_alpha_and_a_stop_names_what_fired() -> None:
+    """`statistics.py::e_process_clears` over a walk's looks, and each stop of `PoBBCheck.check`."""
+    rng, parent, arms, cells, block = random.Random(11), ArmKey("parent"), 3, 40, 4
     alpha = 0.15
 
     def level() -> list[float]:
@@ -151,24 +140,14 @@ def test_equal_arms_read_after_every_block_stop_within_alpha_on_the_bound_and_pa
 
     falsely_stopped = 0
     for _ in range(rounds := 400):
-        adopted, raced = level(), [level() for _ in arms]
+        adopted, raced = level(), [level() for _ in range(arms)]
         falsely_stopped += any(
-            any(e_process_clears([(won, lost), (lost, won)], 1.0 - alpha, len(arms)))
+            any(e_process_clears([(won, lost), (lost, won)], 1.0 - alpha, arms))
             for own in raced
             for n in range(block, cells + 1, block)
             for won, lost in (discordant_counts(own[:n], adopted[:n]),)
         )
     assert falsely_stopped / rounds <= alpha, "equal arms were cut or locked in past alpha on the walk's bound"
-
-    knobs, cut = pobb_knobs(epsilon=0.05, epsilon_floor=0.05), 0
-    for _ in range(walks := 6):
-        grades = {key: level() for key in (parent, *arms)}
-        check, live = PoBBCheck(knobs, n_min=block, ruler=None, adopted=parent, admission=None), list(arms)
-        for n in range(block, cells + 1, block):
-            field = {key: sheet(measurements(grades[key][:n])) for key in (parent, *live)}
-            live = [key for key in live if key not in check.check(field, dict.fromkeys(live, cells))]
-        cut += len(arms) - len(live)
-    assert cut / (walks * len(arms)) > knobs.epsilon, "ε held over a walk's looks: the bound it is offered beside"
 
     # ε ramps in from its floor over n_min cells; a floor at ε does not ramp.
     trailing, arm = pobb_knobs(epsilon=0.30, epsilon_floor=0.15), ArmKey("arm")

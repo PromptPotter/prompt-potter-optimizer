@@ -4,8 +4,8 @@ its own, so each measurement reads under the campaign that bought it, and one no
 
 import asyncio
 
-from offline_run import CRITERION_DIALS, CRITERION_HALVED, DATASET, campaign_config, stated
-from world import Ran, Script, World
+from offline_run import CRITERION_DIALS, CRITERION_HALVED, DATASET, stated
+from world import Ran, World, scripted
 
 from promptpotter.application.caller import Caller
 from promptpotter.application.embedded_run import run_campaign
@@ -21,14 +21,13 @@ _ROWS = 24
 
 def _origin(world: World, parts: dict[str, str], temperature: float) -> Ran:
     """A campaign's origin measured under *parts*; *temperature* keys its cells, so it buys its own."""
-    config = campaign_config("potter", 0, bench_trigger="at_end")
-    config = config.model_copy(
+    world._lay(script := scripted(0, _ROWS))
+    config = script.config.model_copy(
         update={
-            "evaluator": {**config.evaluator, **parts},
+            "evaluator": {**script.config.evaluator, **parts},  # `World.campaign` states no criterion
             "pipeline_overlay": {"llm_only": NodeCall(temperature=temperature)},
         }
     )
-    world._lay(Script(config, _ROWS))  # `World.campaign` states no criterion
     session, result = asyncio.run(
         run_campaign(
             DATASET,

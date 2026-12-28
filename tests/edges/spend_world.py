@@ -170,12 +170,15 @@ def _minted(stores: Stores, net: Router, layer: dict[str, Any] | None = None) ->
 
 
 def _line(world: World, forks: int, ran: Shared | None = None) -> list[CycleHop]:
-    """A campaign the world ran (*ran*'s copy, else its origin alone: another account mints its
-    own), then *forks* cut off its origin by the operator's fork door."""
+    """A campaign's root and *forks* beside it: *ran*'s copy, each cut off its origin by the operator's fork door;
+    else, since another account mints its own, one minted and measuring nothing, its cycles minted beside it."""
     if ran is None:
-        root = asyncio.run(world.campaign(rounds=0, rows=24)).hop
-    else:
-        root, world = ran.made, world.adopt(ran)
+        root = asyncio.run(world.minted())
+        beside = [CycleHop(campaign_id=root.campaign_id, cycle_id=f"beside-{n}") for n in range(forks)]
+        for hop in beside:
+            world.stores.campaigns.mint_cycle(hop)
+        return [root, *beside]
+    root, world = ran.made, world.adopt(ran)
     asked = ForkCyclePayload(address=root.address)
     read = cut_read(world.stores, world.stores.campaigns.campaign_cycle(root), asked)
     # Offshoots: each mint is its whole fork.

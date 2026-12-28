@@ -4,31 +4,24 @@
 import asyncio
 
 import httpx
-import pytest
-from world import Shared, World, shared_run
+from world import World
 
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import SetSampleLookaheadPayload
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.phases import StopReason
-from promptpotter.infrastructure.store.stores import Stores
-
-
-def _answers(stores: Stores) -> dict[str, str]:
-    """Each answer the archive holds, by its config key."""
-    archive = stores.archive
-    return {a.answer: a.config_key for entry in archive.list_all() for a in archive.population(entry)}
 
 
 async def _filed_after_its_end(world: World, hop: CycleHop) -> list[str]:
     """What grew, its run returned, across loop turns: a call that outlived its phase files late."""
 
     def grown() -> tuple[int, int, int]:
+        archive = world.stores.archive
         return (
             world.stores.campaigns.ledger(hop).stat().st_size,
             world.stores.charges.path.stat().st_size,
-            len(_answers(world.stores)),
+            sum(len(archive.population(entry)) for entry in archive.list_all()),
         )
 
     ended = grown()
@@ -44,13 +37,12 @@ async def _filed_after_its_end(world: World, hop: CycleHop) -> list[str]:
 _REFUSED_AFTER = 20
 
 
-async def _refused_mid_walk(world: World) -> tuple[CycleHop, dict[str, str]]:
-    """CAPO pressed 4 cells abreast, on the world's own connector (it cannot cancel), refused for credit
-    (a 402) after `_REFUSED_AFTER` answers with calls out: the run and the answers filed before it."""
+# CAPO pressed 4 cells abreast, on the world's own connector (it cannot cancel), refused for credit (a 402).
+async def test_a_run_a_refusal_ended_files_nothing_once_it_returns(world: World) -> None:
     hop = (await world.campaign("capo", rows=32, step_rounds=0)).hop
     pressed = SetSampleLookaheadPayload(address=hop.address, cells=4, abreast="all", auto=True)
     await CommandDispatcher(world.stores).dispatch(CommandCall(pressed, door=Door.TERMINAL))
-    backend, before, answered = world.net.backend, _answers(world.stores), []
+    backend, answered = world.net.backend, list[int]()
 
     async def refuse() -> None:
         answered.append(len(backend.out))
@@ -62,21 +54,4 @@ async def _refused_mid_walk(world: World) -> tuple[CycleHop, dict[str, str]]:
     assert ran.result.end.reason is StopReason.PROVIDER_CREDIT, f"guard: the run ended {ran.result.end.reason}"
     # `answered` counts the cell being answered, so a call out beside it reads above one.
     assert answered[_REFUSED_AFTER - 1] > 1, "guard: no other call was out as the refusal was armed"
-    return hop, before
-
-
-@pytest.fixture(scope="module")
-def refused_mid_walk(tmp_path_factory: pytest.TempPathFactory) -> Shared:
-    """`_refused_mid_walk` at `_REFUSED_AFTER`, run once for the module (~2.2 s, ~25 ms a fact adopting it): its hop,
-    the answers filed before its resume, and what grew once that resume returned, read in its own loop."""
-
-    async def act(world: World) -> tuple[CycleHop, dict[str, str], list[str]]:
-        hop, before = await _refused_mid_walk(world)
-        return hop, before, await _filed_after_its_end(world, hop)
-
-    return shared_run(tmp_path_factory, act)
-
-
-def test_a_run_a_refusal_ended_files_nothing_once_it_returns(refused_mid_walk: Shared) -> None:
-    _, _, grew = refused_mid_walk.made
-    assert grew == [], "a call outlived its run and filed after it ended"
+    assert await _filed_after_its_end(world, hop) == [], "a call outlived its run and filed after it ended"

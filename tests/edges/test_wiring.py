@@ -97,11 +97,7 @@ async def test_a_moved_panel_is_banked_as_moved_while_the_measured_roster_stands
         for panel in (measured, moved, measured):
             with world.family() as held:
                 held["panel"] = panel.model_dump(mode="json")
-            launched = (
-                world.campaign(rows=24, step_rounds=0, budget=tokens)
-                if hop is None
-                else world.resume(hop, step_rounds=0)
-            )
+            launched = world.campaign(step_rounds=0, budget=tokens) if hop is None else world.resume(hop, step_rounds=0)
             hop = (await launched).hop
             campaigns = world.stores.campaigns
             standing, resolved = campaigns.read(hop, STANDING_ROSTER), campaigns.read(hop, RESOLVED_RUN)

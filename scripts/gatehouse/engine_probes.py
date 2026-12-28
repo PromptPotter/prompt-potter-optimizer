@@ -220,50 +220,43 @@ def names_one(text):
     if flag.search(text) or "python -m promptpotter" in text:
         return True
     return any(t.split()[0] in words for t in ticked.findall(text) if t.split())
-paths = sorted(Path("promptpotter").rglob("*.py"))
-def tree_of(path):
-    return ast.parse(path.read_text(encoding="utf-8"))
-# Two walks holding one tree at a time: the refusal classes first, then each module against them.
-bases = {
-    c.name: {getattr(b, "id", getattr(b, "attr", "")) for b in c.bases}
-    for path in paths for c in ast.walk(tree_of(path)) if isinstance(c, ast.ClassDef)
-}
-refusals, grown = {"PotterError"}, True
-while grown:
-    fresh = {name for name, of in bases.items() if of & refusals} - refusals
+# One walk a module: each class's bases, and each call worded as no refusal may be, with the classes enclosing it.
+bases, worded = {}, []
+for path in sorted(Path("promptpotter").rglob("*.py")):
+    said = not path.as_posix().startswith("promptpotter/presentation/cli/")
+    todo = [(ast.parse(path.read_text(encoding="utf-8")), ())]
+    for node, inside in todo:
+        if isinstance(node, ast.ClassDef):
+            bases[node.name] = {getattr(b, "id", getattr(b, "attr", "")) for b in node.bases}
+            inside = (*inside, node.name)
+        elif said and isinstance(node, ast.Call):
+            name = getattr(node.func, "id", None) or getattr(node.func, "attr", "")
+            text = "".join(
+                n.value for arg in (*node.args, *(k.value for k in node.keywords))
+                for n in ast.walk(arg) if isinstance(n, ast.Constant) and isinstance(n.value, str)
+            )
+            if text and names_one(text):
+                worded.append((name, inside, f"  {path.as_posix()}:{node.lineno}: {text[:90]!r}"))
+            if name == "NextAct":
+                kw = {k.arg: k.value for k in node.keywords}
+                if isinstance(named := kw.get("kind"), ast.Attribute):
+                    kw["kind"] = ast.Constant(CommandKind[named.attr])
+                # A value the call computes is left out; a constant one is checked as it is sent.
+                if all(isinstance(v, ast.Constant) for a, v in kw.items() if a != "value"):
+                    fixed = {a: v.value for a, v in kw.items() if isinstance(v, ast.Constant)}
+                    try:
+                        taken = takes(NextAct(**fixed))
+                    except ValidationError:
+                        taken = False
+                    if not taken:
+                        print(f"  {path.as_posix()}:{node.lineno}: an act no door takes")
+        todo.extend((child, inside) for child in ast.iter_child_nodes(node))
+refusals = {"PotterError"}
+while fresh := {name for name, of in bases.items() if of & refusals} - refusals:
     refusals |= fresh
-    grown = bool(fresh)
-for path in paths:
-    if path.as_posix().startswith("promptpotter/presentation/cli/"):
-        continue
-    tree = tree_of(path)
-    for owner in ast.walk(tree):
-        inside = isinstance(owner, ast.ClassDef) and owner.name in refusals
-        for call in ast.walk(owner) if inside or owner is tree else ():
-            if not isinstance(call, ast.Call):
-                continue
-            name = getattr(call.func, "id", None) or getattr(call.func, "attr", "")
-            if name in refusals or name == "add_note" or (inside and name == "__init__"):
-                text = "".join(
-                    n.value for arg in (*call.args, *(k.value for k in call.keywords))
-                    for n in ast.walk(arg) if isinstance(n, ast.Constant) and isinstance(n.value, str)
-                )
-                if names_one(text):
-                    print(f"  {path.as_posix()}:{call.lineno}: {text[:90]!r}")
-    for call in ast.walk(tree):
-        if isinstance(call, ast.Call) and getattr(call.func, "id", "") == "NextAct":
-            kw = {k.arg: k.value for k in call.keywords}
-            if isinstance(named := kw.get("kind"), ast.Attribute):
-                kw["kind"] = ast.Constant(CommandKind[named.attr])
-            # A value the call computes is left out; a constant one is checked as it is sent.
-            if all(isinstance(v, ast.Constant) for a, v in kw.items() if a != "value"):
-                fixed = {a: v.value for a, v in kw.items() if isinstance(v, ast.Constant)}
-                try:
-                    taken = takes(NextAct(**fixed))
-                except ValidationError:
-                    taken = False
-                if not taken:
-                    print(f"  {path.as_posix()}:{call.lineno}: an act no door takes")
+for name, inside, found in worded:
+    if name in refusals or name == "add_note" or (name == "__init__" and refusals.intersection(inside)):
+        print(found)
 # A file kind's remedy is a refusal's sentence too, worded once beside its acts.
 for kind in FileKind:
     if names_one(kind.remedy):

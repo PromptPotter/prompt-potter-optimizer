@@ -3,6 +3,7 @@ ledger, its archive and its dashboard, raw. Several facts of the tier read each.
 
 import json
 from collections import Counter, defaultdict
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -93,14 +94,14 @@ def _stopped_once(doc: dict[str, Any]) -> dict[str, Any]:
     return {**doc, "ledger": {**doc["ledger"], "passes_graded": once}}
 
 
-def resumed_otherwise(name: str, home: Path, row: Twin) -> str | None:
-    """*row*'s leg paused where it pauses and resumed: its twin's decisions, requests, backend
+def resumed_otherwise(name: str, homes: Mapping[str, Path], row: Twin) -> str | None:
+    """*row*'s leg, each of its two by name in *homes*, paused where it pauses and resumed: its twin's decisions, requests, backend
     cells, bills, priced keys and filed answers. Its reading where it moved, paused elsewhere or
     left its bench ungraded; `None` where it held."""
     straight, leg, pause_after, inside, origin_stopped = row
     # Each file of the two legs parsed once, for every reading below.
-    traces = {at: BehaviourTrace.read(home / at) for at in (straight, leg)}
-    ledgers = {at: leg_ledger(home / at) for at in (straight, leg)}
+    traces = {at: BehaviourTrace.read(homes[at]) for at in (straight, leg)}
+    ledgers = {at: leg_ledger(homes[at]) for at in (straight, leg)}
     again, twin = (decided(traces[at], after=pause_after) for at in (leg, straight))
     for doc in (again, twin):
         # Judged below, beside the bills it moves with.
@@ -114,7 +115,7 @@ def resumed_otherwise(name: str, home: Path, row: Twin) -> str | None:
     # A cell filed as it arrived and banked at the pause is filed once, as its twin files it. One the twin's press
     # bought and its cut discarded, the resume, replaying up to that cut, need not buy: one cell and one bill
     # less, its key priced by neither.
-    answers = [filed_answers(home / at) for at in (straight, leg)]
+    answers = [filed_answers(homes[at]) for at in (straight, leg)]
     spared = sorted((answers[0] - answers[1]).keys() - taken(ledgers[straight]))
     refiled = sorted(
         f"{key[1][:8]} {answers[0][key]}->{answers[1][key]}"

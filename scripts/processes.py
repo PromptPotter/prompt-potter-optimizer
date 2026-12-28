@@ -1,6 +1,6 @@
 """A check's door to a child: spawning it in its check's metered group, reading it, git, the cache homes
 and the locks. Stdlib only: the gate imports this before it has chosen its interpreter. The schedule's
-own halves are `metering.py` (peaks, CPU-s, free memory) and `gate_upkeep.py` (walls, pruning, the queue)."""
+own halves are `metering.py` (peaks, CPU-s, free memory) and `gate_upkeep.py` (pruning, the queue)."""
 
 import contextlib
 import ctypes

@@ -1,6 +1,5 @@
 pipeline:
-  # The offline run's L4 leg at a pinned inner geometry (`scripts/offline_run.py::potter_legs`,
-  # `--l4=pin`): the inner campaign with its rounds' draw pinned, `per_round_resubset: false`, and
+  # The offline run's L4 legs at a pinned inner geometry (`scripts/offline_run.py::L4_PIN`): the inner campaign with its rounds' draw pinned, `per_round_resubset: false`, and
   # a race to run (three variants over an eight-row draw). `smoke/` proves the recursion spawns; this
   # proves what the inner rows read under the pin. Offline only: no budget here is priced.
   description: >-

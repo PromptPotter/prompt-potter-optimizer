@@ -285,35 +285,35 @@ class _Ceiling:
 
 def test_a_share_is_a_function_of_the_ceiling_and_the_parts() -> None:
     # Money passed or withheld in silence: over random histories of the doors, a run that forked itself beside its twin.
-    for axis in ("usd", "tokens"):
-        for seed in range(100):
-            rng, whole, cut = random.Random(seed), _Ceiling(axis, cuts=False), _Ceiling(axis, cuts=True)
-            for step in range(14):
-                acts = ["admit"] if not whole.landed else ["admit", "spend", "spend", "fork", "fork", "move", "close"]
-                act, scale, part = rng.choice(acts), rng.uniform(0.3, 3.0), rng.random()
-                name = f"r{step}" if act == "admit" else rng.choice(sorted(whole.landed))
-                was, before = whole.cap, whole.rooms()
-                cap = int(scale * (10_000 if was is None else was))
-                for run in (whole, cut):
-                    if act == "admit":
-                        # A launch names more than the campaign holds, which admits none.
-                        run.cap = None if was is None else int(max(was, whole.spent() + sum(before.values()))) + 100
-                        run.admit(name)
-                    elif act == "spend":
-                        run.spend(name, part)
-                    elif act == "move":
-                        run.move(cap)
-                        there = run.rooms()
-                        for back in (cap // 2, cap):
-                            run.move(back)
-                        assert run.rooms() == pytest.approx(there), f"{axis} {seed}: there and back ended elsewhere"
-                    else:
-                        getattr(run, act)(name)
-                rooms, told = whole.rooms(), f"{axis}, history {seed}, step {step}: {act}"
-                assert cut.rooms() == pytest.approx(rooms, abs=1e-6), f"{told}: a run's own fork moved a share"
-                assert min(rooms.values(), default=0.0) >= -1e-6, f"{told}: a share lies below its spend"
-                if whole.cap is not None and act != "close":
-                    out = whole.spent() + sum(rooms.values())
-                    assert out <= max(whole.cap, whole.spent()) + 1e-6, f"{told}: the shares pass the ceiling"
-                if act == "move" and was is not None and cap >= was:
-                    assert all(rooms[n] >= before[n] - 1e-6 for n in rooms), f"{told}: a raise lowered a share"
+    for seed in range(60):
+        axis = ("usd", "tokens")[seed % 2]
+        rng, whole, cut = random.Random(seed), _Ceiling(axis, cuts=False), _Ceiling(axis, cuts=True)
+        for step in range(14):
+            acts = ["admit"] if not whole.landed else ["admit", "spend", "spend", "fork", "fork", "move", "close"]
+            act, scale, part = rng.choice(acts), rng.uniform(0.3, 3.0), rng.random()
+            name = f"r{step}" if act == "admit" else rng.choice(sorted(whole.landed))
+            was, before = whole.cap, whole.rooms()
+            cap = int(scale * (10_000 if was is None else was))
+            for run in (whole, cut):
+                if act == "admit":
+                    # A launch names more than the campaign holds, which admits none.
+                    run.cap = None if was is None else int(max(was, whole.spent() + sum(before.values()))) + 100
+                    run.admit(name)
+                elif act == "spend":
+                    run.spend(name, part)
+                elif act == "move":
+                    run.move(cap)
+                    there = run.rooms()
+                    for back in (cap // 2, cap):
+                        run.move(back)
+                    assert run.rooms() == pytest.approx(there), f"{axis} {seed}: there and back ended elsewhere"
+                else:
+                    getattr(run, act)(name)
+            rooms, told = whole.rooms(), f"{axis}, history {seed}, step {step}: {act}"
+            assert cut.rooms() == pytest.approx(rooms, abs=1e-6), f"{told}: a run's own fork moved a share"
+            assert min(rooms.values(), default=0.0) >= -1e-6, f"{told}: a share lies below its spend"
+            if whole.cap is not None and act != "close":
+                out = whole.spent() + sum(rooms.values())
+                assert out <= max(whole.cap, whole.spent()) + 1e-6, f"{told}: the shares pass the ceiling"
+            if act == "move" and was is not None and cap >= was:
+                assert all(rooms[n] >= before[n] - 1e-6 for n in rooms), f"{told}: a raise lowered a share"

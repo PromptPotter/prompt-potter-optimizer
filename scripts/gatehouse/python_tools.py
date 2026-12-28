@@ -3,8 +3,9 @@
 import functools
 import threading
 from collections.abc import Callable, Sequence
+from contextlib import ExitStack
 
-from processes import MYPY_CACHE, REPO, Outcome, run, tree_cache
+from processes import MYPY_CACHE, REPO, Outcome, run, spawned, tree_cache
 
 from gatehouse.import_closure import code
 from gatehouse.kit import own_files, py
@@ -56,7 +57,7 @@ def _bytecode(*paths: str) -> Outcome:
 
 def pytest(*, journeys: bool) -> Callable[[Selection], Outcome]:
     # Bare, pyproject's `testpaths`: the rules and edges tiers.
-    argv = (JOURNEYS,) if journeys else ()
+    tier = (JOURNEYS,) if journeys else ()
     scripts = [rel for rel in suite_code(journeys=journeys) if rel.startswith("scripts/")]
 
     def check(sel: Selection) -> Outcome:
@@ -68,7 +69,8 @@ def pytest(*, journeys: bool) -> Callable[[Selection], Outcome]:
         rc, out = _bytecode("promptpotter", *scripts)
         if rc:
             return rc, out
-        return run(py("pytest", *(argv if sel.narrowed is None else sel.narrowed)), REPO)
+        asked = (*tier, "--windows") if journeys and sel.windows else tier
+        return run(py("pytest", *(asked if sel.narrowed is None else sel.narrowed)), REPO)
 
     return check
 
@@ -106,10 +108,10 @@ def mypy(_sel: Selection) -> Outcome:
     # Its files and search path are `pyproject.toml`'s, so a bare `mypy` checks what this does, into
     # mypy's default cache, which is no verdict's: the gate's cache is this tree's, one per platform,
     # as mypy checks only the `sys.platform` branch it is told and a shared cache would evict per pass.
-    # The warm cache is TRUSTED: delete it only on a suspected false green against CI.
-    for platform in _PLATFORMS:
-        cache = tree_cache() / MYPY_CACHE / platform
-        rc, out = run(py("mypy", "--platform", platform, "--cache-dir", str(cache)), REPO)
-        if rc:
-            return rc, f"as {platform}:\n{out}"
-    return 0, ""
+    # The warm cache is TRUSTED: delete it only on a suspected false green against CI. Side by side, a core each.
+    with ExitStack() as passes:
+        argvs = (py("mypy", "--platform", p, "--cache-dir", str(tree_cache() / MYPY_CACHE / p)) for p in _PLATFORMS)
+        running = [passes.enter_context(spawned(argv, REPO)) for argv in argvs]
+        said = [f"as {p}:\n{proc.communicate()[0]}" for p, proc in zip(_PLATFORMS, running, strict=True)]
+    red = [text for text, proc in zip(said, running, strict=True) if proc.returncode]
+    return bool(red), "\n".join(red)

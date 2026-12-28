@@ -15,6 +15,8 @@ class Selection:
     unqueued: bool = False
     # The base revision whose leg store entries `equals-main` reads the offline run against (`--against`).
     against: str | None = None
+    # The legs CI's `windows (legs)` job runs alone (`offline_run.py::WINDOWS_LEGS`).
+    windows: bool = False
     # Of a builder pulled in for its readers, the products they read (`Check.builds`); `None`, every
     # one, where it was asked itself.
     products: tuple[str, ...] | None = None

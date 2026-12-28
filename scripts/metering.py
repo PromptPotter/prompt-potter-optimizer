@@ -6,7 +6,6 @@ import os
 import re
 import sys
 from collections.abc import Sequence
-from dataclasses import dataclass
 from pathlib import Path
 
 from processes import (
@@ -228,16 +227,7 @@ OFFLINE_RUN_WIDEST = max(2, min(os.cpu_count() or 2, _OFFLINE_RUN_CHILDREN_MAX))
 OFFLINE_RUN_CAP_MB = round(1.25 * (_OFFLINE_RUN_BASE_MB + OFFLINE_RUN_WIDEST * _OFFLINE_RUN_CHILD_MB))
 
 
-@dataclass(frozen=True)
-class RamBudget:
-    """Free memory, read off the box when a fan-out starts: what that fan-out is sized by."""
-
-    free_mb: int
-
-    @classmethod
-    def read(cls) -> RamBudget:
-        return cls(free_mb())
-
-    def offline_run_children(self, tasks: int) -> int:
-        fit = self.free_mb // _OFFLINE_RUN_CHILD_MB
-        return max(2, min(fit, tasks, OFFLINE_RUN_WIDEST))
+def offline_run_children(tasks: int) -> int:
+    """How many of its *tasks* the offline run runs at once: what free memory holds as it starts, `OFFLINE_RUN_WIDEST`
+    at most."""
+    return max(2, min(free_mb() // _OFFLINE_RUN_CHILD_MB, tasks, OFFLINE_RUN_WIDEST))

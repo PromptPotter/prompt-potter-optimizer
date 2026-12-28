@@ -23,15 +23,15 @@ import os
 import tempfile
 import time
 
-from gate_upkeep import Walls, prune_caches, queue_behind_siblings
+from gate_upkeep import prune_caches, queue_behind_siblings
 from gatehouse.doors import prove_index, prove_subject, prove_tips, tree_is_index
 from gatehouse.environment import reexec_pinned
 from gatehouse.kit import PLATFORM_JOBS
 from gatehouse.selection import Selection
-from last_green import OFFLINE_RUN, WALLS, LastGreen
+from last_green import OFFLINE_RUN, LastGreen
 from leg_store import unvouched
 from metering import free_mb, on_battery
-from processes import LEG_STORE, branch_base, clone_cache, end_children_with_this_process, git
+from processes import branch_base, end_children_with_this_process, git
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -111,17 +111,7 @@ def main() -> int:
     if args.push:
         return prove_tips(sys.stdin.read())
     # Past the hook doors: building the check graph reads every check's code, which no hook pays.
-    from gatehouse.graph import (
-        CORES,
-        NAMED,
-        asked_checks,
-        asked_kinds,
-        file_walls,
-        owed_readings,
-        query,
-        schedule,
-        with_builders,
-    )
+    from gatehouse.graph import CORES, NAMED, asked_checks, asked_kinds, owed_readings, query, schedule, with_builders
 
     asked = asked_checks(args)
     if unknown := sorted(asked - NAMED.keys()):
@@ -166,10 +156,10 @@ def main() -> int:
     free_at_start = free_mb()
     unplugged = on_battery()
 
-    # `--staged` checks less than any key names, so it neither reads nor records a green, and CI
-    # keeps none.
-    store = None if args.staged else LastGreen.open()
-    sel = dataclasses.replace(sel, unqueued=unqueued, against=args.against)
+    # `--staged` and `--platform-bound` check less than any key names, so neither reads nor records a
+    # green, and CI keeps none.
+    store = None if args.staged or args.platform_bound else LastGreen.open()
+    sel = dataclasses.replace(sel, unqueued=unqueued, against=args.against, windows=args.platform_bound == "legs")
     started = time.monotonic()
     # CI's configuration, never the desk's: no `.env` and no workspace, or a verdict reads either.
     with tempfile.TemporaryDirectory(prefix="pp-gate-", ignore_cleanup_errors=True) as home:
@@ -178,12 +168,9 @@ def main() -> int:
         # Off the data root, as the box's credential is (`identity/sealing.py::key_path`).
         os.environ["BOX_KEY_FILE"] = f"{home}.box.key"
         os.environ["RELEASE_CHECK"] = "false"
-        walls = Walls.read(clone_cache() / LEG_STORE / WALLS)
-        results, hosts = schedule(checks, queried, sel, store, walls)
+        results, hosts = schedule(checks, queried, sel, store)
     Path(f"{home}.box.key").unlink(missing_ok=True)
     total = time.monotonic() - started
-    if sel.changed is None:  # under `--changed` or `--staged` a narrowed wall measures no whole check
-        file_walls(results, walls)
     if store is not None:
         store.record({r.check.name: None if r.rc else r.key for r in results if not r.kept})
     failed = [r for r in results if r.rc]

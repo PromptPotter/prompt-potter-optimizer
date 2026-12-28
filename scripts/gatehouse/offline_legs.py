@@ -65,9 +65,10 @@ def offline_run(sel: Selection) -> Outcome:
 
 
 def entries_asked(sel: Selection) -> EntriesAsked:
-    """What `offline-run` asks the store for under *sel*: the nested entry alone where only its readers run."""
+    """What `offline-run` asks the store for under *sel*: the nested entry alone where only its readers run, and
+    the Windows legs alone in CI's job of them."""
     nested_alone = sel.products is not None and {Path(p) for p in sel.products} == {NESTED_ENTRIES}
-    return NESTED_ASKED if nested_alone else EntriesAsked()
+    return NESTED_ASKED if nested_alone else EntriesAsked(windows=sel.windows)
 
 
 def left_unbuilt() -> list[str]:

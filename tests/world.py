@@ -7,10 +7,9 @@ The `world` fixture (`conftest.py`) builds one per fact and releases it at teard
 facts read is run once (`shared_run`) and each fact reads its own copy (`World.adopt`)."""
 
 import asyncio
+import functools
 import os
 import shutil
-import sys
-import time
 from collections.abc import AsyncIterator, Callable, Coroutine, Iterator
 from contextlib import asynccontextmanager, contextmanager, nullcontext
 from dataclasses import dataclass, field
@@ -22,7 +21,6 @@ import pytest
 from factories import fact_root, installed_family, ledger_records, workspace
 from offline_run import DATASET, campaign_config, stand_in_fetch, stated, synthetic_rows, text_templates
 from offline_world import NOT_A_KEY, PROVIDER_KEYS, Asked, Router, install_network, refuse_network
-from offline_world import child as child_line
 from processes import REPO
 from pydantic import SecretStr
 
@@ -94,6 +92,12 @@ class Script:
         return text_templates(self.config)
 
 
+@functools.cache
+def scripted(rounds: int, rows: int, optimizer: str = "potter") -> Script:
+    """One script a shape for the session: every fact running it is answered off the same frozen config."""
+    return Script(campaign_config(optimizer, rounds, bench_trigger="at_end"), rows)
+
+
 @dataclass(frozen=True)
 class Shared:
     """A run several facts read: the home it left, what its act returned, and the script it ran on,
@@ -126,41 +130,6 @@ def _tree_digest(root: Path) -> dict[str, tuple[int, int]]:
         for p in root.rglob("*")
         if p.is_file()
     }
-
-
-# A run killed as its first cell is asked (`World.vanished`): the parent reads "parked", then kills it.
-_VANISHING = """
-import asyncio, sys, tempfile
-from pathlib import Path
-from offline_run import campaign_config, synthetic_rows, text_templates
-from factories import workspace
-from promptpotter.shared.identity import default_identity
-from promptpotter.application.embedded_run import run_campaign
-from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.run_mode import RunMode
-from promptpotter.domain.spend import Budget
-
-async def park():
-    # Bytes, as `spawning.tell_spawner` says it: a text stdout says "parked\\r\\n" on Windows.
-    sys.stdout.buffer.write(b"parked\\n")
-    sys.stdout.buffer.flush()
-    await asyncio.Event().wait()
-
-world.scripted(
-    Path(tempfile.mkdtemp()),
-    text_templates(campaign_config("potter", 1, bench_trigger="at_end")),
-    synthetic_rows(int(sys.argv[3])),
-)
-world.backend.before_answer = park
-hop = CycleHop(campaign_id=sys.argv[1], cycle_id=sys.argv[2])
-asyncio.run(
-    run_campaign(
-        hop,
-        stores=workspace(default_identity(tenant_id=sys.argv[4])),
-        readout_sink=lambda _line: None, budget=Budget(), mode=RunMode()
-    )
-)
-"""
 
 
 @dataclass
@@ -209,18 +178,16 @@ class World:
         optimizer: str = "potter",
         *,
         rounds: int = 1,
-        rows: int = 40,
+        rows: int = 24,
         step_rounds: int | None = None,
-        knobs: dict[str, dict[str, Any]] | None = None,
         budget: Budget | None = None,
     ) -> Ran:
         """A fresh campaign of *optimizer* over *rows* synthetic rows, run through the real entry;
         *step_rounds* pauses it at that round's boundary, as `--step` does, and *budget* cuts it."""
-        config = campaign_config(optimizer, rounds, bench_trigger="at_end", knobs=knobs)
-        self._lay(Script(config, rows))
+        self._lay(script := scripted(rounds, rows, optimizer))
         session, result = await run_campaign(
             DATASET,
-            stated(config),
+            stated(script.config),
             stores=self.stores,
             readout_sink=lambda _line: None,
             budget=budget or Budget(),
@@ -229,49 +196,14 @@ class World:
         )
         return self._ran(session, result)
 
-    @asynccontextmanager
-    async def vanished(self, rows: int = 40) -> AsyncIterator[CycleHop]:
-        """A minted run walked in a child process of its own (`offline_world.py::child`), its hop
-        yielded while the child holds it parked as its first cell is asked. Leaving the block kills
-        the child: its cycle says RUNNING and no producer holds it."""
-        hop = await self.minted(rows, config=campaign_config("potter", 1, bench_trigger="at_end"))
-        child = await asyncio.create_subprocess_exec(
-            *child_line(_VANISHING, hop.campaign_id, hop.cycle_id, str(rows), self.stores.identity.tenant_id),
-            stdout=asyncio.subprocess.PIPE,
-            stderr=(said := (self.scratch / f"vanished-{hop.cycle_id}.err").open("w")),
-            env={
-                **os.environ,
-                "PYTHONPATH": CHILD_PYTHONPATH,
-                "BOX_KEY_FILE": settings.BOX_KEY_FILE,
-                "PROMPTPOTTER_ENV_FILE": str(self.scratch / ".env"),
-            },
-        )
-        assert child.stdout is not None
-        try:
-            assert await child.stdout.readline() == b"parked\n", (
-                f"the child run ended before its cell; its stderr is {said.name}"
-            )
-            yield hop
-        finally:
-            if child.returncode is None:
-                child.kill()
-            await child.wait()
-            said.close()
-            # Windows releases a killed process's token when it gets to it, after its exit reads;
-            # elsewhere the exit is the release, and a hold that outlives it fails at once.
-            deadline = time.monotonic() + (5 if sys.platform == "win32" else 0)
-            while await asyncio.to_thread(self.stores.campaigns.holder, hop) is not None:
-                assert time.monotonic() < deadline, "the killed run's hold outlived it"
-                await asyncio.sleep(0.01)
-
-    async def minted(self, rows: int = 40, *, config: CampaignConfig | None = None) -> CycleHop:
+    async def minted(self, rows: int = 24) -> CycleHop:
         """A fresh potter campaign minted as `run_campaign` mints it (`initialization/mint.py::mint`),
         no round run and no job admitted: its root cycle, for a fact reading what a mint writes."""
-        config = config or campaign_config("potter", 0, bench_trigger="at_end")
-        self._lay(Script(config, rows))
+        self._lay(script := scripted(0, rows))
         async with init_services(offered_dataset(self.stores, DATASET), stores=self.stores) as session:
             assert session.dataset is not None, "a dataset session resolved its dataset"
-            laid, config = laid_session(session, ConfigLayers.of(self.stores.root, session.dataset, stated(config)))
+            layers = ConfigLayers.of(self.stores.root, session.dataset, stated(script.config))
+            laid, config = laid_session(session, layers)
             (running,) = await minted_now(laid, config)
         return running.hop
 
@@ -310,18 +242,16 @@ class World:
         return ledger_records(self.ledger(hop))
 
     @asynccontextmanager
-    async def opened(self, rows: int = 40, *, connector: Connector | None = None) -> AsyncIterator[Session]:
+    async def opened(self, rows: int = 24, *, connector: Connector | None = None) -> AsyncIterator[Session]:
         """A session on the world's dataset as every door opens one, scoring as a pass outside a
         run does (`scoring_scope.py::open_diagnostic`); its client closes as the block exits.
         *connector* serves the dataset as a plugin's does: registered (`serving`), named by its
         family (`served_by`)."""
-        config = campaign_config("potter", 1, bench_trigger="at_end")
-        script = Script(config, rows)
-        self._answer(script)
+        self._answer(script := scripted(0, rows))
         with self.served_by(connector) if connector is not None else nullcontext():
             stand_in_fetch(self.stores, script.samples)
             async with init_services(offered_dataset(self.stores, DATASET), stores=self.stores) as session:
-                laid, config = laid_session(session, ConfigLayers.stating(self.stores.root, stated(config)))
+                laid, config = laid_session(session, ConfigLayers.stating(self.stores.root, stated(script.config)))
                 (minted,) = await minted_now(laid, config)
                 with arm_diagnostic_scoring(minted):
                     yield minted

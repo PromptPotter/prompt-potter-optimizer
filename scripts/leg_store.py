@@ -18,7 +18,6 @@ from last_green import (
     NESTED,
     OFFLINE_RUN_READS,
     STRAIGHT,
-    WALLS,
     LastGreen,
     digest,
 )
@@ -31,13 +30,13 @@ BUILT = "built.json"
 STORE_KEPT = 6
 # Per kind and owner, its entries' names in the order they were last built or read, newest last.
 KEPT = "kept.json"
-# The controlled comparison's two workspaces and a comparison whose root is refused at its mint,
-# each reading every optimizer's sources.
-CONTROLLED = ("controlled", "controlled-bare", "controlled-refused")
-# The `promptpotter-self` members an L4 leg runs on: the served world's, and the pinned race.
-L4_SMOKE, L4_PIN = "smoke", "pin"
+# The controlled comparison's workspace and a comparison whose root is refused at its mint, each
+# reading every optimizer's sources.
+CONTROLLED = ("controlled", "controlled-refused")
 # The run's own knobs, which key every entry it asks: `offline_run.py::parser`'s defaults.
 ROUNDS, ROWS, BENCH_TRIGGER = 4, 200, "at_end"
+# The optimizers whose full entries hold a leg `EntriesAsked.windows` asks.
+WINDOWS_OWNERS = ("capo", "potter")
 # Per kind and owner, the one lock a build of any of its entries holds.
 BUILD_LOCK = "build.lock"
 # In the leg store: each filed reach fact, by the key of what decides it.
@@ -46,20 +45,22 @@ _REACH = "reach"
 _KEYS = "keys"
 # Every name the store's top level holds: each kind's directory and the facts filed beside them. The gate
 # prunes the rest (`gate_upkeep.py::prune_caches`).
-STORE_HOMES = (STRAIGHT, FULL, NESTED, CONTROLLED_KIND, _REACH, _KEYS, WALLS, lock_name(WALLS))
+STORE_HOMES = (STRAIGHT, FULL, NESTED, CONTROLLED_KIND, _REACH, _KEYS)
 
 
 @dataclass(frozen=True)
 class EntriesAsked:
     """What a run asks the store for: these optimizers (`None`, every installed one, and the
-    controlled entries beside them), straight entries alone, and the nested entry on an L4 member."""
+    controlled entries beside them), straight entries alone, and the nested entry."""
 
     optimizers: tuple[str, ...] | None = None
     straight: bool = False
-    l4: str | None = None
+    l4: bool = False
     rounds: int = ROUNDS
     rows: int = ROWS
     bench_trigger: str = BENCH_TRIGGER
+    # The legs of `offline_run.py::WINDOWS_LEGS` alone, in entries of their own.
+    windows: bool = False
 
     @property
     def default(self) -> bool:
@@ -68,13 +69,13 @@ class EntriesAsked:
     def flags(self) -> list[str]:
         """Itself as the builder's flags, which `offline_run.py::asked_of` reads back."""
         picked = [f"--optimizer={name}" for name in self.optimizers or ()]
-        kind = ["--straight"] * self.straight + [f"--l4={self.l4}"] * bool(self.l4)
+        kind = ["--straight"] * self.straight + ["--l4"] * self.l4 + ["--windows"] * self.windows
         knobs = [f"--rounds={self.rounds}", f"--rows={self.rows}", f"--bench-trigger={self.bench_trigger}"]
         return [*picked, *kind, *knobs]
 
 
 # The nested entry and potter's straight entry it stands on, alone: what the nested entry's readers read.
-NESTED_ASKED = EntriesAsked(optimizers=("potter",), straight=True, l4=L4_SMOKE)
+NESTED_ASKED = EntriesAsked(optimizers=("potter",), straight=True, l4=True)
 
 
 @dataclass(frozen=True)
@@ -193,17 +194,17 @@ class Plan:
 
 
 def planned(tree: LastGreen, asked: EntriesAsked, reach: Reach) -> Plan:
-    names = asked.optimizers or reach.names
+    names = asked.optimizers or (WINDOWS_OWNERS if asked.windows else reach.names)
     kind = STRAIGHT if asked.straight else FULL
     knobs = (f"--rounds={asked.rounds}", f"--rows={asked.rows}", f"--bench-trigger={asked.bench_trigger}")
     reached = reached_keys(tree, names, reach)
-    entries = {n: Stored.of(kind, n, reached[n], knobs) for n in names}
-    full_default = kind == FULL and not asked.optimizers
+    part = ("--windows",) * asked.windows
+    entries = {n: Stored.of(kind, n, reached[n], (*knobs, *part)) for n in names}
+    full_default = kind == FULL and not asked.optimizers and not asked.windows
     if full_default:
         arms = reached_keys(tree, CONTROLLED, None)
         entries |= {n: Stored.of(CONTROLLED_KIND, CONTROLLED_KIND, arms[n], knobs) for n in CONTROLLED}
-    l4 = f"--l4={asked.l4 or L4_SMOKE}"
-    nested = Stored.of(NESTED, "potter", reached["potter"], (*knobs, l4)) if full_default or asked.l4 else None
+    nested = Stored.of(NESTED, "potter", reached["potter"], knobs) if full_default or asked.l4 else None
     stands = {n: Stored.of(STRAIGHT, n, reached[n], knobs) for n, e in entries.items() if e.kind == FULL}
     return Plan(entries, stands, nested)
 

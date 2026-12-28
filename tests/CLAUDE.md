@@ -101,29 +101,28 @@ scenario they run.
 ## The world (`tests/world.py`)
 
 - `world` (fixture): `World(stores, net, scratch)` — the fact's stores at its own data root (`own_home`, which binds its account, so a fact that never sends asks for no `offline`), the network answered by `scripts/offline_world.py` (`offline`).
-- `await world.campaign(optimizer="potter", rounds=1, rows=40, step_rounds=None, knobs=None, budget=None) -> Ran`: a fresh campaign minted and run through `embedded_run.py::run_campaign` on the offline run's script (`ByCallIdentity`, `FakeBackend`, `synthetic_rows`); `step_rounds` pauses at that boundary, `budget` cuts it.
+- `await world.campaign(optimizer="potter", rounds=1, rows=24, step_rounds=None, budget=None) -> Ran`: a fresh campaign minted and run through `embedded_run.py::run_campaign` on the offline run's script (`ByCallIdentity`, `FakeBackend`, `synthetic_rows`); `step_rounds` pauses at that boundary, `budget` cuts it.
 - `await world.resume(hop, step_rounds=None) -> Ran`: the same entry, resuming.
 - `await world.fork(hop, round, **ForkCyclePayload) -> Ran`: a fork through the `fork_cycle` command door, run inline.
-- `await world.minted(rows=40, config=None) -> CycleHop`: a potter campaign minted as `run_campaign` mints it (`initialization/mint.py::mint`), no round run, no job admitted (~50 ms): for a fact reading what a mint writes. A fact needing the origin measured takes `campaign(rounds=0)` (~0.3 s).
-- `async with world.vanished() as hop`: a run walked in a child process, its hop yielded while the child holds it parked, killed on leaving. The kill's exit is the hold's release everywhere but Windows, which releases a killed process's token late: only there (`sys.platform`) does `vanished` wait on the hold, and elsewhere a hold outliving the exit fails at once.
-- `async with world.opened(rows=40, connector=None) as session`: the real opening (`init_services` → `laid_session` → `mint` → `arm_diagnostic_scoring`), for a fact measuring one cell outside a run; `connector` enters `served_by`.
+- `await world.minted(rows=24) -> CycleHop`: a potter campaign minted as `run_campaign` mints it (`initialization/mint.py::mint`), no round run, no job admitted (~50 ms): for a fact reading what a mint writes. A fact needing the origin measured takes `campaign(rounds=0)` (~0.3 s).
+- **A script is built once a shape** (`world.py::scripted`, by rounds, rows and optimizer): a fact stating a config of its own derives it from that one. A dead run is a cycle whose producer's lock is let go (`edges/test_reaper.py`), never a killed child.
+- `async with world.opened(rows=24, connector=None) as session`: the real opening (`init_services` → `laid_session` → `mint` → `arm_diagnostic_scoring`), for a fact measuring one cell outside a run; `connector` enters `served_by`.
 - `with world.served_by(connector)`: the dataset served as a plugin's is, for a `campaign`, `resume` or `opened` inside it (`world.py::serving` lays it in the connector table, the family names it; a graph other than the family's lays its nodes on the family's model and ships no origin); an in-process one declares the world's graph (`pipeline_declaration=world.net.backend.declared`).
 - `with world.family() as held`: the world's dataset family, edited as an operator edits a definition (an observation mapping, a node).
-- **A run several facts read is run once**: a module-scoped fixture (session-scoped in `edges/conftest.py` where several files read it) returns `world.py::shared_run(tmp_path_factory, act)` (a `Shared`), and a fact that writes takes `world.adopt(shared)`, its own copy of that home (~25 ms) whose script the network answers, so it may rewind, fork or resume it; a fact or fixture that only reads takes `with shared.reading() as stores`, in place (no copy), never a re-pointed `PROMPTPOTTER_HOME`: a read that wrote fails at its exit (each file's size and write time, before and after). **Its fixture's line states the run's cost per module** (`~1.5 s once, ~25 ms a fact`). The process's cold start (its first imports and its landing) is `conftest.py::cold_start`'s, a session fixture measuring an origin through the entry that lands, beside the children: no fact or shared run pays it.
+- **A run several facts read is run once**: a module-scoped fixture (session-scoped in `edges/conftest.py` where several files read it) returns `world.py::shared_run(tmp_path_factory, act)` (a `Shared`), and a fact that writes takes `world.adopt(shared)`, its own copy of that home (~25 ms) whose script the network answers, so it may rewind, fork or resume it; a fact or fixture that only reads takes `with shared.reading() as stores`, in place (no copy), never a re-pointed `PROMPTPOTTER_HOME`: a read that wrote fails at its exit (each file's size and write time, before and after). **Its fixture's line states the run's cost per module** (`~1.5 s once, ~25 ms a fact`). The process's cold start (its first imports and its landing) is `conftest.py::cold_start`'s, a session fixture taking `ran_24`, whose origin is measured through the entry that lands, beside the children: no fact pays it.
 - **One run per shape, the fewest rows and rounds its facts need**, built `on=` the run it extends; a world no fact reads beside another is a run of its own:
 
   | run | where | shape | once | facts |
   |---|---|---|---|---|
   | `line` | `edges/conftest.py` | potter, 2 rounds, 32 rows (28 starve the index refresh, 24 its elections) | ~1.7 s | 6, 7 through the run on it |
   | `displaced` | `edges/conftest.py` | on `line`: a rewind fork at 2 that walks rounds 2 and 3 | ~1.3 s | 1 |
-  | `refused_mid_walk` | `edges/test_closed_rounds.py` | CAPO on 32 rows paused after its origin, pressed 4 cells abreast, resumed and refused for credit with calls out | ~1.0 s | 1 |
 - `Ran.session`, `Ran.result`, `Ran.hop`; `world.ledger(hop)`, `world.records(hop)`; `world.net` is the `Router` (`net.backend.faults`, `net.llm.sent`, `net.rates`).
 - Its teardown is the fixtures': `offline` restores the network and asserts nothing went unrouted, `own_home`'s tree goes with `tmp_path`.
 
 ## Budget per test
 
 - **≤ 60 lines**, a table included; a file's helpers count against its tests.
-- **≤ 2 s** wall, a world campaign included (one round on 40 rows runs in ~3 s: share it through a fixture, never re-run it per fact).
+- **≤ 2 s** wall, a world campaign included (a round costs what its cells do: share it through a fixture, never re-run it per fact).
 - **≤ 2 MB** left in the process after it: nothing it imports or caches outlives it.
 - **An extra (dspy, …) is never imported into the suite's process**: it is tested where it runs, in an offline leg or a child process. A child-process test runs early, or the parent is small when it does.
 - **A child that sends is spawned by `scripts/offline_world.py::child`**: its code runs in the world (`world`, its `Router`), and a send no route answered fails the child at its exit.

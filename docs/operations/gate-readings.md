@@ -38,19 +38,10 @@ the old area sections and is superseded by the root it names, or by none.
   edit, built and cut (r30b, 4 cores: 202.6–203.7 s over 4 runs against 180.3–206.6 s at `8b05fe366`,
   interleaved, inside the box's drift), and which core pytest runs on was not read. The gate's wall
   on this desk is its work: what shortens it is less of pytest, or a desk with more fast cores.
-- **A child's cold import is 9 % of the suite's wall** (tests-ask-what-they-read, 12-11; R30): the suite · 4-core
-  Linux · six `World.vanished` children, the outage child and `stdio_host` wait 12.9 s of ~142 s on spawn → first
-  line, each ~1.2–2.0 s of engine import · owed: the engine's cold import (`promptpotter/`), or the dead-run facts
-  (`test_reaper.py:104, :106`, `test_exhibit.py:180`) reading one shared dead run. **Re-test:** the eight children's
-  wait, summed, under 5 % of the suite's wall. Measured (r30, 12-11, 4-core Linux): 13.6 s of 206.7 s (6.6 %); a
-  child's `import offline_world` is 1.07 s, its third-party share httpx 0.09 s (`offline_world.py`'s own) and numpy
-  0.06 s (`intelligence/rasch.py`); the rest is the package's own modules (they stay at module scope). `mcp` (0.45 s) loads only under `promptpotter.main`, whose API serves it. Remaining
-  root: the shared dead run (`r29`).
 - **The suite is 6% slower on the desk and waits on its children's cold imports** (desk verdict and g4, 12-10; R30):
   `gate.py --only pytest`, cold · desk: 341 s at main, 361 s at release/next (3 runs each), 0.52 cpu/wall · Linux:
   the facts' own time equal (120 vs 119 s), 0.98 cpu/wall, 8 facts idle 14 s, each on a child paying ~1.2 s of
-  engine import (`world.py::World.vanished` ×5, a stdio MCP host, `edges/test_send_hold.py`) · half
-  the desk's wall is waiting; root unmeasured on Windows · owed, **Re-test:** per-fact wall − cpu on the desk, at
+  engine import (five dead-run children, since gone, a stdio MCP host, `edges/test_send_hold.py`) · half the desk's wall is waiting; root unmeasured on Windows · owed, **Re-test:** per-fact wall − cpu on the desk, at
   both trees.
 - **Child-process facts idle the parent ~5 s** (tw-v, tw-v2; R30): `-X importtime` · the API-start child (2.7 s) and
   the stdio host (2.4 s) run serially (`tests/conftest.py::dspy_child` now starts at collection's end and runs
@@ -99,7 +90,7 @@ the old area sections and is superseded by the root it names, or by none.
 - **Three wall-budget tests are a security walk's cost** (x14-gate, 12-02): `pytest --durations=10` · 4-core Linux ·
   four security edge facts (`tests/edges/test_host_surface.py`, `tests/edges/test_reaper.py`, …) take 2.3–3.2 s (the
   capabilities offer, the reap's temporary write, the stdio host, the reaper's once) against the 2 s budget, and
-  nine tests exceed 60 lines · root unmeasured: each walks `world.walking()` / `vanished()` in full. **Re-test:**
+  nine tests exceed 60 lines · root unmeasured: each walked a world in full. **Re-test:**
   `pytest --durations=10` lists none over 2 s.
 - **A torn-bill fact takes 3.08 s** (w11-tests2): `test_a_ledger_index_read_in_a_race_with_its_writer_sees_no_torn_bill`
   · desk: 3.08 s, over the 2 s budget · 4-core Linux (w11-tests5): 0.02 s, so the 3.08 s is a desk reading; the
