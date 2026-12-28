@@ -306,14 +306,10 @@ def _beaten_on_unread(node: str, selected: SelectedOptimizer, closing: ClosingRo
     return sorted(unstated) or _unvalued(text, closing, initial=initial)
 
 
-def _labels(labels: list[str], cap: int = 2) -> str:
-    return ", ".join(labels[:cap]) + (f" (+{len(labels) - cap})" if len(labels) > cap else "")
-
-
 class OutscoredRace(Test):
     name: ClassVar[str] = "paired_t"
     knobs: ClassVar[type[StrictModel]] = PairedTKnobs
-    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Parts, Progress, Replay})
+    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Bounds, Parts, Progress, Replay})
     # Cut once μ others have outscored it: it can no longer be among the μ kept.
     consults: ClassVar[frozenset[type]] = frozenset({Survival})
 
@@ -322,7 +318,7 @@ class OutscoredRace(Test):
         self._progress, self._replay, self._parts = ctx.read(Progress), ctx.read(Replay), ctx.read(Parts)
         knobs = ctx.knobs(PairedTKnobs)
         self._alpha, self._beaten_on = knobs.alpha, knobs.beaten_on
-        self._survivors = ctx.knobs(SurvivalKnobs).size
+        self._survivors, self._n_min = ctx.knobs(SurvivalKnobs).size, ctx.read(Bounds).elimination_n_min
         # Every arm's cells as this round walked them, a decided one's to its stop: what `rows=initial` reads live.
         self._walked: dict[ArmKey, Sequence[GradedCell]] = {}
 
@@ -347,6 +343,8 @@ class OutscoredRace(Test):
     def cut(self, view: View[ArmKey]) -> dict[ArmKey, StopSignal]:
         rows = {key: walk.taken for key, walk in view.walks.items()}
         self._walked.update(rows)
+        if any(len(arm_rows) < self._n_min for arm_rows in rows.values()):
+            return {}
         stops: dict[ArmKey, StopSignal] = {}
         for cid, arm_rows in rows.items():
             rivals = [pid for pid in rows if pid != cid]
@@ -378,13 +376,12 @@ class OutscoredRace(Test):
                     cells=cells_of(self._walked),
                     reading=PartReading(value=None, terms=shared),
                 )
-        left = [cid for cid in rows if cid not in stops]
+        left = {cid: len(rows[cid]) for cid in rows if cid not in stops}
         if len(left) <= self._survivors:
-            for cid in left:
-                if len(rows[cid]) < self.n_cells:
-                    stops[cid] = self.stop(
-                        "locked_in", "settled", len(rows[cid]), raced_against=[pid for pid in rows if pid != cid]
-                    )
+            for cid, taken in left.items():
+                if taken < self.n_cells:
+                    against = [pid for pid in rows if pid != cid]
+                    stops[cid] = self.stop("locked_in", "settled", taken, raced_against=against)
         return stops
 
     def judge(self, signal: StopSignal | None, key: ArmKey, labels: Mapping[ArmKey, str]) -> Elimination | None:
@@ -411,10 +408,9 @@ class OutscoredRace(Test):
             ),
             True,
         )
-        context["outscored_by"] = cr["outscored_by"]
-        outscored, raced = context["outscored_by"], context["raced_against"]
-        named = _labels([labels[k] for k in outscored])
-        reason = f"outscored {where} by {len(outscored)} of {len(raced)}: {named}"
+        outscored = context["outscored_by"] = cr["outscored_by"]
+        named = ", ".join(labels[k] for k in outscored[:2]) + (f" (+{len(outscored) - 2})" if outscored[2:] else "")
+        reason = f"outscored {where} by {len(outscored)} of {len(cr['raced_against'])}: {named}"
         return Elimination(reason=reason, context=context)
 
 

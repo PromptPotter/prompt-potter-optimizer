@@ -9,8 +9,8 @@ from pydantic import Field, SecretStr
 from promptpotter.config.settings import EnvBlock
 from promptpotter.connectors.protocol import Connector, Endpoint, cell_envelope_of, reached
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.pipeline_params import STEPS_KEY, NodeCall, PipelineParams
-from promptpotter.domain.pipeline_schema import PipelineNode, answers_in_json
+from promptpotter.domain.pipeline_params import CALL_CONFIG_KEYS, STEPS_KEY, NodeCall, PipelineParams
+from promptpotter.domain.pipeline_schema import OUTPUT_CONTRACT_KEYS, SCHEMA_TOGGLE_PARAM, PipelineNode, answers_in_json
 
 logger = logging.getLogger(__name__)
 
@@ -121,9 +121,6 @@ async def _termnorm_version_check(http: httpx.AsyncClient, base_url: str) -> str
     return None
 
 
-# `None` opts out of the drift WARN until TermNorm's `GET /status` reports a stable revision.
-_EXPECTED_REVISION: str | None = None
-
 CONNECTOR = Connector(
     name="termnorm",
     wire_adapter=termnorm_wire_adapter,
@@ -136,7 +133,6 @@ CONNECTOR = Connector(
     price_capped_on=frozenset({"openrouter"}),
     cells_priced=True,
     session_factory=TermNormSession,
-    expected_revision=_EXPECTED_REVISION,
     version_check=_termnorm_version_check,
     # A 5xx past the connect surfaces later on the ledger.
     preflight=lambda backend_url: reached(f"{backend_url}/status"),
@@ -153,6 +149,10 @@ CONNECTOR = Connector(
             # No `reasoning_effort`: a rung named here follows no model the tenant swaps in.
             "config": {"provider": "openrouter", "model": "tencent/hy4-flash", "temperature": 0.0},
             "prompt_info": {"rewrite_field": "instruction"},
+            "accepts": sorted(
+                CALL_CONFIG_KEYS - {"route_order", "top_p"}
+                | {"max_price", "prompt", "input_bytes", SCHEMA_TOGGLE_PARAM, *OUTPUT_CONTRACT_KEYS}
+            ),
         }
     },
 )

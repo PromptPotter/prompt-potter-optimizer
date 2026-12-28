@@ -143,7 +143,7 @@ KEY: it moves an optimizer's key, so all of these land together, before the next
 | Old way | What replaced it | Root |
 |---|---|---|
 | two counts of "has this moved" beside a log's own version | `FoldedLogs.version` | R25 |
-| the raw button classes beside `ui/Button` | `ui/Button`; what looks different waits for the design session | one wire model per subject; a surface words nothing |
+| the raw button classes beside `ui/Button` | `ui/Button`; what looks different waits for the design session | R24 |
 
 **When a comparison is read, or the operator picks.** The landing that files the answer deletes the loser.
 

@@ -183,9 +183,7 @@ def _model_entry(cfg: NodeCall, key: SecretStr) -> tuple[dict[str, Any], dict[st
     assert model and provider and reply, "`_sent_spend_bound` refuses a call naming none"
     effort = sent_effort(cfg.reasoning_effort)
     spec = openai_compat_spec(provider)
-    body = gateway_body(
-        spec, provider, route_order=cfg.route_order, reasoning_effort=effort, max_price=None, allow_fallbacks=False
-    )
+    body = gateway_body(spec, provider, route_order=cfg.route_order, reasoning_effort=effort, max_price=None)
     if provider == _ANTHROPIC:
         claude: dict[str, Any] = {"model": model, "max_tokens": reply}
         if effort is not None:

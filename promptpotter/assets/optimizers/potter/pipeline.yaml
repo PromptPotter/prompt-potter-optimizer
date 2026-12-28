@@ -40,7 +40,6 @@ nodes:
     optimizer:
       param_keys: [output_schema_field_names, transcript_rounds, transcript_chars]
       param_allowed_values: &node_menus
-        # Mirrors `capabilities.py::STANDARD_EFFORT_LADDER`.
         reasoning_effort: [none, default, low, medium, high]
         provider: [openrouter, groq, openai]
     config:

@@ -444,7 +444,7 @@ def _sent_spend_bound(
     if (turns := backend.get("max_turns")) is None:
         raise OperatorInputError(f"{where} declares no `max_turns`, so its sends have no bound")
     summarized = _TERMINUS_SUMMARY_CALLS if backend.get("enable_summarize", True) else 0
-    # Our client holds each send at the dearest host: its gateway route falls back, capped.
+    # Our client holds each send at the dearest host that may answer it.
     limit = backend.get(_CONTEXT_LIMIT_KEY)
     return sent_llm_bound(
         home, where, pair, cfg.max_tokens,

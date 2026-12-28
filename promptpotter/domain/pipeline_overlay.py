@@ -101,14 +101,14 @@ def pinned_route(
 
 
 def pin_default_routes(pp: PipelineParams, schema: PipelineSchema) -> PipelineParams:
-    """Before the key: a node left to the gateway's choice of host is keyed as the host it gets."""
-    out = dict(pp.nodes)
-    for node, cfg in pp.nodes.items():
-        declared = schema.get_node(node)
-        provider = cfg.provider or (declared.provider if declared else None)
-        if route := pinned_route(cfg.model, cfg.route_order, provider, schema.default_routes):
-            out[node] = cfg.model_copy(update={"route_order": route})
-    return pp.with_nodes(out)
+    """Before the key: a node left to the gateway's choice of host is keyed as the host it gets, if its backend reads one."""
+    pinned = {
+        node: cfg.model_copy(update={"route_order": route})
+        for node, cfg in pp.nodes.items()
+        if (declared := schema.get_node(node)) and declared.reads("route_order")
+        if (route := pinned_route(cfg.model, cfg.route_order, cfg.provider or declared.provider, schema.default_routes))
+    }
+    return pp.with_nodes({**pp.nodes, **pinned})
 
 
 def output_contract(laid: Mapping[str, Mapping[str, object]], schema: PipelineSchema) -> dict[str, dict[str, object]]:

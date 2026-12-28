@@ -1,8 +1,8 @@
 # The shipped model catalogue (`infrastructure/llm/model_catalogue.py`). The host's
 # `<data root>/model_catalogue.yaml` lies over it key by key: a row there adds a model or moves one
 # of these with no release, and a `null` clears a key. A `profile` is MEASURED, read off a round whose
-# arms differ in `reasoning_effort`; it only narrows. `accepts` is a claim where no fetched card
-# says, and its `ranges` (`{temperature: {low: 0, high: 2}}`, a sampling key's stated range) refuse
+# arms differ in `reasoning_effort`; it only narrows. `accepts` is a claim over the fetched card's,
+# which states most models' thinking levels, and its `ranges` (`{temperature: {low: 0, high: 2}}`, a sampling key's stated range) refuse
 # a setting outside them at the selection: no row here states one, so every range is unknown until
 # a host's row does. `rate` (per provider, USD per million tokens) prices a model no fetched list holds.
 #
@@ -25,18 +25,17 @@ menu:
   deepseek/deepseek-v4.1-flash-1214: {optimizer: [none]}
   minimax/minimax-m3.1-flash: {optimizer: [low]}
   openai/gpt-6-luna: {optimizer: [none, low, medium]}
-  deepseek/deepseek-v4-flash:nitro: {optimizer: [none, low, medium]}
+  deepseek/deepseek-v4-flash:nitro: {optimizer: [none]}
   openai/gpt-oss-20b:nitro: {optimizer: [low, medium]}
-  z-ai/glm-5.3-flash: {optimizer: [low, medium]}
+  z-ai/glm-5.3-flash: {optimizer: [low]}
   openai/gpt-oss-120b:nitro: {optimizer: []}
   anthropic/claude-haiku-5.5: {optimizer: []}
   google/gemini-3-flash-preview: {optimizer: []}
 models:
   deepseek/deepseek-v4-flash:
     profile: {min_max_tokens: 8000}
-  # Thinks at `high` unless told not to. A send may fall back within its route's price, so the route
-  # is two hosts, and no third that lets DekaLLM or Pareto Inference in: both write `l1_generate`'s
-  # list to the token cap and never close it.
+  # Thinks at `high` unless told not to. DekaLLM and Pareto Inference, no hosts of it here, write
+  # `l1_generate`'s list to the token cap and never close it.
   deepseek/deepseek-v4.1-flash-1214:
     profile: {default_route: [primalabs, modelrun]}
     accepts: {reasoning_efforts: [none, low, high]}
@@ -63,3 +62,4 @@ models:
     profile: {refuses_efforts: [none]}
   qwen/qwen3.7-flash:
     profile: {indistinct_efforts: [minimal, low, medium, high]}
+    accepts: {reasoning_efforts: [none, minimal, low, medium, high]}

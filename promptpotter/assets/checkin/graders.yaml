@@ -85,7 +85,7 @@ simpleqa:
 
     Just return the letters "A", "B", or "C", with no text around it.'''
   simpleqa: >-
-    score_of(model("openai/gpt-oss-120b", render(simpleqa_rubric, question=question, target=ground_truth, predicted_answer=answer), provider="groq", temperature=0.0, max_tokens=1024), {"A": 1.0, "B": 0.0, "C": 0.0}, pick="first", labels={"A": "CORRECT", "B": "INCORRECT", "C": "NOT_ATTEMPTED"})
+    score_of(model("openai/gpt-oss-120b", render(simpleqa_rubric, question=question, target=ground_truth, predicted_answer=answer), provider="groq", temperature=0.0, max_tokens=8000), {"A": 1.0, "B": 0.0, "C": 0.0}, pick="first", labels={"A": "CORRECT", "B": "INCORRECT", "C": "NOT_ATTEMPTED"})
 
 sealqa:
   sealqa_rubric: |-
@@ -161,7 +161,7 @@ sealqa:
 
     Just return the letters "A", "B", or "C", with no text around it.'''
   sealqa: >-
-    score_of(model("openai/gpt-oss-120b", render(sealqa_rubric, question=question, target=ground_truth, predicted_answer=answer), provider="groq", temperature=0.0, max_tokens=1024), {"A": 1.0, "B": 0.0, "C": 0.0}, pick="first", labels={"A": "CORRECT", "B": "INCORRECT", "C": "NOT_ATTEMPTED"})
+    score_of(model("openai/gpt-oss-120b", render(sealqa_rubric, question=question, target=ground_truth, predicted_answer=answer), provider="groq", temperature=0.0, max_tokens=8000), {"A": 1.0, "B": 0.0, "C": 0.0}, pick="first", labels={"A": "CORRECT", "B": "INCORRECT", "C": "NOT_ATTEMPTED"})
 
 evidence_retrieval:
   evidence_retrieval_rubric: |-
@@ -191,7 +191,7 @@ evidence_retrieval:
 
     Just return the letter "A", "B", or "C", with no text around it.'''
   evidence_retrieval: >-
-    score_of(model("openai/gpt-oss-120b", render(evidence_retrieval_rubric, question=question, trace=tail(trace, 6000)), provider="groq", temperature=0.0, max_tokens=1024), {"A": 1.0, "B": 0.5, "C": 0.0}, pick="last", labels={"A": "SETTLED", "B": "PARTIAL", "C": "MISSING"})
+    score_of(model("openai/gpt-oss-120b", render(evidence_retrieval_rubric, question=question, trace=tail(trace, 6000)), provider="groq", temperature=0.0, max_tokens=8000), {"A": 1.0, "B": 0.5, "C": 0.0}, pick="last", labels={"A": "SETTLED", "B": "PARTIAL", "C": "MISSING"})
 
 answer_grounding:
   answer_grounding_rubric: |-
@@ -217,4 +217,4 @@ answer_grounding:
 
     Just return the letter "A", "B", or "C", with no text around it.'''
   answer_grounding: >-
-    score_of(model("openai/gpt-oss-120b", render(answer_grounding_rubric, question=question, predicted_answer=answer, trace=tail(trace, 6000)), provider="groq", temperature=0.0, max_tokens=1024), {"A": 1.0, "B": 0.5, "C": 0.0}, pick="last", labels={"A": "GROUNDED", "B": "PARTIAL", "C": "UNGROUNDED"})
+    score_of(model("openai/gpt-oss-120b", render(answer_grounding_rubric, question=question, predicted_answer=answer, trace=tail(trace, 6000)), provider="groq", temperature=0.0, max_tokens=8000), {"A": 1.0, "B": 0.5, "C": 0.0}, pick="last", labels={"A": "GROUNDED", "B": "PARTIAL", "C": "UNGROUNDED"})

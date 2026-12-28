@@ -211,10 +211,8 @@ def gateway_body(
     route_order: Sequence[str] | None,
     reasoning_effort: str | None,
     max_price: PriceTier | None,
-    allow_fallbacks: bool,
 ) -> dict[str, Any] | None:
-    """OUR send is held at its dearest host (`_sent_ceiling`), so fallbacks stay on and ``max_price`` caps the answerer;
-    a THIRD PARTY's sender caps no host, so none off the route may answer."""
+    """A route names the hosts that may answer, and no other steps in for them; ``max_price`` caps what any may ask."""
     if spec is None or not spec.gateway:
         if route_order:
             raise ValueError(
@@ -227,7 +225,7 @@ def gateway_body(
     if max_price is not None:
         route["max_price"] = {"prompt": max_price.input * 1_000_000, "completion": max_price.output * 1_000_000}
     if route_order:
-        route |= {"order": list(route_order), "allow_fallbacks": allow_fallbacks}
+        route |= {"order": list(route_order), "allow_fallbacks": False}
     if route:
         body["provider"] = route
     # The gateway's spelling: a third party's sender drops the top-level field for unlisted models.
@@ -310,6 +308,12 @@ def _llm_response(landed: _ParsedReply, provider_name: str) -> LLMResponse:
     )
 
 
+def _hosts_asked(request_params: Mapping[str, Any]) -> str:
+    """The hosts that alone may answer it, as a failure names them; empty where the gateway picks."""
+    order = request_params.get("provider", {}).get("order")
+    return f" on {' or '.join(order)}" if order else ""
+
+
 def _request_params(
     spec: ProviderSpec, provider: str, request: ChatRequest, ceiling: RateCeiling | None
 ) -> dict[str, Any]:
@@ -327,7 +331,6 @@ def _request_params(
         route_order=request.route_order,
         reasoning_effort=request.reasoning_effort,
         max_price=None if ceiling is None else ceiling.dearest(),
-        allow_fallbacks=True,
     )
     # Top-level only off a gateway, and omitted when unset: a provider must never see a null.
     if body is None and request.reasoning_effort is not None:
@@ -348,12 +351,8 @@ def _request_params(
 
 
 async def _sent_ceiling(home: Path, provider: str, request: ChatRequest) -> RateCeiling | None:
-    """What *request*'s send is priced at most: the dearest host that may answer it, a fallback off its pinned
-    `route_order` only within the pinned hosts' price, which its body's ``max_price`` lays; the surcharge, the fee and
-    the longest reply are every such host's, since no body caps them."""
-    order = tuple(request.route_order or ())
-    pinned = await hold_ceiling(home, request.model, provider, hosts=order) if order else None
-    return await hold_ceiling(home, request.model, provider, cap=None if pinned is None else pinned.dearest())
+    """What *request*'s send is priced at most: the dearest host that may answer it."""
+    return await hold_ceiling(home, request.model, provider, hosts=tuple(request.route_order or ()) or None)
 
 
 def _sent_bound(spec: ProviderSpec, request_params: Mapping[str, Any], ceiling: RateCeiling | None) -> SendBound:
@@ -424,6 +423,7 @@ class OpenAICompatibleClient:
         label: CallLabel,
         *,
         model: str,
+        hosts: str,
         bound: SendBound,
         send: Callable[[], Awaitable[_R]],
         billed: Callable[[_R], Billed | None],
@@ -466,10 +466,11 @@ class OpenAICompatibleClient:
                             wire = isinstance(exc, httpx.HTTPError | FailedSendError)
                             if not wire and outcome.failure is not ErrorCategory.CONNECTION:
                                 raise
-                            what = f"{self._provider_name} {label.node}"
+                            what = f"{self._provider_name} {label.node}{hosts}"
                             wait = budget.resend_wait(what, type(exc).__name__, lost=not outcome.resendable)
                             if wait is None:
-                                raise FailedSendError(outcome) from exc
+                                said = f"asked{hosts}: {outcome.detail}" if hosts else outcome.detail
+                                raise FailedSendError(outcome._replace(detail=said)) from exc
                         else:
                             backpressure.eased(ticket)
                             admission.close(answered(billed(reply)))
@@ -640,6 +641,7 @@ class OpenAICompatibleClient:
         response, booked = await self._admitted_send(
             label,
             model=request_params["model"],
+            hosts=_hosts_asked(request_params),
             bound=_sent_bound(self._spec, request_params, ceiling),
             send=send,
             billed=ChatReply.bill,
@@ -669,7 +671,8 @@ class OpenAICompatibleClient:
         raise_if_request_too_large(exc, self._provider_name)
         raise_if_context_overflow(exc, self._provider_name)
         if exc.response.status_code == 404:
-            raise ValueError(f"{self._provider_name} does not serve model {request_params['model']!r}: {exc}") from exc
+            asked = f"{request_params['model']!r}{_hosts_asked(request_params)}"
+            raise ValueError(f"{self._provider_name} does not serve model {asked}: {exc}") from exc
         if (generated := failed_generation(exc)) is None:
             return None
         return ChatReply.model_validate(

@@ -17,15 +17,13 @@ roots, never rows. The roots stand in the order they are built.
 Keys a landing moves: **P** potter's behaviour key · **B** every built-in's key or `WORLD` · **L** the landing key (a
 reset only where run data no longer loads) · **T** a treatment digest, cell address or bank cut.
 
-## R43 · Every choice a run makes is a filed decision
+## R24 · One wire model per subject; a surface words nothing; a served field has a reader
 
-A resume, `ab`, the tree and a pin make a run's filed decisions again to say whether it would have gone another way; a choice filed as
-state alone is never asked. Next · keys: P B · files: `application/optimizers/{levi,gepa,capo}/members.py`, `domain/records/decision.py`.
+Next · keys: none · files: `webapp/components/ingest/IngestConversation.tsx`.
 
-- **levi's and gepa's winners cannot part under another formula** (rt-whatif, 12-28): levi files one decision, `proxy_selected` in
-  round 1, and gepa only `stage_gate`, so each such round reads "no decision it recorded lands elsewhere", unasked. capo's
-  `PopulationKept` names no candidate it stands on. **Re-test:** list each round's `Replayed` kinds over the levi and gepa legs; levi's
-  rounds 2 to 4 hold none.
+- **A refused edit leaves its box as typed** (rt-clear, 12-28): the check-in's box stays empty and reads "inherit", and the reason stands
+  below the fold by the Start button (`IngestConversation.tsx`). Root: a refused edit puts its box back to what runs and says why at the
+  box. It changes the page, so it waits for the operator. **Re-test:** empty `max_tokens` on a shipped dataset, on a phone.
 
 ## R07 · Who an account is, is a log; `user.json`, grants and tokens are folds
 

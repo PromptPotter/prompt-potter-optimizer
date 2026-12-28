@@ -227,14 +227,8 @@ def refuse_off_contract(pipeline_params: PipelineParams, schema: PipelineSchema)
 
 
 def call_refusal(home: Path, calls: Iterable[tuple[str, NodeCall]]) -> OperatorInputError | None:
-    """What the models of *calls*, each by its seat, do not take of them (`capabilities.py::call_refusals`). A judge's
-    answer limit is its text's own, never judged."""
-    refused = [
-        f"{seat}: {r.why}"
-        for seat, call in calls
-        for r in call_refusals(home, call)
-        if (seat, r.key) != (JUDGE_SEAT, "max_tokens")
-    ]
+    """What the models of *calls*, each by its seat, do not take of them (`capabilities.py::call_refusals`)."""
+    refused = [f"{seat}: {r.why}" for seat, call in calls for r in call_refusals(home, call)]
     return OperatorInputError("; ".join(refused), code="pipeline_config_invalid") if refused else None
 
 

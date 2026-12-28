@@ -534,8 +534,6 @@ class ParamFacts(FrozenModel):
     open: bool = False
     # A `narrow` TOOK it away — a lock — as against a key the dataset never offered.
     held: bool = False
-    # A CAMPAIGN narrowed its values: a model's ladder replaces a dataset default, never these.
-    narrowed: bool = False
     # Its JSON Schema as the declaration states it (`optimizer.param_schemas`); `None` where it states a type alone.
     value_schema: dict[str, Any] | None = None
 
@@ -592,10 +590,6 @@ class PipelineNode(FrozenModel):
     def prompt_fields_held(self) -> set[str]:
         """The prompt fields a `narrow` held, which no search may write."""
         return {k for k, f in self.params.items() if f.held and k in self.prompt_fields}
-
-    @property
-    def param_values_narrowed(self) -> set[str]:
-        return {k for k, f in self.params.items() if f.narrowed}
 
     @property
     def param_types(self) -> dict[str, str]:
@@ -1044,7 +1038,7 @@ CapabilityMenu = dict[str, dict[str, ModelCapability]]
 CAPABILITY_ANSWERED_PARAMS: frozenset[str] = frozenset({"reasoning_effort"})
 
 # NOMINAL rung order, never a measured cost. `default` omits the field, so it has no position.
-_EFFORT_LADDER_ORDER: tuple[str, ...] = ("none", "minimal", "low", "medium", "high")
+_EFFORT_LADDER_ORDER: tuple[str, ...] = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
 
 
 def sent_effort(effort: str | None) -> str | None:
@@ -1188,10 +1182,8 @@ class PipelineSchema(FrozenModel):
         if offered is None:
             struck = set(answered.refused_efforts) if answered else set()
             return declared if declared is None else [r for r in declared if r not in struck]
-        # The model may strike a rung a campaign kept, never hand back one the operator took away.
-        if param in node.param_values_narrowed and declared is not None:
-            return [rung for rung in offered if rung in set(declared)]
-        return list(offered)
+        # The model strikes a rung the node declares, and adds none.
+        return [rung for rung in offered if declared is None or rung in declared]
 
     def effort_floor(self, node: PipelineNode) -> str | None:
         """``None`` on an unknown model with no declared ladder: the field is then omitted."""
@@ -1350,9 +1342,7 @@ class PipelineSchema(FrozenModel):
                 if allowed is not None and len(allowed) > 1 and run is not None and str(run) not in allowed:
                     allowed = [str(run), *allowed]
                 if allowed is not facts.allowed:
-                    # A list restating the declaration closed nothing.
-                    narrowed = facts.narrowed or set(allowed or ()) != set(facts.allowed or ())
-                    update |= {"allowed": allowed, "narrowed": narrowed}
+                    update["allowed"] = allowed
                 params[key] = facts.model_copy(update=update)
             out.append(n.model_copy(update={"params": params}))
         return self.model_copy(update={"declared_nodes": out})

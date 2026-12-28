@@ -30,7 +30,7 @@ class Profile(FrozenModel):
     refuses_efforts: frozenset[str] = frozenset()
     # Never subtracted, only reported. `None` is unprobed; `frozenset()` is probed, all distinct.
     indistinct_efforts: frozenset[str] | None = None
-    # The hosts a gateway tries for a node naming none: hosts of one model disagree systematically.
+    # The hosts a gateway answers it on, and no other: hosts of one model disagree systematically.
     default_route: tuple[str, ...] = ()
 
 
@@ -67,6 +67,10 @@ class CatalogueRow(FrozenModel):
     # Per provider, read by `pricing.py` alone, over the floor and the fetched list.
     rate: dict[str, RowRate] = Field(default_factory=dict)
     note: str = ""
+
+    @property
+    def measured(self) -> Profile:
+        return self.profile or Profile()
 
 
 type MenuSeat = Literal["task", "optimizer"]
@@ -115,5 +119,6 @@ def catalogue(home: Path) -> CatalogueFile:
     return derived(("model catalogue", host_catalogue(home)), of=catalogue_files(home), compute=lambda: _laid(home))
 
 
-def model_row(home: Path, model: str) -> CatalogueRow | None:
-    return catalogue(home).models.get(normalize_model_id(model))
+def model_row(home: Path, model: str) -> CatalogueRow:
+    """*model*'s row; one stating nothing where none is filed."""
+    return catalogue(home).models.get(normalize_model_id(model)) or CatalogueRow()

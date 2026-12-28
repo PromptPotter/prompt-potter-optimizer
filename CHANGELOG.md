@@ -15,6 +15,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **A start or a round with a fifth or more of its answers cut off at their token limit says so**, and names what to change. Such a start waits for your word. Until now it read as healthy, or blamed the form of the replies.
 - **A setting is locked by one switch**: `--set config.optimizer_narrowing.<node>.<setting>.open=true` at a terminal, the padlock on the page. `allowed` beside it lists the values. A single allowed value no longer closes a setting, and opening one the dataset does not offer is refused by name. A definition or script that states `param_keys` or `param_allowed_values` under `optimizer_narrowing` says it this way now.
+- **A setting is changed one way everywhere**: `--set config.<path>=<value>` on `new`, `resume` and the check-in, and one `config` object in the API (`mint-campaign`, a root, `fork-cycle`) and in `run_campaign`. `resume --steer NODE.PARAM=VALUE` is `--set config.pipeline_overlay.NODE.PARAM=VALUE`, and a root's `config_overrides` is `config.optimization`. `null` clears a setting, and an emptied one stays empty. A path nobody may set there is refused by its name. `new NAME --config FILE` lies over the dataset's own settings, where it replaced them all. A fork records only what you changed.
 - **A saved dataset takes the same check-in as a new file**, so it too learns whether its answers are a fixed list of labels. A yes is written into the dataset, and a campaign that ran without the labels then asks for a fresh start.
 - **The check-in decides by itself whether the answers are a fixed list of labels** where your rows or files show it, and asks only when unsure. Until now you confirmed it each time.
 - **An answer in the check-in joins the task's text**, and an edit keeps the other open questions. Until now each edit cleared them, and an answer replaced the text.
@@ -22,7 +23,25 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **potter's second layer judges the edits**: whether they differ enough and aim at real failures. Its note reaches the writer until a round wins. Until now its reasons reached no other layer.
 - **The admin bot's daily visitor message names the install's address and counts a scraper as no person**: a person's browser ran a page of the app. Its "unsure" line is gone.
 - **Picked rounds add up on the page**: with samples or rounds picked, the chart compares candidates only on the questions the origin and those rounds' winners all answered. The rest are drawn dashed.
+- **Picking questions no longer moves a round's winner** in the candidates' tree: the winner is the one the run chose, and the levels answer the pick. The run left behind by a rewind names the formula its comparison is read under, and a metric of your own shows its formula's unit, or none.
 - **Every winner is asked the origin's first 20 questions** (`origin_panel_cells`, was 0), so its lift over the origin shows by default. That is up to 20 more answers per winner, and no decision reads them. A larger value than the origin was asked is no longer refused.
+- **A candidate says in one sentence why it won or lost**, beside its score on every page and at the terminal.
+- **Verify says its price before you press it**, and its result stands beside the candidate's score.
+- **Every optimizer offers the same ten models**, and a free account sees those its start takes. An install's own free-tier file or optimizer manifest deletes its model list.
+- **A start is refused where it asks for what will not be sent**: a host on a TermNorm node, or a thinking level the model does not offer. Both were taken in silence.
+- **Resume and Fork say at the press why they cannot run**: the backend gives no answer within 5 seconds, the definition changed, or the money does not reach. Until now the run began first and then stopped.
+- **A score is always named and reads alike**: "fitness 85% against C0's 25%", with the rule that chose at a tie. A plain score shows three digits. The chart's reading line, Leader's table, the constant's floor and the origins' list say it too, and potter's, levi's and gepa's prompts.
+- **Dropped rows whose answer is an object**, `{"vendor": "Alder", "total": 12.5}`, **are graded field by field**, and the critique reads which field a reply missed. Until now only lists of accepted values were recognised.
+- **A rewind onto a formula whose grader never saw the kept rounds is refused**, naming the grader, where it went on from rounds that read unscored.
+- **A call that left and reported no bill is said unknown in the run's spend too**, as in its row, and a ceiling counts the most it may have cost. A run whose host fails often reaches its ceiling sooner.
+- **Eight more shipped datasets offer the model and the thinking level**, both locked until a person opens them.
+- **Sentences that said what a run did not do are corrected**: a comparison's `p` names its own test, a level's band stays between 0 and 1, a candidate's two levels say which cells they are on, a rewound run's end card counts the rounds that stand, and a forked-on cycle's timeline shows its own steps.
+- **Emptying a setting takes its value away**, whoever set it: the dataset, the campaign or the candidate. Where nobody set one, or no run goes without it, the change is refused by name. Until now such a run could start and keep the old value.
+- **An open page asks only for what moved.** A run with its dashboard open takes about 40% less of the server's processor time, with the chat open about 20% less.
+- **The default host is part of what a run records**, so an update that moves it asks an open campaign for a fresh start.
+- **A named host is the one that answers**, whether the model's row or the node's `route_order` names it. Until now any other host within its price could step in. When all named ones are down, the call waits or fails and says whom it asked.
+- **The thinking levels a model offers come from OpenRouter's own list**, where five were guessed: `minimal`, `xhigh` and `max` run where a model has them, and `medium` is refused where it does not. The free tier offers DeepSeek V4 flash at `none` and GLM 5.3 flash at `low` alone, the levels both really have.
+- **capo drops no candidate before it has answered `elimination_n_min` questions**, as every other race does.
 - **API: a run's spend has one shape**, a `total` and one row per kind with the same fields in each: in `export.json` (version 12), the dashboard's `spend_metered`, and the JSON answer of `new` and `resume`.
 - **API: one live stream.** `GET /feed?address=<cycle>` carries that run's lines beside every move, resumed on `since`; `/cycles/{address}/events:subscribe` is gone.
 
@@ -30,11 +49,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - **Several windows side by side keep up over plain HTTP**: a page holds one live stream where it held two.
 - **Steer & fork takes the first press on Confirm** after you type in a prompt field.
+- **A model or thinking level typed on an upload is the one that runs.** On a free account the first model of its list took its place without a word; now Start names the models it may use. An upload's file states the model its start resolved, so a later release does not move it.
+- **A finished score no longer moves.** Where a grading model gave no answer for a question and one arrived later, a held-out score changed without a word. It now stays as it was made; one with too many gaps says that a resume or the held-out button sends it again.
+- **A comparison shows a campaign under the formula its live run uses**, where a rewind under another formula left it under the old one. Its campaigns are read under the formula most of them share, and one graded otherwise is named, not dropped in silence.
+- **A question that was asked again costs what all its asks cost**, in the candidate's bill, the run and the export. Until now it cost its last answer alone. A formula's `cost` and `tokens` read the answer that came and none of the lost asks, so a backend's bad minute moves no score.
+- **An answer that never comes is asked for at most twice in self-optimization too**, where an inner run was started again and asked up to four times. Such a cell is now a gap that a resume fills.
+- **A backend that reports no tokens reads "—"**, never an estimate from the text's length, and so does a candidate's sum with one ask whose usage nobody read. `unread_sends` is no name a formula can read any more.
+- **A second start right after a first is no longer refused** as "still being admitted".
+- **An applied check-in proposal leaves the page at once**, and the others stay after an edit or a reload.
+- **The export holds each candidate's bill** (`spend`, `launches_unreplayed`), where both were empty.
 
 ### Removed
 
+- **The snippet library beside a prompt**: each field of a prompt is a plain text box. Block packs go with it: the `packs` setting (node `block_pool`), the `block_packs/` folders, `GET /library` and `snippet_versions` in a start or a fork. A file that states `packs` is refused until the line is deleted. Phrasings earned in past runs and example rows stay.
 - **potter's settings `dispatch`, `shape`, `read_order` and `refit`** (node `pobb`) and **`pool_parent`** (node `paired_election`): the way potter ships is now the only one. A file that states one is refused until the line is deleted.
 - **The working copies of each run's log**, kept under `.cache/fold-checkpoints`. The first page after a restart takes some three seconds longer with 18 runs. Delete that folder: `land-data` refuses files it no longer names. Delete `measurements/sample_folds` with it: the tally of settings that peaked and questions that always fail is gone too, and no page showed it. The storage page's row, `working_copy_bytes` and the `home:fold-checkpoints` health line go with them.
+- **`optimization.determinism.seed`**: no call ever sent it. A file that states it is refused until the line is deleted.
+- **Bundled prices of hosts PromptPotter does not call.** It ships those of openai, openrouter, anthropic and groq; any other host has a price from the first daily download.
 
 ## [0.9.3] — 2026-12-27
 

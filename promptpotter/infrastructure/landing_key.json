@@ -44,7 +44,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.",
-  "key": "76f716c27a2307f3",
+  "key": "0f06e04d193199fb",
   "kinds": {
     "account opening lock": "7389225e5e11d2f3",
     "admission lock": "18e16ac73a615ae6",
@@ -72,7 +72,7 @@
     "cycle dashboard": "d03963a52e724ff2",
     "cycle export": "56a1ccb65c32abf6",
     "cycle job log": "af0f44e9f58a4a27",
-    "cycle ledger": "dad3a4717f0e12cd",
+    "cycle ledger": "bf225c6a46a5f7b1",
     "cycle manifest": "b17d40a10f2c6bd4",
     "cycle optimized surface": "0ad2e05836508d82",
     "cycle readout": "6100fa96ddabdb8d",
@@ -90,7 +90,7 @@
     "draft dashboard": "b4a28a872ab5ee55",
     "draft export": "c4b3134deafbecdb",
     "draft job log": "a00e2087b991bba6",
-    "draft ledger": "ceca6618bdef3a6c",
+    "draft ledger": "f5d46b0e9f3114c5",
     "draft manifest": "ead9bf6b61f71840",
     "draft optimized surface": "5501239a79c064ba",
     "draft readout": "9a6e8d6bc8389107",
@@ -107,7 +107,7 @@
     "machine slot": "ed1fdcf2df865b0a",
     "materialized dataset": "cfd6406e42aee2b2",
     "materialized panel": "33180ffcfe6ecbb6",
-    "model capabilities": "b0642d629ee70f58",
+    "model capabilities": "2faf7ef1bdc6ad58",
     "model catalogue": "b88a7a832894c983",
     "model rates": "37044fbfb82740bb",
     "operator notices": "830173b6577e429e",
@@ -126,7 +126,7 @@
     "task context claim": "5069adbbeea4c023",
     "upload": "332d4b274086e276",
     "user": "3c5f2e93f46f2d01",
-    "workspace ledger": "a3207cf8b917b9d8"
+    "workspace ledger": "9c11082fab2a845e"
   },
   "members": {
     "adaptive_queue": "4d7566e680d94ad5",
@@ -169,7 +169,7 @@
     "promptpotter": "80d69c006ed3d0cc"
   },
   "tables": {
-    "record": "5c9b7319a1b1b2e7",
+    "record": "27cf2fa234140a5c",
     "reply": "201c1c890b0f6389",
     "state": "1f1d2527faec9448"
   }

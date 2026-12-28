@@ -2,7 +2,6 @@ import difflib
 import logging
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime, timedelta
-from functools import partial
 from pathlib import Path
 from typing import NamedTuple
 
@@ -10,9 +9,15 @@ from pydantic import AwareDatetime, TypeAdapter, ValidationError
 
 from promptpotter.domain.pipeline_overlay import normalize_model_id
 from promptpotter.domain.pipeline_params import NodeCall
-from promptpotter.domain.pipeline_schema import CapabilityMenu, LLMSpendBound, ModelCapability, PipelineSchema
+from promptpotter.domain.pipeline_schema import (
+    CapabilityMenu,
+    LLMSpendBound,
+    ModelCapability,
+    PipelineSchema,
+    sent_effort,
+)
 from promptpotter.domain.strict_model import StrictModel, filed_json
-from promptpotter.infrastructure.llm.model_catalogue import CATALOGUE_FILE, CatalogueRow, catalogue, model_row
+from promptpotter.infrastructure.llm.model_catalogue import CATALOGUE_FILE, catalogue, model_row
 from promptpotter.infrastructure.llm.openai_compat import PROVIDER_REQUEST_PARAMS
 from promptpotter.infrastructure.llm.pricing import lookup_rate
 from promptpotter.infrastructure.llm.registry import openai_compat_spec
@@ -31,9 +36,6 @@ CAPABILITIES_CACHE = "model_capabilities.json"
 _EFFORT_PARAM = "reasoning_effort"
 _REASONING_PARAM = "reasoning"
 
-STANDARD_EFFORT_LADDER: tuple[str, ...] = ("none", "default", "low", "medium", "high")
-"""``assets/optimizers/potter/pipeline.yaml`` lists exactly these five by hand: change both."""
-
 
 class TopProvider(StrictModel):
     max_completion_tokens: int | None = None
@@ -41,6 +43,12 @@ class TopProvider(StrictModel):
 
 class Architecture(StrictModel):
     modality: str | None = None
+
+
+class Reasoning(StrictModel):
+    """The levels a listing says its model takes, highest first; null where it names none."""
+
+    supported_efforts: list[str] | None = None
 
 
 class CatalogueEntry(StrictModel):
@@ -52,6 +60,7 @@ class CatalogueEntry(StrictModel):
     context_length: int | None = None
     top_provider: TopProvider = TopProvider()
     architecture: Architecture = Architecture()
+    reasoning: Reasoning | None = None
 
 
 class _Catalogue(StrictModel):
@@ -90,55 +99,29 @@ def _cached(home: Path) -> CapabilitiesCache | None:
 
 def resolve_model_capabilities(home: Path, model: str, provider: str) -> ModelCapability:
     """The fetched card, the catalogue row's `accepts` claim over it, its `profile` narrowing both."""
-    key = normalize_model_id(model)
     # The table a bill is computed from, never the snapshot's `pricing` — that is one gateway's.
     rate = lookup_rate(home, model, provider or None)
-    row = model_row(home, model) or CatalogueRow()
-    profile, claimed = row.profile, row.accepts
-    cached = _cached(home)
+    row = model_row(home, model)
+    measured, cached, key = row.measured, _cached(home), normalize_model_id(model)
     record = cached.models.get(key) if cached is not None else None
     listed = record or CatalogueEntry(id=key)
-    answer = partial(
-        ModelCapability,
-        model=model,
-        provider=provider,
-        input_usd_per_mtok=_per_mtok(rate.input_cost_per_token if rate else None),
-        output_usd_per_mtok=_per_mtok(rate.output_cost_per_token if rate else None),
-        # Measured, so it narrows every arm below: an unknown catalogue entry included.
-        refused_efforts=sorted(profile.refuses_efforts) if profile else [],
-        context_length=claimed.context_length or listed.context_length,
-    )
-
-    if claimed.reasoning_efforts is not None:
-        offered, source = list(claimed.reasoning_efforts), "catalogue"
-        note = row.note or f"Declared in the host's {CATALOGUE_FILE}."
-    elif record is not None:
-        offered, source = list(STANDARD_EFFORT_LADDER), "openrouter"
+    stated, note = row.accepts.reasoning_efforts, row.note or f"Declared in {CATALOGUE_FILE}."
+    if stated is None and listed.reasoning and (levels := listed.reasoning.supported_efforts) is not None:
+        stated, note = levels[::-1], "As the gateway's model list states them."
+    # Not subtracted: an indistinct rung is legal. `None` stays `None` — `[]` claims "distinct".
+    offered, indistinct = stated, measured.indistinct_efforts
+    if stated is None:
         note = (
-            "Catalogue lists reasoning_effort."
-            if _EFFORT_PARAM in (record.supported_parameters or [])
-            else "Catalogue lists no reasoning_effort — which does not mean the rungs are inert here."
+            "No list states its thinking levels: every one the node declares is offered but those measured to "
+            f"fail. State them in the host's {CATALOGUE_FILE}."
         )
     else:
-        return answer(
-            reasoning_efforts=None,
-            reasoning_note=(
-                "Not in the install's catalogue snapshot — every value the node declares is offered "
-                f"but those measured to fail. Declare it in the host's {CATALOGUE_FILE} if that is wrong."
-            ),
-            source="unknown",
-        )
-
-    indistinct: list[str] | None = None
-    if profile is not None:
-        if refused := profile.refuses_efforts & set(offered):
-            offered = [rung for rung in offered if rung not in refused]
-            note += f" Measured to REFUSE {', '.join(sorted(refused))}, so not offered."
-        # Not subtracted: an indistinct rung is legal. `None` stays `None` — `[]` claims "distinct".
-        if profile.indistinct_efforts is not None:
-            indistinct = sorted(profile.indistinct_efforts & set(offered))
-            if indistinct:
-                note += f" Measured INDISTINCT from each other: {', '.join(indistinct)}."
+        offered = [rung for rung in stated if rung not in measured.refuses_efforts]
+        indistinct = indistinct and indistinct & set(offered)
+    if measured.refuses_efforts:
+        note += f" Measured to REFUSE {', '.join(sorted(measured.refuses_efforts))}, so not offered."
+    if indistinct:
+        note += f" Measured INDISTINCT from each other: {', '.join(sorted(indistinct))}."
 
     # An absent list is UNKNOWN (`None`), never "supports none".
     unsupported: list[str] | None = None
@@ -146,11 +129,17 @@ def resolve_model_capabilities(home: Path, model: str, provider: str) -> ModelCa
         # Listed under `reasoning` alone, a model still honours `reasoning_effort` on the wire.
         accepted = set(params) | ({_EFFORT_PARAM} if _REASONING_PARAM in params else set())
         unsupported = sorted(PROVIDER_REQUEST_PARAMS - accepted)
-    return answer(
+    return ModelCapability(
+        model=model,
+        provider=provider,
+        input_usd_per_mtok=_per_mtok(rate.input_cost_per_token if rate else None),
+        output_usd_per_mtok=_per_mtok(rate.output_cost_per_token if rate else None),
+        refused_efforts=sorted(measured.refuses_efforts),
+        context_length=row.accepts.context_length or listed.context_length,
         reasoning_efforts=offered,
         reasoning_note=note,
-        indistinct_efforts=indistinct,
-        source=source,
+        indistinct_efforts=None if indistinct is None else sorted(indistinct),
+        source="catalogue" if row.accepts.reasoning_efforts is not None else "openrouter" if record else "unknown",
         unsupported_params=unsupported,
         display_name=listed.name or "",
         max_output_tokens=listed.top_provider.max_completion_tokens,
@@ -172,21 +161,20 @@ def call_refusals(home: Path, call: NodeCall) -> Iterator[CallRefusal]:
     nothing."""
     if not (model := call.model):
         return
-    row = model_row(home, model) or CatalogueRow()
+    row = model_row(home, model)
     for key, stated in row.accepts.ranges.items():
         if (value := getattr(call, key)) is not None and not stated.low <= value <= stated.high:
             said = f"{stated.low:g}..{stated.high:g}"
             yield CallRefusal(
                 key, str(value), [said], f"{key} {value} lies outside {said}, which model {model!r} states"
             )
-    if (level := call.reasoning_effort) is not None:
+    if (level := sent_effort(call.reasoning_effort)) is not None:
         able = resolve_model_capabilities(home, model, call.provider or "")
         offered = able.reasoning_efforts
         if level in able.refused_efforts or (offered is not None and level not in offered):
             why = f"model {model!r} does not offer reasoning_effort {level!r}"
             yield CallRefusal(_EFFORT_PARAM, level, offered or [], f"{why}, only {offered}" if offered else why)
-    floor = row.profile.min_max_tokens if row.profile is not None else 0
-    if (limit := call.max_tokens) is not None and limit < floor:
+    if (limit := call.max_tokens) is not None and limit < (floor := row.measured.min_max_tokens):
         why = f"max_tokens {limit} is under the {floor} model {model!r} needs, which would think it away and answer nothing"
         yield CallRefusal("max_tokens", str(limit), [f">= {floor}"], why)
 
