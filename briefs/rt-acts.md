@@ -1,13 +1,20 @@
-# rt-acts: a press does what its button says, and no page offers one the viewer may not use
+# rt-acts: one served act, and one part that presses it (the trial alone)
 
-Base: `ad72984a52` on `origin/base/roots20`. Read `briefs/common.md`, `briefs/roots_common.md`, `docs/architecture.md` § 0 and § 0.5. The operator said yes to 1 and 2 on 28 December; 3 is a row of R24 in `docs/specs/code-debt-cleanup.md` ("A refused edit leaves its box as typed").
+Base: `d2279a1a7b` on `origin/base/roots39`. Read `briefs/common.md`, `briefs/roots_common.md`, `webapp/CLAUDE.md`, `docs/specs/webapp-v2.md`, `docs/specs/backbone-v2.md` (the three laws), `domain/phases.py` (`NextAct`, `worded_refusal`), `domain/command_payloads.py`.
 
-**1. A side branch leaves the running line running.** Forking off a running campaign pauses its parent today (`commands/launching.py::_taken`: "superseded by fork …"). A branch that keeps its parent as the campaign's line (an offshoot) pauses nobody; both share the campaign's ceiling already. A fork that TAKES the line pauses and supersedes as today. The rule is one question asked once, where the hop is planned, never a second flag. The sentence in `initialization/opening.py` and the docs then say what happens. Check what two runs of one campaign share: its book, its place on the machine, its dashboard, its Stop and Pause. Say what you found; a clash is a finding for the report, not a patch.
+**The operator's yes, 28 December:** four roots of the web app, one after the other; the page looks the same; each starts with the trial that can kill it. This is the third, and this chain is only its trial: another chain rebuilds the value editors meanwhile, so touch none of `NodeConfigEditor`, `RunLimitsControl`, `SchemaFields`, `node-config`.
 
-**2. Actions a viewer may not use are not shown.** On a run shared for reading (the host's example), a signed-in visitor sees Pause, Fork, Verify and the like, and pressing one answers with an error. What the viewer may do is one served answer for each run, read where the offers are made, for all of them; the page draws what is offered and nothing else. No list of buttons in the browser, no check in each component. The owner sees what stands today, unchanged.
+**Today.** 35 places in the page send a command, with 42 failure lines, 14 dialogs and 14 hand-written "…ing" words. The server says "you may do this, it does that, it costs so much, or here is why not" in about 14 forms (`RunAdmission`, `PassAdmission`, `BenchScore`, `VerifyOffer`, `DeleteAct`, `NextAct`, `RaisedCommand`, `StartPreview`, `ForkPreviewResponse`, `LensFork`, the skip and look-ahead refusals, `filable` with `refused_inside`, the draft's two refusals).
 
-**3. A refused edit puts its box back** to what runs, and says why at the box, not below the fold by the Start button. One place for every box of the check-in and the steer panel.
+**After.** One `Act`: what is sent, its label, what it does, what it costs, what it asks for, whether it wants a second yes, why not. One part draws it as a button or a menu line, with its dialog, wait, stop and failure.
 
-**Size:** smaller over the whole. No optimizer's request, decision or key moves.
-**Shared with a chain that runs beside you (rt-snip, which removes the snippet library):** `commands/launching.py`, `SteerForkPanel.tsx`; leave every line that names a snippet alone.
-Pictures, desktop and phone, before and after: the shared run as a visitor and as its owner; a refused edit; a running campaign with a side branch. Three links, each one commit, so each can be left out.
+**The trial.** Serve the acts of ONE campaign row and draw its menu and its dialogs from them (`CampaignMenu`, 266 lines, six acts). It dies if the menu does not end below about 80 lines, or if an act needs a special case. Then, without building them, take each of the other forms and say in one line whether `Act` holds it as it stands, and what it lacks: the answer is the count that fit.
+
+**Also ask of it:** which of the 14 forms fall, by name; what the terminal and the chat host print from the same act; what one more act costs to add, before and after; how a change of one word reaches the page.
+
+**If it lives,** the trial is one clean commit, smaller than what stood before, web and package together. If it dies, no commit, only the report.
+
+**Proof.** The same presses on both versions send the same commands: compare the bodies. Pictures before and after of the menu and each dialog, desk and phone. No optimizer's request, decision or key moves.
+
+**Rules.** No line in `CHANGELOG.md`. A size count that rises is stated in the commit's body, as the check prints it. The repository is public: a weakness somebody could use that `v0.9.3` also has is written nowhere, say only "one finding held back, ask me".
+**Report:** at most 70 lines, the decision first.
