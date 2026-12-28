@@ -83,6 +83,7 @@ def export_files(
     *,
     unit: MeasuredUnit,
     export: PromptExport | None,
+    prompt: str | None,
 ) -> ExportFiles:
     def required_export() -> PromptExport:
         if export is None:
@@ -94,6 +95,10 @@ def export_files(
 
     base = provenance.base
     match tier:
+        case "prompt":
+            if prompt is None:
+                raise ConflictError("The prompt tier has no prompt yet: this cycle's start prompt has not been sent")
+            return ExportFiles(f"{base}-prompt", {"prompt.txt": prompt})
         case "chat":
             return ExportFiles(f"{base}-chat", {"candidates.txt": chat_text(cycle, line, unit)})
         case "report":

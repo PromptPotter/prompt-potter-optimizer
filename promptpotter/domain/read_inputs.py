@@ -180,7 +180,7 @@ class CycleDashboardInput(CycleAddressed, ReadInput):
 class CycleExportInput(CycleAddressed, ReadInput):
     """One reading of the cycle, chosen by what its reader does next — the CLI's ``export --tier``.
 
-    ``chat`` and ``report`` are text to paste, ``deploy`` is ``export.json``; ``notebook`` and
+    ``prompt`` is the best prompt so far and nothing else; ``chat`` and ``report`` are text to paste, ``deploy`` is ``export.json``; ``notebook`` and
     ``package`` are several files, served as one zip. ``deploy`` and ``package`` are refused as a
     conflict until the cycle has written ``export.json``.
     """

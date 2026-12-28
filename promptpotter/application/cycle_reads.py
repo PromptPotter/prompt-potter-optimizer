@@ -9,6 +9,7 @@ from pathlib import Path
 from pydantic import Field
 from pydantic_core import to_json
 
+from promptpotter.application.bench.export import best_prompt
 from promptpotter.application.caller import Caller
 from promptpotter.application.exhibit import exhibit_marks, exhibit_stores, read_stores
 from promptpotter.application.hierarchy_listing import (
@@ -133,15 +134,8 @@ def export_cycle(stores: Stores, path: CyclePath, tier: ExportTier) -> ExportFil
     if not isinstance(dash, WarmingDashboard):
         unit, offset, line = dash.measured_unit, dash.at_offset, {c.address: c for c in dash.line}
     entry = subtree_cycle(stores, path)
-    standing = entry.facts.standing
-    selection = None if standing is None else standing.selection
-    closed = (
-        None
-        if selection is None
-        else closed_round(cycle.stores, hop, selection.round, resolved(cycle.stores, at).evaluator, moment=None)
-    )
-    arm = None if closed is None or selection is None else closed.arms.get(selection.key)
-    models = {} if arm is None else arm.individual.pipeline_params.models
+    rounds = cycle.stores.campaigns.standing_rounds(hop, moment=None)
+    crowned = max(rounds.crowns, default=None)
     return export_files(
         tier,
         entry,
@@ -152,12 +146,13 @@ def export_cycle(stores: Stores, path: CyclePath, tier: ExportTier) -> ExportFil
             cycle_id=hop.cycle_id,
             dataset_name=at.campaign.dataset_name,
             dataset_hash=at.campaign.declaration.spec.dataset_hash,
-            treatment=cycle.stores.campaigns.standing_rounds(hop, moment=None).treatment,
-            models=models,
+            treatment=rounds.treatment,
+            models={} if crowned is None else rounds.rounds[crowned].head.individual.pipeline_params.models,
             ledger_offset=offset,
         ),
         unit=unit,
         export=cycle.stores.campaigns.read_export(hop),
+        prompt=best_prompt(cycle.stores, at, alone=True) if tier == "prompt" else None,
     )
 
 

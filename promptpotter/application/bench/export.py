@@ -1,27 +1,84 @@
-"""A cycle's registry export: the one ``ExportProjection``."""
+"""A cycle's registry export and its best prompt as text: the one ``ExportProjection``."""
+
+from typing import ClassVar
 
 from promptpotter.application.bench.line import own_level
 from promptpotter.application.pipeline_resolve import drawn_partition, resolved
 from promptpotter.application.scoring.closed_rounds import closed_rounds
 from promptpotter.application.session import drawn_bank
 from promptpotter.config.settings import APP_VERSION
+from promptpotter.domain.arms import Measuring
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
+from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_state import LEDGER_SPEND, CycleState
-from promptpotter.domain.export import build_prompt_export
+from promptpotter.domain.export import build_prompt_export, prompt_text
+from promptpotter.domain.opt_search_point import OptSearchPoint
+from promptpotter.domain.records import CycleRecord
+from promptpotter.domain.records.passes import BenchScoredRecord
+from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord
+from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.run_standing import declared_selection
+from promptpotter.domain.search_point import strip_rendered_prompt
 from promptpotter.domain.spend_rows import MeteredSpend
+from promptpotter.domain.value_tree import visibility_of
 from promptpotter.infrastructure.store.io import write_text
 from promptpotter.infrastructure.store.read_model import Projection
 from promptpotter.infrastructure.store.stores import Stores
 
 
-class ExportProjection(Projection):
-    """The ONE writer of a cycle's ``export.json``, at its drainer's close: a run's or a pass's."""
+def _as_sent(stores: Stores, at: CampaignCycle, individual: OptSearchPoint) -> dict[str, dict[str, str]]:
+    """Off the records, as every reader renders it: the cycle's resolution and the bank it drew."""
+    drawn, res = drawn_partition(stores.campaigns, at.hop), resolved(stores, at)
+    demo = drawn.restored(drawn_bank(stores, drawn).samples).demo
+    return individual.scored_prompts(res.schema, res.read.laid.framing, demo=demo)
 
-    derives = "export.json"
+
+def best_prompt(stores: Stores, at: CampaignCycle, *, alone: bool = False) -> str | None:
+    """``optimized.txt``: the prompt the line last crowned, how good it was read and what it is sent with; the start
+    prompt, unscored, before round 0 closes; ``None`` before its walk opened. *alone*: the prompt and nothing else."""
+    rounds = stores.campaigns.standing_rounds(at.hop, moment=None)
+    facts = stores.campaigns.state(at.hop, CycleState.facts)
+    close = rounds.rounds[max(rounds.crowns)] if rounds.crowns else None
+    if (arm := next((a.state for a in rounds.at(0).arms.values()), None) if close is None else close.head) is None:
+        return None
+    prompts, sent_with = _as_sent(stores, at, arm.individual), arm.individual.pipeline_params
+    if alone:
+        return prompt_text(prompts, {})
+    running, number = facts.ended is None, 0 if close is None else close.round
+    said = [f"BEST PROMPT{' SO FAR' if running else ''}: {arm.label}, {f'round {number}' if number else 'the start'}"]
+    if close is None or (fold := close.fold) is None or (level := fold.role("fitness")) is None:
+        said.append(f"not scored{' yet' if running else ''}")
+    else:
+        of, why = "of" if level.unit == "rate" else "over", "that chose it" if number else "it started on"
+        said.append(f"{fold.graded_parts.fitness} {level.point} {of} the {fold.total} rows {why}")
+    if close is not None and (bench := facts.bench) is not None:
+        # A bench the run crowned past graded another prompt: it is no number of this one.
+        read = next((r for r in (bench.selected, bench.origin) if r and r.arm.key == close.election.ended_on), None)
+        if read is not None and (held := read.level) is not None:
+            start = bench.origin and bench.origin.level
+            beside = f" (start {start.point})" if number and start else ""
+            said.append(
+                f"held out {held.point} {'of' if held.unit == 'rate' else 'over'} {read.n} row{'s' * (read.n != 1)}{beside}"
+            )
+    skill = visibility_of(resolved(stores, at).connector.prompt_delivery(sent_with)) == "on_demand"
+    return prompt_text(prompts, strip_rendered_prompt(sent_with).laid_nodes, said, skill=skill)
+
+
+class ExportProjection(Projection):
+    """The ONE writer of a cycle's ``export.json``, at its drainer's close (a run's or a pass's), and of its
+    ``optimized.txt``, at each line that moves what it says."""
+
+    derives = "export.json, optimized.txt"
+    _MOVES = (BenchScoredRecord, RoundClosedRecord, RunPhaseRecord)
+    takes: ClassVar[RecordClasses] = (ArmRecord, *_MOVES)
 
     def __init__(self, stores: Stores, at: CampaignCycle) -> None:
         self._stores, self._at = stores, at
+
+    def feed(self, record: CycleRecord) -> None:
+        opens = isinstance(record, ArmRecord) and record.round == 0 and isinstance(record.state, Measuring)
+        if (opens or isinstance(record, self._MOVES)) and (text := best_prompt(self._stores, self._at)) is not None:
+            write_text(self._stores.campaigns.layout(self._at.hop).optimized, text)
 
     def drain(self) -> None:
         """An ended cycle's winner as its ledger states it; a pause or a cycle no round closed has none."""
@@ -43,7 +100,6 @@ class ExportProjection(Projection):
             return
         # Off the records, as every reader grades it: the cycle's resolution and the bank it drew.
         drawn = drawn_partition(stores.campaigns, hop)
-        bank = drawn_bank(stores, drawn)
         res = resolved(stores, at)
         rounds = closed_rounds(stores, hop, res.evaluator, moment=None)
         winner = declared_selection(rounds)
@@ -61,9 +117,7 @@ class ExportProjection(Projection):
             formula=index.composite_formula,
             own=own_level(winner.results),
             level=series.levels[winner.round],
-            schema=res.schema,
-            framing=res.read.laid.framing,
-            demo=drawn.restored(bank.samples).demo,
+            prompts=_as_sent(stores, at, winner.head.individual),
             bench=bench,
             spend=MeteredSpend.of(store.spend(hop, LEDGER_SPEND).spend, ceiling_meter(at.campaign.declaration.purpose)),
         )
