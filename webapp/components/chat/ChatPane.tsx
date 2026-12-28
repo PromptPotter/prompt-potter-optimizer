@@ -45,7 +45,8 @@ export function ChatPane() {
   if (liveCycle !== prevLiveCycle) {
     setPrevLiveCycle(liveCycle);
     // The identity check stops a cycle switch filing another cycle under this one's ending.
-    if (prevLiveCycle && !liveCycle && cycle?.address === prevLiveCycle) {
+    // A launch withdrawn from its line, or between its line and its run, ended nothing.
+    if (prevLiveCycle && !liveCycle && cycle?.address === prevLiveCycle && cycle.state.status.run_phase !== "minted") {
       // Read under a mask or a moment, the served caveat already names which.
       // The cycle's row alone: a frozen item holds none of the entries under it.
       setEnded((all) => [...all, { ...cycle, children: [] }]);
@@ -53,7 +54,7 @@ export function ChatPane() {
   }
   // Before the paint, so no frame lacks it; an ending seen while the pane was hidden is filed as it shows.
   useLayoutEffect(() => {
-    for (const run of ended) appendRun(runThreadKey(run.address), run.address, run);
+    for (const run of ended) appendRun(runThreadKey(run.address), run.state.stop?.at ?? "", run);
   }, [ended]);
 
   const live = useCycleEvents(status === "authed" ? (viewed?.address ?? null) : null);

@@ -12,6 +12,7 @@ import { setViewState, viewStateOf } from "@/lib/state/view-state";
 import { usePlaceAt } from "@/lib/state/lineage";
 import { useEntry } from "@/lib/hooks/useRegistry";
 import { type movedLocks, refusalText, servedArm, withField } from "@/lib/derivations";
+import { CancelLaunch } from "@/components/launch/CancelLaunch";
 import { NodeSurface } from "@/components/node-surface/NodeSurface";
 import {
   Empty,
@@ -80,6 +81,8 @@ export function SteerForkPanel({
 
   // Its ack answers a job: the panel stays until that job's fork runs, or says why it did not.
   const launch = useLaunch<"steer-fork">("steer-fork", address, onDone);
+  const queue = readyData(useRead(read("machine-status")))?.queue;
+  const queued = queue?.find((q) => launch.jobs.includes(q.job_id)) ?? null;
   // A press the offer is still out for waits on it, for this text alone: sent as served, dropped where the answer
   // refuses it or says of the steer what was not drawn at the press.
   const [waited, setWaited] = useState<{ id: string; steer: string | null } | null>(null);
@@ -172,11 +175,16 @@ export function SteerForkPanel({
 
       {refusal && previewed?.steer !== "refused" ? <Said tone="warn" label={refusalText(refusal)} /> : null}
       <FailureLine failure={launch.failure} lead="fork:" />
+      {queued !== null && launch.said !== null ? <Said tone="attention" label={launch.said} /> : null}
 
       <div className="steer-fork-actions">
-        <button type="button" className="steer-fork-cancel" onClick={onCancel} disabled={pending}>
-          Cancel
-        </button>
+        {queued !== null ? (
+          <CancelLaunch jobId={queued.job_id} />
+        ) : (
+          <button type="button" className="steer-fork-cancel" onClick={onCancel} disabled={pending}>
+            Cancel
+          </button>
+        )}
         <HoverCard content="Mint a fork rooted at this searchpoint, carrying your edits. Tagged operator_steered in lineage.">
           <button
             type="button"

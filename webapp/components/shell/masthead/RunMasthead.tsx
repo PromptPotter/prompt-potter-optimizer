@@ -48,7 +48,7 @@ export function RunMasthead() {
   // A run's is its viewed leaf's; a check-in's, its unstarted campaign's.
   const leafDataset = useViewedDatasetName();
   const dataset = viewed ? leafDataset : tagValue(listing, "dataset");
-  const runsWith = useViewedCampaign()?.facts.runs_with ?? null;
+  const runsWith = useViewedCycle()?.facts.runs_with ?? null;
   return (
     <header className={cx("run-header", listing === null && viewed === null && "is-bare")}>
       <div className="run-header-inner">

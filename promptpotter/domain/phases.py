@@ -261,14 +261,9 @@ def worded_refusal(code: ServedCode, said: str, *acts: NextAct) -> Refusal:
 # What a loop press says of a cycle no run holds: its run state's, and its handler's for an ask that found no job
 # holding the cycle (`cycle_acts.py::accepted_standing`).
 PAUSE_NO_RUN = worded_refusal("run_declined", "No run of this cycle is in flight to pause.")
-SKIP_NO_WALK = worded_refusal("run_declined", "No searchpoint is being scored to skip.")
+SKIP_NO_WALK = worded_refusal("run_declined", "That candidate has no walk left to skip.")
 ARMS_NO_GATE = worded_refusal("run_declined", "This cycle is not holding for a round's arms.")
 LOOKAHEAD_NO_RUN = worded_refusal("run_declined", "No run of this cycle is in flight to hold calls ahead for.")
-
-
-def skip_unwalked(candidate_id: str) -> Refusal:
-    """What a skip naming a candidate with no walk open or to come in the round is told."""
-    return worded_refusal("run_declined", f"Candidate {candidate_id} has no walk left to skip in this round.")
 
 
 def arms_offered(drafts: Sequence[Said]) -> Refusal:
@@ -344,12 +339,12 @@ class RunState(NamedTuple):
         # A skip and a look-ahead are spent by a walk: accepted anywhere else, the next launch would drop them.
         return RUN_PHASE_INFO[self.run_phase].walks and self.producer.appending
 
-    @property
-    def skip_refusal(self) -> Refusal | None:
-        """Why `skip-searchpoint` is refused; null where it is admitted."""
+    def skip_refusal(self, *, walks: bool) -> Refusal | None:
+        """Why `skip-searchpoint` is refused, *walks* whether the round has a walk of the candidate it names open or to
+        come (`StandingRounds.walks_on`); null where it is admitted."""
         if self.inner:
             return worded_refusal("run_declined", INNER_SKIP_REFUSAL)
-        return None if self._walking else SKIP_NO_WALK
+        return None if self._walking and walks else SKIP_NO_WALK
 
     @property
     def lookahead_refusal(self) -> Refusal | None:
@@ -517,11 +512,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "Every allowed round ran. If the curve was still moving, raise the rounds cap and resume; "
             "else read the review.",
             True,
-            (
-                NextAct(kind=CommandKind.SET_LIMITS, field="budget.rounds", value="more"),
-                NextAct(kind=CommandKind.START_RUN),
-                NextAct(reads="readout.log"),
-            ),
+            (NextAct(kind=CommandKind.SET_LIMITS, field="budget.rounds", value="more"), NextAct(reads="readout.log")),
         ),
         StopReason.TARGET_HIT: StopReasonInfo(
             "Target reached", StopOutcome.SUCCESS, StopCategory.SEARCH, False, "", True, ()

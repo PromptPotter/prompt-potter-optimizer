@@ -18,10 +18,10 @@ from pydantic_core import to_jsonable_python
 from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import read_command
 from promptpotter.application.commands import campaign_acts
+from promptpotter.application.commands.cycle_acts import read_payload_file
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, launches
 from promptpotter.application.commands.launching import fork_preview, job_act, start_preview
 from promptpotter.application.cycle_addressing import cycle_target
-from promptpotter.application.datasets.authored import campaign_file_block
 from promptpotter.application.datasets.draft_build import reopen_draft
 from promptpotter.application.datasets.origin_readiness import FieldGap, checklist_field
 from promptpotter.application.head_to_head_price import StartPreview
@@ -139,7 +139,7 @@ async def _launch(
 
 async def _in_line(dispatcher: CommandDispatcher, launch: LaunchedJob) -> CommandResult:
     status = await asyncio.to_thread(machine_status, dispatcher.job_registry, identity=dispatcher.stores.identity)
-    lines = [] if status.notice is None else [said_text(status.notice)]
+    lines = [said_text(entry.said) for entry in status.queue if entry.job_id == launch.job_id]
     lines.append(
         f"Queued as job {launch.job_id}: it starts in its own process when a slot frees. "
         f"Withdraw it: python -m promptpotter cancel-queued {launch.job_id}"
@@ -202,8 +202,11 @@ def _confirmed(prompt: str, *, context: str = "") -> bool | None:
 
 def _config(args: argparse.Namespace, typed: Mapping[str, Any]) -> dict[str, Any]:
     """`--config`'s `campaign` section under what `--set config.…` *typed*: one patch."""
-    filed = campaign_file_block(Path(args.config)) if args.config else {}
-    asked = [OperatorInputError.validating(ConfigPatch, part, under=("config",)).stated for part in (filed, typed)]
+    filed = read_payload_file(Path(args.config)) if args.config else {"campaign": {}}
+    if not isinstance(filed, dict) or "campaign" not in filed:
+        raise OperatorInputError(f"{args.config} holds no `campaign` section: what it changes goes under one.")
+    parts = (filed["campaign"], typed)
+    asked = [OperatorInputError.validating(ConfigPatch, part, under=("config",)).stated for part in parts]
     return fold_layers(CAMPAIGN_RULE, [Layer("asked", part) for part in asked], as_patch=True).document
 
 
