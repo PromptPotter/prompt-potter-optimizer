@@ -2,7 +2,6 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from promptpotter.config import paths
-from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.config.settings import settings
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, WorkspaceDir, validate_path_component
 from promptpotter.infrastructure.llm.reuse_cache import LLMReuseCache
@@ -81,15 +80,6 @@ class Stores:
     def holds_account(self) -> bool:
         """Whether this store holds its account, never only the one campaign it reaches."""
         return self.account.reaches is None
-
-    @property
-    def block_packs(self) -> PackShelf:
-        """A shelf per read, parsed once: a write landing after it never meets a stale parse. Rooted at the account
-        beside the caches: an inner tree isolates campaign STATE, and a block pack an L4 cell reads is not state."""
-        return PackShelf(
-            install=self.root.block_packs,
-            account=tenant_workspace(self.shared_root, self.tenant_id) / paths.BLOCK_PACKS_DIR,
-        )
 
     @property
     def jobs_dir(self) -> Path:

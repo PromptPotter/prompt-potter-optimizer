@@ -21,8 +21,7 @@ from promptpotter.application.scoring.formula.functions import (
     unit_interval,
 )
 from promptpotter.domain.bank import Bank
-from promptpotter.domain.pipeline_schema import NodeRole, PipelineNode, PipelineSchema, ReplyForm
-from promptpotter.domain.prompt_block import Presumption
+from promptpotter.domain.pipeline_schema import NodeRole, PipelineNode, ReplyForm
 from promptpotter.domain.scoring import (
     BindingAbsentError,
     MeasuredCell,
@@ -429,7 +428,6 @@ def _object_of(*keys: str) -> Callable[[str], bool]:
     return grades
 
 
-_LAST_LINE = frozenset({Presumption.LAST_LINE_ANSWER})
 # What `label_match` and a row reading a closed label set (`AnswerContract.equates`) ask of a reply; the latter's read.
 _CLOSED_FORM = "Commit the final answer on its own last line wrapped in double asterisks."
 _CLOSED_READS = (
@@ -454,7 +452,6 @@ _BUILTIN: tuple[Function, ...] = (
             "unbolded answer stays buried in the reasoning and scores as a miss.",
             form=_CLOSED_FORM,
             equates=_bbeh_equates,
-            admits=_LAST_LINE,
             ports="google-deepmind/bbeh evaluate.py (preprocess_sample, fuzzy_match) on the last bold span; "
             "departs: an unbolded reply falls back to its last line; over a bank's closed label set, the label the span "
             "commits",
@@ -476,7 +473,6 @@ _BUILTIN: tuple[Function, ...] = (
             "span the source states — e.g. **Arthur's Magazine**.",
             # A closed gold set is the answers an exact match reads (trec's classes).
             equates=_squad_equates,
-            admits=_LAST_LINE,
             ports="SQuAD normalize_answer exact match; departs: a number keeps its point and sign, read off "
             "the last bold span, else the last line; over a bank's closed label set, the label the "
             "span commits; a gold SQuAD normalization empties is not graded",
@@ -495,7 +491,6 @@ _BUILTIN: tuple[Function, ...] = (
             "normalising LaTeX spacing, \\left/\\right, \\dfrac, \\text{}, degree and dollar signs.",
             form="Put the final answer alone in \\boxed{} on the last line, in the simplest exact form the "
             "problem asks for — no units, no words and no equals sign inside the box.",
-            admits=_LAST_LINE,
             ports="hendrycks/math is_equiv's string rules; departs: no decimal-to-fraction rewrite, and an "
             "unboxed reply falls back to its last bold span, else its last line",
         ),
@@ -511,7 +506,6 @@ _BUILTIN: tuple[Function, ...] = (
             answer=_number_answer(extract_gsm8k_number),
             reads="Scoring reads the answer from the '#### N' field (else the last number in the text).",
             form="End with the final number alone on its own last line, after '#### '.",
-            admits=_LAST_LINE,
             ports="openai/grade-school-math's '#### N' answer; departs: a reply without one falls back to its last "
             "number, and a fraction p/q is the rational it denotes on both sides",
         ),
@@ -527,7 +521,6 @@ _BUILTIN: tuple[Function, ...] = (
             answer=_number_answer(extract_boxed_number),
             reads="Scoring reads the final integer from the last \\boxed{N} (else the last number).",
             form="Put the answer in \\boxed{} on the last line — e.g. \\boxed{42}.",
-            admits=_LAST_LINE,
             ports="the AIME integer read off the last box; departs: an unboxed reply falls back to its last number, "
             "and a boxed decimal or fraction is read whole, never truncated to an integer",
         ),
@@ -742,10 +735,3 @@ def reply_form(rows: Sequence[str], labels: tuple[str, ...] | None) -> ReplyForm
         return ReplyForm(text=form, spans=spans)
     one_of = f" It is exactly one of these labels, as spelled: {' | '.join(labels)}"
     return ReplyForm(text=_CLOSED_FORM, spans=spans, one_of=one_of)
-
-
-def admits(schema: PipelineSchema, rows: Sequence[str]) -> frozenset[Presumption]:
-    """The one admission rule: what a run's chain and the contracts its cells' formula calls (`contract_rows`) let a
-    block presume."""
-    ranking = {Presumption.RANKING} if schema.emits_ranking else set()
-    return frozenset(ranking).union(*(c.admits for c in contracts(rows)))

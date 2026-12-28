@@ -5,8 +5,7 @@ from typing import Annotated, Any
 from pydantic import AfterValidator, ConfigDict, Field
 
 from promptpotter.domain.campaign_config import ConfigPatch, refuse_past
-from promptpotter.domain.opt_search_point import CarriesSnippetVersions
-from promptpotter.domain.optimizer_template import AUTHORED_ROOT, PROMPT_FIELDS, authored_output_schema
+from promptpotter.domain.optimizer_template import AUTHORED_ROOT, authored_output_schema
 from promptpotter.domain.strict_model import StrictModel, UploadBytes
 
 
@@ -38,7 +37,7 @@ class UploadedFile(StrictModel):
     blob: UploadBytes = Field(repr=False, description="The file's bytes, base64.")
 
 
-class EditDraftPatch(CarriesSnippetVersions):
+class EditDraftPatch(StrictModel):
     """Sparse mutation payload — only declared fields ride through. The one origin-edit vocabulary
     every ingress shares; the rules that apply one are ``draft_patch.py``'s, and stay out of this
     module so a command payload naming the type loads no resolver."""
@@ -97,16 +96,3 @@ class EditDraftPatch(CarriesSnippetVersions):
         "prompt in use): any text or table. They join those the draft holds, one of a held name in its place, "
         "and owe it a turn.",
     )
-
-    def prompt_texts(self) -> list[str]:
-        """The prompt text it sets: each origin prompt field, and each optimizer node's prompt fields."""
-        nodes = {} if self.config is None else self.config.block("optimization", "nodes")
-        return [
-            *(text for fields in (self.origin_prompts or {}).values() for text in fields.values()),
-            *(
-                text
-                for node in nodes.values()
-                for key, text in ((node or {}).get("config") or {}).items()
-                if key in PROMPT_FIELDS and isinstance(text, str)
-            ),
-        ]

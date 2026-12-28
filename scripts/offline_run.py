@@ -104,7 +104,6 @@ from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.application.runner.entry import run_job
 from promptpotter.application.served_dashboard import ServedDashboard, current_caps
 from promptpotter.config.paths import PACKAGE_ROOT, install_datasets_root
-from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.config.settings import Settings
 from promptpotter.domain.arm_reading import ScoreboardRow
 from promptpotter.domain.arms import Measuring, candidate_label
@@ -135,7 +134,6 @@ from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.phases import StopReason, stop_reason_outcome
 from promptpotter.domain.pipeline_manifest import prompt_key
 from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM
-from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import RulerOwn
@@ -2087,9 +2085,7 @@ def digests() -> dict[str, str]:
     out = {"estimator": BehaviourKeys.held().estimator}
     for name in optimizer_names(root):
         selected = select_optimizer(bench_choice(root, name), root)
-        out[f"treatment:{name}"] = selected.treatment(
-            frozenset(Presumption), PackShelf(install=root.block_packs, account=None), defaults_config(root)
-        ).digest
+        out[f"treatment:{name}"] = selected.treatment(defaults_config(root)).digest
     return out
 
 

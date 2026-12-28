@@ -5,7 +5,6 @@ import { useLaunch } from "@/lib/hooks/useLaunch";
 import {
   type Candidate,
   type NodePrompt,
-  type SnippetVersion,
   STEER_OUTSIDE_INFO,
 } from "@/lib/api/types";
 import { useRound } from "@/lib/hooks/useRound";
@@ -52,20 +51,16 @@ export function SteerForkPanel({
   const seeded = prompts ?? start?.prompts ?? {};
   // What the editor holds, whole: the server cuts the press to what moved off the candidate's own start.
   const [edited, setEdited] = useState<Record<string, Record<string, unknown>>>(NO_OVERLAY);
-  // Each node's snippet versions, as its last patch typed them, banked by the fork as a draft's edit banks its own.
-  const [versions, setVersions] = useState<Record<string, SnippetVersion[]>>({});
   const [locks, setLocks] = useState<ReturnType<typeof movedLocks>>({});
   // Null while a typed limit is refused: a fork sent without it would drop it unsaid.
   const [limits, setLimits] = useState<RunLimitOverrides | null>({});
   const [refusedFields, setRefusedField] = useRefusedFields();
   const refusedText = refusedLine(refusedFields);
-  const typed = [...new Map(Object.values(versions).flat().map((v) => [JSON.stringify(v), v])).values()];
   const ask: ForkAsk = {
     round: arm.round,
     candidate_id: arm.key,
     start: {
       origin_prompts: seeded,
-      ...(typed.length > 0 ? { snippet_versions: typed } : {}),
       config: {
         pipeline_overlay: edited,
         optimizer_narrowing: locks,
@@ -172,11 +167,6 @@ export function SteerForkPanel({
               return [node, f ? { fields: f, shots: was.shots } : was];
             }),
           );
-          // A node's versions are its last patch's: one it leaves out clears what an earlier one typed.
-          setVersions((was) => ({
-            ...was,
-            ...Object.fromEntries(Object.keys(fields).map((node) => [node, p.snippet_versions ?? []])),
-          }));
           setPrompts(next);
           setViewState(rootCampaign, { steerEdited: steered });
         }}

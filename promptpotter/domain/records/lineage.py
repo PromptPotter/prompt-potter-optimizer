@@ -12,14 +12,14 @@ from promptpotter.domain.campaign_config import ConfigPatch
 from promptpotter.domain.cycle_paths import sibling_cycle_id
 from promptpotter.domain.cycle_result import CycleFinal, WallClock
 from promptpotter.domain.fork import ForkSpec
-from promptpotter.domain.opt_search_point import CarriesSnippetVersions, NodePrompt
+from promptpotter.domain.opt_search_point import NodePrompt
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.measurement_context import MeasurementRole
 
 
-class CycleStart(CarriesSnippetVersions):
+class CycleStart(StrictModel):
     """One cycle's own ask, as sent: a root's origin, a rebase's or a fork's edit. Laid over its parent's
     laid starts and what its cut read (`CycleConfig.laid`)."""
 
@@ -39,9 +39,6 @@ class CycleStart(CarriesSnippetVersions):
         description="The address a root's start was laid from, a root's or a candidate's; null from a dataset, and on "
         "a fork, whose mint names its parent.",
     )
-
-    def prompt_texts(self) -> list[str]:
-        return [text for prompt in self.origin_prompts.values() for text in prompt.fields.values()]
 
 
 class CutRead(FrozenModel):

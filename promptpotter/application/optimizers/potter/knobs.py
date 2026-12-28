@@ -137,9 +137,8 @@ class L1GenerateKnobs(TranscriptKnobs, LengthKnobs):
     pool_window: Annotated[int, Knob(Estimand.SEARCH)] = Field(
         ge=1,
         description=(
-            "The most entries one call shows of each pool it reads — per field for the block pool, "
-            "earned blocks first — the rest rotating in by round, so a large active subset costs "
-            "no context. A ``closed`` block pool shows its subset whole, its wire's enum."
+            "The most entries one call shows of the demo pool, the rest rotating in by round, and of the "
+            "recombination pool's mains and other donors, each."
         ),
     )
     recombine: Annotated[int, Knob(Estimand.SEARCH)] = Field(
@@ -162,13 +161,12 @@ class L1GenerateKnobs(TranscriptKnobs, LengthKnobs):
     )
     block_access: Annotated[Access, Knob(Estimand.SEARCH)] = Field(
         description=(
-            "How ``l1_generate`` takes the ``block_pool`` node's pool — the entries of the block "
-            "packs that node names which its ``active`` paths keep, led by the blocks earlier "
-            "runs on this answer space earned. ``open`` "
-            "shows a per-field window of them as material L1 may reuse verbatim, adapt or ignore. "
+            "How ``l1_generate`` takes the ``block_pool`` node's pool — the blocks earlier runs on "
+            "this answer space earned which its ``active`` paths keep. ``open`` "
+            "shows them by field as material L1 may reuse verbatim, adapt or ignore. "
             "``closed`` makes a pooled field's value one of the active subset's entry ids, an enum "
             "on the wire listing them all, and withdraws every field the subset holds no entry "
-            "for; a subset keeping no library entry is refused before any spend. ``off`` shows "
+            "for; refused while no entry is known before run init. ``off`` shows "
             "nothing, so the prompt is bit-for-bit a no-pool ablation run."
         )
     )

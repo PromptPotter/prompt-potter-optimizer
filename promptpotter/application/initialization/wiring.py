@@ -21,7 +21,6 @@ from promptpotter.application.datasets.loaders import build_panel, opened_bank, 
 from promptpotter.application.pipeline_resolve import (
     Resolution,
     ServedPipeline,
-    campaign_admits,
     defaults_drift,
     laid_config,
     pipeline_read,
@@ -224,8 +223,7 @@ async def bind_cycle_session(
 def declare_run_wiring(session: Session, budget: Budget) -> None:
     """The one writer of ``RunWiringRecord``: a mint's under its declared *budget*, a launch's under its run's."""
     campaign_config, selected = session.bound_resolution.cycle.config, session.bound_resolution.optimizer
-    admits = campaign_admits(campaign_config, session.bound_resolution.chain)
-    treatment = selected.treatment(admits, session.store.block_packs, campaign_config)
+    treatment = selected.treatment(campaign_config)
     manifest = selected.manifest_laid()
     before = session.store.campaigns.last(session.hop, RunWiringRecord)
     session.store.campaigns.append(

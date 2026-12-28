@@ -507,7 +507,6 @@ class ReadKind(StrEnum):
     MACHINE_STATUS = "machine-status"
     COMMAND = "command"
     OPTIMIZERS = "optimizers"
-    LIBRARY = "library"
     BACKENDS = "backends"
     BACKEND_HEALTH = "backend-health"
     HIERARCHY = "hierarchy"

@@ -135,14 +135,13 @@ type Served400 = Literal["ambiguous_id", "bad_request", "command_door_refused", 
 type Served401 = Literal["account_gone", "credentials_doubled", "host_bearer_refused", "sign_in_required",
     "token_malformed", "token_revoked", "token_unknown", "unauthenticated"]
 type Served403 = Literal["accounts_full", "read_only"]
-type Served404 = Literal["api_key_not_held", "block_pack_not_found", "bulletin_unknown", "command_kind_unknown",
+type Served404 = Literal["api_key_not_held", "bulletin_unknown", "command_kind_unknown",
     "command_target_not_found", "draft_not_found", "not_found", "optimizer_unknown",
-    "snippet_not_found", "token_not_found"]
+    "token_not_found"]
 type Served405 = Literal["method_not_allowed"]
 type Served406 = Literal["not_acceptable"]
 type Served409 = Literal["account_running", "archive_writers", "arm_halt_refused",
-    "bank_unreadable", "banked_searchpoint_moved", "block_pack_collision", "block_pack_invalid", "block_pack_repeats",
-    "block_snippet_held", "box_log_unreadable", "campaign_busy", "campaign_ceiling_held", "campaign_ceiling_unshared", "campaign_exists",
+    "bank_unreadable", "banked_searchpoint_moved", "box_log_unreadable", "campaign_busy", "campaign_ceiling_held", "campaign_ceiling_unshared", "campaign_exists",
     "campaign_name_taken", "campaign_not_active", "campaign_roster_unreadable", "command_cancelled", "command_id_reused",
     "command_log_unreadable", "command_rejected", "command_voided", "config_drift", "connector_moved", "cycle_busy",
     "cycle_minted_otherwise", "definition_unread", "diagnostic_refused", "draft_held", "export_unreadable",
@@ -162,7 +161,7 @@ type Served422 = Literal["administered_by_host", "api_key_malformed", "archive_h
     "not_on_free_tier", "optimizer_overlay", "optimizer_roster_open", "optimizer_unfit_pipeline", "origin_incomplete",
     "pass_too_large", "payload_invalid", "pipeline_config_invalid", 
     "reclaim_names_no_dataset", "resume_declared", "root_unpriced", "roots_hold_out_none", "search_split_below_round",
-    "snippet_unchanged", "source_incomplete", "spend_cap_below_round", "token_scope_unheld", "token_scope_unknown",
+    "source_incomplete", "spend_cap_below_round", "token_scope_unheld", "token_scope_unknown",
     "unknown_provider", "wire_key_unknown"]
 type Served429 = Literal["rate_limited"]
 type Served500 = Literal["context_overflow", "data_root_exposed", "internal_error", "optimizer_prompt_invalid",

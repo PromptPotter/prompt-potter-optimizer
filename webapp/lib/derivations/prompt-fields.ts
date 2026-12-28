@@ -49,8 +49,3 @@ export function promptFieldsPatch(
   );
   return { origin_prompts: next };
 }
-
-// A snippet lands after what the field already says, never over it.
-export function withSnippet(existing: string, snippet: string): string {
-  return existing.trim() ? `${existing.trimEnd()}\n${snippet}` : snippet;
-}

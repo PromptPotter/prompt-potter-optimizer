@@ -1,6 +1,6 @@
 import asyncio
 import functools
-from collections.abc import AsyncIterator, Iterable, Iterator, Mapping, Sequence
+from collections.abc import AsyncIterator, Iterator, Mapping, Sequence
 from contextlib import asynccontextmanager, nullcontext
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING, Any, Literal
@@ -27,13 +27,11 @@ from promptpotter.application.initialization.wiring import (
 )
 from promptpotter.application.jobs.launcher.admission import land_admitted
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.optimizer_contract import MintFacts
 from promptpotter.application.optimizer_manifest import bench_choice, select_optimizer
 from promptpotter.application.origin import resolve_origin_opt_search_point
 from promptpotter.application.pipeline_resolve import (
     Resolution,
     ServedPipeline,
-    campaign_admits,
     cycle_config,
     defaults_drift,
     draft_source,
@@ -76,11 +74,10 @@ from promptpotter.domain.cycle_config import CycleConfig, LaidSpan
 from promptpotter.domain.cycle_paths import CycleHop, Subject, validate_path_component
 from promptpotter.domain.cycle_state import LAUNCH_WIRING, RESOLVED_RUN
 from promptpotter.domain.layer_fold import Layer, patch_between
-from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint, SnippetVersion
+from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.pipeline_params import CellIdentity, PipelineParams, laid_calls, moved_leaves
 from promptpotter.domain.pipeline_schema import KeyLock, PipelineSchema, closing
-from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records.lineage import CutRead, CycleMintedRecord, CycleStart
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrift
@@ -118,8 +115,7 @@ def runnable_partition(session: Launch, dataset: Sequence[Sample]) -> BankPartit
     partition = partition_bank(dataset, campaign_config.dataset_split, seed=campaign_config.run_seed)
     refuse_search_split_below_round(res, len(partition.search))
     refuse_pass_too_large(session, partition)
-    mint = MintFacts(partition.demo, campaign_admits(campaign_config, schema), session.store.block_packs)
-    if pools := selected.pool_refusals(mint=mint):
+    if pools := selected.pool_refusals(partition.demo):
         raise OperatorInputError("; ".join(pools), code="optimizer_overlay")
     if (refused := route_refusal(res)) is not None:
         raise refused
@@ -136,8 +132,6 @@ class CyclePlan:
     schema: PipelineSchema
     pipeline_params: PipelineParams
     origin: OptSearchPoint
-    # What the cycle's chain and evaluator admit, which its pools draw and `treatment` hashes.
-    admits: frozenset[Presumption]
     partition: BankPartition
     # The draw every later read of the cycle restores, written by the seam that mints it.
     drawn: PartitionRecord
@@ -178,10 +172,7 @@ class CyclePlan:
     @property
     def treatment(self) -> Treatment:
         """The selection every refusal was asked of, hashed into `Campaign.treatment`."""
-        session = self.session
-        return session.optimizer.treatment(
-            self.admits, session.store.block_packs, session.bound_resolution.cycle.config
-        )
+        return self.session.optimizer.treatment(self.cycle.config)
 
 
 def resumed_session(plan: CyclePlan) -> Session:
@@ -253,7 +244,6 @@ def _planned(
         schema=schema,
         pipeline_params=pipeline_params,
         origin=origin,
-        admits=campaign_admits(cycle.config, res.chain),
         partition=partition,
         # Slots in the session's bank, whichever rows of it the caller hands in.
         drawn=PartitionRecord.of(
@@ -425,16 +415,7 @@ def _candidate_laid(stores: Stores, at: CampaignCycle, named: RoundArm) -> tuple
     arm = fork_edge(stores.campaigns.standing_rounds(at.hop, moment=None), named.round, named)
     laid = fork_config(stores, at, CycleStart(), CutRead(candidate=arm, rounds=None))
     prompts = {} if laid.origin is None else laid.origin.origin_prompts
-    filed = [version for span in laid.spans if span.start for version in span.start.snippet_versions or ()]
-    return laid, CycleStart(origin_prompts=prompts, snippet_versions=_held_versions(filed, prompts))
-
-
-def _held_versions(
-    versions: Iterable[SnippetVersion], prompts: Mapping[str, NodePrompt]
-) -> list[SnippetVersion] | None:
-    """Those of *versions* a prompt of *prompts* holds."""
-    texts = [text for prompt in prompts.values() for text in prompt.fields.values()]
-    return [version for version in versions if any(version.text in text for text in texts)] or None
+    return laid, CycleStart(origin_prompts=prompts)
 
 
 # What a root started beside others brings of its source, by a campaign block's own keys; all else is its act's.
@@ -509,12 +490,8 @@ def root_lay(
 
 
 def _started(start: CycleStart, came_from: str | None, edited: Mapping[str, NodePrompt]) -> CycleStart:
-    """*start* as a root's own: what it came from, and each prompt node *edited* names laid whole, less the snippet
-    versions no prompt holds any more."""
-    prompts, versions = {**start.origin_prompts, **edited}, start.snippet_versions
-    if edited:
-        versions = _held_versions(versions or (), prompts)
-    return start.model_copy(update={"origin_prompts": prompts, "snippet_versions": versions, "came_from": came_from})
+    """*start* as a root's own: what it came from, and each prompt node *edited* names laid whole."""
+    return start.model_copy(update={"origin_prompts": {**start.origin_prompts, **edited}, "came_from": came_from})
 
 
 def root_purpose(stores: Stores, campaign_name: str, held: Purpose, *, compared: bool) -> Purpose:

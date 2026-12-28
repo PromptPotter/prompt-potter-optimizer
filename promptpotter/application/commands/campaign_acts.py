@@ -5,7 +5,6 @@ import enum
 from collections.abc import Callable, Sequence
 from typing import Final, Self, get_args
 
-from promptpotter.application import library
 from promptpotter.application.commands.dispatcher import Dispatched, DispatchedToDraft
 from promptpotter.application.datasets.checkin_files import rows_first
 from promptpotter.application.datasets.draft_build import DraftCampaignWire, kept_draft_wire, turn_refusal
@@ -141,10 +140,8 @@ async def open_origin_draft(dispatched: Dispatched[OpenOriginDraftPayload]) -> D
 
 async def edit_draft_campaign(dispatched: DispatchedToDraft[EditDraftCampaignPayload]) -> DraftCampaignWire:
     stores = dispatched.dispatcher.stores
-    draft_id = dispatched.payload.draft_id
-    patch = dispatched.payload.patch
-    draft, served = await patched_draft(stores, owned_draft(stores, draft_id), patch)
-    await asyncio.to_thread(library.bank_versions, stores, patch, experiment=draft_id)
+    held = owned_draft(stores, dispatched.payload.draft_id)
+    draft, served = await patched_draft(stores, held, dispatched.payload.patch)
     return await kept_draft_wire(stores, draft, served)
 
 

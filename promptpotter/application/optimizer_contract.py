@@ -16,7 +16,6 @@ from pydantic import AfterValidator, BaseModel, ConfigDict, Field, InstanceOf, V
 from promptpotter.application.scoring.paired import RoundPairs
 from promptpotter.application.scoring.race_protocol import RoundRace
 from promptpotter.config.paths import PACKAGE_ROOT
-from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.domain.arms import ArmPosition, Concluded, Proposal, Proposed, Replied, ReplyItem, arm_end
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import ArmGateMode, Estimand, Knob
@@ -37,7 +36,6 @@ from promptpotter.domain.pipeline_schema import (
     PipelineSchema,
 )
 from promptpotter.domain.pool import Access, DemoPool, Pool, PoolEntry
-from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.round_ending import ChoiceRule, Decided, Reelection, RoundEnding, foremost
@@ -348,9 +346,6 @@ class Target(CycleRead, Protocol):
 
     @property
     def contract_rows(self) -> tuple[str, ...]: ...
-    def pack_entries(self, names: Sequence[str]) -> dict[str, PoolEntry]:
-        """The entries of packs *names* in the run's account that the run admits, by content id."""
-
     def runtime_failures(self) -> list[RuntimeFailure]: ...
     def earned_blocks(self) -> Mapping[str, tuple[str, ...]]:
         """By prompt field, the blocks runs sharing the origin's answer space measured as a lift."""
@@ -1009,14 +1004,6 @@ class Survivor(NodeMember, Protocol):
     def survive(self, ctx: NodeContext, ranked: Sequence[OptSearchPoint]) -> Sequence[OptSearchPoint]: ...
 
 
-class MintFacts(NamedTuple):
-    """What a pool is refused against before a mint, and nothing at load knows."""
-
-    demo: Sequence[Sample]
-    admits: frozenset[Presumption]
-    shelf: PackShelf
-
-
 @runtime_checkable
 class Initializer(NodeMember, Protocol):
     """A manifest's `run_init` walk: each writes its pool once, before round 0's adapters read it."""
@@ -1024,19 +1011,13 @@ class Initializer(NodeMember, Protocol):
     @property
     def pool(self) -> type[Pool]: ...
 
-    def starting_content(self, selected: SelectedOptimizer, admits: frozenset[Presumption], shelf: PackShelf) -> object:
-        """What it can seed from beside the run's own data, which ``Treatment.behaviour`` hashes: only what ``active`` keeps of what *admits* lets in off *shelf*."""
-
     def active(self, selected: SelectedOptimizer) -> list[str]: ...
 
-    def packs(self, selected: SelectedOptimizer) -> list[str] | None:
-        """The block packs its pool draws from, in draw order; ``None`` where it draws from no shelf."""
+    def held(self, demo: Sequence[Sample] | None) -> list[PoolEntry]:
+        """The entries an ``active`` path may name, given the demo split a mint draws; ``None`` at load, which knows none."""
 
-    def held(self, selected: SelectedOptimizer, mint: MintFacts | None) -> list[PoolEntry]:
-        """The entries an ``active`` path may name: at load with no *mint*, every one any run admits."""
-
-    def refusal(self, selected: SelectedOptimizer, closed: bool, mint: MintFacts | None) -> str | None:
-        """At load with ``mint`` ``None``, again before the mint."""
+    def refusal(self, selected: SelectedOptimizer, closed: bool, demo: Sequence[Sample] | None) -> str | None:
+        """At load with *demo* ``None``, again before the mint."""
 
     def initialize(self, ctx: NodeContext) -> None: ...
 

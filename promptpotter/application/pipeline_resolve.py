@@ -33,12 +33,7 @@ from promptpotter.application.scoring.formula.compiler import (
     fitness_rows,
     proven_text,
 )
-from promptpotter.application.scoring.formula.matchers import (
-    admits,
-    contracts,
-    refuse_gold_outside_contract,
-    reply_form,
-)
+from promptpotter.application.scoring.formula.matchers import contracts, refuse_gold_outside_contract, reply_form
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign import Campaign, CampaignCycle
@@ -89,7 +84,6 @@ from promptpotter.domain.pipeline_schema import (
     running_only,
     schema_laying,
 )
-from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.run_wiring import (
@@ -912,12 +906,6 @@ def unrunnable_refusal(res: Resolution, name: str, dataset: DatasetDefinition | 
     except OperatorInputError as refused:
         return refused
     return None
-
-
-def campaign_admits(cfg: CampaignConfig, schema: PipelineSchema) -> frozenset[Presumption]:
-    """What a campaign's chain and evaluator let a block presume: its pools draw and its treatment hashes this one
-    set."""
-    return admits(schema, fitness_rows(cfg))
 
 
 def permitted_models(stores: Stores, at: CampaignCycle) -> dict[str, list[str]]:

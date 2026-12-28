@@ -6,7 +6,7 @@
  * `Refusal`, named by its log line. */
 export interface ErrorEnvelope {
   /** The code a client branches on: the refusal's kind. */
-  code: 'ambiguous_id' | 'bad_request' | 'command_door_refused' | 'command_id_invalid' | 'idempotency_key_missing' | 'idempotency_key_too_long' | 'account_gone' | 'credentials_doubled' | 'host_bearer_refused' | 'sign_in_required' | 'token_malformed' | 'token_revoked' | 'token_unknown' | 'unauthenticated' | 'accounts_full' | 'read_only' | 'api_key_not_held' | 'block_pack_not_found' | 'bulletin_unknown' | 'command_kind_unknown' | 'command_target_not_found' | 'draft_not_found' | 'not_found' | 'optimizer_unknown' | 'snippet_not_found' | 'token_not_found' | 'method_not_allowed' | 'not_acceptable' | 'account_running' | 'archive_writers' | 'arm_halt_refused' | 'bank_unreadable' | 'banked_searchpoint_moved' | 'block_pack_collision' | 'block_pack_invalid' | 'block_pack_repeats' | 'block_snippet_held' | 'box_log_unreadable' | 'campaign_busy' | 'campaign_ceiling_held' | 'campaign_ceiling_unshared' | 'campaign_exists' | 'campaign_name_taken' | 'campaign_not_active' | 'campaign_roster_unreadable' | 'command_cancelled' | 'command_id_reused' | 'command_log_unreadable' | 'command_rejected' | 'command_voided' | 'config_drift' | 'connector_moved' | 'cycle_busy' | 'cycle_minted_otherwise' | 'definition_unread' | 'diagnostic_refused' | 'draft_held' | 'export_unreadable' | 'file_unreadable' | 'graded' | 'held_elsewhere' | 'host_undeletable' | 'idempotency_key_acting' | 'idempotency_key_reused' | 'in_flight' | 'inner' | 'ledger_unreadable' | 'log_criteria_differ' | 'machine_busy' | 'manifest_unreadable' | 'no_holdout' | 'no_selection' | 'origin_unscored' | 'pass_stopped' | 'queue_expired' | 'quota_exceeded' | 'resolver_not_owed' | 'resume_diverged' | 'root_label_taken' | 'root_off_bench_set' | 'roster_unpinned' | 'ruler_unreadable' | 'run_declined' | 'run_ending' | 'run_held' | 'run_queued' | 'run_starting' | 'run_stopping' | 'selecting' | 'slug_collision' | 'spawner_ended' | 'task_uncancellable' | 'terms_version_stale' | 'tokens_full' | 'version_conflict' | 'too_large' | 'unsupported_media_type' | 'administered_by_host' | 'api_key_malformed' | 'archive_home_owned_by_install' | 'budget_unbounded' | 'budget_unenforceable' | 'budget_unpriced' | 'bulletin_posted_by_host' | 'campaign_config_invalid' | 'cell_unpriced' | 'dataset_not_found' | 'dataset_panel_invalid' | 'dataset_unstartable' | 'extra_missing' | 'fold_unexpressible' | 'framing_over_budget' | 'gold_outside_contract' | 'host_allowance_exhausted' | 'host_unlisted' | 'host_unsigned' | 'ingest_failed' | 'inner_cycle_unaddressed' | 'model_unlisted' | 'model_unpriced' | 'no_api_key' | 'not_on_free_tier' | 'optimizer_overlay' | 'optimizer_roster_open' | 'optimizer_unfit_pipeline' | 'origin_incomplete' | 'pass_too_large' | 'payload_invalid' | 'pipeline_config_invalid' | 'reclaim_names_no_dataset' | 'resume_declared' | 'root_unpriced' | 'roots_hold_out_none' | 'search_split_below_round' | 'snippet_unchanged' | 'source_incomplete' | 'spend_cap_below_round' | 'token_scope_unheld' | 'token_scope_unknown' | 'unknown_provider' | 'wire_key_unknown' | 'rate_limited' | 'context_overflow' | 'data_root_exposed' | 'internal_error' | 'optimizer_prompt_invalid' | 'request_too_large' | 'sealed_keys_unopened' | 'stored_config_invalid' | 'admission_gate_stuck' | 'backend_unreachable' | 'data_root_unlanded' | 'identity_not_initialised' | 'landing' | 'resolver_failed' | 'send_refused' | 'service_unavailable' | 'job_unreadable' | 'producer_live' | 'queue_withdrawn' | 'repair_refused' | 'run_detached' | 'arms_unbound' | 'concurrency_above_machine' | 'concurrency_set_by_host' | 'mint_undeclared' | 'search_split_holds_no_round' | 'launch_contended';
+  code: 'ambiguous_id' | 'bad_request' | 'command_door_refused' | 'command_id_invalid' | 'idempotency_key_missing' | 'idempotency_key_too_long' | 'account_gone' | 'credentials_doubled' | 'host_bearer_refused' | 'sign_in_required' | 'token_malformed' | 'token_revoked' | 'token_unknown' | 'unauthenticated' | 'accounts_full' | 'read_only' | 'api_key_not_held' | 'bulletin_unknown' | 'command_kind_unknown' | 'command_target_not_found' | 'draft_not_found' | 'not_found' | 'optimizer_unknown' | 'token_not_found' | 'method_not_allowed' | 'not_acceptable' | 'account_running' | 'archive_writers' | 'arm_halt_refused' | 'bank_unreadable' | 'banked_searchpoint_moved' | 'box_log_unreadable' | 'campaign_busy' | 'campaign_ceiling_held' | 'campaign_ceiling_unshared' | 'campaign_exists' | 'campaign_name_taken' | 'campaign_not_active' | 'campaign_roster_unreadable' | 'command_cancelled' | 'command_id_reused' | 'command_log_unreadable' | 'command_rejected' | 'command_voided' | 'config_drift' | 'connector_moved' | 'cycle_busy' | 'cycle_minted_otherwise' | 'definition_unread' | 'diagnostic_refused' | 'draft_held' | 'export_unreadable' | 'file_unreadable' | 'graded' | 'held_elsewhere' | 'host_undeletable' | 'idempotency_key_acting' | 'idempotency_key_reused' | 'in_flight' | 'inner' | 'ledger_unreadable' | 'log_criteria_differ' | 'machine_busy' | 'manifest_unreadable' | 'no_holdout' | 'no_selection' | 'origin_unscored' | 'pass_stopped' | 'queue_expired' | 'quota_exceeded' | 'resolver_not_owed' | 'resume_diverged' | 'root_label_taken' | 'root_off_bench_set' | 'roster_unpinned' | 'ruler_unreadable' | 'run_declined' | 'run_ending' | 'run_held' | 'run_queued' | 'run_starting' | 'run_stopping' | 'selecting' | 'slug_collision' | 'spawner_ended' | 'task_uncancellable' | 'terms_version_stale' | 'tokens_full' | 'version_conflict' | 'too_large' | 'unsupported_media_type' | 'administered_by_host' | 'api_key_malformed' | 'archive_home_owned_by_install' | 'budget_unbounded' | 'budget_unenforceable' | 'budget_unpriced' | 'bulletin_posted_by_host' | 'campaign_config_invalid' | 'cell_unpriced' | 'dataset_not_found' | 'dataset_panel_invalid' | 'dataset_unstartable' | 'extra_missing' | 'fold_unexpressible' | 'framing_over_budget' | 'gold_outside_contract' | 'host_allowance_exhausted' | 'host_unlisted' | 'host_unsigned' | 'ingest_failed' | 'inner_cycle_unaddressed' | 'model_unlisted' | 'model_unpriced' | 'no_api_key' | 'not_on_free_tier' | 'optimizer_overlay' | 'optimizer_roster_open' | 'optimizer_unfit_pipeline' | 'origin_incomplete' | 'pass_too_large' | 'payload_invalid' | 'pipeline_config_invalid' | 'reclaim_names_no_dataset' | 'resume_declared' | 'root_unpriced' | 'roots_hold_out_none' | 'search_split_below_round' | 'source_incomplete' | 'spend_cap_below_round' | 'token_scope_unheld' | 'token_scope_unknown' | 'unknown_provider' | 'wire_key_unknown' | 'rate_limited' | 'context_overflow' | 'data_root_exposed' | 'internal_error' | 'optimizer_prompt_invalid' | 'request_too_large' | 'sealed_keys_unopened' | 'stored_config_invalid' | 'admission_gate_stuck' | 'backend_unreachable' | 'data_root_unlanded' | 'identity_not_initialised' | 'landing' | 'resolver_failed' | 'send_refused' | 'service_unavailable' | 'job_unreadable' | 'producer_live' | 'queue_withdrawn' | 'repair_refused' | 'run_detached' | 'arms_unbound' | 'concurrency_above_machine' | 'concurrency_set_by_host' | 'mint_undeclared' | 'search_split_holds_no_round' | 'launch_contended';
   /** The sentence an operator reads, naming its remedy; never a verb or flag. */
   message: string;
   /** The refusal's facts, by name. */
@@ -394,7 +394,7 @@ export interface LaunchStanding {
 /** A refusal as served: the rest of the answer it rides in serves on beside it. */
 export interface Refusal {
   /** The code a client branches on: the refusal's kind. */
-  code: 'ambiguous_id' | 'bad_request' | 'command_door_refused' | 'command_id_invalid' | 'idempotency_key_missing' | 'idempotency_key_too_long' | 'account_gone' | 'credentials_doubled' | 'host_bearer_refused' | 'sign_in_required' | 'token_malformed' | 'token_revoked' | 'token_unknown' | 'unauthenticated' | 'accounts_full' | 'read_only' | 'api_key_not_held' | 'block_pack_not_found' | 'bulletin_unknown' | 'command_kind_unknown' | 'command_target_not_found' | 'draft_not_found' | 'not_found' | 'optimizer_unknown' | 'snippet_not_found' | 'token_not_found' | 'method_not_allowed' | 'not_acceptable' | 'account_running' | 'archive_writers' | 'arm_halt_refused' | 'bank_unreadable' | 'banked_searchpoint_moved' | 'block_pack_collision' | 'block_pack_invalid' | 'block_pack_repeats' | 'block_snippet_held' | 'box_log_unreadable' | 'campaign_busy' | 'campaign_ceiling_held' | 'campaign_ceiling_unshared' | 'campaign_exists' | 'campaign_name_taken' | 'campaign_not_active' | 'campaign_roster_unreadable' | 'command_cancelled' | 'command_id_reused' | 'command_log_unreadable' | 'command_rejected' | 'command_voided' | 'config_drift' | 'connector_moved' | 'cycle_busy' | 'cycle_minted_otherwise' | 'definition_unread' | 'diagnostic_refused' | 'draft_held' | 'export_unreadable' | 'file_unreadable' | 'graded' | 'held_elsewhere' | 'host_undeletable' | 'idempotency_key_acting' | 'idempotency_key_reused' | 'in_flight' | 'inner' | 'ledger_unreadable' | 'log_criteria_differ' | 'machine_busy' | 'manifest_unreadable' | 'no_holdout' | 'no_selection' | 'origin_unscored' | 'pass_stopped' | 'queue_expired' | 'quota_exceeded' | 'resolver_not_owed' | 'resume_diverged' | 'root_label_taken' | 'root_off_bench_set' | 'roster_unpinned' | 'ruler_unreadable' | 'run_declined' | 'run_ending' | 'run_held' | 'run_queued' | 'run_starting' | 'run_stopping' | 'selecting' | 'slug_collision' | 'spawner_ended' | 'task_uncancellable' | 'terms_version_stale' | 'tokens_full' | 'version_conflict' | 'too_large' | 'unsupported_media_type' | 'administered_by_host' | 'api_key_malformed' | 'archive_home_owned_by_install' | 'budget_unbounded' | 'budget_unenforceable' | 'budget_unpriced' | 'bulletin_posted_by_host' | 'campaign_config_invalid' | 'cell_unpriced' | 'dataset_not_found' | 'dataset_panel_invalid' | 'dataset_unstartable' | 'extra_missing' | 'fold_unexpressible' | 'framing_over_budget' | 'gold_outside_contract' | 'host_allowance_exhausted' | 'host_unlisted' | 'host_unsigned' | 'ingest_failed' | 'inner_cycle_unaddressed' | 'model_unlisted' | 'model_unpriced' | 'no_api_key' | 'not_on_free_tier' | 'optimizer_overlay' | 'optimizer_roster_open' | 'optimizer_unfit_pipeline' | 'origin_incomplete' | 'pass_too_large' | 'payload_invalid' | 'pipeline_config_invalid' | 'reclaim_names_no_dataset' | 'resume_declared' | 'root_unpriced' | 'roots_hold_out_none' | 'search_split_below_round' | 'snippet_unchanged' | 'source_incomplete' | 'spend_cap_below_round' | 'token_scope_unheld' | 'token_scope_unknown' | 'unknown_provider' | 'wire_key_unknown' | 'rate_limited' | 'context_overflow' | 'data_root_exposed' | 'internal_error' | 'optimizer_prompt_invalid' | 'request_too_large' | 'sealed_keys_unopened' | 'stored_config_invalid' | 'admission_gate_stuck' | 'backend_unreachable' | 'data_root_unlanded' | 'identity_not_initialised' | 'landing' | 'resolver_failed' | 'send_refused' | 'service_unavailable' | 'job_unreadable' | 'producer_live' | 'queue_withdrawn' | 'repair_refused' | 'run_detached' | 'arms_unbound' | 'concurrency_above_machine' | 'concurrency_set_by_host' | 'mint_undeclared' | 'search_split_holds_no_round' | 'launch_contended';
+  code: 'ambiguous_id' | 'bad_request' | 'command_door_refused' | 'command_id_invalid' | 'idempotency_key_missing' | 'idempotency_key_too_long' | 'account_gone' | 'credentials_doubled' | 'host_bearer_refused' | 'sign_in_required' | 'token_malformed' | 'token_revoked' | 'token_unknown' | 'unauthenticated' | 'accounts_full' | 'read_only' | 'api_key_not_held' | 'bulletin_unknown' | 'command_kind_unknown' | 'command_target_not_found' | 'draft_not_found' | 'not_found' | 'optimizer_unknown' | 'token_not_found' | 'method_not_allowed' | 'not_acceptable' | 'account_running' | 'archive_writers' | 'arm_halt_refused' | 'bank_unreadable' | 'banked_searchpoint_moved' | 'box_log_unreadable' | 'campaign_busy' | 'campaign_ceiling_held' | 'campaign_ceiling_unshared' | 'campaign_exists' | 'campaign_name_taken' | 'campaign_not_active' | 'campaign_roster_unreadable' | 'command_cancelled' | 'command_id_reused' | 'command_log_unreadable' | 'command_rejected' | 'command_voided' | 'config_drift' | 'connector_moved' | 'cycle_busy' | 'cycle_minted_otherwise' | 'definition_unread' | 'diagnostic_refused' | 'draft_held' | 'export_unreadable' | 'file_unreadable' | 'graded' | 'held_elsewhere' | 'host_undeletable' | 'idempotency_key_acting' | 'idempotency_key_reused' | 'in_flight' | 'inner' | 'ledger_unreadable' | 'log_criteria_differ' | 'machine_busy' | 'manifest_unreadable' | 'no_holdout' | 'no_selection' | 'origin_unscored' | 'pass_stopped' | 'queue_expired' | 'quota_exceeded' | 'resolver_not_owed' | 'resume_diverged' | 'root_label_taken' | 'root_off_bench_set' | 'roster_unpinned' | 'ruler_unreadable' | 'run_declined' | 'run_ending' | 'run_held' | 'run_queued' | 'run_starting' | 'run_stopping' | 'selecting' | 'slug_collision' | 'spawner_ended' | 'task_uncancellable' | 'terms_version_stale' | 'tokens_full' | 'version_conflict' | 'too_large' | 'unsupported_media_type' | 'administered_by_host' | 'api_key_malformed' | 'archive_home_owned_by_install' | 'budget_unbounded' | 'budget_unenforceable' | 'budget_unpriced' | 'bulletin_posted_by_host' | 'campaign_config_invalid' | 'cell_unpriced' | 'dataset_not_found' | 'dataset_panel_invalid' | 'dataset_unstartable' | 'extra_missing' | 'fold_unexpressible' | 'framing_over_budget' | 'gold_outside_contract' | 'host_allowance_exhausted' | 'host_unlisted' | 'host_unsigned' | 'ingest_failed' | 'inner_cycle_unaddressed' | 'model_unlisted' | 'model_unpriced' | 'no_api_key' | 'not_on_free_tier' | 'optimizer_overlay' | 'optimizer_roster_open' | 'optimizer_unfit_pipeline' | 'origin_incomplete' | 'pass_too_large' | 'payload_invalid' | 'pipeline_config_invalid' | 'reclaim_names_no_dataset' | 'resume_declared' | 'root_unpriced' | 'roots_hold_out_none' | 'search_split_below_round' | 'source_incomplete' | 'spend_cap_below_round' | 'token_scope_unheld' | 'token_scope_unknown' | 'unknown_provider' | 'wire_key_unknown' | 'rate_limited' | 'context_overflow' | 'data_root_exposed' | 'internal_error' | 'optimizer_prompt_invalid' | 'request_too_large' | 'sealed_keys_unopened' | 'stored_config_invalid' | 'admission_gate_stuck' | 'backend_unreachable' | 'data_root_unlanded' | 'identity_not_initialised' | 'landing' | 'resolver_failed' | 'send_refused' | 'service_unavailable' | 'job_unreadable' | 'producer_live' | 'queue_withdrawn' | 'repair_refused' | 'run_detached' | 'arms_unbound' | 'concurrency_above_machine' | 'concurrency_set_by_host' | 'mint_undeclared' | 'search_split_holds_no_round' | 'launch_contended';
   /** The sentence an operator reads, naming its remedy; never a verb or flag. */
   message: string;
   /** The refusal's facts, by name. */
@@ -424,69 +424,6 @@ export interface OptimizerEntry {
   paper: string | null;
   /** The install's own folder it is read from, or null where it ships */
   origin: string | null;
-}
-
-/** Every snippet the account reads: the install's packs beside its own, for
- * target and optimizer prompts alike. */
-export interface LibraryResponse {
-  /** The closed set `suits` draws from, in `PROMPT_FIELDS` order */
-  parts: ('persona' | 'task_intent' | 'problem_description' | 'instruction' | 'thinking_style' | 'answer_format')[];
-  /** Every work a cited snippet names, once, in first-named order */
-  sources: LibrarySource[];
-  /** The install's packs by name, then the account's */
-  snippets: LibrarySnippet[];
-  /** Each pack or account snippet held but not served, and why */
-  refused: Refusal[];
-}
-
-/** One cited work a snippet names, as its pack declares it; an authored snippet
- * names none. */
-export interface LibrarySource {
-  /** The work's arXiv id, a cited snippet's `source` */
-  id: string;
-  title: string;
-  /** The title up to its first colon, for a chip */
-  short_title: string;
-  first_author: string;
-  year: number;
-}
-
-/** One snippet of one pack the account reads, as a library surface lists it. */
-export interface LibrarySnippet {
-  /** Its content id, the suffix of each pool entry `{part}.{id}` it expands into */
-  id: string;
-  text: string;
-  /** The prompt parts it suits, in `PROMPT_FIELDS` order */
-  suits: ('persona' | 'task_intent' | 'problem_description' | 'instruction' | 'thinking_style' | 'answer_format')[];
-  /** What it takes for granted of the run it lands in */
-  presumes: ('ranking' | 'last_line_answer')[];
-  /** Free labels for search alone; nothing else reads them */
-  tags: string[];
-  /** The pack holding it, as a `packs` knob names it */
-  pack: string;
-  provenance: LibraryCited | LibraryAuthored;
-  /** The `source` its lineage's first snippet cites, else `authored` */
-  lineage_source: string;
-}
-
-/** A snippet its pack cites from a published work. */
-export interface LibraryCited {
-  kind: 'cited';
-  /** The work's arXiv id, a `sources` id */
-  source: string;
-  /** The cited technique's family as its pack records it */
-  method: string;
-}
-
-/** A snippet an account wrote: a version of the one it was edited from, or
- * written from nothing. */
-export interface LibraryAuthored {
-  kind: 'authored';
-  author: string;
-  /** One past the snippet it supersedes, a cited one counting 0 */
-  version: number;
-  /** The `id` of the snippet it was edited from; null for a new one */
-  supersedes: string | null;
 }
 
 export interface BackendResponse {
@@ -1184,10 +1121,6 @@ export interface RunMode {
  * Laid over its parent's laid starts and what its cut read
  * (`CycleConfig.laid`). */
 export interface CycleStart {
-  /** Library snippets this prompt text edits, each banked into the account's pack
-   * as its next version; a text the prompts sent beside it do not carry is
-   * refused. */
-  snippet_versions: SnippetVersion[] | null;
   /** C0's prompt loci, per prompt node; empty when the start carries no origin. */
   origin_prompts: Record<string, NodePrompt>;
   /** Laid over its campaign's config for this cycle only. Of `pipeline_overlay`,
@@ -1197,13 +1130,6 @@ export interface CycleStart {
   /** The address a root's start was laid from, a root's or a candidate's; null from
    * a dataset, and on a fork, whose mint names its parent. */
   came_from: string | null;
-}
-
-export interface SnippetVersion {
-  /** The id of the snippet the text was edited from. */
-  supersedes: string;
-  /** The edited text. */
-  text: string;
 }
 
 /** One prompt node's loci: its fields by name and its shots, both written only
@@ -3994,7 +3920,7 @@ export interface PoolRow {
   /** The pool's state kind, e.g. `block_pool` */
   pool: string;
   /** Where its entries come from */
-  source: 'packs' | 'partition';
+  source: 'earned' | 'partition';
   /** The run-init node writing it once, before round 0 */
   initializer: string;
   /** The initializer's `active` paths: the entries in play */
@@ -4004,10 +3930,6 @@ export interface PoolRow {
   drawn_by: PoolDraw[];
   /** The candidate parts its entries in play reach */
   fills: PoolFill[];
-  /** The block packs it may draw from, in name order */
-  packs: PackOffer[];
-  /** The packs it would offer but refuses, each with why */
-  refused: Refusal[];
 }
 
 /** One path an initializer's `active` knob may name, with what it keeps. */
@@ -4042,16 +3964,6 @@ export interface PoolFill {
   entries: number;
   /** The most shots one candidate carries; null for a field */
   most: number | null;
-}
-
-/** One block pack this account reads, as a pool's `packs` knob names it. */
-export interface PackOffer {
-  /** The value `packs` holds for it */
-  name: string;
-  /** The pool entries it holds that this run admits */
-  entries: number;
-  /** Whether `packs` names it under this config */
-  on: boolean;
 }
 
 /** How far the search reaches on one node: an unmoved param is SHUT, an absent
@@ -4119,10 +4031,6 @@ export interface EditDraftCampaignPayload {
  * ``draft_patch.py``'s, and stay out of this module so a command payload
  * naming the type loads no resolver. */
 export interface EditDraftPatch {
-  /** Library snippets this prompt text edits, each banked into the account's pack
-   * as its next version; a text the prompts sent beside it do not carry is
-   * refused. */
-  snippet_versions: SnippetVersion[] | null;
   slug: string | null;
   connector: string | null;
   /** A pipeline the draft's connector declares (`modes`): an upload runs its steps;
@@ -4304,8 +4212,8 @@ export interface StartCheckinPayload {
 export interface RootStart {
   label: string;
   /** Null starts from the dataset. A campaign's address brings that root's origin
-   * and treatment; a candidate's brings its prompts, pipeline values and
-   * snippet versions, laid as a fork lays them. */
+   * and treatment; a candidate's brings its prompts and pipeline values, laid
+   * as a fork lays them. */
   from_: string | null;
   /** Its origin's prompts, each prompt node it names whole. */
   origin_prompts: Record<string, NodePrompt>;
@@ -5580,7 +5488,6 @@ export const READ_ROUTES = {
   "hierarchy": "/hierarchy",
   "hierarchy-steps": "/hierarchy/{address:path}/@",
   "hierarchy-subtree": "/hierarchy/{address:path}",
-  "library": "/library",
   "machine-status": "/machine-status",
   "me": "/auth/me",
   "optimizers": "/optimizers",
@@ -5596,7 +5503,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "2f69382cbb3a91b5";
+export const SERVED_CONTRACT = "cde8a19d14408579";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -5812,7 +5719,6 @@ export interface ReadAnswers {
   "hierarchy": HierarchyResponse;
   "hierarchy-steps": HierarchySteps;
   "hierarchy-subtree": HierarchyCampaign | HierarchyCycle | HierarchyRound | HierarchyCandidate | InnerCampaignOutline | InnerCycleOutline;
-  "library": LibraryResponse;
   "machine-status": MachineStatusResponse;
   "me": MeResponse;
   "optimizers": OptimizerRoster;
@@ -5838,9 +5744,6 @@ export type SlotBound = 'machine';
 
 // promptpotter.shared.errors::LaunchRefusalReason
 export type LaunchRefusalReason = 'used_up' | 'held' | 'over_declared' | 'no_key' | 'unpriced';
-
-// promptpotter.application.library::SnippetFacet
-export type SnippetFacet = 'source' | 'method' | 'pack' | 'tag';
 
 // promptpotter.application.served_dashboard::WalkPlace
 export type WalkPlace = 'measured' | 'just_measured' | 'now' | 'next' | 'queued';
@@ -5930,7 +5833,7 @@ export type WalkEnd = 'skip' | 'stop_rule' | 'budget' | 'client_error' | 'parame
 export type MovableAgent = 'proposer' | 'optimizer';
 
 // promptpotter.domain.pool::PoolSource
-export type PoolSource = 'packs' | 'partition';
+export type PoolSource = 'earned' | 'partition';
 
 // promptpotter.domain.round_ending::RoundAdvance
 export type RoundAdvance = 'origin' | 'advanced' | 'advanced_unpaired' | 'not_separated' | 'moved_uncrowned' | 'reelected' | 'held' | 'unread';
@@ -6024,6 +5927,12 @@ export interface RankMoveInfo {
   tone: Tone;
 }
 
+export interface PromptFieldInfo {
+  label: string;
+  hint: string | null;
+  rows: number | null;
+}
+
 export interface LiftSideInfo {
   tone: Tone;
   verdict: string;
@@ -6083,12 +5992,6 @@ export interface PoolSourceInfo {
   one: string;
   many: string;
   in_play: string;
-}
-
-export interface PromptFieldInfo {
-  label: string;
-  hint: string | null;
-  rows: number | null;
 }
 
 export interface HealthCauseInfo {
@@ -6213,14 +6116,6 @@ export const LAUNCH_REFUSAL_LABELS: Record<LaunchRefusalReason, string> = {
   "over_declared": "Ceiling past the allowance",
   "no_key": "No key for a provider",
   "unpriced": "No rate bounds the cells",
-};
-
-// Mirror of application/library.py::SNIPPET_FACET_WORDS, in display order.
-export const SNIPPET_FACET_WORDS: Record<SnippetFacet, string> = {
-  "source": "Source",
-  "method": "Method",
-  "pack": "Pack",
-  "tag": "Tags",
 };
 
 // Mirror of application/optimizers/race.py::ABORT_LENS_LABELS, in display order.
@@ -6601,6 +6496,18 @@ export const LOOKAHEAD_WORDS: Record<string, string> = {
   "max_speed_hint": "Both rows at their right end: as many calls per candidate as the backend admits, every candidate at once. The backend's ceiling and the spend limits still bound the calls out.",
 };
 
+// Mirror of domain/opt_search_point.py::PROMPT_FIELD_INFO, in display order.
+export const PROMPT_FIELD_INFO: Record<string, PromptFieldInfo> = {
+  "persona": { label: "Persona", hint: "Who the model should act as", rows: 2 },
+  "task_intent": { label: "Task intent", hint: "The goal, in one line", rows: 2 },
+  "problem_description": { label: "Problem", hint: "What each input is", rows: 2 },
+  "instruction": { label: "Instructions", hint: "The directive the model follows", rows: 3 },
+  "thinking_style": { label: "Thinking style", hint: "How to reason before answering", rows: 2 },
+  "answer_format": { label: "Answer format", hint: "Exact shape of the output", rows: 2 },
+  "shots": { label: "Worked examples", hint: "Rows of your data shown with their answers", rows: null },
+  "plan": { label: "Plan", hint: null, rows: null },
+};
+
 // Mirror of domain/origin_panel.py::PANEL_TRIGGER_INFO, in display order.
 export const PANEL_TRIGGER_INFO: Record<PanelTrigger, Wording> = {
   "n_min": { label: "triggered", sentence: "A proposal off the best-so-far line that walked its whole draw on at least the panel's minimum cells: it is read on the origin panel as a monitor, and no election reads it." },
@@ -6755,20 +6662,8 @@ export const NODE_KIND_INFO: Record<'io' | 'llm' | 'tool' | 'retriever' | 'cache
 
 // Mirror of domain/pool.py::POOL_SOURCE_INFO, in display order.
 export const POOL_SOURCE_INFO: Record<PoolSource, PoolSourceInfo> = {
-  "packs": { one: "snippet", many: "snippets", in_play: "Snippets in play" },
+  "earned": { one: "phrasing", many: "phrasings", in_play: "Phrasings in play" },
   "partition": { one: "row", many: "rows", in_play: "Rows in play" },
-};
-
-// Mirror of domain/prompt_block.py::PROMPT_FIELD_INFO, in display order.
-export const PROMPT_FIELD_INFO: Record<string, PromptFieldInfo> = {
-  "persona": { label: "Persona", hint: "Who the model should act as", rows: 2 },
-  "task_intent": { label: "Task intent", hint: "The goal, in one line", rows: 2 },
-  "problem_description": { label: "Problem", hint: "What each input is", rows: 2 },
-  "instruction": { label: "Instructions", hint: "The directive the model follows", rows: 3 },
-  "thinking_style": { label: "Thinking style", hint: "How to reason before answering", rows: 2 },
-  "answer_format": { label: "Answer format", hint: "Exact shape of the output", rows: 2 },
-  "shots": { label: "Worked examples", hint: "Rows of your data shown with their answers", rows: null },
-  "plan": { label: "Plan", hint: null, rows: null },
 };
 
 // Mirror of domain/round_ending.py::CHOICE_RULE_WORDS, in display order.
@@ -6925,7 +6820,6 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [SUBJECT_KIND_LABELS, ["campaign", "cycle", "candidate"]],
   [SLOT_BOUND_WORDS, ["machine"]],
   [LAUNCH_REFUSAL_LABELS, ["used_up", "held", "over_declared", "no_key", "unpriced"]],
-  [SNIPPET_FACET_WORDS, ["source", "method", "pack", "tag"]],
   [ABORT_LENS_LABELS, ["abort:all_off"]],
   [LAYER_SET_BY, ["default", "dataset", "campaign", "outer_arm", "free_tier", "start", "model_floor", "evolved", "origin_prompt", "output_contract", "unset"]],
   [STEER_OUTSIDE_INFO, ["babysat", "refused"]],
@@ -6965,6 +6859,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [METERED_FIGURE_WORDS, ["billed", "rate_priced", "incurred"]],
   [SPEND_HEADING_WORDS, ["bucket", "total"]],
   [LOOKAHEAD_WORDS, ["one_at_a_time", "settled", "followed", "no_run", "past_money", "past_most", "flight", "scope_every_round", "scope_this_round", "no_further_cell", "more_affordable", "holds_every_round", "holds_this_round", "depth_one", "depth_many", "depth_max", "depth_max_hint", "abreast_one", "abreast_one_hint", "abreast_many", "abreast_all", "abreast_all_hint", "axes", "axes_one", "axes_all", "max_speed", "max_speed_hint"]],
+  [PROMPT_FIELD_INFO, ["persona", "task_intent", "problem_description", "instruction", "thinking_style", "answer_format", "shots", "plan"]],
   [PANEL_TRIGGER_INFO, ["n_min"]],
   [CELL_SET_NAME_WORDS, ["origin_panel", "reference_cells", "bench_split", "measured_by_both"]],
   [LIFT_SIDE_INFO, ["above", "below", "spans"]],
@@ -6977,8 +6872,7 @@ export const WORD_ORDER: ReadonlyMap<object, readonly string[]> = new Map<object
   [WALK_END_WORDS, ["skip", "stop_rule", "budget", "client_error", "parameter_refused", "pipeline_error", "consecutive_errors", "cells_unmeasured"]],
   [MOVABLE_AGENT_LABELS, ["proposer", "optimizer"]],
   [NODE_KIND_INFO, ["io", "llm", "tool", "retriever", "cache", "measurement", "member"]],
-  [POOL_SOURCE_INFO, ["packs", "partition"]],
-  [PROMPT_FIELD_INFO, ["persona", "task_intent", "problem_description", "instruction", "thinking_style", "answer_format", "shots", "plan"]],
+  [POOL_SOURCE_INFO, ["earned", "partition"]],
   [CHOICE_RULE_WORDS, ["crown", "lift", "cells", "ranking", "walk"]],
   [ROUND_ADVANCE_INFO, ["origin", "advanced", "advanced_unpaired", "not_separated", "moved_uncrowned", "reelected", "held", "unread"]],
   [HEALTH_CAUSE_INFO, ["origin_unmeasured", "origin_incomplete", "structural", "unscoreable", "holed", "asks_failed", "replies_ungraded", "terms_absent", "evidence_starved", "structural_untested", "persistent", "degraded", "transient"]],
@@ -7023,11 +6917,6 @@ export const FAILURE_KINDS: Readonly<Record<string, FailureKind>> = {
   "bad_request": "invalid",
   "bank_unreadable": "refused",
   "banked_searchpoint_moved": "refused",
-  "block_pack_collision": "refused",
-  "block_pack_invalid": "refused",
-  "block_pack_not_found": "gone",
-  "block_pack_repeats": "refused",
-  "block_snippet_held": "refused",
   "box_log_unreadable": "refused",
   "budget_unbounded": "invalid",
   "budget_unenforceable": "invalid",
@@ -7154,8 +7043,6 @@ export const FAILURE_KINDS: Readonly<Record<string, FailureKind>> = {
   "service_unavailable": "transient",
   "sign_in_required": "auth",
   "slug_collision": "refused",
-  "snippet_not_found": "gone",
-  "snippet_unchanged": "invalid",
   "source_incomplete": "invalid",
   "spawner_ended": "refused",
   "spend_cap_below_round": "invalid",

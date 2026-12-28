@@ -116,10 +116,6 @@ def checkin_assets_root() -> Path:
     return PACKAGE_ROOT / "assets" / "checkin"
 
 
-# The install's packs, read-only to every account: a directory placed or linked here, since none ships.
-BLOCK_PACKS_DIR = "block_packs"
-
-
 def env_file_path() -> Path:
     """The install's, never the CWD's: under a wheel that scatters one `.env` per working directory."""
     override = os.environ.get(_ENV_FILE)

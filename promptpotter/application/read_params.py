@@ -77,7 +77,6 @@ from promptpotter.application.hierarchy_subtree import hierarchy_subtree, subtre
 from promptpotter.application.jobs.launcher.admission import account_wallet
 from promptpotter.application.jobs.machine_status import MachineStatusResponse, machine_status
 from promptpotter.application.jobs.quota import QuotaStatus, quota_status
-from promptpotter.application.library import LibraryResponse, library
 from promptpotter.application.maintenance.archive_maintenance import (
     ArchiveDatasets,
     ArchiveInventory,
@@ -597,14 +596,6 @@ class OptimizersParams(ReadParams, read=ReadKind.OPTIMIZERS, route="/optimizers"
 
     def answer(self, caller: Caller) -> OptimizerRoster:
         return optimizer_roster(caller.stores.root)
-
-
-class LibraryParams(ReadParams, read=ReadKind.LIBRARY, route="/library", framing="hashed", logs=_account):
-    """Every snippet the caller's library holds, the install's packs beside its own, for a target
-    or an optimizer prompt alike."""
-
-    def answer(self, caller: Caller) -> LibraryResponse:
-        return library(caller.stores.block_packs)
 
 
 class BackendsParams(ReadParams, read=ReadKind.BACKENDS, route="/backends", framing="hashed", logs=_install):

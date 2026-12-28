@@ -8,9 +8,7 @@ from factories import fact_root
 from promptpotter.application.datasets.authored import defaults_config
 from promptpotter.application.inner.spawn import arm_edit, inner_campaign_id
 from promptpotter.application.optimizer_manifest import bench_choice, select_optimizer
-from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.domain.l4.cells import Seat
-from promptpotter.domain.prompt_block import Presumption
 from promptpotter.shared.errors import InputAuthor
 
 _INNER = "justlogic/d234"
@@ -34,8 +32,8 @@ def test_the_inner_campaign_id_separates_candidates_and_cells() -> None:
     ):
         ids = [inner_campaign_id(_INNER, s, arm_edit(e, InputAuthor.OPTIMIZER), sel) for s, e, sel in (one, other)]
         assert ids[0] != ids[1], f"{what} share one inner campaign"
-    held = frozenset(Presumption), PackShelf(install=root.block_packs, account=None), defaults_config(root)
+    config = defaults_config(root)
     rewalked = capo.manifest.model_copy(update={"initial_population_walks": "alone"})
-    assert replace(capo, manifest=rewalked).treatment(*held).digest != capo.treatment(*held).digest, (
+    assert replace(capo, manifest=rewalked).treatment(config).digest != capo.treatment(config).digest, (
         "a manifest walking its initial population apart ran under the treatment of one racing it"
     )

@@ -30,7 +30,6 @@ import {
   ChipGroup,
   Empty,
   ReadState,
-  FailureLine,
   Term,
 } from "@/components/ui";
 import { KnobValue } from "@/components/node-surface/NodeConfigEditor";
@@ -39,27 +38,17 @@ import { fmtValue } from "@/lib/format";
 
 type OnChange = ((patch: Record<string, ManifestNodeOverlay>) => void) | undefined;
 type OnReset = ((node: string, key: string) => void) | undefined;
-type OnToggle = ((pool: string, list: PoolList, item: string) => void) | undefined;
-type PoolList = "active" | "packs";
+type OnToggle = ((pool: string, path: string) => void) | undefined;
 
-function held(pool: PoolRow, list: PoolList): string[] {
-  return list === "active" ? pool.active : pool.packs.filter((p) => p.on).map((p) => p.name);
-}
-
-// A pool's list toggled by one item, built at the write's turn from the pool the served draft holds
+// A pool's `active` toggled by one path, built at the write's turn from the pool the served draft holds
 // then: a second press inside the first's ack builds on the first, never on the list a chip drew.
 // A pool the served draft no longer serves takes no toggle.
-export function poolToggle(
-  pool: string,
-  list: PoolList,
-  item: string,
-): (served: DraftCampaignWire) => DraftPatch {
+export function poolToggle(pool: string, path: string): (served: DraftCampaignWire) => DraftPatch {
   return (served) => {
     const now = served.pipeline.optimizer_setup.pools.find((p) => p.pool === pool);
     if (!now) return {};
-    const was = held(now, list);
-    const next = was.includes(item) ? was.filter((p) => p !== item) : [...was, item];
-    return { config: { optimization: { nodes: { [now.initializer]: { config: { [list]: next } } } } } };
+    const active = now.active.includes(path) ? now.active.filter((p) => p !== path) : [...now.active, path];
+    return { config: { optimization: { nodes: { [now.initializer]: { config: { active } } } } } };
   };
 }
 
@@ -73,7 +62,7 @@ export function NodeKnobsPanel({ onApply }: { onApply?: (edit: DraftEdit) => voi
     ? (patch) => onApply({ config: { optimization: { nodes: patch } } })
     : undefined;
   const onToggle: OnToggle = onApply
-    ? (pool, list, item) => onApply(poolToggle(pool, list, item))
+    ? (pool, path) => onApply(poolToggle(pool, path))
     : undefined;
   // `null`, the wire's clear.
   const onReset: OnReset = onApply
@@ -303,11 +292,9 @@ function counted(n: number, noun: { one: string; many: string }): string {
   return `${n} ${n === 1 ? noun.one : noun.many}`;
 }
 
-// Each pool is drawn at the arm's prompt parts it fills; one serving neither a fill nor a pack renders nothing.
+// Each pool is drawn at the arm's prompt parts it fills; one filling none renders nothing.
 function CandidateBorrows({ pools, onToggle }: { pools: PoolRow[]; onToggle: OnToggle }) {
-  const shown = pools.filter(
-    (p) => p.fills.length > 0 || p.packs.length > 0 || p.refused.length > 0,
-  );
+  const shown = pools.filter((p) => p.fills.length > 0);
   if (shown.length === 0) return null;
   return (
     <div className="mech-borrow">
@@ -321,62 +308,26 @@ function CandidateBorrows({ pools, onToggle }: { pools: PoolRow[]; onToggle: OnT
 
 function PoolInPlace({ pool, onToggle }: { pool: PoolRow; onToggle: OnToggle }) {
   const noun = POOL_SOURCE_INFO[pool.source];
-  const named = held(pool, "packs");
   const closed = pool.drawn_by.some((d) => d.access === "closed");
   return (
     <div className="stack-6 mech-borrow-pool">
-      {pool.packs.length > 0 ? (
-        <div className="mech-borrow-packs">
-          <Term
-            content={
-              <p className="mech-card-text">
-                Libraries of prompt phrasings, installed here or banked from your own edits. The
-                optimizer is shown what a pack holds for each section below; phrasings earlier runs
-                on this kind of answer earned join them when the run starts.
-              </p>
-            }
-          >
-            {named.length === 0 ? "Add phrasings from a pack" : "Phrasings from"}
-          </Term>
-          <ChipGroup label="Snippet packs">
-            {pool.packs.map((p) => (
-              <Chip
-                key={p.name}
-                on={p.on}
-                disabled={!onToggle}
-                onClick={() => onToggle?.(pool.pool, "packs", p.name)}
-              >
-                <span className="mech-offer">
-                  {p.name} <small>{p.entries}</small>
-                </span>
-              </Chip>
-            ))}
-          </ChipGroup>
-        </div>
-      ) : null}
-      {/* A refused pack serves nothing, so it sits beside the chips it would have been. */}
-      {pool.refused.map((r) => (
-        <FailureLine key={r.message} failure={{ message: r.message }} />
-      ))}
-      {pool.fills.length > 0 ? (
-        <ul className="mech-fills" aria-label={`Where ${noun.many} land`}>
-          {pool.fills.map((f) => {
-            const { label: part, hint } = promptField(f.part);
-            return (
-              <li key={f.part} className="mech-fill">
-                <span className="mech-fill-part">
-                  {hint ? <Term content={hint}>{part}</Term> : part}
-                </span>
-                <Term className="mech-fill-count" content={fillTeaching(pool, f, part, closed)}>
-                  {f.most === null
-                    ? counted(f.entries, noun)
-                    : `up to ${f.most} of ${counted(f.entries, noun)}`}
-                </Term>
-              </li>
-            );
-          })}
-        </ul>
-      ) : null}
+      <ul className="mech-fills" aria-label={`Where ${noun.many} land`}>
+        {pool.fills.map((f) => {
+          const { label: part, hint } = promptField(f.part);
+          return (
+            <li key={f.part} className="mech-fill">
+              <span className="mech-fill-part">
+                {hint ? <Term content={hint}>{part}</Term> : part}
+              </span>
+              <Term className="mech-fill-count" content={fillTeaching(pool, f, part, closed)}>
+                {f.most === null
+                  ? counted(f.entries, noun)
+                  : `up to ${f.most} of ${counted(f.entries, noun)}`}
+              </Term>
+            </li>
+          );
+        })}
+      </ul>
       {pool.offered.length > 0 ? (
         <details className="fold mech-fold">
           <summary>Pick {noun.many}</summary>
@@ -419,7 +370,7 @@ function PoolPicker({ pool, onToggle }: { pool: PoolRow; onToggle: OnToggle }) {
         key={o.path}
         on={on}
         disabled={!onToggle || (on && pool.active.length === 1)}
-        onClick={() => onToggle?.(pool.pool, "active", o.path)}
+        onClick={() => onToggle?.(pool.pool, o.path)}
       >
         <span
           className={cx(

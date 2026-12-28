@@ -22,7 +22,6 @@ from promptpotter.application.optimizer_contract import (
     Initializer,
     LengthKnobs,
     LlmNode,
-    MintFacts,
     NodeMember,
     Proposer,
     RoundWalk,
@@ -33,8 +32,8 @@ from promptpotter.application.optimizer_contract import (
 )
 from promptpotter.application.scoring.formula.compiler import compile_expression, grader_calls, knob_text_reads
 from promptpotter.config.paths import PACKAGE_ROOT, checkin_assets_root, optimizers_root
-from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.domain.arms import ArmRole
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import (
     ArmGateMode,
     CallTarget,
@@ -89,7 +88,6 @@ from promptpotter.domain.pipeline_schema import (
     param_arm,
 )
 from promptpotter.domain.pool import Access, DemoPool, Pool
-from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.round import OptimizerFact
 from promptpotter.domain.scoring import GradedParts, ScoringFormulaError
 from promptpotter.domain.strict_model import StrictModel
@@ -506,8 +504,8 @@ class ManifestSelection:
             raise TypeError(f"optimizer {self.name!r} declares {len(held)} length budgets, not one")
         return held[0] if held else None
 
-    def pool_refusals(self, *, mint: MintFacts | None) -> list[str]:
-        """Why a pool seeds nothing its readers may draw: at load with no *mint*, before a mint with its facts."""
+    def pool_refusals(self, demo: Sequence[Sample] | None) -> list[str]:
+        """Why a pool seeds nothing its readers may draw: at load with no *demo* split, before a mint with its own."""
         refused: list[str] = []
         for initializer in self.plan.initializers:
             closed = any(
@@ -516,7 +514,7 @@ class ManifestSelection:
                 for pool in member.draws
                 if pool in initializer.writes
             )
-            if why := initializer.refusal(self, closed, mint):
+            if why := initializer.refusal(self, closed, demo):
                 refused.append(why)
         return refused
 
@@ -711,10 +709,9 @@ class ManifestSelection:
         rows, knobs = self.manifest_values()
         return leaves("", rows) | leaves("knobs", knobs)
 
-    def treatment(self, admits: frozenset[Presumption], shelf: PackShelf, cfg: CampaignConfig) -> Treatment:
-        """Under the bound L4 edit too: two inner cells under two arms are two treatments; *admits* is the run's
-        admission (`matchers.py::admits`), *shelf* its account's packs, *cfg* the campaign's, whose parts a knob's
-        text reads (`compiler.py::knob_text_reads`)."""
+    def treatment(self, cfg: CampaignConfig) -> Treatment:
+        """Under the bound L4 edit too: two inner cells under two arms are two treatments; *cfg* is the campaign's,
+        whose parts a knob's text reads (`compiler.py::knob_text_reads`)."""
         values: list[Any] = self.manifest_values()
         if reads := knob_text_reads((held.text for held in self.knob_texts), cfg):
             values = [*values, reads]
@@ -723,13 +720,7 @@ class ManifestSelection:
             version=self.manifest.version,
             prompt_hashes=self.prompt_hashes(),
             manifest=stable_hash(values),
-            # What an initializer seeds its pool from is prompt MATERIAL stored as data, which no file hash reads.
-            behaviour=stable_hash(
-                [
-                    behaviour_key(self.name, self.members, self.directories),
-                    {i.name: i.starting_content(self, admits, shelf) for i in self.plan.initializers},
-                ]
-            ),
+            behaviour=behaviour_key(self.name, self.members, self.directories),
         )
 
 
@@ -1117,7 +1108,7 @@ def _select(
     _refuse_unheld_steers(selected)
     _refuse_unknown_slots(selected)
     _refuse_couplings(selected)
-    if refused := selected.pool_refusals(mint=None):
+    if refused := selected.pool_refusals(None):
         raise ValueError("; ".join(refused))
     return selected
 

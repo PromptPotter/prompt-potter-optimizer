@@ -7,7 +7,6 @@ from dataclasses import dataclass, replace
 from typing import Any, NamedTuple
 from uuid import uuid4
 
-from promptpotter.application import library
 from promptpotter.application.bench.fork import cut_operator_fork, fork_config, fork_remainder, named_candidate
 from promptpotter.application.bench.task_context import Consultation, checkin_ask, checkin_output, run_checkin
 from promptpotter.application.command_reading import refused_roots
@@ -167,7 +166,7 @@ def fork_press(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> 
     own start (its prompts, and each row its pipeline read serves at it), or with none named what the cut lays with
     no arm under it (`campaign_store.py::CampaignStore.cut_span`: no prompt, and each row *at* serves). A prompt node
     rides where its fields differ, an overlay key where its value differs or its node's `model` moves, which drops what
-    the old one was sent with, a snippet version where a prompt that rides holds its text, all else as asked."""
+    the old one was sent with, all else as asked."""
     start, named = payload.start, named_candidate(payload)
     subject, own = Subject.of((at.hop,)), {}
     if named is not None:
@@ -185,11 +184,7 @@ def fork_press(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> 
             if moved:
                 overlay[node] = keys if "model" in moved else moved
         config |= {"pipeline_overlay": overlay} if overlay else {}
-    texts = [text for prompt in prompts.values() for text in prompt.fields.values()]
-    versions = [v for v in start.snippet_versions or () if any(v.text in text for text in texts)]
-    cut = CycleStart(
-        origin_prompts=prompts, config=ConfigPatch.model_validate(config), snippet_versions=versions or None
-    )
+    cut = CycleStart(origin_prompts=prompts, config=ConfigPatch.model_validate(config))
     return ForkCyclePayload(**{**dict(payload), "start": cut})
 
 
@@ -278,7 +273,6 @@ class _Fork(_Start[ForkCyclePayload]):
         no sibling reads it admitted and uncut; its job's exit withdraws one that never STARTs (`Opening`)."""
         stores, payload = self.stores, self.payload
         parent = stores.campaigns.campaign_cycle(payload.hop)
-        library.bank_versions(stores, payload.start, experiment=parent.campaign.campaign_id)
         fork = cut_operator_fork(stores, payload, cut_read(stores, parent, payload))
         try:
             land_admitted(opening, parent._replace(cycle_id=fork.cycle_id))

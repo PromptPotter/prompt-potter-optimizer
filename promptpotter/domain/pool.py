@@ -12,22 +12,21 @@ from pydantic import Field
 
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.optimizer_state import StateSlice
-from promptpotter.domain.prompt_block import AUTHORED_SOURCE, snippet_id
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.worded import Worded
 
 # How a reader takes a pool: not at all, as material it may adapt, or by entry id alone.
 Access = Literal["off", "open", "closed"]
 
-# The source of a block no library holds: a run on the same answer space measured it as a lift.
+# A block's source: a run on the same answer space measured it as a lift.
 EARNED_SOURCE: str = "earned"
 
 
 class PoolSource(enum.StrEnum):
-    # The installed block packs and the blocks runs earned beside them: both move under a
-    # running campaign, so the pool banks its entries whole.
-    PACKS = "packs"
+    # The blocks runs earned: they move under a running campaign, so the pool banks its entries whole.
+    EARNED = EARNED_SOURCE
     # The cycle's demo split, pinned by its bank's hash: the pool banks sample keys.
     PARTITION = "partition"
 
@@ -42,7 +41,7 @@ class PoolSourceInfo(NamedTuple):
 
 POOL_SOURCE_INFO: Worded[PoolSource, PoolSourceInfo] = Worded(
     {
-        PoolSource.PACKS: PoolSourceInfo("snippet", "snippets", "Snippets in play"),
+        PoolSource.EARNED: PoolSourceInfo("phrasing", "phrasings", "Phrasings in play"),
         PoolSource.PARTITION: PoolSourceInfo("row", "rows", "Rows in play"),
     }
 )
@@ -50,7 +49,7 @@ POOL_SOURCE_INFO: Worded[PoolSource, PoolSourceInfo] = Worded(
 
 def entry_id(field: str, text: str) -> str:
     """A block's id is its content: an edited text is a new entry, never the old id re-pointed."""
-    return f"{field}.{snippet_id(text)}"
+    return f"{field}.{stable_hash(text, length=10)}"
 
 
 class PoolEntry(FrozenModel):
@@ -74,15 +73,6 @@ class PoolOffer(FrozenModel):
     entries: int = Field(description="How many entries the path keeps")
 
 
-def _source_words(source: str) -> str:
-    """A block's source in plain words: a cited work's source is its arXiv id."""
-    if source == AUTHORED_SOURCE:
-        return "Written by hand"
-    if source == EARNED_SOURCE:
-        return "Earned in past runs"
-    return f"arXiv {source}"
-
-
 def offers(entries: Sequence[PoolEntry]) -> list[PoolOffer]:
     """``*``, then each group run under its parent in first-seen order, each entry under its group; none over none."""
     if not entries:
@@ -103,7 +93,7 @@ def offers(entries: Sequence[PoolEntry]) -> list[PoolOffer]:
                     PoolOffer(
                         path="/".join(run),
                         kind="part" if part else "source",
-                        label=run[0] if part else _source_words(run[-1]),
+                        label=run[0] if part else "Earned in past runs",
                         entries=len(runs[run]),
                     )
                 )
@@ -146,7 +136,7 @@ class Pool(StateSlice, kind=None):
 
 
 class BlockPool(Pool, kind="block_pool"):
-    source: ClassVar[PoolSource] = PoolSource.PACKS
+    source: ClassVar[PoolSource] = PoolSource.EARNED
     # Required, so a reader no walked initializer writes for is refused at load.
     entries: tuple[PoolEntry, ...]
 

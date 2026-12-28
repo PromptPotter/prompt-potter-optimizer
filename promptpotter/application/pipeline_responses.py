@@ -1,6 +1,6 @@
 import typing
 from collections import Counter
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, NamedTuple
 
@@ -8,7 +8,7 @@ from pydantic import Field
 
 from promptpotter.application.config_map import KNOBS, check_couplings, declared_couplings, node_decls
 from promptpotter.application.free_tier import FreeFence
-from promptpotter.application.optimizer_contract import KnobDraw, MintFacts
+from promptpotter.application.optimizer_contract import KnobDraw
 from promptpotter.application.optimizer_manifest import (
     ManifestSelection,
     bench_choice,
@@ -20,7 +20,6 @@ from promptpotter.application.optimizer_manifest import (
 from promptpotter.application.pipeline_resolve import (
     Resolution,
     basis_source,
-    campaign_admits,
     cycle_config,
     drawn_partition,
     merge_outside_run,
@@ -30,6 +29,7 @@ from promptpotter.application.pipeline_resolve import (
 )
 from promptpotter.config.paths import optimizers_root
 from promptpotter.domain.arms import Concluded
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import partition_bank
 from promptpotter.domain.campaign import (
     CAMPAIGN_UNREAD,
@@ -105,14 +105,6 @@ class PoolFill(StrictModel):
     most: int | None = Field(description="The most shots one candidate carries; null for a field")
 
 
-class PackOffer(StrictModel):
-    """One block pack this account reads, as a pool's `packs` knob names it."""
-
-    name: str = Field(description="The value `packs` holds for it")
-    entries: int = Field(description="The pool entries it holds that this run admits")
-    on: bool = Field(description="Whether `packs` names it under this config")
-
-
 class PoolRow(StrictModel):
     pool: str = Field(description="The pool's state kind, e.g. `block_pool`")
     source: PoolSource = Field(description="Where its entries come from")
@@ -121,8 +113,6 @@ class PoolRow(StrictModel):
     offered: list[PoolOffer] = Field(description="Every path `active` may name, with what it keeps")
     drawn_by: list[PoolDraw]
     fills: list[PoolFill] = Field(description="The candidate parts its entries in play reach")
-    packs: list[PackOffer] = Field(description="The block packs it may draw from, in name order")
-    refused: list[Refusal] = Field(description="The packs it would offer but refuses, each with why")
 
 
 class OptimizerNodePrompt(StrictModel):
@@ -263,18 +253,6 @@ def _pool_fills(
     ]
 
 
-def _pack_offers(
-    selected: ManifestSelection, initializer: Initializer, mint: MintFacts | None
-) -> tuple[list[PackOffer], list[Refusal]]:
-    if (named := initializer.packs(selected)) is None or mint is None:
-        return [], []
-    offered = [
-        PackOffer(name=name, entries=len(mint.shelf.entries([name], admits=mint.admits)), on=name in named)
-        for name in mint.shelf.names()
-    ]
-    return offered, mint.shelf.refusals()
-
-
 def _opened_parts(target: PipelineSchema) -> list[str]:
     """Each part an edit may write, in the target nodes' own field order, then the shots."""
     nodes = target.prompt_nodes()
@@ -300,11 +278,10 @@ def _node_prompts(selected: ManifestSelection) -> dict[str, OptimizerNodePrompt]
 
 
 def _pool_row(
-    selected: ManifestSelection, initializer: Initializer, mint: MintFacts | None, opened: list[str]
+    selected: ManifestSelection, initializer: Initializer, demo: Sequence[Sample] | None, opened: list[str]
 ) -> PoolRow:
-    held = initializer.held(selected, mint)
+    held = initializer.held(demo)
     drawn = any(initializer.pool in selected.draws(member) for member in selected.members)
-    packs, refused = _pack_offers(selected, initializer, mint) if drawn else ([], [])
     return PoolRow(
         pool=initializer.pool.kind,
         source=initializer.pool.source,
@@ -313,14 +290,12 @@ def _pool_row(
         offered=offers(held),
         drawn_by=_pool_draws(selected, initializer.pool),
         fills=_pool_fills(selected, initializer, held, opened) if drawn else [],
-        packs=packs,
-        refused=refused,
     )
 
 
 def optimizer_setup(
     selected: ManifestSelection,
-    mint: MintFacts | None,
+    demo: Sequence[Sample] | None,
     target: PipelineSchema,
     stamps: Mapping[tuple[str, ...], ParamLayer],
     fence: FreeFence | None,
@@ -355,7 +330,7 @@ def optimizer_setup(
         prompts=_node_prompts(selected),
         arms_per_round=selected.arms_per_round,
         proposers=[ProposerRow(node=p.name, makes=selected.makes(p)) for p in selected.proposing],
-        pools=[_pool_row(selected, i, mint, opened) for i in selected.plan.initializers],
+        pools=[_pool_row(selected, i, demo, opened) for i in selected.plan.initializers],
     )
 
 
@@ -392,22 +367,20 @@ def _nests(schema: PipelineSchema) -> list[NestedPipelineRef]:
     return sorted(refs, key=lambda ref: (ref.dataset, ref.node))
 
 
-def _draft_mint(stores: Stores, pipeline: Resolution) -> MintFacts | None:
+def _draft_demo(pipeline: Resolution) -> Sequence[Sample] | None:
     """The demo split the draft's Start will draw, so its pool offers the keys before Start."""
     if pipeline.bank is None:
         return None
     cfg = pipeline.cycle.config
-    demo = partition_bank(pipeline.bank.samples, cfg.dataset_split, seed=cfg.run_seed).demo
-    return MintFacts(demo, campaign_admits(cfg, pipeline.schema), stores.block_packs)
+    return partition_bank(pipeline.bank.samples, cfg.dataset_split, seed=cfg.run_seed).demo
 
 
-def _cycle_mint(stores: Stores, hop: CycleHop, res: Resolution) -> MintFacts | None:
+def _cycle_demo(stores: Stores, hop: CycleHop) -> Sequence[Sample] | None:
     """``None`` where the bank the cycle drew is no longer held."""
     drawn = drawn_partition(stores.campaigns, hop)
     if (bank := stores.tenant_datasets.bank(drawn.dataset_hash)) is None:
         return None
-    demo = drawn.restored(bank.samples).demo
-    return MintFacts(demo, campaign_admits(res.cycle.config, res.schema), stores.block_packs)
+    return drawn.restored(bank.samples).demo
 
 
 def node_rows(stores: Stores, res: Resolution, *, steer_bound: bool = False) -> dict[str, list[NodeConfigParam]]:
@@ -446,7 +419,7 @@ def _response(
     campaign_id: str,
     cycle_id: str,
     dataset_name: str,
-    mint: MintFacts | None,
+    demo: Sequence[Sample] | None,
 ) -> CampaignPipelineResponse:
     filtered, connector = res.schema, res.connector
     menu = resolve_schema_menu(stores.root.home, res.chain)
@@ -461,7 +434,7 @@ def _response(
         connector=connector.name,
         self_optimization=connector.self_optimization,
         optimizer=res.cycle.config.optimization.optimizer,
-        optimizer_setup=optimizer_setup(res.optimizer, mint, filtered, res.stamps, res.fence(stores)),
+        optimizer_setup=optimizer_setup(res.optimizer, demo, filtered, res.stamps, res.fence(stores)),
         params=res.params.dump(),
         leaves={
             n.name: {
@@ -488,7 +461,7 @@ def resolve_pipeline_for_draft(stores: Stores, draft: DraftFile, pipeline: Resol
         campaign_id=draft.draft_id,
         cycle_id="",
         dataset_name=draft.slug,
-        mint=_draft_mint(stores, pipeline),
+        demo=_draft_demo(pipeline),
     )
 
 
@@ -504,7 +477,7 @@ def resolve_pipeline_for_campaign(stores: Stores, campaign: Campaign, *, at: Sub
         campaign_id=campaign.campaign_id,
         cycle_id=on.cycle_id,
         dataset_name=campaign.dataset_name,
-        mint=_cycle_mint(stores, on.hop, res),
+        demo=_cycle_demo(stores, on.hop),
     )
 
 

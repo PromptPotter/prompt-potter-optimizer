@@ -26,7 +26,6 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     StandOn,
     l1_target_schema,
     reelection_roster,
-    rotated_by_round,
 )
 from promptpotter.application.optimizers.potter.dispatch.compose import SECTION_SEP, select
 from promptpotter.application.optimizers.potter.dispatch.layout import (
@@ -51,7 +50,7 @@ from promptpotter.domain.opt_search_point import Locus
 from promptpotter.domain.optimizer_state import Critique, CritiqueReadout, StatePart
 from promptpotter.domain.optimizer_template import FilledPrompt, InjectionBreakdown, OptimizerPromptTemplate
 from promptpotter.domain.pipeline_schema import PipelineSchema
-from promptpotter.domain.pool import EARNED_SOURCE, BlockPool, DemoPool, PoolEntry
+from promptpotter.domain.pool import BlockPool, DemoPool, PoolEntry
 from promptpotter.domain.records.rounds import RoundWarningRecord
 from promptpotter.domain.results_health import evidence_starved_node
 from promptpotter.domain.round import Round, walked_labels
@@ -486,19 +485,9 @@ class PotterView:
         return bool(self.ctx.drawn(DemoPool) and prompt_nodes) and self.generate.k_max > 0
 
     def block_window(self) -> dict[str, tuple[PoolEntry, ...]]:
-        """By field a prompt node opens, what the panel shows: under ``closed`` the active subset whole, its wire's enum; under ``open`` earned blocks, then a window rotating by round."""
+        """By field a prompt node opens, the blocks the panel shows: under ``closed`` its wire's enum."""
         opened = {n for node in self.pipeline_schema.prompt_nodes() for n in node.open_prompt_fields}
-        blocks = _by_field(self.ctx.drawn(BlockPool))
-        if self.ctx.access(BlockPool) == "closed":
-            return {name: held for name, held in blocks.items() if name in opened}
-        out: dict[str, tuple[PoolEntry, ...]] = {}
-        for name, held in blocks.items():
-            earned = [b for b in held if b.group[1] == EARNED_SOURCE]
-            rest = [b for b in held if b.group[1] != EARNED_SOURCE]
-            k = min(max(self.generate.pool_window - len(earned), 0), len(rest))
-            if name in opened and (window := (*earned, *rotated_by_round(rest, self.round_num, k)[:k])):
-                out[name] = window
-        return out
+        return {name: held for name, held in _by_field(self.ctx.drawn(BlockPool)).items() if name in opened}
 
     @functools.cached_property
     def silent_l1_panels(self) -> frozenset[str]:

@@ -1,22 +1,21 @@
 import json
-from abc import abstractmethod
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from functools import cached_property
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Literal, NamedTuple, Self
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import Field, field_validator
 
 from promptpotter.domain.paired_reading import ArmKey, PassArm
 from promptpotter.domain.pipeline_overlay import overlaid
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import REPLY_FORM_FIELD, PipelineNode, PipelineSchema
-from promptpotter.domain.prompt_block import PROMPT_FIELD_INFO
 from promptpotter.domain.search_point import SHOTS_KEY, JobSearchPoint, TaskDecomposition
 from promptpotter.domain.strict_model import FrozenModel, StrictModel, filed_dump
 from promptpotter.shared.errors import InputAuthor
 from promptpotter.shared.hashing import stable_hash
+from promptpotter.shared.worded import Worded
 
 if TYPE_CHECKING:
     from promptpotter.domain.bank import Sample
@@ -41,6 +40,29 @@ class EvidenceGrounding(FrozenModel):
     row: int | None = Field(
         default=None, description="The `[#id]` row whose own entry holds the citation, where L1 named one."
     )
+
+
+class PromptFieldInfo(NamedTuple):
+    label: str
+    hint: str | None
+    # The editor's height in lines; ``None`` sizes it to its default.
+    rows: int | None
+
+
+# By the key a node's prompt dict holds; a key it lacks is labelled by its own words.
+PROMPT_FIELD_INFO: Worded[str, PromptFieldInfo] = Worded(
+    {
+        "persona": PromptFieldInfo("Persona", "Who the model should act as", 2),
+        "task_intent": PromptFieldInfo("Task intent", "The goal, in one line", 2),
+        "problem_description": PromptFieldInfo("Problem", "What each input is", 2),
+        "instruction": PromptFieldInfo("Instructions", "The directive the model follows", 3),
+        "thinking_style": PromptFieldInfo("Thinking style", "How to reason before answering", 2),
+        "answer_format": PromptFieldInfo("Answer format", "Exact shape of the output", 2),
+        # Not decomposition fields, but they ride the same dict.
+        SHOTS_KEY: PromptFieldInfo("Worked examples", "Rows of your data shown with their answers", None),
+        "plan": PromptFieldInfo("Plan", None, None),
+    }
+)
 
 
 ORIGIN_SOURCE = "origin"
@@ -137,34 +159,6 @@ class NodePrompt(FrozenModel):
 
     def __bool__(self) -> bool:
         return bool(self.fields or self.shots)
-
-
-class SnippetVersion(StrictModel):
-    supersedes: str = Field(min_length=1, max_length=64, description="The id of the snippet the text was edited from.")
-    text: str = Field(min_length=1, max_length=16384, description="The edited text.")
-
-
-class CarriesSnippetVersions(StrictModel):
-    """What a command sets prompt text by: the draft's edit and the fork's start. The library
-    snippets its text edits ride it, and its handler banks each (`library.py::bank_versions`)."""
-
-    snippet_versions: list[SnippetVersion] | None = Field(
-        default=None,
-        description="Library snippets this prompt text edits, each banked into the account's "
-        "pack as its next version; a text the prompts sent beside it do not carry is refused.",
-    )
-
-    @abstractmethod
-    def prompt_texts(self) -> list[str]:
-        """Every prompt text this sets, each version's text checked against them."""
-
-    @model_validator(mode="after")
-    def _versions_ride_their_edit(self) -> Self:
-        carried = self.prompt_texts()
-        for version in self.snippet_versions or ():
-            if not any(version.text in text for text in carried):
-                raise ValueError(f"no prompt this command sets holds {version.text[:80]!r}")
-        return self
 
 
 class OptSearchPoint(FrozenModel):

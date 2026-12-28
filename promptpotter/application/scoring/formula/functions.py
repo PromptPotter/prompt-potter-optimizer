@@ -12,7 +12,6 @@ from typing import NamedTuple, NoReturn, cast
 
 from promptpotter.application.intelligence.rasch import p_best_shares
 from promptpotter.domain.paired_reading import MeasurandUnit
-from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.scoring import BindingAbsentError, MeasuredCell, NonFiniteError, ScoringFormulaError
 from promptpotter.shared.answer_text import AnswerSpan
 from promptpotter.shared.statistics import (
@@ -46,8 +45,6 @@ class AnswerContract:
     # Its equality of a span and a gold, by which a reply commits one label of a bank's closed set
     # (`answer_text.py::committed_label`); `None` where the row reads no such set.
     equates: Callable[[str, str], bool] | None = None
-    # What a prompt block may presume of a reply this row reads.
-    admits: frozenset[Presumption] = frozenset()
     # Where the truth sits in a ranking the row reads of its own, and its width; `None` where it
     # reads none, so its cells carry the backend's (`backend_rank`).
     ranking: Callable[[MeasuredCell], tuple[int | None, int]] | None = None

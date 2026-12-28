@@ -11,7 +11,6 @@ from pydantic import TypeAdapter, ValidationError
 from promptpotter.config.paths import (
     ACCOUNTS_LOCK,
     ADMISSION_LOCK,
-    BLOCK_PACKS_DIR,
     BOX_LOG_FILE,
     DELETED_DIR,
     DEPLOY_LOCK,
@@ -25,7 +24,6 @@ from promptpotter.config.paths import (
     PRODUCERS_DIR,
     READOUT_POINTER,
 )
-from promptpotter.config.prompt_blocks import PACK_FILE
 from promptpotter.domain.archive_row import FILED_ROW, ArchiveConfig, ArchiveEntry
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.bulletin import BulletinBoard
@@ -34,7 +32,6 @@ from promptpotter.domain.command_events import COMMAND_LOG_ADAPTER
 from promptpotter.domain.cycle_paths import PROJECTS_DIR
 from promptpotter.domain.free_tier_file import FREE_TIER_ADAPTER
 from promptpotter.domain.pipeline_manifest import AUTHORED_MANIFEST, CHECKIN_MANIFEST
-from promptpotter.domain.prompt_block import BlockPack
 from promptpotter.domain.records.box import BOX_LINE
 from promptpotter.domain.records.money import ChargeLine
 from promptpotter.domain.ruler import RulerFold
@@ -129,7 +126,6 @@ _AUDIT = Opaque("an audit trail its writer appends and no reader parses")
 _TREE = Opaque("a file of a tree another tool owns, read by that tool alone")
 
 _IDENTITY = IdentityPaths(Path(PROJECTS_DIR))
-_BLOCK_PACK = f"{BLOCK_PACKS_DIR}/*/{PACK_FILE}"
 _INSTALL, _SURVIVOR, _CACHE, _MACHINE, _RUN = Scope.INSTALL, Fate.SURVIVOR, Fate.CACHE, Fate.MACHINE, Fate.RUN
 _LANDED_STAMP = Opaque("the landing's own stamp: one this build cannot read lands the root again")
 
@@ -156,7 +152,6 @@ INSTALL_KINDS: tuple[Kind, ...] = (
         ("app visits", f"{VISIT_RECORDS_DIR}/*.jsonl", _RUN, Parsed(visit_record, VisitRecord)),
         # Every operator notice and its outcome (`outbound.py::notify_operator`): run data, a reset takes it.
         ("operator notices", NOTICES_FILE, _RUN, Parsed(filed_notice, FiledNotice)),
-        ("install block pack", _BLOCK_PACK, _SURVIVOR, TypeAdapter(BlockPack)),
         ("environment", ".env", _SURVIVOR, Opaque("dotenv lines the settings read")),
         ("free tier", "free_tier.yaml", _SURVIVOR, FREE_TIER_ADAPTER),
     ),
@@ -238,7 +233,6 @@ ACCOUNT_KINDS: tuple[Kind, ...] = (
         ("task context", f"{TASK_CONTEXT_DIR}/*.yaml", _RUN, _TASK_CONTEXT),
         ("task context claim", f"{TASK_CONTEXT_DIR}/.*.claim", _RUN, HELD),
         ("bank labels", f"{BANKS_DIR}/{LABELS_FILE}", _RUN, TypeAdapter(BankLabel)),
-        ("account block pack", _BLOCK_PACK, _RUN, TypeAdapter(BlockPack)),
     ),
 )
 

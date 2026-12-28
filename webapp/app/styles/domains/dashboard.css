@@ -68,7 +68,6 @@
 /* A pool sits under the arms it feeds, one line per candidate part it fills. */
 .mech-borrow{display:flex;flex-direction:column;gap:var(--space-10);margin-top:var(--space-10)}
 .mech-borrow-pool [role=group]{flex-wrap:wrap;max-width:100%}
-.mech-borrow-packs{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-6) var(--space-8);font-size:var(--text-sm);color:var(--color-text-secondary)}
 .mech-fills{list-style:none;display:flex;flex-direction:column}
 .mech-fill{display:flex;justify-content:space-between;align-items:baseline;gap:var(--space-8);min-height:32px;padding:var(--space-4) 0;border-top:0.5px solid var(--color-border);font-size:var(--text-sm)}
 .mech-fill-part{font-weight:600;color:var(--color-text-primary)}

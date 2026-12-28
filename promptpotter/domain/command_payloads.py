@@ -590,7 +590,7 @@ class RootStart(StrictModel):
         default=None,
         max_length=CYCLE_ADDRESS_CHARS,
         description="Null starts from the dataset. A campaign's address brings that root's origin and treatment; a "
-        "candidate's brings its prompts, pipeline values and snippet versions, laid as a fork lays them.",
+        "candidate's brings its prompts and pipeline values, laid as a fork lays them.",
     )
     origin_prompts: dict[str, NodePrompt] = Field(
         default_factory=dict, description="Its origin's prompts, each prompt node it names whole."

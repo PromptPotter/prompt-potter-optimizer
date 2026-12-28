@@ -14,12 +14,11 @@ main:
   - escalation.escalation_ladder
 nodes:
   # Run init's, both: the pools `l1_generate` draws from, seeded once before round 0's critique
-  # reads them. The block pool leads with what earlier runs on this answer space earned.
+  # reads them. The block pool holds what earlier runs on this answer space earned.
   block_pool:
     member: block_pool
     config:
       active: ['*']
-      packs: []
   demo_pool:
     member: demo_pool
     config:

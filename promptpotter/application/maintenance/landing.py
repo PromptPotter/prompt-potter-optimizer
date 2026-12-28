@@ -50,7 +50,6 @@ from promptpotter.application.scoring.formula.compiler import campaign_bindings
 from promptpotter.application.session import project_every_cycle
 from promptpotter.application.views.readout import ReadoutProjection
 from promptpotter.config.paths import ACCOUNTS_LOCK, LANDED_SCHEMA_FILE, jobs_dir, long_form
-from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.config.settings import APP_VERSION, release_order
 from promptpotter.domain.archive_row import ArchiveConfig
 from promptpotter.domain.command_kinds import CommandKind, NextAct
@@ -58,7 +57,6 @@ from promptpotter.domain.dataset_source import PANEL_RECIPES
 from promptpotter.domain.job import Job
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.optimizer_state import STATE_KINDS
-from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records.llm_calls import REPLY_KINDS
 from promptpotter.domain.spend import usd_sum
 from promptpotter.domain.strict_model import FrozenModel, filed_json
@@ -166,9 +164,7 @@ def complete_registries() -> None:
 def check_treatment(name: str, root: Root) -> None:
     """An optimizer as every launch reads it, an install shadow included, under the defaults' grading; its source
     digest raises on a prompt-shaping helper nothing hashes."""
-    select_optimizer(bench_choice(root, name), root).treatment(
-        frozenset(Presumption), PackShelf(install=root.block_packs, account=None), defaults_config(root)
-    )
+    select_optimizer(bench_choice(root, name), root).treatment(defaults_config(root))
 
 
 def check_every_treatment(root: Root) -> None:

@@ -17,7 +17,7 @@ import {
 } from "@/lib/derivations";
 import { Button } from "@/components/ui";
 import type { NodeScope } from "@/lib/address";
-import { PromptWithLibrary } from "./PromptWithLibrary";
+import { PromptFieldsEditor } from "./PromptFieldsEditor";
 import { LockButton, NodeConfigEditor } from "./NodeConfigEditor";
 import { SchemaTreeEditor } from "./SchemaTreeEditor";
 
@@ -132,7 +132,7 @@ export function NodeSurface({
 
       {promptNodes.length > 0 ? <hr className="setup-preview-divider" /> : null}
       {promptNodes.map(([name, params]) => (
-        <PromptWithLibrary
+        <PromptFieldsEditor
           key={name}
           scope={promptScope}
           node={name}

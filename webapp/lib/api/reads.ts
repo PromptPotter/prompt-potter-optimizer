@@ -360,10 +360,6 @@ export function archiveDatasetsRead(): ReadDescriptor<ReadAnswers["archive-datas
   return read("archive-datasets", readUrl("archive-datasets", {}));
 }
 
-export function libraryRead(): ReadDescriptor<ReadAnswers["library"]> {
-  return read("library", readUrl("library", {}));
-}
-
 export function configMapRead(campaignId: string): ReadDescriptor<ReadAnswers["config-map"]> {
   return read("config-map", readUrl("config-map", { campaign_id: campaignId }));
 }

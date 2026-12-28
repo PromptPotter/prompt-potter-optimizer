@@ -40,7 +40,6 @@ from promptpotter.application.optimizer_manifest import running_prompt
 from promptpotter.application.pipeline_resolve import configured
 from promptpotter.application.scoring.arm_states import conclude, measuring
 from promptpotter.application.scoring.formula.compiler import CompiledExpression, Selected, compile_expression
-from promptpotter.application.scoring.formula.matchers import admits
 from promptpotter.application.scoring.paired import MemberRows
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.application.scoring.search_point_scorer import drive_pass
@@ -484,10 +483,6 @@ class BenchTarget(_BenchRead, Target):
     @property
     def contract_rows(self) -> tuple[str, ...]:
         return self._cycle.session.evaluator_setup.evaluator.contract_rows
-
-    def pack_entries(self, names: Sequence[str]) -> dict[str, PoolEntry]:
-        admitted = admits(self.schema, self.contract_rows)
-        return self._cycle.session.store.block_packs.entries(names, admits=admitted)
 
     def runtime_failures(self) -> list[RuntimeFailure]:
         return self._cycle.runtime_failures()

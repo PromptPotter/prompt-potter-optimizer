@@ -67,10 +67,6 @@ class Root:
     def jobs_dir(self) -> Path:
         return self.home / paths.JOBS_DIR
 
-    @property
-    def block_packs(self) -> Path:
-        return self.home / paths.BLOCK_PACKS_DIR
-
     def shadow(self, relative: Path, shipped: Path) -> Path:
         """The install's own copy of a shipped FILE, where its operator edits it, else the shipped
         one; never its directory: the generated schema registry beside a manifest is ours."""
