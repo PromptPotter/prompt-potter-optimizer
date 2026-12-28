@@ -3,7 +3,7 @@ from typing import Any
 
 from promptpotter import connectors
 from promptpotter.application.datasets.checkin_files import with_files
-from promptpotter.application.datasets.draft_build import drafted_part
+from promptpotter.application.datasets.draft_build import drafted_parts
 from promptpotter.application.datasets.draft_campaign import PREVIEW_ROWS, draft_modes, mode_exclusions
 from promptpotter.application.datasets.startability import checkin_rows, draft_bank, labelled_rows
 from promptpotter.application.datasets.tabular_ingest import answer_terms_from_rows, parse_answer_terms
@@ -78,7 +78,9 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         # An upload's definition is written off the draft itself, so it sets no call beneath it.
         nodes = {} if source.dataset is None else laid_calls(was.read.dataset_overlay)
         onto = {**source.layers._replace(campaign={}).folded().document, "pipeline_overlay": nodes}
-        config = fold_layers(CAMPAIGN_RULE, [Layer("draft", config), Layer("edit", sent)], onto=onto).document
+        config = fold_layers(
+            CAMPAIGN_RULE, [Layer("draft", config), Layer("edit", sent, pressed=True)], onto=onto
+        ).document
         # Filed naming it, so a basis that runs another drops them (`ScopedBy`).
         config = source.layers._replace(campaign=config).addressed()
     if patch.mode is not None:
@@ -177,11 +179,11 @@ def drafted_split(stores: Stores, draft: DraftFile) -> DraftFile:
 
 
 def _drafted_evaluator(stores: Stores, columned: DraftFile, config: dict[str, Any], was: Resolution) -> dict[str, Any]:
-    """*config* with the `fitness` role part an upload's columns draft (`drafted_part`)."""
-    running = was.cycle.config
-    if (text := drafted_part(columned, running, draft_bank(stores, columned, None))) is None:
+    """*config* with the parts an upload's columns draft (`drafted_parts`)."""
+    if not (drafted := drafted_parts(columned, was.cycle.config, draft_bank(stores, columned, None))):
         return config
-    return {**config, "evaluator": {**_block(config.get("evaluator")), running.graded_parts.fitness: text}}
+    laid = {**_block(config.get("evaluator")), **drafted}
+    return {**config, "evaluator": {part: text for part, text in laid.items() if text is not None}}
 
 
 def _picked_mode(

@@ -477,7 +477,7 @@ MAY_SET: dict[Literal["check-in", "root", "fork", "rebase"], _Door] = {
     "check-in": _Door(
         (
             *(name for name in CampaignConfig.model_fields if name != "optimization"),
-            *(f"optimization.{name}" for name in ("optimizer", "nodes", "arm_gate", "halt_at_fitness")),
+            *(f"optimization.{name}" for name in ("optimizer", "nodes", "call_target", "arm_gate", "halt_at_fitness")),
         ),
         "a budget is the start's own `budget`, any other loop knob the `campaign` block of the dataset's file",
     ),

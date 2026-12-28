@@ -22,7 +22,7 @@ from promptpotter.application.datasets.authored import (
     selected_config,
     with_node_templates,
 )
-from promptpotter.application.datasets.draft_campaign import UPLOAD_DEFINITION_KEYS, upload_pipeline_json
+from promptpotter.application.datasets.draft_campaign import upload_pipeline_json
 from promptpotter.application.datasets.prompts import declared_origin_prompts
 from promptpotter.application.datasets.startability import draft_bank
 from promptpotter.application.free_tier import FreeFence, declared_call, free_fence, free_tier_layers, free_tier_overlay
@@ -285,21 +285,18 @@ class DraftSource:
 
     @property
     def layers(self) -> ConfigLayers:
-        """The edit over its basis: an upload's `defaults.yaml` campaign, its definition's half
-        (`UPLOAD_DEFINITION_KEYS`) left to `local`; a reused dataset's own block."""
+        """The edit over its basis: `defaults.yaml`'s campaign for an upload, a reused dataset's own block."""
         if self.dataset is None:
-            edit = {k: v for k, v in self.edit.items() if k not in UPLOAD_DEFINITION_KEYS}
-            return ConfigLayers.over_defaults(self.root, edit)
+            return ConfigLayers.over_defaults(self.root, self.edit)
         return ConfigLayers(self.dataset.campaign_layers, self.edit)
 
     @property
     def local(self) -> dict[str, Any]:
-        """What run init lays over the served pipeline once Start lands: an upload's definition,
-        the edit's definition half laid in, which its Start writes; a reused dataset's own file."""
+        """What run init lays over the served pipeline once Start lands: the definition an upload's Start writes, a
+        reused dataset's own file."""
         if self.dataset is None:
-            half = ConfigLayers.over_defaults(self.root, self.edit).config(self.root)
-            offered = menu(self.root.home, "task")
-            return upload_pipeline_json(self.connector, self.chain, half.pipeline_overlay, offered)
+            overlay = self.layers.config(self.root).pipeline_overlay
+            return upload_pipeline_json(self.connector, self.chain, overlay, menu(self.root.home, "task"))
         return self.dataset.pipeline
 
 
@@ -379,9 +376,11 @@ def laid_config(
     # Asked of the declared nodes, before the tier's layer, which lays a model and its bounds on them.
     calls = None if schema is None else [declared_call(config, n) for n in schema.declared_nodes if n.is_llm]
     fence = free_fence(stores, connector, calls)
-    if fence is not None and (tier := free_tier_layers(schema, fence)):
-        folded = fold_layers(CAMPAIGN_RULE, tier, under=folded)
-        # The tier's layer is last and the operator's; any arm beneath it was judged above as its author's.
+    if fence is not None:
+        folded = fold_layers(
+            CAMPAIGN_RULE, free_tier_layers(config, folded, selected.manifest.nodes, schema, fence), under=folded
+        )
+        # The tier's is the operator's; any arm beneath it was judged above as its author's.
         config, selected = selected_config(folded.document, stores.root)
     # A key the call target lays is set by the layer that set `call_target`; a node's own wins.
     stamps = {
@@ -609,10 +608,10 @@ class Resolution:
             untaken = [
                 key
                 for key, value in keys.items()
-                if key not in kinds or (value is not None and isinstance(value, str) is not (kinds[key] == "string"))
+                if value is not None and (key not in kinds or isinstance(value, str) is not (kinds[key] == "string"))
             ]
-            if name not in nodes or untaken:
-                path = ".".join(["start.config.pipeline_overlay", name, *untaken[:1]])
+            if untaken:
+                path = f"start.config.pipeline_overlay.{name}.{untaken[0]}"
                 takes = ", ".join(f"{k} ({kind})" for k, kind in kinds.items()) or f"its nodes are {', '.join(nodes)}"
                 raise OperatorInputError(
                     f"{path} is no value its pipeline takes: {takes}", code="pipeline_config_invalid"
@@ -666,7 +665,7 @@ class Resolution:
     def schema(self) -> PipelineSchema:
         """The running chain, narrowed and excluded as the config declares, keyed with the route pins."""
         config = self.cycle.config
-        laid = laid_calls(config.pipeline_overlay), laid_calls(self.read.laid.free_tier_overlay)
+        laid = laid_calls(self.read.laid.free_tier_overlay), laid_calls(config.pipeline_overlay)
         runs = lay_nodes(*laid, *self.cycle.start_nodes, as_patch=True)
         narrowed = config.searched(running_only(self.declared, exclude=config.exclude_nodes), runs=runs)
         held = narrowed.model_copy(update={"default_routes": default_routes(self.root.home)})

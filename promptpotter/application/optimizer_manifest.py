@@ -44,6 +44,7 @@ from promptpotter.domain.campaign_config import (
 )
 from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.evaluator import PartText
+from promptpotter.domain.layer_fold import leaves
 from promptpotter.domain.opt_search_point import node_source
 from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS, OptimizerPromptTemplate
@@ -220,12 +221,6 @@ def row_members(name: str, rows: Mapping[str, ManifestNode]) -> dict[str, NodeMe
             continue
         members[node] = NODE_MEMBERS.get(row.member).built(node, row.member_data)
     return members
-
-
-def _leaves(at: str, held: object) -> dict[str, Any]:
-    if not isinstance(held, dict) or not held:
-        return {at: held}
-    return {path: v for key, value in held.items() for path, v in _leaves(f"{at}.{key}" if at else key, value).items()}
 
 
 def _llm_members(members: Mapping[str, NodeMember]) -> dict[str, LlmNode]:
@@ -641,10 +636,10 @@ class ManifestSelection:
         return tuple(self.node_configs)
 
     def model_calls(self, evaluator: Mapping[str, str]) -> list[tuple[str, NodeCall]]:
-        """THE roster of what a run calls beside its connector's cells, by role, its *evaluator*'s graders included (`compiler.py::grader_calls`): admission prices it and the free tier fences it, so a new kind
-        of call is both."""
+        """THE roster of what a run calls beside its connector's cells, by node or `JUDGE_SEAT`, its *evaluator*'s
+        graders included (`compiler.py::grader_calls`): admission prices it and the free tier fences it."""
         return [
-            *(("optimizer", self.node_config(node)) for node in self.llm_nodes),
+            *((node, self.node_config(node)) for node in self.llm_nodes),
             *((JUDGE_SEAT, call) for call in grader_calls(evaluator)),
         ]
 
@@ -714,7 +709,7 @@ class ManifestSelection:
         """`manifest_values` by dotted path, its knobs under `knobs.`, a list one leaf: what a launch files of its
         optimizer, which the next launch's drift compares leaf by leaf (`pipeline_resolve.py::defaults_drift`)."""
         rows, knobs = self.manifest_values()
-        return _leaves("", rows) | _leaves("knobs", knobs)
+        return leaves("", rows) | leaves("knobs", knobs)
 
     def treatment(self, admits: frozenset[Presumption], shelf: PackShelf, cfg: CampaignConfig) -> Treatment:
         """Under the bound L4 edit too: two inner cells under two arms are two treatments; *admits* is the run's

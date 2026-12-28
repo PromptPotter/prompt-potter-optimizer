@@ -8,8 +8,7 @@ from promptpotter.domain.checkin_draft import DraftBasis, DraftFile
 from promptpotter.domain.cycle_paths import CycleDir
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.pipeline_params import NodeCall
-from promptpotter.domain.pipeline_parsing import merge_node_blocks
-from promptpotter.domain.pipeline_schema import DEFAULT_PIPELINE, PipelineSchema
+from promptpotter.domain.pipeline_schema import DEFAULT_PIPELINE, OUTPUT_CONTRACT_KEYS, PipelineSchema
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.dataset_access import declared_pipelines
 from promptpotter.infrastructure.store.stores import Stores
@@ -19,23 +18,22 @@ from promptpotter.shared.errors import NotFoundError
 #: The sample-preview head a draft keeps and every response serves.
 PREVIEW_ROWS = 10
 
-#: The keys of an upload's draft that are its definition's half (`dataset.yaml::pipeline`: the
-#: node overlay), never its campaign's.
-UPLOAD_DEFINITION_KEYS = frozenset({"pipeline_overlay"})
-
 
 def upload_pipeline_json(
     connector: Connector, chain: Sequence[str] | None, overlay: Mapping[str, NodeCall], models: Iterable[str]
 ) -> dict[str, Any]:
-    """An upload's ``dataset.yaml::pipeline``: *chain* (``None``: its *connector*'s upload chain),
-    *overlay* laid on as each node's ``config``, offered *models*. The one definition its Start writes, the
-    sole route for a backend tunable (`assets/datasets/CLAUDE.md`)."""
+    """An upload's ``dataset.yaml::pipeline``, as its Start writes it: *chain* (``None``: its *connector*'s upload
+    chain), offered *models*, each node's ``config`` as its connector ships it that day, and the answer contract
+    *overlay* authors, whose fields a search moves only where the definition states them."""
     steps = connector.upload_chain if chain is None else chain
     assert steps is not None, "`draft_patch.py` and ingest name only a connector serving uploads"
-    declared = {node: {"config": call.laid_keys()} for node, call in overlay.items()}
+    contracts = {n: {k: v for k, v in c.laid_keys().items() if k in OUTPUT_CONTRACT_KEYS} for n, c in overlay.items()}
     return {
         "connector": connector.name,
-        "nodes": merge_node_blocks({node: {} for node in steps}, declared),
+        "nodes": {
+            n: {"config": {**connector.node_templates.get(n, {}).get("config", {}), **contracts.get(n, {})}}
+            for n in steps
+        },
         "pipelines": {DEFAULT_PIPELINE: list(steps)},
         "available_models": list(models),
     }

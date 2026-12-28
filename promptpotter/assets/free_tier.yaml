@@ -6,7 +6,7 @@ task_nodes: [llm_only]
 # A free launch's ceiling, capped at admission: past it no further call is sent, so
 # the account watches each small run and starts the next by hand.
 ceiling_usd: 0.03
-# Laid over a free account's check-in, as its last config layer.
+# What a free account's campaign runs where nobody typed; another value typed is refused.
 campaign:
   sp_budget_origin: 20
   optimization:

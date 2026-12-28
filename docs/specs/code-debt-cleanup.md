@@ -17,6 +17,16 @@ roots, never rows. The roots stand in the order they are built.
 Keys a landing moves: **P** potter's behaviour key · **B** every built-in's key or `WORLD` · **L** the landing key (a
 reset only where run data no longer loads) · **T** a treatment digest, cell address or bank cut.
 
+## R43 · Every choice a run makes is a filed decision
+
+A resume, `ab`, the tree and a pin make a run's filed decisions again to say whether it would have gone another way; a choice filed as
+state alone is never asked. Next · keys: P B · files: `application/optimizers/{levi,gepa,capo}/members.py`, `domain/records/decision.py`.
+
+- **levi's and gepa's winners cannot part under another formula** (rt-whatif, 12-28): levi files one decision, `proxy_selected` in
+  round 1, and gepa only `stage_gate`, so each such round reads "no decision it recorded lands elsewhere", unasked. capo's
+  `PopulationKept` names no candidate it stands on. **Re-test:** list each round's `Replayed` kinds over the levi and gepa legs; levi's
+  rounds 2 to 4 hold none.
+
 ## R07 · Who an account is, is a log; `user.json`, grants and tokens are folds
 
 With the next box update, which shows the standing files · keys: L · files: `application/free_tier.py`, `store/user_store.py`.
@@ -26,6 +36,14 @@ With the next box update, which shows the standing files · keys: L · files: `a
   the account fenced to the free tier. Root: the tier reads `Money.granted`, and the file goes, once every standing
   `grant.json` is known to have its `Granted` line. **Re-test:** `git grep -c "stores.grant" --
   promptpotter/application/free_tier.py` 1 → 0.
+
+## R18 · Every file is one `KINDS` row with a decided fate; no data is migrated; a deploy waits on nothing it does not read
+
+With the next box update · keys: none · files: `infrastructure/jobs/spawning.py`, `deploy-linux/`.
+
+- **A run in flight can load the next release's modules** (jl1, 12-24): it imports lazily through `current`, which an upgrade
+  switches under it. Root: a run's process is started from its release's resolved path (`releases/<name>`), and pruning
+  asks which releases run. **Re-test:** a run started before a switch imports a module first after it, from its own release.
 
 ## Struck, and what brings one back
 

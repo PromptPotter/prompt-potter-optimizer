@@ -71,15 +71,16 @@ from promptpotter.application.pipeline_resolve import (
     steer_verdict,
 )
 from promptpotter.application.pipeline_responses import ForkPreviewResponse, resolve_pipeline_for_campaign
-from promptpotter.application.preflight import refuse_unreachable
+from promptpotter.application.preflight import refuse_off_tier, refuse_unreachable
 from promptpotter.application.runner.entry import JobAct
+from promptpotter.application.scoring.closed_rounds import closed_rounds
 from promptpotter.application.scoring.formula.compiler import fitness_rows
 from promptpotter.application.session import Launch, Session
 from promptpotter.application.views.readout import checkin_readout
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle, Optimize
-from promptpotter.domain.campaign_config import ConfigPatch
+from promptpotter.domain.campaign_config import CAMPAIGN_RULE, ConfigPatch
 from promptpotter.domain.command_effects import LaunchAnswer, LaunchedJob
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import (
@@ -96,7 +97,9 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.cycle_config import CycleConfig
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.job import CampaignLaunch, Job, LaunchCommand, Slot
+from promptpotter.domain.layer_fold import Folded, Layer, fold_layers
 from promptpotter.domain.money_admit import LaunchAsk
+from promptpotter.domain.pipeline_params import laid_calls, lay_nodes
 from promptpotter.domain.records.box import Box
 from promptpotter.domain.records.lineage import ArmAct, CutRead, CycleStart
 from promptpotter.domain.refusal import Refusal, RefusalError
@@ -120,11 +123,12 @@ def cut_read(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> Cu
     return CutRead(candidate=named_candidate(payload), rounds=rounds)
 
 
-def fork_lay(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> tuple[CutRead, CycleConfig]:
-    """A fork of *at* laid before its cut, as its mint reads back (`bench/fork.py::fork_config`): its cut's reads and what
-    it runs. Refused where its asker may not babysit its steer (decisions.md § 0005), then by the lay itself: a steer the
-    rounds it keeps would overrule, an evaluator that asks another reply than they were sent under, an unknown candidate,
-    a knob its optimizer does not take."""
+def fork_lay(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> CycleConfig:
+    """A fork of *at* laid before its cut, as its mint reads back (`bench/fork.py::fork_config`). Refused where
+    its asker may not babysit its steer (decisions.md § 0005), then by the lay itself: a steer the rounds it keeps would
+    overrule, an evaluator that asks another reply than they were sent under or a grader they hold no reply of, an
+    unknown candidate, a knob its optimizer does not take, and of what is typed a clear of nothing and a value off the
+    free tier."""
     steer = payload.start.config.block("pipeline_overlay")
     if steer_verdict(stores, permitted_models(stores, at), steer) == "refused":
         raise NotFoundError("Not found", code="not_found")
@@ -133,15 +137,29 @@ def fork_lay(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> tu
         said = f"A rewind keeps rounds that carry their own settings, so its steer of {named} would never run."
         raise OperatorInputError(f"{said} Steer without `--rewind` (`keep_rounds`) to start from an edited origin.")
     cut = cut_read(stores, at, payload)
-    laid = fork_config(stores, at, payload.start, cut)
-    forked = replace(ran := resolved(stores, at), cycle=laid)
+    stood, laid = (fork_config(stores, at, start, cut) for start in (CycleStart(), payload.start))
+    forked = replace(ran := replace(resolved(stores, at), reads_menu=True), cycle=laid)
+    calls, tier = laid_calls(ran.read.dataset_overlay), laid_calls(ran.read.laid.free_tier_overlay)
+    held = stood.config.model_dump(mode="json", exclude_unset=True)
+    held["pipeline_overlay"] = lay_nodes(calls, tier, held.get("pipeline_overlay", {}), *stood.start_nodes)
+    typed = Layer("start", payload.start.config.stated, pressed=True)
+    fold_layers(CAMPAIGN_RULE, [typed], under=Folded(held), onto={"pipeline_overlay": calls})
     forked.refuse_unoffered()
-    forked.proven_evaluator()
+    refuse_off_tier(forked, replace(ran, cycle=stood), stores)
+    evaluator = forked.proven_evaluator()
+    said = ""
     if payload.keep_rounds and not forked.asks_as(ran):
         reads = ", ".join(fitness_rows(laid.config)) or "the evaluator's `fitness`"
         said = f"A rewind keeps rounds sent under their own reply form, and {reads} asks another: none would replay."
+    elif payload.keep_rounds and evaluator.sending:
+        kept = closed_rounds(stores, at.hop, evaluator, before_round=payload.round, moment=None)
+        waiting = [sheet for held in kept for sheet in held.held_rows.cells.values() if sheet.awaits()]
+        if owed := {part for sheet in waiting for cell in sheet for part in cell.grade.awaits} & evaluator.sending:
+            graders = ", ".join(sorted(owed))
+            said = f"A rewind keeps rounds as they were answered, and {graders} has not graded them: they would read unscored."
+    if said:
         raise OperatorInputError(f"{said} Fork without `--rewind` (`keep_rounds`) to measure from round 0 under it.")
-    return cut, laid
+    return laid
 
 
 def fork_press(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> ForkCyclePayload:
@@ -243,7 +261,7 @@ class _Fork(_Start[ForkCyclePayload]):
         budget of its parent's cycle."""
         stores, payload = self.stores, self.payload
         parent = stores.campaigns.campaign_cycle(payload.hop)
-        _, laid = fork_lay(stores, parent, payload)
+        laid = fork_lay(stores, parent, payload)
         sends = sends_on(stores, laid.config, CONNECTORS.get(parent.campaign.connector))
         armed, declared = stores.campaigns.read_campaign_ceiling(parent.campaign), laid.config.optimization.budget
         return parent, laid, LaunchAsk(None, parent.campaign, declared, sends, armed, payload.budget)
@@ -291,7 +309,8 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
                 dataset = offered_dataset(stores, payload.dataset_name)
             else:
                 dataset = await asyncio.to_thread(documents_definition, stores.dataset_roots, documents)
-            layers = ConfigLayers(dataset.campaign_layers, {} if payload.config is None else payload.config.stated)
+            typed = {} if payload.config is None else payload.config.stated
+            layers = ConfigLayers(dataset.campaign_layers, typed, pressed=True)
             await refuse_unreachable(stores, dataset, dataset.owner, dataset.endpoint)
             source = open_source(stores, dataset, layers, program=self.program, rows=self.rows, documents=documents)
         async with source as opened:

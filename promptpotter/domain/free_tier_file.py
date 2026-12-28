@@ -13,7 +13,7 @@ class FreeTier(FrozenModel):
     task_nodes: tuple[str, ...]
     # The USD one launch holds, capped at admission: a config layer setting it would be lifted.
     ceiling_usd: float
-    # The check-in's last config layer, in a dataset file's `campaign:` shape.
+    # What its runs take where nobody typed, in a dataset file's `campaign:` shape.
     campaign: dict[str, Any]
     ask: Ask
 

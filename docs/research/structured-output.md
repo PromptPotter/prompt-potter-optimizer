@@ -99,12 +99,12 @@ asked (`PipelineData.reply_slot`, by the rule `reply_at` reads, `pipeline_schema
 ## Several graded fields — one item per call
 
 A node is optimized as a whole when `answer_fields` names several slots and the per-sample formula is
-`average(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))`: the gold is `{field: [accepted, …]}` (`""` "not stated", `null` a field
+`average(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))`: the gold is `{field: value}`, or `[accepted, …]` for a value (`""` "not stated", `null` a field
 the row does not grade), each field matched alone under one normalization, the cell's fitness the share of its
 graded fields right. **The share, never one item per field**: θ is fit on graded responses in [0, 1] with a
 Pearson dispersion (`intelligence/rasch.py::_dispersion`); splitting a sample into (sample × field) items would
 treat K verdicts from ONE generation as independent, understating every θ SE and firing PoBB's cuts early.
-`hit` stays all-fields-right (it reads fitness at its derived top). Which fields were right is a second part the dataset declares beside `fitness`,
+`hit` stays all-fields-right (it reads fitness at its derived top). Which fields were right is a second part beside `fitness`, declared by the dataset and drafted by an upload's check-in,
 `fields: (same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))`: one number per field, so
 potter's prompt names the fields each missed row got wrong and each arm's fold holds every field's share
 (`domain/fitness_fold.py::ArmFold.levels`). Without it neither is said.

@@ -82,7 +82,7 @@ class CycleConfig(FrozenModel):
     @classmethod
     def laid(cls, declared: CampaignConfig, spans: Sequence[LaidSpan]) -> CycleConfig:
         under: Folded[str] = Folded(declared.model_dump(mode="json", exclude_unset=True))
-        folded = fold_layers(CAMPAIGN_RULE, [layer for span in spans for layer in span.layers()], under=under, onto={})
+        folded = fold_layers(CAMPAIGN_RULE, [layer for span in spans for layer in span.layers()], under=under)
         return cls(
             config=CampaignConfig.model_validate(folded.document),
             spans=tuple(spans),

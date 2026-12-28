@@ -742,9 +742,9 @@ class NodeParam(NamedTuple):
 ParamLayer = Literal[
     "default",
     "dataset",
+    "free_tier",  # what a free account's run takes where nobody typed
     "campaign",
     "outer_arm",  # an L4 seat's: the asking run's individual laid on this inner run's config, not its own search
-    "free_tier",
     "start",
     "evolved",
     "model_floor",  # after `evolved`: a candidate that switches its model runs that model's own lowest level

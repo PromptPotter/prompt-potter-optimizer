@@ -1,15 +1,16 @@
 import functools
 import re
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from pathlib import Path
 
 from promptpotter.application.config_map import check_couplings
 from promptpotter.application.datasets.authored import RunnableDefinition, runnable_definition
-from promptpotter.application.free_tier import outside_free_tier, outside_free_tier_refusal
+from promptpotter.application.free_tier import FreeFence
 from promptpotter.application.optimizer_contract import unfit_pipeline
 from promptpotter.application.optimizer_manifest import JUDGE_SEAT
 from promptpotter.application.pipeline_resolve import Resolution, experiment_outside_run
 from promptpotter.application.session import Launch, Session
+from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import BankPartition
@@ -17,6 +18,7 @@ from promptpotter.domain.campaign import Compare
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import MINT_FRESH
 from promptpotter.domain.connector import BackendUnreachableError
+from promptpotter.domain.layer_fold import leaves
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.phase_acts import (
     CapUnderRound,
@@ -29,7 +31,7 @@ from promptpotter.domain.phase_acts import (
     SurveyUnread,
     Unframed,
 )
-from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
+from promptpotter.domain.pipeline_params import NODES_PATH, NodeCall, PipelineParams
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.search_point import TaskDecomposition
@@ -40,7 +42,7 @@ from promptpotter.infrastructure.llm.model_catalogue import CATALOGUE_FILE
 from promptpotter.infrastructure.llm.pricing import misnamed_hosts, route_priced
 from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError
+from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError, PlainAct
 from promptpotter.shared.extras import MissingExtraError, missing
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -283,22 +285,86 @@ def _misnamed_host_refusal(res: Resolution) -> PayloadInvalidError | None:
     return OperatorInputError(said, code="host_unlisted") if misnamed else None
 
 
-def route_refusal(res: Resolution, *, stores: Stores) -> PayloadInvalidError | None:
+def route_refusal(res: Resolution) -> PayloadInvalidError | None:
     """What a run's calls refuse, a key its model does not take, a model no list holds, a host spelled another way
-    than its list's, one no rate prices, then a send the free tier does not list: the mint raises it, and a
-    check-in's draft serves it (`draft_build.py::draft_wire`)."""
+    than its list's, then one no rate prices: the mint raises it, and a check-in's draft serves it
+    (`draft_build.py::draft_wire`)."""
     calls = res.optimizer.model_calls(res.cycle.config.evaluator)
     judges = [call for call in calls if call[0] == JUDGE_SEAT]
     seats = [*res.params.nodes.items(), *res.optimizer.declared_node_configs(), *judges]
-    refused = (
+    return (
         call_refusal(res.root.home, seats)
         or _unlisted_refusal(res)
         or _misnamed_host_refusal(res)
         or _unpriced_refusal(res)
     )
-    if refused is not None or (fence := res.fence(stores)) is None:
-        return refused
-    return outside_free_tier_refusal(outside_free_tier(calls, res.params, res.chain, fence), fence.tier)
+
+
+def _off_tier(res: Resolution, fence: FreeFence) -> Iterator[tuple[str, str, Iterable[object]]]:
+    """Each value of *res* the tier does not take, the path that sets it and what it takes there: each knob of the tier's
+    own, and what the run could send on the coupon, launched or searched."""
+    config, selected, space = res.cycle.config, res.optimizer, res.chain
+    held = leaves("", config.model_dump(mode="json"))
+    for at, takes in leaves("", fence.tier.campaign).items():
+        path, value = tuple(at.split(".")), held.get(at)
+        if value != takes and (path[:2] != NODES_PATH or path[2] in selected.manifest.nodes):
+            yield f"{path[-1]} {value}", f"config.{at}", [takes]
+    for step in res.params.steps or () if fence.task else ():
+        if step not in fence.tier.task_nodes:
+            yield f"the node {step}", "pipeline.nodes", fence.tier.task_nodes
+    for name, cfg in res.params.nodes.items() if fence.task else ():
+        if not cfg.model:
+            continue
+        declared = space.get_node(name)
+        searched = frozenset[str]() if declared is None else declared.param_keys
+        sends = [("pipeline_overlay", cfg.model, [cfg.reasoning_effort or "default"])]
+        if declared is not None and searched & {"model", "reasoning_effort"}:
+            models = space.model_options(declared) if "model" in searched else []
+            for m in dict.fromkeys([*models, *([cfg.model] if cfg.model in fence.task_models else [])]):
+                axis = space.param_options(declared, "reasoning_effort", model=m) or ["any"]
+                sends.append(("optimizer_narrowing", m, axis if "reasoning_effort" in searched else []))
+        for block, m, efforts in sends:
+            if (levels := fence.task_models.get(m)) is None:
+                yield f"the task model {m}", f"config.{block}.{name}.model", fence.task_models
+                continue
+            for effort in efforts:
+                if effort not in levels:
+                    yield f"reasoning_effort {effort} on {m}", f"config.{block}.{name}.reasoning_effort", levels
+    # A judge runs on the box's models under the optimizer's bar: one table, one rule.
+    for seat, called in selected.model_calls(config.evaluator):
+        if called.provider not in fence.providers:
+            continue
+        role, own, model = "optimizer", f"config.optimization.nodes.{seat}.config", called.answered_by()[1]
+        targeted = "model" in selected.called.get(seat, ()) and "model" not in selected.overlay.get(seat, {})
+        model_at = "config.optimization.call_target.model" if targeted else f"{own}.model"
+        level_at = f"{own}.reasoning_effort"
+        if seat == JUDGE_SEAT:
+            role, model_at, level_at = seat, "config.evaluator", "config.evaluator"
+        if (levels := fence.optimizer_models.get(model)) is None:
+            yield f"the {role} model {model}", model_at, fence.optimizer_models
+        elif (level := called.reasoning_effort or "default") not in levels:
+            yield f"reasoning_effort {level} on the {role} model {model}", level_at, levels
+
+
+def refuse_off_tier(res: Resolution, stood: Resolution | None, stores: Stores) -> None:
+    """THE free tier's question, at each press that carries a value: what *res* runs that the tier does not take, less
+    what *stood*, the same start with nothing typed, runs already. So what a campaign was minted with stands, under
+    `free_tier.py::tier_ceiling`."""
+    if (fence := res.fence(stores)) is None:
+        return
+    runs = set() if stood is None else {(what, at) for what, at, _ in _off_tier(stood, fence)}
+    said = dict.fromkeys(
+        f"{what[:1].upper()}{what[1:]} is not part of the free tier yet: `{at}` takes "
+        f"{', '.join(map(str, takes)) or 'nothing'}."
+        for what, at, takes in _off_tier(res, fence)
+        if (what, at) not in runs
+    )
+    if said:
+        raise OperatorInputError(
+            f"{' '.join(said)} Ask for it in an issue or a LinkedIn message.",
+            code="not_on_free_tier",
+            next_acts=(PlainAct(reads=f"{settings.BRAND_DOCS_URL}/issues"), PlainAct(reads=fence.tier.ask.linkedin)),
+        )
 
 
 async def probe_backend(

@@ -67,6 +67,8 @@ class Layer[N: str]:
     name: N
     # A patch, or a function of the fold so far that returns one.
     patch: Mapping[str, Any] | Callable[[Mapping[str, Any]], Mapping[str, Any]]
+    # Typed at this press: a clear of it that meets no value is refused, where one on file is met.
+    pressed: bool = False
 
 
 @dataclass(frozen=True)
@@ -104,12 +106,12 @@ def fold_layers[N: str](
 ) -> Folded[N]:
     """*as_patch*: *layers* are one patch's own, so a key they clear stays a ``null`` for the fold it is laid on, and what
     one name typed under the sibling it leaves (`ScopedBy`) is refused. *onto*: what a later fold lays under them: a
-    ``null`` stays over a value of it alone, and one that finds none there nor in a layer below its own is refused."""
+    ``null`` stays over a value of it alone."""
     document = copy.deepcopy(under.document) if under is not None else {}
     stamps = dict(under.stamps) if under is not None else {}
     for layer in layers:
         patch = layer.patch(document) if callable(layer.patch) else layer.patch
-        document = _laid(rule, (), document, patch, layer.name, stamps, as_patch, onto)
+        document = _laid(rule, (), document, patch, layer, stamps, as_patch, onto)
     return Folded(document, stamps)
 
 
@@ -118,7 +120,7 @@ def _laid[N: str](
     at: tuple[str, ...],
     held: Mapping[str, object],
     patch: Mapping[str, object],
-    name: N,
+    layer: Layer[N],
     stamps: dict[tuple[str, ...], N],
     as_patch: bool,
     onto: Mapping[str, object] | None,
@@ -127,7 +129,7 @@ def _laid[N: str](
     for key in list(out):
         scope = rule((*at, key)).scope
         if scope is not None and scope in patch and scope in held and patch[scope] != held[scope]:
-            if as_patch and stamps.get((*at, key)) == name and isinstance(gone := out[key], Mapping) and gone:
+            if as_patch and stamps.get((*at, key)) == layer.name and isinstance(gone := out[key], Mapping) and gone:
                 raise OperatorInputError(
                     f"`{'.'.join((*at, key))}` sets {', '.join(gone)} for {scope} {held[scope]!r}, and {patch[scope]!r} "
                     f"is named beside it. Name one {scope}, and set its own.",
@@ -139,7 +141,7 @@ def _laid[N: str](
         path = (*at, key)
         if value is None:
             stays = as_patch or (rule(at).lay is Lay.PATCH if onto is None else value_at(onto, path) is not None)
-            if out.pop(key, None) is None and onto is not None and not stays:
+            if out.pop(key, None) is None and layer.pressed and not stays:
                 said = f"`{'.'.join(path)}`: nobody set a value there, so there is nothing to clear and its default runs on"
                 raise OperatorInputError(said, code="campaign_config_invalid")
             _unstamp(stamps, path, itself=True)
@@ -152,7 +154,7 @@ def _laid[N: str](
             base: Mapping[str, object] = current if isinstance(current, Mapping) else {}
             if base is not current:
                 _unstamp(stamps, path, itself=False)
-            laid = _laid(rule, path, base, value, name, stamps, as_patch, onto)
+            laid = _laid(rule, path, base, value, layer, stamps, as_patch, onto)
             # A container a patch only clears, left empty, goes with it: it reads as never laid.
             if not laid and value:
                 out.pop(key, None)
@@ -166,7 +168,7 @@ def _laid[N: str](
         else:
             _unstamp(stamps, path, itself=False)
             out[key] = copy.deepcopy(value)
-        stamps[path] = name
+        stamps[path] = layer.name
     return out
 
 
@@ -175,6 +177,12 @@ def value_at(held: Any, path: tuple[str, ...]) -> Any:
     for key in path:
         held = held.get(key) if isinstance(held, Mapping) else None
     return held
+
+
+def leaves(at: str, held: object) -> dict[str, object]:
+    if not isinstance(held, dict) or not held:
+        return {at: held}
+    return {path: v for key, value in held.items() for path, v in leaves(f"{at}.{key}" if at else key, value).items()}
 
 
 def patch_between(rule: Rule, under: Mapping[str, object], over: Mapping[str, object], *at: str) -> dict[str, object]:

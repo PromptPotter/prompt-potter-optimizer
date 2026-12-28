@@ -13,7 +13,6 @@ from promptpotter.application.datasets.origin_readiness import (
     SETUP_STEP_TITLES,
     FieldGap,
     OriginReadiness,
-    checklist_field,
     column_gaps,
 )
 from promptpotter.application.hierarchy_listing import draft_starts
@@ -28,16 +27,10 @@ from promptpotter.application.pipeline_resolve import (
     unrunnable_refusal,
 )
 from promptpotter.application.pipeline_responses import CampaignPipelineResponse, resolve_pipeline_for_draft
-from promptpotter.application.preflight import route_refusal
+from promptpotter.application.preflight import refuse_off_tier, route_refusal
 from promptpotter.application.read_workers import off_loop
-from promptpotter.application.scoring.formula.compiler import fitness_rows, own_parts
-from promptpotter.application.scoring.formula.matchers import (
-    contracts,
-    fitness_text,
-    fitting_rows,
-    fitting_texts,
-    object_share,
-)
+from promptpotter.application.scoring.formula.compiler import own_parts
+from promptpotter.application.scoring.formula.matchers import FIELD_SHARE, FIELD_VERDICTS, fitting_texts
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign_config import CampaignConfig, OptimizationConfig
 from promptpotter.domain.checkin_draft import (
@@ -182,18 +175,20 @@ def proposed_labels(pipeline: Resolution) -> tuple[str, ...] | None:
     return replace(pipeline, closed_labels=bank.distinct_truths).labels if bank.repeats_answers else None
 
 
-def drafted_part(draft: DraftFile, config: CampaignConfig, bank: Bank | None) -> str | None:
-    """The text an upload's *bank* drafts for the `fitness` role part, ``None`` while *config*'s rows grade its every
-    truth (`fitting_rows`): the first row that does, else the `object_share` of object golds. A part the
-    operator laid (`evaluator.<name>` confirmed) is theirs, kept, and so is the running one where none grades it."""
-    said = draft.field_provenance.get(f"evaluator.{config.graded_parts.fitness}")
-    if bank is None or not isinstance(draft.basis, UploadBasis) or said is Provenance.CONFIRMED:
-        return None
-    truths = [s.ground_truth or "" for s in bank.samples]
-    fit = [name for name in fitting_rows(truths) if contracts((name,))[0].grades is not None]
-    if (running := fitness_rows(config)) and set(running) <= set(fit):
-        return None
-    return fitness_text(fit[0], contracts(fit[:1])[0]) if fit else object_share(truths)
+def drafted_parts(draft: DraftFile, config: CampaignConfig, bank: Bank | None) -> dict[str, str | None]:
+    """Each part an upload's *bank* drafts that *config* does not run, by name: the first `fitness` text reading a reply
+    against its every truth (`fitting_texts`) unless the running one does, and beside a share `fields`, its verdicts,
+    ``None`` taking out one no truth holds. A part the operator laid (`evaluator.<name>` confirmed) is theirs."""
+    if bank is None or not isinstance(draft.basis, UploadBasis):
+        return {}
+    fitness, laid = config.graded_parts.fitness, config.evaluator
+    fit = [text for text in fitting_texts([s.ground_truth or "" for s in bank.samples]) if "predicted" in text]
+    theirs = {n for n in (fitness, "fields") if draft.field_provenance.get(f"evaluator.{n}") is Provenance.CONFIRMED}
+    if not fit or (fitness in theirs and laid.get(fitness) != FIELD_SHARE):
+        return {}
+    text = laid[fitness] if laid.get(fitness) in fit else fit[0]
+    drafted = {fitness: text, "fields": FIELD_VERDICTS if FIELD_SHARE in fit else None}
+    return {n: t for n, t in drafted.items() if n not in theirs and laid.get(n) != t}
 
 
 def row_proposals(draft: DraftFile, pipeline: Resolution) -> list[RaisedCommand]:
@@ -206,12 +201,16 @@ def row_proposals(draft: DraftFile, pipeline: Resolution) -> list[RaisedCommand]
         patch = EditDraftPatch(fixed_answers=True)
         offered.append(RaisedCommand.of(draft.draft_id, patch, field, label, evidence))
     config = pipeline.cycle.config
-    if (text := drafted_part(draft, config, pipeline.bank)) is not None:
-        part = config.graded_parts.fitness
-        patch = EditDraftPatch.model_validate({"config": {"evaluator": {part: text}}})
-        if part_refusal(pipeline, patch) is None and (row := checklist_field(field := f"evaluator.{part}")) is not None:
-            evidence = f"the running {config.evaluator.get(part)!r} does not grade every “{draft.column_ground_truth}”"
-            offered.append(RaisedCommand.of(draft.draft_id, patch, field, row.proposal.format(text), evidence))
+    # One proposal: a part over these golds is refused beside a `fitness` that grades none of them.
+    if drafted := drafted_parts(draft, config, pipeline.bank):
+        patch = EditDraftPatch.model_validate({"config": {"evaluator": drafted}})
+        if part_refusal(pipeline, patch) is None:
+            fitness, gold = config.graded_parts.fitness, f"every “{draft.column_ground_truth}”"
+            running = f"the running {config.evaluator.get(fitness)!r} does not grade {gold}"
+            evidence = running if fitness in drafted else f"{gold} names its fields"
+            said = "; ".join(f"Take {n} out" if t is None else f"Score {n} by “{t}”" for n, t in drafted.items())
+            field = f"evaluator.{next(iter(drafted))}"
+            offered.append(RaisedCommand.of(draft.draft_id, patch, field, said, evidence))
     return offered
 
 
@@ -284,9 +283,10 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
     wallet, sends = account_wallet(stores), draft_sends(stores, draft)
     # What its Start is refused for, off the draft alone: run init's, its mint's routes', then its money.
     unrunnable = unrunnable_refusal(pipeline, draft.dataset_name, source.dataset)
-    refused: PotterError | None = unrunnable or route_refusal(pipeline, stores=stores)
+    refused: PotterError | None = unrunnable or route_refusal(pipeline)
     if refused is None:
         try:
+            refuse_off_tier(pipeline, None, stores)
             refuse_money(stores, [LaunchAsk(None, None, config.optimization.budget, sends)])
         except PotterError as barred:
             refused = barred
@@ -415,17 +415,18 @@ def setup_schema(
             writeOnly=True,
         ),
     }
-    # One text field per part the knob names; adding a part or moving the knob is `--set`'s and REST's (B18).
+    # One text field per part the knob names and each the draft lays beside them; adding a part or moving the knob is
+    # `--set`'s and REST's (B18).
     roles: dict[str, list[str]] = {}
     for role in get_args(RoleWord):
         roles.setdefault(config.graded_parts.part(role), []).append(role)
     parts = {
-        name: {"type": "string", "minLength": 1, "title": f"{name} ({', '.join(words)})"}
-        for name, words in roles.items()
+        name: {"type": "string", "minLength": 1, "title": f"{name} ({', '.join(words)})" if words else name}
+        for name, words in {**roles, **{n: [] for n in draft.config.get("evaluator") or {} if n not in roles}}.items()
     }
     fitness, composite = config.graded_parts.fitness, config.graded_parts.composite
     parts[fitness]["examples"] = graders
-    required = [name for name in parts if name in below or name not in own_parts(config.graded_parts)]
+    required = [name for name in parts if name in below or name in roles.keys() - own_parts(config.graded_parts)]
     if composite != fitness and composite in required:
         # Its blank weighs nothing: the `fitness` part by its name.
         parts[composite]["blank"] = fitness

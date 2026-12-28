@@ -334,12 +334,12 @@ def _reading_text(match: Callable[..., float]) -> Callable[..., float]:
 
 def _graded_fields(gold: object) -> dict[str, set[str]] | None:
     """Each graded field's accepted spellings, in the gold's order (``""`` is a value, "not stated";
-    a ``null`` gold grades its field on no row); ``None`` where *gold* is no object listing one."""
+    a ``null`` gold grades its field on no row); ``None`` where *gold* is no object holding one."""
     if not isinstance(gold, dict):
         return None
     accepted: dict[str, set[str]] = {}
     for name, values in gold.items():
-        spelled = [_field_value(v) for v in values] if isinstance(values, list) else [None]
+        spelled = [_field_value(v) for v in (values if isinstance(values, list) else [values])]
         if values is not None and (not spelled or None in spelled):
             return None
         accepted |= {} if values is None else {name: {v for v in spelled if v is not None}}
@@ -368,17 +368,18 @@ def _in_ranking(rankings: Mapping[str, Sequence[object]], node: str, label: str)
 def _keys(text: str) -> list[str]:
     """The graded field names of an object gold, in its order (`_graded_fields`)."""
     if (accepted := _graded_fields(json.loads(text))) is None:
-        raise ValueError(f"keys reads an object gold listing each graded field's values: {text!r}")
+        raise ValueError(f"keys reads an object gold holding each graded field's value: {text!r}")
     return list(accepted)
 
 
 def is_object_gold(text: str) -> bool:
-    """Whether *text* lists each graded field's accepted values, as `keys` and `field` read it."""
+    """Whether *text* holds each graded field's value, or a list of accepted ones, as `keys` and `field` read it."""
     return _graded_fields(_json(text)) is not None
 
 
-# The share of an object gold's fields a JSON reply spells: what a draft grades such a bank by.
-FIELD_SHARE = "average(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))"
+# Each field of an object gold a JSON reply spells, and the share of them: what a draft grades such a bank by.
+FIELD_VERDICTS = "(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))"
+FIELD_SHARE = f"clamp(average{FIELD_VERDICTS})"
 
 
 def _same(said: object, accepted: object) -> float:
@@ -438,7 +439,7 @@ _CLOSED_READS = (
 ENTRY_POINT_GROUP = "promptpotter.functions"
 """Published: renaming it un-registers every third-party function at once."""
 
-# Declaration order is the draft's: the first member whose gold fits a bank is drafted (`fitting_rows`).
+# Declaration order is the draft's: the first member whose gold fits a bank is drafted (`fitting_texts`).
 _BUILTIN: tuple[Function, ...] = (
     Function(
         name="label_match",
@@ -620,7 +621,7 @@ _FIELD_ROWS: tuple[Function, ...] = (
         many=True,
         revision=1,
         contract=AnswerContract(
-            gold='an object listing each graded field\'s accepted values ({"field": ["value"]}; null grades none)',
+            gold='an object of each graded field\'s value, or the list of accepted ones ({"field": "value"}; null grades none)',
             grades=is_object_gold,
             ports="no published grader: the graded field names of an object gold",
         ),
@@ -651,24 +652,13 @@ FUNCTIONS = Registry(
 )
 
 
-def fitting_rows(truths: Sequence[str]) -> list[str]:
-    """The rows stating a contract a bank of *truths* may be scored by, in declaration order: each whose gold every
-    truth is, and each reading no gold text (`AnswerContract.grades`); one answering many values scores none."""
-    stated = ((name, f.contract) for name, f in FUNCTIONS.table.items() if f.contract is not None and not f.many)
-    return [name for name, c in stated if c.grades is None or all(c.grades(truth) for truth in truths)]
-
-
-def object_share(truths: Sequence[str]) -> str | None:
-    """The `fitness` text of a share per graded key (`FIELD_SHARE`), where every one of *truths* is an object gold."""
-    return f"clamp({FIELD_SHARE})" if all(is_object_gold(truth) for truth in truths) else None
-
-
 def fitting_texts(truths: Sequence[str]) -> list[str]:
-    """Each fitting row (`fitting_rows`) as the `fitness` text naming it alone, under the `object_share` where no row
-    grades them."""
-    fit = [(name, c) for name in fitting_rows(truths) if (c := FUNCTIONS.get(name).contract)]
-    share = object_share(truths) if all(c.grades is None for _, c in fit) else None
-    return [*([share] if share else ()), *(fitness_text(name, c) for name, c in fit)]
+    """The `fitness` texts a bank of *truths* may be scored by, in declaration order: each row whose gold every truth is,
+    or that reads no gold text (`AnswerContract.grades`), under the `FIELD_SHARE` where none grades object golds."""
+    stated = [(name, f.contract) for name, f in FUNCTIONS.table.items() if f.contract is not None and not f.many]
+    fit = [(name, c) for name, c in stated if c.grades is None or all(map(c.grades, truths))]
+    shared = all(c.grades is None for _, c in fit) and all(map(is_object_gold, truths))
+    return [*([FIELD_SHARE] if shared else ()), *(fitness_text(name, c) for name, c in fit)]
 
 
 def refuse_gold_outside_contract(rows: Sequence[str], bank: Bank | None) -> None:

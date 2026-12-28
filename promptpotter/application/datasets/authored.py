@@ -119,15 +119,15 @@ class OuterArm(NamedTuple):
 
 
 class ConfigLayers(NamedTuple):
-    """A run's config as a door hands it to the mint: its basis, the layers it is laid over (`defaults.yaml`'s, then the
-    dataset's), the door's edit, the keys it SETS, and an L4 seat's arm over them (`pipeline_resolve.py::laid_config`
-    lays each). `folded` and `config` are the door's own two layers, arm-free: only a seat lays an arm
-    (`inner/spawn.py::_laid_seat`), and its layers reach `laid_config` alone, never a draft's definition (`mint.py`), a
-    draft's halves (`pipeline_resolve.py::DraftSource`) or a loop's config (`presentation/teleprompter.py`)."""
+    """A run's config as a door hands it to the mint (`pipeline_resolve.py::laid_config`): its basis (`defaults.yaml`'s
+    layer, then the dataset's), the door's edit, and an L4 seat's arm (`inner/spawn.py::_laid_seat`), which `folded`
+    and `config` leave out."""
 
     basis: tuple[Layer[ParamLayer], ...]
     campaign: Mapping[str, Any]
     outer_arm: OuterArm | None = None
+    # The edit is typed at this press (`layer_fold.py::Layer`), not on file.
+    pressed: bool = False
 
     @classmethod
     def over_defaults(cls, root: Root, edit: Mapping[str, Any]) -> ConfigLayers:
@@ -139,9 +139,10 @@ class ConfigLayers(NamedTuple):
         layers = [Layer("campaign", self.campaign), Layer("campaign", sent)]
         return self._replace(campaign=fold_layers(CAMPAIGN_RULE, layers, as_patch=True).document)
 
-    def under(self, edit: Mapping[str, Any]) -> ConfigLayers:
+    def under(self, edit: Mapping[str, Any], *, pressed: bool = False) -> ConfigLayers:
         """*edit* laid over them all, the door's own a layer of its basis."""
-        return self._replace(basis=(*self.basis, Layer("campaign", self.campaign)), campaign=edit)
+        own = Layer[ParamLayer]("campaign", self.campaign, self.pressed)
+        return self._replace(basis=(*self.basis, own), campaign=edit, pressed=pressed)
 
     def addressed(self) -> dict[str, Any]:
         """The edit, naming the optimizer its `nodes` are typed for: its own, else the one its basis runs."""
@@ -152,9 +153,9 @@ class ConfigLayers(NamedTuple):
         return {**self.campaign, "optimization": {**loop, "optimizer": runs}}
 
     def folded(self, dataset: Mapping[str, Mapping[str, Any]] | None = None) -> Folded[ParamLayer]:
-        """*dataset*: the calls its dataset sets, which its nodes lie over; without them, or a basis, no clear is judged."""
+        """*dataset*: the calls its dataset sets, which its nodes lie over; without them, each clear of a call stays."""
         onto = {"pipeline_overlay": dataset} if self.basis and dataset is not None else None
-        return fold_layers(CAMPAIGN_RULE, [*self.basis, Layer("campaign", self.campaign)], onto=onto)
+        return fold_layers(CAMPAIGN_RULE, [*self.basis, Layer("campaign", self.campaign, self.pressed)], onto=onto)
 
     def config(self, root: Root) -> CampaignConfig:
         """Both layers laid; the optimizer it names must select under *root*."""

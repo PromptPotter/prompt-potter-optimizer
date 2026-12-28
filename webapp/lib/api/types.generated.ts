@@ -666,7 +666,7 @@ export interface RunsWithParam {
   /** The config grid's own param key (`NodeConfigParam.key`) */
   key: string;
   value: unknown;
-  source: 'default' | 'dataset' | 'campaign' | 'outer_arm' | 'free_tier' | 'start' | 'evolved' | 'model_floor' | 'origin_prompt' | 'output_contract' | 'unset';
+  source: 'default' | 'dataset' | 'free_tier' | 'campaign' | 'outer_arm' | 'start' | 'evolved' | 'model_floor' | 'origin_prompt' | 'output_contract' | 'unset';
 }
 
 /** The models of one vendor that a campaign's root cycle runs. */
@@ -3874,7 +3874,7 @@ export interface NodeConfigParam {
   never_axis: '' | 'cost_lever' | 'schema_owned';
   movable_by: ('proposer' | 'optimizer')[];
   held: boolean;
-  source: 'default' | 'dataset' | 'campaign' | 'outer_arm' | 'free_tier' | 'start' | 'evolved' | 'model_floor' | 'origin_prompt' | 'output_contract' | 'unset';
+  source: 'default' | 'dataset' | 'free_tier' | 'campaign' | 'outer_arm' | 'start' | 'evolved' | 'model_floor' | 'origin_prompt' | 'output_contract' | 'unset';
   permitted: string[];
   /** The call fact a surface keys this row's control on */
   role: '' | 'provider' | 'effort' | 'answer_format' | 'schema_family';
@@ -5609,7 +5609,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "7c9a6470e8502692";
+export const SERVED_CONTRACT = "fd0863b86c97216f";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6260,7 +6260,7 @@ export const ABORT_LENS_LABELS: Record<string, string> = {
 };
 
 // Mirror of application/pipeline_responses.py::LAYER_SET_BY, in display order.
-export const LAYER_SET_BY: Record<'default' | 'dataset' | 'campaign' | 'outer_arm' | 'free_tier' | 'start' | 'evolved' | 'model_floor' | 'origin_prompt' | 'output_contract' | 'unset', string | null> = {
+export const LAYER_SET_BY: Record<'default' | 'dataset' | 'free_tier' | 'campaign' | 'outer_arm' | 'start' | 'evolved' | 'model_floor' | 'origin_prompt' | 'output_contract' | 'unset', string | null> = {
   "default": null,
   "dataset": "by the dataset",
   "campaign": "by this campaign",
