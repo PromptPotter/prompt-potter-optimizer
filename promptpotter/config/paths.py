@@ -82,9 +82,6 @@ def home_from_env() -> Path:
 
 
 INSTALL_CACHE_DIR = ".cache"
-# From the data root: one checkpoint per ledger or line file, its folds at an offset and at each round close it keeps,
-# each value written once (`read_model.py::_Frames`).
-FOLD_CHECKPOINTS_DIR = f"{INSTALL_CACHE_DIR}/fold-checkpoints"
 
 # From the data root: names the newest terminal launch's `readout.log`.
 READOUT_POINTER = "logs/latest-readout-path.txt"

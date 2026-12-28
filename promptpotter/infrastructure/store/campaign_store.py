@@ -2,7 +2,6 @@ import logging
 import os
 import secrets
 from collections.abc import Callable, Sequence
-from contextlib import suppress
 from functools import partial
 from pathlib import Path, PurePosixPath
 from typing import Any, ClassVar, Literal, NamedTuple, Unpack
@@ -42,7 +41,6 @@ from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CutRead, CycleMintedRecord, CycleStart
 from promptpotter.domain.records.money import Hold, StandingBudgetRecord
-from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord, RoundEnteredRecord
 from promptpotter.domain.records.run_phase import ErrorRecord, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import EvaluatorBoundRecord, PipelineRead, ResolvedRunRecord
@@ -209,8 +207,7 @@ def _below(rounds: RoundsEarned, entered: int | None) -> RoundsEarned:
 
 
 class EarnedRounds:
-    """What each round a ledger closed earned, by its last close standing: said once, in the ledger's checkpoint, so a
-    start opens no old campaign's rounds."""
+    """What each round a ledger closed earned, by its last close standing: a start opens no old campaign's rounds."""
 
     records: ClassVar[RecordClasses] = (CycleMintedRecord, RoundEnteredRecord, RoundClosedRecord)
 
@@ -568,15 +565,6 @@ class CampaignStore:
         """The campaigns a reader folds over: an unreadable or deleted one enters no fold, and is listed by every
         listing (`walk_campaigns`)."""
         return self.walk_campaigns(dataset_name, lifecycle=lifecycle).foldable
-
-    def fold_surveyed(self) -> None:
-        """What a start surveys of every campaign (`earned_blocks.py::CampaignSurvey`) folded, so its checkpoints can be
-        filed; an unreadable ledger is each survey's own to say."""
-        for campaign in self.list_campaigns(lifecycle="all"):
-            for hop in self.campaign_cycle_hops(campaign.campaign_id):
-                with suppress(FileUnreadableError):
-                    self.last(hop, PartitionRecord)
-                    self.read(hop, EARNED)
 
     def move_lifecycle(self, campaign_id: str, status: Literal["active", "archived"]) -> None:
         """Never a deleted one's: its spend is already banked, so what it spent next reaches no ledger."""

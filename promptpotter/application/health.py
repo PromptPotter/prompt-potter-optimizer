@@ -3,7 +3,6 @@ only a CHANGE of standing (its state or its words) lands on the box's own worksp
 a change of state is told. A probe whose fact is configuration is read at every read, never filed."""
 
 import asyncio
-import tempfile
 from collections.abc import Awaitable, Callable
 from functools import partial
 from pathlib import Path
@@ -17,7 +16,7 @@ from promptpotter.application.datasets.startability import offer_connectors
 from promptpotter.application.maintenance.periodic import WARM_STEP
 from promptpotter.application.preflight import probe_backend
 from promptpotter.application.webapp_bundle import REBUILD, WEBAPP_BUNDLE, webapp_bundle
-from promptpotter.config.paths import FOLD_CHECKPOINTS_DIR, source_checkout_root
+from promptpotter.config.paths import source_checkout_root
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.connector import BACKEND_REACHABILITY_INFO
@@ -163,28 +162,6 @@ def _mcp_door() -> Probe:
     return Probe("door:mcp", partial(asyncio.to_thread, read), fix, configured=read)
 
 
-FOLD_CHECKPOINTS = "home:fold-checkpoints"
-
-
-def _fold_checkpoints(home: Path) -> Probe:
-    """A fold's checkpoint is a cache, so a write it is refused stops no append and is said nowhere else
-    (`read_model.py::_Frames.write`): a home that takes none folds every file whole at each cold read."""
-    kept = home / FOLD_CHECKPOINTS_DIR
-
-    def written() -> ProbeReading:
-        try:
-            kept.mkdir(parents=True, exist_ok=True)
-            tempfile.TemporaryFile(dir=kept, suffix=".pickle").close()
-        except OSError as refusal:
-            return ProbeReading(
-                "broken", f"{kept} takes no write ({type(refusal).__name__}): every cold read folds whole"
-            )
-        return ProbeReading("held", "takes a write")
-
-    fix = f"make {kept} a directory the app's user writes"
-    return Probe(FOLD_CHECKPOINTS, partial(asyncio.to_thread, written), fix)
-
-
 WARM = "home:warm"
 
 
@@ -203,7 +180,7 @@ def _warm(jobs_dir: Path) -> Probe:
 def probes(root: Root) -> list[Probe]:
     """The roster: every remote backend endpoint the offer reaches, an unaddressed backend included, every configured
     sign-in provider, every LLM key, the operator's channel where one is configured, a checkout's built page, the MCP
-    door's admitted host (`door:mcp`), the home's fold checkpoints, and the boot warm (`home:warm`)."""
+    door's admitted host (`door:mcp`), and the boot warm (`home:warm`)."""
     paths = IdentityPaths(root.projects_root)
     bundle = build_identity_bundle(paths)
     redeem = {
@@ -227,7 +204,6 @@ def probes(root: Root) -> list[Probe]:
         ),
         *([_webapp_probe()] if source_checkout_root() is not None else []),
         _mcp_door(),
-        _fold_checkpoints(root.home),
         _warm(root.jobs_dir),
     ]
 

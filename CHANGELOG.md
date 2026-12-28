@@ -28,6 +28,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Removed
 
 - **potter's settings `dispatch`, `shape`, `read_order` and `refit`** (node `pobb`) and **`pool_parent`** (node `paired_election`): the way potter ships is now the only one. A file that states one is refused until the line is deleted.
+- **The working copies of each run's log**, kept under `.cache/fold-checkpoints`. The first page after a restart takes some three seconds longer with 18 runs. Delete that folder: `land-data` refuses files it no longer names. The storage page's row, `working_copy_bytes` and the `home:fold-checkpoints` health line go with them.
 
 ## [0.9.3] — 2026-12-27
 

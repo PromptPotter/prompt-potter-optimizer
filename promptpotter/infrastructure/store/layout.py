@@ -17,7 +17,7 @@ from promptpotter.domain.cycle_paths import (
 )
 from promptpotter.domain.dataset_name import validate_dataset_name
 from promptpotter.domain.export import PromptExport, parse_prompt_export
-from promptpotter.infrastructure.store.file_kinds import LEDGER, LayoutFile, Leaf, Parsed, layout_files
+from promptpotter.infrastructure.store.file_kinds import LEDGER, LayoutFile, Leaf, Opaque, Parsed, layout_files
 from promptpotter.infrastructure.store.io import ARCHIVE_HOMES_DIR, CAMPAIGNS_DIR, CYCLES_DIR, DRAFTS_DIR
 from promptpotter.shared.identity import IdentityContext
 
@@ -192,6 +192,9 @@ class CycleLayout:
     ledger = LayoutFile(".runtime/cycle_events.jsonl", Leaf.HISTORY, LEDGER)
     # A detached launch's stderr; every launch of the cycle appends to it.
     job_log = LayoutFile(".runtime/job.log", Leaf.TRACE)
+    sent_traces = LayoutFile(
+        ".runtime/sent-traces", Leaf.TRACE, Opaque("how far a trace viewer holds the ledger"), under="*.json"
+    )
 
     def round_file(self, round_num: int) -> Path:
         return self.rounds / f"round_{round_num:04d}.json"

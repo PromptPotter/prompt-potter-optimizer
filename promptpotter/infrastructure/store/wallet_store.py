@@ -243,9 +243,10 @@ class ChargeBook:
         return self.folded.leased(lambda job_id: hold_released(jobs, job_id))
 
     def ready(self) -> None:
-        """What `money` and `file` take off a book this process holds nothing of, its every line, read before a gate is
-        waited on: past it they take what landed since."""
-        LedgerIndex.of(self.path).ready()
+        """What an admission reads off a book this process holds nothing of, read before its gate is waited on: under it
+        the lines landed since alone are."""
+        money_on(self.path)
+        LedgerIndex.of(self.path).view(Claimants)
 
     def file(self, *lines: Hold | ReplayMetered | Granted) -> None:
         """*lines* filed or restated in one write: an admission's hold, claim and reshare, a set-limits' every move of

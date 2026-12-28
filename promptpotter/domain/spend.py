@@ -605,15 +605,17 @@ class UserSpend(NamedTuple):
         """An unpriced send counted at its bound: what it may have cost is not anyone's to give again."""
         return Amount(self.at_most_usd, self.used_tokens)
 
+    def plus(self, other: UserSpend) -> UserSpend:
+        return UserSpend(*map(operator.add, self, other, strict=True))
+
     @classmethod
     def sum(cls, spends: Iterable[UserSpend]) -> UserSpend:
         """THE sum of spends."""
-        used, tokens, unpriced, parts, unreported, rated = zip(cls(), *spends, strict=True)
-        return cls(sum(used), sum(tokens), sum(unpriced), sum(parts), sum(unreported), sum(rated))
+        return reduce(cls.plus, spends, cls())
 
     def less(self, other: UserSpend) -> UserSpend:
         """Each figure netted, float noise none (`usd_room`): *other* may be filed in floats."""
-        netted = UserSpend.sum((self, UserSpend._make(-part for part in other)))
+        netted = self.plus(UserSpend._make(-part for part in other))
         return UserSpend._make(part if usd_room(float(part)) else type(part)() for part in netted)
 
 
@@ -632,10 +634,10 @@ class PaidSpend(NamedTuple):
 
     @property
     def total(self) -> UserSpend:
-        return UserSpend.sum(self)
+        return self.host.plus(self.user)
 
     def plus(self, other: PaidSpend) -> PaidSpend:
-        return PaidSpend(*map(UserSpend.sum, zip(self, other, strict=True)))
+        return PaidSpend(*map(UserSpend.plus, self, other, strict=True))
 
 
 NOTHING_PAID = PaidSpend()

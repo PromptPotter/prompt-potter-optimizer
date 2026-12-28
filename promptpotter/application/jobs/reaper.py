@@ -24,15 +24,13 @@ from promptpotter.infrastructure.store.io import (
     stamp_files,
 )
 from promptpotter.infrastructure.store.layout import campaigns_root_dir_for, inner_trees
-from promptpotter.infrastructure.store.read_model import file_checkpoints
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, build_stores, inner_tree
 from promptpotter.shared.errors import FileUnreadableError, NotFoundError, fault_said, graceful
 from promptpotter.shared.identity import default_identity
 
 # The sweep's steps, each returning its faults to `recorded`, any process's.
-SWEEP_STEP, ORPHANS_STEP, DELETED_STEP = "sweep", "orphans", "deleted"
-CHECKPOINTS_STEP, DEATHS_STEP = "checkpoints", "deaths"
+SWEEP_STEP, ORPHANS_STEP, DELETED_STEP, DEATHS_STEP = "sweep", "orphans", "deleted", "deaths"
 
 
 def reclaim_orphan_inner_trees(root: Root) -> list[str]:
@@ -150,14 +148,9 @@ def sweep(root: Root) -> None:
         )
         return undeleted
 
-    def checkpoints() -> list[str]:
-        file_checkpoints()  # no read files one: what this process read of a file nobody appends to is filed here
-        return []
-
     sweep_dead_cycles(root)
     recorded(root, ORPHANS_STEP, orphans)
     sweep_deleted(root)
-    recorded(root, CHECKPOINTS_STEP, checkpoints)
 
 
 async def sweep_deaths(root: Root) -> None:

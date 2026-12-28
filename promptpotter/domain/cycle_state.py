@@ -1392,8 +1392,8 @@ def wall_clock_of(
     )
 
 
-# Every screened fold of a cycle: `read_model.py` declares them on the ledger index roster.
-SCREENED = (
+# Every fold of a cycle's ledger here: `read_model.py` declares them on the ledger index roster.
+CYCLE_FOLDS = (
     LastOf(CycleMintedRecord),
     LastOf(PartitionRecord),
     LastOf(RunPhaseRecord),

@@ -38,8 +38,8 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | B 2 | R15 | a stop is declared at one door | PARTLY (bn1, lg1, 12-24; fx11, 12-25) | none yet · 0 rows | L, B unv. | decided 12-11: a budget raise binds at once |
 | B 3 | R16 | a hold is what the caps can spend | PARTLY (α done; β D1-D2 by r16b, r16b2; D3 by r16e link A and r16e2, 12-16; D5-D6 by r16c; r16g, 12-17; r16j, 12-18; r16f, r16m, r16h, r16k, r16n, r16p, sr1, 12-23; mc1, hb1, gt1, ln19, mo1, rm1, pa1, hp1, cl1, jm1, lc1, fx5, 12-24) | none yet · 13 rows | B unv. | R15 |
 | B 4 | R17 | a served code is a type | DONE | bare `PotterError(` 0 · 0 rows | L (moved once) | — |
-| B 5 | R18 | every file one `KINDS` row; no data is migrated | PARTLY (nm1, ln10, ln11, 12-23; bl1, rl1, ld1, jl1, 12-24) | fates decided 5 · 2 rows | L (moved) | — |
-| B 5 | R37 | a scored cell costs the loop its own work | PARTLY (sp2, 12-23; sp3, mo1, rs2, 12-24) | 2 rows | P, T (moved) | what one process a seat needs, under its heading |
+| B 5 | R18 | every file one `KINDS` row; no data is migrated | PARTLY (nm1, ln10, ln11, 12-23; bl1, rl1, ld1, jl1, 12-24) | fates decided 5 · 1 row | L (moved) | — |
+| B 5 | R37 | a scored cell costs the loop its own work | PARTLY (sp2, 12-23; sp3, mo1, rs2, 12-24) | 1 row | P, T (moved) | what one process a seat needs, under its heading |
 | C 1 | R23 | one `Resolution` reads a run | PARTLY | probe's `short` lines 21 → 9 · 2 rows | none (moved none) | one row waits on the backend's repo shipping its schema |
 | C 2 | R21 | one typed node document | PARTLY (r21e, 12-21; r21b, 12-17; r21c links 1–3, r21d, 12-18) | `dict[str, Any]` 461/122 · 2 rows | L, P | — |
 | C 3 | R10 | an optimizer is a manifest of library members | PARTLY | `Proposer` subclasses 7/4 · 3 rows | L, T, P, B | — |
@@ -56,8 +56,8 @@ or plan states it. Decisions: [`roadmap.md`](roadmap.md) § Forks left to the op
 | D 1 | R29 | the offline world owns its clock and doors | PARTLY (lg1, 12-24) | hand-seated records 0 · 2 rows | B | — |
 | D 1 | R30 | the gate and the suite cost only what they guard | PARTLY (r30j, r30k, 12-17; r29c2, 12-18; gt1, gt2, 12-24) | `test_lines` 16,841 · `test_facts` 230 · 2 rows | none | first: every chain pays it |
 | D 1 | R20 | env, home and public host read once | DONE | edge reads 0 · 0 rows | none | gate-readings cites its heading |
-| D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 3 · 0 rows | none | R24 cites its heading |
-| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, r24k, r24i, r24l, ln10, h1d-2, 12-23; wm1, wr1, wr2, 12-24) | `p_served` 3 · `p_unread_fields` 1 · 26 files | none | R01; decided 12-11: show the acted-on fields, drop the rest |
+| D 1 | R25 | a served value is its aggregate plus the live round | DONE | 8 → 0 · 0 rows | none | R24 cites its heading |
+| D 2 | R24 | one wire model per subject | PARTLY (r24d, r24e, r24f, 12-16; r24f-2, r24h, 12-17; r24g, r24k, r24i, r24l, ln10, h1d-2, 12-23; wm1, wr1, wr2, 12-24) | `p_served` 3 · `p_unread_fields` 1 · 25 files | none | R01; decided 12-11: show the acted-on fields, drop the rest |
 | D 1 | R40 | a candidate is served as one reading, whole when made, under one address | OPEN | null in one answer, filled in another 5 · 3 rows | none | first of the spine (`backbone-v2.md`) |
 | C 2 | R41 | a campaign's configuration is one document, and every change to it is one kind of patch | OPEN | types a change can be sent in 6 · 7 rows | L, T | the operator: a fork files a patch, or its ask as asked |
 | C 2 | R42 | a model call is finished once, and one menu says which models may make it | OPEN | menus of models kept by hand 6 · 6 rows | T, L | R21 |
@@ -276,13 +276,9 @@ drops run data; ln11, 12-23: a root on another landing key is refused, by the ru
 bl1, 12-24: the box log is run data, so a reset lands a root v0.9.2 wrote, but one whose
 bill book holds an old group's hold, which refuses by ruling until its hand edit)
 · probe: fates decided, `git grep -cE '^    "(charges|grant|dataset definition|dataset
-framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 2 rows stand · files: `data_root.py`,
+framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 1 row stands · files: `data_root.py`,
 `maintenance/`, `deploy-linux/`.
 
-- **A log's saved working copy outlives its log and its code** (dg1, 12-25): a landing keeps every pickle under
-  `fold-checkpoints/`, though `read_model.py::_Trailer` states the code that wrote it, and a log removed by hand leaves
-  its copy behind. Root: a cache's fate is read from what it says of itself. **Re-test:** after a landing no copy of
-  other code stands, nor one whose log is gone.
 - **A run in flight can load the next release's modules** (jl1, 12-24): it imports lazily through `current`, which an upgrade
   switches under it. Root: a run's process is started from its release's resolved path (`releases/<name>`), and pruning
   asks which releases run. **Re-test:** a run started before a switch imports a module first after it, from its own release.
@@ -291,14 +287,9 @@ framing|dataset origin)": \{' -- docs/specs/data-root.generated.json` 5; 2 rows 
 
 Lane B, beside R18 · **PARTLY** (mo1, 12-24: the book files an inner run's spend on its spawner's ledger as each bill
 lands, so an outer round's close folds no inner ledger; sp3, 12-24: an L4 seat pairs no origin and walks no sibling; sp2, 12-23: a key's lock byte is its own hash, so `keys.lock` is never written; a book
-reads its own hold tree with no job's liveness asked, and its room once per line landed; a read's bank files no
-checkpoint of its own; one decision fits its field once) · 2 rows stand · keys: P, T (moved once) · files: `store/io.py`,
-`store/read_model.py`, `store/wallet_store.py`, `llm/spend_book.py`, `intelligence/rasch.py`.
+reads its own hold tree with no job's liveness asked, and its room once per line landed; one decision fits its field
+once) · 1 row stands · keys: P, T (moved once) · files: `store/read_model.py`, `store/wallet_store.py`, `llm/spend_book.py`, `intelligence/rasch.py`.
 
-- **The money book's checkpoint is its whole state** (rs2, 12-24): `money_fold.py::MoneyFold` and `account_spend.py::_Bills`
-  grow with the book, so each filing holds the loop about 17 µs a bill (0.68 s at 40,000 bills), once per 1/16 of new
-  lines. Root: bills are filed in parts, the head naming them. **Re-test:** a filing at 40,000 bills costs what one at
-  4,000 does.
 - **A `derived` caller signs by hand what `read_fold` signs by the file** (rs2, 12-24): those that pass their own `sig`.
   Root: one signature, the file's. **Re-test:** no caller of `derived` passes `sig` over a file `read_fold` reads.
 
@@ -573,13 +564,12 @@ Lane D · **DONE** · probe: `git grep -cE 'install_datasets_root\(\)|research_d
 (`landing.py::entry_root`), which carries the install's tiers. The heading stands while
 [`gate-readings.md`](../operations/gate-readings.md) cites it.
 
-## R25 · A served value is its aggregate plus the live round; a checkpoint is written by a writer
+## R25 · A served value is its aggregate plus the live round; a log's folds are held in memory alone
 
-Lane D · **DONE** · probe: `git grep -cE "self\._file\(\)|version = stable_hash\(|line_retired\(|iter_family_cycles\(|rmtree_robust\(kept\)"
--- promptpotter/infrastructure/store/read_model.py promptpotter/application/served_dashboard.py
-promptpotter/application/read_params.py promptpotter/infrastructure/store/io.py` 2 lines (`LedgerIndex.land`'s and
-`_CheckpointedTail.ready`'s, each an append's); 0 rows stand · keys: none · files: `domain/cycle_state.py`, `family_ray_queries.py`. Its readings (a re-score that
-disagrees, a cold dashboard read's race, a cold read's unpickling): [`gate-readings.md`](../operations/gate-readings.md).
+Lane D · **DONE** · probe: `git grep -cE "version = stable_hash\(|line_retired\(|iter_family_cycles\(" --
+promptpotter/application/served_dashboard.py promptpotter/application/read_params.py` 0; 0 rows stand · keys: none ·
+files: `domain/cycle_state.py`, `family_ray_queries.py`. Its readings (a re-score that disagrees, a cold dashboard
+read's race, what a cold read costs): [`gate-readings.md`](../operations/gate-readings.md).
 The heading stands while R24 cites it.
 
 ## R24 · One wire model per subject; a surface words nothing; a served field has a reader

@@ -235,7 +235,7 @@ class Money(NamedTuple):
         what a landing refunded."""
         since = None if self.granted is None else datetime.fromisoformat(self.granted.since)
         unpriced = (h for h in self.unpriced if since is None or datetime.fromisoformat(h.timestamp) >= since)
-        return UserSpend.sum((self.coupon_billed, still_held(unpriced).host)).less(self.coupon_refunded)
+        return self.coupon_billed.plus(still_held(unpriced).host).less(self.coupon_refunded)
 
     def booked(self, part: SentPart | ReplayPart) -> BookedPrice | None:
         """*part*'s price on this book; ``None`` where the book filed none."""
@@ -293,7 +293,7 @@ class Money(NamedTuple):
 class Claimants:
     """By a claim's subject (`Hold.ledger`: a cycle's ledger or a campaign's name), the job whose claim of it the book
     filed last: its holder while in flight (`holders.py::holder_of`), held or not. Its own fold, off the book's holds
-    alone, so a run state's one claim resumes kilobytes, never the book's money."""
+    alone, so a run state's one claim folds no money."""
 
     records: ClassVar[RecordClasses] = (Hold,)
 
@@ -444,7 +444,7 @@ class MoneyFold:
         at, spend = datetime.fromisoformat(refund.timestamp), refund.refunded.spend
         self._refunded.append((at, spend))
         if self._in_window(at):
-            self._coupon_refunded = UserSpend.sum((self._coupon_refunded, spend))
+            self._coupon_refunded = self._coupon_refunded.plus(spend)
 
     def _replayed(self, replayed: ReplayMetered) -> None:
         """A replay charges nothing: it meters at its own price where a meter prices it."""
@@ -468,7 +468,7 @@ class MoneyFold:
         at = datetime.fromisoformat(timestamp)
         self._host_billed.append((at, paid.host))
         if self._in_window(at):
-            self._coupon_billed = UserSpend.sum((self._coupon_billed, paid.host))
+            self._coupon_billed = self._coupon_billed.plus(paid.host)
 
     def _bill(self, bill: Bill) -> None:
         paid = bill_paid(bill)
@@ -498,7 +498,7 @@ class MoneyFold:
         """*part* of what *call* drew, by node under its job, and past its hold on each ledger its bill is filed on."""
         before = self._cost.get(call.hold_id)
         first = before is None
-        cost = part if before is None else UserSpend.sum((before, part))
+        cost = part if before is None else before.plus(part)
         self._cost[call.hold_id] = cost
         if (held := call.bound.usd) is not None:
             was = 0.0 if before is None else max(0.0, usd_room(usd_sum(before.at_most_usd, -held)))

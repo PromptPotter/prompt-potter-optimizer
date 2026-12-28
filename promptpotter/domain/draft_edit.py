@@ -38,11 +38,8 @@ def _partial_of(annotation: object) -> Any:
     and a model requiring no field is its own (a node's call keeps its backend's keys)."""
     origin, args = get_origin(annotation), get_args(annotation)
     if isinstance(annotation, type) and issubclass(annotation, BaseModel):
-        if not any(info.is_required() for info in annotation.model_fields.values()):
-            return annotation
-        # Held by its name: a record that carries one is pickled (`read_model.py::_Frames`), and pickle looks it up here.
-        partial = globals()[f"_{annotation.__name__}Fields"] = _partial(annotation)
-        return partial
+        required = any(info.is_required() for info in annotation.model_fields.values())
+        return _partial(annotation) if required else annotation
     if origin is Annotated:
         return Annotated[_partial_of(args[0]), *args[1:]]
     if origin in (Union, types.UnionType):

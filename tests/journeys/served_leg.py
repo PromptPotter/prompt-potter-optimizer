@@ -2437,6 +2437,5 @@ def judged(root: Path) -> dict[str, list[str]]:
 
 
 def _records(root: Path) -> dict[str, tuple[int, int]]:
-    """Each file under *root* but its cache (`paths.py::INSTALL_CACHE_DIR`), whose fold checkpoints
-    name each file by its inode, so a store entry's copied root folds them afresh on its first read."""
+    """Each file under *root* but its cache (`paths.py::INSTALL_CACHE_DIR`)."""
     return {k: v for k, v in _tree_digest(root).items() if not k.startswith(f"{INSTALL_CACHE_DIR}/")}

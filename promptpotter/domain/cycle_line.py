@@ -38,8 +38,7 @@ class _Last:
 
 @dataclass(frozen=True)
 class LastOf:
-    """Makes the fold holding a ledger's last *record*: a value, so a fold snapshot pickles it by
-    its record and the key it loads equals the one asked."""
+    """Makes the fold holding a ledger's last *record*: a value, so every ask of one record shares the fold."""
 
     record: type[StrictModel]
 

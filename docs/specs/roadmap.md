@@ -183,7 +183,7 @@ KEY: it moves an optimizer's key, so all of these land together, before the next
 
 | Old way | What replaced it | Root |
 |---|---|---|
-| the memory of asks beside the checkpoint; two counts of "has this moved" beside a log's own version | the checkpoint; `FoldedLogs.version` | R25 |
+| two counts of "has this moved" beside a log's own version | `FoldedLogs.version` | R25 |
 | closed candidates served twice in one answer | the line | R40 |
 | the check-in page's own copy of the draft | the served draft | R24 |
 | a stop button's act written in two files, and the raw button classes beside `ui/Button` | one hook, `ui/Button`; what looks different waits for the design session | R24 |

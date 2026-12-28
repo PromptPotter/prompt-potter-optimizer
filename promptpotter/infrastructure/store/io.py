@@ -23,7 +23,7 @@ from typing import IO, Any, ClassVar, NamedTuple, Self, cast
 
 import yaml
 
-from promptpotter.config.paths import FOLD_CHECKPOINTS_DIR, JOBS_DIR, MEASUREMENTS_DIR, long_form, short_form
+from promptpotter.config.paths import JOBS_DIR, MEASUREMENTS_DIR, long_form, short_form
 from promptpotter.config.settings import LOCK_TIMEOUT
 from promptpotter.domain.cycle_paths import INNER_TREES_DIR, PROJECTS_DIR
 from promptpotter.shared.bounded_parse import parse_bounded
@@ -245,11 +245,6 @@ def _from_root(path: Path | str) -> tuple[str, str] | None:
     return _placed(at) or _placed(_spelled(os.path.realpath(at)))
 
 
-def homed(path: Path) -> tuple[Path, str] | None:
-    """The home *path* sits in, and *path* under it (`_from_root`)."""
-    return None if (placed := _from_root(path)) is None else (Path(long_form(placed[0])), placed[1])
-
-
 def stamp(path: Path | str) -> None:
     """THE stamp of a write at *path*; a root gone with its tree stamps nothing, never re-made. A
     campaign is a subject of its own, and its writes stamp its workspace's `campaigns/` beside it,
@@ -287,13 +282,9 @@ def _stamped(name: str) -> int:
 
 def move_tree(src: Path, dst: Path) -> None:
     """THE move of a directory a subject root may sit in, under the stamp's lock and retried: Windows moves no directory
-    a handle is open below, and another process's stamp holds one for its write. Its fold checkpoints are filed at the
-    path it left (`checkpoints_of`), so they go: before it, or a move cut short leaves what no sweep finds; and after it,
-    one a reader filed meanwhile."""
-    drop_checkpoints(src)
+    a handle is open below, and another process's stamp holds one for its write."""
     with _STAMP_LOCK:
         _retried(lambda: os.rename(long_form(src), long_form(dst)))
-    drop_checkpoints(src)
 
 
 # The stamp truncates at this length, its epoch one byte longer before and after (odd between), so
@@ -363,7 +354,6 @@ def _unlinked(path: Path) -> bool:
 def unlink_robust(path: Path) -> None:
     if _retried(partial(_unlinked, path), mend=str(path)):
         stamp(path)
-    drop_checkpoints(path)
 
 
 def open_text_robust(path: Path) -> IO[str]:
@@ -374,7 +364,7 @@ def open_bytes_robust(path: Path) -> IO[bytes]:
     return _retried(lambda: open(long_form(path), "rb"))
 
 
-def _rmtree(path: Path) -> None:
+def rmtree_robust(path: Path) -> None:
     def _onexc(func: Callable[[str], object], target: str, exc: BaseException) -> None:
         # Gone already, as `unlink_robust` takes it: a move or a racing delete got there first.
         if isinstance(exc, FileNotFoundError):
@@ -389,39 +379,7 @@ def _rmtree(path: Path) -> None:
         raise exc
 
     _retried(partial(shutil.rmtree, long_form(path), onexc=_onexc), on=OSError)
-
-
-def rmtree_robust(path: Path) -> None:
-    _rmtree(path)
-    drop_checkpoints(path)
     stamp(path)
-
-
-def drop_checkpoints(subject: Path) -> None:
-    """*subject*'s fold checkpoints gone, after it, so a checkpoint written since sees it gone: a directory's whole
-    mirror, a file's every checkpoint with its write lock, then each mirror directory left bare up to the home's
-    `FOLD_CHECKPOINTS_DIR`. A lock another handle holds, which Windows refuses to delete, is its holder's to take
-    once it lets go (`read_model.py::_Frames.write`)."""
-    if (placed := homed(subject)) is None:
-        return
-    kept, root = placed[0] / FOLD_CHECKPOINTS_DIR / placed[1], placed[0] / FOLD_CHECKPOINTS_DIR
-    if os.path.isdir(long_form(kept)):
-        _rmtree(kept)
-    for checkpoint in kept.parent.glob(f"{glob.escape(kept.name)}.*.pickle"):
-        _retried(partial(_unlinked, checkpoint), mend=str(checkpoint))
-        with contextlib.suppress(OSError):
-            os.unlink(long_form(checkpoint.with_name(write_lock_name(checkpoint.name))))
-    for bare in kept.parents:
-        if bare == root:
-            break
-        remove_bare_dir(bare)
-
-
-def checkpoints_of(path: Path) -> Path | None:
-    """Where the fold checkpoints of *path* and of every file under it are filed (`read_model.py::_CheckpointedTail`):
-    its path under its home's `FOLD_CHECKPOINTS_DIR`, which a delete (`rmtree_robust`) or a move (`move_tree`) of it
-    takes, so none outlives its subject. ``None`` off a home."""
-    return None if (placed := homed(path)) is None else placed[0] / FOLD_CHECKPOINTS_DIR / placed[1]
 
 
 def iter_files(root: Path, *, skip: frozenset[str] = frozenset()) -> Iterator[tuple[Path, os.stat_result]]:
@@ -577,8 +535,7 @@ def make_workspace(workspace: Path) -> None:
 def _created[T](path: Path, create: Callable[[], T]) -> T:
     """*create*, its missing parents made one `mkdir` per level, long-path, never an existence check
     first, and never its ANCHOR (`_ANCHORS`, what a delete removes): an absent one
-    answers `NotFoundError` naming it, never a re-made unit; a fold checkpoint's dirs are made only while
-    the subject they mirror stands (`checkpoints_of`). One climb, one retry: a level that stands but is no
+    answers `NotFoundError` naming it, never a re-made unit. One climb, one retry: a level that stands but is no
     directory raises the create's own error."""
     try:
         return create()
@@ -586,10 +543,7 @@ def _created[T](path: Path, create: Callable[[], T]) -> T:
         # Matched whole from the data root, normalized first: a `..` reaches no anchor unseen.
         home, rel = _from_root(path) or ("", "")
         under = PurePosixPath(rel).parent
-        if under.is_relative_to(FOLD_CHECKPOINTS_DIR):
-            if not os.path.isdir(long_form(subject := Path(home) / under.relative_to(FOLD_CHECKPOINTS_DIR))):
-                raise NotFoundError(f"{subject} is gone") from None
-        elif unit := next((u for s, u in _ANCHORS if under.full_match(s)), None):
+        if unit := next((u for s, u in _ANCHORS if under.full_match(s)), None):
             if os.path.isdir(long_form(Path(home) / under)):
                 raise  # The unit stands: what vanished is the create's own (a swept temporary).
             raise NotFoundError(f"{unit} {under.name!r} is gone") from None
@@ -635,17 +589,6 @@ def write_bytes(path: Path, data: bytes) -> None:
         raise
     if durable:
         _sync_dir(path)
-    stamp(path)
-
-
-@contextlib.contextmanager
-def held_bytes(path: Path) -> Iterator[IO[bytes]]:
-    """*path* open to read and to cut back and extend in place under its write lock, never replaced whole: a file its
-    writers grow by frames (a fold checkpoint's, `read_model.py::_Frames`). Made absent; its subject gone refuses it
-    (`_created`)."""
-    flags = os.O_RDWR | os.O_CREAT | getattr(os, "O_BINARY", 0)
-    with write_lock(path), os.fdopen(_created(path, lambda: os.open(long_form(path), flags, 0o600)), "r+b") as fh:
-        yield fh
     stamp(path)
 
 
@@ -1460,7 +1403,7 @@ def probe_lock(path: Path) -> Iterator[bool]:
 
 
 def write_lock_name(name: str) -> str:
-    """Dot-named, which the cycle file listing skips; a fold checkpoint's goes with it (`drop_checkpoints`)."""
+    """Dot-named, which the cycle file listing skips."""
     return f".{name}.lock"
 
 
@@ -1482,10 +1425,10 @@ def keyed_hold(rel: str) -> bool:
 
 def _archive_hold(path: Path) -> KeyHold | None:
     """An archive file's write lock, its key its path under the archive (`archive_locks`); ``None`` off an archive."""
-    if (placed := homed(path)) is None or (filed := _ARCHIVE_FILE.fullmatch(placed[1])) is None:
+    if (placed := _from_root(path)) is None or (filed := _ARCHIVE_FILE.fullmatch(placed[1])) is None:
         return None
     key = stable_hash(filed[2], length=ADDRESS_HEX)
-    if (hold := archive_locks(placed[0] / filed[1]).take(key, wait_s=LOCK_TIMEOUT)) is None:
+    if (hold := archive_locks(Path(long_form(placed[0]), filed[1])).take(key, wait_s=LOCK_TIMEOUT)) is None:
         raise TimeoutError(f"{path}'s write lock, key {key} of {ARCHIVE_LOCKS_FILE}, stayed held past {LOCK_TIMEOUT} s")
     return hold
 
@@ -1578,8 +1521,8 @@ class FileMark(NamedTuple):
     """How far a line file was read, and what says a later handle is still that file."""
 
     end: int
-    # The handle's, which a read stamps; `None` where none is known: the file was absent (`ABSENT`), so whatever an
-    # append has put there since is all tail, or a fold checkpoint carries the mark across processes.
+    # The handle's, which a read stamps; `None` where the file was absent (`ABSENT`), so whatever an append has put there
+    # since is all tail.
     inode: int | None
     # The last line read, ending at `end`, by its length and digest: an inode outlives its file, so a delete and a
     # re-mint pass every stat test, and only the bytes say the file is the one read.
@@ -1596,9 +1539,7 @@ ABSENT = FileMark(0, None)
 
 def holds_mark(fh: IO[bytes], mark: FileMark) -> bool:
     """The one identity rule: *fh* is the file *mark* read, grown by appends alone, which only its bytes prove (the
-    last line's, at its offset). A mark naming an inode refuses any other before a read; one naming none, a fold checkpoint's, is
-    proved by the bytes alone, since a copy keeps every byte and no inode, and the read adopts the handle's
-    (`read_tail`)."""
+    last line's, at its offset). A mark naming an inode refuses any other before a read."""
     st = os.fstat(fh.fileno())
     if mark.inode not in (None, st.st_ino) or st.st_size < mark.end:
         return False
@@ -1627,7 +1568,7 @@ def read_tail(path: Path, mark: FileMark) -> Tail:
         with open_bytes_robust(path) as f:
             # A file read empty is read from its start: its folds start on its first line (a fork's names its parent).
             whole, inode = not mark.end or not holds_mark(f, mark), os.fstat(f.fileno()).st_ino
-            at = FileMark(0, inode) if whole else mark._replace(inode=inode)
+            at = FileMark(0, inode) if whole else mark
             f.seek(at.end)
             if lines := list(complete_lines(f)):
                 at = FileMark.at(at.end + sum(map(len, lines)), inode, lines[-1])

@@ -16,7 +16,6 @@ from promptpotter.config.paths import (
     DELETED_DIR,
     DEPLOY_LOCK,
     EVALUATOR_REUSE_DIR,
-    FOLD_CHECKPOINTS_DIR,
     INSTALL_CACHE_DIR,
     JOBS_DIR,
     LANDED_SCHEMA_FILE,
@@ -130,7 +129,6 @@ from promptpotter.infrastructure.store.wallet_store import (
 
 _AUDIT = Opaque("an audit trail its writer appends and no reader parses")
 _TREE = Opaque("a file of a tree another tool owns, read by that tool alone")
-_PICKLED = Opaque("folds this process pickled, by their ledger's file_sig and code")
 
 _IDENTITY = IdentityPaths(Path(PROJECTS_DIR))
 _BLOCK_PACK = f"{BLOCK_PACKS_DIR}/*/{PACK_FILE}"
@@ -174,7 +172,6 @@ INSTALL_KINDS: tuple[Kind, ...] = (
         ("route ceilings", f"{ROUTE_ANSWERS_DIR}/*.json", _CACHE, ROUTE_ANSWER),
         # `HF_HOME`, set by `deploy-linux/install-service.sh`: the only path its unit may write.
         ("dataset fetch cache", f"{INSTALL_CACHE_DIR}/huggingface/**", _CACHE, _TREE),
-        ("fold checkpoint", f"{FOLD_CHECKPOINTS_DIR}/**/*.pickle", _CACHE, _PICKLED),
         # Every launch's history and each step's last pass (`records/box.py`), their shapes the runs' own. No account and
         # no money rests on it (a hold whose job it lacks is released, `holders.py::hold_released`), so a reset takes it,
         # today's launch counts with it.

@@ -10,7 +10,6 @@ from promptpotter.application.jobs.reaper import recorded, sweep, tenants
 from promptpotter.application.read_params import HierarchyParams
 from promptpotter.application.release_notice import refresh_release
 from promptpotter.infrastructure.llm.pricing import refresh_rates, refresh_route_answers
-from promptpotter.infrastructure.store.read_model import file_checkpoints
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.shared.errors import fault_said
@@ -29,19 +28,15 @@ _PRICES: tuple[tuple[str, Callable[[Path], list[str]]], ...] = (
 
 
 def warm(root: Root) -> list[str]:
-    """The listing the webapp opens on and what a start surveys, answered once per account, then every checkpoint this
-    process holds filed: what a code move voided is refolded here, off the first reader, who meanwhile joins the fold in
-    flight.
+    """The listing the webapp opens on, answered once per account, so its logs are folded here, off the first reader.
     An account it cannot read is a fault it returns, as `reaper.py::_reap` does."""
     faults: list[str] = []
     for tenant in tenants(root):
         try:
             stores = build_stores(default_identity(tenant.name), root=root)
             HierarchyParams(depth=1, lifecycle="all").answer(Caller(stores))
-            stores.campaigns.fold_surveyed()
         except Exception as fault:  # noqa: BLE001
             faults.append(fault_said(fault)[0])
-    file_checkpoints()
     return faults
 
 

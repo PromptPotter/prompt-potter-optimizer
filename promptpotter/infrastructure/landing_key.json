@@ -44,7 +44,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.",
-  "key": "ddff7371ae2eac86",
+  "key": "61a08230c16d0d48",
   "kinds": {
     "account block pack": "ab5f7020d670562a",
     "account opening lock": "7389225e5e11d2f3",
@@ -79,6 +79,7 @@
     "cycle optimized surface": "0ad2e05836508d82",
     "cycle readout": "6100fa96ddabdb8d",
     "cycle rounds": "38d47e88da8ebd82",
+    "cycle sent traces": "93ea74cc9ae841d6",
     "dataset definition": "15e7b238f2ba7520",
     "dataset fetch cache": "2bdb31411219c4de",
     "dataset file": "b64893c5c2378a48",
@@ -96,9 +97,9 @@
     "draft optimized surface": "5501239a79c064ba",
     "draft readout": "9a6e8d6bc8389107",
     "draft rounds": "bcb15ce789d0bff5",
+    "draft sent traces": "589493ab315db912",
     "environment": "a1cf1ca3ebb3b57c",
     "evaluator_reuse": "7bb47b4210a514e8",
-    "fold checkpoint": "12218fad66670662",
     "free tier": "f84c7c7c3d6f065a",
     "grant": "4fb8305ca7d698f3",
     "grants": "eda992fccb5e3d1d",

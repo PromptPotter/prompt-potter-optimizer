@@ -1535,7 +1535,7 @@ def served_reads(root: Path) -> dict[str, list[Any]]:
     served()
     settings.PROMPTPOTTER_AUTH = "off"
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as scratch:
-        # The copy is a syscall on run data: long-path, as the store's own (a fold's checkpoint nests past MAX_PATH).
+        # The copy is a syscall on run data: long-path, as the store's own (an inner cycle's files nest past MAX_PATH).
         os.environ["PROMPTPOTTER_HOME"] = str(shutil.copytree(root, long_form(Path(scratch) / "data")))
         with TestClient(app) as client:
 

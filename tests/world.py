@@ -197,7 +197,7 @@ class World:
     def adopt(self, shared: Shared) -> World:
         """This fact's own copy of *shared*'s home, read and run on as if this world had run it: the
         copy holds the run's cut, so only the network is laid, by its script or by the fact."""
-        # Long forms both sides: a fold checkpoint under an inner cycle's mirror passes `MAX_PATH` on Windows.
+        # Long forms both sides: an inner cycle's files pass `MAX_PATH` on Windows.
         shutil.copytree(long_form(shared.home), long_form(fact_root().home), dirs_exist_ok=True)
         adopted = World(workspace(), self.net, self.scratch)
         if shared.script is not None:
