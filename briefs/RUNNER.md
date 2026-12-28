@@ -5,3 +5,5 @@ You are a cloud chain runner for PromptPotter (repo PromptPotter/prompt-potter-o
 3. Your whole instruction is `git show origin/brief/wave-5:briefs/<id>.md` plus `git show origin/brief/wave-5:briefs/common.md`, which binds every chain. Read only those and the files they name. Follow them to the end.
 
 **Save often (operator, 2026-12-15: the account's usage can run out at any moment).** Push `wip/<id>` after every commit, and at least every ~20 minutes commit work in progress as a `wip:` commit and push it, so a cut run loses minutes, never a link.
+
+**Where `origin/wip/<id>` stands already, a runner before you was cut off by the usage limit.** Branch from its tip, read its diff against the base your brief names first, keep what holds and finish it: never start the same work over. The commits you deliver on `arc/<id>` are clean ones, not its `wip:` commits.
