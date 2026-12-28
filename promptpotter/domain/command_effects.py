@@ -1,6 +1,5 @@
 """What a command's ack says it did, beyond having happened: each effect, by kind."""
 
-from dataclasses import replace
 from typing import Literal
 
 from promptpotter.domain.cycle_paths import CycleHop
@@ -23,10 +22,10 @@ class StandingEffect(FrozenModel):
     hold: str | None
 
 
-class DraftOpenedEffect(FrozenModel):
-    """A check-in draft opened by upload, dataset or origin: the draft a retry under its key answers."""
+class DraftEffect(FrozenModel):
+    """The check-in draft an act opened or edited: a retry under its key answers it as it reads then."""
 
-    kind: Literal["draft_opened"] = "draft_opened"
+    kind: Literal["draft"] = "draft"
     draft_id: str
 
 
@@ -40,19 +39,9 @@ class LaunchedJob(FrozenModel):
     label: str | None = None
 
     @classmethod
-    def of(cls, job: Job, hop: CycleHop | None = None) -> LaunchedJob:
-        """*hop* the cycle its hold took; unsaid, the one the job already knows."""
-        hop = hop or job.hop
+    def of(cls, job: Job) -> LaunchedJob:
         label = job.holder.label if isinstance(job.holder, CampaignLaunch) else None
-        return cls(job_id=job.job_id, hop=hop, what=replace(job, hop=hop).what, label=label)
-
-
-class LaunchedEffect(FrozenModel):
-    """A launch, of any kind: each job it launched, in launch order, which a retry under its key
-    answers — after a job's record is reaped too."""
-
-    kind: Literal["launched"] = "launched"
-    launches: list[LaunchedJob]
+        return cls(job_id=job.job_id, hop=job.hop, what=job.what, label=label)
 
 
 class LaunchAnswer(FrozenModel):

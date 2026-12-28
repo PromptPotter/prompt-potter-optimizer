@@ -24,7 +24,6 @@ from promptpotter.application.optimizer_contract import (
     LlmNode,
     MintFacts,
     NodeMember,
-    Omittable,
     Proposer,
     RoundWalk,
     Sampler,
@@ -413,14 +412,13 @@ class ManifestSelection:
     def round_walk_cells_ceiling(self, search: int) -> int:
         """The most cells one round's arm walks and the parent's and the adopted's reads buy on the panel."""
         ceilings = []
-        pooled = self.selector.pools_parent(self)
         for pipeline, walk in self.plan.round_walks.items():
             panel, arms = self.round_panel(search, pipeline), self.walk_arms(walk)
             read = self.selector.adopted_read(panel) + sum(p.parent_read(panel) for p in walk)
-            # The parent's reads are a union inside the panel's cells; a pooled parent is a second individual on them, and
-            # so, on its block, is the parent of an operator's arm.
+            # The parent's reads are a union inside the panel's cells; the parent of an operator's arm is a second
+            # individual on them, on its block.
             seat = panel.block_size if self.plan.gate == "review" and self.tests_parent else 0
-            ceilings.append(arms * panel.cells + min(read, panel.cells) + (panel.cells if pooled else 0) + seat)
+            ceilings.append(arms * panel.cells + min(read, panel.cells) + seat)
         return max(ceilings)
 
     def node_config(self, name: str) -> NodeCall:
@@ -689,24 +687,23 @@ class ManifestSelection:
         """The `node_source` of each `initial_population` node: what made an arm a text over `initial` reads."""
         return frozenset(node_source(self.name, p.name) for p in self.plan.initial_population)
 
-    def manifest_values(self, *, whole: bool = False) -> list[dict[str, Any]]:
+    def manifest_values(self) -> list[dict[str, Any]]:
         """What `Treatment.manifest` hashes, each value once: the roster, each row's kind, member, member data
         and walks, less `ROW_UNRUN`, `main`, the model menu (a permission) and `version` (`Treatment`'s own); by node,
-        each walked member's resolved knobs, one at its code default (`Omittable`) unsaid unless *whole*, or a
-        memberless row's laid keys. A row's `config` is not hashed: its call settings, levers and prompt are
-        `prompt_hashes`'s."""
+        each walked member's resolved knobs, or a memberless row's laid keys. A row's `config` is not hashed: its call
+        settings, levers and prompt are `prompt_hashes`'s."""
         rows = self.manifest.laid_over(self.overlay).nodes
         drop = dict.fromkeys(("resolved_prompts", "version", "paper", "main", "available_models"), True)
         return [
             self.manifest.model_dump(mode="json", exclude=drop | {"nodes": {"__all__": {*self.ROW_UNRUN, "config"}}}),
-            {n: self.knobs(n).model_dump(mode="json", exclude_defaults=not whole) for n in self.member_nodes}
+            {n: self.knobs(n).model_dump(mode="json") for n in self.member_nodes}
             | {n: keys for n, row in rows.items() if n not in self.node_members and (keys := row.config.laid_keys())},
         ]
 
     def manifest_laid(self) -> dict[str, Any]:
-        """`manifest_values` whole, by dotted path, its knobs under `knobs.`, a list one leaf: what a launch files of
-        its optimizer, which the next launch's drift compares leaf by leaf (`pipeline_resolve.py::defaults_drift`)."""
-        rows, knobs = self.manifest_values(whole=True)
+        """`manifest_values` by dotted path, its knobs under `knobs.`, a list one leaf: what a launch files of its
+        optimizer, which the next launch's drift compares leaf by leaf (`pipeline_resolve.py::defaults_drift`)."""
+        rows, knobs = self.manifest_values()
         return _leaves("", rows) | _leaves("knobs", knobs)
 
     def treatment(self, admits: frozenset[Presumption], shelf: PackShelf, cfg: CampaignConfig) -> Treatment:
@@ -804,19 +801,6 @@ def _refuse_unknown_main(selected: ManifestSelection) -> None:
             raise ValueError(
                 f"optimizer {selected.name!r} leads with {ref!r} in `main`, which is no "
                 "`node.knob` of a member it walks, a pool initializer's aside: those are its pool's."
-            )
-
-
-def _refuse_stated_omittables(selected: ManifestSelection) -> None:
-    """A shipped manifest leaves an `Omittable` knob to its code default; an operator's own may state one."""
-    if not all(manifest_file(selected.root, d).is_relative_to(PACKAGE_ROOT) for d in selected.directories):
-        return
-    for node, member in selected.node_members.items():
-        fields, laid = member.knobs.model_fields, selected.manifest.nodes[node].config.laid_keys()
-        if stated := [k for k in laid if k in fields and any(isinstance(m, Omittable) for m in fields[k].metadata)]:
-            raise ValueError(
-                f"optimizer {selected.name!r} states {stated} on row {node!r}: a shipped manifest leaves an `Omittable` "
-                "knob to its code default."
             )
 
 
@@ -1128,7 +1112,6 @@ def _select(
         )
     _refuse_unknown_main(selected)
     _refuse_undeclarable_levers(selected)
-    _refuse_stated_omittables(selected)
     _refuse_layout_out_of_schema_order(selected)
     _refuse_unnamed_arms(selected)
     _refuse_unheld_steers(selected)

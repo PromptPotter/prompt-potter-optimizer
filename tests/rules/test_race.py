@@ -111,7 +111,7 @@ def test_the_fields_p_best_sums_to_one_discriminates_graded_rows_and_reads_no_sl
 
     standings: list[RaceSnapshot] = []
     knobs, parent = pobb_knobs(epsilon=0.30, epsilon_floor=0.15), ArmKey("parent")
-    check = PoBBCheck(knobs, n_min=6, ruler=None, parent=parent, admission=None, on_snapshot=standings.append)
+    check = PoBBCheck(knobs, n_min=6, ruler=None, adopted=parent, admission=None, on_snapshot=standings.append)
     check.check({parent: walked(range(14, 18), 692), ArmKey("l"): walked(range(17), 2768)}, {ArmKey("l"): 28})
     assert standings[-1].p_best > 0.5, "a cost term's tie-breaks pinned p_best at a coin"
 
@@ -163,7 +163,7 @@ def test_equal_arms_read_after_every_block_stop_within_alpha_on_the_bound_and_pa
     knobs, cut = pobb_knobs(epsilon=0.05, epsilon_floor=0.05), 0
     for _ in range(walks := 6):
         grades = {key: level() for key in (parent, *arms)}
-        check, live = PoBBCheck(knobs, n_min=block, ruler=None, parent=parent, admission=None), list(arms)
+        check, live = PoBBCheck(knobs, n_min=block, ruler=None, adopted=parent, admission=None), list(arms)
         for n in range(block, cells + 1, block):
             field = {key: sheet(measurements(grades[key][:n])) for key in (parent, *live)}
             live = [key for key in live if key not in check.check(field, dict.fromkeys(live, cells))]
@@ -173,7 +173,7 @@ def test_equal_arms_read_after_every_block_stop_within_alpha_on_the_bound_and_pa
     # ε ramps in from its floor over n_min cells; a floor at ε does not ramp.
     trailing, arm = pobb_knobs(epsilon=0.30, epsilon_floor=0.15), ArmKey("arm")
     for floor, n, at in ((0.15, 6, 0.15), (0.15, 9, 0.225), *((0.15, n, 0.30) for n in range(12, 29)), (0.30, 6, 0.30)):
-        ramp = PoBBCheck(pobb_knobs(epsilon=0.30, epsilon_floor=floor), n_min=6, ruler=None, parent=parent, admission=None)  # fmt: skip
+        ramp = PoBBCheck(pobb_knobs(epsilon=0.30, epsilon_floor=floor), n_min=6, ruler=None, adopted=parent, admission=None)  # fmt: skip
         assert ramp.epsilon_at(n) == pytest.approx(at), f"ε at {n} cells over a floor at {floor}"
 
     def behind(n: int, misses: int) -> dict[ArmKey, CellSheet]:
@@ -196,7 +196,7 @@ def test_equal_arms_read_after_every_block_stop_within_alpha_on_the_bound_and_pa
         ("level with the adopted, on the bound", bound, 4, {parent: _graded([0.5] * 10), arm: _graded([0.0, 1.0] * 4)}, [arm], None),
     ]  # fmt: skip
     for case, bent, n_min, field, racing, expected in table:
-        check = PoBBCheck(bent, n_min=n_min, ruler=None, parent=parent, admission=0.85)
+        check = PoBBCheck(bent, n_min=n_min, ruler=None, adopted=parent, admission=0.85)
         stop = check.check(field, dict.fromkeys(racing, 28)).get(arm)
         read = {} if stop is None else stop.check_result
         fired = round(read["epsilon"], 6) if "epsilon" in read else (read.get("wins"), read.get("losses"))

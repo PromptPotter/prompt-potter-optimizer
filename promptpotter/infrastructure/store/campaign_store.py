@@ -521,20 +521,23 @@ class CampaignStore:
             },
         )
 
-    def hold_campaign(self, campaign_name: str, job_id: str) -> str:
-        """*job_id*'s hold of the name *campaign_name* on the account's book, under the admission gate its caller holds:
-        what one act pays toward, declares and mints under it, no other plans past. Never waited on, since the act
-        pays: a second act is refused while another job's claim of it holds on the account's money
-        (`ChargeBook.money`), before its first paid call. The hold's id."""
+    def refuse_minting(self, campaign_name: str, job_id: str | None = None) -> None:
+        """Refused while a job other than *job_id* holds the name *campaign_name* on the account's money."""
         holder, money = self._charges.claimer_of(campaign_name), self._charges.money()
         theirs = None if holder in (None, job_id) else money.of_subject("campaign_name", campaign_name, holder)
         if theirs is not None and theirs.hold_id in money.open:
             raise ConflictError(
-                f"another act is minting roots of {campaign_name}; nothing was minted, so retry once it ends",
+                f"another act is minting roots of {campaign_name}; nothing was changed, so retry once it ends",
                 code="campaign_busy",
                 details={"job_id": holder},
             )
-        held = money.refiling(Hold.campaign_name(job_id, campaign_name))
+
+    def hold_campaign(self, campaign_name: str, job_id: str) -> str:
+        """*job_id*'s hold of the name *campaign_name* on the account's book, under the admission gate its caller holds:
+        what one act pays toward, declares and mints under it, no other plans past. Never waited on, since the act
+        pays: a second act is refused before its first paid call. The hold's id."""
+        self.refuse_minting(campaign_name, job_id)
+        held = self._charges.money().refiling(Hold.campaign_name(job_id, campaign_name))
         self._charges.file(held)
         return held.hold_id
 

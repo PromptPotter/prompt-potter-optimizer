@@ -1,7 +1,7 @@
 """Electing a round winner: the crown and its bar (`application/optimizers/potter/election.py::RoundWinner`,
 `knobs.py::ElectionKnobs`), and a peer's crown (`application/optimizer_contract.py::RankingSelector`)."""
 
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from typing import ClassVar, cast
 
 from factories import PARENT, arm_key, arm_state, fact_root, measurements, round_result, sheet
@@ -17,7 +17,7 @@ from promptpotter.domain.arms import ArmPosition
 from promptpotter.domain.fork import Declined, ForkDecline
 from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReading, ReadPair, RoundArm
 from promptpotter.domain.pipeline_schema import NodeKind
-from promptpotter.domain.round import InRunCells, Round
+from promptpotter.domain.round import InRunCells
 from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.run_standing import declared_selection, line_reference
 from promptpotter.domain.scoring import CellSheet, GradedParts
@@ -30,26 +30,22 @@ def election_knobs() -> ElectionKnobs:
     )
 
 
-def _winner(arms: list[ArmKey], adopted: ArmKey, *, crown: str, parent: ArmKey | None = None) -> RoundWinner:
+def _winner(arms: list[ArmKey], adopted: ArmKey) -> RoundWinner:
     return RoundWinner(
-        arms=arms, parent=parent, coverage_floor=6, crown=crown, admission=0.85, elects_on="fitness", next_parent="crowned", adopted=adopted, pairs=_PAIRS
+        arms=arms, coverage_floor=6, crown=election_knobs().crown, admission=0.85, elects_on="fitness", next_parent="crowned", adopted=adopted, pairs=_PAIRS
     )  # fmt: skip
 
 
-def _decide(
-    vote: RoundWinner, rows: Mapping[ArmKey, CellSheet], adopted: CellSheet, before: Sequence[Round] = ()
-) -> RoundDecision:
+def _decide(vote: RoundWinner, rows: Mapping[ArmKey, CellSheet], adopted: CellSheet) -> RoundDecision:
     def member(key: ArmKey, held: CellSheet) -> MemberRows:
         return vote.pairs.member(key, held, name=None, role=None, cut=False)
 
     against = member(vote.adopted, adopted)
-    keys = vote.arms if vote.parent is None else [*vote.arms, vote.parent]
-    subjects = vote.subjects({key: vote.pairs.over_reference(against, member(key, rows[key])) for key in keys})
+    subjects = vote.subjects({key: vote.pairs.over_reference(against, member(key, rows[key])) for key in vote.arms})
 
     def read(text: str) -> dict[ArmKey, float | None]:
-        field, carried = {key: rows[key] for key in subjects}, vote.carried(before)
         read_field = compile_expression(text, source="crown").read_field
-        readings = read_field(field, {"adopted": adopted}, admission=vote.admission, earlier=carried)
+        readings = read_field({key: rows[key] for key in subjects}, {"adopted": adopted}, admission=vote.admission)
         return {key: reading.value for key, reading in readings.items()}
 
     states = {key: arm_state(cut="eliminated" if key == "cut" else None) for key in subjects}
@@ -97,28 +93,16 @@ def test_a_point_reading_crowns_the_green_bar_its_interval_spans() -> None:
         a: sheet(measurements([*held[:15], 0.0, 1.0, 1.0, 1.0, *held[19:], *draw])),
         b: sheet(measurements([*held[:15], 0.0, 1.0, 1.0, *held[18:], *draw])),
     }
-    shipped = election_knobs().crown
     flipped = {**rows, a: rows[parent], parent: rows[a]}
-    # A crown calling `e_process` pools an uncrowned parent's cells: three won and none lost read an e-value of 3.75 a
-    # round, the six pooled 18.1, past 2 / 0.15.
-    pooled, stood, tied = ArmKey("pooled"), ArmKey("stood"), ArmKey("tied")
-    base = [0.0] * 4 + [1.0] * 4
-    two = {pooled: sheet(measurements(base)), stood: sheet(measurements([1.0] * 3 + base[3:])), tied: sheet(measurements(base))}  # fmt: skip
-    pools = "e_process(fitness, over=rivals)"
-    against = _PAIRS.member(pooled, two[pooled], name=None, role=None, cut=False)
-    entered = _PAIRS.over_reference(against, _PAIRS.member(stood, two[stood], name=None, role=None, cut=False))
-    rr = round_result(1, improved=False, voted={"moved_to": stood, "vs_reference": {stood: entered}}, cells=two)
-    # (case, the vote, the arms' rows, the adopted's, the rounds before, the arm crowned)
-    table: list[tuple[str, RoundWinner, Mapping[ArmKey, CellSheet], CellSheet, Sequence[Round], ArmKey | None]] = [
-        ("a net panel gain over both arms", _winner([a, b], parent, crown=shipped), rows, rows[parent], (), a),
-        ("a net panel gain alone", _winner([a], parent, crown=shipped), rows, rows[parent], (), a),
-        ("a gain its race cut, over a whole draw's", _winner([ArmKey("cut"), b], parent, crown=shipped), {**rows, ArmKey("cut"): rows[a]}, rows[parent], (), b),
-        ("a net panel loss", _winner([a], parent, crown=shipped), flipped, flipped[parent], (), None),
-        ("a parent on one round's three cells", _winner([tied], pooled, crown=pools, parent=stood), two, two[pooled], (), None),
-        ("a parent on the six cells it pooled", _winner([tied], pooled, crown=pools, parent=stood), two, two[pooled], [rr], stood),
-    ]  # fmt: skip
-    for case, vote, on, adopted, before, crowned in table:
-        decided = _decide(vote, on, adopted, before)
+    # (case, the arms elected among, their rows, the arm crowned)
+    table: list[tuple[str, list[ArmKey], Mapping[ArmKey, CellSheet], ArmKey | None]] = [
+        ("a net panel gain over both arms", [a, b], rows, a),
+        ("a net panel gain alone", [a], rows, a),
+        ("a gain its race cut, over a whole draw's", [ArmKey("cut"), b], {**rows, ArmKey("cut"): rows[a]}, b),
+        ("a net panel loss", [a], flipped, None),
+    ]
+    for case, arms, on, crowned in table:
+        decided = _decide(_winner(arms, parent), on, on[parent])
         assert (decided.leading if decided.ending is RoundEnding.CROWNED else None) == crowned, case
 
     # A round crowning none hands on its leader and keeps its crown.
@@ -160,7 +144,7 @@ def test_a_ranking_crowns_the_top_of_its_standing_only_where_it_is_this_rounds_a
     incumbent, the first walked on a tie."""
     inc, a, b, c = ArmKey("incumbent"), ArmKey("a"), ArmKey("b"), ArmKey("c")
     measured = MeasuredRound(
-        arms={}, rows={}, adopted=ReadArm(inc, arm_state("incumbent"), sheet([])), parent=None, filed={}, folds={},
+        arms={}, rows={}, adopted=ReadArm(inc, arm_state("incumbent"), sheet([])), filed={}, folds={},
         vs_reference={}, electable=[], coverage_floor=0, cut=None, raced={}, pairs=_PAIRS,
     )  # fmt: skip
     crowned, held = RoundEnding.CROWNED, RoundEnding.HELD

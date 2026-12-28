@@ -1,10 +1,10 @@
-"""What a phase of walks asks its race (`turns.py::run_walks`), and when: ONE call,
+"""What a phase of walks asks its race (`turns.py::run_walks`), once no call it sent is out: ONE call,
 `Decider.decide`, on a view of every live walk, answered by the stops it cuts and the calls it
-sends. The phase keeps one queue of the calls sent; the trigger names when it asks."""
+sends, each decision closing a block every survivor shares."""
 
 from collections.abc import Hashable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Literal, Protocol
+from typing import Protocol
 
 from promptpotter.domain.arms import Elimination
 from promptpotter.domain.bank import Sample
@@ -13,43 +13,14 @@ from promptpotter.domain.phase_acts import RowsRan
 from promptpotter.domain.scoring import CellSheet, GradedCell
 from promptpotter.domain.validators import StopSignal
 
-# When a race decides: once no call it sent is out, or on every returned row.
-Dispatch = Literal["batch", "rolling"]
-# The order a `rolling` phase reads returns in: the order they were sent, or as they come.
-ReadOrder = Literal["launch", "arrival"]
-
-
-@dataclass(frozen=True)
-class Trigger:
-    """When a phase asks its race, and the order it reads the calls sent: ``batch`` decides once no
-    call is out, each decision closing a block every survivor shares; ``rolling`` on each read."""
-
-    each_read: bool
-    reads: ReadOrder = "launch"
-
-    def ahead(self, cells: int, past: int) -> int:
-        """The calls a press of *cells* may send past a walk's decided ones, *past* of them out:
-        where no read decides before those are read, a cut there wastes the press at most; where
-        each read decides, a call past them would be no decision's."""
-        return 0 if self.each_read else max(cells - past, 0)
-
-    def sure(self, taken: int, decided: int) -> int:
-        """The rows a walk is sure to take, *decided* past its *taken* ones sent: none past those
-        taken where the next read decides."""
-        return taken if self.each_read else taken + decided
-
-
-BATCH = Trigger(each_read=False)
-
 
 @dataclass(frozen=True)
 class WalkView:
     """A live walk as its race decides on it."""
 
     taken: Sequence[GradedCell]
-    # Its untaken rows in the order it takes them, the first ``out`` of them sent and not yet read.
+    # Its untaken rows in the order it takes them.
     untaken: Sequence[Sample]
-    out: int
     # The rows it takes in all.
     budget: int
 
@@ -67,22 +38,18 @@ class View[K: Hashable]:
 
 @dataclass(frozen=True)
 class Decision[K: Hashable]:
-    """``order``: a walk whose untaken rows the race ranks, all of them, those out leading, then its
-    ``sends``; a walk it names none keeps its own, its sends leading the rest."""
+    """``order``: a walk whose untaken rows the race ranks, all of them, its ``sends`` leading; a walk it names none
+    keeps its own."""
 
     stops: Mapping[K, StopSignal] = field(default_factory=dict)
-    # Each survivor's new calls, past those it has out, in the order it takes them.
+    # Each survivor's calls, in the order it takes them.
     sends: Mapping[K, Sequence[Sample]] = field(default_factory=dict)
     order: Mapping[K, Sequence[Sample]] = field(default_factory=dict)
 
 
 class Decider[K: Hashable](Protocol):
-    @property
-    def trigger(self) -> Trigger: ...
-
     def decide(self, view: View[K]) -> Decision[K]:
-        """Read off the rows taken and the calls decisions sent alone: no cell a press sent ahead
-        enters, so a press never moves a decision."""
+        """Read off the rows taken alone: no cell a press sent ahead enters, so a press never moves a decision."""
         ...
 
 
@@ -116,11 +83,6 @@ class RoundRace(Decider[ArmKey], Protocol):
 
     def catch_up(self, _key: ArmKey, _cells: Sequence[GradedCell]) -> None:
         """A prior's caught-up cells, folded onto the rows it holds."""
-        ...
-
-    @property
-    def trigger(self) -> Trigger:
-        """``batch``: a race decides once no call it sent is out."""
         ...
 
     @property

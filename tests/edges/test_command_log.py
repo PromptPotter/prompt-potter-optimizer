@@ -13,13 +13,13 @@ from world import Shared, World, minted_plans
 from edges.factories import declaration_of
 from promptpotter.application.command_reading import read_command
 from promptpotter.application.commands import launching, measuring
-from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, Handled
+from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.datasets.authored import effective_config
 from promptpotter.application.datasets.draft_campaign import new_draft
 from promptpotter.application.initialization.mint import fresh_campaign_id, resolve_cycle_plan
 from promptpotter.domain.campaign import Optimize
 from promptpotter.domain.checkin_draft import DatasetBasis
-from promptpotter.domain.command_effects import LaunchAnswer, LaunchedJob
+from promptpotter.domain.command_effects import LaunchAnswer
 from promptpotter.domain.command_events import CommandAckRecord
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import CancelPayload, StartCheckinPayload, VerifyCandidatePayload
@@ -140,12 +140,11 @@ async def test_a_command_whose_act_still_runs_reads_filed_and_a_retry_answers_th
     draft = new_draft(slug="moved", basis=DatasetBasis(dataset="moved"), n_samples=1, sample_preview=[], headers=[])
     log.stores.drafts.write_draft(draft)
 
-    async def start_checkin(_: object) -> Handled[LaunchAnswer]:
-        launches = [LaunchedJob(job_id="started", hop=None, what="the Start")]
-        return Handled(LaunchAnswer(command_id="start", launches=launches), ack="accepted")
+    async def start_checkin(_: object) -> LaunchAnswer:
+        return LaunchAnswer(command_id="start", launches=[])
 
     monkeypatch.setattr(launching, "start_checkin", start_checkin)
     start = CommandCall(StartCheckinPayload(draft_id=draft.draft_id), "start", door=Door.HOST)
     await log.sender.dispatch(start)
     await minted_plans([plan], campaign_id=fresh_campaign_id(starting), adopting=draft.draft_id)
-    assert (*log.folded("start"), await log.retried("start", start)) == ("accepted", 1, "replayed")
+    assert (*log.folded("start"), await log.retried("start", start)) == ("applied", 1, "replayed")

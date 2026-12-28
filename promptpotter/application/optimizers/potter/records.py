@@ -104,7 +104,7 @@ class L1Readout(RoundOutput, kind="l1_readout"):
 class ExplorationBudget(enum.StrEnum):
     """ONE source for the ``escalation_panel`` signal and the review writer's ``ValidatorContext``: prompt and validator agree."""
 
-    TIGHT = "tight"  # improving — exploit the parent; speculative gambles rejected
+    TIGHT = "tight"  # improving — exploit the parent
     NORMAL = "normal"  # stalling — an empty citation permitted
     WIDE = "wide"  # patience exhausted — explore freely; a PEAKED axis is mutable with a wide rebut
 

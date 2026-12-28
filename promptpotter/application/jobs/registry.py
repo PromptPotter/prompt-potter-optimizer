@@ -439,12 +439,14 @@ class JobRegistry:
         """`holders.py::unsaid_ending` over this box."""
         return unsaid_ending(self.jobs_dir, job, self._box())
 
-    def launched_by(self, job_ids: Sequence[str], *, principal_id: str) -> list[Job] | None:
-        """Each of *job_ids* as *principal_id* launched it; ``None`` where any is unknown or another's launch. Read
-        as filed: whether one is still in flight is `in_flight`'s."""
-        jobs = [self.get(job_id) for job_id in job_ids]
-        known = [job for job in jobs if job is not None and job.principal_id == principal_id]
-        return None if not job_ids or len(known) != len(jobs) else known
+    def launched_by(self, command_id: str, *, principal_id: str) -> list[Job]:
+        """Each job *principal_id*'s command asked, in the order asked, as filed: whether one is still in flight is
+        `in_flight`'s."""
+        return [
+            self.known(job.job_id)
+            for job in self._box().jobs.values()
+            if job.command is not None and job.command.command_id == command_id and job.principal_id == principal_id
+        ]
 
     def get(self, job_id: str) -> Job | None:
         """``None``: no such job; one a box log line cannot be read for raises, as no fold of it is whole."""

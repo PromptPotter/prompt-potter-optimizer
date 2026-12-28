@@ -71,7 +71,7 @@ def _graded_ten(grades: Mapping[int, float | None]) -> CellSheet:
 
 def _stops(walked: Mapping[ArmKey, CellSheet], parent: CellSheet, **knobs: Any) -> Mapping[ArmKey, Any]:
     """PoBB's check on *walked* beside the parent's prior."""
-    check = PoBBCheck(pobb_knobs(**knobs), n_min=4, ruler=None, parent=ArmKey("parent"), admission=0.85)
+    check = PoBBCheck(pobb_knobs(**knobs), n_min=4, ruler=None, adopted=ArmKey("parent"), admission=0.85)
     check.register_completed(parent, key=ArmKey("parent"))
     return check.check({ArmKey("parent"): parent, **walked}, {key: len(_TEN) for key in walked})
 
@@ -87,7 +87,6 @@ def _winner(arms: list[ArmKey], adopted: ArmKey, *, coverage_floor: int, next_pa
     """An election on potter's shipped `paired_election` crown."""
     return RoundWinner(
         arms=arms,
-        parent=None,
         coverage_floor=coverage_floor,
         crown="lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)",
         admission=0.85,
@@ -129,11 +128,9 @@ def test_every_replayer_reads_an_absent_arm_as_no_cut_no_gain_and_no_winner() ->
     """A resume re-reads each recorded decision by value on the cells banked now: an absent arm, a rival
     re-graded or fewer cells move it, and the cells it read replay it."""
     c1, bar_arm, full = ArmKey("c1"), ArmKey("parent"), _graded_ten(dict.fromkeys(range(10), 1.0))
-    # A cut fit on seven cells (an errored one is read by no side), and one off rows its rivals never answered:
-    # c1 lost 0..5, c2 won 4..9, two shared rows short of the depth a cut reads, so only `per_round`'s union cuts.
+    # A cut fit on seven cells: an errored one is read by no side.
     walked = _graded_ten({i: None if i == 2 else 1.0 if i == 4 else 0.0 for i in range(8)})
-    apart = {c1: _graded_ten(dict.fromkeys(range(6), 0.0)), ArmKey("c2"): _graded_ten(dict.fromkeys(range(4, 10), 1.0))}  # fmt: skip
-    fit, per_round = _cut({c1: walked}, full, epsilon=0.30), _cut(apart, full, shape="per_round")
+    fit = _cut({c1: walked}, full, epsilon=0.30)
     lost_all = _graded_ten({i: None if i == 2 else 0.0 for i in range(8)})
     stop = _stops({c1: lost_all}, full, stops_on="e_process")[c1]
     bound = BoundStopped.of(stop, c1, bar_arm)
@@ -146,7 +143,6 @@ def test_every_replayer_reads_an_absent_arm_as_no_cut_no_gain_and_no_winner() ->
         ("an absent arm kept", PopulationKept(survivors=[c1], earlier={}, elects_on="fitness"), [c1], {}, (nothing, None)),
         ("a cut on the cells it was fit on", fit, True, {c1: walked, bar_arm: full}, None),
         ("a cut whose rival now misses every cell", fit, True, {c1: walked, bar_arm: _graded_ten(dict.fromkeys(range(10), 0.0))}, ((False,), None)),
-        ("a per_round cut on rows its rivals never answered", per_round, True, {bar_arm: full, **apart}, None),
         ("a stop on the crown's bound, on its seven flips, past 1/alpha = 6.7", bound, True, {c1: lost_all, bar_arm: full}, None),
         ("a stop on the crown's bound, on fewer cells", bound, True, {c1: lost_all, bar_arm: _graded_ten(dict.fromkeys(range(4), 1.0))}, ((False,), None)),
         _gated("between", 0.5, 0.8, False),

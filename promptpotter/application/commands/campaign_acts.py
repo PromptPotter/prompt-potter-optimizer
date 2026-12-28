@@ -3,17 +3,12 @@
 import asyncio
 import enum
 from collections.abc import Callable, Sequence
-from typing import Any, Final, Self, get_args
+from typing import Final, Self, get_args
 
 from promptpotter.application import library
-from promptpotter.application.commands.dispatcher import Dispatched, DispatchedToDraft, Handled, Replaying
+from promptpotter.application.commands.dispatcher import Dispatched, DispatchedToDraft
 from promptpotter.application.datasets.checkin_files import rows_first
-from promptpotter.application.datasets.draft_build import (
-    DraftCampaignWire,
-    kept_draft_wire,
-    read_draft_wire,
-    turn_refusal,
-)
+from promptpotter.application.datasets.draft_build import DraftCampaignWire, kept_draft_wire, turn_refusal
 from promptpotter.application.datasets.draft_campaign import owned_draft, owned_drafts
 from promptpotter.application.datasets.draft_patch import patched_draft
 from promptpotter.application.datasets.ingest import draft_from_dataset, draft_from_origin, ingest_draft
@@ -32,7 +27,6 @@ from promptpotter.application.pipeline_resolve import draft_pipeline, draft_sour
 from promptpotter.application.views.readout import checkin_readout
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.checkin_draft import DatasetBasis, OriginResolution
-from promptpotter.domain.command_effects import DraftOpenedEffect
 from promptpotter.domain.command_payloads import (
     ArchiveCampaignPayload,
     ArchiveMode,
@@ -120,29 +114,8 @@ def _refuse_membership(stores: Stores, root: Campaign, campaign_name: str, name:
             "`label` no root there holds",
             code="root_label_taken",
         )
-    # An act minting under the name read its roots before this one asks (`CampaignStore.hold_campaign`).
-    if (holder := stores.charges.claimer_of(campaign_name)) is not None:
-        money = stores.charges.money()
-        hold = money.of_subject("campaign_name", campaign_name, holder)
-        if hold is not None and hold.hold_id in money.open:
-            raise ConflictError(
-                f"another act is minting roots of {campaign_name}; nothing was changed, so retry once it ends",
-                code="campaign_busy",
-                details={"job_id": holder},
-            )
-
-
-def _opening(wire: DraftCampaignWire) -> Handled[DraftCampaignWire]:
-    """The three doors a check-in draft opens by (`reopened`)."""
-    return Handled(wire, effect=DraftOpenedEffect(draft_id=wire.draft_id))
-
-
-async def reopened(replaying: Replaying[Any]) -> DraftCampaignWire:
-    """A retry under the first act's key answers the draft it opened, as that draft reads now."""
-    effect, stores = replaying.end.effect, replaying.stores
-    if not isinstance(effect, DraftOpenedEffect):
-        raise replaying.misread(f"a draft-open's ack names no draft, its effect is {effect.kind!r}")
-    return await read_draft_wire(stores, owned_draft(stores, effect.draft_id))
+    # An act minting under the name read its roots before this one asks.
+    stores.campaigns.refuse_minting(campaign_name)
 
 
 def upload_payload(files: Sequence[tuple[str, bytes]], slug: str | None) -> IngestUploadPayload:
@@ -153,21 +126,17 @@ def upload_payload(files: Sequence[tuple[str, bytes]], slug: str | None) -> Inge
     return OperatorInputError.validating(IngestUploadPayload, stated)
 
 
-async def ingest_upload(dispatched: Dispatched[IngestUploadPayload]) -> Handled[DraftCampaignWire]:
+async def ingest_upload(dispatched: Dispatched[IngestUploadPayload]) -> DraftCampaignWire:
     stores, sent = dispatched.dispatcher.stores, dispatched.payload
-    return _opening(
-        await ingest_draft(stores=stores, blob=sent.blob, filename=sent.filename, slug=sent.slug, files=sent.files)
-    )
+    return await ingest_draft(stores=stores, blob=sent.blob, filename=sent.filename, slug=sent.slug, files=sent.files)
 
 
-async def open_dataset_draft(dispatched: Dispatched[OpenDatasetDraftPayload]) -> Handled[DraftCampaignWire]:
-    stores, name = dispatched.dispatcher.stores, dispatched.payload.dataset_name
-    return _opening(await draft_from_dataset(stores=stores, dataset_name=name))
+async def open_dataset_draft(dispatched: Dispatched[OpenDatasetDraftPayload]) -> DraftCampaignWire:
+    return await draft_from_dataset(stores=dispatched.dispatcher.stores, dataset_name=dispatched.payload.dataset_name)
 
 
-async def open_origin_draft(dispatched: Dispatched[OpenOriginDraftPayload]) -> Handled[DraftCampaignWire]:
-    stores, origin_id = dispatched.dispatcher.stores, dispatched.payload.origin_id
-    return _opening(await draft_from_origin(stores=stores, origin_id=origin_id))
+async def open_origin_draft(dispatched: Dispatched[OpenOriginDraftPayload]) -> DraftCampaignWire:
+    return await draft_from_origin(stores=dispatched.dispatcher.stores, origin_id=dispatched.payload.origin_id)
 
 
 async def edit_draft_campaign(dispatched: DispatchedToDraft[EditDraftCampaignPayload]) -> DraftCampaignWire:
@@ -177,11 +146,6 @@ async def edit_draft_campaign(dispatched: DispatchedToDraft[EditDraftCampaignPay
     draft, served = await patched_draft(stores, owned_draft(stores, draft_id), patch)
     await asyncio.to_thread(library.bank_versions, stores, patch, experiment=draft_id)
     return await kept_draft_wire(stores, draft, served)
-
-
-async def edited(replaying: Replaying[EditDraftCampaignPayload]) -> DraftCampaignWire:
-    """The draft as it reads now: its key names this patch, so the first act applied it."""
-    return await read_draft_wire(replaying.stores, owned_draft(replaying.stores, replaying.payload.draft_id))
 
 
 def discard_draft(dispatched: Dispatched[DiscardDraftPayload]) -> None:
@@ -280,8 +244,3 @@ assert set(_PASS) == set(get_args(ArchiveMode.__value__)), "an archive mode runs
 def compact_archive(dispatched: Dispatched[CompactArchivePayload]) -> ArchiveReport:
     stores, payload = dispatched.dispatcher.stores, dispatched.payload
     return _PASS[payload.mode](stores, dataset=payload.dataset, apply=payload.apply)
-
-
-async def compacted_once(_: Replaying[Any]) -> ArchiveReport:
-    # A deduped retry replays an EMPTY report: re-running `purge-cold` would report gone bytes deleted twice.
-    return ArchiveReport()

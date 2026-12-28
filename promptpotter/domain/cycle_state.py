@@ -234,7 +234,7 @@ def _before[V](held: Mapping[Any, V], rnd: int | None) -> dict[Any, V]:
 
 
 # The parts a rewind alone displaces: what was asked of a round stands past a plain re-entry.
-_ASKED_PARTS = frozenset({"proposals", "submitted", "skipped", "reads"})
+_ASKED_PARTS = frozenset({"proposals", "submitted", "skipped"})
 
 
 class StandingRounds(NamedTuple):
@@ -256,9 +256,6 @@ class StandingRounds(NamedTuple):
     skipped: dict[tuple[int, ArmKey, int], int]
     # The ordinal each arm's next walk in its round opens on: one past the last its opener or a cell of it filed.
     walks: dict[tuple[int, ArmKey], int]
-    # The open round's rows in the order its walks read them, which an ``arrival`` resume replays
-    # (`turns.py::_ScoringPhase.filed_reads`): it stands past a re-entry, a leg that re-reads it extending it.
-    reads: dict[int, list[tuple[ArmKey, int]]]
     # Each proposed arm's gene sources as its round's proposal filed them; no entry = none filed (unread).
     gene_sources: dict[tuple[int, ArmKey], list[GeneMatch]]
     # The treatment each round closed under: its launch's, kept as its first close filed it.
@@ -513,8 +510,6 @@ class CycleState:
         # Each round's labels the chain's rewound entries displaced (a fork's cut, a `--from` re-entry): a round run
         # again labels its arms on past them, whatever its line's head says since.
         self.labels_displaced: dict[int, int] = {}
-        # How far the live leg has re-read its round's read order.
-        self._reread = 0
         # The round of the line's first human act: a fork keeps its parent's below its cut.
         self.intervened_at: int | None = None
         # The treatment the chain's last launch ran: a close files it for its round, a fork's below its cut.
@@ -685,7 +680,6 @@ class CycleState:
             case RoundClosedRecord():
                 self.narration.close(record, record.arms)
                 held.rounds[rnd] = record.landed(offset)
-                held.reads.pop(rnd, None)
                 if self._ran_under is not None:
                     held.treatments.setdefault(rnd, self._ran_under)
                 if self.filed_basis is not None and not self.told.restated:
@@ -698,7 +692,6 @@ class CycleState:
                 held.gene_sources.update({(rnd, key): sources for key, sources in record.arms.items()})
             case SampleScoredRecord():
                 if (walking := record.arm) is not None:
-                    self._read(held.reads.setdefault(rnd, []), (walking, record.position))
                     # A reference read of a walking arm announces nothing: its cells alone file its ordinal.
                     held.walks[rnd, walking] = max(held.walk(rnd, walking), (record.walk or 0) + 1)
                 # An arm's cells are its narrated rows (`Narration.walked`); a pass's stand by the same fill.
@@ -741,17 +734,10 @@ class CycleState:
         if rewound or self._launch_entered is None:
             self._launch_entered = rnd
         self.live = rnd
-        self._reread = 0
 
     def _intervene(self) -> None:
         """A human act stands at the live round, a babysat mint's at its cut."""
         self.intervened_at = _earliest(self.intervened_at, self.live or 0)
-
-    def _read(self, order: list[tuple[ArmKey, int]], call: tuple[ArmKey, int]) -> None:
-        if order[self._reread : self._reread + 1] != [call]:
-            del order[self._reread :]
-            order.append(call)
-        self._reread += 1
 
     def _standing_arm(self, rnd: int, key: ArmKey) -> StandingArm:
         return StandingArm(

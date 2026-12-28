@@ -1,12 +1,12 @@
 {
   "commands": {
-    "accept-terms": "93c6412088614bc8",
+    "accept-terms": "f1c4b1a0ac7e0c15",
     "archive-campaign": "e7d4335b63740b95",
     "block-email": "d0c48b3419d2c8ce",
     "cancel": "a8ef0abe45d3a861",
     "cancel-queued": "286cc34f4a30ad90",
     "cleanup-empty-cycles": "cf7a7437abb6ada3",
-    "compact-archive": "c7a5e09c11afbb7e",
+    "compact-archive": "5f44d8a881a328b6",
     "delete-account": "a323fcfd353a8996",
     "delete-campaign": "3c5f3fd6d4623216",
     "delete-cycle": "582f10d0ac2a6fb8",
@@ -25,15 +25,15 @@
     "open-origin-draft": "3816ffe43ae03b8a",
     "pause": "0f374c4d4d8b846e",
     "post-bulletin": "f645fa726f32e7ea",
-    "remove-api-key": "825e393648f8ef97",
+    "remove-api-key": "0371cb36cc6e92f1",
     "resolve-origin": "9a51dd78acc1943e",
     "revoke-api-token": "0e1d25425e89c86f",
     "revoke-delegation": "de843e8409b23074",
     "set-api-key": "d6263e3fe2e307b4",
     "set-coupon": "5c7af8578c9a2b6b",
-    "set-limits": "a25888f03e717b77",
+    "set-limits": "01a89e83663edf75",
     "set-sample-lookahead": "3ecde623627d0620",
-    "set-user-settings": "54d0b5d01e1d2b0d",
+    "set-user-settings": "b229946e849be18d",
     "skip-searchpoint": "99619ce25589e566",
     "start-checkin": "05cb0bcfbd47e596",
     "start-run": "6e38f8330bcdeea7",
@@ -44,7 +44,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.",
-  "key": "7e28b8c6cf71ce32",
+  "key": "ddff7371ae2eac86",
   "kinds": {
     "account block pack": "ab5f7020d670562a",
     "account opening lock": "7389225e5e11d2f3",
@@ -69,7 +69,7 @@
     "campaign manifest": "2d2a21f6547dc248",
     "charges": "c8e923563859444d",
     "check-in manifest": "23140500fa44cd04",
-    "command log": "d55f7253cf1e0090",
+    "command log": "5569a65e1d2b4333",
     "consent trail": "583865f3ddf6bc26",
     "cycle dashboard": "d03963a52e724ff2",
     "cycle export": "8783dc56cb784bb1",
@@ -141,7 +141,7 @@
     "few_shot": "dd6da947dcc1faee",
     "gepa_reflect": "40499be26ba36ff1",
     "l1_critique": "0510da70294211b3",
-    "l1_generate": "236472195a31d9fa",
+    "l1_generate": "5e0c58c32be6bd23",
     "l2_context": "16499541875b4bc9",
     "l3_plan": "16499541875b4bc9",
     "levi_paradigm_shift": "7c16cd44d0c0d0af",
@@ -152,10 +152,10 @@
     "mating": "256749695346a369",
     "minibatch": "06ba32640cde2ada",
     "minibatch_gate": "30401a6031460ebe",
-    "paired_election": "abb3eb0248d9dade",
+    "paired_election": "c4d3944de69cd895",
     "paired_t": "5652b5a4a51a7843",
     "pareto": "59e80ed4fff13e0b",
-    "pobb": "7305096fc0750104",
+    "pobb": "f8e1aeffc20a018f",
     "population": "59e80ed4fff13e0b",
     "population_rejoin": "67ce93543cdd98fb",
     "proxy_css": "831b073ea4fc3cf4",
@@ -174,6 +174,6 @@
   "tables": {
     "record": "7b5ff0e034f4f88d",
     "reply": "5e00999d6bd43944",
-    "state": "2b9871ab39587873"
+    "state": "d768dcfd5721de6a"
   }
 }

@@ -183,7 +183,7 @@ def _arm_lines(c: HierarchyCandidate, label_of: dict[str, str], unit: MeasuredUn
     if (pair := r.vs_reference) is not None:
         member = pair.a
         arm = None if member is None else member.address.arm
-        out.append(f"  vs {'parent' if arm is None else arm.label}: {pair.decided_text}")
+        out.append(f"  vs {'the adopted' if arm is None else arm.label}: {pair.decided_text}")
 
     loci = list(dict.fromkeys(locus for v in c.facts.variations for locus in v.loci))
     description = " ".join(r.changes_description.split())

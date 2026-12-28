@@ -131,7 +131,7 @@ from pydantic import BaseModel, ValidationError
 from promptpotter.application import optimizers
 from promptpotter.application.bench.line import live_cycle_run
 from promptpotter.application.caller import Caller
-from promptpotter.application.command_reading import campaign_roots, refused_roots
+from promptpotter.application.command_reading import refused_roots
 from promptpotter.application.commands import campaign_acts
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.commands.launching import fork_cycle, job_act, mint_campaign, start_preview
@@ -330,9 +330,8 @@ PRESSED = "pressed"
 # A fixed depth, never `max`: the backend's ceiling is the machine's, so `max` presses another
 # depth on another box and a trace would read the box.
 PRESS = LookaheadPress(cells=4, abreast="all", auto=True)
-# Potter's warm run reading its rolling race's calls as they return, pressed, paused inside a walk
-# and resumed: the record hangs on arrival order, so the resume replays the order the run filed.
-ARRIVED = "arrived"
+# Potter's warm run pressed, its cells billed, paused inside a walk and resumed.
+PAUSED_BILLED = "paused-billed"
 CELL_USD = 0.002
 # Potter's warm run pressed, its cells billed and landing apart, its cap lowered inside a walk to what
 # the cells out bill and this many cells more, under what they hold: a stop on what a call out may
@@ -391,7 +390,6 @@ BENCH_PAUSE_AT = 6
 # The crossed pair's origin errs on one row in this many, so the resume replays the parent's bar
 # at the grade its live election charged.
 CHARGED = 8
-ARRIVAL = {"pobb": {"read_order": "arrival", "dispatch": "rolling", "shape": "per_round"}}
 # L1's transcripts at the two values no manifest ships: the line's last two rounds read, each row shown whole.
 WHOLE_TRANSCRIPTS = {"l1_generate": {"transcript_rounds": 2, "transcript_chars": "unbounded"}}
 INTERRUPTED = {1: "interrupted", 2: "interrupted-twice"}
@@ -978,8 +976,6 @@ class Knobs:
     read_aside: bool = False
     """Files the served dollar cap and the money book's line count as round 1's first cell is answered
     (`reading_aside`, `READ`'s `aside`)."""
-    arrival: bool = False
-    """Lays `ARRIVAL`."""
     charged: bool = False
     """Answers one in `CHARGED` of the origin's rows as a refused setting of the call, an error its bar is charged."""
     skip_at: int | None = None
@@ -1067,9 +1063,12 @@ class Knobs:
         )
 
     def config(self, optimizer: str, rounds: int) -> CampaignConfig:
-        knobs = (ARRIVAL if self.arrival else {}) | (WHOLE_TRANSCRIPTS if self.whole_transcripts else {})
         config = campaign_config(
-            optimizer, rounds, bench_trigger=self.bench_trigger, crossover=self.crossover, knobs=knobs
+            optimizer,
+            rounds,
+            bench_trigger=self.bench_trigger,
+            crossover=self.crossover,
+            knobs=WHOLE_TRANSCRIPTS if self.whole_transcripts else {},
         )
         config = lay_renamed_rows(config) if self.renamed_rows else config
         # A measurement banked beside the row: unless `--graded-fitness`, no role part reads a grader, so no
@@ -2996,7 +2995,7 @@ async def run_refused_root(workspace: Path, *, rows: int) -> None:
     assert start.into is not None
     read = [root.label for root in refused_roots(stores, [start.into])]
     # `banked` renamed each campaign, never what it is called where it stands.
-    standing = set(campaign_roots(stores, start.into))
+    standing = set(stores.campaigns.roots(start.into).held)
     if not refused == read == [start.roots[1].label] or standing != {root.label for root in start.roots} - set(read):
         raise SystemExit(
             f"offline run: the roots refused at their mint were {refused}, read {read}; {sorted(standing)} stand"
@@ -3040,7 +3039,7 @@ async def run_controlled(workspace: Path, *, rounds: int, rows: int, foreign: bo
     # cells memory stands: how many twins coalesce in flight is a race), and the elections that read
     # another ruler reach than its campaign's freeze plus its own lines.
     read: dict[str, Any] = {"unwalked": {}, "elections": {}, "off_freeze": {}}
-    fences = [root.declaration.purpose for root in campaign_roots(stores, "h2h").values()]
+    fences = [root.declaration.purpose for root in stores.campaigns.roots("h2h").held.values()]
     [frozen] = {fence.ruler_version for fence in fences if isinstance(fence, Compare)}
     assert frozen is not None, "the roots were fenced in no campaign"
     for name, (cycle, cid) in roots.items():
@@ -3191,7 +3190,7 @@ async def joined(stores: Stores, harness: Harness, campaign: str, ids: Sequence[
 
 def campaign_table(stores: Stores, campaign: str) -> HeadToHead:
     table = subject_evidence(
-        stores, [Subject(root.campaign_id) for root in campaign_roots(stores, campaign).values()]
+        stores, [Subject(root.campaign_id) for root in stores.campaigns.roots(campaign).held.values()]
     ).head_to_head
     assert table is not None, f"the roots of {campaign} read side by side"
     return table
@@ -3282,7 +3281,7 @@ async def run_joined_needs_rows(workspace: Path, *, rows: int) -> None:
         raise SystemExit(f"offline run: the start prints neither a bound nor why none: {price}")
     if bound is not None and billed > float(bound[1].replace(",", "")):
         raise SystemExit(f"offline run: the start billed ${billed}, over the price printed: {price}")
-    stood, stands_for = campaign_roots(stores, "unheld"), stands_in(stores, "unheld")
+    stood, stands_for = stores.campaigns.roots("unheld").held, stands_in(stores, "unheld")
     minted = {label: session.campaign_id for label, session, _ in ran}
     if {stood[label].campaign_id: stands_for.get(stood[label].campaign_id) for label in minted} != dict(
         zip(minted.values(), sources, strict=True)
@@ -4638,7 +4637,7 @@ def paused_after(rounds: int) -> int:
 def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> list[Leg]:
     """Potter's own legs: its pause inside a bench pass and its refusal there, a first launch lost at its arms gate,
     and its arms gate answered by a producer lost before its ack; and where *potter* (rounds past the one they pause
-    at), its fork at every L2, its heals, its L4, its crossover, arrival order, lowered cap and metered account."""
+    at), its fork at every L2, its heals, its L4, its crossover, billed pause, lowered cap and metered account."""
     # Potter's warm line adopts past its origin, so its end pass grades a selection to pause in.
     benched = (*warmly, "--pause-in-bench")
     table = [
@@ -4660,7 +4659,7 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
     l1_host, l2_host = (f"--crossover={host}" for host in CROSSED_HOSTS)
     walked = f"--pause-in-walk={pause_after + 1}"
     # Its cells are billed and some of its calls replayed, so it alone tells a bill from a price.
-    arrival = (*warmly, "--arrival", "--press", walked, f"--cell-usd={CELL_USD}")
+    paused_billed = (*warmly, "--press", walked, f"--cell-usd={CELL_USD}")
     # Its cells billed, so its cap binds: lowered where `--pause-in-walk` pauses, which a resume's
     # reread walk would never read.
     capped = (*warmly, "--press", f"--cell-usd={CELL_USD}", f"--cap-in-walk={pause_after + 1}")
@@ -4682,7 +4681,7 @@ def potter_legs(*, potter: bool, warmly: tuple[str, ...], pause_after: int) -> l
         # On a warm ruler, whose block race catches an early arm up past its own walk.
         Leg("potter", f"{CROSSED}-l2", (l2_host, *warmly), "crossover hosted by L2"),
         Leg("potter", L4_FORKED_RESUMED, (), "an L4 outer's fork, paused after a round and resumed"),
-        Leg("potter", ARRIVED, arrival, "arrival order"),
+        Leg("potter", PAUSED_BILLED, paused_billed, "a pause inside a billed walk"),
         # A cell landed inside a pause is banked, so the resume replays one more than `RESUMED`'s.
         Leg("potter", STEPPED, (*warmly, walked, "--step"), "a cell landed inside a pause"),
         Leg("potter", CAPPED, (*capped, "--read-aside"), "a cap lowered under calls out, its set-aside read live"),

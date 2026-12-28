@@ -63,7 +63,7 @@ from promptpotter.shared.composite import render_composite_block
 def _r_escalation_panel(b: PotterView) -> list[Item]:
     budget = b.exploration_budget
     guidance = {
-        ExplorationBudget.TIGHT: "build on the parent, its method open to rewrite — an empty citation is rejected",
+        ExplorationBudget.TIGHT: "build on the parent, its method open to rewrite",
         ExplorationBudget.NORMAL: "stalling — an empty citation is permitted",
         ExplorationBudget.WIDE: "explore freely, an empty citation permitted — a PEAKED axis "
         f"may be mutated with an {WIDE_REBUT} rebut",

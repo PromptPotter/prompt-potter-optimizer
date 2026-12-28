@@ -69,6 +69,7 @@ from promptpotter.presentation.cli.first_run import ensure_api_key
 from promptpotter.presentation.cli.main import budget_from_args, lookahead_from_args
 from promptpotter.shared.command_result import CommandResult
 from promptpotter.shared.errors import DatasetAccessError, OperatorInputError, PotterError
+from promptpotter.shared.identity import acting_principal
 
 logger = logging.getLogger("promptpotter.presentation.cli")
 
@@ -242,8 +243,8 @@ def interrupted_lines(args: argparse.Namespace) -> list[str]:
         return ["Stopped.", replayed, f"cli:  `{args.command}`"]
     # Unset where it was stopped before its launch was asked, or before its file was a check-in.
     launched, checkin = getattr(args, "launched", None), getattr(args, "checkin", None)
-    every = [] if launched is None else CommandDispatcher(args.stores).job_registry.list_all()
-    jobs = [job for job in every if job.command is not None and job.command.command_id == launched]
+    registry, asker = CommandDispatcher(args.stores).job_registry, acting_principal(args.stores.identity)
+    jobs = [] if launched is None else registry.launched_by(launched, principal_id=asker.id)
     if len(jobs) > 1 and not all(job.released for job in jobs):
         return [f"Each root runs in its own process and was asked to stop. How each ended: `command {launched}`"]
     if any(job.hop is not None for job in jobs):

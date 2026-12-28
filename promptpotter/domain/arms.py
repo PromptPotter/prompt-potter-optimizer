@@ -192,7 +192,9 @@ class _Arm(FrozenModel):
 
     @property
     def label(self) -> str:
-        return "parent" if self.position is None else self.position.label
+        if self.position is not None:
+            return self.position.label
+        return "adopted" if self.role is MeasurementRole.ADOPTED else "parent"
 
     @property
     def invalid(self) -> bool:
@@ -378,7 +380,7 @@ def is_electable(arm: ArmState, rows: Sequence[GradedCell], parent: CellSheet) -
 
 
 def arm_name(key: ArmKey, arm: ArmState, round_num: int) -> ArmName:
-    """An arm by its position; a parent no round of the cycle walked is the one *round_num* read."""
+    """An arm by its position; a reference no round of the cycle walked is the one *round_num* read."""
     if arm.position is None:
         return ArmName(key=key, round=round_num, label=arm.label)
     return ArmName(key=key, round=arm.position.round, label=arm.position.label)

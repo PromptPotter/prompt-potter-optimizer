@@ -577,7 +577,7 @@ class CommandParams(
         (`hierarchy_listing.py::producer_of`)."""
         stores, jobs = caller.stores, caller.jobs
         owned = owned_command(stores, self.command_id)
-        launched = launched_jobs(jobs, owned) or []
+        launched = launched_jobs(jobs, owned)
         hops = [job.hop for job in launched if job.hop is not None]
         own = FoldedLogs(
             (ACCOUNT_SUBJECT, MACHINE_SUBJECT, *((store_subject(stores),) if hops else ())),

@@ -1,4 +1,4 @@
-"""The manifest is the one place a number comes from; an `Omittable` knob's is its code default."""
+"""The manifest is the one place a number comes from."""
 
 from dataclasses import dataclass
 from enum import StrEnum
@@ -6,14 +6,14 @@ from typing import Annotated, ClassVar, Literal
 
 from pydantic import Field
 
-from promptpotter.application.optimizer_contract import ElectsOnKnobs, LengthKnobs, Omittable
+from promptpotter.application.optimizer_contract import ElectsOnKnobs, LengthKnobs
 from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.evaluator import PartText
 from promptpotter.domain.layer_fold import Unbounded
 from promptpotter.domain.phase_acts import Coupling
 from promptpotter.domain.pool import Access
-from promptpotter.domain.scoring import MAX_PASS_ROWS, ScoringFormulaError
+from promptpotter.domain.scoring import MAX_PASS_ROWS
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.statistics import sign_posterior
 
@@ -123,8 +123,8 @@ class TranscriptKnobs(PanelShareKnobs):
 
 class L1GenerateKnobs(TranscriptKnobs, LengthKnobs):
     n_variants: Annotated[int, Knob(Estimand.SEARCH)] = Field(ge=1, description="Candidates per round")
-    n_variants_steer_cap: Annotated[int, Knob(Estimand.SEARCH), Omittable()] = Field(
-        default=3, ge=1, description="The most a steer of ``n_variants`` lays, as times the knob's."
+    n_variants_steer_cap: Annotated[int, Knob(Estimand.SEARCH)] = Field(
+        ge=1, description="The most a steer of ``n_variants`` lays, as times the knob's."
     )
     k_max: Annotated[int, Knob(Estimand.SEARCH)] = Field(
         ge=0,
@@ -186,18 +186,6 @@ class L1GenerateKnobs(TranscriptKnobs, LengthKnobs):
 
 
 class ElectionKnobs(ElectsOnKnobs):
-    couplings: ClassVar[tuple[Coupling, ...]] = (
-        Coupling(
-            name="pool_parent_without_e_process",
-            knobs=("pool_parent", "crown"),
-            relation="pool_parent reads a parent's cells again each round it stands; only e_process is valid read again.",
-            consequence="this crown calls no e_process, so it would crown a pooled parent past its confidence or never "
-            "read what it pooled.",
-            severity="refused",
-            predicate=lambda k, _: k.pool_parent and not k.pools_parent,
-        ),
-    )
-
     admission: Annotated[float, Knob(Estimand.GATE)] = Field(
         ge=sign_posterior(1, 0),
         lt=1.0,
@@ -230,29 +218,11 @@ class ElectionKnobs(ElectsOnKnobs):
             "What a round that crowns no arm ends on, so what the next round mutates from; the "
             "declared pick is always the last crown. ``not_lost``: its leader where the adopted "
             "pick did not beat it on ``elects_on`` (a neutral move; the line's own parent "
-            "is unread on the draw unless ``pool_parent`` re-reads it, so the line may step onto a "
-            "child its parent beats). "
+            "is unread on the draw, so the line may step onto a child its parent beats). "
             "``leading``: its leader whatever it read (comma selection). ``crowned``: the line's "
             "parent it held (plus selection)."
         )
     )
-    pool_parent: Annotated[bool, Knob(Estimand.SELECTION)] = Field(
-        description=(
-            "Whether a round entered on a parent the line moved to uncrowned re-reads it on the "
-            "adopted pick's cells, the election reading it as one more of the crown's `rivals` on the "
-            "cells it won and lost over the pick across every round it stood. Crossing crowns it. "
-            "Buys at most one panel of cells in each such round. Refused under a ``crown`` that "
-            "calls no ``e_process``, the one row valid read again."
-        )
-    )
-
-    @property
-    def pools_parent(self) -> bool:
-        """Read off the calls `crown` compiles to; one that does not compile calls none, and its own refusal says so."""
-        try:
-            return self.pool_parent and "e_process" in compile_expression(self.crown, source="crown").calls
-        except ScoringFormulaError:
-            return False
 
     @property
     def crowned_at(self) -> float | None:

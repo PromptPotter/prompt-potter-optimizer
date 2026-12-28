@@ -184,17 +184,11 @@ async def measure_population(
     cells = selector.adopted_cells(seat, panel, rows)
     # Raced, its walk is its round reading, cut or whole.
     adopted = _walked_arms(ctx).get(ArmKey(cycle.adopted.individual.id)) if races else None
-    # A second reference, walked where the adopted's is: the parent the line moved to uncrowned. A cut buys it none.
-    parent = None
     if cut is None:
         try:
             adopted = adopted or await measure_reference(
                 ctx, cycle.adopted.individual, cycle.adopted_point, cells, role=role
             )
-            if selector.pools_parent(ctx.optimizer) and cycle.parent.id not in (adopted.key, *arms):
-                parent = await measure_reference(
-                    ctx, cycle.parent, cycle.parent_point, cells, role=MeasurementRole.PROPOSER
-                )
         except RUN_STOPS as stop:
             # Spent past its last arm, the round closes on what was measured, as a cut inside the arms' walks does.
             if (cut := budget_cut(stop)) is None:
@@ -224,8 +218,6 @@ async def measure_population(
 
     against = member(adopted)
     readings = {key: pairs.over_reference(against, member(ReadArm(key, arm, rows[key]))) for key, arm in arms.items()}
-    if parent is not None:
-        readings[parent.key] = pairs.over_reference(against, member(parent))
     rejects = eliminator is not None and eliminator.stop_disqualifies
     electable: list[ArmKey] = []
     for key in scored:
@@ -241,13 +233,12 @@ async def measure_population(
         electable.append(key)
 
     raced_rows = {**rows, adopted.key: adopted.rows}
-    walked = _walked_arms(ctx, raced_rows if parent is None else raced_rows | {parent.key: parent.rows})
+    walked = _walked_arms(ctx, raced_rows)
     filed = {key: walked[key] for key in arms} | {key: read for key, read in walked.items() if key not in arms}
     return MeasuredRound(
         arms=arms,
         rows=rows,
         adopted=adopted,
-        parent=parent,
         filed=filed,
         folds=arm_folds(
             {key: read.state for key, read in filed.items()},

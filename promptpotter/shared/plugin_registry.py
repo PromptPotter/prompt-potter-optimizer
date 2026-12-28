@@ -31,7 +31,6 @@ def _origin(ep: EntryPoint) -> str:
 _MOVED = {
     "promptpotter.matchers": "register a `Function` under promptpotter.functions",
     "promptpotter.judges": "write the judge's model call in an evaluator part, or a function under promptpotter.functions",
-    "promptpotter.optimizer_runtimes": "register each member under promptpotter.optimizer_nodes",
 }
 
 

@@ -16,8 +16,6 @@ from promptpotter.application.commands.dispatcher import (
     Dispatched,
     DispatchedToCycle,
     DispatchedToDraft,
-    Handled,
-    Replaying,
 )
 from promptpotter.application.cycle_addressing import resolve_cycle, resolve_subject
 from promptpotter.application.datasets.authored import (
@@ -93,7 +91,7 @@ from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import Campaign, CampaignCycle, Optimize
 from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig
-from promptpotter.domain.command_effects import LaunchAnswer, LaunchedEffect, LaunchedJob
+from promptpotter.domain.command_effects import LaunchAnswer, LaunchedJob
 from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import (
     CommandPayload,
@@ -124,7 +122,7 @@ from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.io import await_lock, make_dirs
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError, PotterError, SendRefusedError
-from promptpotter.shared.identity import Asker, acting_principal
+from promptpotter.shared.identity import Asker
 
 
 def cut_read(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> CutRead:
@@ -422,26 +420,6 @@ def _answered[P: CommandPayload](dispatched: Dispatched[P], asked: Asked) -> Lau
             if not job.queued:
                 dispatched.dispatcher.job_registry.start(job.job_id)
     return LaunchAnswer(command_id=dispatched.command_id, launches=[LaunchedJob.of(job) for job in asked.jobs])
-
-
-async def relaunched(replaying: Replaying[Any]) -> LaunchAnswer:
-    """Every launch kind's retry: each job its first act's ack recorded, read live as `read_command` reads them (the
-    cycle a mint took since that ack included), as the ack recorded them once a record is reaped; root by root where it
-    named them."""
-    if not isinstance(effect := replaying.end.effect, LaunchedEffect):
-        raise replaying.misread(f"a launch's ack names no job, its effect is {effect.kind!r}")
-    recorded = effect.launches
-    live = await asyncio.to_thread(
-        replaying.jobs.launched_by,
-        [launch.job_id for launch in recorded],
-        principal_id=acting_principal(replaying.stores.identity).id,
-    )
-    launches = recorded if live is None else [LaunchedJob.of(job) for job in live]
-    payload = replaying.payload
-    asked = len(payload.roots) or 1 if isinstance(payload, RootsPayload) else 1
-    if len(launches) != asked:
-        raise replaying.misread(f"a launch's ack names {len(launches)} jobs for {asked} asked")
-    return LaunchAnswer(command_id=replaying.end.command_id, launches=launches)
 
 
 async def cancel_launch(dispatcher: CommandDispatcher, launched: list[Job], door: Door) -> None:
@@ -780,13 +758,13 @@ async def _root_turn(acting: _Acting[Any]) -> None:
         await acting.dispatcher.job_registry.until(turn)
 
 
-async def start_checkin(dispatched: DispatchedToDraft[StartCheckinPayload]) -> Handled[LaunchAnswer]:
+async def start_checkin(dispatched: DispatchedToDraft[StartCheckinPayload]) -> LaunchAnswer:
     """Its job's asked line holds the draft from here (`JobRegistry.draft_starts`): a second Start refuses while it
-    waits, and is not found once it minted. A retry under its key answers the first launch, minted or not
-    (`relaunched`). The handler's own claim is let go before a job's process starts: its act takes it again."""
+    waits, and is not found once it minted. The handler's own claim is let go before a job's process starts: its act
+    takes it again."""
     asked = await _start_asked(dispatched, draft_id=dispatched.claim.draft_id)
     dispatched.claim.release()
-    return Handled(_answered(dispatched, asked), ack="accepted")
+    return _answered(dispatched, asked)
 
 
 async def _checkin_act(acting: _Acting[StartCheckinPayload]) -> CycleHop:

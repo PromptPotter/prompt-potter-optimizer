@@ -93,7 +93,7 @@ type Answering = Literal["inline", "task"]
 class Row(NamedTuple):
     """Every fact of one command kind but its payload model, which declares the kind it carries
     (`command_payloads.py::PAYLOAD_MODELS`): every surface, rule and fold reads these, never a table of its own.
-    The handler and the replay are `application/commands/{module}:{attr}`; `destructive` is MCP's
+    The handler and the word are `application/commands/{module}:{attr}`; `destructive` is MCP's
     `destructiveHint`, true for an apply that overwrites or removes."""
 
     kind: str
@@ -102,8 +102,8 @@ class Row(NamedTuple):
     press: Press | None
     destructive: bool = False
     answering: Answering = "inline"
-    # How a retry answers its first act; none: what its end kept, or nothing (`dispatcher.py::replay_of`).
-    replay: str | None = None
+    # The word its loop gives on it past its accept, awaited by its first call and by a retry alike.
+    word: str | None = None
     # The run verbs a served offer files it by (`RunAdmission.offers`): a resume is a start of a paused cycle.
     run_actions: tuple[RunAction, ...] = ()
     # What the terminal prints after the ack; a `{field}` in it reads that field of the applied answer.
@@ -129,7 +129,7 @@ class CommandKind(StrEnum):
     press: Press | None
     destructive: bool
     answering: Answering
-    replay: str | None
+    word: str | None
     run_actions: tuple[RunAction, ...]
     follow_up: str
     implied_target: bool
@@ -188,7 +188,7 @@ class CommandKind(StrEnum):
         "cycle_acts:submit_arms",
         CAMPAIGN_STEP_CAP,
         anyone("submit-arms"),
-        replay="cycle_acts:arms_answered",
+        word="cycle_acts:arms_word",
         follow_up="The round holding for them measures them now.",
         on_inner=INNER_ARMS_REFUSAL,
         act="answer with its candidates",
@@ -220,7 +220,6 @@ class CommandKind(StrEnum):
         anyone("resume"),
         False,
         "task",
-        replay="launching:relaunched",
         run_actions=("resume", "start"),
         on_inner=INNER_LAUNCH_REFUSAL,
         act="start the run again",
@@ -233,7 +232,6 @@ class CommandKind(StrEnum):
         anyone("resume"),
         True,
         "task",
-        replay="launching:relaunched",
         on_inner=INNER_LAUNCH_REFUSAL,
         act="fork the run",
     )
@@ -244,19 +242,10 @@ class CommandKind(StrEnum):
         anyone("new"),
         False,
         "task",
-        replay="launching:relaunched",
         act="start a fresh campaign",
     )
     # It closes the draft it mints from.
-    START_CHECKIN = Row(
-        "start-checkin",
-        "launching:start_checkin",
-        CAMPAIGN_CREATE_CAP,
-        anyone("new"),
-        True,
-        "task",
-        replay="launching:relaunched",
-    )
+    START_CHECKIN = Row("start-checkin", "launching:start_checkin", CAMPAIGN_CREATE_CAP, anyone("new"), True, "task")
     # A verify SPENDS on real cells, so it sits with the verbs that buy measurement, not the step verbs.
     VERIFY_CANDIDATE = Row(
         "verify-candidate",
@@ -283,7 +272,6 @@ class CommandKind(StrEnum):
         CAMPAIGN_BUDGET_CAP,
         anyone("set-limits"),
         True,
-        replay="cycle_acts:limits_armed",
         follow_up="A raised ceiling goes to the campaign's live cycles, else to its next resume; a compared root "
         "leaves its comparison only when a ceiling moved. Armed now:\n{said}",
         on_inner=INNER_LIMITS_REFUSAL,
@@ -335,20 +323,10 @@ class CommandKind(StrEnum):
     )
     # Its purge step destroys paid spend.
     COMPACT_ARCHIVE = Row(
-        "compact-archive",
-        "campaign_acts:compact_archive",
-        CAMPAIGN_LIFECYCLE_CAP,
-        anyone("compact-archive"),
-        True,
-        replay="campaign_acts:compacted_once",
+        "compact-archive", "campaign_acts:compact_archive", CAMPAIGN_LIFECYCLE_CAP, anyone("compact-archive"), True
     )
     EDIT_DRAFT_CAMPAIGN = Row(
-        "edit-draft-campaign",
-        "campaign_acts:edit_draft_campaign",
-        CAMPAIGN_CREATE_CAP,
-        anyone("new"),
-        True,
-        replay="campaign_acts:edited",
+        "edit-draft-campaign", "campaign_acts:edit_draft_campaign", CAMPAIGN_CREATE_CAP, anyone("new"), True
     )
     # Its turn writes the draft's fields.
     RESOLVE_ORIGIN = Row(
@@ -358,24 +336,17 @@ class CommandKind(StrEnum):
     DISCARD_DRAFT = Row(
         "discard-draft", "campaign_acts:discard_draft", CAMPAIGN_CREATE_CAP, anyone("discard-draft"), True
     )
-    # The three doors a check-in draft opens by; each is filed on the workspace, as no draft is open yet.
     # Filed on the workspace: a dataset is no campaign's.
     DELETE_DATASET = Row(
         "delete-dataset", "campaign_acts:delete_dataset", CAMPAIGN_LIFECYCLE_CAP, anyone("delete-dataset"), True
     )
-    INGEST_UPLOAD = Row(
-        "ingest-upload",
-        "campaign_acts:ingest_upload",
-        CAMPAIGN_CREATE_CAP,
-        anyone("new"),
-        replay="campaign_acts:reopened",
-    )
+    # The three doors a check-in draft opens by; each is filed on the workspace, as no draft is open yet.
+    INGEST_UPLOAD = Row("ingest-upload", "campaign_acts:ingest_upload", CAMPAIGN_CREATE_CAP, anyone("new"))
     OPEN_DATASET_DRAFT = Row(
         "open-dataset-draft",
         "campaign_acts:open_dataset_draft",
         CAMPAIGN_CREATE_CAP,
         anyone("open-dataset-draft"),
-        replay="campaign_acts:reopened",
         follow_up=_DRAFT_OPENED,
     )
     OPEN_ORIGIN_DRAFT = Row(
@@ -383,25 +354,13 @@ class CommandKind(StrEnum):
         "campaign_acts:open_origin_draft",
         CAMPAIGN_CREATE_CAP,
         anyone("open-origin-draft"),
-        replay="campaign_acts:reopened",
         follow_up=_DRAFT_OPENED,
     )
     SET_USER_SETTINGS = Row(
-        "set-user-settings",
-        "account_acts:set_user_settings",
-        ACCOUNT_SELF_CAP,
-        anyone("set-user-settings"),
-        True,
-        replay="account_acts:settings_set",
+        "set-user-settings", "account_acts:set_user_settings", ACCOUNT_SELF_CAP, anyone("set-user-settings"), True
     )
     # A person's consent: their own act, never a host's.
-    ACCEPT_TERMS = Row(
-        "accept-terms",
-        "account_acts:accept_terms",
-        ACCOUNT_SELF_CAP,
-        person("accept-terms"),
-        replay="account_acts:terms_accepted",
-    )
+    ACCEPT_TERMS = Row("accept-terms", "account_acts:accept_terms", ACCOUNT_SELF_CAP, person("accept-terms"))
     # The host's word to every account: its terminal and its admin bot post (`bulletins.py::post_bulletin`).
     POST_BULLETIN = Row(
         "post-bulletin",
@@ -445,14 +404,7 @@ class CommandKind(StrEnum):
     # Browser-only ON PURPOSE: a key on a terminal's argv lands in its shell history, and the
     # terminal sends on the box's own keys.
     SET_API_KEY = Row("set-api-key", "account_acts:set_api_key", ACCOUNT_KEYS_CAP, BROWSER, True, retry_keyed=False)
-    REMOVE_API_KEY = Row(
-        "remove-api-key",
-        "account_acts:remove_api_key",
-        ACCOUNT_KEYS_CAP,
-        BROWSER,
-        True,
-        replay="account_acts:key_removed",
-    )
+    REMOVE_API_KEY = Row("remove-api-key", "account_acts:remove_api_key", ACCOUNT_KEYS_CAP, BROWSER, True)
     # Browser-only ON PURPOSE: the terminal is the host's own machine, and the host is refused on
     # the bearer door; its capability is never a token's, so no bearer reaches these two; the
     # listing is a read behind the same capability, and no host calls it (`read_params.py::ApiTokensParams`).

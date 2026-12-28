@@ -86,10 +86,6 @@ blocked root is asked before any free chain is picked):
   sentence built server-side (`VerifySaturated.already_measured`, `SpendRollup.total_incurred_usd`,
   `UnreadPair.ranked_by`, and the like), plus `DashboardFacts.defaults_drift`, a masthead reader after R21. **Rides
   with:** webd. **Re-test:** `p_served` is 0.
-- **R27 — `l1_critique` sees `task_context` and `rendered_prompt` (DONE, d1c32accf)** (trec C0 diagnosis, 12-10):
-  its floor (`dispatch/layout.py::L1_CRITIQUE_LAYOUT`) carries the task's framing as its `task_intent` and the prompt
-  the rows failed under, mandatory, as `l1_generate`, which acts on its clusters, does; the list caps and the fencing
-  (`TrustedText`), R27's rows, landed with it.
 
 **Taste and policy** (a chain leaves each as it stands): the
 visits analytics (**Decided 2026-11-27:** they stay in this repo) · whether resume
@@ -187,32 +183,19 @@ KEY: it moves an optimizer's key, so all of these land together, before the next
 
 | Old way | What replaced it | Root |
 |---|---|---|
-| `Omittable`, a class for one setting (KEY) | a stated value in the manifest | R10 |
-| "parent" for the candidate last crowned, in cut reasons and prompts (KEY) | "adopted", as every page says | R27 |
-| a command's own list of its jobs | the box log | R01 |
 | the memory of asks beside the checkpoint; two counts of "has this moved" beside a log's own version | the checkpoint; `FoldedLogs.version` | R25 |
 | closed candidates served twice in one answer | the line | R40 |
 | the check-in page's own copy of the draft | the served draft | R24 |
-| `promptpotter.optimizer_runtimes` among the renamed plugin groups, a name no release read | none | R10 |
-| a reply refused unless its prose names every setting it moved (KEY) | the edits, filed as data | R10 |
-| the line in a model's prompt saying an empty citation is rejected (KEY) | none: the rule is gone | R27 |
-| a second answer built for a command sent again | the command's filed end | R01 |
-| "another act is minting roots" checked at the act and in the store | the store's check | R35 |
-| "pass on resume" tested in the round and in the origin | one test | R13 |
-| `unworked_s`, a second name of `unworked` in a formula | `unworked` | R32 |
-| the two rubrics that share 48 lines | one rubric | R32 |
 | a stop button's act written in two files, and the raw button classes beside `ui/Button` | one hook, `ui/Button`; what looks different waits for the design session | R24 |
 
 **When a comparison is read, or the operator picks.** The landing that files the answer deletes the loser.
 
 | Old way | Against | What is owed |
 |---|---|---|
-| the race that decides on every returned answer (`dispatch: rolling`, `shape: per_round`, `read_order: arrival`) | the race in step, which ships | § Small open items, *One measuring loop inside the round*: one free replay, two paid readings |
-| `refit: per_round` | `per_decision`, which ships | read off the same free replay |
 | two ways to say when a race stops (`stops_on` beside the texts `cuts_on` and `bound_on`) | each other | the operator picks one |
 | `--campaign` with `--cycle` in the terminal | one address, as on every route and page | the operator's word: [`stable-api.md`](../developer/stable-api.md) promises both flags |
+| a reply refused unless its prose names every setting it moved (KEY) | the edits, filed as data | `mutation_memory` shows L1 an earlier arm by its sentence alone (`panels.py::_Edit.mechanism`): the memory prints what each arm moved, then the refusal goes |
 | a fitness written by hand as `:.4f`, and `composite {...}`, in a model's prompt (KEY) | the one reader of a level, the part's own name | one paid read of potter with both |
-| `pool_parent`, built and never turned on (KEY) | the crown as it ships | the operator names its comparison, or it goes |
 
 **When every box has landed a release that no longer writes the file.**
 
@@ -754,45 +737,8 @@ routing before the library grows.
   product: Harbor's container already runs agent tasks, and a confined container is the path (no network, no
   capabilities, non-root, the paying key kept on the host); OpenShell is one Harbor `environment`. **Closes when**
   `gsm-hard-8b` runs under it and its origin is read on the same 100 held-out rows.
-- **One measuring loop inside the round.** A round already runs a loop: pick rows, let the surviving
-  candidates answer them, update θ, cut, elect. Every part it needs exists: the ruler (θ, δ) and each
-  row's expected information (`rasch.py::expected_information`), the round order (`row_policy.py::send_rows`),
-  the fresh draw (`AdaptiveQueue.draw`), PoBB's blocks and cuts, the paired bar
-  (`election.py::RoundWinner.decide`) and the origin panel with its trigger (`PanelTrigger`). What is
-  owed is a few switches and computations on that one loop, never a second loop beside it:
-  - **in flight:** the most calls running at once, so the most a late decision wastes (today the
-    operator's `LookaheadPress`: one by default, about two per survivor at full speed);
-  - **dispatch:** `batch` (the loop decides once the whole batch is back) or `rolling` (it decides on
-    every returned row and at once sends as many new calls as the information then warrants, from none
-    up to the cap, never waiting for the rest);
-  - **shape:** `per_candidate` (every survivor answers the same next row) or `per_round` (new calls go to
-    whichever (candidate, row) pairs tell the decision most);
-  - **row choice:** `random` or `informative` (most expected information at the current θ, read off the
-    ruler, never off the parent's own grade on the row), chosen anew at every decision;
-  - **refit:** the ruler rows are chosen on is seated `per_round` (at the election) or `per_decision`;
-    PoBB's cut already refits θ and δ at every block.
-
-  The race in step ships. On trial beside it stands a round that opens at full parallelism, then `rolling` dispatch
-  with `per_decision` refits, every call spent on the most informative pair and a candidate cut as soon as it is out.
-  Each switch is a knob, and none is an L4 lever until a manifest row declares it. **Open:** `per_round` gives each
-  candidate its own rows, so PoBB's cut (on the rows every racer shares, `EliminationCut`) must read the union of rows,
-  a reshape of run data; `informative` reverses the round order's measured decision
-  (`docs/methods/verdict-resolution.md`). **Closes when** the ablation is read and the losing value of each switch is
-  deleted (§ The old ways).
-
-  **Owed: the ablation.** A walk is sent `elimination_n_min` calls before the cut can read it
-  (`row_policy.py::_settles`), and the cut fires no earlier, so a clear loser that loses its share in
-  3–5 queries ([`../methods/candidate-elimination.md`](../methods/candidate-elimination.md) § Two
-  regimes) is paid to 6. The floor, which also gates ruler warmth, is the cost lever, not the order
-  the calls go out in. The switches above and that floor are ablated on cost and wall clock per
-  decided round, read on held-out rows, so each setting is a measured choice and none is assumed by
-  another. The paper runs the shipped defaults. **Its offline part is read** (rc1, 12-23; numbers in
-  [`../methods/candidate-elimination.md`](../methods/candidate-elimination.md) § What a race in step is worth):
-  222 banked race rounds replayed, `per_round` with `rolling` against `per_candidate` with `batch` in blocks of 12
-  and ε 0.02, the adopted in the field. The rows bought are the same and the leader is wrongly cut about a tenth as
-  often, so the race in step ships; `per_round`, `rolling` and `arrival` stay as knobs. ε ships at 0.05: replayed at
-  the shipped size (20 rows, 5 arms, 57 recorded draws), 0.02 bought no lift (3.01 a round against 3.04) for about 8
-  points more cells (95% of an unraced round against 87%). **Still open:** (1) that
-  reading on rounds it was not chosen on; (2) paid cost and wall clock per decided round on held-out rows; (3) whether
-  `rolling` holds up once its cuts compare arms at one depth; (4) the block and the
-  floor apart, `elimination_n_min` still gating ruler warmth too.
+- **The race's floor and its block, apart.** No arm is cut before `elimination_n_min` rows, so a clear loser that loses
+  its share in 3–5 queries ([`../methods/candidate-elimination.md`](../methods/candidate-elimination.md) § Two regimes)
+  is paid to 6, and the same number gates ruler warmth. That floor is the race's cost lever, not the order its calls go
+  out in. **Closes when** the floor and the block are read apart on cost and wall clock per decided round, on held-out
+  rows, and ε 0.05 on rounds it was not chosen on (§ What a race in step is worth there).

@@ -1,11 +1,9 @@
 """An operator inside a run: a press, a pause inside a walk or a bench pass and its resume, a skip,
-arrival order and crossover resumed, each held to the twin it ran beside."""
+crossover resumed, each held to the twin it ran beside."""
 
-from collections import defaultdict
 from typing import Any
 
 from offline_run import (
-    ARRIVED,
     BENCH_REFUSED,
     BENCHED,
     CROSSED,
@@ -23,7 +21,7 @@ from offline_run import (
 )
 
 from journeys.conftest import Legs
-from journeys.leg_reads import PAUSE_AFTER, PressBill, Twin, decided, resumed_otherwise, stopped_at, the_record
+from journeys.leg_reads import PAUSE_AFTER, PressBill, Twin, decided, resumed_otherwise, the_record
 from journeys.served_leg import lever_seats
 from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.phases import StopReason
@@ -111,39 +109,3 @@ def test_a_pause_inside_a_bench_pass_banks_what_it_walked_and_the_resume_replays
             assert bench[0] == bench[1], f"{said}, its bench MOVED from warm/"
         else:
             assert (resumed[-1]["stop"] or {}).get("cause"), f"{said}, refused on NOTHING"
-
-
-def test_arrival_order_resumes_reading_first_every_row_the_run_filed(legs: Legs) -> None:
-    """Potter's rolling race read in arrival order, paused inside a walk: before the pause some walk
-    took a row ahead of one it sent earlier, a cut landed with calls out, and the resumed round reads
-    first every row the run filed, in that order (`turns.py::_ScoringPhase.filed_reads`). Its record
-    is never held to the unpaused run's: the pause cuts the walk where it was pressed."""
-    workspace = legs("potter", ARRIVED)
-    ledger = leg_ledger(workspace)
-    at, inside = stopped_at(ledger, StopReason.PAUSED)
-    sent: defaultdict[tuple[Any, ...], list[int]] = defaultdict(list)
-    took: defaultdict[tuple[Any, ...], list[int]] = defaultdict(list)
-    filed: list[tuple[str, int]] = []
-    reread: list[tuple[str, int]] | None = None
-    for record in ledger:
-        match record.get("record_type"):
-            case "run_phase" if record["state"].get("stop_reason") == StopReason.PAUSED:
-                reread = []
-            case "sample_started" if reread is None and record.get("round"):
-                sent[record["round"], record["individual_id"]].append(record["position"])
-            case "sample_scored" if record.get("round") == at and record.get("role") != "bench":
-                (filed if reread is None else reread).append((record["individual_id"], record["position"]))
-            case "sample_scored" if reread is None and record.get("round"):
-                took[record["round"], record["individual_id"]].append(record["position"])
-    for one, position in filed:
-        took[at, one].append(position)
-    out_of_order = sum([p for p in sent[w] if p in took[w]] != took[w] for w in took)
-    # A rolling race decides on each row returned, so a cut with calls out never waited for them.
-    cut_early = PressBill.read(workspace, ledger).discarded
-    said = (
-        f"potter: arrival order, {out_of_order} walks read out of launch order, {cut_early} cells out at a cut, "
-        f"paused {'inside' if inside else 'after'} round {at} with {len(filed)} reads filed"
-    )
-    assert inside and at > PAUSE_AFTER, f"{said}, NOT where its leg pauses"
-    assert out_of_order > 0 and cut_early > 0, said
-    assert reread is not None and reread[: len(filed)] == filed, f"{said}, the resume read them OTHERWISE"

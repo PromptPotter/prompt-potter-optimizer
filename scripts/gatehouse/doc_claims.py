@@ -33,12 +33,8 @@ _PROBE_OPENS = re.compile(r"<!--\s*probe:")
 _PROBE = re.compile(r'<!--\s*probe:\s*(git grep -cE "([^"]+)" -- (\S+) (==|<=|>=) (\d+))\s*-->')
 # Git's ERE runs in bounded time except through a back-reference.
 _BACKREFERENCE = re.compile(r"\\[1-9]")
-_TRACKER = "docs/specs/code-debt-cleanup.md"
 # Past four counts at once the probes finish no sooner and the job's peak doubles.
 _PROBE_WIDTH = 4
-# An invariant a doc states as the target while its sentence says what holds today, keyed to the
-# phrase the tracker's URGENT section files it under; once true, the sentence is the invariant.
-_KNOWN_FALSE: dict[str, str] = {}
 
 
 @cache
@@ -427,13 +423,6 @@ def doc_claims(_: Selection) -> Outcome:
                 if not defined:
                     failures.append(f"{claim} names nothing defined there")
     failures += _code_section_claims(listed, tails)
-    tracker = (REPO / _TRACKER).read_text(encoding="utf-8")
-    urgent = " ".join(tracker.partition("\n## URGENT")[2].partition("\n## ")[0].split())
-    failures += [
-        f"  `_KNOWN_FALSE` files `{probe}` under {phrase!r}, which {_TRACKER} § URGENT lacks"
-        for probe, phrase in _KNOWN_FALSE.items()
-        if phrase not in urgent
-    ]
     probes: list[tuple[str, ...]] = []
     for rel in every_doc:
         unfenced = _unfenced(REPO / rel)
@@ -447,7 +436,6 @@ def doc_claims(_: Selection) -> Outcome:
                 failures.append(f"  {rel}: a probe that does not parse: {line}")
                 continue
             probes.append((rel, *parsed.groups()))
-    probed = {probe for _, probe, *_ in probes}
     # Each count waits on two git processes, so the counts are asked side by side, in this job.
     joined = ("group", metered.group)
     with ThreadPoolExecutor(_PROBE_WIDTH, initializer=metered.__setattr__, initargs=joined) as pool:
@@ -458,15 +446,8 @@ def doc_claims(_: Selection) -> Outcome:
             continue
         limit = int(bound)
         holds = {"==": count == limit, "<=": count <= limit, ">=": count >= limit}[op]
-        tracked = _KNOWN_FALSE.get(probe)
-        if holds and tracked:
-            failures.append(
-                f"  {rel}: `{probe}` now holds, so {tracked!r} is done: the sentence states "
-                "the invariant again and the entry leaves `_KNOWN_FALSE` and the tracker"
-            )
-        elif not holds and not tracked:
+        if not holds:
             failures.append(f"  {rel}: `{probe}` counts {count}, so the sentence beside it is false")
-    failures += [f"  `_KNOWN_FALSE` names a probe no doc carries: `{p}`" for p in _KNOWN_FALSE.keys() - probed]
     if failures:
         return 1, "a doc claim the tree does not keep:\n" + "\n".join(failures)
     return 0, ""

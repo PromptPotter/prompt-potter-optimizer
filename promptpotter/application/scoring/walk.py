@@ -12,7 +12,7 @@ from typing import Any, NamedTuple
 from promptpotter.application.datasets.loaders import archive_entry
 from promptpotter.application.run_phase_control import Flight, run_control
 from promptpotter.application.run_stop import is_budget_stop
-from promptpotter.application.scoring.race_protocol import Trigger, WalkView
+from promptpotter.application.scoring.race_protocol import WalkView
 from promptpotter.application.scoring.replies import ask
 from promptpotter.application.scoring.sample_measurement import NodeFigures, emit_replayed_step_tokens, measure_sample
 from promptpotter.application.session import Session
@@ -336,9 +336,9 @@ class Walk:
             ),
         )
 
-    def view(self, out: int) -> WalkView:
-        """As its race decides on it, its first *out* untaken rows sent and not yet read."""
-        return WalkView(self.results, self.order[len(self.results) :], out, self.budget)
+    def view(self) -> WalkView:
+        """As its race decides on it."""
+        return WalkView(self.results, self.order[len(self.results) :], self.budget)
 
     def rank(self, rows: Sequence[Sample]) -> None:
         """Its untaken rows in the order its race chose: the choice drops no row, and a cell out or
@@ -351,15 +351,15 @@ class Walk:
         # A copy: walks share the list they were opened on.
         self.order = [*self.order[:head], *rows]
 
-    def unsent(self, cells: int, decided: int, trigger: Trigger) -> list[int]:
-        """The rows it may still send, in the order it takes them: none taken, out or back, those
-        *decided* past its taken ones, then as many past them as *trigger* lets a press of *cells*."""
+    def unsent(self, cells: int, decided: int) -> list[int]:
+        """The rows it may still send, in the order it takes them: none taken, out or back, those *decided* past its
+        taken ones, then those a press of *cells* sends past them, so a cut there wastes the press at most."""
         end = self.budget if self.skip_at is None else self.skip_at
         head, close = len(self.results), len(self.results) + decided
         out = {*self.running, *self.finished}
         rows = [i for i in range(head, end) if self.order[i].id not in out]
         past = sum(self.order[i].id in out for i in range(close, len(self.order)))
-        return [i for i in rows if i < close] + [i for i in rows if i >= close][: trigger.ahead(cells, past)]
+        return [i for i in rows if i < close] + [i for i in rows if i >= close][: max(cells - past, 0)]
 
     def sent(self) -> list[Sample]:
         """The rows it took, then each one a cell is out or back on, in the order it takes them."""
@@ -531,19 +531,19 @@ class Walk:
             end += 1
         return end - start
 
-    def sendable(self, cells: int, decided: int, trigger: Trigger) -> list[int]:
+    def sendable(self, cells: int, decided: int) -> list[int]:
         """The rows it may send now at a press of *cells*: the unsent of the next *cells* it takes, so one its race moved
         ahead of cells already back never waits on them, and index ``i`` only while no rule can cut before ``i`` rows.
         ``fill`` sends from it and ``flight`` serves it: one bound for both."""
         window = len(self.results) + cells
-        if not (sending := [i for i in self.unsent(cells, decided, trigger) if i < window]):
+        if not (sending := [i for i in self.unsent(cells, decided) if i < window]):
             return []
         horizon = self.horizon(sending[-1] - 2)
         return [i for i in sending if horizon is None or i <= horizon]
 
-    def flight(self, cells: int, decided: int, trigger: Trigger) -> Flight:
+    def flight(self, cells: int, decided: int) -> Flight:
         out, settled = len(self.running), len(self.results) + len(self.finished)
-        sendable = self.sendable(cells, decided, trigger)
+        sendable = self.sendable(cells, decided)
         return Flight(out, out + len(sendable), self.budget - settled)
 
     def bank(self, sure: int) -> list[Sample]:

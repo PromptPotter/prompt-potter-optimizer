@@ -66,6 +66,7 @@ nodes:
       # A truncated answer is a zero-candidate round, and 12000 was measured truncating.
       max_tokens: 20000
       n_variants: 5
+      n_variants_steer_cap: 3
       # Above the largest of 199 measured L1 proposals (+785 chars on the `run` C0's inner runs,
       # every one of them a growth).
       length_budget: 800
@@ -118,10 +119,6 @@ nodes:
       cuts_on: "p_best(objective, over=entrants)"
       bound_on: "e_process(fitness, over=racing)"
       row_choice: informative
-      refit: per_decision
-      shape: per_candidate
-      dispatch: batch
-      read_order: launch
   # The next parent: the arm ranked first on `elects_on` of those `crown` reads true for
   # (`election.py::RoundWinner.decide`), else the round's leader where the adopted did not beat it.
   paired_election:
@@ -139,7 +136,6 @@ nodes:
       elects_on: fitness
       crown: "lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)"
       next_parent: not_lost
-      pool_parent: false
   l1_critique:
     member: l1_critique
     optimizer: &layout_lever

@@ -112,7 +112,7 @@ class ThetaCaveat(StrEnum):
     NO_CARRIED_CELL = "no_carried_cell"
     # All-miss or all-hit: θ is wherever the prior stops it, so a lift from it reads the prior.
     PRIOR_DOMINATED = "prior_dominated"
-    # No δ scale: θ is logit-fitness, read on the cells an arm shares with the parent it is judged against.
+    # No δ scale: θ is logit-fitness, read on the cells an arm shares with the adopted it is judged over.
     COLD_RULER = "cold_ruler"
     # The INSTRUMENT: the ruler itself spans almost nothing, so no draw could have been wider.
     FLAT_RULER = "flat_ruler"
@@ -156,7 +156,7 @@ THETA_CAVEAT_INFO: Worded[ThetaCaveat, ThetaCaveatInfo] = Worded(
         ThetaCaveat.COLD_RULER: ThetaCaveatInfo(
             "θ is plain fitness so far",
             "Too few earlier answers to rate how hard each sample is, so θ is fitness on another "
-            "scale. A lift against the parent holds; θ compared across rounds or candidates does not.",
+            "scale. A lift over the adopted holds; θ compared across rounds or candidates does not.",
             "attention",
         ),
         ThetaCaveat.FLAT_RULER: ThetaCaveatInfo(

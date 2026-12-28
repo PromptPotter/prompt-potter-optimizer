@@ -17,8 +17,6 @@ swap:
       epsilon: 0.05
       epsilon_floor: 0.05
       row_choice: random
-      shape: per_candidate
-      dispatch: batch
 # Its own lead knobs, never capo's: the swapped race brings its own.
 main:
   - blocks.block_size

@@ -12,12 +12,12 @@ from promptpotter.application.initialization.roots import campaign_asked
 from promptpotter.application.jobs.launcher.admission import PassStoppedError
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.domain.campaign import Campaign
-from promptpotter.domain.command_effects import LaunchedEffect, LaunchedJob
+from promptpotter.domain.command_effects import LaunchedJob
 from promptpotter.domain.command_events import CommandAckRecord, CommandRecord, CommandStatus
 from promptpotter.domain.command_kinds import CommandKind, NextAct, acts_filed, filable
 from promptpotter.domain.command_payloads import RootsPayload
 from promptpotter.domain.cycle_paths import CycleHop, Subject
-from promptpotter.domain.job import Job
+from promptpotter.domain.job import CampaignLaunch, Job
 from promptpotter.domain.phases import (
     RUN_PHASE_INFO,
     STOP_REASON_INFO,
@@ -195,20 +195,11 @@ def ended_refusal(stores: Stores, jobs: JobRegistry, command_id: str) -> PotterE
     return ConflictError(said, code="command_cancelled" if owned.status == "cancelled" else "command_voided")
 
 
-def launched_jobs(jobs: JobRegistry, owned: OwnedCommand) -> list[Job] | None:
-    """Each job a launch command launched; ``None`` for a command that launched none."""
-    if owned.end is None or not isinstance(effect := owned.end.effect, LaunchedEffect):
-        return None
-    job_ids = [launch.job_id for launch in effect.launches]
-    launched = jobs.launched_by(job_ids, principal_id=owned.filed.issued_by.id)
-    if launched is None:
-        raise NotFoundError(f"no jobs {','.join(job_ids)!r}")
-    return launched
-
-
-def campaign_roots(stores: Stores, campaign_name: str) -> dict[str, Campaign]:
-    """Each root standing in *campaign_name* by its name there (`CampaignRootRecord.name`), oldest first."""
-    return stores.campaigns.roots(campaign_name).held
+def launched_jobs(jobs: JobRegistry, owned: OwnedCommand) -> list[Job]:
+    """Each job a launch command launched: none for any other, nor for a refused one, whose jobs were withdrawn."""
+    if owned.status == "rejected":
+        return []
+    return jobs.launched_by(owned.filed.command_id, principal_id=owned.filed.issued_by.id)
 
 
 class RefusedRoot(FrozenModel):
@@ -288,11 +279,12 @@ def unminted_roots(stores: Stores, campaign_names: Collection[str]) -> dict[tupl
             continue
         if (campaign_name := _campaign_name_of(stores, payload, filed.command_id)) not in campaign_names:
             continue
-        end = book.end(filed.command_id)
-        for launch in end.effect.launches if end is not None and isinstance(end.effect, LaunchedEffect) else ():
-            if launch.label is None or (job := jobs.get(launch.job_id)) is None:
+        if book.status(filed.command_id) == "rejected":
+            continue
+        for job in jobs.launched_by(filed.command_id, principal_id=filed.issued_by.id):
+            if not isinstance(job.holder, CampaignLaunch) or (label := job.holder.label) is None:
                 continue
-            seat = campaign_name, launch.label
+            seat = campaign_name, label
             asked[seat] = None
             # Its job lands on its cycle a moment before its mint files that line.
             if job.hop is not None and book.root_line(stores.campaigns.root_subject(job.hop.campaign_id)) is not None:
@@ -302,10 +294,10 @@ def unminted_roots(stores: Stores, campaign_names: Collection[str]) -> dict[tupl
             elif job.hop is None and (refusal := jobs.refusal(job)) is not None and refusal.code != "command_cancelled":
                 asked[seat] = RefusedRoot(
                     campaign_name=campaign_name,
-                    label=launch.label,
+                    label=label,
                     command_id=filed.command_id,
                     refusal=refusal,
-                    said=Said(key="refused_root", tone="warn", label=f"Root {launch.label} was never minted"),
+                    said=Said(key="refused_root", tone="warn", label=f"Root {label} was never minted"),
                 )
     borne = {(name, label) for name in campaign_names for label in stores.campaigns.roots(name).ids}
     return {seat: root for seat, root in asked.items() if root is not None and seat not in borne}
@@ -323,7 +315,7 @@ def read_command(stores: Stores, jobs: JobRegistry, command_id: str) -> CommandR
     kinds = filable(stores.identity)
     answers = CommandKind.SUBMIT_ARMS in kinds
     launched = launched_jobs(jobs, owned)
-    if launched is not None:
+    if launched:
         read = [_on_cycle(stores, jobs, job) for job in launched]
         holds = [job.hold for job in read if job.hold is not None and answers]
         standings = [
@@ -374,7 +366,7 @@ def read_command(stores: Stores, jobs: JobRegistry, command_id: str) -> CommandR
         next_acts=acts_filed(acts, kinds),
         created_at=filed.timestamp,
         last_updated_at=updated,
-        launches=None if launched is None else [LaunchedJob.of(job) for job in launched],
+        launches=[LaunchedJob.of(job) for job in launched] or None,
         holds=holds,
         standings=standings,
     )

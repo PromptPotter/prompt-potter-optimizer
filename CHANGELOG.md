@@ -25,6 +25,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Several windows side by side keep up over plain HTTP**: a page holds one live stream where it held two.
 - **Steer & fork takes the first press on Confirm** after you type in a prompt field.
 
+### Removed
+
+- **potter's settings `dispatch`, `shape`, `read_order` and `refit`** (node `pobb`) and **`pool_parent`** (node `paired_election`): the way potter ships is now the only one. A file that states one is refused until the line is deleted.
+
 ## [0.9.3] — 2026-12-27
 
 > **0.9.2 → 0.9.3.** A campaign can start from several origins and compares them itself, and grading is one formula you can read and change. By default DeepSeek V4.1 flash now optimizes and Hy4 flash answers new uploads. Measured before Hy4, finished prompts get 52% right instead of 43% on eleven public datasets, mostly from the better start prompt. The rebuild 0.9.0 began is largely in; the rest is listed in `docs/specs/backbone-v2.md`. Self-optimization (L4) is ready to run, not proven yet. Upgrading resets run data; accounts, money and datasets are kept. 70 commits since `v0.9.2`; the commits carry the detail.

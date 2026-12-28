@@ -31,6 +31,9 @@ What the signatures do not say:
 - **A program that raises on its model's reply scores a miss**, as under DSPy's `Evaluate`: DSPy's own `AdapterParseError`, or what Python raises on a value it cannot use (`ValueError`, `KeyError`, `TypeError`, …). Any other raise, its own tool being down or a `RuntimeError` among them, one before any reply, and a metric that raises, its judge's reply included, leave the example unmeasured. A compile that ends early says why and returns your program unchanged.
 - **In a running event loop, `await optimizer.acompile(…)`**: `compile()` works there by moving the run onto its own thread, but a thread never receives SIGINT, so Ctrl+C stops pausing the campaign; `acompile()` keeps the interrupt.
 
+- **Two limits**: a judge your metric sets by its own `dspy.context` is neither metered nor capped, and a program whose `aforward`
+  asks through `dspy.Parallel` never returns, since the call waits on the event loop it holds; give it a plain `forward`.
+
 ## The node is your program
 
 `tune` is the axis list — prompt fields and model params evolve together; `model` on it lets the search switch models, bounded by `allowed`; anything off `tune` is frozen at the value set here. **One node, and the program is it**: a DSPy program is a single call from here, so the evolved prompt and tuned settings are applied to every predictor in the copy that scores — the wrong shape for predictors doing different jobs; split such a program into two compiles, or keep the others' `lm` set explicitly. Model settings are applied with DSPy's own `lm.copy(**kwargs)`, so a custom LM keeps its class and provider session.

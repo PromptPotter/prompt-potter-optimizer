@@ -76,12 +76,6 @@ if TYPE_CHECKING:
 PromptArity = Literal["none", "one", "each"]
 
 
-class Omittable:
-    """``Annotated`` metadata on a knob a manifest may omit, the one kind that carries a code default: what its
-    member did before the knob existed. No shipped manifest states it (`optimizer_manifest.py::_refuse_stated_omittables`),
-    and at its default no treatment hashes it."""
-
-
 class RewriteKnobs(StrictModel):
     rewrites: Annotated[str, Knob(Estimand.SEARCH)] = Field(
         min_length=1,
@@ -405,12 +399,9 @@ class Parts(CycleRead, Protocol):
         adopted: Iterable[GradedCell] | None,
         *,
         admission: float | None = None,
-        turned: bool = False,
-        earlier: Mapping[ArmKey, Sequence[tuple[CellSheet, CellSheet]]] = MappingProxyType({}),
     ) -> dict[ArmKey, PartReading]:
         """*text* once over a *field* of members by arm, each against the *adopted* pick's cells, graded by the
-        session's evaluator (`compiler.py::CompiledExpression.read_field`): at the reader's *admission*, each side
-        swapped where *turned*, a member's *earlier* rounds beside its own."""
+        session's evaluator (`compiler.py::CompiledExpression.read_field`) at the reader's *admission*."""
 
 
 class Calls(CycleRead, Protocol):
@@ -778,7 +769,7 @@ class RoundSamples:
     """The parent's re-score reads ``cells``; the walks read ``order``, a block closing every ``block_size``."""
 
     cells: list[Sample]
-    # What every walk opens on, in the order its race may reorder (`row_policy.py::send_rows`).
+    # What every walk opens on, in the order its race may reorder (`race.py::Test.decide`).
     order: list[Sample]
     block_size: int
 
@@ -840,8 +831,6 @@ class MeasuredRound:
     rows: dict[ArmKey, CellSheet]
     # The declared pick, re-read on the round's draw: every arm's `vs_reference` pairs against it.
     adopted: ReadArm
-    # The line's uncrowned parent, re-read beside the adopted where the selector pools it (`Selector.pools_parent`).
-    parent: ReadArm | None
     # Every arm as the round files it, its walk's rows whole: the panel in slot order, then each reference.
     filed: dict[ArmKey, ReadArm]
     # Each filed arm's fold of those rows (`domain/fitness_fold.py::arm_folds`); none for an arm refused before a cell.
@@ -962,11 +951,6 @@ class Selector(NodeMember, Protocol):
     def adopted_read(self, panel: DrawSize) -> int:
         """The most cells ``adopted_cells`` names that no arm's walk buys."""
         return panel.cells
-
-    def pools_parent(self, _selected: SelectedOptimizer) -> bool:
-        """Whether a round entered on a parent the line moved to uncrowned re-reads it on the adopted's cells (role
-        ``proposer``), a second reference ``select`` reads as one more subject of its bar."""
-        return False
 
     def admission(self, _selected: SelectedOptimizer) -> float | None:
         """The confidence its crown reads a separation at, which a race's leader lock-in stops at; ``None`` locks none in."""
@@ -1143,14 +1127,10 @@ def _validate(obj: object, origin: str) -> NodeMember:
             f"{where}: a child's shots are granted by the `DemoPool` its writer draws or what its "
             "parents hold (`Lineage`), and it declares neither."
         )
-    if defaulted := sorted(
-        n
-        for n, f in knobs.model_fields.items()
-        if not f.is_required() and not any(isinstance(m, Omittable) for m in f.metadata)
-    ):
+    if defaulted := sorted(n for n, f in knobs.model_fields.items() if not f.is_required()):
         raise RuntimeError(
-            f"{where}: knobs {defaulted} carry a default and are not `Omittable`. The manifest "
-            "declares every other value, so a code default would be a second source for one number."
+            f"{where}: knobs {defaulted} carry a default. The manifest declares every value, so a code default would "
+            "be a second source for one number."
         )
     return member
 

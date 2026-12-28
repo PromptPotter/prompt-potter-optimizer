@@ -353,9 +353,6 @@ class PairedElection(optimizer_contract.Selector):
     def elects_on(self, selected: SelectedOptimizer, _graded: GradedParts) -> str:
         return selected.knobs_of(self.name, ElectionKnobs).elects_on
 
-    def pools_parent(self, selected: SelectedOptimizer) -> bool:
-        return selected.knobs_of(self.name, ElectionKnobs).pools_parent
-
     def admission(self, selected: SelectedOptimizer) -> float:
         return selected.knobs_of(self.name, ElectionKnobs).admission
 

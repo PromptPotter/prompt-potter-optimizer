@@ -79,12 +79,7 @@ ROW_SELECTIONS: dict[str, RowSelection] = {
         RowSelection(
             "adopted", "The adopted pick's cells as its reader re-read it on the round's draw.", "pair", False
         ),
-        RowSelection(
-            "rivals",
-            "The crown's subjects, the pooled parent among them, each against the adopted pick.",
-            "field",
-            False,
-        ),
+        RowSelection("rivals", "The crown's subjects, each against the adopted pick.", "field", False),
         RowSelection(
             "racing",
             "The race's standing arms but the adopted pick, each against it; K counts them all.",

@@ -14,6 +14,7 @@ from pydantic import Field
 
 from promptpotter.application.intelligence.rasch import (
     fit_theta,
+    most_informative,
     p_best_shares,
     responses_binary,
     responses_of,
@@ -37,11 +38,11 @@ from promptpotter.application.optimizer_contract import (
     eliminated_arms,
 )
 from promptpotter.application.optimizers.round_values import note_fact, stat_fact
-from promptpotter.application.optimizers.row_policy import FieldRead, RowGround, RowKnobs, send_rows
 from promptpotter.application.optimizers.variation.members import Survival, SurvivalKnobs
 from promptpotter.application.scoring.formula.compiler import compile_expression
-from promptpotter.application.scoring.race_protocol import Decision, Trigger, View
+from promptpotter.application.scoring.race_protocol import Decision, View, WalkView, survivors
 from promptpotter.domain.arms import Elimination
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.cycle_paths import Lens
 from promptpotter.domain.dashboard_rows import OptimizerLimit
@@ -58,11 +59,6 @@ from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.domain.validators import StopSignal, WalkStop
 from promptpotter.shared.statistics import discordant_counts
 from promptpotter.shared.worded import Worded
-
-# The row policy of a race on its sampler's order: each survivor its next block, every rows' order kept.
-_SAMPLER_ORDER = RowKnobs(
-    row_choice="random", refit="per_round", shape="per_candidate", dispatch="batch", read_order="launch"
-)
 
 
 class Race(Eliminator):
@@ -114,7 +110,7 @@ class Race(Eliminator):
 
 class Test:
     """One round's race on a test's statistic (`race_protocol.py::RoundRace`): ``decide`` cuts every
-    live walk at once, never at the opening, and hands the survivors to the row policy; ``judge``
+    live walk at once, never at the opening, and sends each survivor its next block; ``judge``
     words a stop it made, reading a decided arm BEFORE ``admit`` makes it a prior. A test pairing
     no prior keeps none, and races on its sampler's order."""
 
@@ -127,8 +123,7 @@ class Test:
     abort_lenses: ClassVar[Mapping[str, frozenset[str]]] = MappingProxyType({})
     stop_disqualifies: ClassVar[bool] = True
     races_adopted: ClassVar[bool] = False
-    rows: RowKnobs = _SAMPLER_ORDER
-    ruler: DeltaRuler | None = None
+    rows_ran: RowsRan = "random"
 
     def __init__(self, ctx: NodeContext, panel: RoundSamples) -> None:
         self.node, self.block_size, self.n_cells = ctx.node, panel.block_size, len(panel.order)
@@ -157,26 +152,17 @@ class Test:
     def catch_up(self, _key: ArmKey, _cells: Sequence[GradedCell]) -> None:
         return None
 
-    @property
-    def trigger(self) -> Trigger:
-        return self.rows.trigger
-
-    @property
-    def rows_ran(self) -> RowsRan:
-        return self.rows.rows_ran(self.ruler)
-
-    @property
-    def read(self) -> FieldRead[ArmKey] | None:
-        """The field its cut last fit, which the row policy chooses on."""
-        return None
-
-    def ground(self) -> RowGround[ArmKey]:
-        return RowGround(None, 0.0, None, self.block_size, {})
+    def ordered(self, live: Mapping[ArmKey, WalkView]) -> dict[ArmKey, Sequence[Sample]]:
+        """Each *live* walk's untaken rows as it takes them: one order for every arm drawn, the sampler's, so the
+        survivors answer the same rows; a prior walking again is caught up on its own gaps."""
+        return {key: walk.untaken for key, walk in live.items()}
 
     def decide(self, view: View[ArmKey]) -> Decision[ArmKey]:
         stops = {} if view.opening else self.cut(view)
         self.racing = sum(key not in stops for key in view.walks)
-        return send_rows(view, stops, self.read, self.rows, self.ground())
+        live = survivors(view, stops)
+        rows = self.ordered(live)
+        return Decision(stops, {key: rows[key][: min(self.block_size, walk.left)] for key, walk in live.items()}, rows)
 
     def cut(self, view: View[ArmKey]) -> Mapping[ArmKey, StopSignal]:
         raise NotImplementedError
@@ -554,7 +540,7 @@ assert set(ABORT_LENS_LABELS) == {Lens("abort", body).spelling for body in ABORT
 )
 
 
-class PoBBKnobs(RowKnobs):
+class PoBBKnobs(StrictModel):
     """Its first decision point is the bench's ``elimination_n_min``, which the δ ruler's warmth shares: aggression lives HERE."""
 
     couplings: ClassVar[tuple[Coupling, ...]] = (
@@ -620,18 +606,17 @@ class PoBBKnobs(RowKnobs):
                 or (k.stops_on != "e_process" and k.bound_on != f.declared.bound_on)
             ),
         ),
-        Coupling(
-            name="refit_without_informative_rows",
-            knobs=("refit", "row_choice"),
-            relation="refit is the θ row_choice=informative chooses rows on.",
-            consequence=(
-                "refit is set off the manifest's value, but row_choice=random chooses no row, so the setting is inert."
-            ),
-            severity="inert",
-            predicate=lambda k, f: k.row_choice == "random" and k.refit != f.declared.refit,
-        ),
     )
 
+    row_choice: Annotated[Literal["random", "informative"], Knob(Estimand.SELECTION)] = Field(
+        description=(
+            "Which rows each surviving candidate answers next, chosen at every block's open. "
+            "``random``: the sampler's draw in its own order. ``informative``: the rows of the "
+            "draw an answer tells θ most about (Fisher information at each survivor's θ in the field "
+            "fit PoBB's last check made, the adopted's until one fits, off the δ ruler, never off a "
+            "grade on the row), so an arm cut short read the rows the race chose."
+        )
+    )
     # Under 0.5, so it never reaches a selector's admission bar and the two stops never cross.
     epsilon: Annotated[float, Knob(Estimand.STOPPING)] = Field(
         gt=0.0,
@@ -750,16 +735,14 @@ class PoBBCheck:
         *,
         n_min: int,
         ruler: DeltaRuler | None,
-        parent: ArmKey,
+        adopted: ArmKey,
         admission: float | None,
         on_snapshot: Callable[[RaceSnapshot], None] | None = None,
     ) -> None:
         # The δ scale the round opened on; ``None`` ⇒ flat, the ruler still cold.
         self.ruler = ruler
-        self.parent = parent
+        self.adopted = adopted
         self.n_min = n_min
-        # `per_round` hands each arm rows of its own, so the field is read on their union.
-        self.union = knobs.shape == "per_round"
         self.epsilon = knobs.epsilon
         self.epsilon_floor = knobs.epsilon_floor
         self.stops_on = knobs.stops_on
@@ -768,7 +751,8 @@ class PoBBCheck:
         self.admission = admission
         # The GRADED rows, never a binarized hit, degenerate on a graded backend.
         self.priors: dict[ArmKey, CellSheet] = {}
-        self.read: FieldRead[ArmKey] | None = None
+        # Each member's θ in its last fit, on the ruler's scale.
+        self.thetas: dict[ArmKey, float] = {}
         self._on_snapshot = on_snapshot
 
     def register_completed(self, results: CellSheet, *, key: ArmKey) -> None:
@@ -784,25 +768,17 @@ class PoBBCheck:
         return self.epsilon_floor + (self.epsilon - self.epsilon_floor) * scale
 
     def check(self, field: Mapping[ArmKey, CellSheet], standing: Mapping[ArmKey, int]) -> Mapping[ArmKey, StopSignal]:
-        """Under ``p_best`` an arm is cut when what `cuts_on` reads of it over *field* falls below ε(n), n its
-        own depth on the cells the field is read on: under `per_round` the union of the rows the racers
-        answered, else those every racer shares. Under ``e_process`` the stop is `bound_on`'s. *standing*
+        """Under ``p_best`` an arm is cut when what `cuts_on` reads of it over *field* falls below ε(n), n the cells
+        every racer answered, which the field is read on. Under ``e_process`` the stop is `bound_on`'s. *standing*
         holds each arm's budget: its rows, a caught-up prior's the rows it extends."""
-        racing = [key for key in standing if key != self.parent]
+        racing = [key for key in standing if key != self.adopted]
         if not racing:
             return {}
-        answered = {key: [c.key for c in field[key].scoreable] for key in racing}
-        if self.union:
-            read = dict.fromkeys(cell for key in racing for cell in answered[key])
-        else:
-            shared = set.intersection(*(set(answered[key]) for key in racing))
-            read = dict.fromkeys(cell for cell in answered[racing[0]] if cell in shared)
-        # Every posterior gate and the ε ramp read the depth on every answered cell the field is read on.
-        cells = list(read)
-        depth = {key: len(read.keys() & answered[key]) for key in racing}
-        if max(depth.values()) < self.n_min:
+        shared = set.intersection(*({c.key for c in field[key].scoreable} for key in racing))
+        cells = list(dict.fromkeys(c.key for c in field[racing[0]].scoreable if c.key in shared))
+        if len(cells) < self.n_min:
             return {}
-        held = {key: _on(sheet, read) for key, sheet in field.items()}
+        held = {key: _on(sheet, shared) for key, sheet in field.items()}
         binary = all(responses_binary(sheet) for sheet in held.values())
         answers = {key: responses_of(sheet) for key, sheet in held.items()}
         shares, draws, fit = p_best_shares(answers, len(cells), binary=binary)
@@ -810,14 +786,9 @@ class PoBBCheck:
         standing_text = f"p_best({held[racing[0]].part('composite')}, over=entrants)"
         cuts_on = ast.unparse(compile_expression(self.cuts_on, source="pobb's text").tree.body)
         fits_apart = self.stops_on == "p_best" and cuts_on != standing_text
-        p_best = _read(self.cuts_on, held, held.get(self.parent)) if fits_apart else shares
-        bar = {key: self.epsilon_at(n) for key, n in depth.items()}
-        self.read = FieldRead(
-            theta={ArmKey(key): theta for key, theta in theta_on_ruler(fit, self.ruler).items()},
-            variance={ArmKey(key): se * se for key, se in fit.theta_se.items()},
-            p_best=p_best,
-            bar=bar,
-        )
+        p_best = _read(self.cuts_on, held, held.get(self.adopted)) if fits_apart else shares
+        bar = self.epsilon_at(len(cells))
+        self.thetas = {ArmKey(key): theta for key, theta in theta_on_ruler(fit, self.ruler).items()}
         stops: dict[ArmKey, StopSignal] = {}
         for key in (key for key in racing if key in draws):
             rivals = {ArmKey(pid): held[pid] for pid in draws if pid != key}
@@ -826,9 +797,7 @@ class PoBBCheck:
             n = len(field[key].cells)
             if self._on_snapshot is not None:
                 self._on_snapshot(RaceSnapshot(shares[key], key, n, paired_breakdown))
-            if self.stops_on != "p_best" or depth[key] < self.n_min or not rivals:
-                continue
-            if p_best.get(key, 1.0) >= bar[key]:
+            if self.stops_on != "p_best" or not rivals or p_best.get(key, 1.0) >= bar:
                 continue
             stops[key] = PoBBStop(
                 self.name,
@@ -840,15 +809,10 @@ class PoBBCheck:
                     "total_queries": standing[key],
                     "n_priors": len(rivals),
                     "gate": _GATES["p_best"],
-                    "epsilon": float(bar[key]),
+                    "epsilon": float(bar),
                 },
                 # The arm last, as its field was fit: the draws are seeded in that order.
-                cells=LookCells.of(
-                    {
-                        **{pid: [c.key for c in rival] for pid, rival in rivals.items()},
-                        key: [cell for cell in cells if cell in set(answered[key])],
-                    }
-                ),
+                cells=LookCells.of({**{pid: [c.key for c in rival] for pid, rival in rivals.items()}, key: cells}),
                 paired_breakdown=paired_breakdown,
                 text=self.cuts_on,
                 paired_on=standing_text if fits_apart else self.cuts_on,
@@ -865,12 +829,12 @@ class PoBBCheck:
         """Locked in where `bound_on` reads true of the arm over the adopted, cut where it reads true turned, each
         among the *racing* arms."""
         assert self.admission is not None, "`e_process_without_admission` refuses a selector declaring none"
-        adopted, on = field.get(self.parent), set(cells)
+        adopted, on = field.get(self.adopted), set(cells)
         against = None if adopted is None else _on(adopted, on)
         members = {key: _on(field[key], on) for key in racing}
         won = _read(self.bound_on, members, against, admission=self.admission)
         lost = _read(self.bound_on, members, against, admission=self.admission, turned=True)
-        looked = cells_of(members if against is None else {**members, self.parent: against})
+        looked = cells_of(members if against is None else {**members, self.adopted: against})
         stops: dict[ArmKey, StopSignal] = {}
         for key in racing:
             if not (won.get(key) or lost.get(key)):
@@ -899,7 +863,7 @@ class EliminationCut(RaceRead, kind="elimination_cut"):
     """`text` is what `p_best` and `leader` were read off, `paired_on` the text whose fit drew `paired_breakdown`: one
     text, one fit. Its cells are those the field was fit on, the arm's last."""
 
-    parent: ArmKey
+    adopted: ArmKey
     queries_scored: int
     p_best: float
     leader: ArmKey
@@ -908,12 +872,12 @@ class EliminationCut(RaceRead, kind="elimination_cut"):
     epsilon: float
 
     @classmethod
-    def of(cls, signal: PoBBStop, arm: ArmKey, parent: ArmKey) -> EliminationCut:
+    def of(cls, signal: PoBBStop, arm: ArmKey, adopted: ArmKey) -> EliminationCut:
         """The record *signal*'s cut of *arm* files: the field it read, as its replay re-reads it."""
         context = signal.check_result
         return cls(
             arm=arm,
-            parent=parent,
+            adopted=adopted,
             queries_scored=context["queries_scored"],
             p_best=context["p_best"],
             leader=context["leader"],
@@ -925,25 +889,25 @@ class EliminationCut(RaceRead, kind="elimination_cut"):
         )
 
     def decided(self, held: Mapping[ArmKey, CellSheet], _ctx: ReplayContext) -> bool:
-        return _read(self.text, held, held.get(self.parent)).get(self.arm, 1.0) < self.epsilon
+        return _read(self.text, held, held.get(self.adopted)).get(self.arm, 1.0) < self.epsilon
 
 
 class BoundStopped(RaceRead, kind="race_bound_stop"):
     """What a stop on `bound_on` read of *arm* over the adopted: its cells are every racing arm's beside the adopted's,
     since a correction runs over the family the stop read."""
 
-    parent: ArmKey
+    adopted: ArmKey
     outcome: Literal["eliminated", "locked_in"]
     admission: float
     wins: int
     losses: int
 
     @classmethod
-    def of(cls, signal: BoundStop, arm: ArmKey, parent: ArmKey) -> BoundStopped:
+    def of(cls, signal: BoundStop, arm: ArmKey, adopted: ArmKey) -> BoundStopped:
         assert signal.outcome != "broken", "a bound stop cuts or locks in"
         return cls(
             arm=arm,
-            parent=parent,
+            adopted=adopted,
             outcome=signal.outcome,
             text=signal.text,
             admission=signal.admission,
@@ -953,9 +917,9 @@ class BoundStopped(RaceRead, kind="race_bound_stop"):
         )
 
     def decided(self, held: Mapping[ArmKey, CellSheet], _ctx: ReplayContext) -> bool:
-        racing = {side: rows for side, rows in held.items() if side != self.parent}
+        racing = {side: rows for side, rows in held.items() if side != self.adopted}
         turned = self.outcome == "eliminated"
-        read = _read(self.text, racing, held.get(self.parent), admission=self.admission, turned=turned)
+        read = _read(self.text, racing, held.get(self.adopted), admission=self.admission, turned=turned)
         return bool(read.get(self.arm))
 
 
@@ -980,20 +944,23 @@ class PBestTest(Test):
     def __init__(self, ctx: NodeContext, panel: RoundSamples) -> None:
         super().__init__(ctx, panel)
         lineage = ctx.read(Lineage)
-        parent = ArmKey(lineage.adopted.id)
+        adopted = ArmKey(lineage.adopted.id)
         self._replay = ctx.read(Replay)
-        self.rows = knobs = ctx.knobs(PoBBKnobs)
+        knobs = ctx.knobs(PoBBKnobs)
         self.ruler = ruler = ctx.read(Ruler).delta_ruler
+        if knobs.row_choice == "informative":
+            # A cold ruler tells every row alike, so the sampler's order runs.
+            self.rows_ran = "cold" if ruler is None else "informative"
         self._check = PoBBCheck(
             knobs,
             n_min=ctx.read(Bounds).elimination_n_min,
             ruler=ruler,
-            parent=parent,
+            adopted=adopted,
             admission=ctx.read(Bounds).admission,
             on_snapshot=ctx.read(Progress).race_standing,
         )
         self._graded = ctx.read(Target).graded
-        own_rows = lineage.own_rows(parent)
+        own_rows = lineage.own_rows(adopted)
         # The round's θ: the adopted's on the ruler seated at its start; unread (None) where it reads none.
         seated = (
             None
@@ -1039,18 +1006,16 @@ class PBestTest(Test):
     def catch_up(self, key: ArmKey, cells: Sequence[GradedCell]) -> None:
         self._check.extend_prior(key, self._graded(cells))
 
-    @property
-    def read(self) -> FieldRead[ArmKey] | None:
-        return self._check.read
-
-    def ground(self) -> RowGround[ArmKey]:
-        return RowGround(
-            self.ruler,
-            self._round_theta,
-            None if self._check.stops_on == "off" else self._check.n_min,
-            self.block_size,
-            {key: self._depth(key) for key in self._check.priors},
-        )
+    def ordered(self, live: Mapping[ArmKey, WalkView]) -> dict[ArmKey, Sequence[Sample]]:
+        """``informative``: every arm drawn on the rows that tell most at the survivors' θ, the round's until a check
+        fits them."""
+        rows = super().ordered(live)
+        if self.rows_ran != "informative":
+            return rows
+        drawn = [key for key in live if key not in self.priors]
+        fit = [self._check.thetas[key] for key in drawn if key in self._check.thetas]
+        thetas = fit or ([] if self._round_theta is None else [self._round_theta])
+        return rows | {key: most_informative(rows[key], thetas, self.ruler) for key in drawn}
 
     def _depth(self, key: ArmKey) -> int:
         """The rows a walk stands on before its own: a caught-up prior's, the rows it extends."""
@@ -1068,17 +1033,17 @@ class PBestTest(Test):
     def judge(self, signal: StopSignal | None, key: ArmKey, labels: Mapping[ArmKey, str]) -> Elimination | None:
         """Read off the priors BEFORE the arm joins them: the pool the stop rule tested against."""
         if isinstance(signal, BoundStop):
-            self._replay.decide(BoundStopped.of(signal, key, self._check.parent), True)
+            self._replay.decide(BoundStopped.of(signal, key, self._check.adopted), True)
             cr = signal.check_result
             said = "locked in" if signal.outcome == "locked_in" else "eliminated"
             reason = (
                 f"{said} q{cr['queries_scored']}/{cr['total_queries']}  {cr['wins']} won, {cr['losses']} lost "
-                f"vs parent: e-process past {cr['racing']}/alpha"
+                f"vs the adopted: e-process past {cr['racing']}/alpha"
             )
             return Elimination(reason=reason, context=dict(cr))
         if not isinstance(signal, PoBBStop):
             return None
         context = signal.check_result
-        self._replay.decide(EliminationCut.of(signal, key, self._check.parent), True)
-        named = {**labels, self._check.parent: "parent"}
+        self._replay.decide(EliminationCut.of(signal, key, self._check.adopted), True)
+        named = {**labels, self._check.adopted: "the adopted"}
         return Elimination(reason=_reason(context, named), context=dict(context))

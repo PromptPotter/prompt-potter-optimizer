@@ -22,7 +22,6 @@ from offline_run import (
     ARM_HOLED,
     ARM_UNANSWERED,
     ARMS_UNREAD,
-    ARRIVED,
     AUTHORED_ARM,
     AUTHORED_TEMPERATURE,
     AUTHORED_TEXT,
@@ -57,6 +56,7 @@ from offline_run import (
     LIMITS_MOVED,
     MOVED_ROUNDS,
     ONCE_PLACED,
+    PAUSED_BILLED,
     PRESS,
     PRESSED,
     PRESSED_RESUMED,
@@ -488,7 +488,7 @@ def row_spend_is_its_own_filed_bill(leg: ServedLeg) -> Iterator[str]:
         nested_billed |= bool(cycle.own_nested) and filed > 0
         if served.value != bill_text(filed, floor=floor):
             yield f"{cycle.entry.address} filed {filed}{' and parts at no known price' * floor}, row says {served.value}"
-    if leg.workspace.name in (ARRIVED, CAPPED, UNPRICED) and not judged:
+    if leg.workspace.name in (PAUSED_BILLED, CAPPED, UNPRICED) and not judged:
         yield "no cycle of this leg bills in dollars: the rule held vacuously"
     if leg.workspace.name in _UNREAD and not floored:
         yield "no row of this leg holds a bill read unread: its `≥` held vacuously"
@@ -569,7 +569,7 @@ def arm_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
     run's on its host), where none was the empty bill if it `sent_nothing`, else null; the remainder every
     other send's, so with the arms it sums to the round's bill. A live arm is the same at each pause inside a
     round (`ServedCycle.paused`), as it then stood: with the sends naming no live arm it sums to the live
-    round's bill. `ARRIVED`'s root bills its cells and pauses inside a walk: there a pause serving no billed
+    round's bill. `PAUSED_BILLED`'s root bills its cells and pauses inside a walk: there a pause serving no billed
     live arm holds the rule vacuously."""
     billed = 0
     for cycle in leg.cycles:
@@ -606,7 +606,7 @@ def arm_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
             yield from sends.arms_wrong(where, r.round, served, empty)
             parts = [spent.billed_usd, *(spend.billed_usd for _, spend in served if spend is not None)]
             yield from _sums_wrong(where, parts, _round_bill(cycle.dashboard, r.round))
-    if leg.workspace.name == ARRIVED and not billed:
+    if leg.workspace.name == PAUSED_BILLED and not billed:
         yield "no pause inside a round serves a billed live arm: the rule held vacuously"
 
 
@@ -2340,10 +2340,10 @@ class Invariant(NamedTuple):
 
 # The nested entry's L4 campaign nests in its straight run; potter's pinned one is a leg of its own.
 _L4 = ((NESTED, ""), (FULL, f"{L4}-{L4_PIN}"))
-# The walks that press past the record: a press, its resume, and a press under arrival order and a cap.
-_PRESSED = ((FULL, PRESSED), (FULL, PRESSED_RESUMED), (FULL, ARRIVED), (FULL, CAPPED))
-# The legs that press billing's edges: arrival order, a cap, an unpriced model. Other legs bill too (controlled, diverged).
-_BILLED = ((FULL, ARRIVED), (FULL, CAPPED), (FULL, UNPRICED), (FULL, CAPPED_GRADED))
+# The walks that press past the record: a press, its resume, billed and not, and a press under a cap.
+_PRESSED = ((FULL, PRESSED), (FULL, PRESSED_RESUMED), (FULL, PAUSED_BILLED), (FULL, CAPPED))
+# The legs that press billing's edges: a pause inside a walk, a cap, an unpriced model. Other legs bill too (controlled, diverged).
+_BILLED = ((FULL, PAUSED_BILLED), (FULL, CAPPED), (FULL, UNPRICED), (FULL, CAPPED_GRADED))
 # The legs whose bills read `unread`, a send nothing priced, so a bill and a row read `≥`: zero-token lines, sends
 # with tokens, and a send an interrupt cut.
 _UNREAD = (CAPPED_UNMEASURED, ARMS_UNREAD, INTERRUPTED[2])
@@ -2356,7 +2356,8 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(candidates_its_own, _L4),
     Invariant(closed_as_lined, _PRESSED),
     Invariant(
-        walked_once, tuple((FULL, leg) for leg in (PRESSED, PRESSED_RESUMED, RESUMED, STEPPED, ARRIVED, CROSSED, GATED))
+        walked_once,
+        tuple((FULL, leg) for leg in (PRESSED, PRESSED_RESUMED, RESUMED, STEPPED, PAUSED_BILLED, CROSSED, GATED)),
     ),
     Invariant(read_within_draw, _PRESSED),
     Invariant(round_bills_as_filed, (*_BILLED, *_FLOORED)),

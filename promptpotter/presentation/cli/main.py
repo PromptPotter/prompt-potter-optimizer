@@ -585,7 +585,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "measurement row is paid LLM spend, so `compact` never drops a field — it moves pipeline_data's "
         + ", ".join(f"`{key}`" for key in sorted(COLD_PIPELINE_KEYS))
         + ", and stamps the "
-        "run header with what left. Only `panel` runs (a candidate's own walk) are touched: `origin` and `parent` "
+        "run header with what left. Only `panel` runs (a candidate's own walk) are touched: `origin` and `adopted` "
         "serve the overwhelming majority of cache replays. Refuses while any cycle can still append. Dry-run by "
         "default; `purge-cold --apply` and `reclaim --apply` are the irreversible steps. Pure disk work, zero spend.",
         args=(

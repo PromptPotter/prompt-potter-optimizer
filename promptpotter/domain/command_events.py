@@ -7,7 +7,7 @@ from typing import Annotated, Any, Literal, Self, get_args
 from pydantic import Field, SerializeAsAny, TypeAdapter, ValidationInfo, field_validator, model_validator
 
 from promptpotter.domain.campaign import RootName
-from promptpotter.domain.command_effects import DraftOpenedEffect, LaunchedEffect, NoEffect, StandingEffect
+from promptpotter.domain.command_effects import DraftEffect, NoEffect, StandingEffect
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CommandPayload, IngestUploadPayload
 from promptpotter.domain.cycle_paths import Subject
@@ -86,14 +86,14 @@ class CommandRecord(FrozenModel):
         return raw
 
 
-CommandEffect = Annotated[NoEffect | StandingEffect | DraftOpenedEffect | LaunchedEffect, Field(discriminator="kind")]
+CommandEffect = Annotated[NoEffect | StandingEffect | DraftEffect, Field(discriminator="kind")]
 
 
 class CommandAckRecord(FrozenModel):
     """``applied`` = it HAPPENED; a loop command is ``accepted`` first, for the hold its
     `StandingEffect` names, and stays so if untaken until the run boundary ``voided`` it, or until the loop, judging it,
-    ``rejected`` it. ``cancelled``: its act was interrupted. A ``rejected`` act keeps the refusal its door served, and a task kind's applied act its modelled answer
-    (`dispatcher.py::keeps_answer`): what its task's result and its retry answer."""
+    ``rejected`` it. ``cancelled``: its act was interrupted. A ``rejected`` act keeps the refusal its door served, an
+    applied one its modelled answer (`dispatcher.py::keeps_answer`): what its task's result and its retry answer."""
 
     record_type: Literal["command_ack"] = "command_ack"
     command_id: str
@@ -106,8 +106,8 @@ class CommandAckRecord(FrozenModel):
 
     @model_validator(mode="after")
     def _accepted_names_what_stands(self) -> Self:
-        if self.status == "accepted" and isinstance(self.effect, NoEffect):
-            raise ValueError("an accept names the hold it stands for or the launch it admitted")
+        if self.status == "accepted" and not isinstance(self.effect, StandingEffect):
+            raise ValueError("an accept names the hold it stands for")
         return self
 
 

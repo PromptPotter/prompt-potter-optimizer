@@ -10,7 +10,7 @@ from typing import Any, NamedTuple, Protocol
 
 from promptpotter.application.run_phase_control import Flight, FlightGauge, run_control
 from promptpotter.application.run_stop import budget_cut, budget_stop, clock_stop
-from promptpotter.application.scoring.race_protocol import BATCH, Decider, Decision, RoundRace, View
+from promptpotter.application.scoring.race_protocol import Decider, Decision, RoundRace, View
 from promptpotter.application.scoring.sample_measurement import NodeFigures, node_figures, sized
 from promptpotter.application.scoring.walk import (
     Acquired,
@@ -86,7 +86,7 @@ def _armed(session: Session, kind: MeasurementRole) -> LookaheadWindow:
 @dataclass(frozen=True)
 class Turn:
     """What a phase files of a walk at its turn: its rows through its budget, taken then untaken (``None``: no walk),
-    the block it walks in where its race's decisions close blocks, and how many walks race."""
+    the block it walks in where it races, and how many walks race."""
 
     order: Sequence[Sample] | None
     block: int | None
@@ -164,8 +164,8 @@ async def run_walks[K: Hashable](
     on_decided: Callable[[K, Walk | None], None] | None = None,
 ) -> StopLoop | None:
     """Rows, cuts and events land where a SERIAL phase lands them: one walk's turn at a time, the
-    calls its race's decisions sent read in the order its trigger names, a prior's catch-up on a
-    cell beside the walk that took it; ``keep_cut`` returns a budget stop, its words whole."""
+    calls its race's decisions sent read in the order sent, a prior's catch-up on a cell beside
+    the walk that took it; ``keep_cut`` returns a budget stop, its words whole."""
     # Every source is bounded where it is declared: a knob's `le=`, the held-out clamp, the mint
     # (`preflight.py::refuse_pass_too_large`).
     assert all(w is None or w.budget <= session.max_pass_rows(w.ctx.kind) for w in walks.values()), "pass_too_large"
@@ -182,8 +182,6 @@ async def run_walks[K: Hashable](
         priors={key: await held_at(sp) for key, sp in priors.items()},
     )
     phase = _ScoringPhase(list(walks), list(walks.values()), session, catch_ups, race, on_turn, on_decided, figures)
-    if phase.trigger.reads == "arrival":
-        phase.replaying = phase.filed_reads()
     if phase.gauge is not None:
         phase.gauge.open(phase.reading)
     with session.backend_client.sending(phase):
@@ -267,7 +265,7 @@ class _ScoringPhase[K: Hashable]:
     on_decided: Callable[[K, Walk | None], None] | None
     figures: PhaseFigures
     turn: int = -1
-    # The decisions its race made past its first: a block's number where they close blocks.
+    # The decisions its race made past its first: a block's number.
     block: int = 0
     opened: bool = False
     draining: set[asyncio.Future[Any]] = field(default_factory=set)
@@ -275,11 +273,8 @@ class _ScoringPhase[K: Hashable]:
     handed: dict[int, Turn] = field(default_factory=dict)
     decided: set[int] = field(default_factory=set)
     kept: set[int] = field(default_factory=set)  # the walks a kept budget cut ended
-    # By walk and sample id: each call a decision sent and no walk has read yet, in the order sent;
-    # each in the order it returned; the reads a resume replays.
+    # By walk and sample id: each call a decision sent and no walk has read yet, in the order sent and read (J16).
     sent: list[tuple[int, int]] = field(default_factory=list)
-    returned: list[tuple[int, int]] = field(default_factory=list)
-    replaying: list[tuple[int, int]] = field(default_factory=list)
     # The walks with no row whose turn has not passed, in walk order.
     unwalked: list[int] = field(default_factory=list)
     # By (prior, sample id), each catch-up started and not yet taken; by prior, the cells it SCORED,
@@ -290,7 +285,6 @@ class _ScoringPhase[K: Hashable]:
     entry: asyncio.Lock = field(default_factory=asyncio.Lock)
 
     def __post_init__(self) -> None:
-        self.trigger = BATCH if self.race is None else self.race.trigger
         self.gauge = None if (flight := run_scope().flight) is None else held(flight, FlightGauge)
         self.client = self.session.backend_client
         self.cancels = self.client.connector.cancel_stops_billing
@@ -314,17 +308,6 @@ class _ScoringPhase[K: Hashable]:
     def racing(self) -> dict[int, Walk]:
         return {i: walk for i, walk in enumerate(self.walks) if walk is not None and walk.outcome is None}
 
-    def filed_reads(self) -> list[tuple[int, int]]:
-        """The rows, by walk and sample id, its arms' walks read this round before a pause, as
-        the ledger stands them (`StandingRounds.reads`): an ``arrival`` resume reads them so."""
-        arms = {
-            walk.ctx.recorded.arm.key: i
-            for i, walk in enumerate(self.walks)
-            if walk is not None and walk.ctx.recorded is not None and PASSES[walk.ctx.kind].arm
-        }
-        standing = self.session.store.campaigns.standing_rounds(self.session.hop, moment=None)
-        return [(arms[arm], sid) for arm, sid in standing.reads.get(bound_round(), ()) if arm in arms]
-
     def owed(self, i: int) -> int:
         """The calls decisions sent walk *i* that it has not read."""
         return sum(j == i for j, _ in self.sent)
@@ -340,12 +323,6 @@ class _ScoringPhase[K: Hashable]:
         asking = (a for *_, walk in self.catching.values() for a in walk.asks_out())
         return {*(call for call in self.draining if not call.done()), *racing, *self.catching_out(), *asking}
 
-    def reads(self) -> list[tuple[int, int]]:
-        """The rows its turns will read, by walk and sample id, in the order they read them (J16)."""
-        if self.trigger.reads != "arrival":
-            return list(self.sent)
-        return [*self.replaying, *(c for c in self.returned if c not in self.replaying and c in self.sent)]
-
     def ask_ready(self) -> None:
         """Each row's asks entered once its cell and every earlier read's cell, its owed catch-ups included, are
         back; after each row, its catch-ups' in prior order, the row its turn took and settles first of all. Where
@@ -355,7 +332,7 @@ class _ScoringPhase[K: Hashable]:
         turning = self.walks[self.turn]
         if turning is not None and turning.settling is not None and not self.ask_catch_ups(turning.settling):
             return
-        for i, sid in self.reads():
+        for i, sid in self.sent:
             walk = self.walks[i]
             assert walk is not None
             if sid not in walk.asking:
@@ -381,15 +358,15 @@ class _ScoringPhase[K: Hashable]:
         return True
 
     def decide(self) -> None:
-        """The race's one call: the walks it cuts and those done are decided, and the calls it
-        sends each survivor join the calls out."""
+        """The race's one call, no call it sent out: the walks it cuts and those done are decided, and the calls it
+        sends each survivor go out."""
         keys = self.keys
         if not (racing := self.deciding()):
             return
-        view = View({keys[i]: walk.view(self.owed(i)) for i, walk in racing.items()}, opening=not self.opened)
+        view = View({keys[i]: walk.view() for i, walk in racing.items()}, opening=not self.opened)
         # Raceless, every walk is sent each row its budget takes, in its own order.
         decision = (
-            Decision({}, {key: w.untaken[w.out : w.left] for key, w in view.walks.items()})
+            Decision({}, {key: w.untaken[: w.left] for key, w in view.walks.items()})
             if self.race is None
             else self.race.decide(view)
         )
@@ -406,14 +383,11 @@ class _ScoringPhase[K: Hashable]:
             self.block += 1
         self.opened = True
         for i, walk in self.deciding().items():
-            head, owed = len(walk.results), self.owed(i)
+            head = len(walk.results)
             if (order := decision.order.get(keys[i])) is not None:
-                assert [s.id for s in order[:owed]] == [s.id for s in walk.order[head : head + owed]], (
-                    "a decision moved a call already out"
-                )
                 walk.rank(order)
             sends = decision.sends.get(keys[i], ())
-            assert [s.id for s in sends] == [s.id for s in walk.order[head + owed : head + owed + len(sends)]], (
+            assert [s.id for s in sends] == [s.id for s in walk.order[head : head + len(sends)]], (
                 "a decision sends a walk's rows in the order it takes them"
             )
             self.sent += [(i, s.id) for s in sends]
@@ -430,9 +404,7 @@ class _ScoringPhase[K: Hashable]:
         decision that moves its rows."""
         walk = self.walks[i]
         turn = Turn(
-            None if walk is None else list(walk.order),
-            self.block if self.race is not None and not self.trigger.each_read else None,
-            len(self.racing()),
+            None if walk is None else list(walk.order), None if self.race is None else self.block, len(self.racing())
         )
         if (held := self.handed.get(i)) is not None and not turn.moved(held):
             return
@@ -456,14 +428,11 @@ class _ScoringPhase[K: Hashable]:
 
     def first_turn(self) -> bool:
         self.unwalked = [i for i, w in enumerate(self.walks) if w is None or not w.budget]
-        if self.trigger.each_read:
-            self.pass_unwalked(len(self.walks))
         self.decide()
         return self.next_turn()
 
     def pass_unwalked(self, before: int) -> None:
-        """A walk with no row is decided as the turn passes its place: where decisions close
-        blocks, in walk order through the first; else before any call is sent."""
+        """A walk with no row is decided as the turn passes its place, in walk order."""
         while self.unwalked and self.unwalked[0] < before:
             self.close_unread(self.unwalked.pop(0), None, cancel=self.cancels)
 
@@ -501,41 +470,14 @@ class _ScoringPhase[K: Hashable]:
         assert walk is not None
         walk.release()
 
-    def arrive(self) -> None:
-        """``arrival``: the turn passes to the call that returned first, or the one a resume
-        replays next, its row re-seated at its walk's head."""
-        out = set(self.sent)
-        if self.replaying:
-            assert self.replaying[0] in out, "a resume's next read is no call its decisions sent"
-            call = self.replaying[0]
-        elif not (came := [c for c in self.returned if c in out]):
-            return
-        else:
-            call = came[0]
-        i, sid = call
-        walk = self.walks[i]
-        assert walk is not None
-        head = len(walk.results)
-        if walk.order[head].id != sid:
-            rows = walk.order[head:]
-            walk.rank([s for s in rows if s.id == sid] + [s for s in rows if s.id != sid])
-        self.seat(i)
-
     def read(self, i: int, sample: Sample) -> None:
         """A turn's row is read: it leaves the calls out."""
-        call = (i, sample.id)
-        self.sent.remove(call)
-        if call in self.returned:
-            self.returned.remove(call)
-        if self.replaying and self.replaying[0] == call:
-            self.replaying.pop(0)
+        self.sent.remove((i, sample.id))
         # The flight is filed at each read, the act that moves it in the run's own order.
         if self.gauge is not None:
             self.gauge.touch()
 
     async def step(self) -> bool:
-        if self.trigger.reads == "arrival" and (held := self.walks[self.turn]) and held.settling is None:
-            self.arrive()
         walk = self.walks[self.turn]
         assert walk is not None
         armed = _armed(self.session, walk.ctx.kind)
@@ -618,8 +560,6 @@ class _ScoringPhase[K: Hashable]:
         if self.race is None and len(walk.results) == walk.budget:
             # No race decides it: it is done at its last row.
             return self.ends(walk, WalkOutcome())
-        if self.trigger.each_read:
-            self.decide()
         return self.next_turn()
 
     def held(self, walk: Walk) -> int:
@@ -658,26 +598,18 @@ class _ScoringPhase[K: Hashable]:
             self.fill(ahead, armed, self.ceiling if ahead is walk else self.ceiling - 1)
 
     def fill(self, walk: Walk, armed: LookaheadWindow, ceiling: int) -> None:
-        """Up to the press, on the rows its race's last decision ordered: its decided calls, then
-        past them as far as the trigger lets the press."""
-        i = next(i for i, w in enumerate(self.walks) if w is walk)
-        decided = self.owed(i)
-        if not (unsent := walk.unsent(armed.cells, decided, self.trigger)):
+        """Up to the press, on the rows its race's last decision ordered: its decided calls, then past them."""
+        decided = self.owed(next(i for i, w in enumerate(self.walks) if w is walk))
+        if not (unsent := walk.unsent(armed.cells, decided)):
             return
         room = min(self.room(walk, armed, ceiling), max(self.affordable(), walk.rereads_ahead(unsent[0])))
-        for idx in walk.sendable(armed.cells, decided, self.trigger):
+        for idx in walk.sendable(armed.cells, decided):
             if room <= 0:
                 break
-            sample, cell = walk.launch(idx, armed)
-            cell.add_done_callback(partial(self.came, (i, sample.id)))
+            sample, _ = walk.launch(idx, armed)
             room -= 1
             if self.catch_ups is not None:
                 room -= self.start_catch_ups(sample, min(room, self.affordable()))
-
-    def came(self, call: tuple[int, int], cell: asyncio.Future[Any]) -> None:
-        # A handed-back cell never returned: its row is sent again.
-        if not held_out(cell):
-            self.returned.append(call)
 
     async def freed(self) -> None:
         """Until another phase on this machine lands calls or leaves it, and room opens."""
@@ -803,7 +735,7 @@ class _ScoringPhase[K: Hashable]:
     def bank(self) -> None:
         for i, walk in self.racing().items():
             try:
-                sure = walk.bank(self.trigger.sure(len(walk.results), self.owed(i)))
+                sure = walk.bank(len(walk.results) + self.owed(i))
                 self.bank_catch_ups([*sure, walk.settling] if walk.settling else sure)
             except KeyboardInterrupt, asyncio.CancelledError, SendRefusedError:
                 raise
@@ -846,10 +778,7 @@ class _ScoringPhase[K: Hashable]:
 
     def reading(self) -> Flight:
         racing = self.racing()
-        parts = [
-            walk.flight(_armed(self.session, walk.ctx.kind).cells, self.owed(i), self.trigger)
-            for i, walk in racing.items()
-        ]
+        parts = [walk.flight(_armed(self.session, walk.ctx.kind).cells, self.owed(i)) for i, walk in racing.items()]
         winding = sum(1 for call in self.draining if not call.done())
         out_now = sum(p.out for p in parts) + winding
         allowed = sum(p.allowed for p in parts) + winding

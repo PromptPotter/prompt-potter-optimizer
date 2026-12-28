@@ -128,7 +128,7 @@ class CycleRoundsRead(NamedTuple):
     arms: list[CycleArm]
     # Every round it holds a record of, by its election: `None` for one that elected nothing.
     rounds: dict[int, Election | None]
-    # Each `parent`-role arm by (round, key): the candidate its first record names it re-reading.
+    # Each reference by (round, key): the candidate its first record names it re-reading.
     rereads: dict[tuple[int, ArmKey], RoundArm]
     # The first round its own ledger entered, a fork's from its mint: one it states below that, it
     # re-elected (a rebase restates the round it hangs from), never ran.

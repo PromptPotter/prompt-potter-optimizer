@@ -4,8 +4,7 @@ import shlex
 
 from promptpotter.application import account, bulletins
 from promptpotter.application.account import AccountDeleted, AccountKey, MintedToken, RemovedKey
-from promptpotter.application.commands.dispatcher import Dispatched, Replaying
-from promptpotter.config.settings import TERMS_VERSION
+from promptpotter.application.commands.dispatcher import Dispatched
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import (
     AcceptTermsPayload,
@@ -36,22 +35,12 @@ def set_user_settings(dispatched: Dispatched[SetUserSettingsPayload]) -> account
     return account.set_user_settings(dispatched.dispatcher.stores, sent)
 
 
-async def settings_set(replaying: Replaying[SetUserSettingsPayload]) -> account.UserSettings:
-    # Its key names this payload, so the first act set exactly these.
-    return account.UserSettings(demo_mode_enabled=replaying.payload.demo_mode_enabled)
-
-
 def accept_terms(dispatched: Dispatched[AcceptTermsPayload]) -> account.TermsConsent:
     return account.accept_terms(dispatched.dispatcher.stores, dispatched.payload.version)
 
 
-async def terms_accepted(replaying: Replaying[AcceptTermsPayload]) -> account.TermsConsent:
-    # One consent line per act: a retry writes none.
-    return account.TermsConsent(terms_version=TERMS_VERSION, terms_accepted_version=replaying.payload.version)
-
-
 def set_api_key(dispatched: Dispatched[SetApiKeyPayload]) -> AccountKey:
-    """Its row is not `retry_keyed`: no retry is answered as it, so it replays nothing."""
+    """Its row is not `retry_keyed`: its secret joins no id, so no retry is answered as it."""
     payload = dispatched.payload
     return account.put_account_key(dispatched.dispatcher.stores, payload.provider, payload.secret)
 
@@ -60,13 +49,8 @@ def remove_api_key(dispatched: Dispatched[RemoveApiKeyPayload]) -> RemovedKey:
     return account.remove_account_key(dispatched.dispatcher.stores, dispatched.payload.provider)
 
 
-async def key_removed(replaying: Replaying[RemoveApiKeyPayload]) -> RemovedKey:
-    # Its key names this payload, so the first act emptied exactly this slot.
-    return RemovedKey(provider=replaying.payload.provider)
-
-
 def mint_api_token(dispatched: Dispatched[MintApiTokenPayload]) -> MintedToken:
-    """Its row is not `retry_keyed`: its answer is the text's one copy, so it replays nothing."""
+    """Its row is not `retry_keyed`: its answer is the text's one copy."""
     payload = dispatched.payload
     return account.mint_token(dispatched.dispatcher.stores, payload.name, payload.scopes)
 

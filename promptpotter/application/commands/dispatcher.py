@@ -10,11 +10,12 @@ from typing import Annotated, Any, Literal, TypeAliasType, Union, cast, get_args
 from pydantic import BaseModel, TypeAdapter
 
 from promptpotter.application.cycle_addressing import resolve_cycle, resolve_subject
+from promptpotter.application.datasets.draft_build import DraftCampaignWire, read_draft_wire
 from promptpotter.application.datasets.draft_campaign import owned_draft
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle
-from promptpotter.domain.command_effects import LaunchAnswer, LaunchedEffect, NoEffect
+from promptpotter.domain.command_effects import DraftEffect, LaunchAnswer, LaunchedJob, NoEffect, StandingEffect
 from promptpotter.domain.command_events import (
     WORKSPACE_SUBJECT,
     CommandAckRecord,
@@ -45,15 +46,7 @@ from promptpotter.infrastructure.store.command_log import FILER_DIED
 from promptpotter.infrastructure.store.draft_store import DraftClaim
 from promptpotter.infrastructure.store.io import Listening, await_free, cancelled_out
 from promptpotter.infrastructure.store.stores import Stores, resolve_cycle_path
-from promptpotter.shared.errors import (
-    BadRequestError,
-    ConflictError,
-    FileKind,
-    FileUnreadableError,
-    NotFoundError,
-    OperatorInputError,
-    PotterError,
-)
+from promptpotter.shared.errors import BadRequestError, ConflictError, NotFoundError, OperatorInputError, PotterError
 from promptpotter.shared.identity import acting_principal, require_capability
 from promptpotter.shared.named_rows import imported, returned
 
@@ -99,49 +92,6 @@ class CommandCall[P: CommandPayload]:
     @property
     def kind(self) -> CommandKind:
         return self.payload.kind
-
-
-@dataclass(frozen=True, slots=True)
-class Replaying[P: CommandPayload]:
-    """A retry's first act, answered off its end: never off the target it named, which that act
-    may have moved, minted or deleted since. A launch's jobs read live, off *jobs*."""
-
-    stores: Stores
-    jobs: JobRegistry
-    payload: P
-    end: CommandAckRecord
-
-    def misread(self, said: str) -> FileUnreadableError:
-        """Its end acks another kind's effect: the account's command log that holds it."""
-        return FileUnreadableError(FileKind.COMMAND_LOG, path=str(self.stores.commands.path), reason=said)
-
-
-type Replay[R] = Callable[[Replaying[Any]], Awaitable[R]]
-
-
-# What a deduped retry answers for a command whose applied form answers nothing either.
-async def _no_body(_: Replaying[Any]) -> None: ...
-
-
-@dataclass(frozen=True, slots=True)
-class Handled[R]:
-    """What a handler's *answer* cannot say: the ack its end files (`accepted` leaves the loop to end it), the loop's
-    *word* on what it accepted, awaited past that ack where the loop judges it and raising what the loop refused,
-    and the effect that ack names where no rule derives it (`_effect`). A bare answer ends `applied`."""
-
-    answer: R
-    ack: CommandAckStatus = "applied"
-    effect: CommandEffect | None = None
-    word: Callable[[], Awaitable[None]] | None = None
-
-
-def _effect(handled: Handled[Any]) -> CommandEffect:
-    """The effect its end names: the handler's where it set one, else a launch's its every job, any other none."""
-    if handled.effect is not None:
-        return handled.effect
-    if isinstance(handled.answer, LaunchAnswer):
-        return LaunchedEffect(launches=handled.answer.launches)
-    return NoEffect()
 
 
 @dataclass(frozen=True, slots=True)
@@ -205,8 +155,11 @@ class Opened[R, P: CommandPayload]:
     act: Coroutine[Any, Any, CommandOutcome[R, P]]
 
 
-# A kind's handler: what its row names, its act after the filing, `async` or a plain `def` run off the loop.
+# A kind's handler: what its row names, its act after the filing, `async` or a plain `def` run off the loop. One
+# answering a `StandingEffect` ends `accepted`, left for the loop to end; any other `applied`.
 type Handler = Callable[[Any], object]
+# What its row's `word` names: the loop's word on a press it accepted, raising what the loop refused.
+type Word = Callable[[CommandDispatcher, Any, str], Awaitable[None]]
 
 
 def addressed[P: CommandPayload](stores: Stores, payload: P) -> P:
@@ -250,27 +203,26 @@ def launches(kind: CommandKind) -> bool:
 
 
 def command_answer(kind: CommandKind) -> object | None:
-    """The modelled answer of the kind's handler (`R`, or a `Handled[R]`'s), what every door answers; `None` where it
-    answers nothing and the door the record instead. Any other `R` no wire model carries is refused here."""
+    """The modelled answer of the kind's handler, what every door answers; `None` where it answers nothing, or what its
+    press stands for, and the door the record instead. Any other no wire model carries is refused here."""
     applied = returned(handler_of(kind))
-    if get_origin(applied) is Handled:
-        (applied,) = get_args(applied)
-    if applied is None or applied is type(None):
-        return None
     if isinstance(applied, TypeAliasType):
         applied = applied.__value__
     # A discriminated union is carried whole (its discriminator is the answer's shape); its arms are what it annotates.
     carried = get_args(applied)[0] if get_origin(applied) is Annotated else applied
     arms = get_args(carried) if get_origin(carried) in (Union, types.UnionType) else (carried,)
+    if all(arm in (None, type(None), StandingEffect) for arm in arms):
+        return None
     if all(arm is type(None) or (isinstance(arm, type) and issubclass(arm, BaseModel)) for arm in arms):
         return applied
     raise TypeError(f"{kind} applies {applied!r}, which no wire model carries")
 
 
 def keeps_answer(kind: CommandKind) -> bool:
-    """A task kind's modelled answer is kept on its end: its task's result and its retry answer
-    the act's own, whatever became of its target since. A launch's is its jobs, read live."""
-    return kind.answering == "task" and command_answer(kind) not in (None, LaunchAnswer)
+    """A modelled answer is kept on its end: its task's result and its retry answer the act's own, whatever became of
+    its target since. Read live instead: a launch's jobs and a draft. A secret's act answers no retry, so none is
+    kept."""
+    return kind.retry_keyed and command_answer(kind) not in (None, LaunchAnswer, DraftCampaignWire)
 
 
 def kept_answer_shape(kind: CommandKind) -> TypeAdapter[Any] | None:
@@ -279,23 +231,6 @@ def kept_answer_shape(kind: CommandKind) -> TypeAdapter[Any] | None:
 
 def kept_answer(kind: CommandKind, end: CommandAckRecord) -> object:
     return cast(TypeAdapter[Any], kept_answer_shape(kind)).validate_python(end.answer)
-
-
-async def _kept(replaying: Replaying[Any]) -> object:
-    return kept_answer(replaying.payload.kind, replaying.end)
-
-
-def replay_of(kind: CommandKind) -> Replay[Any]:
-    """How a retry of *kind* answers its first act: the replay its row names, else what its end
-    kept, else nothing for a kind that answers nothing. A kind whose end keeps its answer
-    (`keeps_answer`), or that answers nothing and whose loop judges nothing (`Handled.word`), names none."""
-    if kind.replay is not None:
-        return cast(Replay[Any], imported(_HANDLER_PACKAGE, kind.replay))
-    if keeps_answer(kind):
-        return _kept
-    if command_answer(kind) is None:
-        return _no_body
-    raise TypeError(f"{kind} answers a retry with nothing its end keeps; its row names no replay")
 
 
 @contextlib.asynccontextmanager
@@ -335,23 +270,15 @@ class CommandDispatcher:
 
     @overload
     async def answer[R, P: CommandPayload](
-        self, handler: Callable[[Any], Awaitable[Handled[R]]], call: CommandCall[P]
-    ) -> CommandOutcome[R, P]: ...
-    @overload
-    async def answer[R, P: CommandPayload](
         self, handler: Callable[[Any], Awaitable[R]], call: CommandCall[P]
-    ) -> CommandOutcome[R, P]: ...
-    @overload
-    async def answer[R, P: CommandPayload](
-        self, handler: Callable[[Any], Handled[R]], call: CommandCall[P]
     ) -> CommandOutcome[R, P]: ...
     @overload
     async def answer[R, P: CommandPayload](
         self, handler: Callable[[Any], R], call: CommandCall[P]
     ) -> CommandOutcome[R, P]: ...
     async def answer(self, handler: Handler, call: CommandCall[Any]) -> CommandOutcome[Any, Any]:
-        """`dispatch`, its answer typed by *handler*'s own (a `Handled`'s `R`): refused unless *handler*
-        is the one the call's row names, so the type a caller reads is what the act answers."""
+        """`dispatch`, its answer typed by *handler*'s own: refused unless *handler* is the one the call's row names,
+        so the type a caller reads is what the act answers."""
         if handler is not handler_of(call.kind):
             raise TypeError(f"{call.kind} is answered by {call.kind.handler}, not {handler!r}")
         return await self.dispatch(call)
@@ -383,7 +310,7 @@ class CommandDispatcher:
             if found is not None:
                 record, end = found
                 accepted = CommandAcceptedBody(command_id=record.command_id, subject=subject)
-                return Opened(accepted, self._replayed(call.payload, accepted, end))
+                return Opened(accepted, self._replayed(call.payload, accepted, record, end))
         match call.payload:
             case CyclePayload():
                 return await self._on_cycle(call, recorded)
@@ -422,11 +349,28 @@ class CommandDispatcher:
             return (await Listening().until(ended, commands.path))[0]
 
     async def _replayed(
-        self, payload: CommandPayload, accepted: CommandAcceptedBody, end: CommandAckRecord
+        self, payload: CommandPayload, accepted: CommandAcceptedBody, filed: CommandRecord, end: CommandAckRecord
     ) -> CommandOutcome[object, Any]:
-        replaying = Replaying(self.stores, self.job_registry, payload, end)
-        result = await replay_of(payload.kind)(replaying)
-        return CommandOutcome(payload=payload, accepted=accepted, result=result, ack=end.status)
+        """A retry's answer, off the first act's end: never off the target it named, which that act may have moved,
+        minted or deleted since."""
+        kind, jobs = filed.kind, self.job_registry
+        result: object = None
+        if isinstance(end.effect, DraftEffect):
+            result = await read_draft_wire(self.stores, owned_draft(self.stores, end.effect.draft_id))
+        elif launches(kind):
+            asked = await asyncio.to_thread(jobs.launched_by, filed.command_id, principal_id=filed.issued_by.id)
+            result = LaunchAnswer(command_id=filed.command_id, launches=[LaunchedJob.of(job) for job in asked])
+        elif keeps_answer(kind):
+            result = kept_answer(kind, end)
+        reached = await self._reached(payload, filed.command_id, end.status)
+        return CommandOutcome(payload=payload, accepted=accepted, result=result, ack=reached)
+
+    async def _reached(self, payload: CommandPayload, command_id: str, ack: CommandAckStatus) -> CommandAckStatus:
+        """Where its caller reads it: past the loop's word on it, where its kind's row names one."""
+        if payload.kind.word is None:
+            return ack
+        await cast(Word, imported(_HANDLER_PACKAGE, payload.kind.word))(self, payload, command_id)
+        return "applied"
 
     def _filed_on(self, payload: CommandPayload) -> tuple[CommandPayload, str]:
         """*payload* as it is filed, a cycle's address whole from the account's tree, and the subject it is filed on,
@@ -537,24 +481,26 @@ class CommandDispatcher:
         try:
             try:
                 if inspect.iscoroutinefunction(handler):
-                    answered = await handler(dispatched)
+                    applied = await handler(dispatched)
                 else:
-                    answered = await asyncio.to_thread(handler, dispatched)
-                handled = answered if isinstance(answered, Handled) else Handled(answered)
+                    applied = await asyncio.to_thread(handler, dispatched)
             except Exception as exc:
                 ended = True
                 refusal = Refusal.of(exc) if isinstance(exc, PotterError) else None
                 await end("rejected", detail=str(exc), refusal=refusal)
                 raise
-            applied = handled.answer
+            ack: CommandAckStatus = "applied"
+            effect: CommandEffect = NoEffect()
+            if isinstance(applied, StandingEffect):
+                ack, effect, applied = "accepted", applied, None
+            elif isinstance(applied, DraftCampaignWire):
+                effect = DraftEffect(draft_id=applied.draft_id)
             kept = filed_dump(applied) if keeps_answer(kind) else None
             ended = True
-            await end(handled.ack, effect=_effect(handled), answer=kept)
+            await end(ack, effect=effect, answer=kept)
         except BaseException as exc:
             if not ended:
                 await end("cancelled", detail=f"interrupted: {type(exc).__name__}")
             raise
-        if handled.word is not None:
-            await handled.word()
-        reached = handled.ack if handled.word is None else "applied"
+        reached = await self._reached(call.payload, command_id, ack)
         return CommandOutcome(payload=call.payload, accepted=accepted, result=applied, ack=reached)

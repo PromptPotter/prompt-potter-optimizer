@@ -8,7 +8,7 @@ blind to every outcome:
 |---|---|---|---|
 | **Round draw** | Which samples does the round score? | `AdaptiveQueue.draw`: a seeded uniform draw, stratum-covered | **Between** rounds — ranks on no outcome and no ability; the line's unseen rows first (§ The between-round draw) |
 | **Acquisition score** | Which sample is hardest to call? | `pick_value = decision_information_gain + delta_learning_gain` | the hard-samples ranking alone |
-| **Round order** | In what order do we score the round's samples? | `row_policy.py::send_rows` | **Within** a round — over the draw alone, never a row past it |
+| **Round order** | In what order do we score the round's samples? | `race.py::Test.decide` | **Within** a round — over the draw alone, never a row past it |
 
 **Under `pobb.row_choice: random` there is no online per-sample re-fit** — every walk reads the draw
 in its own order (§ The round order); potter's default, `informative`, reorders it by information,
@@ -315,12 +315,11 @@ it, so the race, the adopted's re-score and the election read one set of rows.
 
 **`pobb.row_choice: informative`** (potter's default): at every block's open the race
 takes each walk's next rows of the draw by Fisher information (`rasch.py::most_informative`), δ read
-off the ruler and θ by `pobb.refit`: `per_round` the adopted's on the ruler seated at the round's
-start, `per_decision` (the default) the survivors' in PoBB's last field fit, linked onto that ruler
-on the cells it carries (`rasch.py::theta_on_ruler`). A cold ruler tells every row alike, so the draw's
+off the ruler and θ the survivors' in PoBB's last field fit, linked onto that ruler on the cells it
+carries (`rasch.py::theta_on_ruler`); until one fits, the adopted's on the ruler seated at the round's start. A cold ruler tells every row alike, so the draw's
 order stands. An arm cut short read the rows its race chose, no blind prefix; the election pairs it
 with the adopted on the rows both answered. Every survivor answers the same next
-row under `pobb.shape: per_candidate` (the default), rows of its own under `per_round`. The adopted walks the
+rows. The adopted walks the
 draw beside them (`runner/measure.py::measure_population`), so PoBB's field holds it on rows the arms raced.
 
 **PoBB reads every answered cell** (`race.py::PoBBCheck.check`), on the ruler and off it: an
