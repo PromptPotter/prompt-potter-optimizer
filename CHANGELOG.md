@@ -21,19 +21,23 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The check-in decides by itself whether the answers are a fixed list of labels** where your rows or files show it, and asks only when unsure. Until now you confirmed it each time.
 - **An answer in the check-in joins the task's text**, and an edit keeps the other open questions. Until now each edit cleared them, and an answer replaced the text.
 - **potter's writer reads every edit the last rounds tried**, where a long list was cut before. A long opening that every question shares is shown once, so each excerpt shows the question's own part.
+- **potter's critique looks for the rule behind the misses**: it reads every question the parent answered, the right ones too, and writes down which condition calls for which answer before it names a failure. On ten datasets that follow an unwritten rule its prompts ended about 12 points higher in our test; seven ordinary ones showed no clear gain. A run costs about a fifth more.
 - **potter's second layer judges the edits**: whether they differ enough and aim at real failures. Its note reaches the writer until a round wins. Until now its reasons reached no other layer.
 - **The admin bot's daily visitor message names the install's address and counts a scraper as no person**: a person's browser ran a page of the app. Its "unsure" line is gone.
 - **Picked rounds add up on the page**: with samples or rounds picked, the chart compares candidates only on the questions the origin and those rounds' winners all answered. The rest are drawn dashed.
 - **Picking questions no longer moves a round's winner** in the candidates' tree: the winner is the one the run chose, and the levels answer the pick. The run left behind by a rewind names the formula its comparison is read under, and a metric of your own shows its formula's unit, or none.
+- **A candidate pinned under another formula is read as the tree reads it**: the run's own recorded choices are made again, and the page names the round and the kind of choice that would have gone another way. Until now the page had a rule of its own, which missed early cuts.
 - **Every winner is asked the origin's first 20 questions** (`origin_panel_cells`, was 0), so its lift over the origin shows by default. That is up to 20 more answers per winner, and no decision reads them. A larger value than the origin was asked is no longer refused.
 - **A candidate says in one sentence why it won or lost**, beside its score on every page and at the terminal.
 - **Verify says its price before you press it**, and its result stands beside the candidate's score.
 - **Every optimizer offers the same ten models**, and a free account sees those its start takes. An install's own free-tier file or optimizer manifest deletes its model list.
 - **A start is refused where it asks for what will not be sent**: a host on a TermNorm node, or a thinking level the model does not offer. Both were taken in silence.
 - **Resume and Fork say at the press why they cannot run**: the backend gives no answer within 5 seconds, the definition changed, or the money does not reach. Until now the run began first and then stopped.
-- **Forking a side branch leaves the running campaign running.** A rewind takes the line, so it still pauses it.
+- **Forking a side branch leaves the running campaign running.** A rewind takes the line, so it still pauses it. The campaign's row in the sidebar names a fork that runs beside it, and Steer & fork takes a higher spend cap where the running campaign holds all of the old one.
 - **A refused edit puts its box back** to the value that runs, with the reason under it, and a Start pressed from that box sends nothing. Until now `12.5` in `max_tokens` and then Start used the draft up.
-- **Someone reading a run that is not theirs reads its limits and settings as text**, where disabled boxes and a locked switch stood.
+- **On Windows a campaign can be deleted while its trace is being sent.** The delete stopped half way and left the campaign in no list. A page open on a campaign of many runs no longer holds two threads for each of them.
+- **A refused text names its field and its limit**: "origin_prompts.llm_only.persona: String should have at most 16384 characters", where it said "object or null".
+- **Someone reading a run that is not theirs reads its limits and settings as text**, where disabled boxes and a locked switch stood. Its samples are said to be not theirs to read, where the page said there were none.
 - **A score is always named and reads alike**: "fitness 85% against C0's 25%", with the rule that chose at a tie. A plain score shows three digits. The chart's reading line, Leader's table, the constant's floor and the origins' list say it too, and potter's, levi's and gepa's prompts.
 - **Dropped rows whose answer is an object**, `{"vendor": "Alder", "total": 12.5}`, **are graded field by field**, and the critique reads which field a reply missed. Until now only lists of accepted values were recognised.
 - **A rewind onto a formula whose grader never saw the kept rounds is refused**, naming the grader, where it went on from rounds that read unscored.
@@ -70,6 +74,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **The working copies of each run's log**, kept under `.cache/fold-checkpoints`. The first page after a restart takes some three seconds longer with 18 runs. Delete that folder: `land-data` refuses files it no longer names. Delete `measurements/sample_folds` with it: the tally of settings that peaked and questions that always fail is gone too, and no page showed it. The storage page's row, `working_copy_bytes` and the `home:fold-checkpoints` health line go with them.
 - **`optimization.determinism.seed`**: no call ever sent it. A file that states it is refused until the line is deleted.
 - **Bundled prices of hosts PromptPotter does not call.** It ships those of openai, openrouter, anthropic and groq; any other host has a price from the first daily download.
+- **`RATE_LIMITS`**, and with it the slowing down ahead of a provider's limit. On Groq or OpenAI direct a run now meets the limit, waits and goes on, as it does everywhere else. A `.env` that still sets it loads, and the line is not read: delete it.
 
 ## [0.9.3] — 2026-12-27
 

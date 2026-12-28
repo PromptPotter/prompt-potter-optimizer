@@ -859,8 +859,8 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
         offered_rename=sum(SCHEMA_RENAME_PARAM in json.dumps(request) for request in sent),
         # Those shown an arm of a round a fork dropped (`optimizer_contract.py::Dropped`).
         shown_dropped=sum("(off the line)" in json.dumps(request) for request in sent),
-        # The critiques shown a run's reply as its transcript, since its solver files no reasoning apart.
-        shown_reply=sum("MODEL REPLY" in p.read_text() for p in (workspace / "requests").glob("L1Crit*")),
+        # Those shown a run's reply as its transcript, since its solver files no reasoning apart.
+        shown_reply=sum("MODEL REPLY" in json.dumps(request) for request in sent),
         holds=await hold_up_doors(stores, session.hop, list(cycles)),
     )
 

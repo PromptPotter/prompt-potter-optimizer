@@ -10,8 +10,8 @@ from promptpotter.domain.phases import StopReason, stop_reason_outcome
 
 def test_a_line_forking_at_every_l2_spends_one_budget_and_steers_l1(legs: Legs) -> None:
     """Potter's rebase: each fork ends on no failure, the line's forks spend one round budget
-    between them, the line ends past its rebase, L2's steer and an arm a fork dropped reach an L1 send,
-    none offers the lever the wire withholds, and a critique reads a traceless solver's reply."""
+    between them, the line ends past its rebase, L2's steer, an arm a fork dropped and a traceless solver's
+    reply reach an L1 send, and none offers the lever the wire withholds."""
     read = leg_read(legs("potter", REBASED))
     assert read["fork_ends"] and None not in read["fork_ends"], read["fork_ends"]
     assert not any(stop_reason_outcome(StopReason(end)).exit_code for end in read["fork_ends"]), read["fork_ends"]

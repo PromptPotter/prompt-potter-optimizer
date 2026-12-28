@@ -8,7 +8,7 @@ Every optimizer LLM node renders an `OptimizerPromptTemplate`, whose `RENDER_ORD
 
 ## Injection map
 
-Every registered signal (left) and the optimizer nodes it fills (right). A plain edge into a node is that node's floor, its member's `layout_spec` (`dispatch/layout.py::L1_GENERATE_LAYOUT` and its three siblings); `critique_axes` alone is filled into prose, `l1_critique`'s instruction.
+Every registered signal (left) and the optimizer nodes it fills (right). A plain edge into a node is that node's floor, its member's `layout_spec` (`dispatch/layout.py::L1_GENERATE_LAYOUT` and its three siblings); `critique_axes`, `critique_notes` and `critique_notes_key` alone are filled into prose, `l1_critique`'s own.
 
 - **Amber pill** — an optimizer node: the four LLM prompts, plus L1_SCORE, the deterministic measured round.
 - **Orange** — a deterministic input; **white** — one an LLM node wrote.
@@ -43,6 +43,7 @@ flowchart LR
     ST[sample_transcripts]:::det
     MM[mutation_memory]:::det
   end
+  PR[parent_rows]:::det
   subgraph MENUS[" "]
     TC["task_context<br/>operator-authored, frozen"]:::det
     PPC[pipeline_param_catalogue]:::det
@@ -71,7 +72,7 @@ flowchart LR
     CAT[l1_signal_catalogue]:::det
     L2R[l2_recombination_pool]:::det
   end
-  CAX["critique_axes<br/>in the instruction's prose"]:::det
+  CAX["critique_axes · critique_notes · critique_notes_key<br/>in the node's prose"]:::det
   style FRAME fill:none,stroke:#888,stroke-dasharray: 5 5
   style STRAT fill:none,stroke:#888,stroke-dasharray: 5 5
   style ROWS fill:none,stroke:#888,stroke-dasharray: 5 5
@@ -93,6 +94,7 @@ flowchart LR
 
   %% the measured round
   L1S --> ROWS
+  L1S --> PR
   L1S --> HEALTH
   L1S --> L1W
   L1S -->|paired_election| RP
@@ -106,7 +108,9 @@ flowchart LR
   STRAT --> L2P
   STRAT --> L3P
   ROWS --> L1G
-  ROWS --> L1C
+  PR --> L1C
+  DM --> L1C
+  MM --> L1C
   MM --> L2P
   MENUS --> L1G
   RP --> L1G
@@ -147,7 +151,7 @@ The registered signals are every `@signal(…)` under `dispatch/injections/` —
 
 | where it is produced | the bound that judges it |
 |---|---|
-| an LLM optimizer output (`plan`, `critique`, an L2/L3 field) | a `_truncate*` validator on the response model (`dispatch/schemas.py`) — the parse boundary, never a wire `maxLength` ([`structured-output.md`](../research/structured-output.md) § Enforcement is provider-dependent) |
+| an LLM optimizer output (`plan`, `critique`, an L2/L3 field) | a `_truncate*` validator on the response model (`dispatch/schemas.py`) — the parse boundary, never a wire `maxLength` ([`structured-output.md`](../research/structured-output.md) § Enforcement is provider-dependent) but on the critique's `notes`, which no prompt reads |
 | operator-authored framing (`task_context`) | `TaskDecomposition.check_budget` at mint — per field and in total; a shipped one at `landing.py::entry_root` (`dataset_access.py::check_shipped_framings`) |
 | a derived/measurement view | its own `*_RENDER_CAP` top-K, bounding rows rather than characters |
 
@@ -163,10 +167,10 @@ Ordering and caps live at each `@signal`; here only the role and the rule a read
 
 **Round-end measurement** (L1_SCORE + L1_CRITIQUE):
 
-- **`diagnostics`** ← a STATUS prefix, the fenced `RoundDiagnostics` body (`compute_round_diagnostics`, least-actionable last), and EVOLUTION — what each election decided (`domain/run_standing.py::rounds_without_advance`, each round's `Election.advance`), then the newest crown over the adopted on its round's draw (`Election.crown`), rows no line member had read. No fitness column and no origin-panel line: a round's fitness sits on cells the next round re-picks, and the panel decides nothing.
+- **`diagnostics`** ← a STATUS prefix, the `RoundDiagnostics` body (`compute_round_diagnostics`, least-actionable last), and EVOLUTION — what each election decided (`domain/run_standing.py::rounds_without_advance`, each round's `Election.advance`), then the newest crown over the adopted on its round's draw (`Election.crown`), rows no line member had read. No fitness column and no origin-panel line: a round's fitness sits on cells the next round re-picks, and the panel decides nothing.
 - **`l1_failures`** [fenced] ← the last measured round's arms + `Cycle.runtime_failures`; its runtime config shows only the keys L1 may set.
 - **`guard_breaches`** ← `L2Memory.guard_breaches`, `L3Memory.guard_breaches`. Evidence values render only where they name a closed vocabulary; an LLM-authored placeholder reports its size, so no untrusted content reaches the unfenced block.
-- **`critique`** ← `PotterView.critique`. **A cluster spans at least two rows the panels marked, or it is not one**: `dispatch/schemas.py::critique_response_model` drops it at parse, keeping the reply's others, against `panels.py::clustered_sample_ids`. The detectable move is no floor on it: it says what a round can separate, never what a mechanism is. The generator answers `targets_rows` as `[#id]` marks, scored by `behavior_checks.py` — an id is checkable, a label is coined freely.
+- **`critique`** ← `PotterView.critique`. The node names the rule behind the misses: its `notes` write each condition with its answer and test it on every row of `parent_rows`, before any cluster, and are asked only where the rows hold true answers to group by (`critique_notes`); `l1.py::distil_critique` files them in the round's log alone. **A cluster spans at least two rows the panels marked, or it is not one**: `dispatch/schemas.py::critique_response_model` drops it at parse, keeping the reply's others, against `panels.py::clustered_sample_ids`. The detectable move is no floor on it: it says what a round can separate, never what a mechanism is. The generator answers `targets_rows` as `[#id]` marks, scored by `behavior_checks.py` — an id is checkable, a label is coined freely.
 
 **Strategic, persistent:**
 
@@ -174,9 +178,9 @@ Ordering and caps live at each `@signal`; here only the role and the rule a read
 
 **Cross-round derived:**
 
-- **Panels** (`injections/panels.py`): `escalation_panel` (stall depth + `exploration_budget`, which gates the empty citation, `stall_exploration`; under them L2's note on the edits tried, until the line advances, `records.py::L2Memory.standing_note`) · `evidence_health` (per-node failure rates — an upstream fault no param mutation fixes) · `answer_distribution` (the collapse detector, on L1's floor; silent where the scored reply's form names no closed set, `ReplyForm.one_of`; `domain/scoring.py::constant_answer` is the floor, which the origin round's health serves paired) · `failing_samples` (one row per miss of the parent's own cells, the parent by its label, `domain/round.py::walked_labels`, `node_context.py::BenchLineage.own_rows`, easiest-first on the locked δ ruler; its query whole, or its own part's head and tail with the cut marked, the opening every missed query shares said once, `panels.py::_query_excerpt`, the one cut a query takes in any panel, so `bundle.py::MISS_PANEL_CHARS` sets how many rows show; once clustered, only rows the clusters span, one of each in turn, or any where they span none of the parent's misses; never a tally by label) · `sample_transcripts` (the parent's lowest-scoring misses first, in turn with the runs of the line's newest `transcript_rounds` rounds and the cells edits keep losing, as many and as long as the node's `knobs.py::TranscriptKnobs` declare, on the critique's mandatory set; `transcript_chars: unbounded` shows a row whole, its query, gold, reply and grader's reason too, `panels.py::_RowCuts`; a looping run, `dispatch/bundle.py::LOOP_NOVELTY`, head and tail; what a row's run said is `node_context.py::BenchTarget.transcript`, an L4 cell's inner campaign read where it ran, else the reasoning trace, else the reply whole, whose end no row then repeats) · `mutation_memory` (the cells edits keep missing, then every measured edit of the newest `bundle.py::MEMORY_ROUND_CAP` rounds, an older round's mechanism shortened and none dropped, by its election's own verdict, `panels.py::_Edit.verdict`, and its pair as its round filed it, the arm that led with the cells it gained and lost, `application/scoring/paired.py::flipped_keys`; an idea tried before carries no mark, no test telling one on its stated mechanism) · the **decision frame**: `measurand` (what ELECTS, θ ± se), `detectable_move` (in rows), `confounds` (silent when none), `budget_state` (the one non-citable member).
+- **Panels** (`injections/panels.py`): `escalation_panel` (stall depth + `exploration_budget`, which gates the empty citation, `stall_exploration`; under them L2's note on the edits tried, until the line advances, `records.py::L2Memory.standing_note`) · `evidence_health` (per-node failure rates — an upstream fault no param mutation fixes) · `answer_distribution` (the collapse detector, on L1's floor; silent where the scored reply's form names no closed set, `ReplyForm.one_of`; `domain/scoring.py::constant_answer` is the floor, which the origin round's health serves paired) · `failing_samples` (one row per miss of the parent's own cells, the parent by its label, `domain/round.py::walked_labels`, `node_context.py::BenchLineage.own_rows`, easiest-first on the locked δ ruler; `bundle.py::MISS_PANEL_CHARS` sets how many rows show; once clustered, only rows the clusters span, one of each in turn, or any where they span none of the parent's misses; never a tally by label) · `sample_transcripts` (the parent's lowest-scoring misses first, in turn with the runs of the line's newest `transcript_rounds` rounds and the cells edits keep losing, as many and as long as the node's `knobs.py::TranscriptKnobs` declare; `transcript_chars: unbounded` shows a row whole; a looping run, `dispatch/bundle.py::LOOP_NOVELTY`, head and tail; what a row's run said is `node_context.py::BenchTarget.transcript`, an L4 cell's inner campaign read where it ran, else the reasoning trace, else the reply whole) · `parent_rows` (on the critique's mandatory set: every row of the parent's own in one line, the misses first, then the rows it gets right, each question cut to what their number leaves it of `bundle.py::PARENT_ROWS_CHARS`; where a verifier graded them all, which leaves no true answer to read, `sample_transcripts` and `failing_samples` in its place) · `mutation_memory` (the cells edits keep missing, then every measured edit of the newest `bundle.py::MEMORY_ROUND_CAP` rounds, an older round's mechanism shortened and none dropped, by its election's own verdict, `panels.py::_Edit.verdict`, and its pair as its round filed it, the arm that led with the cells it gained and lost, `application/scoring/paired.py::flipped_keys`; an idea tried before carries no mark, no test telling one on its stated mechanism) · the **decision frame**: `measurand` (what ELECTS, θ ± se), `detectable_move` (in rows), `confounds` (silent when none), `budget_state` (the one non-citable member). **`parent_rows`, `failing_samples` and `sample_transcripts` say what decides a row in one form, `panels.py::_outcome`**, after its question by `panels.py::_query_excerpt`, the one cut a query takes: whole, or its own part's head and tail with the cut marked, the opening every query shares said once.
 - **Capability directives** (`injections/layer_state.py`: `rebase_capability`, `terminate_capability`) ride the layout channel — on the `l2_context`/`l3_plan` floors AND mandatory sets, so no prose rewrite can drop them; the config bit is the one way to silence one. `reelect_capability` rides `rebase_capability`'s directive: it adds `fork_proposal.stand_on` and the ELECTIONS table (each round's pick and how it won, its later reads as parent, the arms it beat), the one carrier of the labels `stand_on` names, so it renders only beside the field. Under L4, `l1_generate`'s prose token `{{n_variants}}` is a declared `template_variables` token of its outer node, guarded as any target's (`bench/children.py::placeholder_failures`).
-- **Directives a layer cannot cite**: `critique_axes` (the axes a critique may name, the running nodes' param keys the wire offers, `dispatch/l1_wire_schema.py::offers_param`, `layer_state.py::critique_axes`; the same list `critique` filters `suggested_axes` by) · `skill_tiers` (the SKILL.md tier ladder, rendered only where the target is delivered on demand, on the `l2_context` and `l3_plan` floors) · `l3_to_l2_note` (L3's note to L2, `L3Memory.note`, on `l2_context`'s floor).
+- **Directives a layer cannot cite**: `critique_axes` (the axes a critique may name, the running nodes' param keys the wire offers, `dispatch/l1_wire_schema.py::offers_param`, `layer_state.py::critique_axes`; the same list `critique` filters `suggested_axes` by) · `critique_notes` and `critique_notes_key` (the ask for `notes` and its line of the reply form, silent on a verifier's rows, whose reply schema then holds no such field) · `skill_tiers` (the SKILL.md tier ladder, rendered only where the target is delivered on demand, on the `l2_context` and `l3_plan` floors) · `l3_to_l2_note` (L3's note to L2, `L3Memory.note`, on `l2_context`'s floor).
 
 **Current state:**
 
@@ -196,7 +200,7 @@ Ordering and caps live at each `@signal`; here only the role and the rule a read
 
 | Signal | Fields |
 |---|---|
-| `diagnostics` | STATUS `fires`🧩 `stall_count`🧩 · body `samples`🧩 (`terminal_node`🧩 `query`🧩 `predicted`🧩 `ground_truth`🧩 `rank`🧩 `gt_in_source`🧩 `gt_in_ranked`🧩) `near_misses`🧩 `rank_buckets`🧩 `top_k_accuracy`🧩 `error_rate`🧩 `warning_rate`🧩 `l1_yield`🧩 · EVOLUTION `l1_stall_depth`🧩 `advance`🧩 `crown`🧩 `headline`🧩 |
+| `diagnostics` | STATUS `fires`🧩 `stall_count`🧩 · body `rank_buckets`🧩 `top_k_accuracy`🧩 `error_rate`🧩 `warning_rate`🧩 `l1_yield`🧩 · EVOLUTION `l1_stall_depth`🧩 `advance`🧩 `crown`🧩 `headline`🧩 |
 | `l1_failures` | validation `axis`🧩 `value`🧩 `reason`🧩 `allowed`🧩 `l1_parse_failure`🧩 · runtime `owner`🧩 `dominant_warning`🧩 `degraded_rate`🧩 `total_scored`🧩 `observed`🧩 |
 | `guard_breaches` | `validator_id`🧩 `evidence`🧩, per layer |
 | `critique` | `fix_axis`🧩 `priority_fix`🧩 `suggested_axes`🧩 `failure_highlights`🧩 (`mechanism`🧩 `sample_ids`🧩 `claim`🧩) |
@@ -204,8 +208,9 @@ Ordering and caps live at each `@signal`; here only the role and the rule a read
 | `escalation_panel` | `exploration_budget`🧩 `l1_stall_depth`🧩 `L2Memory.note`🧩 |
 | `evidence_health` | `node_failure_rates`🧩 `evidence_starved_node`🧩 |
 | `answer_distribution` | the `graded_answer`🧩 tally · the truths' tally · `constant_answer`🧩 against the parent's fitness, all on the parent's own rows |
-| `failing_samples` | `sample_tag`🧩 `delta`🧩 `query`🧩 `span`🧩 `ground_truth`🧩 each keyed `parts`🧩 key below its top `predicted`🧩 the transcript's last step · verifier-graded `fitness`🧩 `outcome_note`🧩 `turns`🧩 `step_tokens`🧩 |
-| `sample_transcripts` | `sample_tag`🧩 `query`🧩 the transcript (`reasoning_trace`🧩, the reply where there is none, or an L4 cell's inner run: per round its ending and calls, the field its critique's fix names, each arm's edit, outcome, `fitness`🧩 and lift; each rebase; last, the run's account) `span`🧩 `ground_truth`🧩 `predicted`🧩 · verifier-graded `fitness`🧩 · each grader's verdict (`row_diagnostics.py::grader_readings`) · a lost cell's `lost`🧩 `tried`🧩 `by`🧩 `hit`🧩 |
+| `failing_samples` | a `parent_rows` line · `delta`🧩 the transcript's last step |
+| `sample_transcripts` | what a `parent_rows` line holds · the transcript (`reasoning_trace`🧩, the reply where there is none, or an L4 cell's inner run: per round its ending and calls, the field its critique's fix names, each arm's edit, outcome, `fitness`🧩 and lift; each rebase; last, the run's account) · a lost cell's `lost`🧩 `tried`🧩 `by`🧩 `hit`🧩 |
+| `parent_rows` | `sample_tag`🧩 `query`🧩 a miss's `span`🧩, else the end of `predicted`🧩 · `ground_truth`🧩, of an object answer both by the fields the misses lost · each keyed `parts`🧩 key below its top · a miss's place of the truth in each node's candidates (`row_diagnostics.py::truth_ranks`), grader verdict (`row_diagnostics.py::grader_readings`) and output ceiling · verifier-graded `fitness`🧩 `outcome_note`🧩 `turns`🧩 `step_tokens`🧩 |
 | `mutation_memory` | per edit `label`🧩 and its makers' (`panels.py::_made_from`), `fitness`🧩 against that of the arm its round read it against, `composite`🧩, its `mechanism`🧩 (L1's, the child's `changes_description`), `gained`🧩 `lost`🧩, and of its targets the ones it got right and the ones still wrong (`Round.on_targets`); none for an arm refused before a cell, which tested no idea (`l1_failures` says why); an arm of a round a fork left (`PotterView.dropped`) marked off the line · the cells edits keep missing that the parent does not, the arm that `hit`🧩 each, `lost`🧩 of `tried`🧩 |
 | `measurand` | the `composite` role's part by its name🧩 · `parent_ability`🧩's `theta`🧩 `se`🧩 where it is a reading · the arm's `levels`🧩 under a charged formula |
 | `detectable_move` | `detectable_rows`🧩: the expected information of `latest_sample_keys`🧩 at `parent_ability`🧩 where it is a reading, both arms, at `admission`🧩 |
@@ -229,7 +234,7 @@ Ordering and caps live at each `@signal`; here only the role and the rule a read
 ## Mechanics
 
 - `facade.py::PotterView` reads the node's own context, whose LAST round the bench folds in (`Cycle.absorb_round`) before its adapters run, so `l1_critique` reads the round it distils. A view renders each panel once (`facade.py::PotterView.rendered`), which `fill` and the L1 layout menu both read, and derives a row fact several panels read once (`facade.py::view_fact`); `fill` is the one door a prompt is composed through. Every panel window turns by one rule, `bundle.py::rotated_by_round`: round 1 reads the head.
-- Two prose tokens fill a value: `{{n_variants}}` in `l1_generate` (a caller extra) and `{{critique_axes}}` in `l1_critique`'s instruction (a signal, filled after the layout panels). Every `problem_description` body is empty: its panels come from the layout.
+- Prose tokens fill a value: `{{n_variants}}` in `l1_generate` (a caller extra) and `{{critique_axes}}`, `{{critique_notes}}` and `{{critique_notes_key}}` in `l1_critique` (signals, filled after the layout panels). Every `problem_description` body is empty: its panels come from the layout.
 - **`L1_MANDATORY` is two kinds**: a field L1 cannot OPERATE without (parent prompt, plan, framing, mutation surface, failure digest), and the sole carrier of a state L1 must not enter BLIND (`answer_distribution`, `measurand` + `confounds`, `failing_samples`, `mutation_memory`, `escalation_panel`). Missing after a merged edit fires `l1_layout_missing_mandatory`, a guard breach routing to L3.
 
 ## L1 layout — L2's structural edit surface

@@ -579,7 +579,7 @@ class ByCallIdentity:
                 for i in range(item.get("minItems") or item["maxItems"])
             ]
         elif layer == "l1_critique":
-            # Read off the prompt as a model would: the rows a cluster may span are the `[#id]` marks.
+            # Read off the prompt as a model would: a cluster spans the first `[#id]` marks, which are the misses'.
             # Pairs of them, then one row alone: the parse drops the lone row
             # (`critique_response_model`), keeping the rest.
             ids = _marks(prompt)

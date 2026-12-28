@@ -248,12 +248,13 @@ def _recombined(
 
 
 async def distil_critique(ctx: NodeContext, generate_row: str, layout_spec: NodeLayoutSpec) -> Critique:
-    """Of the round *ctx* stands on, whether the round adapts or a later walk re-runs it; the readout a dict so persistence does not drag Pydantic into the domain serialization path."""
+    """Of the round *ctx* stands on, whether the round adapts or a later walk re-runs it; the readout a dict so persistence does not drag Pydantic into the domain serialization path, the notes left on the call that wrote them."""
     view = PotterView(ctx, ctx.slice(Ladder), generate_row, layout_spec)
     calls = ctx.read(Calls)
     filled = DispatchHub.fill(calls.prompt(), view)
-    result = await calls.answer(critique_response_model(frozenset(clustered_sample_ids(view))), filled)
-    return Critique(readout=cast(CritiqueReadout, result.said.model_dump()))
+    marked, notes = frozenset(clustered_sample_ids(view)), bool(filled.prompt_vars.get("critique_notes"))
+    result = await calls.answer(critique_response_model(marked, notes=notes), filled)
+    return Critique(readout=cast(CritiqueReadout, result.said.model_dump(exclude={"notes"})))
 
 
 def offered_writes(

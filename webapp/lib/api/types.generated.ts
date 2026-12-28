@@ -2227,7 +2227,10 @@ export interface OriginQuestion {
 }
 
 export interface L1CritiqueOutput {
-  /** One per DISTINCT failure cluster, ≤3, largest first. */
+  /** Your working, before any cluster: each condition with its answer, tested on
+   * the rows shown. */
+  notes: string;
+  /** One per DISTINCT failure cluster, largest first. */
   failure_highlights: FailureCluster[];
   /** The axis `priority_fix` changes, VERBATIM from the axis list this node's
    * prompt states. One you invent is dropped downstream, so the next round
@@ -2267,8 +2270,7 @@ export interface L1Variant {
   /** The change this variant makes, FIRST, then the failure mechanism it tests: at
    * most 320 characters, the rest is cut. */
   mechanism: string;
-  /** The rows this edit must hold for, by their `[#id]` marks — at least two, and
-   * all inside ONE critique cluster where the CRITIQUE panel lists clusters. */
+  /** The rows this edit must hold for, by their `[#id]` marks — at least two. */
   targets_rows: number[];
   edits: L1Edit[];
   /** Nested {node: {param: value}} — scalar backend tunables and
@@ -5484,7 +5486,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "cdbefcffe4097570";
+export const SERVED_CONTRACT = "9e2b9d186c059d51";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

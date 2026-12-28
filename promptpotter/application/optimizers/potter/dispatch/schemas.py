@@ -16,6 +16,7 @@ from pydantic import (
     field_validator,
     model_validator,
 )
+from pydantic.json_schema import SkipJsonSchema
 from pydantic_core import PydanticCustomError
 
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
@@ -101,7 +102,10 @@ CLUSTER_CLAIM_MAX = 320
 CRITIQUE_SENTENCE_WORDS = 35
 # A cluster is a MECHANISM, and one row shows no mechanism: the next generator rewrites around that row.
 CLUSTER_ROWS_MIN = 2
-CLUSTERS_MAX = 3
+CLUSTERS_MAX = 8
+# The wire's own `maxLength`: no prompt reads the notes, so a host's grammar may cut them where it stands and the reply
+# goes on to its clusters; without it one reply in 36 worked on to `max_tokens` and named none.
+CRITIQUE_NOTES_MAX = 8000
 
 
 class VariantEvidenceGrounding(OptimizerResponseModel):
@@ -149,10 +153,7 @@ class L1Variant(OptimizerResponseModel):
     targets_rows: list[int] = Field(
         default_factory=list,
         json_schema_extra={"minItems": CLUSTER_ROWS_MIN},
-        description=(
-            "The rows this edit must hold for, by their `[#id]` marks — at least two, and all "
-            "inside ONE critique cluster where the CRITIQUE panel lists clusters."
-        ),
+        description="The rows this edit must hold for, by their `[#id]` marks — at least two.",
     )
     # A field left unedited is no key, so nothing restates the parent.
     edits: list[L1Edit] = Field(default_factory=list)
@@ -291,12 +292,18 @@ class FailureCluster(OptimizerResponseModel):
 
 
 class L1CritiqueOutput(OptimizerResponseModel):
-    # FIRST on purpose: the tail truncates first, and the clusters are what the generator targets.
+    # GENERATION order: the working, which no prompt reads, then the clusters written from it, ahead of the tail a
+    # truncation takes.
+    notes: str = Field(
+        default="",
+        json_schema_extra={"maxLength": CRITIQUE_NOTES_MAX},
+        description="Your working, before any cluster: each condition with its answer, tested on the rows shown.",
+    )
     # A host may ignore `maxItems`: the cap is `_capped`'s, after the drop.
     failure_highlights: list[FailureCluster] = Field(
         default_factory=list,
         json_schema_extra={"maxItems": CLUSTERS_MAX},
-        description="One per DISTINCT failure cluster, ≤3, largest first.",
+        description="One per DISTINCT failure cluster, largest first.",
     )
     fix_axis: Annotated[str, BeforeValidator(_truncate_marked(VARIANT_PROSE_MAX)), _PROSE] = Field(
         description=(
@@ -338,14 +345,17 @@ def _struck(clusters: list[FailureCluster], *, marked: frozenset[int]) -> list[F
     return kept[:CLUSTERS_MAX]
 
 
-def critique_response_model(marked: frozenset[int]) -> type[L1CritiqueOutput]:
+def critique_response_model(marked: frozenset[int], *, notes: bool) -> type[L1CritiqueOutput]:
     """`_struck` over the *marked* roster; the reply's valid clusters, fix and axes stand. The wire
-    bounds a cluster's ids by that roster's size, the one bound `_struck` already parses to."""
+    bounds a cluster's ids by that roster's size, the one bound `_struck` already parses to, and a
+    call asked for its *notes* must say them, a nullable field being one a model may skip; one not asked has no such field."""
 
     def _capped(_cls: type, clusters: list[FailureCluster]) -> list[FailureCluster]:
         return _struck(clusters, marked=marked)
 
-    ids, highlights = FailureCluster.model_fields["sample_ids"], L1CritiqueOutput.model_fields["failure_highlights"]
+    ids, working = FailureCluster.model_fields["sample_ids"], L1CritiqueOutput.model_fields["notes"]
+    said = Field(json_schema_extra=working.json_schema_extra, description=working.description)
+    highlights = L1CritiqueOutput.model_fields["failure_highlights"]
     spans: dict[str, Any] = {"minItems": CLUSTER_ROWS_MIN, "maxItems": rows_bound(len(marked))}
     cluster = create_model(
         "FailureCluster",
@@ -355,6 +365,7 @@ def critique_response_model(marked: frozenset[int]) -> type[L1CritiqueOutput]:
     return create_model(
         "L1CritiqueOutput",
         __base__=L1CritiqueOutput,
+        notes=(str, said) if notes else (SkipJsonSchema[str], ""),
         failure_highlights=(
             list.__class_getitem__(cluster),
             Field(
@@ -648,7 +659,7 @@ _one_locus = RecombinationOffer(children=1, mains=("a",), labels=("b",), loci=("
 _open = [
     f"{name}{at}"
     for name, wire in {
-        "L1CritiqueOutput": critique_response_model(frozenset(range(CLUSTER_ROWS_MIN))).model_json_schema(),
+        "L1CritiqueOutput": critique_response_model(frozenset(range(CLUSTER_ROWS_MIN)), notes=True).model_json_schema(),
         "L2ContextOutput": build_l2_response_model(frozenset(), _one_locus, True, True, ("a",)).model_json_schema(),
         "L3PlanOutput": build_l3_response_model(terminating=True, forking=True, stand_on=("a",)).model_json_schema(),
         "recombinations": recombinations_schema(_one_locus),

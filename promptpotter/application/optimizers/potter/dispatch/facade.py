@@ -383,7 +383,7 @@ class PotterView:
         # An origin that took no cell reports nothing; a later round's empty walk says so.
         if latest.head.role is MeasurementRole.ORIGIN and not latest.results:
             return None
-        return compute_round_diagnostics(latest, self.pipeline_schema)
+        return compute_round_diagnostics(latest)
 
     @functools.cached_property
     def critique(self) -> CritiqueReadout | None:

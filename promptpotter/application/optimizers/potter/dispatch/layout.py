@@ -125,13 +125,12 @@ L1_GENERATE_LAYOUT = NodeLayoutSpec(
     ),
 )
 
-# The rows and their transcripts sit on the floor; an L4 row's transcript is its inner run.
 L1_CRITIQUE_LAYOUT = NodeLayoutSpec(
     extras=frozenset({"measurand"}),
-    # The prompt the rows failed under, whole or the call does not run; the rows a cluster may
-    # span and their runs, as many as its `TranscriptKnobs` declare. `mutation_memory` is the
-    # one carrier of the tried mechanisms a cluster must not restate.
-    mandatory=frozenset({"rendered_prompt", "diagnostics", "failing_samples", "sample_transcripts", "mutation_memory"}),
+    # The prompt the rows ran under, whole or the call does not run; the rows a cluster may span,
+    # beside those its claim must hold on too. `mutation_memory` is the one carrier of the tried
+    # mechanisms a cluster must not restate.
+    mandatory=frozenset({"rendered_prompt", "diagnostics", "parent_rows", "mutation_memory"}),
     floor=L1Layout(
         # What the task asks, as `l1_generate` reads it: an unframed run renders none.
         task_intent=["task_context"],
@@ -143,8 +142,7 @@ L1_CRITIQUE_LAYOUT = NodeLayoutSpec(
             "evidence_health",
             "diagnostics",
             "mutation_memory",
-            "sample_transcripts",
-            "failing_samples",
+            "parent_rows",
             "l1_failures",
         ],
     ),

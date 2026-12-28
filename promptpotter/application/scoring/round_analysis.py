@@ -1,18 +1,14 @@
 from collections.abc import Sequence
-from typing import Any
 
 from promptpotter.application.scoring.paired import origin_floor
-from promptpotter.application.scoring.row_diagnostics import extract_sample_diagnostics
 from promptpotter.domain.arms import ArmState, Concluded
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.origin_panel import OverlapReading
 from promptpotter.domain.paired_reading import ArmKey, UnreadState
-from promptpotter.domain.pipeline_schema import PipelineSchema
-from promptpotter.domain.results_health import UNKNOWN_STEP, compute_round_health
+from promptpotter.domain.results_health import compute_round_health
 from promptpotter.domain.round import Election, Round, RoundRows
-from promptpotter.domain.round_diagnostics import NearMiss, RoundDiagnostics, SampleDiag
-from promptpotter.domain.scoring import CellSheet, GradedCell, graded_answer
-from promptpotter.shared.answer_text import tail
+from promptpotter.domain.round_diagnostics import RoundDiagnostics
+from promptpotter.domain.scoring import GradedCell
 
 _RANK_BUCKET_KEYS: tuple[str, ...] = ("1", "2-5", "6-10", "11-20", "not_found")
 _TOP_K_LEVELS: tuple[int, ...] = (1, 3, 5, 10)
@@ -57,75 +53,37 @@ def ended_on(
 
 
 # Potter's prompt renders it at its own render, off the rows of the arm a round ended on.
-def compute_round_diagnostics(round_result: Round, pipeline_schema: PipelineSchema | None) -> RoundDiagnostics:
-    sheet = round_result.results
-    results = sheet.cells
-    rank_buckets, top_k, near_misses, n_valid = _rank_analysis(results)
+def compute_round_diagnostics(round_result: Round) -> RoundDiagnostics:
+    results = round_result.results.cells
+    rank_buckets, top_k, n_valid = _rank_analysis(results)
     errored = sum(1 for r in results if r.facts.errored)
     warned = sum(1 for r in results if r.facts.pipeline.diagnostics.warnings)
     return RoundDiagnostics(
         rank_buckets=rank_buckets,
         top_k_accuracy=top_k,
-        near_misses=near_misses,
         n_valid=n_valid,
         error_rate=errored / len(results) if results else None,
         warning_rate=warned / len(results) if results else None,
-        samples=_sample_diagnostics(sheet, pipeline_schema),
     )
 
 
-def _rank_analysis(results: Sequence[GradedCell]) -> tuple[dict[str, int], dict[int, float], list[NearMiss], int]:
+def _rank_analysis(results: Sequence[GradedCell]) -> tuple[dict[str, int], dict[int, float], int]:
     answered = [r for r in results if not r.facts.errored]
     n_valid = len(answered)
     # A formula reading no ranking leaves absence, never `not_found` and a 0.0 top-k.
     ranked = [r for r in answered if r.grade.reading("n_candidates") is not None]
     if not ranked:
-        return {}, {}, [], n_valid
+        return {}, {}, n_valid
     ranks: list[int | None] = [r.grade.reading("ground_truth_rank") for r in ranked]
     buckets: dict[str, int] = dict.fromkeys(_RANK_BUCKET_KEYS, 0)
-    near_misses: list[NearMiss] = []
-    for r, rank in zip(ranked, ranks, strict=True):
+    for rank in ranks:
         if rank == 1:
             buckets["1"] += 1
         elif rank is not None and rank <= 10:
             buckets["2-5" if rank <= 5 else "6-10"] += 1
-            near_misses.append(
-                NearMiss(
-                    query=r.facts.query[:80],
-                    ground_truth=r.facts.ground_truth[:60],
-                    rank=rank,
-                    predicted=tail(graded_answer(r.facts, r.grade) or "?", 60),
-                )
-            )
         elif rank is not None and rank <= 20:
             buckets["11-20"] += 1
         else:
             buckets["not_found"] += 1
     top_k = {k: sum(1 for rank in ranks if rank is not None and rank <= k) / len(ranks) for k in _TOP_K_LEVELS}
-    return buckets, top_k, near_misses, n_valid
-
-
-def _sample_diagnostics(sheet: CellSheet, pipeline_schema: PipelineSchema | None) -> list[SampleDiag]:
-    out: list[SampleDiag] = []
-    fitness = sheet.part("fitness")
-    for r in sheet:
-        facts = r.facts
-        if facts.errored or not r.scored(fitness):
-            continue
-        sd: dict[str, Any] = {} if pipeline_schema is None else extract_sample_diagnostics(facts, pipeline_schema)
-        out.append(
-            SampleDiag(
-                query=facts.query[:80],
-                ground_truth=facts.ground_truth[:60],
-                predicted=tail(graded_answer(facts, r.grade) or "?", 60),
-                rank=r.grade.reading("ground_truth_rank"),
-                terminal_node=facts.pipeline.terminal_node or UNKNOWN_STEP,
-                gt_in_source=sd.get("gt_in_source"),
-                gt_in_ranked=sd.get("gt_in_ranked"),
-                warnings=[f"{w.step or 'unknown'}:{w.code or 'unknown'}" for w in facts.pipeline.diagnostics.warnings],
-                # CORRECTNESS, never the composite.
-                fitness=r.value(fitness),
-                hit=sheet.hit(r),
-            )
-        )
-    return out
+    return buckets, top_k, n_valid

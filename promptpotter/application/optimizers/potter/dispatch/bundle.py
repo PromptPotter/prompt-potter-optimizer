@@ -34,7 +34,7 @@ L3_PLAN_MAX_CHARS = 800
 L3_NOTE_MAX_CHARS = 150
 # Above the critique distiller's whole quota (`schemas.py::L1CritiqueOutput`): `CLUSTERS_MAX`
 # clusters (mechanism, `CLUSTER_IDS_SHOWN` ids, claim) + priority_fix + axes; a runaway backstop.
-CRITIQUE_MAX_CHARS = 2400
+CRITIQUE_MAX_CHARS = 6000
 SCHEMA_DESCRIPTIONS_INSTRUCTION = (
     "Each `output_schema_descriptions.<path>` key rewrites the JSON-Schema "
     "`description` of that field on this node's OWN output schema. This prose sits "
@@ -64,24 +64,23 @@ LAYOUT_SCHEMA_INSTRUCTION = (
 
 
 AXES_ENUM_PREVIEW = 4
-NEAR_MISS_RENDER_CAP = 2
-SAMPLE_RENDER_CAP = 2
 TRANSCRIPT_QUERY_CAP = 1200
 SHARED_OPENING_MARK = "[…the shared opening]"
-TRANSCRIPT_PREDICTED_CAP = 60
-SAMPLE_QUERY_CAP = 70
-GROUND_TRUTH_CAP = 60
+# Of an answer, a truth, or a field of either; and the fields of an object a row says.
+ANSWER_CAP = 60
+ANSWER_FIELDS_SHOWN = 12
 JUDGE_REASON_CAP = 200
 # Compressed bytes per char a trace's second half adds to its first; below it the trace loops.
 LOOP_NOVELTY = 0.05
 DEGENERATE_TRACE_CAP = 600
-MISS_PREDICTED_CAP = 60
-MISS_GT_CAP = 40
 MISS_NOTE_CAP = 120
 MISS_STEP_CAP = 160
-# The panel is mandatory on the critique, so this is what bounds its prompt on a dataset of any size: a row's
-# query takes `TRANSCRIPT_QUERY_CAP` of it at most, and as many rows show as it holds.
+# Each bounds a mandatory panel, so its node's prompt, on a dataset of any size: a row's query takes
+# `TRANSCRIPT_QUERY_CAP` of it at most, and as many rows show as it holds. `failing_samples` on `l1_generate`:
 MISS_PANEL_CHARS = 8000
+# `parent_rows` on the critique, whose largest measured one ran 32,523, and the least it cuts a question to:
+PARENT_ROWS_CHARS = 40000
+ROW_QUERY_MIN = 300
 # These two bound the mandatory `mutation_memory`: its rounds, and an edit's mechanism before the newest of them.
 MEMORY_ROUND_CAP = 4
 OLDER_MECHANISM_CAP = 160

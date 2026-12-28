@@ -17,20 +17,15 @@ roots, never rows. The roots stand in the order they are built.
 Keys a landing moves: **P** potter's behaviour key · **B** every built-in's key or `WORLD` · **L** the landing key (a
 reset only where run data no longer loads) · **T** a treatment digest, cell address or bank cut.
 
-## R24 · One wire model per subject; a surface words nothing; a served field has a reader
+## R43 · Every choice a run makes is a filed decision
 
-Next · keys: none · files: `webapp/components/{shell,measurements}/`, `webapp/components/searchpoint/{SteerForkPanel,LimitReconcile}.tsx`,
-`webapp/components/dataset/PromptFieldsEditor.tsx`, `application/hierarchy.py`.
+A resume, `ab`, the tree and a pin make a run's filed decisions again to say whether it would have gone another way; a choice filed as
+state alone is never asked. Next · keys: P B · files: `application/optimizers/{levi,gepa,capo}/members.py`, `domain/records/decision.py`.
 
-- **A refused prompt text keeps its box as typed** (rt-acts, 12-28): `PromptFieldsEditor.tsx` holds latches of its own beside
-  `CommitInput`, so the reason stands by the Start button. Root: one committed box. **Re-test:** the editor holds no draft state.
-- **A side branch of a running campaign cannot be started from the steer panel** (rt-acts, 12-28): the parent holds the whole
-  ceiling and `LimitReconcile.tsx` offers no higher one, so Confirm stays off. Root: the act that needs a higher ceiling has no box to
-  name it. **Re-test:** steer off a running campaign at its default ceiling, from the page alone.
-- **A campaign reads paused while a side branch of it runs** (rt-acts, 12-28): its state is its line's alone. Root: a campaign's row has no
-  word for a run off its line. **Re-test:** pause the parent, keep the branch, read the sidebar.
-- **A visitor of a shared run reads "No samples on this campaign's dataset yet"** where the run has some (rt-acts, 12-28;
-  `measurements/Roster.tsx`). Root: a list one may not read is drawn as an empty one. **Re-test:** open a shared run as a second account.
+- **levi's and gepa's winners cannot part under another formula** (rt-whatif, 12-28): levi files one decision, `proxy_selected` in
+  round 1, and gepa only `stage_gate`, so each such round reads "no decision it recorded lands elsewhere", unasked. capo's
+  `PopulationKept` names no candidate it stands on. **Re-test:** list each round's `Replayed` kinds over the levi and gepa legs; levi's
+  rounds 2 to 4 hold none.
 
 ## R07 · Who an account is, is a log; `user.json`, grants and tokens are folds
 

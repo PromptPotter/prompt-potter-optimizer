@@ -354,6 +354,10 @@ def _field(value: object, name: str) -> object:
     return held[name] if isinstance(held, Mapping) and name in held else ABSENT
 
 
+def spelled_fields(text: str, names: Sequence[str]) -> dict[str, str]:
+    return {name: said for name in names if (said := _as_text(_field(text, name))) is not None}
+
+
 def _rank_within(rank: int | None, k: int) -> float:
     """1.0 where the truth sits at *k* or better in its ranking; a rank outside it (``None``) is a miss."""
     return 1.0 if rank is not None and rank <= k else 0.0
