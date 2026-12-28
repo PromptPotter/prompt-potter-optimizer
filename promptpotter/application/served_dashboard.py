@@ -11,7 +11,6 @@ from promptpotter.application.pipeline_resolve import cycle_config, drawn_partit
 from promptpotter.application.scoring.closed_rounds import LineCells, cycle_bank
 from promptpotter.domain.backend import ServedBackpressure
 from promptpotter.domain.bank import sample_tag
-from promptpotter.domain.bench import BENCH_COLUMN_INFO
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.command_payloads import UNARMED, LookaheadAbreast, LookaheadCells
@@ -19,7 +18,7 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import LEDGER_SPEND, CycleState, LedgerSpend
 from promptpotter.domain.dashboard_fold import ActiveNode, DashboardFacts, LiveDashboard, WaitingOn
 from promptpotter.domain.dashboard_rows import (
-    AheadArm,
+    ArmAt,
     ArmedCaps,
     Candidate,
     CapReading,
@@ -34,7 +33,7 @@ from promptpotter.domain.hierarchy import READ_ONLY, Figure, RunAdmission
 from promptpotter.domain.money_text import bill_text, metered_line, usd_text
 from promptpotter.domain.narration import LOOKAHEAD_WORDS, lookahead_axes
 from promptpotter.domain.origin_panel import LineRate, line_by_individual
-from promptpotter.domain.paired_reading import ArmKey, ArmName
+from promptpotter.domain.paired_reading import ArmName
 from promptpotter.domain.phases import (
     PRODUCER_STATE_INFO,
     RUN_PHASE_INFO,
@@ -299,14 +298,15 @@ class ServedDashboard(DashboardFacts):
     active: ActiveNode | None = Field(description="The node running now; null unless the cycle is appending.")
     successor: Said | None = Field(description="The fork a supersede moved this line to; null where it is its own.")
     line: list[Candidate] = Field(description="The cycle's candidate line, read across its fork chain.")
-    ahead: list[AheadArm] = Field(
+    ahead: list[ArmAt] = Field(
         description="At a moment, the head's candidates it does not yet hold; empty at the head."
     )
     line_count: Figure = Field(description="The masthead's CANDIDATES figure: the proposals the whole line scored.")
     line_replayed: Figure = Field(description="The arms of `line` carrying a replayed cell, as N of its M.")
     series_version: str = Field(description="The closed series' version, never the rates read on it.")
     series_held: bool = Field(description="The asker holds this `series_version`: closed rounds are not re-sent.")
-    observed: ArmName | None = Field(description="The arm a surface following the run shows (`_observed`).")
+    observed: ArmAt | None = Field(description="The arm a surface following the run shows (`_observed`).")
+    selected: ArmAt | None = Field(description="The run's pick (`RunStanding.selection`); null before round 0 closes.")
     walk: SampleWalk | None = Field(description="The scoring walk in flight; null with no producer appending.")
     round_axis: RoundAxis
     held_call: Said | None = Field(description="The call holding the walk and for how long (`held_call`).")
@@ -336,31 +336,27 @@ def held_call(producer: ProducerReading, waiting: WaitingOn | None) -> Said | No
     )
 
 
-def _addresser(stores: Stores, hop: CycleHop) -> Callable[[int, ArmKey], str]:
-    """A round's arm by its address on the cycle of *hop*'s fork chain that ran it."""
+def arms_at(stores: Stores, hop: CycleHop) -> Callable[[ArmName], ArmAt]:
+    """An arm of *hop*'s line at its address on the cycle of the fork chain that ran it."""
     ran = fork_line_owners(stores.campaigns.cycle_dir(hop)).candidates
-    return lambda r, arm: (
-        stores.campaigns.subject(
-            hop if r not in ran else CycleHop(campaign_id=hop.campaign_id, cycle_id=ran[r].named.cycle_id)
-        )
-        ._replace(round=r, candidate_id=arm)
-        .address
-    )
+
+    def at(arm: ArmName) -> ArmAt:
+        owner = ran.get(arm.round)
+        on = hop if owner is None else CycleHop(campaign_id=hop.campaign_id, cycle_id=owner.named.cycle_id)
+        address = stores.campaigns.subject(on)._replace(round=arm.round, candidate_id=arm.key).address
+        return ArmAt(**dict(arm), address=address)
+
+    return at
 
 
-def _ahead(stores: Stores, hop: CycleHop, state: LiveDashboard) -> list[AheadArm]:
+def _ahead(stores: Stores, hop: CycleHop, state: LiveDashboard) -> list[ArmAt]:
     """The head's arms the moment *state* holds none of, in the head's order: its closed rounds, then its round in
     flight. Off the fold, never the served line, which a held series empties."""
     head = stores.campaigns.state(hop, CycleState.dashboard)
     assert head is not None, "a moment folds off a head"
-    owners = _addresser(stores, hop)
-
-    held = {owners(row.reading.arm.round, row.reading.arm.key) for row in state.line}
-    return [
-        AheadArm(address=address, arm=arm)
-        for arm in (row.reading.arm for row in head.line)
-        if (address := owners(arm.round, arm.key)) not in held
-    ]
+    at = arms_at(stores, hop)
+    held = {at(row.reading.arm).address for row in state.line}
+    return [arm for row in head.line if (arm := at(row.reading.arm)).address not in held]
 
 
 def _on_panel(state: LiveDashboard) -> tuple[Compared, Callable[[ArmName], LineRate | None]]:
@@ -395,7 +391,7 @@ def _on_pick(
         level = role_level("fitness", sheet, banded=False)
         if level is None or len(sheet.scoreable) != len(shared):
             return None
-        return LineRate(arm=arm, rate=level.value, unit=BENCH_COLUMN_INFO["fitness"].unit, n=len(shared))
+        return LineRate(arm=arm, level=level)
 
     left_out = sorted(picked.difference(positions))
     return Compared(positions=positions, left_out=left_out, said=None if shared else said), rate
@@ -636,7 +632,7 @@ def _serve(
     held_series: str | None,
     on: tuple[Compared, Callable[[ArmName], LineRate | None]],
     spend: LedgerSpend,
-    ahead: list[AheadArm],
+    ahead: list[ArmAt],
 ) -> ServedDashboard:
     """*standing* is ``None`` for a replay: the moment it folded, and nothing armed since;
     *held_series* is the closed series' version its asker holds, which is not re-sent; *on* is what the line compares
@@ -672,17 +668,15 @@ def _serve(
     axis = _round_axis(state, live=live)
     checked = {(check.kind, check.arm.key): check for check in checks}
     benched = {check.rows for check in checks if check.kind is MeasurementRole.BENCH}
-    owners = _addresser(stores, hop)
-
+    at = arms_at(stores, hop)
     unfiled, measuring = state.unfiled(), {c.reading.arm.key for c in state.current_round.candidates if c.open_cells}
 
     def candidate(row: DashboardCandidate) -> Candidate:
-        arm = row.reading.arm
-        address, filed = owners(arm.round, arm.key), arm.round != unfiled
-        spent = spend.by_round.get(arm.round)
+        arm = at(row.reading.arm)
+        filed, spent = arm.round != unfiled, spend.by_round.get(arm.round)
         return Candidate(
             **dict(row),
-            address=address,
+            address=arm.address,
             in_flight=not filed and arm.key in measuring,
             verify=checked.get((MeasurementRole.VERIFY, arm.key)),
             verify_offer=None if standing is None else standing.verify_offer(row, spent),
@@ -702,7 +696,13 @@ def _serve(
         spent = spend.by_round.get(n)
         return None if spent is None else BilledSpend.of(spent.where(lambda key: key.arm not in own))
 
-    rounds = [] if elided else [r.model_copy(update={"remainder": remainder(r.round)}) for r in state.rounds]
+    led = {arm.arm.round: at(arm.arm) for arm in on_line if arm.election.leading}
+    rounds = [
+        r.model_copy(update={"remainder": remainder(r.round), "leading": led.get(r.round)})
+        for r in (() if elided else state.rounds)
+    ]
+    observed = _observed(state, live=live)
+    selected = None if state.run_standing is None else state.run_standing.selection
     scored = sum(r.role.is_proposal and r.role is not MeasurementRole.ORIGIN and r.own is not None for r in on_line)
     replayed = sum(1 for reading in on_line if reading.samples.cached)
     return ServedDashboard(
@@ -754,7 +754,8 @@ def _serve(
             detail=PREFIX_STATE_TITLES["replayed"]
             + (f" {replayed} of the line's {len(on_line)} carry a replayed cell." if replayed else ""),
         ),
-        observed=_observed(state, live=live),
+        observed=None if observed is None else at(observed),
+        selected=None if selected is None else at(selected),
         walk=_walk(state, hop, live=live),
         round_axis=axis,
         held_call=held_call(run.producer, state.waiting_on if live else None),

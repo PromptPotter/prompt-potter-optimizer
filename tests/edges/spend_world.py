@@ -25,8 +25,9 @@ from promptpotter.application.commands.launching import cut_read
 from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.jobs.launcher.opening import open_spend_book
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.scoring.sample_measurement import CellEnvelope, cell_billing
+from promptpotter.application.scoring.sample_measurement import CellBill, CellEnvelope
 from promptpotter.application.session import Launch, Session
+from promptpotter.connectors.termnorm import CONNECTOR as TERMNORM
 from promptpotter.connectors.termnorm import TermNormSession
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle
@@ -260,13 +261,16 @@ _WHOLE_CELL = SendBound(input_tokens=100, output_tokens=50, usd=_CELL_USD)
 
 async def _remote_cell(jobs: Path) -> Any:
     remote = backend_client(jobs, session_factory=TermNormSession)
-    async with contextlib.aclosing(remote), CellEnvelope(600.0, attempts=remote.connector.cell_attempts, label="q"):
+    envelope = CellEnvelope(
+        600.0, attempts=remote.connector.cell_attempts, lost_asks=TERMNORM.cell_lost_asks, label="q"
+    )
+    async with contextlib.aclosing(remote), envelope:
         return await remote.run_query(
             Sample(id=0, query="q", ground_truth=None),
             PipelineParams(),
             bound=_WHOLE_CELL,
             pairs={},
-            billed=cell_billing(pipeline_schema([]), {}),
+            billed=CellBill(pipeline_schema([]), {}, {}),
         )
 
 

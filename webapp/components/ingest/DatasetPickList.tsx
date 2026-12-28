@@ -42,7 +42,7 @@ export function DatasetPickList({
     void removal.run("delete", () => commands["delete-dataset"]({ dataset_name: name }));
   };
   const originMeta = (o: OriginEntry): string => {
-    const acc = o.origin_fitness_text == null ? "" : ` · ${o.origin_fitness_text}`;
+    const acc = o.origin_fitness == null ? "" : ` · ${o.origin_fitness.point}`;
     return `${o.n_campaigns} campaign${o.n_campaigns === 1 ? "" : "s"}${acc}`;
   };
 

@@ -15,7 +15,6 @@ from promptpotter.application.evidence.comparison import (
     EvidencePower,
     EvidenceVariance,
     MetricReading,
-    OrderConfound,
     SubjectMember,
     comparability,
     metric_measurand,
@@ -55,7 +54,7 @@ from promptpotter.application.hierarchy_listing import FoldedLogs, account_versi
 from promptpotter.application.initialization.roots import root_name
 from promptpotter.application.mask.divergence import scenario_spine
 from promptpotter.application.mask.load import load_mask_record
-from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition
+from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
 from promptpotter.application.scoring.closed_rounds import LineCells, cycle_bank
 from promptpotter.application.scoring.formula.compiler import CompiledExpression, refuse_reply_read
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, as_family, reads_as_filed
@@ -144,7 +143,7 @@ class Evidence(StrictModel):
 
 
 def _said(
-    e: Evidence, unit: MeasurandUnit, why: Mapping[str, str], chain_points: int | None, oc: OrderConfound | None
+    e: Evidence, unit: MeasurandUnit, why: Mapping[str, str], chain_points: int | None, regraded: str
 ) -> list[Said]:
     """Every sentence a surface prints about this read, worded once beside the numbers it states; *why* each unread
     subject no plain lack of cells explains is absent."""
@@ -164,6 +163,8 @@ def _said(
         say("unread", f"Not read under {m.spec.label}: {'; '.join(absent)}.", "Absent from every number, never low.")
     if missing := [f"{r.label} ({len(r.unscorable_cells)})" for r in e.subjects if r.unscorable_cells]:
         say("unreadable", f"Cells measured but unreadable: {', '.join(missing)}.", "Absent, never zero.")
+    if regraded:
+        say("regraded", f"Graded here by their campaign's formula, on their own page by their run's: {regraded}.")
     shared = f"{len(m.covered_cells)} cell(s) any subject reached; {len(m.scored_cells)} shared by all of them,"
     say("coverage", shared, "which is what the pairs and the variance split are over.")
     if chain_points is not None:
@@ -183,7 +184,7 @@ def _said(
         mde = f"{se} so the smallest detectable effect is {at(p.min_detectable_effect)}."
         cost = "" if p.cells_for_largest_gap is None else f"; resolving it takes ~{p.cells_for_largest_gap} cells"
         say("power", mde, f"The widest gap on the roster is {at(p.largest_subject_gap)}{cost}.")
-    if oc is not None and oc.level_vs_order is not None:
+    if (oc := order_confound(e.subjects)) is not None and oc.level_vs_order is not None:
         rho = f"Run-order confound: value vs order \N{GREEK SMALL LETTER RHO} {oc.level_vs_order:+.2f}."
         chronology = "The order is also the chronology: subject and run time cannot be told apart."
         say("order_confound", rho, chronology if oc.order_confounded else None, warn=oc.order_confounded)
@@ -336,6 +337,8 @@ class _SubjectRead(NamedTuple):
     scale: JudgingRuler | None
     # The bill through the point's round; unknown where any round to it is (`_spend_to_round`).
     spend_to_round: BilledSpend | None
+    # Its run was graded by another formula than its campaign's, which grades it here.
+    regraded: bool
 
     def awaits(self) -> bool:
         """Whether a row it read awaits a grader's reply (`CellSheet.awaits`)."""
@@ -418,7 +421,7 @@ def subject_evidence(
     available = available_channels({key: found.channels for key, found in reads.items()}) | frozenset(
         grader.evaluator.facts.parts
     )
-    spec_metric, compiled = resolve_metric(metric, available, grader.evaluator.part("fitness"))
+    spec_metric, compiled = resolve_metric(metric, available, grader.evaluator)
     refuse_reply_read(compiled, grader.evaluator)
 
     measurand = metric_measurand(spec_metric, compiled, grader.evaluator)
@@ -498,7 +501,8 @@ def subject_evidence(
     }
     why |= dict.fromkeys(ungraded, f"another evaluator than {grader.evaluator.id} grades it")
     why |= dict.fromkeys(anchored, "read on its own origin's scale under this metric, which no other's shares")
-    answer.said += _said(answer, spec_metric.unit, why, chain_points, order_confound(rows))
+    regraded = ", ".join(r.label for r in rows if reads[r.key].regraded)
+    answer.said += _said(answer, spec_metric.unit, why, chain_points, regraded)
     return answer
 
 
@@ -602,7 +606,9 @@ def _read_subject(at: _Located, spec: Subject) -> _SubjectRead | None:
     head = _resolve_head(at, spec)
     if head is None:
         return None
-    return _SubjectRead(head, cell_channels(head.point.sheet), *_cycle_basis(at.root.stores, at.at, head.point.round))
+    root, basis = at.root, _cycle_basis(at.root.stores, at.at, head.point.round)
+    regraded = resolved(root.stores, at.at).grading_id(root.campaign.root_content_hash) != root.grading_id
+    return _SubjectRead(head, cell_channels(head.point.sheet), *basis, regraded)
 
 
 def _member(hop: CycleHop, spec: Subject, read: _SubjectRead) -> SubjectMember:

@@ -2,7 +2,7 @@ from typing import Literal, NamedTuple, get_args
 
 from pydantic import Field
 
-from promptpotter.domain.paired_reading import Estimate
+from promptpotter.domain.paired_reading import MeasuredLift
 from promptpotter.domain.said import Tone
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.statistics import sign_test_p
@@ -122,9 +122,7 @@ class ConstantFloor(FrozenModel):
     """The origin read PAIRED against answering one label to every cell, on the cells both scored."""
 
     label: str = Field(description="The label the constant answer gives: the most common truth.")
-    floor: float = Field(description="What the constant answer scores: the share of truths it is.")
-    lift: Estimate = Field(description="The origin's mean per-cell fitness minus the floor's score on that cell.")
-    below: bool = Field(description="The lift's own verdict (`MeasuredLift.side`) reads the origin under the floor.")
+    lift: MeasuredLift = Field(description="The origin's fitness (`b`) over the constant answer's score (`a`).")
 
 
 class OriginReading(FrozenModel):

@@ -1,7 +1,7 @@
 from pydantic import Field
 
 from promptpotter.domain.bench import BenchCurve, OwnLevel
-from promptpotter.domain.paired_reading import MeasurandUnit
+from promptpotter.domain.paired_reading import Estimate
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 
@@ -32,9 +32,7 @@ class CycleFinal(StrictModel):
     closes' and its stop, end and failure the stop declaration's and the `ErrorRecord`'s
     (`cycle_state.py::CycleFacts`), which `stop.py::CycleResult` reads back with its bench."""
 
-    result_fitness: float | None
-    # The cycle evaluator's `fitness` role's: `result_fitness` and every fold read in it.
-    result_unit: MeasurandUnit
+    result_fitness: Estimate | None
     # The round the optimizer's DECLARED pick was selected in.
     result_round: int
     # On its OWN round-0 rows. `None`, not a 0.0 level, on a cycle that never started.

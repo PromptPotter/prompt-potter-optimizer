@@ -5,7 +5,6 @@ from dataclasses import dataclass
 from typing import NamedTuple, get_args
 
 from promptpotter.domain.cell_bindings import CELL_BINDINGS
-from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.round_health import (
     HEALTH_CAUSE_INFO,
     ConstantFloor,
@@ -321,7 +320,7 @@ def origin_said(origin: OriginReading, health: DegradationHealth) -> Said | None
             tone="danger",
             label="Origin: no reply matches the truth",
             detail=f"All {health.scored_cells} replies parse and none matches its truth, where "
-            f"answering «{floor.label}» to every cell scores {level_text(floor.floor, 'score')}. "
+            f"answering «{floor.label}» to every cell scores {floor.lift.rate_a_text}. "
             "Read one reply beside its truth: one in its matcher's form that never matches points "
             "at the matcher or the truth column. Fix either on a new campaign.",
         )
@@ -335,7 +334,7 @@ def origin_said(origin: OriginReading, health: DegradationHealth) -> Said | None
         )
     if floor is None:
         return None
-    lift = floor.lift
+    lift = floor.lift.estimate
     collapse = lift.value < 0.0
     verdict = (
         "a candidate is paid for collapsing to that one label."
@@ -348,7 +347,7 @@ def origin_said(origin: OriginReading, health: DegradationHealth) -> Said | None
         label=f"Origin {'under' if collapse else 'over'} the constant-answer floor",
         value=lift.point,
         sub=lift.band,
-        detail=f"Answering «{floor.label}» to every cell scores {level_text(floor.floor, 'score')}; on the same cells "
+        detail=f"Answering «{floor.label}» to every cell scores {floor.lift.rate_a_text}; on the same cells "
         f"the origin reads {lift.point} against it, so {verdict}",
     )
 
@@ -469,7 +468,7 @@ def compute_round_health(
     misses, hits = [r for r in graded if not sheet.hit(r)], [r for r in graded if sheet.hit(r)]
     return health, OriginReading(
         constant_floor=constant_floor,
-        none_right=wrong and constant_floor is not None and constant_floor.below,
+        none_right=wrong and constant_floor is not None and constant_floor.lift.side == "below",
         headroom=sum(scored) / len(scored) < 1.0 if scored else None,
         misses=len(misses),
         misses_out_of_form=sum(r.grade.out_of_form and not r.facts.cut_off for r in misses),

@@ -66,7 +66,7 @@ export function MeasurementRun({
   );
 
   function arms(dash: ServedDashboard) {
-    const { measured_unit: unit, line } = dash;
+    const { measured_unit: unit } = dash;
     const held = candidateOn(dash, pick);
     return (
     <>
@@ -90,10 +90,9 @@ export function MeasurementRun({
           const invalid = end === "invalid";
           // An invalid arm never started a walk: it renders as its served end below, never as a stop.
           const early = reading.walked_short ? end : null;
-          const row = line.find((l) => l.reading.arm.key === arm.key && l.reading.arm.round === round);
-          const unreplayed = isLiveView && row?.unreplayed;
+          const unreplayed = isLiveView && candidateOn(dash, c.address)?.unreplayed;
           const fitness = reading.own?.fitness?.point ?? null;
-          const isCandSelected = held !== null && held === row;
+          const isCandSelected = held?.address === c.address;
           const { cached, cached_share: cachedShare } = reading.samples;
           // Served on the arm: `""` when absent, never a placeholder read as the optimizer's words.
           const changes = reading.changes_description;
@@ -106,7 +105,7 @@ export function MeasurementRun({
               <button
                 type="button"
                 className="rsv-group-head"
-                onClick={() => pickCandidate(isCandSelected || !row ? null : row.address)}
+                onClick={() => pickCandidate(isCandSelected ? null : c.address)}
                 aria-pressed={isCandSelected}
               >
                 <span className="rsv-cand-label">{arm.label}</span>

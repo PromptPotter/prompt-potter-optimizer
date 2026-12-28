@@ -2,10 +2,11 @@
 
 from collections import Counter
 
+from promptpotter.domain.paired_reading import Estimate, level_said
 from promptpotter.domain.pipeline_schema import NodeRole, PipelineNode, PipelineSchema
 from promptpotter.domain.scoring import (
+    EvaluatorFacts,
     GradedCell,
-    GradedParts,
     MeasuredCell,
     PipelineData,
     find_rank,
@@ -28,9 +29,9 @@ def grader_readings(cell: GradedCell) -> list[tuple[str, str, str]]:
     return out
 
 
-def cell_feedback(cell: GradedCell, parts: GradedParts) -> str:
-    """The `composite` role's part as the score, the `fitness` role's as correctness where they differ."""
-    facts, grade = cell.facts, cell.grade
+def cell_feedback(cell: GradedCell, evaluator: EvaluatorFacts) -> str:
+    """The `composite` role's part, then the `fitness` role's where they differ."""
+    facts, grade, parts = cell.facts, cell.grade, evaluator.graded_parts
     if facts.errored:
         return f"The run failed ({facts.error_category}): {facts.error}"
     if not cell.scored(parts.fitness):
@@ -38,11 +39,10 @@ def cell_feedback(cell: GradedCell, parts: GradedParts) -> str:
         roles = {name: why for name, why in grade.unscored.items() if "model" not in grade.readings.get(name, {})}
         said = "; ".join(f"{name}: {why}" for name, why in roles.items()) or "no part read yet"
         return f"Not graded: {said}"
-    fitness = cell.value(parts.fitness)
-    composite = cell.value(parts.composite) if cell.scored(parts.composite) else None
-    lines: list[str] = [] if composite is None else [f"Score: {composite:.3f}"]
-    if composite != fitness:
-        lines.append(f"Correctness: {fitness:.3f}")
+    told = [parts.composite] if cell.scored(parts.composite) else []
+    if not told or cell.value(parts.composite) != cell.value(parts.fitness):
+        told.append(parts.fitness)
+    lines = [level_said(p, Estimate.unbanded(cell.value(p), n=None, unit=evaluator.parts[p].unit)) for p in told]
     if not facts.verifier_graded:
         lines.append(f"Expected answer: {facts.ground_truth}")
     lines += [f"Judge ({part}): {label} — {why}" for part, label, why in grader_readings(cell)]

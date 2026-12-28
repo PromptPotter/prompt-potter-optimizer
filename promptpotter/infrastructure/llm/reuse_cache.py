@@ -96,12 +96,12 @@ def recorded_reply(
     under; where no read price stands, one unread line at every send's. None where it reported no count."""
     if (usage := banked.usage) is None:
         return []
-    read = Booked(tuple(send for send in banked.sends if not send.closed_unread))
-    unread = Booked(tuple(send for send in banked.sends if send.closed_unread))
+    booked = Booked(banked.sends)
+    read, unread = booked.read, booked.unread
     spent = partial(
         RecordedSpend.of, kind, node, model=banked.model or model, provider=provider, served_by=banked.served_by
     )
-    lines = [spent(usage, unread=not read.sends, within=Booked(banked.sends).bound, cost_usd=read.usd)]
+    lines = [spent(usage, unread=not read.sends, within=booked.bound, cost_usd=read.usd)]
     if unread.sends and lines[0].price.read != "unread":
         lines.append(spent(TokenAccount(), unread=True, within=unread.bound, cost_usd=None))
     return lines

@@ -220,7 +220,7 @@ class Bill(FrozenModel):
 
 class Release(FrozenModel):
     """A hold closed with nothing more billed on it, at no cost: a send never made, or one that
-    ended with no bill, a run ended, a campaign name's hold at its act's end, a deleted campaign's ceiling."""
+    cannot have billed, a run ended, a campaign name's hold at its act's end, a deleted campaign's ceiling."""
 
     record_type: Literal["release"] = "release"
     hold_id: str

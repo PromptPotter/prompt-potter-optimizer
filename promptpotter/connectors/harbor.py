@@ -25,7 +25,7 @@ import re
 import tempfile
 import time
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import takewhile
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from types import ModuleType
@@ -64,7 +64,7 @@ from promptpotter.infrastructure.llm.capabilities import context_window, sent_ll
 from promptpotter.infrastructure.llm.registry import host_key_attr, openai_compat_spec
 from promptpotter.infrastructure.llm.send_failure import NOT_THE_PROMPT, FailedSendError
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, drawn_budget
-from promptpotter.infrastructure.llm.spend_book import CallLabel
+from promptpotter.infrastructure.llm.spend_book import Booked, CallLabel
 from promptpotter.infrastructure.llm.wallet import account_stores, keyed_client, sending_key
 from promptpotter.infrastructure.store.dataset_access import MATERIALIZED_PANEL_FILE
 from promptpotter.infrastructure.store.io import rmtree_robust, write_bytes, yaml_text
@@ -875,7 +875,7 @@ def _trial_tokens(result: TrialResult) -> TokenAccount | None:
 def _step_tokens(
     usage: TokenAccount | None, cost_usd: float | None, unread_sends: int, episode: _Episode
 ) -> dict[str, StepUsage]:
-    """*usage* is the sends' that were read alone."""
+    """*usage* and *cost_usd* are the sends' that were read alone."""
     if usage is None and cost_usd is None and not unread_sends:
         return {}
     return {
@@ -890,15 +890,16 @@ def _step_tokens(
 
 
 def _sum_spend(parts: list[dict[str, StepUsage]]) -> dict[str, dict[str, object]]:
+    """A failed cell's: no episode of it is its answer."""
     entries = [p[AGENT_NODE] for p in parts if AGENT_NODE in p]
     if not entries:
         return {}
-    total = StepUsage(
-        sum((e.tokens for e in entries), TokenAccount()),
-        cost_usd=usd_sum(*(e.cost_usd for e in entries)),
-        model=entries[-1].model,
-        provider=entries[-1].provider,
-        unreported_attempts=sum(e.unreported_attempts for e in entries),
+    read = [each for each in entries if each.used is not None]
+    total = replace(
+        entries[-1],
+        tokens=sum((each.tokens for each in read), TokenAccount()),
+        cost_usd=usd_sum(*(each.cost_usd for each in read)) if read else None,
+        unreported_attempts=sum(each.unreported_attempts for each in entries),
     )
     return {AGENT_NODE: total.wire()}
 
@@ -1118,7 +1119,7 @@ class _AgentModel:
         if reply.usage is not None and reply.usage.input:
             self._counted.append((request.messages, reply.usage.input))
         self.usage = None if self.usage is None or reply.usage is None else self.usage + reply.usage
-        self._cost = usd_sum(self._cost, reply.cost_usd)
+        self._cost = usd_sum(self._cost, Booked(reply.sends).read.usd)
         self.unread_sends += reply.unread_sends
         if reply.finish_reason == "length":
             raise OutputLengthExceededError(
@@ -1158,7 +1159,7 @@ class _AgentModel:
 
     @property
     def cost_usd(self) -> float | None:
-        return self._cost if self._answered and not self.unread_sends else None
+        return self._cost if self._answered else None
 
     @property
     def refused(self) -> FailedSendError | None:
@@ -1249,8 +1250,8 @@ async def _attempt(episode: _Episode) -> _Ran:
         return _Ran(result, elapsed, model.spent, model.cost_usd, failure, model.unread_sends, model.refused)
 
 
-async def _run_episode(episode: _Episode) -> tuple[TrialResult, float, dict[str, dict[str, object]]]:
-    # Discarded attempts included: a retried episode still ran the agent.
+async def _run_episode(episode: _Episode) -> tuple[TrialResult, float, list[dict[str, StepUsage]]]:
+    # The answer's last, each discarded attempt before it: a retried episode still ran the agent.
     attempts: list[dict[str, StepUsage]] = []
     sends = CellSends(episode.query, drawn_budget())
     budget = sends.budget
@@ -1287,19 +1288,19 @@ async def _run_episode(episode: _Episode) -> tuple[TrialResult, float, dict[str,
         sends.warn("infrastructure", wait_s=wait, resending=True, detail=cause, error_class=category.value)
         # Never `held_wait`: the machine, not a provider, held this one, so no throttle stall.
         await asyncio.sleep(wait)
-    return result, elapsed, _sum_spend(attempts)
+    return result, elapsed, attempts
 
 
-def _reward(result: TrialResult, episode: _Episode, bill: dict[str, dict[str, object]]) -> float | int:
+def _reward(result: TrialResult, episode: _Episode, attempts: list[dict[str, StepUsage]]) -> float | int:
     if unscoreable := _unscoreable_step(result):
-        raise CellUnscoreableError(f"harbor task {episode.query!r}: {unscoreable}.", spent=bill)
+        raise CellUnscoreableError(f"harbor task {episode.query!r}: {unscoreable}.", spent=_sum_spend(attempts))
     rewards = result.verifier_result.rewards if result.verifier_result else None
     reward = (rewards or {}).get(episode.reward_key)
     if reward is None:
         raise CellUnscoreableError(
             f"harbor task {episode.query!r} produced no reward under key {episode.reward_key!r} "
             f"(rewards={rewards}); the episode is unscoreable, not a zero.",
-            spent=bill,
+            spent=_sum_spend(attempts),
         )
     return cast("float | int", reward)
 
@@ -1325,13 +1326,15 @@ def _skill_arrival(result: TrialResult, episode: _Episode) -> float | None:
 
 
 def _episode_data(
-    result: TrialResult, episode: _Episode, reward: float | int, attempt_s: float, bill: dict[str, dict[str, object]]
+    result: TrialResult, episode: _Episode, reward: float | int, attempt_s: float, attempts: list[dict[str, StepUsage]]
 ) -> dict[str, Any]:
     turns = _turns(result)
+    *discarded, answer = [{node: step.wire() for node, step in each.items()} for each in attempts]
     data: dict[str, Any] = {
         REWARD_KEY: float(reward),
         "terminal_node": AGENT_NODE,
-        "step_tokens": bill,
+        "step_tokens": answer,
+        "other_sends": discarded,
         "reasoning_trace": _digest(result, episode.query, reward, turns),
         ANSWER_KEY: _answer(result),
     }
@@ -1351,17 +1354,17 @@ async def _in_process_run(
     workload: InProcessWorkload, sample: Sample, payload: dict[str, Any], _pairs: object
 ) -> dict[str, Any]:
     episode = _episode(workload, sample, payload)
-    result, attempt_s, bill = await _run_episode(episode)
-    reward = _reward(result, episode, bill)
+    result, attempt_s, attempts = await _run_episode(episode)
+    reward = _reward(result, episode, attempts)
     if (fault := _layout_fault(result, episode.agent_logs)) is not None:
         raise cell_failure(
             f"harbor task {episode.query!r} scored with {fault}: Harbor's trial layout moved "
             f"under a connector written against series {EXPECTED_HARBOR_SERIES}, and the digest "
             "and the skill arrival read it.",
             ErrorCategory.PIPELINE,
-            spent=bill,
+            spent=_sum_spend(attempts),
         )
-    return {"data": _episode_data(result, episode, reward, attempt_s, bill)}
+    return {"data": _episode_data(result, episode, reward, attempt_s, attempts)}
 
 
 # The template layers a `harbor_tasks` source lays into each task directory, a later file replacing one.

@@ -1,7 +1,7 @@
 """`domain/arm_reading.py::sent_nothing`: whether an arm sent nothing, off the launch lines
 `domain/dashboard_rows.py::ArmSends` counts unanswered replayed, and the bill it serves on that (`DashboardCandidate.bill`)."""
 
-from factories import arm_fold_of, arm_state
+from factories import LABEL_PARTS, arm_fold_of, arm_state
 
 from promptpotter.domain.arm_reading import ArmSamples, sent_nothing
 from promptpotter.domain.arms import ArmPosition
@@ -46,12 +46,12 @@ def _unreplayed(lines: list[_Line]) -> int:
 def test_an_arm_sent_nothing_only_on_its_whole_known_walk_every_cell_replayed_and_no_pass_graded_on_it() -> None:
     # A $0 where a send may have filed nothing is a false zero; each row turns red with the clause it names dropped.
     name = ArmName(key=_ARM, round=1, label="C1")
-    level = OwnLevel(fitness=None, composite=None, n=0)
+    level = OwnLevel(graded_parts=LABEL_PARTS, fitness=None, composite=None, n=0)
     verify = VerifyReading(
         label="v", evaluator_id="s", strategy="random", fresh=level, recorded=level, fitness_difference=None,
         vs_origin=UnreadPair(state=ReadingState.NOT_HELD), held=None,
     )  # fmt: skip
-    bench = BenchReading.read(level, arm=name, reelection=None, sp_hash="a", headline="fitness")
+    bench = BenchReading(**dict(level), arm=name, reelection=None, sp_hash="a")
 
     def walk(scored: int | None, cached: int | None, own: int | None, expected: int | None = 2) -> ArmSamples:
         caught = None if scored is None or own is None else scored - own

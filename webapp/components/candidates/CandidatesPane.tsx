@@ -2,13 +2,13 @@ import { memo, useCallback, useContext, useEffect, useMemo, useState, type React
 import { CANDIDATES_EMPTY_WORDS, HEALTH_GRADE_INFO, type ServedDashboard } from "@/lib/api/types";
 import { MASK_LENS_DEBOUNCE_MS } from "@/lib/cadence";
 import { DendrogramStrip, usePairedTree } from "./DendrogramStrip";
-import { plotSeries } from "./series";
+import { overlapOf, plotSeries } from "./series";
 import { CandidatesToolbar } from "./CandidatesToolbar";
 import { FreedForest } from "./FreedForest";
 import { useCandidateBars } from "./useCandidateBars";
 import { Empty, Loading, Pane, Plot, ReadState, Said, SideDock } from "@/components/ui";
-import { barValueLabel, candidatesAt, cycleAt, electedColumns, overlapRung, plotAxis, primaryMetric, shownMetrics, type AxisSlot } from "@/lib/derivations";
-import { fmtPlotted, PLACEHOLDER } from "@/lib/format";
+import { barLevel,candidatesAt, cycleAt, electedColumns, overlapRung, plotAxis, primaryMetric, shownMetrics, type AxisSlot } from "@/lib/derivations";
+import { PLACEHOLDER } from "@/lib/format";
 import { LensEditor } from "@/components/criterion/Criterion";
 import { ApplyScenarioPanel } from "@/components/candidates/ApplyScenarioPanel";
 import { TopStrip } from "@/components/dashboard/layout/TopStrip";
@@ -216,7 +216,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
       plotAxis(
         lay.spliced<AxisSlot>(
           views.map((v) => ({ key: v.key, round: barRound(v), arm: v.reading?.arm.key ?? null, label: v.label, ahead: false })),
-          ahead.map((a) => ({ key: a.address, round: a.arm.round, arm: a.arm.key, label: a.arm.label, ahead: true })),
+          ahead.map(({ address, round, key, label }) => ({ key: address, round, arm: key, label, ahead: true })),
         ),
       ),
     [lay, views, ahead],
@@ -238,6 +238,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
               values: lay.gapped(sr.values, null),
               lo: sr.lo && lay.gapped(sr.lo, null),
               hi: sr.hi && lay.gapped(sr.hi, null),
+              points: lay.gapped(sr.points, null),
               hollow: sr.hollow && lay.gapped(sr.hollow, false),
               unknown: sr.unknown && lay.gapped(sr.unknown, false),
             },
@@ -246,6 +247,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
       ...pinMarks.flatMap(({ address, ink }) => {
         const at = views.findIndex((v) => v.key === address);
         if (at < 0 || !fitness) return [];
+        const own = <T,>(xs: readonly (T | null)[]) => lay.gapped(xs.map((x, i) => (i === at ? x : null)), null);
         return [
           {
             key: `pin:${address}`,
@@ -254,7 +256,8 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
             unit: fitness.unit,
             grain: "slot" as const,
             mark: "point" as const,
-            values: lay.gapped(views.map((_, i) => (i === at ? (fitness.values[i] ?? null) : null)), null),
+            values: own(fitness.values),
+            points: own(fitness.points),
           },
         ];
       }),
@@ -273,7 +276,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
     onPick: (i: number) => onSelect(i === pickedSlot ? null : (viewAt(i) ?? null)),
     said: (i: number) => {
       const v = viewAt(i);
-      return v ? `${v.label} — ${picked ? fmtPlotted("score", v.reading && (v.overlap?.rate ?? null)) : barValueLabel(metric, v)}` : "";
+      return v ? `${v.label} — ${(picked ? overlapOf(v) : barLevel(metric, v))?.point ?? PLACEHOLDER}` : "";
     },
   };
 
@@ -318,7 +321,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
                 rule: divergenceBoundary === null ? null : lay.slotOf(divergenceBoundary),
                 ...pick,
                 reading: (i) =>
-                  [viewAt(i)?.label, ...series.flatMap((sr) => (sr.values[i] == null ? [] : [`${sr.label} ${fmtPlotted(sr.unit, sr.values[i])}`]))].join(" · "),
+                  [viewAt(i)?.label, ...series.flatMap((sr) => (sr.points[i] == null ? [] : [`${sr.label} ${sr.points[i]}`]))].join(" · "),
               },
               ...cost,
               {

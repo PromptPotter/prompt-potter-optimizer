@@ -2,7 +2,7 @@
 which no file and no digest holds (`strict_model.py::filed_dump`)."""
 
 import math
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from enum import StrEnum
 from statistics import NormalDist
 from typing import Annotated, Literal, NamedTuple, NewType, Self, assert_never, get_args
@@ -131,7 +131,8 @@ READING_STATE_INFO: Worded[ReadingState, ReadingStateInfo] = Worded(
         ),
         ReadingState.PAST_TOLERANCE: ReadingStateInfo(
             "past tolerance",
-            "A member's pass ended with more cells carrying no verdict than its tolerance allows.",
+            "A member's pass ended with more cells carrying no verdict than its tolerance allows. It stays so until a "
+            "resume or the held-out button sends it again.",
             True,
         ),
         ReadingState.MEMBER_UNSCOREABLE: ReadingStateInfo(
@@ -254,6 +255,12 @@ class PairMember(FrozenModel):
         description="Cells the round that took this reading measured fresh on this member; a replayed cell is not one."
     )
 
+    @property
+    def label(self) -> str:
+        """Its arm's, as a sentence reading another against it names it."""
+        arm = self.address.arm
+        return "the adopted" if arm is None else arm.label
+
 
 class CellSetName(StrEnum):
     ORIGIN_PANEL = "origin_panel"
@@ -336,6 +343,11 @@ class Measurand(FrozenModel):
     )
     unit: MeasurandUnit
 
+    @property
+    def name(self) -> str:
+        """A grade's part, never its role; else the channel or the text read."""
+        return " ".join(self.parts) if self.kind is MeasurandKind.GRADE else self.key
+
 
 class UnitFormat(NamedTuple):
     """A level reads ``prefix``, value times ``scale`` at ``digits`` (``None``: `money_places`), ``suffix``."""
@@ -354,7 +366,7 @@ class UnitFormat(NamedTuple):
 UNIT_FORMATS: Worded[MeasurandUnit, UnitFormat] = Worded(
     {
         "rate": UnitFormat(100.0, 0, "", "%", 1, "pts", "point", False),
-        "score": UnitFormat(1.0, 2, "", "", 3, "score", "unit of score", False),
+        "score": UnitFormat(1.0, 3, "", "", 3, "score", "unit of score", False),
         "theta": UnitFormat(1.0, 2, "θ ", "", 3, "logits", "logit", False),
         "seconds": UnitFormat(1.0, 2, "", "s", 2, "s", "second", False),
         "usd": UnitFormat(1.0, None, "$", "", None, "USD", "dollar", False),
@@ -482,6 +494,14 @@ class Estimate(FrozenModel):
         return f"se{_NBSP}{_number(self.se, fmt, fmt.lift_digits, '')}{_NBSP}{fmt.lift_word}"
 
 
+def level_said(name: str, held: Estimate | Mapping[str, Estimate] | None) -> str:
+    """THE sentence of a level: its part's *name*, its unit and, where counted, its own n; a map-valued part's per key."""
+    if held is None:
+        return f"{name} —"
+    keyed = {name: held} if isinstance(held, Estimate) else {f"{name}[{key}]": at for key, at in held.items()}
+    return "  ".join(f"{said} {at.point}{'' if at.n is None else f' (n={at.n})'}" for said, at in keyed.items())
+
+
 class EstimatorSpec(FrozenModel):
     """How a lift's two-sided interval and test were taken against no change: exact sign on a binary measurand."""
 
@@ -533,6 +553,10 @@ class MeasuredLift(FrozenModel):
     @property
     def rate_b_text(self) -> str:
         return level_text(self.rate_b, self.measurand.unit)
+
+    def against(self, over: str) -> str:
+        """THE sentence of a level beside the one it is read against, *over*'s: its part's name, both in its unit."""
+        return f"{self.measurand.name} {self.rate_b_text} against {over}'s {self.rate_a_text}"
 
     @property
     def decided_p(self) -> float:
@@ -614,18 +638,12 @@ class ReadPair(_Paired):
         """THE wording of a round decided on this pair: `b`'s level over `a`'s on the set, the lift
         with its interval, its wins and losses, and its n of the set."""
         lift, cover = self.headline, self.coverage
-        unit = lift.measurand.unit
         return (
-            f"{level_text(lift.rate_b, unit)} against {level_text(lift.rate_a, unit)} "
+            f"{lift.against(self.a.label)} "
             f"{CELL_SET_NAME_WORDS[self.cell_set.name]}, lift {lift.estimate.text} "
             f"({lift.flips.gained} won, {lift.flips.lost} lost, n={cover.scored} of "
             f"{self.cell_set.size}{'' if cover.state is CoverageState.COMPLETE else ', ' + cover.state.value})"
         )
-
-    def reference_level(self, key: str) -> float | None:
-        """``None`` where *key* is not stated on every cell of the set: its mean there is no level of it."""
-        lift = self.lift(key)
-        return lift.rate_a if lift is not None and lift.estimate.n == self.cell_set.size else None
 
     @model_validator(mode="after")
     def _lifts_read_off_their_tests(self) -> Self:
@@ -700,9 +718,6 @@ class UnreadPair(_Paired):
         return None
 
     def lift(self, _key: str) -> None:
-        return None
-
-    def reference_level(self, _key: str) -> None:
         return None
 
 

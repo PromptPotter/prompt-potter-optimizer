@@ -338,7 +338,7 @@ class BenchLineage(_BenchRead, Lineage):
         held = next(rr for rr in cycle.rounds if rr.round == at.round)
         restated = {"leading": at.arm, "ending": RoundEnding.REELECTED, "deciding_pair": reading}
         stated = ended_on(
-            Election(**dict(held.election) | restated | {"reelection": reelection}),
+            Election(**dict(held.election) | restated | {"reelection": reelection, "behind": {}}),
             round=held.round,
             arms=held.arms,
             folds=held.folds,

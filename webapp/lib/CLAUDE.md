@@ -22,7 +22,7 @@ A module lives by what it IS: `api/` the wire, `state/` one provider or store pe
 
 - **No stitch**: never merge in-flight with historical or fall back to a round file; where two are one series the SERVER merges.
 - **A prop names WHICH campaign/round, never WHERE to read**; provenance is the served `source`, never a client diff.
-- **Join arms on `reading.arm.key`; key entries on `address`, never `facts.individual`.** `reading.election.selected: false` alone says nothing: ask `reading.election.held`. The sidebar follows no successor pointer. <!-- probe: git grep -cE "superseded_by" -- webapp/lib/hooks/useRegistry.ts == 0 -->
+- **Join arms and key entries on `address`, never `facts.individual`.** `reading.election.selected: false` alone says nothing: ask `reading.election.held`. The sidebar follows no successor pointer. <!-- probe: git grep -cE "superseded_by" -- webapp/lib/hooks/useRegistry.ts == 0 -->
 
 ## A wire shape is GENERATED — never hand-declared
 

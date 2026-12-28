@@ -51,7 +51,7 @@ from promptpotter.domain.paired_reading import (
 )
 from promptpotter.domain.pass_kinds import IndividualWalk, individual_cells
 from promptpotter.domain.round import InRunCells
-from promptpotter.domain.scoring import CellSheet, GradedCell
+from promptpotter.domain.scoring import CellSheet, GradedCell, WalkedCell
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.verification import VerifyPass, VerifyStrategy
 from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
@@ -178,22 +178,14 @@ def test_the_paired_t_matches_ttest_rel_and_brackets_the_evidence_it_tests() -> 
 
     # An arm is read on the cells its reference was read on (rows: reference, arm, cut → coverage, rates, level).
     panel: list[float | None] = [1.0, 0.0, 1.0, 0.0, 1.0, 0.0]
-    for ref_grades, arm_grades, cut, state, scored, size, rates, level in (
+    held = [1.0, 0.0, 1.0, 0.0, None, None]
+    for ref_grades, arm_grades, cut, state, scored, size, rates in (
         # The reference sat four of the six cells: 5/6 over the arm's own walk, 3/4 on those four.
-        (
-            [1.0, 0.0, 1.0, 0.0, None, None],
-            [1.0] * 3 + [0.0] + [1.0] * 2,
-            None,
-            CoverageState.COMPLETE,
-            4,
-            4,
-            (0.5, 0.75),
-            0.5,
-        ),
-        # An eliminated arm's stop read its answers to pick the cells, so no level is served.
-        (panel, [None, 1.0] * 3, "eliminated", CoverageState.SELECTED_BY_STOP, 3, 6, (0.0, 1.0), None),
+        (held, [1.0] * 3 + [0.0] + [1.0] * 2, None, CoverageState.COMPLETE, 4, 4, (0.5, 0.75)),
+        # An eliminated arm's stop read its answers to pick the cells.
+        (panel, [None, 1.0] * 3, "eliminated", CoverageState.SELECTED_BY_STOP, 3, 6, (0.0, 1.0)),
         # A walk that ran its panel and lost a cell is short without having been chosen.
-        (panel, [1.0, 1.0, 1.0, 0.0, 1.0, None], None, CoverageState.PARTIAL, 5, 6, (0.6, 0.8), None),
+        (panel, [1.0, 1.0, 1.0, 0.0, 1.0, None], None, CoverageState.PARTIAL, 5, 6, (0.6, 0.8)),
     ):
         on_reference = _reference_reading(ref_grades, arm_grades, cut=cast(CutKind | None, cut))
         assert on_reference.state is ReadingState.READ, state
@@ -201,7 +193,6 @@ def test_the_paired_t_matches_ttest_rel_and_brackets_the_evidence_it_tests() -> 
         assert (set_read.name, set_read.size) == (CellSetName.REFERENCE_CELLS, size), state
         assert (coverage.state, coverage.scored) == (state, scored), state
         assert (lift.rate_a, lift.rate_b) == rates, f"{state}: rates over the shared cells"
-        assert on_reference.reference_level("fitness") == level, f"{state}: a level is served only on its whole set"
 
 
 _RANKED = evaluator_over(fitness="clamp(rr(ground_truth_rank))")
@@ -265,7 +256,7 @@ def _banked(strategy: VerifyStrategy = "random", round_num: int = 3) -> VerifyPa
     return VerifyPass(
         arm=ArmName(key=ArmKey("c"), round=round_num, label="C3.1"),
         sp_hash="h",
-        cells=[(f"k{sid}", f"r.{sid}", False) for sid in range(100, 110)],
+        cells=[WalkedCell(f"k{sid}", f"r.{sid}", False) for sid in range(100, 110)],
         sample_keys=[f"k{sid}" for sid in range(100, 110)],
         stop=None,
         evaluator_id=_READER.id,

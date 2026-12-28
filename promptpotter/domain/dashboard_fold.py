@@ -20,7 +20,6 @@ from promptpotter.domain.dashboard_rows import (
     LaunchedCell,
     LiveCandidate,
     RoundHealth,
-    ServedArm,
     ServedRound,
     precision_verdict,
     sample_movements,
@@ -53,7 +52,6 @@ from promptpotter.domain.scoring import (
     ground_truth_text,
     is_verifier_graded,
 )
-from promptpotter.domain.spend import TokenAccount
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.verification import NoiseBand, VerifyReading
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -72,7 +70,7 @@ def sample_row(position: int, cell: GradedCell, parts: GradedParts) -> Dashboard
     # A verifier-graded row's `predicted` is the `NO_RESULT` sentinel: served EMPTY, not as an answer.
     ground_truth = _trim(facts.ground_truth, 20)
     graded_by_verifier = is_verifier_graded(ground_truth)
-    account = TokenAccount.from_step_tokens(facts.pipeline.step_tokens)
+    account = facts.pipeline.used
     return DashboardSample(
         position=position,
         sample_key=facts.sample_key,
@@ -98,14 +96,13 @@ def build_candidate_rows(
     rows: list[LiveCandidate] = []
     states = {key: held.state for key, held in arms.items()}
     for key, held in arms.items():
-        if not (arm := held.state).role.is_proposal:
+        if not held.state.role.is_proposal:
             continue
         reading = Round.read_arm(round_num, key, states, fold=held.fold, caught=len(held.caught), election=election)
         parts = held.rows.evaluator.graded_parts
         rows.append(
             LiveCandidate(
-                **dict(ServedArm.of(reading, arm, None)),
-                pipeline_overlay=arm.overlay,
+                reading=reading,
                 samples=[sample_row(slot, cell, parts) for slot, cell in held.tape],
                 open_cells=open_cells.get(key, []),
             )
@@ -116,7 +113,7 @@ def build_candidate_rows(
 def _selection(close: RoundClosedRecord) -> list[int]:
     arms = close.cells
     longest = arms[max(arms, key=lambda k: (len(arms[k]), k))] if arms else []
-    return list(dict.fromkeys(close.positions[key] for key, _, _ in longest))
+    return list(dict.fromkeys(close.positions[at.key] for at in longest))
 
 
 def served_rounds(
@@ -155,7 +152,7 @@ def served_rounds(
         served.append(
             ServedRound(
                 round=close.round,
-                leading=None if leading is None else arm_name(leading, close.arms[leading], close.round),
+                leading=None,
                 ending=ending,
                 advance=election.advance,
                 crown=election.crown,

@@ -1,6 +1,6 @@
 """Where a run files answers and its memory scope is applied; maintenance rewrites the archive itself."""
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Collection
 from functools import partial
 from typing import TYPE_CHECKING, ClassVar, NamedTuple, assert_never
 
@@ -122,12 +122,14 @@ def buying_cycle(stores: Stores, walk: CampaignWalk, answer: str) -> CycleHop | 
     return next(filter(None, found), None)
 
 
-def walked_answers(stores: Stores, cells: Iterable[WalkedCell], *, cold: bool) -> list[MeasuredCell]:
-    """Rejoined with what a compaction moved where *cold* (`Evaluator.reads_cold`), so no other read pays for it."""
+def walked_answers(stores: Stores, cells: Collection[WalkedCell], *, cold: bool) -> list[MeasuredCell]:
+    """Each as its walk graded it, rejoined with what a compaction moved where *cold* (`Evaluator.reads_cold`), so no
+    other read pays for it."""
+    filed = stores.archive.filed(at.answer for at in cells)
     return [
-        (stores.archive.whole(stored) if cold else stored).cell
-        for _, answer, _ in cells
-        if (stored := stores.archive.answer(answer)) is not None
+        (stores.archive.whole(filed[at.answer]) if cold else filed[at.answer]).cell.as_walked(at)
+        for at in cells
+        if at.answer in filed
     ]
 
 

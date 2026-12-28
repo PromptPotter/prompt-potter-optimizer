@@ -1,7 +1,14 @@
 import sys
 from collections.abc import Iterator, Mapping
 from enum import Enum
-from typing import Any
+from typing import Any, NamedTuple
+
+
+class Wording(NamedTuple):
+    """A row that is its label and the sentence behind it."""
+
+    label: str
+    sentence: str
 
 
 class Worded[K, V](Mapping[K, V]):

@@ -115,7 +115,7 @@ def agent_cells(tmp_path: Path, offline: Router) -> _AgentCells:
                 PipelineParams(),
                 bound=whole,
                 pairs={},
-                billed=lambda _data: (None, None),
+                billed=lambda _data: None,
             )
 
     return _AgentCells(agent_cell, seams, cut_short, three_answered, whole)

@@ -82,7 +82,7 @@ def _rank_moves(
 ) -> tuple[dict[str, RankMove | None], LensShift | None]:
     """Each candidate's own move, and the shift's two firsts, each among the *electable* a fork may name."""
     by_composite = _ranks({k.address: v for k in kids if (v := _composite(k)) is not None})
-    by_lens = _ranks({k.address: v for k in kids if (v := k.facts.lens_value) is not None})
+    by_lens = _ranks({k.address: level.value for k in kids if (level := k.facts.lens_value) is not None})
     moves = {k.address: _move(by_composite.get(k.address), by_lens.get(k.address)) for k in kids}
     if not by_lens:
         return moves, None

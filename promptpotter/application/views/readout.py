@@ -408,8 +408,8 @@ class ReadoutProjection(CheckinReadout):
     def _handle_sample_scored(self, record: SampleScoredRecord) -> None:
         result, at = record.result, "" if record.sample_idx is None else record.sample_idx + 1
         prefix, tags = f"  [{at:>3}] ", self._display_tags
-        graded_parts = self._bound.evaluator_setup.evaluator.graded_parts
-        self._write(fmt_query_result(record.position, result, graded_parts, prefix=prefix, display_tags=tags))
+        evaluator = self._bound.evaluator_setup.evaluator
+        self._write(fmt_query_result(record.position, result, evaluator, prefix=prefix, display_tags=tags))
 
     def _handle_arm(self, record: ArmRecord) -> None:
         state = record.state
@@ -494,7 +494,7 @@ class ReadoutProjection(CheckinReadout):
         if not verdict:
             for line in composite_lines(round_result.fold, self._cycle.formula, None):
                 self._write(_node_line(line))
-        if stats := render_round_stats(round_result, self.measured_unit):
+        if stats := render_round_stats(round_result):
             for line in stats.split("\n"):
                 if line:
                     self._write(line)

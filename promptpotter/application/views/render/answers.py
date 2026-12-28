@@ -156,7 +156,7 @@ def dashboard(
         if (live := dash.round_axis.live) is not None:
             lines += [f"round {live} in flight", *arm_spend_lines(live, dash.line, "no bill read")]
         if dash.ahead:
-            rounds = [a.arm.round for a in dash.ahead]
+            rounds = [arm.round for arm in dash.ahead]
             first, last = min(rounds), max(rounds)
             spans = f"round {first}" if first == last else f"rounds {first}-{last}"
             lines.append(f"{len(dash.ahead)} {AHEAD_LABELS['ahead']} ({spans})")

@@ -236,7 +236,7 @@ class _Tree:
         last = None
         for send, span in self._sends.pop(record.call_id, []):
             cell.children.append(span)
-            step = pipeline.step_tokens.get(send.node)
+            step = next((steps[send.node] for steps in pipeline.sends if send.node in steps), None)
             if step is not None and span.call is not None and span.call.model is None:
                 span.call = span.call._replace(model=step.model, provider=step.provider)
             if send.node in pipeline.step_timings:

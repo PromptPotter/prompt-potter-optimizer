@@ -63,7 +63,7 @@ export function SearchpointDocument({
   const line = candidateOn(dash, at);
   const own = line?.reading.arm;
   const round = useRound(cycle, own?.round ?? null);
-  const arm = servedArm(round.arms, own?.key ?? null);
+  const arm = servedArm(round.arms, line?.address);
   const reading = arm?.reading ?? null;
   const preset = cycle && own ? { address: cycle, candidateId: own.key, round: own.round, scope: "cycle" as const } : null;
   const { read: cellsRead } = useCells(preset);

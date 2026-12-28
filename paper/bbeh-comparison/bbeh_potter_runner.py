@@ -143,7 +143,7 @@ async def run_bbeh_campaign(
 
     export = session.store.campaigns.read_export(session.hop)
     result_pipeline_params = cycle_result.result_pipeline_params or PipelineParams()
-    train_acc = cycle_result.result_fitness
+    train_acc = None if cycle_result.result_fitness is None else cycle_result.result_fitness.value
 
     print(f"\n{'=' * 60}")
     print("PER-TASK TEST EVALUATION")
@@ -176,6 +176,7 @@ async def run_bbeh_campaign(
                     async with CellEnvelope(
                         client.connector.cell_envelope_s(ex, result_pipeline_params),
                         attempts=client.connector.cell_attempts,
+                        lost_asks=client.connector.cell_lost_asks,
                         label=f"{task}:{ex.id}",
                     ):
                         data, _spent = await client.run_query(

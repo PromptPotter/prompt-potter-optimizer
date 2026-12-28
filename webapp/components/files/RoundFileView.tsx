@@ -6,7 +6,6 @@ import type { GradedParts, ServedArm } from "@/lib/api/types";
 import { PLACEHOLDER } from "@/lib/format";
 import { failureOf, readyData } from "@/lib/hooks/useRead";
 import { useRound } from "@/lib/hooks/useRound";
-import { useCycleAt } from "@/lib/state/lineage";
 
 // A round FILE is the checkout of a served round: it renders that round, and the file only as raw text.
 // A level's column is headed by the part its role reads.
@@ -44,12 +43,12 @@ export function RoundFileView({
 }) {
   const [showRaw, setShowRaw] = useState(false);
   const { read } = useRound(address, round);
-  const parts = useCycleAt(address)?.facts.graded_parts ?? null;
   const doc = readyData(read);
   const failure = failureOf(read);
   const headline = doc?.headline ?? null;
   const election = doc?.election ?? null;
   const own = headline?.own;
+  const parts = own?.graded_parts ?? null;
 
   return (
     <div>

@@ -1001,11 +1001,11 @@ def compile_evaluator(
         texts={name: part.text for name, part in parts.items()},
         contract_rows=tuple(sorted(frozenset().union(*(_target_rows(parts[p].tree) for p in graded)))),
         pending=pending,
-        reads_cell=lambda cell, failed: read_cell(cell, failed).grade,
+        reads_cell=lambda cell: read_cell(cell).grade,
         binds_rows=_row_binder(parts, {text: written[text] for text in pending}, read_cell, closed_calls(labels)),
         sending=sending,
         reads_cold=any(row.cold for name in frozenset().union(*reads.values()) if (row := bindings.get(name))),
-        asks_cell=lambda cell, failed: read_cell(cell, failed).asks,
+        asks_cell=lambda cell: read_cell(cell).asks,
     )
 
 
@@ -1214,7 +1214,7 @@ def _part_id(
 
 
 def _grader_rows(
-    part: str, replies: ReplyRead | None, failed: Mapping[str, str], said: dict[str, object], asks: list[GraderAsk]
+    part: str, replies: ReplyRead | None, unanswered: Mapping[str, str], said: dict[str, object], asks: list[GraderAsk]
 ) -> dict[str, Callable[..., Any]]:
     """`model` and `score_of` as a grade calls them: `model` reads the reply its request is filed under, never sends
     (J10), and names the request in *asks* (J15); each files its reading under *part* (J21)."""
@@ -1224,8 +1224,8 @@ def _grader_rows(
         key = hash_call(request, provider=provider)
         said["model"] = name
         asks.append(GraderAsk(part, key, request, provider))
-        if key in failed or replies is None or (reply := replies(key)) is None:
-            raise ReplyAbsentError(failed.get(key) or f"no reply is filed for {part}'s request {key}", key)
+        if key in unanswered or replies is None or (reply := replies(key)) is None:
+            raise ReplyAbsentError(unanswered.get(key) or f"no reply is filed for {part}'s request {key}", key)
         return reply
 
     def scored(
@@ -1289,16 +1289,16 @@ def _cell_reader(
     knob: frozenset[str],
     nodes: tuple[PipelineNode, ...],
     labels: tuple[str, ...] | None,
-) -> Callable[[MeasuredCell, Mapping[str, str]], _CellRead]:
+) -> Callable[[MeasuredCell], _CellRead]:
     """Each cell-scope part on one cell, the record its parts were read off, and the calls its graders made. *awaited*
     are the parts over a selection not yet closed, *filed* every part a decision's part reads, every grader and every part
     reading one: a binding a cell lacks leaves such a part unscored there, and any other part absent, a cell it does not
-    read. A grader reads its reply off *replies*, or the words its provider failed with (*failed*, by request)."""
+    read. A grader reads its reply off *replies*, but one the row holds unanswered."""
     span_rows = {n: tuple(sorted(part.calls & _SPAN_ROWS)) for n, part in parts.items()}
     spans = {n: reply_reader(rows, labels) for n, rows in span_rows.items() if rows}
     closed = closed_calls(labels)
 
-    def read_cell(cell: MeasuredCell, failed: Mapping[str, str]) -> _CellRead:
+    def read_cell(cell: MeasuredCell) -> _CellRead:
         rank = None if cell.errored or rank_of is None else rank_of(cell)
         record = {**cell_record(cell, rank, nodes), **texts}
         values: dict[str, PartValue] = {}
@@ -1324,7 +1324,7 @@ def _cell_reader(
                 continue
             # A grader's part names its model where that model graded the cell, or left the part absent (J21).
             said: dict[str, object] = {}
-            bound = closed if name not in models else closed | _grader_rows(name, replies, failed, said, asks)
+            bound = closed if name not in models else closed | _grader_rows(name, replies, cell.unanswered, said, asks)
             try:
                 values[name] = part.evaluate({**record, **values}, _CELL, bound)
             except BindingAbsentError as exc:
@@ -1361,7 +1361,7 @@ def _cell_reader(
 def _row_binder(
     parts: Mapping[str, CompiledExpression],
     pending: Mapping[str, str],
-    read_cell: Callable[[MeasuredCell, Mapping[str, str]], _CellRead],
+    read_cell: Callable[[MeasuredCell], _CellRead],
     closed: Mapping[str, Callable[..., float]],
 ) -> Callable[[Sequence[MeasuredCell]], dict[str, tuple[float, int]]]:
     calls = {text: call for part in parts.values() for text, call in part.closed.items() if text in pending}
@@ -1369,7 +1369,7 @@ def _row_binder(
     def bind_rows(cells: Sequence[MeasuredCell]) -> dict[str, tuple[float, int]]:
         """Each *pending* aggregate over *cells*, the selection's rows, by what it reads: its row's fold of its argument
         on every unerrored cell that carries it. An aggregate no row carries stays pending."""
-        records = [read_cell(cell, {}).record for cell in cells if not cell.errored]
+        records = [read_cell(cell).record for cell in cells if not cell.errored]
         out: dict[str, tuple[float, int]] = {}
         for text, call in calls.items():
             folded = compile_expression(ast.unparse(call.args[0]), source=f"argument of {text!r}")

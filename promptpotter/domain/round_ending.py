@@ -1,10 +1,11 @@
+from collections.abc import Collection, Mapping
 from enum import StrEnum
-from typing import Literal, NamedTuple, assert_never
+from typing import Literal, assert_never, get_args
 
-from promptpotter.domain.paired_reading import PairedReading, ReadingState, ReadingStateKind
+from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState, ReadingStateKind
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.identity import Principal
-from promptpotter.shared.worded import Worded
+from promptpotter.shared.worded import Worded, Wording
 
 
 class StallEffect(StrEnum):
@@ -32,6 +33,35 @@ class RoundEnding(StrEnum):
 
 #: The endings a selector decides: round 0's adoption is the bench's, never an election's.
 Decided = Literal[RoundEnding.CROWNED, RoundEnding.MOVED, RoundEnding.HELD]
+
+
+#: What sets one arm behind another where a selector chooses.
+ChoiceRule = Literal["crown", "lift", "cells", "ranking", "walk"]
+
+CHOICE_RULE_WORDS: Worded[ChoiceRule, str] = Worded(
+    {
+        "crown": "passed the crown's test",
+        "lift": "has the larger lift",
+        "cells": "was read on more cells",
+        "ranking": "ranked higher",
+        "walk": "was walked first",
+    }
+)
+assert CHOICE_RULE_WORDS.keys() == set(get_args(ChoiceRule))
+
+
+def foremost(
+    field: Collection[ArmKey], by: Mapping[ChoiceRule, Mapping[ArmKey, float]]
+) -> tuple[ArmKey | None, dict[ArmKey, ChoiceRule]]:
+    """THE choice of one arm of *field*, in walk order: the highest on *by*'s first rule, each next one holding a tie,
+    the first walked where all tie; beside it, the rule that set each other behind it."""
+    first = max(field, key=lambda key: tuple(at[key] for at in by.values()), default=None)
+    if first is None:
+        return None, {}
+    behind: dict[ArmKey, ChoiceRule] = {
+        key: next((rule for rule, at in by.items() if at[key] != at[first]), "walk") for key in field if key != first
+    }
+    return first, behind
 
 
 class Reelection(FrozenModel):
@@ -72,37 +102,30 @@ class RoundAdvance(StrEnum):
                 assert_never(self)
 
 
-class RoundAdvanceInfo(NamedTuple):
-    label: str
-    sentence: str
-
-
-ROUND_ADVANCE_INFO: Worded[RoundAdvance, RoundAdvanceInfo] = Worded(
+ROUND_ADVANCE_INFO: Worded[RoundAdvance, Wording] = Worded(
     {
-        RoundAdvance.ORIGIN: RoundAdvanceInfo(
-            "origin", "Round 0 measured the origin every later pick is read against."
-        ),
-        RoundAdvance.ADVANCED: RoundAdvanceInfo(
+        RoundAdvance.ORIGIN: Wording("origin", "Round 0 measured the origin every later pick is read against."),
+        RoundAdvance.ADVANCED: Wording(
             "advanced",
             "The pick's lift over the adopted clears zero on its round's draw, rows no line member had read.",
         ),
-        RoundAdvance.ADVANCED_UNPAIRED: RoundAdvanceInfo(
+        RoundAdvance.ADVANCED_UNPAIRED: Wording(
             "advanced, unpaired",
             "An arm was promoted, and its round's draw held nothing to pair it with the adopted on.",
         ),
-        RoundAdvance.NOT_SEPARATED: RoundAdvanceInfo(
+        RoundAdvance.NOT_SEPARATED: Wording(
             "not separated", "An arm was promoted, and on its round's draw it has not separated from the adopted."
         ),
-        RoundAdvance.MOVED_UNCROWNED: RoundAdvanceInfo(
+        RoundAdvance.MOVED_UNCROWNED: Wording(
             "moved, uncrowned",
             "No arm was promoted; the line moved on to the round's leader, which the next round "
             "mutates from, while the pick stays the last one promoted.",
         ),
-        RoundAdvance.REELECTED: RoundAdvanceInfo(
+        RoundAdvance.REELECTED: Wording(
             "re-elected", "A layer moved the line after the round, on rows it had already read: nothing advanced."
         ),
-        RoundAdvance.HELD: RoundAdvanceInfo("held", "No arm was promoted, and the line stands on its parent."),
-        RoundAdvance.UNREAD: RoundAdvanceInfo(
+        RoundAdvance.HELD: Wording("held", "No arm was promoted, and the line stands on its parent."),
+        RoundAdvance.UNREAD: Wording(
             "unread",
             "An arm was promoted, and its reading over the adopted on its round's draw was not taken: the "
             "round neither advances the line nor counts as a stall.",

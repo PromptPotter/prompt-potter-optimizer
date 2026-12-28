@@ -277,10 +277,6 @@ class MeasurementArchive:
     def config(self, key: str) -> ArchiveConfig | None:
         return read_file(self.path(ArchiveFile.CONFIG, key), ArchiveConfig.model_validate_json)
 
-    def cell_paths(self, refs: Iterable[str]) -> list[Path]:
-        """The cell files *refs*, answers' addresses, are filed in."""
-        return [self.cell_path(key) for key in sorted({ref.partition(".")[0] for ref in refs})]
-
     def _live_rows(self) -> dict[str, ArchiveEntry]:
         """Every read stats the file: an in-process L4 inner cycle appends to the same dir."""
         return KeptRows.of(self._index_path(), index_row).held()
@@ -339,11 +335,11 @@ class MeasurementArchive:
         index = Log[dict[str, Any]](self._index_path(), lambda line: json.dumps(line, ensure_ascii=False).encode())
         index.append_made(lambda: () if fold_key in self._live_rows() else (row,))
 
-    def answer(self, ref: str) -> FiledAnswer | None:
-        file_key, _, _ = ref.partition(".")
-        if not is_address(file_key):
-            return None
-        return self._cells(file_key).get(ref)
+    def filed(self, refs: Iterable[str]) -> dict[str, FiledAnswer]:
+        """The answers at *refs*, their addresses, each file asked once; one that names no answer is left out."""
+        files = {ref: ref.partition(".")[0] for ref in refs}
+        held = {key: self._cells(key) for key in set(files.values()) if is_address(key)}
+        return {ref: held[key][ref] for ref, key in files.items() if ref in held.get(key, {})}
 
     def whole(self, answer: FiledAnswer) -> FiledAnswer:
         """*answer* with what a compaction moved off it; a purged answer comes back as it stands."""

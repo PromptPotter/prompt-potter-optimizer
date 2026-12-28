@@ -9,7 +9,7 @@ from promptpotter.domain.arms import ArmState, arm_name, is_leader_eligible, wal
 from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState
 from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.round import Round
-from promptpotter.domain.round_ending import Decided, RoundEnding
+from promptpotter.domain.round_ending import ChoiceRule, Decided, RoundEnding, foremost
 from promptpotter.domain.scoring import ScoringFormulaError
 
 # What a text reads of each subject over the adopted, by arm: absent where it reads none.
@@ -21,6 +21,8 @@ class RoundDecision(NamedTuple):
 
     leading: ArmKey | None
     ending: Decided
+    # The rule that set each other arm it chose among behind `leading`.
+    behind: dict[ArmKey, ChoiceRule]
 
 
 class RoundWinner(Replayed, kind="round_winner"):
@@ -77,18 +79,12 @@ class RoundWinner(Replayed, kind="round_winner"):
         the line stays on its parent. An arm ranks by its lift on `elects_on` over the adopted, more cells read
         holding a tie, then the first walked. One its race cut (*arms*) stays in the crown's field and never leads."""
         rank = {k: lift for k, lift in read(f"lift({self.elects_on}, over=adopted)").items() if lift is not None}
-
-        def first(of: list[ArmKey]) -> ArmKey | None:
-            return max(
-                (key for key in of if key in rank and is_leader_eligible(arms[key])),
-                key=lambda k: (rank[k], subjects[k]),
-                default=None,
-            )
-
         clears = read(self.crown)
-        if (crown := first([key for key in subjects if clears.get(key)])) is not None:
-            return RoundDecision(crown, RoundEnding.CROWNED)
-        leader = first(list(subjects))
+        among = [key for key in subjects if key in rank and is_leader_eligible(arms[key])]
+        crown = {key: float(bool(clears.get(key))) for key in among}
+        leader, behind = foremost(among, {"crown": crown, "lift": rank, "cells": subjects})
+        if leader is not None and crown[leader]:
+            return RoundDecision(leader, RoundEnding.CROWNED, behind)
         match self.next_parent:
             case "crowned":
                 moves = False
@@ -99,7 +95,7 @@ class RoundWinner(Replayed, kind="round_winner"):
                 moves = leader is not None and rank[leader] >= 0.0
             case "leading":
                 moves = leader is not None
-        return RoundDecision(leader, RoundEnding.MOVED if moves else RoundEnding.HELD)
+        return RoundDecision(leader, RoundEnding.MOVED if moves else RoundEnding.HELD, behind)
 
     def replay(self, ctx: ReplayContext) -> list[str | None]:
         """The adopted is the reference the round BANKED: its pairings are the round's own."""
@@ -160,5 +156,6 @@ def elect_on_pairings(ctx: NodeContext, measured: MeasuredRound) -> Selection:
         ],
         # The leader's pairing, read or not: an unread one names why; a round naming no leader has none.
         deciding_pair=None if leading is None else measured.vs_reference[leading],
+        behind=decided.behind,
         crowned_at=knobs.crowned_at,
     )

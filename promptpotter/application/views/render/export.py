@@ -16,9 +16,8 @@ from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.dashboard_rows import Candidate
 from promptpotter.domain.export import ExportTier, PromptExport
 from promptpotter.domain.hierarchy import HierarchyCandidate, HierarchyCycle, HierarchyRound
-from promptpotter.domain.paired_reading import ReadPair, level_text
+from promptpotter.domain.paired_reading import ReadPair, level_said
 from promptpotter.domain.said import said_text
-from promptpotter.domain.scoring import GradedParts
 from promptpotter.domain.treatment import Treatment
 from promptpotter.domain.verification import VERIFY_STRATEGY_LABELS, VerifyReading
 from promptpotter.shared.errors import ConflictError
@@ -160,16 +159,12 @@ def chat_text(cycle: HierarchyCycle, line: ServedLine, unit: MeasuredUnit) -> st
     lines = [
         f"candidates of {cycle.label} · {len(arms)} rows · elected on {cycle.facts.elects_on or '—'} · in round order"
     ]
-    # Each level under its part's name; under its role's word where the campaign's config is unread.
-    parts = cycle.facts.graded_parts or GradedParts(fitness="fitness", composite="composite", hit="hit")
     for c, served in arms:
-        lines += ["", *_arm_lines(c, served, label_of, unit, parts)]
+        lines += ["", *_arm_lines(c, served, label_of, unit)]
     return "\n".join(lines) + "\n"
 
 
-def _arm_lines(
-    c: HierarchyCandidate, served: Candidate, label_of: dict[str, str], unit: MeasuredUnit, parts: GradedParts
-) -> list[str]:
+def _arm_lines(c: HierarchyCandidate, served: Candidate, label_of: dict[str, str], unit: MeasuredUnit) -> list[str]:
     r = c.facts.reading
     # The served descent, by address: a parent off this cycle is named by its address.
     parents = [label_of.get(a, a) for a in (c.facts.descends_from, c.facts.donor) if a is not None]
@@ -187,10 +182,12 @@ def _arm_lines(
     cells = ""
     if scored is not None:
         cells = f" {unit_count(scored, unit) if count is None else count.value}"
-    own = r.own
-    fitness = f"{parts.fitness} " + ("—" if own is None or own.fitness is None else f"{own.fitness.text} n={own.n}")
-    composite = "" if own is None or own.composite is None else f" · {parts.composite} {own.composite.point}"
-    out.append(f"  {walk}{cells} · {fitness}{composite}")
+    levels = ""
+    if (own := r.own) is not None:
+        band = "" if own.fitness is None or own.fitness.band is None else f" {own.fitness.band}"
+        levels = f" · {level_said(own.graded_parts.fitness, own.fitness)}{band}"
+        levels += f" · {level_said(own.graded_parts.composite, own.composite)}"
+    out.append(f"  {walk}{cells}{levels}")
 
     if r.why is not None:
         out.append(f"  {r.why}")
@@ -208,13 +205,10 @@ def _arm_lines(
         shown = "—" if bench.level is None else bench.level.text
         extras.append(f"bench {shown} n={bench.n} held out")
     if isinstance(verify := served.verify and served.verify.reading, VerifyReading):
-        fresh = verify.fresh
-        extras.append(
-            f"verify {parts.fitness} {'—' if fresh.fitness is None else fresh.fitness.point} on "
-            f"{unit_count(fresh.n, unit)} fresh, {VERIFY_STRATEGY_LABELS[verify.strategy]}"
-        )
-    if (overlap := served.overlap) is not None:
-        extras.append(f"overlap {level_text(overlap.rate, overlap.unit)} on {unit_count(overlap.n, unit)} shared")
+        fresh = level_said(verify.fresh.graded_parts.fitness, verify.fresh.fitness)
+        extras.append(f"verify {fresh} fresh, {VERIFY_STRATEGY_LABELS[verify.strategy]}")
+    if (overlap := served.overlap) is not None and (n := overlap.level.n) is not None:
+        extras.append(f"overlap {overlap.level.point} on {unit_count(n, unit)} shared")
     if extras:
         out.append(f"  {' · '.join(extras)}")
     return out
@@ -295,8 +289,8 @@ def dataset_card(p: ExportProvenance, data_file: str) -> str:
             "campaign and cycle below, so a record carries arm keys and no cycle address. It is keyed by the names the "
             "PromptPotter API serves (`arm.label`, `own.fitness.value`, `vs_reference.headline.estimate.value`, …). A "
             "level is read on the candidate's own round's cells, so two rows of different rounds are compared only on "
-            "`on_origin_panel.rate`, the one set of cells they share, read where the campaign's `origin_panel_cells` is "
-            "above 0 or a pick's rounds held every origin row. A null is a reading not taken, never a zero.",
+            "`on_origin_panel.level.value`, the one set of cells they share, read where the campaign's "
+            "`origin_panel_cells` is above 0 or a pick's rounds held every origin row. A null is a reading not taken, never a zero.",
             "",
             "```",
             *provenance_lines(p, "notebook"),
@@ -325,8 +319,6 @@ def skill_md(export: PromptExport, p: ExportProvenance) -> str:
         "cycle_id": export.cycle_id,
         "tool_version": export.tool_version,
     }
-    fitness = m.own.fitness
-    level = "—" if fitness is None else fitness.text
 
     run = [
         f"- `{node}`: send `prompts/{node}.md` as its prompt, on "
@@ -351,8 +343,8 @@ def skill_md(export: PromptExport, p: ExportProvenance) -> str:
             "",
             "## How good it is",
             "",
-            f"- its own level, round {m.round}, under `{m.formula or '—'}`: fitness {level} "
-            f"n={m.own.n}, on the rows that chose it — not an estimate",
+            f"- its own level, round {m.round}, under `{m.formula or '—'}`: "
+            f"{level_said(m.own.graded_parts.fitness, m.own.fitness)}, on the rows that chose it — not an estimate",
             f"- held out: {bench}",
             "",
             "## Files",

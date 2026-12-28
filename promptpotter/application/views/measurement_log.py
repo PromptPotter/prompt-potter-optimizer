@@ -12,7 +12,7 @@ from promptpotter.application.datasets.loaders import held_bank
 from promptpotter.application.hierarchy_listing import FoldedLogs, definition_logs, store_logs
 from promptpotter.application.intelligence.hard_sample_sorter import build_hard_samples, rank_hard_samples
 from promptpotter.application.intelligence.rasch import Observation, build_observations
-from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
+from promptpotter.application.pipeline_resolve import drawn_partition, resolved
 from promptpotter.application.scoring.closed_rounds import LineCells, closed_rounds, cycle_bank, walked_rows
 from promptpotter.application.scoring.sample_measurement import interpolate_prompt
 from promptpotter.application.session import drawn_bank
@@ -112,7 +112,7 @@ def _span(
     output_keys: list[str],
 ) -> CellSpan:
     usage = pd.step_tokens.get(node)
-    counted = usage.counted if usage else None
+    used = usage.used if usage else None
     prompt, config = split_rendered_prompt(call.laid_keys())
     return CellSpan(
         node=node,
@@ -122,12 +122,11 @@ def _span(
         config=config,
         outputs={k: recorded[k] for k in output_keys if k in recorded},
         seconds=pd.step_timings.get(node),
-        input_tokens=counted.input if counted else None,
-        output_tokens=counted.output if counted else None,
-        cache_read_tokens=counted.cache_read if counted else None,
-        cost_usd=usage.cost_usd if usage else None,
-        rate_priced_usd=usage.rate_priced_usd if usage and counted else None,
-        estimated=usage.estimated if usage else False,
+        input_tokens=used.input if used else None,
+        output_tokens=used.output if used else None,
+        cache_read_tokens=used.cache_read if used else None,
+        cost_usd=usage.cost_usd if usage and used else None,
+        rate_priced_usd=usage.rate_priced_usd if usage else None,
     )
 
 
@@ -173,10 +172,9 @@ def _assemble(
 
 def open_cell(stores: Stores, answer: str, *, graded_at: str | None = None) -> Cell:
     """Its position is its own bank's, so no dataset label (which a re-cut may have moved) is resolved; its grade the
-    evaluator of the cycle at *graded_at*, the address its row's log names. Opened with none, the cycle of the account's
+    evaluator of the cycle at *graded_at*, the address its row's log names, on the replies held today, as the dataset's page is. Opened with none, the cycle of the account's
     own campaigns whose walk bought it (`buying_cycle`); where none did, or its evaluator is unread, it reads ungraded, with the reason."""
-    filed = stores.archive.answer(answer)
-    if filed is None:
+    if (filed := stores.archive.filed([answer]).get(answer)) is None:
         raise NotFoundError(f"Answer '{answer}' not found")
     described = stores.archive.entry(filed.config_key, filed.dataset_hash)
     if described is None:
@@ -316,10 +314,9 @@ def _campaign_made(
     buying = {hop: held for hop in hops if (held := campaigns.read(hop, BOUGHT_ANSWERS).intersection(answers))}
     graders, scales = {}, set()
     for at in map(campaigns.campaign_cycle, buying):
-        made = _Grader(resolved(stores, at).evaluator, at.hop, campaigns.subject(at.hop).address)
+        made = _Grader((res := resolved(stores, at)).evaluator, at.hop, campaigns.subject(at.hop).address)
         graders[made.reads] = made
-        n_min = cycle_config(stores, at).config.optimization.elimination_n_min
-        scales.add((made.evaluator.role("composite").id, n_min))
+        scales.add((made.evaluator.role("composite").id, res.cycle.config.optimization.elimination_n_min))
     return graders, set().union(*buying.values()), scales
 
 
@@ -470,8 +467,7 @@ def _cycle_cells(
         if round_no == round:
             closed = standing.rounds.get(round_no)
             filed = arm.rows.addresses() if closed is None else closed.cells.get(arm_key, [])
-            unanswered = () if closed is None else closed.unanswered.get(arm_key, ())
-            sheet = walked_rows(stores, filed, evaluator, unanswered).standing()
+            sheet = walked_rows(stores, filed, evaluator).standing()
             own += _scope_cells(sheet, evaluator.facts, key, wanted)
         live = isinstance(state, Proposed | Measuring)
         if (column := columns.get(key)) is not None:
@@ -497,8 +493,7 @@ def _dataset_cells(
     wanted: Mapping[str, int],
 ) -> tuple[dict[str, CellCandidate], list[ScopeCell], int]:
     """A column is a CONFIGURATION's population: the archive names no individual or walk, so no ``RoleScope``.
-    Beside the columns, how many filed cells no criterion grades. A population's sheet is graded once
-    per criterion and set of its makers' answers (an answer's cell never moves under its address)."""
+    Beside the columns, how many filed cells no criterion grades."""
     columns: dict[str, CellCandidate] = {}
     cells: list[ScopeCell] = []
     ungraded = 0
@@ -509,17 +504,7 @@ def _dataset_cells(
         if (grader := makers.grader) is None or not made:
             continue
         evaluator = grader.evaluator
-        sheet = derived(
-            ("dataset_sheet", stores.base_dir, key, evaluator.id),
-            of=stores.archive.cell_paths(a.answer for a in made),
-            sig=frozenset(a.answer for a in made),
-            # Rejoined where a part reads what a compaction moved (`Evaluator.reads_cold`): only such a grade pays.
-            compute=partial(
-                evaluator.sheet, ((stores.archive.whole(a) if evaluator.reads_cold else a).cell for a in made)
-            ),
-            awaits=CellSheet.awaits,
-            replies=stores.evaluator_reuse.signature,
-        )
+        sheet = walked_rows(stores, [at for a in made if (at := a.cell.address) is not None], evaluator)
         if not sheet:
             continue
         columns[key] = CellCandidate(

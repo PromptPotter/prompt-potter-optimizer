@@ -49,15 +49,21 @@ from promptpotter.domain.connector import unit_count, unit_plural
 from promptpotter.domain.fitness_fold import role_level
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.money_text import usd_text
-from promptpotter.domain.paired_reading import ArmKey, LiftSide, PairedReading, ReadingState, ReadPair
+from promptpotter.domain.paired_reading import (
+    ArmKey,
+    LiftSide,
+    PairedReading,
+    ReadingState,
+    ReadPair,
+    level_said,
+    level_text,
+)
 from promptpotter.domain.results_health import evidence_starved_node, ran_to_output_ceiling
 from promptpotter.domain.round import Round, walked_labels
 from promptpotter.domain.round_ending import ROUND_ADVANCE_INFO, RoundEnding
 from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, ThetaCaveat, UnreadAbility, detectable
 from promptpotter.domain.scoring import CellSheet, GradedCell, all_verifier_graded, constant_answer, graded_answer
-from promptpotter.domain.spend import TokenAccount
 from promptpotter.shared.answer_text import tail, truncate
-from promptpotter.shared.composite import render_composite_block
 
 
 @signal("escalation_panel", kind=InjectionKind.DERIVED, char_cap=None, citable=True)
@@ -439,8 +445,8 @@ def _r_answer_distribution(b: PotterView) -> list[Item]:
     tally = (
         f"  you answer : {_tally(said, n, rows=ANSWER_TALLY_ROWS) if said else '(nothing parsed)'}\n"
         f"  the truth  : {_tally(truth, n)}\n"
-        f'  Answering "{top_label}" to EVERY {b.target.measured_unit} would score {constant:.2f}. '
-        f"You score {scored.value:.2f}."
+        f'  Answering "{top_label}" to EVERY {b.target.measured_unit} would score {rows.part("fitness")} '
+        f"{level_text(constant, scored.unit)}. You score {scored.point}."
     )
     return [
         *trusted(f"ANSWER DISTRIBUTION (over the parent's {unit_count(n, b.target.measured_unit)}):"),
@@ -475,7 +481,7 @@ def _verifier_outcome(b: PotterView, cell: GradedCell) -> str:
     if note := pd.outcome_note:
         parts.append(truncate(note, MISS_NOTE_CAP))
     spent = [f"{len(turns)} turns"] if (turns := pd.turns) else []
-    if (account := TokenAccount.from_step_tokens(pd.step_tokens)) is not None:
+    if (account := pd.used) is not None:
         spent.append(f"{account.total / 1000:.0f}k tokens")
     if spent:
         parts.append(", ".join(spent))
@@ -665,8 +671,7 @@ class _Edit:
     def against(self) -> str:
         """The arm its round read it against: the adopted pick, which its maker need not be."""
         member = None if self.reading is None else self.reading.a
-        named = None if member is None else member.address.arm
-        return "the adopted" if named is None else named.label
+        return "the adopted" if member is None else member.label
 
     @property
     def reading(self) -> PairedReading | None:
@@ -798,10 +803,10 @@ def _edit_outcome(b: PotterView, edit: _Edit, mechanism: str) -> str:
         return f"{edit.verdict}, unread against {edit.against} · {mechanism}"
     lift = pair.headline
     ran = unit_count(pair.coverage.scored, b.target.measured_unit)
-    scored = f"{lift.rate_b_text} vs {edit.against} {lift.rate_a_text} on {ran} both ran"
-    scored += f", {lift.flips.gained} won, {lift.flips.lost} lost"
+    scored = f"{lift.against(edit.against)} on {ran} both ran, {lift.flips.gained} won, {lift.flips.lost} lost"
     if _theta_fit_on_formula(b) and (composite := pair.lift("composite")) is not None:
-        scored += f", composite {composite.rate_b:.3f} vs {composite.rate_a:.3f}"
+        scored += f", {composite.against(edit.against)}"
+    scored += edit.round.election.tie(edit.key, edit.round.arms)
     delta = edit.flipped() if edit.led else FlippedCells[str]([], [], [])
     position_of = b.ruler.position_of
     told = [("gained", [position_of[key] for key in delta.gained]), ("lost", [position_of[key] for key in delta.lost])]
@@ -813,9 +818,9 @@ def _edit_outcome(b: PotterView, edit: _Edit, mechanism: str) -> str:
 
 @signal("measurand", kind=InjectionKind.DERIVED, char_cap=None, citable=True)
 def _r_measurand(b: PotterView) -> list[Item]:
-    if (fold := b.latest.fold) is None or (fitness := fold.value("composite")) is None:
+    if (fold := b.latest.fold) is None or (level := fold.role("composite")) is None:
         return []
-    crowning = crown_said(b.ctx.knobs(ElectionKnobs).crown)
+    name, crowning = fold.graded_parts.composite, crown_said(b.ctx.knobs(ElectionKnobs).crown)
     theta = ""
     if isinstance(a := b.parent_ability, AbilityReading):
         theta = (
@@ -824,13 +829,17 @@ def _r_measurand(b: PotterView) -> list[Item]:
         )
     if (composite := b.target.composite_text) is None:
         # The cell formula IS the grade, so a fitness block would restate the θ line's input.
-        return trusted(f"ELECTION — a round is won {crowning}{theta}. Round fitness {fitness:.3f}.")
-    body = render_composite_block(fold.graded_parts.composite, composite, fold.values())
+        return trusted(f"ELECTION — a round is won {crowning}{theta}. Round {level_said(name, level)}.")
+    read = [
+        part for part in dict.fromkeys(re.findall(r"[A-Za-z_]\w*", composite)) if part in fold.levels and part != name
+    ]
     on = "a verdict being the cell's correctness alone: the formula below reaches θ, never the crown"
     lines = [
         f"ELECTION — a round is won {crowning}, {on}{theta}.",
         "REPORTED FITNESS — the headline number and the degradation scale:",
-        *(f"  {ln}" for ln in body),
+        f"  {level_said(name, level)}",
+        f"  formula:  {composite}",
+        *(["    " + "  ".join(level_said(part, fold.levels[part]) for part in read)] if read else []),
     ]
     return trusted("\n".join(lines))
 

@@ -1,7 +1,6 @@
 """Walks in turn: one phase (`run_walks`) reads its race's calls one walk's turn at a time."""
 
 import asyncio
-import functools
 import sys
 from collections.abc import Callable, Hashable, Mapping, Sequence, Set
 from dataclasses import dataclass, field
@@ -11,7 +10,7 @@ from typing import Any, NamedTuple, Protocol
 from promptpotter.application.run_phase_control import Flight, FlightGauge, run_control
 from promptpotter.application.run_stop import budget_cut, budget_stop, clock_stop
 from promptpotter.application.scoring.race_protocol import Decider, Decision, RoundRace, View
-from promptpotter.application.scoring.sample_measurement import NodeFigures, node_figures, sized
+from promptpotter.application.scoring.sample_measurement import cell_bound, sized
 from promptpotter.application.scoring.walk import (
     Acquired,
     Walk,
@@ -56,20 +55,6 @@ def _dearest(bounds: Sequence[SendBound | None]) -> SendBound | None:
         usd=None if None in costs else max(c for c in costs if c is not None),
         unpriced=tuple(dict.fromkeys(name for b in held for name in b.unpriced)),
     )
-
-
-@dataclass(frozen=True)
-class PhaseFigures:
-    """Each point's per-node figures a phase sends, read once at its opening: its walks' by turn, its race's
-    priors' by key (``None`` where no cell is held whole); its unit, the dearest cell among them."""
-
-    turns: Mapping[int, NodeFigures | None]
-    priors: Mapping[ArmKey, NodeFigures | None]
-
-    @functools.cached_property
-    def cell(self) -> SendBound | None:
-        figures = (*self.turns.values(), *self.priors.values())
-        return _dearest([None if f is None else f.cell for f in figures])
 
 
 NEXT_CELL = "the next cell"
@@ -125,10 +110,8 @@ type _CatchUp = tuple[
 ]
 
 
-def _catch_up(
-    session: Session, catch: CatchUps, sample: Sample, prior: ArmKey, figures: NodeFigures | None
-) -> _CatchUp:
-    # The PRIOR's own pass, never the triggering arm's, at its own figures. No stop rule: it recurses into the eliminator.
+def _catch_up(session: Session, catch: CatchUps, sample: Sample, prior: ArmKey) -> _CatchUp:
+    # The PRIOR's own pass, never the triggering arm's. No stop rule: it recurses into the eliminator.
     sp, arm, role, ordinal = catch.passes[prior]
     opening = WalkOpening(sp, [sample], arm, walk=ordinal, draw="catch_up")
     walk = open_walk(opening, session, kind=role)
@@ -142,7 +125,7 @@ def _catch_up(
     def commit() -> Sequence[GradedCell]:
         walk.collect()
         # Its one row taken, it is done.
-        walk.end(walk.take(walk.finished[sample.id], figures, []) or walk.judge() or WalkOutcome(), cancel=True)
+        walk.end(walk.take(walk.finished[sample.id], []) or walk.judge() or WalkOutcome(), cancel=True)
         return walk.ctx.evaluator.graded(walk.results).cells
 
     def discard() -> None:
@@ -169,19 +152,12 @@ async def run_walks[K: Hashable](
     # Every source is bounded where it is declared: a knob's `le=`, the held-out clamp, the mint
     # (`preflight.py::refuse_pass_too_large`).
     assert all(w is None or w.budget <= session.max_pass_rows(w.ctx.kind) for w in walks.values()), "pass_too_large"
-    # Each point's figures read once: its walk's replays are metered at them, and the phase's unit is their dearest.
-    turns = {i: walk.ctx.search_point for i, walk in enumerate(walks.values()) if walk is not None}
-    priors = {} if catch_ups is None else {key: prior.point for key, prior in catch_ups.passes.items()}
+    points = [walk.ctx.search_point for walk in walks.values() if walk is not None]
+    points += [] if catch_ups is None else [prior.point for prior in catch_ups.passes.values()]
     rows = list({s.id: s for walk in walks.values() if walk is not None for s in walk.order}.values())
-
-    async def held_at(point: JobSearchPoint) -> NodeFigures | None:
-        return await node_figures(session, sized(session, point.pipeline_params, rows))
-
-    figures = PhaseFigures(
-        turns={i: await held_at(sp) for i, sp in turns.items()},
-        priors={key: await held_at(sp) for key, sp in priors.items()},
-    )
-    phase = _ScoringPhase(list(walks), list(walks.values()), session, catch_ups, race, on_turn, on_decided, figures)
+    # The phase's unit: the dearest cell of what it sends, read once at its opening.
+    cell = _dearest([await cell_bound(session, sized(session, point.pipeline_params, rows)) for point in points])
+    phase = _ScoringPhase(list(walks), list(walks.values()), session, catch_ups, race, on_turn, on_decided, cell)
     if phase.gauge is not None:
         phase.gauge.open(phase.reading)
     with session.backend_client.sending(phase):
@@ -263,7 +239,7 @@ class _ScoringPhase[K: Hashable]:
     race: Decider[K] | None
     on_turn: Callable[[K, Turn], None] | None
     on_decided: Callable[[K, Walk | None], None] | None
-    figures: PhaseFigures
+    cell: SendBound | None
     turn: int = -1
     # The decisions its race made past its first: a block's number.
     block: int = 0
@@ -294,10 +270,6 @@ class _ScoringPhase[K: Hashable]:
         self.label = filed(CELL)
         # A pass the book's ceilings do not meter is neither admitted against them nor stopped by them.
         self.unbounded = self.book is not None and not self.book.binds(self.label.kind)
-
-    @property
-    def cell(self) -> SendBound | None:
-        return self.figures.cell
 
     def affordable(self) -> int:
         # Calls out are counted here, not read off the book: a cell launched this step holds nothing yet.
@@ -537,7 +509,7 @@ class _ScoringPhase[K: Hashable]:
         # A turn's row is read: it leaves the calls out, and the flight it moved is filed with it.
         self.sent.remove((self.turn, sample.id))
         flight = [] if self.gauge is None else self.gauge.moved()
-        if (verdict := walk.take(head, self.figures.turns[self.turn], flight)) is not None:
+        if (verdict := walk.take(head, flight)) is not None:
             return self.ends(walk, verdict)
         if self.owed_catch_ups(sample) or self.catching_on(sample):
             walk.settling = sample
@@ -712,7 +684,7 @@ class _ScoringPhase[K: Hashable]:
                 _, commit, discard, send, walk = handed
                 self.catching[(key, sample.id)] = (send(), commit, discard, send, walk)
             else:
-                self.catching[(key, sample.id)] = _catch_up(self.session, catch, sample, key, self.figures.priors[key])
+                self.catching[(key, sample.id)] = _catch_up(self.session, catch, sample, key)
         return len(owed)
 
     def commit_catch_ups(self, sample: Sample) -> None:

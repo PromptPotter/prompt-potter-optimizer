@@ -363,7 +363,7 @@ class StandingRounds(NamedTuple):
 
 
 def _walked_cell(scored: SampleScoredRecord) -> WalkedCell | None:
-    return scored.result.address if scored.result.facts.sample_key else None
+    return scored.result.facts.address if scored.result.facts.sample_key else None
 
 
 def _earliest(held: int | None, rnd: int | None) -> int | None:
@@ -575,7 +575,7 @@ class CycleState:
         self.told = LineSaid(said, restated)
         if closed is not None and not restated:
             walked = closed.cells.values()
-            bought = sum(not replayed for walk in walked for _, _, replayed in walk)
+            bought = sum(not at.replayed for walk in walked for at in walk)
             self.bought[closed.round] = self.bought.get(closed.round, 0) + bought
         if said is not None and said.lifetime == "status":
             self._status = said
@@ -904,8 +904,8 @@ class _Answers:
                 walked = banked.cells
             case _:
                 assert_never(record)
-        self._bought.update(answer for _, answer, replayed in walked if not replayed)
-        named = [answer for _, answer, _ in walked]
+        self._bought.update(at.answer for at in walked if not at.replayed)
+        named = [at.answer for at in walked]
         if not self._found.issuperset(named):
             self._found.update(named)
             self._frozen = None

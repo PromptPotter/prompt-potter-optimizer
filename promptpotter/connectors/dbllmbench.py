@@ -141,7 +141,8 @@ def _upstream_question(workload: InProcessWorkload, sample: Sample) -> dict[str,
     questions = workload.experiment.questions
     if sample.id >= len(questions) or questions[sample.id].get("question") != sample.query:
         raise CellUnscoreableError(
-            f"dbllmbench question {sample.query[:80]!r} is not row {sample.id} of the panel this run opened with."
+            f"dbllmbench question {sample.query[:80]!r} is not row {sample.id} of the panel this run opened with.",
+            spent={},
         )
     return dict(questions[sample.id])
 
@@ -356,12 +357,15 @@ async def _check_image(image: str) -> None:
     code, out = await docker("image", "inspect", "--format", f'{{{{index .Config.Labels "{_COMMIT_LABEL}"}}}}', image)
     built = "Build it from promptpotter/connectors/resources/dbllmbench.Dockerfile, whose header has the command."
     if code != 0:
-        raise CellInfrastructureError(f"dbllmbench: the runner image {image!r} is not on this Docker host. {built}")
+        raise CellInfrastructureError(
+            f"dbllmbench: the runner image {image!r} is not on this Docker host. {built}", spent={}
+        )
     named = image.rpartition(":")[2].partition("-")[0]
     if not named or not out.startswith(named):
         raise CellInfrastructureError(
             f"dbllmbench: the runner image {image!r} was built from upstream commit "
-            f"{out or 'unknown'!r}, not the one its tag names. {built}"
+            f"{out or 'unknown'!r}, not the one its tag names. {built}",
+            spent={},
         )
 
 
@@ -470,7 +474,7 @@ async def _in_process_run(
         **observed,
         ANSWER_KEY: str(shown.get("generated") or ""),
         "terminal_node": WRITER_NODE,
-        "step_tokens": step_tokens or {},
+        "step_tokens": step_tokens,
         "reasoning_trace": _digest(top),
         "turns": _turns(query, shown),
     }

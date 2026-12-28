@@ -1,5 +1,5 @@
 """Rules of the L4 outer proxy (`domain/l4/proxies.py`): what one finished inner cycle scores, floors or
-excludes, and what its end makes of the outer cell that asked it (`application/inner/spawn.py::inner_end`)."""
+excludes, and which hole's stop ends it."""
 
 from dataclasses import replace
 from typing import Any
@@ -8,7 +8,6 @@ import pytest
 from factories import cycle_result, evaluator_over, measurement, round_result, sheet
 
 from promptpotter.application.bench.line import LineSpan
-from promptpotter.application.inner.spawn import Again, inner_end
 from promptpotter.application.run_stop import panel_gate_tripped
 from promptpotter.domain.failures import ValidationReason
 from promptpotter.domain.l4.proxies import OuterSampleProxies, compute_outer_proxies, inner_cell_facts
@@ -121,13 +120,9 @@ def test_an_inner_cell_scores_its_held_out_curve_and_excludes_what_it_cannot_rea
         read = compute_outer_proxies(*ended)
         assert read == floor if floored else read.floored == 0, why
 
-    # Its end, read off its holed panel (`run_stop.py::panel_gate_tripped`): the backend's hole is
-    # asked once more, then the cell's to score, never graded on its first ask as the prompt's.
+    # Its end, read off its holed panel (`run_stop.py::panel_gate_tripped`): a hole of the backend's among
+    # others stops it in the backend's words.
     holed = [measurement(arm, None, error=f"arm {arm}: no evidence", error_category="UNSCOREABLE") for arm in (0, 1)]
     backend = measurement(2, None, error="504: no reply in 164s", error_category="SERVER")
     hole = panel_gate_tripped([sheet([*holed, backend])], None, "strict")
-    assert hole is not None and hole.reason is StopReason.BACKEND_HOLE, (
-        "a backend's hole lost the stop it is re-asked on"
-    )
-    for asks, made, why in ((1, Again, "a hole graded on its first ask"), (2, type(None), "a hole asked a third time")):
-        assert type(inner_end(hole.reason, asks)) is made, why
+    assert hole is not None and hole.reason is StopReason.BACKEND_HOLE, "a backend's hole lost its own stop"

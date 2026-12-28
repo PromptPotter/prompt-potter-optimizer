@@ -7,7 +7,7 @@ import functools
 import json
 import typing
 from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Annotated, Any, ClassVar, Literal, NamedTuple, Protocol, cast, runtime_checkable
 
@@ -40,7 +40,7 @@ from promptpotter.domain.pool import Access, DemoPool, Pool, PoolEntry
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.round_audit import RoundAudit
-from promptpotter.domain.round_ending import Decided, Reelection, RoundEnding
+from promptpotter.domain.round_ending import ChoiceRule, Decided, Reelection, RoundEnding, foremost
 from promptpotter.domain.scoring import CellSheet, GradedParts
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.stop import StopLoop
@@ -851,6 +851,8 @@ class Selection:
     ranked: Sequence[OptSearchPoint]
     # The reading it decided on: a pair it read, or a ranking it decided by (`UnreadPair.ranked_by`).
     deciding_pair: PairedReading | None = None
+    # The rule that set each other arm behind `leading` (`Election.behind`).
+    behind: dict[ArmKey, ChoiceRule] = field(default_factory=dict)
     # The admission its crown read at (`Election.crowned_at`); a selector whose crown reads at none names none.
     crowned_at: float | None = None
 
@@ -978,18 +980,21 @@ class RankingSelector(Selector, Protocol):
         A held round leads with its best arm but the incumbent, the first walked on a tie."""
         ranking, incumbent = self.rank(ctx, measured), measured.adopted.key
         top = max(ranking.standing.values(), default=None)
-        leaders = {cid for cid, score in ranking.standing.items() if score == top}
-        crown = None if incumbent in leaders else next((key for key in ranking.arms if key in leaders), None)
-        if leaders and incumbent not in leaders and crown is None:
+        crowned = top is not None and ranking.standing.get(incumbent) != top
+        score = ranking.standing if crowned else ranking.arms
+        leading, behind = foremost(
+            [key for key in ranking.arms if key != incumbent and key in score], {"ranking": score}
+        )
+        if crowned and (leading is None or score[leading] != top):
             raise ValueError(f"{self.name}: the best standing is neither the incumbent nor this round's")
-        challengers = {key: s for key, s in ranking.arms.items() if key != incumbent}
         return Selection(
-            leading=crown or max(challengers, key=challengers.__getitem__, default=None),
-            ending=RoundEnding.HELD if crown is None else RoundEnding.CROWNED,
+            leading=leading,
+            ending=RoundEnding.CROWNED if crowned else RoundEnding.HELD,
             electable=measured.electable,
             ranked=ranking.ranked,
             # Decided by its ranking: the race's pairing is not what decided it.
             deciding_pair=UnreadPair(state=ReadingState.RANKED, scope=RoleScope.DECISION, ranked_by=self.name),
+            behind=behind,
         )
 
 

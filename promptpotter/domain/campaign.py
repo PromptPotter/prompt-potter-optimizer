@@ -9,9 +9,10 @@ from promptpotter.domain.bench import DatasetSplit, PassRefusal
 from promptpotter.domain.campaign_config import ConfigPatch
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.paired_reading import CellSet
-from promptpotter.domain.pipeline_params import CellIdentity, PipelineParams
+from promptpotter.domain.pipeline_params import CellIdentity
 from promptpotter.domain.pipeline_schema import ParamLayer
 from promptpotter.domain.records.lineage import LaunchClockRecord
+from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.scoring import ScoringFormulaError
 from promptpotter.domain.spend import Budget, CeilingMeter
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
@@ -44,23 +45,14 @@ class BenchSet(FrozenModel):
     origin: str
 
 
-def bench_set_of(
-    *,
-    dataset_hash: str,
-    split: DatasetSplit | None,
-    bench_rows: CellSet,
-    evaluator_id: str,
-    instrument_id: str,
-    origin_params: PipelineParams | None,
-    origin: str,
-) -> BenchSet:
+def bench_set_of(drawn: PartitionRecord, *, evaluator_id: str, models: dict[str, str], origin: str) -> BenchSet:
     return BenchSet(
-        instrument_id=instrument_id,
-        dataset_hash=dataset_hash,
-        split=split,
-        bench_rows=bench_rows,
+        instrument_id=drawn.instrument_id,
+        dataset_hash=drawn.dataset_hash,
+        split=drawn.split,
+        bench_rows=drawn.bench_rows,
         evaluator_id=evaluator_id,
-        models={} if origin_params is None else origin_params.models,
+        models=models,
         origin=origin,
     )
 
@@ -76,6 +68,11 @@ def graded_apart(graded: Sequence[tuple[BenchSet, CellIdentity]]) -> list[str]:
     if any(held != identity for _, held in graded):
         moved.add("instrument_id")
     return [f for f in BenchSet.model_fields if f in moved and f != "origin"]
+
+
+def most_share[T](each: Sequence[T], declared: T) -> T:
+    """What most of *each*, oldest first, hold alike; a tie goes to the *declared*, else to the oldest's."""
+    return max(dict.fromkeys((declared, *each)), key=each.count)
 
 
 # A root's label as its start asks it, or the name of the campaign it is filed under.

@@ -1,4 +1,4 @@
-import { type ArmReading, BENCH_COLUMN_INFO, type BenchColumn, type CycleEntryFacts } from "@/lib/api/types";
+import { BENCH_COLUMN_INFO, type BenchColumn, type CycleEntryFacts } from "@/lib/api/types";
 import { wordKeys } from "@/lib/api/words";
 
 // The columns the cycle elected on: each whose role's part is the served `elects_on`; none where no
@@ -42,11 +42,4 @@ export function toggledMetrics(
   const keyed = order.filter((k) => next.has(k));
   const fallback = shownMetrics(null, display);
   return keyed.length === fallback.size && keyed.every((k) => fallback.has(k)) ? null : keyed;
-}
-
-export function metricLevel(
-  metric: BenchColumn,
-  reading: ArmReading | null | undefined,
-): number | null {
-  return reading?.own?.[metric]?.value ?? null;
 }

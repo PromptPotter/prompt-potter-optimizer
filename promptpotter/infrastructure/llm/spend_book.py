@@ -118,8 +118,8 @@ class SendOutcome(NamedTuple):
     may_have_billed: bool
     reported: ReportedSpend | None = None
     failure: ErrorCategory | None = None
-    # Never a timeout: the provider may still be generating, and a resend is a second bill. A grader's ask alone is
-    # asked once more after one (`scoring/replies.py::answered`): its call is small, and a resume buys it again.
+    # Never a timeout: the provider may still be generating, and a resend is a second bill, made only where its ask
+    # allows a lost reply (`send_pacing.py::SendBudget`).
     resendable: bool = False
     detail: str = ""
     headers: object | None = None
@@ -153,8 +153,12 @@ class Booked(NamedTuple):
         return usd_sum(*(send.usd for send in self.sends))
 
     @property
-    def unread_sends(self) -> int:
-        return sum(send.closed_unread for send in self.sends)
+    def read(self) -> Booked:
+        return Booked(tuple(send for send in self.sends if not send.closed_unread))
+
+    @property
+    def unread(self) -> Booked:
+        return Booked(tuple(send for send in self.sends if send.closed_unread))
 
     @property
     def bound(self) -> Budget | None:
@@ -957,13 +961,12 @@ class Admission:
         return _Part(part, price, part.usage.input + part.usage.output)
 
     def close(self, outcome: SendOutcome) -> None:
-        """Each part its reply billed; a bill it says no one read (`ReportedSpend.unread`) closes
-        at unknown, its hold kept at its bound. A send whose reply reports nothing closes at no
-        cost on the book, and books unknown where it may have billed (`SendOutcome.closed_unread`)."""
+        """Each part its reply billed; where it may have billed more than it reported (`SendOutcome.closed_unread`), one
+        part at unknown, its hold kept at its bound."""
         reported = outcome.reported
         parts = [] if reported is None else [self._price(part) for part in reported.parts]
-        priced = (*parts, *self._unread()) if reported and reported.unread else parts
         unread = outcome.closed_unread
+        priced = (*parts, *self._unread()) if unread else parts
         usd = None if unread else usd_sum(*(one.price.cost_usd for one in priced))
         self._settled(priced, Booked((BankedSend(usd=usd, closed_unread=unread, bound=self._bound),)))
 

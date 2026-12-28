@@ -64,7 +64,7 @@ from promptpotter.domain.l4.proxies import (
 from promptpotter.domain.layer_fold import Layer
 from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.paired_reading import MeasuredPass
-from promptpotter.domain.phases import ERROR_CATEGORY_INFO, HEALED_HOLES, StopReason
+from promptpotter.domain.phases import ERROR_CATEGORY_INFO, StopReason
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.lineage import SpawnedRecord
 from promptpotter.domain.round import Round
@@ -96,23 +96,10 @@ from promptpotter.shared.hashing import stable_hash
 
 # An inner cycle's budget is ROUNDS, never a spend or token cap: those trip on token counts, which jitter.
 
+# An end that refuses the cell in its category; any other is the cell's to score.
 _REFUSALS: dict[StopReason | None, ErrorCategory] = {
     info.refuses: category for category, info in ERROR_CATEGORY_INFO.items() if info.refuses
 }
-
-
-class Again:
-    """The cell asks its inner campaign once more (`inner_end`)."""
-
-
-def inner_end(reason: StopReason | None, asks: int) -> Again | ErrorCategory | None:
-    """What an inner campaign's end on *reason*, after the cell asked it *asks* times, makes of the cell.
-    The backend's hole is not the optimizer prompt's: asked once more, the cell resumes and re-measures
-    it, and only a second hole grades it. A refusing end refuses the cell in its category; any other
-    end, `None`, is the cell's to score."""
-    if reason in HEALED_HOLES and asks < 2:
-        return Again()
-    return _REFUSALS.get(reason)
 
 
 Overrides = dict[str, dict[str, Any]]
@@ -352,50 +339,46 @@ async def _run_inner_campaign(cell: _InnerCell, task: str) -> tuple[CycleResult,
 async def run_inner_cycle(
     workload: InProcessWorkload, sample: Sample, payload: dict[str, Any], _pairs: object = None
 ) -> dict[str, Any]:
-    """One cell: an inner hop in the asker's inner tree, read by one law."""
+    """One cell: an inner hop in the asker's inner tree, read by one law. Asked once: each row of it was already asked
+    as often as its own ask allows (`send_pacing.py::SendBudget`), and a hole left is a resume's to fill."""
     cell = _resolve_inner_cell(workload, sample, payload)
-
-    asks = 0
-    while True:
-        asks += 1
-        # Awaited DIRECTLY, never under `asyncio.shield`/`wait`, which orphan it to keep billing.
-        # The context binds no OUTER candidate or call, or inner optimizer calls bill under the outer cell's; the outer
-        # cell's line stays, on which the seat's wait for its backend is said (`backend.py::first_answer`).
-        inner_task = asyncio.create_task(
-            _run_inner_campaign(cell, sample.query), context=scope_context(measured=None, call_id=None)
-        )
-        try:
-            result, rounds = await inner_task
-        except asyncio.CancelledError:
-            if not inner_task.done():
-                inner_task.cancel()
-                with contextlib.suppress(asyncio.CancelledError):
-                    await inner_task
-            raise
-        if not isinstance(refused := inner_end(result.end.reason, asks), Again):
-            break
+    # Awaited DIRECTLY, never under `asyncio.shield`/`wait`, which orphan it to keep billing.
+    # The context binds no OUTER candidate or call, or inner optimizer calls bill under the outer cell's; the outer
+    # cell's line stays, on which the seat's wait for its backend is said (`backend.py::first_answer`).
+    inner_task = asyncio.create_task(
+        _run_inner_campaign(cell, sample.query), context=scope_context(measured=None, call_id=None)
+    )
+    try:
+        result, rounds = await inner_task
+    except asyncio.CancelledError:
+        if not inner_task.done():
+            inner_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await inner_task
+        raise
     # Its reason alone: the words its stop filed are its own run state's to serve.
     said = cell_fault_said("inner_stopped", {"campaign": cell.campaign_id, "reason": result.end.reason})
     if result.end.reason is StopReason.INPUT_REFUSED:
         # The operator's refusal inside the seat: no cell answers for it, so the run that asked stops.
         raise OperatorInputError(f"{said}: {result.end.detail}", details={"campaign": cell.campaign_id})
-    if refused is not None:
-        # The inner run spends the outer's key and ceiling, so the refusal halts the walk for every later cell.
-        raise CellSendRefusedError(said, category=refused, spent={})
     step_tokens = {node: usage.wire() for node, usage in inner_step_tokens(result).items()}
+    if (refused := _REFUSALS.get(result.end.reason)) is not None:
+        # The inner run spends the outer's key and ceiling, so the refusal halts the walk for every later cell.
+        raise CellSendRefusedError(said, category=refused, spent=step_tokens)
     try:
         scored = compute_outer_proxies(result, rounds)
     except CellUnscoreableError as unscored:
         # Every other no-evidence shape, which `measure_sample` resolves: its row says what the run spent all the same.
         raise CellUnscoreableError(f"{unscored}; {said}", spent=step_tokens) from unscored
-    lift, se = scored.held_out_lift, scored.held_out_lift_se
-    held = "floored" if lift is None else f"B{lift:+.3f}" + ("" if se is None else f"±{se:.3f}")
+    curve = result.final.curve
+    area = None if scored.floored or curve is None else curve.area
+    held = "floored" if area is None else f"held-out lift {area.estimate.text}"
 
     data: dict[str, Any] = {
         # A summary line, not an answer to be matched: this cell carries no label, so add no hit/miss reader.
         INNER_RESULT_KEY: [f"inner:{sample.query} {held}"],
         **inner_cell_report(inner_cell_facts(result), scored),
-        **({} if result.final.curve is None else {BENCH_ROWS_KEY: result.final.curve.rows}),
+        **({} if curve is None else {BENCH_ROWS_KEY: curve.rows}),
         INNER_CAMPAIGN_KEY: cell.campaign_id,
         # An inner campaign consumes its optimizer's ENTIRE outer config, so the stamp is its terminal.
         "terminal_node": _cells(cell.ctx).terminal(cell.cell),

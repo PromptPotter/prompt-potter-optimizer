@@ -49,10 +49,11 @@ def test_no_burst_of_sends_records_spend_past_its_ceiling(tmp_path: Path, offlin
         "no reply reported a cost: each record is priced at our rate, and the ceiling binds on that"
     )
     assert any(isinstance(o, SendRefusedError) for o in outcomes), "the ceiling never bound"
-    # A send the cancel cut mid-flight closes at unknown, held at its bound; a timeout at nothing.
+    # A send the cancel cut mid-flight and a timeout each close at unknown, held at their bound.
     unread = [r for r in records if r.price.read == "unread"]
-    assert unread and book.count().unreported.usd_amount > 0.0, "a send cut mid-flight closed at nothing"
-    assert len(unread) == sum(isinstance(o, asyncio.CancelledError) for o in outcomes)
+    assert unread and book.count().unreported.usd_amount > 0.0, "a send nobody read closed at nothing"
+    counted = book.count().counted.usd
+    assert counted is not None and counted <= ceiling_usd + 1e-12, "what may have been billed went past the ceiling"
     assert len(records) - len(unread) == sum(not isinstance(o, BaseException) for o in outcomes), (
         "a reply left no bill, or a failed send left one"
     )

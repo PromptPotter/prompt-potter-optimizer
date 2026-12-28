@@ -1,18 +1,16 @@
 import {
   CANDIDATE_SERIES_WORDS,
-  BENCH_COLUMN_INFO,
   type Candidate,
   type CandidateSeries,
-  type CandidateSeriesWords,
-  type Check,
   type BenchColumn,
   type GradedParts,
   type MeasurandUnit,
   type ServedDashboard,
+  type Wording,
 } from "@/lib/api/types";
 import type { PlotSeries } from "@/components/ui";
-import { barLevel, type PlotAxis } from "@/lib/derivations";
-import { PLACEHOLDER } from "@/lib/format";
+import { barLevel, type BarLevel, type PlotAxis } from "@/lib/derivations";
+import { fmtPlotted, PLACEHOLDER } from "@/lib/format";
 import { seriesVar } from "@/lib/theme";
 import type { CandidateBar } from "@/lib/types";
 
@@ -39,18 +37,16 @@ interface SeriesSpec {
   key: SeriesKey;
   metric?: BenchColumn;
   // served: `CANDIDATE_SERIES_WORDS`, a metric's bar named by its part instead.
-  words?: CandidateSeriesWords;
+  words?: Wording;
   // The count its legend carries beside its words: the cells an overlap bar was read on, the rows a bench pass sent.
   count?: (ctx: SeriesCtx) => number | string | null;
   // A `--token` name: the Plot inks with its `var()`, never a resolved colour.
   ink: (ctx: SeriesCtx) => string;
   grain: "slot" | "round";
-  // The value axis it is read on: every level here is a share of 1, on the fitness axis.
-  unit: MeasurandUnit;
   // A point is a diamond at its candidate's slot: a check on the bar, never a second bar.
   mark: PlotSeries["mark"];
-  check?: { of: (v: CandidateBar) => Check | null; filled: boolean };
-  valueOf: (v: CandidateBar) => number | null;
+  filled?: boolean;
+  levelOf: (v: CandidateBar) => BarLevel | null;
   applies: (ctx: SeriesCtx) => boolean;
 }
 
@@ -64,10 +60,9 @@ const metricInk =
     metricInkToken(m, ctx.elected);
 
 // A cycle bar carries no arm, so no pass of this cycle reads it.
-const verifyOf = (v: CandidateBar) => (v.reading ? v.verify : null);
-const benchOf = (v: CandidateBar) => (v.reading ? v.bench : null);
-
-const markLevel = (m: Check | null): number | null => m?.level?.value ?? null;
+const verifyOf = (v: CandidateBar) => (v.reading && v.verify?.level) ?? null;
+const benchOf = (v: CandidateBar) => (v.reading && v.bench?.level) ?? null;
+export const overlapOf = (v: CandidateBar) => (v.reading && v.overlap?.level) ?? null;
 
 // Array order is draw order.
 export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
@@ -76,9 +71,8 @@ export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
     metric: "fitness",
     ink: metricInk("fitness"),
     grain: "slot",
-    unit: BENCH_COLUMN_INFO.fitness.unit,
     mark: "bar",
-    valueOf: (v) => barLevel("fitness", v),
+    levelOf: (v) => barLevel("fitness", v),
     applies: (c) => c.metrics.has("fitness"),
   },
   {
@@ -86,9 +80,8 @@ export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
     metric: "composite",
     ink: metricInk("composite"),
     grain: "slot",
-    unit: BENCH_COLUMN_INFO.composite.unit,
     mark: "bar",
-    valueOf: (v) => barLevel("composite", v),
+    levelOf: (v) => barLevel("composite", v),
     applies: (c) => c.metrics.has("composite"),
   },
   {
@@ -96,9 +89,8 @@ export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
     words: CANDIDATE_SERIES_WORDS.mask,
     ink: () => "--series-counterfactual",
     grain: "slot",
-    unit: "score",
     mark: "bar",
-    valueOf: (v) => (v.reading ? v.node.facts.lens_value : null),
+    levelOf: (v) => (v.reading ? v.node.facts.lens_value : null),
     applies: (c) => c.showMask,
   },
   {
@@ -107,22 +99,19 @@ export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
     count: (c) => c.overlapBasis,
     ink: () => "--color-overlap",
     grain: "slot",
-    unit: "score",
     mark: "bar",
-    valueOf: (v) => (v.reading ? (v.overlap?.rate ?? null) : null),
-    applies: (c) =>
-      c.showOverlap && c.views.some((v) => v.reading !== null && v.overlap?.rate != null),
+    levelOf: overlapOf,
+    applies: (c) => c.showOverlap && c.views.some(overlapOf),
   },
   {
     key: "verify",
     words: CANDIDATE_SERIES_WORDS.verify,
     ink: () => "--color-accent",
     grain: "slot",
-    unit: "score",
     mark: "point",
-    check: { of: verifyOf, filled: false },
-    valueOf: (v) => markLevel(verifyOf(v)),
-    applies: (c) => c.views.some((v) => markLevel(verifyOf(v)) != null),
+    filled: false,
+    levelOf: verifyOf,
+    applies: (c) => c.views.some(verifyOf),
   },
   {
     key: "bench",
@@ -130,20 +119,21 @@ export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
     count: (c) => c.benchBasis,
     ink: () => "--color-accent",
     grain: "slot",
-    unit: "score",
     mark: "point",
-    check: { of: benchOf, filled: true },
-    valueOf: (v) => markLevel(benchOf(v)),
-    applies: (c) => c.views.some((v) => markLevel(benchOf(v)) != null),
+    filled: true,
+    levelOf: benchOf,
+    applies: (c) => c.views.some(benchOf),
   },
   {
     key: "cached",
     words: CANDIDATE_SERIES_WORDS.cached,
     ink: () => "--color-cache",
     grain: "slot",
-    unit: "score",
     mark: "line",
-    valueOf: (v) => v.reading?.samples.cached_share ?? null,
+    levelOf: (v) => {
+      const share = v.reading?.samples.cached_share;
+      return share == null ? null : { value: share, point: fmtPlotted("rate", share) };
+    },
     applies: (c) => c.showCache,
   },
 ];
@@ -154,31 +144,29 @@ export function activeSeries(ctx: SeriesCtx): SeriesSpec[] {
 
 // What the Plot draws of the registry under `ctx`: each applying series' column in served order, its
 // 95% band where one is served (the fitness bar's own interval, a check's), a short panel's bar hollow.
-export function plotSeries(ctx: SeriesCtx): PlotSeries<MeasurandUnit>[] {
+// `points` are its served readings: the one value axis is a share of 1 whatever unit a part is said in.
+export function plotSeries(ctx: SeriesCtx): (PlotSeries<MeasurandUnit> & { points: (string | null)[] })[] {
   const { views } = ctx;
   const hollow = views.map((v) => !ctx.picked && v.reading?.partial_panel === true);
   return activeSeries(ctx).map((spec) => {
-    const { check } = spec;
-    const band = check
-      ? (v: CandidateBar) => (v.withdrawn ? null : (check.of(v)?.level ?? null))
-      : spec.key === "fitness"
-        ? (v: CandidateBar) => (v.withdrawn ? null : (v.reading?.own?.fitness ?? null))
-        : null;
+    // A null level draws blank, never 0: no reading is not a reading of nothing.
+    const levels = views.map((v) => (v.withdrawn ? null : spec.levelOf(v)));
+    const banded = spec.key === "fitness" || spec.mark === "point";
     const count = spec.count?.(ctx);
     return {
       key: spec.key,
-      label: `${spec.words?.legend ?? (spec.metric && ctx.parts?.[spec.metric]) ?? PLACEHOLDER}${count == null ? "" : ` · ${count}`}`,
+      label: `${spec.words?.label ?? (spec.metric && ctx.parts?.[spec.metric]) ?? PLACEHOLDER}${count == null ? "" : ` · ${count}`}`,
       // A metric's bar is named by its toggle in the toolbar.
       named: spec.metric == null,
-      hint: spec.words?.hint,
+      hint: spec.words?.sentence,
       ink: `var(${spec.ink(ctx)})`,
       grain: spec.grain,
-      unit: spec.unit,
+      unit: "score",
       mark: spec.mark,
-      // A null level draws blank, never 0: no reading is not a reading of nothing.
-      values: views.map((v) => (v.withdrawn ? null : spec.valueOf(v))),
-      ...(band && { lo: views.map((v) => band(v)?.ci_lo ?? null), hi: views.map((v) => band(v)?.ci_hi ?? null) }),
-      filled: check?.filled,
+      values: levels.map((l) => l?.value ?? null),
+      points: levels.map((l) => l?.point ?? null),
+      ...(banded && { lo: levels.map((l) => l?.ci_lo ?? null), hi: levels.map((l) => l?.ci_hi ?? null) }),
+      filled: spec.filled,
       dashed: spec.mark === "line",
       hollow: spec.mark === "bar" ? hollow : undefined,
     };

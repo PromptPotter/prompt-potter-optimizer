@@ -13,17 +13,17 @@ from promptpotter.application.initialization.roots import root_name, stands_in
 from promptpotter.application.jobs.launcher.admission import next_launch_budget
 from promptpotter.application.pipeline_resolve import drawn_partition
 from promptpotter.application.scoring.paired import MemberRows, grade_measurands, in_family, read_arms
-from promptpotter.domain.bench import BENCH_HEADLINE, BenchColumn, BenchScore, BenchTrigger, bench_said
+from promptpotter.domain.bench import BENCH_HEADLINE, BenchScore, BenchTrigger, bench_said
 from promptpotter.domain.campaign import (
     BenchSet,
     Campaign,
-    CampaignCycle,
     Compare,
     Purpose,
     RunSpec,
     bench_set_of,
     ceiling_meter,
     graded_apart,
+    most_share,
     worked_seconds,
 )
 from promptpotter.domain.campaign_config import DeterminismClamp, StoppingRule
@@ -43,7 +43,7 @@ from promptpotter.infrastructure.store.campaign_store import CampaignWalk
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import epoch_seconds
 from promptpotter.shared.statistics import bh_adjusted
-from promptpotter.shared.worded import Worded
+from promptpotter.shared.worded import Worded, Wording
 
 
 class GuardState(StrEnum):
@@ -54,24 +54,19 @@ class GuardState(StrEnum):
     DIFFERS = "differs"
 
 
-class GuardStateInfo(NamedTuple):
-    label: str
-    sentence: str
-
-
-GUARD_STATE_INFO: Worded[GuardState, GuardStateInfo] = Worded(
+GUARD_STATE_INFO: Worded[GuardState, Wording] = Worded(
     {
-        GuardState.CONTROLLED: GuardStateInfo(
+        GuardState.CONTROLLED: Wording(
             "controlled",
             "One quantity, and origin or optimizer alone apart: every search was fenced in one campaign, on its ruler "
             "version, budget, defaults and optimizer models, its draws paired, with no operator's steer or act.",
         ),
-        GuardState.UNCONTROLLED: GuardStateInfo(
+        GuardState.UNCONTROLLED: Wording(
             "not controlled",
             "One quantity, so its verdict is served, but the searches ran apart on more than one origin or optimizer: "
             "a gap between two headlines is not that one's alone.",
         ),
-        GuardState.DIFFERS: GuardStateInfo(
+        GuardState.DIFFERS: Wording(
             "differs", "Not one quantity: what graded these headlines differs, so no verdict is served."
         ),
     }
@@ -197,8 +192,7 @@ class SeenRows(NamedTuple):
 
 
 class GuardMember(FrozenModel):
-    """What one campaign ran that the guard compares: the guard's input, never served; its row serves its
-    `purpose` and `bench_set`."""
+    """What one campaign ran that the guard compares: the guard's input, never served."""
 
     purpose: Purpose
     bench_set: BenchSet
@@ -336,7 +330,6 @@ class HeadToHeadRow(StrictModel):
     root_name: str | None = Field(description="What its campaign calls it; null where it stands in none.")
     optimizer: str
     swapped_in: list[str] = Field(description="Members this arm's optimizer walks and some other arm's does not.")
-    purpose: Purpose
     # `None` where the line drew no partition: nothing is held out for it to be graded on.
     bench_set: BenchSet | None
     guard: PairGuard
@@ -385,7 +378,7 @@ class HeadToHead(StrictModel):
 
     rows: list[HeadToHeadRow]
     guard: PairGuard
-    headline: BenchColumn
+    headline: str = Field(description="The part every level and lift here reads, by name.")
     refused_roots: list[RefusedRoot] = Field(
         description="Roots asked and never minted, by label, each with the refusal its job ended on."
     )
@@ -433,8 +426,7 @@ def _read_against(roots: list[RootRead]) -> ReadCampaign | None:
     ]
     if not standing:
         return None
-    names = [name for _, name in standing]
-    most = max(dict.fromkeys(names), key=names.count)
+    most = most_share([name for _, name in standing], standing[0][1])
     stores = next(stores for stores, name in standing if name == most)
     placed = stands_in(stores, most)
     oldest = next(r for r in stores.campaigns.roots(most).held.values() if r.campaign_id not in placed.values())
@@ -444,22 +436,23 @@ def _read_against(roots: list[RootRead]) -> ReadCampaign | None:
 def comparison_grader(
     walk: CampaignWalk, campaigns: Mapping[str, RootRead], graded_by: RootRead | None
 ) -> Grader | None:
-    """One evaluator grades a read, so its columns are one quantity: *graded_by*'s campaign's, else the oldest's of
-    *campaigns* (by address). A campaign another evaluator grades is outside it, never a refusal of the read, and so is
-    one whose own does not compile or whose optimizer is gone, which joins *walk*; ``None`` where none of them has one."""
+    """One evaluator grades a read, so its columns are one quantity: *graded_by*'s campaign's, else the one most of
+    *campaigns* (by address) share. A campaign another evaluator grades is outside it, never a refusal of the read, and
+    so is one whose own does not compile or whose optimizer is gone, which joins *walk*; ``None`` where none has one."""
 
-    def own(root: RootRead) -> tuple[Evaluator, str]:
-        # The table reads each arm's line and its installed optimizer's nodes (`_read`), so one short of either is out here.
-        _ = root.resolution.optimizer, root.stores.campaigns.live_cycle(root.campaign.root_hop)
-        return root.resolution.evaluator, root.grading_id
+    def own(root: RootRead) -> str:
+        # The table reads each arm's evaluator and its installed optimizer's nodes, so one short of either is out here.
+        _ = root.resolution.evaluator, root.resolution.optimizer
+        return root.grading_id
 
     read = {address: walk.read(address, partial(own, root)) for address, root in campaigns.items()}
-    graders = {address: grader for address, grader in read.items() if grader is not None}
-    if not graders:
+    oldest = sorted((at for at, grading in read.items() if grading), key=lambda at: campaigns[at].campaign.created_at)
+    if not oldest:
         return None
-    oldest = sorted(graders, key=lambda address: campaigns[address].campaign.created_at)
-    evaluator, grading = graders[oldest[0]] if graded_by is None else own(graded_by)
-    grades = [address for address in oldest if graders[address][1] == grading]
+    declared = campaigns[oldest[0]].declared_grading_id
+    grading = own(graded_by) if graded_by else most_share([read[address] for address in oldest], declared)
+    grades = [address for address in oldest if read[address] == grading]
+    evaluator = (graded_by or campaigns[grades[0]]).resolution.evaluator
     return Grader(evaluator, _read_against([campaigns[address] for address in grades]), frozenset(grades))
 
 
@@ -549,7 +542,7 @@ def head_to_head(
             for g in read
         ],
         guard=guard,
-        headline=BENCH_HEADLINE,
+        headline=evaluator.graded_parts.part(BENCH_HEADLINE),
         refused_roots=refused,
         contrasts=contrasts,
         # An unknown verdict warns like a refused one.
@@ -666,8 +659,7 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
     subject, human_intervened, root = entry
     stores, campaign, campaign_id = root.stores, root.campaign, root.campaign.campaign_id
     config, selected = root.resolution.cycle.config, root.resolution.optimizer
-    at = CampaignCycle(campaign, stores.campaigns.live_cycle(campaign.root_hop).cycle_id)
-    hop = at.hop
+    at, hop = root.live, root.live.hop
     passes = line_passes(stores, campaign)
     run = live_cycle_run(stores, hop)
     line = bench_line(stores, at, config, run=run)
@@ -701,12 +693,9 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
     member = GuardMember(
         purpose=campaign.declaration.purpose,
         bench_set=bench_set_of(
-            dataset_hash=drawn.dataset_hash,
-            split=drawn.split,
-            bench_rows=drawn.bench_rows,
+            drawn,
             evaluator_id=root.grading_id,
-            instrument_id=drawn.instrument_id,
-            origin_params=None if origin_round is None else origin_round.origin.individual.pipeline_params,
+            models={} if origin_round is None else origin_round.origin.individual.pipeline_params.models,
             origin=campaign.root_content_hash,
         ),
         budget=next_launch_budget(config, stores=stores, at=at),
@@ -734,7 +723,6 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
             optimizer=config.optimization.optimizer,
             # Set once every arm is read: what an arm was swapped in for is a fact of the set.
             swapped_in=[],
-            purpose=member.purpose,
             bench_set=member.bench_set,
             guard=pair_guard([member], record, origins=None),
             treatment_digest=campaign.treatment.digest,

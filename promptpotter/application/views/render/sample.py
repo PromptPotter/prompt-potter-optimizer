@@ -1,11 +1,12 @@
 from promptpotter.application.views.render.primitives import DIM, RESET, YELLOW, _step_tag
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.dashboard_rows import sample_status
+from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.l4.inner_facts import series_reason_head
 from promptpotter.domain.l4.proxies import inner_facts_of, outer_proxies_of
 from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.results_health import is_deprecated
-from promptpotter.domain.scoring import Grade, GradedCell, GradedParts, graded_answer
+from promptpotter.domain.scoring import Grade, GradedCell, graded_answer
 
 
 def _ellide(s: str, n: int) -> str:
@@ -29,7 +30,7 @@ def _miss_tag(grade: Grade) -> str:
 
 
 def fmt_query_result(
-    position: int, cell: GradedCell, graded_parts: GradedParts, *, prefix: str = "", display_tags: dict[str, str]
+    position: int, cell: GradedCell, evaluator: Evaluator, *, prefix: str = "", display_tags: dict[str, str]
 ) -> str:
     facts, grade = cell.facts, cell.grade
     cached = facts.cached
@@ -42,7 +43,7 @@ def fmt_query_result(
 
     tt = facts.shown_s
 
-    status = sample_status(cell, graded_parts)
+    status = sample_status(cell, evaluator.graded_parts)
     if status == "ERR":
         tag: str = status
     elif is_deprecated(facts):
@@ -59,8 +60,7 @@ def fmt_query_result(
     if pd.step_tokens:
         groups = []
         for node_name, usage in pd.step_tokens.items():
-            mark = "~" if usage.estimated else ""
-            io_seg = "" if usage.counted is None else f"io={mark}{usage.tokens.input}/{mark}{usage.tokens.output}"
+            io_seg = "" if usage.used is None else f"io={usage.tokens.input}/{usage.tokens.output}"
             if io_seg and (badge := usage.tokens.prefix(replayed=cached).badge):
                 io_seg += f" {badge}"
             if single_node:
@@ -84,8 +84,8 @@ def fmt_query_result(
     # An L4 outer sample never reaches the HIT threshold and its ground truth is a placeholder.
     # The connector's report rides the ledger, so a live tape and its replay read one line.
     if (scored := outer_proxies_of(pd)) is not None and (inner := inner_facts_of(pd)) is not None:
-        fitness = graded_parts.fitness
-        fit_col = f" fit {level_text(cell.value(fitness), 'score')}" if cell.scored(fitness) else ""
+        fitness, unit = evaluator.part("fitness"), evaluator.role("fitness").unit
+        fit_col = f" fit {level_text(cell.value(fitness), unit)}" if cell.scored(fitness) else ""
         lift = inner.mean_round_delta
         delta_col = " θ Δ —" if lift is None else f" θ Δ {lift:+.3f} logits"
         held, se = scored.held_out_lift, scored.held_out_lift_se

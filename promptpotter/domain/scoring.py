@@ -5,12 +5,12 @@ from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import Annotated, Any, Literal, NamedTuple, TypedDict, cast, get_args
 
-from pydantic import Field, PlainSerializer, PlainValidator, WithJsonSchema
+from pydantic import Field, GetCoreSchemaHandler, PlainSerializer, PlainValidator, WithJsonSchema
 from pydantic_core import core_schema
 
 from promptpotter.domain.paired_reading import MeasurandUnit
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO
-from promptpotter.domain.spend import Budget, StepUsage, TokenAccount, replay_bound
+from promptpotter.domain.spend import StepUsage, TokenAccount
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.wire_record import ALWAYS, BY_HAND, REST, WireRecord, always_as, real, text
 from promptpotter.shared.answer_text import AnswerForm, AnswerSpan
@@ -120,12 +120,11 @@ class PipelineData:
     # The DEEPEST node that ran — never a failure signal — and the archive's reuse depth.
     terminal_node: str | None = None
     step_timings: Mapping[str, float] = field(default_factory=dict)
-    # The ONLY place a row's token counts live (`TokenAccount.from_step_tokens`): declare no twin.
+    # What the ANSWER used, as the send that brought it reported each step: a property of the candidate (`used`).
     step_tokens: Mapping[str, StepUsage] = field(default_factory=dict)
-    # The cell's own sends that closed with their bill unread, the one that answered aside: OUR resend of the whole
-    # cell, which names no step, beside a step's `unreported_attempts`, the backend's re-ask inside a node. A cell a
-    # raise ended files the count it carried. ``None`` is one no door counted: unknown, never none.
-    unread_sends: int | None = None
+    # What each other send of the cell came to, absent on one asked once: a host's bad minute, which the bill alone
+    # reads (`sends`).
+    other_sends: tuple[Mapping[str, StepUsage], ...] = ()
     diagnostics: Diagnostics = field(default_factory=Diagnostics)
     # Seconds BLOCKED, not working. ABSENT, never 0.0, on a row no cell send measured.
     unworked_s: float | None = None
@@ -171,19 +170,19 @@ class PipelineData:
         return self.terminal_node == node or node in self.step_timings
 
     @property
+    def used(self) -> TokenAccount | None:
+        return TokenAccount.sum(step.used for step in self.step_tokens.values())
+
+    @property
+    def sends(self) -> tuple[Mapping[str, StepUsage], ...]:
+        """What the cell cost, by its sends; no figure of it is filed twice, so its reader sums them."""
+        return (self.step_tokens, *self.other_sends)
+
+    @property
     def carried_nothing(self) -> bool:
-        """The backend's answer said nothing: its count of our sends and the prompt length we sent are ours, never
-        the answer's."""
-        return replace(self, unread_sends=None, target_prompt_chars=None) == PipelineData()
-
-    def step_closed_unread(self, step: StepUsage) -> bool:
-        """THE reading of whether *step*, one of this row's, may have billed with its bill unread: a send of the
-        cell closed unread (which step it reached is unknown), an unknown count included, or the step's own."""
-        return self.unread_sends != 0 or step.closed_unread
-
-    def replay_bound(self, send: Budget | None) -> Budget | None:
-        """What an unread step's replay meters at, *send* one send's bound on its node."""
-        return replay_bound(send, self.unread_sends)
+        """The backend's answer said nothing: a send no one read and the prompt length are ours, never the answer's."""
+        said = {name: step for name, step in self.step_tokens.items() if step.used is not None}
+        return replace(self, step_tokens=said, other_sends=(), target_prompt_chars=None) == PipelineData()
 
 
 _PIPELINE = WireRecord.of(
@@ -203,6 +202,7 @@ LEDGER_PIPELINE_KEYS: frozenset[str] = frozenset(
         "terminal_node",
         "step_timings",
         "step_tokens",
+        "other_sends",
         "diagnostics",
         "unworked_s",
         "cell_report",
@@ -229,6 +229,8 @@ class MeasuredCell:
     refused_parameter: str | None = None
     pipeline: PipelineData = field(default_factory=PipelineData, metadata=always_as("pipeline_data"))
     cached: bool = field(default=False, metadata=ALWAYS)
+    # Each grader request its grade got no reply to, in its provider's words: a reply landing later moves no grade.
+    unanswered: Mapping[str, str] = field(default_factory=dict)
     # The archive's address, ``{cell file}.{answer id}``; ``None`` where nothing was filed.
     answer: str | None = None
 
@@ -291,6 +293,17 @@ class MeasuredCell:
             return replace(self, cached=True)
         return replace(self, cached=True, pipeline=replace(self.pipeline, total_time=0.0))
 
+    def as_walked(self, at: WalkedCell) -> MeasuredCell:
+        """This filed answer as the walk that filed *at* graded it: a formula may read the clock."""
+        read = self.replayed() if at.replayed else self
+        return replace(read, cached=at.replayed, unanswered=dict(at.unanswered))
+
+    @property
+    def address(self) -> WalkedCell | None:
+        """Where the archive holds it; ``None`` for a cell never filed."""
+        unanswered = tuple(self.unanswered.items())
+        return None if self.answer is None else WalkedCell(self.sample_key, self.answer, self.cached, unanswered)
+
     @property
     def elapsed_s(self) -> float | None:
         """A replay's ``0.0`` is a true reading; what a cell COST is :attr:`cost_s`."""
@@ -323,16 +336,17 @@ _SAYS_EVERYTHING = MeasuredCell(
     error_category=ErrorCategory.SERVER,
     refused_parameter="reasoning_effort",
     cached=True,
+    unanswered={"r": "w"},
     answer="f.a",
     pipeline=PipelineData(
         total_time=0.0,
         terminal_node="n",
         step_timings={"n": 1.5},
         step_tokens={
-            "n": StepUsage(TokenAccount(input=3, output=4, reasoning=0), estimated=True, cost_usd=0.5, model="m"),
+            "n": StepUsage(TokenAccount(input=3, output=4, reasoning=0), cost_usd=0.5, model="m"),
             "silent": StepUsage(),
         },
-        unread_sends=0,
+        other_sends=({"n": StepUsage(unreported_attempts=1, at_most_usd=0.5)},),
         diagnostics=Diagnostics(
             step_statuses={"n": "degraded"},
             warnings=(NodeWarning("n", "c", "m", "transient", (1, {"a": 2}), {"x": 1}), NodeWarning()),
@@ -360,8 +374,19 @@ COLD_PIPELINE_KEYS: frozenset[str] = frozenset({"reasoning_trace", "total_time",
 assert COLD_PIPELINE_KEYS <= PIPELINE_KEYS, "an unread key must be one PipelineData declares"
 
 
-# ``(sample_key, answer, replayed)``: walks pair on the key.
-WalkedCell = tuple[str, str, bool]
+class WalkedCell(NamedTuple):
+    """A walked row's address, which every close and pass files: walks pair on the key."""
+
+    key: str
+    answer: str
+    replayed: bool
+    # `MeasuredCell.unanswered`'s; written where a row holds one.
+    unanswered: tuple[tuple[str, str], ...] = ()
+
+    @classmethod
+    def __get_pydantic_core_schema__(cls, source: object, handler: GetCoreSchemaHandler) -> core_schema.CoreSchema:
+        written = core_schema.plain_serializer_function_ser_schema(lambda at: at if at.unanswered else at[:3])
+        return {**handler(source), "serialization": written}
 
 
 class ScoringFormulaError(BadRequestError):
@@ -537,12 +562,6 @@ class GradedCell:
         """What the cell IS (``Sample.key``) — what two individuals pair on."""
         return self.facts.sample_key
 
-    @property
-    def address(self) -> WalkedCell | None:
-        """Where the archive holds it; ``None`` for a cell never filed."""
-        answer = self.facts.answer
-        return None if answer is None else (self.key, answer, self.facts.cached)
-
     def filed(self, facts: MeasuredCell) -> GradedCell:
         """Only a field no formula reads may differ from the facts this grade was read off."""
         return GradedCell(facts, self.grade)
@@ -595,24 +614,7 @@ class CellSheet:
 
     def awaits(self) -> bool:
         """Whether a row awaits a grader's reply, so a reply landing can move this sheet."""
-        return any(cell.grade.awaits for cell in self.cells)
-
-    def unanswered(self) -> list[str]:
-        """The grader requests its rows were graded without a reply to."""
-        return sorted({key for cell in self.cells for key in cell.grade.awaits.values()})
-
-    def said_by(self, lines: CellSheet) -> CellSheet:
-        """Its rows, each reply they await in the words *lines* hold of its failed ask: a read off the archive finds
-        no reply and no provider's words."""
-        if not self.awaits():
-            return self
-        said = {cell.facts.answer: cell.grade.unscored for cell in lines}
-
-        def worded(cell: GradedCell) -> GradedCell:
-            words = {part: why for part, why in said.get(cell.facts.answer, {}).items() if part in cell.grade.awaits}
-            return replace(cell, grade=replace(cell.grade, unscored={**cell.grade.unscored, **words}))
-
-        return replace(self, cells=tuple(map(worded, self.cells)))
+        return any(key not in cell.facts.unanswered for cell in self.cells for key in cell.grade.awaits.values())
 
     def part(self, role: RoleWord) -> str:
         """The part the campaign's knob names for *role*."""
@@ -710,7 +712,7 @@ class CellSheet:
         return self.scored(cell), not cell.facts.cached
 
     def addresses(self) -> list[WalkedCell]:
-        return [address for cell in self.cells if (address := cell.address) is not None]
+        return [address for cell in self.cells if (address := cell.facts.address) is not None]
 
     @classmethod
     def __get_pydantic_core_schema__(cls, _source: object, _handler: object) -> core_schema.CoreSchema:

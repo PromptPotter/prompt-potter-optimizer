@@ -89,12 +89,6 @@ function SpanBody({ span, tab }: { span: CellSpan; tab: SpanTab }) {
           <dd>{span.rate_priced_usd_text ?? PLACEHOLDER}</dd>
         </>
       )}
-      {span.estimated && (
-        <>
-          <dt>{SPAN_FACT_WORDS.estimated}</dt>
-          <dd>estimated (chars/4) — the provider reported no usage</dd>
-        </>
-      )}
     </dl>
   );
 }

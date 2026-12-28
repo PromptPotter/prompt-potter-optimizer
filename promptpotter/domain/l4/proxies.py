@@ -149,7 +149,7 @@ def nodes_banked(pipeline: PipelineData) -> frozenset[str]:
     if (inner := inner_facts_of(pipeline)) is not None:
         return frozenset(inner.nodes_called)
     reached = () if pipeline.terminal_node is None else (pipeline.terminal_node,)
-    return frozenset((*reached, *pipeline.step_tokens))
+    return frozenset(reached).union(*pipeline.sends)
 
 
 def outer_proxies_of(pipeline: PipelineData) -> OuterSampleProxies | None:
@@ -214,8 +214,8 @@ def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
         series_reason=series_reason(result),
         rounds_ran=result.n_rounds_after_origin,
         round_budget=result.final.round_budget,
-        bench_origin_level=bench_origin,
-        bench_final_lift=(None if bench_origin is None or bench_last is None else bench_last - bench_origin),
+        bench_origin_level=None if bench_origin is None else bench_origin.value,
+        bench_final_lift=None if bench_origin is None or bench_last is None else bench_last.value - bench_origin.value,
         # One scale for every level (`LevelSeries.stamp`): its first fitted reading names it.
         calibration_model=next(
             (
@@ -230,19 +230,20 @@ def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
 
 
 def inner_step_tokens(result: CycleResult) -> dict[str, StepUsage]:
-    """What the inner run read, wrote and incurred, a step per node that called, a replay as the send it stands for; no
-    cost where a call held no price, but the most its book counted, and each no-price send that counted no token an
-    attempt left unreported."""
+    """What the inner run read, wrote and incurred, a step per node that called, a replay as the send it stands for,
+    and beside it each send no one read, at the most they may have cost. A call that counted tokens and held no price
+    leaves its node's cost unknown, at most what its book counted."""
     steps: dict[str, StepUsage] = {}
     for node, spend in result.spend.own.by(lambda key: key.node).items():
-        sent, incurred = spend.sent, spend.incurred
+        incurred = spend.incurred
         if not (incurred.account.total or incurred):
             continue
+        unpriced = incurred.unread_tokens > 0
         steps[node] = StepUsage(
             tokens=incurred.account,
-            cost_usd=None if incurred.floor else incurred.usd,
-            at_most_usd=usd_sum(incurred.usd, incurred.held_usd) if incurred.floor else None,
-            unreported_attempts=0 if sent.unread_tokens else sent.unread_parts,
+            cost_usd=None if unpriced else incurred.usd,
+            at_most_usd=usd_sum(incurred.usd if unpriced else 0.0, incurred.held_usd) if incurred.floor else None,
+            unreported_attempts=0 if unpriced else incurred.unread_parts,
         )
     return steps
 

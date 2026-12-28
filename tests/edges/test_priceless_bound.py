@@ -52,11 +52,11 @@ def test_a_backend_cell_is_never_sent_again_while_it_may_still_bill(tmp_path: Pa
     assert posts == 5, (
         f"{posts} POSTs — a read timeout is NEVER resent, for it bills twice; a deadline the backend closed, once"
     )
-    # The 500's reported step, and its two attempts that left and reported nothing: unknown, held
-    # at the cell's bound.
-    assert [r.price.cost_usd for r in _token_bills(cell_ledger)] == [0.001, None], (
-        "a step's unreported attempts closed at nothing, or its reported step went unbilled"
+    # The 500's reported step beside its two unreported attempts, then the timeout and the two deadlines: each POST
+    # that left and reported nothing is unknown, held at the cell's bound.
+    assert [r.price.cost_usd for r in _token_bills(cell_ledger)] == [0.001, None, None, None, None], (
+        "a send that reported no bill closed at nothing, or a reported step went unbilled"
     )
-    assert wallet.count().counted.usd == pytest.approx(0.001 + _CELL_USD), (
+    assert wallet.count().counted.usd == pytest.approx(0.001 + 4 * _CELL_USD), (
         "a cell whose attempts went unreported was counted at nothing"
     )

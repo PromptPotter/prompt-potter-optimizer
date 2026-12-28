@@ -494,5 +494,7 @@ def _priced(
             line.role,
             line.arm,
         )
-        spend_slot(rounds, line.spend_round, Spend).add(key, price.bills(tokens, bound_usd)._replace(split=split))
+        spend_slot(rounds, line.spend_round, Spend).add(
+            key, price.bills(line.tokens.total, bound_usd)._replace(tokens=tokens, split=split)
+        )
     return rounds

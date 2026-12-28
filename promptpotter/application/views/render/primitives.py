@@ -6,7 +6,7 @@ from typing import Any, cast, get_args, get_origin
 
 from pydantic import BaseModel
 
-from promptpotter.domain.arm_reading import ArmReading, level_said
+from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.origin_panel import LineRate, OverlapReading, overlap_line, triggered_rates
@@ -15,8 +15,8 @@ from promptpotter.domain.paired_reading import (
     Coverage,
     Estimate,
     PairedReading,
-    level_text,
-    lift_text,
+    ReadPair,
+    level_said,
 )
 from promptpotter.domain.phase_acts import CellFormula
 from promptpotter.domain.pipeline_params import PipelineParams
@@ -48,7 +48,7 @@ def overlap_series(overlap: OverlapReading) -> str:
     triggered = triggered_rates(overlap)
 
     def rate(m: LineRate) -> str:
-        return f"{m.arm.label} {level_text(m.rate, m.unit)} (n={m.n})"
+        return level_said(m.arm.label, m.level)
 
     lead = overlap.lead
     readings = (*overlap.earlier, lead, *(t.reading for t in overlap.triggered))
@@ -60,14 +60,13 @@ def overlap_series(overlap: OverlapReading) -> str:
 
 
 def composite_lines(fold: ArmFold | None, formula: CellFormula | None, over: PairedReading | None) -> list[str]:
-    """The `composite` role part's level, *over* its reference's where a pair reads one, and the text reading it."""
+    """The `composite` role part's level, beside its reference's *over* the cells both hold, and the text reading it."""
     if fold is None or (own := fold.role("composite")) is None:
         return []
-    line = f"{fold.graded_parts.composite} = {own.point}"
-    if over is not None and (reference := over.reference_level("composite")) is not None:
-        moved = lift_text(own.value - reference, own.unit)
-        line += f"   reference={level_text(reference, own.unit)}  Δ{moved}"
-    return [line, *([] if formula is None else [f"formula:  {formula.formula}"])]
+    said = [level_said(fold.graded_parts.composite, own)]
+    if isinstance(over, ReadPair) and (lift := over.lift("composite")) is not None:
+        said.append(f"{lift.against(over.a.label)} on {lift.estimate.n} cells")
+    return [*said, *([] if formula is None else [f"formula:  {formula.formula}"])]
 
 
 def level_lines(fold: ArmFold) -> list[str]:

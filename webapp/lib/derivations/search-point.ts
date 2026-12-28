@@ -1,12 +1,4 @@
-import type {
-  ServedDashboard,
-  ArmName,
-  Candidate,
-  CellRow,
-  RunStanding,
-  ServedArm,
-  ServedRound,
-} from "@/lib/api/types";
+import type { ArmAt, Candidate, CellRow, ServedArm, ServedDashboard, ServedRound } from "@/lib/api/types";
 import { OBSERVE_STATES, type ObserveState } from "@/lib/address";
 
 const OBSERVE_LABELS: Record<ObserveState, string> = {
@@ -16,9 +8,8 @@ const OBSERVE_LABELS: Record<ObserveState, string> = {
 };
 
 // One arm of a round, in flight or filed: both reads serve the one `ServedArm` shape.
-export function servedArm(arms: readonly ServedArm[], key: string | null): ServedArm | null {
-  if (!key) return null;
-  return arms.find((a) => a.reading.arm.key === key) ?? null;
+export function servedArm(arms: readonly ServedArm[], address: string | undefined): ServedArm | null {
+  return arms.find((a) => a.address === address) ?? null;
 }
 
 const placeOf = (address: string): string => address.slice(address.indexOf("/"));
@@ -67,15 +58,10 @@ function searchpointText({ resolved_params, prompts }: ReturnType<typeof armSpec
   return lines.join("\n");
 }
 
-export interface ObserveSelection {
-  round: number | null;
-  observe: ObserveState | null;
-}
-
 export interface ObserveSubject {
   state: ObserveState;
   options: { value: ObserveState; label: string }[];
-  point: Candidate | null;
+  point: ArmAt | null;
   // How the point stands ("best · C1.3").
   title: string;
   // The round as served, its verdict too, so a card names one round; null for the one no file
@@ -85,7 +71,7 @@ export interface ObserveSubject {
   live: boolean;
 }
 
-function subjectTitle(state: ObserveState, target: ArmName, inFlight: boolean): string {
+function subjectTitle(state: ObserveState, target: ArmAt, inFlight: boolean): string {
   switch (state) {
     case "round":
       return `round ${target.round} · ${target.label}`;
@@ -96,44 +82,35 @@ function subjectTitle(state: ObserveState, target: ArmName, inFlight: boolean): 
   }
 }
 
-function closedRound(dash: ServedDashboard | null, round: number): ServedRound | null {
-  if (!dash || round === dash.round_axis.unfiled) return null;
-  return dash.rounds.find((x) => x.round === round) ?? null;
-}
-
-// *dash* and *standing* are the viewed cycle's.
+// *dash* is the viewed cycle's; *picked* and *observe* are the address's keys.
 export function resolveObserveSubject(
   dash: ServedDashboard | null,
-  standing: RunStanding | null,
-  selection: ObserveSelection,
+  picked: number | null,
+  observe: ObserveState | null,
 ): ObserveSubject {
+  const closed = (round: number | null) => dash?.rounds.find((x) => x.round === round) ?? null;
   // Served `round_axis.live` is the round in flight: null once no producer appends or it closed.
   const latest = dash?.observed ?? null;
   const liveRound = dash?.round_axis.live ?? null;
   const inFlight = latest !== null && latest.round === liveRound;
-  const targets: Record<ObserveState, ArmName | null> = {
-    best: standing?.selection ?? null,
-    latest,
-    // Served `leading` is the arm the selector read the round off, so a held round still has one.
-    round: dash?.rounds.find((x) => x.round === selection.round)?.leading ?? null,
-  };
-  const asked = selection.observe && targets[selection.observe] ? selection.observe : null;
+  // Served `leading` is the arm the selector read the round off, so a held round still has one.
+  const targets = { best: dash?.selected ?? null, latest, round: closed(picked)?.leading ?? null };
+  const asked = observe && targets[observe] ? observe : null;
   const followsLive = !asked && !targets.round;
   const state: ObserveState =
     asked ?? (targets.round ? "round" : inFlight ? "latest" : targets.best ? "best" : "latest");
   const target = targets[state];
   const round = followsLive && liveRound != null ? liveRound : (target?.round ?? null);
-  const reading = target ? closedRound(dash, target.round) : null;
   return {
     state,
     // An unavailable state is DROPPED, never disabled; the order is `OBSERVE_STATES`'.
     options: OBSERVE_STATES.filter((s) => targets[s]).map((s) => ({
       value: s,
-      label: s === "round" && selection.round != null ? `Round ${selection.round}` : OBSERVE_LABELS[s],
+      label: s === "round" && picked != null ? `Round ${picked}` : OBSERVE_LABELS[s],
     })),
-    point: (target && dash?.line.find(({ reading: { arm } }) => arm.round === target.round && arm.key === target.key)) ?? null,
+    point: target,
     title: target ? subjectTitle(state, target, inFlight) : "",
-    reading,
+    reading: target && closed(target.round),
     round,
     live: round != null && round === liveRound,
   };

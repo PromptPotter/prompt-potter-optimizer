@@ -1,12 +1,12 @@
 from functools import partial
 
-from pydantic import Field, computed_field
+from pydantic import Field
 
 from promptpotter.application.datasets.startability import dataset_reading, offered
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.dataset_start import StartBlock
 from promptpotter.domain.hierarchy import UnreadableEntry
-from promptpotter.domain.paired_reading import level_text
+from promptpotter.domain.paired_reading import Estimate
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.dataset_access import DatasetTier, list_readable_datasets
@@ -60,13 +60,8 @@ class OriginEntry(StrictModel):
     label: str = Field(default="", description="Operator-supplied label, if any")
     n_samples: int | None = Field(default=None, description="Dataset sample count; ``null`` if unmaterialized")
     n_campaigns: int = Field(description="Active campaigns minted from this origin")
-    origin_fitness: float | None = Field(default=None, description="The origin's C0 score, as its round 0 closed")
+    origin_fitness: Estimate | None = Field(default=None, description="The origin's C0 score, as its round 0 closed")
     created_at: str = Field(description="ISO 8601 — earliest campaign on this origin")
-
-    @computed_field(description="SERVED: `origin_fitness` as a score; null beside it.")  # type: ignore[prop-decorator]
-    @property
-    def origin_fitness_text(self) -> str | None:
-        return None if self.origin_fitness is None else level_text(self.origin_fitness, "score")
 
 
 class OriginListResponse(StrictModel):
@@ -107,11 +102,14 @@ def list_origins(stores: Stores) -> OriginListResponse:
             continue
         # The BEST across the origin's campaigns: origin scoring is nondeterministic at the backend.
         scores = [
-            origin.fitness
+            level
             for c in group
-            if (index := walk.read(c.campaign_id, partial(stores.campaigns.load, c.root_hop, moment=None))) is not None
-            for origin in index.rounds[:1]
-            if origin.round == 0 and origin.fitness is not None
+            if (
+                standing := walk.read(c.campaign_id, partial(stores.campaigns.standing_rounds, c.root_hop, moment=None))
+            )
+            and (origin := standing.rounds.get(0))
+            and origin.fold
+            and (level := origin.fold.role("fitness"))
         ]
         out.append(
             OriginEntry(
@@ -120,7 +118,7 @@ def list_origins(stores: Stores) -> OriginListResponse:
                 label=canonical.label,
                 n_samples=n_samples.get(canonical.dataset_name),
                 n_campaigns=len(group),
-                origin_fitness=max(scores) if scores else None,
+                origin_fitness=max(scores, key=lambda level: level.value, default=None),
                 created_at=canonical.created_at,
             )
         )

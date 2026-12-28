@@ -2,7 +2,7 @@ from collections.abc import Callable, Iterator, Mapping, Sequence
 from enum import StrEnum
 from typing import Annotated, Literal, NamedTuple
 
-from pydantic import Field, computed_field
+from pydantic import Field
 
 from promptpotter.domain.arm_reading import ArmReading, Crown
 from promptpotter.domain.bench import BenchScore, PassAdmission
@@ -21,7 +21,7 @@ from promptpotter.domain.cycle_index import CycleIndex, RunStatus
 from promptpotter.domain.cycle_paths import CyclePath
 from promptpotter.domain.fork import ForkDirection, ForkSpec, ForkTrigger
 from promptpotter.domain.opt_search_point import Variation
-from promptpotter.domain.paired_reading import ArmKey, ReadPair, level_text
+from promptpotter.domain.paired_reading import ArmKey, Estimate
 from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, StopReading, worded_refusal
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.refusal import Refusal
@@ -462,15 +462,10 @@ class CandidateFacts(FrozenModel):
     gene_sources: list[GeneSource] | None = Field(
         description="Per other moved locus, the earlier candidate closest to it, as its proposal filed; null where it filed none."
     )
-    lens_value: float | None = Field(description="Its composite under the `score:` lens; null without one or verdict.")
+    lens_value: Estimate | None = Field(description="Its composite under the lens; null without one or verdict.")
     lens_rank_move: RankMove | None = Field(description="Its rank by `lens_value` vs composite; null where either is.")
     divergence: LineageDivergence | None = Field(description="On a crowned candidate the request's lens would replace.")
     divergent: bool = Field(description="Inside the counterfactual below a divergence.")
-
-    @computed_field(description="SERVED: `lens_value` as a score; null beside it.")  # type: ignore[prop-decorator]
-    @property
-    def lens_value_text(self) -> str | None:
-        return None if self.lens_value is None else level_text(self.lens_value, "score")
 
 
 class _HierarchyNode(FrozenModel):
@@ -563,15 +558,6 @@ class InnerCycleFacts(FrozenModel):
     spawn: CycleSpawn | None = Field(description="Null on a root, and on a cut from another tree.")
     rounds_closed: int = Field(description="Rounds closed AFTER the origin.")
     deep: CycleDeep = Field(description="The subtree read's facts, the lens's among them.")
-
-    @computed_field(  # type: ignore[prop-decorator]
-        description="SERVED: the run's standing rate on its origin panel, `standing.vs_origin`'s headline `rate_b`; "
-        "null before round 0 or with no read pair. A bar draws null blank, never 0."
-    )
-    @property
-    def standing_rate(self) -> float | None:
-        pair = self.standing.vs_origin if self.standing else None
-        return pair.headline.rate_b if isinstance(pair, ReadPair) else None
 
 
 class InnerCycleOutline(_HierarchyNode):

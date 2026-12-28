@@ -18,7 +18,7 @@ from promptpotter.infrastructure.llm.registry import openai_compat_spec
 from promptpotter.infrastructure.llm.reuse_cache import recorded_reply
 from promptpotter.infrastructure.llm.send_failure import FailedSendError, failed_send
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, SendBudget
-from promptpotter.infrastructure.llm.spend_book import Booked, CallLabel, HeldOut, bound_book, filed, room
+from promptpotter.infrastructure.llm.spend_book import CallLabel, HeldOut, bound_book, filed, room
 from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.infrastructure.llm.wallet import account_stores, keyed_client, sending_key
 from promptpotter.infrastructure.run_scope import scoped
@@ -41,29 +41,21 @@ def request_of(model: str, prompt: str, *, temperature: float, max_tokens: int |
 
 
 async def answered(request: ChatRequest, *, provider: str, node: str) -> str | None:
-    """``None`` once its reply is held, else its provider's words: a send that failed, a timeout or a 4xx, is asked
-    once more. What every next ask would meet raises: a refused key, no credit, a route gone. The REPLY is kept, never
-    a verdict, in the bound account's `evaluator_reuse`, which replays, meters and keeps it, both sends on it."""
-    started = time.monotonic()
+    """``None`` once its reply is held, else its provider's words. A judge's call is small and a resume buys it again,
+    so its ask allows one lost reply, a timeout's or a 4xx's. What every next ask would meet raises: a refused key, no
+    credit, a route gone. The REPLY is kept, never a verdict, in the bound account's `evaluator_reuse`, which replays,
+    meters and keeps it, every send on it."""
     cache = account_stores(f"grader {node}").evaluator_reuse
 
     async def send() -> LLMResponse:
-        lost: Booked | None = None
-        while True:
-            # The catch covers the provider's reply alone: the cache's own keep raises.
-            try:
-                reply = await _sample(request, provider=provider, node=node, started=started)
-                if lost is not None:
-                    reply.sends = (*lost.sends, *reply.sends)
-                return reply
-            except (FailedSendError, UngeneratedRequestError, ValueError) as exc:
-                failed = failed_send(exc)
-                if failed.failure is ErrorCategory.CONNECTION and failed.resendable:
-                    raise SendRefusedError(str(exc), category=failed.failure) from exc
-                # Asked already on each of its attempts, or refused for what it asks: a next ask meets the same.
-                if lost is not None or failed.resendable or not isinstance(exc, FailedSendError):
-                    raise _ProviderFailedError(exc) from exc
-                lost = exc.booked
+        # The catch covers the provider's reply alone: the cache's own keep raises.
+        try:
+            return await _sample(request, provider=provider, node=node)
+        except (FailedSendError, UngeneratedRequestError, ValueError) as exc:
+            failed = failed_send(exc)
+            if failed.failure is ErrorCategory.CONNECTION and failed.resendable:
+                raise SendRefusedError(str(exc), category=failed.failure) from exc
+            raise _ProviderFailedError(exc) from exc
 
     try:
         await cache.answer(send, node=node, kind="judge", provider=provider, request=request)
@@ -72,15 +64,15 @@ async def answered(request: ChatRequest, *, provider: str, node: str) -> str | N
     return None
 
 
-async def _sample(request: ChatRequest, *, provider: str, node: str, started: float) -> LLMResponse:
+async def _sample(request: ChatRequest, *, provider: str, node: str) -> LLMResponse:
     client = keyed_client(provider)
     async with heartbeat(
         CallBeat(uuid.uuid4().hex, node),
         round_num=current_round(),
-        start_monotonic=started,
+        start_monotonic=time.monotonic(),
         detail_fn=lambda: client.silence_detail(request.model, role="grader"),
     ):
-        with scoped(send_budget=SendBudget(None, attempts=SEND_ATTEMPTS)):
+        with scoped(send_budget=SendBudget(None, attempts=SEND_ATTEMPTS, lost_asks=1)):
             return await client.chat(request, label=CallLabel(node, "judge"))
 
 

@@ -958,18 +958,9 @@ def _located(root: Root, name: str) -> tuple[Path, PipelineManifest | ManifestSw
     return directory, _read_manifest(path, file_sig(path))
 
 
-def _directories(root: Root, name: str) -> tuple[Path, ...]:
-    _, authored = _located(root, name)
-    read = [name]
-    if isinstance(authored, ManifestSwitch):
-        read += [authored.extends, *(swap.of for swap in authored.swap.values())]
-    return tuple(_located(root, n)[0] for n in read)
-
-
-def _stamps(root: Root, name: str) -> tuple[tuple[Path, Signature | None], ...]:
-    # Every file *name* resolves from, so an edit to what a switch extends re-resolves the switch.
-    paths = [manifest_file(root, directory) for directory in _directories(root, name)]
-    return tuple((path, file_sig(path)) for path in paths)
+def manifest_stamps(root: Root) -> tuple[tuple[Path, Signature | None], ...]:
+    # Every manifest, so an edit to what a switch extends re-resolves the switch.
+    return tuple((path, file_sig(path)) for path in (manifest_file(root, d) for d in _folders(root).values()))
 
 
 def _whole(root: Root, name: str) -> PipelineManifest:
@@ -1039,6 +1030,10 @@ def _select(
     gate: ArmGateMode,
     menu: tuple[str, ...],
 ) -> ManifestSelection:
+    _, authored = _located(root, name)
+    read = [name]
+    if isinstance(authored, ManifestSwitch):
+        read += [authored.extends, *(swap.of for swap in authored.swap.values())]
     declared = _resolved(root, name)
     manifest = declared.laid_over({}, target.model_dump())
     overlay: dict[str, dict[str, Any]] = json.loads(overlay_json)
@@ -1106,7 +1101,7 @@ def _select(
             for n in llm
             if (keys := tuple(k for k in CallTarget.model_fields if k not in declared.nodes[n.name].config.laid_keys()))
         },
-        directories=_directories(root, name),
+        directories=tuple(optimizer_directory(root, n) for n in read),
         root=root,
     )
     # At load, never mid-round: an edge no roster member closes would raise inside round 1.
@@ -1250,7 +1245,7 @@ def _chosen(choice: OptimizationConfig, root: Root) -> ManifestSelection:
     overlay = json.dumps({n: dict(o.config) for n, o in choice.nodes.items()}, sort_keys=True)
     # The catalogue is read here, outside the cache: what it offers is handed in, and each call finished off it.
     offered = tuple(menu(root.home, "optimizer"))
-    laid = _select(root, name, _stamps(root, name), choice.call_target, overlay, choice.arm_gate, offered)
+    laid = _select(root, name, manifest_stamps(root), choice.call_target, overlay, choice.arm_gate, offered)
     floors, clamp = _effort_floors(root.home, laid.schema), choice.determinism
     calls = {n: finished_call(root.home, c, floor=floors.get(n), clamp=clamp) for n, c in laid.node_configs.items()}
     # A level or a limit is the mint's to ask (`preflight.py::call_refusal`): a card that moved closes no campaign to

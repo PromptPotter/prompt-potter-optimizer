@@ -138,7 +138,7 @@ class VerifyReading(FrozenModel):
         pair = self.vs_origin
         over = (
             f"lift over C0 on {pair.coverage.scored} shared cells: "
-            + ", ".join(f"{m.measurand.key} {m.estimate.text}" for m in (pair.headline, *pair.beside))
+            + ", ".join(f"{m.measurand.name} {m.estimate.text}" for m in (pair.headline, *pair.beside))
             if isinstance(pair, ReadPair)
             else f"lift over C0: {READING_STATE_INFO[pair.state].label}"
         )
@@ -147,7 +147,7 @@ class VerifyReading(FrozenModel):
             key="verify",
             tone="warn" if self.held is False else "quiet",
             label=f"verify {self.label}",
-            value="fitness "
+            value=f"{self.fresh.graded_parts.fitness} "
             + " → ".join("—" if s.fitness is None else s.fitness.point for s in (self.recorded, self.fresh)),
             sub=f"{self.fresh.n} unseen cells, {VERIFY_STRATEGY_LABELS[self.strategy]}",
             detail="; ".join(part for part in (held, over) if part is not None),

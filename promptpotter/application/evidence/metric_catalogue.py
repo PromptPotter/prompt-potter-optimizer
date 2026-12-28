@@ -3,6 +3,7 @@ from collections.abc import Mapping
 from pydantic import Field, computed_field
 
 from promptpotter.application.scoring.formula.compiler import CompiledExpression, compile_expression
+from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.fitness_fold import CELL_CHANNELS, cell_channels_of
 from promptpotter.domain.paired_reading import Estimate, EstimateForm, MeasurandUnit
 from promptpotter.domain.read_inputs import MEASURAND
@@ -125,24 +126,19 @@ _ENTRIES: tuple[MetricSpec, ...] = tuple(
 )
 
 
-def catalogue_for(available: frozenset[str], fitness: str) -> tuple[MetricSpec, ...]:
-    """*fitness* is the part the grader's `graded_parts` gives the role: the Fitness row reads that part."""
-    out = [_fitness(fitness)] if fitness in available else []
-    out.extend(m for m in _ENTRIES if m.expression in available)
-    return tuple(out)
-
-
-def _fitness(part: str) -> MetricSpec:
-    return _row(
+def catalogue_for(available: frozenset[str], evaluator: Evaluator) -> tuple[MetricSpec, ...]:
+    """The Fitness row reads the part *evaluator*, the grader, gives the role."""
+    fitness = _row(
         MEASURAND,
         "Fitness",
-        "score",
+        evaluator.role("fitness").unit,
         "level",
         True,
-        part,
+        evaluator.part("fitness"),
         description="The value each cell was scored at, under the one formula every campaign here declares. A cell "
         "here is a sample, which has no origin of its own to lift over.",
     )
+    return tuple(m for m in (fitness, *_ENTRIES) if m.expression in available)
 
 
 def compile_metric(expression: str, available: frozenset[str]) -> CompiledExpression:
@@ -158,7 +154,9 @@ def compile_metric(expression: str, available: frozenset[str]) -> CompiledExpres
     return compiled
 
 
-def resolve_metric(selector: str, available: frozenset[str], fitness: str) -> tuple[MetricSpec, CompiledExpression]:
+def resolve_metric(
+    selector: str, available: frozenset[str], evaluator: Evaluator
+) -> tuple[MetricSpec, CompiledExpression]:
     if selector.startswith(CUSTOM_METRIC_PREFIX):
         expression = selector[len(CUSTOM_METRIC_PREFIX) :].strip()
         if not expression:
@@ -176,7 +174,7 @@ def resolve_metric(selector: str, available: frozenset[str], fitness: str) -> tu
             compile_metric(expression, available),
         )
 
-    catalogue = catalogue_for(available, fitness)
+    catalogue = catalogue_for(available, evaluator)
     named = next((m for m in catalogue if m.key == selector), None)
     if named is None:
         offered = sorted(m.key for m in catalogue)

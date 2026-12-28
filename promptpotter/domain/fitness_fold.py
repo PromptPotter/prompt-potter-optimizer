@@ -22,7 +22,7 @@ from promptpotter.domain.scoring import (
     TurnRecord,
     is_verifier_graded,
 )
-from promptpotter.domain.spend import StepUsage, TokenAccount, usd_sum
+from promptpotter.domain.spend import TokenAccount, usd_sum
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.statistics import TWO_VALUES, bounded_mean_interval, within_value_set
 
@@ -31,14 +31,10 @@ def _number(value: float | None) -> float | None:
     return None if value is None else float(value)
 
 
-def _step_cost(steps: Mapping[str, StepUsage]) -> float | None:
-    """A step at an unknown price makes the row's cost unknown (`usd_sum`)."""
-    return usd_sum(*(usage.usd for usage in steps.values())) if steps else None
-
-
-def _step_tokens(steps: Mapping[str, StepUsage]) -> float | None:
-    account = TokenAccount.from_step_tokens(steps)
-    return None if account is None else float(account.total)
+def _answer_cost(pipeline: PipelineData) -> float | None:
+    """A step at an unknown price makes it unknown (`usd_sum`)."""
+    steps = pipeline.step_tokens.values()
+    return usd_sum(*(step.usd for step in steps)) if steps else None
 
 
 ChannelReader = Callable[[MeasuredCell, Grade | None], float | None]
@@ -48,8 +44,8 @@ _CHANNEL_READERS: dict[str, ChannelReader] = {
     # `cost_s`, never `total_time`: a replayed row's `total_time` is zeroed.
     "latency": lambda facts, _grade: facts.cost_s,
     "unworked": lambda facts, _grade: facts.pipeline.unworked_s,
-    "cost": lambda facts, _grade: _step_cost(facts.pipeline.step_tokens),
-    "tokens": lambda facts, _grade: _step_tokens(facts.pipeline.step_tokens),
+    "cost": lambda facts, _grade: _answer_cost(facts.pipeline),
+    "tokens": lambda facts, _grade: None if (used := facts.pipeline.used) is None else float(used.total),
 }
 
 # Channels whose value another owner serves, so no report answers them: the rank the cell's
@@ -135,7 +131,7 @@ def cell_record(
         record["trace"] = trace
     if rank is not None:
         record["ground_truth_rank"], record["n_candidates"] = rank
-    if account := TokenAccount.from_step_tokens(facts.pipeline.step_tokens):
+    if account := facts.pipeline.used:
         record["input_tokens"] = account.input
         record["output_tokens"] = account.output
     # Each is bound only where the chain runs such a node: a chain with none measured nothing, not an empty map.
@@ -310,7 +306,13 @@ def arm_fold(sheet: CellSheet, nodes: Sequence[PipelineNode]) -> ArmFold:
         deprecated=sum(1 for cell in sheet if is_deprecated(cell.facts)),
         degraded=sum(1 for cell in sheet if is_degraded(cell.facts)),
         # REPLAYED rows are excluded: their counts are the banked call's, a discount this run never bought.
-        tokens=TokenAccount.from_rows(cell.facts.pipeline.step_tokens for cell in sheet if not cell.facts.cached),
+        tokens=TokenAccount.sum(
+            None if step.unreported_attempts else step.tokens
+            for cell in sheet
+            if not cell.facts.cached
+            for steps in cell.facts.pipeline.sends
+            for step in steps.values()
+        ),
     )
 
 

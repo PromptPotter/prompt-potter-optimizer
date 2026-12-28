@@ -69,13 +69,12 @@ function BenchLevel({ row }: { row: HeadToHeadRow }) {
   const { bench } = row;
   const s = bench.selected;
   if (s === null) return <span title={row.bench_said.detail ?? undefined}>{PLACEHOLDER}</span>;
-  const level = s[s.headline];
   return (
     <span>
-      {level?.point ?? PLACEHOLDER}{" "}
+      {s.level?.point ?? PLACEHOLDER}{" "}
       <span className="text-dim">
         {s.arm.label}
-        {s.reelection === null ? "" : ` ↺ ${s.reelection.by.display}`} · {level?.band ?? PLACEHOLDER} · {s.n}/
+        {s.reelection === null ? "" : ` ↺ ${s.reelection.by.display}`} · {s.level?.band ?? PLACEHOLDER} · {s.n}/
         {bench.bench_size} rows
       </span>
     </span>

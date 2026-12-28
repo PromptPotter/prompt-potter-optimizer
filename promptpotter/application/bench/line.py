@@ -10,7 +10,7 @@ from promptpotter.application.intelligence.earned_blocks import CampaignSurvey
 from promptpotter.application.jobs.launcher.admission import campaign_refusal
 from promptpotter.application.pipeline_resolve import drawn_partition, resolved
 from promptpotter.application.run_stop import run_end
-from promptpotter.application.scoring.closed_rounds import closed_rounds, walks_sheet
+from promptpotter.application.scoring.closed_rounds import closed_rounds, walked_rows
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands, mean_lift
 from promptpotter.application.scoring.replies import ask_amount
 from promptpotter.application.scoring.sample_measurement import node_figures, recorded_amount, sized
@@ -48,6 +48,7 @@ from promptpotter.domain.paired_reading import (
     ArmKey,
     ArmName,
     CellSetName,
+    Estimate,
     PairedReading,
     PassArm,
     ReadingState,
@@ -55,7 +56,7 @@ from promptpotter.domain.paired_reading import (
     ReadPair,
     UnreadPair,
 )
-from promptpotter.domain.pass_kinds import PASSES
+from promptpotter.domain.pass_kinds import PASSES, individual_cells
 from promptpotter.domain.phase_acts import PassOpened
 from promptpotter.domain.phases import STOP_REASON_INFO, StopOutcome, StopReason, stop_reason_outcome
 from promptpotter.domain.records.lineage import LaunchClockRecord
@@ -168,7 +169,7 @@ def _read_pass(
 ) -> _GradedPass:
     """A pass refused, stopped short, or past *tolerance* unscored rows, reads NOTHING, never a
     level over fewer rows. *reelection* is its arm's round's (`Election.reelection`)."""
-    sheet = walks_sheet(stores, [bench_pass.walk()], evaluator, RoleScope.BENCH)
+    sheet = walked_rows(stores, individual_cells([bench_pass.walk()], RoleScope.BENCH), evaluator).standing()
     scored = len(sheet.scoreable)
     if bench_pass.arm.key in refused:
         return _GradedPass(bench_pass, sheet, ReadingState.MEMBER_UNSCOREABLE, None)
@@ -177,10 +178,8 @@ def _read_pass(
     if len(bench_pass.sample_keys) - scored > tolerance:
         return _GradedPass(bench_pass, sheet, ReadingState.PAST_TOLERANCE, None)
     # Rows on several datasets read no level: two datasets' levels never average.
-    own = own_level(sheet) if len(bench_pass.by_dataset()) < 2 else OwnLevel(fitness=None, composite=None, n=scored)
-    reading = BenchReading.read(
-        own, arm=bench_pass.arm, reelection=reelection, sp_hash=bench_pass.sp_hash, headline=BENCH_HEADLINE
-    )
+    own = dict(own_level(sheet)) | ({} if len(bench_pass.by_dataset()) < 2 else {"fitness": None, "composite": None})
+    reading = BenchReading(arm=bench_pass.arm, reelection=reelection, sp_hash=bench_pass.sp_hash, **own)
     return _GradedPass(bench_pass, sheet, ReadingState.READ, reading)
 
 
@@ -323,9 +322,8 @@ def read_curve(
         else None
     )
 
-    def level(key: ArmKey) -> float | None:
-        reading = None if (held := reads[key]) is None else held.reading
-        return None if reading is None or reading.level is None else reading.level.value
+    def level(key: ArmKey) -> Estimate | None:
+        return None if (held := reads[key]) is None or held.reading is None else held.reading.level
 
     return BenchCurve(state=state, origin=level(origin), levels=[level(key) for key in standing], area=area, rows=rows)
 
@@ -358,7 +356,10 @@ def pair_on_bench(pairs: RoundPairs, a: MemberRows, b: MemberRows, *, sample_key
 
 def own_level(sheet: CellSheet) -> OwnLevel:
     return OwnLevel(
-        fitness=role_level("fitness", sheet), composite=role_level("composite", sheet), n=len(sheet.scoreable)
+        graded_parts=sheet.evaluator.graded_parts,
+        fitness=role_level("fitness", sheet),
+        composite=role_level("composite", sheet),
+        n=len(sheet.scoreable),
     )
 
 
@@ -418,7 +419,6 @@ def read_bench(
         refusal=refusal,
         bench_size=bench_size,
         evaluator_id=evaluator.id,
-        headline=BENCH_HEADLINE,
         offered=refusal is None or (not line.inner and line.files and state.kind is ReadingStateKind.WAITING),
         subject=subject,
         held_by=line.held_by,
@@ -731,10 +731,14 @@ async def _to_send_again(session: Session, sheet: CellSheet, point: JobSearchPoi
     figures = await node_figures(session, sized(session, point.pipeline_params, drawn))
     rows = {cell.facts.sample_key: cell.facts for cell in sheet.cells}
     asks = {one.key: one for row in rows.values() for one in session.evaluator_setup.evaluator.asks(row)}.values()
-    return NOTHING_METERED.plus(
-        *(recorded_amount(rows.get(key), figures) for key in dict.fromkeys(sample.key for sample in drawn)),
-        *[await ask_amount(one) for one in asks],
+    each = [recorded_amount(rows.get(key), figures) for key in dict.fromkeys(sample.key for sample in drawn)]
+    sent = [one for one in each if one is not None]
+    # A row none of whose sends was counted is expected at the dearest that was, unknown where none was.
+    dearest = MeterAmount(
+        usd=max((one.usd for one in sent if one.usd is not None), default=None),
+        tokens=max((one.tokens for one in sent if one.tokens is not None), default=None),
     )
+    return NOTHING_METERED.plus(*sent, *[dearest] * (len(each) - len(sent)), *[await ask_amount(one) for one in asks])
 
 
 async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin: OptSearchPoint) -> BenchPasses | None:

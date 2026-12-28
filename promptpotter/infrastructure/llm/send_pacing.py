@@ -19,14 +19,18 @@ from promptpotter.shared.errors import ContextOverflowError, ErrorCategory, Requ
 
 logger = logging.getLogger(__name__)
 
-# The first send and each resend after a 5xx or a broken connection; a 429 spends none.
+# The first send and each resend after a 5xx, a broken connection or a lost reply; a 429 spends none.
 SEND_ATTEMPTS: int = 5
 
 
 class SendBudget:
-    def __init__(self, deadline_s: float | None, *, attempts: int) -> None:
+    """THE allowance of one ask, stated by whoever opens it: its sends in all, by when, and how many of them may follow
+    one that was lost (*lost_asks*). Every layer below spends from it and counts none of its own."""
+
+    def __init__(self, deadline_s: float | None, *, attempts: int, lost_asks: int = 0) -> None:
         self.deadline_s = deadline_s
         self.attempts = attempts
+        self.lost_asks = lost_asks
         # Unbounded is a clock with no deadline: it never fires and gives nothing back.
         self.clock = asyncio.Timeout(None if deadline_s is None else asyncio.get_running_loop().time() + deadline_s)
         self.resent = 0
@@ -36,18 +40,20 @@ class SendBudget:
     def attempt(self) -> int:
         return self.resent + 1
 
-    def resend_wait(self, what: str, cause: str, *, base_s: float = 1.0) -> float | None:
-        """The next resend's wait, warned as *what* failing on *cause*; ``None``: none is left."""
-        if self.attempt >= self.attempts:
+    def resend_wait(self, what: str, cause: str, *, lost: bool = False, base_s: float = 1.0) -> float | None:
+        """The next resend's wait, warned as *what* failing on *cause*; ``None``: none is left. A *lost* send, one whose
+        reply no wait brings, is asked again at once, and only where as long a wait still fits: a cell our clock cuts
+        is the prompt's miss for good, where a hole is measured again."""
+        if self.attempt >= self.attempts or (lost and not (self.lost_asks and self._fits_as_long_again)):
             return None
         self.resent += 1
-        wait = base_s * float(2 ** (self.resent - 1))
+        self.lost_asks -= lost
+        wait = 0.0 if lost else base_s * float(2 ** (self.resent - 1))
         logger.warning("%s: %s (attempt %d/%d); waiting %.1fs", what, cause, self.resent, self.attempts, wait)
         return wait
 
     @property
-    def fits_as_long_again(self) -> bool:
-        """Whether a send as long as all so far would still end inside the clock."""
+    def _fits_as_long_again(self) -> bool:
         if self.deadline_s is None or (when := self.clock.when()) is None:
             return True
         return when - asyncio.get_running_loop().time() > self.deadline_s / 2

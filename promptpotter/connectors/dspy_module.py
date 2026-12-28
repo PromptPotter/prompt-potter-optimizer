@@ -25,6 +25,7 @@ from promptpotter.infrastructure.llm.send_pacing import drawn_budget
 from promptpotter.infrastructure.llm.spend_book import (
     Admission,
     Billed,
+    Booked,
     CallLabel,
     HeldOut,
     ReportedSpend,
@@ -111,6 +112,7 @@ class _ProgramCalls:
         self.loop, self.scope = asyncio.get_running_loop(), contextvars.copy_context()
         self.budget = drawn_budget()
         self.used = TokenAccount()
+        self.booked = Booked()
         # Raised again on every later call: the program may catch a failure or answer around it.
         self.ended: Exception | None = None
         # Its last send, where the arm's own prompt or params failed it; and whether any was answered.
@@ -126,9 +128,17 @@ class _ProgramCalls:
         return self.ended
 
     def step_tokens(self) -> dict[str, dict[str, object]]:
-        if not self.used.total:
+        lost = self.booked.unread
+        if not (self.used.total or lost.sends):
             return {}
-        return {PROGRAM_NODE: StepUsage(self.used, model=self.model, provider=self.provider).wire()}
+        step = StepUsage(
+            self.used,
+            at_most_usd=None if not lost.sends or lost.bound is None else lost.bound.usd,
+            model=self.model,
+            provider=self.provider,
+            unreported_attempts=len(lost.sends),
+        )
+        return {PROGRAM_NODE: step.wire()}
 
     async def _count_call(self) -> None:
         # Once per call, never per resend: a resend is admitted at its own bound.
@@ -182,12 +192,14 @@ class _ProgramCalls:
         with hold:
             if failure is None:
                 admission.close(answered(bill))
+                self.booked = self.booked.plus(admission.booked)
                 self.refused, self.replied = None, True
                 return
             outcome = failed_send(failure)
             if bill is not None:
                 outcome = outcome._replace(reported=ReportedSpend((bill,)))
             admission.close(outcome)
+            self.booked = self.booked.plus(admission.booked)
         cause = type(failure).__name__
         wait = self.budget.resend_wait(self.what, cause) if outcome.resendable else None
         if wait is not None:

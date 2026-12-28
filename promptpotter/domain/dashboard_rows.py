@@ -1,6 +1,6 @@
 from collections import Counter
 from collections.abc import Collection, Iterable, Sequence
-from typing import Any, Literal, NamedTuple, get_args
+from typing import Any, Literal, get_args
 
 from pydantic import Field, computed_field
 
@@ -43,7 +43,7 @@ from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.domain.verification import VerifyOffer, VerifyReading
 from promptpotter.shared.clock import duration_words
 from promptpotter.shared.measurement_context import MeasurementRole
-from promptpotter.shared.worded import Worded
+from promptpotter.shared.worded import Worded, Wording
 
 #: `noise`: the cells were measured no more sharply than they landed apart; `spread`: they differ.
 PrecisionVerdict = Literal["noise", "spread"]
@@ -137,6 +137,7 @@ class DashboardCandidate(FrozenModel):
 class ServedArm(FrozenModel):
     """One arm as every round read serves it: its reading, its searchpoint and why it was refused."""
 
+    address: str = Field(description="As its `Candidate`'s.")
     reading: ArmReading
     rank: int | None = Field(
         description="`Round.ranked`'s rank over every arm the round read, the re-read parent included, so a place "
@@ -155,9 +156,10 @@ class ServedArm(FrozenModel):
     )
 
     @classmethod
-    def of(cls, reading: ArmReading, arm: ArmState, rank: int | None) -> ServedArm:
+    def of(cls, address: str, reading: ArmReading, arm: ArmState, rank: int | None) -> ServedArm:
         resolved = None if isinstance(arm, Proposed) else PipelineParams.model_validate(arm.resolved_params)
         return cls(
+            address=address,
             reading=reading,
             rank=rank,
             prompts=arm.individual.prompts,
@@ -168,10 +170,10 @@ class ServedArm(FrozenModel):
         )
 
 
-class LiveCandidate(ServedArm):
-    """A candidate of the round in flight, with its sample tape beside its served arm."""
+class LiveCandidate(FrozenModel):
+    """A candidate of the round in flight, with its sample tape; the round read serves its searchpoint."""
 
-    pipeline_overlay: dict[str, dict[str, Any]] | None = None
+    reading: ArmReading
     samples: list[DashboardSample] = Field(default_factory=list)
     open_cells: list[int] = Field(
         default_factory=list,
@@ -198,11 +200,10 @@ class Candidate(DashboardCandidate):
     )
 
 
-class AheadArm(FrozenModel):
-    """A candidate the head holds that a past moment does not: where it sits on the axis, and no value."""
+class ArmAt(ArmName):
+    """An arm a dashboard names, and where it ran."""
 
-    address: str = Field(description="The candidate's address on the cycle that ran it, as its `Candidate`'s.")
-    arm: ArmName
+    address: str = Field(description="As its `Candidate`'s.")
 
 
 AHEAD_LABELS: Worded[Literal["ahead"], str] = Worded({"ahead": "not yet measured at this moment"})
@@ -212,33 +213,28 @@ AHEAD_LABELS: Worded[Literal["ahead"], str] = Worded({"ahead": "not yet measured
 type CandidateSeries = Literal["mask", "overlap", "verify", "bench", "cached"]
 
 
-class CandidateSeriesWords(NamedTuple):
-    legend: str
-    hint: str
-
-
-CANDIDATE_SERIES_WORDS: Worded[CandidateSeries, CandidateSeriesWords] = Worded(
+CANDIDATE_SERIES_WORDS: Worded[CandidateSeries, Wording] = Worded(
     {
-        "mask": CandidateSeriesWords(
+        "mask": Wording(
             "masked", "Every score re-read under the criterion you built — the on-disk composite is untouched."
         ),
-        "overlap": CandidateSeriesWords(
+        "overlap": Wording(
             "overlap",
             "Read on the same cells — the only bars here that can be differenced against each other, and a candidate "
             "that did not answer all of them is blank rather than short. By default the cells C0 and each new best "
             "since all answered; pin your own with the set below.",
         ),
-        "verify": CandidateSeriesWords(
+        "verify": Wording(
             "verify",
             "An open diamond: this candidate on search cells its rounds never bought, read on those fresh cells alone "
             "— the check on the level its bar claims. Picked hardest-first, they sit below that level by construction.",
         ),
-        "bench": CandidateSeriesWords(
+        "bench": Wording(
             "bench · held out",
             "A filled diamond: this candidate on the held-out bench set — questions no round of the search ever read. "
             "Graded for the origin as the run starts and for the selection as it ends, so most bars carry none.",
         ),
-        "cached": CandidateSeriesWords(
+        "cached": Wording(
             "share from cache",
             "Share of each candidate's scored panel that was replayed from the archive rather than measured.",
         ),
@@ -429,7 +425,7 @@ class ServedRound(FrozenModel):
     """A closed round as a dashboard serves it: its election and its health; its arms are the line's."""
 
     round: int
-    leading: ArmName | None = Field(description="The one arm this round is read off, as its selector named it.")
+    leading: ArmAt | None = Field(description="The arm its selector read it off; null for none, and off the dashboard.")
     ending: RoundEnding | None = Field(description="How the round ended on `leading`; null where it holds no election.")
     advance: RoundAdvance | None = Field(description="Its election's advance of the line; null where it holds none.")
     # `leading` (`b`) over the adopted (`a`) on the round's draw, which `advance` reads; null with no election.

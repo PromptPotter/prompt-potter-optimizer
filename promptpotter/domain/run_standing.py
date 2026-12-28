@@ -15,7 +15,6 @@ from promptpotter.domain.paired_reading import (
     PairedReading,
     ReadingState,
     RoundArm,
-    level_text,
     lift_text,
     lift_versus,
 )
@@ -253,7 +252,7 @@ def _climb(standing: RunStanding) -> Climb | None:
         candidate=standing.selection_name,
         lift=lift_text(lift, unit),
         over_origin=lift_versus("origin", pair.cell_set),
-        measurand=measurand.key,
+        measurand=measurand.name,
         rates=[
             ClimbRate(
                 "lift_per_usd",
@@ -318,11 +317,7 @@ class RunStanding(FrozenModel):
         pair = self.vs_origin
         if pair.state is not ReadingState.READ:
             return READING_STATE_INFO[pair.state].sentence
-        unit = pair.headline.measurand.unit
-        return (
-            f"origin {level_text(pair.headline.rate_a, unit)} → {level_text(pair.headline.rate_b, unit)} on "
-            f"{pair.coverage.scored} origin-panel cells"
-        )
+        return f"{pair.headline.against(pair.a.label)} on {pair.coverage.scored} origin-panel cells"
 
     @property
     def lead(self) -> str:

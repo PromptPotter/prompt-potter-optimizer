@@ -16,8 +16,8 @@ from promptpotter.domain.arms import (
     arm_end,
 )
 from promptpotter.domain.bench import OwnLevel
-from promptpotter.domain.fitness_fold import ArmFold, Level
-from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, PairedReading, level_text, lift_versus
+from promptpotter.domain.fitness_fold import ArmFold
+from promptpotter.domain.paired_reading import ArmKey, ArmName, PairedReading, level_said, lift_versus
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend import PrefixReading, TokenAccount
 from promptpotter.domain.strict_model import FrozenModel
@@ -34,17 +34,6 @@ class ScoreboardRow(FrozenModel):
 
     rank: int
     reading: ArmReading
-
-
-def fold_fitness_text(fold: ArmFold | None) -> str:
-    fitness = None if fold is None else fold.role("fitness")
-    return "—" if fitness is None else level_text(fitness.value, fitness.unit)
-
-
-def level_said(name: str, held: Level) -> str:
-    """One level under its own name, in its unit and on its own n; a map-valued part's per key."""
-    keyed = {name: held} if isinstance(held, Estimate) else {f"{name}[{key}]": at for key, at in held.items()}
-    return "  ".join(f"{said} {at.point} (n={at.n})" for said, at in keyed.items())
 
 
 Crown = Literal["elected", "uncontested"]
@@ -186,7 +175,7 @@ class ArmReading(FrozenModel):
     own: OwnLevel | None = Field(description="Its own level on its round's cells; null before a grade, or `invalid`.")
     criterion_reads: str = Field(description="Each level the composite's text reads, `fitness` aside; empty if none.")
     samples: ArmSamples
-    tokens: TokenAccount | None = Field(description="The BACKEND bucket, replays excluded; null until a report folds.")
+    tokens: TokenAccount | None = Field(description="The BACKEND bucket, replays excluded; null where unknown.")
     prefix: PrefixReading | None = Field(
         description="The prefix-cache reading of `tokens.input`; null beside `tokens`."
     )
@@ -241,7 +230,7 @@ class ArmReading(FrozenModel):
             else None,
             own=None
             if fold is None or (fitness is None and composite is None)
-            else OwnLevel(fitness=fitness, composite=composite, n=fold.total),
+            else OwnLevel(graded_parts=fold.graded_parts, fitness=fitness, composite=composite, n=fold.total),
             criterion_reads=""
             if fold is None
             else "  ".join(level_said(name, held) for name in fold.criterion_reads if (held := fold.level(name))),

@@ -139,8 +139,8 @@ def _graded(session: Session) -> Callable[[MeasuredCell], str]:
     whoever bought the answer."""
     store = session.store
     if every_campaign_now():
-        filed = store.archive.answer
-        return lambda facts: "" if facts.answer is None or (held := filed(facts.answer)) is None else held.provenance
+        filed = store.archive.filed
+        return lambda facts: "".join(held.provenance for held in filed([facts.answer] if facts.answer else ()).values())
     chain = session.bound_resolution.chain
     steered = LedgerIndex.of(store.campaigns.ledger(session.hop)).live(CycleState).intervened_at is not None
     # Every arm's pass is deliberate alike, so any one's kind grades the rows of all.

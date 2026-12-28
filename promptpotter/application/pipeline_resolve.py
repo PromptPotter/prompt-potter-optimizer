@@ -26,7 +26,7 @@ from promptpotter.application.datasets.draft_campaign import upload_pipeline_jso
 from promptpotter.application.datasets.prompts import declared_origin_prompts
 from promptpotter.application.datasets.startability import draft_bank
 from promptpotter.application.free_tier import FreeFence, declared_call, free_fence, free_tier_layers, free_tier_overlay
-from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
+from promptpotter.application.optimizer_manifest import ManifestSelection, manifest_stamps, select_optimizer
 from promptpotter.application.scoring.formula.compiler import (
     campaign_bindings,
     compile_evaluator,
@@ -104,11 +104,15 @@ from promptpotter.domain.scoring import MeasuredCell, PipelineData, ScoringFormu
 from promptpotter.domain.search_point import TaskDecomposition, strip_rendered_prompt
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.backend import BackendClient
-from promptpotter.infrastructure.llm.capabilities import resolve_menu, resolve_schema_menu
+from promptpotter.infrastructure.llm.capabilities import resolve_menu, resolve_schema_menu, snapshot_path
+from promptpotter.infrastructure.llm.model_catalogue import catalogue_files
+from promptpotter.infrastructure.llm.pricing import cache_path
 from promptpotter.infrastructure.llm.registry import default_routes, menu
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import declared_pipelines, resolve_dataset
+from promptpotter.infrastructure.store.io import file_sig
 from promptpotter.infrastructure.store.layout import CampaignLayout
+from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import FileKind, FileUnreadableError, InputAuthor, OperatorInputError, validation_reason
@@ -450,8 +454,8 @@ class Resolution:
     connector: Connector
     # The install it selects its optimizer under.
     root: Root
-    # The account's reply store, read unmetered: what its grade reads of a part that sends.
-    replies: ReplyRead
+    # The account's reply store, read unmetered: what its grade reads of a part that sends. Each opening reads alike.
+    replies: ReplyRead = field(compare=False)
     # A launch reads today's menu; a read off records reads none.
     reads_menu: bool = False
     # What a point of the line laid over its start, where one is read.
@@ -486,9 +490,13 @@ class Resolution:
         """The id two roots share where one map grades both: the map as declared, each value its origin's rows bind
         left out, so a root that ran and one not yet minted answer alike. Where the fitness itself reads such a value,
         each origin is graded on its own quantity, so *origin* is part of it."""
-        declared = replace(self, cycle=CycleConfig.laid(self.cycle.config, ())).evaluator
+        declared = self._as_declared
         anchored = any(declared.part("fitness") in readers for readers in declared.pending.values())
         return f"{declared.id}@{origin}" if anchored else declared.id
+
+    @functools.cached_property
+    def _as_declared(self) -> Evaluator:
+        return replace(self, cycle=CycleConfig.laid(self.cycle.config, ())).evaluator
 
     @functools.cached_property
     def bindings(self) -> dict[str, CellBinding]:
@@ -524,7 +532,7 @@ class Resolution:
         for kind, reply in _PROBE_REPLIES.items():
             try:
                 cell = MeasuredCell(sample_key="_", query="_", ground_truth=gold, predicted=reply, pipeline=sent)
-                self.evaluator.reads_cell(cell, {})
+                self.evaluator.reads_cell(cell)
             except ScoringFormulaError as exc:
                 raise OperatorInputError(
                     f"{exc} That is {kind}, which a target may give, and it would end the run: grade a number by "
@@ -770,22 +778,25 @@ def drawn_partition(campaigns: CampaignStore, hop: CycleHop) -> PartitionRecord:
 
 
 def resolved(stores: Stores, at: CampaignCycle) -> Resolution:
-    """*at*'s resolution off its records alone: its line, the bank its mint drew and its read."""
-    hop = at.hop
-    cycle = cycle_config(stores, at)
+    """*at*'s resolution off its records alone: its line, the bank its mint drew and its read. It is shared while they
+    and what it reads of its home (the model cards, the optimizers' manifests) stand, so read-only."""
+    hop, root = at.hop, stores.root
     drawn = drawn_partition(stores.campaigns, hop)
     wiring = stores.campaigns.last(hop, RunWiringRecord)
-    return Resolution(
+    res = Resolution(
         verifier_graded=drawn.verifier_graded,
         closed_labels=drawn.closed_labels,
         two_valued_observations=drawn.two_valued_observations,
         recorded=_recorded_read(stores, hop),
-        cycle=cycle,
+        cycle=cycle_config(stores, at),
         connector=connectors.CONNECTORS.get(at.campaign.connector),
-        root=stores.root,
+        root=root,
         replies=stores.evaluator_reuse.held,
         elects_on=None if wiring is None else wiring.elects_on,
     )
+    cards = snapshot_path(root.home), cache_path(root.home), *catalogue_files(root.home)
+    home = manifest_stamps(root), *map(file_sig, cards)
+    return derived(("resolved", root, stores.base_dir, hop), of=(), sig=(res, home), compute=lambda: res)
 
 
 def _recorded_read(stores: Stores, hop: CycleHop) -> PipelineRead | FileUnreadableError:

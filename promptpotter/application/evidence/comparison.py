@@ -176,7 +176,7 @@ def metric_reading(
     pairwise = _pairwise(rows, members, measurand, evaluator, graded_by)
     return MetricReading(
         spec=spec,
-        catalogue=list(catalogue_for(available, evaluator.part("fitness"))),
+        catalogue=list(catalogue_for(available, evaluator)),
         namespace=sorted(available),
         scored_cells=sorted(set.intersection(*(set(r.values) for r in scored))) if scored else [],
         covered_cells=sorted({c for r in rows for c in (*r.values, *r.unscorable_cells)}),

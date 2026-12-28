@@ -310,7 +310,7 @@ def filed(
         created_at=created_at,
         output_keys={} if output_keys is None else output_keys,
     )
-    return [(cell.sample_key, ref, False) for cell, ref in zip(held, refs, strict=True)]
+    return [WalkedCell(cell.sample_key, ref, False) for cell, ref in zip(held, refs, strict=True)]
 
 
 def priced(
@@ -577,14 +577,15 @@ def level_series(
 def bench_curve(origin: float | None, levels: list[float | None]) -> BenchCurve:
     """Two bench rows reading *levels* alike, so the area is their mean less *origin*; an unread
     level reads `PAST_TOLERANCE`, a line that spent no round `NO_SELECTION`."""
+    origin_level, *said = (v if v is None else Estimate.unbanded(v, n=2, unit="rate") for v in (origin, *levels))
     if origin is None or None in levels or not levels:
         state = ReadingState.NO_SELECTION if not levels else ReadingState.PAST_TOLERANCE
-        return BenchCurve(state=state, origin=origin, levels=levels, area=None, rows={})
+        return BenchCurve(state=state, origin=origin_level, levels=said, area=None, rows={})
     read = [level for level in levels if level is not None]
     # Its rows carry LEVELS (each a mean over a pass's cells), never a cell's 0/1.
     area = mean_lift(grade_measurands(evaluator_over())[0], [origin] * 2, [fmean(read)] * 2, pooled=True)
     rows = {key: [origin, *levels] for key in ("a", "b")}
-    return BenchCurve(state=ReadingState.READ, origin=origin, levels=levels, area=area, rows=rows)
+    return BenchCurve(state=ReadingState.READ, origin=origin_level, levels=said, area=area, rows=rows)
 
 
 def cycle_result(
@@ -611,7 +612,7 @@ def cycle_result(
         bench_levels = [bench_origin if bench_origin is not None else 0.5] * len(levels)
     curve = bench_curve(bench_origin, bench_levels)
     bench = BenchScore(
-        can_run=False, refusal=PassRefusal.NO_HOLDOUT, bench_size=0, evaluator_id="", headline="fitness", offered=False,
+        can_run=False, refusal=PassRefusal.NO_HOLDOUT, bench_size=0, evaluator_id="", offered=False,
         subject=None, held_by=None, stop=None, scored=None, expected=None, reads_before=None,
         vs_origin=UnreadPair(state=ReadingState.NO_HOLDOUT), cost=LiftCost.of(None, None),
         state=ReadingState.NO_HOLDOUT, origin=None, selected=None,
@@ -619,12 +620,12 @@ def cycle_result(
     return CycleResult(
         end=RunEnd(stop_reason),
         final=CycleFinal(
-            result_fitness=0.5,
-            result_unit="rate",
+            result_fitness=Estimate.unbanded(0.5, n=None, unit="rate"),
             result_round=len(rounds),
             origin=None
             if origin is None
             else OwnLevel(
+                graded_parts=LABEL_PARTS,
                 fitness=Estimate(value=origin, ci_lo=None, ci_hi=None, n=1, se=None, unit="rate", form="level"),
                 composite=None,
                 n=1,

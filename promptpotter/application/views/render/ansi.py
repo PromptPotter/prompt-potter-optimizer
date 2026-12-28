@@ -17,10 +17,11 @@ from promptpotter.application.views.render.primitives import (
     said_line,
 )
 from promptpotter.domain.arms import ArmState, Concluded
+from promptpotter.domain.bench import BENCH_HEADLINE
 from promptpotter.domain.candidate_diff import group_diff_keys
 from promptpotter.domain.failures import COLLAPSE_WORDS, collapse_counts, collapse_reason
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, loci_of, loci_text
-from promptpotter.domain.paired_reading import READING_STATE_INFO, level_text
+from promptpotter.domain.paired_reading import READING_STATE_INFO, level_said, level_text
 from promptpotter.domain.phase_acts import (
     ROWS_RAN_LABELS,
     CellFormula,
@@ -201,8 +202,8 @@ def _fact_text(fact: StepFact) -> str:
     match fact:
         case CountFact():
             return str(fact.value)
-        case FitnessFact(value=value, unit=unit):
-            return level_text(value, unit or "score")
+        case FitnessFact():
+            return fact.value.point
         case TextFact():
             return fact.value.replace("\n", " ") or "(none given)"
         case SettingsFact():
@@ -300,8 +301,8 @@ def render_pass_graded(v: PassGradedRecord) -> str:
         recorded = reading.recorded.composite
         raw = ", ".join(level_text(level, reading.band.unit) for level in reading.raw)
         return (
-            f"  {DIM}noise floor {v.verification.arm.label}: k={len(reading.raw)} composite "
-            f"{reading.band.text} on {len(v.verification.sample_keys)} rows (raw: {raw}); recorded on "
+            f"  {DIM}noise floor {v.verification.arm.label}: k={len(reading.raw)} "
+            f"{reading.recorded.graded_parts.composite} {reading.band.text} on {len(v.verification.sample_keys)} rows (raw: {raw}); recorded on "
             f"the same rows {'—' if recorded is None else recorded.point}{RESET}"
         )
     if v.refusal is not None:
@@ -310,8 +311,8 @@ def render_pass_graded(v: PassGradedRecord) -> str:
         cut = v.verification.stop
         stop = "" if cut is None else f": {cut.said}"
         return f"  {YELLOW}{v.verification.kind}: no reading — {READING_STATE_INFO[v.state].label}{stop}{RESET}"
-    value = "—" if reading.level is None else reading.level.point
-    return f"  {DIM}bench {reading.graded_text}: {reading.headline} {value} on {reading.n} held-out rows{RESET}"
+    said = level_said(reading.graded_parts.part(BENCH_HEADLINE), reading.level)
+    return f"  {DIM}bench {reading.graded_text}: {said} on the held-out rows{RESET}"
 
 
 _SP_DIFF_ABSENT = "-"

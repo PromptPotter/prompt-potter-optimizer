@@ -40,7 +40,7 @@ from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.domain.records.decision import DecisionInputs
 from promptpotter.domain.round import OptimizerFact, walked_labels
-from promptpotter.domain.scoring import CellSheet, GradedCell, GradedParts
+from promptpotter.domain.scoring import CellSheet, EvaluatorFacts, GradedCell, GradedParts
 from promptpotter.domain.strict_model import StrictModel
 
 
@@ -63,7 +63,7 @@ class ReflectionModules(StateSlice, kind="reflection_modules"):
     modules: dict[str, int] = Field(default_factory=dict)
 
 
-def _example(n: int, cell: GradedCell, parts: GradedParts) -> str:
+def _example(n: int, cell: GradedCell, evaluator: EvaluatorFacts) -> str:
     # The reference implementation's layout: the paper shows only a placeholder.
     facts = cell.facts
     trace = facts.pipeline.reasoning_trace
@@ -72,7 +72,7 @@ def _example(n: int, cell: GradedCell, parts: GradedParts) -> str:
     )
     return (
         f"# Example {n}\n## Inputs\n{facts.query.strip()}\n\n"
-        f"## Generated Outputs\n{outputs}\n\n## Feedback\n{cell_feedback(cell, parts)}"
+        f"## Generated Outputs\n{outputs}\n\n## Feedback\n{cell_feedback(cell, evaluator)}"
     )
 
 
@@ -167,8 +167,7 @@ class GepaReflect(Rewrite):
         at = held.get(parent.id, 0) % len(modules)
         node = modules[at]
         rows = await ctx.read(Parent).measure(parent.id, ctx.read(RoundPanel).block())
-        parts = rows.evaluator.graded_parts
-        examples = "\n\n".join(_example(n, row, parts) for n, row in enumerate(rows, start=1))
+        examples = "\n\n".join(_example(n, row, rows.evaluator) for n, row in enumerate(rows, start=1))
         calls = ctx.read(Calls)
         instruction, form = shown(ctx, parent, node), parent.reply_asked(node)
         prompt = calls.prompt().compile_prompt(

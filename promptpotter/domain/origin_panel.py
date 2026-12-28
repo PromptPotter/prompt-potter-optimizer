@@ -1,22 +1,14 @@
 from collections.abc import Iterable
 from enum import StrEnum
-from typing import NamedTuple
 
 from pydantic import Field
 
 from promptpotter.domain.arms import ArmState, Measured, walked_short
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.paired_reading import (
-    ArmName,
-    MeasurandUnit,
-    PairedReading,
-    ReadingState,
-    UnreadPair,
-    UnreadState,
-)
+from promptpotter.domain.paired_reading import ArmName, Estimate, PairedReading, ReadingState, UnreadPair, UnreadState
 from promptpotter.domain.scoring import CellSheet, measured_cells
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.shared.worded import Worded
+from promptpotter.shared.worded import Worded, Wording
 
 
 class PanelTrigger(StrEnum):
@@ -25,14 +17,9 @@ class PanelTrigger(StrEnum):
     N_MIN = "n_min"
 
 
-class PanelTriggerInfo(NamedTuple):
-    label: str
-    detail: str
-
-
-PANEL_TRIGGER_INFO: Worded[PanelTrigger, PanelTriggerInfo] = Worded(
+PANEL_TRIGGER_INFO: Worded[PanelTrigger, Wording] = Worded(
     {
-        PanelTrigger.N_MIN: PanelTriggerInfo(
+        PanelTrigger.N_MIN: Wording(
             "triggered",
             "A proposal off the best-so-far line that walked its whole draw on at least the panel's minimum "
             "cells: it is read on the origin panel as a monitor, and no election reads it.",
@@ -86,9 +73,7 @@ class LineRate(FrozenModel):
     """One member of the best-so-far line as an overlap reading holds it."""
 
     arm: ArmName
-    rate: float = Field(description="Its level over the panel cells it and C0 both scored.")
-    unit: MeasurandUnit = Field(description="The unit `rate` reads in: its headline's.")
-    n: int = Field(description="How many of the panel's cells it holds scoreable.")
+    level: Estimate = Field(description="Over the cells it and C0 both scored; its `n` is those it holds scoreable.")
 
 
 def overlap_line(overlap: OverlapReading) -> list[LineRate]:
@@ -104,14 +89,14 @@ def overlap_line(overlap: OverlapReading) -> list[LineRate]:
     if anchor is None or anchor.a.address.arm is None:
         return []
     head = anchor.headline
-    origin = LineRate(arm=anchor.a.address.arm, rate=head.rate_a, unit=head.measurand.unit, n=anchor.a.n)
-    return [origin, *_read_b_rates((*overlap.earlier, overlap.lead))]
+    level = Estimate.unbanded(head.rate_a, n=anchor.a.n, unit=head.measurand.unit)
+    return [LineRate(arm=anchor.a.address.arm, level=level), *_read_b_rates((*overlap.earlier, overlap.lead))]
 
 
 def _read_b_rates(readings: Iterable[PairedReading]) -> list[LineRate]:
     """Member `b`'s rate in each read pairing that names its arm."""
     return [
-        LineRate(arm=arm, rate=read.headline.rate_b, unit=read.headline.measurand.unit, n=read.b.n)
+        LineRate(arm=arm, level=Estimate.unbanded(read.headline.rate_b, n=read.b.n, unit=read.headline.measurand.unit))
         for read in readings
         if read.state is ReadingState.READ and (arm := read.b.address.arm) is not None
     ]
@@ -127,7 +112,7 @@ def line_by_individual(overlap: OverlapReading | None) -> dict[str, LineRate]:
         return {}
     whole = len(overlap.positions)
     rates = (*triggered_rates(overlap), *overlap_line(overlap))
-    return {r.arm.key: r for r in rates if r.n == whole}
+    return {r.arm.key: r for r in rates if r.level.n == whole}
 
 
 def origin_panel(origin_cells: Iterable[Sample], *, size: int) -> tuple[int, ...]:

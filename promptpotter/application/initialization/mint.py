@@ -65,6 +65,7 @@ from promptpotter.domain.campaign import (
     RunSpec,
     bench_set_of,
     graded_apart,
+    most_share,
 )
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
@@ -527,33 +528,30 @@ def root_purpose(stores: Stores, campaign_name: str, held: Purpose, *, compared:
 
 def _graded_on(res: Resolution, drawn: PartitionRecord, origin: str) -> tuple[BenchSet, CellIdentity]:
     """What grades a root's headline, off its declaration and its draw."""
-    bench = bench_set_of(
-        dataset_hash=drawn.dataset_hash,
-        split=drawn.split,
-        bench_rows=drawn.bench_rows,
-        evaluator_id=res.grading_id(origin),
-        instrument_id=drawn.instrument_id,
-        origin_params=res.params,
-        origin=origin,
-    )
+    bench = bench_set_of(drawn, evaluator_id=res.grading_id(origin), models=res.params.models, origin=origin)
     return bench, drawn.cell_identity
 
 
 def _refuse_unalike(plans: Sequence[CyclePlan]) -> None:
-    """Each plan's headline one quantity with its campaign's oldest standing root's, or the first plan's where none
-    stands (`campaign.py::graded_apart`), under a name no standing root holds. A root whose place another takes is not
-    read against, and a copy stands where its source does. What only searched apart mints: the read serves it as not
+    """Each plan's headline one quantity (`campaign.py::graded_apart`) with its campaign's, whose formula is the one most
+    live runs share, or the first plan's where none stands, under a name no standing root holds. A root whose place
+    another takes is not read against, and a copy stands where its source does. What only searched apart mints: the read serves it as not
     controlled (`head_to_head.py::pair_guard`)."""
     first, stores, name = plans[0], plans[0].session.store, plans[0].campaign_name
     assert name is not None, "a root is asked alike of the campaign it joins"
     refuse_root_named(stores, name)
     standing, replaced = stores.campaigns.roots(name), first.places | set(stands_in(stores, name).values())
     graded = [_graded_on(plan.session.bound_resolution, plan.drawn, plan.origin_hash) for plan in plans]
-    if read := {label: root for label, root in standing.held.items() if root.campaign_id not in replaced}:
-        called, oldest = next(iter(read.items()))
-        drawn = drawn_partition(stores.campaigns, oldest.root_hop)
-        root = _graded_on(resolved(stores, oldest.root_cycle), drawn, oldest.root_content_hash)
-        stood_by = f"{called}, started {oldest.created_at},"
+
+    def stood(root: Campaign) -> tuple[BenchSet, CellIdentity]:
+        res = resolved(stores, stores.campaigns.campaign_cycle(live := stores.campaigns.live_cycle(root.root_hop)))
+        return _graded_on(res, drawn_partition(stores.campaigns, live), root.root_content_hash)
+
+    if read := [(stood(one), one) for one in standing.held.values() if one.campaign_id not in replaced]:
+        declared = resolved(stores, read[0][1].root_cycle).grading_id(read[0][1].root_content_hash)
+        shared = most_share([bench.evaluator_id for (bench, _), _ in read], declared)
+        root, oldest = next((own, one) for own, one in read if own[0].evaluator_id == shared)
+        stood_by = f"{root_name(stores, oldest)}, started {oldest.created_at},"
     else:
         root, stood_by = graded[0], f"{first.label}"
     # A campaign a copy opens takes its source first, under the source's own name.

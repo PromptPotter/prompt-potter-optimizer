@@ -461,16 +461,15 @@ class OpenAICompatibleClient:
                             if outcome.failure is ErrorCategory.PROVIDER_THROTTLED and outcome.sent:
                                 backpressure.throttled(ticket, headers=outcome.headers, body=outcome.detail)
                                 continue
+                            # The wire's failure carries its close, a raw `ConnectionError` too;
+                            # a typed refusal, a model's missing remedy or a bug raises as itself.
+                            wire = isinstance(exc, httpx.HTTPError | FailedSendError)
+                            if not wire and outcome.failure is not ErrorCategory.CONNECTION:
+                                raise
                             what = f"{self._provider_name} {label.node}"
-                            cause = type(exc).__name__
-                            wait = budget.resend_wait(what, cause) if outcome.resendable else None
+                            wait = budget.resend_wait(what, type(exc).__name__, lost=not outcome.resendable)
                             if wait is None:
-                                # The wire's failure carries its close, a raw `ConnectionError` too;
-                                # a typed refusal, a model's missing remedy or a bug raises as itself.
-                                wire = isinstance(exc, httpx.HTTPError | FailedSendError)
-                                if not wire and outcome.failure is not ErrorCategory.CONNECTION:
-                                    raise
-                                raise FailedSendError(outcome, booked) from exc
+                                raise FailedSendError(outcome) from exc
                         else:
                             backpressure.eased(ticket)
                             admission.close(answered(billed(reply)))

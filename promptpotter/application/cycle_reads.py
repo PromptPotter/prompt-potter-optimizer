@@ -23,20 +23,18 @@ from promptpotter.application.hierarchy_subtree import subtree_cycle
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_resolve import resolved
 from promptpotter.application.scoring.closed_rounds import closed_round
-from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard, served_dashboard
+from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard, arms_at, served_dashboard
 from promptpotter.application.views.render.export import ExportFiles, ExportProvenance, export_files
 from promptpotter.config.settings import APP_VERSION
 from promptpotter.domain.arm_reading import ArmReading
-from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject
-from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.dashboard_rows import ServedArm
 from promptpotter.domain.export import ExportTier
 from promptpotter.domain.hierarchy import HierarchySteps
 from promptpotter.domain.projection_envelope import ProjectionEnvelope
-from promptpotter.domain.round import Election, Round
+from promptpotter.domain.round import Election
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.infrastructure.projections.event_stream import CycleLedgerTail
@@ -98,27 +96,23 @@ class RoundView(StrictModel):
     unfiled: bool = Field(description="No file holds it yet: its arms stream in, with no election or headline.")
 
 
-def _closed(stores: Stores, at: CampaignCycle, round_num: int, *, moment: Moment | None) -> Round | None:
-    evaluator = resolved(stores, at).evaluator
-    return closed_round(stores, at.hop, round_num, evaluator, moment=moment)
-
-
 def served_round(stores: Stores, hop: CycleHop, round_num: int, *, moment: Moment | None) -> RoundView | None:
     # One series: a round no file holds yet (the dashboard's `unfiled`) is the fold's, merged here.
-    state = stores.campaigns.state(hop, CycleState.dashboard, moment=moment)
+    state, held = stores.campaigns.state(hop, lambda s: (s.dashboard(), s.value().at(round_num).arms), moment=moment)
+    at = arms_at(stores, hop)
     if state is not None and state.unfiled() == round_num:
-        return RoundView(
-            round=round_num, election=None, candidates=[*state.current_round.candidates], headline=None, unfiled=True
-        )
-    campaign = stores.campaigns.campaign(hop.campaign_id)
-    closed = _closed(stores, CampaignCycle(campaign, hop.cycle_id), round_num, moment=moment)
+        live = [c.reading for c in state.current_round.candidates]
+        candidates = [ServedArm.of(at(r.arm).address, r, held[r.arm.key].state, None) for r in live]
+        return RoundView(round=round_num, election=None, candidates=candidates, headline=None, unfiled=True)
+    evaluator = resolved(stores, stores.campaigns.campaign_cycle(hop)).evaluator
+    closed = closed_round(stores, hop, round_num, evaluator, moment=moment)
     if closed is None:
         return None
     return RoundView(
         round=closed.round,
         election=closed.election,
         candidates=[
-            ServedArm.of(row.reading, closed.arms[row.reading.arm.key], row.rank)
+            ServedArm.of(at(arm := row.reading.arm).address, row.reading, closed.arms[arm.key], row.rank)
             for row in closed.ranked()
             if row.reading.role.is_proposal
         ],
@@ -131,7 +125,7 @@ def export_cycle(stores: Stores, path: CyclePath, tier: ExportTier) -> ExportFil
     """Every surface's export: the served tree, the served dashboard and ``export.json``, read once."""
     cycle = view_cycle(stores, path)
     hop = cycle.hop
-    campaign = cycle.stores.campaigns.campaign(hop.campaign_id)
+    at = cycle.stores.campaigns.campaign_cycle(hop)
     dash = served_dashboard(cycle.stores, hop)
     # A cycle that declared no wiring yet has no arm, so no count needs its unit.
     unit: MeasuredUnit = "sample"
@@ -144,7 +138,7 @@ def export_cycle(stores: Stores, path: CyclePath, tier: ExportTier) -> ExportFil
     closed = (
         None
         if selection is None
-        else _closed(cycle.stores, CampaignCycle(campaign, hop.cycle_id), selection.round, moment=None)
+        else closed_round(cycle.stores, hop, selection.round, resolved(cycle.stores, at).evaluator, moment=None)
     )
     arm = None if closed is None or selection is None else closed.arms.get(selection.key)
     models = {} if arm is None else arm.individual.pipeline_params.models
@@ -158,8 +152,8 @@ def export_cycle(stores: Stores, path: CyclePath, tier: ExportTier) -> ExportFil
             tool_version=APP_VERSION,
             campaign_id=hop.campaign_id,
             cycle_id=hop.cycle_id,
-            dataset_name=campaign.dataset_name,
-            dataset_hash=campaign.declaration.spec.dataset_hash,
+            dataset_name=at.campaign.dataset_name,
+            dataset_hash=at.campaign.declaration.spec.dataset_hash,
             treatment=cycle.stores.campaigns.standing_rounds(hop, moment=None).treatment,
             models=models,
             ledger_offset=offset,

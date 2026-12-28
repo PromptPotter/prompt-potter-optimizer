@@ -4,15 +4,15 @@ from enum import StrEnum
 from pathlib import Path
 from typing import NamedTuple
 
-from promptpotter.domain.arm_reading import fold_fitness_text
 from promptpotter.domain.arms import ArmState, Cut, Measured, arm_name
+from promptpotter.domain.bench import BenchCurve
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import CycleState, StandingRounds
 from promptpotter.domain.l4.inner_facts import InnerCellFacts, series_reason_head
 from promptpotter.domain.l4.proxies import floor_words
 from promptpotter.domain.opt_search_point import OptSearchPoint, candidate_delta
 from promptpotter.domain.optimizer_state import CritiqueReadout
-from promptpotter.domain.paired_reading import ArmKey
+from promptpotter.domain.paired_reading import ArmKey, level_said
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.records.lineage import CycleMintedRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord
@@ -117,7 +117,8 @@ def _arm_line(close: RoundClosedRecord, key: ArmKey, held: Mapping[str, OptSearc
     if not arm.invalid:
         # A lift read short of the parent's whole set stands on cells its stop selected.
         whole = None if (pair := close.vs_reference(key)) is None else pair.on_whole_set
-        measured = f"fitness {fold_fitness_text(close.folds.get(key))}"
+        fold = close.folds.get(key)
+        measured = "not measured" if fold is None else level_said(fold.graded_parts.fitness, fold.role("fitness"))
         if whole is not None:
             flips = whole.flips
             flipped = f" (gained {flips.gained}, lost {flips.lost})" if whole.measurand.binary else ""
@@ -167,15 +168,12 @@ def _account(spent: Sequence[RoundClosedRecord], discarded: int, held: Mapping[s
     return f"THE OPTIMIZER'S RUN: {'; '.join(said)}"
 
 
-def _head(hop: CycleHop, stop: StopReason, facts: InnerCellFacts, *, floored: bool) -> str:
-    """The stop and the floor's words are its run's, read off the run; the levels, the cell's."""
+def _head(hop: CycleHop, stop: StopReason, curve: BenchCurve | None, rounds_ran: int, *, floored: bool) -> str:
     head = f"inner run {hop.campaign_id}: stopped {stop}"
     if floored:
-        said = floor_words(stop, facts.rounds_ran)
-        return f"{head}, scored at the floor: {said}"
-    origin, lift = facts.bench_origin_level, facts.bench_final_lift
-    if origin is not None and lift is not None:
-        head += f"; its held-out rows from {origin:.3f} to {origin + lift:.3f}"
+        return f"{head}, scored at the floor: {floor_words(stop, rounds_ran)}"
+    if curve and curve.origin and curve.levels and (last := curve.levels[-1]):
+        head += f"; its held-out rows from {curve.origin.point} to {last.point}"
     return head
 
 
@@ -227,7 +225,7 @@ def inner_transcript(
     stated = campaigns.state(line[-1], CycleState.facts)
     if stated.final is None or stated.stop_reason is None:
         return _unread(TranscriptUnread.UNCLOSED)
-    head = _head(line[-1], stated.stop_reason, facts, floored=floored)
+    head = _head(line[-1], stated.stop_reason, stated.final.final.curve, facts.rounds_ran, floored=floored)
     spans = [
         _Span(hop, campaigns.standing_rounds(hop, moment=None), campaigns.state(hop, CycleState.facts).minted)
         for hop in line

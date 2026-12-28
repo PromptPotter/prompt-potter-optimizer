@@ -24,7 +24,7 @@ function costAxis(dash: ServedDashboard): PlotAxis {
         ? own
         : [{ key: `r${round}`, round, label: roundLabel(round), ahead: false }];
     }),
-    ...dash.ahead.map(({ address, arm }) => ({ key: address, round: arm.round, label: arm.label, ahead: true })),
+    ...dash.ahead.map(({ address, round, label }) => ({ key: address, round, label, ahead: true })),
   ]);
 }
 

@@ -37,7 +37,7 @@ from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.evaluator import PartText
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.optimizer_state import StatePart, StateSlice
-from promptpotter.domain.paired_reading import ArmKey
+from promptpotter.domain.paired_reading import ArmKey, Estimate, level_said
 from promptpotter.domain.pipeline_schema import INITIAL_POPULATION, NodeKind
 from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.round import OptimizerFact, walked_labels
@@ -87,8 +87,11 @@ def _prompt(ctx: NodeContext, individual: OptSearchPoint) -> str:
     return f"--- PROMPT START ---\n{shown(ctx, individual, node)}\n--- PROMPT END ---"
 
 
-def _score(score: float) -> str:
-    return f"{score:.4f}"
+def _score(ctx: NodeContext, score: float) -> str:
+    """An elite's level, on the part the archive ranks by."""
+    part = ctx.knobs(MapElitesKnobs).elects_on
+    unit = ctx.read(Target).graded(()).evaluator.parts[part].unit
+    return level_said(part, Estimate.unbanded(score, n=None, unit=unit))
 
 
 PARADIGM_SHIFT_FILLS = frozenset({"problem_description", "representatives"})
@@ -98,7 +101,7 @@ def paradigm_shift_prompt(ctx: NodeContext, shown: Sequence[tuple[OptSearchPoint
     """E.7; a calibration-round seed is shown unscored, none being measured."""
     blocks = [
         f"### Representative {n}"
-        + ("" if score is None else f" (score: {_score(score)})")
+        + ("" if score is None else f" (score: {_score(ctx, score)})")
         + f"\n{_prompt(ctx, individual)}"
         for n, (individual, score) in enumerate(shown, start=1)
     ]
@@ -111,15 +114,17 @@ def paradigm_shift_prompt(ctx: NodeContext, shown: Sequence[tuple[OptSearchPoint
     )
 
 
-def _failure(i: int, cell: GradedCell, fitness: str, reads_right: bool) -> str:
+def _failure(i: int, cell: GradedCell, rows: CellSheet) -> str:
     """E19a: a miss told as a wrong answer only where the fitness reads a cell right at 1 and wrong at 0; elsewhere
     its input, the label it was graded against (none where a verifier graded), its reply and its score."""
     facts = cell.facts
-    if reads_right:
+    if rows.reads_right:
         return f"### Failure {i}\nInput: {facts.query}\nExpected: {facts.ground_truth}\nGot: {facts.predicted}"
     truth = [] if facts.verifier_graded or not facts.ground_truth else [f"Ground truth: {facts.ground_truth}"]
     lines = [f"### Failure {i}", f"Input: {facts.query}", *truth, f"Got: {facts.predicted}"]
-    return "\n".join([*lines, f"Score: {_score(cell.value(fitness))}"])
+    fitness = rows.part("fitness")
+    held = Estimate.unbanded(cell.value(fitness), n=None, unit=rows.evaluator.role("fitness").unit)
+    return "\n".join([*lines, f"Score: {level_said(fitness, held)}"])
 
 
 def _failures(rows: CellSheet, knobs: LeviRefineKnobs, rng: random.Random) -> str:
@@ -128,13 +133,14 @@ def _failures(rows: CellSheet, knobs: LeviRefineKnobs, rng: random.Random) -> st
     picked = rng.sample(failed, min(knobs.feedback_failures, len(failed)))
     if not picked:
         return ""
-    traces = "\n\n".join(_failure(i, cell, fitness, rows.reads_right) for i, cell in enumerate(picked, start=1))
+    traces = "\n\n".join(_failure(i, cell, rows) for i, cell in enumerate(picked, start=1))
     return f"## Failures\n{fence_untrusted(UntrustedText(traces))}\n\n"
 
 
 def _inspirations(ctx: NodeContext, inspirations: Sequence[tuple[OptSearchPoint, float]]) -> str:
     return "".join(
-        f"## Inspiration\nScore: {_score(score)}\n{_prompt(ctx, individual)}\n\n" for individual, score in inspirations
+        f"## Inspiration\nScore: {_score(ctx, score)}\n{_prompt(ctx, individual)}\n\n"
+        for individual, score in inspirations
     )
 
 
@@ -563,7 +569,7 @@ class LeviRefine(Rewrite):
     knobs: ClassVar[type[StrictModel]] = LeviRefineKnobs
     reads: ClassVar[frozenset[type[StatePart]]] = frozenset({DescriptorCalibration, EliteArchive})
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Calls, Children, Lineage, Replay, Target})
-    consults: ClassVar[frozenset[type]] = frozenset({LeviParadigmShift})
+    consults: ClassVar[frozenset[type]] = frozenset({LeviParadigmShift, MapElites})
 
     def arms(self, selected: SelectedOptimizer) -> int:
         return selected.reached_knobs(self, LeviParadigmShiftKnobs).interval - 1
@@ -604,7 +610,7 @@ class LeviRefine(Rewrite):
             .prompt()
             .compile_prompt(
                 problem_description=task_description(ctx, node),
-                parent_score=_score(parent.score),
+                parent_score=_score(ctx, parent.score),
                 parent_prompt=shown(ctx, held[parent.individual_id], node),
                 feedback_section=_failures(rows.where(lambda cell: cell.facts.sample_key in proxy), knobs, rng),
                 inspirations_section=_inspirations(ctx, [(held[e.individual_id], e.score) for e in inspirations]),

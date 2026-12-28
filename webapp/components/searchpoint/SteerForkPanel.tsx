@@ -46,7 +46,7 @@ export function SteerForkPanel({
   const rootCampaign = rootCycle?.parent ?? null;
   const isLive = phaseWalks(rootCycle?.entry_kind === "cycle" ? rootCycle.state.status.run_phase : undefined);
   const round = useRound(address, arm.round);
-  const start = servedArm(round.arms, arm.key);
+  const start = servedArm(round.arms, candidate.address);
   // The editor is seeded from the panel's own edit, so a second node's patch carries the first's.
   const [prompts, setPrompts] = useState<Record<string, NodePrompt> | null>(null);
   const seeded = prompts ?? start?.prompts ?? {};

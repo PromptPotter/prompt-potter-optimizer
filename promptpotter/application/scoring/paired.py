@@ -353,16 +353,9 @@ def origin_floor(rows: CellSheet) -> ConstantFloor | None:
     if truth is None or len(paired) < 2:
         return None
     constant, fitness = constant_answer(truth), rows.part("fitness")
-    measurand = Measurand(
-        kind=MeasurandKind.GRADE,
-        key="fitness",
-        parts={fitness: rows.evaluator.role("fitness").id},
-        binary=rows.evaluator.role("fitness").binary,
-        unit="score",
-    )
     against, own = [constant.score(c) for c in paired], [c.value(fitness) for c in paired]
-    lift = _lift(measurand, against, own, ROUND_LIFT_SPEC)
-    return ConstantFloor(label=constant.label, floor=constant.share, lift=lift.estimate, below=lift.side == "below")
+    lift = _lift(grade_measurands(rows.evaluator)[0], against, own, ROUND_LIFT_SPEC)
+    return ConstantFloor(label=constant.label, lift=lift)
 
 
 def mean_lift(measurand: Measurand, a_values: list[float], b_values: list[float], *, pooled: bool) -> MeasuredLift:

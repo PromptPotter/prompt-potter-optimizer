@@ -4,13 +4,14 @@ from textwrap import wrap
 from typing import Any
 
 from promptpotter.application.views.render.primitives import CYAN, DIM, GREEN, RESET, YELLOW, composite_lines
-from promptpotter.domain.arm_reading import ArmSamples, level_said, walk_end
+from promptpotter.domain.arm_reading import ArmSamples, walk_end
 from promptpotter.domain.arms import ARM_END_INFO, Broken, Concluded, Cut, Refused, arm_elimination
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.failures import failure_text
 from promptpotter.domain.fitness_fold import ArmFold, FoldBasis
 from promptpotter.domain.opt_search_point import OptSearchPoint, edits_text, loci_of, loci_text
+from promptpotter.domain.paired_reading import level_said
 from promptpotter.domain.scoring import GradedCell
 
 # What a line of an individual's box holds, so a stop's reason prints whole.
@@ -84,7 +85,7 @@ def individual_summary(
             detail_lines=(),
         )
 
-    tag = f"fitness {'—' if (band := fold.role('fitness')) is None else band.text}"
+    tag = f"{fold.graded_parts.fitness} {'—' if (band := fold.role('fitness')) is None else band.text}"
 
     cut = report.reason if isinstance(report, Cut) else None
     if end is not None and end != "locked_in":

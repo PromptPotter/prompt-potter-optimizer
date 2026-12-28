@@ -6,7 +6,7 @@ from pydantic import Field
 
 from promptpotter.application.pipeline_resolve import Resolution, resolved
 from promptpotter.domain.arms import ArmStateKind
-from promptpotter.domain.campaign import Campaign
+from promptpotter.domain.campaign import Campaign, CampaignCycle
 from promptpotter.domain.cycle_paths import SubjectKind
 from promptpotter.domain.paired_reading import Estimate
 from promptpotter.domain.ruler import AbilityReading, UnreadAbility
@@ -30,12 +30,21 @@ class RootRead:
     campaign: Campaign
 
     @cached_property
+    def live(self) -> CampaignCycle:
+        return CampaignCycle(self.campaign, self.stores.campaigns.live_cycle(self.campaign.root_hop).cycle_id)
+
+    @cached_property
     def resolution(self) -> Resolution:
-        return resolved(self.stores, self.campaign.root_cycle)
+        return resolved(self.stores, self.live)
 
     @cached_property
     def grading_id(self) -> str:
         return self.resolution.grading_id(self.campaign.root_content_hash)
+
+    @property
+    def declared_grading_id(self) -> str:
+        """Its root cycle's, whatever a rewind since runs under."""
+        return resolved(self.stores, self.campaign.root_cycle).grading_id(self.campaign.root_content_hash)
 
 
 class CellMean(StrictModel):

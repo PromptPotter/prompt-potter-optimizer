@@ -970,17 +970,17 @@ def a_replay_of_a_dropped_send_reads_unread(leg: ServedLeg) -> Iterator[str]:
 
 
 def _dropped_replays_read_unread(leg: ServedLeg, kind: str) -> Iterator[str]:
-    """A second campaign's replays of *kind* read `unread` as many times as its first campaign's sends of that kind
-    were dropped (D6): a send that left and was never read may have been billed, so a replay of what it bought files
-    no known price. **Dropped** is a first-campaign hold of that resource closed with no priced bill part, a `release`
-    or `unread` parts alone (the book holds a `release`), its cycle's and its set-aside's holds left out. A replay line
-    names no cell and no call, so the rule counts lines, one per send only on a world whose cell bills one step.
-    The control: one replay of *kind* at least reads priced. Judged against the world's `READ`
-    (`offline_run.py::run_dropped_replayed`): the first campaign released one hold of *kind* per drop the world filed
-    of it; the replay sent no optimizer call the world answered, held none, and ended with no exit code; and every
-    banked cell billed one step. A replay that sends again bills twice for what its first campaign bought."""
+    """A send of *kind* that left and never reported its bill counts at the most it may have cost: the first campaign
+    closed one send's hold on an `unread` part alone per drop its world filed, and none by a `release`, as every send of
+    this world leaves and none is refused. A second campaign's replays read `unread` as many times. A replay line names
+    no cell and no call, so the rule counts lines, one per send only on a world whose cell bills one step. The control:
+    one replay of *kind* at least reads priced. Judged against the world's `READ`
+    (`offline_run.py::run_dropped_replayed`): the replay sent no optimizer call the world answered, held none, and ended
+    with no exit code; and every banked cell billed one step. A replay that sends again bills twice for what its first
+    campaign bought."""
     first, later = sorted(leg.stores.campaigns.list_campaigns(lifecycle="all"), key=lambda c: c.created_at)
     book, world = leg.logs[leg.stores.charges.path], leg_read(leg.workspace)
+    drops = world["drops"][kind]
     holds = {line["hold_id"]: line for line in book if line["record_type"] == "hold"}
     if kind == "optimizer":
         if (again := world["sends"]["replay"] - world["sends"]["first"]) != 0:
@@ -992,34 +992,23 @@ def _dropped_replays_read_unread(leg: ServedLeg, kind: str) -> Iterator[str]:
         ended = [reason for _, reason, _, _ in stops(leg.logs[leg.stores.campaigns.layout(later.root_hop).ledger])][-1:]
         if not ended or stop_reason_outcome(ended[0]).exit_code:
             yield f"{later.campaign_id} ended {ended}, the replay of a finished campaign"
-    closed = sum(
-        1
-        for line in book
-        if line["record_type"] == "release"
-        and (hold := holds[line["hold_id"]])["resource"] == kind
-        and f"/{first.campaign_id}/" in f"/{hold['ledger']}"
+    closings: defaultdict[str, list[str]] = defaultdict(list)
+    for line in book:
+        if (closing := line["record_type"]) in ("bill", "release"):
+            closings[line["hold_id"]].append(line["price"]["read"] if closing == "bill" else closing)
+    closed = Counter(
+        tuple(closings[at])
+        for at, hold in holds.items()
+        if hold["resource"] == kind and f"/{first.campaign_id}/" in f"/{hold['ledger']}"
     )
-    if closed != world["drops"][kind]:
-        yield f"{first.campaign_id} released {closed} {kind} holds, the world dropped {world['drops'][kind]}"
+    if closed[("unread",)] != drops or closed[("release",)]:
+        yield f"{first.campaign_id} closed its {kind} holds as {dict(closed)}, the world dropped {drops}"
     if kind == "backend":
         cells = leg.stores.archive.folder(ArchiveFile.CELLS).glob("*.jsonl")
         if steps := sorted(
             {n for path in cells for row in leg.logs[path] if (n := len(row["pipeline_data"]["step_tokens"])) != 1}
         ):
             yield f"a banked cell billed {steps} steps, so a replay line is no send"
-    parts: defaultdict[str, list[str]] = defaultdict(list)
-    for line in book:
-        if line["record_type"] == "bill":
-            parts[line["hold_id"]].append(line["price"]["read"])
-    released = {line["hold_id"] for line in book if line["record_type"] == "release"}
-    dropped = [
-        hold
-        for hold in book
-        if hold["record_type"] == "hold"
-        and hold["resource"] == kind
-        and f"/{first.campaign_id}/" in f"/{hold['ledger']}"
-        and (set(parts[hold["hold_id"]]) == {"unread"} or (hold["hold_id"] in released and not parts[hold["hold_id"]]))
-    ]
     reads = Counter(
         line["price"]["read"]
         for line in book
@@ -1027,11 +1016,11 @@ def _dropped_replays_read_unread(leg: ServedLeg, kind: str) -> Iterator[str]:
         and line["price"]["kind"] == kind
         and f"/{later.campaign_id}/" in f"/{line['ledger']}"
     )
-    if not dropped or reads.total() < 2:
-        yield f"held vacuously: {len(dropped)} {kind} sends dropped, {reads.total()} replayed"
+    if not drops or reads.total() < 2:
+        yield f"held vacuously: {drops} {kind} sends dropped, {reads.total()} replayed"
         return
-    if reads["unread"] != len(dropped):
-        yield f"{later.campaign_id} read {reads['unread']} {kind} replays unread of {len(dropped)} dropped: {dict(reads)}"
+    if reads["unread"] != drops:
+        yield f"{later.campaign_id} read {reads['unread']} {kind} replays unread of {drops} dropped: {dict(reads)}"
     if not reads["reported"] + reads["rate_priced"]:
         yield f"{later.campaign_id} read no {kind} replay priced: {dict(reads)}"
 

@@ -52,14 +52,7 @@ from promptpotter.domain.hierarchy import (
     UnstartedCampaign,
 )
 from promptpotter.domain.money_text import LifetimeSpend, rate_priced_text, usd_text
-from promptpotter.domain.paired_reading import (
-    READING_STATE_INFO,
-    PairedReading,
-    ReadingState,
-    UnreadPair,
-    level_text,
-    lift_versus,
-)
+from promptpotter.domain.paired_reading import READING_STATE_INFO, PairedReading, ReadingState, UnreadPair, lift_versus
 from promptpotter.domain.phases import RUN_PHASE_INFO, LaunchStage, RunState
 from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.records.run_wiring import RunWiringRecord
@@ -124,14 +117,8 @@ def _lift_row(pair: PairedReading, versus: str) -> Figure:
     if pair.state is not ReadingState.READ:
         info = READING_STATE_INFO[pair.state]
         return _figure("lift", label, info.label, info.sentence)
-    lift = pair.headline
-    unit = lift.measurand.unit
-    return _figure(
-        "lift",
-        label,
-        lift.estimate.text,
-        f"{1 - pair.spec.alpha:.0%} band · {level_text(lift.rate_a, unit)} → {level_text(lift.rate_b, unit)}",
-    )
+    lift, band = pair.headline, f"{1 - pair.spec.alpha:.0%} band"
+    return _figure("lift", label, lift.estimate.text, f"{band} · {lift.against(pair.a.label)}")
 
 
 def _cycle_climb(facts: CycleEntryFacts) -> Said | None:

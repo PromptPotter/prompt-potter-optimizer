@@ -11,7 +11,7 @@ from promptpotter.domain.bench import BenchSubject
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.money_text import usd_text
-from promptpotter.domain.paired_reading import ArmName, MeasurandUnit
+from promptpotter.domain.paired_reading import ArmName, Estimate
 from promptpotter.domain.run_standing import LivesReading
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import FrozenModel
@@ -296,17 +296,14 @@ class CountFact(FrozenModel):
 
 
 class FitnessFact(FrozenModel):
-    """In the grading evaluator's fitness part's unit; a composite fitness has none."""
-
     kind: Literal["fitness"] = "fitness"
-    value: float
-    unit: MeasurandUnit | None = None
+    value: Estimate
 
 
 def fold_fitness(fold: ArmFold | None) -> FitnessFact | None:
-    """*fold*'s fitness in its fitness part's unit; ``None`` is unmeasured."""
+    """``None`` is unmeasured."""
     fitness = None if fold is None else fold.role("fitness")
-    return None if fitness is None else FitnessFact(value=fitness.value, unit=fitness.unit)
+    return None if fitness is None else FitnessFact(value=fitness)
 
 
 class InitClosed(FrozenModel):

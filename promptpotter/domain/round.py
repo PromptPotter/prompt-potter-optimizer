@@ -9,9 +9,25 @@ from promptpotter.domain.arms import ArmState, Concluded, arm_name, leaves_readi
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.optimizer_state import OptimizerState
 from promptpotter.domain.origin_panel import OverlapReading
-from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState, ReadPair, RoundArm, UnreadPair
+from promptpotter.domain.paired_reading import (
+    ArmKey,
+    MeasuredLift,
+    PairedReading,
+    ReadingState,
+    ReadPair,
+    RoundArm,
+    UnreadPair,
+)
 from promptpotter.domain.pass_kinds import SCOPE_ROLES, IndividualWalk
-from promptpotter.domain.round_ending import Reelection, RoundAdvance, RoundEnding, StallEffect, round_advance
+from promptpotter.domain.round_ending import (
+    CHOICE_RULE_WORDS,
+    ChoiceRule,
+    Reelection,
+    RoundAdvance,
+    RoundEnding,
+    StallEffect,
+    round_advance,
+)
 from promptpotter.domain.round_health import DegradationHealth, OriginReading
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, WalkedCell
 from promptpotter.domain.strict_model import FrozenModel
@@ -53,6 +69,8 @@ class Election(FrozenModel):
     deciding_pair: PairedReading | None = Field(
         default=None, description="The reading the round was decided on; null where none."
     )
+    # Each arm its selector chose `leading` over, by the rule that set it behind (`foremost`).
+    behind: dict[ArmKey, ChoiceRule] = Field(default_factory=dict)
     # Set exactly where the round ended ``reelected``.
     reelection: Reelection | None = None
     crowned_at: float | None = Field(
@@ -111,16 +129,25 @@ class Election(FrozenModel):
         assert self.adopted is not None
         return self.adopted.arm
 
+    def _elected_lift(self, pair: PairedReading | None) -> MeasuredLift | None:
+        lifts = (pair.headline, *pair.beside) if isinstance(pair, ReadPair) else ()
+        return next((at for at in lifts if self.elects_on in at.measurand.parts), lifts[0] if lifts else None)
+
+    def tie(self, key: ArmKey, arms: RoundArms) -> str:
+        """The rule that chose, where *key* reads level with the arm the line moved to over it; else empty."""
+        own, ahead = self._elected_lift(self.vs_reference.get(key)), self._elected_lift(self.crown)
+        level = own is not None and ahead is not None and own.rate_b_text == ahead.rate_b_text
+        if not level or self.leading is None or key not in self.behind or not self.ending.moves_line:
+            return ""
+        return f", a tie: {arms[self.leading].label} {CHOICE_RULE_WORDS[self.behind[key]]}"
+
     def _read(self, key: ArmKey) -> str:
         pair = self.vs_reference.get(key)
-        if not isinstance(pair, ReadPair):
+        if not isinstance(pair, ReadPair) or (lift := self._elected_lift(pair)) is None:
             return "not compared" if pair is None else f"not compared ({pair.decided_text})"
         if pair.a.address.individual_id == key:
             return "the adopted itself, proposed again"
-        lifts = (pair.headline, *pair.beside)
-        lift = next((at for at in lifts if self.elects_on in at.measurand.parts), pair.headline)
-        over = "the adopted" if pair.a.address.arm is None else pair.a.address.arm.label
-        return f"{lift.rate_b_text} against {over}'s {lift.rate_a_text} on {lift.estimate.n} cells"
+        return f"{lift.against(pair.a.label)} on {lift.estimate.n} cells"
 
     def why(self, rnd: int, key: ArmKey, arms: RoundArms) -> str | None:
         """Why *key* won round *rnd* of *arms* or who did instead; ``None`` on the origin and a re-read reference."""
@@ -141,7 +168,7 @@ class Election(FrozenModel):
             said = f"Round {rnd} crowned nobody and moved on to {it}{by}: {self._read(leading)}."
         else:
             said = f"{'Won' if won else f'{it} won'} round {rnd}{by}: {self._read(leading)}."
-        return said if won else f"{said} This one: {self._read(key)}."
+        return said if won else f"{said} This one: {self._read(key)}{self.tie(key, arms)}."
 
 
 class RoundRows(FrozenModel):

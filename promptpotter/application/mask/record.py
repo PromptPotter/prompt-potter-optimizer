@@ -1,7 +1,7 @@
 from pydantic import Field
 
 from promptpotter.domain.arms import Concluded
-from promptpotter.domain.paired_reading import ArmKey
+from promptpotter.domain.paired_reading import ArmKey, Estimate
 from promptpotter.domain.records.decision import DecisionRecord
 from promptpotter.domain.round import Round
 from promptpotter.domain.strict_model import FrozenModel
@@ -9,7 +9,7 @@ from promptpotter.domain.strict_model import FrozenModel
 
 class MaskReading(FrozenModel):
     # The level of the part the `composite` role names.
-    composite: float
+    composite: Estimate
     # The level of the part the round's election was read on (`Election.elects_on`).
     elected: float | None
 

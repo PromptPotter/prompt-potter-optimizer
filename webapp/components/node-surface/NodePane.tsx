@@ -90,8 +90,8 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
   const subject = useObserveSubject();
   const viewed = useViewed()?.address ?? null;
   const point = !isOptimizer && !authoring ? subject.point : null;
-  const observed = useRound(point && viewed, point?.reading.arm.round ?? null);
-  const arm = servedArm(observed.arms, point?.reading.arm.key ?? null);
+  const observed = useRound(point && viewed, point?.round ?? null);
+  const arm = servedArm(observed.arms, point?.address);
   // The prompt THIS node runs; absent = the arm set none for it.
   const own = arm?.prompts?.[id];
   const ran: Ran | null = arm &&

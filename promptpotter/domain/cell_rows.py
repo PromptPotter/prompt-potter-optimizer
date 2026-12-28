@@ -122,9 +122,7 @@ class CellRow(StrictModel):
 
 
 #: `CellSpan`'s facts that no other table heads, by field.
-type SpanFact = Literal[
-    "model", "provider", "seconds", "config", "input_tokens", "output_tokens", "cache_read_tokens", "estimated"
-]
+type SpanFact = Literal["model", "provider", "seconds", "config", "input_tokens", "output_tokens", "cache_read_tokens"]
 
 SPAN_FACT_WORDS: Worded[SpanFact, str] = Worded(
     {
@@ -135,7 +133,6 @@ SPAN_FACT_WORDS: Worded[SpanFact, str] = Worded(
         "input_tokens": "Input tokens",
         "output_tokens": "Output tokens",
         "cache_read_tokens": "Provider cache",
-        "estimated": "Counted",
     }
 )
 
@@ -163,7 +160,6 @@ class CellSpan(StrictModel):
     rate_priced_usd: float | None = Field(
         default=None, description="Our rate table's price of an unbilled node's tokens; never spent."
     )
-    estimated: bool = Field(default=False, description="Token counts from the chars/4 fallback, not the provider.")
 
     @computed_field(description="SERVED: `seconds` worded; null beside it.")  # type: ignore[prop-decorator]
     @property

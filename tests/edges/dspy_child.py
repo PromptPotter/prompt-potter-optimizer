@@ -1,9 +1,8 @@
 """The dspy cells `test_send_bound.py` runs in a child, the one process dspy is imported in."""
 
 import asyncio
-from dataclasses import replace
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import pytest
 from factories import fact_root, pipeline_schema, workspace
@@ -13,7 +12,7 @@ from pydantic import SecretStr
 from edges.factories import spend_book
 from edges.spend_world import _billing_on, _priced_wire, _token_bills
 from promptpotter.application.maintenance.landing import complete_registries
-from promptpotter.application.scoring.sample_measurement import CellEnvelope, cell_billing, emit_replayed_step_tokens
+from promptpotter.application.scoring.sample_measurement import CellBill, CellEnvelope, emit_replayed_step_tokens
 from promptpotter.connectors import dspy_module
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import InProcessWorkload
@@ -86,6 +85,7 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
         )
         config = {"prompt": "Answer.", "model": "openai/gpt-x", "max_calls": 2, "max_tokens": 50}
         pairs = {dspy_module.PROGRAM_NODE: client.connector.priced_as(NodeCall.model_validate(config), home)}
+        bill = CellBill(pipeline_schema([]), pairs, {})
 
         async def one_cell() -> Any:
             async with CellEnvelope(600.0, attempts=client.connector.cell_attempts, label="q"):
@@ -94,14 +94,14 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
                     PipelineParams().with_nodes({dspy_module.PROGRAM_NODE: config}),
                     bound=SendBound(input_tokens=20_000, output_tokens=2_000, usd=0.5),
                     pairs=pairs,
-                    billed=cell_billing(pipeline_schema([]), pairs),
+                    billed=bill,
                 )
 
         # A real clock: the student runs in a worker thread, which a jumping clock outruns.
         with _billing_on(dspy_ledger, purse):
-            data, bill, unread_sends = asyncio.run(one_cell())
-        rows.append(replace(bill.row, unread_sends=unread_sends))
-        return cast("dict[str, Any]", data)
+            data: dict[str, Any] = asyncio.run(one_cell())
+        rows.append(bill.spent)
+        return data
 
     def lm_bills() -> list[tuple[int, int, float | None, float | None]]:
         return [
@@ -118,7 +118,7 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
         replays = CycleEventLog(out / "replays.jsonl")
         replay_arm = spend_book(1.0, meters="search_incurred", metered_on=replays.path)
         with _billing_on(replays, replay_arm):
-            emit_replayed_step_tokens(rows[-1], None, "replayed")
+            emit_replayed_step_tokens(rows[-1], "replayed")
         step = rows[-1].step_tokens[dspy_module.PROGRAM_NODE]
         paid = {
             "score": answered[dspy_module.SCORE_KEY],

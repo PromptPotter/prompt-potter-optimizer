@@ -162,8 +162,7 @@ class Evaluator:
     contract_rows: tuple[str, ...]
     # Each aggregate over a selection with no value yet, with the parts reading it, absent on every cell.
     pending: Mapping[str, frozenset[str]]
-    # A cell's grade, beside the words each grader request its provider failed on, by key.
-    reads_cell: Callable[[MeasuredCell, Mapping[str, str]], Grade]
+    reads_cell: Callable[[MeasuredCell], Grade]
     # Each pending aggregate's value and row count over a selection's cells (`bind`).
     binds_rows: Callable[[Sequence[MeasuredCell]], dict[str, tuple[float, int]]]
     # The parts whose own text calls a row that sends (`Function.sends`).
@@ -171,12 +170,12 @@ class Evaluator:
     # Whether a part reads what a compaction moves (`CellBinding.cold`): its answers are graded rejoined.
     reads_cold: bool
     # The calls `reads_cell`'s grade makes, each reply it reads and each it awaits.
-    asks_cell: Callable[[MeasuredCell, Mapping[str, str]], tuple[GraderAsk, ...]]
+    asks_cell: Callable[[MeasuredCell], tuple[GraderAsk, ...]]
 
-    def asks(self, facts: MeasuredCell, failed: Mapping[str, str] | None = None) -> tuple[GraderAsk, ...]:
+    def asks(self, facts: MeasuredCell) -> tuple[GraderAsk, ...]:
         """The calls the sending parts make as `grade` reads *facts*, so one behind a condition asks once what it reads
         is answered: none on an errored cell, nor where a binding is absent."""
-        return () if facts.errored or not self.sending else self.asks_cell(facts, failed or {})
+        return () if facts.errored or not self.sending else self.asks_cell(facts)
 
     def bind(self, cells: Iterable[MeasuredCell]) -> dict[str, tuple[float, int]]:
         """Each pending aggregate as *cells*, its selection's rows, read it: what the selection's close files."""
@@ -199,13 +198,11 @@ class Evaluator:
     def text(self, role: RoleWord) -> str:
         return self.texts[self.part(role)]
 
-    def grade(self, facts: MeasuredCell, failed: Mapping[str, str] | None = None) -> GradedCell:
-        return GradedCell(facts, self.reads_cell(facts, failed or {}))
+    def grade(self, facts: MeasuredCell) -> GradedCell:
+        return GradedCell(facts, self.reads_cell(facts))
 
-    def sheet(self, facts: Iterable[MeasuredCell], unanswered: Iterable[str] = ()) -> CellSheet:
-        """*facts* graded, each request in *unanswered* read as holding no reply, whatever landed since."""
-        failed = dict.fromkeys(unanswered, "")
-        return self.graded(self.grade(cell, failed) for cell in facts)
+    def sheet(self, facts: Iterable[MeasuredCell]) -> CellSheet:
+        return self.graded(map(self.grade, facts))
 
     def graded(self, cells: Iterable[GradedCell]) -> CellSheet:
         """Cells this evaluator already graded, under its facts."""

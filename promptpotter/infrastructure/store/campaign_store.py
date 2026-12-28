@@ -346,11 +346,6 @@ class CampaignStore:
         """What each send and replay filed under the campaign meters, a deleted cycle's too (`Money.filed`)."""
         return self.metered_under(self.campaign_root_dir(campaign_id), meter)
 
-    def filed_nothing(self, campaign_id: str) -> bool:
-        """No send was held and no replay filed under the campaign, one never minted included."""
-        held = self._charges.held_on(self.campaign_root_dir(campaign_id))
-        return not any(ledger.startswith(f"{held}/") for ledger in money_on(self._charges.path).filed)
-
     def metered_under(self, root: Path, meter: CeilingMeter) -> Bills:
         """What the sends and replays filed under *root* meter, its L4 inner runs' by their spawner."""
         return money_on(self._charges.path).filed_under(self._charges.held_on(root)).metered(meter)

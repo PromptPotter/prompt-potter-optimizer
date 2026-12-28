@@ -1,15 +1,14 @@
 import { memo, useCallback, useMemo, useRef } from "react";
-import { fmtPlotted } from "@/lib/format";
+import { PLACEHOLDER } from "@/lib/format";
 import { useWidth } from "@/lib/hooks/useWidth";
 import { cx } from "@/lib/cx";
 import { pressable } from "@/components/ui";
-import { figureOf, metricLevel, roundLabel, tagLabel } from "@/lib/derivations";
+import { figureOf,roundLabel, tagLabel } from "@/lib/derivations";
 import {
   CYCLE_MINT_INFO,
   type CycleMint,
   type CycleSpawn,
   type HierarchyCampaign,
-  BENCH_COLUMN_INFO,
   type BenchColumn,
 } from "@/lib/api/types";
 import {
@@ -53,7 +52,6 @@ function SpawnGlyph({ kind, spawn }: { kind: CycleMint; spawn: CycleSpawn | null
 const CandidateNode = memo(function CandidateNode({
   n,
   level,
-  metric,
   part,
   selected,
   onPick,
@@ -65,8 +63,7 @@ const CandidateNode = memo(function CandidateNode({
   d,
 }: {
   n: RoundNodePos;
-  level: number | null;
-  metric: BenchColumn;
+  level: string;
   part: string;
   selected: boolean;
   onPick: (n: RoundNodePos) => void;
@@ -95,14 +92,12 @@ const CandidateNode = memo(function CandidateNode({
       )}
       {...pressable(() => onPick(n))}
       aria-pressed={selected}
-      aria-label={`Round ${n.round} candidate ${n.label}, ${invalidated ? "unknown — a setting was changed at or above this point" : `${part} ${fmtPlotted(BENCH_COLUMN_INFO[metric].unit,level)}`}${verdict === null ? "" : `, ${verdict}`}${ink ? ", a pin Leader reads" : ""}${retiredBy ? ", retired — the run branched away and continued elsewhere" : ""}${divergence ? ", divergence point under the lens" : ""}${alt ? ", would be elected under the scoring lens" : ""}${dimmed ? ", counterfactual under the scoring lens" : ""}`}
+      aria-label={`Round ${n.round} candidate ${n.label}, ${invalidated ? "unknown — a setting was changed at or above this point" : `${part} ${level}`}${verdict === null ? "" : `, ${verdict}`}${ink ? ", a pin Leader reads" : ""}${retiredBy ? ", retired — the run branched away and continued elsewhere" : ""}${divergence ? ", divergence point under the lens" : ""}${alt ? ", would be elected under the scoring lens" : ""}${dimmed ? ", counterfactual under the scoring lens" : ""}`}
       style={{ cursor: "pointer" }}
     >
       <title>
         {n.label} ·{" "}
-        {invalidated
-          ? "unknown"
-          : fmtPlotted(BENCH_COLUMN_INFO[metric].unit,level)}
+        {invalidated ? "unknown" : level}
         {count && !invalidated ? ` (${count.label}: ${count.value})` : ""}
         {n.node.facts.variations
           .map((v) => `\n${v.node} (${v.mode}): ${v.loci.join(", ") || "nothing"}`)
@@ -144,7 +139,7 @@ const CandidateNode = memo(function CandidateNode({
           className={cx("lineage-label", n.isWinner && "winner")}
           style={ink ? { fill: ink } : undefined}
         >
-          {n.label} {invalidated ? "?" : fmtPlotted(BENCH_COLUMN_INFO[metric].unit,level)}
+          {n.label} {invalidated ? "?" : level}
         </text>
       )}
       <rect
@@ -177,7 +172,7 @@ export function Forest({
   const boxRef = useRef<HTMLDivElement>(null);
   const boxW = useWidth(boxRef);
   const { viewedKey, isPicked, onPickCandidate, pins, answered } = ctx;
-  const valOf = (n: RoundNodePos): number | null => metricLevel(metric, n.node.facts.reading);
+  const levelOf = (n: RoundNodePos): string => n.node.facts.reading.own?.[metric]?.point ?? PLACEHOLDER;
   const { laneByKey, ends, width, totalLaneRows, maxCol, d, nodes: laid, segs } = useMemo(
     () => freed(tree, expanded, boxW),
     [tree, expanded, boxW],
@@ -355,11 +350,11 @@ export function Forest({
                       className="family-cladogram-roundlabel"
                       textAnchor="middle"
                     >
-                      {roundLabel(n.round)} {fmtPlotted(BENCH_COLUMN_INFO[metric].unit,valOf(n))}
+                      {roundLabel(n.round)} {levelOf(n)}
                     </text>
                   )}
                   <title>
-                    {cycName} · {roundLabel(n.round)} · {fmtPlotted(BENCH_COLUMN_INFO[metric].unit,valOf(n))}
+                    {cycName} · {roundLabel(n.round)} · {levelOf(n)}
                     {n.label ? `\n${n.label}` : ""}
                     {isDivergence ? "\ndivergence under the scoring lens" : ""}
                     {isDivergent ? "\ncounterfactual under the scoring lens" : ""}
@@ -375,8 +370,7 @@ export function Forest({
               <CandidateNode
                 key={`c-${n.candKey}`}
                 n={n}
-                level={valOf(n)}
-                metric={metric}
+                level={levelOf(n)}
                 part={part}
                 selected={isPicked(n)}
                 onPick={onPickCandidate}

@@ -91,8 +91,7 @@ def close_cycle(
             curve = read_curve(session.store, cycle.bench_passes, evaluator, spans, budget=round_budget)
         clock = held(run_scope().launch_clock, LaunchClock)
         final = CycleFinal(
-            result_fitness=None if picked is None or picked.fold is None else picked.fold.value("fitness"),
-            result_unit=evaluator.role("fitness").unit,
+            result_fitness=None if picked is None or picked.fold is None else picked.fold.role("fitness"),
             result_round=0 if picked is None else picked.round,
             origin=None if cycle is None else own_level(cycle.rounds[0].results),
             round_budget=round_budget,

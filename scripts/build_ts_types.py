@@ -36,6 +36,7 @@ from promptpotter.domain.pipeline_schema import SCHEMA_DESCRIPTION_PREFIX
 from promptpotter.domain.records.llm_calls import REPLY_KINDS, FiledReply
 from promptpotter.domain.refusal import FAILURE_KINDS, FailureKind
 from promptpotter.domain.said import TONES
+from promptpotter.domain.scoring import WalkedCell
 from promptpotter.domain.spend import LiftWord
 from promptpotter.infrastructure.heartbeat import HEARTBEAT_INTERVAL_S
 from promptpotter.infrastructure.run_state import RECENT_STEP_S
@@ -145,6 +146,9 @@ def _emit_type(annotation: typing.Any) -> str:
             return _array_of(args[0])
         rendered = ", ".join(_emit_type(a) for a in args)
         return f"[{rendered}]"
+    if annotation is WalkedCell:
+        members = typing.get_type_hints(annotation).items()
+        return f"[{', '.join(_emit_type(a) + '?' * (n in annotation._field_defaults) for n, a in members)}]"
 
     if origin is dict:
         # Pydantic JSON keys are always strings on the wire even when typed as int.

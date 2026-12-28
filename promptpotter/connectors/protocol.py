@@ -257,6 +257,9 @@ class Connector:
     cell_attempts: int = SEND_ATTEMPTS
     """Sends in all, the first included: only the backend knows what a resend costs."""
 
+    cell_lost_asks: int = 0
+    """How many of them may follow a send closed unanswered that its backend refuses to resend (`resend_refused`)."""
+
     measured_unit: MeasuredUnit = "sample"
     """Declared, never sniffed off a row."""
 

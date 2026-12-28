@@ -19,7 +19,7 @@ export function OverlapTriggers({ overlap }: { overlap: OverlapReading }) {
               {reading.state === "read"
                 ? `${reading.headline.rate_b_text} on ${fmtCells(reading.b.n)}`
                 : READING_STATE_INFO[reading.state].label}{" "}
-              <HoverCard content={why.detail} focusable>
+              <HoverCard content={why.sentence} focusable>
                 <span>{why.label}</span>
               </HoverCard>
             </>

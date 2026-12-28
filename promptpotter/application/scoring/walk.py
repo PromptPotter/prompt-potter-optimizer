@@ -14,7 +14,7 @@ from promptpotter.application.run_phase_control import Flight, run_control
 from promptpotter.application.run_stop import is_budget_stop
 from promptpotter.application.scoring.race_protocol import WalkView
 from promptpotter.application.scoring.replies import ask
-from promptpotter.application.scoring.sample_measurement import NodeFigures, emit_replayed_step_tokens, measure_sample
+from promptpotter.application.scoring.sample_measurement import emit_replayed_step_tokens, measure_sample
 from promptpotter.application.session import Session
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.arms import degradation_reading
@@ -446,7 +446,7 @@ class Walk:
         def owed(failed: Mapping[str, str] | None) -> Sequence[GraderAsk]:
             # A walk ended since it first asked reads no reply of the row: it asks nothing more.
             ended = failed is not None and sid not in self.asking
-            return () if row is None or ended else self.ctx.evaluator.asks(row, failed or {})
+            return () if row is None or ended else self.ctx.evaluator.asks(replace(row, unanswered=failed or {}))
 
         asking = self.asking[sid] = asyncio.create_task(
             ask(owed, entry), name=f"asking:{sid}", context=self._for_cell(sid)
@@ -457,12 +457,9 @@ class Walk:
     def asks_out(self) -> list[Asking]:
         return [asking for asking in self.asking.values() if not asking.done()]
 
-    def take(
-        self, cell: asyncio.Task[Acquired], figures: NodeFigures | None, filing: list[CycleRecord]
-    ) -> WalkOutcome | None:
-        """The only writer of the rows; raises the cell's own error in its turn, never in its race. *figures*: its
-        point's per-node figures, which an unread replay is metered at. *filing*: what the take moved, which lands in
-        one append with the row's claim and score, however the take ends."""
+    def take(self, cell: asyncio.Task[Acquired], filing: list[CycleRecord]) -> WalkOutcome | None:
+        """The only writer of the rows; raises the cell's own error in its turn, never in its race. *filing*: what the
+        take moved, which lands in one append with the row's claim and score, however the take ends."""
         try:
             acq = cell.result()
             idx = len(self.results)
@@ -473,13 +470,13 @@ class Walk:
                 filing += ctx.claimed(acq.sample)
             else:
                 assert ctx.feed is not None, "a replay is fed"
-                replayed = (acq.cell.pipeline, figures, ctx.feed.cell_key(acq.sample.key))
+                replayed = (acq.cell.pipeline, ctx.feed.cell_key(acq.sample.key))
                 self._for_cell(acq.sample.id).run(emit_replayed_step_tokens, *replayed)
 
             # Before the snapshot below, which names the cell by its answer's address.
             facts = ctx.file(acq.cell)
             # A refused ask raises here, in its row's turn, its answer filed and ungraded; a lost one is unscored.
-            taken = ctx.evaluator.grade(facts, {} if asking is None else asking.result())
+            taken = ctx.evaluator.grade(replace(facts, unanswered={} if asking is None else asking.result()))
             # Asked of every row, replays included: a replay carries the stop its measurement named.
             category = facts.error_category
             stop = ERROR_CATEGORY_INFO[category].refuses if category is not None else None

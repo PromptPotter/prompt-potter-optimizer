@@ -3,26 +3,25 @@ import {
   type HierarchyCandidate,
   type InnerCycleOutline,
   type LineageNode,
-  BENCH_COLUMN_INFO,
   type BenchColumn,
+  type Estimate,
   type OverlapReading,
   type ServedArm,
 } from "@/lib/api/types";
 import type { ViewKeys } from "@/lib/address";
 import type { CandidateBar } from "@/lib/types";
-import { fmtPlotted } from "@/lib/format";
-import { metricLevel } from "./headline-stats";
 import { candidateAt, childNodes, type LineageIndex } from "./lineage-candidates";
 
-// A cycle bar's served standing rate is a fitness, so it is blank under the other metrics.
-export function barLevel(metric: BenchColumn, bar: CandidateBar): number | null {
-  if (bar.withdrawn) return null;
-  if (bar.reading) return metricLevel(metric, bar.reading);
-  return metric === "fitness" ? bar.node.facts.standing_rate : null;
-}
+export type BarLevel = Pick<Estimate, "value" | "point"> & Partial<Pick<Estimate, "ci_lo" | "ci_hi">>;
 
-export function barValueLabel(metric: BenchColumn, bar: CandidateBar): string {
-  return fmtPlotted(BENCH_COLUMN_INFO[metric].unit, barLevel(metric, bar));
+// A cycle bar's level is its selection's rate on the origin panel: a fitness, so blank under the other metrics.
+export function barLevel(metric: BenchColumn, bar: CandidateBar): BarLevel | null {
+  if (bar.withdrawn) return null;
+  if (bar.reading) return bar.reading.own?.[metric] ?? null;
+  const pair = bar.node.facts.standing?.vs_origin;
+  return metric === "fitness" && pair?.state === "read"
+    ? { value: pair.headline.rate_b, point: pair.headline.rate_b_text }
+    : null;
 }
 
 // The round's arms one optimizer call built, each beside the reply item that wrote it, a lookup on two served

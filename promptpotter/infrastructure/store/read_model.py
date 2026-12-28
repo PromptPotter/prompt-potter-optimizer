@@ -7,7 +7,7 @@ import threading
 import weakref
 from bisect import bisect_right
 from collections import OrderedDict, deque
-from collections.abc import Callable, Hashable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Hashable, Iterable, Iterator, Mapping, Sequence
 from functools import partial
 from io import BytesIO
 from itertools import islice
@@ -210,6 +210,8 @@ class _Answer(NamedTuple):
 _KEPT_LOCK = threading.RLock()
 # The last used last: a tail at its key, its path or (path, fold); an answer at its own (`read_fold`, `derived`).
 _KEPT: OrderedDict[Hashable, _LineTail | _Answer] = OrderedDict()
+# Its answers' bytes, counted as they come and go; a tail grows where it stands, so is weighed when asked.
+_ANSWERED = 0
 # Every tail any holder still has, kept or not: a key has one tail while one lives, so what a holder joins to its tail
 # (a projection) is on the tail the next append is given.
 _LIVING: weakref.WeakValueDictionary[Hashable, _LineTail] = weakref.WeakValueDictionary()
@@ -234,22 +236,29 @@ def _lighten() -> None:
     """Past the weight the least used leave, a tail once it laid what it leaves behind (`_LineTail._parting`)."""
     while (tail := _leaving()) is not None:
         try:
-            answers = tail._parting()
+            _keep(tail._parting())
         except Exception:  # noqa: BLE001 -- another file's reader is waiting: this one is read again at its next ask
             logger.warning("%s left memory with no answer kept", tail._path, exc_info=True)
-        else:
-            with _KEPT_LOCK:
-                _KEPT.update(answers)
         finally:
             tail._lock.release()
+
+
+def _keep(answers: Mapping[Hashable, _Answer]) -> None:
+    global _ANSWERED
+    with _KEPT_LOCK:
+        for key, answer in answers.items():
+            left = _KEPT.pop(key, None)
+            _ANSWERED += answer.size - (left.size if isinstance(left, _Answer) else 0)
+            _KEPT[key] = answer
 
 
 def _leaving() -> _LineTail | None:
     """The least used tail past the weight, out of `_KEPT` and its lock taken; ``None`` once what is kept is within it.
     One in use (its lock held, a projection waiting on it) stays, never waited for: this thread may hold it."""
+    global _ANSWERED
     with _KEPT_LOCK:
-        weight = sum(held.size for held in _KEPT.values())
-        if weight <= KEPT_MAX_BYTES:
+        tails = sum(tail.size for key, tail in _LIVING.items() if key in _KEPT)
+        if tails + _ANSWERED <= KEPT_MAX_BYTES:
             return None
         for path in [path for path, tails in _FED.items() if all(tail() is None for tail in tails)]:
             del _FED[path]
@@ -259,7 +268,8 @@ def _leaving() -> _LineTail | None:
             del _KEPT[key]
             if isinstance(held, _LineTail):
                 return held
-            if (weight := weight - held.size) <= KEPT_MAX_BYTES:
+            _ANSWERED -= held.size
+            if tails + _ANSWERED <= KEPT_MAX_BYTES:
                 break
     return None
 
@@ -1107,9 +1117,7 @@ def derived[T](
         size = len(pickle.dumps(value, pickle.HIGHEST_PROTOCOL))
     except Exception:  # noqa: BLE001 -- whatever a value's own pickling raises
         size = ANSWER_BYTES
-    with _KEPT_LOCK:
-        _KEPT[at] = _Answer(signed, asked if awaits(value) else None, value, size)
-        _KEPT.move_to_end(at)
+    _keep({at: _Answer(signed, asked if awaits(value) else None, value, size)})
     _lighten()
     return value
 

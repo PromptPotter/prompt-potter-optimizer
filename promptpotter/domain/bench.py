@@ -13,7 +13,6 @@ from promptpotter.domain.paired_reading import (
     CellSetBasis,
     CellSetName,
     Estimate,
-    MeasurandUnit,
     MeasuredLift,
     PairedReading,
     ReadingState,
@@ -30,6 +29,7 @@ from promptpotter.domain.phases import (
 )
 from promptpotter.domain.round_ending import Reelection
 from promptpotter.domain.said import Said, Tone
+from promptpotter.domain.scoring import GradedParts
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.hashing import stable_hash
@@ -173,7 +173,6 @@ class BenchColumnInfo(NamedTuple):
     label: str
     glyph: str
     title: str
-    unit: MeasurandUnit
 
 
 #: IN PICK ORDER — the tiebreak where the elected column is not among those shown.
@@ -183,13 +182,9 @@ BENCH_COLUMN_INFO: Worded[BenchColumn, BenchColumnInfo] = Worded(
             "fitness",
             "ƒ",
             "Mean per-cell fitness under the scoring formula, over the candidate's measured subset (subset-relative).",
-            "score",
         ),
         "composite": BenchColumnInfo(
-            "composite",
-            "∑",
-            "The composite part of the campaign's evaluator (equals fitness under the defaults map).",
-            "score",
+            "composite", "∑", "The composite part of the campaign's evaluator (equals fitness under the defaults map)."
         ),
     }
 )
@@ -202,6 +197,7 @@ BENCH_HEADLINE: BenchColumn = "fitness"
 class OwnLevel(FrozenModel):
     """One individual's own level on one set of rows, in both columns; never one side of a pair."""
 
+    graded_parts: GradedParts = Field(description="The part each column reads, by its own name.")
     fitness: Estimate | None = Field(description="Mean per-row fitness in the reading evaluator's fitness part's unit.")
     composite: Estimate | None = Field(description="Under the formula, which charges cost and length: never hit rate.")
     n: int = Field(description="Rows carrying a verdict, a prompt-caused miss included: both columns' population.")
@@ -216,35 +212,18 @@ class BenchReading(OwnLevel):
     arm: ArmName = Field(description="The arm graded, as its pass names it; round 0 is the origin.")
     reelection: Reelection | None = Field(description="Who re-elected `arm` past its selector, and why; else null.")
     sp_hash: str = Field(description="The searchpoint scored — the archive's `prompt_fields_id`.")
-    headline: BenchColumn = Field(description="Which column the headline reads.")
-    level: Estimate | None = Field(description="The headline: this reading in its `headline` column, chosen here.")
+    headline: BenchColumn = Field(default=BENCH_HEADLINE, description="Which column `level` is.")
 
-    @classmethod
-    def read(
-        cls, own: OwnLevel, *, arm: ArmName, reelection: Reelection | None, sp_hash: str, headline: BenchColumn
-    ) -> Self:
-        return cls(
-            arm=arm,
-            reelection=reelection,
-            sp_hash=sp_hash,
-            headline=headline,
-            level=own.role(headline),
-            fitness=own.fitness,
-            composite=own.composite,
-            n=own.n,
-        )
+    @computed_field(description="The headline: this reading in the `headline` column.")  # type: ignore[prop-decorator]
+    @property
+    def level(self) -> Estimate | None:
+        return self.role(self.headline)
 
     @property
     def graded_text(self) -> str:
         """THE wording of whom it graded: its arm, and who re-elected it there."""
         stated = self.reelection
         return self.arm.label + ("" if stated is None else f", re-elected by {stated.by.display}")
-
-    @model_validator(mode="after")
-    def _level_is_the_headline_column(self) -> Self:
-        if self.level != self.role(self.headline):
-            raise ValueError("a bench reading's level is its headline column's")
-        return self
 
 
 class LiveCycleRun(NamedTuple):
@@ -406,7 +385,6 @@ class BenchScore(PassAdmission):
 
     bench_size: int
     evaluator_id: str = Field(description="The grader every number here was read under; another grader re-reads.")
-    headline: BenchColumn = Field(description="Which column the headline reads; `vs_origin.headline` is its lift.")
     offered: bool = Field(description="Whether the grade control shows: admitted, or a pass waited on; never inner.")
     subject: BenchSubject | None = Field(description="Whose pass `state` names, where one pass decides it.")
     held_by: str | None = Field(description="The cycle holding the campaign's line, where that is another one.")
@@ -444,19 +422,19 @@ def bench_said(bench: BenchScore, campaign_id: str) -> Said:
     own, pick = bench.origin, bench.selected
     alone = bench.state is ReadingState.NO_SELECTION or pick == own
     if alone and own is not None and own.level is not None:
-        label, sub = f"origin's bench {bench.headline}", "no other prompt is selected to compare"
+        label, sub = f"origin's bench {own.graded_parts.part(BENCH_HEADLINE)}", "no other prompt is selected to compare"
         detail = f"{own.graded_text}, {own.n} of {bench.bench_size} held-out rows"
         return Said(key="bench", tone="quiet", label=label, value=own.level.point, sub=sub, detail=detail)
     if own is not None and pick is not None:
         lifts = [
-            f"{' '.join(lift.measurand.parts)} {lift.estimate.text}"
+            f"{lift.measurand.name} {lift.estimate.text}"
             for role in get_args(BenchColumn.__value__)
             if (lift := bench.vs_origin.lift(role)) is not None
         ]
         return Said(
             key="bench",
             tone="quiet",
-            label=f"bench {bench.headline}",
+            label=f"bench {own.graded_parts.part(BENCH_HEADLINE)}",
             value=" → ".join("—" if r.level is None else r.level.point for r in (own, pick)),
             sub=f"lift {' · '.join(lifts) or '—'}",
             detail=f"origin → {pick.graded_text}, {pick.n} of {bench.bench_size} held-out rows",
@@ -479,8 +457,10 @@ class BenchCurve(FrozenModel):
     """A line's held-out curve: per budget round the standing selection's bench headline, and its area."""
 
     state: ReadingState = Field(description="`read`, or the first unread pass's state, in the order they stood.")
-    origin: float | None = Field(description="The origin's headline on its pass; null where it read nothing.")
-    levels: list[float | None] = Field(description="Per budget round, the standing selection's headline; null unread.")
+    origin: Estimate | None = Field(description="The origin's headline on its pass; null where it read nothing.")
+    levels: list[Estimate | None] = Field(
+        description="Per budget round, the standing selection's headline; null unread."
+    )
     # Per row, the selection's grade averaged over rounds less the origin's: one paired t over rows all passes scored.
     area: MeasuredLift | None = Field(description="Null exactly where `state` is not `read`; never adopting reads 0.")
     rows: dict[str, list[float | None]] = Field(description="By `Sample.key`: origin's grade, then the selection's.")

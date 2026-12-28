@@ -178,7 +178,7 @@ class LLMResponse(StrictModel):
 
     @property
     def unread_sends(self) -> int:
-        return Booked(self.sends).unread_sends
+        return len(Booked(self.sends).unread.sends)
 
 
 # Per send, its whole reply: a reasoning model may think for minutes before its first byte.

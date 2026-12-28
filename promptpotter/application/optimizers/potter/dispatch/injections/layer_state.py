@@ -27,7 +27,7 @@ from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.connector import unit_plural
 from promptpotter.domain.opt_search_point import Locus
 from promptpotter.domain.optimizer_state import CritiqueReadout
-from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState, ReadPair, level_text
+from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState, ReadPair, level_said
 from promptpotter.domain.pipeline_schema import REPLY_FORM_FIELD, SCHEMA_RENAME_PARAM, PipelineNode
 from promptpotter.domain.round import Round
 from promptpotter.domain.search_point import SHOTS_KEY
@@ -265,7 +265,7 @@ def _stand_on_read(reading: PairedReading) -> str:
 _ELECTIONS_HEADER = (
     "ELECTIONS — each round's pick and how it won (locked in on part of its draw, or on the full "
     "draw), else the leader the line moved on to uncrowned, its reads as the parent in the "
-    "rounds after, and the arms it beat; fitness on cells read."
+    "rounds after, and the arms it beat; n the cells read."
 )
 
 
@@ -274,7 +274,7 @@ def _read(rr: Round, key: ArmKey) -> str:
     fitness = None if fold is None else fold.role("fitness")
     if fold is None or fitness is None or not fold.total:
         return "unscored"
-    return f"{level_text(fitness.value, fitness.unit)} on {fold.total}"
+    return level_said(fold.graded_parts.fitness, fitness)
 
 
 def _how_won(rr: Round, key: ArmKey) -> str:

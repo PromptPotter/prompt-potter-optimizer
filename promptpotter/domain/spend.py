@@ -21,7 +21,7 @@ from pydantic_core import CoreSchema
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.paired_reading import ArmKey, level_text
 from promptpotter.domain.strict_model import FrozenModel, NonNegativeWireFloat, PositiveWireFloat, WireInt
-from promptpotter.domain.wire_record import ALWAYS, FLAT, WireRecord
+from promptpotter.domain.wire_record import FLAT, WireRecord
 from promptpotter.shared.measurement_context import MeasurementRole
 from promptpotter.shared.worded import Worded
 
@@ -69,19 +69,11 @@ class TokenAccount(FrozenModel):
         )
 
     @classmethod
-    def from_step_tokens(cls, step_tokens: Mapping[str, StepUsage]) -> TokenAccount | None:
-        """``None`` where the row carries no entries, or where a step reported no count (`StepUsage.counted`), mixed
-        with counted steps or not: "reported nothing" is not "reported zero", and a sum with an unknown part is
-        unknown, never the partial sum."""
-        if not step_tokens or any(usage.counted is None for usage in step_tokens.values()):
-            return None
-        return reduce(operator.add, (usage.tokens for usage in step_tokens.values()))
-
-    @classmethod
-    def from_rows(cls, rows: Iterable[Mapping[str, StepUsage]]) -> TokenAccount | None:
-        """Each row's step tokens summed; ``None`` where no row reported any."""
-        accounts = [a for r in rows if (a := cls.from_step_tokens(r)) is not None]
-        return reduce(operator.add, accounts) if accounts else None
+    def sum(cls, parts: Iterable[TokenAccount | None]) -> TokenAccount | None:
+        """``None`` where there is no part or one is unknown: a sum with an unknown part is unknown."""
+        each = list(parts)
+        counts = [count for count in each if count is not None]
+        return reduce(operator.add, counts) if counts and len(counts) == len(each) else None
 
     def cache_share(self, *, replayed: bool) -> float | None:
         """``None`` where unanswerable, a replay included (its counts are the banked row's); ``0.0`` is a MEASUREMENT."""
@@ -97,12 +89,10 @@ class TokenAccount(FrozenModel):
 class StepUsage:
     # THEIR cache parts; the `cached` flag beside a cell says WE replayed it.
     tokens: TokenAccount = field(default_factory=TokenAccount, metadata=FLAT)
-    estimated: bool = field(default=False, metadata=ALWAYS)
     # What the provider REPORTED it billed; absent where it reported nothing, never our rate's price. On an L4 seat's
     # step, what its node's calls incurred, replays and our rate's prices included; absent where one held no price.
     cost_usd: float | None = None
-    # Where an L4 seat's step has no `cost_usd`: the most its node's calls may have cost, as its run's book counted
-    # them, each unread one at its hold's bound; absent where the book bounds one of them by nothing.
+    # The most what no one read of it may have cost; absent where nothing bounds that.
     at_most_usd: float | None = None
     rate_priced_usd: float | None = None
     # The cost its reply said that reads as none, as `CallPrice.said` keeps one: its bill is unread, its count is not.
@@ -115,7 +105,7 @@ class StepUsage:
     # Why each attempt the node re-asked past stopped, in order (`finish_reason` is its last attempt's); empty
     # where its backend reports none, which is unknown, never "asked once".
     reasked_stops: tuple[str, ...] = ()
-    # The counts above sum every request the node sent; these left and reported no usage (a 5xx).
+    # The counts above sum the requests that reported; these left and reported no usage (a 5xx).
     unreported_attempts: int = 0
 
     @property
@@ -124,15 +114,15 @@ class StepUsage:
         return self.unreported_attempts > 0 or self.said is not None
 
     @property
-    def counted(self) -> TokenAccount | None:
-        """``None`` where every attempt left unreported: its zero counts are no count, never a measured zero."""
-        return None if self.unreported_attempts and self.said is None and not self.tokens.total else self.tokens
+    def used(self) -> TokenAccount | None:
+        """What was reported of it; ``None`` where an attempt left unreported and no other counted a token."""
+        return None if self.unreported_attempts and not self.tokens.total else self.tokens
 
     @property
     def usd(self) -> float | None:
-        """Its bill, else our rate's price, as `CallPrice.usd` reads one; ``None`` where unread or uncounted."""
+        """What *used* cost: its bill, else our rate's price, as `CallPrice.usd` reads one."""
         priced = self.rate_priced_usd if self.cost_usd is None else self.cost_usd
-        return None if self.counted is None else priced
+        return None if self.used is None else priced
 
     @classmethod
     def from_wire(cls, entry: Mapping[str, object]) -> StepUsage:
@@ -419,12 +409,6 @@ class MeterAmount(FrozenModel):
     @classmethod
     def of(cls, amount: Amount) -> MeterAmount:
         return cls(usd=amount.usd, tokens=int(amount.tokens))
-
-
-def replay_bound(send: Budget | None, unread_sends: int | None) -> Budget | None:
-    """THE bound an unread replay meters at: each of its answer's unread sends and the one that answered at *send*,
-    one send's bound; ``None`` where either is unknown, which nothing multiplies."""
-    return None if send is None or unread_sends is None else send.times(unread_sends + 1)
 
 
 NOTHING = Amount(0.0, 0)

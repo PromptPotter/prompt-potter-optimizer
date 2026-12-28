@@ -153,7 +153,7 @@ def test_a_cell_one_account_paid_replays_free_to_another_only_from_a_named_home(
         book = spend_book(1.0, meters="bill", metered_on=ledger.path)
         with _billing_on(ledger, book):
             for answer in account("bob-id").archive.population(cell_entry):
-                emit_replayed_step_tokens(answer.cell.pipeline, None, "replayed")
+                emit_replayed_step_tokens(answer.cell.pipeline, "replayed")
         return replayed_by_bob(), book.count().billed.usd_amount
 
     assert bank_and_replay("") == ([], 0), "one account replayed a cell another paid for"

@@ -1,5 +1,5 @@
-from collections.abc import Collection, Iterable, Mapping, Sequence
-from dataclasses import replace
+from collections.abc import Collection, Mapping
+from functools import cache
 
 from promptpotter.application.pipeline_resolve import drawn_partition, resolved
 from promptpotter.application.session import drawn_bank
@@ -9,7 +9,6 @@ from promptpotter.domain.command_kinds import MINT_FRESH, CommandKind, NextAct
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import MOVES_ROUNDS, CycleState
 from promptpotter.domain.evaluator import Evaluator
-from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pass_kinds import IndividualWalk, individual_cells
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord
@@ -25,39 +24,22 @@ from promptpotter.shared.errors import NotFoundError
 from promptpotter.shared.measurement_context import RoleScope
 
 
-def walked_rows(
-    stores: Stores, cells: Sequence[WalkedCell], evaluator: Evaluator, unanswered: Sequence[str] = ()
-) -> CellSheet:
-    """Replicates kept (one row per sample is ``CellSheet.standing``); the sheet is shared, so read-only. A closed
-    round's rows read as it read them: *unanswered* are the grader requests it held no reply to."""
-    replayed = {answer: was for _, answer, was in cells}
+def walked_rows(stores: Stores, cells: Collection[WalkedCell], evaluator: Evaluator) -> CellSheet:
+    """Replicates kept (one row per sample is ``CellSheet.standing``). A row's grade is kept under its address while its
+    filed answer stands, never under its file, which grows at each cell; it is shared, so read-only."""
+    filed, replies = stores.archive.filed(at.answer for at in cells), cache(stores.evaluator_reuse.signature)
 
-    def read(facts: MeasuredCell, was_replayed: bool) -> MeasuredCell:
-        # Stamped BEFORE the grade, as the walk does: a formula may read the clock.
-        return facts.replayed() if was_replayed else replace(facts, cached=False)
-
-    def grade() -> CellSheet:
-        held = (
-            read(facts, replayed[answer])
-            for facts in walked_answers(stores, cells, cold=evaluator.reads_cold)
-            if (answer := facts.answer) is not None
+    def graded(at: WalkedCell) -> CellSheet:
+        return derived(
+            ("walked_row", stores.archive.base_dir, evaluator.id, at),
+            of=(),
+            sig=filed[at.answer],
+            compute=lambda: evaluator.sheet(walked_answers(stores, [at], cold=evaluator.reads_cold)),
+            awaits=CellSheet.awaits,
+            replies=replies,
         )
-        return evaluator.sheet(held, unanswered)
 
-    return derived(
-        ("walked_rows", stores.archive.base_dir, evaluator.id, tuple(cells), tuple(unanswered)),
-        of=stores.archive.cell_paths(replayed),
-        compute=grade,
-        awaits=CellSheet.awaits,
-        replies=stores.evaluator_reuse.signature,
-    )
-
-
-def walks_sheet(
-    stores: Stores, walks: Iterable[IndividualWalk[WalkedCell]], evaluator: Evaluator, scope: RoleScope
-) -> CellSheet:
-    """One individual's graded rows over its *walks* in *scope*, one per sample."""
-    return walked_rows(stores, individual_cells(walks, scope), evaluator).standing()
+    return evaluator.graded(cell for at in cells if at.answer in filed for cell in graded(at))
 
 
 class LineCells:
@@ -69,7 +51,8 @@ class LineCells:
         self._stores, self._evaluator, self._walks = stores, evaluator, walks
 
     def sheet(self, individual_id: str, scope: RoleScope = RoleScope.REPORT) -> CellSheet:
-        return walks_sheet(self._stores, self._walks.get(individual_id, ()), self._evaluator, scope)
+        cells = individual_cells(self._walks.get(individual_id, ()), scope)
+        return walked_rows(self._stores, cells, self._evaluator).standing()
 
 
 def cycle_bank(stores: Stores, hop: CycleHop) -> Bank:
@@ -104,9 +87,9 @@ def closed_round(
 
 
 def _with_rows(stores: Stores, hop: CycleHop, close: RoundClosedRecord, evaluator: Evaluator) -> Round:
-    def rows(arm: ArmKey, cells: list[WalkedCell]) -> CellSheet:
-        walked = {key for key, _, _ in cells}
-        taken = walked_rows(stores, cells, evaluator, close.unanswered.get(arm, ()))
+    def rows(cells: list[WalkedCell]) -> CellSheet:
+        walked = {at.key for at in cells}
+        taken = walked_rows(stores, cells, evaluator)
         if len(taken) != len(walked):
             kept = {cell.key for cell in taken}
             # The origin has no round before it: only a fresh campaign measures it again.
@@ -117,7 +100,7 @@ def _with_rows(stores: Stores, hop: CycleHop, close: RoundClosedRecord, evaluato
             raise NotFoundError(gone, next_acts=(before if close.round else MINT_FRESH,))
         return taken
 
-    sheets = RoundRows(cells={k: rows(k, v) for k, v in close.cells.items()})
+    sheets = RoundRows(cells={k: rows(v) for k, v in close.cells.items()})
     return close.read_back(sheets)
 
 

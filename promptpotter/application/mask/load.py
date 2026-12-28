@@ -29,7 +29,7 @@ def mask_reading(sheet: CellSheet, elects_on: str) -> MaskReading | None:
         return None
     elected = part_level((sheet,), elects_on, banded=False)
     assert not isinstance(elected, dict), "an election is read on one number per cell"
-    return MaskReading(composite=composite.value, elected=None if elected is None else elected.value)
+    return MaskReading(composite=composite, elected=None if elected is None else elected.value)
 
 
 def load_lineage_spine(stores: Stores, at: CycleHop) -> list[SpineCycle]:

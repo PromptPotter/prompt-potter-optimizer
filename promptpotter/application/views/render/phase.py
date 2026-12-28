@@ -20,14 +20,12 @@ from promptpotter.application.views.render.primitives import (
     render_pipeline_overlay,
 )
 from promptpotter.config.paths import short_form
-from promptpotter.domain.arm_reading import fold_fitness_text
 from promptpotter.domain.bench import bench_said
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CyclePayload
-from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.cycle_result import CycleFinal
 from promptpotter.domain.dashboard_rows import ServedRound
-from promptpotter.domain.paired_reading import CoverageState, ReadPair, level_text
+from promptpotter.domain.paired_reading import CoverageState, ReadPair, level_said
 from promptpotter.domain.phases import STOP_REASON_INFO, PauseCause, StopOutcome, StopReason, stop_said
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.rounds import RoundClosedRecord
@@ -115,7 +113,7 @@ def render_progress_table(rounds: Sequence[Round], series: LevelSeries, parts: G
         rows.append(
             [
                 f"  {rr.round}",
-                fold_fitness_text(fold),
+                "—" if fold is None or (fitness := fold.role("fitness")) is None else fitness.point,
                 0 if fold is None else fold.total,
                 "—" if fold is None or (composite := fold.role("composite")) is None else composite.point,
                 "---" if read is None else "unrated" if isinstance(read, UnreadAbility) else f"{read.theta:+.3f}",
@@ -146,30 +144,17 @@ def round_verdict_basis(round_result: Round) -> list[str]:
     return lines
 
 
-def render_round_stats(round_result: RoundClosedRecord, unit: MeasuredUnit) -> str:
-    lines: list[str] = []
+def render_round_stats(round_result: RoundClosedRecord) -> str:
     fold = round_result.fold
-    fitness = fold_fitness_text(fold)
-    total = 0 if fold is None else fold.total
-    deprecated = 0 if fold is None else fold.deprecated
-    if total == 0:
-        # The scoreboard's first panel row, never a private argmax that can star an arm nobody elected.
-        best = next(
-            (
-                own
-                for row in round_result.ranked()
-                if row.reading.arm.key in round_result.proposed and (own := row.reading.own)
-            ),
-            None,
-        )
-        if best is not None:
-            fitness = "—" if best.fitness is None else best.fitness.point
-
-            total, deprecated = best.n, 0
-    suffix = f"  ({deprecated} deprecated)" if deprecated else ""
+    # The arm it ended on, else the scoreboard's first panel row, never a private argmax that can star another.
+    panel = (row.reading for row in round_result.ranked() if row.reading.arm.key in round_result.proposed)
+    read = (r.own for r in (round_result.headline, *panel) if r is not None)
+    own = next((own for own in read if own is not None and own.n), None)
+    fitness = "no graded cell" if own is None else level_said(own.graded_parts.fitness, own.fitness)
+    suffix = f"  ({fold.deprecated} deprecated)" if fold is not None and fold.total and fold.deprecated else ""
     # A round that proposed nothing measured its origin alone.
     evaluated = f"  |  evaluated: {round_result.candidates_scored} candidates" if round_result.proposed else ""
-    lines.append(_node_line(f"fitness: {fitness} of {unit_count(total, unit)}{suffix}{evaluated}"))
+    lines = [_node_line(f"{fitness}{suffix}{evaluated}")]
 
     h = round_result.health
     if (reading := health_reading(round_result.round, h)) is not None:
@@ -249,8 +234,7 @@ def render_completion(
 
     headline = f"Rounds       {result.n_rounds_after_origin:<15d}"
     if result.final.result_fitness is not None:
-        fitness = level_text(result.final.result_fitness, result.final.result_unit)
-        headline += f"Selected     fitness {fitness} (round {result.final.result_round})"
+        headline += f"Selected     fitness {result.final.result_fitness.point} (round {result.final.result_round})"
     # Repeated under a terminal's readout: a notebook cell has no readout, only this box.
     end = result.end
     fields = [

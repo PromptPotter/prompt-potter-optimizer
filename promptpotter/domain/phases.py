@@ -880,5 +880,3 @@ ERROR_CATEGORY_INFO: dict[ErrorCategory, ErrorCategoryInfo] = {
     ErrorCategory.UNKNOWN: ErrorCategoryInfo(False, None, None),
 }
 assert set(ERROR_CATEGORY_INFO) == set(ErrorCategory), "every ErrorCategory must take a side"
-#: The hole stops a re-measure may heal.
-HEALED_HOLES = frozenset(i.holes for i in ERROR_CATEGORY_INFO.values() if i.holes is not None)
