@@ -83,7 +83,7 @@ class NoiseBand(FrozenModel):
 
 
 class BenchPasses(FrozenModel):
-    """``bench/line.py::read_bench`` is the one reading of these passes."""
+    """``bench/line.py::cycle_bench`` is the one reading of these passes."""
 
     tolerance: int
     origin: BenchPass

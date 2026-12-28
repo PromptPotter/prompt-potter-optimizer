@@ -141,7 +141,7 @@ class RunAdmission(FrozenModel):
 
     @classmethod
     def of(cls, run: RunState, *, launch_refusal: Refusal | None, filable: tuple[CommandKind, ...]) -> RunAdmission:
-        """Read only through `admission.py::admitted`: a verb either input refuses is not offered."""
+        """Read only through `admission.py::admissions`: a verb either input refuses is not offered."""
         info = RUN_PHASE_INFO[run.run_phase]
         pausing = info.action == "pause"
         # The phase's verb is refused by the def its handler raises, read whole.

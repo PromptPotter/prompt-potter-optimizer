@@ -1,7 +1,7 @@
 import asyncio
 import math
 import time
-from collections.abc import AsyncIterator, Callable, Iterator, Sequence
+from collections.abc import AsyncIterator, Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import AsyncExitStack, ExitStack, asynccontextmanager, contextmanager, suppress
 from functools import partial, reduce
 from types import TracebackType
@@ -14,7 +14,7 @@ from promptpotter.application.jobs.launcher.opening import Opening, open_spend_b
 from promptpotter.application.jobs.quota import check_launch_quotas, slot_rate
 from promptpotter.application.jobs.registry import JobRegistry, launch_interrupted
 from promptpotter.application.optimizer_manifest import select_optimizer
-from promptpotter.application.pipeline_resolve import cycle_config, draft_source, source_config
+from promptpotter.application.pipeline_resolve import cycle_config, draft_source, home_files, source_config
 from promptpotter.application.run_phase_control import RunBoundary, close_dead_bench
 from promptpotter.connectors import CONNECTORS
 from promptpotter.connectors.protocol import Connector
@@ -61,11 +61,13 @@ from promptpotter.domain.records.money import Hold, StandingBudgetRecord
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.spend import CYCLE_AXES, MONEY_AXES, NOTHING, Amount, Budget, CeilingMeter, HeldBudget
+from promptpotter.infrastructure.holders import in_flight, read_box
 from promptpotter.infrastructure.llm.spend_book import SpendBook, draws_on
 from promptpotter.infrastructure.llm.wallet import cells_paid_by, coupon_terms, provider_send
 from promptpotter.infrastructure.run_scope import held, run_scope, scoped
-from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERRORS, definition_files, resolve_dataset
-from promptpotter.infrastructure.store.read_model import derived
+from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERRORS, definition_places, resolve_dataset
+from promptpotter.infrastructure.store.io import file_sig
+from promptpotter.infrastructure.store.read_model import derived, derived_rows
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError, DatasetAccessError, NotFoundError, PotterError
 from promptpotter.shared.identity import acting_principal
@@ -86,7 +88,7 @@ def _definition_read(stores: Stores, name: str) -> tuple[str, str | None]:
             return "", str(unread)
 
     try:
-        files = definition_files(resolve_dataset(stores.dataset_roots, name))
+        files = definition_places(resolve_dataset(stores.dataset_roots, name))
     except DatasetAccessError as unread:
         return "", str(unread)
     return derived(("definition_read", *files), of=files, compute=read)
@@ -129,20 +131,31 @@ def resume_ask(
     return LaunchAsk(at, at.campaign, declared, campaign_sends(stores, at), armed, requested, step_rounds)
 
 
-def refuse_money(stores: Stores, asks: Sequence[LaunchAsk]) -> None:
-    """The money refusal of *asks*, each on what the ones before it leave. One on a campaign is asked alone: of its wallet
-    past what the campaign spent, then of the campaign's ceiling, as `admit` reads both."""
+def _money_refusals(
+    stores: Stores, campaign: Campaign | None, asks: Iterable[LaunchAsk], *, stacked: bool
+) -> Iterator[PotterError | None]:
+    """What refuses each of *asks* its money, the account's read once for them all: its wallet past what *campaign*
+    spent, then the campaign's ceiling, as `admit` reads both; *stacked*, each on what the ones before it leave."""
     (money, running), tier = _account_read(stores, JobRegistry.attach(stores.jobs_dir)), tier_ceiling(stores)
-    share = next((campaign_share(stores, ask.campaign, running) for ask in asks if ask.campaign is not None), None)
+    share = None if campaign is None else campaign_share(stores, campaign, running)
     terms, on = coupon_terms(host=stores.identity.host), None if share is None else share.directory
     wallet = wallet_on(money, terms, excluding=None, campaign=on)
     for ask in asks:
         declared, _ = declare_run_budget(ask.declared, armed=ask.armed, requested=ask.requested)
-        if (refused := launch_refusal(wallet, declared, ask.sends, tier=tier, refusing=None)) is not None:
+        if (refused := launch_refusal(wallet, declared, ask.sends, tier=tier, refusing=None)) or share is None:
+            yield refused
+        else:
+            yield ceiling_refusal(money, share, declared, ask.sends, tier=tier)
+        if stacked:
+            wallet = wallet.past(declared, ask, tier=tier)
+
+
+def refuse_money(stores: Stores, asks: Sequence[LaunchAsk]) -> None:
+    """The money refusal of *asks*, each on what the ones before it leave; one on a campaign is asked alone."""
+    on = next((ask.campaign for ask in asks if ask.campaign is not None), None)
+    for refused in _money_refusals(stores, on, asks, stacked=True):
+        if refused is not None:
             raise refused
-        if share is not None and (full := ceiling_refusal(money, share, declared, ask.sends, tier=tier)) is not None:
-            raise full
-        wallet = wallet.past(declared, ask, tier=tier)
 
 
 def refuse_place(stores: Stores, job_registry: JobRegistry, holders: Sequence[JobHolder], hop: CycleHop | None) -> None:
@@ -172,18 +185,58 @@ def refuse_on(stores: Stores, holder: JobHolder, hop: CycleHop | None, *, own_jo
         refuse_taken_cycle(stores, hop, own_job=own_job)
 
 
-def admitted(stores: Stores, at: CampaignCycle, run: RunState) -> RunAdmission:
-    """*run*'s launch half with its reader's kinds joined (the read's own `stores.identity`) and, where it offers a
-    launch, what refuses its press and moves a log its reader hears: its campaign, its cycle and its money. A deploy is
-    the machine's own notice (`machine_status.py::machine_notice`)."""
-    joined = None
-    if RunAdmission.launches(run):
+def run_marks(
+    stores: Stores, campaign: Campaign, runs_on: Mapping[CycleHop, str]
+) -> dict[CycleHop, tuple[object, ...]]:
+    """What the reads of each cycle's head stand on, by the cycle its line runs on now, taken before any is made: its
+    ledger, the presses asked of it, its last claim's job and whether that is in flight, then what its campaign's
+    cycles share, read once for them all: the campaign, its refusal and ceiling, and each file they read past their
+    records. A clock grades a cycle a job holds, so its mark equals no other."""
+    ledgers = {hop: file_sig(stores.campaigns.ledger(hop)) for hop in runs_on}
+    files = [(path, file_sig(path)) for path in (*home_files(stores.root), stores.api_keys.path)]
+    barred, ceiling = campaign_refusal(stores, campaign), stores.campaigns.read_campaign_ceiling(campaign)
+    shared = campaign, barred and Refusal.of(barred), ceiling, files
+    book, jobs = stores.commands.book(), read_box(stores.jobs_dir).jobs
+    marks: dict[CycleHop, tuple[object, ...]] = {}
+    for hop, live in runs_on.items():
+        job = jobs.get(stores.campaigns.claimer(hop) or "")
+        flying = job is not None and in_flight(stores.jobs_dir, job)
+        clock = object() if flying and job is not None and job.hop == hop else None
+        marks[hop] = ledgers[hop], live, book.controls(stores.campaigns.subject(hop)), job, flying, clock, shared
+    return marks
+
+
+def admissions(
+    stores: Stores, campaign: Campaign, marks: Mapping[CycleHop, object]
+) -> dict[CycleHop, tuple[RunState, RunAdmission]]:
+    """Each cycle's run state and its launch half, its reader's kinds joined (the read's own `stores.identity`) and, where
+    it offers a launch, what refuses its press and moves a log its reader hears: its campaign, its cycle and its money.
+    A deploy is the machine's own notice (`machine_status.py::machine_notice`). What a cycle asks is kept while its
+    mark (`run_marks`) stands; the money, which every bill moves, is read once for them all."""
+
+    def asked(hop: CycleHop) -> tuple[RunState, LaunchAsk | Refusal | None]:
+        run = stores.campaigns.run_state(hop)
+        if not RunAdmission.launches(run):
+            return run, None
         try:
-            refuse_on(stores, CampaignLaunch(at.campaign.dataset_name, slot="machine"), at.hop)
-            refuse_money(stores, [resume_ask(stores, at)])
+            refuse_on(stores, CampaignLaunch(campaign.dataset_name, slot="machine"), hop)
+            return run, resume_ask(stores, CampaignCycle(campaign, hop.cycle_id))
         except PotterError as refused:
-            joined = Refusal.of(refused)
-    return RunAdmission.of(run, launch_refusal=joined, filable=filable(stores.identity))
+            return run, Refusal.of(refused)
+
+    rows = derived_rows(("launch asks", stores.base_dir, campaign.campaign_id), marks, asked, lambda _: ())
+    asks = {hop: ask for hop, (_, ask) in rows.items() if isinstance(ask, LaunchAsk)}
+    try:
+        refusals = [*_money_refusals(stores, campaign, asks.values(), stacked=False)] if asks else []
+    except PotterError as unread:
+        refusals = [unread] * len(asks)
+    barred = {hop: ask for hop, (_, ask) in rows.items() if isinstance(ask, Refusal)}
+    barred |= {hop: Refusal.of(refused) for hop, refused in zip(asks, refusals, strict=True) if refused is not None}
+    kinds = filable(stores.identity)
+    return {
+        hop: (run, RunAdmission.of(run, launch_refusal=barred.get(hop), filable=kinds))
+        for hop, (run, _) in rows.items()
+    }
 
 
 class Asked(list[Opening]):

@@ -10,7 +10,6 @@ from dataclasses import replace
 from promptpotter.application.bench.cycle import Cycle
 from promptpotter.application.bench.fork import cut_run_fork, rebased_detail
 from promptpotter.application.bench.line import (
-    LaunchWord,
     bank_campaign_result,
     bench_selection,
     declare_line_bench,
@@ -79,7 +78,7 @@ def close_cycle(
     # Drained on every exit, a raise while banking included: the artifacts name what landed.
     try:
         evaluator = session.evaluator
-        bench = declare_line_bench(session.store, session.at, launch=LaunchWord(ending=end.reason))
+        bench = declare_line_bench(session.store, session.at, ending=end.reason)
         picked = None if cycle is None else cycle.selection
         picked_sp = None if cycle is None else cycle.adopted_point
         spent = round_budget = 0

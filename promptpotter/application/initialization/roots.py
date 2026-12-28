@@ -5,7 +5,6 @@ import re
 import unicodedata
 from functools import partial
 
-from promptpotter.application.bench.line import live_cycle_run
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.cycle_state import CycleState
@@ -90,5 +89,5 @@ def stands_in(stores: Stores, campaign_name: str) -> dict[str, str]:
 
 
 def elected(stores: Stores, root: Campaign) -> bool:
-    picked = live_cycle_run(stores, stores.campaigns.live_cycle(root.root_hop)).selection
-    return picked is not None and picked.round > 0
+    standing = stores.campaigns.standing_rounds(stores.campaigns.live_cycle(root.root_hop), moment=None).standing
+    return standing is not None and standing.selection is not None and standing.selection.round > 0

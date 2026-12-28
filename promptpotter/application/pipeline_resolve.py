@@ -104,7 +104,7 @@ from promptpotter.infrastructure.llm.model_catalogue import catalogue_files
 from promptpotter.infrastructure.llm.pricing import cache_path
 from promptpotter.infrastructure.llm.registry import default_routes, menu
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
-from promptpotter.infrastructure.store.dataset_access import declared_pipelines, resolve_dataset
+from promptpotter.infrastructure.store.dataset_access import DEFAULTS_FILE, declared_pipelines, resolve_dataset
 from promptpotter.infrastructure.store.layout import CampaignLayout
 from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.infrastructure.store.root import Root
@@ -790,9 +790,16 @@ def drawn_partition(campaigns: CampaignStore, hop: CycleHop) -> PartitionRecord:
     return drawn
 
 
+def home_files(root: Root) -> tuple[Path, ...]:
+    """What a cycle's config, optimizer and prices read past its records: the bench's defaults, the model cards and the
+    optimizers' manifests."""
+    home, defaults = root.home, root.install_datasets_root / DEFAULTS_FILE
+    return defaults, snapshot_path(home), cache_path(home), *catalogue_files(home), *manifest_files(root)
+
+
 def resolved(stores: Stores, at: CampaignCycle) -> Resolution:
     """*at*'s resolution off its records alone: its line, the bank its mint drew and its read. It is shared while they
-    and what it reads of its home (the model cards, the optimizers' manifests) stand, so read-only."""
+    and its `home_files` stand, so read-only."""
     hop, root = at.hop, stores.root
     drawn = drawn_partition(stores.campaigns, hop)
     wiring = stores.campaigns.last(hop, RunWiringRecord)
@@ -805,8 +812,7 @@ def resolved(stores: Stores, at: CampaignCycle) -> Resolution:
         replies=stores.evaluator_reuse.held,
         elects_on=None if wiring is None else wiring.elects_on,
     )
-    home = snapshot_path(root.home), cache_path(root.home), *catalogue_files(root.home), *manifest_files(root)
-    return derived(("resolved", root, stores.base_dir, hop), lambda: res, of=home, sig=res)
+    return derived(("resolved", root, stores.base_dir, hop), lambda: res, of=home_files(root), sig=res)
 
 
 def _recorded_read(stores: Stores, hop: CycleHop) -> PipelineRead | FileUnreadableError:

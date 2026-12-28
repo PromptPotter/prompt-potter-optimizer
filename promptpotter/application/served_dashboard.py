@@ -6,7 +6,7 @@ from pydantic import Field, computed_field
 
 from promptpotter.application.bench.fork import next_launch_limits, rounds_remainder
 from promptpotter.application.bench.held_out import derive_verify_samples
-from promptpotter.application.jobs.launcher.admission import admitted
+from promptpotter.application.jobs.launcher.admission import admissions, run_marks
 from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
 from promptpotter.application.scoring.closed_rounds import LineCells, cycle_bank
 from promptpotter.domain.backend import ServedBackpressure
@@ -793,12 +793,12 @@ def served_dashboard(
     ``series`` is the closed series' version the asker holds (`ServedDashboard.series_held`);
     ``samples`` are the picked ones the line is compared on (`Compared`)."""
     cycle_path = cycle_dir_for(stores.base_dir, hop)
-    run = stores.campaigns.run_state(hop)
     seat = stores.campaigns.campaign_cycle(hop)
     campaign = seat.campaign
-    meter = ceiling_meter(campaign.declaration.purpose)
     # The read's own join, never the checkout's: the campaign's refusal moves no ledger.
-    admission = admitted(stores, seat, run)
+    marks = run_marks(stores, campaign, {hop: stores.campaigns.live_cycle(hop).cycle_id})
+    run, admission = admissions(stores, campaign, marks)[hop]
+    meter = ceiling_meter(campaign.declaration.purpose)
     skips = CommandKind.SKIP_SEARCHPOINT in filable(stores.identity)
     skip_refusal = run.skip_refusal.message if run.skip_refusal else ("" if skips else READ_ONLY.message)
 

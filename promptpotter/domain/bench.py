@@ -1,7 +1,7 @@
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from enum import StrEnum
-from typing import Literal, NamedTuple, Self, get_args
+from typing import TYPE_CHECKING, Literal, NamedTuple, Self, get_args
 
 from pydantic import Field, computed_field, model_validator
 
@@ -34,6 +34,9 @@ from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.worded import Worded
+
+if TYPE_CHECKING:
+    from promptpotter.domain.run_standing import RunStanding
 
 
 class DatasetSplit(StrictModel):
@@ -233,13 +236,8 @@ class LiveCycleRun(NamedTuple):
     # A bench pass's bracket stands open on the cycle, and a process still holds it.
     pass_open: bool
     ending: StopReason | None
-    # ``RunStanding.selection``: the origin until a round selects, ``None`` until round 0 closes.
-    selection: ArmName | None
-    rounds_closed: int
-    # ``RunStanding.reelection``: how a layer re-elected `selection`, where one did.
-    reelection: Reelection | None
-    # ``RunStanding.search_usd``: USD incurred at the last close; ``None`` until round 0 closes or unpriced (never 0).
-    search_usd: float | None
+    # ``None`` until round 0 closes.
+    standing: RunStanding | None
 
 
 class PassRefusal(StrEnum):

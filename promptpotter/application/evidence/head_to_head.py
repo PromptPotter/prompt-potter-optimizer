@@ -5,7 +5,7 @@ from typing import Any, Literal, NamedTuple
 
 from pydantic import Field
 
-from promptpotter.application.bench.line import bench_line, line_launches, line_passes, live_cycle_run, read_bench
+from promptpotter.application.bench.line import bench_rows, cycle_bench, line_launches, line_passes
 from promptpotter.application.command_reading import CampaignRoots, RefusedRoot, roots_read
 from promptpotter.application.evidence.subjects import RootRead
 from promptpotter.application.hierarchy_listing import campaign_status
@@ -672,14 +672,12 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
     config, selected = root.resolution.cycle.config, root.resolution.optimizer
     at, hop = root.live, root.live.hop
     passes = line_passes(stores, campaign)
-    run = live_cycle_run(stores, hop)
-    line = bench_line(stores, at, config, run=run)
-    bench, selected_pass = read_bench(stores, passes, evaluator, line=line)
-    drawn = line.drawn
+    bench, drawn = cycle_bench(stores, at, grader=evaluator), drawn_partition(stores.campaigns, hop)
     walked = stores.campaigns.standing_rounds(hop, moment=None)
-    rounds = walked.rounds
+    rounds, standing = walked.rounds, walked.standing
     origin_round = rounds.get(0)
-    electing = None if (pick := run.selection) is None else rounds.get(pick.round)
+    pick = None if standing is None else standing.selection
+    electing = None if pick is None else rounds.get(pick.round)
     election = None if electing is None else electing.election
     # Live off the line's ledgers once a launch has ended: before one, nothing is banked to read.
     launches = line_launches(stores, campaign)
@@ -746,11 +744,13 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
             bench_said=bench_said(bench, campaign_id),
             calls=None if cost is None else cost.calls,
             worked_s=worked_seconds(launches),
-            rounds=run.rounds_closed,
+            rounds=0 if standing is None else standing.rounds_closed,
         ),
         member=member,
         walks=frozenset(selected.member_nodes),
-        selected=selected_pass,
+        selected=None
+        if passes is None or bench.selected is None
+        else bench_rows(stores, hop, drawn, passes, bench.selected.arm.key, evaluator),
         sample_keys=[] if passes is None else passes.origin.sample_keys,
         origin_pairings=stores.campaigns.read(hop, ORIGIN_PAIRINGS),
         windows=windows,

@@ -130,8 +130,9 @@ async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) ->
                         if not run_control().paused(stop):
                             raise
                         banked = line_passes(stores, session.campaign)
-                    score = declare_line_bench(session.store, session.at, launch=None)
+                    score = declare_line_bench(session.store, session.at)
                 except RUN_STOPS as stop:
+                    declare_line_bench(session.store, session.at)
                     raise stop_refused(run_end(stop).reason) from None
                 finally:
                     # The verb's own clock and cost; each pass it sent banked itself as it was graded.

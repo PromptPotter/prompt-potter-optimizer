@@ -5,7 +5,7 @@ from typing import ClassVar
 from promptpotter.application import optimizer_contract as contract
 from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.held_out import measure_noise_floor
-from promptpotter.application.bench.line import LaunchWord, bench_origin, declare_line_bench
+from promptpotter.application.bench.line import bench_origin, declare_line_bench
 from promptpotter.application.datasets.authored import DatasetDefinition
 from promptpotter.application.datasets.loaders import sample_dataset
 from promptpotter.application.datasets.prompts import StartLayer, starting_prompts
@@ -135,7 +135,7 @@ async def origin_gate(ctx: RoundContext, result: Round, _cut: StopLoop | None) -
             passes = cycle.bench_passes
             paid_by = session.backend_client.cells_paid_by(session.pipeline_params)
             book.set_aside(passes.reserve_usd, passes.reserve_tokens, paid_by=paid_by)
-    declare_line_bench(session.store, session.at, launch=LaunchWord(ending=None))
+    declare_line_bench(session.store, session.at)
 
 
 def origin_gate_passed(session: Session, round_num: int) -> bool:

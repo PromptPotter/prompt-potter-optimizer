@@ -49,6 +49,7 @@ from promptpotter.infrastructure.store.account_trail import bank_before_removal
 from promptpotter.infrastructure.store.command_log import CommandLog
 from promptpotter.infrastructure.store.io import (
     claim_dir,
+    file_sig,
     make_dirs,
     remove_bare_dir,
     rmtree_robust,
@@ -71,6 +72,7 @@ from promptpotter.infrastructure.store.read_model import (
     LedgerIndex,
     Moment,
     Projection,
+    derived_rows,
     money_on,
     read_file,
     read_fold,
@@ -581,9 +583,12 @@ class CampaignStore:
         return holder_of(self._jobs_dir, hop, self.claimer(hop))
 
     def campaign_cycles(self, campaign_id: str) -> list[tuple[CycleHop, CycleIndex]]:
-        """Each cycle of *campaign_id* whose ledger folds to an index."""
-        hops = self.campaign_cycle_hops(campaign_id)
-        return [(hop, index) for hop in hops if (index := self.load(hop, moment=None)) is not None]
+        """Each cycle of *campaign_id* whose ledger folds to an index, kept while that ledger stands: what a fork reads of
+        its parent's is cut where it forked. Shared, so read-only."""
+        signed = {hop: file_sig(self.ledger(hop)) for hop in self.campaign_cycle_hops(campaign_id)}
+        key = ("indexes", self._base_dir, campaign_id)
+        rows = derived_rows(key, signed, partial(self.load, moment=None), lambda _: ())
+        return [(hop, index) for hop, index in rows.items() if index is not None]
 
     def _stub_deletion_blocked(self, hop: CycleHop) -> str | None:
         """What makes *hop* no stub; whether a run or a pass holds it is asked of each delete under

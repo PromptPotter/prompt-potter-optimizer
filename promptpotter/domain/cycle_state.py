@@ -143,7 +143,7 @@ class CycleFacts(NamedTuple):
     taken_forks: frozenset[str] = frozenset()
     error: ErrorRecord | None = None
     spawned_by: SpawnedBy | None = None
-    # The last bench a run declared: its close's, which carries the run's own word on its ending.
+    # The last bench a run or a held-out pass declared; none while a bench pass graded since has declared none.
     bench: BenchScore | None = None
     # The newest round a verify of its own graded: a fork stands on its parent's measurements, not its assurance.
     verified: int | None = None
@@ -214,6 +214,8 @@ def _fact(held: CycleFacts, record: _CycleFact) -> CycleFacts:
             held = held._replace(bench=record.bench)
         case PassGradedRecord(reading=VerifyReading(), verification=taken):
             held = held._replace(verified=max(taken.arm.round, held.verified or 0))
+        case PassGradedRecord(verification=BenchPass()):
+            held = held._replace(bench=None)
         case ArmActRecord() | PhaseRecord() | RoundClosedRecord() | PassGradedRecord():
             pass
         case _:
@@ -767,6 +769,9 @@ class CycleState:
     def facts(self) -> CycleFacts:
         """The cycle's own: its mint, its standing stop and end, its failure and its final."""
         return self._facts
+
+    def run_standing(self) -> RunStanding | None:
+        return self.standing.standing
 
     def waiting_since(self) -> float | None:
         return None if self._waiting is None else self._waiting.since

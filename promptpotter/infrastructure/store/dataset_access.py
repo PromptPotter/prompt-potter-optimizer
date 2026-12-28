@@ -14,7 +14,7 @@ from pydantic import Field, StrictBool, StringConstraints, TypeAdapter, Validati
 
 from promptpotter.domain.campaign_config import ConfigPatch
 from promptpotter.domain.dataset_name import validate_dataset_name
-from promptpotter.domain.pipeline_schema import DEFAULT_PIPELINE
+from promptpotter.domain.pipeline_schema import ANSWER_TERMS_FILE, DEFAULT_PIPELINE
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.infrastructure.store.io import (
@@ -103,15 +103,16 @@ def _layer_file(directory: Path, leaf: Path) -> Path:
 
 
 def definition_files(dataset: ResolvedDataset) -> list[Path]:
-    """Every file a definition reads, so a cache keyed on them sees any layer's edit."""
+    """Each layer a definition is laid from, root first."""
     return [_layer_file(d, dataset.directory) for d in definition_chain(dataset)]
 
 
 def definition_places(dataset: ResolvedDataset) -> list[Path]:
-    """What a definition's version stands on: each file it reads, and in each directory above it, the install's
-    root included, either file that would be that one's layer, standing or not, so a wait hears a layer appear."""
-    layers = (d / name for d in (dataset.install_root, *_between(dataset)) for name in (FAMILY_FILE, DEFINITION_FILE))
-    return list(dict.fromkeys((*definition_files(dataset), *layers)))
+    """What a definition's version stands on: each layer it is laid from, and in each directory of its path, the
+    install's root included, every file one is read from, standing or not, so a wait hears one appear."""
+    dirs, names = (dataset.install_root, *_between(dataset), dataset.directory), (FAMILY_FILE, *_DEFINITION_SET)
+    read = (d / name for d in dirs for name in (*names, ANSWER_TERMS_FILE))
+    return list(dict.fromkeys((*definition_files(dataset), *read)))
 
 
 class DatasetCard(FrozenModel):
