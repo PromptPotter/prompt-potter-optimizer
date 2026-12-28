@@ -50,7 +50,7 @@ def reclaim_orphan_inner_trees(root: Root) -> list[str]:
                 continue
             account = build_stores(default_identity(workspace.name), root=root).campaigns
             holder = account.in_inner_tree(owner[:-1]) if len(owner) > 1 else account
-            if holder.load(owner[-1], moment=None) is not None:
+            if holder.load(owner[-1]) is not None:
                 continue
             try:
                 account.delete_inner_tree(owner)

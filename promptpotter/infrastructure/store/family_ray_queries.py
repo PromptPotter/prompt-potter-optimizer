@@ -77,6 +77,7 @@ def _step(key: str, path: CyclePath, row: RayRow, gap_before_s: float) -> Hierar
             host=None
             if host is None
             else Subject.of(path[:-1])._replace(round=host.round, candidate_id=host.arm).address,
+            scored=row.row.scored,
         ),
     )
 

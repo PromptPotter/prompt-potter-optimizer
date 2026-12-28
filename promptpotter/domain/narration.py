@@ -45,9 +45,9 @@ from promptpotter.domain.records.rounds import (
 )
 from promptpotter.domain.records.run_phase import ArmsGate, ErrorRecord, PhaseRecord, Running, RunPhaseRecord
 from promptpotter.domain.said import Said, Tone
-from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell
+from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell, SampleStatus, sample_status
 from promptpotter.domain.spend import prefix_reading
-from promptpotter.domain.strict_model import StrictModel
+from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.clock import duration_words
 from promptpotter.shared.worded import Worded
 
@@ -131,6 +131,16 @@ Lifetime = Literal["status", "hold", "round", "run"]
 type _Wait = str | tuple[int | None, ArmKey | None, int]
 
 
+class ScoredRow(FrozenModel):
+    """The row a scored line is about, as its mark stood under the basis it landed on."""
+
+    # Its slot in the bank its cycle drew.
+    position: int
+    status: SampleStatus
+    # The archive's address of its answer; ``None`` where nothing was filed.
+    answer: str | None
+
+
 class Narrated(NamedTuple):
     """One record's line, composed once: the readout writes it, the chat keeps it while it lives."""
 
@@ -138,6 +148,7 @@ class Narrated(NamedTuple):
     lifetime: Lifetime
     round: int | None
     arm: ArmKey | None
+    scored: ScoredRow | None
     # The narration's clocks when it was said, which `Narration.lives` reads.
     declared: int
     launched: int
@@ -319,6 +330,12 @@ def row_basis(basis: FoldBasis | None, record: SampleScoredRecord) -> FoldBasis:
     return basis
 
 
+def _scored_row(record: SampleScoredRecord, basis: FoldBasis | None) -> ScoredRow:
+    cell = record.result
+    status = sample_status(cell, row_basis(basis, record).evaluator.graded_parts)
+    return ScoredRow(position=record.position, status=status, answer=cell.facts.answer)
+
+
 def blocks_said(arms: Iterable[StandingArm]) -> list[Said]:
     """The first block a round's *arms* raced and each one ended in: how many took it, whom it cut, how many survive."""
     # An arm's own walk ended in the block its cells reach, its race's catch-ups aside.
@@ -386,8 +403,9 @@ class Narration:
         if (line := self._line(key, record, arms, moved, closes, live, basis)) is None:
             return None
         tone, label, detail, lifetime, at, arm = line
+        scored = _scored_row(record, basis) if isinstance(record, SampleScoredRecord) else None
         said = Said(key=key, tone=tone, label=label, detail=detail)
-        return Narrated(said, lifetime, at, arm, self._declared, self._launched, self._entered)
+        return Narrated(said, lifetime, at, arm, scored, self._declared, self._launched, self._entered)
 
     def _line(
         self,

@@ -576,6 +576,16 @@ class GradedCell:
         return {**self.facts.ledger_wire(), **self.grade.wire()}
 
 
+def sample_status(cell: GradedCell, graded_parts: GradedParts) -> SampleStatus:
+    """`ERR` and `UNSC` are asked BEFORE the grade: a charged errored row holds its role parts' bottoms, which read
+    as a MISS; the `hit` role's part reads the rest."""
+    if cell.facts.errored:
+        return "ERR"
+    if not cell.scored(graded_parts.hit):
+        return "UNSC"
+    return "HIT" if cell.value(graded_parts.hit) else "MISS"
+
+
 def measured_cells(rows: Iterable[GradedCell], part: str) -> set[str]:
     """The keys of the cells in *rows* that hold *part*."""
     return {cell.key for cell in rows if cell.scored(part)}

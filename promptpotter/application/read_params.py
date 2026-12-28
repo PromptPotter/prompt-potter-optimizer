@@ -73,7 +73,7 @@ from promptpotter.application.hierarchy_listing import (
     store_subject,
     store_version,
 )
-from promptpotter.application.hierarchy_subtree import hierarchy_subtree, subtree_moment
+from promptpotter.application.hierarchy_subtree import hierarchy_subtree
 from promptpotter.application.jobs.launcher.admission import account_wallet
 from promptpotter.application.jobs.machine_status import MachineStatusResponse, machine_status
 from promptpotter.application.jobs.quota import QuotaStatus, quota_status
@@ -127,7 +127,6 @@ from promptpotter.domain.cycle_paths import (
     CycleAddress,
     CyclePath,
     Subject,
-    decode_cycle_path,
     parse_lens,
     parse_sample_ids,
 )
@@ -665,8 +664,7 @@ class HierarchySubtreeParams(ReadParams, read=ReadKind.HIERARCHY_SUBTREE, route=
     """The entry at ``address`` with every level under it: cycles, rounds, candidates, and each
     inner campaign's outline; an inner campaign is read whole at its own address.
 
-    ``at`` is a line of the ledger of ``at_cycle``: a cycle minted later is not in the subtree,
-    and run-state stays live. ``lens`` re-grades rows with one part of the evaluator laid anew
+    ``lens`` re-grades rows with one part of the evaluator laid anew
     (``evaluator:<name>=<expression>``), or with early abort off (``abort:all_off``); without one, the subtree is the
     raw read. Not found where no entry stands at ``address``.
 
@@ -678,8 +676,6 @@ class HierarchySubtreeParams(ReadParams, read=ReadKind.HIERARCHY_SUBTREE, route=
     lens: str | None = Field(
         default=None, max_length=4096, description="`evaluator:<name>=<expression>` or `abort:<variant>`"
     )
-    at: int | None = Field(default=None, ge=0, description="A line of `at_cycle`'s own ledger")
-    at_cycle: str | None = Field(default=None, description="A whole cycle path, root hop included; absent, the root's")
 
     def stores(self, caller: Caller) -> Stores:
         return _addressed(caller, self.address)
@@ -703,13 +699,8 @@ class HierarchySubtreeParams(ReadParams, read=ReadKind.HIERARCHY_SUBTREE, route=
         return FoldedLogs.of(entry_logs(*held) for held in read), lambda: self.answer(caller)
 
     def answer(self, caller: Caller) -> HierarchyEntry:
-        stores = self.stores(caller)
-        return hierarchy_subtree(
-            stores,
-            self.address,
-            parse_lens(self.lens, allow_abort=True) if self.lens else None,
-            moment=subtree_moment(stores, self.address, self.at, decode_cycle_path(self.at_cycle)),
-        )
+        lens = parse_lens(self.lens, allow_abort=True) if self.lens else None
+        return hierarchy_subtree(self.stores(caller), self.address, lens)
 
 
 class CycleDashboardParams(
@@ -726,9 +717,7 @@ class CycleDashboardParams(
 
     def served(self, cycle: ViewedCycle) -> ServedDashboard | WarmingDashboard:
         """Off a cycle already viewed, which a door reads its validator from first."""
-        return served_dashboard(
-            cycle.stores, cycle.hop, at=self.at, series=self.series, samples=parse_sample_ids(self.samples)
-        )
+        return served_dashboard(cycle.stores, cycle.hop, series=self.series, samples=parse_sample_ids(self.samples))
 
     def answer(self, caller: Caller) -> ServedDashboard | WarmingDashboard:
         return self.served(self.viewed(caller))
@@ -738,14 +727,12 @@ class CycleRoundParams(_LeafServed, read=ReadKind.CYCLE_ROUND, route="/cycles/{a
     """One round: a closed one's last close's arms and verdict, or the one no file holds yet.
 
     A fork answers for the rounds it inherited; any other round is not found.
-    ``at`` is the dashboard read's: the round as it stood at that line of the cycle's own ledger.
     """
 
     round_num: int = Field(ge=0)
-    at: int | None = Field(default=None, ge=0, description="A line of the leaf cycle's own ledger")
 
     def served(self, cycle: ViewedCycle) -> RoundView:
-        if (round_ := served_round(cycle.stores, cycle.hop, self.round_num, moment=cycle.moment(self.at))) is None:
+        if (round_ := served_round(cycle.stores, cycle.hop, self.round_num)) is None:
             raise NotFoundError(f"Round {self.round_num} of '{cycle.hop.address}' is not served")
         return round_
 
@@ -1045,7 +1032,7 @@ class DatasetCellsParams(
     render="application.views.render.answers:measurement_log",
 ):
     def scoped(self, stores: Stores) -> CellsScope:
-        return cells_scope(stores, self.name, scope=self.scope, at=self.at, address=self.address)
+        return cells_scope(stores, self.name, scope=self.scope, address=self.address)
 
     def logged(self, cells: CellsScope) -> CellsResponse:
         """Resolved here, lazily: `folds` builds the scope on every poll, an unmoved one
