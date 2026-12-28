@@ -33,7 +33,7 @@ from promptpotter.application.scoring.formula.compiler import own_parts
 from promptpotter.application.scoring.formula.matchers import FIELD_SHARE, FIELD_VERDICTS, fitting_texts
 from promptpotter.connectors import upload_choices
 from promptpotter.domain.bank import Bank
-from promptpotter.domain.campaign_config import CampaignConfig, OptimizationConfig
+from promptpotter.domain.campaign_config import CampaignConfig, OptimizationConfig, RunGoal
 from promptpotter.domain.checkin_draft import (
     DraftFile,
     HeldDraft,
@@ -96,6 +96,7 @@ class DraftCampaignWire(StrictModel):
     draft_id: str
     held: HeldDraft
     config: CampaignConfig = Field(description="What Start declares: the draft's partial config laid over its basis.")
+    goal: RunGoal | None = Field(description="What the run serves; null where it optimizes an optimizer (L4).")
     pipeline: CampaignPipelineResponse = Field(description="`GET /campaigns/{id}/pipeline`'s answer, off the draft.")
     proposals: list[RaisedCommand] = Field(description="What the upload's own rows propose, recomputed per read.")
     answer_terms_size: int = Field(description="A count: a library runs to tens of thousands.")
@@ -294,6 +295,7 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         draft_id=draft.draft_id,
         held=draft,
         config=config,
+        goal=None if source.connector.self_optimization else RunGoal.of(config),
         pipeline=resolve_pipeline_for_draft(stores, draft, pipeline),
         answer_terms_size=len(draft.answer_terms),
         files=[HeldFile(**file.model_dump(exclude={"text"})) for file in draft.files],

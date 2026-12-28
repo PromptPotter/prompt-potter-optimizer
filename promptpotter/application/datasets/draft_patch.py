@@ -16,8 +16,9 @@ from promptpotter.application.pipeline_resolve import (
     source_config,
     source_served,
 )
+from promptpotter.application.scoring.sample_measurement import measured_cell_price
 from promptpotter.domain.bench import partition_bank, upload_bench
-from promptpotter.domain.campaign_config import CAMPAIGN_RULE
+from promptpotter.domain.campaign_config import CAMPAIGN_RULE, RunGoal, timed_text
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, OriginResolution, UploadBasis
 from promptpotter.domain.draft_edit import START_RULE, EditDraftPatch, NodeOutputEdit, StartAsked
 from promptpotter.domain.layer_fold import Layer, fold_layers
@@ -75,8 +76,10 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         changes["fixed_answers"] = patch.fixed_answers
     was = draft_pipeline(stores, draft, held)
     config = draft.config
-    sent = {} if patch.config is None else patch.config.stated
-    if patch.config is not None:
+    sent = {} if patch.config is None else dict(patch.config.stated)
+    if timed := _timed(stores, was, patch.within_s):
+        sent["evaluator"] = {**_block(sent.get("evaluator")), **timed}
+    if sent or patch.config is not None:
         provenance |= _operator_laid(sent)
         source = draft_source(stores, draft)
         # An upload's definition is written off the draft itself, so it sets no call beneath it.
@@ -100,6 +103,8 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         if sent.keys() & {"evaluator", "optimization"}:
             # Proven here, so a map no cell could be graded by, or a knob's text it cannot read, is refused, never stored.
             laid.proven_evaluator()
+        if patch.within_s and laid.optimizer.elects_on(parts := laid.cycle.config.graded_parts) == parts.fitness:
+            raise OperatorInputError(f"patch.within_s: the typed `elects_on: {parts.fitness}` stands; lift it first.")
         changes["config"] = _locks_follow_schema(config, was, laid)
     if (task := _task(draft, patch)) is not None:
         changes["raw_task_description"] = task
@@ -121,6 +126,23 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
     if changes.keys() & {"column_query", "column_ground_truth"} or sent.keys() & {"dataset_split", "run_seed"}:
         edited = await asyncio.to_thread(drafted_split, stores, edited)
     return edited, served
+
+
+def _timed(stores: Stores, was: Resolution, within_s: float | None) -> dict[str, str | None]:
+    """The composite an answer time lays (`RunGoal`), cleared at 0; refused where none could be asked or read."""
+    goal, parts = RunGoal.of(was.cycle.config), was.cycle.config.graded_parts
+    if within_s is None or (within_s == 0 and goal.within_s is None):
+        return {}
+    price = measured_cell_price(stores, was.bank.dataset_hash, was.params) if within_s and was.bank else None
+    if goal.formula is not None:
+        why = f"this campaign's own formula stands, `{goal.formula}`"
+    elif was.connector.self_optimization:
+        why = "a cell here is a whole inner run, which no answer time is asked of"
+    elif price is not None and price.seconds is None:
+        why = f"{was.connector.name} reports no answer time, so none can be scored"
+    else:
+        return {parts.composite: timed_text(parts.fitness, within_s) if within_s else None}
+    raise OperatorInputError(f"patch.within_s: {why}.")
 
 
 def _task(draft: DraftFile, patch: EditDraftPatch) -> str | None:

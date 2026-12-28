@@ -1,5 +1,6 @@
 import functools
 import json
+import re
 import sys
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
@@ -660,6 +661,13 @@ class ManifestSelection:
                 held = value if isinstance(value, list) else [value]
                 out += [KnobText(node, name, text, marker, name not in laid) for text in held]
         return tuple(out)
+
+    def picks_on(self, named: str, part: str) -> dict[str, Any]:
+        """The config whose selector reads *part* where a text it ships names *named*; a typed text stands."""
+        name, word = self.selector.name, re.compile(rf"\b{re.escape(named)}\b")
+        shipped = {t.knob: t.text for t in self.knob_texts if t.node == name and t.shipped}
+        laid = {knob: word.sub(part, text) for knob, text in shipped.items() if word.search(text)}
+        return {"optimization": {"nodes": {name: {"config": laid}}}} if laid else {}
 
     @property
     def tests_parent(self) -> bool:

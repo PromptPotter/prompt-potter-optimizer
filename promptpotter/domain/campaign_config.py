@@ -1,3 +1,4 @@
+import re
 import types
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
@@ -19,13 +20,14 @@ from pydantic.fields import FieldInfo
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
+from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.bench import BenchColumn, BenchTrigger, DatasetSplit
 from promptpotter.domain.cell_rows import HardSampleOrder
 from promptpotter.domain.layer_fold import Folded, Layer, ScopedBy, Unbounded, fold_layers, is_block, rules_of, value_at
 from promptpotter.domain.phase_acts import Coupling
 from promptpotter.domain.pipeline_params import NEEDED, CallPatch, OperatorPatch
 from promptpotter.domain.pipeline_schema import LOCKED_AT_START, KeyLock, ManifestNodeOverlay, PipelineSchema, closing
-from promptpotter.domain.scoring import MAX_PASS_ROWS, GradedParts
+from promptpotter.domain.scoring import MAX_PASS_ROWS, CellSheet, GradedParts
 from promptpotter.domain.spend import LIFTABLE, LIFTED, Budget
 from promptpotter.domain.strict_model import FrozenModel, StrictModel, as_read
 
@@ -200,7 +202,7 @@ class OptimizationConfig(StrictModel):
     halt_at_fitness: Annotated[_Level | None, LIFTABLE, Knob(Estimand.STOPPING)] = Field(
         None,
         description=(
-            "Stop ``target_hit`` once the adopted prompt's own fitness reaches this at its lower bound, read on "
+            "Stop ``target_hit`` once the adopted prompt's own fitness (its composite under an answer time) reaches this at its lower bound, read on "
             "the rounds that measured it again after it won; before one did, no stop. A layer's ``unbounded`` states no such stop, "
             "over one a layer below declares. Refused on a root of a comparison, which stops only on its record's rule."
         ),
@@ -519,3 +521,34 @@ def refuse_past(door: Literal["check-in", "root", "fork", "rebase"], config: Con
     if (stray := next(strays(config.stated, ""), None)) is not None:
         raise ValueError(f"a {door} sets no `config.{stray}`: {elsewhere}")
     return config
+
+
+def timed_text(fitness: str, within_s: float) -> str:
+    """The composite under an answer time, never under half, so no slow right answer falls to a wrong one."""
+    return f"{fitness} * keep(latency, 0.5, {within_s:g})"
+
+
+class RunGoal(FrozenModel):
+    right: float = Field(description="The share right the run stops at (`halt_at_fitness`); 1 where it states no stop.")
+    within_s: float | None = Field(description="The seconds an answer keeps its full score, 3/4 at twice; null: any.")
+    formula: str | None = Field(description="The composite's text where a person wrote their own; it stands over both.")
+
+    @classmethod
+    def of(cls, config: CampaignConfig) -> RunGoal:
+        parts, halt = config.graded_parts, config.optimization.halt_at_fitness
+        text = config.evaluator.get(parts.composite, parts.fitness)
+        timed = re.fullmatch(rf"{re.escape(parts.fitness)} \* keep\(latency, 0\.5, (\d+\.?\d*)\)", text)
+        own = None if timed or parts.fitness in {text, parts.composite} else text
+        return cls(right=1.0 if halt is None else halt, within_s=float(timed[1]) if timed else None, formula=own)
+
+    @property
+    def said(self) -> str:
+        speed = "any speed" if self.within_s is None else f"within {self.within_s:g} s"
+        return f"{self.right * 100:g} % right, {speed if self.formula is None else f'scored by {self.formula}'}"
+
+    def met(self, rows: CellSheet, position_of: Mapping[str, int]) -> str:
+        """Which of *rows* kept the answer time, each as it was measured; one that carries no time is not counted."""
+        took = {position_of[k]: s for k, cell in rows.by_key().items() if (s := cell.facts.cost_s) is not None}
+        late = [f"{sample_tag(k)} ({s:.1f} s)" for k, s in sorted(took.items()) if self.within_s and s > self.within_s]
+        kept = f"goal {self.said}: {len(took) - len(late)} of {len(took)} rows in time"
+        return f"{kept}, late: {', '.join(late)}" if late else kept

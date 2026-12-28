@@ -54,6 +54,7 @@ from promptpotter.application.views.render.sample import fmt_query_result
 from promptpotter.config.paths import short_form
 from promptpotter.domain.arms import Concluded, Cut, Measured, Measuring, Proposed, arm_elimination, draft_rows
 from promptpotter.domain.bench import bench_said
+from promptpotter.domain.campaign_config import RunGoal
 from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_state import LEDGER_SPEND, RESOLVED_RUN, STANDING_ROSTER, CycleState
 from promptpotter.domain.dashboard_rows import ServedRound
@@ -99,7 +100,7 @@ def launch_header(session: Session) -> list[str]:
     connector is never dialled, so no URL is claimed for it."""
     connector, steps = session.backend_client.connector, list(session.pipeline_params.steps or [])
     wire = "no wire" if connector.execution == "in_process" else session.backend_client.base_url
-    chain = session.bound_resolution.chain
+    chain, goal = session.bound_resolution.chain, RunGoal.of(session.bound_resolution.cycle.config)
     prompts, params = {n.name: n.open_prompt_fields for n in chain.prompt_nodes()}, chain.node_param_keys()
     moves = {n.name: [*prompts.get(n.name, ()), *sorted(params.get(n.name, ()))] for n in chain.declared_nodes}
     nodes = f"{len(steps)} node{'s' if len(steps) != 1 else ''}" + (f" ({', '.join(steps)})" if steps else "")
@@ -113,6 +114,7 @@ def launch_header(session: Session) -> list[str]:
         f"  backend   {connector.name} ({connector.execution}) · {wire}",
         f"  dataset   {session.measured_dataset} ({len(session.bank.samples)} queries)",
         *([] if answers is None else [f"  answers   {answers}"]),
+        *([] if connector.self_optimization else [f"  goal      {goal.said}"]),
         f"  pipeline  {nodes}",
         f"  may move  {' · '.join(f'{node}: {", ".join(keys)}' for node, keys in moves.items() if keys) or 'nothing'}",
         f"  campaign  {campaign} · {short_form(session.store.campaigns.campaign_root_dir(campaign))}",
@@ -509,9 +511,9 @@ class ReadoutProjection(CheckinReadout):
         for line in render_round_repairs(audit):
             self._write(line)
         self._write(render_advance_status(election, standing.rounds_without_advance))
-        knobs = cycle_config(self._stores, self._bound.at).config.optimization
-        if (target := knobs.halt_at_fitness) is not None:
-            floor, reread = ceiling_floor(self._rounds())
+        config = cycle_config(self._stores, self._bound.at).config
+        if (target := config.optimization.halt_at_fitness) is not None:
+            floor, reread = ceiling_floor(self._rounds(), config)
             armed = "unarmed: no round re-read the adopted pick yet" if floor is None else f"{floor:.3f} bound"
             self._write(_node_line(f"Ceiling stop at {target:g}: {armed} ({reread} re-read cells)"))
         self._write(_node_bottom())

@@ -68,7 +68,7 @@ The shipped text, `lift(fitness, over=adopted) > 0 and wins(fitness, over=adopte
 over=adopted)`, crowns that lift above zero where the cells won outnumber the lost: its interval is
 information, which the advance reads, so a point crown whose interval spans
 zero closes `NOT_SEPARATED` and the line moves all the same. The election ships `elects_on: fitness`
-and floors coverage on the pairing's scored cells (`PairedElection.elects_on`): no θ rides
+(under an answer time both texts name the composite) and floors coverage on the pairing's scored cells (`PairedElection.elects_on`): no θ rides
 the round's statement. Two ablations of the crown: `sign_test(fitness, over=rivals)`, the exact
 paired sign test on the discordant verdicts, Holm-corrected across the round's arms, and
 `e_process(fitness, over=rivals)`, a uniform-mixture e-value on the same discordance at `arms / α`, valid
