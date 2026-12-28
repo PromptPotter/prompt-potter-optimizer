@@ -492,10 +492,7 @@ async def _crowned(ctx: RoundContext, measured: MeasuredRound, selection: Select
     """The bench's close of the election: the round's result, gated by its plan, then absorbed."""
     cycle = ctx.cycle
     result = _round_result(
-        ctx,
-        measured,
-        selection,
-        elects_on=cycle.session.optimizer.elects_on(cycle.session.evaluator_setup.evaluator.graded_parts),
+        ctx, measured, selection, elects_on=cycle.session.optimizer.elects_on(cycle.session.evaluator.graded_parts)
     )
     append_record(PhaseRecord(phase=CampaignPhase.SELECT, step="exit", round=ctx.round_num))
     # A round its gate halts is unwound and re-run, never crowned.

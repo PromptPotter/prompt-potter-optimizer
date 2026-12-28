@@ -11,9 +11,11 @@ from promptpotter.application.pipeline_resolve import cycle_config, drawn_partit
 from promptpotter.application.scoring.closed_rounds import LineCells, cycle_bank
 from promptpotter.domain.backend import ServedBackpressure
 from promptpotter.domain.bank import sample_tag
+from promptpotter.domain.bench import BenchColumn
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.command_payloads import UNARMED, LookaheadAbreast, LookaheadCells
+from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import LEDGER_SPEND, CycleState, LedgerSpend
 from promptpotter.domain.dashboard_fold import ActiveNode, DashboardFacts, LiveDashboard, WaitingOn
@@ -42,6 +44,8 @@ from promptpotter.domain.phases import (
     RunState,
     StopReading,
 )
+from promptpotter.domain.records.provider import Flight
+from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrift
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend import (
     CAP_AXIS_INFO,
@@ -265,6 +269,18 @@ class Compared(StrictModel):
 class ServedDashboard(DashboardFacts):
     """A cycle's dashboard as SERVED: the fold's facts and what only the serving seam can say, all required."""
 
+    display_metric: BenchColumn
+    measured_unit: MeasuredUnit
+    defaults_drift: DefaultsDrift | None = Field(
+        description="Set where a leaf the optimizer's manifest laid, or another part of the "
+        "treatment the campaign's declaration is a delta over, moved since the launch before, under an unchanged "
+        "origin: this launch runs today's values. Filed at the launch it moved alone. `bench` or `manifest` null: "
+        "the launch before filed no values, so what moved is unknown."
+    )
+    backend_revision: BackendRevision | None = Field(
+        description="What this launch read of the backend's revision beside the one its connector "
+        "expects; `None` where the connector checks none. A drift is served, never refused."
+    )
     run_limits: RunLimits = Field(description="What binds the cycle (`CampaignStore.run_limits`).")
     campaign_id: str
     cycle_id: str
@@ -492,17 +508,15 @@ def _abreast_step(abreast: LookaheadAbreast, *, pickable: bool) -> LookaheadAbre
     return LookaheadAbreastStep(abreast=abreast, pickable=pickable, label=label, hint=hint)
 
 
-def _lookahead(
-    state: LiveDashboard, *, run: RunState, standing: _Present | None, in_flight: int, allowed: int
-) -> SampleLookahead:
-    ceiling = state.max_cells_in_flight
+def _lookahead(state: LiveDashboard, flight: Flight, *, run: RunState, standing: _Present | None) -> SampleLookahead:
+    ceiling, in_flight, allowed = state.wiring.max_cells_in_flight, flight.out, flight.allowed
     held = HeldLookahead(UNARMED) if standing is None else standing.lookahead
     depth, asked_abreast, _ = effective_lookahead(held.press, ceiling)
     pressed: LookaheadCells = "max" if ceiling > 1 and held.press.cells == "max" else depth
     abreast: LookaheadAbreast = asked_abreast if ceiling > 1 else 1
     # The most calls both axes together hold out, the ceiling bounding them.
     window = min(ceiling, depth * (ceiling if abreast == "all" else abreast))
-    affordable, most = state.lookahead_affordable, state.lookahead_most
+    affordable, most = flight.affordable, flight.most
     # Both verdicts read the depth and the gauge as just corrected.
     held_by_money = (
         affordable
@@ -548,7 +562,7 @@ def _lookahead(
         else LOOKAHEAD_WORDS["no_further_cell"]
         if held_by_money <= 0
         else f"{held_by_money} {LOOKAHEAD_WORDS['more_affordable']}",
-        cell_reserve_usd=state.cell_reserve_usd,
+        cell_reserve_usd=flight.cell_usd,
         auto_refusal=auto_refusal,
         depths=[
             LookaheadDepth(
@@ -639,14 +653,14 @@ def _serve(
     on and an arm's rate there; *spend* is the cycle's money lines at that moment, its L4 inner runs' included."""
     compared, rate_of = on
     banked: dict[str, Any] = {name: getattr(state, name) for name in DashboardFacts.model_fields}
-    in_flight, allowed = state.in_flight, state.lookahead_allowed
+    wiring, flight = state.wiring, state.flight
     # A hold is read against the clock: a past moment has none, and a dead producer holds nothing.
     banked["backpressure"] = None
     checks = state.checks
     if standing is not None:
         if not run.producer.appending:
             # A killed run never publishes its closing zero, so it would go on reporting calls out.
-            in_flight = allowed = 0
+            flight = flight.model_copy(update={"out": 0, "allowed": 0})
         if standing.orphaned:
             checks = [check.orphaned() for check in checks]
         elif (held := state.backpressure) is not None:
@@ -707,6 +721,10 @@ def _serve(
     replayed = sum(1 for reading in on_line if reading.samples.cached)
     return ServedDashboard(
         **banked | {"rounds": rounds},
+        display_metric=wiring.display_metric,
+        measured_unit=wiring.measured_unit,
+        defaults_drift=wiring.defaults_drift,
+        backend_revision=wiring.backend_revision,
         run_limits=run_limits,
         campaign_id=hop.campaign_id,
         cycle_id=hop.cycle_id,
@@ -717,7 +735,7 @@ def _serve(
         stop=run.stop,
         compared=compared,
         bench_line_n=benched.pop() if len(benched) == 1 else None,
-        lookahead=_lookahead(state, run=run, standing=standing, in_flight=in_flight, allowed=allowed),
+        lookahead=_lookahead(state, flight, run=run, standing=standing),
         spend_metered=MeteredSpend.of(spend.spend, meter),
         spend_by_round=SpendByRound.of(spend.by_round),
         metered_line=metered_line(

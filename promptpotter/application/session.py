@@ -3,6 +3,7 @@
 fork is a new ``Session``. Init writes both frozen and nothing writes either after: a run's handles
 ride its `run_scope.py::RunScope`, the cycle it entered its `open_cycle.py::EnteredCycle`."""
 
+import functools
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field, fields, replace
 from typing import Any, Self
@@ -11,10 +12,9 @@ from promptpotter.application.datasets.authored import RunnableDefinition
 from promptpotter.application.optimizer_manifest import ManifestSelection
 from promptpotter.application.pipeline_resolve import Resolution, drawn_partition
 from promptpotter.application.run_phase_control import run_control
-from promptpotter.application.scoring.classification import build_degradation_checks
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.arms import PointContext
-from promptpotter.domain.bank import Bank
+from promptpotter.domain.bank import Bank, BankFacts
 from promptpotter.domain.bench import BankPartition
 from promptpotter.domain.campaign import Campaign, CampaignCycle, Purpose, ceiling_meter
 from promptpotter.domain.command_kinds import MINT_FRESH
@@ -39,35 +39,12 @@ from promptpotter.domain.spend import MONEY_AXES, Budget, HeldBudget, MeterAmoun
 from promptpotter.domain.spend_rows import StopSpend
 from promptpotter.domain.stop import RunEnd
 from promptpotter.domain.strict_model import filed_dump
-from promptpotter.domain.validators import StopRule
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.llm.spend_book import spend_counts
 from promptpotter.infrastructure.store.read_model import Projection
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError, OperatorInputError
 from promptpotter.shared.measurement_context import MeasurementRole
-
-
-@dataclass(frozen=True)
-class EvaluatorSetup:
-    """What a launch bound to *graded* grades under, built whole once per bind (`Launch.on`)."""
-
-    graded: Resolution
-    evaluator: Evaluator
-    degradation_checks: tuple[StopRule, ...]
-    # What `evaluator`'s walks fold under on the session's chain, filed before their first row.
-    basis: FoldBasis
-
-
-def _setup_of(graded: Resolution) -> EvaluatorSetup:
-    """A refused proof raises here."""
-    evaluator = graded.proven_evaluator()
-    return EvaluatorSetup(
-        graded=graded,
-        evaluator=evaluator,
-        degradation_checks=tuple(build_degradation_checks(graded.cycle.config)),
-        basis=FoldBasis(evaluator=evaluator.facts, chain=graded.chain),
-    )
 
 
 def drawn_bank(stores: Stores, drawn: PartitionRecord, *, held: Bank | None = None) -> Bank:
@@ -95,9 +72,9 @@ class Launch:
     # What init read of the backend's revision; `None` where its connector checks none.
     backend_revision: BackendRevision | None = None
     # The label's bank at init; a bound cycle's is the one it drew, never re-cut.
-    bank: Bank = field(default_factory=lambda: Bank.of(()))
-    # What the panel's connector declares 0/1 at init; a bound cycle's is what its draw filed.
-    two_valued_observations: frozenset[str] = frozenset()
+    bank: Bank
+    # What *bank* tells its grader; a bound cycle's two-valued reading is what its draw filed.
+    bank_facts: BankFacts
     # Ranked beside the bank's ground truths; empty where a connector owns the panel.
     answer_terms: tuple[str, ...] = ()
     dataset_name: str | None = None
@@ -106,7 +83,7 @@ class Launch:
     # The L4 panel seat this launch runs (`inner/spawn.py::_laid_seat`); `None` for every other run.
     seat: Seat | None = None
     # What `on` bound (`wiring.py::bind_resolution`, an origin's bound values): it owns the schema; `None` until then.
-    bound_setup: EvaluatorSetup | None = None
+    resolution: Resolution | None = None
     pipeline_params: PipelineParams = field(default_factory=PipelineParams)
     # Per running node, what keys its cells beside what it sends, never sent (`PipelineParams.keyed_by`).
     cell_identity: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -119,12 +96,13 @@ class Launch:
         drawn = drawn_partition(self.store.campaigns, hop)
         bank = drawn_bank(self.store, drawn, held=self.bank)
         minted = self.store.campaigns.read(hop, RESOLVED_RUN)
-        launch = {f.name: getattr(self, f.name) for f in fields(Launch) if f.name != "bound_setup"}
+        launch = {f.name: getattr(self, f.name) for f in fields(Launch)}
         return Session(
             **launch
             | {
                 "bank": bank,
-                "two_valued_observations": drawn.two_valued_observations,
+                "bank_facts": bank.facts(drawn.two_valued_observations),
+                "resolution": None,
                 "pipeline_read": self.pipeline_read if minted is None else self.pipeline_read.laying(minted.read.laid),
             },
             campaign=at.campaign,
@@ -135,7 +113,8 @@ class Launch:
     def on(self, res: Resolution) -> Self:
         """THE bind of a launch to *res*: its evaluator is proven here, where the resolution meets its
         connector, so a refused name raises before any spend reads it."""
-        return replace(self, bound_setup=_setup_of(res))
+        res.proven_evaluator()
+        return replace(self, resolution=res)
 
     def framed(self, framing: TaskDecomposition) -> Self:
         """What its mint files as its campaign's framing (`MintLaid.framing`)."""
@@ -147,14 +126,19 @@ class Launch:
         return self.pipeline_read.laid.framing
 
     @property
-    def evaluator_setup(self) -> EvaluatorSetup:
-        if self.bound_setup is None:
+    def bound_resolution(self) -> Resolution:
+        if self.resolution is None:
             raise RuntimeError("this session is bound to no resolution: `bind_resolution` binds one.")
-        return self.bound_setup
+        return self.resolution
 
     @property
-    def bound_resolution(self) -> Resolution:
-        return self.evaluator_setup.graded
+    def evaluator(self) -> Evaluator:
+        return self.bound_resolution.evaluator
+
+    @functools.cached_property
+    def basis(self) -> FoldBasis:
+        """What `evaluator`'s walks fold under on its chain, filed before their first row."""
+        return FoldBasis(evaluator=self.evaluator.facts, chain=self.bound_resolution.chain)
 
     @property
     def optimizer(self) -> ManifestSelection:
@@ -189,7 +173,7 @@ class Session(Launch):
         own = self.bound_resolution.cycle.spans[-1].bound
         if own is not None and own != self.store.campaigns.read(self.hop, last(EvaluatorBoundRecord, CYCLE)):
             # The basis seated here too, so the round that closes the selection closes on it.
-            self.store.campaigns.append(self.hop, own, FoldBasisRecord(basis=self.evaluator_setup.basis))
+            self.store.campaigns.append(self.hop, own, FoldBasisRecord(basis=self.basis))
 
     def record_resolved_run(self) -> None:
         """The launch's roster, filed whole, and whether it moved off the standing one: equal documents

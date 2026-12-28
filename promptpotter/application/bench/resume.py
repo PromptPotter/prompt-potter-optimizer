@@ -79,7 +79,7 @@ async def resume_with_divergence_check(cycle: Cycle, mode: RunMode) -> CycleHop 
         if rewind is None
         else campaign_store.rewind_enters(hop, rewind)
     )
-    evaluator = session.evaluator_setup.evaluator
+    evaluator = session.evaluator
     prior = closed_rounds(session.store, hop, evaluator, before_round=resumed_from_round, moment=None)
     cycle.replay_priors(prior)
 

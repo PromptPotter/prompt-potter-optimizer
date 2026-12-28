@@ -45,7 +45,7 @@ def ab_replay_cycle(hop: CycleHop, session: Session) -> AbReport:
     return AbReport(
         campaign_id=hop.campaign_id,
         cycle_id=hop.cycle_id,
-        evaluator_id=session.evaluator_setup.evaluator.id,
+        evaluator_id=session.evaluator.id,
         n_cycles=len(record.cycles),
         n_rounds=n_rounds,
         mismatches=mismatches,

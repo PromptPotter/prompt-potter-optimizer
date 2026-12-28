@@ -35,7 +35,7 @@ from promptpotter.application.scoring.formula.compiler import (
 )
 from promptpotter.application.scoring.formula.matchers import contracts, refuse_gold_outside_contract, reply_form
 from promptpotter.connectors.protocol import Connector
-from promptpotter.domain.bank import Bank
+from promptpotter.domain.bank import Bank, BankFacts
 from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignRunsWith, RunsWithParam, VendorModels
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig
 from promptpotter.domain.cell_bindings import CellBinding, bound
@@ -433,15 +433,11 @@ _PROBE_REPLIES = {"a reply of words": "It is unclear.", "a bold reply": "**uncle
 @dataclass(frozen=True, kw_only=True)
 class Resolution:
     """A run's ONE resolution: bound once for a launch (`wiring.py::bind_resolution`), read off a cycle's records
-    (`resolved`) or before any mint (`merge_outside_run`). It grades by its config and its bank's recorded answer to
-    whether it carries no label (`bank.py::Bank.verifier_graded`) and which closed set its labels are, and runs the params and optimizer the ONE fold
+    (`resolved`) or before any mint (`merge_outside_run`). It grades by its config and what its bank tells its grader
+    (`bank.py::BankFacts`), and runs the params and optimizer the ONE fold
     (`ParamLayers`) lays over *recorded*. A ledger that lost its read still grades: only its pipeline refuses."""
 
-    verifier_graded: bool
-    # `Bank.closed_labels` of the bank it grades; ``None`` where it is open, or no bank is drawn yet.
-    closed_labels: tuple[str, ...] | None
-    # `Connector.two_valued_observations` of the experiment it grades.
-    two_valued_observations: frozenset[str]
+    bank_facts: BankFacts
     recorded: PipelineRead | FileUnreadableError
     cycle: CycleConfig
     # The backend that serves it.
@@ -470,8 +466,8 @@ class Resolution:
                 config.evaluator,
                 config.graded_parts,
                 self.bindings,
-                verifier_graded=self.verifier_graded,
-                labels=self.closed_labels,
+                verifier_graded=self.bank_facts.verifier_graded,
+                labels=self.bank_facts.closed_labels,
                 bound_values={text: held.value for text, held in self.cycle.bound.items()},
                 nodes=self.chain.running_nodes,
                 replies=self.replies,
@@ -497,7 +493,8 @@ class Resolution:
         """Every name this campaign's cells bind: its connector's, its observations on the chain as run.
         A name declared twice is refused here, naming both."""
         try:
-            return campaign_bindings(self.connector, self.chain.observation_keys, self.two_valued_observations)
+            two_valued = self.bank_facts.two_valued_observations
+            return campaign_bindings(self.connector, self.chain.observation_keys, two_valued)
         except ValueError as exc:
             raise OperatorInputError(str(exc), code="pipeline_config_invalid") from exc
 
@@ -682,7 +679,7 @@ class Resolution:
     def labels(self) -> tuple[str, ...] | None:
         """The bank's closed label set, where its `fitness` reads one (`AnswerContract.equates`)."""
         read = contracts(fitness_rows(self.cycle.config))
-        return self.closed_labels if any(c.equates for c in read) else None
+        return self.bank_facts.closed_labels if any(c.equates for c in read) else None
 
     @functools.cached_property
     def _laid(self) -> LaidParams:
@@ -800,9 +797,7 @@ def resolved(stores: Stores, at: CampaignCycle) -> Resolution:
     drawn = drawn_partition(stores.campaigns, hop)
     wiring = stores.campaigns.last(hop, RunWiringRecord)
     res = Resolution(
-        verifier_graded=drawn.verifier_graded,
-        closed_labels=drawn.closed_labels,
-        two_valued_observations=drawn.two_valued_observations,
+        bank_facts=drawn,
         recorded=_recorded_read(stores, hop),
         cycle=cycle_config(stores, at),
         connector=connectors.CONNECTORS.get(at.campaign.connector),
@@ -831,9 +826,7 @@ def refuse_origin_as_resolved(stores: Stores, dataset: RunnableDefinition, name:
     if not (campaigns := stores.campaigns.list_campaigns(name, lifecycle="all")):
         return False
     Resolution(
-        verifier_graded=False,
-        closed_labels=None,
-        two_valued_observations=frozenset(),
+        bank_facts=Bank.of(()).facts(frozenset()),
         recorded=_recorded_read(stores, max(campaigns, key=lambda campaign: campaign.created_at).root_hop),
         cycle=CycleConfig.laid(load_dataset_campaign_config(dataset), ()),
         connector=dataset.owner,
@@ -891,9 +884,7 @@ def merge_outside_run(
     read = pipeline_read(served.declared(templated)[0], templated)
     config, laid = laid_config(stores, config_layers, connector=served.connector, read=read)
     return Resolution(
-        verifier_graded=bank is not None and bank.verifier_graded,
-        closed_labels=None if bank is None else bank.closed_labels,
-        two_valued_observations=served.two_valued_observations,
+        bank_facts=(bank or Bank.of(())).facts(served.two_valued_observations),
         recorded=read.laying(laid),
         cycle=CycleConfig.laid(config, ()),
         connector=served.connector,

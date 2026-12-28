@@ -155,16 +155,9 @@ class OriginReading(FrozenModel):
         return self.none_right or (self.out_of_form and 2 * sign_test_p(self.misses_out_of_form, 0) < 0.05)
 
 
-class DegradationHealth(FrozenModel):
-    """A round's pipeline verdict from what the backend reported; it never stops the run.
+class HealthCounts(FrozenModel):
+    """What a round's grade reads."""
 
-    Facts only: its words are read off them, never stamped (`results_health.py::health_reading`)."""
-
-    grade: HealthGrade
-    # `None` on `healthy` and on `unmeasured`, a non-origin round that measured nothing.
-    cause: HealthCause | None = None
-    # Beside a `cause` that counts cells short: what most of them lack, where they were measured.
-    lacking: HealthCause | None = None
     samples: int
     structural_count: int
     # Attempted cells that reported nothing (re-run).
@@ -180,8 +173,20 @@ class DegradationHealth(FrozenModel):
     degraded_rate: float
     consecutive_degraded_rounds: int
     prior_clean_rounds: int
-    dominant_node: str | None = None
     node_failure_rates: dict[str, float] = Field(default_factory=dict)
+
+
+class DegradationHealth(HealthCounts):
+    """A round's pipeline verdict from what the backend reported; it never stops the run.
+
+    Facts only: its words are read off them, never stamped (`results_health.py::health_reading`)."""
+
+    grade: HealthGrade
+    # `None` on `healthy` and on `unmeasured`, a non-origin round that measured nothing.
+    cause: HealthCause | None = None
+    # Beside a `cause` that counts cells short: what most of them lack, where they were measured.
+    lacking: HealthCause | None = None
+    dominant_node: str | None = None
     node_warnings: dict[str, list[str]] = Field(default_factory=dict)
     last_error: str | None = None
 

@@ -56,14 +56,23 @@ class FlightWaiting(FrozenModel):
     since: float
 
 
-class FlightRecord(CycleRecord):
+class Flight(FrozenModel):
     """The whole round's calls in flight, so it names no candidate."""
 
-    record_type: Literal["flight"] = "flight"
-    round: int
     out: int
     allowed: int
+    # Between phases, where none is out or allowed, a dashboard reads the NEXT round's.
     most: int
+    # ``None`` where no book bounds them; against a reserve it is the WORST case.
     affordable: int | None = None
     cell_usd: float | None = None
+    # The call a DECISION is held on under in-order absorption.
     waiting: FlightWaiting | None = None
+
+
+NO_FLIGHT = Flight(out=0, allowed=0, most=0)
+
+
+class FlightRecord(Flight, CycleRecord):
+    record_type: Literal["flight"] = "flight"
+    round: int

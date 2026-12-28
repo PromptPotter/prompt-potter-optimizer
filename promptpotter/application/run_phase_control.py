@@ -7,7 +7,7 @@ from promptpotter.domain.command_payloads import UNARMED, LookaheadPress, SkipSe
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.phases import CampaignPhase, PauseCause
 from promptpotter.domain.records import CycleRecord
-from promptpotter.domain.records.provider import FlightRecord, FlightWaiting
+from promptpotter.domain.records.provider import NO_FLIGHT, Flight, FlightRecord
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.records.run_wiring import BenchOpenFold
 from promptpotter.domain.refusal import Refusal
@@ -19,26 +19,13 @@ from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.stores import Stores
 
 
-@dataclass(frozen=True)
-class Flight:
-    """``waiting`` is the call a DECISION is held on under in-order absorption."""
-
-    out: int = 0
-    allowed: int = 0
-    most: int = 0
-    waiting: FlightWaiting | None = None
-    # ``None`` where no book bounds them; against a reserve it is the WORST case.
-    affordable: int | None = None
-    cell_usd: float | None = None
-
-
 class FlightGauge:
     """Filed at the act it reports, a phase's take or landing (`_ScoringPhase.take_head` / `land`), and
     only where the reading moved: its place on the ledger is the run's order, never a clock's."""
 
     def __init__(self) -> None:
         self._reader: Callable[[], Flight] | None = None
-        self._published = Flight()
+        self._published = NO_FLIGHT
 
     def open(self, reader: Callable[[], Flight]) -> None:
         if self._reader is not None:
@@ -55,11 +42,11 @@ class FlightGauge:
 
     def moved(self) -> list[CycleRecord]:
         """The reading's line where it moved, its caller's to file with the act that moved it."""
-        reading = self._reader() if self._reader is not None else Flight()
+        reading = self._reader() if self._reader is not None else NO_FLIGHT
         if reading == self._published:
             return []
         self._published = reading
-        return [FlightRecord(round=bound_round(), **vars(reading))]
+        return [FlightRecord(round=bound_round(), **dict(reading))]
 
 
 def close_dead_bench(stores: Stores, hop: CycleHop) -> None:

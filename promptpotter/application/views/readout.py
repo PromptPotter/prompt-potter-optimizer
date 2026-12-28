@@ -408,7 +408,7 @@ class ReadoutProjection(CheckinReadout):
     def _handle_sample_scored(self, record: SampleScoredRecord) -> None:
         result, at = record.result, "" if record.sample_idx is None else record.sample_idx + 1
         prefix, tags = f"  [{at:>3}] ", self._display_tags
-        evaluator = self._bound.evaluator_setup.evaluator
+        evaluator = self._bound.evaluator
         self._write(fmt_query_result(record.position, result, evaluator, prefix=prefix, display_tags=tags))
 
     def _handle_arm(self, record: ArmRecord) -> None:
@@ -466,7 +466,7 @@ class ReadoutProjection(CheckinReadout):
         self._round_started_at = None
         # Round 0 is the origin's read, no election's verdict.
         verdict = rn > 0
-        graded = self._bound.evaluator_setup.evaluator.facts
+        graded = self._bound.evaluator.facts
         if verdict:
             self._write(
                 render_round_verdict(

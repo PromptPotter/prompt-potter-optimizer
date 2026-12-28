@@ -172,7 +172,7 @@ def edge_cells(session: Session, origin: OptSearchPoint) -> frozenset[str] | Non
         session.store,
         parent_hop,
         named.round,
-        session.evaluator_setup.evaluator,
+        session.evaluator,
         # The parent as the fork cut it: its line through the FORK_CUT, which the mint names.
         moment=Moment(store.ledger(parent_hop), index.forked_at_offset - 1),
     )
@@ -241,7 +241,7 @@ def launch_origin(session: Session, dataset: list[Sample]) -> Concluded:
     )
     sp = session.points.job(resolved_origin)
     # Never infer "no program" from an empty searchpoint: the L4 outer origin's is empty too.
-    if not dataset and (pending := session.evaluator_setup.evaluator.pending):
+    if not dataset and (pending := session.evaluator.pending):
         raise OperatorInputError(
             f"the evaluator reads {', '.join(sorted(pending))} over the origin's measured cells — this origin "
             "measures none. State those parts without `rows=origin`.",

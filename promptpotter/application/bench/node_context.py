@@ -201,12 +201,12 @@ async def measure_reference(
     # The root's origin closes the selection `rows=origin` names: its rows are re-graded under the values filed before
     # it concludes, and its Measured line states their fold.
     at_origin = rnd == 0 and session.hop == session.campaign.root_hop and role is round_.plan.reference.role
-    closes = announce and at_origin and bool(session.evaluator_setup.evaluator.pending)
+    closes = announce and at_origin and bool(session.evaluator.pending)
     if closes:
         rows = _bind_origin(round_, rows)
     read = ReadArm(key, conclude(arm, walk, round_num=rnd), rows)
     if announce:
-        fold = cycle.session.evaluator_setup.basis.fold(rows.cells) if closes else None
+        fold = cycle.session.basis.fold(rows.cells) if closes else None
         append_record(ArmRecord(round=rnd, arm=key, state=read.state, fold=fold))
     return read
 
@@ -221,7 +221,7 @@ def _bind_origin(round_: RoundContext, rows: CellSheet) -> CellSheet:
     session.file_bound_origin()
     # The composite part's id keys the difficulty ruler, so the round is read on the bound one's.
     cycle.reopen_difficulty()
-    return session.evaluator_setup.evaluator.sheet(cell.facts for cell in rows)
+    return session.evaluator.sheet(cell.facts for cell in rows)
 
 
 def _drawn(round_: RoundContext, member: NodeMember, kind: type[Pool]) -> tuple[Any, ...]:
@@ -473,16 +473,16 @@ class BenchTarget(_BenchRead, Target):
         return self._cycle.session.backend_client.connector.measured_unit
 
     def graded(self, cells: Iterable[GradedCell]) -> CellSheet:
-        return self._cycle.session.evaluator_setup.evaluator.graded(cells)
+        return self._cycle.session.evaluator.graded(cells)
 
     @property
     def composite_text(self) -> str | None:
-        formula = CellFormula.of(self._cycle.session.evaluator_setup.evaluator)
+        formula = CellFormula.of(self._cycle.session.evaluator)
         return formula.formula if formula.overridden else None
 
     @property
     def contract_rows(self) -> tuple[str, ...]:
-        return self._cycle.session.evaluator_setup.evaluator.contract_rows
+        return self._cycle.session.evaluator.contract_rows
 
     def runtime_failures(self) -> list[RuntimeFailure]:
         return self._cycle.runtime_failures()
@@ -757,7 +757,7 @@ class BenchParts(_BenchRead, Parts):
                         f"{text!r} reads arm {arm[:8]} against its {name} {reference[:8]}, which filed no cell in "
                         f"round {rnd}"
                     )
-                out[name] = reference, session.evaluator_setup.evaluator.graded(filed.rows.cells)
+                out[name] = reference, session.evaluator.graded(filed.rows.cells)
         return out
 
     def read(
@@ -770,7 +770,7 @@ class BenchParts(_BenchRead, Parts):
         walked: Mapping[ArmKey, Sequence[GradedCell]] | None = None,
     ) -> PartReading:
         session = self._cycle.session
-        evaluator = session.evaluator_setup.evaluator
+        evaluator = session.evaluator
         compiled = self._compiled(text)
         held: dict[str, Selected] = {name: rows for name, (_, rows) in self.references(text, arm).items()}
         if rival is not None:
@@ -788,7 +788,7 @@ class BenchParts(_BenchRead, Parts):
         *,
         admission: float | None = None,
     ) -> dict[ArmKey, PartReading]:
-        evaluator = self._cycle.session.evaluator_setup.evaluator
+        evaluator = self._cycle.session.evaluator
         held: dict[str, Selected] = {} if adopted is None else {"adopted": evaluator.graded(adopted)}
         members = {key: evaluator.graded(cells) for key, cells in field.items()}
         compiled = self._compiled(text)
@@ -800,7 +800,7 @@ class BenchParts(_BenchRead, Parts):
         """`initial`'s rows: a closed round's off the line, else the live round's as its race took them (the
         ledger's lines run ahead of the look being read), each arm a node of `initial_population` made."""
         cycle, rnd = self._cycle, self._round.round_num
-        evaluator = cycle.session.evaluator_setup.evaluator
+        evaluator = cycle.session.evaluator
         made_by = cycle.session.optimizer.initial_sources
         if initial_round(cycle.closed_rounds, rnd) != rnd:
             sheets = initial_rows(cycle.closed_rounds, cycle.closed_rounds[-1], made_by)

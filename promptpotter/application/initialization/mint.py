@@ -248,10 +248,7 @@ def _planned(
         # Slots in the session's bank, whichever rows of it the caller hands in.
         drawn=PartitionRecord.of(
             partition,
-            dataset_hash=session.bank.dataset_hash,
-            verifier_graded=session.bank.verifier_graded,
-            closed_labels=session.bank.closed_labels,
-            two_valued_observations=res.two_valued_observations,
+            facts=session.bank_facts,
             instrument_id=configured.instrument_id,
             cell_identity=configured.cell_identity,
         ),
@@ -906,7 +903,7 @@ async def open_source(
         if rows is not None:
             bank = Bank.of(rows).stating(dataset.fixed_answers)
             stores.tenant_datasets.put_bank(bank)
-            session = replace(session, bank=bank)
+            session = replace(session, bank=bank, bank_facts=bank.facts(session.bank_facts.two_valued_observations))
         yield OpenedSource(session, layers, documents=documents)
 
 

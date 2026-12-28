@@ -239,7 +239,7 @@ async def _enter_init(origin: Concluded, session: Session, survey: CampaignSurve
         PhaseRecord(
             phase=CampaignPhase.INIT,
             step="enter",
-            act=InitOpened(warnings=warnings, formula=CellFormula.of(session.evaluator_setup.evaluator)),
+            act=InitOpened(warnings=warnings, formula=CellFormula.of(session.evaluator)),
         )
     )
 
@@ -276,7 +276,7 @@ def close_init(cycle: Cycle) -> None:
                 # Round 0 is built fresh by `Cycle.start`, so only later rounds count as cached.
                 cached_rounds=sum(1 for rr in cycle.rounds if rr.round > 0),
                 framing_keys=len(session.framing),
-                formula=CellFormula.of(session.evaluator_setup.evaluator),
+                formula=CellFormula.of(session.evaluator),
             ),
         )
     )

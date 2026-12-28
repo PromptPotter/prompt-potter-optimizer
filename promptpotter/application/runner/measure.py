@@ -187,7 +187,7 @@ def _topped_up(cycle: Cycle) -> dict[str, CellSheet]:
         if role is MeasurementRole.OVERLAP:
             walked.setdefault(individual_id, []).extend(sheet.addresses())
     return {
-        individual_id: walked_rows(session.store, cells, session.evaluator_setup.evaluator).standing()
+        individual_id: walked_rows(session.store, cells, session.evaluator).standing()
         for individual_id, cells in walked.items()
     }
 
@@ -389,7 +389,7 @@ def _walked_arms(ctx: RoundContext) -> dict[ArmKey, ReadArm]:
     lines file them, read off the archive (a line holds a cell's address, never every fact an
     evaluator reads) by the evaluator that reads the round."""
     session = ctx.cycle.session
-    evaluator, stores = session.evaluator_setup.evaluator, session.store
+    evaluator, stores = session.evaluator, session.store
     standing = stores.campaigns.standing_rounds(session.hop, moment=None)
     return {
         key: ReadArm(key, state, walked_rows(stores, arm.rows.addresses(), evaluator))

@@ -93,9 +93,9 @@ def test_a_resume_after_a_recut_reads_the_bank_its_cycle_drew(
     rescored = {**_DECL, "campaign": {**_DECL["campaign"], "evaluator": {"fitness": edited}}}
     write_yaml(built_stores.tenant_datasets.dataset_dir("decl") / DEFINITION_FILE, rescored)
     reopened, laid = _opened(built_stores, "decl")
-    minted = opened.evaluator_setup.evaluator.id
+    minted = opened.evaluator.id
     assert laid.evaluator["fitness"] == edited and evaluator_over(fitness=edited).id != minted, (
         "guard: the edited definition lays the evaluator the mint declared"
     )
     resumed = bind_resolution(reopened.bound(campaign.root_cycle), cycle_config(built_stores, campaign.root_cycle))
-    assert resumed.evaluator_setup.evaluator.id == minted, "a resume graded on its definition's edited evaluator"
+    assert resumed.evaluator.id == minted, "a resume graded on its definition's edited evaluator"

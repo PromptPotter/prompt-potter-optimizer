@@ -5,7 +5,7 @@ from typing import Any
 from pydantic import ConfigDict, JsonValue, PrivateAttr
 
 from promptpotter.domain.scoring import all_verifier_graded
-from promptpotter.domain.strict_model import StrictModel, filed_dump
+from promptpotter.domain.strict_model import FrozenModel, StrictModel, filed_dump
 from promptpotter.shared.hashing import dataset_hash, stable_hash
 
 
@@ -52,6 +52,18 @@ class Sample(StrictModel):
         return cls(**data)
 
 
+class BankFacts(FrozenModel):
+    """What a bank tells its grader: made by `Bank.facts`, filed flat at the draw (`PartitionRecord`)."""
+
+    dataset_hash: str
+    # What every reader compiles its evaluator under.
+    verifier_graded: bool
+    # What every reader reads its replies by; ``None`` where the bank is open.
+    closed_labels: tuple[str, ...] | None
+    # `protocol.py::Connector.two_valued_observations` of the experiment its rows are asked in.
+    two_valued_observations: frozenset[str]
+
+
 _MAX_PROPOSED_ANSWERS = 40
 
 
@@ -87,6 +99,14 @@ class Bank:
 
     def banked(self) -> list[dict[str, JsonValue]]:
         return [row.banked() for row in self.samples]
+
+    def facts(self, two_valued: frozenset[str]) -> BankFacts:
+        return BankFacts(
+            dataset_hash=self.dataset_hash,
+            verifier_graded=self.verifier_graded,
+            closed_labels=self.closed_labels,
+            two_valued_observations=two_valued,
+        )
 
     @property
     def verifier_graded(self) -> bool:

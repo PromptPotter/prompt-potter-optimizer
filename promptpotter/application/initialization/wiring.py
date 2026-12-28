@@ -202,7 +202,7 @@ async def _session(
             pipeline_read=pipeline_read(declaration, dataset.pipeline, endpoint=dataset.endpoint),
             backend_revision=backend_revision,
             bank=bank,
-            two_valued_observations=served.two_valued_observations,
+            bank_facts=bank.facts(served.two_valued_observations),
             answer_terms=answer_terms,
             dataset_name=dataset_name,
             dataset=dataset,
@@ -231,7 +231,7 @@ def declare_run_wiring(session: Session, budget: Budget) -> None:
         RunWiringRecord(
             round_walk_cells_ceiling=selected.round_walk_cells_ceiling(len(session.bank.samples)),
             display_metric=campaign_config.display_metric,
-            elects_on=selected.elects_on(session.evaluator_setup.evaluator.graded_parts),
+            elects_on=selected.elects_on(session.evaluator.graded_parts),
             max_cells_in_flight=session.backend_client.connector.max_cells_in_flight,
             measured_unit=session.backend_client.connector.measured_unit,
             measurement_node=selected.plan.measurement,
@@ -271,9 +271,7 @@ def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
     dataset_name, dataset = session.measured_dataset, session.dataset
     ships_prompts = dataset is not None and bool(dataset.origin)
     res = Resolution(
-        verifier_graded=session.bank.verifier_graded,
-        closed_labels=session.bank.closed_labels,
-        two_valued_observations=session.two_valued_observations,
+        bank_facts=session.bank_facts,
         recorded=session.pipeline_read,
         cycle=cycle,
         connector=session.backend_client.connector,

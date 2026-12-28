@@ -223,7 +223,7 @@ def dropped_rounds(session: Session) -> list[Round]:
     longer reads as filed, so its rounds, and any behind it, are none of them."""
     dropped: list[Round] = []
     held: list[Round] = []
-    for span in line_spans(session.store, session.evaluator_setup.evaluator, session.hop):
+    for span in line_spans(session.store, session.evaluator, session.hop):
         cut = span.cut_round or 0
         left = [rr for rr in held if rr.round >= cut]
         dropped = [] if span.cut_by is ForkTrigger.SCORING_DIVERGENCE else [*dropped, *left]
@@ -234,7 +234,7 @@ def dropped_rounds(session: Session) -> list[Round]:
 def line_reads(session: Session) -> dict[str, int]:
     """Each search row a line member holds a cell on, by how many rounds the line had walked when one last read it:
     a member is an individual a round ended on, the origin first, a rebase's discarded rounds' included."""
-    spans = line_spans(session.store, session.evaluator_setup.evaluator, session.hop)
+    spans = line_spans(session.store, session.evaluator, session.hop)
     line = {rr.election.ended_on for span in spans for rr in span.rounds}
     walked = [*spans[0].rounds, *line_rounds(spans[1:])]
     return {cell.key: at for at, rr in enumerate(walked) for key in line for cell in rr.rows(key)}
@@ -518,7 +518,7 @@ def _bench_pass(
         cells=cells,
         sample_keys=[s.key for s in bench],
         stop=stop,
-        evaluator_id=session.evaluator_setup.evaluator.id,
+        evaluator_id=session.evaluator.id,
         reads_before=reads_before,
         measured_datasets={s.key: s.measured_dataset for s in bench if s.measured_dataset},
     )
@@ -539,7 +539,7 @@ def graded(
     read = _read_pass(
         session.store,
         bench_pass,
-        session.evaluator_setup.evaluator,
+        session.evaluator,
         reelection=reelection,
         tolerance=tolerance,
         refused=() if refusal is None else (bench_pass.arm.key,),
@@ -576,7 +576,7 @@ def _adoptions(session: Session, rounds: Sequence[Round], *, origin: str, trigge
     """The final selection first, then under `every_adoption` each other one its line stood on, latest first; never the origin."""
     adopting = [_adopted(declared_selection(rounds))]
     if trigger == "every_adoption":
-        spans = line_spans(session.store, session.evaluator_setup.evaluator, session.hop)
+        spans = line_spans(session.store, session.evaluator, session.hop)
         adopting += reversed(_stood_on(spans))
     roster: dict[str, _Adopted] = {}
     for adopted in filter(None, adopting):
@@ -630,7 +630,7 @@ def selection_sends[M](
 
 def _answered(session: Session, held: BenchPass, sp: JobSearchPoint, sample_keys: list[str]) -> bool:
     """Whether re-sending *held* buys nothing: it reads, or no gap it leaves is one a re-walk fills."""
-    evaluator, tolerance = session.evaluator_setup.evaluator, session.drawn.split.tolerance
+    evaluator, tolerance = session.evaluator, session.drawn.split.tolerance
     if not held.answers(session.bound_resolution.chain.sp_hash(sp.pipeline_params), sample_keys, evaluator.id):
         return False
     taken = _read_pass(session.store, held, evaluator, reelection=None, tolerance=tolerance, refused=())
@@ -730,7 +730,7 @@ async def _to_send_again(session: Session, sheet: CellSheet, point: JobSearchPoi
     drawn = session.drawn.bench
     figures = await node_figures(session, sized(session, point.pipeline_params, drawn))
     rows = {cell.facts.sample_key: cell.facts for cell in sheet.cells}
-    asks = {one.key: one for row in rows.values() for one in session.evaluator_setup.evaluator.asks(row)}.values()
+    asks = {one.key: one for row in rows.values() for one in session.evaluator.asks(row)}.values()
     each = [recorded_amount(rows.get(key), figures) for key in dict.fromkeys(sample.key for sample in drawn)]
     sent = [one for one in each if one is not None]
     # A row none of whose sends was counted is expected at the dearest that was, unknown where none was.
@@ -785,7 +785,7 @@ def _pair_origins(session: Session, passes: BenchPasses) -> None:
     on the same drawn bench rows and instrument, under this line's evaluator, filed once (`OriginBenchPairedRecord`).
     Of two lines, the one banking second reads the first's pass, so a comparison pairs no bench itself. An L4 seat
     files none: its siblings on its rows and instrument ran its own origin."""
-    stores, evaluator = session.store, session.evaluator_setup.evaluator
+    stores, evaluator = session.store, session.evaluator
     drawn = drawn_partition(stores.campaigns, session.hop)
 
     def member(hop: CycleHop, on: PartitionRecord, held: BenchPasses) -> MemberRows | None:

@@ -267,11 +267,11 @@ async def verify_candidate(
             cells=cells,
             picked=picked,
             stop=stop,
-            evaluator_id=session.evaluator_setup.evaluator.id,
+            evaluator_id=session.evaluator.id,
             strategy=strategy,
             seed=seed,
         )
-        reading = read_verify(stores, hop, banked, session.evaluator_setup.evaluator)
+        reading = read_verify(stores, hop, banked, session.evaluator)
         filed = file_graded(banked, reading, ReadingState.MEMBER_UNSCOREABLE if reading is None else ReadingState.READ)
         if halt is not None and not asked:
             raise halt
@@ -306,7 +306,7 @@ async def measure_noise_floor(session: Session, origin_sp: JobSearchPoint, k: in
     recorded_cells = round_file.cells[round_file.election.ended_on]
     sample_keys = {at.key for at in recorded_cells}
     scoring_set = [s for s in session.bank.samples if s.key in sample_keys]
-    evaluator = session.evaluator_setup.evaluator
+    evaluator = session.evaluator
     kept = {s.key for s in scoring_set}
     # Re-folded on exactly the rows the band re-scores, never round 0's whole fold (bl3.B2).
     recorded = own_level(walked_rows(stores, [c for c in recorded_cells if c.key in kept], evaluator).standing())

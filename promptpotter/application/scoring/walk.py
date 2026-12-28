@@ -10,8 +10,9 @@ from itertools import takewhile
 from typing import Any, NamedTuple
 
 from promptpotter.application.datasets.loaders import archive_entry
-from promptpotter.application.run_phase_control import Flight, run_control
+from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import is_budget_stop
+from promptpotter.application.scoring.classification import DegradationCheck
 from promptpotter.application.scoring.race_protocol import WalkView
 from promptpotter.application.scoring.replies import ask
 from promptpotter.application.scoring.sample_measurement import emit_replayed_step_tokens, measure_sample
@@ -35,6 +36,7 @@ from promptpotter.domain.records.passes import (
     UntakenBoughtRecord,
     cell_call_id,
 )
+from promptpotter.domain.records.provider import Flight
 from promptpotter.domain.scoring import CellSheet, GradedCell, MeasuredCell
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
@@ -120,7 +122,7 @@ class WalkState:
 
     @property
     def evaluator(self) -> Evaluator:
-        return self.session.evaluator_setup.evaluator
+        return self.session.evaluator
 
     def file(self, cell: MeasuredCell) -> MeasuredCell:
         """Files a cell once, at whichever of its claim or take meets it first."""
@@ -165,7 +167,7 @@ class WalkState:
             result=cell,
         )
         # Its basis first, where this ledger's last differs: every reader folds the row under it.
-        basis = self.session.evaluator_setup.basis
+        basis = self.session.basis
         return [scored] if self.line.filed_basis == basis else [FoldBasisRecord(basis=basis), scored]
 
     def claimed(self, sample: Sample) -> list[CycleRecord]:
@@ -293,7 +295,7 @@ class Walk:
 
     @property
     def scores(self) -> ArmFold:
-        return self.ctx.session.evaluator_setup.basis.fold(self.results)
+        return self.ctx.session.basis.fold(self.results)
 
     @property
     def stopped(self) -> WalkEnd | None:
@@ -538,7 +540,7 @@ class Walk:
     def flight(self, cells: int, decided: int) -> Flight:
         out, settled = len(self.running), len(self.results) + len(self.finished)
         sendable = self.sendable(cells, decided)
-        return Flight(out, out + len(sendable), self.budget - settled)
+        return Flight(out=out, allowed=out + len(sendable), most=self.budget - settled)
 
     def bank(self, sure: int) -> list[Sample]:
         """Only cells this walk was SURE to take: below its horizon, the *sure* rows its race's
@@ -643,10 +645,11 @@ def open_walk(opening: WalkOpening, session: Session, *, kind: MeasurementRole) 
         entry=entry,
         line=LedgerIndex.of(store.campaigns.ledger(session.hop)).live(CycleState),
     )
+    threshold = session.bound_resolution.cycle.config.optimization.degradation_threshold
     return Walk(
         order=dataset,
         ctx=ctx,
-        checks=[*session.evaluator_setup.degradation_checks] if row.checks else [],
+        checks=[DegradationCheck(threshold)] if row.checks and threshold > 0 else [],
         context=scope_context(measured=measuring),
         skip_at=skip_at,
     )

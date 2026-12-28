@@ -1197,7 +1197,7 @@ export interface ConfigPatch {
    * state — the optimizer's selector decides on the part its `elects_on`
    * names, and the campaign's headline is the bench score; this only picks
    * the column the human READS, client-overridable per session. Rides the
-   * `composite_formula` serve path to `dashboard.json::display_metric`; never
+   * `composite_formula` serve path to `ServedDashboard.display_metric`; never
    * on `OptSearchPoint`. */
   display_metric?: 'fitness' | 'composite' | null;
   /** Which key ranks the hard-sample leaderboard — the heatmap, the table and the
@@ -1796,10 +1796,11 @@ export interface ServedDashboard {
   rounds: ServedRound[];
   composite_formula: string | null;
   graded_parts: GradedParts | null;
-  display_metric: 'fitness' | 'composite';
   recent_backend_warnings: BackendWarningRecord[];
   current_query_payload: string | null;
   backpressure: ServedBackpressure | null;
+  current_round: CurrentRound;
+  display_metric: 'fitness' | 'composite';
   measured_unit: 'sample' | 'cell';
   /** Set where a leaf the optimizer's manifest laid, or another part of the
    * treatment the campaign's declaration is a delta over, moved since the
@@ -1811,7 +1812,6 @@ export interface ServedDashboard {
    * expects; `None` where the connector checks none. A drift is served, never
    * refused. */
   backend_revision: BackendRevision | null;
-  current_round: CurrentRound;
   /** What binds the cycle (`CampaignStore.run_limits`). */
   run_limits: RunLimits;
   campaign_id: string;
@@ -2039,30 +2039,6 @@ export interface ServedBackpressure {
   held_for_s: number | null;
   /** Seconds until the cooldown ends; 0 once it has. */
   resumes_in_s: number | null;
-}
-
-/** What the run's treatment lays that moved since the launch before, so this
- * launch runs today's value under the same declaration, whose bench defaults
- * it filed; filed at that launch alone. */
-export interface DefaultsDrift {
-  manifest: MovedDefault[];
-  parts: string[];
-}
-
-/** One leaf this launch lays other than the launch before filed it; ``None``
- * where a side lays none. */
-export interface MovedDefault {
-  path: string;
-  filed: unknown;
-  now: unknown;
-}
-
-/** What a launch read of the backend's revision, beside the one its connector was
- * written against. */
-export interface BackendRevision {
-  expected: string;
-  reported: string | null;
-  unread: string | null;
 }
 
 /** The round in flight, rebuilt whole on every persist. */
@@ -2404,6 +2380,30 @@ export interface RepairAttempt {
   reasoning_chars: number | null;
   /** The schema rules it broke, and the head of what it emitted. */
   broke: string;
+}
+
+/** What the run's treatment lays that moved since the launch before, so this
+ * launch runs today's value under the same declaration, whose bench defaults
+ * it filed; filed at that launch alone. */
+export interface DefaultsDrift {
+  manifest: MovedDefault[];
+  parts: string[];
+}
+
+/** One leaf this launch lays other than the launch before filed it; ``None``
+ * where a side lays none. */
+export interface MovedDefault {
+  path: string;
+  filed: unknown;
+  now: unknown;
+}
+
+/** What a launch read of the backend's revision, beside the one its connector was
+ * written against. */
+export interface BackendRevision {
+  expected: string;
+  reported: string | null;
+  unread: string | null;
 }
 
 /** A cycle's limits: its launch's wiring and every standing patch, folded in
@@ -3519,7 +3519,7 @@ export interface CampaignConfig {
    * state — the optimizer's selector decides on the part its `elects_on`
    * names, and the campaign's headline is the bench score; this only picks
    * the column the human READS, client-overridable per session. Rides the
-   * `composite_formula` serve path to `dashboard.json::display_metric`; never
+   * `composite_formula` serve path to `ServedDashboard.display_metric`; never
    * on `OptSearchPoint`. */
   display_metric: 'fitness' | 'composite';
   /** Which key ranks the hard-sample leaderboard — the heatmap, the table and the
@@ -5484,7 +5484,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "43cdaa894e3ce513";
+export const SERVED_CONTRACT = "cdbefcffe4097570";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

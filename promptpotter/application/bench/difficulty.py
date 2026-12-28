@@ -112,7 +112,7 @@ def restamped(store: RulerStore, stamp: RulerStamp, *, n_min: int) -> JudgingRul
 
 
 def session_ruler_scope(session: Session) -> RulerScope:
-    composite = session.evaluator_setup.evaluator.role("composite").id
+    composite = session.evaluator.role("composite").id
     return RulerScope(part=composite, dataset=session.measured_dataset)
 
 

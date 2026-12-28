@@ -4,11 +4,10 @@ from typing import Any
 
 from promptpotter.domain.arms import degradation_reading
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.results_health import classify_result, is_deprecated
 from promptpotter.domain.scoring import GradedCell, MeasuredCell
-from promptpotter.domain.validators import BrokenSignal, StopRule, StopSignal
+from promptpotter.domain.validators import BrokenSignal, StopSignal
 
 
 def terminal_ranking(pipeline_data: Mapping[str, Any], schema: PipelineSchema | None) -> list[Any]:
@@ -75,10 +74,3 @@ class DegradationCheck:
             if m >= self.min_samples and degraded / m >= self.threshold:
                 return m
         return None
-
-
-def build_degradation_checks(config: CampaignConfig) -> list[StopRule]:
-    opt = config.optimization
-    if opt.degradation_threshold <= 0:
-        return []
-    return [DegradationCheck(threshold=opt.degradation_threshold)]

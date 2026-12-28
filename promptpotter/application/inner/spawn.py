@@ -332,7 +332,7 @@ async def _run_inner_campaign(cell: _InnerCell, task: str) -> tuple[CycleResult,
         async with _open_seat(cell, store, spawner) as (job_id, act):
             # The seat's run ends inside: its exit is its END.
             ended, result = await run_job(job_id, store, act)
-            spans = line_spans(ended.store, ended.evaluator_setup.evaluator, ended.hop)
+            spans = line_spans(ended.store, ended.evaluator, ended.hop)
     return result, line_rounds(spans)
 
 

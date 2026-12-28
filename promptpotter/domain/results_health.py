@@ -2,7 +2,7 @@ import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import NamedTuple, get_args
+from typing import get_args
 
 from promptpotter.domain.cell_bindings import CELL_BINDINGS
 from promptpotter.domain.round_health import (
@@ -10,6 +10,7 @@ from promptpotter.domain.round_health import (
     ConstantFloor,
     DegradationHealth,
     HealthCause,
+    HealthCounts,
     HealthGrade,
     HealthReading,
     OriginReading,
@@ -171,23 +172,7 @@ def evidence_starved_node(rates: dict[str, float]) -> str | None:
     return max((n for n in rates if rates[n] >= EVIDENCE_STARVED_RATE), key=lambda n: rates[n], default=None)
 
 
-class _Counted(NamedTuple):
-    """What a measured round's grade reads, counted before any health is built."""
-
-    samples: int
-    structural_count: int
-    hole_count: int
-    no_result_count: int
-    cut_count: int
-    not_attempted: int
-    degraded_rate: float
-    consecutive_degraded_rounds: int
-    prior_clean_rounds: int
-    node_failure_rates: dict[str, float]
-    unscored: int
-
-
-def _grade(counted: _Counted, permanent: bool) -> tuple[HealthGrade, HealthCause | None]:
+def _grade(counted: HealthCounts, permanent: bool) -> tuple[HealthGrade, HealthCause | None]:
     """Ordered by severity, so a cause never masks one above it; every rate divides by the cells sent. A cell without
     a grade is as missing as an errored one. Never add a PRECISION clause: a Wilson width is not a failure RATE, and
     grades every small-n round degraded."""
@@ -421,7 +406,7 @@ def compute_round_health(
     measured = sent > 0 and not (permanent and sent < (sent + not_attempted) * MEASURED_COVERAGE_FLOOR)
     # A hole can never be in the numerator: in the denominator it grades a round healthier the more it failed.
     classifiable = sent - holes
-    counted = _Counted(
+    counted = HealthCounts(
         samples=sent,
         structural_count=structural,
         hole_count=holes,
@@ -453,7 +438,7 @@ def compute_round_health(
         grade=grade,
         cause=cause,
         lacking=lacking if cause in ("origin_unmeasured", "origin_incomplete", "holed") else None,
-        **counted._asdict(),
+        **dict(counted),
         # From the END: `Walk.take` appends the row of the cell that aborts the round before returning.
         last_error=next((said for why, said in reversed(faults) if said and why == lacking), None),
         dominant_node=dominant,

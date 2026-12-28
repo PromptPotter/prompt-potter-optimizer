@@ -8,8 +8,7 @@ from pydantic import ConfigDict, Field
 
 from promptpotter.domain.arms import Concluded, arm_name
 from promptpotter.domain.backend import BackpressureReading
-from promptpotter.domain.bench import BenchColumn, BenchReading
-from promptpotter.domain.connector import MeasuredUnit
+from promptpotter.domain.bench import BenchReading
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.dashboard_rows import (
     ArmSends,
@@ -34,10 +33,10 @@ from promptpotter.domain.phases import CampaignPhase
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.llm_calls import LLMCallRecord, LLMCallStartRecord
 from promptpotter.domain.records.passes import CellBeatRecord, PassGradedRecord, SampleScoredRecord, SampleStartedRecord
-from promptpotter.domain.records.provider import BackendWarningRecord, FlightRecord, FlightWaiting
+from promptpotter.domain.records.provider import NO_FLIGHT, BackendWarningRecord, Flight, FlightRecord
 from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord, line_standing
 from promptpotter.domain.records.run_phase import Ended, ErrorRecord, PhaseRecord, RunPhaseRecord
-from promptpotter.domain.records.run_wiring import BackendRevision, BenchOpenFold, DefaultsDrift, RunWiringRecord
+from promptpotter.domain.records.run_wiring import BenchOpenFold, RunWiringRecord
 from promptpotter.domain.round import Election, Round
 from promptpotter.domain.round_audit import NodeBlock
 from promptpotter.domain.round_ending import RoundEnding
@@ -222,27 +221,12 @@ class DashboardFacts(StrictModel):
     composite_formula: str | None = None
     # The readers' choice of parts (`CampaignConfig.graded_parts`), off the basis the ledger last filed.
     graded_parts: GradedParts | None = None
-    display_metric: BenchColumn
 
     recent_backend_warnings: list[BackendWarningRecord] = Field(default_factory=list)
 
     current_query_payload: str | None = None
 
     backpressure: BackpressureReading | None = None
-    measured_unit: MeasuredUnit
-
-    defaults_drift: DefaultsDrift | None = Field(
-        default=None,
-        description="Set where a leaf the optimizer's manifest laid, or another part of the "
-        "treatment the campaign's declaration is a delta over, moved since the launch before, under an unchanged "
-        "origin: this launch runs today's values. Filed at the launch it moved alone. `bench` or `manifest` null: "
-        "the launch before filed no values, so what moved is unknown.",
-    )
-    backend_revision: BackendRevision | None = Field(
-        default=None,
-        description="What this launch read of the backend's revision beside the one its connector "
-        "expects; `None` where the connector checks none. A drift is served, never refused.",
-    )
 
     current_round: CurrentRound
 
@@ -250,9 +234,10 @@ class DashboardFacts(StrictModel):
 class LiveDashboard(DashboardFacts):
     # A FAILED stop's failure, else absent: served only as the run's pinned `said` row.
     error: ErrorRecord | None = None
-    # The cycle entry serves both (`CycleEntryFacts.standing` / `elects_on`); the file keeps them.
+    # The cycle entry serves it (`CycleEntryFacts.standing`); the file keeps it.
     run_standing: RunStanding | None = None
-    elects_on: str
+    # What the last launch declared; its served half is `ServedDashboard`'s own fields.
+    wiring: RunWiringRecord
     # Served only as `ServedDashboard.active`, where the cycle is appending.
     active: ActiveNode | None = None
     # The cell the open call holds; served only as `ServedDashboard.held_call`.
@@ -260,17 +245,7 @@ class LiveDashboard(DashboardFacts):
 
     # The look-ahead gauge, served only as `ServedDashboard.lookahead`.
     sample_lookahead_discards: int = 0
-    in_flight: int = 0
-    lookahead_allowed: int = 0
-    # Between phases it is the NEXT round's.
-    lookahead_most: int = 0
-    # ``None``: no book binds.
-    lookahead_affordable: int | None = None
-    cell_reserve_usd: float | None = None
-    # `1` says the look-ahead control does not apply.
-    max_cells_in_flight: int
-    # The look-ahead's ceiling between phases; served only as `lookahead_most`.
-    round_walk_cells_ceiling: int
+    flight: Flight = NO_FLIGHT
     # The line's arms: its closed rounds', then the live round's while no file holds it; served as `ServedDashboard.line`.
     line: list[DashboardCandidate] = Field(default_factory=list)
     # Each individual's latest pass of each kind, in flight or ended; served on its `Candidate`.
@@ -287,19 +262,6 @@ class LiveDashboard(DashboardFacts):
     def round_closed(self) -> bool:
         """`current_round` lingers after its close: closed once `rounds` holds it with rows."""
         return self.unfiled() is None and any(r.reading.arm.round == self.current_round.round for r in self.line)
-
-    @classmethod
-    def declared(cls, wiring: RunWiringRecord) -> LiveDashboard:
-        return cls(
-            current_round=CurrentRound(measurement_node=wiring.measurement_node),
-            round_walk_cells_ceiling=wiring.round_walk_cells_ceiling,
-            display_metric=wiring.display_metric,
-            elects_on=wiring.elects_on,
-            max_cells_in_flight=wiring.max_cells_in_flight,
-            measured_unit=wiring.measured_unit,
-            defaults_drift=wiring.defaults_drift,
-            backend_revision=wiring.backend_revision,
-        )
 
 
 _MEASURING_PHASES = frozenset({CampaignPhase.ORIGIN, CampaignPhase.MEASURE, CampaignPhase.BENCH, CampaignPhase.VERIFY})
@@ -353,10 +315,7 @@ class DashboardFold:
         self._ended = False
         # The open bench or verify bracket's rows so far.
         self._pass_rows: list[GradedCell] = []
-        self._flight: tuple[int, int, int] = (0, 0, 0)
-        self._affordable: int | None = None
-        self._cell_reserve_usd: float | None = None
-        self._waiting: FlightWaiting | None = None
+        self._flight = NO_FLIGHT
         # Each open call's node by call id, and each open phase's node by phase, oldest first.
         self._open_calls: dict[str, str] = {}
         self._open_phases: dict[str, str] = {}
@@ -370,7 +329,9 @@ class DashboardFold:
             if not isinstance(record, RunWiringRecord):
                 self._unwired.append((record, live))
                 return
-            self.state = LiveDashboard.declared(record)
+            self.state = LiveDashboard(
+                wiring=record, current_round=CurrentRound(measurement_node=record.measurement_node)
+            )
             # Folded under the state it opens: a check-in bills its cycle before Start.
             unwired, self._unwired = self._unwired, None
             for held, then in unwired:
@@ -407,10 +368,7 @@ class DashboardFold:
             case SampleScoredRecord():
                 self._sample_scored(record, live, basis)
             case FlightRecord():
-                self._flight = (record.out, record.allowed, record.most)
-                self._affordable = record.affordable
-                self._cell_reserve_usd = record.cell_usd
-                self._waiting = record.waiting
+                self._flight = record
             case LLMCallStartRecord():
                 self._open_calls[record.call_id] = record.node
             case CellBeatRecord():
@@ -423,10 +381,8 @@ class DashboardFold:
         self.state.phase = self._in_bench if self._bench.value() else self._loop
 
     def _wiring(self, record: RunWiringRecord) -> None:
-        # What each launch declares, and clears of what the last left.
-        declared = LiveDashboard.declared(record)
-        for name in (*declared.model_fields_set, "phase"):
-            setattr(self.state, name, getattr(declared, name))
+        # The rest of what the last launch left stands: its warnings, its discards.
+        self.state.wiring, self.state.phase = record, CampaignPhase.INIT
         self.checks = {key: check.orphaned() for key, check in self.checks.items()}
         self._loop = self.state.phase
         self._sends.wired()
@@ -535,7 +491,7 @@ class DashboardFold:
             case ProposeOpened(node=node) | StepOpened(node=node):
                 return node
         measuring = record.phase in _MEASURING_PHASES
-        return self.state.current_round.measurement_node if measuring else None
+        return self.state.wiring.measurement_node if measuring else None
 
     def composed(
         self,
@@ -558,12 +514,12 @@ class DashboardFold:
         are what its `CycleState` folds: the live round's node calls, how each round's rows ran and where an evaluator parts the series."""
         if self._unwired is not None:
             return None
-        s = self.state
-        idle = (0, 0, s.round_walk_cells_ceiling)
-        in_flight, allowed, most = self._flight if any(self._flight) else idle
+        s, flight = self.state, self._flight
+        if not (flight.out or flight.allowed or flight.most):
+            flight = flight.model_copy(update={"most": s.wiring.round_walk_cells_ceiling})
         walking = arms.get(live, {})
         waiting_on: WaitingOn | None = None
-        w = self._waiting
+        w = flight.waiting
         opened = None if w is None else self._open_samples.get((w.individual_id, w.position))
         if w is not None and opened is not None:
             label = None if (arm := opened[1]) is None else ""
@@ -580,7 +536,7 @@ class DashboardFold:
         close = rounds.get(live)
         current = CurrentRound(
             round=live,
-            measurement_node=s.current_round.measurement_node,
+            measurement_node=s.wiring.measurement_node,
             inner=self._inner,
             candidates=build_candidate_rows(walking, live, None if close is None else close.election, open_cells),
             nodes=nodes,
@@ -605,11 +561,7 @@ class DashboardFold:
                 "current_round": current,
                 "active": ActiveNode(node=active[-1]) if active else None,
                 "current_query_payload": oldest[0] if oldest else None,
-                "in_flight": in_flight,
-                "lookahead_allowed": allowed,
-                "lookahead_most": most,
-                "lookahead_affordable": self._affordable,
-                "cell_reserve_usd": self._cell_reserve_usd,
+                "flight": flight,
                 "waiting_on": waiting_on,
                 # The field holds one sender: the episode that has held longest.
                 "backpressure": backpressure,

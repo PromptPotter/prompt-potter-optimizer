@@ -172,7 +172,8 @@ def proposed_labels(pipeline: Resolution) -> tuple[str, ...] | None:
     bank = pipeline.bank
     if bank is None or bank.fixed_answers is not None:
         return None
-    return replace(pipeline, closed_labels=bank.distinct_truths).labels if bank.repeats_answers else None
+    fixed = bank.stating(True).facts(pipeline.bank_facts.two_valued_observations)
+    return replace(pipeline, bank_facts=fixed).labels if bank.repeats_answers else None
 
 
 def drafted_parts(draft: DraftFile, config: CampaignConfig, bank: Bank | None) -> dict[str, str | None]:

@@ -172,17 +172,11 @@ def draft_rows(drafts: Iterable[Proposal], ran_at: Mapping[str, Mapping[str, obj
     )
 
 
-class _Arm(FrozenModel):
-    model_config = ConfigDict(arbitrary_types_allowed=True)
-
+class _Arm(Proposal):
     role: ArmRole
     # Its walk as a proposal — for a re-read, the latest walk it re-reads; ``None``: a reference no
     # round of this cycle walked as an arm.
     position: ArmPosition | None
-    individual: OptSearchPoint
-    overlay: dict[str, dict[str, Any]] = Field(default_factory=dict)
-    validation_failures: list[ValidationFailure] = Field(default_factory=list)
-    built_from: list[ReplyItem] = Field(description=_BUILT_FROM)
 
     @model_validator(mode="after")
     def _only_a_parent_is_unwalked(self) -> Self:
@@ -195,10 +189,6 @@ class _Arm(FrozenModel):
         if self.position is not None:
             return self.position.label
         return "adopted" if self.role is MeasurementRole.ADOPTED else "parent"
-
-    @property
-    def invalid(self) -> bool:
-        return bool(fatal_validation_failures(self.validation_failures))
 
     @property
     def changes_description(self) -> str:

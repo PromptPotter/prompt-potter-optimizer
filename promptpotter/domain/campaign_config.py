@@ -316,7 +316,7 @@ class CampaignConfig(StrictModel):
         "Best tile, sidebar). DISPLAY config, not search state — the optimizer's selector decides on the part its "
         "`elects_on` names, and the campaign's headline is the bench score; this only picks the column the human "
         "READS, client-overridable per session. Rides the `composite_formula` serve path to "
-        "`dashboard.json::display_metric`; never on `OptSearchPoint`."
+        "`ServedDashboard.display_metric`; never on `OptSearchPoint`."
     )
     hard_sample_order: Annotated[HardSampleOrder, Knob(Estimand.DISPLAY)] = Field(
         description="Which key ranks the hard-sample leaderboard — the heatmap, the table and the `readout.log` "

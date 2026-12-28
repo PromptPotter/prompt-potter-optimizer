@@ -112,14 +112,14 @@ class Cycle:
         _assert_overlay_preserved(sp, session.pipeline_params)
         selected = session.optimizer
         schema = session.bound_resolution.chain
-        key, rows = ArmKey(arm.individual.id), session.evaluator_setup.evaluator.graded(())
+        key, rows = ArmKey(arm.individual.id), session.evaluator.graded(())
         seated = ended_on(
             Election(
                 leading=key,
                 ending=RoundEnding.ADOPTED,
                 adopted=None,
                 electable=[],
-                elects_on=selected.elects_on(session.evaluator_setup.evaluator.graded_parts),
+                elects_on=selected.elects_on(session.evaluator.graded_parts),
                 crowned_at=None,
             ),
             round=0,
@@ -154,7 +154,7 @@ class Cycle:
             path=(session.hop,),
             instrument_id=session.instrument_id,
             dataset_hash=session.bank.dataset_hash,
-            measurands=tuple(grade_measurands(session.evaluator_setup.evaluator)),
+            measurands=tuple(grade_measurands(session.evaluator)),
         )
 
     @property

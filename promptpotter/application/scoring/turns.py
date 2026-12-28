@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from typing import Any, NamedTuple, Protocol
 
-from promptpotter.application.run_phase_control import Flight, FlightGauge, run_control
+from promptpotter.application.run_phase_control import FlightGauge, run_control
 from promptpotter.application.run_stop import budget_cut, budget_stop, clock_stop
 from promptpotter.application.scoring.race_protocol import Decider, Decision, RoundRace, View
 from promptpotter.application.scoring.sample_measurement import cell_bound, sized
@@ -27,7 +27,7 @@ from promptpotter.domain.paired_reading import ArmKey, PassArm
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phases import WalkEnd
 from promptpotter.domain.records.lineage import ArmAct
-from promptpotter.domain.records.provider import FlightWaiting
+from promptpotter.domain.records.provider import Flight, FlightWaiting
 from promptpotter.domain.records.rounds import RoundWarningRecord
 from promptpotter.domain.scoring import GradedCell
 from promptpotter.domain.search_point import JobSearchPoint
@@ -692,7 +692,7 @@ class _ScoringPhase[K: Hashable]:
         the serial round's: each a scored cell of its prior's own pass."""
         catch = self.catch_ups
         assert catch is not None
-        fitness = self.session.evaluator_setup.evaluator.part("fitness")
+        fitness = self.session.evaluator.part("fitness")
         for key in list(catch.race.priors):
             if (started := self.catching.pop((key, sample.id), None)) is not None:
                 cells = started[1]()
@@ -772,10 +772,10 @@ class _ScoringPhase[K: Hashable]:
         # The machine's calls out, every run's on it: what its ceiling bounds.
         others = self.others()
         return Flight(
-            out_now + others,
-            allowed + others,
-            most,
-            waiting,
+            out=out_now + others,
+            allowed=allowed + others,
+            most=most,
+            waiting=waiting,
             affordable=None if (room := self.affordable()) == sys.maxsize else max(0, room),
             cell_usd=None if self.book is None or self.cell is None else self.cell.usd,
         )
