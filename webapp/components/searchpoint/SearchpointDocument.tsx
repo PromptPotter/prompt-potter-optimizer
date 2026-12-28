@@ -1,14 +1,15 @@
 import { useMemo, useState, type ReactNode } from "react";
 import {
   type ArmReading,
+  type Candidate,
   type Check,
   type Evidence,
   type PairwiseComparison,
-  type ReadingState,
   type SubjectReading,
   LIFT_SIDE_INFO,
   PREFIX_STATE_TITLES,
   READING_STATE_INFO,
+  VERIFY_STRATEGY_LABELS,
 } from "@/lib/api/types";
 import type { DocumentAt } from "@/lib/types";
 import { COPY_WITHOUT_CELLS, liftOf, searchpointCopyChoices, servedArm } from "@/lib/derivations";
@@ -19,8 +20,7 @@ import { failureOf, shownData } from "@/lib/hooks/useRead";
 import { useRound } from "@/lib/hooks/useRound";
 import type { ReadResult } from "@/lib/read-cache";
 import { useCycleAt } from "@/lib/state/lineage";
-import { useViewedDashboard } from "@/lib/state/dashboard";
-import { useViewed } from "@/lib/state/workspace";
+import { useDashboard } from "@/lib/state/dashboard";
 import { Button, CopyButton, Empty, EstimateText, FailureLine, ReadState, Said, Term } from "@/components/ui";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
 import { NodeSurface } from "@/components/node-surface/NodeSurface";
@@ -60,8 +60,7 @@ export function SearchpointDocument({
   beside: BesideOrigin | null;
   head?: ReactNode;
 }) {
-  const viewed = useViewed();
-  const { dash } = useViewedDashboard();
+  const { dash } = useDashboard(at?.address ?? null);
   const round = useRound(at?.address ?? null, at?.round ?? null);
   const arm = servedArm(round.arms, at?.arm ?? null);
   const reading = arm?.reading ?? null;
@@ -72,10 +71,7 @@ export function SearchpointDocument({
   const copies = useMemo(() => (arm ? searchpointCopyChoices(arm, measured ?? []) : []), [arm, measured]);
   const [cells, setCells] = useState(false);
   if (at === null) return nothing;
-  // Its held-out pass, whole, in flight or failed: the viewed run's line alone serves it.
-  const onViewed = viewed?.address === at.address;
-  const lineArm = onViewed ? dash?.line.find((a) => a.reading.arm.key === at.arm && a.reading.arm.round === at.round) : undefined;
-  const benchPass = lineArm?.bench ?? null;
+  const line = dash?.line.find((a) => a.reading.arm.key === at.arm && a.reading.arm.round === at.round);
   const shown = beside?.shown ?? null;
   const pending = round.unfiled
     ? "Scoring in progress — the spec and its numbers appear as this searchpoint's samples land."
@@ -90,6 +86,7 @@ export function SearchpointDocument({
         {head}
         <CopyButton choices={copies} title={`Copy ${at.label}`} />
       </div>
+      {reading?.why && <p className="text-dim-sm">{reading.why}</p>}
       <ReadState
         read={round.read}
         subject="the searchpoint"
@@ -112,7 +109,7 @@ export function SearchpointDocument({
           ))
         }
       </ReadState>
-      <ArmFacts address={at.address} reading={reading} benchPass={benchPass} />
+      <ArmFacts address={at.address} reading={reading} line={line} />
       {beside && (
         <SubjectFlips
           vsOrigin={beside.vsOrigin}
@@ -147,11 +144,11 @@ export function SearchpointDocument({
 function ArmFacts({
   address,
   reading,
-  benchPass,
+  line,
 }: {
   address: string;
   reading: ArmReading | null;
-  benchPass: Check | null;
+  line: Candidate | undefined;
 }) {
   const parts = useCycleAt(address)?.facts.graded_parts;
   if (reading === null) return null;
@@ -174,23 +171,12 @@ function ArmFacts({
           }
         />
       )}
-      {benchPass != null && (
-        <Fact
-          k="bench · held out"
-          hint="This same searchpoint on the held-out bench set: questions no round of the search ever read, so no candidate was chosen on them. A different set of questions from the level above, so the two are not differenced. Any bench lift is against the ORIGIN, not the adopted."
-          v={
-            benchPass.failed_as != null ? (
-              <FailedPass state={benchPass.failed_as} />
-            ) : benchPass.state === "running" ? (
-              `${benchPass.level?.point ?? PLACEHOLDER} so far · ${benchPass.scored} of ${benchPass.rows} in flight`
-            ) : (
-              <>
-                {benchPass.level === null ? PLACEHOLDER : <EstimateText estimate={benchPass.level} />} of {benchPass.scored}
-              </>
-            )
-          }
-        />
-      )}
+      <CheckFact k="verify" check={line?.verify} hint="On search cells its rounds never measured." />
+      <CheckFact
+        k="bench · held out"
+        check={line?.bench}
+        hint="This same searchpoint on the held-out bench set: questions no round of the search ever read, so no candidate was chosen on them. A different set of questions from the level above, so the two are not differenced. Any bench lift is against the ORIGIN, not the adopted."
+      />
       {paired != null && overAdopted != null && (
         <Fact
           k={overAdopted}
@@ -211,18 +197,6 @@ function ArmFacts({
         />
       )}
       {composite != null && <Fact k={parts?.composite ?? PLACEHOLDER} v={composite} />}
-      <Fact
-        k="winner"
-        v={
-          !reading.election.held
-            ? "not yet elected"
-            : !reading.election.selected
-              ? "no"
-              : reading.election.crown === "uncontested"
-                ? "yes — uncontested"
-                : "yes"
-        }
-      />
       {/* "measured on", never "cost": BACKEND spend alone — judge and optimizer carry no candidate. */}
       {reading.tokens != null && (
         <Fact
@@ -240,10 +214,29 @@ function ArmFacts({
   );
 }
 
-// A pass that read nothing, as its served row words it: a fault sounds, any other reason stays quiet.
-function FailedPass({ state }: { state: ReadingState }) {
-  const { label, sentence, fault } = READING_STATE_INFO[state];
-  return <Said tone={fault ? "danger" : "quiet"} label={label} sub={sentence} />;
+// A pass beside its rounds: in flight, read, or failed as its served row words it (a fault sounds, any other
+// reason stays quiet).
+function CheckFact({ k, check, hint }: { k: string; check: Check | null | undefined; hint: string }) {
+  if (check == null) return null;
+  const { failed_as: failed, level, reading, rows, scored, state } = check;
+  if (failed != null) {
+    const { label, sentence, fault } = READING_STATE_INFO[failed];
+    return <Fact k={k} hint={hint} v={<Said tone={fault ? "danger" : "quiet"} label={label} sub={sentence} />} />;
+  }
+  if (state === "running") {
+    return <Fact k={k} hint={hint} v={`${level?.point ?? PLACEHOLDER} so far · ${scored} of ${rows} scored`} />;
+  }
+  const verify = reading && "fresh" in reading ? reading : null;
+  const v = (
+    <>
+      {level === null ? PLACEHOLDER : <EstimateText estimate={level} />} of {scored}
+      {verify && ` ${VERIFY_STRATEGY_LABELS[verify.strategy]}`}
+      {verify?.held != null && (
+        <span className={sideTone(verify.held ? "above" : "below")}> — {verify.held ? "held" : "dropped"} ({verify.fitness_difference?.point ?? PLACEHOLDER})</span>
+      )}
+    </>
+  );
+  return <Fact k={k} hint={hint} v={v} />;
 }
 
 // "on 12/20" where the arm is served a count sentence: short of its walk, or caught up.

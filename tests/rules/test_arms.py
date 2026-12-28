@@ -49,7 +49,7 @@ def test_an_arm_sent_nothing_only_on_its_whole_known_walk_every_cell_replayed_an
     level = OwnLevel(fitness=None, composite=None, n=0)
     verify = VerifyReading(
         label="v", evaluator_id="s", strategy="random", fresh=level, recorded=level, fitness_difference=None,
-        composite_difference=None, vs_origin=UnreadPair(state=ReadingState.NOT_HELD), held=None,
+        vs_origin=UnreadPair(state=ReadingState.NOT_HELD), held=None,
     )  # fmt: skip
     bench = BenchReading.read(level, arm=name, reelection=None, sp_hash="a", headline="fitness")
 
@@ -78,7 +78,7 @@ def test_an_arm_sent_nothing_only_on_its_whole_known_walk_every_cell_replayed_an
         ("a verify pass in flight, any round", whole, [_started(_VERIFY)], False, False),
         ("a verify pass that filed its fresh cell", whole, [_started(_VERIFY), _scored(False, _VERIFY)], False, False),
         ("a pass that launched nothing (refused)", whole, [], False, True),
-        ("an overlap pass is no send of the arm's", whole, [_started((1, _ARM, MeasurementRole.OVERLAP, 3))], False, True),
+        ("an overlap pass, billed to the arm", whole, [_started((1, _ARM, MeasurementRole.OVERLAP, 3))], False, False),
         ("another round's line", whole, [_started((2, _ARM, MeasurementRole.PANEL, 3))], False, True),
     ]  # fmt: skip
     for case, samples, lines, graded, expected in table:
@@ -87,7 +87,7 @@ def test_an_arm_sent_nothing_only_on_its_whole_known_walk_every_cell_replayed_an
     fold = arm_fold_of(total=2).model_copy(update={"cached": 2})
     state = arm_state("a", position=ArmPosition(round=1, idx=0, total=2), total=2)
     key = ArmKey(state.individual.id)
-    read = Round.read_arm(1, key, state, fold=fold, caught=0, election=None)
+    read = Round.read_arm(1, key, {key: state}, fold=fold, caught=0, election=None)
     unread = Bills(tokens=10, unread_parts=1, unread_tokens=10, unbounded=1)
     own_unread = Spend({LineKey("optimizer", False, False, "n", MeasurementRole.PANEL, key): unread})
     replayed_whole = DashboardCandidate(reading=read, unreplayed=0)

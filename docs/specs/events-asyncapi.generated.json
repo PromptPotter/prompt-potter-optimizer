@@ -390,6 +390,18 @@
             "description": "`end` names a stop of its walk; false on `invalid`, which never started.",
             "title": "Walked Short",
             "type": "boolean"
+          },
+          "why": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "SERVED: why it won its round or did not; null while nothing settled it.",
+            "title": "Why"
           }
         },
         "required": [
@@ -408,6 +420,7 @@
           "prefix",
           "vs_reference",
           "election",
+          "why",
           "vs_reference_name",
           "partial_panel"
         ],
@@ -921,7 +934,7 @@
             "description": "Its own calls' bill: every pass on it filed in its round, so far on the live round, a shared call never split in. Where no call names it, the empty bill if it took its whole walk, all of it replayed, with no verify or bench reading and every launch line answered replayed (`unreplayed` 0), else null."
           },
           "unreplayed": {
-            "description": "Its launch lines no scored row answered replayed, in any launch: its walks' in its round, its verify and bench passes' in any.",
+            "description": "Its launch lines no scored row answered replayed, in any launch: its round's passes', and its verify and bench passes' in any round.",
             "title": "Unreplayed",
             "type": "integer"
           },
@@ -935,6 +948,17 @@
               }
             ],
             "description": "Its latest verify pass, on search cells its rounds never bought."
+          },
+          "verify_offer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VerifyOffer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What a verify of it buys now; null under a moment."
           }
         },
         "required": [
@@ -943,6 +967,7 @@
           "address",
           "in_flight",
           "verify",
+          "verify_offer",
           "bench",
           "spend",
           "overlap"
@@ -5317,19 +5342,6 @@
               }
             ]
           },
-          "decided_on": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "The reading the round was decided on, worded; null where none is banked.",
-            "title": "Decided On"
-          },
           "ending": {
             "anyOf": [
               {
@@ -6310,21 +6322,32 @@
         "title": "VariantEvidenceGrounding",
         "type": "object"
       },
+      "VerifyOffer": {
+        "additionalProperties": false,
+        "description": "The most a verify of one candidate buys now, said before the press.",
+        "properties": {
+          "said": {
+            "description": "That count and what it may cost, or why it is not offered.",
+            "title": "Said",
+            "type": "string"
+          },
+          "samples": {
+            "description": "The most fresh cells it measures; 0 where it is not offered.",
+            "title": "Samples",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "samples",
+          "said"
+        ],
+        "title": "VerifyOffer",
+        "type": "object"
+      },
       "VerifyReading": {
         "additionalProperties": false,
         "description": "A verify pass under a named evaluator: the candidate on fresh cells, beside its decided ones.",
         "properties": {
-          "composite_difference": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Estimate"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "`fresh` minus `recorded` on the composite."
-          },
           "evaluator_id": {
             "description": "The grader every number here was read under; another grader re-reads.",
             "title": "Evaluator Id",
@@ -6386,7 +6409,6 @@
           "fresh",
           "recorded",
           "fitness_difference",
-          "composite_difference",
           "vs_origin",
           "held"
         ],

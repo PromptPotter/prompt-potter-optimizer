@@ -104,6 +104,15 @@ def walk_end(arm: ArmState, samples: ArmSamples) -> ArmEnd | None:
     return arm_end(arm) or ("halted" if isinstance(arm, Measured) and samples.short else None)
 
 
+def _why(decided: str | None, arm: ArmState, end: ArmEnd | None, samples: ArmSamples) -> str | None:
+    """What its round *decided*, then how its walk ended short; a cut arm's own stop decided it."""
+    if end is None or end == "invalid":
+        return decided if end is None else ARM_END_INFO[end].sentence
+    if decided is None or isinstance(arm, Cut):
+        decided = "Stopped" + ("." if samples.own is None else f" after {samples.own} of {samples.expected} cells.")
+    return f"{decided} {ARM_END_INFO[end].sentence}"
+
+
 class ArmElection(FrozenModel):
     """What one arm's round decided about it. Built by :meth:`of` alone."""
 
@@ -183,6 +192,7 @@ class ArmReading(FrozenModel):
     )
     vs_reference: PairedReading | None = Field(description="Over the individual it was judged against; null on C0.")
     election: ArmElection
+    why: str | None = Field(description="SERVED: why it won its round or did not; null while nothing settled it.")
 
     @computed_field(description="SERVED: `vs_reference`'s lift named; null beside a null `vs_reference`.")  # type: ignore[prop-decorator]
     @property
@@ -207,9 +217,11 @@ class ArmReading(FrozenModel):
         caught: int,
         election: ArmElection,
         vs_reference: PairedReading | None,
+        decided: str | None,
     ) -> ArmReading:
         """*fold* is its round's, or `narration.py::StandingArm.fold` in flight, *caught* the cells
-        its lines drew as a catch-up; *vs_reference* the election's pairing of it, ``None`` until held."""
+        its lines drew as a catch-up; *vs_reference* the election's pairing of it and *decided* its words on it
+        (`Election.why`), ``None`` until held."""
         walked = None if isinstance(arm, Proposed) else arm
         samples = ArmSamples.of(arm, fold, caught)
         end = walk_end(arm, samples)
@@ -238,6 +250,7 @@ class ArmReading(FrozenModel):
             prefix=None if tokens is None else tokens.prefix(replayed=False),
             vs_reference=vs_reference,
             election=election,
+            why=_why(decided, arm, end, samples),
         )
 
 

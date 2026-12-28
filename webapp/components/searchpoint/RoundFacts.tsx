@@ -23,13 +23,3 @@ export function RoundFacts({ reading }: { reading: ServedRound | null }) {
     </div>
   );
 }
-
-export function RoundVerdict({ reading }: { reading: ServedRound | null }) {
-  if (!reading || reading.ending === null || reading.ending === "crowned" || !reading.decided_on)
-    return null;
-  return (
-    <span className="subject-diff-verdict" title={reading.decided_on}>
-      round {reading.round}: {reading.decided_on}
-    </span>
-  );
-}

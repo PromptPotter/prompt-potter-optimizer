@@ -35,7 +35,7 @@ from promptpotter.domain.cycle_line import (
 )
 from promptpotter.domain.cycle_result import WallClock
 from promptpotter.domain.dashboard_fold import DashboardFold, LiveDashboard
-from promptpotter.domain.dashboard_rows import Check, RoundHealth, RunLimits
+from promptpotter.domain.dashboard_rows import RoundHealth, RunLimits
 from promptpotter.domain.evaluator import role_ids
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.money_fold import Money, MoneyFold, filed, priced_by_round
@@ -101,7 +101,7 @@ from promptpotter.domain.run_standing import LivesReading, RunStanding, stalls_l
 from promptpotter.domain.scoring import CellSheet, RoleWord, WalkedCell
 from promptpotter.domain.spend import LineKey, Spend
 from promptpotter.domain.treatment import Treatment
-from promptpotter.domain.verification import BenchPass, BenchPasses
+from promptpotter.domain.verification import BenchPass, BenchPasses, VerifyReading
 from promptpotter.shared.clock import epoch_seconds
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -145,6 +145,8 @@ class CycleFacts(NamedTuple):
     spawned_by: SpawnedBy | None = None
     # The last bench a run declared: its close's, which carries the run's own word on its ending.
     bench: BenchScore | None = None
+    # The newest round a verify of its own graded: a fork stands on its parent's measurements, not its assurance.
+    verified: int | None = None
     updated_at: str = ""
 
     @property
@@ -164,6 +166,7 @@ _CycleFact = (
     | RoundClosedRecord
     | ErrorRecord
     | BenchScoredRecord
+    | PassGradedRecord
 )
 _LIMITS = (RunWiringRecord, StandingBudgetRecord)
 _Audited = LLMCallRecord | RoundClosedRecord | RoundWarningRecord | RunPhaseRecord
@@ -209,7 +212,9 @@ def _fact(held: CycleFacts, record: _CycleFact) -> CycleFacts:
             held = held._replace(spawned_by=record.spawned_by)
         case BenchScoredRecord():
             held = held._replace(bench=record.bench)
-        case ArmActRecord() | PhaseRecord() | RoundClosedRecord():
+        case PassGradedRecord(reading=VerifyReading(), verification=taken):
+            held = held._replace(verified=max(taken.arm.round, held.verified or 0))
+        case ArmActRecord() | PhaseRecord() | RoundClosedRecord() | PassGradedRecord():
             pass
         case _:
             assert_never(record)
@@ -554,8 +559,6 @@ class CycleState:
         and dashboard carry on; its own facts, standing budget, audits, chat and ray start empty."""
         made = copy.deepcopy(self)
         made._start_own()
-        checks = made._dashboard.checks
-        checks |= {key: check.unread() for key, check in checks.items()}
         return made
 
     def feed(self, record: CycleRecord) -> None:
@@ -766,11 +769,6 @@ class CycleState:
         """The round the standing launch entered, else the next: round 0 on a line with no close."""
         entered = self._launch_entered
         return max(self.standing.rounds, default=-1) + 1 if entered is None else entered
-
-    @property
-    def checks(self) -> list[Check]:
-        """Each individual's latest pass of each kind; a verify's reading is this ledger's own (`forked`)."""
-        return [*self._dashboard.checks.values()]
 
     @property
     def standing_budget(self) -> StandingBudgetRecord:
@@ -1112,7 +1110,6 @@ def _own[V](_held: V, own: V, _span: NamedSpan) -> V:
 STANDING_ROUNDS: Line[StandingRounds, StandingRounds] = Line(CycleState, lambda: StandingRounds({}), _own, CYCLE)
 OWN_ROUNDS = replace(STANDING_ROUNDS, read=methodcaller("own_rounds"))
 RECORD_ROUNDS = replace(STANDING_ROUNDS, read=methodcaller("record_rounds"))
-CHECKS: Line[list[Check], list[Check]] = Line(CycleState, list, _own, CYCLE, read=attrgetter("checks"))
 DASHBOARD: Line[LiveDashboard | None, LiveDashboard | None] = Line(
     CycleState, lambda: None, _own, CYCLE, read=methodcaller("dashboard")
 )

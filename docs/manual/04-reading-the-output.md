@@ -39,8 +39,9 @@ ROUND 3/10
   1   C3.1        50        74%     [60%, 85%]         74%  +16.0 pts  *
   2   C2.1        50        58%     [43%, 72%]         58%        ---
   3   C3.3     14/50        57%     [29%, 82%]         57%        ---  (eliminated)
-  ✓ SELECTED C3.1  74% against 58% on the round's cells, lift +16.0 pts [+4.0, +28.0] (9 won, 1 lost, n=50 of 50)
-  decided on 50 shared  |  clears 0
+  ✓ C3.1: Won round 3: 74% against C2.1's 58% on 50 cells.
+  · C3.3: Stopped after 14 of 50 cells. The optimizer's eliminator stopped buying it: a budget call, not a verdict on the idea.
+  decided on 50 shared, lift +16.0 pts [+4.0, +28.0]  |  clears 0
 ```
 
 What to read:
@@ -50,8 +51,8 @@ What to read:
   - **L2** — engaged when L1 stalls, or when a round's edits all aim at one failure; it re-aims which evidence L1 looks at and how widely it explores
   - **L3** — engaged when L2 also stalls; it replans the strategy
 - **`Cells`** — read it first: how many samples the candidate holds, over those asked of it where it holds fewer. A candidate cut at `14/50` is not comparable to one at `50`.
-- **`✓ SELECTED`** or **`· HELD`** — which candidate won, or that the best so far stands. The winner is the candidate with the largest gain over the best so far on the samples both answered, not the highest fitness column. **`→ MOVED C3.1, uncrowned`** means no candidate won, but the round's leader did not lose either: the next round mutates it, and is still measured against the best so far. **`↺ RE-ELECTED`** marks a round an L2/L3 fork restated onto another arm. Its `decided on:` line reads that arm against the arm the line stood on, and it never counts as an improvement.
-- **The `SELECTED` line** — the reading the round was decided on (`paired_reading.py::ReadPair.decided_text`): the winner's level against the best so far's on the cells they were paired on, the lift with its interval in its fitness part's unit (points where the formula is one matcher's call, score units otherwise), and n. A selector that decides on no pair prints the winner's own draw. `spans 0` on the `decided on` line means the round did not really separate them.
+- **The line per candidate** — why it won or did not (`domain/round.py::Election.why`), the sentence the page, the export and a host show too; `✓` marks the winner. The winner is the candidate with the largest gain over the best so far on the samples both answered, not the highest fitness column. A round that **crowned nobody and moved on** to its leader mutates it next, and is still measured against the best so far. A round an L2/L3 fork **moved the line** in never counts as an improvement.
+- **The `decided on` line** — how many cells the round was decided on, and the lift with its interval in its fitness part's unit (points where the formula is one matcher's call, score units otherwise). `spans 0` means the round did not really separate them.
 
 Candidates are labelled `C0` for the origin and `C{round}.{n}` after it.
 

@@ -15,7 +15,7 @@ import { BenchGradeAction } from "./BenchGradeAction";
 import { EvidenceDetail } from "./EvidenceDetail";
 import type { EvidenceView } from "./EvidenceCharts";
 import { LeaderRoster } from "./LeaderRoster";
-import { RoundFacts, RoundVerdict } from "./RoundFacts";
+import { RoundFacts } from "./RoundFacts";
 import { documentAtOf, SearchpointDocument } from "./SearchpointDocument";
 import { WinnerStanding } from "./WinnerStanding";
 
@@ -103,17 +103,14 @@ export function LeaderPane() {
         at={subject.point}
         beside={leader}
         head={
-          <>
-            {subject.options.length > 1 ? (
-              <SegmentedControl<ObserveState>
-                options={subject.options}
-                value={subject.state}
-                onChange={(observe) => setViewKeys({ observe })}
-                ariaLabel="Which searchpoint to show"
-              />
-            ) : null}
-            <RoundVerdict reading={subject.reading} />
-          </>
+          subject.options.length > 1 ? (
+            <SegmentedControl<ObserveState>
+              options={subject.options}
+              value={subject.state}
+              onChange={(observe) => setViewKeys({ observe })}
+              ariaLabel="Which searchpoint to show"
+            />
+          ) : null
         }
       />
       {subject.state === "best" && standing ? <WinnerStanding standing={standing} /> : null}

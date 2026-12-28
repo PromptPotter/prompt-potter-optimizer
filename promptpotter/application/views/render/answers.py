@@ -149,6 +149,8 @@ def dashboard(
         lines += [f"parallel calls: {line}" for line in dash.lookahead.lines()]
         if dash.rounds:
             lines += round_spend_lines(dash.rounds[-1].round, dash.rounds[-1].remainder, dash.line)
+            closed = [c.reading for c in dash.line if c.reading.arm.round == dash.rounds[-1].round]
+            lines += [f"  {r.arm.label}: {r.why}" for r in closed if r.why is not None]
         if dash.rounds and (ran := dash.rounds[-1].rows_ran) is not None:
             lines.append(f"round {dash.rounds[-1].round} rows {ROWS_RAN_LABELS[ran]}")
         if (live := dash.round_axis.live) is not None:

@@ -17,6 +17,9 @@ from promptpotter.domain.scoring import NO_CELLS, CellSheet, WalkedCell
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.measurement_context import RoleScope
 
+#: Every arm of one round, by its key.
+type RoundArms = Mapping[ArmKey, ArmState]
+
 
 class OptimizerFact(FrozenModel):
     """One labelled reading an optimizer reports about a round, worded by its own runtime."""
@@ -107,6 +110,38 @@ class Election(FrozenModel):
             return self.leading
         assert self.adopted is not None
         return self.adopted.arm
+
+    def _read(self, key: ArmKey) -> str:
+        pair = self.vs_reference.get(key)
+        if not isinstance(pair, ReadPair):
+            return "not compared" if pair is None else f"not compared ({pair.decided_text})"
+        if pair.a.address.individual_id == key:
+            return "the adopted itself, proposed again"
+        lifts = (pair.headline, *pair.beside)
+        lift = next((at for at in lifts if self.elects_on in at.measurand.parts), pair.headline)
+        over = "the adopted" if pair.a.address.arm is None else pair.a.address.arm.label
+        return f"{lift.rate_b_text} against {over}'s {lift.rate_a_text} on {lift.estimate.n} cells"
+
+    def why(self, rnd: int, key: ArmKey, arms: RoundArms) -> str | None:
+        """Why *key* won round *rnd* of *arms* or who did instead; ``None`` on the origin and a re-read reference."""
+        won, leading, stated = key == self.leading, self.leading, self.reelection
+        if not won and not arms[key].role.is_proposal:
+            stands = self.ending is RoundEnding.HELD and key == self.ended_on
+            return f"No candidate won round {rnd}: the line stands on {arms[key].label}." if stands else None
+        if self.ending is RoundEnding.ADOPTED:
+            return None
+        rule = self.deciding_pair
+        by = f", {rule.decided_text}" if rule is not None and rule.state is ReadingState.RANKED else ""
+        if self.ending is RoundEnding.HELD or leading is None:
+            return f"No candidate won round {rnd}{by}. This one: {self._read(key)}."
+        it = "it" if won else arms[leading].label
+        if stated is not None:
+            said = f"{stated.by.display} moved the line to {it} after round {rnd}: {stated.reason}"
+        elif self.ending is RoundEnding.MOVED:
+            said = f"Round {rnd} crowned nobody and moved on to {it}{by}: {self._read(leading)}."
+        else:
+            said = f"{'Won' if won else f'{it} won'} round {rnd}{by}: {self._read(leading)}."
+        return said if won else f"{said} This one: {self._read(key)}."
 
 
 class RoundRows(FrozenModel):
@@ -220,11 +255,11 @@ class Round(FrozenModel):
 
     @staticmethod
     def read_arm(
-        rnd: int, key: ArmKey, arm: ArmState, *, fold: ArmFold | None, caught: int, election: Election | None
+        rnd: int, key: ArmKey, arms: RoundArms, *, fold: ArmFold | None, caught: int, election: Election | None
     ) -> ArmReading:
-        """THE `ArmReading` of one arm of round *rnd*, closed or in flight: *election* is its
+        """THE `ArmReading` of one arm of round *rnd*'s *arms*, closed or in flight: *election* is its
         round's, ``None`` until held."""
-        e = election
+        e, arm = election, arms[key]
         return ArmReading.of(
             arm_name(key, arm, rnd),
             arm,
@@ -238,6 +273,7 @@ class Round(FrozenModel):
                 electable=None if e is None else len(e.electable),
             ),
             vs_reference=None if e is None else e.vs_reference.get(key),
+            decided=None if e is None else e.why(rnd, key, arms),
         )
 
     def arm_readings(self) -> list[ArmReading]:
@@ -245,12 +281,12 @@ class Round(FrozenModel):
             self.read_arm(
                 self.round,
                 key,
-                arm,
+                self.arms,
                 fold=self.folds.get(key),
                 caught=len(self.caught.get(key, ())),
                 election=self.election,
             )
-            for key, arm in self.arms.items()
+            for key in self.arms
         ]
 
     def ranked(self) -> list[ScoreboardRow]:
@@ -305,7 +341,7 @@ def initial_round(line: Sequence[Round], at: int) -> int:
     return began
 
 
-def initial_arms(arms: Mapping[ArmKey, ArmState], made_by: Collection[str]) -> list[ArmKey]:
+def initial_arms(arms: RoundArms, made_by: Collection[str]) -> list[ArmKey]:
     """The arms a node of *made_by* (`node_source`s of `initial_population`) made: their first variation's."""
     return [key for key, arm in arms.items() if arm.individual.lineage.source in made_by]
 

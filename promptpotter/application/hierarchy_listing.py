@@ -14,7 +14,7 @@ from promptpotter.application.pipeline_responses import Unread, campaign_runs_wi
 from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.arm_reading import ArmReading
-from promptpotter.domain.arms import ARM_END_INFO, ArmEnd
+from promptpotter.domain.arms import ARM_END_INFO
 from promptpotter.domain.bench import BenchScore, bench_said, unread_bench
 from promptpotter.domain.campaign import (
     CAMPAIGN_UNREAD,
@@ -187,12 +187,12 @@ def _cycle_said_lines(root: Unread[CampaignRunsWith], line: Unread[CampaignConfi
     return []
 
 
-def candidate_lines(standing: CandidateStanding, end: ArmEnd | None) -> list[Said]:
-    """Its standing, then how its walk ended short where it did: the verdict tag words the rest."""
+def candidate_lines(standing: CandidateStanding, reading: ArmReading) -> list[Said]:
+    """Its standing, then why it won its round or did not."""
     lines = [Said(key="standing", tone="quiet", label=CANDIDATE_STANDING_INFO[standing])]
-    if end is not None:
-        info = ARM_END_INFO[end]
-        lines.append(Said(key="end", tone=info.tone, label=info.label, detail=info.sentence))
+    if reading.why is not None:
+        tone = "quiet" if reading.end is None else ARM_END_INFO[reading.end].tone
+        lines.append(Said(key="why", tone=tone, label=reading.why))
     return lines
 
 

@@ -16,7 +16,6 @@ from promptpotter.application.views.render.primitives import (
     composite_lines,
     said_line,
 )
-from promptpotter.domain.arm_reading import fold_fitness_text
 from promptpotter.domain.arms import ArmState, Concluded
 from promptpotter.domain.candidate_diff import group_diff_keys
 from promptpotter.domain.failures import COLLAPSE_WORDS, collapse_counts, collapse_reason
@@ -45,7 +44,6 @@ from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.round import Round
-from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, UnreadAbility
 from promptpotter.domain.scoring import GradedParts
 from promptpotter.domain.spend import LineKey, Spend
@@ -187,27 +185,9 @@ def render_round_verdict(
         out.append(board)
 
     fold = v.fold
-    headline = fold_fitness_text(fold)
-    detail: list[str] = []
-
     selected = next((s.vs_reference for s in arms if s.election.selected), None)
-    ending = v.election.ending
-    pair = v.election.deciding_pair
-    ended_on = v.head.label
-    if (stated := v.election.reelection) is not None:
-        out.append(f"  {YELLOW}{BOLD}↺ RE-ELECTED {ended_on}{RESET}  by {stated.by.display}: {stated.reason}")
-    elif v.improved:
-        # The reading the round was decided on, never the pick's own draw beside it.
-        assert pair is not None, "a selector's crown files the pairing it was decided on"
-        out.append(f"  {GREEN}{BOLD}✓ SELECTED {ended_on}{RESET}  {pair.decided_text}")
-    elif ending is RoundEnding.MOVED:
-        detail += ["the pick held", f"n={0 if fold is None else fold.total}"]
-        out.append(f"  {YELLOW}{BOLD}→ MOVED {ended_on}, uncrowned{RESET}  {headline} ({', '.join(detail)})")
-    else:
-        detail += ["the best-so-far held", f"n={0 if fold is None else fold.total}"]
-        out.append(f"  {YELLOW}{BOLD}· HELD{RESET}  {headline} ({', '.join(detail)})")
-    if pair is not None and (not v.improved or ending is RoundEnding.REELECTED):
-        out.append(f"  {DIM}decided on: {pair.decided_text}{RESET}")
+    said = {f"{s.arm.label}: {s.why}": s.election.selected for s in arms if s.why is not None}
+    out.extend(f"  {f'{GREEN}{BOLD}✓' if won else '·'} {line}{RESET if won else ''}" for line, won in said.items())
     # Every number above still renders under a SILENT caveat: this line is the terminal's only notice.
     if level is not None and (caveat := level.caveat) is not None:
         out.append(f"  {YELLOW}⚠ θ caveat: {THETA_CAVEAT_INFO[caveat].label}{RESET} {DIM}[{caveat.value}]{RESET}")

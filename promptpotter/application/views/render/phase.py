@@ -136,7 +136,7 @@ def round_verdict_basis(round_result: Round) -> list[str]:
         stop = pair.coverage.state is CoverageState.SELECTED_BY_STOP
         verdict = "clears 0" if pair.headline.separated else f"{YELLOW}spans 0 — not separated from the adopted{RESET}"
         lines.append(
-            f"decided on {fmt_coverage(pair.coverage)}"
+            f"decided on {fmt_coverage(pair.coverage)}, lift {pair.headline.estimate.text}"
             + (", stopped before covering the adopted's cells" if stop else "")
             + f"  |  {verdict}"
         )

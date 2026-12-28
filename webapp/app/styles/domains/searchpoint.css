@@ -24,7 +24,6 @@
 .subject-diff-changes{display:flex;flex-wrap:wrap;gap:3px var(--space-10);font-size:var(--text-sm);line-height:1.45;color:var(--color-text-primary)}
 .subject-diff-group{display:flex;align-items:baseline;gap:var(--space-4);min-width:0}
 .subject-diff-key{flex:0 0 auto;font-size:var(--text-xs);color:var(--color-text-secondary)}
-.subject-diff-verdict{font-size:var(--text-xs);line-height:1.4;color:var(--color-text-secondary)}
 .subject-diff[open]>summary{margin-bottom:var(--space-6)}
 
 .subject-facts{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--space-4);font-size:var(--text-xs);line-height:1.6;color:var(--color-text-secondary)}

@@ -1368,6 +1368,8 @@ export interface ArmReading {
   /** Over the individual it was judged against; null on C0. */
   vs_reference: ReadPair | UnreadPair | null;
   election: ArmElection;
+  /** SERVED: why it won its round or did not; null while nothing settled it. */
+  why: string | null;
   /** SERVED: `vs_reference`'s lift named; null beside a null `vs_reference`. */
   vs_reference_name: string | null;
   /** SERVED: it holds less than its panel: still measuring, or its own walks drew
@@ -1706,8 +1708,6 @@ export interface ServedRound {
   /** Its election's advance of the line; null where it holds none. */
   advance: 'origin' | 'advanced' | 'advanced_unpaired' | 'not_separated' | 'moved_uncrowned' | 'reelected' | 'held' | 'unread' | null;
   crown: ReadPair | UnreadPair | null;
-  /** The reading the round was decided on, worded; null where none is banked. */
-  decided_on: string | null;
   selection: number[];
   health: RoundHealth;
   origin_panel: OverlapReading;
@@ -2509,8 +2509,8 @@ export interface ActiveNode {
 /** One arm of a cycle's served line, a closed row and a live one in one shape. */
 export interface Candidate {
   reading: ArmReading;
-  /** Its launch lines no scored row answered replayed, in any launch: its walks' in
-   * its round, its verify and bench passes' in any. */
+  /** Its launch lines no scored row answered replayed, in any launch: its round's
+   * passes', and its verify and bench passes' in any round. */
   unreplayed: number;
   /** The candidate's address on the cycle that ran it. */
   address: string;
@@ -2518,6 +2518,8 @@ export interface Candidate {
   in_flight: boolean;
   /** Its latest verify pass, on search cells its rounds never bought. */
   verify: Check | null;
+  /** What a verify of it buys now; null under a moment. */
+  verify_offer: VerifyOffer | null;
   /** Its latest held-out bench pass. */
   bench: Check | null;
   /** Its own calls' bill: every pass on it filed in its round, so far on the live
@@ -2566,12 +2568,18 @@ export interface VerifyReading {
   recorded: OwnLevel;
   /** `fresh` minus `recorded`, hit rate; unpaired cells. */
   fitness_difference: Estimate | null;
-  /** `fresh` minus `recorded` on the composite. */
-  composite_difference: Estimate | null;
   /** Over the campaign origin, on every non-bench cell both measured. */
   vs_origin: ReadPair | UnreadPair;
   /** Whether the 95% band of fresh minus recorded reaches 0. */
   held: boolean | null;
+}
+
+/** The most a verify of one candidate buys now, said before the press. */
+export interface VerifyOffer {
+  /** The most fresh cells it measures; 0 where it is not offered. */
+  samples: number;
+  /** That count and what it may cost, or why it is not offered. */
+  said: string;
 }
 
 /** One member of the best-so-far line as an overlap reading holds it. */
@@ -5759,7 +5767,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "01c558fd1eb99b36";
+export const SERVED_CONTRACT = "c2abddc4c2511ab3";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

@@ -96,10 +96,11 @@ def build_candidate_rows(
 ) -> list[LiveCandidate]:
     """The live round: each arm announced at *round_num*, with the cells it walked."""
     rows: list[LiveCandidate] = []
+    states = {key: held.state for key, held in arms.items()}
     for key, held in arms.items():
         if not (arm := held.state).role.is_proposal:
             continue
-        reading = Round.read_arm(round_num, key, arm, fold=held.fold, caught=len(held.caught), election=election)
+        reading = Round.read_arm(round_num, key, states, fold=held.fold, caught=len(held.caught), election=election)
         parts = held.rows.evaluator.graded_parts
         rows.append(
             LiveCandidate(
@@ -158,7 +159,6 @@ def served_rounds(
                 ending=ending,
                 advance=election.advance,
                 crown=election.crown,
-                decided_on=None if election.deciding_pair is None else election.deciding_pair.decided_text,
                 selection=selection,
                 health=RoundHealth.of(close),
                 origin_panel=close.origin_panel,

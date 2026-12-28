@@ -3,7 +3,6 @@ import type { DocumentAt } from "@/lib/types";
 import { commands, mintCommandId, type VerifyStrategy } from "@/lib/api/commands";
 import {
   PASS_REFUSAL_INFO,
-  READING_STATE_INFO,
   VERIFY_STRATEGY_LABELS,
   VERIFY_WORDS,
   type CommandResponses,
@@ -12,7 +11,7 @@ import { wordKeys } from "@/lib/api/words";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useDashboard } from "@/lib/state/dashboard";
 import { useCycleAt } from "@/lib/state/lineage";
-import { filled, unitCount } from "@/lib/format";
+import { filled } from "@/lib/format";
 import {
   Button,
   Chip,
@@ -24,7 +23,6 @@ import {
   MenuRadioGroup,
   MenuSep,
 } from "@/components/ui";
-import { VerifyReading } from "./VerifyReading";
 
 // The answer of a verify that bought nothing: every fresh cell was already measured.
 type Saturated = Extract<CommandResponses["verify-candidate"], { kind: "verify_saturated" }>;
@@ -35,7 +33,7 @@ const STRATEGIES = wordKeys(VERIFY_STRATEGY_LABELS).map((value) => ({
 }));
 
 export function VerifyAction({ at }: { at: DocumentAt }) {
-  const { address, arm, label } = at;
+  const { address, arm, round, label } = at;
   const cmd = useCommand<"verify-candidate">("verify-candidate", address);
   const stop = useCommand<"cancel">("cancel", address);
   // A press is the candidate's it was pressed on: another cycle or candidate paints none of it.
@@ -48,21 +46,28 @@ export function VerifyAction({ at }: { at: DocumentAt }) {
   const said = saturated?.at === here ? saturated.answer : null;
   const sending = cmd.pending !== null;
   const { dash } = useDashboard(address);
-  const unit = dash?.measured_unit ?? null;
   // The served admission of the cycle it files on, the one the command is refused by, its reader
   // joined (`read_only`: it reads the passes and presses none); null under a moment.
-  const facts = useCycleAt(address)?.facts;
-  const admission = facts?.verify ?? null;
+  const admission = useCycleAt(address)?.facts.verify ?? null;
   const offered = admission !== null && admission.refusal !== "read_only";
 
   if (!label) return null;
 
-  const last = dash?.line.find((c) => c.reading.arm.key === arm)?.verify;
-  const reading = last?.reading && "fresh" in last.reading ? last.reading : null;
-  const flying = last?.state === "running" ? last : null;
-  const busy = sending || flying !== null;
+  const row = dash?.line.find((c) => c.reading.arm.key === arm && c.reading.arm.round === round);
+  const offer = row?.verify_offer ?? null;
+  const busy = sending || row?.verify?.state === "running";
   // Held as typed, so a count that is none keeps its mark past the menu, and no verify runs under another.
   const counted = samples === "" || /^[1-9]\d*$/.test(samples);
+
+  const note = !offered
+    ? null
+    : said
+      ? filled(VERIFY_WORDS.saturated, said)
+      : admission.refusal
+        ? PASS_REFUSAL_INFO[admission.refusal]
+        : counted
+          ? offer?.said
+          : `“${samples}” is no count of cells: give a whole number in the options, or leave it blank.`;
 
   function run() {
     setSaturated(null);
@@ -90,19 +95,9 @@ export function VerifyAction({ at }: { at: DocumentAt }) {
   return (
     <div className="verify-action">
       {offered ? <div className="verify-action-row">
-        <HoverCard
-          content={
-            admission.refusal
-              ? PASS_REFUSAL_INFO[admission.refusal]
-              : counted
-                ? "Re-score this candidate on search cells it has never been measured on."
-                : `“${samples}” is no count of cells: give a whole number in the options, or leave it blank.`
-          }
-        >
-          <Button onClick={run} disabled={busy || !counted || !admission.can_run}>
-            {busy ? "Verifying…" : `Verify ${label}`}
-          </Button>
-        </HoverCard>
+        <Button onClick={run} disabled={busy || !counted || !admission.can_run || offer?.samples === 0}>
+          {busy ? "Verifying…" : `Verify ${label}`}
+        </Button>
         {stopping && (
           <HoverCard content="Stop at the next cell; what it measured is read and kept.">
             <Button
@@ -143,39 +138,19 @@ export function VerifyAction({ at }: { at: DocumentAt }) {
                   type="text"
                   inputMode="numeric"
                   value={samples}
-                  placeholder="derived"
-                  aria-label="Fresh cells to measure; blank lets the round budget decide"
+                  placeholder={offer ? String(offer.samples) : undefined}
+                  aria-label="Fresh cells to measure; blank takes the most offered"
                   aria-invalid={!counted}
                   onCommit={setSamples}
                 />
               </label>
-              <p className="verify-samples-note">
-                Blank takes the count from the round budget and how long this cycle has gone
-                unverified. A larger one is refused.
-              </p>
             </>
           )}
         </Menu>
       </div> : null}
-      {busy && (
-        <p className="verify-action-note">
-          {flying && unit
-            ? `Measuring ${flying.arm.label} on ${unitCount(flying.rows, unit)} it has never seen, ${flying.scored} scored.`
-            : `Measuring ${label} on cells it has never seen.`}{" "}
-          This mints no round, so the cycle&rsquo;s own series does not move.
-        </p>
-      )}
+      {note && <p className="verify-action-note">{note}</p>}
       <FailureLine failure={cmd.failure} />
       <FailureLine failure={stop.failure} />
-      {!busy && said && (
-        <p className="verify-action-note">{filled(VERIFY_WORDS.saturated, said)}</p>
-      )}
-      {!busy && last?.failed_as != null && (
-        <p className="verify-action-note error">
-          The last verify failed: {READING_STATE_INFO[last.failed_as].sentence}
-        </p>
-      )}
-      {reading && unit && <VerifyReading reading={reading} unit={unit} parts={facts?.graded_parts ?? null} />}
     </div>
   );
 }

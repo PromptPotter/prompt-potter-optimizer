@@ -16,12 +16,12 @@ from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grad
 from promptpotter.application.scoring.walk import filed_entry
 from promptpotter.domain.arms import BankedSearchPointError, Concluded, arm_name
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.bench import PASS_REFUSAL_INFO, BenchColumn, PassStop
+from promptpotter.domain.bench import PASS_REFUSAL_INFO, PassStop
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_effects import VerifySaturated
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import CHECKS
+from promptpotter.domain.cycle_state import CYCLE_FACTS
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.paired_reading import ArmKey, ArmName, CellSetName, Estimate, MeasurandUnit, ReadingState
 from promptpotter.domain.phases import stop_refused
@@ -56,13 +56,6 @@ def verify_due(round_num: int, last: int | None) -> bool:
     return last is None or round_num - last >= _VERIFY_LIFT_CAP
 
 
-def _verified(stores: Stores, hop: CycleHop) -> list[int]:
-    """The rounds of the cycle's OWN verify passes: a fork inherits its parent's measurements, not its assurance."""
-    stores.campaigns.ledger(hop)
-    checks = stores.campaigns.read(hop, CHECKS)
-    return [c.read_round for c in checks if c.kind is MeasurementRole.VERIFY and c.read_round is not None]
-
-
 def pick_fresh(
     unmeasured: Sequence[Sample], n: int, *, strategy: VerifyStrategy, rng: random.Random, delta: Mapping[str, float]
 ) -> list[Sample]:
@@ -73,13 +66,13 @@ def pick_fresh(
     return [*placed, *rng.sample(unplaced, len(unplaced))][:n]
 
 
-def _difference(fresh: CellSheet, recorded: CellSheet, role: BenchColumn, unit: MeasurandUnit) -> Estimate | None:
-    """Fresh − recorded in *role*'s part, with the band of the difference of two independent means
+def _difference(fresh: CellSheet, recorded: CellSheet, unit: MeasurandUnit) -> Estimate | None:
+    """Fresh − recorded in the hit rate, with the band of the difference of two independent means
     (`difference_interval`); ``None`` where a side reads no cell."""
-    a, b = (list(sheet.column(role).values()) for sheet in (fresh, recorded))
+    a, b = (list(sheet.column("fitness").values()) for sheet in (fresh, recorded))
     if not a or not b:
         return None
-    lo, hi = difference_interval(a, b, binary=fresh.evaluator.role(role).binary) or (None, None)
+    lo, hi = difference_interval(a, b, binary=fresh.evaluator.role("fitness").binary) or (None, None)
     value = sum(a) / len(a) - sum(b) / len(b)
     return Estimate(value=value, ci_lo=lo, ci_hi=hi, n=len(a) + len(b), se=None, unit=unit, form="lift")
 
@@ -103,9 +96,8 @@ def verify_reading(
     """Fresh beside recorded, never pooled: a pooled rate moves with how many cells each holds.
     *pairs* reads under the verify's evaluator, *fresh*'s."""
     evaluator_id = fresh.evaluator.id
-    unit = pairs.measurands[0].unit
     fresh_level, recorded_level = own_level(fresh), own_level(recorded)
-    difference = _difference(fresh, recorded, "fitness", unit)
+    difference = _difference(fresh, recorded, pairs.measurands[0].unit)
     strategy = banked.strategy
     return VerifyReading(
         label=banked.arm.label,
@@ -114,7 +106,6 @@ def verify_reading(
         fresh=fresh_level,
         recorded=recorded_level,
         fitness_difference=difference,
-        composite_difference=_difference(fresh, recorded, "composite", "score"),
         vs_origin=pairs.read(
             origin, measured, cell_set=CellSetName.MEASURED_BY_BOTH, cells=None, measurands=pairs.measurands
         ),
@@ -221,7 +212,7 @@ async def verify_candidate(
 
     budget = derive_verify_samples(
         round_cell_budget=round_cells,
-        rounds_unverified=round_num - max(_verified(stores, hop), default=0),
+        rounds_unverified=round_num - (stores.campaigns.read(hop, CYCLE_FACTS).verified or 0),
         unmeasured=len(unmeasured),
     )
     if samples is not None and samples > budget:
@@ -296,7 +287,7 @@ async def verify_on_saturation(
     # Asked here: the loop consults its own ceiling only at the next round boundary, after this.
     if budget_stop(require_spend_book("the saturation verify")) is not None:
         return
-    if not verify_due(round_num, max(_verified(session.store, session.hop), default=None)):
+    if not verify_due(round_num, session.store.campaigns.read(session.hop, CYCLE_FACTS).verified):
         return
     try:
         await verify_candidate(session, candidate_id=winner_id, samples=None, strategy="random", seed=seed)

@@ -14,7 +14,6 @@ from promptpotter.domain.money_text import counted_tokens_text, counted_usd_text
 from promptpotter.domain.opt_search_point import EvidenceGrounding, NodePrompt
 from promptpotter.domain.origin_panel import LineRate, OverlapReading
 from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, PairedReading, ReadingState
-from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phase_acts import RowsRan
 from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, stop_mark
 from promptpotter.domain.pipeline_params import PipelineParams
@@ -41,7 +40,7 @@ from promptpotter.domain.spend import (
 )
 from promptpotter.domain.spend_rows import BilledSpend
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
-from promptpotter.domain.verification import VerifyReading
+from promptpotter.domain.verification import VerifyOffer, VerifyReading
 from promptpotter.shared.clock import duration_words
 from promptpotter.shared.measurement_context import MeasurementRole
 from promptpotter.shared.worded import Worded
@@ -120,8 +119,8 @@ class DashboardCandidate(FrozenModel):
 
     reading: ArmReading
     unreplayed: int = Field(
-        description="Its launch lines no scored row answered replayed, in any launch: its walks' in its round, its "
-        "verify and bench passes' in any."
+        description="Its launch lines no scored row answered replayed, in any launch: its round's passes', and its "
+        "verify and bench passes' in any round."
     )
 
     def bill(self, spent: Spend[LineKey] | None, checks: Iterable[Check]) -> BilledSpend | None:
@@ -186,6 +185,7 @@ class Candidate(DashboardCandidate):
     address: str = Field(description="The candidate's address on the cycle that ran it.")
     in_flight: bool = Field(description="Whether a cell of it is out now; false on a closed round.")
     verify: Check | None = Field(description="Its latest verify pass, on search cells its rounds never bought.")
+    verify_offer: VerifyOffer | None = Field(description="What a verify of it buys now; null under a moment.")
     bench: Check | None = Field(description="Its latest held-out bench pass.")
     spend: BilledSpend | None = Field(
         description="Its own calls' bill: every pass on it filed in its round, so far on the live round, a shared call "
@@ -393,11 +393,6 @@ class Check(FrozenModel):
             return self
         return self.model_copy(update={"state": "failed", "level": None, "failed_as": ReadingState.PASS_STOPPED})
 
-    def unread(self) -> Check:
-        """As a fork of its ledger or a past moment holds it: no verify's reading, a fork's assurance being its own."""
-        unread = {"reading": None, "read_round": None}
-        return self.model_copy(update=unread) if self.kind is MeasurementRole.VERIFY else self
-
 
 class RoundHealth(FrozenModel):
     """A round's degradation grade as a surface reads it, worded now off the facts its close stamped."""
@@ -439,9 +434,6 @@ class ServedRound(FrozenModel):
     advance: RoundAdvance | None = Field(description="Its election's advance of the line; null where it holds none.")
     # `leading` (`b`) over the adopted (`a`) on the round's draw, which `advance` reads; null with no election.
     crown: PairedReading | None
-    decided_on: str | None = Field(
-        default=None, description="The reading the round was decided on, worded; null where none is banked."
-    )
     # Measurement order, off the longest candidate sequence: PoBB truncates losers.
     selection: list[int] = Field(default_factory=list)
     health: RoundHealth
@@ -493,8 +485,8 @@ type LaunchedCell = tuple[int, str, MeasurementRole, int]
 class ArmSends:
     """Each arm's launch lines not answered replayed, every launch's: a line is answered replayed by the next
     scored row of its cell reading `cached`, before its cell launches again or the next launch wires. An arm's
-    own and catch-up lines count by (round, arm), a verify or bench pass's by its individual across rounds;
-    neither a launch nor an entry resets it, since a displaced walk paid."""
+    lines count by (round, arm), a verify or bench pass's by its individual across rounds; neither a launch nor
+    an entry resets it, since a displaced walk paid."""
 
     def __init__(self) -> None:
         self._unreplayed: Counter[tuple[int | None, str]] = Counter()
@@ -503,9 +495,9 @@ class ArmSends:
     def started(self, cell: LaunchedCell) -> bool:
         """Whether *cell*'s launch line is one an arm counts."""
         rnd, individual, role, _ = cell
-        if not PASSES[role].arm and role not in _PASS_SENDS:
+        if role is MeasurementRole.NOISE_FLOOR:
             return False
-        of = (rnd if PASSES[role].arm else None, individual)
+        of = (None if role in _PASS_SENDS else rnd, individual)
         self._unreplayed[of] += 1
         self._open[cell] = of
         return True

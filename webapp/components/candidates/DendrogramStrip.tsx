@@ -37,7 +37,7 @@ export const DendrogramStrip = memo(function DendrogramStrip({
       {/* Index in the key: a repair re-measures without re-minting, so two bars can share an address. */}
       {geo.nodes.map((n, i) => {
         const forkCycle = forkedFrom.get(n.address);
-        const tone = n.address === pickedAddress ? "selected" : n.is_selected ? "winner" : "unselected";
+        const tone = cx(n.is_selected ? "winner" : "unselected", n.address === pickedAddress && "selected");
         return (
           <g key={`${n.key}|${i}`}>
             <circle className={cx("cand-dendro-dot", tone, n.retiredBy && "retired")} cx={cssPct(n.xf)} cy={n.y} r={3} />

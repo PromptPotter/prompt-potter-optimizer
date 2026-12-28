@@ -5,8 +5,9 @@ from typing import Any, Literal, NamedTuple
 from pydantic import Field, computed_field
 
 from promptpotter.application.bench.fork import next_launch_limits, rounds_remainder
+from promptpotter.application.bench.held_out import derive_verify_samples
 from promptpotter.application.jobs.launcher.admission import admitted
-from promptpotter.application.pipeline_resolve import cycle_config, resolved
+from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
 from promptpotter.application.scoring.closed_rounds import LineCells, cycle_bank
 from promptpotter.domain.backend import ServedBackpressure
 from promptpotter.domain.bank import sample_tag
@@ -15,7 +16,7 @@ from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.command_payloads import UNARMED, LookaheadAbreast, LookaheadCells
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import DASHBOARD, LEDGER_SPEND, LedgerSpend
+from promptpotter.domain.cycle_state import CYCLE_FACTS, DASHBOARD, LEDGER_SPEND, LedgerSpend
 from promptpotter.domain.dashboard_fold import ActiveNode, DashboardFacts, LiveDashboard, WaitingOn
 from promptpotter.domain.dashboard_rows import (
     AheadArm,
@@ -47,6 +48,7 @@ from promptpotter.domain.said import Said
 from promptpotter.domain.spend import (
     CAP_AXIS_INFO,
     MONEY_AXES,
+    NO_BILLS,
     NO_OVERSHOOT,
     PREFIX_STATE_TITLES,
     SPEND_KIND_LABELS,
@@ -60,12 +62,14 @@ from promptpotter.domain.spend import (
 )
 from promptpotter.domain.spend_rows import BilledSpend, MeteredSpend
 from promptpotter.domain.strict_model import StrictModel, filed_dump
+from promptpotter.domain.verification import VerifyOffer
 from promptpotter.infrastructure.llm.spend_book import spend_counts
 from promptpotter.infrastructure.store.command_log import HeldLookahead, effective_lookahead
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
 from promptpotter.infrastructure.store.read_model import Moment, fork_line_owners, line_walks, money_on
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import duration_words, epoch_seconds
+from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.measurement_context import MeasurementRole
 from promptpotter.shared.worded import Worded
@@ -415,6 +419,7 @@ class _Present(NamedTuple):
     # This cycle's spend book by part, its metered line's count.
     spent: SpendCount
     overshot: Overshoot
+    verify_offer: Callable[[DashboardCandidate, Spend[LineKey] | None], VerifyOffer]
     at: float
 
 
@@ -593,6 +598,36 @@ def _lookahead(
     )
 
 
+def _verify_offers(
+    stores: Stores, at: CampaignCycle
+) -> Callable[[DashboardCandidate, Spend[LineKey] | None], VerifyOffer]:
+    """What a verify buys of a row at most, priced off its own round's spend: the archive may hold more of it than its
+    row does, so the pass may buy fewer."""
+    search = len(drawn_partition(stores.campaigns, at.hop).search_ids)
+    verified, per_round, refused = stores.campaigns.read(at.hop, CYCLE_FACTS).verified or 0, 0, ""
+    try:
+        per_round = resolved(stores, at).optimizer.round_cells(search)
+    except OperatorInputError as exc:
+        refused = str(exc)
+
+    def offer(row: DashboardCandidate, spent: Spend[LineKey] | None) -> VerifyOffer:
+        arm, scored = row.reading.arm, row.reading.samples.scored
+        if refused or scored is None:
+            return VerifyOffer(samples=0, said=refused or "Never measured, so it has no level to check.")
+        most = derive_verify_samples(
+            round_cell_budget=per_round, rounds_unverified=arm.round - verified, unmeasured=search - scored
+        )
+        own = NO_BILLS if spent is None else spent.where(lambda key: key.arm == arm.key).sent
+        # Unknown unless a provider billed every part of it.
+        billed = row.unreplayed and not (own.floor or own.rate_priced)
+        each = own.reported_usd / row.unreplayed if billed else 0.0
+        cost = f"about {usd_text(each * most)}" if each else "cost unknown"
+        said = f"At most {most} cells, {cost}." if most else "Every search cell is already measured."
+        return VerifyOffer(samples=most, said=said)
+
+    return offer
+
+
 def _serve(
     state: LiveDashboard,
     *,
@@ -618,9 +653,7 @@ def _serve(
     # A hold is read against the clock: a past moment has none, and a dead producer holds nothing.
     banked["backpressure"] = None
     checks = state.checks
-    if standing is None:
-        checks = [check.unread() for check in checks]
-    else:
+    if standing is not None:
         if not run.producer.appending:
             # A killed run never publishes its closing zero, so it would go on reporting calls out.
             in_flight = allowed = 0
@@ -652,13 +685,15 @@ def _serve(
     def candidate(row: DashboardCandidate) -> Candidate:
         arm = row.reading.arm
         address, filed = owners(arm.round, arm.key), arm.round != unfiled
+        spent = spend.by_round.get(arm.round)
         return Candidate(
             **dict(row),
             address=address,
             in_flight=not filed and arm.key in measuring,
             verify=checked.get((MeasurementRole.VERIFY, arm.key)),
+            verify_offer=None if standing is None else standing.verify_offer(row, spent),
             bench=checked.get((MeasurementRole.BENCH, arm.key)),
-            spend=row.bill(spend.by_round.get(arm.round), checks),
+            spend=row.bill(spent, checks),
             # A round in flight at the moment read has no file to fold, though it may hold one now.
             overlap=rate_of(arm) if filed else None,
         )
@@ -809,6 +844,7 @@ def served_dashboard(
             overshot=money_on(stores.charges.path).overshot.get(
                 stores.charges.held_on(CycleLayout(cycle_path).ledger), NO_OVERSHOOT
             ),
+            verify_offer=_verify_offers(stores, seat),
             at=time.time(),
         ),
         stores=stores,

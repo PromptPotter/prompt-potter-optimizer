@@ -154,9 +154,8 @@ def read_cycle(stores: Stores, hop: CycleHop, *, moment: Moment | None) -> Cycle
             if (position := held.state.position) is not None:
                 rereads[rnd, key] = RoundArm(round=position.round, arm=key)
             continue
-        reading = Round.read_arm(
-            rnd, key, held.state, fold=held.fold, caught=len(held.caught), election=election_of(rnd)
-        )
+        states = {k: at.state for k, at in standing.held[rnd].arms.items()}
+        reading = Round.read_arm(rnd, key, states, fold=held.fold, caught=len(held.caught), election=election_of(rnd))
         arms.append(CycleArm(rnd, key, held.state, reading, standing.at(rnd).sources.get(key)))
     numbers = sorted({rnd for rnd, _, _ in walked} | set(standing.rounds))
     return CycleRoundsRead(arms, {rnd: election_of(rnd) for rnd in numbers}, rereads, standing.entered)

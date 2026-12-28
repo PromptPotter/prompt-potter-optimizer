@@ -17,7 +17,7 @@ from promptpotter.domain.dashboard_rows import Candidate
 from promptpotter.domain.export import ExportTier, PromptExport
 from promptpotter.domain.hierarchy import HierarchyCandidate, HierarchyCycle, HierarchyRound
 from promptpotter.domain.origin_panel import LineRate
-from promptpotter.domain.paired_reading import level_text
+from promptpotter.domain.paired_reading import ReadPair, level_text
 from promptpotter.domain.said import said_text
 from promptpotter.domain.scoring import GradedParts
 from promptpotter.domain.treatment import Treatment
@@ -192,10 +192,10 @@ def _arm_lines(
     composite = "" if own is None or own.composite is None else f" · {parts.composite} {own.composite.point}"
     out.append(f"  {walk}{cells} · {fitness}{composite}")
 
-    if (pair := r.vs_reference) is not None:
-        member = pair.a
-        arm = None if member is None else member.address.arm
-        out.append(f"  vs {'the adopted' if arm is None else arm.label}: {pair.decided_text}")
+    if r.why is not None:
+        out.append(f"  {r.why}")
+    if isinstance(pair := r.vs_reference, ReadPair):
+        out.append(f"  {r.vs_reference_name}: lift {pair.headline.estimate.text}")
 
     loci = list(dict.fromkeys(locus for v in c.facts.variations for locus in v.loci))
     description = " ".join(r.changes_description.split())

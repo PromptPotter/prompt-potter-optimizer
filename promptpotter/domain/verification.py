@@ -111,6 +111,13 @@ class BenchPasses(FrozenModel):
         return self.selections.get(individual_id)
 
 
+class VerifyOffer(FrozenModel):
+    """The most a verify of one candidate buys now, said before the press."""
+
+    samples: int = Field(description="The most fresh cells it measures; 0 where it is not offered.")
+    said: str = Field(description="That count and what it may cost, or why it is not offered.")
+
+
 class VerifyReading(FrozenModel):
     """A verify pass under a named evaluator: the candidate on fresh cells, beside its decided ones."""
 
@@ -120,7 +127,6 @@ class VerifyReading(FrozenModel):
     fresh: OwnLevel = Field(description="The level on the fresh cells alone, with its band.")
     recorded: OwnLevel = Field(description="The level on every cell a round's decision read it on, re-read here.")
     fitness_difference: Estimate | None = Field(description="`fresh` minus `recorded`, hit rate; unpaired cells.")
-    composite_difference: Estimate | None = Field(description="`fresh` minus `recorded` on the composite.")
     vs_origin: PairedReading = Field(description="Over the campaign origin, on every non-bench cell both measured.")
     # Newcombe's band under a two-valued fitness; a graded one reads Welch's where both sides spread, else Newcombe's
     # over each side's band, a constant side's the exact one (`statistics.py::constant_band`). `None` on `hard` picks or a side too short.

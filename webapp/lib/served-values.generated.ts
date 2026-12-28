@@ -115,6 +115,7 @@ export const SERVED: ServedValues = {
     "leading": true,
     "crown": "uncontested"
    },
+   "why": null,
    "vs_reference_name": null,
    "partial_panel": false
   },
@@ -448,6 +449,7 @@ export const SERVED: ServedValues = {
        "leading": true,
        "crown": null
       },
+      "why": "No candidate won round 4. This one: 80% against C1.1's 85% on 20 cells.",
       "vs_reference_name": "vs adopted on the round's cells",
       "partial_panel": false
      },
@@ -850,6 +852,7 @@ export const SERVED: ServedValues = {
      "leading": true,
      "crown": "uncontested"
     },
+    "why": null,
     "vs_reference_name": null,
     "partial_panel": false
    },
@@ -857,6 +860,10 @@ export const SERVED: ServedValues = {
    "address": "justlogic.d234__000005::cycle_000000000006/r0/0000000000000001",
    "in_flight": false,
    "verify": null,
+   "verify_offer": {
+    "samples": 20,
+    "said": "At most 20 cells, cost unknown."
+   },
    "bench": {
     "kind": "bench",
     "arm": {
@@ -1746,6 +1753,7 @@ export const SERVED: ServedValues = {
       "leading": true,
       "crown": "uncontested"
      },
+     "why": null,
      "vs_reference_name": null,
      "partial_panel": false
     },
@@ -2387,6 +2395,7 @@ export const SERVED: ServedValues = {
         "leading": true,
         "crown": "uncontested"
        },
+       "why": null,
        "vs_reference_name": null,
        "partial_panel": false
       },
@@ -2903,6 +2912,7 @@ export const SERVED: ServedValues = {
      "leading": true,
      "crown": null
     },
+    "why": "No candidate won round 4. This one: 80% against C1.1's 85% on 20 cells.",
     "vs_reference_name": "vs adopted on the round's cells",
     "partial_panel": false
    },
@@ -3541,6 +3551,7 @@ export const SERVED: ServedValues = {
        "leading": true,
        "crown": "uncontested"
       },
+      "why": null,
       "vs_reference_name": null,
       "partial_panel": false
      },
@@ -3669,6 +3680,7 @@ export const SERVED: ServedValues = {
      "leading": true,
      "crown": "uncontested"
     },
+    "why": null,
     "vs_reference_name": null,
     "partial_panel": false
    },
@@ -3902,6 +3914,7 @@ export const SERVED: ServedValues = {
      "leading": true,
      "crown": "uncontested"
     },
+    "why": null,
     "vs_reference_name": null,
     "partial_panel": false
    },
@@ -3981,7 +3994,6 @@ export const SERVED: ServedValues = {
       "instrument_id": null,
       "ranked_by": null
      },
-     "decided_on": null,
      "selection": [
       34
      ],
@@ -4316,6 +4328,7 @@ export const SERVED: ServedValues = {
         "leading": true,
         "crown": null
        },
+       "why": "No candidate won round 4. This one: 80% against C1.1's 85% on 20 cells.",
        "vs_reference_name": "vs adopted on the round's cells",
        "partial_panel": false
       },
@@ -5067,6 +5080,7 @@ export const SERVED: ServedValues = {
        "leading": true,
        "crown": "uncontested"
       },
+      "why": null,
       "vs_reference_name": null,
       "partial_panel": false
      },
@@ -5074,6 +5088,10 @@ export const SERVED: ServedValues = {
      "address": "justlogic.d234__000005::cycle_000000000006/r0/0000000000000001",
      "in_flight": false,
      "verify": null,
+     "verify_offer": {
+      "samples": 20,
+      "said": "At most 20 cells, cost unknown."
+     },
      "bench": {
       "kind": "bench",
       "arm": {
@@ -5225,7 +5243,6 @@ export const SERVED: ServedValues = {
     "instrument_id": null,
     "ranked_by": null
    },
-   "decided_on": null,
    "selection": [
     34
    ],

@@ -680,7 +680,7 @@ class _Build:
             label=c.label,
             tags=tags,
             figures=candidate_figures(reading),
-            lines=candidate_lines(standing, reading.end),
+            lines=candidate_lines(standing, reading),
             children=sorted(c.inner, key=lambda run: run.note is not None),
             facts=facts,
         )
