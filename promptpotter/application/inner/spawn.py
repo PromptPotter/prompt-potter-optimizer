@@ -28,12 +28,7 @@ from promptpotter.application.inner.tasks import (
     seat_layer,
 )
 from promptpotter.application.inner.transcript import TranscriptUnread, inner_transcript
-from promptpotter.application.jobs.launcher.admission import (
-    admit_alone,
-    admitted_off_loop,
-    campaign_refusal,
-    request_jobs,
-)
+from promptpotter.application.jobs.launcher.admission import admitted_off_loop, campaign_refusal, request_jobs
 from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import ManifestSelection, resolved_overrides, select_optimizer
@@ -319,15 +314,14 @@ async def _open_seat(cell: _InnerCell, store: Stores, spawner: Spawner) -> Async
         connector = dataset.owner if at is None else CONNECTORS.get(at.campaign.connector)
         jobs, holder = JobRegistry.attach(store.jobs_dir), CampaignLaunch(dataset.name, slot="spawner")
         hop = None if at is None else at.hop
+        # Taken BEFORE the mint, as every job is: a refusal mints no seat.
+        await refuse_unreachable(store, dataset, connector, dataset.endpoint)
         (asked,) = await admitted_off_loop(
-            lambda: request_jobs(stores=store, job_registry=jobs, holder=holder, hop=hop)
+            lambda: request_jobs(stores=store, job_registry=jobs, holder=holder, asks=(ask,), hop=hop)
         )
 
         @asynccontextmanager
         async def act(opening: Opening) -> AsyncIterator[Session]:
-            # Admitted BEFORE the mint, as every job is: a refusal mints no seat.
-            await refuse_unreachable(store, dataset, connector, dataset.endpoint)
-            await admit_alone(ask, opening)
             if at is None:
                 (seated,) = [s async for s in mint([plan], openings=(opening,), campaign_id=cell.campaign_id)]
                 # The spawn is the mint's fact; who asks each seat is its launch's wiring line's.
@@ -365,10 +359,10 @@ async def run_inner_cycle(
     while True:
         asks += 1
         # Awaited DIRECTLY, never under `asyncio.shield`/`wait`, which orphan it to keep billing.
-        # The context binds no OUTER candidate or call, or inner optimizer calls bill under the outer cell's, nor
-        # the outer cell's line, which nothing inside lays on.
+        # The context binds no OUTER candidate or call, or inner optimizer calls bill under the outer cell's; the outer
+        # cell's line stays, on which the seat's wait for its backend is said (`backend.py::first_answer`).
         inner_task = asyncio.create_task(
-            _run_inner_campaign(cell, sample.query), context=scope_context(measured=None, call_id=None, cell_line=None)
+            _run_inner_campaign(cell, sample.query), context=scope_context(measured=None, call_id=None)
         )
         try:
             result, rounds = await inner_task

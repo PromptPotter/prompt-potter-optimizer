@@ -53,14 +53,13 @@ def _drop(path: Path, data_root: Path) -> Drop | None:
     return None
 
 
-def live_jobs(registry: JobRegistry) -> tuple[Job, ...]:
-    """Every job whose run may yet write: each that holds spend, and each queued on its claim. A box log no fold reads
-    names none: it refuses a landing as any run's file, and a reset, which drops it, asks each producer's lock too
-    (`_live`)."""
+def live_jobs(registry: JobRegistry) -> list[Job]:
+    """Every job whose run may yet write, one in line on its claim among them. A box log no fold reads names none: it
+    refuses a landing as any run's file, and a reset, which drops it, asks each producer's lock too (`_live`)."""
     try:
-        return (*registry.list_holding_spend(), *registry.list_queued())
+        return registry.list_in_flight()
     except FileUnreadableError:
-        return ()
+        return []
 
 
 def _reaches(job: Job, home: Path, root: Path) -> bool:

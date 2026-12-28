@@ -1,10 +1,9 @@
 import enum
 import re
 from collections.abc import Mapping
-from collections.abc import Set as AbstractSet
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Annotated, ClassVar, Literal, assert_never, get_args
+from typing import Annotated, ClassVar, Literal, assert_never
 
 from pydantic import ConfigDict, Field
 
@@ -31,13 +30,17 @@ def mints_campaign(holder: JobHolder, hop: CycleHop | None) -> bool:
     return isinstance(holder, CampaignLaunch) and launch_campaign(holder, hop) is None
 
 
+def cuts_cycle(holder: JobHolder) -> bool:
+    """Whether a job of *holder* is a fork's, which cuts the cycle it runs."""
+    return isinstance(holder, CampaignLaunch) and holder.campaign_id is not None
+
+
 # Whose slot a job runs on: the machine's (a person's launch, a scoring pass), its spawner's (an L4 inner run, which
 # never queues), or its host's (an embedded run, which schedules itself); a paid call runs on none.
 Slot = Literal["machine", "spawner", "host"]
 _RUN_ON: Mapping[Slot, str] = {"spawner": "an inner run", "host": "an embedded run"}
 
 SlotStage = Literal[RunPhase.STARTING, RunPhase.RUNNING]
-SLOT_STAGES: frozenset[RunPhase] = frozenset(get_args(SlotStage))
 
 
 @dataclass(frozen=True)
@@ -81,27 +84,10 @@ class PaidCall:
     slot: ClassVar[None] = None
 
 
-# Where a launch stands, read off its job's lines (`Job.state`): ADMITTED holds its money on no
-# named cycle yet, HELD names the cycle it holds. It moves only by a `LAUNCH_MOVES` row.
-LaunchState = enum.StrEnum("LaunchState", ["ASKED", "ADMITTED", "HELD", "RUNNING", "ENDED"])
-# CLAIM: a queued launch's own process takes it and its slot, still asked; LAND: onto the cycle its mint named, or a
-# running launch onto the fork it rebased on.
-LaunchMove = enum.StrEnum("LaunchMove", ["CLAIM", "ADMIT", "LAND", "START", "END"])
-
-_S = LaunchState
-_LIVE = frozenset(_S) - {_S.ENDED}
-# THE launch lifecycle, (sources, targets) per move: anything else raises `LaunchMoveError`.
-LAUNCH_MOVES: Mapping[LaunchMove, tuple[AbstractSet[LaunchState], AbstractSet[LaunchState]]] = {
-    LaunchMove.CLAIM: ({_S.ASKED}, {_S.ASKED}),
-    LaunchMove.ADMIT: ({_S.ASKED}, {_S.ADMITTED, _S.HELD}),
-    LaunchMove.LAND: ({_S.ADMITTED, _S.RUNNING}, {_S.HELD, _S.RUNNING}),
-    LaunchMove.START: ({_S.ADMITTED, _S.HELD}, {_S.RUNNING}),
-    LaunchMove.END: (_LIVE, {_S.ENDED}),
-}
-
-
-class LaunchMoveError(RuntimeError):
-    """A move the lifecycle does not declare: the caller's bug, never a refusal to serve."""
+# Where a launch stands, read off its job's lines (`Job.state`). Holding neither place nor money, it is IN_LINE, or in
+# PLANNING by the process started for it. Holding both, it is ADMITTED on no named cycle yet, then HELD on the one it
+# names. Past its place it moves only by a `records/box.py::LAUNCH_MOVES` line, or its END.
+LaunchState = enum.StrEnum("LaunchState", ["IN_LINE", "PLANNING", "ADMITTED", "HELD", "RUNNING", "ENDED"])
 
 
 @dataclass(frozen=True)
@@ -165,13 +151,15 @@ class Job:
     refusal: Refusal | None = None
     # What its exit could not do, as its END line filed it.
     undone: str | None = None
-    # Unset = never granted a run, so its failure is a refusal.
-    admitted_at: str | None = None
-    # What its admission granted, as its ADMIT or its LAND filed it: the run its own process opens reads it here.
+    # What it was granted with its place, as its asked or its CLAIM line filed it; ``None`` while it waits for both.
     granted: HeldBudget | None = None
     # Whether it was asked to open a campaign (`mints_campaign`), off its asked line: its LAND names a hop either way.
     mints: bool = False
     producer_id: str = ""
+    # Refused where no place is free, never put in line, as its asked line files it.
+    no_wait: bool = False
+    # Its own process holds it: no second one takes it.
+    taken: bool = False
 
     @property
     def what(self) -> str:
@@ -210,8 +198,8 @@ class Job:
 
     @property
     def admitted(self) -> bool:
-        """Its reservation is stamped and its cycle's share landed: before this, a failure is a refusal."""
-        return self.admitted_at is not None
+        """It holds its place and its money: before this, a failure is a refusal."""
+        return self.granted is not None
 
     @property
     def released(self) -> bool:
@@ -221,13 +209,24 @@ class Job:
         return self.created_at.startswith(day)
 
     @property
-    def queued(self) -> bool:
-        return not self.released and self.stage is RunPhase.QUEUED
+    def in_line(self) -> bool:
+        """It waits for a slot, and no process was started for it."""
+        return self.state is LaunchState.IN_LINE
+
+    @property
+    def placeless(self) -> bool:
+        """It holds neither place nor money yet: in line, or being planned."""
+        return self.in_line or self.state is LaunchState.PLANNING
+
+    @property
+    def on_disk(self) -> bool:
+        """It waits on disk alone, whoever asked it or started a process for it: none has taken it."""
+        return self.placeless and not self.taken
 
     @property
     def holds_spend(self) -> bool:
         """Its reservation and its share bind the account and the campaign while this holds."""
-        return not self.released and self.stage in SLOT_STAGES
+        return self.admitted and not self.released
 
     @property
     def state(self) -> LaunchState:
@@ -236,7 +235,7 @@ class Job:
         if self.stage is RunPhase.RUNNING:
             return LaunchState.RUNNING
         if not self.admitted:
-            return LaunchState.ASKED
+            return LaunchState.IN_LINE if self.stage is RunPhase.QUEUED else LaunchState.PLANNING
         return LaunchState.ADMITTED if self.hop is None else LaunchState.HELD
 
     @property

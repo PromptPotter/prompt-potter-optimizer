@@ -26,9 +26,10 @@ from promptpotter.domain.campaign import Purpose, RunDeclaration
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.connector import PROBE_WORKLOAD
 from promptpotter.domain.cycle_paths import PROJECTS_DIR, CycleDir, CycleHop, WorkspaceDir
-from promptpotter.domain.job import CampaignLaunch, LaunchMove, PaidCall
+from promptpotter.domain.job import CampaignLaunch, Job, JobHolder, PaidCall
 from promptpotter.domain.money_admit import job_hold
 from promptpotter.domain.paired_reading import ArmKey, MeasuredPass, PassArm
+from promptpotter.domain.records.box import JobStarted
 from promptpotter.domain.records.money import Bill, ChargeLine, Hold, SentPart, TokenUsageRecord
 from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.scoring import MeasuredCell
@@ -42,6 +43,7 @@ from promptpotter.infrastructure.store.io import append_jsonl, make_workspace, r
 from promptpotter.infrastructure.store.layout import inner_tree_dir, tenant_workspace
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
+from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import InputAuthor
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -95,7 +97,7 @@ def spend_book(
     account = account_stores("a test's book")
     charges = account.charges
     reserve = Budget(usd=usd_cap if usd_reserve is ... else usd_reserve)
-    # A job in flight in this process, admitted as `admit_job` admits it: a hold no live job
+    # A job in flight in this process, holding as `request_jobs` files it: a hold no live job
     # names holds nothing. Asked off any loop, as its gate refuses one.
     with ThreadPoolExecutor(1) as off_loop:
         job = off_loop.submit(_admitted_job, account, reserve, spawner, kind).result()
@@ -113,14 +115,21 @@ def spend_book(
     return book
 
 
+def placed(
+    registry: JobRegistry, *, user_id: str, workspace: WorkspaceDir, holder: JobHolder, hop: CycleHop | None = None
+) -> Job:
+    """A job of this process holding its place, as the door files one (`admission.py::request_jobs`), its hold its
+    caller's to file."""
+
+    line = registry.asking(user_id=user_id, principal_id=user_id, workspace=workspace, hop=hop, holder=holder)
+    held = HeldBudget(admitted=Budget(), standing=Budget(), job_id=line.job_id, step_rounds=None, share=Budget())
+    return registry.ask(line, held)
+
+
 def _admitted_job(account: Stores, reserve: Budget, spawner: SpendBook | None, kind: TokenUsageKind) -> str:
     registry = JobRegistry.attach(account.jobs_dir)
-    job = registry.create(
-        user_id=str(account.identity.user_id),
-        principal_id=str(account.identity.user_id),
-        workspace=account.campaigns.workspace,
-        hop=None,
-        holder=PaidCall(),
+    job = placed(
+        registry, user_id=str(account.identity.user_id), workspace=account.campaigns.workspace, holder=PaidCall()
     ).job_id
     if spawner is None:
         account.charges.file(job_hold(job, reserve, None))
@@ -130,7 +139,6 @@ def _admitted_job(account: Stores, reserve: Budget, spawner: SpendBook | None, k
             account, Spawner(spawner, kind, None, _HOST, spawner.ledger.path, "spawned"), spawner.charges.money()
         )
         account.charges.file(job_hold(job, Budget(), spawned))
-    registry.move(job, LaunchMove.ADMIT)
     return job
 
 
@@ -149,19 +157,17 @@ def run_holding(stores: Stores, hop: CycleHop, *, started: bool = True) -> str:
     START: its claim of the cycle, the one hold of it (`holders.py::holder_of`). The job's id; its release lets the
     cycle go."""
     registry = JobRegistry.attach(stores.jobs_dir)
-    job = registry.create(
+    job = placed(
+        registry,
         user_id=str(stores.identity.user_id),
-        principal_id=str(stores.identity.user_id),
         workspace=stores.campaigns.workspace,
         hop=hop,
         holder=CampaignLaunch(dataset_name="d", slot="machine"),
     )
     # Its hold on the account, as admission files it: a claim holds while its job's hold does (`Money.leased`).
     stores.charges.file(job_hold(job.job_id, Budget(), None))
-    granted = HeldBudget(admitted=Budget(), standing=Budget(), job_id=job.job_id, step_rounds=None, share=Budget())
-    registry.move(job.job_id, LaunchMove.ADMIT, granted=granted)
     if started:
-        registry.move(job.job_id, LaunchMove.START)
+        registry.move(JobStarted(job_id=job.job_id, at=utcnow_iso()))
     claimed(stores, hop, job.job_id, Budget())
     return job.job_id
 

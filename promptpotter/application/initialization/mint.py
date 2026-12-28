@@ -82,6 +82,7 @@ from promptpotter.domain.records.lineage import CutRead, CycleMintedRecord, Cycl
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrift
 from promptpotter.domain.search_point import JobSearchPoint
+from promptpotter.domain.spend import Budget
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.store.dataset_access import (
     DatasetFraming,
@@ -264,14 +265,12 @@ def _planned(
     return plan
 
 
-def refuse_untasked(plan: CyclePlan, *, owed: str | None) -> None:
+def refuse_untasked(plan: CyclePlan, *, owed: str | None, raised: Budget | None = None) -> None:
     """Refused where a member the rounds walk states the task in its call (`NodeMember.asks_task`) and *plan* holds no
-    word of it: no framing, none *owed* that its launch pays for, no reply form its origin asks."""
-    session, budget = plan.session, plan.spec.budget
+    word of it: no framing, none *owed* that its launch pays for, no reply form its origin asks. A cycle declared at no
+    round walks once its budget is *raised*."""
+    session, budget = plan.session, plan.spec.budget.over(raised or Budget())
     res = session.bound_resolution
-    # A cycle declared at no round walks once its budget is raised.
-    if isinstance(session, Session):
-        budget = budget.over(session.store.campaigns.read_standing_budget(session.hop).budget)
     asking = [m.name for m in res.optimizer.plan.first_walk if m.asks_task]
     if owed or session.framing or not asking or budget.rounds == 0:
         return
@@ -344,12 +343,24 @@ def _rows_moved(session: Session) -> list[str]:
     return moved
 
 
-def resolve_resume(session: Session, campaign: Campaign, dataset: Sequence[Sample]) -> CyclePlan:
+def resolve_resume(
+    session: Session,
+    campaign: Campaign,
+    dataset: Sequence[Sample],
+    *,
+    forking: tuple[CycleConfig, Budget] | None = None,
+) -> CyclePlan:
+    """*session*'s cycle planned as it runs now, or, *forking*, the fork of it laid before its cut
+    (`bench/fork.py::fork_config`) under the budget its start names, refused where the campaign drifted alike."""
     plan, drift = _resumed(session, campaign, dataset)
-    if drift.details["stored_hash"] == drift.details["current_hash"] and not drift.moved:
-        refuse_untasked(plan, owed=None)
-        return plan
-    raise drift
+    if drift.details["stored_hash"] != drift.details["current_hash"] or drift.moved:
+        raise drift
+    raised = session.store.campaigns.read_standing_budget(session.hop).budget
+    if forking is not None:
+        laid, raised = forking
+        plan = _planned(session, campaign.declaration.spec, campaign.declaration.purpose, dataset, laid)
+    refuse_untasked(plan, owed=None, raised=raised)
+    return plan
 
 
 def _resumed(session: Session, campaign: Campaign, dataset: Sequence[Sample]) -> tuple[CyclePlan, ConfigDriftError]:
@@ -903,11 +914,12 @@ class OpenedSource:
     def land(self) -> None:
         """Once every plan passed its refusals, so a refused Start takes no slug; answer terms, and what the check-in
         said of a saved dataset's answers, land on a tenant's dataset only."""
-        if (draft := self.draft) is None:
-            return
-        stores, slug = self.session.store, draft.dataset_name
+        stores = self.session.store
         if self.documents is not None:
             write_own_definition(stores.dataset_roots, self.documents)
+        if (draft := self.draft) is None:
+            return
+        slug = draft.dataset_name
         if own_definition(stores.dataset_roots, slug) is None:
             return
         if self.documents is None and draft.fixed_answers is not None:
@@ -924,6 +936,7 @@ async def open_source(
     *,
     program: object | None = None,
     rows: Sequence[Sample] | None = None,
+    documents: DefinitionDocuments | None = None,
 ) -> AsyncIterator[OpenedSource]:
     """A definition's, on a host's own *program* and *rows* where its run is one (`embedded_run.py`)."""
     async with init_services(dataset, stores=stores, program=program) as session:
@@ -931,7 +944,7 @@ async def open_source(
             bank = Bank.of(rows).stating(dataset.fixed_answers)
             stores.tenant_datasets.put_bank(bank)
             session = replace(session, bank=bank)
-        yield OpenedSource(session, layers)
+        yield OpenedSource(session, layers, documents=documents)
 
 
 @asynccontextmanager

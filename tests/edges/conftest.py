@@ -18,11 +18,9 @@ from edges.factories import declaration_of
 from edges.identity_world import _account_dataset, _DeclaredLaunch, _MintedRoot, _opened
 from edges.security_world import _attached_alike, _HeldCycle, _host_tenant, _HostTenant, _SignUp, _TokenBox, _writer
 from edges.spend_world import _at, _sent_on, _share_of, _SharedCeiling
-from promptpotter.application.account import account_of
 from promptpotter.application.initialization.wiring import bind_resolution
 from promptpotter.application.jobs import quota
-from promptpotter.application.jobs.launcher import admission
-from promptpotter.application.jobs.launcher.opening import Opening
+from promptpotter.application.jobs.launcher.admission import request_jobs
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.config import settings as settings_mod
@@ -49,7 +47,6 @@ from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.main import app
 from promptpotter.presentation.api.middleware.oidc import SESSION_COOKIE_NAME
 from promptpotter.presentation.api.routers import auth
-from promptpotter.shared.errors import PotterError
 
 
 @pytest.fixture(autouse=True)
@@ -67,31 +64,16 @@ def run_bound(tmp_path: Path) -> Iterator[None]:
 def shared_ceiling(built_stores: Stores) -> _SharedCeiling:
     """The jobs dir every reader attaches to, with room for every fork, and launches on it."""
     shared = JobRegistry(fact_root().jobs_dir, capacity=4)
-    payer = account_of(built_stores)
 
     def bill(at: CycleHop, usd: float) -> None:
         _sent_on(built_stores, CycleEventLog.open(CycleDir(built_stores.campaigns.cycle_dir(at))), usd)
 
     def launch(fork: CycleHop, usd: float | None) -> tuple[Any, HeldBudget]:
-        # Past the door's quota and rate checks, the host's run limit the machine's ceiling: its slot and claim as
-        # the door files them (`admission.py::request_jobs`), its money through `admit_job`, which a fact spies on.
-        job = shared.request_slot(
-            user_id=payer.user_id,
-            principal_id=payer.user_id,
-            workspace=built_stores.campaigns.workspace,
-            holder=CampaignLaunch("ds1", slot="machine"),
-            hop=fork,
-        )
-        built_stores.charges.file_claim(job.job_id, built_stores.campaigns.ledger(fork), Budget())
-        try:
-            with shared.admission_gate():
-                at = _at(built_stores, fork)
-                ask = LaunchAsk(at, at.campaign, Budget(usd=usd), _CELLS, requested=Budget(usd=usd))
-                held = admission.admit_job(ask, Opening.of(built_stores, job.job_id))
-        except PotterError as exc:
-            shared.release(job.job_id, exc)
-            raise
-        return job, held
+        at = _at(built_stores, fork)
+        ask = LaunchAsk(at, at.campaign, Budget(usd=usd), _CELLS, requested=Budget(usd=usd))
+        holder = CampaignLaunch("ds1", slot="machine")
+        (opening,) = request_jobs(stores=built_stores, job_registry=shared, holder=holder, hop=fork, asks=(ask,))
+        return shared.known(opening.job_id), opening.granted
 
     def share(minted_root: HeldBudget) -> float | None:
         job = shared.get(minted_root.job_id)

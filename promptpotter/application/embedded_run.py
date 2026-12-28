@@ -8,10 +8,7 @@ from contextlib import AsyncExitStack
 from promptpotter.application.account import registered_or_default_identity
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
-from promptpotter.application.commands.launching import description_owed, job_act, mint_campaign, start_run
-from promptpotter.application.datasets.authored import ConfigLayers, documents_definition
-from promptpotter.application.initialization.mint import open_source, refuse_untasked, resolve_cycle_plan
-from promptpotter.application.initialization.wiring import laid_session
+from promptpotter.application.commands.launching import begin, job_act
 from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.maintenance import landing
@@ -23,7 +20,6 @@ from promptpotter.application.session import Session
 from promptpotter.application.views.readout import StatusFn
 from promptpotter.config.logging import setup_logging
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.campaign import Optimize
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import MintCampaignPayload, StartRunPayload
 from promptpotter.domain.cycle_paths import CycleHop
@@ -31,7 +27,7 @@ from promptpotter.domain.draft_edit import CampaignLayer
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.stop import CycleResult
-from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments, write_own_definition
+from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.shared.errors import NotFoundError, OperatorInputError
@@ -97,23 +93,6 @@ async def _tell_release(readout_sink: StatusFn | None) -> None:
         readout_sink(line)
 
 
-async def _filed(
-    stores: Stores,
-    documents: DefinitionDocuments,
-    stated: CampaignLayer | None,
-    program: object | None,
-    rows: Sequence[Sample] | None,
-) -> None:
-    """A host's definition, written once its mint's plan passed its refusals, as a check-in's is (`OpenedSource.land`)."""
-    definition = await asyncio.to_thread(documents_definition, stores.dataset_roots, documents)
-    layers = ConfigLayers.of(stores.root, definition, stated)
-    async with open_source(stores, definition, layers, program=program, rows=rows) as opened:
-        laid, config = laid_session(opened.session, layers)
-        plan = resolve_cycle_plan(laid, config, Optimize(), laid.bank.samples)
-        refuse_untasked(plan, owed=description_owed(plan, None))
-    await asyncio.to_thread(write_own_definition, stores.dataset_roots, documents)
-
-
 async def run_campaign(
     target: str | CycleHop | DefinitionDocuments,
     campaign_config: CampaignLayer | None = None,
@@ -132,11 +111,10 @@ async def run_campaign(
     the host's door, its job run here on the host's slot (`CommandCall.here`). Answers the session bound to the cycle the run ended on, whose backend client
     it closes on every exit. Under ``origin_gate: strict`` an unhealthy origin halts it, and a resume proceeds; under an
     ``arm_gate`` it blocks until ``submit-arms`` answers."""
-    stores = await enter(stores)
+    stores, documents = await enter(stores), None
     await _tell_release(readout_sink)
     if isinstance(target, DefinitionDocuments):
-        await _filed(stores, target, campaign_config, program, rows)
-        target = target.slug
+        documents, target = target, target.slug
     payload: StartRunPayload | MintCampaignPayload
     if isinstance(target, CycleHop):
         if campaign_config is not None or rows is not None:
@@ -150,10 +128,9 @@ async def run_campaign(
         payload = MintCampaignPayload(
             dataset_name=target, budget=budget, step_rounds=step_rounds, campaign_config=campaign_config
         )
-    handler = start_run if isinstance(payload, StartRunPayload) else mint_campaign
-    call = CommandCall(payload, door=Door.HOST, here=True, slot="host", program=program, rows=rows)
-    (launch,) = (await CommandDispatcher(stores).answer(handler, call)).result.launches
-    return await run_job(launch.job_id, stores, job_act(program, rows), readout_sink=readout_sink)
+    call = CommandCall(payload, door=Door.HOST, here=True, slot="host", program=program, rows=rows, documents=documents)
+    (launch,) = (await CommandDispatcher(stores).answer(begin, call)).result.launches
+    return await run_job(launch.job_id, stores, job_act(program, rows, documents), readout_sink=readout_sink)
 
 
 async def run_roots(
@@ -171,7 +148,7 @@ async def run_roots(
     stores = await enter(stores)
     await _tell_release(readout_sink)
     call = CommandCall(start, door=Door.HOST, here=True, slot="host", program=program, rows=rows)
-    asked = (await CommandDispatcher(stores).answer(mint_campaign, call)).result.launches
+    asked = (await CommandDispatcher(stores).answer(begin, call)).result.launches
     act = job_act(program, rows)
     async with AsyncExitStack() as unrun:
         # A raise closes every job after it, whose share no other process would ever hand back; one

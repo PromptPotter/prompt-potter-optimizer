@@ -56,6 +56,10 @@ that root's evidence. A line goes when its owed reading is taken and acted on.
 - **`infrastructure/store/io.py::write_json` indents every file**, which forces json's pure-Python encoder. **Decided
   2026-11-27:** a run folder is read by people and stays indented; only `dashboard.json` is a candidate for compact,
   once priced. **Re-test:** a cProfile of one run ranks `json.encoder` low, or the format is a decision.
+- **A resume's wait is unattributed:** up to 72 s on the box, about 0.3 s offline, so it sits on the backend's network
+  edges. The press waits for the backend once, bounded (`domain/run_handles.py::PressWait`); a longer wait is its job's,
+  which asks again as it opens. **Owed:** time `probe_backend`, `served_pipeline`, `ensure_model_capabilities` and the
+  term push there for one paused cycle, then drop what the job re-does.
 - **The first verify after a pause started 38 s late** (2026-11-06, live; a warm one 1 s):
   `commands/measuring.py::verify_candidate` opens the session, scans the archive (`measurements_for_config`) and fits
   the ruler (`judging_ruler`). **Owed:** time the three on a cold verify, `command` → the `verify` phase's `enter`,

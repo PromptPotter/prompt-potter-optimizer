@@ -8,7 +8,7 @@ from promptpotter.application.bench.line import cycle_bench, cycle_verify
 from promptpotter.application.datasets.draft_campaign import owned_drafts
 from promptpotter.application.initialization.roots import root_name, row_name, stands_in
 from promptpotter.application.jobs.launcher.admission import admitted
-from promptpotter.application.jobs.launcher.opening import untaken_fork
+from promptpotter.application.jobs.launcher.opening import untaken_parent
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_responses import Unread, campaign_runs_with, line_config
 from promptpotter.config.paths import BOX_LOG_FILE
@@ -293,8 +293,8 @@ def cycle_entry(
         # Only a fork's take files a supersede: its successor is a fork.
         by = Subject(hop.campaign_id, supersede.ahead[0], inside=inside).address
         tags.append(superseded_tag(by, "fork"))
-    if (parent_id := index.parent_cycle_id) is not None and untaken_fork(stores, hop):
-        parent = Subject(hop.campaign_id, parent_id, inside=inside).address
+    if (left := untaken_parent(stores, hop)) is not None:
+        parent = Subject(hop.campaign_id, left.cycle_id, inside=inside).address
         tags.append(HierarchyTag(kind="untaken", value=parent, label="minted, never taken: its parent runs on"))
     facts = CycleEntryFacts(
         mint=mint,

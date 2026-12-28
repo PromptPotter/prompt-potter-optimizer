@@ -60,6 +60,9 @@ class MemoryHandle(Protocol):  # `archive_queries.py::MemoryScope`
 
 
 class CellLineHandle(Protocol):  # `sample_measurement.py::CellLine`
+    # Why the cycle it asks for has not started, while its seat waits on a backend.
+    waits: str | None
+
     def hop(self) -> CycleHop | None: ...
 
 
@@ -70,6 +73,14 @@ class LaunchClock:
 
     started_at: str
     monotonic: float
+
+
+@dataclass
+class PressWait:
+    """What a press still waits for its backends and its models' list, all their answers together: only the one who
+    pressed waits on them."""
+
+    left_s: float = 5.0
 
 
 @dataclass(frozen=True)

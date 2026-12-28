@@ -74,7 +74,7 @@ from processes import REPO, end_children_with_this_process, legs_home, long_path
 
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
-from promptpotter.application.commands.launching import fork_cycle, job_act
+from promptpotter.application.commands.launching import begin, job_act
 from promptpotter.application.datasets.authored import (
     dataset_campaign_block,
     defaults_config,
@@ -581,7 +581,7 @@ def laid_world(
 
 async def steered(stores: Stores, asked: ForkCyclePayload) -> CycleHop:
     """The cycle *asked* forks through the fork door at the terminal, run to its end."""
-    forked = await CommandDispatcher(stores).answer(fork_cycle, CommandCall(asked, door=Door.TERMINAL, here=True))
+    forked = await CommandDispatcher(stores).answer(begin, CommandCall(asked, door=Door.TERMINAL, here=True))
     (launch,) = forked.result.launches
     await run_job(launch.job_id, stores, job_act(), readout_sink=print)
     hop = JobRegistry.attach(stores.jobs_dir).known(launch.job_id).hop

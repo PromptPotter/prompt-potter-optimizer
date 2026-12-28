@@ -37,7 +37,7 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.cycle_paths import Subject, WorkspaceDir
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import filed_json
-from promptpotter.infrastructure.holders import hold_released, producer_alive
+from promptpotter.infrastructure.holders import hold_released, launched, producer_alive
 from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR
 from promptpotter.infrastructure.store.read_model import Log, line_view
 from promptpotter.shared.errors import ConflictError, FileKind
@@ -404,13 +404,13 @@ class CommandBook:
         return None if moved is None else moved.at(self._line)
 
     def status(self, command_id: str) -> CommandStatus | None:
-        """A filing with no end reads ``cancelled`` once its filer is gone: its act died with it.
+        """A filing with no end reads ``cancelled`` once its filer is gone with no job asked: its act died with it.
         A loop press its log still reads accepted reads ``voided`` where it has a `void_cause`."""
         if (moved := self._moved(command_id)) is None:
             return None
         filed = self._state.filed[command_id][1]
         if moved.status == "filed" and not producer_alive(self._jobs_dir, filed.filer):
-            return "cancelled"
+            return "filed" if launched(self._jobs_dir, command_id) else "cancelled"
         return "voided" if self.void_cause(command_id) is not None else moved.status
 
     def void_cause(self, command_id: str) -> VoidCause | None:

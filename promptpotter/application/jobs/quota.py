@@ -1,12 +1,10 @@
 import threading
 import time
-from collections.abc import Iterator
-from contextlib import contextmanager
 from typing import NamedTuple, assert_never
 
 from pydantic import Field
 
-from promptpotter.application.account import account_of, account_or_opening
+from promptpotter.application.account import account_or_opening
 from promptpotter.application.jobs.capacity import SLOT_BOUND_WORDS, SlotBound, run_limit
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.settings import settings
@@ -67,19 +65,14 @@ def _slot_meter(stores: Stores, holder: JobHolder, hop: CycleHop | None) -> _Met
             assert_never(holder)
 
 
-@contextmanager
-def slot_rate(stores: Stores, holder: JobHolder, hop: CycleHop | None, *, asked: int) -> Iterator[None]:
-    """Refused at the slot door, debited *asked* tokens when its body admits: the caller holds the
-    admission gate across both, so no two asks read one bucket; a refused ask spends no token."""
+def slot_rate(stores: Stores, holder: JobHolder, hop: CycleHop | None, *, asked: int, take: bool) -> None:
+    """Refused at the slot door, and debited *asked* tokens (*take*) once it admitted, under one gate, so no two asks
+    read one bucket; a refused ask spends no token."""
     if (meter := _slot_meter(stores, holder, hop)) is None:
-        yield
         return
-    per_min = settings.USER_RATE_PER_MIN
-    rate = {"burst": settings.USER_RATE_BURST, "per_s": per_min / 60.0, "asked": asked}
-    if (held := _draw(meter.bucket, **rate, take=False)) < asked:
+    burst, per_min = settings.USER_RATE_BURST, settings.USER_RATE_PER_MIN
+    if (held := _draw(meter.bucket, burst=burst, per_s=per_min / 60.0, asked=asked, take=take)) < asked:
         raise RateLimitedError(meter.refusal, retry_after_s=(asked - held) * 60.0 / per_min)
-    yield
-    _draw(meter.bucket, **rate, take=True)
 
 
 # A read is what a poll repeats, so it has the wider bucket: sized above a person opening every tab in
@@ -104,10 +97,10 @@ def refuse_request_rate(identity: IdentityContext, *, read: bool) -> None:
 def check_launch_quotas(
     *, stores: Stores, job_registry: JobRegistry, holder: CampaignLaunch, hop: CycleHop | None, launches: int
 ) -> None:
-    """Runs BEFORE ``JobRegistry.request_slot``, same gate: it counts prior launches, then the
+    """Runs before any job is asked, same gate: it counts prior launches, then the
     *launches* asked together — a comparison's roots, all admitted or none. A lone launch past its account's run
-    limit waits in line (`JobRegistry.starts_now`); they never wait, so past it they are refused."""
-    user = account_of(stores)
+    limit waits in line (`JobRegistry.placed`); they never wait, so past it they are refused."""
+    user = account_or_opening(stores)
     asking = "" if launches == 1 else f", and this comparison starts {launches} at once"
 
     if launches > 1 and job_registry.account_full(user.user_id, stores.campaigns.workspace, launches - 1):
@@ -178,11 +171,11 @@ class QuotaStatus(StrictModel):
 def quota_status(*, stores: Stores, job_registry: JobRegistry) -> QuotaStatus:
     user = account_or_opening(stores)
     # The launches `max_concurrent_cycles` binds: a scoring pass is not among them.
-    launches = job_registry.list_launches(user_id=user.user_id)
+    launches = [job for job in job_registry.list_in_flight(user_id=user.user_id) if job.person_launch]
     ceiling, limit = settings.MACHINE_RUN_CAPACITY, run_limit(user.user_id, user)
     return QuotaStatus(
         concurrent_running=sum(j.holds_slot for j in launches),
-        concurrent_queued=sum(j.queued for j in launches),
+        concurrent_queued=sum(j.in_line for j in launches),
         max_concurrent_cycles=limit,
         ceiling=ceiling,
         bound=SlotBound.MACHINE if limit > ceiling else None,

@@ -1,6 +1,8 @@
 """Step 1 of run init: stores + LLM client + connector resolution → ``Session``."""
 
 import asyncio
+import contextlib
+import functools
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import replace
@@ -33,27 +35,30 @@ from promptpotter.connectors.protocol import PACKAGE_CACHE_KEY, Connector
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CampaignConfig, CycleConfig
-from promptpotter.domain.connector import InProcessWorkload
+from promptpotter.domain.connector import BackendUnreachableError, InProcessWorkload
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.run_wiring import BackendRevision, RunWiringRecord
+from promptpotter.domain.run_handles import PressWait
 from promptpotter.domain.spend import Budget
-from promptpotter.infrastructure.backend import BackendClient
+from promptpotter.infrastructure.backend import BackendClient, first_answer
 from promptpotter.infrastructure.docker_host import claim_machine
 from promptpotter.infrastructure.llm.capabilities import ensure_model_capabilities
-from promptpotter.infrastructure.run_scope import run_scope
+from promptpotter.infrastructure.run_scope import run_scope, scoped
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError
 
 
-async def _read_backend_revision(client: BackendClient[Connector], connector: Connector) -> BackendRevision | None:
+async def _read_backend_revision(
+    client: BackendClient[Connector], connector: Connector, endpoint: str | None
+) -> BackendRevision | None:
     """Served, never refused: every contract a wrong number rides is checked on its own and raises,
     so a revision gate would only stop a backend upgrade that moved none of them."""
     expected, check = connector.expected_revision, connector.version_check
     if not expected or check is None:
         return None
     try:
-        reported = await check(client.http, client.base_url)
-    except (httpx.HTTPError, ValueError) as exc:
+        reported = await first_answer(connector, endpoint, functools.partial(check, client.http, client.base_url))
+    except (httpx.HTTPError, ValueError, BackendUnreachableError) as exc:
         return BackendRevision(expected=expected, reported=None, unread=type(exc).__name__)
     return BackendRevision(expected=expected, reported=reported, unread=None)
 
@@ -155,7 +160,15 @@ async def _session(
     bank: Bank | None = None,
 ) -> AsyncIterator[Launch]:
     """THE opener of a backend client, and its one closer: every door enters it as a block."""
-    await ensure_model_capabilities(stores.root.home)
+    listed = functools.partial(ensure_model_capabilities, stores.root.home)
+    if (press := run_scope().press) is None:
+        await listed()
+    else:
+        # Half its wait at most, so its backend is asked too; unanswered, it plans on the list it holds.
+        press.left_s -= (lent := PressWait(press.left_s / 2)).left_s
+        with scoped(press=lent), contextlib.suppress(BackendUnreachableError):
+            await first_answer(connector, dataset.endpoint, listed)
+        press.left_s += lent.left_s
     dataset_name = dataset.name
     if connector.owns_panel:
         build_panel(stores, dataset)
@@ -179,7 +192,7 @@ async def _session(
         declaration, pipeline_schema = served.declared(dataset.pipeline)
         _verify_required_observation_keys(pipeline_schema, connector, dataset_name)
         _verify_observation_names(pipeline_schema, connector, dataset_name)
-        backend_revision = await _read_backend_revision(client, connector)
+        backend_revision = await _read_backend_revision(client, connector, dataset.endpoint)
         bank, answer_terms = await session_bank(stores, dataset, bank, connector=connector, experiment=experiment)
         # By hash, never a label: every answer this session files names a bank the store holds.
         stores.tenant_datasets.put_bank(bank)

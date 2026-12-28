@@ -3,7 +3,6 @@ launch is admitted on, and what the book still holds and draws as its lines stan
 
 import random
 from collections.abc import Callable
-from dataclasses import replace
 from functools import partial
 
 import pytest
@@ -17,7 +16,7 @@ from promptpotter.domain.money_fold import Money, MoneyFold, MoneyRecord
 from promptpotter.domain.phases import RunPhase
 from promptpotter.domain.records.money import Granted, Hold, Release
 from promptpotter.domain.spend import Budget, KeySource, TokenUsageKind
-from promptpotter.shared.errors import HostAllowanceExhaustedError, PotterError, RateLimitedError
+from promptpotter.shared.errors import HostAllowanceExhaustedError, PotterError
 from rules.spend_values import _CELLS, _OPENED
 
 
@@ -39,10 +38,9 @@ def _nested(hold_id: str, parent: str | None, kind: TokenUsageKind | None, node:
     return Hold.account(hold_id, Budget(usd=1.0), parent=parent, resource=kind, node=node, ledger=ledger)
 
 
-def _job(job_id: str, created_at: str, admitted_at: str | None = None) -> Job:
+def _job(job_id: str, created_at: str) -> Job:
     holder = CampaignLaunch(dataset_name="d", slot="machine")
-    job = Job(job_id, "u", "u", "w", None, holder, None, RunPhase.QUEUED, created_at, None, None)
-    return replace(job, admitted_at=admitted_at)
+    return Job(job_id, "u", "u", "w", None, holder, None, RunPhase.QUEUED, created_at, None, None)
 
 
 def test_a_launch_is_admitted_on_its_books_lines_and_its_ask_alone() -> None:
@@ -50,21 +48,17 @@ def test_a_launch_is_admitted_on_its_books_lines_and_its_ask_alone() -> None:
     fold = MoneyFold()
     for line in (Granted(face=Budget(usd=1.0), since=_OPENED), job_hold("other", Budget(usd=0.6), None)):
         fold.feed(line)
-    mine, earlier = _job("mine", "2026-01-02T00:00:00Z"), _job("earlier", "2026-01-01T00:00:00Z")
+    mine = _job("mine", "2026-01-02T00:00:00Z")
     # The box's face, $0.3, is not the granted $1.0 the book names: a launch declaring $0.3 fits only the grant's.
     terms = CouponTerms(Budget(usd=0.3), host=False, grace_usd=0.0)
-    for declared, running, refused in (
-        (0.5, (), HostAllowanceExhaustedError),
-        (0.3, (), None),
-        (0.3, (earlier,), RateLimitedError),
-    ):
+    for declared, refused in ((0.5, HostAllowanceExhaustedError), (0.3, None)):
         ask = LaunchAsk(None, None, Budget(usd=declared), _CELLS)
         decide = partial(money_admit.admit, fold.value(), ask, job=mine, campaign=None, on=None)
         if refused is not None:
             with pytest.raises(refused):
-                decide(drawn=Launching(terms, None, running))
+                decide(drawn=Launching(terms, None))
             continue
-        lines, held = decide(drawn=Launching(terms, None, running))
+        lines, held = decide(drawn=Launching(terms, None))
         assert [line.hold_id for line in lines] == ["mine"], "a launch with no cycle filed more than its hold"
         assert held.admitted.usd == pytest.approx(declared), "the launch was clamped, not admitted whole"
         assert (lines[0].bound.usd or 0.0) <= 0.4 + 1e-9, "the reserve took more than the grant less the other hold"
@@ -94,7 +88,7 @@ def test_a_launch_is_admitted_on_its_books_lines_and_its_ask_alone() -> None:
     books: tuple[tuple[tuple[MoneyRecord, ...], Launching | Spawned, CampaignShare | None, object, str], ...] = (
         ((*spawner, Release(hold_id="job")), spawned, None, "spawner_ended", "a spawn drew on a job its book let go"),
         (spawner, spawned, None, ("job", None), "a spawn under a live job drew on another hold"),
-        (paid, Launching(terms, None, ()), resumed, (None, pytest.approx(0.4)), "a resume reserved past the coupon"),
+        (paid, Launching(terms, None), resumed, (None, pytest.approx(0.4)), "a resume reserved past the coupon"),
     )
     for book, drawn, campaign, made, why in books:
         assert launched(book, drawn, campaign) == made, why
@@ -233,8 +227,8 @@ class _Ceiling:
 
     def admit(self, name: str) -> None:
         (money, share), named = self.on(), Budget() if self.cap is None else Budget(**{self.axis: self.cap})
-        on = Landed(_job(name, _OPENED, _OPENED), CycleHop(campaign_id="c", cycle_id=name), self.ledger())
-        drawn = Launching(CouponTerms(Budget(), host=True, grace_usd=0.0), None, ())
+        on = Landed(_job(name, _OPENED), CycleHop(campaign_id="c", cycle_id=name), self.ledger())
+        drawn = Launching(CouponTerms(Budget(), host=True, grace_usd=0.0), None)
         ask = LaunchAsk(None, None, Budget(), _CELLS, armed=named)
         cut = None if self.cuts else on
         lines, held = money_admit.admit(money, ask, job=on.job, campaign=share, on=cut, drawn=drawn)

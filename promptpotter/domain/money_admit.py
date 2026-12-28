@@ -38,7 +38,6 @@ from promptpotter.shared.errors import (
     HostAllowanceExhaustedError,
     LaunchRefusalReason,
     NoApiKeyError,
-    RateLimitedError,
     SendRefusedError,
 )
 
@@ -176,8 +175,6 @@ class AccountWallet(NamedTuple):
     headroom: Budget
     # What an unpriced bill is lent past the face, at most (`UNPRICED_GRACE_USD`).
     grace_usd: float
-    # Headroom is quoted at zero, not twice: a contended account has money and needs a retry.
-    contended: bool = False
     # The excluded campaign's own spend, which `headroom` makes room for: its ceiling counts it.
     history: Bills = NO_BILLS
     # What the account's other live runs reserve of the coupon: `headroom` is net of it.
@@ -195,8 +192,7 @@ class AccountWallet(NamedTuple):
 
     @property
     def launch_room_gone(self) -> bool:
-        """A contended wallet quotes zero and has room: a launch still being admitted holds it."""
-        return not self.contended and bool(self._coupon_left.run_out)
+        return bool(self._coupon_left.run_out)
 
     @property
     def state(self) -> AllowanceState:
@@ -204,15 +200,13 @@ class AccountWallet(NamedTuple):
             return AllowanceState.UNMETERED
         if self.coupon.exhausted:
             return AllowanceState.USED_UP
-        if self.contended or self.launch_room_gone:
+        if self.launch_room_gone:
             return AllowanceState.HELD
         return AllowanceState.OPEN
 
     def past(self, declared: Budget, ask: LaunchAsk, *, tier: float | None) -> AccountWallet:
         """As the launch asked beside *ask*, which declares *declared*, reads it, its reserve held: an axis unnamed holds
         nothing."""
-        if self.contended:
-            return self
         taken = _reserved(self, capped(declared, ask.sends, tier), ask).as_amount.floored(NOTHING)
         return self._replace(headroom=self.headroom.as_amount.less(taken).budget, held=self.held.plus(taken))
 
@@ -250,40 +244,14 @@ class AccountWallet(NamedTuple):
         )
 
 
-def launch_contended(subject: str) -> RateLimitedError:
-    # The ``request_slot``→ADMIT window: retryable, as an exhausted ceiling is not.
-    return RateLimitedError(
-        f"Another launch on this account is still being admitted, so {subject} cannot be "
-        f"quoted yet. Retry in a moment.",
-        retry_after_s=_ADMISSION_WINDOW_S,
-        code="launch_contended",
-    )
-
-
-# One admission's slot-to-mark window holds no LLM call, so a second retries past it.
-_ADMISSION_WINDOW_S = 1.0
-
-
-def admitting_before(other: Job, mine: Job | None) -> bool:
-    """*other* is still at its gate, its hold unwritten: only one EARLIER than *mine* blocks, or two
-    simultaneous launches refuse each other."""
-    return not other.admitted and (mine is None or (other.created_at, other.job_id) < (mine.created_at, mine.job_id))
-
-
-def wallet_on(
-    money: Money, terms: CouponTerms, running: Sequence[Job], *, excluding: str | None, campaign: str | None
-) -> AccountWallet:
+def wallet_on(money: Money, terms: CouponTerms, *, excluding: str | None, campaign: str | None) -> AccountWallet:
     """What the coupon has left past every bill, less what each run in flight may still draw, as the book *money*
-    stands: one fold of its lines. A job of *running* (the box's fold) still at its gate, earlier than *excluding*,
-    quotes it contended; the spend under *campaign* (its directory, `Hold.ceiling`), which its ceiling counts, is made
-    room for."""
+    stands: one fold of its lines. The spend under *campaign* (its directory, `Hold.ceiling`), which its ceiling counts,
+    is made room for."""
     coupon, grace_usd = Coupon.of(money, terms), terms.grace_usd
     history = NO_BILLS if campaign is None else money.filed_under(campaign).of("host")
     if coupon.unmetered:
         return AccountWallet(coupon, coupon.face, grace_usd=grace_usd)
-    own = next((job for job in running if job.job_id == excluding), None)
-    if any(admitting_before(job, own) for job in running if job.job_id != excluding):
-        return AccountWallet(coupon, _nothing_on(coupon.face), grace_usd=grace_usd, contended=True)
     held = money.held_back(() if excluding is None else (excluding,))
     left = coupon.left
     # The account's one grace, which its jobs in flight share: a ceiling, so an already-exhausted account gets nothing.
@@ -322,8 +290,8 @@ def launch_refusal(
     wallet: AccountWallet, declared: Budget, sends: tuple[Send, ...], *, tier: float | None, refusing: Job | None
 ) -> SendRefusedError | None:
     """THE answer to a launch declaring *declared* and sending *sends*: `admit` raises it and a check-in serves it. A
-    provider no key pays, then cells no rate bounds under a dollar ceiling, then the coupon, which a run drawing none
-    of, or a contended read, refuses nothing; each refusal names the first send it binds."""
+    provider no key pays, then cells no rate bounds under a dollar ceiling, then the coupon, which refuses a run drawing
+    none of it nothing; each refusal names the first send it binds."""
     for send in sends:
         if isinstance(send, ProviderSend) and send.payer is None:
             return send.unpaid()
@@ -331,7 +299,7 @@ def launch_refusal(
     if (unpriced := _unenforceable(sends, usd=declared.usd, room=room, tier=tier)) is not None:
         return unpriced
     drawing = next((send for send in sends if draws_coupon(send.payer)), None)
-    if drawing is None or wallet.contended:
+    if drawing is None:
         return None
     what = "this launch" if refusing is None else refusing.what
     if wallet.launch_room_gone:
@@ -371,8 +339,6 @@ def _reserved(wallet: AccountWallet, budget: Budget, ask: LaunchAsk, drew: Amoun
         call = None
     if not runs and call is None:
         return _nothing_on(wallet.coupon.face)
-    if wallet.contended:
-        raise launch_contended("what this account has left")
     nothing = NOTHING.budget
     return _reserve(
         budget if runs else nothing, wallet.coupon_room, call=nothing if call is None else call.most, drew=drew
@@ -384,9 +350,6 @@ def clamped(
 ) -> tuple[Budget, Budget]:
     """Clamps only a NAMED, bounded money axis: a lift stays a lift, which the reservation binds.
     The change, then what the coupon reserves for it."""
-    # Refuse rather than clamp: a contended wallet's zero would write a $0 ceiling on a funded run.
-    if wallet.contended:
-        raise launch_contended("this campaign's ceiling")
     bound, room = capped(Budget(), sends, tier).usd, wallet.headroom
     # A dollar ceiling its cells cannot be held to is refused as a launch under it is.
     if requested.usd is not None and (unpriced := _unenforceable(sends, usd=requested.usd, room=room, tier=tier)):
@@ -459,7 +422,7 @@ class CampaignShare(NamedTuple):
 
 
 def _live(money: Money, landed: Landed) -> bool:
-    return landed.job.admitted and landed.job.job_id in money.open
+    return landed.job.job_id in money.open
 
 
 def _claimed(money: Money, landed: Landed) -> Hold:
@@ -490,8 +453,6 @@ def _share(ceiling: Budget, money: Money, campaign: CampaignShare, job: Job | No
     for other in campaign.landed:
         if (job is not None and other.job.job_id == job.job_id) or other.hop == hop:
             continue
-        if job is not None and admitting_before(other.job, job):
-            raise launch_contended("this campaign's ceiling")
         if not _live(money, other):
             continue
         held = _claimed(money, other).bound
@@ -543,7 +504,7 @@ def _ceiling(declared: Budget, admitted: Budget) -> Budget:
 def ceiling_refusal(
     money: Money, campaign: CampaignShare, declared: Budget, sends: tuple[Send, ...], *, tier: float | None
 ) -> ConflictError | None:
-    """What `admit` raises of *campaign*'s ceiling, answered at the ask; a sibling still at its gate refuses nothing."""
+    """What `admit` raises of *campaign*'s ceiling, answered at the ask."""
     try:
         _share(_ceiling(declared, capped(declared, sends, tier)), money, campaign, None, None)
     except ConflictError as refused:
@@ -609,13 +570,11 @@ def reshare(
 
 
 class Launching(NamedTuple):
-    """What a launch's admission reads beside the book, none of it money: its coupon's terms, the free tier's USD cap
-    per launch (`free_tier.py::tier_ceiling`, the box's config), and the jobs in flight on the account (the box's fold,
-    which answers job contention)."""
+    """What a launch's admission reads beside the book, none of it money: its coupon's terms and the free tier's USD cap
+    per launch (`free_tier.py::tier_ceiling`, the box's config)."""
 
     terms: CouponTerms
     tier: float | None
-    running: tuple[Job, ...]
 
 
 class Spawned(NamedTuple):
@@ -675,11 +634,7 @@ def admit(
     declared, asked = declare_run_budget(ask.declared, armed=ask.armed, requested=ask.requested)
     if isinstance(drawn, Launching):
         wallet = wallet_on(
-            money,
-            drawn.terms,
-            drawn.running,
-            excluding=job.job_id,
-            campaign=None if campaign is None else campaign.directory,
+            money, drawn.terms, excluding=job.job_id, campaign=None if campaign is None else campaign.directory
         )
         drew = NOTHING if on is None else money.filed_under(on.ledger).of("host").at_bound
         admitted, reserve = launch_admitted(wallet, declared, ask, tier=drawn.tier, refusing=job, drew=drew)

@@ -51,6 +51,14 @@ def read_box(jobs_dir: Path) -> Box:
     return BoxLog(jobs_dir).box()
 
 
+def launched(jobs_dir: Path, command_id: str) -> bool:
+    """Whether *command_id* asked a job that outlives its filer, waiting in line or taken by its own process, so a retry
+    under its key answers it."""
+    jobs = read_box(jobs_dir).jobs.values()
+    asked = (job for job in jobs if job.command is not None and job.command.command_id == command_id)
+    return any(job.on_disk or job.taken for job in asked)
+
+
 def producer_alive(jobs_dir: Path, producer_id: str) -> bool:
     """An unstamped id reads as gone."""
     if not producer_id:
@@ -67,31 +75,26 @@ def held_faults(jobs_dir: Path, box: Box) -> list[BoxFault]:
     return box.held_faults(partial(producer_alive, jobs_dir))
 
 
-def in_flight(jobs_dir: Path, job: Job, box: Box) -> bool:
+def in_flight(jobs_dir: Path, job: Job) -> bool:
     """THE death rule: a job holds while unreleased and its producer's lock is held, whichever
-    process asks; no in-process task stands in for the lock. A queued one whose ask is filed
-    waits on disk, its asker and promoter gone or not, until its own process takes it or the sweep expires it."""
-    if job.released:
-        return False
-    if job.queued and job.job_id in box.asks:
-        return True
-    return producer_alive(jobs_dir, job.producer_id)
+    process asks; no in-process task stands in for the lock. One that waits on disk
+    outlives its asker and its promoter, until its own process takes it or the sweep expires it."""
+    return job.on_disk or (not job.released and producer_alive(jobs_dir, job.producer_id))
 
 
 def died(job: Job) -> ConflictError:
     """What a job's ending says where its producer died holding it: the one wording, read and filed by the sweep."""
     if not job.admitted:
-        # Its money may have been filed before its admit line: that hold ended with its producer (`hold_released`).
-        return ConflictError("its producer died before its admission was stamped, any hold it filed ending with it")
+        return ConflictError("its producer died while it waited, holding nothing")
     ran = "ended" if job.started_at else "held the cycle"
     return ConflictError(f"its producer died before its run {ran}")
 
 
-def unsaid_ending(jobs_dir: Path, job: Job, box: Box) -> Refusal | None:
+def unsaid_ending(jobs_dir: Path, job: Job) -> Refusal | None:
     """What *job* ended on unsaid by its run, as its END line filed it; one unswept, as the sweep files it."""
     if job.refusal is not None:
         return job.refusal
-    if job.released or in_flight(jobs_dir, job, box):
+    if job.released or in_flight(jobs_dir, job):
         return None
     return Refusal.of(died(job))
 
@@ -106,7 +109,7 @@ def hold_released(jobs_dir: Path, hold: str | None) -> bool:
     if any(fault.job_id == hold for fault in held_faults(jobs_dir, box)):
         return False
     job = box.jobs.get(hold)
-    return job is None or not in_flight(jobs_dir, job, box)
+    return job is None or not in_flight(jobs_dir, job)
 
 
 class CycleHolder(NamedTuple):
@@ -115,10 +118,7 @@ class CycleHolder(NamedTuple):
     @property
     def stage(self) -> LaunchStage | None:
         """A launch's, claimed before its run started; a pass reads by its job's START alone."""
-        job = self.job
-        if self.scoring or job.stage is RunPhase.RUNNING:
-            return None
-        return RunPhase.QUEUED if job.queued else RunPhase.STARTING
+        return None if self.scoring or self.job.stage is RunPhase.RUNNING else self.job.stage
 
     @property
     def run(self) -> Job | None:
@@ -142,6 +142,5 @@ class CycleHolder(NamedTuple):
 def holder_of(jobs_dir: Path, hop: CycleHop, claimer: str | None) -> CycleHolder | None:
     """Who holds *hop*'s cycle: *claimer*, the job whose claim of it the account's book filed last
     (`ChargeBook.claimer`), while it is in flight on it: a fork's claim moves its job off the parent."""
-    box = read_box(jobs_dir)
-    job = None if claimer is None else box.jobs.get(claimer)
-    return CycleHolder(job) if job is not None and job.hop == hop and in_flight(jobs_dir, job, box) else None
+    job = None if claimer is None else read_box(jobs_dir).jobs.get(claimer)
+    return CycleHolder(job) if job is not None and job.hop == hop and in_flight(jobs_dir, job) else None

@@ -12,7 +12,7 @@ from typing import Any, NamedTuple, cast
 from factories import fact_root, workspace
 from fastapi.testclient import TestClient
 
-from edges.factories import box_workspace
+from edges.factories import box_workspace, placed
 from promptpotter.application import account
 from promptpotter.application.bench.fork import cut_operator_fork
 from promptpotter.application.caller import Caller
@@ -59,9 +59,9 @@ def _held_slot(tmp_path: Path) -> _HeldSlot:
     """A one-place machine whose place ada's campaign holds."""
     registry = JobRegistry(fact_root().jobs_dir, capacity=1)
     ada_hop = CycleHop(campaign_id="camp-ada", cycle_id="cycle_ada")
-    held = registry.create(
+    held = placed(
+        registry,
         user_id="ada-id",
-        principal_id="ada-id",
         workspace=box_workspace(tmp_path),
         hop=ada_hop,
         holder=CampaignLaunch("ds1", slot="machine"),

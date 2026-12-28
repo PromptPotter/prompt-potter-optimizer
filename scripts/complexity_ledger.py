@@ -17,17 +17,17 @@ from gatehouse.layering import ladder, ladder_knots, piece_pairs, pieces, walked
 from processes import REPO, replace_changed
 
 BASELINE = {
-    "package_lines": 109842,
-    "package_functions": 6793,
-    "package_types": 1862,
+    "package_lines": 109660,
+    "package_functions": 6779,
+    "package_types": 1865,
     "scripts_lines": 8631,
     "scripts_functions": 446,
     "scripts_types": 30,
-    "tests_lines": 10300,
+    "tests_lines": 10267,
     "tests_functions": 507,
     "tests_types": 47,
     # The webapp's TypeScript and styles, vitest's files among them.
-    "browser_lines": 34318,
+    "browser_lines": 34319,
     # Imports against `gatehouse/layering.py`'s two orders: `_LADDER` (a member's past its fence too) and `_PIECES`.
     "ladder_edges": 7,
     "piece_edges": 358,

@@ -1,6 +1,6 @@
 """A job's own process (`worker.py`): started with its job id alone, and taken as started only once it says it
-holds its job; its spawner waits for that word, so a queued job is offered to one process at a time, and a spawner
-killed first leaves a queued job queued and one that took its slot to the sweep, never one held twice."""
+holds its job; its spawner waits for that word, so one process at a time is started for a job, and a spawner killed
+first leaves its job to the sweep, never one held twice."""
 
 import os
 import subprocess

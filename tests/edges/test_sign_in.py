@@ -25,6 +25,8 @@ from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config import settings as settings_mod
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.job import ScoringPass
+from promptpotter.domain.money_admit import LaunchAsk
+from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.identity.accounts import IdentityBundle, host_user_id
 from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.identity.oidc import (
@@ -47,7 +49,7 @@ from promptpotter.shared.measurement_context import MeasurementRole
 
 def minted_dataset(stores: Stores, campaign: Campaign) -> None:
     """The definition *campaign* was minted from, naming the connector it froze: every run and
-    pass on it reads it first (`admission.py::refuse_campaign`)."""
+    pass on it reads it first (`admission.py::refuse_on`)."""
     write_yaml(
         stores.tenant_datasets.dataset_dir(campaign.dataset_name) / DEFINITION_FILE,
         {"pipeline": {"connector": campaign.connector}},
@@ -83,6 +85,7 @@ def test_the_hosts_first_sign_in_takes_the_terminals_account_in_one_act_or_asks_
         job_registry=JobRegistry(terminal.jobs_dir, capacity=1),
         holder=ScoringPass(MeasurementRole.BENCH),
         hop=live,
+        asks=(LaunchAsk(at := terminal.campaigns.campaign_cycle(live), at.campaign, Budget(), ()),),
     )
     assert claim() is not None and (projects / "default").is_dir(), "a claim moved a tree a pass scores"
     JobRegistry.attach(terminal.jobs_dir).release(scoring.jobs[0].job_id)

@@ -11,8 +11,8 @@ from world import Shared, World
 
 from edges.spend_world import _armed, _at, _budgeted, _line, _share_of, _SharedCeiling
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
-from promptpotter.application.commands.launching import fork_cycle, job_act
-from promptpotter.application.jobs.launcher.admission import admit_job, request_jobs
+from promptpotter.application.commands.launching import begin, job_act
+from promptpotter.application.jobs.launcher.admission import request_jobs
 from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import ForkCyclePayload
@@ -56,20 +56,19 @@ def test_forks_launched_side_by_side_hold_one_ceiling_between_them(
 
     # An embedded run holds a share through the same admission (holder slot `host`), never a machine slot.
     async def embedded() -> None:
+        at = _at(built_stores, fork_c)
+        declared, armed = _budgeted(Budget(usd=1.0)).optimization.budget, built_stores.campaigns.armed_budget(at)
         (opening,) = await asyncio.to_thread(
             request_jobs,
             stores=built_stores,
             job_registry=shared,
             holder=CampaignLaunch("ds1", slot="host"),
             hop=fork_c,
+            asks=(LaunchAsk(at, at.campaign, declared, _CELLS, armed=armed),),
         )
         async with contextlib.AsyncExitStack() as closing:
             closing.push_async_exit(opening)
-            at = _at(built_stores, fork_c)
-            declared, armed = _budgeted(Budget(usd=1.0)).optimization.budget, built_stores.campaigns.armed_budget(at)
-            ask = LaunchAsk(at, at.campaign, declared, _CELLS, armed=armed)
-            held = await asyncio.to_thread(admit_job, ask, opening)
-            assert held.admitted.usd == pytest.approx(1.0)
+            assert opening.granted.admitted.usd == pytest.approx(1.0)
             holder = built_stores.campaigns.holder(fork_c)
             run = None if holder is None else holder.run
             assert run is not None and _share_of(built_stores, run).usd == pytest.approx(0.5), (
@@ -90,7 +89,7 @@ def test_forks_launched_side_by_side_hold_one_ceiling_between_them(
 
     async def stood() -> tuple[Any, HeldBudget]:
         call = CommandCall(asked, door=Door.HOST, here=True)
-        (job,) = (await CommandDispatcher(built_stores, shared).answer(fork_cycle, call)).result.launches
+        (job,) = (await CommandDispatcher(built_stores, shared).answer(begin, call)).result.launches
         opening = Opening.of(built_stores, job.job_id)
         async with job_act()(opening):
             return job, opening.granted

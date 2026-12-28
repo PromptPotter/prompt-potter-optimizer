@@ -20,6 +20,7 @@ from promptpotter.domain.run_handles import (
     LedgerHandle,
     MemoryHandle,
     PauseHandle,
+    PressWait,
     SendBudgetHandle,
     Spawner,
     SpendHandle,
@@ -60,6 +61,8 @@ class RunScope:
     launch_clock: LaunchClock | None = None
     # An L4 inner run's spawner, bound by its seat's task: its book arms nested in the spawner's.
     spawner: Spawner | None = None
+    # Where a press plans what it asks, its one wait for its backends; a job's own plan keeps their patience.
+    press: PressWait | None = None
     # The run's flight gauge, bound where its book arms; a pass outside a run has none.
     flight: FlightHandle | None = None
     # The inner campaign an in-process cell runs, laid by its seat's door once resolved; its beat

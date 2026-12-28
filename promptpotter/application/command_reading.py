@@ -290,7 +290,7 @@ def unminted_roots(stores: Stores, campaign_names: Collection[str]) -> dict[tupl
             if job.hop is not None and book.root_line(stores.campaigns.root_subject(job.hop.campaign_id)) is not None:
                 continue
             if jobs.in_flight(job):
-                asked[seat] = RunPhase.QUEUED if job.queued else RunPhase.STARTING
+                asked[seat] = RunPhase.QUEUED if job.in_line else RunPhase.STARTING
             elif job.hop is None and (refusal := jobs.refusal(job)) is not None and refusal.code != "command_cancelled":
                 asked[seat] = RefusedRoot(
                     campaign_name=campaign_name,

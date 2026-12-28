@@ -14,14 +14,13 @@ from offline_world import Router
 from pydantic import SecretStr
 from rules.spend_values import _CELLS
 
-from edges.factories import booked, sent_call, spend_book
+from edges.factories import booked, placed, sent_call, spend_book
 from edges.spend_world import (
     _BENCH,
     _OWN_ONLY,
     _UNPRICED_CELLS,
     _WEB,
     _account_stores,
-    _admitted,
     _at,
     _bill,
     _charges,
@@ -30,15 +29,16 @@ from edges.spend_world import (
     _other,
 )
 from promptpotter import connectors
-from promptpotter.application.account import account_of, set_coupon
+from promptpotter.application.account import set_coupon
 from promptpotter.application.commands.measuring import grade_line_bench
 from promptpotter.application.jobs.launcher.admission import account_wallet, paid_call, paid_pass, sends_on
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.read_params import coupon_status
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
-from promptpotter.domain.job import CampaignLaunch, LaunchMove
-from promptpotter.domain.money_admit import AllowanceState, CallAsk, ProviderSend, Send, sends_draw_coupon
+from promptpotter.domain.job import CampaignLaunch
+from promptpotter.domain.money_admit import AllowanceState, CallAsk, ProviderSend, Send, job_hold, sends_draw_coupon
+from promptpotter.domain.records.box import JobStarted
 from promptpotter.domain.records.money import Bill, CallPrice, Hold
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.ledger import CycleEventLog
@@ -46,33 +46,30 @@ from promptpotter.infrastructure.llm.spend_book import CallLabel, SendBound
 from promptpotter.infrastructure.llm.wallet import keyed_client, paying_key, provider_send
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.user_store import User
+from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import (
     BudgetUnenforceableError,
     ErrorCategory,
     HostAllowanceExhaustedError,
     LaunchRefusalReason,
     NoApiKeyError,
-    RateLimitedError,
     SendRefusedError,
 )
-from promptpotter.shared.identity import acting_principal
 from promptpotter.shared.measurement_context import MeasurementRole
 
 _FACE = Budget.amount(settings.HOST_COUPON.usd or 0.0, settings.HOST_COUPON.tokens or 0)
 
 
-def _running(stores: Stores, registry: JobRegistry, *, admitted: bool, reserve: Budget) -> None:
-    """Another run of the account holding *reserve*, admitted or still at its gate."""
-    held = registry.create(
+def _running(stores: Stores, registry: JobRegistry, reserve: Budget) -> None:
+    """Another run of the account holding *reserve*."""
+    held = placed(
+        registry,
         user_id=str(stores.identity.user_id),
-        principal_id=acting_principal(stores.identity).id,
         workspace=stores.campaigns.workspace,
-        hop=None,
         holder=CampaignLaunch(dataset_name="d", slot="machine"),
     )
-    if admitted:
-        _admitted(stores, registry, held.job_id, reserve)
-        registry.move(held.job_id, LaunchMove.START)
+    stores.charges.file(job_hold(held.job_id, reserve, None))
+    registry.move(JobStarted(job_id=held.job_id, at=utcnow_iso()))
 
 
 def _call(stores: Stores, provider: str, most: Budget) -> AbstractAsyncContextManager[None]:
@@ -108,9 +105,7 @@ async def _beside_a_scoring_pass(stores: Stores, _net: Router) -> None:
     held = paid_pass(stores=stores, pass_kind=MeasurementRole.VERIFY, at=None, declared=Budget(), sends=_CELLS)
     async with held as pass_book:
         assert pass_book.reserve.usd, "guard: the pass held none of the coupon"
-        payer = await asyncio.to_thread(account_of, stores)
-        slots = JobRegistry.attach(stores.jobs_dir)
-        await asyncio.to_thread(_launch_admitted, stores, slots, payer, "job-a", Budget())
+        await asyncio.to_thread(_launch_admitted, stores, JobRegistry.attach(stores.jobs_dir), "job-a", Budget())
 
 
 _SPENT_THE_COUPON = {
@@ -165,7 +160,7 @@ class _Door(NamedTuple):
     # `None`: a backend's cells.
     sends: tuple[Send, ...] | None = None
     declared: float | None = None
-    running: dict[str, Any] | None = None
+    running: Budget | None = None
     spent: dict[str, Any] | None = None
     # `None`: a launch.
     paid: Callable[[Stores, Router], Coroutine[Any, Any, None]] | None = None
@@ -176,7 +171,6 @@ def _doors() -> tuple[_Door, ...]:
     """The coupon bounds only what the box's keys pay."""
     full = Budget(usd=_FACE.usd, tokens=_FACE.tokens)
     hand_set = Budget(usd=50.0, tokens=50_000)
-    unadmitted = {"admitted": False, "reserve": Budget()}
     face_usd = _FACE.usd_amount
     return (
         # A hand-set grant of the default face: off the free tier, whose ceiling binds below.
@@ -188,12 +182,10 @@ def _doors() -> tuple[_Door, ...]:
         _Door((0.03, None), (0.06, None), _WEB),
         # A run none of whose sends the box's keys pay is refused nothing and reserves nothing.
         _Door((10.0, None), (0.0, 0), _WEB, sends=_OWN_ONLY, declared=10.0),
-        _Door(_UNBOUNDED, (0.0, 0), _WEB, sends=_OWN_ONLY, running=unadmitted),
-        _Door(HostAllowanceExhaustedError, issuer=_WEB, running={"admitted": True, "reserve": full}),
-        _Door(RateLimitedError, issuer=_WEB, running=unadmitted),
+        _Door(HostAllowanceExhaustedError, issuer=_WEB, running=full),
         _Door(_UNBOUNDED, (settings.UNPRICED_GRACE_USD, _FACE.token_amount - 500_000), _WEB, full, spent=_UNPRICEABLE),
         # The account's one grace: a live launch holding it whole leaves the next none.
-        _Door(HostAllowanceExhaustedError, issuer=_WEB, face=full, spent=_UNPRICEABLE, running={"admitted": True, "reserve": Budget(usd=settings.UNPRICED_GRACE_USD)}),
+        _Door(HostAllowanceExhaustedError, issuer=_WEB, face=full, spent=_UNPRICEABLE, running=Budget(usd=settings.UNPRICED_GRACE_USD)),
         _Door(_UNBOUNDED, _UNBOUNDED),
         _Door((10.0, None), (20.0, None), _WEB, hand_set, declared=10.0),
         _Door(HostAllowanceExhaustedError, issuer=_WEB, spent=_SPENT_THE_COUPON),
@@ -220,10 +212,10 @@ def _doors() -> tuple[_Door, ...]:
     )  # fmt: skip
 
 
-def _launch(door: _Door, user: User, stores: Stores, registry: JobRegistry) -> tuple[Budget, Budget]:
+def _launch(door: _Door, stores: Stores, registry: JobRegistry) -> tuple[Budget, Budget]:
     declared = Budget() if door.declared is None else Budget(usd=door.declared)
     sends = _CELLS if door.sends is None else door.sends
-    return _launch_admitted(stores, registry, user, "job-a", declared, sends=sends)
+    return _launch_admitted(stores, registry, "job-a", declared, sends=sends)
 
 
 @pytest.mark.usefixtures("run_bound")
@@ -240,12 +232,12 @@ def test_every_paid_door_admits_its_declared_ceiling_and_holds_what_the_coupon_h
             if door.coupon is not None:
                 _coupon_set(stores, user, door.coupon)
             if door.running is not None:
-                _running(stores, registry, **door.running)
+                _running(stores, registry, door.running)
 
             if isinstance(door.admits, type):
                 with pytest.raises(door.admits) as refused:
                     if door.paid is None:
-                        _launch(door, user, stores, registry)
+                        _launch(door, stores, registry)
                     else:
                         asyncio.run(door.paid(stores, offline))
                 # The refusal names the ceiling that binds: only the run's own is the run's to drop.
@@ -253,7 +245,7 @@ def test_every_paid_door_admits_its_declared_ceiling_and_holds_what_the_coupon_h
                     binds = refused.value.details["binds"]
                     assert binds == ("allowance" if door.issuer else "run"), f"door {n}: names {binds}"
                 continue
-            knocked, reserve = _launch(door, user, stores, registry)
+            knocked, reserve = _launch(door, stores, registry)
             assert (knocked.usd, knocked.tokens) == door.admits, (
                 f"door {n}: a launch was admitted under another ceiling than its campaign declared"
             )

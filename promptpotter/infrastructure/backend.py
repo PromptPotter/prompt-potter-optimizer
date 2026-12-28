@@ -24,6 +24,7 @@ from promptpotter.domain.connector import (
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import NodeSpendBound, PipelineNode
 from promptpotter.domain.records.provider import BackendWarningRecord
+from promptpotter.domain.run_handles import PressWait
 from promptpotter.domain.spend import KeySource
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm import send_pacing
@@ -94,13 +95,29 @@ async def _reachable_within(connector: CellConnector, endpoint: str | None, down
     return False
 
 
+async def _pressed[T](
+    connector: CellConnector, endpoint: str | None, ask: Callable[[], Awaitable[T]], press: PressWait
+) -> T:
+    started = loop_now()
+    try:
+        async with asyncio.timeout(press.left_s):
+            return await ask()
+    except TimeoutError:
+        raise BackendUnreachableError(connector.name, connector.base_url(endpoint)) from None
+    finally:
+        press.left_s -= loop_now() - started
+
+
 async def first_answer[T](connector: CellConnector, endpoint: str | None, ask: Callable[[], Awaitable[T]]) -> T:
-    """*ask*, a run's question to its backend before its first cell: a launch's fails at once; a seat's, its campaign
-    running, waits an outage out as a cell does, warned on the ledger of the run that asked for it."""
+    """*ask*, a run's question to its backend before its first cell: a launch's fails at once, a press's
+    past its one wait (`RunScope.press`); a seat's waits an outage out as a cell does, warned on the ledger of the run
+    that asked for it and said meanwhile on the line of the cell it is asked for (`RunScope.cell_line`)."""
     down_since: float | None = None
     while True:
         try:
-            return await ask()
+            return (
+                await ask() if (press := run_scope().press) is None else await _pressed(connector, endpoint, ask, press)
+            )
         except BackendUnreachableError as down:
             if run_scope().spawner is None or connector.unconfigured(endpoint) is not None:
                 raise
@@ -110,8 +127,14 @@ async def first_answer[T](connector: CellConnector, endpoint: str | None, ask: C
                     kind="transport_error", attempt=1, max_attempts=1, wait_s=_OUTAGE_WAIT_S, detail=str(down)
                 )
                 append_record(warned)
-            if not await _reachable_within(connector, endpoint, down_since):
-                raise
+            if (line := run_scope().cell_line) is not None:
+                line.waits = str(down)
+            try:
+                if not await _reachable_within(connector, endpoint, down_since):
+                    raise
+            finally:
+                if line is not None:
+                    line.waits = None
 
 
 def _reply_data(resp: httpx.Response, read: ReplyReader) -> dict[str, Any] | None:

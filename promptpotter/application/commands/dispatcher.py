@@ -41,8 +41,10 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import filed_dump
+from promptpotter.infrastructure.holders import launched
 from promptpotter.infrastructure.producer_lock import minted_producer, producer_path, this_producer
 from promptpotter.infrastructure.store.command_log import FILER_DIED
+from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments
 from promptpotter.infrastructure.store.draft_store import DraftClaim
 from promptpotter.infrastructure.store.io import Listening, await_free, cancelled_out
 from promptpotter.infrastructure.store.stores import Stores, resolve_cycle_path
@@ -61,8 +63,8 @@ class CommandCall[P: CommandPayload]:
     sender sends once, under a fresh one. Its command id is minted here, so a door names what it filed (its `cancel`)
     before the act answers. *door* is where it was pressed, named by every caller. A launch's are the call's too:
     whether the door that pressed it runs its job itself (*here*), the *slot* that job asks (a host program's run its
-    host's), whether a full machine refuses it rather than queue it (*no_wait*), and a host's own *program* and *rows*,
-    which its ask plans on as its job does."""
+    host's), whether a full machine refuses it rather than queue it (*no_wait*), a host's own *program* and *rows*,
+    which its ask plans on as its job does, and the *documents* of a definition its job writes once admitted."""
 
     payload: P
     idempotency_key: str = field(default_factory=lambda: uuid.uuid4().hex)
@@ -73,6 +75,7 @@ class CommandCall[P: CommandPayload]:
     no_wait: bool = field(default=False, kw_only=True)
     program: object | None = field(default=None, kw_only=True)
     rows: Sequence[Sample] | None = field(default=None, kw_only=True)
+    documents: DefinitionDocuments | None = field(default=None, kw_only=True)
 
     def __post_init__(self) -> None:
         if not 0 < len(self.command_id) <= COMMAND_ID_CHARS:
@@ -247,7 +250,8 @@ async def filer_outlived(stores: Stores, command_id: str) -> AsyncIterator[None]
         await await_free(producer_path(commands.jobs_dir, filed.filer))
         if (await asyncio.to_thread(commands.book)).end(command_id) is None:
             with contextlib.suppress(NotFoundError):  # The account went with its log.
-                await asyncio.to_thread(commands.ack, command_id, "cancelled", FILER_DIED)
+                end = ("applied",) if launched(commands.jobs_dir, command_id) else ("cancelled", FILER_DIED)
+                await asyncio.to_thread(commands.ack, command_id, *end)
 
     outliving = asyncio.create_task(outlive())
     try:

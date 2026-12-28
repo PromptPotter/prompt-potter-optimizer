@@ -621,6 +621,7 @@ class CellLine:
 
     def __init__(self) -> None:
         self._laid: tuple[CampaignStore, str] | None = None
+        self.waits: str | None = None
 
     def lay(self, store: CampaignStore, campaign_id: str) -> None:
         """A throttled resend re-runs the door: the same campaign again is no news, another a misbinding."""
@@ -659,7 +660,13 @@ async def _send_cell(
     )
     # Unconditional and OUTSIDE the envelope scope: the envelope's only sighting of a machine sleep rides it.
     async with (
-        heartbeat(CellBeat(sample.id), round_num=current_round(), inner_fn=line.hop, on_suspend=envelope.on_suspend),
+        heartbeat(
+            CellBeat(sample.id),
+            round_num=current_round(),
+            detail_fn=lambda: line.waits,
+            inner_fn=line.hop,
+            on_suspend=envelope.on_suspend,
+        ),
         envelope,
     ):
         unread_sends: int | None

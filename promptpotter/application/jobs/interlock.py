@@ -66,7 +66,7 @@ def stamp_deploy_hold(jobs_dir: Path) -> None:
 
 class AdmissionGate:
     """ONE per jobs dir per process (`over`), reentrant in its holding thread whichever registry asks: an admission
-    nests through `request_slot`, and a job's exit through another registry on the same dir."""
+    nests through `request_jobs`, and a job's exit through another registry on the same dir."""
 
     _gates: ClassVar[dict[Path, AdmissionGate]] = {}
     _made: ClassVar[threading.Lock] = threading.Lock()

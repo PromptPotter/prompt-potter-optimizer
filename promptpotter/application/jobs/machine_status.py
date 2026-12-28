@@ -44,7 +44,7 @@ class MachineJob(StrictModel):
     @classmethod
     def of(cls, job: Job, *, account: str) -> MachineJob:
         holder, stage = job.holder, job.stage
-        assert stage is not RunPhase.QUEUED, "a queued job is in flight on no slot"
+        assert stage is not RunPhase.QUEUED, "a job in line is on no slot"
         return cls(
             stage=stage,
             job_id=job.job_id,
@@ -185,14 +185,16 @@ def machine_status(jobs: JobRegistry, *, identity: IdentityContext) -> MachineSt
     """Occupancy is not relative to who asks; which slots are NAMED is. Blocking: threadpool it."""
     principal_id = acting_principal(identity).id
     account = str(identity.user_id)
-    in_flight = [MachineJob.of(job, account=account) for job in jobs.list_holding_spend()]
+    # One being planned is starting, though it holds no slot yet: the line is what no process was started for.
+    in_flight = [MachineJob.of(job, account=account) for job in jobs.list_in_flight() if not job.in_line]
     sees_all = settings.MACHINE_STATUS_SCOPE == "all" or identity.host
     running = [one for one in in_flight if sees_all or one.mine]
     oldest = next((one for one in in_flight if one.slot == "machine"), None)
     occupied = jobs.occupied()
     # ONE ordering, the drain's own: numbering the caller's slice would read 1, 2, 3 to everyone.
-    order = jobs.queue_order()
+    order = [job for job in jobs.queue_order() if job.in_line]
     busy = jobs.machine_full()
+    promised = sum(job.person_launch and job.user_id == account for job in jobs.placed())
     workspace = tenant_workspace(jobs.jobs_dir.parent / PROJECTS_DIR, str(identity.tenant_id))
     queue = [
         MachineQueueEntry(job_id=job.job_id, what=job.what, mine=mine, created_at=job.created_at, position=index)
@@ -215,7 +217,7 @@ def machine_status(jobs: JobRegistry, *, identity: IdentityContext) -> MachineSt
         notice=machine_notice(
             closed=jobs.admission_closed(),
             busy=busy,
-            at_limit=jobs.account_full(account, workspace),
+            at_limit=jobs.account_full(account, workspace, promised),
             oldest=oldest if oldest in running else None,
             queue=queue,
         ),

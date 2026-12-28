@@ -8,8 +8,16 @@ from typing import Annotated, ClassVar, Literal, assert_never
 from pydantic import Field, TypeAdapter, ValidationError
 
 from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir
-from promptpotter.domain.job import CampaignLaunch, HomeWorkspace, Job, JobHolder, LaunchCommand, mints_campaign
-from promptpotter.domain.phases import LaunchStage, RunPhase
+from promptpotter.domain.job import (
+    CampaignLaunch,
+    HomeWorkspace,
+    Job,
+    JobHolder,
+    LaunchCommand,
+    LaunchState,
+    mints_campaign,
+)
+from promptpotter.domain.phases import RunPhase
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import HeldBudget
 from promptpotter.domain.strict_model import FrozenModel
@@ -17,7 +25,8 @@ from promptpotter.shared.errors import FileKind, validation_reason
 
 
 class JobAsked(FrozenModel):
-    """A launch asked, with a slot (``STARTING``) or a place in the queue."""
+    """A launch asked: with its slot and what it is *granted*, or waiting for both, its asker free to go: from here a
+    freed slot promotes it."""
 
     event: Literal["asked"] = "asked"
     job_id: str
@@ -27,23 +36,22 @@ class JobAsked(FrozenModel):
     hop: CycleHop | None
     holder: JobHolder
     command: LaunchCommand | None
-    stage: LaunchStage
     created_at: str
     producer_id: str
+    no_wait: bool
+    granted: HeldBudget | None
 
 
 class JobQueued(FrozenModel):
-    """A queued launch's ask, filed once its command is acked, and again where a process offered it left it untaken:
-    from here a freed slot promotes it, its asker free to go; the command it acts again is its asked line's
-    (`Job.command`)."""
+    """A launch back in line: the process started for it left it untaken or found its place gone, or its promoter died
+    before one took it."""
 
     event: Literal["queued"] = "queued"
     job_id: str
 
 
 class JobOffered(FrozenModel):
-    """A queued launch offered to the process its promoter starts, the promoter's while it lives and the process has
-    not answered: no promotion offers it again meanwhile."""
+    """A launch out of the line, its promoter's until the process it starts for it takes it."""
 
     event: Literal["offered"] = "offered"
     job_id: str
@@ -51,38 +59,27 @@ class JobOffered(FrozenModel):
 
 
 class JobClaimed(FrozenModel):
-    """A queued launch taken from the queue by its own process, its slot with it (`LaunchMove.CLAIM`)."""
+    """A waiting launch's place, and what it is *granted* with it (`admission.py::claim_place`)."""
 
     event: Literal["claimed"] = "claimed"
     job_id: str
-    producer_id: str
+    granted: HeldBudget
 
 
 class JobAdopted(FrozenModel):
-    """The process that runs the job holds it from here: no lifecycle move, a new producer."""
+    """The process that runs the job is its producer from here, one still waiting included: no lifecycle move."""
 
     event: Literal["adopted"] = "adopted"
     job_id: str
     producer_id: str
 
 
-class JobAdmitted(FrozenModel):
-    """*granted* is what its admission granted it."""
-
-    event: Literal["admitted"] = "admitted"
-    job_id: str
-    at: str
-    granted: HeldBudget | None
-
-
 class JobLanded(FrozenModel):
-    """*granted* is its admission decided again on the cycle it lands on; ``None`` where a running launch lands on its
-    fork, its grant unmoved."""
+    """A launch onto the cycle its mint or its cut named, or a running one onto the fork it rebased on."""
 
     event: Literal["landed"] = "landed"
     job_id: str
     hop: CycleHop
-    granted: HeldBudget | None
 
 
 class JobStarted(FrozenModel):
@@ -110,18 +107,15 @@ class StepPassed(FrozenModel):
     faults: tuple[str, ...]
 
 
-LaunchLine = JobClaimed | JobAdmitted | JobLanded | JobStarted | JobEnded
+LaunchMove = JobClaimed | JobLanded | JobStarted
+# THE launch lifecycle short of its END: the states each move leaves from.
+LAUNCH_MOVES: Mapping[type[LaunchMove], tuple[LaunchState, ...]] = {
+    JobClaimed: (LaunchState.PLANNING,),
+    JobLanded: (LaunchState.ADMITTED, LaunchState.RUNNING),
+    JobStarted: (LaunchState.ADMITTED, LaunchState.HELD),
+}
 BoxLine = Annotated[
-    JobAsked
-    | JobQueued
-    | JobOffered
-    | JobClaimed
-    | JobAdopted
-    | JobAdmitted
-    | JobLanded
-    | JobStarted
-    | JobEnded
-    | StepPassed,
+    JobAsked | JobQueued | JobOffered | JobClaimed | JobAdopted | JobLanded | JobStarted | JobEnded | StepPassed,
     Field(discriminator="event"),
 ]
 BOX_LINE: TypeAdapter[BoxLine] = TypeAdapter(BoxLine)
@@ -142,19 +136,21 @@ def told_line(line: Mapping[str, object], asked: Container[str]) -> BoxLine | st
 def asked_job(line: JobAsked) -> Job:
     asked = dict(line)
     del asked["event"]
+    asked["stage"] = RunPhase.QUEUED if line.granted is None else RunPhase.STARTING
     return Job(**asked, started_at=None, released_at=None, mints=mints_campaign(line.holder, line.hop))
 
 
-def moved(job: Job, line: LaunchLine | JobAdopted) -> Job:
+def moved(job: Job, line: LaunchMove | JobQueued | JobOffered | JobAdopted | JobEnded) -> Job:
     """THE fold clause of a job's line: what *job* reads past it."""
     match line:
-        case JobClaimed() | JobAdopted():
-            stage = RunPhase.STARTING if isinstance(line, JobClaimed) else job.stage
-            return replace(job, stage=stage, producer_id=line.producer_id)
-        case JobAdmitted(at=at, granted=granted):
-            return replace(job, admitted_at=at, granted=granted)
-        case JobLanded(hop=hop, granted=granted):
-            return replace(job, hop=hop, granted=granted or job.granted)
+        case JobQueued():
+            return replace(job, stage=RunPhase.QUEUED, taken=False)
+        case JobOffered(producer_id=producer) | JobAdopted(producer_id=producer):
+            return replace(job, stage=RunPhase.STARTING, producer_id=producer, taken=isinstance(line, JobAdopted))
+        case JobClaimed(granted=granted):
+            return replace(job, granted=granted)
+        case JobLanded(hop=hop):
+            return replace(job, hop=hop)
         case JobStarted(at=at):
             return replace(job, stage=RunPhase.RUNNING, started_at=at)
         case JobEnded(at=at, refusal=refusal, undone=undone):
@@ -185,12 +181,6 @@ class BoxFault:
 @dataclass(frozen=True)
 class Box:
     jobs: Mapping[str, Job]
-    # Each queued job whose ask is filed, while it waits.
-    asks: frozenset[str]
-    # The producer each waiting job is offered to, while unanswered (`JobOffered`).
-    offered: Mapping[str, str]
-    # Each job a worker took, claimed from the queue or adopted: no second worker takes it.
-    taken: frozenset[str]
     faults: tuple[BoxFault, ...]
     unswept: Mapping[str, tuple[str, ...]]
 
@@ -229,9 +219,6 @@ class BoxFold:
 
     def __init__(self) -> None:
         self._jobs: dict[str, Job] = {}
-        self._asks: set[str] = set()
-        self._offered: dict[str, str] = {}
-        self._taken: set[str] = set()
         self._faults: list[BoxFault] = []
         self._unswept: dict[str, tuple[str, ...]] = {}
 
@@ -243,15 +230,8 @@ class BoxFold:
             self._unswept[told.step] = told.faults
         elif isinstance(told, JobAsked):
             self._jobs[told.job_id] = asked_job(told)
-        elif isinstance(told, JobQueued):
-            self._asks.add(told.job_id)
-            self._offered.pop(told.job_id, None)
-        elif isinstance(told, JobOffered):
-            self._offered[told.job_id] = told.producer_id
         else:
-            if isinstance(told, JobClaimed | JobAdopted):
-                self._taken.add(told.job_id)
-            self._take(moved(self._jobs[told.job_id], told))
+            self._jobs[told.job_id] = moved(self._jobs[told.job_id], told)
 
     def _fault(self, line: dict[str, object], why: str) -> BoxFault:
         named, producer = line.get("job_id"), line.get("producer_id")
@@ -260,18 +240,9 @@ class BoxFold:
             producer = "" if job_id is None or (job := self._jobs.get(job_id)) is None else job.producer_id
         return BoxFault(self.at_offset, job_id, producer, why)
 
-    def _take(self, job: Job) -> None:
-        self._jobs[job.job_id] = job
-        if not job.queued:
-            self._asks.discard(job.job_id)
-            self._offered.pop(job.job_id, None)
-
     def value(self) -> Box:
         return Box(
             jobs=dict(self._jobs),
-            asks=frozenset(self._asks),
-            offered=dict(self._offered),
-            taken=frozenset(self._taken),
             faults=tuple(self._faults),
             unswept={step: faults for step, faults in self._unswept.items() if faults},
         )

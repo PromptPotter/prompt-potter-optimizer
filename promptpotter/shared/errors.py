@@ -167,7 +167,7 @@ type Served422 = Literal["administered_by_host", "api_key_malformed", "archive_h
     "reclaim_names_no_dataset", "resume_declared", "root_unpriced", "roots_hold_out_none", "search_split_below_round",
     "snippet_unchanged", "source_incomplete", "spend_cap_below_round", "token_scope_unheld", "token_scope_unknown",
     "unknown_provider", "wire_key_unknown"]
-type Served429 = Literal["launch_contended", "rate_limited"]
+type Served429 = Literal["rate_limited"]
 type Served500 = Literal["context_overflow", "data_root_exposed", "internal_error", "optimizer_prompt_invalid",
     "request_too_large", "sealed_keys_unopened", "stored_config_invalid"]
 type Served503 = Literal["admission_gate_stuck", "backend_unreachable", "data_root_unlanded",
@@ -180,7 +180,8 @@ type ServedCode = (Served400 | Served401 | Served403 | Served404 | Served405 | S
 type Retired409 = Literal["job_unreadable", "producer_live", "queue_withdrawn", "repair_refused"]
 type Retired422 = Literal["arms_unbound", "concurrency_above_machine", "concurrency_set_by_host", "mint_undeclared",
     "search_split_holds_no_round"]
-type RetiredCode = Retired409 | Retired422
+type Retired429 = Literal["launch_contended"]
+type RetiredCode = Retired409 | Retired422 | Retired429
 # fmt: on
 #: A FILED code (`domain/refusal.py::Refusal.code`): typed where it is built, and on disk the string
 #: its door served then, checked against no table, so no code added, retired or forgotten moves the

@@ -33,17 +33,9 @@ from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_payloads import ForkCyclePayload
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.job import Job, LaunchMove
+from promptpotter.domain.job import Job
 from promptpotter.domain.layer_fold import Layer
-from promptpotter.domain.money_admit import (
-    BackendCells,
-    LaunchAsk,
-    ProviderSend,
-    Send,
-    job_hold,
-    launch_admitted,
-    wallet_on,
-)
+from promptpotter.domain.money_admit import BackendCells, LaunchAsk, ProviderSend, Send, launch_admitted, wallet_on
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.money import Bill, CallPrice, Hold, PriceRead, RootFiling, TokenUsageRecord
 from promptpotter.domain.spend import Amount, Budget, HeldBudget, KeySource, TokenAccount
@@ -68,12 +60,6 @@ from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.user_store import User
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.identity import IdentityContext, TenantId, UserId
-
-
-def _admitted(stores: Stores, registry: JobRegistry, job_id: str, reserve: Budget) -> None:
-    """Admitted as `admit_job` admits it: its hold on the account, then the stamp."""
-    stores.charges.file(job_hold(job_id, reserve, None))
-    registry.move(job_id, LaunchMove.ADMIT)
 
 
 def _room(book: SpendBook) -> Amount:
@@ -343,7 +329,6 @@ def _account_stores(
 def _launch_admitted(
     stores: Stores,
     registry: JobRegistry,
-    user: User,
     job_id: str,
     declared: Budget,
     *,
@@ -355,7 +340,6 @@ def _launch_admitted(
     wallet = wallet_on(
         stores.charges.money(),
         coupon_terms(host=stores.identity.host),
-        registry.list_holding_spend(user_id=user.user_id),
         excluding=job_id,
         campaign=None
         if campaign_id is None

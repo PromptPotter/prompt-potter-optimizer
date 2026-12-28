@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from edges.factories import box_workspace
+from edges.factories import box_workspace, placed
 from edges.security_world import _held_slot, _who
 from promptpotter.application.jobs.interlock import ADMISSION_CLOSED_WORDS, AdmissionClosed
 from promptpotter.application.jobs.machine_status import machine_status
@@ -31,10 +31,8 @@ def test_machine_occupancy_reaches_a_stranger_as_a_count_alone(tmp_path: Path, m
 
 
 def _launch(registry: JobRegistry, tmp_path: Path, slot: Slot = "machine") -> Job:
-    return registry.create(
-        user_id="ada-id", principal_id="ada-id", workspace=box_workspace(tmp_path),
-        hop=None, holder=CampaignLaunch("ds1", slot=slot),
-    )  # fmt: skip
+    registry.refuse_closed(holder := CampaignLaunch("ds1", slot=slot))
+    return placed(registry, user_id="ada-id", workspace=box_workspace(tmp_path), holder=holder)
 
 
 def _refused(registry: JobRegistry, tmp_path: Path, closed: AdmissionClosed, slot: Slot = "machine") -> None:

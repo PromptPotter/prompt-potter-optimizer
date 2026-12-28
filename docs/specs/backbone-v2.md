@@ -96,9 +96,8 @@ legs unchanged, unless its brief names a move, and writes its missing fact as a 
 3. **The configuration** (R41): the dataset's one home first, then one patch at every door. It decides whether
    campaigns can be joined, split, copied and pooled as the trees they are: all four lay a layer on a document. It
    reopens the choice to file a fork's ask as it was asked, so the operator decides.
-4. **The start** (R16, R01): only if a fork can take slot, money and cut in one step, settled on paper before any code.
-5. **The tunable** (R21), beside any of these.
-6. **The old ways**, each when its event comes ([`roadmap.md`](roadmap.md) § The old ways).
+4. **The tunable** (R21), beside any of these.
+5. **The old ways**, each when its event comes ([`roadmap.md`](roadmap.md) § The old ways).
 
 ## How progress is judged
 

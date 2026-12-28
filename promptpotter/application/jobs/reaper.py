@@ -180,8 +180,8 @@ async def sweep_deaths(root: Root) -> None:
 
     async def holding() -> set[str]:
         box = await asyncio.to_thread(read_box, jobs)
-        # One queued with its ask filed waits on disk for any process (`holders.py::in_flight`).
-        return {job.producer_id for job in box.jobs.values() if not job.released and job.job_id not in box.asks}
+        # One in line waits for any process; one being planned is its promoter's until its own takes it.
+        return {job.producer_id for job in box.jobs.values() if not (job.released or job.in_line)}
 
     async def outlive(producer_id: str) -> None:
         try:

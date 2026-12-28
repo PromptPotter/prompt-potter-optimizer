@@ -396,14 +396,13 @@ class Connector:
         return {scheme.header: f"{scheme.prefix}{token}"}
 
     async def unreachable(self, endpoint: str | None) -> str | None:
-        """Why the backend cannot be reached now at *endpoint*; ``None`` where it answers or probes
-        nothing. A failed probe's transport error is the reason, so no ``preflight`` catches its own."""
+        """Why the backend cannot be reached now at *endpoint*; ``None`` where it answers or probes nothing, empty
+        where nothing answers there. No ``preflight`` catches its own transport error."""
         if (unset := self.unconfigured(endpoint)) is not None:
             return unset
         if self.preflight is None:
             return None
-        base_url = self.base_url(endpoint)
         try:
-            return await self.preflight(base_url)
-        except httpx.TransportError as exc:
-            return f"{type(exc).__name__} at {base_url}: {str(exc).strip() or 'no answer'}"
+            return await self.preflight(self.base_url(endpoint))
+        except httpx.TransportError:
+            return ""

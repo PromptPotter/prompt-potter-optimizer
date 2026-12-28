@@ -23,9 +23,10 @@ export function operatorMessage(e: unknown, kind: FailureKind): string {
   return refusalText({ message: e.serverMessage, next_acts: e.nextActs, notes: e.notes });
 }
 
-// A transient write may have landed before the connection dropped, and a resend mints a fresh
+// A write no answer of the server came back for may have landed, and a resend mints a fresh
 // idempotency key: never claim nothing changed.
 export function commandMessage(e: unknown, kind: FailureKind): string {
   const said = operatorMessage(e, kind);
-  return kind === "transient" ? `${said} Anything you sent may not have been applied.` : said;
+  const answered = e instanceof ApiError && e.code !== null;
+  return kind === "transient" && !answered ? `${said} Anything you sent may not have been applied.` : said;
 }

@@ -215,7 +215,7 @@ class CommandKind(StrEnum):
     )
     START_RUN = Row(
         "start-run",
-        "launching:start_run",
+        "launching:begin",
         CAMPAIGN_RUN_CAP,
         anyone("resume"),
         False,
@@ -227,7 +227,7 @@ class CommandKind(StrEnum):
     # Its fork supersedes the line's head, which it pauses.
     FORK_CYCLE = Row(
         "fork-cycle",
-        "launching:fork_cycle",
+        "launching:begin",
         CAMPAIGN_RUN_CAP,
         anyone("resume"),
         True,
@@ -237,7 +237,7 @@ class CommandKind(StrEnum):
     )
     MINT_CAMPAIGN = Row(
         "mint-campaign",
-        "launching:mint_campaign",
+        "launching:begin",
         CAMPAIGN_CREATE_CAP,
         anyone("new"),
         False,
@@ -245,7 +245,7 @@ class CommandKind(StrEnum):
         act="start a fresh campaign",
     )
     # It closes the draft it mints from.
-    START_CHECKIN = Row("start-checkin", "launching:start_checkin", CAMPAIGN_CREATE_CAP, anyone("new"), True, "task")
+    START_CHECKIN = Row("start-checkin", "launching:begin", CAMPAIGN_CREATE_CAP, anyone("new"), True, "task")
     # A verify SPENDS on real cells, so it sits with the verbs that buy measurement, not the step verbs.
     VERIFY_CANDIDATE = Row(
         "verify-candidate",

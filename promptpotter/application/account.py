@@ -612,7 +612,7 @@ def delete_account(root: Root, user_id: str, *, actor: str) -> AccountDeleted:
         user_id = user.user_id
         if accounts.is_host_account(user_id, user.email):
             raise ConflictError("The host's account is never deleted.", code="host_undeletable")
-        if live := [*registry.list_holding_spend(user_id=user_id), *registry.list_queued(user_id=user_id)]:
+        if live := registry.list_in_flight(user_id=user_id):
             raise ConflictError(
                 f"{user_id!r} runs {len(live)} job(s): stop them, then delete it.",
                 code="account_running",

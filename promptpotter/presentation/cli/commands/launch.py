@@ -138,20 +138,24 @@ async def _launch(
     return answer
 
 
+async def _in_line(dispatcher: CommandDispatcher, launch: LaunchedJob) -> CommandResult:
+    status = await asyncio.to_thread(machine_status, dispatcher.job_registry, identity=dispatcher.stores.identity)
+    lines = [] if status.notice is None else [said_text(status.notice)]
+    lines.append(
+        f"Queued as job {launch.job_id}: it starts in its own process when a slot frees. "
+        f"Withdraw it: python -m promptpotter cancel-queued {launch.job_id}"
+    )
+    return CommandResult(data=launch.model_dump(mode="json"), human="\n".join(lines))
+
+
 async def _watch(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> CommandResult:
     """The job run here, through the one run def, watched to its end under its Ctrl+C; a launch
     queued on a full machine says its place in line, as `machine-status` words it, and ends this process: its own
     starts it when a slot frees."""
     (launch,) = answer.launches
     stores, jobs = dispatcher.stores, dispatcher.job_registry
-    if (await asyncio.to_thread(jobs.known, launch.job_id)).queued:
-        status = await asyncio.to_thread(machine_status, jobs, identity=stores.identity)
-        lines = [] if status.notice is None else [said_text(status.notice)]
-        lines.append(
-            f"Queued as job {launch.job_id}: it starts in its own process when a slot frees. "
-            f"Withdraw it: python -m promptpotter cancel-queued {launch.job_id}"
-        )
-        return CommandResult(data=launch.model_dump(mode="json"), human="\n".join(lines))
+    if not await asyncio.to_thread(jobs.holds, launch.job_id):
+        return await _in_line(dispatcher, launch)
 
     with ctrl_c_cancels(dispatcher, answer.command_id):
         # The render's session is the one the run ended on: under `--on-divergence fork`, it differs.
@@ -162,6 +166,11 @@ async def _watch(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> Command
                 raise
             # Stopped before its job held a cycle: its END line says so, and the terminal quits as on a Ctrl+C.
             raise KeyboardInterrupt from None
+        except asyncio.CancelledError:
+            if not (await asyncio.to_thread(jobs.known, launch.job_id)).in_line:
+                raise
+            # Its place went to another as it planned here, so it is back in line.
+            return await _in_line(dispatcher, launch)
     spend = MeteredSpend.of(ended.spend, ceiling_meter(session.purpose))
     return CommandResult(
         data={
@@ -569,5 +578,4 @@ async def cmd_resume(args: argparse.Namespace, dispatcher: CommandDispatcher) ->
         # A halt on divergence is the run's DIVERGED stop: its `next_acts` name the fork.
         return await _watch(dispatcher, launched)
     except ConfigDriftError as drift:
-        # Refused where its cycle is opened, by its job's act in this process: no round of it ran.
         return await _watch(dispatcher, await _launch(args, dispatcher, _fresh_mint(args, drift)))

@@ -8,16 +8,20 @@ from collections.abc import Callable
 import pytest
 from factories import fact_root
 
-from edges.security_world import _forked, _HeldCycle
+from edges.security_world import _HeldCycle
+from promptpotter.application.bench.fork import cut_operator_fork
 from promptpotter.application.commands import cycle_acts
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.jobs.launcher.admission import Asked, paid_pass, request_jobs
 from promptpotter.application.jobs.launcher.opening import Opening, destroying, refuse_taken_cycle
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.domain.command_kinds import Door
-from promptpotter.domain.command_payloads import CleanupEmptyCyclesPayload, DeleteCyclePayload
+from promptpotter.domain.command_payloads import CleanupEmptyCyclesPayload, DeleteCyclePayload, ForkCyclePayload
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import CampaignLaunch, ScoringPass
+from promptpotter.domain.money_admit import LaunchAsk
+from promptpotter.domain.records.lineage import CutRead
+from promptpotter.domain.refusal import RefusalError
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import CycleBusyError
@@ -32,16 +36,21 @@ async def test_a_taken_cycle_refuses_every_door_that_would_take_or_destroy_it(
     # moment it is accepted; a pass holds its cycle, a stub's too, from its registration under the
     # gate, before it holds the cycle.
     hop, jobs = held_cycle.hop, fact_root().jobs_dir
-    stub = _forked(built_stores, hop)
+    # An offshoot, so its parent stands and is launched.
+    asked = ForkCyclePayload(address=hop.address)
+    stub = cut_operator_fork(built_stores, asked, CutRead(candidate=None, rounds=None))
+    at = built_stores.campaigns.campaign_cycle(hop)
     queue = JobRegistry(jobs, capacity=0)
     passes = JobRegistry(jobs, capacity=1)
+    ask = functools.partial(request_jobs, stores=built_stores, asks=(LaunchAsk(at, at.campaign, Budget(), ()),))
     launch = functools.partial(
-        request_jobs, stores=built_stores, job_registry=queue, holder=CampaignLaunch("ds1", slot="machine"), hop=hop
+        ask, job_registry=queue, holder=CampaignLaunch("ds1", slot="machine"), hop=hop, waits=True
     )
 
     def scored(on: CycleHop) -> Callable[[], Asked]:
         holder = ScoringPass(MeasurementRole.BENCH)
-        return functools.partial(request_jobs, stores=built_stores, job_registry=passes, holder=holder, hop=on)
+        asks = (LaunchAsk(at._replace(cycle_id=on.cycle_id), at.campaign, Budget(), ()),)
+        return functools.partial(ask, job_registry=passes, holder=holder, hop=on, asks=asks)
 
     def destroyed(registry: JobRegistry) -> None:
         with destroying(built_stores, registry, hop.campaign_id):
@@ -69,7 +78,7 @@ async def test_a_taken_cycle_refuses_every_door_that_would_take_or_destroy_it(
 
     def hosted() -> Asked:
         holder = CampaignLaunch("ds1", slot="host")
-        asked = request_jobs(stores=built_stores, job_registry=passes, holder=holder, hop=hop)
+        asked = ask(job_registry=passes, holder=holder, hop=hop)
         opened.enter_context(Opening.of(built_stores, asked.jobs[0].job_id))
         return asked
 
@@ -83,10 +92,10 @@ async def test_a_taken_cycle_refuses_every_door_that_would_take_or_destroy_it(
         (job,) = await asyncio.to_thread(take)
         assert built_stores.campaigns.run_state(hop).producer.attached is (take in (launch, hosted)), "held unread"
         for door in doors:
-            with pytest.raises(CycleBusyError):
-                asked = await asyncio.to_thread(door)
-                if asyncio.iscoroutine(asked):
-                    await asked
+            with pytest.raises((CycleBusyError, RefusalError)):
+                answered = await asyncio.to_thread(door)
+                if asyncio.iscoroutine(answered):
+                    await answered
         await asyncio.to_thread(let_go, job.job_id)
     # A sweep whose list predates a pass's hold asks again at its act, and leaves the stub.
     (stub_pass,) = await asyncio.to_thread(scored(stub))

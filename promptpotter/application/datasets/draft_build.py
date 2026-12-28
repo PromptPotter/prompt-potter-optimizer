@@ -17,7 +17,7 @@ from promptpotter.application.datasets.origin_readiness import (
     column_gaps,
 )
 from promptpotter.application.hierarchy_listing import draft_starts
-from promptpotter.application.jobs.launcher.admission import account_wallet, ask_refusal, draft_sends, launch_bound
+from promptpotter.application.jobs.launcher.admission import account_wallet, draft_sends, launch_bound, refuse_money
 from promptpotter.application.optimizer_manifest import checkin_manifest
 from promptpotter.application.pipeline_resolve import (
     Resolution,
@@ -284,12 +284,14 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         for name, steps in draft_modes(served.over({})).items()
     ]
     wallet, sends = account_wallet(stores), draft_sends(stores, draft)
-    # What its Start is refused for, off the draft alone: its money, run init's, then its mint's routes'.
-    refused = (
-        ask_refusal(stores, LaunchAsk(None, None, config.optimization.budget, sends))
-        or unrunnable_refusal(pipeline, draft.dataset_name, source.dataset)
-        or route_refusal(pipeline, stores=stores)
-    )
+    # What its Start is refused for, off the draft alone: run init's, its mint's routes', then its money.
+    unrunnable = unrunnable_refusal(pipeline, draft.dataset_name, source.dataset)
+    refused: PotterError | None = unrunnable or route_refusal(pipeline, stores=stores)
+    if refused is None:
+        try:
+            refuse_money(stores, [LaunchAsk(None, None, config.optimization.budget, sends)])
+        except PotterError as barred:
+            refused = barred
     roles = {n.name: n.role for n in pipeline.chain.running_nodes if n.role is not None}
     return DraftCampaignWire(
         draft_id=draft.draft_id,
