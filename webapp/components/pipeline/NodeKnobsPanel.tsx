@@ -13,12 +13,7 @@ import {
   LAYER_SET_BY,
   POOL_SOURCE_INFO,
 } from "@/lib/api/types";
-import {
-  knobRange,
-  knobText,
-  parseParam,
-  promptField,
-} from "@/lib/derivations";
+import { promptField } from "@/lib/derivations";
 import { useConnector } from "@/lib/hooks/useConnector";
 import type { DraftEdit } from "@/lib/hooks/useIngestFlow";
 import {
@@ -30,8 +25,9 @@ import {
   ReadState,
   Term,
 } from "@/components/ui";
-import { KnobValue } from "@/components/node-surface/NodeConfigEditor";
+import { SettingRow, type SettingLook } from "@/components/setting/SettingRow";
 import { cx } from "@/lib/cx";
+import { settingRange, settingText, settingValue } from "@/lib/setting";
 import { fmtValue } from "@/lib/format";
 
 type OnChange = ((patch: Record<string, ManifestNodeOverlay>) => void) | undefined;
@@ -217,6 +213,14 @@ function KnobGroups({
   );
 }
 
+const KNOB_LOOK: SettingLook = {
+  as: "li",
+  row: "mech-row",
+  head: "mech-row-head",
+  label: "mech-row-label",
+  input: "mech-knob-input",
+};
+
 // `declared` is what "Changed from" and Reset name: the manifest's here, the setup's on a root of a start.
 export function KnobItem({
   node,
@@ -235,43 +239,32 @@ export function KnobItem({
 }) {
   const changed = JSON.stringify(k.value) !== JSON.stringify(k.declared);
   const set = onChange ? (next: unknown) => onChange({ [node]: { config: { [k.key]: next } } }) : null;
-  const range = knobRange(k);
+  const range = settingRange(k);
   // The whole text, and the range, behind the name: the row itself carries one served line.
   const more = k.description !== k.summary || range !== null;
   const name = <span className="mech-row-key">{k.key}</span>;
+  const teaching = (
+    <>
+      <p className="mech-card-text">{k.description}</p>
+      {range ? <p className="mech-card-meta">Range {range}</p> : null}
+    </>
+  );
   return (
-    <li className="mech-row">
-      <div className="mech-row-head">
-        <span className="mech-row-label">
-          {more ? (
-            <Term
-              content={
-                <>
-                  <p className="mech-card-text">{k.description}</p>
-                  {range ? <p className="mech-card-meta">Range {range}</p> : null}
-                </>
-              }
-            >
-              {name}
-            </Term>
-          ) : (
-            name
-          )}
+    <SettingRow
+      look={KNOB_LOOK}
+      type={k}
+      name={k.key}
+      label={
+        <>
+          {more ? <Term content={teaching}>{name}</Term> : name}
           {showNode ? <span className="mech-row-node">{node}</span> : null}
-        </span>
-        {set ? (
-          <KnobValue
-            type={k}
-            name={k.key}
-            text={knobText(k.value)}
-            blank="null"
-            className="mech-knob-input"
-            onCommit={(text) => set(parseParam(k, text))}
-          />
-        ) : (
-          <Badge tone={k.value === true ? "success" : "quiet"}>{fmtValue(k.value)}</Badge>
-        )}
-      </div>
+        </>
+      }
+      text={settingText(k, k.value, 0)}
+      blank={k.nullable ? "off" : ""}
+      instead={set ? null : <Badge tone={k.value === true ? "success" : "quiet"}>{fmtValue(k.value)}</Badge>}
+      onCommit={(text) => set?.(settingValue(k, text))}
+    >
       {k.summary ? <p className="mech-row-desc">{k.summary}</p> : null}
       {changed ? (
         <p className="mech-row-default">
@@ -286,7 +279,7 @@ export function KnobItem({
           ) : null}
         </p>
       ) : null}
-    </li>
+    </SettingRow>
   );
 }
 
