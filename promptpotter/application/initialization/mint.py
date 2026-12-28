@@ -50,7 +50,7 @@ from promptpotter.application.scoring.sample_measurement import measured_cell_pr
 from promptpotter.application.session import Launch, Session
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank, Sample
-from promptpotter.domain.bench import BankPartition, BenchTrigger, partition_bank
+from promptpotter.domain.bench import BankPartition, partition_bank
 from promptpotter.domain.campaign import (
     BenchSet,
     Campaign,
@@ -184,14 +184,10 @@ def resumed_session(plan: CyclePlan) -> Session:
 
 
 def run_spec(session: Launch, campaign_config: CampaignConfig, purpose: Purpose) -> RunSpec:
-    """Every door's ONE spec; a compare run searches prompts alone and is benched."""
+    """Every door's ONE spec; a compare run searches prompts alone."""
     if not isinstance(purpose, Optimize):
-        campaign_config = campaign_config.model_copy(
-            update={
-                "optimizer_narrowing": _prompt_axes_only(session, campaign_config),
-                "bench_trigger": _compared_trigger(campaign_config),
-            }
-        )
+        narrowed = _prompt_axes_only(session, campaign_config)
+        campaign_config = campaign_config.model_copy(update={"optimizer_narrowing": narrowed})
     return declare_run(
         campaign_config,
         root=session.store.root,
@@ -667,10 +663,6 @@ async def refuse_unjoinable(plans: Sequence[CyclePlan]) -> None:
                 "--set config.dataset_split.bench=N. Those rows leave every root's search.",
                 code="roots_hold_out_none",
             )
-
-
-def _compared_trigger(campaign_config: CampaignConfig) -> BenchTrigger:
-    return "at_end" if campaign_config.bench_trigger == "manual" else campaign_config.bench_trigger
 
 
 def _prompt_axes_only(session: Launch, campaign_config: CampaignConfig) -> dict[str, dict[str, KeyLock]]:

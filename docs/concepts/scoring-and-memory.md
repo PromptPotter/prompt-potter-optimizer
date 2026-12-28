@@ -50,8 +50,8 @@ rows ([`../research/benchmarks.md`](../research/benchmarks.md) § The winner's o
 line that ended without failing and closed no round declared its origin, read as a search that adopted nothing.
 
 **The graded result is the CAMPAIGN's, never a cycle's**: the fold of its line's ledgers. **When passes are
-sent is the campaign's `bench_trigger`; the default (`manual`) sends none**, and a Compare run's `manual` reads `at_end` (`initialization/mint.py::run_spec`). Where the bench stands is ONE
-served status every door reads.
+sent is the campaign's `bench_trigger`**: by default the origin's at the start and the selection's at the end, its
+price kept from the search meanwhile. Where the bench stands is ONE served status every door reads.
 
 ## Rescore-on-load
 
