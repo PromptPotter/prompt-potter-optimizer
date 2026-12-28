@@ -117,7 +117,7 @@ class CampaignWalk(NamedTuple):
 
     def entries(self) -> list[UnreadableEntry]:
         unread = {**self.unreadable, **self.older}
-        return [UnreadableEntry(campaign_id=cid, fault=str(fault)) for cid, fault in unread.items()]
+        return [UnreadableEntry(campaign_id=i, fault=str(why), older=i in self.older) for i, why in unread.items()]
 
     @property
     def foldable(self) -> list[Campaign]:
