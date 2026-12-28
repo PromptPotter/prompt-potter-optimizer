@@ -1,17 +1,13 @@
-# rt-ask: an ask has one allowance (R16)
+# rt-ask: the page asks for a read by its name, as it already sends a command
 
-Base: `746e5507e3` on `origin/base/roots14`. Read `briefs/common.md`, `briefs/roots_common.md`, `docs/architecture.md` § 0, `docs/specs/backbone-v2.md`. Your root is R16 in `docs/specs/code-debt-cleanup.md`, its last two rows; when they close, the root goes with them.
+Base: `d5b7bf1be7` on `origin/base/roots23`. Read `briefs/common.md`, `briefs/roots_common.md`, `docs/architecture.md` § 0 and § 0.5, and the `CLAUDE.md` of each folder you edit. Then `webapp/CLAUDE.md` and `webapp/lib/CLAUDE.md`.
 
-**1. One allowance for asking again.** An ask nobody answered is sent again by three rules that know nothing of each other: `application/scoring/replies.py::answered` (a grader's), `application/inner/spawn.py::inner_end` (an L4 inner run) and `infrastructure/backend.py`'s own row (a backend's cell). In an L4 run they multiply, up to four asks for one row, each of them paid for. `infrastructure/llm/send_pacing.py::SendBudget` already carries the attempts and the clock of a send, and is handed down by scope. The end state: whoever opens an ask states how often it may be sent and by when; every layer below spends from that one budget and holds no count of its own; an inner run, which has a task and a budget of its own, is handed its allowance by its spawner.
-- Say in the report, as a table, what each of the three seats asks at most, before and after, for: no answer, a refused connection, a 429 with a stated wait, a 5xx, a schema the reply fails. **No seat may ask more often than today, and none may give a row up that is answered today on its second ask in an ordinary run.** Where the two pull apart, the money wins, and the report says it.
-- A repair of a reply that fails its schema is a second ask of its own kind (`send_pacing.py`'s ladder): leave it, but it spends from the same budget.
-- What the reserve prices a cell at (`capabilities.py`, `sample_measurement.py`) is read off the same number, never typed beside it.
+`webapp/lib/api/reads.ts` holds 42 `…Read()` functions. 31 of them only repeat a row the server already generates: `quotaRead()` is `{ ...read("quota-status", readUrl("quota-status", {})), auth: true }`, naming the read twice. The generated file has every route, its query and its answer (`READ_ROUTES`, `ReadQueries`, `ReadAnswers`). The commands lost this layer already (`commands[...]`).
 
-**2. A sum with an unknown part is unknown.** A step with one send that reported nothing and one that answered counts the tokens of the second and calls them the step's: `StepUsage.counted` is unknown only where no send was counted, so a formula's `tokens` reads a partial sum where its `cost` reads unknown. One rule for both axes, at the one place that adds them.
-- Name every reader whose value moves (a formula, the row, the export, the page): each now says unknown, in the word it already has for it ("—").
+**Wanted:** `useRead(read("quota-status"))`, `useRead(read("draft", { draft_id }))`, slots and query typed from the generated table; the 31 go. A small table holds the few facts a kind really has (asked once; a 404 is an honest empty). The 11 that compute something stay functions: health, nested pipelines, cells, dashboard, evidence, pinned, entry, subtree, earlier steps, round, cycle file.
+**A fault it closes:** `auth: true` ("wait until signed in, ask for the session again on a 401") is set by hand, on quota, coupon and backends, and is missing on user settings and drafts, though the server refuses an anonymous asker on every read but `me`. Signed in is the rule and `me` the exception, read from the server's own table if it says so there.
+**Then look again:** `webapp/lib/api` and `webapp/lib/hooks` for what only served the 31.
 
-**Smaller:** the counts and loops of two of the three rules go; lines end below the base.
-
-**Files:** `application/scoring/{replies,walk,sample_measurement}.py`, `application/inner/spawn.py`, `infrastructure/backend.py`, `infrastructure/llm/{send_pacing,openai_compat,capabilities}.py`, `domain/spend.py`. Not yours: `application/scoring/closed_rounds.py`, `domain/{evaluator,scoring}.py`, `application/evidence/`.
-
-**Proof.** With offline sends that fail on purpose: a silent backend, one that answers on the second ask, a grader that never answers, an inner run cut off, each inside and outside L4; count the sends on both trees. No offline leg's decision or request moves, since none of them fails an ask; a moved digest is a fault. One check stays only for a loss that is silent and cannot be undone. At most two links, one per row.
+**Size:** expect about 165 lines gone and 45 come; some 60 call sites in 38 files change their spelling. The counting probes in both `CLAUDE.md` files that name `reads.ts` or `hierarchyRead(` follow.
+**Nobody who is signed in notices.** Pictures, desktop and phone: a signed-in dashboard and check-in before and after (equal), and the page of somebody signed out.
+Another chain (rt-box) edits `PromptFieldsEditor.tsx`, `LimitReconcile.tsx`, `SteerForkPanel.tsx`, the sidebar's campaign row and `Roster.tsx` beside you: there, change the spelling of a read alone. One link.
