@@ -1,8 +1,11 @@
+import re
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from functools import partial
 from pathlib import Path
 from typing import NamedTuple
+
+from pydantic import JsonValue
 
 from promptpotter.application.bench.fork import binding_run_limits
 from promptpotter.application.bench.line import cycle_bench, cycle_verify
@@ -28,7 +31,8 @@ from promptpotter.domain.campaign import (
 )
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import DraftFile
-from promptpotter.domain.command_kinds import filable
+from promptpotter.domain.command_kinds import CommandKind, filable
+from promptpotter.domain.command_payloads import PAYLOAD_MODELS, Act, Asked, DeleteCampaignPayload
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus, SupersedeLine, supersede_walk
 from promptpotter.domain.cycle_line import CYCLE, last
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject, encode_cycle_path
@@ -493,7 +497,7 @@ def campaign_entry(
 def unstarted_entry(stores: Stores, draft: DraftFile) -> UnstartedCampaign:
     """An open check-in as a campaign: its spend is what the check-in cost."""
     spent = spent_under(stores.charges, stores.drafts.ledger(draft.draft_id)).sent
-    dataset = draft.dataset_name
+    dataset, discard = draft.dataset_name, CommandKind.DISCARD_DRAFT
     return UnstartedCampaign(
         address=draft.draft_id,
         parent=None,
@@ -505,7 +509,65 @@ def unstarted_entry(stores: Stores, draft: DraftFile) -> UnstartedCampaign:
         figures=[_spend_figure("spend_lifetime", "Spent", spent)],
         lines=[],
         span=HierarchySpan(opened_at=draft.created_at, last_at=draft.updated_at),
+        acts=[_deleted(discard, draft.slug, {"draft_id": draft.draft_id})]
+        if discard in filable(stores.identity)
+        else [],
     )
+
+
+def _deleted(kind: CommandKind, label: str, sends: dict[str, JsonValue], asks: Asked | None = None) -> Act:
+    says = str(PAYLOAD_MODELS[kind].__doc__)
+    title = f'Delete "{label}"?'
+    return Act(kind=kind, sends=sends, label="Delete", title=title, says=says, asks=asks, button="Delete", removes=True)
+
+
+def _campaign_acts(entry: HierarchyCampaign, files: Collection[CommandKind]) -> list[Act]:
+    """What a reader filing *files* may do to a listed campaign."""
+    here: dict[str, JsonValue] = {"campaign_id": entry.address}
+    dataset, joined, label = entry.tag("dataset"), entry.tag("campaign_name"), entry.label
+    edit = partial(Act, kind=CommandKind.EDIT_CAMPAIGN, button="Save")
+    acts: list[Act] = []
+    if dataset is not None:
+        acts.append(
+            Act(
+                kind=CommandKind.MINT_CAMPAIGN,
+                sends={"dataset_name": dataset.value, "roots": [{"label": "", "from_": entry.address}]},
+                label="Duplicate",
+                title=f'Duplicate "{label}"',
+                says="The same setup and origin again, on the next draw, in the same campaign.",
+                # A root's name is letters, digits, "-" and "_" (`campaign.py::RootName`).
+                asks=Asked(field="roots.0.label", label="Name", value=f"{re.sub('[^A-Za-z0-9_-]+', '-', label)}-2"),
+                priced_by="start-preview",
+                button="Start",
+            )
+        )
+    into = Asked(
+        field="into",
+        label="Campaign",
+        value=joined.value if joined else "",
+        placeholder="letters, digits, - and _",
+        note=entry.address,
+        required=True,
+    )
+    acts.append(edit(sends=here, label="Move to campaign…", title=f'Move "{label}" to a campaign', asks=into))
+    if joined is not None:
+        acts.append(edit(sends={**here, "into": None}, label="Remove from campaign"))
+    name = Asked(
+        field="label",
+        label="Name",
+        value=label if joined else entry.facts.label or "",
+        placeholder=dataset.value if dataset else "",
+        note=entry.address,
+    )
+    acts.append(edit(sends=here, label="Rename", title=f'Rename "{label}"', asks=name))
+    if entry.facts.lifecycle == "archived":
+        acts.append(Act(kind=CommandKind.UNARCHIVE_CAMPAIGN, sends=here, label="Unarchive"))
+    else:
+        acts.append(Act(kind=CommandKind.ARCHIVE_CAMPAIGN, sends=here, label="Archive"))
+    spares = str(DeleteCampaignPayload.model_fields["keep_results"].description)
+    keep = Asked(field="keep_results", label="Keep its results", value=False, note=spares)
+    acts.append(_deleted(CommandKind.DELETE_CAMPAIGN, label, here, keep))
+    return [act for act in acts if act.kind in files]
 
 
 ACCOUNT_SUBJECT = "account"
@@ -664,7 +726,7 @@ def list_hierarchy(
 ) -> HierarchyResponse:
     if attached_only and depth == 0:
         raise BadRequestError("`attached` keeps the cycles a producer holds; depth 0 serves none.")
-    leaf = inner_tree(stores, inside)
+    leaf, files = inner_tree(stores, inside), filable(stores.identity)
     # No manifest holds an open check-in, so the store is asked only after a stored lifecycle.
     stored: LifecycleFilter | None = None if lifecycle == "unstarted" else lifecycle
     walk = CampaignWalk([], {}) if stored is None else leaf.campaigns.walk_campaigns(dataset, lifecycle=stored)
@@ -696,7 +758,7 @@ def list_hierarchy(
     attached = [c for entry in started for c in entry.children if c.state.attached]
     attached.sort(key=lambda c: RUN_PHASE_INFO[c.state.status.run_phase].dock_priority)
     return HierarchyResponse(
-        entries=[*unstarted, *(StartedCampaign(**dict(entry)) for entry in started)],
+        entries=[*unstarted, *(StartedCampaign(**dict(entry), acts=_campaign_acts(entry, files)) for entry in started)],
         docked=[cycle.address for cycle in attached],
         unreadable=[u for u in walk.entries() if campaign_id in (None, u.campaign_id)],
     )

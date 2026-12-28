@@ -6,7 +6,7 @@ import json
 import re
 from collections import ChainMap
 from collections.abc import Mapping
-from typing import Annotated, Any, ClassVar, get_args
+from typing import Annotated, Any, ClassVar, Literal, get_args
 
 from pydantic import (
     ConfigDict,
@@ -30,7 +30,7 @@ from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import MAX_PASS_ROWS
 from promptpotter.domain.spend import Budget
-from promptpotter.domain.strict_model import RequestBody, StrictModel, UploadBytes, WireInt, filed_dump
+from promptpotter.domain.strict_model import FrozenModel, RequestBody, StrictModel, UploadBytes, WireInt, filed_dump
 from promptpotter.domain.verification import VerifyStrategy
 from promptpotter.shared.named_rows import require_own_docstring
 
@@ -717,6 +717,33 @@ if _faults := [
     ),
 ]:
     raise RuntimeError(f"command payloads: {'; '.join(_faults)}")
+
+
+class Asked(FrozenModel):
+    """The one field of its payload an act asks its presser for."""
+
+    field: str = Field(description="Where the answer goes in `sends`, by its dotted path.")
+    label: str
+    value: str | bool = Field(description="What its box opens with; a switch where a bool.")
+    placeholder: str = ""
+    note: str = Field("", description="The words beside its box.")
+    required: bool = False
+
+
+class Act(FrozenModel):
+    """One press a read offers its reader: every surface draws it, words it and sends it from this alone."""
+
+    kind: CommandKind
+    sends: dict[str, JsonValue] = Field(description="The body it posts, but what `asks` fills.")
+    label: str
+    title: str | None = Field(None, description="Its dialog's; null sends at the press.")
+    says: str = Field("", description="What it does.")
+    asks: Asked | None = None
+    priced_by: Literal["start-preview"] | None = Field(
+        None, description="The read that takes its body and answers what it costs, or why not."
+    )
+    button: str = Field("", description="What its dialog sends by.")
+    removes: bool = Field(False, description="Its subject is gone once it lands.")
 
 
 class CommandAcceptedBody(StrictModel):
