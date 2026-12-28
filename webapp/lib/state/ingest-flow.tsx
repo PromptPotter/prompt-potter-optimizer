@@ -39,5 +39,5 @@ export function useIngest(): IngestFlow {
 export function useCheckinDraft(): DraftCampaignWire | null {
   const flow = useContext(IngestFlowContext);
   const subject = useCheckinSubject();
-  return flow !== null && subject !== null && flow.phase.stage === "ready" ? flow.phase.draft : null;
+  return flow !== null && subject !== null && flow.phase.stage === "ready" ? (flow.served?.draft ?? null) : null;
 }

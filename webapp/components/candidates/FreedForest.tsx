@@ -12,7 +12,7 @@ import {
   ToolbarSpacer,
 } from "@/components/ui";
 import { navigate, pickCandidate, useKeys, usePick, useViewed } from "@/lib/state/workspace";
-import { candidatesOf, cycleAt, electedColumns, pickOf, primaryMetric, shownMetrics } from "@/lib/derivations";
+import { candidatesOf, cycleAt, electedColumns, primaryMetric, shownMetrics } from "@/lib/derivations";
 import { PLACEHOLDER } from "@/lib/format";
 import { CleanupConfirmModal } from "./CleanupConfirmModal";
 import { TreePairing } from "./TreePairing";
@@ -58,11 +58,8 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
       pins,
       invalidated,
       answered,
-      isPicked: (n) => n.node.address === pick?.address,
-      onPickCandidate: (n) =>
-        n.node.address === pick?.address
-          ? pickCandidate(null)
-          : pickCandidate(pickOf(n.node), n.cycleKey),
+      isPicked: (n) => n.node.address === pick,
+      onPickCandidate: (n) => pickCandidate(n.node.address === pick ? null : n.node.address),
     }),
     [address, pick, pins, invalidated, answered],
   );

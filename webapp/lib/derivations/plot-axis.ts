@@ -6,8 +6,7 @@ export interface AxisSlot {
   key: string;
   // The round a slot ran in; null where the rows hold no rounds (cells, samples, buckets).
   round: number | null;
-  // Its arm's key (`reading.arm.key`), which with the round addresses its bill; none on a slot of no
-  // arm (a run's bar, a round no arm is served of).
+  // Its arm's key, which a step of no round names; none on a slot of no arm.
   arm?: string | null;
   label: string;
   // A candidate the head holds that the viewed moment does not: its place, never a value. An axis

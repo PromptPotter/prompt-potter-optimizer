@@ -1,5 +1,4 @@
-import type { PairwiseComparison, CellRow, DatasetItem } from "@/lib/api/types";
-import type { DocumentAt } from "@/lib/types";
+import type { PairwiseComparison, CellRow, DatasetItem, SubjectReading } from "@/lib/api/types";
 import { useCells } from "@/lib/hooks/useCells";
 import { failureOf, shownData } from "@/lib/hooks/useRead";
 import { cx } from "@/lib/cx";
@@ -15,8 +14,8 @@ export function SubjectFlips({
   vsOrigin: PairwiseComparison | null;
   partial: { scored: number | null; expected: number | null } | null;
   // The two points whose cells the flips are read off, each where it ran.
-  before: DocumentAt | null;
-  after: DocumentAt;
+  before: SubjectReading | null;
+  after: SubjectReading | null;
 }) {
   if (!vsOrigin || vsOrigin.hit.state !== "read") return null;
   const { flips: counts } = vsOrigin.hit.headline;
@@ -57,10 +56,10 @@ function FlipSep() {
   );
 }
 
-type FlipArms = { before: DocumentAt | null; after: DocumentAt };
+type FlipArms = { before: SubjectReading | null; after: SubjectReading | null };
 
-const cellsOf = (p: DocumentAt | null) =>
-  p && { address: p.address, candidateId: p.arm, round: p.round, scope: "cycle" as const };
+const cellsOf = (s: SubjectReading | null) =>
+  s && { address: s.cycle.address, candidateId: s.candidate_id, round: s.round, scope: "cycle" as const };
 
 interface Flip {
   key: string;

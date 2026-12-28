@@ -149,7 +149,6 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   const metric = picked ? "fitness" : primaryMetric(metrics, elected);
   const { treeFreed } = keys;
   const { revealLane } = useCampaignForest();
-  const { ranOn } = overlay.index;
   // The forks cut from each of the viewed cycle's candidates, by candidate address.
   const forkedFrom = useMemo<ReadonlyMap<string, HierarchyCycle>>(() => {
     const own = new Set(candidatesAt(overlay.index, address).map((c) => c.address));
@@ -161,11 +160,9 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
     );
   }, [overlay.index, address]);
   const onSelect = useCallback((v: CandidateBar | null) => {
-    // A cycle bar is no arm: there is nothing to inspect. An arm is picked on the cycle that ran
-    // it: a fork's bars lead with its parent's rounds below the cut.
-    if (!v?.reading) pickCandidate(null);
-    else pickCandidate({ round: v.reading.arm.round, arm: v.reading.arm.key }, ranOn.get(v.key));
-  }, [ranOn]);
+    // A cycle bar is no arm: there is nothing to inspect.
+    pickCandidate(v?.reading ? v.key : null);
+  }, []);
   const onFreeHierarchy = useCallback(
     (cycle: { address: string }) => {
       revealLane(cycle.address);
@@ -173,7 +170,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
     },
     [revealLane],
   );
-  const pickedAddress = usePick()?.address ?? null;
+  const pickedAddress = usePick();
   const selectedKey = views.some((v) => v.key === pickedAddress) ? pickedAddress : null;
   const { answered } = overlay;
   const lensed = answered ? cycleAt(overlay.index, address)?.facts.deep : null;

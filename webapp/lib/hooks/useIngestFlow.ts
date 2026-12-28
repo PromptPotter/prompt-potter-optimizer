@@ -6,7 +6,6 @@ import type {
   DraftPatch,
   DraftReopenResponse,
   OriginEntry,
-  Refusal,
   Tone,
 } from "@/lib/api/types";
 import { draftRead } from "@/lib/api/reads";
@@ -15,7 +14,7 @@ import * as threads from "@/lib/state/chat-thread";
 import { navigate } from "@/lib/state/workspace";
 import { useCommand, type CommandFailure } from "@/lib/hooks/useCommand";
 import { useLaunch } from "@/lib/hooks/useLaunch";
-import { readyData, shownData, useRead } from "@/lib/hooks/useRead";
+import { shownData, useRead } from "@/lib/hooks/useRead";
 import {
   type ReadFailure,
   dropCachedRead,
@@ -29,7 +28,7 @@ type IngestPhase =
   | { stage: "uploading" }
   // A draft waiting on its read's first answer: one this flow did not hold, or one it just opened.
   | { stage: "reopening" }
-  | { stage: "awaiting-context"; draft: DraftCampaignWire }
+  | { stage: "awaiting-context" }
   | { stage: "checkin" }
   | {
       stage: "collision";
@@ -38,12 +37,7 @@ type IngestPhase =
       existingSlug: string;
       suggestedSlug: string;
     }
-  | {
-      stage: "ready";
-      draft: DraftCampaignWire;
-      // Its `raised` are offered, never fired: only the operator's click sends `edit-draft-campaign`.
-      turn: DraftReopenResponse["resolution"];
-    }
+  | { stage: "ready" }
   // The served `DraftReopenResponse.start`: a Start holds the draft, queued on a slot or minting it.
   | { stage: NonNullable<DraftReopenResponse["start"]>["stage"] };
 
@@ -54,13 +48,6 @@ export type CheckinSubject = string | null;
 // draft, evaluated at its turn in the write queue, never a value fixed at the press.
 export type DraftEdit = DraftPatch | ((served: DraftCampaignWire) => DraftPatch);
 export const NEW_CHECKIN = "";
-
-// The draft in review as its read serves it, beside the last resolver turn's proposals.
-const review = (res: DraftReopenResponse): IngestPhase => ({
-  stage: "ready",
-  draft: res.draft,
-  turn: res.resolution,
-});
 
 // A JSON body carries bytes base64 (`draft_edit.py::UploadedFile`).
 async function uploaded(file: File): Promise<{ filename: string; blob: string }> {
@@ -78,20 +65,19 @@ export interface IngestFlow {
   phase: IngestPhase;
   // The draft this flow holds; null before an upload or a pick mints one.
   draftId: string | null;
+  // The held draft as its one read serves it, with what the last turn left: no phase keeps a copy. A proposal
+  // of it is offered, never fired: only the operator's click sends `edit-draft-campaign`.
+  served: DraftReopenResponse | null;
   inputText: string;
   setInputText: (v: string) => void;
   busy: boolean;
   // Never folded into `busy`: disabling Start eats the tap whose mousedown blurred the field.
   saving: boolean;
-  awaitingContext: boolean;
   asksTask: boolean;
   // The refused write, shown beside Start in review: the thread sits above the card, off a phone's screen.
   failure: CommandFailure | null;
   // The held draft's read, failed: a lost one retries on the reconnect beat, a refusal rests here.
   readFailure: ReadFailure | null;
-  // What refuses a check-in turn now (Propose, Re-run), off the held draft's one read, never a phase's: a
-  // re-read moves it with no reopen.
-  turnRefusal: Refusal | null;
   // Files dropped anywhere: a check-in in review or asking its task reads them beside its rows, else they open one.
   attachFiles: (files: File[]) => void;
   pickDataset: (entry: DatasetIndexEntry) => void;
@@ -137,6 +123,9 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
   // A Start's send, its command followed on the feed until a job of it runs its campaign or it ends.
   const starting = useLaunch<"start">("checkin-start", draftId);
   const following = starting.following;
+  // The held draft's one read (`draftRead`), held across stages.
+  const draftNow = useRead(draftId !== null ? draftRead(draftId) : null);
+  const served = shownData(draftNow);
   // A counter, not a boolean: the first queued edit to land must not clear a sibling's flag.
   const [pendingPatches, setPendingPatches] = useState(0);
   const draftWrites = useRef<Promise<unknown>>(Promise.resolve());
@@ -176,10 +165,10 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     phase.stage === "reopening" ||
     phase.stage === "checkin" ||
     minting;
-  const awaitingContext = phase.stage === "awaiting-context";
   // The task is the chat's to answer (`FieldGap.step` null), so its box stays open in review while none is on file.
   const asksTask =
-    awaitingContext || (phase.stage === "ready" && phase.draft.held.raw_task_description === null);
+    phase.stage === "awaiting-context" ||
+    (phase.stage === "ready" && served !== null && served.draft.held.raw_task_description === null);
 
   const say = (text: string, tone: Tone = "quiet") =>
     threads.append(threadKey.current, { kind: "message", role: "assistant", tone, text });
@@ -198,26 +187,13 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     if (subjectRef.current === NEW_CHECKIN) navigate({ draftId: id });
   };
 
-  // The served draft's one landing; functional, so a stage moved meanwhile keeps its own.
-  const commitDraftUpdate = (updated: DraftCampaignWire) =>
-    setPhase((p) =>
-      p.stage === "ready" && p.draft.draft_id === updated.draft_id ? { ...p, draft: updated } : p,
-    );
-
-  // The held draft's one read (`draftRead`), held across stages, so no kept body re-lands.
-  const draftNow = useRead(draftId !== null ? draftRead(draftId) : null);
-  const served = readyData(draftNow);
-  const [landedServed, setLandedServed] = useState(served);
-  if (served !== landedServed) {
-    setLandedServed(served);
-    if (served) commitDraftUpdate(served.draft);
-    // A followed Start stands where its draft's read serves it: queued on a slot, or starting.
-    const stood = served?.start ?? null;
-    if (stood !== null && stood.command_id === following) setPhase({ stage: stood.stage });
-  }
+  // A followed Start stands where its draft's read serves it: queued on a slot, or starting.
+  const stood = served?.start ?? null;
+  if (stood !== null && stood.command_id === following && stood.stage !== phase.stage)
+    setPhase({ stage: stood.stage });
 
   // Starting, its job consumes the draft: its read asks nothing more until the Start ends unminted.
-  const flying = following !== null && served?.start?.command_id === following && served.start.stage === "starting";
+  const flying = following !== null && stood?.command_id === following && stood.stage === "starting";
   useEffect(() => {
     if (flying && draftId !== null) retireRead(draftRead(draftId).id);
   }, [flying, draftId]);
@@ -238,35 +214,35 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     if (draftId !== null) reaskRead(draftRead(draftId).id);
     say(launch.failure.message, "warn");
     setUnminted(launch.failure);
-    setPhase(served ? review(served) : { stage: "idle" });
+    setPhase({ stage: served ? "ready" : "idle" });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [following, launch]);
 
   // The draft's read decides whether a turn is owed (`turn_owed`): only a re-run buys one it is not.
-  const runCheckin = async (draft: DraftCampaignWire, rerun = false) => {
+  const runCheckin = async (id: string, rerun = false) => {
     if (!rerun) {
-      const was = shownData(readResult(draftRead(draft.draft_id)));
+      const was = shownData(readResult(draftRead(id)));
       if (!was) return setPhase({ stage: "reopening" });
       if (!was.turn_owed) {
         say(was.draft.recap);
-        return setPhase(review(was));
+        return setPhase({ stage: "ready" });
       }
     }
     const alive = begin();
     setPhase({ stage: "checkin" });
     const r = await resolving.run("resolve", () =>
-      commands["resolve-origin"]({ draft_id: draft.draft_id, rerun }),
+      commands["resolve-origin"]({ draft_id: id, rerun }),
     );
     if (!alive()) return;
     // The ack answers once the draft's read stands on the turn, so the read is what lands; a
     // refused turn lands in review on the draft as served, its failure printed beside Start.
-    const now = shownData(readResult(draftRead(draft.draft_id)));
+    const now = shownData(readResult(draftRead(id)));
     if (!now) return setPhase({ stage: "reopening" });
     const turn = r.ok ? now.resolution : null;
     if (turn?.degraded_cause) say(turn.degraded_cause, "warn");
     say(turn?.last_resolution?.recap || turn?.last_resolution?.assessment || now.draft.recap);
     // Even a complete draft lands in review: a launch spends money, so no path here mints.
-    setPhase(review(now));
+    setPhase({ stage: "ready" });
   };
 
   // A fresh draft lands as a reopened one does: its read's `turn_owed` decides a turn.
@@ -400,17 +376,17 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     if (draft.held.raw_task_description === null && res.turn_owed) {
       if (told)
         say("Describe the task — what should the model do with each row? Send when ready.");
-      setPhase({ stage: "awaiting-context", draft });
+      setPhase({ stage: "awaiting-context" });
       return;
     }
     // The one unasked turn: the served rule (`DraftFile.resolver_owed`), never re-bought.
     if (res.turn_owed) {
       if (told) say("Picking up where the setup left off.");
-      void runCheckin(draft);
+      void runCheckin(draft.draft_id);
       return;
     }
     if (told) say("Finish the setup below, then Start.");
-    setPhase(review(res));
+    setPhase({ stage: "ready" });
   };
 
   // A viewed draft this flow does not hold is read in: a deep link, a sidebar row, a reload.
@@ -462,22 +438,22 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
   };
 
   const submitContext = async () => {
-    if (phase.stage !== "awaiting-context" && phase.stage !== "ready") return;
+    const id = draftId;
+    if ((phase.stage !== "awaiting-context" && phase.stage !== "ready") || id === null) return;
     const text = inputText.trim();
     // Without one, the owed turn proposes the task from the rows: the one command `new <file>` sends.
-    if (!text) return runCheckin(phase.draft);
-    const id = phase.draft.draft_id;
+    if (!text) return runCheckin(id);
     setInputText("");
     echo(text);
     const updated = await mutateDraft("edit", id, () =>
       commands["edit-draft-campaign"]({ draft_id: id, patch: { raw_task_description: text } }),
     );
-    if (updated) await runCheckin(updated);
+    if (updated) await runCheckin(id);
   };
 
   const answerQuestions = async (answers: Record<string, string>) => {
-    if (phase.stage !== "ready" || busy) return;
-    const id = phase.draft.draft_id;
+    const id = draftId;
+    if (phase.stage !== "ready" || id === null || busy) return;
     echo(
       Object.entries(answers)
         .map(([asked, said]) => `${asked} ${said}`)
@@ -486,12 +462,12 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     const updated = await mutateDraft("edit", id, () =>
       commands["edit-draft-campaign"]({ draft_id: id, patch: { answers } }),
     );
-    if (updated) await runCheckin(updated);
+    if (updated) await runCheckin(id);
   };
 
   const applyPatch = (edit: DraftEdit) => {
-    if (phase.stage !== "ready") return;
-    const id = phase.draft.draft_id;
+    const id = draftId;
+    if (phase.stage !== "ready" || id === null) return;
     void mutateDraft("edit", id, (served) =>
       commands["edit-draft-campaign"]({
         draft_id: id,
@@ -501,8 +477,8 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
   };
 
   const uploadAnswerTerms = async (file: File) => {
-    if (phase.stage !== "ready" || busy) return;
-    const id = phase.draft.draft_id;
+    const id = draftId;
+    if (phase.stage !== "ready" || id === null || busy) return;
     const updated = await mutateDraft("library", id, async () =>
       commands["edit-draft-campaign"]({
         draft_id: id,
@@ -513,8 +489,8 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
   };
 
   const buildAnswerTermsFromColumn = async (column: string) => {
-    if (phase.stage !== "ready" || busy) return;
-    const id = phase.draft.draft_id;
+    const id = draftId;
+    if (phase.stage !== "ready" || id === null || busy) return;
     const updated = await mutateDraft("library", id, () =>
       commands["edit-draft-campaign"]({ draft_id: id, patch: { answer_terms_column: column } }),
     );
@@ -524,13 +500,13 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
 
   // Asked by the operator: the one turn bought whether or not the draft owes one.
   const rerunCheckin = () => {
-    if (phase.stage !== "ready" || busy) return;
-    void runCheckin(phase.draft, true);
+    if (phase.stage !== "ready" || draftId === null || busy) return;
+    void runCheckin(draftId, true);
   };
 
   const startFromReady = async (limits: StartCheckinOptions) => {
-    if (phase.stage !== "ready" || !phase.draft.readiness.complete) return;
-    const id = phase.draft.draft_id;
+    if (phase.stage !== "ready" || !served?.draft.readiness.complete) return;
+    const id = served.draft.draft_id;
     const alive = begin();
     setUnminted(null);
     setMinting(true);
@@ -584,23 +560,23 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
 
   // Handed over once the fresh check-in is the subject, so the upload lands in its thread.
   const [pendingFiles, setPendingFiles] = useState<File[] | null>(null);
-  const attachBeside = async (draft: DraftCampaignWire, files: File[]) => {
+  const attachBeside = async (id: string, files: File[]) => {
     const asking = phase.stage === "awaiting-context";
     const ids = chips(files);
-    const updated = await mutateDraft("edit", draft.draft_id, async () =>
+    const updated = await mutateDraft("edit", id, async () =>
       commands["edit-draft-campaign"]({
-        draft_id: draft.draft_id,
+        draft_id: id,
         patch: { files: await Promise.all(files.map(uploaded)) },
       }),
     );
     if (!updated) return;
     settle(ids, files, updated);
     // A check-in still asking for its task reads them on that Send; one in review owes a turn now.
-    if (!asking) await runCheckin(updated);
+    if (!asking) await runCheckin(id);
   };
   const attachFiles = (files: File[]) => {
-    if (phase.stage === "ready" || phase.stage === "awaiting-context") {
-      void attachBeside(phase.draft, files);
+    if ((phase.stage === "ready" || phase.stage === "awaiting-context") && draftId !== null) {
+      void attachBeside(draftId, files);
       return;
     }
     if (subject === NEW_CHECKIN) {
@@ -622,16 +598,15 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
   return {
     phase,
     draftId,
+    served,
     inputText,
     setInputText,
     busy,
     saving: pendingPatches > 0,
-    awaitingContext,
     asksTask,
     failure:
       opening.failure ?? resolving.failure ?? writing.failure ?? starting.failure ?? unminted,
     readFailure: draftNow.status === "failed" ? draftNow.failure : null,
-    turnRefusal: served?.turn_refusal ?? null,
     attachFiles,
     pickDataset,
     openOrigin: (entry) => void openOrigin(entry),

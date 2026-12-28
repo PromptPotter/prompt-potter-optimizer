@@ -185,9 +185,9 @@ export function plotSeries(ctx: SeriesCtx): PlotSeries<MeasurandUnit>[] {
   });
 }
 
-// Each served arm by `round/arm`, its own bill on it: a filed round's, and the live round's so far.
+// Each served arm by its address, its own bill on it: a filed round's, and the live round's so far.
 export function costBills(dash: ServedDashboard): Map<string, Candidate> {
-  return new Map(dash.line.map((c) => [`${c.reading.arm.round}/${c.reading.arm.key}`, c]));
+  return new Map(dash.line.map((c) => [c.address, c]));
 }
 
 export const COST_REMAINDER_KEY = "cost-remainder";
@@ -208,7 +208,7 @@ export function costSeries(dash: ServedDashboard, axis: PlotAxis, perCandidate: 
     }));
   }
   const bills = costBills(dash);
-  const own = axis.slots.map(({ round, arm, ahead }) => (ahead || arm == null ? null : { spend: bills.get(`${round}/${arm}`)?.spend }));
+  const own = axis.slots.map(({ key }) => bills.get(key) ?? null);
   const rest = axis.rounds.map(({ round }) => dash.rounds.find((r) => r.round === round)?.remainder ?? null);
   return [
     ...series.map((sr, k) => ({

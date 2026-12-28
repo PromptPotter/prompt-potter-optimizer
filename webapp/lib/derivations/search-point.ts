@@ -1,13 +1,13 @@
 import type {
   ServedDashboard,
   ArmName,
+  Candidate,
   CellRow,
   RunStanding,
   ServedArm,
   ServedRound,
 } from "@/lib/api/types";
 import { OBSERVE_STATES, type ObserveState } from "@/lib/address";
-import type { DocumentAt } from "@/lib/types";
 
 const OBSERVE_LABELS: Record<ObserveState, string> = {
   best: "Best",
@@ -19,6 +19,14 @@ const OBSERVE_LABELS: Record<ObserveState, string> = {
 export function servedArm(arms: readonly ServedArm[], key: string | null): ServedArm | null {
   if (!key) return null;
   return arms.find((a) => a.reading.arm.key === key) ?? null;
+}
+
+const placeOf = (address: string): string => address.slice(address.indexOf("/"));
+
+// The candidate at *address* on the line *dash* serves. A line holds one arm a place, so a fork's own
+// address of an arm it inherited finds it where it ran.
+export function candidateOn(dash: ServedDashboard | null, address: string | null): Candidate | null {
+  return address === null ? null : (dash?.line.find((c) => placeOf(c.address) === placeOf(address)) ?? null);
 }
 
 // The lead of a failed cells read beside a copy: the copy offers no cells.
@@ -67,8 +75,9 @@ export interface ObserveSelection {
 export interface ObserveSubject {
   state: ObserveState;
   options: { value: ObserveState; label: string }[];
-  // Its label says how it stands ("best · C1.3").
-  point: DocumentAt | null;
+  point: Candidate | null;
+  // How the point stands ("best · C1.3").
+  title: string;
   // The round as served, its verdict too, so a card names one round; null for the one no file
   // holds yet (`round_axis.unfiled`).
   reading: ServedRound | null;
@@ -92,9 +101,8 @@ function closedRound(dash: ServedDashboard | null, round: number): ServedRound |
   return dash.rounds.find((x) => x.round === round) ?? null;
 }
 
-// *address* is the viewed cycle's, whose *dash* and *standing* these are.
+// *dash* and *standing* are the viewed cycle's.
 export function resolveObserveSubject(
-  address: string | null,
   dash: ServedDashboard | null,
   standing: RunStanding | null,
   selection: ObserveSelection,
@@ -123,10 +131,8 @@ export function resolveObserveSubject(
       value: s,
       label: s === "round" && selection.round != null ? `Round ${selection.round}` : OBSERVE_LABELS[s],
     })),
-    point:
-      address === null || target === null
-        ? null
-        : { address, round: target.round, arm: target.key, label: subjectTitle(state, target, inFlight) },
+    point: (target && dash?.line.find(({ reading: { arm } }) => arm.round === target.round && arm.key === target.key)) ?? null,
+    title: target ? subjectTitle(state, target, inFlight) : "",
     reading,
     round,
     live: round != null && round === liveRound,

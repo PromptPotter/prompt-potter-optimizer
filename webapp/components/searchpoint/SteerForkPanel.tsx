@@ -3,17 +3,16 @@ import { commands, forkPreviewRead, type ForkAsk, type RunLimitOverrides } from 
 import { readyData, shownData, useRead } from "@/lib/hooks/useRead";
 import { useLaunch } from "@/lib/hooks/useLaunch";
 import {
+  type Candidate,
   type NodePrompt,
   type SnippetVersion,
   STEER_OUTSIDE_INFO,
 } from "@/lib/api/types";
 import { useRound } from "@/lib/hooks/useRound";
-import { pickedAddressOf } from "@/lib/address";
 import { setViewState, viewStateOf } from "@/lib/state/view-state";
 import { usePlaceAt } from "@/lib/state/lineage";
 import { useEntry } from "@/lib/hooks/useRegistry";
 import { type movedLocks, phaseWalks, refusalText, servedArm } from "@/lib/derivations";
-import type { DocumentAt } from "@/lib/types";
 import { NodeSurface } from "@/components/node-surface/NodeSurface";
 import {
   Empty,
@@ -31,21 +30,23 @@ import { LimitReconcile } from "./LimitReconcile";
 const NO_OVERLAY: Record<string, Record<string, unknown>> = {};
 
 export function SteerForkPanel({
-  at,
+  address,
+  candidate,
   onDone,
   onCancel,
 }: {
-  at: DocumentAt;
+  address: string;
+  candidate: Candidate;
   onDone: (fork: string) => void;
   onCancel: () => void;
 }) {
-  const { address } = at;
+  const { arm } = candidate.reading;
   const rootCycle = useEntry(usePlaceAt(address).root);
   // The view memory the draft stands in: its top-level campaign's.
   const rootCampaign = rootCycle?.parent ?? null;
   const isLive = phaseWalks(rootCycle?.entry_kind === "cycle" ? rootCycle.state.status.run_phase : undefined);
-  const round = useRound(address, at.round);
-  const start = servedArm(round.arms, at.arm);
+  const round = useRound(address, arm.round);
+  const start = servedArm(round.arms, arm.key);
   // The editor is seeded from the panel's own edit, so a second node's patch carries the first's.
   const [prompts, setPrompts] = useState<Record<string, NodePrompt> | null>(null);
   const seeded = prompts ?? start?.prompts ?? {};
@@ -60,8 +61,8 @@ export function SteerForkPanel({
   const refusedText = refusedLine(refusedFields);
   const typed = [...new Map(Object.values(versions).flat().map((v) => [JSON.stringify(v), v])).values()];
   const ask: ForkAsk = {
-    round: at.round,
-    candidate_id: at.arm,
+    round: arm.round,
+    candidate_id: arm.key,
     start: {
       origin_prompts: seeded,
       ...(typed.length > 0 ? { snippet_versions: typed } : {}),
@@ -95,7 +96,7 @@ export function SteerForkPanel({
   const waits = waited?.id === held.id;
   const pending = waits || launch.sending !== null || launch.waiting;
   // An edit is a setup nothing ran: the lineage reads `?` at and under this point while the draft stands.
-  const steered = { cycle: address, candidate: pickedAddressOf(address, at) };
+  const steered = { cycle: address, candidate: candidate.address };
   useEffect(
     () => () => {
       if (viewStateOf(rootCampaign).steerEdited?.cycle === address) setViewState(rootCampaign, { steerEdited: null });

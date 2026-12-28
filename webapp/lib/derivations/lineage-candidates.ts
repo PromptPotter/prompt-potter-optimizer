@@ -6,7 +6,6 @@ import type {
   HierarchyEntry,
   InnerCycleOutline,
 } from "@/lib/api/types";
-import { type CandidatePick } from "@/lib/address";
 import { tagValue } from "./hierarchy";
 
 export interface RetiredGroup {
@@ -35,12 +34,6 @@ export function splitRetired<N extends LineageNode>(
 export function childNodes(node: LineageNode): LineageNode[] {
   if (node.entry_kind === "candidate") return node.children.flatMap((c) => c.children);
   return node.children.flatMap<LineageNode>((c) => c.children);
-}
-
-// A candidate entry as the workspace's pick (`workspace.tsx::pickCandidate`).
-export function pickOf(node: HierarchyCandidate): CandidatePick {
-  const { round, key } = node.facts.reading.arm;
-  return { round, arm: key };
 }
 
 export interface LineageIndex {

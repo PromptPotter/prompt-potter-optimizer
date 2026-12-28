@@ -16,7 +16,7 @@ import { EvidenceDetail } from "./EvidenceDetail";
 import type { EvidenceView } from "./EvidenceCharts";
 import { LeaderRoster } from "./LeaderRoster";
 import { RoundFacts } from "./RoundFacts";
-import { documentAtOf, SearchpointDocument } from "./SearchpointDocument";
+import { SearchpointDocument } from "./SearchpointDocument";
 import { WinnerStanding } from "./WinnerStanding";
 
 const FIRST_ASK: EvidenceAsk = { config: true };
@@ -29,11 +29,12 @@ export function LeaderPane() {
   const viewed = useViewed();
   const rootSelfOpt = hasTag(useEntry(viewed?.rootCampaign ?? null), "self_optimization");
   const subject = useObserveSubject();
+  const point = subject.point?.address ?? null;
   const [ask, setAsk] = useState<EvidenceAsk>(FIRST_ASK);
   const [view, setView] = useState<EvidenceView>("grouped");
   // The one detail: the Evidence, or a pin's Document, by its evidence key.
   const [open, setOpen] = useState<"evidence" | { pin: string } | null>(null);
-  const leader = useLeaderEvidence(subject.point, ask);
+  const leader = useLeaderEvidence(point, ask);
   const evidence = readyData(leader.read);
   const pinned = typeof open === "object" && open !== null ? (evidence?.subjects.find((s) => s.key === open.pin) ?? null) : null;
   const standing = useViewedCycle()?.facts.standing ?? null;
@@ -83,7 +84,9 @@ export function LeaderPane() {
                   <SearchpointDocument
                     // Keyed: a pin's folds and edits are its own.
                     key={pinned.key}
-                    at={documentAtOf(pinned)}
+                    cycle={pinned.cycle.address}
+                    at={pinned.address}
+                    label={pinned.label}
                     beside={{
                       origin: leader.origin,
                       shown: pinned,
@@ -100,7 +103,9 @@ export function LeaderPane() {
       }
     >
       <SearchpointDocument
-        at={subject.point}
+        cycle={viewed?.address ?? null}
+        at={point}
+        label={subject.title}
         beside={leader}
         head={
           subject.options.length > 1 ? (

@@ -23,8 +23,8 @@ export function OriginCheckinPanel({
         </p>
       ) : null}
       <ul>
-        {raised.map((cmd, i) => (
-          <li key={i}>
+        {raised.map((cmd) => (
+          <li key={cmd.label}>
             {cmd.label} <small>{cmd.evidence}</small>{" "}
             <button type="button" onClick={() => applyPatch(cmd.payload.patch)}>
               Apply
@@ -33,8 +33,8 @@ export function OriginCheckinPanel({
         ))}
         {questions
           .filter((q) => !onTask.includes(q))
-          .map((q, i) => (
-            <li key={`q${i}`}>
+          .map((q) => (
+            <li key={q.prompt}>
               <QuestionAnswer question={q} />
             </li>
           ))}

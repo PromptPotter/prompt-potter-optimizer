@@ -6,7 +6,6 @@ import {
   figureOf,
   groupByRoot,
   hasTag,
-  pickOf,
   type RetiredGroup,
   type RootGroup,
   splitRetired,
@@ -44,7 +43,7 @@ type SidebarNode = TreeNode<SidebarNode> &
     | { kind: "inner"; campaign: InnerCampaignOutline }
     // An archived campaign's rows open nothing, as its own does not.
     | { kind: "cycle"; cycle: HierarchyCycle; archived: boolean }
-    | { kind: "candidate"; cand: HierarchyCandidate; cycle: string; archived: boolean }
+    | { kind: "candidate"; cand: HierarchyCandidate; archived: boolean }
     | { kind: "retired"; group: RetiredGroup }
     | { kind: "no-candidates" }
   );
@@ -131,7 +130,7 @@ function cycleNodes(cycle: HierarchyCycle, top: string, archived: boolean, inner
   const candidate = (cand: HierarchyCandidate): SidebarNode => {
     const inner = cand.children.map((c) => innerNode(c, top, innermostExpands));
     const branch = inner.length > 0 ? { branch: inner } : {};
-    return { kind: "candidate", cand, cycle: cycle.address, archived, ...under(cand.address, top), ...branch };
+    return { kind: "candidate", cand, archived, ...under(cand.address, top), ...branch };
   };
   const rows = candidatesOf(cycle);
   const unplaced = cycle.children.filter((c): c is InnerCampaignOutline => c.entry_kind === "inner_campaign");
@@ -385,16 +384,16 @@ function RetiredGroupRow({ node, row }: RowProps<"retired">) {
 }
 
 function CandidateRow({ node, row }: RowProps<"candidate">) {
-  const { cand, cycle, archived } = node;
+  const { cand, archived } = node;
   const phone = useMediaQuery(PHONE);
-  const selected = usePick()?.address === cand.address;
+  const selected = usePick() === cand.address;
   const retired = tagValue(cand, "superseded") !== null;
   const elected = tagValue(cand, "verdict") === "elected";
   const [headline] = cand.figures;
   const press = archived
     ? undefined
     : () => {
-        pressCandidate(pickOf(cand), cycle);
+        pressCandidate(cand.address);
         // With no side panel it reads in the Candidates view.
         if (phone && !selected) openView("candidates");
       };

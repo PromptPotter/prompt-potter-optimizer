@@ -88,14 +88,15 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
   const { dash, isLive } = useViewedDashboard();
   const optimizer = served?.optimizer_setup ?? null;
   const subject = useObserveSubject();
+  const viewed = useViewed()?.address ?? null;
   const point = !isOptimizer && !authoring ? subject.point : null;
-  const observed = useRound(point?.address ?? null, point?.round ?? null);
-  const arm = servedArm(observed.arms, point?.arm ?? null);
+  const observed = useRound(point && viewed, point?.reading.arm.round ?? null);
+  const arm = servedArm(observed.arms, point?.reading.arm.key ?? null);
   // The prompt THIS node runs; absent = the arm set none for it.
   const own = arm?.prompts?.[id];
   const ran: Ran | null = arm &&
     point && {
-      searchpoint: point.label,
+      searchpoint: subject.title,
       resolved_params: arm.resolved_params ?? {},
       prompts: own ? { [id]: own } : {},
     };

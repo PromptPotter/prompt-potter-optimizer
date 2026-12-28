@@ -19,7 +19,7 @@ const NO_LINE: Candidate[] = [];
 export function useCandidateBars(index: LineageIndex) {
   const { dash } = useViewedDashboard();
   const viewed = useViewed()?.address ?? null;
-  const pickedAddress = usePick()?.address ?? null;
+  const pickedAddress = usePick();
   const withdrawn = useWithdrawn();
 
   const history: ServedRound[] = useMemo(() => dash?.rounds ?? [], [dash?.rounds]);

@@ -5,7 +5,7 @@ import { navigate, pressCandidate, setViewKeys, useAt, usePick, useViewed } from
 import { useTimeRay } from "@/lib/state/dashboard";
 import { shownData } from "@/lib/hooks/useRead";
 import { useViewedLineage } from "@/lib/state/lineage";
-import { candidateAt, pickOf, placeSteps, raySteps, type PlotAxis } from "@/lib/derivations";
+import { candidateAt, placeSteps, raySteps, type PlotAxis } from "@/lib/derivations";
 
 export type TimeLaneModel = ReturnType<typeof useTimeLane>;
 
@@ -90,7 +90,7 @@ function StepReading({ lane, k }: { lane: TimeLaneModel; k: number }) {
   const host = candidateAt(index, facts.host);
   const gap = fmtGap(first.facts.gap_before_s);
   const acts: [string, () => void, unknown][] = [
-    [`Pick ${node?.label}`, () => node && pressCandidate(pickOf(node), index.ranOn.get(node.address) ?? parent), node],
+    [`Pick ${node?.label}`, () => node && pressCandidate(node.address), node],
     ["Now ›", () => navigate({ cycle: viewed.address, pick: lane.candidate, at: null }), at !== null],
     ["‹ Earlier", lane.loadOlder, lane.hasMore],
   ];

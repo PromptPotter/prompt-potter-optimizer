@@ -15,16 +15,16 @@ const GRAINS = [
 // is served of one slot of its own, so a bill is never dropped for want of a bar; then, at a past
 // moment, a slot per candidate ahead of it (`dash.ahead`), which holds no bill.
 function costAxis(dash: ServedDashboard): PlotAxis {
-  const arms = dash.line.map((c) => c.reading.arm);
+  const arms = dash.line.map(({ address, reading: { arm } }) => ({ key: address, round: arm.round, label: arm.label, ahead: false }));
   const rounds = [...new Set([...dash.spend_by_round.rounds, ...[...dash.rounds, ...arms].map((r) => r.round)])].sort((a, b) => a - b);
   return plotAxis([
     ...rounds.flatMap((round): AxisSlot[] => {
       const own = arms.filter((arm) => arm.round === round);
       return own.length > 0
-        ? own.map((arm) => ({ key: `r${round}/${arm.key}`, round, label: arm.label, arm: arm.key, ahead: false }))
+        ? own
         : [{ key: `r${round}`, round, label: roundLabel(round), ahead: false }];
     }),
-    ...dash.ahead.map(({ address, arm }) => ({ key: address, round: arm.round, label: arm.label, arm: arm.key, ahead: true })),
+    ...dash.ahead.map(({ address, arm }) => ({ key: address, round: arm.round, label: arm.label, ahead: true })),
   ]);
 }
 

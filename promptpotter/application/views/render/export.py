@@ -16,7 +16,6 @@ from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.dashboard_rows import Candidate
 from promptpotter.domain.export import ExportTier, PromptExport
 from promptpotter.domain.hierarchy import HierarchyCandidate, HierarchyCycle, HierarchyRound
-from promptpotter.domain.origin_panel import LineRate
 from promptpotter.domain.paired_reading import ReadPair, level_text
 from promptpotter.domain.said import said_text
 from promptpotter.domain.scoring import GradedParts
@@ -142,33 +141,34 @@ def provenance_lines(p: ExportProvenance, kind: str) -> list[str]:
     ]
 
 
-def _live(cycle: HierarchyCycle) -> list[HierarchyCandidate]:
-    """The live side of each supersede cut: a retired tail doubles its round."""
+def _live(cycle: HierarchyCycle, line: ServedLine) -> list[tuple[HierarchyCandidate, Candidate]]:
+    """The live side of each supersede cut (a retired tail doubles its round), each as the line serves it: an arm
+    announced since the line was read is on neither."""
     return [
-        c
+        (c, line[c.address])
         for rnd in cycle.children
         if isinstance(rnd, HierarchyRound)
         for c in rnd.children
-        if c.tag("superseded") is None
+        if c.tag("superseded") is None and c.address in line
     ]
 
 
 def chat_text(cycle: HierarchyCycle, line: ServedLine, unit: MeasuredUnit) -> str:
     """One block per candidate in round order, every number a served one under its served name."""
-    arms = _live(cycle)
-    label_of = {c.address: c.label for c in arms}
+    arms = _live(cycle, line)
+    label_of = {c.address: c.label for c, _ in arms}
     lines = [
         f"candidates of {cycle.label} · {len(arms)} rows · elected on {cycle.facts.elects_on or '—'} · in round order"
     ]
     # Each level under its part's name; under its role's word where the campaign's config is unread.
     parts = cycle.facts.graded_parts or GradedParts(fitness="fitness", composite="composite", hit="hit")
-    for c in arms:
-        lines += ["", *_arm_lines(c, line.get(c.address), label_of, unit, parts)]
+    for c, served in arms:
+        lines += ["", *_arm_lines(c, served, label_of, unit, parts)]
     return "\n".join(lines) + "\n"
 
 
 def _arm_lines(
-    c: HierarchyCandidate, on_line: Candidate | None, label_of: dict[str, str], unit: MeasuredUnit, parts: GradedParts
+    c: HierarchyCandidate, served: Candidate, label_of: dict[str, str], unit: MeasuredUnit, parts: GradedParts
 ) -> list[str]:
     r = c.facts.reading
     # The served descent, by address: a parent off this cycle is named by its address.
@@ -204,32 +204,25 @@ def _arm_lines(
         out.append(f"  {' — '.join(part for part in (changed, description) if part)}")
 
     extras: list[str] = []
-    late = _late(on_line)
-    if isinstance(bench := late["bench"], BenchReading):
+    if isinstance(bench := served.bench and served.bench.read_on(r.arm), BenchReading):
         shown = "—" if bench.level is None else bench.level.text
         extras.append(f"bench {shown} n={bench.n} held out")
-    if isinstance(verify := late["verify"], VerifyReading):
+    if isinstance(verify := served.verify and served.verify.reading, VerifyReading):
         fresh = verify.fresh
         extras.append(
             f"verify {parts.fitness} {'—' if fresh.fitness is None else fresh.fitness.point} on "
             f"{unit_count(fresh.n, unit)} fresh, {VERIFY_STRATEGY_LABELS[verify.strategy]}"
         )
-    if isinstance(overlap := late["on_origin_panel"], LineRate):
+    if (overlap := served.overlap) is not None:
         extras.append(f"overlap {level_text(overlap.rate, overlap.unit)} on {unit_count(overlap.n, unit)} shared")
     if extras:
         out.append(f"  {' · '.join(extras)}")
     return out
 
 
-def _late(c: Candidate | None) -> dict[str, BaseModel | None]:
-    """What the line serves of it beside its reading."""
-    return {
-        "bench": c and c.bench and c.bench.read_on(c.reading.arm),
-        "verify": c and c.verify and c.verify.reading,
-        "launches_unreplayed": None,
-        "spend": None,
-        "on_origin_panel": c and c.overlap,
-    }
+def _dumped(model: BaseModel | None) -> dict[str, Any] | None:
+    # Its own door: a dict's serializer meets a class no one has dumped yet unbuilt (`StrictModel`), and raises.
+    return None if model is None else model.model_dump(mode="json")
 
 
 def _flat(value: dict[str, Any], prefix: str = "") -> dict[str, Any]:
@@ -259,9 +252,17 @@ def candidate_records(cycle: HierarchyCycle, line: ServedLine) -> list[dict[str,
             "loci": list(dict.fromkeys(locus for v in c.facts.variations for locus in v.loci)),
             "members": [v.node for v in c.facts.variations],
             **_flat(c.facts.reading.model_dump(mode="json", exclude=_CYCLE_ADDRESS)),
-            **_flat({k: v and v.model_dump(mode="json") for k, v in _late(line.get(c.address)).items()}),
+            **_flat(
+                {
+                    "bench": _dumped(served.bench and served.bench.read_on(served.reading.arm)),
+                    "verify": _dumped(served.verify and served.verify.reading),
+                    "launches_unreplayed": served.unreplayed,
+                    "spend": _dumped(served.spend),
+                    "on_origin_panel": _dumped(served.overlap),
+                }
+            ),
         }
-        for c in _live(cycle)
+        for c, served in _live(cycle, line)
     ]
 
 

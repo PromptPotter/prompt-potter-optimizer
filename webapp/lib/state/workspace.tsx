@@ -1,21 +1,17 @@
-import { useEffect, useMemo } from "react";
+import { useEffect } from "react";
 import {
   DEFAULT_VIEWS,
   EMPTY_ADDRESS,
   NO_KEYS,
   campaignKeys,
   formatAddress,
-  formatPick,
   keysAfter,
   nodeOfKey,
   parseAddress,
-  parsePick,
-  pickedAddressOf,
   samePin,
   withViews,
   type Address,
   type AddressRefusal,
-  type CandidatePick,
   type FamilyId,
   type Pin,
   type SelectedNode,
@@ -218,10 +214,10 @@ function remember(viewed: ViewedCycle | null, subject: ViewedSubject): void {
   const chosen = chosenOf(subject);
   const patch = {
     viewedCycle: chosen && viewed.address,
-    viewedPick: chosen?.pick ? formatPick(chosen.pick) : null,
+    viewedCandidate: chosen?.pick ?? null,
     viewedRoot: chosen && viewed.root,
   };
-  const said = `${viewed.rootCampaign} ${patch.viewedCycle} ${patch.viewedPick}`;
+  const said = `${viewed.rootCampaign} ${patch.viewedCycle} ${patch.viewedCandidate}`;
   if (said === remembered) return;
   remembered = said;
   setViewState(viewed.rootCampaign, patch);
@@ -299,12 +295,12 @@ function resumed(to: { cycle: string } | { campaign: string }, here: ViewedCycle
   const campaign = entry?.entry_kind === "campaign" ? entry.address : (entry?.parent ?? null);
   // Only a campaign SWITCH resumes: on the viewed campaign it re-drills forever against the record.
   if (campaign === null || campaign === here?.rootCampaign) return to;
-  const { viewedCycle, viewedPick, viewedRoot } = viewStateOf(campaign);
+  const { viewedCycle, viewedCandidate, viewedRoot } = viewStateOf(campaign);
   // An inner cycle is on no listing, so the top-level one's existence is the check; a cycle chosen
   // on one its line left since lands on the cycle the line runs on.
   if (viewedCycle === null || viewedRoot === null || !byAddress.has(viewedRoot)) return to;
   const line = lineMovedTo(viewedRoot);
-  return line !== null ? { cycle: line } : { cycle: viewedCycle, pick: parsePick(viewedPick ?? "") };
+  return line !== null ? { cycle: line } : { cycle: viewedCycle, pick: viewedCandidate };
 }
 
 // The list screen closes on a subject switch; a check-in opens on its chat. `resume` is a campaign
@@ -328,7 +324,7 @@ export function navigate(to: ViewedSubject, opts: { resume?: boolean } = {}): vo
 export function setViewKeys(patch: Partial<ViewKeys>): void {
   const { screen } = store.get();
   const chosen = chosenOf(screen.subject);
-  const unpicks = patch.round !== undefined && chosen?.pick && chosen.pick.round !== patch.round;
+  const unpicks = patch.round !== undefined && chosen?.pick && !chosen.pick.startsWith(`${chosen.cycle}/r${patch.round}/`);
   commit({
     screen: {
       ...screen,
@@ -365,21 +361,20 @@ export function arrange(families: readonly FamilyId[]): void {
   commit({ screen: { ...screen, views }, reveal: last ? { family: last } : reveal });
 }
 
-// The pick's one writer: on `cycle` (the viewed one when omitted), keeping the moment while it
-// stays the viewed one; null unpicks.
-export function pickCandidate(next: CandidatePick | null, cycle?: string): void {
+// The pick's one writer: a candidate's served address, on the cycle it ran on, keeping the moment while
+// that stays the viewed one; null unpicks.
+export function pickCandidate(next: string | null): void {
   const { viewed, screen } = store.get();
-  const to = cycle ?? viewed?.address;
+  const to = next?.slice(0, next.indexOf("/")) ?? viewed?.address;
   if (to === undefined) return;
   navigate({ cycle: to, pick: next, at: to === viewed?.address ? (chosenOf(screen.subject)?.at ?? null) : null });
 }
 
-// A press on a candidate, which ran on `cycle`: the held pick is let go and its cycle's head opens, any other is picked.
-export function pressCandidate(pick: CandidatePick, cycle: string): void {
-  const { viewed, screen } = store.get();
-  const held = chosenOf(screen.subject)?.pick;
-  if (held && viewed && pickedAddressOf(viewed.address, held) === pickedAddressOf(cycle, pick)) navigate({ cycle });
-  else pickCandidate(pick, cycle);
+// A press on a candidate: the held pick is let go and its cycle's head opens, any other is picked.
+export function pressCandidate(address: string): void {
+  const chosen = chosenOf(store.get().screen.subject);
+  if (chosen?.pick === address) navigate({ cycle: chosen.cycle });
+  else pickCandidate(address);
 }
 
 // The roster's one writer: a pin held is let go, any other joins the end; `next` re-masking the
@@ -450,15 +445,9 @@ export function WorkspaceListener(): null {
 // Null while a check-in is viewed: an unstarted campaign has no cycle, so nothing of a run shows.
 export const useViewed = (): ViewedCycle | null => store.useStore((s) => s.viewed);
 
-// The one candidate pick, on the viewed cycle (the hash's `/r{round}/{arm}`); `address` is its hierarchy entry's.
-export function usePick(): (CandidatePick & { address: string }) | null {
-  const viewed = useViewed();
-  const chosen = store.useStore((s) => chosenOf(s.screen.subject)?.pick ?? null);
-  return useMemo(
-    () => (viewed && chosen ? { ...chosen, address: pickedAddressOf(viewed.address, chosen) } : null),
-    [viewed, chosen],
-  );
-}
+// The one candidate pick, on the viewed cycle: its hierarchy address, as the hash holds it.
+export const usePick = (): string | null =>
+  store.useStore((s) => (s.viewed === null ? null : (chosenOf(s.screen.subject)?.pick ?? null)));
 
 export const useCheckin = (): { draftId: string | null } | null =>
   store.useStore((s) => (s.screen.subject !== null && "draftId" in s.screen.subject ? s.screen.subject : null));
@@ -475,10 +464,6 @@ export const useKeys = (): ViewKeys => store.useStore((s) => s.screen.keys);
 export const usePins = (): readonly Pin[] => store.useStore((s) => s.screen.pins);
 export const useReveal = (): { family: FamilyId } | null => store.useStore((s) => s.reveal);
 export const useGoneAddress = (): GoneAddress | null => store.useStore((s) => s.goneAddress);
-
-// The round read: the key's, else the pick's own; null follows live.
-export const useRound = (): number | null =>
-  store.useStore((s) => s.screen.keys.round ?? chosenOf(s.screen.subject)?.pick?.round ?? null);
 
 export function useMomentAt(cycle: string | null): number | null {
   const at = useAt();

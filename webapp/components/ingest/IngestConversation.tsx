@@ -116,14 +116,14 @@ function SetupBlocks() {
       {/* Review prints its refusal beside Start; every other stage prints it here. */}
       {phase.stage === "ready" ? <ReadyBlock /> : <FailureLine failure={flow.failure} />}
 
-      {flow.awaitingContext ? (
+      {phase.stage === "awaiting-context" ? (
         <div role="note">
           <p>
             Cover what each row means, what counts as a correct answer, and any rules or edge
             cases the model must respect — a few sentences is plenty.
           </p>
-          {!flow.inputText.trim() && flow.phase.stage === "awaiting-context" ? (
-            <ProposeFromRows refusal={flow.turnRefusal} onPropose={flow.submitContext} />
+          {!flow.inputText.trim() ? (
+            <ProposeFromRows refusal={flow.served?.turn_refusal ?? null} onPropose={flow.submitContext} />
           ) : null}
         </div>
       ) : null}
@@ -221,18 +221,19 @@ function ReadyBlock() {
   const blockersId = useId();
   const [refusedFields, setRefusedField] = useRefusedFields();
   const notice = readyData(useRead(machineStatusRead()))?.notice ?? null;
-  const served = flow.phase.stage === "ready" ? flow.phase.draft : null;
+  const { served } = flow;
+  const draft = served?.draft ?? null;
   // The draft's pipeline as every section under it reads it: the connector read.
   const pipeline = shownData(useConnector());
   // The probe the run control reads, on the connector this draft would launch.
   const health = readyData(
-    useRead(served ? backendHealthRead(served.pipeline.connector) : null),
+    useRead(draft ? backendHealthRead(draft.pipeline.connector) : null),
   );
-  const form = served ? flow.startForm(served) : null;
+  const form = draft ? flow.startForm(draft) : null;
   // What Start posts: the press served for the form as it stands, none until that answer lands. An origin with
   // gaps mints nothing, so none is asked for.
   const previewed = useRead(
-    served?.readiness.complete && form ? startPreviewRead(served.draft_id, startAsk(form)) : null,
+    draft?.readiness.complete && form ? startPreviewRead(draft.draft_id, startAsk(form)) : null,
   );
   const start = readyData(previewed);
   const press = start?.press ?? null;
@@ -242,8 +243,8 @@ function ReadyBlock() {
   useEffect(() => {
     if (failure) startRef.current?.scrollIntoView({ block: "nearest" });
   }, [failure]);
-  if (flow.phase.stage !== "ready" || form === null) return null;
-  const { draft, turn } = flow.phase;
+  if (served === null || draft === null || form === null) return null;
+  const turn = served.resolution;
   // `blocked` mirrors the two served gates, the origin's and the allowance's at the declared budget, and
   // what the card shows and could not send: a field refusing its text.
   const { complete: ready, gaps } = draft.readiness;
@@ -271,10 +272,10 @@ function ReadyBlock() {
         <p role="status">
           The check-in came back degraded — {turn.degraded_cause}. Re-run it, or adjust the setup
           below by hand before starting.{" "}
-          <button type="button" disabled={flow.busy || flow.turnRefusal !== null} onClick={flow.rerunCheckin}>
+          <button type="button" disabled={flow.busy || served.turn_refusal !== null} onClick={flow.rerunCheckin}>
             {flow.busy ? "Re-running…" : "Re-run check-in"}
           </button>
-          <RefusedBeside refusal={flow.turnRefusal} />
+          <RefusedBeside refusal={served.turn_refusal} />
         </p>
       ) : null}
 

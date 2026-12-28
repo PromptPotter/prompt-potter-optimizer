@@ -19,7 +19,7 @@ export function costLane(dash: ServedDashboard, axis: PlotAxis, { costPerCandida
       return `${roundLabel(slot.round)} · ${billed ?? "no call filed"}`;
     }
     const rest = round?.remainder;
-    const own = slot.arm == null ? null : (bills.get(`${slot.round}/${slot.arm}`)?.spend ?? null);
+    const own = bills.get(slot.key)?.spend;
     return [
       `${slot.label} · ${own?.reading ?? ARM_BILL_UNKNOWN}`,
       ...(rest ? [`${roundLabel(slot.round)} beyond its arms ${rest.reading}`] : []),

@@ -59,31 +59,12 @@ export function nodeOfKey(key: string): SelectedNode | null {
   return (scope === "optimizer" || scope === "target") && id ? { scope, id } : null;
 }
 
-// A candidate picked on a cycle: its place below the cycle, the served address's `r{round}/{arm_key}` tail.
-export interface CandidatePick {
-  round: number;
-  arm: string;
-}
-
-export function formatPick({ round, arm }: CandidatePick): string {
-  return `r${round}/${arm}`;
-}
-
-export function parsePick(s: string): CandidatePick | null {
-  const m = /^r(\d+)\/(.+)$/.exec(s);
-  return m && validIdComponent(m[2]!) ? { round: Number(m[1]), arm: m[2]! } : null;
-}
-
-// The picked candidate's hierarchy address under its cycle's.
-export function pickedAddressOf(cycle: string, pick: CandidatePick): string {
-  return `${cycle}/${formatPick(pick)}`;
-}
-
 // null follows the active run; a check-in's null draft is a fresh one no file or pick has minted. A
 // campaign's served `address` is its LINE, at any depth (`[<chain>~]<campaign>`): its leaf is the
-// served `facts.live_cycle` on every render, so a fork moves it; a `cycle` is the address a person chose.
+// served `facts.live_cycle` on every render, so a fork moves it; a `cycle` is the address a person chose,
+// a `pick` the served address of a candidate on it.
 export type ViewedSubject =
-  | { cycle: string; pick?: CandidatePick | null; at?: number | null }
+  | { cycle: string; pick?: string | null; at?: number | null }
   | { campaign: string }
   | { draftId: string | null }
   | null;
@@ -132,18 +113,14 @@ export function campaignKeys({ lens, treeFreed, metrics, overlapHidden, costPerC
   return { ...NO_KEYS, lens, treeFreed, metrics, overlapHidden, costPerCandidate, costDocked };
 }
 
-function pickOf(subject: ViewedSubject): string | null {
-  return subject !== null && "cycle" in subject && subject.pick ? formatPick(subject.pick) : null;
-}
-
 // The keys a move from the viewed cycle *here* to *to* keeps: another cycle keeps the campaign's keys,
 // cleared where it turns out another campaign's (`workspace.tsx::commit`), and clears the rest; a pick
 // changed on the same cycle reads its own round.
 export function keysAfter(from: Address, here: string | null, to: ViewedSubject): ViewKeys {
   if (here === null || to === null || "draftId" in to) return NO_KEYS;
   if (!("cycle" in to) || to.cycle !== here) return campaignKeys(from.keys);
-  if (pickOf(to) === pickOf(from.subject)) return from.keys;
-  return { ...from.keys, observe: null, round: pickOf(to) || pickOf(from.subject) ? null : from.keys.round };
+  const was = from.subject !== null && "cycle" in from.subject ? from.subject.pick : null;
+  return (to.pick ?? null) === (was ?? null) ? from.keys : { ...from.keys, observe: null, round: null };
 }
 
 // One subject read beside the viewed one: a hierarchy address under its own mask, never the viewed lens.
@@ -227,7 +204,7 @@ export function formatAddress({ subject, views, keys, pins }: Address): string {
   } else if (subject !== null && "campaign" in subject) {
     segs.push(subject.campaign);
   } else if (subject !== null) {
-    segs.push(subject.pick ? pickedAddressOf(subject.cycle, subject.pick) : subject.cycle);
+    segs.push(subject.pick ?? subject.cycle);
     if (subject.at != null) named.push(`at=${subject.at}`);
   }
   // The default view is omitted, so the common address stays short.
@@ -296,9 +273,8 @@ function takeSubject(segs: string[]): ViewedSubject | undefined {
   segs.shift();
   if (!namesCycle(head)) return { campaign: head };
   if (!/^r\d+$/.test(segs[0] ?? "")) return { cycle: head, pick: null, at: null };
-  const pick = parsePick(segs.slice(0, 2).join("/"));
-  segs.splice(0, 2);
-  return pick ? { cycle: head, pick, at: null } : undefined;
+  const [round, arm] = segs.splice(0, 2);
+  return arm !== undefined && validIdComponent(arm) ? { cycle: head, pick: `${head}/${round}/${arm}`, at: null } : undefined;
 }
 
 export function parseAddress(hash: string): Address | RefusedAddress {

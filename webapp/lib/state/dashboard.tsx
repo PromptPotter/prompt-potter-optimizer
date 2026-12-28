@@ -8,11 +8,12 @@ import type {
   ServedDashboard,
   WarmingDashboard,
 } from "@/lib/api/types";
+import { candidateOn } from "@/lib/derivations";
 import { shownData, useRead } from "@/lib/hooks/useRead";
 import { reaskRead, type ReadFailure, type ReadResult } from "@/lib/read-cache";
 import type { AddressRefusal } from "@/lib/address";
 import { setViewState, useViewState } from "./view-state";
-import { reportAddressGone, useKeys, useMomentAt, useViewed, type GoneAddress } from "./workspace";
+import { reportAddressGone, useKeys, useMomentAt, usePick, useViewed, type GoneAddress } from "./workspace";
 
 // Whose read failed: the viewed cycle's, chosen or followed, or with no cycle in view the reads that
 // list and point at runs; a `GoneAddress` cause is the workspace's own notice, whatever is read now.
@@ -93,6 +94,13 @@ export function useDashboard(address: string | null): CycleDashboard {
 
 export function useViewedDashboard(): CycleDashboard {
   return useDashboard(useViewed()?.address ?? null);
+}
+
+// The round read: the key's, else the pick's own; null follows live.
+export function useViewedRound(): number | null {
+  const { dash } = useViewedDashboard();
+  const picked = candidateOn(dash, usePick());
+  return useKeys().round ?? picked?.reading.arm.round ?? null;
 }
 
 const RAY_WINDOW = 200;

@@ -3,7 +3,6 @@ import { samePin, type Pin } from "@/lib/address";
 import { pinnedRead, pinSubject, servedSubject } from "@/lib/api/reads";
 import type { Evidence, PairwiseComparison, Said, SubjectReading } from "@/lib/api/types";
 import { candidateAt, originAt, originOf } from "@/lib/derivations";
-import type { DocumentAt } from "@/lib/types";
 import { useViewedLineage } from "@/lib/state/lineage";
 import { useViewedDashboard } from "@/lib/state/dashboard";
 import { usePins, useViewed } from "@/lib/state/workspace";
@@ -81,27 +80,24 @@ function changesOf(
 
 const bare = (address: string): Pin => ({ address, lens: null, samples: null });
 
-// The roster Leader reads, [origin, point, …pins], for `point` (null: the origin alone).
-export function useLeaderRoster(point: DocumentAt | null) {
+// The roster Leader reads, [origin, point, …pins], for the candidate at `point` (null: the origin alone).
+export function useLeaderRoster(point: string | null) {
   const viewed = useViewed();
   const viewedCycle = viewed?.address ?? null;
   const { index, treeRead } = useViewedLineage();
   const { dash } = useViewedDashboard();
   const { byAddress: lines } = useRegistry();
   const pins = usePins();
-  // The served address of the arm on the cycle that walked it, so an inherited arm is found where it ran.
-  const address = point
-    ? (dash?.line.find((a) => a.reading.arm.round === point.round && a.reading.arm.key === point.arm)?.address ?? null)
-    : undefined;
+  const landed = dash !== null;
   const subjectAt = useCallback((at: string) => servedSubject(lines.get(at)) ?? servedSubject(index.byAddress.get(at)), [lines, index]);
   // The viewed tree lands first: most pins are its own.
   const unheld = treeRead.status === "loading" ? [] : [...new Set(pins.map((p) => p.address))].filter((at) => subjectAt(at) === null);
   const pinned = shownData(useRead(unheld.length > 0 ? pinnedRead(unheld) : null));
   return useMemo(() => {
-    const placed = address ? candidateAt(index, address) : null;
+    const placed = candidateAt(index, point);
     // A refused proposal measured no individual: there is no point to read beside the origin.
     const shown = placed?.facts.reading.end === "invalid" ? null : placed;
-    const origin = viewedCycle === null || address === null ? null : shown ? originOf(index, shown) : address === undefined ? originAt(index, viewedCycle) : null;
+    const origin = !landed ? null : point === null ? originAt(index, viewedCycle) : originOf(index, shown);
     const lead = origin ? (shown && shown.address !== origin.address ? [bare(origin.address), bare(shown.address)] : [bare(origin.address)]) : [];
     const held = [...lead, ...pins.filter((p) => !lead.some((l) => samePin(l, p)))];
     const roster = held.map((pin, i): RosterEntry => {
@@ -118,16 +114,16 @@ export function useLeaderRoster(point: DocumentAt | null) {
       };
     });
     return { roster, placed, lead: lead.length, attached: dash?.producer.attached === true };
-  }, [index, lines, viewedCycle, address, pins, subjectAt, pinned, dash?.producer.attached]);
+  }, [index, lines, viewedCycle, landed, point, pins, subjectAt, pinned, dash?.producer.attached]);
 }
 
 // The pins Leader reads, each in its roster ink: the marks the bars and the Forest paint.
 export function usePinMarks(): readonly { address: string; ink: string }[] {
-  const { roster } = useLeaderRoster(useObserveSubject().point);
+  const { roster } = useLeaderRoster(useObserveSubject().point?.address ?? null);
   return useMemo(() => roster.filter((r) => r.pinned).map((r) => ({ address: r.pin.address, ink: r.ink })), [roster]);
 }
 
-export function useLeaderEvidence(point: DocumentAt | null, ask: EvidenceAsk): LeaderEvidence {
+export function useLeaderEvidence(point: string | null, ask: EvidenceAsk): LeaderEvidence {
   const { roster, placed, lead, attached } = useLeaderRoster(point);
   const subjects = useMemo(() => roster.flatMap((r) => (r.subject === null ? [] : [r.subject])), [roster]);
   // The origin's evaluator grades the read: a pin under another formula reads unread beside it.

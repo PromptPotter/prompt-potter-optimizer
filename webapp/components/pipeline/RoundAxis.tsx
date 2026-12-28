@@ -1,12 +1,12 @@
 import { useEffect, useRef } from "react";
-import { setViewKeys, useRound } from "@/lib/state/workspace";
-import { useViewedDashboard } from "@/lib/state/dashboard";
+import { setViewKeys } from "@/lib/state/workspace";
+import { useViewedDashboard, useViewedRound } from "@/lib/state/dashboard";
 import { cx } from "@/lib/cx";
 import { roundLabel } from "@/lib/derivations";
 
 export function RoundAxis() {
   const { dash } = useViewedDashboard();
-  const selectedRound = useRound();
+  const selectedRound = useViewedRound();
   const setSelectionForRound = (round: number | null) => setViewKeys({ round, observe: null });
   const completed = dash?.round_axis.completed ?? [];
   const liveRound = dash?.round_axis.live ?? null;

@@ -5,7 +5,7 @@ import { ARM_END_INFO, type ServedArm, type ServedDashboard } from "@/lib/api/ty
 import type { CellsPreset } from "@/lib/hooks/useCells";
 import { useViewedDashboard } from "@/lib/state/dashboard";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
-import { armSpec } from "@/lib/derivations";
+import { armSpec, candidateOn } from "@/lib/derivations";
 import { unitPlural } from "@/lib/format";
 import {
   Badge,
@@ -27,10 +27,6 @@ export function MeasurementRun({
   const viewed = useViewed();
   const pick = usePick();
   const address = viewed?.address ?? null;
-  const onSelectCandidate = (c: ServedArm | null): void => {
-    const arm = c?.reading.arm;
-    pickCandidate(arm ? { round: arm.round, arm: arm.key } : null);
-  };
   const {
     unfiled: isLiveView,
     read: roundRead,
@@ -69,7 +65,9 @@ export function MeasurementRun({
     </section>
   );
 
-  function arms({ measured_unit: unit, line }: ServedDashboard) {
+  function arms(dash: ServedDashboard) {
+    const { measured_unit: unit, line } = dash;
+    const held = candidateOn(dash, pick);
     return (
     <>
       <div className="rsv-filters">
@@ -92,9 +90,10 @@ export function MeasurementRun({
           const invalid = end === "invalid";
           // An invalid arm never started a walk: it renders as its served end below, never as a stop.
           const early = reading.walked_short ? end : null;
-          const unreplayed = isLiveView && line.find((l) => l.reading.arm.key === arm.key && l.reading.arm.round === round)?.unreplayed;
+          const row = line.find((l) => l.reading.arm.key === arm.key && l.reading.arm.round === round);
+          const unreplayed = isLiveView && row?.unreplayed;
           const fitness = reading.own?.fitness?.point ?? null;
-          const isCandSelected = pick?.round === arm.round && pick.arm === arm.key;
+          const isCandSelected = held !== null && held === row;
           const { cached, cached_share: cachedShare } = reading.samples;
           // Served on the arm: `""` when absent, never a placeholder read as the optimizer's words.
           const changes = reading.changes_description;
@@ -107,7 +106,7 @@ export function MeasurementRun({
               <button
                 type="button"
                 className="rsv-group-head"
-                onClick={() => onSelectCandidate(isCandSelected ? null : c)}
+                onClick={() => pickCandidate(isCandSelected || !row ? null : row.address)}
                 aria-pressed={isCandSelected}
               >
                 <span className="rsv-cand-label">{arm.label}</span>

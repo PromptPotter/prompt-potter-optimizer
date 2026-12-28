@@ -18,7 +18,7 @@ from promptpotter.application.pipeline_resolve import (
 )
 from promptpotter.domain.bench import partition_bank, upload_bench
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE
-from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
+from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, OriginResolution, UploadBasis
 from promptpotter.domain.draft_edit import EditDraftPatch, NodeOutputEdit
 from promptpotter.domain.layer_fold import Layer, fold_layers
 from promptpotter.domain.origin_provenance import Provenance
@@ -96,7 +96,18 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         provenance["task_description"] = Provenance.CONFIRMED
     if patch.answers:
         changes["unread"] = True
-    edited = draft.patch(provenance, answered=patch.answers or (), **changes)
+    settled = {*provenance, *(() if patch.fixed_answers is None else ("fixed_answers",))}
+    settled |= {
+        f"node.{node}.model" for node, laid in _block(sent.get("pipeline_overlay")).items() if "model" in _block(laid)
+    }
+    raised = [command.payload.patch for command in draft.resolution.raised]
+    # A column the turn did not propose makes another task of the rows: nothing it said stands.
+    retold = any(
+        getattr(patch, key) not in {None, getattr(draft, key), *(getattr(said, key) for said in raised)}
+        for key in ("column_query", "column_ground_truth")
+    )
+    changes["resolution"] = OriginResolution() if retold else draft.resolution.past(settled, patch.answers or ())
+    edited = draft.patch(provenance, **changes)
     if changes.keys() & {"column_query", "column_ground_truth"} or sent.keys() & {"dataset_split", "run_seed"}:
         edited = await asyncio.to_thread(drafted_split, stores, edited)
     return edited, served

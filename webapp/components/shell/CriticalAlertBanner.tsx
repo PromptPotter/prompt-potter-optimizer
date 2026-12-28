@@ -1,13 +1,12 @@
 import { FailureLine, Said } from "@/components/ui";
 import { BACKEND_REACHABILITY_INFO, TONES, type Said as SaidRow } from "@/lib/api/types";
 import { activeRead, healthRead, meRead } from "@/lib/api";
-import { commands } from "@/lib/api/commands";
 import { cx } from "@/lib/cx";
-import { useCommand } from "@/lib/hooks/useCommand";
 import { useBackend } from "@/lib/hooks/useConnector";
 import { failureOf, readyData, useRead } from "@/lib/hooks/useRead";
 import { connectionSaid, useViewedDashboard } from "@/lib/state/dashboard";
 import { useRegistry } from "@/lib/hooks/useRegistry";
+import { useRunControl } from "@/lib/hooks/useRunControl";
 import { useChosen, useGoneAddress, useViewed } from "@/lib/state/workspace";
 
 // The pinned line: the connection's own row, else the loudest of the run's served `said`, its
@@ -19,7 +18,7 @@ export function CriticalAlertBanner() {
   const goneAddress = useGoneAddress();
   const registryFailure = failureOf(useRegistry().read);
   const pointerFailure = failureOf(useRead(activeRead()));
-  const pause = useCommand<"pause">("critical-alert", address);
+  const run = useRunControl();
   const { health } = useBackend();
   const page = readyData(useRead(healthRead()))?.webapp ?? null;
   // Served to the host alone, who can upgrade the install; a newer release is the About tab's line.
@@ -52,22 +51,18 @@ export function CriticalAlertBanner() {
       aria-atomic="true"
     >
       <Said tone={said.tone} label={said.label} value={said.value} sub={said.sub} detail={said.detail} />
-      {said.key === "round_critical" && dash?.admission.offers === "pause" && address ? (
+      {said.key === "round_critical" && run?.running ? (
         <>
           <button
             type="button"
             className="critical-alert-stop"
-            disabled={pause.pending !== null}
-            onClick={() =>
-              void pause.run("pause", () =>
-                commands["pause"]({ address }),
-              )
-            }
+            disabled={run.pending}
+            onClick={run.toggle}
             aria-label="Pause the campaign"
           >
             Pause
           </button>
-          <FailureLine failure={pause.failure} className="critical-alert-failure" />
+          <FailureLine failure={run.failure} className="critical-alert-failure" />
         </>
       ) : null}
     </div>

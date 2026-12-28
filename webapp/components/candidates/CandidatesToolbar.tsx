@@ -81,7 +81,7 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
   };
   // The pick under the viewed samples is the pin this toggle writes; a candidate takes no lens
   // (`cycle_paths.py::Subject.parse` refuses one off a cycle).
-  const pickPin = pick && { address: pick.address, lens: null, samples: keys.samples?.length ? keys.samples : null };
+  const pickPin = pick && { address: pick, lens: null, samples: keys.samples?.length ? keys.samples : null };
   const pinned = !!pickPin && pins.some((p) => samePin(p, pickPin));
   const overlapNext = [
     hasOverlap

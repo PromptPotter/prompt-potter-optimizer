@@ -95,21 +95,17 @@ class OriginResolution(StrictModel):
         asked = [] if self.last_resolution is None else self.last_resolution.questions
         return [question.prompt for question in asked if question.field == "task_description"]
 
-    def past(self, settled: Collection[str], changed: Collection[str], answered: Collection[str]) -> OriginResolution:
-        """What an edit leaves of it: less each question it *answered*, each proposal and question on a field it
-        *settled*, and each proposal over the config it *changed*; nothing past a change of columns, which every word
-        of it read."""
-        if self.last_resolution is None or {"basis", "column_query", "column_ground_truth"} & set(changed):
-            return OriginResolution()
-        turn = self.last_resolution
+    def past(self, settled: Collection[str], answered: Collection[str]) -> OriginResolution:
+        """What an edit leaves of it: less each question it *answered*, and each proposal and question on a field it
+        *settled*."""
+        if (turn := self.last_resolution) is None:
+            return self
         standing = set(self.task_questions()) - set(answered)
         questions = [asked for asked in turn.questions if asked.prompt in standing or asked.field not in settled]
-        moot = "config" in changed
-        raised = [
-            c for c in self.raised if c.field not in settled and not (moot and c.payload.patch.config is not None)
-        ]
         return OriginResolution(
-            last_resolution=turn.model_copy(update={"questions": questions, "recap": ""}), raised=raised
+            last_resolution=turn.model_copy(update={"questions": questions, "recap": ""}),
+            raised=[c for c in self.raised if c.field not in settled],
+            degraded_cause=self.degraded_cause,
         )
 
 
@@ -158,7 +154,7 @@ class DraftFile(HeldDraft):
     unread: bool = False
     # A resolver turn has run on it: an edit keeps it, so a reopen reviews, never re-resolves.
     resolver_ran: bool
-    # What the last turn left and no edit since has answered (`patch`).
+    # What the last turn left and no edit since has answered (`OriginResolution.past`).
     resolution: OriginResolution = Field(default_factory=OriginResolution)
 
     def at(self, draft_id: str) -> DraftFile:
@@ -201,16 +197,12 @@ class DraftFile(HeldDraft):
             committed[node.name] = fields
         return committed
 
-    def patch(
-        self, provenance: dict[str, Provenance] | None = None, *, answered: Collection[str] = (), **changes: object
-    ) -> DraftFile:
-        """Every edit leaves what it did not answer of the last turn (`OriginResolution.past`), which a turn's own patch
-        sets; another target column clears what was said of the old one's answers."""
+    def patch(self, provenance: dict[str, Provenance] | None = None, **changes: object) -> DraftFile:
+        """Another target column clears what was said of the old one's answers."""
         retargeted = changes.get("column_ground_truth", self.column_ground_truth) != self.column_ground_truth
         return self.model_copy(
             update={
                 "updated_at": utcnow_iso(),
-                "resolution": self.resolution.past(provenance or {}, changes, answered),
                 **({"fixed_answers": None} if retargeted else {}),
                 "field_provenance": {**self.field_provenance, **(provenance or {})},
                 **changes,

@@ -17,9 +17,9 @@ export interface SubjectView {
   // Rows flipped from their list's default, under the subject the list reads: a sidebar row
   // starts closed, under its campaign; a Files folder starts open, under its cycle.
   flipped: readonly string[];
-  // The cycle and pick last chosen on the campaign (`address.ts::formatPick`'s spelling).
+  // The cycle and pick last chosen on the campaign (its address).
   viewedCycle: string | null;
-  viewedPick: string | null;
+  viewedCandidate: string | null;
   // The top-level cycle it ran under (`HierarchyCycle.owner`): the listing says whether it still stands.
   viewedRoot: string | null;
   // Lane keys (cycle addresses), the same space `lineage-tree.ts::freed` matches.
@@ -75,7 +75,7 @@ const count = (x: unknown) => typeof x === "number" && Number.isFinite(x);
 const FIELDS: Fields<SubjectView> = {
   flipped: { initial: [], stored: strings },
   viewedCycle: { initial: null, stored: key },
-  viewedPick: { initial: null, stored: key },
+  viewedCandidate: { initial: null, stored: key },
   viewedRoot: { initial: null, stored: key },
   expandedLanes: { initial: [], stored: strings },
   expandedForLane: { initial: null, stored: key },
@@ -200,7 +200,7 @@ export function setViewState(address: string | null, patch: Partial<SubjectView>
 // A cycle confirmed gone: memory would restore it on the next visit of whichever campaign holds it.
 export function forgetViewed(cycle: string): void {
   for (const [address, { viewedCycle }] of Object.entries(store.get().subjects)) {
-    if (viewedCycle === cycle) setViewState(address, { viewedCycle: null, viewedPick: null, viewedRoot: null });
+    if (viewedCycle === cycle) setViewState(address, { viewedCycle: null, viewedCandidate: null, viewedRoot: null });
   }
 }
 

@@ -11,8 +11,7 @@ import {
   READING_STATE_INFO,
   VERIFY_STRATEGY_LABELS,
 } from "@/lib/api/types";
-import type { DocumentAt } from "@/lib/types";
-import { COPY_WITHOUT_CELLS, liftOf, searchpointCopyChoices, servedArm } from "@/lib/derivations";
+import { candidateOn, COPY_WITHOUT_CELLS, liftOf, searchpointCopyChoices, servedArm } from "@/lib/derivations";
 import { PLACEHOLDER, sideTone } from "@/lib/format";
 import { useCells } from "@/lib/hooks/useCells";
 import type { OriginChanges } from "@/lib/hooks/useLeaderEvidence";
@@ -31,11 +30,6 @@ import { SubjectHeadline } from "./SubjectHeadline";
 import { SubjectSignals } from "./SubjectSignals";
 import { VerifyAction } from "./VerifyAction";
 
-// The point an evidence subject resolved to, read where it ran.
-export function documentAtOf(s: SubjectReading): DocumentAt {
-  return { address: s.cycle.address, round: s.round, arm: s.candidate_id, label: s.label };
-}
-
 // What the searchpoint is read beside: the origin, its own evidence row, their pairing on shared cells,
 // and the config diff where the roster's keys are this pair's (absent for a pin: its values draw whole).
 export interface BesideOrigin {
@@ -52,26 +46,33 @@ const nothing = <Empty>Nothing measured yet.</Empty>;
 // THE reading of one searchpoint: its headline, signals, config and diff, facts, flips, cells, and its
 // verify and fork. Leader's body for the pick, a pin's detail for a pin, the Candidates pick's detail.
 export function SearchpointDocument({
+  cycle,
   at,
+  label,
   beside,
   head,
 }: {
-  at: DocumentAt | null;
+  // The cycle whose line serves the candidate, which its verify and fork are filed on.
+  cycle: string | null;
+  at: string | null;
+  label: string;
   beside: BesideOrigin | null;
   head?: ReactNode;
 }) {
-  const { dash } = useDashboard(at?.address ?? null);
-  const round = useRound(at?.address ?? null, at?.round ?? null);
-  const arm = servedArm(round.arms, at?.arm ?? null);
+  const { dash, read: dashRead } = useDashboard(cycle);
+  const line = candidateOn(dash, at);
+  const own = line?.reading.arm;
+  const round = useRound(cycle, own?.round ?? null);
+  const arm = servedArm(round.arms, own?.key ?? null);
   const reading = arm?.reading ?? null;
-  const { read: cellsRead } = useCells(
-    at && { address: at.address, candidateId: at.arm, round: at.round, scope: "cycle" },
-  );
+  const preset = cycle && own ? { address: cycle, candidateId: own.key, round: own.round, scope: "cycle" as const } : null;
+  const { read: cellsRead } = useCells(preset);
   const measured = shownData(cellsRead)?.cells;
   const copies = useMemo(() => (arm ? searchpointCopyChoices(arm, measured ?? []) : []), [arm, measured]);
   const [cells, setCells] = useState(false);
-  if (at === null) return nothing;
-  const line = dash?.line.find((a) => a.reading.arm.key === at.arm && a.reading.arm.round === at.round);
+  if (cycle === null || line === null || preset === null) {
+    return <ReadState read={dashRead} subject="the searchpoint" idle={nothing}>{() => nothing}</ReadState>;
+  }
   const shown = beside?.shown ?? null;
   const pending = round.unfiled
     ? "Scoring in progress — the spec and its numbers appear as this searchpoint's samples land."
@@ -84,7 +85,7 @@ export function SearchpointDocument({
       <div className="subject-head">
         <SubjectHeadline reading={reading} />
         {head}
-        <CopyButton choices={copies} title={`Copy ${at.label}`} />
+        <CopyButton choices={copies} title={`Copy ${label}`} />
       </div>
       {reading?.why && <p className="text-dim-sm">{reading.why}</p>}
       <ReadState
@@ -96,20 +97,20 @@ export function SearchpointDocument({
         {() =>
           arm &&
           (beside?.changes !== undefined ? (
-            <SubjectDiff label={at.label} arm={arm} changes={beside.changes} read={beside.read} />
+            <SubjectDiff label={label} arm={arm} changes={beside.changes} read={beside.read} />
           ) : (
             <NodeSurface
               node={null}
               prompts={arm.prompts ?? {}}
               overlay={arm.resolved_params ?? {}}
-              address={at.address}
+              address={cycle}
               mode="values"
               compact
             />
           ))
         }
       </ReadState>
-      <ArmFacts address={at.address} reading={reading} line={line} />
+      <ArmFacts address={cycle} reading={reading} line={line} />
       {beside && (
         <SubjectFlips
           vsOrigin={beside.vsOrigin}
@@ -118,23 +119,20 @@ export function SearchpointDocument({
               ? { scored: shown.n_cells, expected: shown.expected_samples }
               : null
           }
-          before={beside.origin && documentAtOf(beside.origin)}
-          after={at}
+          before={beside.origin}
+          after={shown}
         />
       )}
       <div className="inspector-actions">
         <Button variant="ghost" aria-expanded={cells} onClick={() => setCells((c) => !c)}>
           Cells
         </Button>
-        {/* The point's own address: an L4 inner searchpoint is refused, never forked at the outer cycle. */}
-        <VerifyAction at={at} />
-        <SteerForkAction at={at} />
+        <VerifyAction cycle={cycle} candidate={line} label={label} />
+        <SteerForkAction cycle={cycle} candidate={line} label={label} />
       </div>
       {cells && (
         <div className="inspector-samples">
-          <MeasurementsPane
-            preset={{ address: at.address, candidateId: at.arm, round: at.round, scope: "cycle", groupBy: "none" }}
-          />
+          <MeasurementsPane preset={{ ...preset, groupBy: "none" }} />
         </div>
       )}
     </div>
@@ -148,7 +146,7 @@ function ArmFacts({
 }: {
   address: string;
   reading: ArmReading | null;
-  line: Candidate | undefined;
+  line: Candidate;
 }) {
   const parts = useCycleAt(address)?.facts.graded_parts;
   if (reading === null) return null;
@@ -171,10 +169,10 @@ function ArmFacts({
           }
         />
       )}
-      <CheckFact k="verify" check={line?.verify} hint="On search cells its rounds never measured." />
+      <CheckFact k="verify" check={line.verify} hint="On search cells its rounds never measured." />
       <CheckFact
         k="bench · held out"
-        check={line?.bench}
+        check={line.bench}
         hint="This same searchpoint on the held-out bench set: questions no round of the search ever read, so no candidate was chosen on them. A different set of questions from the level above, so the two are not differenced. Any bench lift is against the ORIGIN, not the adopted."
       />
       {paired != null && overAdopted != null && (
@@ -216,7 +214,7 @@ function ArmFacts({
 
 // A pass beside its rounds: in flight, read, or failed as its served row words it (a fault sounds, any other
 // reason stays quiet).
-function CheckFact({ k, check, hint }: { k: string; check: Check | null | undefined; hint: string }) {
+function CheckFact({ k, check, hint }: { k: string; check: Check | null; hint: string }) {
   if (check == null) return null;
   const { failed_as: failed, level, reading, rows, scored, state } = check;
   if (failed != null) {
