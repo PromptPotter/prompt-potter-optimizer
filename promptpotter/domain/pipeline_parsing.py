@@ -337,8 +337,8 @@ def _wire_node(name: str, declared: object, *, author: InputAuthor) -> _Node | N
     )
 
 
-def parse_manifest(manifest: PipelineManifest, schemas: Mapping[str, object]) -> PipelineSchema:
-    """Each prompt a manifest resolves is an `OptimizerPromptTemplate`, so its loci are that class's. Of a row's
+def parse_manifest(manifest: PipelineManifest, schemas: Mapping[str, object], menu: Sequence[str]) -> PipelineSchema:
+    """*menu* is what its nodes are offered (`registry.py::menu`). Each prompt a manifest resolves is an `OptimizerPromptTemplate`, so its loci are that class's. Of a row's
     `optimizer` block the menus of its other keys alone are this schema's: `param_keys`, and a menu on one, are what an
     OUTER run may write."""
     fields = list(OptimizerPromptTemplate.RENDER_ORDER)
@@ -352,9 +352,7 @@ def parse_manifest(manifest: PipelineManifest, schemas: Mapping[str, object]) ->
         ]
         for config in [NodeCall.model_validate(strip_lone_surrogates(node.config.laid_keys()))]
     }
-    return _parsed(
-        nodes, manifest.pipelines, schemas, prompts, "", manifest.available_models, author=InputAuthor.OPERATOR
-    )
+    return _parsed(nodes, manifest.pipelines, schemas, prompts, "", list(menu), author=InputAuthor.OPERATOR)
 
 
 def _parsed(

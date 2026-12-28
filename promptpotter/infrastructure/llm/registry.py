@@ -2,22 +2,14 @@ import hashlib
 from pathlib import Path
 
 from promptpotter.config.settings import settings
-from promptpotter.domain.spend import draws_coupon
-from promptpotter.infrastructure.llm.base import ProviderKey, SendPacing
-from promptpotter.infrastructure.llm.model_catalogue import catalogue
+from promptpotter.infrastructure.llm.base import ProviderKey
+from promptpotter.infrastructure.llm.model_catalogue import MenuSeat, catalogue
 from promptpotter.infrastructure.llm.openai_compat import OpenAICompatibleClient, ProviderSpec
-from promptpotter.infrastructure.llm.send_pacing import build_rate_limiter
-from promptpotter.infrastructure.store.root import Root, SendPacings
+from promptpotter.infrastructure.llm.send_pacing import Backpressure
+from promptpotter.infrastructure.store.root import Root
 
 _OPENAI_COMPAT_SPECS: dict[str, ProviderSpec] = {
-    "groq": ProviderSpec(
-        "Groq",
-        "GROQ_API_KEY",
-        base_url="https://api.groq.com/openai/v1",
-        timeout=60.0,
-        # Its `x-ratelimit-limit-requests` is the per-DAY cap.
-        rpm_header=None,
-    ),
+    "groq": ProviderSpec("Groq", "GROQ_API_KEY", base_url="https://api.groq.com/openai/v1", timeout=60.0),
     "openai": ProviderSpec(
         "OpenAI", "OPENAI_API_KEY", base_url="https://api.openai.com/v1", max_tokens_key="max_completion_tokens"
     ),
@@ -69,26 +61,23 @@ def keyed_specs() -> dict[str, tuple[ProviderSpec, str]]:
     }
 
 
+def menu(home: Path, seat: MenuSeat) -> dict[str, tuple[str, ...]]:
+    """Each model offered at *seat*, in the file's order, with the levels a free account may run it at there."""
+    return {m: free for m, seats in catalogue(home).menu.items() if (free := seats.get(seat)) is not None}
+
+
 def default_routes(home: Path) -> dict[str, dict[str, list[str]]]:
     """Per gateway: a route names a gateway's hosts, so a direct provider takes none."""
     pins = {
         m: list(route)
-        for m, r in catalogue(home).items()
+        for m, r in catalogue(home).models.items()
         if r.profile is not None and (route := r.profile.default_route)
     }
     return {name: pins for name, spec in _OPENAI_COMPAT_SPECS.items() if spec.gateway and pins}
 
 
-def _send_pacing(pacings: SendPacings, provider: str, key: ProviderKey) -> SendPacing:
-    """The caps are the box's provider accounts': an account's own key learns its own."""
-    account = hashlib.sha256(key.secret.get_secret_value().encode()).hexdigest()
-    caps = (pacings.rate_limits.get(provider) or []) if draws_coupon(key.paid_by) else []
-    rpm, tpm = (caps[0] if len(caps) > 0 else None, caps[1] if len(caps) > 1 else None)
-    return pacings.of((provider, account, key.paid_by), lambda: SendPacing(build_rate_limiter(rpm, tpm)))
-
-
 def get_llm_client(provider: str, key: ProviderKey, root: Root) -> OpenAICompatibleClient:
-    """A client for one resolution, sharing its ACCOUNT's pacing across clients and cycles, in the
+    """A client for one resolution, sharing its ACCOUNT's brakes across clients and cycles, in the
     book *root* holds, and pricing off its home's lists.
 
     The key is the caller's resolution (`wallet.py::paying_key`), never
@@ -97,6 +86,6 @@ def get_llm_client(provider: str, key: ProviderKey, root: Root) -> OpenAICompati
     if spec is None:
         valid = ", ".join(sorted(_OPENAI_COMPAT_SPECS))
         raise ValueError(f"Unknown LLM provider: {provider!r}. Valid: {valid}.")
-    return OpenAICompatibleClient(
-        key, _send_pacing(root.pacings, provider, key), provider=provider, spec=spec, home=root.home
-    )
+    account = (provider, hashlib.sha256(key.secret.get_secret_value().encode()).hexdigest(), key.paid_by)
+    brakes = root.pacings.of(account, dict[str, Backpressure])
+    return OpenAICompatibleClient(key, brakes, provider=provider, spec=spec, home=root.home)

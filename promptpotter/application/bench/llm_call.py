@@ -1,7 +1,6 @@
 import functools
 import time
 import uuid
-from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
@@ -9,7 +8,6 @@ from typing import Any, cast
 from pydantic import BaseModel
 
 from promptpotter.domain.arms import Replied
-from promptpotter.domain.campaign import DeterminismClamp
 from promptpotter.domain.failures import OptimizerPromptParseError
 from promptpotter.domain.optimizer_template import (
     NO_INJECTIONS,
@@ -17,7 +15,6 @@ from promptpotter.domain.optimizer_template import (
     InjectionBreakdown,
     OptimizerPromptTemplate,
 )
-from promptpotter.domain.pipeline_overlay import pinned_route
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.records.llm_calls import REPLY_KINDS, FiledReply, LLMCallRecord, LLMCallStartRecord
 from promptpotter.domain.spend import Budget, TokenAccount
@@ -38,16 +35,18 @@ from promptpotter.shared.errors import OptimizerTimeoutError
 
 @dataclass(frozen=True, kw_only=True)
 class LLMCallContext:
-    # The calling node, its config and the template that config runs, as one selection resolved them.
+    # The calling node, its finished call and the template that call runs, as one selection resolved them.
     node: str
     config: NodeCall
     template: OptimizerPromptTemplate
     cache: LLMReuseCache
-    # The run's clamp (`run_clamp`), and the seed drawn per call off it (`Cycle.rng`), which keys
-    # the reuse cache; both None outside a run.
-    clamp: DeterminismClamp | None
+    # Drawn per call (`Cycle.rng`), it keys the reuse cache; ``None`` outside a run.
     seed: int | None
     round_num: int | None = None
+
+    @property
+    def sent(self) -> NodeCall:
+        return self.config if self.seed is None else self.config.model_copy(update={"seed": self.seed})
 
 
 # What a node declaring no temperature samples at.
@@ -72,7 +71,7 @@ def _ledger_reasoning(text: str) -> str:
 async def _chat_under_deadline(
     llm_client: OpenAICompatibleClient, request: ChatRequest, *, node_label: str
 ) -> LLMResponse:
-    """Bounds the provider WORKING: held time (throttle, rate limiter, 5xx backoff) is given back."""
+    """Bounds the provider WORKING: held time (throttle, 5xx backoff) is given back."""
     budget = SendBudget(OPTIMIZER_CALL_DEADLINE_S * _MAX_ROUND_TRIPS_PER_CALL, attempts=SEND_ATTEMPTS)
     try:
         async with budget.clock:
@@ -110,28 +109,6 @@ class _Call:
     def client(self) -> OpenAICompatibleClient:
         """Resolved only for a send: a replay goes out on no key, so no coupon refuses it."""
         return keyed_client(self.provider)
-
-
-def _merged_config(context: LLMCallContext, model: str) -> NodeCall:
-    laid: dict[str, object] = {}
-    # The determinism clamp goes LAST: it must beat every per-call setting, steered temperature included.
-    if (clamp := context.clamp) is not None:
-        laid |= clamp.model_dump(exclude_none=True, exclude={"route_order"})
-        # A route names one model's hosts: it pins only a call to the model it keys.
-        if hosts := (clamp.route_order or {}).get(model):
-            laid["route_order"] = hosts
-    # Except the call's own draw, drawn FROM the clamp's seed: it keys the call on every provider.
-    if context.seed is not None:
-        laid["seed"] = context.seed
-    return context.config.model_copy(update=laid)
-
-
-def routed(config: NodeCall, routes: Mapping[str, Mapping[str, list[str]]]) -> NodeCall:
-    """Keyed and sent as the host it gets, as a target node is (`pin_default_routes`): a run's
-    calls on the routes its resolution pinned, a call outside one on the host's."""
-    if route := pinned_route(config.model, config.route_order, config.provider, routes):
-        return config.model_copy(update={"route_order": route})
-    return config
 
 
 def _sampled_at(merged: NodeCall) -> float:
@@ -256,8 +233,8 @@ async def _asked(
 ) -> tuple[str, Answered]:
     node = context.node
     _reply_kind(response_model)
-    provider, model = context.config.answered_by()
-    merged = _merged_config(context, model)
+    merged = context.sent
+    provider = merged.answered_by()[0]
     call = _Call(
         label=node,
         provider=provider,
@@ -298,11 +275,11 @@ async def call_bound(
     context: LLMCallContext, reply: type[BaseModel], filled: FilledPrompt, *, user_content: str | None, home: Path
 ) -> Budget:
     """The most `answer` may cost, nothing sent: each round trip its parse ladder may take, at its request's bound."""
-    provider, model = context.config.answered_by()
+    provider = context.config.answered_by()[0]
     if (spec := openai_compat_spec(provider)) is None:
         return Budget()
     messages = _messages(filled.compose(context.template), user_content)
-    bound = await request_bound(home, spec, provider, _request(_merged_config(context, model), messages, reply))
+    bound = await request_bound(home, spec, provider, _request(context.sent, messages, reply))
     return bound.budget.times(_MAX_ROUND_TRIPS_PER_CALL)
 
 

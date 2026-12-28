@@ -26,66 +26,24 @@ Direction: [`backbone-v2.md`](backbone-v2.md); what is left of it is ordered bel
    - the engine ships only `retune`, and a host-edited model catalogue supplies new models' capabilities
      and prices.
 
-**Block picker:** the pool pick already rides the draft. What is left: earned blocks offered at
-check-in, their lift and n kept, the origin field's snippet ids served, the provenance chip.
+**Block picker:** the pool is one setting, `block_pool`'s `active`, empty as shipped. What is left: earned blocks
+offered at check-in, their lift and n kept, the provenance chip.
 
 ### Forks left to the operator
 
-**Forks that block a debt root** (each names the root of [`code-debt-cleanup.md`](code-debt-cleanup.md) it blocks; a
-blocked root is asked before any free chain is picked):
+**Decided for the debt roots** (each stands in the code; none is asked again):
 
-- **R03 — where a launch past its account's own limit waits (DONE, ded477040; DECIDED 2026-12-17: it queues):** behind the
-  account's own runs, and starts by itself when both the account and the machine have a free slot. The host's
-  limit is the machine's capacity, read live.
-- **R04, then R01 and R06 — `LaunchRequest` and `Launched` go (DECIDED 2026-12-11: yes):** the mint runs in the job's process, which moves a
-  REST mint's refusal to the job's ended line (no ledger row of its own; R04's first row states it).
-- **The fork-mint landing's wipe (DECIDED 2026-12-11), superseded 2026-12-23**: no data is ever migrated, so no fork
-  translates; run data that no longer loads goes with `land-data --reset`
-  ([`../decisions.md`](../decisions.md) § 0011).
-- **R08 — notices as box lines (DECIDED 2026-12-11: no):** the chain's verdict was that it deletes no caller state; if no, R08 is its two rows.
-- **R01 — a last launch's refusal never withholds the offer (DECIDED 2026-12-12)**: `RunAdmission.refused_with` is
-  history, cleared by the next claim; what bars a launch is its handler's def run dry, served as the admission's
-  `refusal`; the CLI and the webapp word it `Last launch refused:` beside `next: resume`, and where the offer's own
-  `refusal` says the same, the admission serves it as that alone (`RunAdmission.of`).
-- **R15 — a run's budget is read live, where it was laid per round boundary (DECIDED 2026-12-11: a raise binds at
-  once)** (launch-lines, 12-10): `Session.run_budget` reads the job's standing budget each time it is asked. Before,
-  the runner laid it once at each round boundary, so a budget raised mid-round now binds inside that round. No leg
-  moved. **Re-test:** `tests/journeys/test_served_leg.py::test_a_limit_moved_mid_run_binds_the_running_book_and_the_loop`:
-  the next round's entry reads the round cap, the next send the money caps.
-- **R16β — a hold is what the node's declared caps can spend (DECIDED 2026-12-16: all as recommended)** (r16,
-  12-15): R16 splits; R16α, a money sum is never rounded, landed with r16. **D1:** holds stay worst-case, and a send
-  blocked only by others' holds waits. **D2:** an agent episode's context limit is declared in its node config,
-  enforced by its adapter, and its hold is sized on it. **D3:** an L4 outer row carries as
-  `step_tokens` what its inner run read, wrote and incurred, replays included; older banked rows keep the bill they
-  were filed with. **D5:** a replay of unknown price under a Compare campaign's cap
-  meters at the most its node's caps allow, served unpriced. **D6:** a banked reply records its sends that closed
-  unread, and the reuse cache's older entries are cleared at that landing (the operator's word). **D6 for a cell row
-  (DECIDED 12-16, as recommended):** a dropped cell POST is resent (h16c), so a resent cell's cost reads unknown as a
-  reply's does. Judged by holdouts h16b (`scn/r16b`), h16c and h16d.
-  **D1 and D2 DONE** (r16b with r16b2, 12-16): a send held out only by others' holds waits for its book's next
-  write (a cell's first send with its scoring phase, in the phase's order), and the planner reads every level the
-  door refuses on; a Harbor node declares `context_limit` and its episode is held at it. **D3:** its key half landed (r16e
-  link A, 12-16: the landing key hashes the report an outer cell is held to); no older row's steps are rebuilt, since
-  no data is migrated (§ 0011, 12-23). **D5
-  and D6 DONE** (r16c, 12-17): an unread replay meters at `(unread_sends+1)×` its node's or request's bound, or is
-  refused `no_rate`; a banked reply and a cell row count their sends that closed unread; older rows read unknown,
-  but L4 outer rows, which make no request of their own, read `0`. Standing, by design: on `capo/dropped-replayed` the
-  sending campaign closes its dropped send as a `release` at no cost, while a campaign replaying that cell meters it
-  `unread` at its bound ($0.038568, twice the node figure).
-- **R21 — an authored arm reaches `l1_generate.answer_format` (DONE; DECIDED 2026-12-11: the operator seat may write
-  the output contract's prose)** (authored trec round 1, 12-10): an L4 outer's levers are the inner node's own
-  `prompt_fields` less `optimizer_template.py::INJECTED_FIELD`, so `bench/children.py::carried_writes` admits the
-  operator's write to the held field and the inner `l1_generate` sends it; the proposer is still refused it
-  (`bundle.py::L1_HELD_PROMPT_FIELDS`). Existing L4 outer campaigns re-measure their origin. **Re-test:** the offline
-  leg `potter/l4-authored`, `authored_arm_measured_inner`.
-- **R24 — served fields the browser never reads (DECIDED 2026-12-11: show the acted-on ones, drop the rest)**
-  (narrowed by x18-unread, 12-03; r24, 12-15): `p_served` counts only the schemas a client is served
-  (`complexity_ledger.py::_served`, never a request body), less what the config map reads by path. Shown since r24:
-  θ and its ruler, an estimate's se, a winner's standing, an overlap's triggers; the evidence read's unread readings
-  are gone. 10 stand: recorded or engine-read fields that leave the served view by a served model of its own or a
-  sentence built server-side (`VerifySaturated.already_measured`, `SpendRollup.total_incurred_usd`,
-  `UnreadPair.ranked_by`, and the like), plus `DashboardFacts.defaults_drift`, a masthead reader after R21. **Rides
-  with:** webd. **Re-test:** `p_served` is 0.
+- A launch past its account's own limit waits behind the account's own runs and starts by itself (12-17). A budget raised while a
+  run works binds at once (12-11). A last launch's refusal never withholds the offer (12-12); a refusal past START stands in the
+  cycle's stop and on its job's END line, two holders on purpose (12-24). Notices are files, no box lines (12-11).
+- Holds stay worst-case, and a send held out only by others' holds waits (12-16). By design a send is refused where only a sibling
+  run's reserve for its final check holds its room, since that run may wait on the asker.
+- An operator's own arm may write `l1_generate.answer_format`; the proposer may not (12-11). A served field nobody acts on is
+  dropped (12-11). A fork saves only what was changed (12-27).
+- The formula language holds no area under a curve and no spread over a family of lifts: a curve is read once, with its error
+  (`bench/line.py::read_curve`). The closed-set reading takes 6 of 8,051 hits wrongly and stands: a rule for them would read prose.
+- One process a seat is not planned. It would need the calls out and their pacing counted across processes, and a seat's pause,
+  spawner and hold handed over by its job's lines.
 
 **Taste and policy** (a chain leaves each as it stands): the
 visits analytics (**Decided 2026-11-27:** they stay in this repo) · whether resume
@@ -101,7 +59,7 @@ setting, not an optimizer axis; a reorder re-keys every cell) · the host assist
 
 **Kept on the operator's word** (2026-11-12; a survey proposes none of them again): the n8n and
 dbllmbench connectors; the grounding and simpleqa judges; SealQA (a Harbor source recipe);
-`halt_at_fitness`; the `block_access` modes; `schema_field_rename`; the three recombination routes
+`halt_at_fitness`; `schema_field_rename`; the three recombination routes
 (left to M13); archive and unarchive; the visits and the daily digest; the account trail; the Telegram
 admin bot.
 
@@ -184,9 +142,7 @@ KEY: it moves an optimizer's key, so all of these land together, before the next
 | Old way | What replaced it | Root |
 |---|---|---|
 | two counts of "has this moved" beside a log's own version | `FoldedLogs.version` | R25 |
-| closed candidates served twice in one answer | the line | R40 |
-| the check-in page's own copy of the draft | the served draft | R24 |
-| a stop button's act written in two files, and the raw button classes beside `ui/Button` | one hook, `ui/Button`; what looks different waits for the design session | R24 |
+| the raw button classes beside `ui/Button` | `ui/Button`; what looks different waits for the design session | one wire model per subject; a surface words nothing |
 
 **When a comparison is read, or the operator picks.** The landing that files the answer deletes the loser.
 
@@ -406,6 +362,10 @@ round.
 
 **Leads** (moved from the debt ledger, 2026-12-11; each enters it again only under a named root):
 
+- **Does asking each surviving edit its own questions pay for itself?** (operator, 2026-12-28: what counts is how much gets optimized
+  per cost.) The pass (`runner/measure.py`, `TARGETS_ASKED` 2) costs 5.3 to 5.5% more answers (14 paid runs). Measure: the same datasets
+  with and without it, by gain per dollar. "Without" is the critique not shown those answers, or the code before
+  the pass. Read so far, together with L2's new task: two draws on 14 seats, no harm and no gain shown (−0.4 ± 3.4, −1.9 ± 2.6 points).
 - **The warm gate counts no se_δ**: θ now reads each δ under its SE (`DeltaRuler.entries`), but the
   young-ruler joint MAP still shrinks δ̂ inward (slope 0.30 at 3 individuals per cell) and the warm
   gate warms on row counts alone. Root: δ by MML, or the warm gate reads se_δ. **Rides with:** readings' successor.
@@ -450,12 +410,14 @@ What is true of L4 is [`../concepts/l4.md`](../concepts/l4.md)'s. Owed:
      [#97](https://github.com/PromptPotter/prompt-potter-optimizer/issues/97)). Once L2 writes them (chain w97c), a
      run started at NPO's point under `escalation_ladder: full` screens variations of it on evidence.
    - **Across runs, L4 learns those parameters.** A layer's steer is a lever
-     (`application/optimizer_manifest.py::_steer_levers`), so the outer arms lay the same values, with NPO's start
+     (`application/optimizer_manifest.py::ManifestSelection.lever_schemas`), so the outer arms lay the same values, with NPO's start
      as the outer origin.
    - **Then L4 unfreezes structure, one switch at a time:** the keep rule, the selector, the race, the minibatch
      size. Each becomes an outer lever until L4 searches potter's full space rather than NPO's. A manifest row
      declares its levers (`optimizer.param_keys`), a knob or a key its member renders
      (`application/optimizer_contract.py::NodeMember.lever_schemas`); potter's election and race rows declare theirs.
+     Owed first: a lever on spend, since a run's cost counts in L4's score, and a served reading of how far a candidate
+     overlaps the gold answers, before any paid comparison of curated and raw transcripts.
 
    Structure moves across runs only, never within one, so every inner run measures one configuration. The scorer
    and the held-out cells are never a lever. The reading is where L4 lands against NPO's start and against potter's
@@ -467,11 +429,11 @@ What is true of L4 is [`../concepts/l4.md`](../concepts/l4.md)'s. Owed:
 Every optimizer's features as switchable members ([`../decisions.md`](../decisions.md) § 0007;
 `domain/pool.py::Pool`). Never a fifth sealed optimizer, a second overlay beside `optimization.nodes`, a pool written
 by a file edit, or a credit model steering before a reading shows it informative. A **pool** is a named
-set of one entry kind (`individual` · `block` · `shot`) that nodes draw from under an **access**
-(`off` · `open` · `closed`); a **variation node** turns parents and pool entries into arms. Owed, in
+set of one entry kind (`individual` · `block` · `shot`) that nodes draw from, as far as its `active` names;
+a **variation node** turns parents and pool entries into arms. Owed, in
 order: (1) `mix` on the opening node, a knob, then the mode head-to-head (PAID), matched on USD and
 cells, with a fresh individual as donor separating recombination from macro-mutation; (2) L4 reach,
-`mix` and access as levers (`application/optimizer_contract.py::NodeMember.lever_schemas`, declared by a
+`mix` as a lever (`application/optimizer_contract.py::NodeMember.lever_schemas`, declared by a
 manifest row's `optimizer.param_keys`), the instrument never; (3) a pool fed while a campaign runs, its writers declared, a write a record at a round boundary,
 a controlled arm taking none; (4) parent and survivor rules past `tournament`, ranked on θ alone, and the
 paper compositions (EvoPrompt, PhaseEvo, GEPA's merge). Never a shipped block library.

@@ -17,13 +17,6 @@ name: levi
 version: v1.0
 # Served to the optimizer picker: every knob value below is this paper's configuration.
 paper: 'Tanveer, "LEVI: Stronger Search Architectures Can Substitute for Larger LLMs in Evolutionary Search", arXiv 2605.09764'
-available_models:
-  - qwen/qwen3.7-flash
-  - openai/gpt-6-luna
-  - google/gemini-3-flash-preview
-  - deepseek/deepseek-v4-flash:nitro
-  - openai/gpt-oss-20b:nitro
-  - openai/gpt-oss-120b:nitro
 # The knobs a setup screen leads with, in order; presentation alone, outside the treatment.
 main:
   - proxy_css.size

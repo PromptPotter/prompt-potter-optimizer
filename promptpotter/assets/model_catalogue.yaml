@@ -1,10 +1,36 @@
 # The shipped model catalogue (`infrastructure/llm/model_catalogue.py`). The host's
-# `<data root>/model_catalogue.yaml` lies over it, per model and per section: a row there adds a
-# model or moves one of these with no release. A `profile` is MEASURED, read off a round whose
+# `<data root>/model_catalogue.yaml` lies over it key by key: a row there adds a model or moves one
+# of these with no release, and a `null` clears a key. A `profile` is MEASURED, read off a round whose
 # arms differ in `reasoning_effort`; it only narrows. `accepts` is a claim where no fetched card
 # says, and its `ranges` (`{temperature: {low: 0, high: 2}}`, a sampling key's stated range) refuse
 # a setting outside them at the selection: no row here states one, so every range is unknown until
 # a host's row does. `rate` (per provider, USD per million tokens) prices a model no fetched list holds.
+#
+# THE menu, read by the page, an upload, the search and Start: each model by the seat it is offered at (`task`: a
+# node of the pipeline; `optimizer`: every other call, a judge's too), with the thinking levels a free account may
+# run it at there, lowest first; `[]` is offered and off the free tier. The first task model on the tier launches a
+# free account's node whose own model is off it, at its first level. What a role may cost, and the levels per model:
+# docs/operations/datasets.md § The model a dataset runs.
+menu:
+  # Thinks unless told not to, at ten times the price.
+  tencent/hy4-flash: {task: [none]}
+  # Its `default` is `medium`. `:nitro` costs four to five times as much.
+  openai/gpt-oss-20b: {task: [low]}
+  # As a task, 2026-10-27, justlogic.d234__710412 at none: 5 rounds for $0.058; the pick read 90% on 20
+  # unseen cells (+0.075 [-0.058, +0.208] over the origin, not separated). `low` is unmeasured.
+  qwen/qwen3.7-flash: {task: [none, low], optimizer: [none, low, medium]}
+  qwen/qwen3.7-flash:nitro: {task: []}
+  upstage/solar-pro4: {task: []}
+  # Every optimizer's default (`assets/datasets/defaults.yaml`), at the level it runs.
+  deepseek/deepseek-v4.1-flash-1214: {optimizer: [none]}
+  minimax/minimax-m3.1-flash: {optimizer: [low]}
+  openai/gpt-6-luna: {optimizer: [none, low, medium]}
+  deepseek/deepseek-v4-flash:nitro: {optimizer: [none, low, medium]}
+  openai/gpt-oss-20b:nitro: {optimizer: [low, medium]}
+  z-ai/glm-5.3-flash: {optimizer: [low, medium]}
+  openai/gpt-oss-120b:nitro: {optimizer: []}
+  anthropic/claude-haiku-5.5: {optimizer: []}
+  google/gemini-3-flash-preview: {optimizer: []}
 models:
   deepseek/deepseek-v4-flash:
     profile: {min_max_tokens: 8000}
@@ -17,21 +43,21 @@ models:
   # DigitalOcean (the `:nitro` pick) answers half of an L4 outer `l1_generate` with a schema skeleton.
   # HTTP 400 at `none`.
   minimax/minimax-m3.1-flash:
-    profile: {refuses_efforts: [none], default_route: [Together]}
+    profile: {refuses_efforts: [none], default_route: [together]}
   openai/gpt-6-luna:
-    profile: {min_max_tokens: 8000, default_route: [OpenAI]}
+    profile: {min_max_tokens: 8000, default_route: [openai]}
   openai/gpt-oss-20b:
     profile:
       min_max_tokens: 8000
       refuses_efforts: [none]
       indistinct_efforts: []
-      default_route: [Groq]
+      default_route: [groq]
   openai/gpt-oss-120b:
     profile:
       min_max_tokens: 8000
       refuses_efforts: [none]
       indistinct_efforts: []
-      default_route: [Cerebras]
+      default_route: [cerebras]
   # HTTP 400 at `none`.
   z-ai/glm-5.3-flash:
     profile: {refuses_efforts: [none]}

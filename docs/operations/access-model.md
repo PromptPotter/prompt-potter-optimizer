@@ -60,7 +60,6 @@ The scarce things — the provider's rate limit and the host's wallet — are ex
 | Gate | Set by | Adapts? |
 |---|---|---|
 | Campaigns admitted at once | `Settings.MACHINE_RUN_CAPACITY` | no: the operator's ceiling, read live; each process's back-pressure slows its own sends, never admission |
-| Share of the provider's 60 s window | derived per call (`infrastructure/llm/send_pacing.py`) | least-served tenant next |
 | Campaigns ONE account runs at once, a launch past them waiting in line (`capacity.py::run_limit`) | the host's: `Settings.MACHINE_RUN_CAPACITY`, read live; another's: `max_concurrent_cycles` in its `user.json`, hand-set by whoever runs the box | no |
 | What the box's keys may ever pay for a sign-in, its deleted accounts' draw included | the host coupon, both units; an account's own keys are not metered | no |
 | Accounts the box holds at one time | `Settings.MAX_ACCOUNTS` (`accounts_full`) | no |

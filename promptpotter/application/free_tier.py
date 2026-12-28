@@ -1,4 +1,5 @@
-"""The free tier: what a free account may run, read off its install's `free_tier.yaml`."""
+"""The free tier: what a free account may run, read off its install's `free_tier.yaml` and its
+catalogue's menu."""
 
 import functools
 from collections.abc import Iterable, Iterator, Mapping, Sequence
@@ -9,13 +10,12 @@ from promptpotter.config.paths import PACKAGE_ROOT
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign_config import CampaignConfig
-from promptpotter.domain.evaluator import GraderCall
-from promptpotter.domain.free_tier_file import FREE_TIER_ADAPTER, Bounds, FreeTier
+from promptpotter.domain.free_tier_file import FREE_TIER_ADAPTER, FreeTier
 from promptpotter.domain.layer_fold import Layer
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import ParamLayer, PipelineNode, PipelineSchema
 from promptpotter.domain.spend import draws_coupon
-from promptpotter.infrastructure.llm.registry import providers
+from promptpotter.infrastructure.llm.registry import menu, providers
 from promptpotter.infrastructure.llm.wallet import cells_paid_by, paying_key
 from promptpotter.infrastructure.store.io import read_yaml
 from promptpotter.infrastructure.store.root import Root
@@ -51,6 +51,9 @@ class FreeFence(NamedTuple):
     providers: frozenset[str]
     # The tier as the fence read it.
     tier: FreeTier
+    # Each model on it, with its levels at that seat, lowest first (`registry.py::menu`).
+    task_models: Mapping[str, tuple[str, ...]]
+    optimizer_models: Mapping[str, tuple[str, ...]]
 
 
 def free_fence(stores: Stores, connector: Connector, calls: Iterable[NodeCall] | None) -> FreeFence | None:
@@ -68,38 +71,38 @@ def free_fence(stores: Stores, connector: Connector, calls: Iterable[NodeCall] |
             if (key := paying_key(keys, provider)) is not None and draws_coupon(key.paid_by)
         ),
         tier=free_tier(stores.root),
+        task_models={m: levels for m, levels in menu(stores.root.home, "task").items() if levels},
+        optimizer_models={m: levels for m, levels in menu(stores.root.home, "optimizer").items() if levels},
     )
 
 
 def free_tier_layers(schema: PipelineSchema | None, fence: FreeFence) -> list[Layer[ParamLayer]]:
     """The tier's layer where anything the run sends draws the coupon, plus per fenced task node of *schema* each
-    searched axis narrowed to its model's bounds within what the node permits (the model axis to the tier's models).
+    searched axis narrowed to its model's levels within what the node permits (the model axis to the tier's models).
     ``None`` reads no node; what an unset param launches at is `free_tier_overlay`'s."""
     if not fence.task and not fence.providers:
         return []
-    tier = fence.tier
-    layers: list[Layer[ParamLayer]] = [Layer("free_tier", tier.campaign)]
+    layers: list[Layer[ParamLayer]] = [Layer("free_tier", fence.tier.campaign)]
     if schema is not None and fence.task:
-        layers.append(Layer("free_tier", functools.partial(_bounded_narrowing, schema, tier)))
+        layers.append(Layer("free_tier", functools.partial(_bounded_narrowing, schema, fence)))
     return layers
 
 
-def _bounded_narrowing(schema: PipelineSchema, tier: FreeTier, laid: Mapping[str, Any]) -> dict[str, Any]:
+def _bounded_narrowing(schema: PipelineSchema, fence: FreeFence, laid: Mapping[str, Any]) -> dict[str, Any]:
     config = CampaignConfig.model_validate(laid)
     space = config.searched(schema)
     narrowing: dict[str, Any] = {}
-    for node, _, _, bounds in _bounded_nodes(config, space, tier):
-        kept = node.param_allowed_values
-        searched = {p: vs for p, vs in bounds.items() if p in node.param_keys}
-        allowed = {p: [v for v in vs if p not in kept or v in kept[p]] for p, vs in searched.items()}
-        # A searched model axis offers the tier's models that admit every value searched beside them: Start
+    for node, _, _, levels in _bounded_nodes(config, space, fence):
+        allowed: dict[str, list[str]] = {}
+        if "reasoning_effort" in node.param_keys:
+            kept = node.param_allowed_values.get("reasoning_effort", levels)
+            allowed["reasoning_effort"] = [level for level in levels if level in kept]
+        # A searched model axis offers the tier's models that admit every level searched beside them: Start
         # refuses none it offered.
         if "model" in node.param_keys:
-            options = space.model_options(node)
+            options, searched = space.model_options(node), set(allowed.get("reasoning_effort", ()))
             allowed["model"] = [
-                m
-                for m, admits in tier.task_models.items()
-                if m in options and all(set(vs) <= set(admits.get(p, vs)) for p, vs in allowed.items())
+                m for m, admits in fence.task_models.items() if m in options and searched <= set(admits)
             ]
         narrowing[node.name] = {key: {"allowed": values} for key, values in allowed.items()}
     return {"optimizer_narrowing": narrowing}
@@ -107,19 +110,18 @@ def _bounded_narrowing(schema: PipelineSchema, tier: FreeTier, laid: Mapping[str
 
 def free_tier_overlay(config: CampaignConfig, schema: PipelineSchema, fence: FreeFence | None) -> dict[str, NodeCall]:
     """The `free_tier` param layer (`pipeline_schema.py::ParamLayer`): per fenced task node of
-    *schema*, the model `_bounded_nodes` launches where the node's own is off the tier, and each
-    param that model's bounds name and nothing chosen for it sets, launched at the lowest."""
+    *schema*, the model `_bounded_nodes` launches where the node's own is off the tier, and that
+    model's lowest level where nothing chosen for it sets one."""
     if fence is None or not fence.task:
         return {}
-    tier = fence.tier
     return {
         node.name: NodeCall.model_validate(
             {
                 **({} if node.current_config.model == model else {"model": model}),
-                **{p: vs[0] for p, vs in bounds.items() if p not in cfg and vs},
+                **({} if "reasoning_effort" in cfg else {"reasoning_effort": levels[0]}),
             }
         )
-        for node, model, cfg, bounds in _bounded_nodes(config, schema, tier)
+        for node, model, cfg, levels in _bounded_nodes(config, schema, fence)
     }
 
 
@@ -129,35 +131,32 @@ def declared_call(config: CampaignConfig, node: PipelineNode) -> NodeCall:
 
 
 def _bounded_nodes(
-    config: CampaignConfig, schema: PipelineSchema, tier: FreeTier
-) -> Iterator[tuple[PipelineNode, str, dict[str, Any], Bounds]]:
-    """Each llm node of *schema* on a task model the tier bounds: that model, the tier's first
-    where the node declares one off the tier and *config* names none, as a param's lowest value is
-    laid; the config chosen for it (the node's own beside its own model); and the model's bounds."""
-    first = next(iter(tier.task_models), None)
+    config: CampaignConfig, schema: PipelineSchema, fence: FreeFence
+) -> Iterator[tuple[PipelineNode, str, dict[str, Any], tuple[str, ...]]]:
+    """Each llm node of *schema* on a task model of the tier: that model, the tier's first where the node declares
+    one off the tier and *config* names none; the config chosen for it (the node's own beside its own model);
+    and the model's levels."""
+    offered = fence.task_models
+    first = next(iter(offered), None)
     for node in schema.declared_nodes:
         laid = config.pipeline_overlay.get(node.name, NodeCall()).laid_keys()
         call = declared_call(config, node)
         model = str(call.model)
-        if model not in tier.task_models and "model" not in laid and first is not None:
+        if model not in offered and "model" not in laid and first is not None:
             model, chosen = first, laid
         else:
             chosen = call.laid_keys()
-        if node.is_llm and (bounds := tier.task_models.get(model)):
-            yield node, model, chosen, bounds
+        if node.is_llm and (levels := offered.get(model)):
+            yield node, model, chosen, levels
 
 
 def outside_free_tier(
-    calls: Sequence[tuple[str, NodeCall | GraderCall]],
-    pipeline_params: PipelineParams,
-    space: PipelineSchema,
-    fence: FreeFence,
+    calls: Sequence[tuple[str, NodeCall]], pipeline_params: PipelineParams, space: PipelineSchema, fence: FreeFence
 ) -> list[str]:
     """What the run could send on the coupon, launched or searched, that the tier does not list:
     its *calls* (`ManifestSelection.model_calls`), and its params over the *space* it searches."""
-    tier = fence.tier
     task = fence.task
-    out = [f"the node {s}" for s in (pipeline_params.steps or () if task else ()) if s not in tier.task_nodes]
+    out = [f"the node {s}" for s in (pipeline_params.steps or () if task else ()) if s not in fence.tier.task_nodes]
     for node, cfg in pipeline_params.nodes.items() if task else ():
         if not (model := cfg.model):
             continue
@@ -167,28 +166,22 @@ def outside_free_tier(
         if declared is not None and "model" in searched:
             models += space.model_options(declared)
         for m in dict.fromkeys(models):
-            if (bounds := tier.task_models.get(m)) is None:
+            if (levels := fence.task_models.get(m)) is None:
                 out.append(f"the task model {m}")
                 continue
-            for param, admitted in bounds.items():
-                values = [cfg.laid_keys().get(param, "default")] if m == model else []
-                if declared is not None and param in searched:
-                    values += space.param_options(declared, param, model=m) or ["any"]
-                out += [f"{param} {v} on {m}" for v in values if v not in admitted]
+            values = [cfg.reasoning_effort or "default"] if m == model else []
+            if declared is not None and "reasoning_effort" in searched:
+                values += space.param_options(declared, "reasoning_effort", model=m) or ["any"]
+            out += [f"reasoning_effort {v} on {m}" for v in values if v not in levels]
     # A judge runs on the box's models under the optimizer's bar: one table, one rule.
     for role, called in calls:
         if called.provider not in fence.providers:
             continue
         model = called.answered_by()[1]
-        if (bounds := tier.optimizer_models.get(model)) is None:
+        if (levels := fence.optimizer_models.get(model)) is None:
             out.append(f"the {role} model {model}")
-            continue
-        laid = called.model_dump(include=set(bounds), exclude_unset=True)
-        out += [
-            f"{param} {value} on the {role} model {model}"
-            for param, admitted in bounds.items()
-            if (value := laid.get(param, "default")) not in admitted
-        ]
+        elif (level := called.reasoning_effort or "default") not in levels:
+            out.append(f"reasoning_effort {level} on the {role} model {model}")
     return list(dict.fromkeys(out))
 
 

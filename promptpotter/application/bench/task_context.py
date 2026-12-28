@@ -6,13 +6,12 @@ from typing import Any, ClassVar, NamedTuple
 from pydantic import Field, ValidationInfo, create_model, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
-from promptpotter.application.bench.llm_call import LLMCallContext, answer, call_bound, routed
-from promptpotter.application.optimizer_manifest import checkin_manifest, checkin_template
+from promptpotter.application.bench.llm_call import LLMCallContext, answer, call_bound
+from promptpotter.application.optimizer_manifest import checkin_call, checkin_template
 from promptpotter.domain.money_admit import CallAsk
 from promptpotter.domain.optimizer_template import FILED, PROMPT_FIELDS, FilledPrompt, OptimizerResponseModel
 from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
 from promptpotter.domain.records.llm_calls import REPLY_KINDS
-from promptpotter.infrastructure.llm.registry import default_routes
 from promptpotter.infrastructure.llm.wallet import provider_send
 from promptpotter.infrastructure.store.stores import Stores
 
@@ -185,10 +184,9 @@ async def run_checkin(asked: Consultation, stores: Stores) -> tuple[CheckinOutpu
 def checkin_call_context(stores: Stores) -> LLMCallContext:
     return LLMCallContext(
         node=CHECKIN_NODE,
-        config=routed(checkin_manifest(stores.root).config, default_routes(stores.root.home)),
+        config=checkin_call(stores.root),
         template=checkin_template(stores.root),
         round_num=0,
         cache=stores.optimizer_reuse,
-        clamp=None,
         seed=None,
     )

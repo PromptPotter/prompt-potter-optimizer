@@ -40,7 +40,6 @@ from promptpotter.domain.evaluator import (
     BoundValue,
     Evaluator,
     GraderAsk,
-    GraderCall,
     PartReading,
     PartText,
     ReplyRead,
@@ -49,6 +48,7 @@ from promptpotter.domain.evaluator import (
     evaluator_id,
 )
 from promptpotter.domain.fitness_fold import ROW_HEALTH, cell_channels_of, cell_record, filed_record
+from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_schema import NodeRole, PipelineNode
 from promptpotter.domain.scoring import (
     PIPELINE_KEYS,
@@ -1252,15 +1252,15 @@ def _model_of(part: CompiledExpression) -> str:
     return cast("str", cast("ast.Constant", _model_call(part).args[0]).value)
 
 
-def grader_calls(texts: Mapping[str, str]) -> tuple[GraderCall, ...]:
-    """Each grader's call, by its part, off the map's texts alone (J18): asked before any pipeline resolves (a mint's
+def grader_calls(texts: Mapping[str, str]) -> tuple[NodeCall, ...]:
+    """Each grader's call, off the map's texts alone (J18): asked before any pipeline resolves (a mint's
     ask, its routes, admission and the free tier), its constants stated (J7)."""
-    out: list[GraderCall] = []
-    for name, part in _compiled(texts).items():
+    out: list[NodeCall] = []
+    for part in _compiled(texts).values():
         if part.sends:
             call = _model_call(part)
             stated = {kw.arg: ast.literal_eval(kw.value) for kw in call.keywords if kw.arg is not None}
-            out.append(GraderCall(part=name, model=_model_of(part), **stated))
+            out.append(NodeCall(model=_model_of(part), **stated))
     return tuple(out)
 
 

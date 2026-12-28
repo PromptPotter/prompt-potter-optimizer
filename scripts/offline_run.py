@@ -642,10 +642,7 @@ def campaign_config(
     opt = raw["optimization"]
     # The template's node overlay is written for the optimizer it selects, and only that one.
     templated = opt["optimizer"]
-    # The clamp's seed is what each send carries; the draws follow `run_seed` (`Cycle.rng`).
-    opt.update(
-        budget={"usd": 1000.0, "rounds": rounds}, origin_gate="off", optimizer=optimizer, determinism={"seed": 0}
-    )
+    opt.update(budget={"usd": 1000.0, "rounds": rounds}, origin_gate="off", optimizer=optimizer)
     if optimizer != templated:
         root = Root.from_env()
         roster = select_optimizer(bench_choice(root, optimizer), root).manifest.nodes
@@ -2105,7 +2102,7 @@ def l4_world(
     mixed_panel(stores, dataset, benchmarks)
     raw = dict(dataset_campaign_block(runnable_definition(resolve_dataset(stores.dataset_roots, dataset))))
     opt = raw["optimization"]
-    opt.update(budget={**opt["budget"], "usd": 1000.0}, determinism={"seed": 0})
+    opt.update(budget={**opt["budget"], "usd": 1000.0})
     if gated:
         opt["arm_gate"] = "review"
     if origin_only:

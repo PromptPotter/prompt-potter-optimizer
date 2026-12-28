@@ -1432,3 +1432,14 @@ def running_only(schema: PipelineSchema, *, exclude: Iterable[str]) -> PipelineS
             "pipelines": {**schema.pipelines, DEFAULT_PIPELINE: chain},
         }
     )
+
+
+def schema_laying(schema: PipelineSchema, laid: Mapping[str, Mapping[str, object]]) -> PipelineSchema:
+    """*schema*, each node *laid* names on those keys over its own config."""
+    nodes = [
+        n.model_copy(update={"current_config": n.current_config.model_copy(update=laid[n.name])})
+        if n.name in laid
+        else n
+        for n in schema.declared_nodes
+    ]
+    return schema.model_copy(update={"declared_nodes": nodes})

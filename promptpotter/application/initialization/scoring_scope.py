@@ -6,7 +6,7 @@ from typing import assert_never
 from promptpotter.application.datasets.startability import campaign_dataset
 from promptpotter.application.initialization.wiring import bind_cycle_session, bind_resolution
 from promptpotter.application.pipeline_resolve import cycle_config
-from promptpotter.application.preflight import refuse_below_reasoning_floor
+from promptpotter.application.preflight import call_refusal
 from promptpotter.application.session import Session, inner_spawn_of
 from promptpotter.domain.campaign import CampaignCycle, Compare, Optimize
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
@@ -54,7 +54,8 @@ def session_scope(session: Session) -> Iterator[RunScope]:
 @contextmanager
 def arm_diagnostic_scoring(session: Session) -> Iterator[None]:
     # A run is refused at its mint (`initialization/mint.py::runnable_partition`); a pass outside one, here.
-    refuse_below_reasoning_floor(session.store.root.home, session.pipeline_params.nodes.items())
+    if (refused := call_refusal(session.store.root.home, session.pipeline_params.nodes.items())) is not None:
+        raise refused
     with session_scope(session):
         yield
 

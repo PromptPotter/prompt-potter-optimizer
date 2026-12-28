@@ -20,6 +20,7 @@ from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.l4.cells import DECLARED, CellOptimizer, InnerCell, InnerCells, PinnedCell, Seat
 from promptpotter.domain.layer_fold import LaidAs, Layer
 from promptpotter.domain.paired_reading import MeasuredPass
+from promptpotter.domain.pipeline_params import CALL_CONFIG_KEYS
 from promptpotter.domain.pipeline_schema import ManifestNodeOverlay, NodeKind, PipelineNode, closing
 from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.strict_model import FrozenModel
@@ -290,7 +291,11 @@ def _lever(inner: ManifestSelection, node: PipelineNode) -> dict[str, Any]:
     """*node*'s row as resolved, less what no run reads of it, with each lever it declares at its value, beside a
     controller's ladder, which two cells of one panel share (`InnerCells.owners`)."""
     row = inner.manifest.nodes[node.name].model_dump(mode="json", exclude={"config", *inner.ROW_UNRUN})
-    lever = {**row, "config": inner.call_settings(node.name), DECLARED: inner.declared_levers(node.name)}
+    lever = {
+        **row,
+        "config": node.current_config.model_dump(include=set(CALL_CONFIG_KEYS)),
+        DECLARED: inner.declared_levers(node.name),
+    }
     if node.kind is NodeKind.CONTROLLER:
         lever["ladder"] = inner.knobs(node.name).model_dump(mode="json")
     return lever

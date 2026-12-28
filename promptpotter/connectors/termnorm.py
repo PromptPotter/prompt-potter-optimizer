@@ -7,7 +7,7 @@ import httpx
 from pydantic import Field, SecretStr
 
 from promptpotter.config.settings import EnvBlock
-from promptpotter.connectors.protocol import Connector, Endpoint, UploadDefaults, cell_envelope_of, reached
+from promptpotter.connectors.protocol import Connector, Endpoint, cell_envelope_of, reached
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.pipeline_params import STEPS_KEY, NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineNode, answers_in_json
@@ -143,11 +143,8 @@ CONNECTOR = Connector(
     auth_token=lambda: env_block.TOKEN.get_secret_value() or None,
     # The knee on `llm_only`: past it the wall clock stops falling and the call tail grows.
     max_cells_in_flight=16,
-    uploads=UploadDefaults(
-        # A fresh CSV upload skips the retrieval nodes: no Brave Search billing in round 1.
-        chain=("llm_only",),
-        available_models=("tencent/hy4-flash", "openai/gpt-oss-20b", "qwen/qwen3.7-flash:nitro", "upstage/solar-pro4"),
-    ),
+    # A fresh CSV upload skips the retrieval nodes: no Brave Search billing in round 1.
+    upload_chain=("llm_only",),
     # Only what `GET /pipeline` does not serve: its axes and mappings are the backend's.
     node_templates={
         "llm_only": {

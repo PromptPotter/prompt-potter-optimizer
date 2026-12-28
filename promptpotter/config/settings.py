@@ -139,9 +139,6 @@ class Settings(EnvBlock):
     GROQ_API_KEY: SecretStr = SecretStr("")
     OPENROUTER_API_KEY: SecretStr = SecretStr("")
 
-    # provider -> [rpm, tpm] per rolling 60s; a missing provider or a null slot is unthrottled.
-    RATE_LIMITS: dict[str, list[int | None]] = {}
-
     # THE switch: the viewers the host account's runs are sent to (`projections/trace_sender.py`), comma-separated.
     # A key or an address below switches nothing on.
     TRACE_VIEWERS: Annotated[tuple[Literal["langfuse", "mlflow"], ...], NoDecode] = ()
@@ -206,7 +203,7 @@ class Settings(EnvBlock):
     # The one secret of every n8n webhook this app calls, sent as `N8N_WEBHOOK_HEADER`.
     N8N_WEBHOOK_SECRET: SecretStr = SecretStr("")
 
-    # A JSON object, like RATE_LIMITS; a unit left out keeps its default.
+    # A JSON object; a unit left out keeps its default.
     HOST_COUPON: HostCoupon = HostCoupon()
 
     # Each described where it is listed, in `.env.example`, as `QUEUE_MAX_WAIT_S` is.

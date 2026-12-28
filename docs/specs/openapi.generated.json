@@ -6488,18 +6488,6 @@
             "description": "Per model, the upstream HOSTS behind the gateway, in order, every optimizer call to that model is routed to (each a host's `tag` on the gateway's price list, or the part before its `/`; any other spelling is refused by name). A route names one model's hosts, so a call to a model it does not key keeps its own. Hosts of one model disagree systematically, so an unpinned route makes a measurement whose producer nothing can name. `None` (default) lets the gateway re-rank per call.",
             "title": "Route Order"
           },
-          "seed": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The seed each optimizer call's own sampling seed is drawn off, so concurrent asks stay distinct draws; every call whose provider sends a seed sends its draw. Temperature 0 pins the distribution and not the draw, so without a seed the provider is still free to sample differently on identical input. It rides `hash_call`, so two campaigns differing only here bank separate replies rather than serving one campaign's answer under the other's name. `None` (default) draws each call's seed off the run seed.",
-            "title": "Seed"
-          },
           "temperature": {
             "anyOf": [
               {
@@ -18267,7 +18255,6 @@
           "host_unsigned",
           "ingest_failed",
           "inner_cycle_unaddressed",
-          "model_below_reasoning_floor",
           "model_unlisted",
           "model_unpriced",
           "no_api_key",
@@ -18279,7 +18266,6 @@
           "pass_too_large",
           "payload_invalid",
           "pipeline_config_invalid",
-          "reasoning_effort_refused",
           "reclaim_names_no_dataset",
           "resume_declared",
           "root_unpriced",

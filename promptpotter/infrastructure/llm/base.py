@@ -2,7 +2,7 @@ import asyncio
 import functools
 import json
 import socket
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any, Literal, NamedTuple, NotRequired, TypedDict, cast
 
@@ -14,7 +14,6 @@ from promptpotter.domain.round_audit import RepairAttempt
 from promptpotter.domain.spend import KeySource, TokenAccount
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.llm.pricing import PriceListUnreachableError, PriceTier, RateCeiling, rate_ceiling
-from promptpotter.infrastructure.llm.send_pacing import Backpressure, RateLimiter
 from promptpotter.infrastructure.llm.spend_book import FRAMING_TOKENS, BankedSend, Booked, SendBound, bound_book
 from promptpotter.shared.tls import tls_context
 
@@ -251,12 +250,3 @@ class ProviderKey(NamedTuple):
 
     secret: SecretStr
     paid_by: KeySource
-
-
-@dataclass
-class SendPacing:
-    """What one provider ACCOUNT's sends share across clients and cycles; it holds no key."""
-
-    rate_limiter: RateLimiter | None
-    # Per MODEL: a gateway throttles one model's upstream while the rest answer.
-    backpressure: dict[str, Backpressure] = field(default_factory=dict)

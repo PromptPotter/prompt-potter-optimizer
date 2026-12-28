@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, NamedTuple
 from pydantic import Field
 
 from promptpotter.application.config_map import KNOBS, check_couplings, declared_couplings, node_decls
-from promptpotter.application.free_tier import free_tier
+from promptpotter.application.free_tier import FreeFence
 from promptpotter.application.optimizer_contract import KnobDraw, MintFacts
 from promptpotter.application.optimizer_manifest import (
     ManifestSelection,
@@ -61,6 +61,7 @@ from promptpotter.domain.pipeline_schema import (
     PipelineGraph,
     PipelineSchema,
     knob_row,
+    schema_laying,
 )
 from promptpotter.domain.pool import Access, Pool, PoolEntry, PoolOffer, PoolSource, kept, offers
 from promptpotter.domain.refusal import Refusal
@@ -321,14 +322,20 @@ def optimizer_setup(
     mint: MintFacts | None,
     target: PipelineSchema,
     stamps: Mapping[tuple[str, ...], ParamLayer],
+    fence: FreeFence | None,
 ) -> OptimizerSetup:
-    """*stamps*: the run config's fold (`Resolution.stamps`); a knob none laid is its manifest's."""
+    """Under a *fence* its calls send in, it offers the models a Start takes. *stamps*: the run config's fold
+    (`Resolution.stamps`); a knob none laid is its manifest's."""
     opened = _opened_parts(target)
-    schema = selected.schema
+    schema = schema_laying(selected.schema, laid_calls(selected.node_configs))
     laid: dict[tuple[str, ...], ParamLayer] = {(p[2], p[4]): layer for p, layer in stamps.items() if is_node_knob(p)}
     # An optimizer node's config is no steer: nothing binds its rows.
     menu = resolve_schema_menu(selected.root.home, schema)
-    rows = schema.node_config_schema(selected.steered_axes, steer_bound=False, laid=Folded(stamps=laid))
+    fenced = fence is not None and any(n.provider in fence.providers for n in schema.declared_llm_nodes)
+    models = list(fence.optimizer_models) if fence is not None and fenced else None
+    rows = schema.node_config_schema(
+        selected.steered_axes, steer_bound=False, laid=Folded(stamps=laid), model_menu=models
+    )
     initializers = {initializer.name for initializer in selected.plan.initializers}
     return OptimizerSetup.of(
         schema,
@@ -405,21 +412,23 @@ def _cycle_mint(stores: Stores, hop: CycleHop, res: Resolution) -> MintFacts | N
 def node_rows(stores: Stores, res: Resolution, *, steer_bound: bool = False) -> dict[str, list[NodeConfigParam]]:
     """*steer_bound*: whether a steer binds the reader to what `pickable` leaves it, a campaign
     read by an account without `campaign.babysit`; a draft sets what it permits, so none binds."""
-    free = (fence := res.fence(stores)) is not None and fence.task
     return res.schema.node_config_schema(
-        steer_bound=steer_bound, laid=res.param_fold, model_menu=_admitted_menu(res, free=free), declared=res.declared
+        steer_bound=steer_bound,
+        laid=res.param_fold,
+        model_menu=_admitted_menu(res, res.fence(stores)),
+        declared=res.declared,
     )
 
 
-def _admitted_menu(res: Resolution, *, free: bool) -> list[str]:
+def _admitted_menu(res: Resolution, fence: FreeFence | None) -> list[str]:
     """Offers no model the Start would refuse: one no rate prices under a dollar ceiling, or one
     the free tier does not list for a free account. A model is priced on the provider *ran* lays
     its node on, never the one the backend declares. A served read never fetches a price list: a
     route's answer is the last any process's fetch gave (`pricing.remembered_priced`), kept fresh by
     the API's sweep, and a route none answered stays offered, as through an outage."""
     models = res.declared.selectable_models()
-    if free:
-        models = [model for model in models if model in free_tier(res.root).task_models]
+    if fence is not None and fence.task:
+        models = [model for model in models if model in fence.task_models]
     providers = {n.provider for n in res.chain.declared_nodes if n.provider}
     if not providers or res.cycle.config.optimization.budget.usd is None:
         return models
@@ -451,7 +460,7 @@ def _response(
         connector=connector.name,
         self_optimization=connector.self_optimization,
         optimizer=res.cycle.config.optimization.optimizer,
-        optimizer_setup=optimizer_setup(res.optimizer, mint, filtered, res.stamps),
+        optimizer_setup=optimizer_setup(res.optimizer, mint, filtered, res.stamps, res.fence(stores)),
         params=res.params.dump(),
         leaves={
             n.name: {

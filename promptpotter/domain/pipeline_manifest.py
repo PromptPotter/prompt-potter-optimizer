@@ -120,7 +120,6 @@ class _Manifest[Row](FrozenModel):
     name: str
     version: str
     paper: str | None = None
-    available_models: list[str]
     nodes: dict[str, Row]
     pipelines: dict[str, list[str]]
     # `node.knob` refs a setup surface leads with, in order; presentation, so no treatment reads it.

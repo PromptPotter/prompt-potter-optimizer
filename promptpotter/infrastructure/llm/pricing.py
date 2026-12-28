@@ -211,7 +211,7 @@ def _catalogued(home: Path) -> dict[str, Rate]:
             input_cost_per_token=rate.input_usd_per_mtok / 1_000_000,
             output_cost_per_token=rate.output_usd_per_mtok / 1_000_000,
         )
-        for model, row in catalogue(home).items()
+        for model, row in catalogue(home).models.items()
         for provider, rate in row.rate.items()
     }
 

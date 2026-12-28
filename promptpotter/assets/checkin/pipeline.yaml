@@ -6,11 +6,6 @@
 # Operator-owned: shadow it at `$PROMPTPOTTER_HOME/checkin/pipeline.yaml`.
 name: checkin
 version: v1.0
-available_models:
-  - openai/gpt-6-luna
-  - deepseek/deepseek-v4-flash:nitro
-  - openai/gpt-oss-20b:nitro
-  - openai/gpt-oss-120b:nitro
 # No member walks here, so no knob leads.
 main: []
 nodes:

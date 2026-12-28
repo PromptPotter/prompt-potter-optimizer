@@ -7,6 +7,7 @@ from promptpotter.application.config_map import check_couplings
 from promptpotter.application.datasets.authored import RunnableDefinition, runnable_definition
 from promptpotter.application.free_tier import outside_free_tier, outside_free_tier_refusal
 from promptpotter.application.optimizer_contract import unfit_pipeline
+from promptpotter.application.optimizer_manifest import JUDGE_SEAT
 from promptpotter.application.pipeline_resolve import Resolution, experiment_outside_run
 from promptpotter.application.session import Launch, Session
 from promptpotter.connectors.protocol import Connector
@@ -34,8 +35,8 @@ from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.backend import first_answer
-from promptpotter.infrastructure.llm.capabilities import unlisted_model
-from promptpotter.infrastructure.llm.model_catalogue import CATALOGUE_FILE, model_row
+from promptpotter.infrastructure.llm.capabilities import call_refusals, unlisted_model
+from promptpotter.infrastructure.llm.model_catalogue import CATALOGUE_FILE
 from promptpotter.infrastructure.llm.pricing import misnamed_hosts, route_priced
 from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.stores import Stores
@@ -223,41 +224,16 @@ def refuse_off_contract(pipeline_params: PipelineParams, schema: PipelineSchema)
         )
 
 
-def refuse_below_reasoning_floor(home: Path, node_configs: Iterable[tuple[str, NodeCall]]) -> None:
-    """Over every node a pass sends to: a run's (`initialization/mint.py::runnable_partition`), or a
-    pipeline scored outside every run (`scoring_scope.py::arm_diagnostic_scoring`). An ABSENT
-    ``max_tokens`` is the sanctioned default, never a violation."""
-    refused: list[str] = []
-    below_floor: list[str] = []
-    for node, cfg in node_configs:
-        if not (model := cfg.model):
-            continue
-        if (row := model_row(home, model)) is None or (profile := row.profile) is None:
-            continue
-        if (effort := cfg.reasoning_effort) in profile.refuses_efforts:
-            refused.append(
-                f"node '{node}': model '{model}' is measured to refuse reasoning_effort={effort}, so every call to it "
-                "fails. Set reasoning_effort to a rung it answers, or another model."
-            )
-        max_tokens = cfg.max_tokens
-        if max_tokens is not None and max_tokens < profile.min_max_tokens:
-            below_floor.append(
-                f"node '{node}': reasoning model '{model}' is pinned to max_tokens="
-                f"{max_tokens}, below its floor {profile.min_max_tokens}. It will spend the "
-                f"budget reasoning and emit zero content (reasoning_budget_exhausted). Raise "
-                f"max_tokens to >= {profile.min_max_tokens} and keep reasoning_effort low."
-            )
-    if refused:
-        raise OperatorInputError(
-            "a model is configured with a reasoning_effort it refuses:\n  - " + "\n  - ".join(refused),
-            code="reasoning_effort_refused",
-        )
-    if below_floor:
-        raise OperatorInputError(
-            "a reasoning model is configured below its floor and would answer nothing:"
-            "\n  - " + "\n  - ".join(below_floor),
-            code="model_below_reasoning_floor",
-        )
+def call_refusal(home: Path, calls: Iterable[tuple[str, NodeCall]]) -> OperatorInputError | None:
+    """What the models of *calls*, each by its seat, do not take of them (`capabilities.py::call_refusals`). A judge's
+    answer limit is its text's own, never judged."""
+    refused = [
+        f"{seat}: {r.why}"
+        for seat, call in calls
+        for r in call_refusals(home, call)
+        if (seat, r.key) != (JUDGE_SEAT, "max_tokens")
+    ]
+    return OperatorInputError("; ".join(refused), code="pipeline_config_invalid") if refused else None
 
 
 def _unpriced_refusal(res: Resolution) -> PayloadInvalidError | None:
@@ -308,13 +284,20 @@ def _misnamed_host_refusal(res: Resolution) -> PayloadInvalidError | None:
 
 
 def route_refusal(res: Resolution, *, stores: Stores) -> PayloadInvalidError | None:
-    """What a run's routes refuse, a model no list holds, a host spelled another way than its list's, one no rate
-    prices, then a send the free tier does not list: the mint raises it, and a check-in's draft serves it
-    (`draft_build.py::draft_wire`)."""
-    refused = _unlisted_refusal(res) or _misnamed_host_refusal(res) or _unpriced_refusal(res)
+    """What a run's calls refuse, a key its model does not take, a model no list holds, a host spelled another way
+    than its list's, one no rate prices, then a send the free tier does not list: the mint raises it, and a
+    check-in's draft serves it (`draft_build.py::draft_wire`)."""
+    calls = res.optimizer.model_calls(res.cycle.config.evaluator)
+    judges = [call for call in calls if call[0] == JUDGE_SEAT]
+    seats = [*res.params.nodes.items(), *res.optimizer.declared_node_configs(), *judges]
+    refused = (
+        call_refusal(res.root.home, seats)
+        or _unlisted_refusal(res)
+        or _misnamed_host_refusal(res)
+        or _unpriced_refusal(res)
+    )
     if refused is not None or (fence := res.fence(stores)) is None:
         return refused
-    calls = res.optimizer.model_calls(res.cycle.config.evaluator)
     return outside_free_tier_refusal(outside_free_tier(calls, res.params, res.chain, fence), fence.tier)
 
 

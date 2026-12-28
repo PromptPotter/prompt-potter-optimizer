@@ -4,19 +4,6 @@
 # banked outer origins; comments are not. A node's reply schema is the model its member declares.
 name: potter
 version: v1.0
-# The models a human may pick, never the one set (`optimization.call_target`). Outside the L4
-# fingerprint, so widening it voids no banked panel. `$PROMPTPOTTER_HOME/optimizers/potter/
-# pipeline.yaml` shadows this file per install.
-available_models:
-  - deepseek/deepseek-v4.1-flash-1214
-  - minimax/minimax-m3.1-flash
-  - qwen/qwen3.7-flash
-  - openai/gpt-6-luna
-  - deepseek/deepseek-v4-flash:nitro
-  - openai/gpt-oss-20b:nitro
-  - openai/gpt-oss-120b:nitro
-  - anthropic/claude-haiku-5.5
-  - z-ai/glm-5.3-flash
 # The knobs a setup screen leads with, in order; presentation alone, outside the treatment.
 main:
   - l1_generate.n_variants
@@ -50,7 +37,7 @@ nodes:
     member: l1_generate
     makes: rewrites
     # `param_keys`: the levers an outer run may write here beside the prompt; L2's reach is its own
-    # member's `steers`. The rest are menus the operator picks from; `model`'s is `available_models`.
+    # member's `steers`. The rest are menus the operator picks from; `model`'s is the catalogue's.
     optimizer:
       param_keys: [output_schema_field_names, transcript_rounds, transcript_chars]
       param_allowed_values: &node_menus

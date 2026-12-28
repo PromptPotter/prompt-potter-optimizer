@@ -1,6 +1,5 @@
 """Two ``new`` calls on an unchanged declaration share the root cycle id and origin score, then diverge."""
 
-import random
 from collections.abc import Sequence
 from typing import Annotated, Any, Literal, NamedTuple, TypedDict, assert_never
 
@@ -98,16 +97,6 @@ class DeterminismClamp(StrictModel):
             "`None` (default) leaves each node the value its pipeline file declares."
         ),
     )
-    seed: int | None = Field(
-        None,
-        description=(
-            "The seed each optimizer call's own sampling seed is drawn off, so concurrent asks stay distinct draws; "
-            "every call whose provider sends a seed sends its draw. Temperature 0 pins the distribution and not the "
-            "draw, so without a seed the provider is still free to sample differently on identical input. It rides "
-            "`hash_call`, so two campaigns differing only here bank separate replies rather than serving one "
-            "campaign's answer under the other's name. `None` (default) draws each call's seed off the run seed."
-        ),
-    )
     route_order: dict[str, list[str]] | None = Field(
         None,
         description=(
@@ -140,16 +129,6 @@ class Compare(FrozenModel):
 
 # What a run is FOR (decisions.md § 0009), declared once: every scope, stamp and meter derives from it.
 Purpose = Annotated[Optimize | Compare, Field(discriminator="kind")]
-
-
-def run_clamp(clamp: DeterminismClamp | None, draw: int | None) -> DeterminismClamp | None:
-    """The clamp a run draws and sends under. A comparison's roots declare one seed, so a
-    root's *draw* enters it: else N roots of one treatment make one draw and read as a tight interval. Roots of one
-    draw share it (common random numbers), so a pair's difference carries no draw-to-draw noise."""
-    if clamp is None or clamp.seed is None or draw is None:
-        return clamp
-    seed = random.Random(f"{clamp.seed}:{draw}").getrandbits(31)
-    return clamp.model_copy(update={"seed": seed})
 
 
 class Environment(FrozenModel):
@@ -279,7 +258,7 @@ class Campaign(FrozenModel):
     root_content_hash: str
     treatment: Treatment
     declaration: RunDeclaration
-    # Filed at the mint, never edited: the number its seeds draw under (`run_clamp`, `Cycle.rng`), counted per origin
+    # Filed at the mint, never edited: the number its seeds draw under (`Cycle.rng`), counted per origin
     # and treatment in its campaign (`CampaignRootRecord.draw`); ``None`` draws under its run seed alone.
     draw: int | None = Field(None, ge=1)
     lifecycle_status: LifecycleStatus = "active"

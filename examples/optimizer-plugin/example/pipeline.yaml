@@ -1,7 +1,5 @@
 name: example
 version: v1.0
-available_models:
-  - openai/gpt-oss-20b:nitro
 main:
   - draw.size
   - rephrase.variants

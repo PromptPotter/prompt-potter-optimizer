@@ -46,7 +46,7 @@ A containerized agent episode costs 14–48× an `llm_only` call. Latency surviv
 - **"Model floor" is a rung the MODEL decides.** An unset `reasoning_effort` resolves to the lowest rung the running model offers (`low` on `openai/gpt-oss-*`, which refuses `none`) on every node that declares one. A rung spelled in the file holds for the file's model: a model laid over it without its own runs at its own lowest.
 - **`model` and `reasoning_effort` start locked** (`LOCKED_AT_START`), every other key a dataset offers open: `--set config.optimizer_narrowing.<node>.model.open=true`, or the padlock on the page, opens one, and a search then moves it only among its ticks (`….model.allowed`). A key the dataset does not offer (`optimizer.param_keys`) opens nowhere.
 - **What a dataset DECLARES is not what the axis SEARCHES** — `PipelineSchema.param_options` replaces the declared values with the model's own answer, a campaign narrowing intersects ([`../../promptpotter/infrastructure/llm/CLAUDE.md`](../../promptpotter/infrastructure/llm/CLAUDE.md) § LLM client).
-- **What each endpoint refuses is its model catalogue row's `profile`** (`infrastructure/llm/model_catalogue.py`: the shipped `assets/model_catalogue.yaml`, under the host's `<data root>/model_catalogue.yaml`, per model and per section, so a model arrives or a row moves with no release), a row earned by a round whose arms differ in `reasoning_effort` (a rung the endpoint refuses reads REFUSED on its arm); re-measure rather than trust a remembered reading. An indistinct ladder is served as a caveat, never narrowed.
+- **What each endpoint refuses is its model catalogue row's `profile`** (`infrastructure/llm/model_catalogue.py`: the shipped `assets/model_catalogue.yaml`, under the host's `<data root>/model_catalogue.yaml`, key by key, so a model arrives or a row moves with no release), a row earned by a round whose arms differ in `reasoning_effort` (a rung the endpoint refuses reads REFUSED on its arm); re-measure rather than trust a remembered reading. An indistinct ladder is served as a caveat, never narrowed.
 - **Groq caps output per model** (~2048 tokens on `gpt-oss-20b`) and charges reasoning against it: `medium` on a hard puzzle exhausts it before any content (`llm_only:reasoning_budget_exhausted`), and the retry trips the same trap.
 
 ### Reading a model A/B
@@ -66,7 +66,7 @@ the gain over rounds and over money. A start level says only whether the pair is
 
 A prompt-cache discount holds only while many calls share one prompt on one host (dies on every new candidate or ablation arm); a flat input price rewards shortening it. A listed price is the cheapest host's — a cost is known only for a pinned host or from the bill. A search needs a model that misses a fair share; an ablation one that gets most right.
 
-**What the role may cost (operator, 2026-10-24)** — list OUTPUT price per M tokens: a **prompt** target below $0.10 (the free tier admits only what `promptpotter/assets/free_tier.yaml` lists), an **agent** target below $0.30, the **optimizer** below $0.60. Read prices off `https://openrouter.ai/api/v1/models`.
+**What the role may cost (operator, 2026-10-24)** — list OUTPUT price per M tokens: a **prompt** target below $0.10 (the free tier admits only what `promptpotter/assets/model_catalogue.yaml::menu` gives a level), an **agent** target below $0.30, the **optimizer** below $0.60. Read prices off `https://openrouter.ai/api/v1/models`.
 
 ## Adding a dataset
 

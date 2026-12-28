@@ -8,7 +8,7 @@ from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineSchema, json_type_admits, never_axis
 from promptpotter.domain.search_point import SHOTS_KEY, missing_template_vars
 from promptpotter.domain.value_tree import Delivery, visibility_of
-from promptpotter.infrastructure.llm.model_catalogue import stated_range_breaches
+from promptpotter.infrastructure.llm.capabilities import call_refusals
 
 
 def _off_carrier(
@@ -133,17 +133,15 @@ def overlay_failures(
             failures.append(
                 ValidationFailure(axis=f"{node_name}.{param}", value=str(value), allowed=list(options), reason=reason)
             )
-        # The running node's sent call against its running model's stated ranges: a model move is judged too.
-        sent = running.node(node_name).laid_keys()
-        for key, stated in (stated_range_breaches(home, proposed, sent) if isinstance(proposed, str) else {}).items():
-            failures.append(
-                ValidationFailure(
-                    axis=f"{node_name}.{key}",
-                    value=str(sent[key]),
-                    allowed=[f"{stated.low:g}..{stated.high:g}"],
-                    reason=ValidationReason.NOT_ACCEPTED_BY_MODEL,
-                )
+        # The running node's call as its running model takes it: a model move is judged too.
+        judged = {failure.axis for failure in failures}
+        failures += [
+            ValidationFailure(
+                axis=axis, value=r.value, allowed=r.allowed, reason=ValidationReason.NOT_ACCEPTED_BY_MODEL
             )
+            for r in call_refusals(home, running.node(node_name))
+            if (axis := f"{node_name}.{r.key}") not in judged
+        ]
     return failures
 
 

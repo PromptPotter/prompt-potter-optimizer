@@ -1,12 +1,11 @@
 import threading
 from collections import OrderedDict
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple, cast
 
 from promptpotter.config import paths
-from promptpotter.config.settings import settings
 from promptpotter.domain.cycle_paths import PROJECTS_DIR
 from promptpotter.domain.spend import KeySource
 from promptpotter.infrastructure.store import io
@@ -17,11 +16,9 @@ _ACCOUNTS_PACED = 256
 
 class SendPacings:
     """What one process's sends share per provider ACCOUNT, `(provider, key digest, payer)`: the
-    digest only keys what is held, so no secret outlives a send. ``rate_limits`` are the box's
-    provider accounts' caps, `[rpm, tpm]` per provider, as the install declares them."""
+    digest only keys what is held, so no secret outlives a send."""
 
-    def __init__(self, rate_limits: Mapping[str, Sequence[int | None]]) -> None:
-        self.rate_limits = rate_limits
+    def __init__(self) -> None:
         self._held: OrderedDict[tuple[str, str, KeySource], object] = OrderedDict()
         self._lock = threading.Lock()
 
@@ -60,12 +57,7 @@ class Root:
 
     @classmethod
     def from_env(cls) -> Root:
-        return cls(
-            paths.home_from_env(),
-            SendPacings(settings.RATE_LIMITS),
-            paths.install_datasets_root(),
-            paths.research_datasets_root(),
-        )
+        return cls(paths.home_from_env(), SendPacings(), paths.install_datasets_root(), paths.research_datasets_root())
 
     @property
     def projects_root(self) -> Path:

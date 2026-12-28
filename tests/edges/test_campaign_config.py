@@ -1,4 +1,4 @@
-"""A campaign's determinism as a call sends it (`application/bench/llm_call.py::_merged_config`): the clamp beats
+"""A campaign's determinism as a call sends it (`application/optimizer_manifest.py::finished_call`): the clamp beats
 every per-call setting, and its route keys the bank."""
 
 import asyncio
@@ -12,11 +12,10 @@ from offline_world import Router
 
 from edges.factories import spend_book
 from promptpotter.application.bench import llm_call as call_mod
-from promptpotter.application.optimizer_manifest import checkin_manifest, checkin_template
+from promptpotter.application.optimizer_manifest import checkin_manifest, checkin_template, finished_call
 from promptpotter.domain.campaign import DeterminismClamp
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.infrastructure.ledger import CycleEventLog
-from promptpotter.infrastructure.llm.registry import default_routes
 from promptpotter.infrastructure.llm.reuse_cache import LLMReuseCache
 from promptpotter.infrastructure.run_scope import scoped
 
@@ -25,7 +24,7 @@ from promptpotter.infrastructure.run_scope import scoped
 def ask(tmp_path: Path, offline: Router) -> Callable[..., Any]:
     reuse = LLMReuseCache(tmp_path / "reuse", "optimizer_reuse")
 
-    def ask(content: str, clamp: DeterminismClamp | None = None, *, seed: int | None = None, **laid: Any) -> Any:
+    def ask(content: str, clamp: DeterminismClamp | None = None, **laid: Any) -> Any:
         """One optimizer call as an entry sends it, *laid* on its node's config (a steer's
         temperature among them); the body that reached the provider."""
 
@@ -35,17 +34,16 @@ def ask(tmp_path: Path, offline: Router) -> Callable[..., Any]:
                     [{"role": "user", "content": content}],
                     context=call_mod.LLMCallContext(
                         node="checkin",
-                        # Routed as a check-in's door routes it (`checkin_call_context`).
-                        config=call_mod.routed(
+                        config=finished_call(
+                            fact_root().home,
                             NodeCall.model_validate(
                                 checkin_manifest(fact_root()).config.model_dump(exclude_unset=True) | laid
                             ),
-                            default_routes(fact_root().home),
+                            clamp=clamp,
                         ),
                         template=checkin_template(fact_root()),
                         cache=reuse,
-                        clamp=clamp,
-                        seed=seed,
+                        seed=None,
                     ),
                 )
 
@@ -58,14 +56,13 @@ def ask(tmp_path: Path, offline: Router) -> Callable[..., Any]:
 def test_the_determinism_clamp_outranks_every_other_layer_and_keys_the_bank(
     tmp_path: Path, ask: Callable[..., Any]
 ) -> None:
-    # The seed a comparison's root draws under it is `rules/test_campaign.py`'s `run_clamp` table.
-    pinned = DeterminismClamp(temperature=0.0, seed=7, route_order={"m": ["Alibaba"]})
+    pinned = DeterminismClamp(temperature=0.0, route_order={"m": ["Alibaba"]})
     for clamp, route in (
         (pinned, ["Alibaba"]),
         (pinned.model_copy(update={"route_order": {"m": ["Baidu"]}}), ["Baidu"]),
     ):
         sent = ask("q", clamp, provider="openrouter", model="m", temperature=0.7)
-        assert (sent["temperature"], sent.get("seed"), sent["provider"].get("order")) == (0.0, 7, route), (
+        assert (sent["temperature"], sent["provider"].get("order")) == (0.0, route), (
             f"{route}: the per-call override beat the clamp — the campaign reports itself pinned and runs unpinned"
         )
     banked = tmp_path / "reuse" / "optimizer_reuse"

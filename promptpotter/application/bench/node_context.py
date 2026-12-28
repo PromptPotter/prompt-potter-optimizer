@@ -14,7 +14,7 @@ from promptpotter.application.bench.children import (
     skill_body_failures,
 )
 from promptpotter.application.bench.line import dropped_rounds, line_reads
-from promptpotter.application.bench.llm_call import LLMCallContext, answer, llm_call, routed
+from promptpotter.application.bench.llm_call import LLMCallContext, answer, llm_call
 from promptpotter.application.intelligence.earned_blocks import answer_space_signature, earned_blocks_for
 from promptpotter.application.mask.backprop import select_branch_round
 from promptpotter.application.mask.load import load_lineage_spine
@@ -56,7 +56,6 @@ from promptpotter.domain.arms import (
     walked_short,
 )
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.campaign import run_clamp
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.cycle_state import StandingRounds
 from promptpotter.domain.evaluator import PartReading
@@ -523,11 +522,10 @@ class BenchCalls(_BenchRead, Calls):
         session, node, round_num = self._cycle.session, self._member.name, self._round.round_num
         return LLMCallContext(
             node=node,
-            config=routed(self._round.optimizer.node_config(node), session.bound_resolution.schema.default_routes),
+            config=self._round.optimizer.node_config(node),
             template=self.prompt(),
             round_num=round_num,
             cache=session.store.optimizer_reuse,
-            clamp=run_clamp(self._cycle.config.optimization.determinism, session.campaign.draw),
             # A resume replays its reply, a repeat anywhere else samples.
             seed=self._cycle.rng(round_num, f"{node}:{idx}:request").getrandbits(31),
         )

@@ -41,7 +41,6 @@ from promptpotter.application.pipeline_resolve import (
     resolved,
 )
 from promptpotter.application.preflight import (
-    refuse_below_reasoning_floor,
     refuse_off_contract,
     refuse_pass_too_large,
     refuse_root_below_round,
@@ -118,7 +117,6 @@ def runnable_partition(session: Launch, dataset: Sequence[Sample]) -> BankPartit
     mint = MintFacts(partition.demo, campaign_admits(campaign_config, schema), stores.block_packs)
     if pools := selected.pool_refusals(mint=mint):
         raise OperatorInputError("; ".join(pools), code="optimizer_overlay")
-    refuse_below_reasoning_floor(res.root.home, [*res.params.nodes.items(), *selected.declared_node_configs()])
     if (refused := route_refusal(res, stores=stores)) is not None:
         raise refused
     return partition

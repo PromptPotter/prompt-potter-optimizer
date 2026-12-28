@@ -5,10 +5,8 @@ import random
 import re
 import time
 import weakref
-from collections import deque
-from collections.abc import AsyncIterator, Coroutine, Mapping, Sequence
+from collections.abc import AsyncIterator, Coroutine
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, field
 from typing import Any
 
 import httpx
@@ -16,7 +14,7 @@ import httpx
 from promptpotter.domain.backend import BackpressureReading
 from promptpotter.domain.records.provider import ProviderEasedRecord, ProviderHoldRecord
 from promptpotter.infrastructure.ledger import CycleEventLog, bound_ledger
-from promptpotter.infrastructure.run_scope import bound_account, held, run_scope
+from promptpotter.infrastructure.run_scope import held, run_scope
 from promptpotter.shared.errors import ContextOverflowError, ErrorCategory, RequestTooLargeError, SendRefusedError
 
 logger = logging.getLogger(__name__)
@@ -79,14 +77,10 @@ _UNWAITABLE_SCOPES: frozenset[str] = frozenset({"TPD", "RPD", "TPH", "RPH", "dai
 
 
 def give_back_wait(seconds: float) -> None:
-    """A wait for a slot, the provider or a rate window, given back to the task's `SendBudget`: per task, since the
-    limiter is process-global and an attribute would credit the wait to any cycle."""
+    """A wait for a slot or the provider, given back to the task's `SendBudget`: per task, since the brake is
+    process-global and an attribute would credit the wait to any cycle."""
     if seconds > 0 and (budget := run_scope().send_budget) is not None:
         held(budget, SendBudget).give_back(seconds)
-
-
-OPENAI_RPM_HEADER = "x-ratelimit-limit-requests"
-OPENAI_TPM_HEADER = "x-ratelimit-limit-tokens"
 
 
 def parse_retry_after(headers: object | None) -> float | None:
@@ -353,38 +347,13 @@ async def held_wait(total_sec: float, label: str) -> None:
         await held_slice(remaining, f"resend {label}")
 
 
-def estimate_tokens(messages: Sequence[Mapping[str, object]], max_output: int | None) -> int:
-    """Over any provider's turns: only the text counts, whichever wire spells the rest."""
-    char_count = sum(len(str(m.get("content") or "")) for m in messages)
-    return char_count // 4 + (max_output or 0)
-
-
-def _parse_tpm_overflow(err_str: str) -> tuple[int, int] | None:
-    m = re.search(r"Limit\s+(\d+),\s*Requested\s+(\d+)", err_str)
-    if not m:
-        return None
-    return int(m.group(1)), int(m.group(2))
-
-
-def _parse_int_header(headers: Mapping[str, Any] | Any, key: str) -> int | None:
-    if headers is None:
-        return None
-    val = headers.get(key) if hasattr(headers, "get") else None
-    if val is None:
-        return None
-    try:
-        return int(val)
-    except TypeError, ValueError:
-        return None
-
-
 def raise_if_request_too_large(exc: httpx.HTTPStatusError, provider_name: str) -> None:
     if exc.response.status_code not in (413, 429):
         return
-    parsed = _parse_tpm_overflow(exc.response.text)
-    if parsed is None:
+    said = re.search(r"Limit\s+(\d+),\s*Requested\s+(\d+)", exc.response.text)
+    if said is None:
         return
-    limit, requested = parsed
+    limit, requested = map(int, said.groups())
     if requested <= limit:
         return
     raise RequestTooLargeError(provider_name=provider_name, limit=limit, requested=requested) from exc
@@ -403,165 +372,3 @@ def raise_if_context_overflow(exc: httpx.HTTPStatusError, provider_name: str) ->
     if _CONTEXT_OVERFLOW.search(said) is None:
         return
     raise ContextOverflowError(provider_name=provider_name, said=said[:300]) from exc
-
-
-def apply_discovered_caps(
-    rate_limiter: RateLimiter | None, headers: object | None, *, rpm_header: str | None, tpm_header: str
-) -> None:
-    if rate_limiter is None:
-        return
-    rpm = None if rpm_header is None else _parse_int_header(headers, rpm_header)
-    tpm = _parse_int_header(headers, tpm_header)
-    rate_limiter.apply_discovered(rpm, tpm)
-
-
-@dataclass
-class _TokenReservation:
-    """Mutable, reconciled by IDENTITY: with calls out concurrently, the last entry is another's."""
-
-    ts: float
-    tokens: int
-    tenant: str = ""
-
-
-class WindowSlot:
-    def __init__(self, entry: _TokenReservation | None) -> None:
-        self._entry = entry
-        self.left = False
-
-    def leaves(self) -> None:
-        self.left = True
-
-    def billed(self, actual: int) -> None:
-        if self._entry is not None:
-            self._entry.tokens = actual
-
-
-@asynccontextmanager
-async def window_slot(
-    rate_limiter: RateLimiter | None,
-    messages: Sequence[Mapping[str, object]],
-    max_output: int | None,
-    *,
-    provider_name: str,
-) -> AsyncIterator[WindowSlot]:
-    entry = (
-        None if rate_limiter is None else await rate_limiter._reserve(messages, max_output, provider_name=provider_name)
-    )
-    slot = WindowSlot(entry)
-    try:
-        yield slot
-    finally:
-        # A send that never left was counted by no provider; its estimate would shut the window.
-        if rate_limiter is not None and entry is not None and not slot.left:
-            rate_limiter._give_back(entry)
-
-
-@dataclass(eq=False)
-class _Waiter:
-    """``eq=False``: the list holds it by IDENTITY — equal waiters are still different callers."""
-
-    tenant: str
-    tokens: int
-
-
-_YIELD_S = 0.05
-
-
-@dataclass
-class RateLimiter:
-    """One bucket per provider — the cap is the KEY's, not our users'; only the ORDER in is shared."""
-
-    rpm: int | None = None
-    tpm: int | None = None
-    window_s: float = 60.0
-    rpm_pinned: bool = False
-    tpm_pinned: bool = False
-
-    _requests: deque[tuple[float, str]] = field(default_factory=deque)
-    _tokens: deque[_TokenReservation] = field(default_factory=deque)
-    _waiting: list[_Waiter] = field(default_factory=list)
-
-    def apply_discovered(self, rpm: int | None, tpm: int | None) -> None:
-        if rpm is not None and not self.rpm_pinned:
-            self.rpm = rpm
-        if tpm is not None and not self.tpm_pinned:
-            self.tpm = tpm
-
-    async def _reserve(
-        self, messages: Sequence[Mapping[str, object]], max_output: int | None, *, provider_name: str
-    ) -> _TokenReservation:
-        estimated_tokens = estimate_tokens(messages, max_output)
-        if self.tpm is not None and estimated_tokens > self.tpm:
-            raise RequestTooLargeError(provider_name=provider_name, limit=self.tpm, requested=estimated_tokens)
-        # The ACCOUNT, never the campaign: N campaigns must not take one user N shares.
-        tenant = str(bound_account("a rate-limited send").tenant_id)
-        waiter = _Waiter(tenant=tenant, tokens=estimated_tokens)
-        self._waiting.append(waiter)
-        try:
-            while True:
-                # No await between the read and the take, so no lock: one asks at a time on its loop,
-                # and a lock would bind to the first loop that contends it, refusing the next run's.
-                now = loop_now()
-                self._prune(now)
-                if self._next_up(now) is waiter:
-                    self._waiting.remove(waiter)
-                    self._requests.append((now, waiter.tenant))
-                    entry = _TokenReservation(ts=now, tokens=estimated_tokens, tenant=waiter.tenant)
-                    self._tokens.append(entry)
-                    return entry
-                wait = self._wait_needed(now, estimated_tokens)
-                await held_slice(wait if wait > 0 else _YIELD_S, "rate limiter")
-        finally:
-            if waiter in self._waiting:
-                self._waiting.remove(waiter)
-
-    def _served(self, tenant: str) -> float:
-        if self.tpm is not None:
-            return float(sum(e.tokens for e in self._tokens if e.tenant == tenant))
-        return float(sum(1 for _, t in self._requests if t == tenant))
-
-    def _next_up(self, now: float) -> _Waiter | None:
-        ready = [w for w in self._waiting if self._wait_needed(now, w.tokens) <= 0]
-        if not ready:
-            return None
-        # ``min`` returns the first minimum, so the earliest arrival breaks a tie.
-        return min(ready, key=lambda w: self._served(w.tenant))
-
-    def _give_back(self, entry: _TokenReservation) -> None:
-        self._tokens = deque(e for e in self._tokens if e is not entry)
-        if (stamp := (entry.ts, entry.tenant)) in self._requests:
-            self._requests.remove(stamp)
-
-    def _prune(self, now: float) -> None:
-        cutoff = now - self.window_s
-        while self._requests and self._requests[0][0] < cutoff:
-            self._requests.popleft()
-        while self._tokens and self._tokens[0].ts < cutoff:
-            self._tokens.popleft()
-
-    def _rpm_wait(self, now: float) -> float:
-        if self.rpm is None or len(self._requests) < self.rpm:
-            return 0.0
-        return self._requests[0][0] + self.window_s - now
-
-    def _tpm_wait(self, now: float, estimated_tokens: int) -> float:
-        if self.tpm is None:
-            return 0.0
-        current = sum(t.tokens for t in self._tokens)
-        if current + estimated_tokens <= self.tpm:
-            return 0.0
-        needed = current + estimated_tokens - self.tpm
-        shed = 0
-        for entry in self._tokens:
-            shed += entry.tokens
-            if shed >= needed:
-                return entry.ts + self.window_s - now
-        return 0.0
-
-    def _wait_needed(self, now: float, estimated_tokens: int) -> float:
-        return max(self._rpm_wait(now), self._tpm_wait(now, estimated_tokens))
-
-
-def build_rate_limiter(rpm: int | None, tpm: int | None) -> RateLimiter:
-    return RateLimiter(rpm=rpm, tpm=tpm, rpm_pinned=rpm is not None, tpm_pinned=tpm is not None)

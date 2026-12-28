@@ -146,15 +146,6 @@ async def container_send[R](
     return ran, usage
 
 
-@dataclass(frozen=True)
-class UploadDefaults:
-    chain: tuple[str, ...]
-    """A fresh upload's ``pipelines.default``."""
-
-    available_models: tuple[str, ...]
-    """The MENU, never what a node permits; a model needing a ``max_tokens`` floor needs a registry profile."""
-
-
 # The experiment-file key; its value is a scope out of `Connector.package_cache_scopes`.
 PACKAGE_CACHE_KEY = "package_cache"
 
@@ -336,15 +327,16 @@ class Connector:
     """Identity-only, never on the wire: what a panel is measured WITH, never which cells it holds;
     handed the dataset's endpoint address (``base_url``)."""
 
-    uploads: UploadDefaults | None = None
-    """Set = a check-in may name it: it runs an uploaded table's rows, and nothing beside them."""
+    upload_chain: tuple[str, ...] | None = None
+    """A fresh upload's ``pipelines.default``. Set = a check-in may name it: it runs an uploaded table's rows, and
+    nothing beside them."""
 
     node_templates: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
     """Per node name, laid under every definition naming this connector that declares that node."""
 
     @property
     def serves_uploads(self) -> bool:
-        return self.uploads is not None
+        return self.upload_chain is not None
 
     @property
     def owns_panel(self) -> bool:

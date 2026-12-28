@@ -26,7 +26,6 @@ from promptpotter.infrastructure.llm.base import (
     ChatRequest,
     LLMResponse,
     ProviderKey,
-    SendPacing,
     Tool,
     ToolCall,
     hold_ceiling,
@@ -38,14 +37,10 @@ from promptpotter.infrastructure.llm.json_parse import failed_generation, parse_
 from promptpotter.infrastructure.llm.pricing import PriceTier, RateCeiling
 from promptpotter.infrastructure.llm.send_failure import FailedSendError, failed_send
 from promptpotter.infrastructure.llm.send_pacing import (
-    OPENAI_RPM_HEADER,
-    OPENAI_TPM_HEADER,
     Backpressure,
-    apply_discovered_caps,
     drawn_budget,
     raise_if_context_overflow,
     raise_if_request_too_large,
-    window_slot,
 )
 from promptpotter.infrastructure.llm.spend_book import (
     Billed,
@@ -204,8 +199,6 @@ class ProviderSpec:
     gateway: bool = False
     # A GET under `base_url` that needs the key and spends nothing: how a dead key is told apart.
     key_check: str = "/models"
-    # The reply header stating the per-MINUTE request cap; `None` where none does.
-    rpm_header: str | None = OPENAI_RPM_HEADER
     # OpenAI's reasoning models refuse `max_tokens`; its every model takes `max_completion_tokens`.
     max_tokens_key: str = "max_tokens"
 
@@ -392,15 +385,17 @@ class OpenAICompatibleClient:
         }
     )
 
-    def __init__(self, key: ProviderKey, pacing: SendPacing, *, provider: str, spec: ProviderSpec, home: Path):
+    def __init__(
+        self, key: ProviderKey, brakes: dict[str, Backpressure], *, provider: str, spec: ProviderSpec, home: Path
+    ):
         """Lives as long as its caller's key resolution: the key is never held past it; *home*'s price
-        lists bound its sends."""
+        lists bound its sends. *brakes* are per MODEL: a gateway throttles one model's upstream while the
+        rest answer."""
         self._provider = provider
         self._home = home
         self._provider_name = spec.display_name
         self._key = key
-        self._rate_limiter = pacing.rate_limiter
-        self._backpressure = pacing.backpressure
+        self._backpressure = brakes
         self._spec = spec
 
     def pushback(self, model: str) -> BackpressureReading | None:
@@ -428,10 +423,8 @@ class OpenAICompatibleClient:
         label: CallLabel,
         *,
         model: str,
-        messages: Sequence[Mapping[str, object]],
         bound: SendBound,
-        max_tokens: int | None,
-        send: Callable[[], Awaitable[tuple[object | None, _R]]],
+        send: Callable[[], Awaitable[_R]],
         billed: Callable[[_R], Billed | None],
     ) -> tuple[_R, Booked]:
         """``billed`` answers ``None`` for a reply that reports no usage, which leaves the send
@@ -441,20 +434,16 @@ class OpenAICompatibleClient:
         booked = Booked()
         waited = None
         while True:
-            # The spend book's room first, then the window: a send waiting on either holds nothing.
+            # The spend book's room first, then the brake: a send waiting on either holds nothing.
             waited = await room(label, bound, model=model, paid_by=self._key.paid_by, waited=waited)
             try:
-                async with (
-                    backpressure.send() as ticket,
-                    window_slot(self._rate_limiter, messages, max_tokens, provider_name=self._provider_name) as slot,
-                ):
+                async with backpressure.send() as ticket:
                     with admitted(
                         label, bound, model=model, provider=self._provider, paid_by=self._key.paid_by, waited=waited
                     ) as admission:
                         waited = None
-                        slot.leaves()
                         try:
-                            headers, reply = await send()
+                            reply = await send()
                         except Exception as exc:
                             outcome = failed_send(exc)
                             admission.close(outcome)
@@ -483,19 +472,10 @@ class OpenAICompatibleClient:
                                 raise FailedSendError(outcome, booked) from exc
                         else:
                             backpressure.eased(ticket)
-                            apply_discovered_caps(
-                                self._rate_limiter,
-                                headers,
-                                rpm_header=self._spec.rpm_header,
-                                tpm_header=OPENAI_TPM_HEADER,
-                            )
-                            spent = billed(reply)
-                            admission.close(answered(spent))
-                            if spent is not None:
-                                slot.billed(spent.usage.total)
+                            admission.close(answered(billed(reply)))
                             return reply, booked.plus(admission.booked)
             except HeldOut:
-                # Its ticket and slot are given back: it waits for the room again.
+                # Its ticket is given back: it waits for the room again.
                 continue
             await send_pacing.held_wait(wait, f"{label.node} {self._provider_name}")
 
@@ -639,26 +619,24 @@ class OpenAICompatibleClient:
         label: CallLabel,
         ceiling: RateCeiling | None,
     ) -> tuple[ChatReply, str, ValidationError | None, Any, Booked]:
-        async def send() -> tuple[object | None, ChatReply]:
+        async def send() -> ChatReply:
             try:
                 reply = await self._post(request_params)
             except httpx.HTTPStatusError as refused:
                 if (generated := self._refused_generation(refused, request_params)) is None:
                     raise
-                return None, generated
+                return generated
             said = _REPLY.validate_json(reply.content)
             if not isinstance(said, ChatReply):
                 # The envelope's status, not the 200 it rode: the close reads the fault by it.
                 code = said["error"]["code"]
                 raise FailedSendError(replied(code, headers=reply.headers, said=reply.text))
-            return reply.headers, said
+            return said
 
         response, booked = await self._admitted_send(
             label,
             model=request_params["model"],
-            messages=request_params["messages"],
             bound=_sent_bound(self._spec, request_params, ceiling),
-            max_tokens=request_params.get(self._spec.max_tokens_key),
             send=send,
             billed=ChatReply.bill,
         )

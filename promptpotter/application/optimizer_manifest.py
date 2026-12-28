@@ -35,9 +35,10 @@ from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.config.paths import PACKAGE_ROOT, checkin_assets_root, optimizers_root
 from promptpotter.config.prompt_blocks import PackShelf
 from promptpotter.domain.arms import ArmRole
+from promptpotter.domain.campaign import DeterminismClamp
 from promptpotter.domain.campaign_config import ArmGateMode, CallTarget, CampaignConfig, OptimizationConfig
 from promptpotter.domain.dashboard_rows import OptimizerLimit
-from promptpotter.domain.evaluator import GraderCall, PartText
+from promptpotter.domain.evaluator import PartText
 from promptpotter.domain.opt_search_point import node_source
 from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS, OptimizerPromptTemplate
@@ -57,7 +58,15 @@ from promptpotter.domain.pipeline_manifest import (
     prompt_edits,
     prompt_key,
 )
-from promptpotter.domain.pipeline_params import CALL_CONFIG_KEYS, NodeCall, lay_nodes, node_config_path, resolved_key
+from promptpotter.domain.pipeline_overlay import pinned_route
+from promptpotter.domain.pipeline_params import (
+    CALL_CONFIG_KEYS,
+    SAMPLING_KEYS,
+    NodeCall,
+    lay_nodes,
+    node_config_path,
+    resolved_key,
+)
 from promptpotter.domain.pipeline_parsing import parse_manifest
 from promptpotter.domain.pipeline_schema import (
     DEFAULT_PIPELINE,
@@ -79,8 +88,8 @@ from promptpotter.domain.round import OptimizerFact
 from promptpotter.domain.scoring import GradedParts, ScoringFormulaError
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.treatment import Treatment
-from promptpotter.infrastructure.llm.capabilities import resolve_menu
-from promptpotter.infrastructure.llm.model_catalogue import stated_range_breaches
+from promptpotter.infrastructure.llm.capabilities import call_refusals, resolve_menu
+from promptpotter.infrastructure.llm.registry import default_routes, menu
 from promptpotter.infrastructure.store.dataset_access import campaign_defaults
 from promptpotter.infrastructure.store.io import Signature, file_sig, read_yaml
 from promptpotter.infrastructure.store.root import Root
@@ -332,6 +341,10 @@ class KnobText(NamedTuple):
         return f"text {self.text!r} of optimization.nodes.{self.node}.config.{self.knob}"
 
 
+# The role of a grader's call (`ManifestSelection.model_calls`).
+JUDGE_SEAT = "judge"
+
+
 @dataclass(frozen=True)
 class ManifestSelection:
     """``manifest`` is as resolved, a switch laid onto what it extends; ``schema`` is it parsed with the overlay applied."""
@@ -346,7 +359,7 @@ class ManifestSelection:
     member_nodes: tuple[str, ...]
     # Each row's member, by node: every read of "which member is this node" asks it (`member`).
     node_members: Mapping[str, NodeMember]
-    # Validated once, at selection: each llm node's config, and each member's knobs.
+    # Validated once, at selection: each llm node's call as sent (`finished_call`), and each member's knobs.
     node_configs: Mapping[str, NodeCall]
     node_knobs: Mapping[str, StrictModel]
     # Each llm node's outer levers as laid (an L4 cell's, `spawn.py::arm_edit`), refused at selection where unusable.
@@ -425,13 +438,6 @@ class ManifestSelection:
         if (config := self.node_configs.get(name)) is None:
             raise KeyError(f"optimizer {self.name!r} declares no llm node {name!r}")
         return config
-
-    def call_settings(self, name: str) -> dict[str, Any]:
-        """*name*'s engine call keys as laid, in key order: what a call is keyed and sent by; a
-        node running no call lays none."""
-        self.node(name)
-        config = self.node_configs.get(name)
-        return {} if config is None else dict(sorted(config.model_dump(include=set(CALL_CONFIG_KEYS)).items()))
 
     def member(self, name: str) -> NodeMember:
         return self.node_members[name]
@@ -619,8 +625,7 @@ class ManifestSelection:
                     None if prompt is None else prompt.prompt_fields(),
                     self.levers(node),
                     self.resolved_schemas.get(schema_key) if schema_key else None,
-                    # Laid as `bench/llm_call.py::_merged_config` sends it.
-                    self.call_settings(node),
+                    config.model_dump(include=set(CALL_CONFIG_KEYS)),
                 ]
             )
         return hashes
@@ -630,18 +635,18 @@ class ManifestSelection:
         """In declared order: `node_configs` holds each llm node's, and only theirs."""
         return tuple(self.node_configs)
 
-    def model_calls(self, evaluator: Mapping[str, str]) -> list[tuple[str, NodeCall | GraderCall]]:
+    def model_calls(self, evaluator: Mapping[str, str]) -> list[tuple[str, NodeCall]]:
         """THE roster of what a run calls beside its connector's cells, by role, its *evaluator*'s graders included (`compiler.py::grader_calls`): admission prices it and the free tier fences it, so a new kind
         of call is both."""
         return [
             *(("optimizer", self.node_config(node)) for node in self.llm_nodes),
-            *(("judge", call) for call in grader_calls(evaluator)),
+            *((JUDGE_SEAT, call) for call in grader_calls(evaluator)),
         ]
 
     def declared_node_configs(self) -> list[tuple[str, NodeCall]]:
         """Every llm node a run DECLARES beside its pipeline, off the `default` chain too, or an
         escalation node escapes."""
-        return [*self.node_configs.items(), (CHECKIN_NODE, checkin_manifest(self.root).config)]
+        return [*self.node_configs.items(), (CHECKIN_NODE, checkin_call(self.root))]
 
     @property
     def proposer(self) -> str:
@@ -689,11 +694,11 @@ class ManifestSelection:
 
     def manifest_values(self) -> list[dict[str, Any]]:
         """What `Treatment.manifest` hashes, each value once: the roster, each row's kind, member, member data
-        and walks, less `ROW_UNRUN`, `main`, the model menu (a permission) and `version` (`Treatment`'s own); by node,
+        and walks, less `ROW_UNRUN`, `main` and `version` (`Treatment`'s own); by node,
         each walked member's resolved knobs, or a memberless row's laid keys. A row's `config` is not hashed: its call
         settings, levers and prompt are `prompt_hashes`'s."""
         rows = self.manifest.laid_over(self.overlay).nodes
-        drop = dict.fromkeys(("resolved_prompts", "version", "paper", "main", "available_models"), True)
+        drop = dict.fromkeys(("resolved_prompts", "version", "paper", "main"), True)
         return [
             self.manifest.model_dump(mode="json", exclude=drop | {"nodes": {"__all__": {*self.ROW_UNRUN, "config"}}}),
             {n: self.knobs(n).model_dump(mode="json") for n in self.member_nodes}
@@ -1015,13 +1020,13 @@ def _resolved(root: Root, name: str) -> PipelineManifest:
     return manifest
 
 
-def _effort_floors(home: Path, schema: PipelineSchema) -> tuple[tuple[str, str], ...]:
+def _effort_floors(home: Path, schema: PipelineSchema) -> dict[str, str]:
     """Each llm node laying no ``reasoning_effort``, with its model's floor (`PipelineSchema.effort_floor`),
     as a pipeline node's is laid."""
     unlaid = [n for n in schema.declared_llm_nodes if "reasoning_effort" not in n.current_config.laid_keys()]
     routes = ((n.provider, str(n.current_config.model)) for n in unlaid)
     answering = schema.model_copy(update={"model_capabilities": resolve_menu(home, routes)})
-    return tuple((n.name, floor) for n in unlaid if (floor := answering.effort_floor(n)) is not None)
+    return {n.name: floor for n in unlaid if (floor := answering.effort_floor(n)) is not None}
 
 
 @functools.lru_cache(maxsize=32)
@@ -1032,7 +1037,7 @@ def _select(
     target: CallTarget,
     overlay_json: str,
     gate: ArmGateMode,
-    floors: tuple[tuple[str, str], ...] = (),
+    menu: tuple[str, ...],
 ) -> ManifestSelection:
     declared = _resolved(root, name)
     manifest = declared.laid_over({}, target.model_dump())
@@ -1053,10 +1058,7 @@ def _select(
         if (model := member.response_model) is not None
         and (key := resolved_key(overlaid.nodes[n].config.schema_family, overlaid.nodes[n].config.schema_version))
     }
-    parsed = parse_manifest(overlaid, schemas)
-    if floors:
-        laid = {node: {"reasoning_effort": floor} for node, floor in floors}
-        parsed = parse_manifest(overlaid.laid_over(laid), schemas)
+    parsed = parse_manifest(overlaid, schemas, menu)
     schema = _carrying_knobs(parsed, manifest, members)
     # NOW, never mid-round: a bad overlay or an llm node naming no model stops the run before it spends.
     llm = schema.declared_llm_nodes
@@ -1246,38 +1248,39 @@ def select_optimizer(
 def _chosen(choice: OptimizationConfig, root: Root) -> ManifestSelection:
     name = choice.optimizer
     overlay = json.dumps({n: dict(o.config) for n, o in choice.nodes.items()}, sort_keys=True)
-    unfloored = _select(root, name, _stamps(root, name), choice.call_target, overlay, choice.arm_gate)
-    # The catalogue is read here, outside the cache, and what it floors is handed in.
-    floors = _effort_floors(root.home, unfloored.schema)
-    selected = (
-        _select(root, name, _stamps(root, name), choice.call_target, overlay, choice.arm_gate, floors)
-        if floors
-        else unfloored
-    )
-    clamp = choice.determinism
-    _refuse_stated_range_breaches(root.home, selected.schema, None if clamp is None else clamp.temperature)
-    return selected
-
-
-def _refuse_stated_range_breaches(home: Path, schema: PipelineSchema, clamped_temperature: float | None) -> None:
-    """Each llm node's sent call (`bench/llm_call.py::_merged_config` lays the clamp's temperature
-    last) against the ranges its model's catalogue row states: a key the node laid out of range is
-    its overlay's author's, the clamp's the operator's whichever selection finds it."""
-    clamped = {} if clamped_temperature is None else {"temperature": clamped_temperature}
-    laid_out: list[str] = []
-    for node in schema.declared_llm_nodes:
-        model, sent = str(node.current_config.model), node.current_config.laid_keys() | clamped
-        for key, stated in stated_range_breaches(home, model, sent).items():
-            why = (
-                f"{node.name}: {key} {sent[key]} lies outside {stated.low}..{stated.high}, which model {model!r} states"
+    # The catalogue is read here, outside the cache: what it offers is handed in, and each call finished off it.
+    offered = tuple(menu(root.home, "optimizer"))
+    laid = _select(root, name, _stamps(root, name), choice.call_target, overlay, choice.arm_gate, offered)
+    floors, clamp = _effort_floors(root.home, laid.schema), choice.determinism
+    calls = {n: finished_call(root.home, c, floor=floors.get(n), clamp=clamp) for n, c in laid.node_configs.items()}
+    # A level or a limit is the mint's to ask (`preflight.py::call_refusal`): a card that moved closes no campaign to
+    # its readers. An arm or a steer may lay a number, so it is refused here, the clamp's the operator's.
+    refused = [(n, r) for n, c in calls.items() for r in call_refusals(root.home, c) if r.key in SAMPLING_KEYS]
+    for node, r in refused:
+        if clamp is not None and r.key == "temperature" and clamp.temperature is not None:
+            said = f"{node}: {r.why}"
+            raise OperatorInputError(
+                f"the determinism clamp's {said}", code="optimizer_overlay", details={"refused": said}
             )
-            if key in clamped:
-                raise OperatorInputError(
-                    f"the determinism clamp's {why}", code="optimizer_overlay", details={"refused": why}
-                )
-            laid_out.append(why)
-    if laid_out:
-        raise ValueError("; ".join(laid_out))
+    if refused:
+        raise ValueError("; ".join(f"{node}: {r.why}" for node, r in refused))
+    return replace(laid, node_configs=calls)
+
+
+def finished_call(
+    home: Path, call: NodeCall, *, floor: str | None = None, clamp: DeterminismClamp | None = None
+) -> NodeCall:
+    """*call* as sent, less its draw's seed: the *floor* of a model it names no level of, its gateway's default hosts
+    where it names none, then the *clamp*, which beats every layer."""
+    provider, model = call.answered_by()
+    laid: dict[str, object] = {} if floor is None else {"reasoning_effort": floor}
+    if route := pinned_route(model, call.route_order, provider, default_routes(home)):
+        laid["route_order"] = route
+    if clamp is not None:
+        # A route names one model's hosts: it pins only a call to the model it keys.
+        pinned = {"temperature": clamp.temperature, "route_order": (clamp.route_order or {}).get(model)}
+        laid |= {key: value for key, value in pinned.items() if value not in (None, [])}
+    return call.model_copy(update=laid)
 
 
 def steered_selection(base: ManifestSelection, choice: OptimizationConfig, steer: Steer) -> ManifestSelection:
@@ -1339,6 +1342,10 @@ def _checkin_file(root: Root) -> Path:
 def checkin_manifest(root: Root) -> CheckinPipelineManifest:
     path = _checkin_file(root)
     return _checkin_at(path, file_sig(path))
+
+
+def checkin_call(root: Root) -> NodeCall:
+    return finished_call(root.home, checkin_manifest(root).config)
 
 
 def checkin_template(root: Root) -> OptimizerPromptTemplate:

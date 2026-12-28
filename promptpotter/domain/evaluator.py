@@ -16,7 +16,7 @@ from promptpotter.domain.scoring import (
     PartFacts,
     RoleWord,
 )
-from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.hashing import stable_hash
 
 # A grade's read of the reply store: the reply filed under a request's key, else ``None`` (J10).
@@ -30,20 +30,6 @@ class GraderAsk(NamedTuple):
     key: str
     request: object
     provider: str
-
-
-class GraderCall(StrictModel):
-    """A grader's one `model` call (J7), read off its part's text alone (J18): what admission prices, the free tier
-    fences and a mint's routes list."""
-
-    part: str
-    model: str
-    provider: str
-    temperature: float
-    max_tokens: int | None
-
-    def answered_by(self) -> tuple[str, str]:  # As `NodeCall.answered_by` names a call's.
-        return self.provider, self.model
 
 
 class RowSelection(NamedTuple):

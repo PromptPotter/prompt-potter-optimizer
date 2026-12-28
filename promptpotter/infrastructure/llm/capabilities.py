@@ -1,13 +1,15 @@
 import difflib
 import logging
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
+from typing import NamedTuple
 
 from pydantic import AwareDatetime, TypeAdapter, ValidationError
 
 from promptpotter.domain.pipeline_overlay import normalize_model_id
+from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_schema import CapabilityMenu, LLMSpendBound, ModelCapability, PipelineSchema
 from promptpotter.domain.strict_model import StrictModel, filed_json
 from promptpotter.infrastructure.llm.model_catalogue import CATALOGUE_FILE, CatalogueRow, catalogue, model_row
@@ -157,6 +159,38 @@ def resolve_model_capabilities(home: Path, model: str, provider: str) -> ModelCa
     )
 
 
+class CallRefusal(NamedTuple):
+    key: str
+    value: str
+    allowed: list[str]
+    why: str
+
+
+def call_refusals(home: Path, call: NodeCall) -> Iterator[CallRefusal]:
+    """THE question of a finished call, whichever seat makes it: each key its model does not take, a number outside the
+    range its row states, a level it does not offer, an answer limit its thinking would spend whole. Unknown refuses
+    nothing."""
+    if not (model := call.model):
+        return
+    row = model_row(home, model) or CatalogueRow()
+    for key, stated in row.accepts.ranges.items():
+        if (value := getattr(call, key)) is not None and not stated.low <= value <= stated.high:
+            said = f"{stated.low:g}..{stated.high:g}"
+            yield CallRefusal(
+                key, str(value), [said], f"{key} {value} lies outside {said}, which model {model!r} states"
+            )
+    if (level := call.reasoning_effort) is not None:
+        able = resolve_model_capabilities(home, model, call.provider or "")
+        offered = able.reasoning_efforts
+        if level in able.refused_efforts or (offered is not None and level not in offered):
+            why = f"model {model!r} does not offer reasoning_effort {level!r}"
+            yield CallRefusal(_EFFORT_PARAM, level, offered or [], f"{why}, only {offered}" if offered else why)
+    floor = row.profile.min_max_tokens if row.profile is not None else 0
+    if (limit := call.max_tokens) is not None and limit < floor:
+        why = f"max_tokens {limit} is under the {floor} model {model!r} needs, which would think it away and answer nothing"
+        yield CallRefusal("max_tokens", str(limit), [f">= {floor}"], why)
+
+
 def unlisted_model(home: Path, model: str, provider: str) -> str | None:
     """*model*'s nearest listed id where neither the catalogue nor the gateway's fetched list holds
     it (``""`` where none is near); ``None`` where one does, or where it is unobserved: no snapshot
@@ -164,7 +198,7 @@ def unlisted_model(home: Path, model: str, provider: str) -> str | None:
     spec = openai_compat_spec(provider)
     if spec is None or not spec.gateway or (cached := _cached(home)) is None:
         return None
-    listed = {*cached.models, *catalogue(home)}
+    listed = {*cached.models, *catalogue(home).models}
     if (key := normalize_model_id(model)) in listed:
         return None
     return next(iter(difflib.get_close_matches(key, sorted(listed), n=1, cutoff=0.0)), "")

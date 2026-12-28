@@ -1,6 +1,6 @@
 import re
 import uuid
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from typing import Any
 
 from promptpotter.connectors.protocol import Connector
@@ -25,20 +25,19 @@ UPLOAD_DEFINITION_KEYS = frozenset({"pipeline_overlay"})
 
 
 def upload_pipeline_json(
-    connector: Connector, chain: Sequence[str] | None, overlay: Mapping[str, NodeCall]
+    connector: Connector, chain: Sequence[str] | None, overlay: Mapping[str, NodeCall], models: Iterable[str]
 ) -> dict[str, Any]:
     """An upload's ``dataset.yaml::pipeline``: *chain* (``None``: its *connector*'s upload chain),
-    *overlay* laid on as each node's ``config``. The one definition its Start writes, the sole route
-    for a backend tunable (`assets/datasets/CLAUDE.md`)."""
-    uploads = connector.uploads
-    assert uploads is not None, "`draft_patch.py` and ingest name only a connector serving uploads"
-    steps = list(uploads.chain if chain is None else chain)
+    *overlay* laid on as each node's ``config``, offered *models*. The one definition its Start writes, the
+    sole route for a backend tunable (`assets/datasets/CLAUDE.md`)."""
+    steps = connector.upload_chain if chain is None else chain
+    assert steps is not None, "`draft_patch.py` and ingest name only a connector serving uploads"
     declared = {node: {"config": call.laid_keys()} for node, call in overlay.items()}
     return {
         "connector": connector.name,
         "nodes": merge_node_blocks({node: {} for node in steps}, declared),
-        "pipelines": {DEFAULT_PIPELINE: steps},
-        "available_models": list(uploads.available_models),
+        "pipelines": {DEFAULT_PIPELINE: list(steps)},
+        "available_models": list(models),
     }
 
 

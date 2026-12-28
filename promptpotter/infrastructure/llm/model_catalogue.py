@@ -1,15 +1,15 @@
 """One row per model, read through `model_row`: what we MEASURED (`profile`), what the model is
 CLAIMED to accept where no fetched card says (`accepts`), and a `rate` where no fetched list prices
-it. The shipped rows lie under the host's `<data root>/model_catalogue.yaml`, per model and per
-section, so a model arrives, or a measured row moves, with no release."""
+it; and THE menu, which model is offered at which seat (`registry.py::menu`). The shipped file lies under the host's
+`<data root>/model_catalogue.yaml`, key by key, so a model arrives, or a measured row moves, with no release."""
 
-from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Self
+from typing import Literal, Self
 
 from pydantic import Field, TypeAdapter, ValidationError, model_validator
 
 from promptpotter.config.paths import PACKAGE_ROOT
+from promptpotter.domain.layer_fold import Layer, fold_layers, rules_of
 from promptpotter.domain.pipeline_overlay import normalize_model_id
 from promptpotter.domain.pipeline_params import SAMPLING_KEYS
 from promptpotter.domain.strict_model import FrozenModel
@@ -69,8 +69,13 @@ class CatalogueRow(FrozenModel):
     note: str = ""
 
 
+type MenuSeat = Literal["task", "optimizer"]
+
+
 class CatalogueFile(FrozenModel):
     models: dict[str, CatalogueRow] = Field(default_factory=dict)
+    # Per model as sent, `:nitro` included; a host's ``None`` withdraws it from the seat.
+    menu: dict[str, dict[MenuSeat, tuple[str, ...] | None]] = Field(default_factory=dict)
 
 
 CATALOGUE_SHAPE = TypeAdapter(CatalogueFile)
@@ -85,7 +90,7 @@ def catalogue_files(home: Path) -> tuple[Path, Path]:
     return SHIPPED_CATALOGUE, host_catalogue(home)
 
 
-def _rows(path: Path) -> dict[str, CatalogueRow]:
+def _read(path: Path) -> CatalogueFile:
     """Authored, so a row that does not load refuses, naming the file and its key."""
     try:
         read = CATALOGUE_SHAPE.validate_python(read_yaml_optional(path) or {})
@@ -97,35 +102,18 @@ def _rows(path: Path) -> dict[str, CatalogueRow]:
         if unranged := sorted(set(row.accepts.ranges) - SAMPLING_KEYS):
             reason = f"models.{model}.accepts.ranges: {unranged} is no sampling key ({sorted(SAMPLING_KEYS)})"
             raise FileUnreadableError(FileKind.STORED_CONFIG, path=str(path), reason=reason)
-    return {normalize_model_id(model): row for model, row in read.models.items()}
+    return CatalogueFile(models={normalize_model_id(m): row for m, row in read.models.items()}, menu=read.menu)
 
 
-def _laid(home: Path) -> dict[str, CatalogueRow]:
-    """Per model and per section: a host section replaces the shipped one whole."""
-    shipped, host = _rows(SHIPPED_CATALOGUE), _rows(host_catalogue(home))
-    return shipped | {
-        model: CatalogueRow.model_validate(
-            {**shipped.get(model, row).model_dump(exclude_unset=True), **row.model_dump(exclude_unset=True)}
-        )
-        for model, row in host.items()
-    }
+def _laid(home: Path) -> CatalogueFile:
+    layers = [Layer(str(path), _read(path).model_dump(exclude_unset=True)) for path in catalogue_files(home)]
+    return CATALOGUE_SHAPE.validate_python(fold_layers(rules_of(CatalogueFile), layers).document)
 
 
-def catalogue(home: Path) -> dict[str, CatalogueRow]:
-    """Keyed by the normalized ``org/model`` id, as laid under `home`'s host file."""
+def catalogue(home: Path) -> CatalogueFile:
+    """As laid under `home`'s host file, its rows keyed by the normalized ``org/model`` id."""
     return derived(("model catalogue", host_catalogue(home)), of=catalogue_files(home), compute=lambda: _laid(home))
 
 
 def model_row(home: Path, model: str) -> CatalogueRow | None:
-    return catalogue(home).get(normalize_model_id(model))
-
-
-def stated_range_breaches(home: Path, model: str, call: Mapping[str, Any]) -> dict[str, StatedRange]:
-    """Each sampling key *call* lays outside the range *model*'s row states; a model with no row, or
-    no range for the key, is not judged."""
-    ranges = row.accepts.ranges if (row := model_row(home, model)) is not None else {}
-    return {
-        key: stated
-        for key, stated in ranges.items()
-        if isinstance(value := call.get(key), int | float) and not stated.low <= value <= stated.high
-    }
+    return catalogue(home).models.get(normalize_model_id(model))

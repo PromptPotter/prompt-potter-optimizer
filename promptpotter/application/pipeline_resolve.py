@@ -31,7 +31,6 @@ from promptpotter.application.scoring.formula.compiler import (
     campaign_bindings,
     compile_evaluator,
     fitness_rows,
-    grader_calls,
     proven_text,
 )
 from promptpotter.application.scoring.formula.matchers import (
@@ -87,6 +86,7 @@ from promptpotter.domain.pipeline_schema import (
     ReplyForm,
     answers_in_json,
     running_only,
+    schema_laying,
 )
 from promptpotter.domain.prompt_block import Presumption
 from promptpotter.domain.records.lineage import CycleStart
@@ -104,8 +104,7 @@ from promptpotter.domain.search_point import TaskDecomposition, strip_rendered_p
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.llm.capabilities import resolve_menu, resolve_schema_menu
-from promptpotter.infrastructure.llm.model_catalogue import stated_range_breaches
-from promptpotter.infrastructure.llm.registry import default_routes
+from promptpotter.infrastructure.llm.registry import default_routes, menu
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import declared_pipelines, resolve_dataset
 from promptpotter.infrastructure.store.layout import CampaignLayout
@@ -181,16 +180,7 @@ def schema_as_run(home: Path, schema: PipelineSchema, pipeline_params: PipelineP
         for name in schema.running
         if (route := {k: v for k in ("provider", "model") if (v := getattr(pipeline_params.node(name), k))})
     }
-    routed = schema.model_copy(
-        update={
-            "declared_nodes": [
-                n.model_copy(update={"current_config": n.current_config.model_copy(update=running[n.name])})
-                if n.name in running
-                else n
-                for n in schema.declared_nodes
-            ]
-        }
-    )
+    routed = schema_laying(schema, running)
     answered = schema.model_capabilities
     fresh = resolve_menu(
         home,
@@ -309,7 +299,8 @@ class DraftSource:
         the edit's definition half laid in, which its Start writes; a reused dataset's own file."""
         if self.dataset is None:
             half = ConfigLayers.over_defaults(self.root, self.edit).config(self.root)
-            return upload_pipeline_json(self.connector, self.chain, half.pipeline_overlay)
+            offered = menu(self.root.home, "task")
+            return upload_pipeline_json(self.connector, self.chain, half.pipeline_overlay, offered)
         return self.dataset.pipeline
 
 
@@ -607,18 +598,6 @@ class Resolution:
         refuse_unreached_prompts(self.schema, ships_prompts=ships_prompts, dataset=dataset)
         self.refuse_untaken_start()
         refuse_unowned_models(self.params, self.schema, dataset=dataset)
-        # Each llm node's laid call against its model's stated ranges: the operator's, who laid the
-        # layers or moved the row since an evolved value was judged at the arms gate.
-        breached: list[str] = []
-        for node in (n for n in self.schema.running_nodes if n.is_llm):
-            call = self.params.node(node.name)
-            sent, model = call.laid_keys(), str(call.model)
-            breached += [
-                f"node {node.name!r}: {key} {sent[key]} lies outside {s.low}..{s.high}, which model {model!r} states"
-                for key, s in stated_range_breaches(self.root.home, model, sent).items()
-            ]
-        if breached:
-            raise OperatorInputError(f"dataset {dataset!r}: " + "; ".join(breached), code="pipeline_config_invalid")
         self.connector.prompt_delivery(self.params)
 
     def refuse_unoffered(self) -> None:
@@ -755,14 +734,9 @@ class Resolution:
         """THE roster of every route the run may send on: its task nodes', then its optimizer's llm nodes', then its
         graders' (J18)."""
         routes = dict.fromkeys(task_routes(self.params, self.chain))
-        clamp = self.cycle.config.optimization.determinism
-        clamped = (clamp and clamp.route_order) or {}
-        for cfg in map(self.optimizer.node_config, self.optimizer.llm_nodes):
-            provider, model = cfg.answered_by()
-            hosts = clamped.get(model) or cfg.route_order
-            routes[model, provider, tuple(hosts) if hosts else None] = None
-        for call in grader_calls(self.cycle.config.evaluator):
-            routes[call.model, call.provider, None] = None
+        for _, call in self.optimizer.model_calls(self.cycle.config.evaluator):
+            provider, model = call.answered_by()
+            routes[model, provider, tuple(call.route_order) if call.route_order else None] = None
         return tuple(routes)
 
     @functools.cached_property
