@@ -9,16 +9,15 @@ from pathlib import Path
 from processes import REPO, Outcome, run
 
 from gatehouse.kit import EXAMPLE_PLUGIN_DIR
-from gatehouse.offline_legs import stored
 from gatehouse.selection import Selection
 
-# The journeys that judge an entry a check hands them (`tests/journeys/conftest.py::legs_over`).
-_PLUGIN_ENTRY = "tests/journeys/test_served_leg.py"
+# The journeys that judge the legs a check hands them (`--legs`, `tests/journeys/conftest.py`).
+_JUDGES = "tests/journeys/test_served_leg.py"
 
 
 def optimizer_plugin(_: Selection) -> Outcome:
     """The example installed as a distribution of its own, into a scratch venv layered on this
-    one, then run offline and judged by the journeys an entry is handed to: the plug point holds
+    one, then run offline and judged by the journeys it is handed to: the plug point holds
     only if its straight run serves what it filed (`served_leg.py::INVARIANTS`)."""
     uv = shutil.which("uv")
     if not uv:
@@ -42,13 +41,13 @@ def optimizer_plugin(_: Selection) -> Outcome:
         # Its manifest a folder in the install's home, as an operator lays it.
         home = Path(scratch) / "home"
         shutil.copytree(REPO / EXAMPLE_PLUGIN_DIR / "example", home / "optimizers" / "example")
-        # The example's straight leg, out of the leg store, keyed on this interpreter's installs too.
-        argv = [str(python), "scripts/offline_run.py", "--optimizer", "example", "--straight"]
+        legs = Path(scratch) / "legs"
+        argv = [str(python), "scripts/offline_run.py", "--optimizer", "example", "--straight", f"--into={legs}"]
         code, out = run(argv, REPO, PROMPTPOTTER_HOME=str(home))
         if code:
             return code, out
-        # Judged as every built-in's entry is, by the venv that can load what its ledger names.
-        judge = [str(python), "-m", "pytest", _PLUGIN_ENTRY, f"--entry=example={stored(out)['example']}"]
+        # Judged as every built-in's leg is, by the venv that can load what its ledger names.
+        judge = [str(python), "-m", "pytest", _JUDGES, f"--legs={legs}"]
         code, judged = run(judge, REPO, PROMPTPOTTER_HOME=str(home))
         if code:
             return code, f"{judged}\n{out}"

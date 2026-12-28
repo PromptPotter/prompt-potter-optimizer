@@ -529,8 +529,6 @@ class NodeMember(Protocol):
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset()
     # The pools it draws from, each under the draw that sets its access; read only through `NodeContext.drawn`.
     draws: ClassVar[Mapping[type[Pool], Draw]] = MappingProxyType({})
-    # `{row: count}` of declared surface no manifest shows, which `complexity_ledger` sums.
-    priced_surface: ClassVar[Mapping[str, int]] = MappingProxyType({})
     # What a row's `member_data` is, where the entry is made of data: `built` validates by it, the landing key hashes it.
     made_of: ClassVar[type[StrictModel] | None] = None
     # Its call states the task, so a start holding no word of one is refused (`mint.py::refuse_untasked`).

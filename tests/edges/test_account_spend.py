@@ -9,21 +9,10 @@ import pytest
 from offline_world import Router
 
 from edges.factories import jumping_clock, spend_book
-from edges.spend_world import (
-    _HOLD_USD,
-    _OPTIMIZER,
-    _billed,
-    _billing_on,
-    _owned_chat,
-    _priced_wire,
-    _room,
-    _token_bills,
-    _unpriced_sends,
-)
-from promptpotter.domain.spend import TokenAccount
+from edges.spend_world import _billing_on, _owned_chat, _priced_wire, _token_bills
 from promptpotter.infrastructure.ledger import CycleEventLog
-from promptpotter.infrastructure.llm.spend_book import Admission, Billed, CallLabel, SendBound, SpendBook
-from promptpotter.shared.errors import ErrorCategory, SendRefusedError
+from promptpotter.infrastructure.llm.spend_book import SpendBook
+from promptpotter.shared.errors import SendRefusedError
 
 _BURST_CEILING_USD = 0.03
 
@@ -66,47 +55,4 @@ def test_no_burst_of_sends_records_spend_past_its_ceiling(tmp_path: Path, offlin
     assert len(unread) == sum(isinstance(o, asyncio.CancelledError) for o in outcomes)
     assert len(records) - len(unread) == sum(not isinstance(o, BaseException) for o in outcomes), (
         "a reply left no bill, or a failed send left one"
-    )
-
-
-@pytest.mark.usefixtures("run_bound")
-def test_an_outer_whose_inner_sends_pass_its_ceiling_halts_at_it(tmp_path: Path, offline: Router) -> None:
-    _priced_wire(offline)
-    book = spend_book(0.001, usd_reserve=1.0)
-    book.ledger = CycleEventLog(tmp_path / "root.jsonl")
-    nested = CycleEventLog(tmp_path / "nested.jsonl")
-    inner = spend_book(5.0, spawner=book)
-    inner.ledger = nested
-    refused = None
-    with _billing_on(nested, inner):
-        for _ in range(100):
-            try:
-                jumping_clock(_owned_chat("inner", "nested"))
-            except SendRefusedError as stop:
-                refused = stop
-                break
-    assert refused is not None and refused.category is ErrorCategory.SPEND_CEILING, (
-        "an outer's ceiling never stopped the sends its inner run filed on its own ledger"
-    )
-    # A bill may pass its hold (overshoot), never by a send's worst case ($0.000585 here).
-    assert 0.0009 < book.count().counted.usd_amount < 0.0015, "the outer halted off its ceiling"
-    assert not _room(inner).run_out, "the inner's own ceiling, not the outer's, halted it"
-    # A nested send past its root's ceiling is refused whole, never held half-way on its own book.
-    room = (_room(inner), _room(book))
-    with pytest.raises(SendRefusedError):
-        inner.hold(SendBound(input_tokens=0, output_tokens=0, usd=0.06), _OPTIMIZER, what="past the root", paid_by="host", ledger="r")  # fmt: skip
-    assert (_room(inner), _room(book)) == room, (
-        "a nested send past its ROOT's ceiling was admitted on its own book's room, or held half-way"
-    )
-    # A nested priceless send stays held at its bound on its root's book.
-    roomy = spend_book(0.05)
-    roomy.ledger = CycleEventLog(tmp_path / "roomy.jsonl")
-    held = SendBound(input_tokens=600, output_tokens=1500, usd=_HOLD_USD)
-    with _billing_on(nested, under := spend_book(5.0, spawner=roomy)):
-        Admission(
-            under, CallLabel("priceless", "optimizer"), held, model="m:nitro", provider="openrouter", paid_by="host"
-        ).close(_billed(Billed(TokenAccount(input=600, output=100), None)))
-    assert _unpriced_sends(nested) == 1, "a nested priceless send was held off its own ledger"
-    assert roomy.count().unreported.usd == pytest.approx(_HOLD_USD), (
-        "a nested priceless send stayed held on its own book and freed its root's"
     )

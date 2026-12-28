@@ -26,13 +26,13 @@ class Hosted:
 # One interpreter answering each probe it is sent, a JSON line each way. A probe's stdout, stderr, wall
 # and CPU-s are its own; a script runs as `python <script>` runs it, its `SystemExit` its exit code.
 _HOST = """
-import contextlib, io, json, runpy, sys, time, traceback
+import contextlib, io, json, runpy, sys, traceback
 sys.path.insert(0, "scripts")
 answers = sys.stdout
 for line in sys.stdin:
     source = json.loads(line)
     out, err = io.StringIO(), io.StringIO()
-    wall, cpu, rc = time.monotonic(), time.process_time(), 0
+    rc = 0
     with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         try:
             if source.endswith(".py"):
@@ -50,22 +50,18 @@ for line in sys.stdin:
             traceback.print_exc()
             rc = 1
     said = {"rc": rc, "out": out.getvalue(), "err": err.getvalue()}
-    said |= {"wall": time.monotonic() - wall, "cpu": time.process_time() - cpu}
     answers.write(json.dumps(said) + "\\n")
     answers.flush()
 """
 
 
 class EngineHost:
-    """The engine host as one schedule asks it: started on the first probe asked, in the asking thread's
-    metered group (`processes.py::spawned`), and ended with the schedule's use of it. A host that died
-    answers its probe red and the next probe starts a fresh one, as one does after `end`."""
+    """The engine host as one schedule asks it: started on the first probe asked, asked one at a time, and
+    ended with the schedule's use of it. A host whose probe was red, or that died answering one, is ended and the
+    next probe starts a fresh one: a red regenerator rewrote a module it holds."""
 
     def __init__(self) -> None:
         self._child: subprocess.Popen[str] | None = None
-        self._opened = contextlib.ExitStack()
-        # Each answered probe's CPU-s, read in the host: its own, never a share of the host's.
-        self.cpu: dict[Hosted, float] = {}
 
     def __enter__(self) -> EngineHost:
         return self
@@ -75,9 +71,7 @@ class EngineHost:
 
     def ask(self, asked: Hosted) -> Outcome:
         if self._child is None:
-            self._child = self._opened.enter_context(
-                spawned([sys.executable, "-X", "utf8", "-c", _HOST], REPO, fed=True, apart=True)
-            )
+            self._child = spawned([sys.executable, "-X", "utf8", "-c", _HOST], REPO, fed=True, apart=True)
         child = self._child
         assert child.stdin is not None and child.stdout is not None and child.stderr is not None
         try:
@@ -91,19 +85,19 @@ class EngineHost:
             self.end()
             return 1, f"the engine host ended before answering (exit {child.returncode}):\n{said}"
         said = json.loads(line)
-        self.cpu[asked] = said["cpu"]
-        if said["rc"]:
-            return said["rc"], (said["out"] + said["err"]).strip()
-        return asked.judge(said["out"].strip())
+        told = (said["out"] + said["err"]).strip()
+        judged = (said["rc"], told) if said["rc"] else asked.judge(said["out"].strip())
+        if judged[0]:
+            self.end()
+        return judged
 
     def end(self) -> None:
         """The host ends at the end of its input: no later probe reads a module it imported."""
-        if self._child is not None and self._child.stdin is not None:
-            with contextlib.suppress(BrokenPipeError):
-                self._child.stdin.close()
-            self._child.wait()
+        if self._child is not None:
+            with contextlib.suppress(BrokenPipeError), self._child as child:
+                assert child.stdin is not None
+                child.stdin.close()
         self._child = None
-        self._opened.close()
 
 
 # Verbs name their handlers as strings (`main.py::COMMANDS`) so the parser loads no use case.

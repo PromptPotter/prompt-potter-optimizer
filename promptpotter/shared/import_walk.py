@@ -29,68 +29,39 @@ def package_modules(tree: Path) -> dict[str, str]:
     return {_module_name(rel): rel for rel in rels}
 
 
-def _is_type_checking(test: ast.expr) -> bool:
-    return (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
-        isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
-    )
-
-
-def import_statements(path: Path) -> list[tuple[list[str], bool]]:
-    """Each import statement of *path*, raw (which names are package files is `resolved`'s): its dotted
-    names, a relative one read from *path*'s package, and whether under ``TYPE_CHECKING``; bodies too."""
-    return _named(ast.parse(path.read_text(encoding="utf-8")), _home(path))
-
-
-def resolved(statements: Iterable[tuple[list[str], bool]], modules: dict[str, str]) -> list[tuple[set[str], bool]]:
-    """Each statement's names that are modules of *modules* (`package_modules`), as their files."""
-    return [({modules[n] for n in names if n in modules}, typed) for names, typed in statements]
-
-
-def _home(path: Path) -> str:
-    return ".".join(path.resolve().relative_to(_tree(path)).parent.parts)  # its package, `__init__` or not
-
-
 def package_imports(path: Path) -> set[str]:
     """The package modules a file outside the package (a plugin's) imports by name, function
     bodies and `TYPE_CHECKING` included."""
-    modules = package_modules(_PACKAGE.parent)
-    return {n for names, _ in import_statements(path) for n in names if n in modules}
+    return _named(path, path.read_text(encoding="utf-8")) & package_modules(_PACKAGE.parent).keys()
 
 
-def _named(parsed: ast.Module, home: str) -> list[tuple[list[str], bool]]:
-    """Each import statement's dotted names, a relative one read from *home*, and whether it sits
-    under ``TYPE_CHECKING``."""
-    found: list[tuple[list[str], bool]] = []
+def _named(path: Path, text: str) -> set[str]:
+    """The dotted names the import statements of *path*'s *text* spell, a relative one read from its package."""
+    home = path.resolve().relative_to(_tree(path)).parent.parts  # its package, `__init__` or not
+    names: set[str] = set()
     # An import is a statement, so no expression is walked; a function body is.
-    todo: list[tuple[ast.AST, bool]] = [(parsed, False)]
+    todo: list[ast.AST] = [ast.parse(text)]
     while todo:
-        sub, typed = todo.pop()
-        names: list[str] = []
+        sub = todo.pop()
         if isinstance(sub, ast.Import):
-            names = [a.name for a in sub.names]
+            names.update(a.name for a in sub.names)
         elif isinstance(sub, ast.ImportFrom):
             base = sub.module or ""
             if sub.level:
-                up = home.split(".")[: len(home.split(".")) - (sub.level - 1)]
+                up = home[: len(home) - (sub.level - 1)]
                 base = ".".join([*up, base] if base else up)
-            names = [base, *(f"{base}.{a.name}" for a in sub.names)]
-        if names:
-            found.append((names, typed))
-        for field, value in ast.iter_fields(sub):
+            names.update((base, *(f"{base}.{a.name}" for a in sub.names)))
+        for _, value in ast.iter_fields(sub):
             if isinstance(value, list):
-                inner = typed or (field == "body" and isinstance(sub, ast.If) and _is_type_checking(sub.test))
-                todo.extend(
-                    (child, inner)
-                    for child in value
-                    if isinstance(child, ast.stmt | ast.excepthandler | ast.match_case)
-                )
-    return found
+                todo.extend(c for c in value if isinstance(c, ast.stmt | ast.excepthandler | ast.match_case))
+    return names
 
 
 def imported_files(path: Path) -> set[str]:
     """The package's files *path* imports, function bodies and `TYPE_CHECKING` included: a layer a
     type crosses is crossed."""
-    return {rel for files, _ in resolved(import_statements(path), package_modules(_tree(path))) for rel in files}
+    modules = package_modules(_tree(path))
+    return {modules[n] for n in _named(path, path.read_text(encoding="utf-8")) if n in modules}
 
 
 def import_closure(modules: Iterable[str]) -> dict[str, str]:
@@ -109,7 +80,7 @@ def import_closure(modules: Iterable[str]) -> dict[str, str]:
         text = (root / rel).read_text(encoding="utf-8")
         name = names[rel]
         parents = (name.rpartition(".")[0],) if "." in name else ()
-        imported = {f for found, _ in resolved(_named(ast.parse(text), _home(root / rel)), files) for f in found}
+        imported = {files[n] for n in _named(root / rel, text) if n in files}
         seen[rel] = normalized_module(text)
         todo.extend({*imported, *(files[p] for p in parents)} - seen.keys())
     return {names[rel]: seen[rel] for rel in sorted(seen)}

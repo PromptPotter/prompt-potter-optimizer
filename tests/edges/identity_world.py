@@ -19,9 +19,6 @@ from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE
 from promptpotter.infrastructure.store.io import write_yaml
 from promptpotter.infrastructure.store.stores import Stores
 
-_INNER_NODES: dict[str, Any] = {"potter": {"adaptive_queue": {"config": {"sp_budget_round": 3}}}}
-
-
 _MODELS = ["openai/gpt-oss-20b:nitro", "openai/gpt-oss-20b"]
 
 
@@ -57,7 +54,7 @@ def _opened(stores: Stores, name: str, rows: Sequence[Sample] | None = None) -> 
 
 def _minted(stores: Stores, name: str, rows: Sequence[Sample] | None = None) -> Session:
     """A campaign on *name* minted through the real door, nothing run, bound to its root cycle."""
-    return asyncio.run(minted_now(*_opened(stores, name, rows)))[0]
+    return asyncio.run(minted_now(*_opened(stores, name, rows)))
 
 
 def _account_dataset(stores: Stores, name: str, rows: Sequence[Sample]) -> None:

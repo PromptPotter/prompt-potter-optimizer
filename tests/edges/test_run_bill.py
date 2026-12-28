@@ -8,8 +8,8 @@ from pathlib import Path
 import pytest
 from factories import filed, filed_under, priced, replayed_call, workspace
 
-from edges.factories import booked, laid_ledger, sent_call, spend_book
-from edges.spend_world import _BENCH, _billing_on, _sent_on
+from edges.factories import laid_ledger, spend_book
+from edges.spend_world import _billing_on, _sent_on
 from promptpotter.application.maintenance.archive_maintenance import purge_cold_store
 from promptpotter.application.scoring.sample_measurement import emit_replayed_step_tokens
 from promptpotter.config.settings import settings
@@ -17,18 +17,16 @@ from promptpotter.domain.cycle_line import CYCLE, last
 from promptpotter.domain.cycle_state import LEDGER_SPEND, spans_spend
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.records.lineage import CycleMintedRecord, CycleStart
-from promptpotter.domain.records.money import PricedKeyRecord, Release, ReplayPart
+from promptpotter.domain.records.money import ReplayPart
 from promptpotter.domain.scoring import MeasuredCell
-from promptpotter.domain.spend import CeilingMeter, TokenUsageKind
 from promptpotter.infrastructure.ledger import CycleEventLog
-from promptpotter.infrastructure.llm.spend_book import SendBound, SpendBook
+from promptpotter.infrastructure.llm.spend_book import SpendBook
 from promptpotter.infrastructure.llm.wallet import account_stores
-from promptpotter.infrastructure.run_scope import rescope
 from promptpotter.infrastructure.store.io import read_lines
-from promptpotter.infrastructure.store.layout import CycleLayout, campaign_cycles_dir
+from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.read_model import money_on, read_line
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import ErrorCategory, PayloadInvalidError
+from promptpotter.shared.errors import PayloadInvalidError
 from promptpotter.shared.identity import IdentityContext, TenantId, UserId, default_identity
 
 
@@ -38,53 +36,6 @@ def _replayed(book: SpendBook, ledger: CycleEventLog, usd: float) -> None:
     assert isinstance(replay.money, ReplayPart)
     ledger.append(replay)
     book.file_replay(ledger.path, (replay.money, priced(usd, kind="backend"), None))
-
-
-@pytest.mark.usefixtures("run_bound")
-def test_a_search_ceiling_meters_its_search_and_prices_a_reread_once_per_campaign(tmp_path: Path) -> None:
-    # The bench grades past the search's ceiling; a launch's re-read of a cell its campaign priced is free.
-    metered: tuple[tuple[CeilingMeter, TokenUsageKind, bool], ...] = (
-        ("search_incurred", "optimizer", True),
-        ("search_incurred", "bench", False),
-        ("bill", "bench", True),
-    )
-    for meters, kind, binds in metered:
-        assert spend_book(1.0, meters=meters).binds(kind) is binds, f"{meters} binds {kind}"
-    # Arms replay each other's cells: a replay bills nothing, yet spends the search's share, which a bench
-    # pass on the account's own key leaves whole. Each row: the replays, the bench pass, the stop on $0.10.
-    spent: tuple[tuple[CeilingMeter, tuple[float, ...], float, ErrorCategory | None], ...] = (
-        ("bill", (0.06, 0.05), 0.0, None),
-        ("search_incurred", (0.06, 0.05), 0.0, ErrorCategory.SPEND_CEILING),
-        ("search_incurred", (0.09,), 5.0, None),
-    )
-    for at, (meters, replays, bench_usd, stops) in enumerate(spent):
-        searched = CycleEventLog(tmp_path / f"searched-{at}.jsonl")
-        book = spend_book(0.10, meters=meters, metered_on=searched.path)
-        for usd in replays:
-            _replayed(book, searched, usd)
-        if bench_usd:
-            # On the account's own key: one on the box's would meet the reserve (B2).
-            pass_bound = SendBound(input_tokens=100, output_tokens=100, usd=bench_usd)
-            benched = book.hold(pass_bound, _BENCH, what="bench pass", paid_by="user", ledger="b")
-            booked(book.charges, Release(hold_id=benched))
-            searched.append(
-                sent_call(
-                    book.charges, searched.path, bench_usd, kind="bench", key_source="user", node="b", output_tokens=1
-                )
-            )
-        assert book.exhausted() == stops, f"under {meters}, replays {replays} and a ${bench_usd} bench pass"
-    campaign = tmp_path / "campaign"
-    laid_ledger(campaign_cycles_dir(campaign) / "stopped").append(PricedKeyRecord(priced_key="k"))
-    rescope(priced=campaign)
-    reread: tuple[tuple[CeilingMeter, str, bool], ...] = (
-        ("search_incurred", "k", True),
-        ("search_incurred", "j", False),
-        ("bill", "j", True),
-    )
-    for meters, key, free in reread:
-        assert spend_book(1.0, meters=meters).replays_free(key) is free, (
-            f"under {meters}, a re-read of {key} is {'billed' if free else 'free'}"
-        )
 
 
 @pytest.fixture

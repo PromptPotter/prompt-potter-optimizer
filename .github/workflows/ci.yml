@@ -23,12 +23,12 @@ jobs:
   # `package-lock.json`); no verdict is carried from one commit to the next.
   check:
     runs-on: ubuntu-latest
-    # A rail, never a budget: past three times the slowest gate wall read (1601 s, desk, gate-readings.md).
-    timeout-minutes: 90
+    # A rail, never a budget.
+    timeout-minutes: 45
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        # The surface ledger counts the merge-base with `origin/main`, so main's history is fetched.
+        # An offline leg runs a released engine out of the clone's history (`offline_run.py::released_home`).
         with:
           fetch-depth: 0
 
@@ -46,26 +46,6 @@ jobs:
       - name: Install webapp dependencies
         run: npm ci
         working-directory: webapp
-
-      # The leg store holds each entry by the content it reaches (`leg_store.py::Stored`), so an
-      # entry restored from an earlier run is one this tree would build. A push to main
-      # restores none: its run builds every leg cold, the one proof of a clean build.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        if: github.ref != 'refs/heads/main'
-        with:
-          path: .gate_cache/legs
-          key: legs-${{ runner.os }}-${{ github.sha }}
-          restore-keys: legs-${{ runner.os }}-
-
-      # The surface ledger's kept facts, by blob id, and the merge-base's counts
-      # (`complexity_ledger.py::Facts`, `::_counted_at`): restored as the legs are, so a branch's
-      # `surface-ledger` reads only the files its diff changed.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        if: github.ref != 'refs/heads/main'
-        with:
-          path: .gate_cache/surface-ledger
-          key: surface-ledger-${{ runner.os }}-${{ github.sha }}
-          restore-keys: surface-ledger-${{ runner.os }}-
 
       # One step, and deliberately: `scripts/gate.py` is the single declaration of what this repo
       # checks, so the desk and CI cannot drift apart. It syncs `.venv` to its pinned extras itself
@@ -92,25 +72,16 @@ jobs:
         env:
           PROMPTPOTTER_SMOKE_EXPECT_WEBAPP: "1"
 
-  # The checks whose verdict is the platform's (`Check.platform_job`), on Windows, the
+  # The checks whose verdict is the platform's (`Check.platform_bound`), on Windows, the
   # desk's platform: a push to main reads this run's word on its tip and runs nothing itself.
-  # Two jobs side by side (`kit.py::PLATFORM_JOBS`): the suite, and the legs that meet what Windows
-  # does otherwise (`offline_run.py::WINDOWS_LEGS`), with their readers. Every other leg is `check`'s.
+  # They are the suite and the legs that end a process (`offline_run.py::WINDOWS_LEGS`), with their readers.
   windows:
     runs-on: windows-latest
     # As `check`'s, with room for Windows' slower process starts.
     timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        job: [suite, legs]
-    name: windows (${{ matrix.job }})
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        # `potter/upgraded/` runs the last release out of history.
-        with:
-          fetch-depth: 0
 
       # It syncs the same lock as `check`, under its own OS's cache key.
       - name: Install uv
@@ -118,13 +89,5 @@ jobs:
         with:
           enable-cache: true
 
-      # As `check`'s: any run but main's restores the leg store by content; main builds it cold.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
-        if: github.ref != 'refs/heads/main' && matrix.job == 'legs'
-        with:
-          path: .gate_cache/legs
-          key: legs-${{ runner.os }}-${{ github.sha }}
-          restore-keys: legs-${{ runner.os }}-
-
       - name: Gate
-        run: uv run --frozen python scripts/gate.py --platform-bound ${{ matrix.job }}
+        run: uv run --frozen python scripts/gate.py --platform-bound

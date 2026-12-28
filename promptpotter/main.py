@@ -133,7 +133,7 @@ app = FastAPI(
     responses={"default": {"model": ErrorEnvelope}},
 )
 
-# The contract the repo already publishes as `openapi.generated.json`, served beside its reader.
+# The contract, served beside its reader.
 _contract = APIRouter(include_in_schema=False)
 _OPENAPI_PATH = "/openapi.json"
 

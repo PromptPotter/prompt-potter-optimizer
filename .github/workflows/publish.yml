@@ -20,7 +20,7 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        # Its `gate.py --py` counts the surface ledger at the merge-base with `origin/main`.
+        # An offline leg runs a released engine out of the clone's history (`offline_run.py::released_home`).
         with:
           fetch-depth: 0
 

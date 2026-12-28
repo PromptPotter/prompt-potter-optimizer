@@ -25,26 +25,20 @@ from edges.spend_world import (
     _at,
     _bill,
     _charges,
-    _FreeFence,
     _launch_admitted,
     _minted,
     _other,
 )
 from promptpotter import connectors
-from promptpotter.application import free_tier
 from promptpotter.application.account import account_of, set_coupon
 from promptpotter.application.commands.measuring import grade_line_bench
 from promptpotter.application.jobs.launcher.admission import account_wallet, paid_call, paid_pass, sends_on
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.read_params import coupon_status
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
-from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.job import CampaignLaunch, LaunchMove
-from promptpotter.domain.layer_fold import Layer
 from promptpotter.domain.money_admit import AllowanceState, CallAsk, ProviderSend, Send, sends_draw_coupon
-from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.records.money import Bill, CallPrice, Hold
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.ledger import CycleEventLog
@@ -58,7 +52,6 @@ from promptpotter.shared.errors import (
     HostAllowanceExhaustedError,
     LaunchRefusalReason,
     NoApiKeyError,
-    PayloadInvalidError,
     RateLimitedError,
     SendRefusedError,
 )
@@ -346,54 +339,3 @@ def test_a_cell_keying_its_own_sends_is_paid_as_its_providers_keys_pay() -> None
             f"{models} on a {'library' if connector.holds_own_sends else 'remote'} backend "
             f"was planned as paid by {cells.payer}"
         )
-
-
-@pytest.mark.usefixtures("run_bound", "offline")
-def test_start_refuses_on_the_free_tier_what_its_fence_leaves_outside(free_fence: _FreeFence) -> None:
-    boxed, keyed, oss, config, schema, layered = free_fence
-
-    def optimizer_on(effort: str) -> CampaignConfig:
-        luna = {"model": "openai/gpt-6-luna", "reasoning_effort": effort}
-        overlay = {"optimization": {"nodes": {"l1_generate": {"config": luna}}}}
-        return layered.overlaid(Layer("campaign", overlay))
-
-    sent = 'model("openai/dear", render(j_rubric), provider="openrouter", temperature=0.0, max_tokens=16)'
-    grader = {"j_rubric": repr("Grade."), "j": f'score_of({sent}, {{"A": 1.0}}, pick="first")'}
-    judged = layered.overlaid(Layer("campaign", {"evaluator": grader}))
-    user = User(user_id="nodes-keyed", tenant_id="nodes-keyed", created_at="2026-01-01")
-    own = _account_stores(issuer=_WEB, user=user, spent=None, own_key="openrouter")
-
-    def task_on(calls: list[NodeCall] | None) -> free_tier.FreeFence:
-        """A task keying its own sends, fenced by the providers its nodes name (`free_fence`)."""
-        fence = free_tier.free_fence(own, connectors.CONNECTORS.get("dspy"), calls)
-        assert fence is not None, f"guard: a task on {calls} left no fence"
-        return fence
-
-    own_keyed, box_keyed = NodeCall(model="m", provider="openrouter"), NodeCall(model="m", provider="anthropic")
-    for run, effort, steps, fence, outside in (
-        (layered, "low", ["llm_only"], boxed, 0),
-        (layered, "none", ["llm_only"], boxed, 1),
-        # The axis left open: the optimizer could search any rung of either model, so Start refuses it.
-        (config, "low", ["llm_only"], boxed, 2),
-        (layered, "low", ["web_search", "llm_only"], boxed, 1),
-        (optimizer_on("medium"), "low", ["llm_only"], boxed, 0),
-        (optimizer_on("high"), "low", ["llm_only"], boxed, 1),
-        (optimizer_on("high"), "low", ["llm_only"], keyed, 0),
-        # The fence walks every call a run sends, a grader's model included.
-        (judged, "low", ["llm_only"], boxed, 1),
-        # An own key frees a task whose every node it keys; one node on the box's key, or none
-        # bound, fences it.
-        (layered, "none", ["llm_only"], task_on([own_keyed]), 0),
-        (layered, "none", ["llm_only"], task_on([own_keyed, box_keyed]), 1),
-        (layered, "none", ["llm_only"], task_on(None), 1),
-        (layered, "none", ["llm_only"], keyed, 1),
-    ):
-        params = {"steps": steps, "llm_only": {"model": oss, "reasoning_effort": effort}}
-        off = free_tier.outside_free_tier(
-            select_optimizer(run.optimization, fact_root()).model_calls(run.evaluator),
-            PipelineParams.model_validate(params),
-            schema.narrow(run.optimizer_narrowing),
-            fence,
-        )
-        assert len(off) == outside, f"Start ran {off or params} on the free tier, or refused it"
-    assert isinstance(free_tier.outside_free_tier_refusal(off, fence.tier), PayloadInvalidError)

@@ -4,24 +4,20 @@ a command filed, a bearer's token."""
 import base64
 import dataclasses
 import json
-import subprocess
-import sys
 import uuid
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any, NamedTuple, cast
 
-import pytest
 from factories import fact_root, workspace
 from fastapi.testclient import TestClient
 
 from edges.factories import box_workspace
-from promptpotter.application import account, worker
+from promptpotter.application import account
 from promptpotter.application.bench.fork import cut_operator_fork
 from promptpotter.application.caller import Caller
 from promptpotter.application.host_surface import CallTool, HostSession
-from promptpotter.application.jobs import spawning
-from promptpotter.application.jobs.launcher.opening import destroying, supersede_parent
+from promptpotter.application.jobs.launcher.opening import supersede_parent
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.paths import jobs_dir
 from promptpotter.domain.command_events import CommandRecord
@@ -71,22 +67,6 @@ def _held_slot(tmp_path: Path) -> _HeldSlot:
         holder=CampaignLaunch("ds1", slot="machine"),
     )
     return _HeldSlot(registry, ada_hop, held)
-
-
-def _promoted(monkeypatch: pytest.MonkeyPatch) -> list[str]:
-    """Each job a promotion starts a process for, that process taking its job at once."""
-    asks: list[str] = []
-
-    def start(job_id: str, **_log: object) -> subprocess.Popen[bytes]:
-        asks.append(job_id)
-        # The child's own line, in bytes: a text-mode stdout writes `\r\n` on Windows.
-        said = f"import sys; sys.stdout.buffer.write({spawning._ADOPTED!r})"
-        return subprocess.Popen([sys.executable, "-c", said], stdout=subprocess.PIPE)
-
-    monkeypatch.setattr(spawning, "start", start)
-    monkeypatch.setattr(worker, "tell_spawner", lambda: None)
-    monkeypatch.setattr(worker, "say_into", lambda _log: None)
-    return asks
 
 
 class _SignUp(NamedTuple):
@@ -157,13 +137,6 @@ def _attached_alike(stores: Stores, hop: CycleHop) -> None:
         is held
         is derive_run_state(cycle_dir, hop, asked, jobs, claimer).producer.attached
     )
-
-
-def _destroyed(stores: Stores, jobs: JobRegistry, campaign_id: str) -> None:
-    """Every destroyer's guard, asked of each of the campaign's cycles under the admission gate:
-    the door alone, so its caller asserts what it refuses."""
-    with destroying(stores, jobs, campaign_id):
-        pass
 
 
 def _stamped(root: Root, key: str) -> None:

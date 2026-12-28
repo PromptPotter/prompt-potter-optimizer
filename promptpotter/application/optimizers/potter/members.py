@@ -38,7 +38,6 @@ from promptpotter.application.optimizers.potter.dispatch.facade import (
     VIEW_SEES,
     DispatchHub,
     PotterView,
-    injection_registry,
     l1_overrides,
 )
 from promptpotter.application.optimizers.potter.dispatch.injections.registry import LayoutNode
@@ -217,7 +216,6 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
     )
     response_model: ClassVar[type[BaseModel] | None] = L1GenerateOutput
     layout_spec: ClassVar[NodeLayoutSpec] = L1_GENERATE_LAYOUT
-    priced_surface: ClassVar[Mapping[str, int]] = {"injections": len(injection_registry())}
 
     @property
     def consults(self) -> frozenset[type]:
@@ -626,7 +624,6 @@ class Escalation(optimizer_contract.Controller):
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({Ladder})
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Ruler, Bounds, Replay})
     fires: ClassVar[frozenset[type]] = frozenset({L2Context, L3Plan})
-    priced_surface: ClassVar[Mapping[str, int]] = {"escalation_rules": len(EscalationRule)}
 
     def limits(self, selected: SelectedOptimizer) -> tuple[OptimizerLimit, ...]:
         esc = selected.knobs_of(self.name, EscalationKnobs)

@@ -22,5 +22,5 @@ public datasets, and reads how much each of those inner runs gained on rows it n
 - **Left out of the known seats**: `hotpotqa-distractor` and `justlogic/d234`, whose inner runs mostly gained nothing
   ([`benchmarks.md`](../../../docs/research/benchmarks.md) § What the roster decided).
 
-`run/dataset.yaml` names the seats and `family.yaml` says the rest, with its reasons. `smoke/` and `pin/` are fixtures of
-the offline run, never paid runs. What is still owed: [`roadmap.md`](../../../docs/specs/roadmap.md) § L4 closure.
+`run/dataset.yaml` names the seats and `family.yaml` says the rest, with its reasons. `smoke/` is a fixture of
+the offline run, never a paid run. What is still owed: [`roadmap.md`](../../../docs/specs/roadmap.md) § L4 closure.

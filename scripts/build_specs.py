@@ -15,7 +15,6 @@ sys.path.insert(0, str(_REPO))
 
 from promptpotter import connectors
 from promptpotter.application.commands.dispatcher import kept_answer_shape
-from promptpotter.application.cycle_reads import StampedEnvelope, StampedFeedFrame
 from promptpotter.application.maintenance.landing import shipped_members
 from promptpotter.application.optimizer_contract import NodeMember
 from promptpotter.domain.command_events import recorded_shape
@@ -25,35 +24,14 @@ from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.infrastructure.data_root import KINDS
 from promptpotter.infrastructure.landed import SHIPPED_KEY
 from promptpotter.infrastructure.store.file_kinds import Fate, Kind, Opaque, Shape
-from promptpotter.main import app, request_bodies
+from promptpotter.main import request_bodies
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.plugin_registry import BUILT_IN
 
-_SPECS = _REPO / "docs" / "specs"
-_OPENAPI_PATH = _SPECS / "openapi.generated.json"
-_ASYNCAPI_PATH = _SPECS / "events-asyncapi.generated.json"
-_DATA_ROOT_PATH = _SPECS / "data-root.generated.json"
+_DATA_ROOT_PATH = _REPO / "docs" / "specs" / "data-root.generated.json"
 
 _REGENERATE = "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`."
-
-_OPENAPI_DESCRIPTION = f"""\
-{_REGENERATE}
-
-Every operation the running app serves, derived from the FastAPI routers and the
-payload and response models they declare: a command kind is its payload model, so
-this document IS the command contract.
-"""
-
-_ASYNCAPI_DESCRIPTION = f"""\
-{_REGENERATE}
-
-The outbound Server-Sent Events channel: a frame is a move (`StampedFeedFrame`) or a line of
-the cycle asked for (`StampedEnvelope`); the leading `stream_snapshot` line's `payload` is the
-served dashboard, a record's is null. The subscription contract (snapshot first, then the live
-tail; gap recovery; no replay) is `docs/developer/stable-api.md` § The event stream.
-"""
-
 
 _DATA_ROOT_DESCRIPTION = f"""\
 {_REGENERATE}
@@ -193,48 +171,12 @@ def landing_key_table(members: Iterable[tuple[str, object]]) -> dict[str, Any]:
     return {"key": stable_hash(hashed, length=16), **digests}
 
 
-def openapi() -> dict[str, Any]:
+def refuse_open_requests() -> None:
     # A misspelled knob an open request object keeps runs as its default; a call's other keys are its backend's.
     schemas = [body.model_json_schema() for body in request_bodies()]
     nodes = [node for schema in schemas for node in (schema, *schema.get("$defs", {}).values())]
     opened = {n["title"] for n in nodes if "properties" in n and n.get("additionalProperties") is not False}
     assert opened <= {NodeCall.__name__}, f"request bodies keep unknown keys: {opened}"
-    schema: dict[str, Any] = json.loads(json.dumps(app.openapi()))
-    # Pinned: `APP_VERSION` tracks `pyproject.toml`, so every release bump would read as an API diff.
-    schema["info"]["version"] = "generated"
-    schema["info"]["description"] = _OPENAPI_DESCRIPTION
-    return schema
-
-
-def asyncapi(paths: dict[str, Any]) -> dict[str, Any]:
-    roots, defs = TypeAdapter.json_schemas(
-        [("frame", "serialization", TypeAdapter(StampedFeedFrame | StampedEnvelope))],
-        ref_template="#/components/schemas/{model}",
-    )
-    schemas: dict[str, Any] = defs["$defs"]
-    return {
-        "asyncapi": "3.0.0",
-        "info": {"title": "Feed", "version": "generated", "description": _ASYNCAPI_DESCRIPTION},
-        "channels": {
-            "feed": {
-                "address": next(path for path in paths if path.endswith("/feed")),
-                "messages": {"feedFrame": {"$ref": "#/components/messages/FeedFrame"}},
-            }
-        },
-        "operations": {
-            "followFeed": {
-                "action": "receive",
-                "channel": {"$ref": "#/channels/feed"},
-                "messages": [{"$ref": "#/channels/feed/messages/feedFrame"}],
-            }
-        },
-        "components": {
-            "messages": {
-                "FeedFrame": {"contentType": "application/json", "payload": roots[("frame", "serialization")]}
-            },
-            "schemas": schemas,
-        },
-    }
 
 
 def _dumped(document: object, *, indent: int | None = None) -> str:
@@ -258,10 +200,8 @@ def _by_row(document: dict[str, Any]) -> str:
 
 
 def main() -> int:
-    contract = openapi()
+    refuse_open_requests()
     for path, document in (
-        (_OPENAPI_PATH, contract),
-        (_ASYNCAPI_PATH, asyncapi(contract["paths"])),
         (_DATA_ROOT_PATH, data_root()),
         # Shipped, so an entry reads the key its code lands under, never derives it.
         (SHIPPED_KEY, {"description": _REGENERATE, **landing_key_table(shipped_members())}),

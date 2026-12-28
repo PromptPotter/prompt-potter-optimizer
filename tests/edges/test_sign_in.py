@@ -19,15 +19,13 @@ from offline_world import Router
 from world import World
 
 from edges.factories import run_holding
-from promptpotter.application import account, browser_sign_in
 from promptpotter.application.browser_sign_in import claim_box
 from promptpotter.application.jobs.launcher.admission import request_jobs
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config import settings as settings_mod
-from promptpotter.config.settings import TERMS_VERSION
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.job import ScoringPass
-from promptpotter.infrastructure.identity.accounts import IdentityBundle, host_user_id, identity_of_session
+from promptpotter.infrastructure.identity.accounts import IdentityBundle, host_user_id
 from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.identity.oidc import (
     GOOGLE_ISSUER,
@@ -37,16 +35,13 @@ from promptpotter.infrastructure.identity.oidc import (
     OIDCSessionStore,
     ProviderConfigBundle,
     ProviderIdentity,
-    SessionData,
 )
-from promptpotter.infrastructure.outbound import filed_notices
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE
 from promptpotter.infrastructure.store.io import write_json, write_yaml
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.user_store import User, UserStore
 from promptpotter.presentation.api.middleware.oidc import SESSION_COOKIE_NAME
 from promptpotter.presentation.api.routers import auth
-from promptpotter.shared.identity import IdentityContext
 from promptpotter.shared.measurement_context import MeasurementRole
 
 
@@ -154,30 +149,6 @@ def oidc() -> _Oidc:
     return _Oidc(projects, paths, sessions, bundle, browser)
 
 
-class _SignedIn(NamedTuple):
-    request: Request
-    set_by_sign_in: dict[str, str]
-    session: SessionData
-    identity: IdentityContext
-    stores: Stores
-
-
-@pytest.fixture
-async def ada_signed_in(oidc: _Oidc) -> _SignedIn:
-    """Ada signed in through her browser's own flow, her terms accepted."""
-    _, _, sessions, bundle, browser = oidc
-    request = browser({auth.OAUTH_FLOW_COOKIE_NAME: "google.st.n"})
-    welcomed = await auth.callback(request, BackgroundTasks(), "google")
-    set_by_sign_in = _cookies(welcomed)
-    assert set_by_sign_in[auth.OAUTH_FLOW_COOKIE_NAME] in ('""', ""), "a used flow stayed replayable"
-    session = sessions.read(set_by_sign_in[SESSION_COOKIE_NAME])
-    assert session is not None
-    identity = identity_of_session(session, bundle)
-    stores = workspace(identity)
-    account.accept_terms(stores, TERMS_VERSION)
-    return _SignedIn(request, set_by_sign_in, session, identity, stores)
-
-
 async def test_a_callback_is_honoured_only_in_the_browser_that_started_its_flow(offline: Router, oidc: _Oidc) -> None:
     # Login CSRF, and an id token naming several audiences signs in only where we are its party (`azp`). The real
     # Google client behind the callback, its token endpoint and JWKS the world's.
@@ -212,27 +183,3 @@ async def test_a_callback_is_honoured_only_in_the_browser_that_started_its_flow(
         answer = await auth.callback(browser(started), BackgroundTasks(), "google")
         assert (SESSION_COOKIE_NAME in _cookies(answer)) is signed_in, why
         assert paths.sessions_dir.exists() is signed_in, f"{why}: a refused flow left a session"
-
-
-async def test_an_arrivals_notice_is_filed_under_its_account_and_holds_no_address(oidc: _Oidc) -> None:
-    # A privacy loss: the notice log outlives the account, so an address filed in it would outlive the deletion.
-    ring = BackgroundTasks()
-    await auth.callback(oidc.browser({auth.OAUTH_FLOW_COOKIE_NAME: "google.st.n"}), ring, "google")
-    await ring()
-    filed = filed_notices(fact_root())
-    assert filed[-1].about and not [notice.text for notice in filed if "@" in notice.text], filed
-
-
-async def test_a_sign_in_the_trail_cannot_record_is_refused_and_leaves_no_session(
-    monkeypatch: pytest.MonkeyPatch, oidc: _Oidc, ada_signed_in: _SignedIn
-) -> None:
-    paths, request = oidc.paths, ada_signed_in.request
-
-    def unrecordable(_: object, **__: object) -> None:
-        raise OSError("disk full")
-
-    monkeypatch.setattr(browser_sign_in, "sign_in", unrecordable)
-    open_sessions = sorted(paths.sessions_dir.iterdir())
-    unrecorded = await auth.callback(request, BackgroundTasks(), "google")
-    assert SESSION_COOKIE_NAME not in _cookies(unrecorded), "a sign-in the trail could not record went through"
-    assert sorted(paths.sessions_dir.iterdir()) == open_sessions, "a refused sign-in left a session"

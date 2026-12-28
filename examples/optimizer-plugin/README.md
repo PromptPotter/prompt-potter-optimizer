@@ -34,7 +34,7 @@ adjusts its knobs, at every entry point. At zero spend, from a PromptPotter chec
 folder laid in `$PROMPTPOTTER_HOME`:
 
 ```bash
-python scripts/offline_run.py --optimizer example --straight   # prints `leg example <entry>`
+python scripts/offline_run.py --optimizer example --straight   # prints the folder it ran in
 ```
 
 The gate runs exactly this from a scratch venv and home (`scripts/gate.py --only optimizer-plugin`),

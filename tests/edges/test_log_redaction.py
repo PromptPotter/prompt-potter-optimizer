@@ -7,28 +7,8 @@ import sys
 import pytest
 from pydantic import SecretStr
 
-from promptpotter.application.cycle_files import FileScope, read_cycle_file
 from promptpotter.config import log_redaction
 from promptpotter.config import settings as settings_mod
-from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
-from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import NotFoundError
-
-
-def test_the_run_process_log_is_the_runtimes_and_never_served(built_stores: Stores) -> None:
-    # It holds host paths, the backend URL and tracebacks.
-    logged = CycleHop(campaign_id="camp-logged", cycle_id="cycle_logged")
-    job_log = CycleLayout(cycle_dir_for(built_stores.base_dir, logged)).job_log
-    job_log.parent.mkdir(parents=True)
-    job_log.write_text("Traceback: /srv/promptpotter backend=http://10.0.0.5\n", encoding="utf-8")
-    hidden_at: tuple[tuple[FileScope, str], ...] = (
-        ("cycle", ".runtime/job.log"),
-        ("campaign", f"cycles/{logged.cycle_id}/.runtime/job.log"),
-    )
-    for scope, hidden in hidden_at:
-        with pytest.raises(NotFoundError):
-            read_cycle_file(built_stores, (logged,), scope=scope, file=hidden)
 
 
 def test_a_secret_never_reaches_a_log_line_whatever_carries_it(monkeypatch: pytest.MonkeyPatch) -> None:

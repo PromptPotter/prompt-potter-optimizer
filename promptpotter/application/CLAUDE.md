@@ -2,7 +2,7 @@
 
 ## Layer rule
 
-**The import ladder orders the flat packages: a module imports only ranks to its left.** The table is `scripts/gatehouse/layering.py::_LADDER` (file by file; a module it does not place fails `layering`), and each import against it is a `ladder_edges` row in `scripts/complexity_ledger.py` that no change may raise (`--edges` lists them by knot):
+**The import ladder orders the flat packages: a module imports only ranks to its left.** The table is `scripts/gatehouse/layering.py::_LADDER` (file by file; a module it does not place fails `layering`), and each import against it is counted in `scripts/complexity_ledger.py`'s `ladder_edges`, which no change may raise (`--edges` lists them by knot):
 
 ```
 shared < domain < config < infrastructure/ (store) < llm/ < projections/, backend.py < data_root.py < connectors/
@@ -21,7 +21,7 @@ shared < domain < config < infrastructure/ (store) < llm/ < projections/, backen
   < presentation/
 ```
 
-The seven pieces cut across the ladder (`scripts/gatehouse/layering.py::_PIECES`, [`decisions.md`](../../docs/decisions.md) § 0013): a new module joins its piece's row or fails `layering`, and an import against the piece order is a `piece_edges` row that only falls.
+The seven pieces cut across the ladder (`scripts/gatehouse/layering.py::_PIECES`, [`decisions.md`](../../docs/decisions.md) § 0013): a new module joins its piece's row or fails `layering`, and an import against the piece order is counted in its `piece_edges`, which only falls.
 
 A member (`optimizers/**`, the example plugin) imports only `shared`, `domain`, `config`'s types, grading, the contract, the toolkit (`optimizers/`' top-level modules, `variation/`) and its own package (`scripts/gatehouse/layering.py::_MEMBER_FENCE`); a setting reaches it through the face.
 

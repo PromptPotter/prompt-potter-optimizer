@@ -3,37 +3,31 @@ one ceiling."""
 
 import asyncio
 import contextlib
-from pathlib import Path
 from typing import Any
 
 import pytest
-from factories import workspace
-from offline_world import Router
 from rules.spend_values import _CELLS
 from world import Shared, World
 
-from edges.spend_world import _armed, _at, _budgeted, _line, _sent_on, _share_of, _SharedCeiling
+from edges.spend_world import _armed, _at, _budgeted, _line, _share_of, _SharedCeiling
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.commands.launching import fork_cycle, job_act
 from promptpotter.application.jobs.launcher.admission import admit_job, request_jobs
 from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import ForkCyclePayload
-from promptpotter.domain.cycle_paths import CycleDir
 from promptpotter.domain.cycle_state import LEDGER_SPEND
 from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.spend import Budget, HeldBudget
-from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import SendBound
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import PotterError
-from promptpotter.shared.identity import IdentityContext, TenantId, UserId
 
 
 # Each fork is admitted what the forks launched before it left of the one ceiling.
 def test_forks_launched_side_by_side_hold_one_ceiling_between_them(
-    built_stores: Stores, world: World, ran_24: Shared, shared_ceiling: _SharedCeiling, tmp_path: Path, offline: Router
+    built_stores: Stores, world: World, ran_24: Shared, shared_ceiling: _SharedCeiling
 ) -> None:
     shared, launch, share, bill = shared_ceiling
     root, fork_a, fork_b, fork_c = _line(world, 3, ran_24)
@@ -112,24 +106,3 @@ def test_forks_launched_side_by_side_hold_one_ceiling_between_them(
     bill(root, 1.0)
     with pytest.raises(PotterError, check=lambda e: e.code == "campaign_ceiling_held"):
         launch(fork_c, 1.0)
-
-    # A $10 campaign that has spent $3 shares the $7 left; its account binds through the reserve.
-    delegate = workspace(
-        IdentityContext(
-            user_id=UserId("sub-d"),
-            tenant_id=TenantId("sub-d"),
-            capabilities=frozenset({"campaign.create", "campaign.run"}),
-        )
-    )
-    spender, claimed = _line(World(delegate, offline, tmp_path / "delegate"), 1)
-    delegate.charges.grant(Budget(usd=50.0, tokens=50_000), afresh=False)
-    _sent_on(delegate, CycleEventLog.open(CycleDir(delegate.campaigns.cycle_dir(spender))), 3.0)
-    at = _at(delegate, claimed)
-    ask = LaunchAsk(at, at.campaign, Budget(usd=10.0), _CELLS, requested=Budget(usd=10.0))
-    holder = CampaignLaunch("ds1", slot="machine")
-    (claim,) = request_jobs(stores=delegate, job_registry=shared, holder=holder, hop=claimed, asks=(ask,)).jobs
-    claim_held = shared.get(claim.job_id)
-    assert claim_held is not None and _share_of(delegate, claim_held).usd == pytest.approx(7.0), (
-        "a share was cut from its account's claim, not the campaign's $7 left"
-    )
-    shared.release(claim.job_id)

@@ -13,10 +13,10 @@ from promptpotter.domain.cycle_paths import Subject
 
 
 @pytest.mark.usefixtures("optimizing_memory")
-def test_subjects_compare_on_the_bank_they_measured_never_its_name(line: Shared) -> None:
+def test_subjects_compare_on_the_bank_they_measured_never_its_name(ran_24: Shared) -> None:
     # Two names on one bank read `datasets_differ`, so `evidence <dataset>` refused its own pool.
-    hop, _ = line.made
-    with line.reading() as stores:
+    hop = ran_24.made
+    with ran_24.reading() as stores:
         [read] = select_evidence(stores, subjects=[Subject(hop.campaign_id)]).subjects
 
     def twin(**moved: object) -> SubjectReading:

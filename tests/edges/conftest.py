@@ -12,25 +12,12 @@ from fastapi import BackgroundTasks, Request
 from fastapi.testclient import TestClient
 from offline_world import Router
 from rules.spend_values import _CELLS
-from world import Shared, World, minted_now, shared_run
+from world import Shared, World, minted_now
 
-from edges.archive_world import _Displaced
 from edges.factories import declaration_of
 from edges.identity_world import _account_dataset, _DeclaredLaunch, _MintedRoot, _opened
 from edges.security_world import _attached_alike, _HeldCycle, _host_tenant, _HostTenant, _SignUp, _TokenBox, _writer
-from edges.spend_world import (
-    _WEB,
-    _account_stores,
-    _at,
-    _budgeted,
-    _FreeFence,
-    _other,
-    _sent_on,
-    _share_of,
-    _SharedCeiling,
-)
-from promptpotter import connectors
-from promptpotter.application import free_tier
+from edges.spend_world import _at, _sent_on, _share_of, _SharedCeiling
 from promptpotter.application.account import account_of
 from promptpotter.application.initialization.wiring import bind_resolution
 from promptpotter.application.jobs import quota
@@ -41,11 +28,8 @@ from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.config import settings as settings_mod
 from promptpotter.domain.campaign import Optimize
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
-from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.job import CampaignLaunch
-from promptpotter.domain.layer_fold import UNBOUNDED, Layer
 from promptpotter.domain.money_admit import LaunchAsk
-from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.spend import Budget, HeldBudget
 from promptpotter.infrastructure.identity.accounts import IdentityBundle
 from promptpotter.infrastructure.identity.grants import IdentityPaths
@@ -62,7 +46,6 @@ from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.io import make_workspace
 from promptpotter.infrastructure.store.layout import tenant_workspace
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.infrastructure.store.user_store import User
 from promptpotter.main import app
 from promptpotter.presentation.api.middleware.oidc import SESSION_COOKIE_NAME
 from promptpotter.presentation.api.routers import auth
@@ -72,33 +55,6 @@ from promptpotter.shared.errors import PotterError
 @pytest.fixture(autouse=True)
 def edge(refused_network: None, own_home: None) -> None:
     """An edge sends only what it asked `offline` for, and lands in a data root of its own."""
-
-
-@pytest.fixture(scope="session")
-def line(tmp_path_factory: pytest.TempPathFactory) -> Shared:
-    """Potter's two rounds on 32 rows, run once for the session (~1.7 s): each fact takes
-    `world.adopt(line)`, its own copy, at ~25 ms."""
-
-    async def act(world: World) -> tuple[CycleHop, Evaluator]:
-        ran = await world.campaign(rounds=2, rows=32)
-        return ran.hop, ran.session.evaluator_setup.evaluator
-
-    return shared_run(tmp_path_factory, act)
-
-
-@pytest.fixture(scope="session")
-def displaced(tmp_path_factory: pytest.TempPathFactory, line: Shared) -> Shared:
-    """`line` (`parent`) forked at round 2 through the `fork_cycle` door (`fork`), its rounds 2
-    and 3 its own; run once for the session (~1.3 s on `line`'s): each fact adopts its own copy."""
-
-    async def act(world: World) -> _Displaced:
-        parent, _ = line.made
-        rounds = world.stores.campaigns.standing_rounds(parent, moment=None).held
-        before = sorted((n, key) for n, held in rounds.items() for key in held.arms)
-        fork = (await world.fork(parent, 2, keep_rounds=True, budget=Budget(rounds=3))).hop
-        return _Displaced(parent, fork, before)
-
-    return shared_run(tmp_path_factory, act, on=line)
 
 
 @pytest.fixture
@@ -146,44 +102,6 @@ def shared_ceiling(built_stores: Stores) -> _SharedCeiling:
 
 
 @pytest.fixture
-def free_fence() -> _FreeFence:
-    """A web account's fence on the box's keys and on its own key, and a check-in laid under it."""
-    user = User(user_id="sub-9", tenant_id="sub-9", created_at="2026-01-01")
-    boxed = free_tier.free_fence(
-        _account_stores(issuer=_WEB, user=_other(user, "boxed"), spent=None),
-        connectors.CONNECTORS.get("termnorm"),
-        None,
-    )
-    keyed = free_tier.free_fence(
-        _account_stores(issuer=_WEB, user=_other(user, "keyed"), spent=None, own_key="openrouter"),
-        connectors.CONNECTORS.get("termnorm"),
-        None,
-    )
-    assert boxed is not None and keyed is not None and boxed.task and keyed.task, (
-        "a backend's cells, paid by the box whatever the account holds, left the tier's fence"
-    )
-    oss = "openai/gpt-oss-20b"
-    opened = {"optimizer_narrowing": {"llm_only": {k: {"open": True} for k in ("model", "reasoning_effort")}}}
-    config = _budgeted(Budget(usd=UNBOUNDED)).overlaid(Layer("campaign", opened))
-    schema = parse_pipeline_response(
-        {
-            "nodes": {
-                "llm_only": {
-                    "config": {"model": oss},
-                    "optimizer": {
-                        "param_keys": ["model", "reasoning_effort"],  # as a real backend opens them
-                        "observation_mappings": [{"pipeline_key": "answer", "is_llm": True}],
-                    },
-                }
-            },
-            "pipelines": {"default": ["llm_only"]},
-            "available_models": [oss, "tencent/hy4-flash"],
-        }
-    )
-    return _FreeFence(boxed, keyed, oss, config, schema, config.overlaid(*free_tier.free_tier_layers(schema, boxed)))
-
-
-@pytest.fixture
 def account_bound(built_stores: Stores) -> Iterator[None]:
     with scoped(account=built_stores):
         yield
@@ -204,7 +122,7 @@ def minted_root(built_stores: Stores, declared_launch: _DeclaredLaunch) -> _Mint
     # The door's campaign as the mint every entry takes lands it, its session bound to the root and
     # scoring as its launch's run init sets it (`initialization/open_cycle.py`).
     opened, _, _, door, _ = declared_launch
-    (minted,) = asyncio.run(minted_now(opened, door))
+    minted = asyncio.run(minted_now(opened, door))
     campaign = built_stores.campaigns.load_campaign(minted.hop.campaign_id)
     assert campaign is not None, "the mint stored no campaign"
     root = opened.bound(campaign.root_cycle)
@@ -217,12 +135,6 @@ def minted_root(built_stores: Stores, declared_launch: _DeclaredLaunch) -> _Mint
 def served_home(monkeypatch: pytest.MonkeyPatch) -> None:
     """The app serves this fact's data root, as its lifespan's landing hands it (`main.py::lifespan`)."""
     monkeypatch.setattr(app.state, "root", fact_root(), raising=False)
-
-
-@pytest.fixture
-def served_api(served_home: None) -> TestClient:  # noqa: ARG001 -- the client reads the home the app serves
-    """A client on the app serving this fact's data root: a fact that opens one asks for it."""
-    return TestClient(app)
 
 
 @pytest.fixture

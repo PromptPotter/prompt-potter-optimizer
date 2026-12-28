@@ -23,21 +23,13 @@ OFFLINE_RUN_READS = (
     "scripts/offline_world.py",
     "scripts/last_green.py",
     "scripts/processes.py",
-    "scripts/leg_store.py",
-    "scripts/metering.py",
 )
 # What building the legs writes (`offline_run.py::behaviour_keys`): no leg's source, so a moved key
-# rebuilds none, and every engine reader runs after the check that writes them.
+# is no edit of one.
 LEG_OUTPUTS = ("promptpotter/assets/behaviour_keys.json", "promptpotter/assets/estimator_corpus.json")
-# Its kinds of entry, each a directory of it: a straight run alone; every leg beside it, standing on
-# its straight entry; the L4 leg nested into a copy of potter's straight entry; a controlled
-# comparison. The default run builds the last three beside every optimizer's straight entry, in its one pool.
-STRAIGHT, FULL, NESTED, CONTROLLED_KIND = "straight", "full", "nested", "controlled"
-# What each leg files beside its run: its behaviour (`offline_run.py::BehaviourTrace`), each derived
-# file's digest, so `--against` reads either home as its run filed it, across a landing that moved a shape,
-# and, gzipped, each derived file's canonical value the digest hashes, read only where a digest moved. A
-# leg with no trace (a terminal's, a gated pair's) files `DERIVED` alone (`offline_run.py::file_derived`).
-TRACE, DERIVED, DERIVED_VALUES = "trace.json", "derived.json", "derived-values.json.gz"
+# The offline run's workspaces beside each optimizer's own: the controlled comparison, and a copy of potter's
+# straight run with an L4 campaign nested in it.
+CONTROLLED, NESTED = "controlled", "nested"
 # Stamped by size and mtime, so a late reader is keyed on the file as it is when IT asks.
 _DIGESTS: dict[Path, tuple[tuple[int, int], bytes]] = {}
 

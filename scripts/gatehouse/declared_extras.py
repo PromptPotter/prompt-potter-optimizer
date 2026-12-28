@@ -1,17 +1,12 @@
-"""The `extras` check: what a workflow or a script asks of the declarations it restates. Every extra
-a caller asks for is one `pyproject.toml` declares, and `ci.yml` restates the gate's
-`kit.py::PLATFORM_JOBS` as its Windows matrix and the gate's stores' paths as its caches."""
+"""The `extras` check: every extra a workflow or a script asks for is one `pyproject.toml` declares."""
 
 import ast
 import re
 import tomllib
-from typing import Any
 
-import yaml
-from processes import GATE_CACHE, LEG_STORE, REPO, SURFACE_LEDGER, Outcome
+from processes import REPO, Outcome
 
 from gatehouse.environment import PINNED_EXTRAS
-from gatehouse.kit import PLATFORM_JOBS
 from gatehouse.selection import Selection
 
 _EXTRA_ARG = re.compile(r"--extra[ =]([\w-]+)")
@@ -33,28 +28,4 @@ def extras(_: Selection) -> Outcome:
         if isinstance(member, ast.Assign) and isinstance(member.value, ast.Constant)
     }
     gone = sorted(f"  {caller}: {name}" for caller, name in asked if name not in known)
-    said = ["not an extra in pyproject.toml:", *gone] if gone else []
-    said += ci_restated(yaml.safe_load((REPO / _CI).read_text(encoding="utf-8")))
-    return (1, "\n".join(said)) if said else (0, "")
-
-
-_CI = ".github/workflows/ci.yml"
-
-
-def ci_restated(ci: dict[str, Any]) -> list[str]:
-    """Where *ci* (`ci.yml`, parsed) differs from what it restates: its `windows` matrix from
-    `PLATFORM_JOBS`, and each job's cache of the gate's clone cache from the leg store's path (and the
-    surface ledger's, which a job may restore beside it). The path is spelled, never asked of git: a
-    check at 0 MB spawns no process."""
-    store = f"{GATE_CACHE}/{LEG_STORE}"
-    kept = {store, f"{GATE_CACHE}/{SURFACE_LEDGER}"}
-    said = []
-    if (matrix := ci["jobs"]["windows"]["strategy"]["matrix"]["job"]) != list(PLATFORM_JOBS):
-        said.append(f"{_CI}: the windows matrix {matrix} is not kit.py::PLATFORM_JOBS {list(PLATFORM_JOBS)}")
-    for name, job in ci["jobs"].items():
-        cached = [step.get("with", {}).get("path", "") for step in job["steps"] if "/cache@" in step.get("uses", "")]
-        for path in (p for p in cached if p.startswith(GATE_CACHE) and p not in kept):
-            said.append(f"{_CI}: {name} caches {path}, none of the gate's stores {sorted(kept)}")
-        if not any(p == store for p in cached):
-            said.append(f"{_CI}: {name} restores no leg store ({store})")
-    return said
+    return (1, "\n".join(["not an extra in pyproject.toml:", *gone])) if gone else (0, "")

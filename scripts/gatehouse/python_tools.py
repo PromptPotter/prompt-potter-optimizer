@@ -1,7 +1,6 @@
 """The Python tools' checks: ruff, deptry, mypy, pytest."""
 
 import functools
-import threading
 from collections.abc import Callable, Sequence
 from contextlib import ExitStack
 
@@ -32,43 +31,26 @@ def deptry(_: Selection) -> Outcome:
     return run(py("deptry", "."), REPO)
 
 
-# `tests/journeys/` judges the legs: its check (`journeys`) runs after `offline-run`, on its keys.
+# `tests/journeys/` judges the legs: its check (`journeys`) runs after `offline-run`.
 JOURNEYS = "tests/journeys"
 
 
 @functools.cache
 def suite_code(*, journeys: bool) -> tuple[str, ...]:
     """What the suite runs, journeys' or the rest's: its modules, the scripts they import bare off
-    pytest's `pythonpath`, and this module. Its check's key reads it, and its run compiles it."""
+    pytest's `pythonpath`, and this module. Its check's key reads it."""
     files = sorted((REPO / "tests").rglob("*.py"))
     tests = (p.relative_to(REPO).as_posix() for p in files if p.is_relative_to(REPO / JOURNEYS) == journeys)
     return code("scripts/gatehouse/python_tools.py", *tests)
 
 
-# The checks run as threads of one gate process, and two `compileall` runs over one tree race on Windows, where a
-# `.pyc` the other is replacing cannot be replaced: one compiles at a time, and the next finds its bytecode current.
-_COMPILING = threading.Lock()
-
-
-def _bytecode(*paths: str) -> Outcome:
-    with _COMPILING:
-        return run(py("compileall", "-q", *paths), REPO, unmetered=True)
-
-
 def pytest(*, journeys: bool) -> Callable[[Selection], Outcome]:
     # Bare, pyproject's `testpaths`: the rules and edges tiers.
     tier = (JOURNEYS,) if journeys else ()
-    scripts = [rel for rel in suite_code(journeys=journeys) if rel.startswith("scripts/")]
 
     def check(sel: Selection) -> Outcome:
         if sel.narrowed == ():
             return 0, ""
-        # The cap is the suite's, never the compiler's: whatever `__pycache__` a checkout starts with,
-        # every module it imports is bytecode before the job meters it. The suite rewrites and collects
-        # its own tests once, inside it.
-        rc, out = _bytecode("promptpotter", *scripts)
-        if rc:
-            return rc, out
         asked = (*tier, "--windows") if journeys and sel.windows else tier
         return run(py("pytest", *(asked if sel.narrowed is None else sel.narrowed)), REPO)
 

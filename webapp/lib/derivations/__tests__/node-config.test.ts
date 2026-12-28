@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { configRows, movedLocks, seedOverlayFromRows } from "../node-config";
 import type { NodeConfigParam } from "@/lib/api/types";
-import { fixture } from "@/lib/test-fixtures";
+
+// A plain text knob nothing moves; a case states what its param differs in.
+const param = (over: Partial<NodeConfigParam>): NodeConfigParam => ({
+  key: "", value: null, declared: null, kind: "string", integer: false, nullable: false,
+  minimum: null, exclusive_minimum: null, maximum: null, exclusive_maximum: null,
+  options: [], description: "", summary: "", never_axis: "", movable_by: [], held: false,
+  source: "default", permitted: [], role: "", pickable: "any", axis: [], lockable: true, ...over,
+});
 
 const schema: Record<string, NodeConfigParam[]> = {
   llm_only: [
-    fixture("NodeConfigParam", {
+    param({
       key: "model",
       value: "openai/gpt-oss-120b",
       kind: "model",
@@ -14,7 +21,7 @@ const schema: Record<string, NodeConfigParam[]> = {
       source: "dataset",
       permitted: ["openai/gpt-oss-120b", "openai/gpt-oss-20b"],
     }),
-    fixture("NodeConfigParam", {
+    param({
       key: "reasoning_effort",
       role: "effort",
       value: "low",
@@ -24,7 +31,7 @@ const schema: Record<string, NodeConfigParam[]> = {
       source: "dataset",
       permitted: ["low", "medium", "high"],
     }),
-    fixture("NodeConfigParam", {
+    param({
       key: "temperature",
       kind: "number",
       integer: false,
@@ -34,7 +41,7 @@ const schema: Record<string, NodeConfigParam[]> = {
       movable_by: ["proposer"],
       source: "dataset",
     }),
-    fixture("NodeConfigParam", {
+    param({
       key: "max_tokens",
       kind: "number",
       value: null,
@@ -44,7 +51,7 @@ const schema: Record<string, NodeConfigParam[]> = {
   ],
 };
 
-const NESTED = fixture("NodeConfigParam", {
+const NESTED = param({
   key: "layout",
   value: { instruction: ["plan"] },
   kind: "nested",
@@ -52,7 +59,7 @@ const NESTED = fixture("NodeConfigParam", {
   source: "dataset",
 });
 // `schema_owned` fences only the OPTIMIZER, never the operator setting the value.
-const OWNED = fixture("NodeConfigParam", {
+const OWNED = param({
   key: "answer_fields",
   value: ["answer"],
   kind: "nested",
@@ -61,7 +68,7 @@ const OWNED = fixture("NodeConfigParam", {
   source: "dataset",
 });
 const prompt = (key: string, open: boolean): NodeConfigParam =>
-  fixture("NodeConfigParam", {
+  param({
     key,
     value: "text",
     kind: "prompt",
@@ -69,7 +76,7 @@ const prompt = (key: string, open: boolean): NodeConfigParam =>
     held: !open,
     source: "dataset",
   });
-const HELD = fixture("NodeConfigParam", { key: "num_results", kind: "number", movable_by: [] });
+const HELD = param({ key: "num_results", kind: "number", movable_by: [] });
 const OWN = { llm_only: { reasoning_effort: "high" } };
 
 // The fork's start, sent with no round trip: the values emission is its `pipeline_overlay`, the moved locks its

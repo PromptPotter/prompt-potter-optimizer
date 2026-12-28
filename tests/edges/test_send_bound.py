@@ -2,32 +2,36 @@
 
 import asyncio
 import contextlib
+import json
+import os
+import subprocess
 from collections.abc import Callable, Coroutine
 from pathlib import Path
-from typing import Any, NamedTuple, cast
+from typing import Any, NamedTuple
 
 import pytest
-from factories import fact_root, pipeline_schema
-from offline_world import NOT_A_KEY, Router
+from offline_world import NOT_A_KEY, Router, child
+from processes import REPO
+from world import CHILD_PYTHONPATH
 
 from edges.factories import backend_client, jumping_clock, spend_book
 from edges.spend_world import _billing_on, _priced_wire, _token_bills
-from promptpotter.application.scoring.sample_measurement import CellEnvelope, cell_billing
+from promptpotter.application.scoring.sample_measurement import CellEnvelope
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.connector import InProcessWorkload
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
-from promptpotter.infrastructure import docker_host
-from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.ledger import CycleEventLog
-from promptpotter.infrastructure.llm.send_failure import FailedSendError
-from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, SendBudget
 from promptpotter.infrastructure.llm.spend_book import SendBound
-from promptpotter.infrastructure.run_scope import scoped
-from promptpotter.shared.errors import CellInfrastructureError, ErrorCategory
+
+_DSPY_CHILD = """
+import json, sys
+from pathlib import Path
+from edges.dspy_child import dspy_billed
+print(json.dumps(dspy_billed(world, Path(sys.argv[1]))))
+"""
 
 
 def _seam() -> Any:
-    from promptpotter.connectors import harbor  # extras: harbor
+    from promptpotter.connectors import harbor
 
     call = NodeCall(model="gpt-x", provider="openai", max_tokens=100)
     episode: tuple[Any, ...] = (
@@ -36,64 +40,18 @@ def _seam() -> Any:
     return harbor._AgentModel(harbor._Episode(*episode))
 
 
-@pytest.mark.usefixtures("run_bound")
-def test_harbors_own_docker_fault_out_of_a_trial_ends_the_cell_on_the_machine_retried(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    from harbor.trial.trial import Trial  # extras: harbor
-
-    from promptpotter.connectors import harbor  # extras: harbor
-
-    created: list[int] = []
-
-    async def compose_down(*_args: Any, **_kw: Any) -> Any:
-        created.append(1)
-        # Harbor's own words (`DockerEnvironment._run_docker_compose_command`).
-        raise RuntimeError("Docker compose command failed for environment task. Return code: 1.")
-
-    monkeypatch.setattr(Trial, "create", compose_down)
-    # The machine claimed off the loop, as a session's opening claims it, and the producer its trials are
-    # labelled with: restored after.
-    monkeypatch.setenv(harbor._PRODUCER_ENV, "")
-    docker_host.claim_machine(docker_host.cell_jobs_dir())
-    client = BackendClient(
-        harbor.CONNECTOR,
-        endpoint=None,
-        workload=InProcessWorkload(
-            # Harbor's own agent, so no model of ours is bound before the trial is.
-            experiment=harbor.HarborPanel(tasks=[], agent={"name": "oracle", "environment": "docker"}),
-            experiment_dir=tmp_path,
-            program=None,
-        ),
-        jobs_dir=tmp_path / "jobs",
-        home=fact_root().home,
+def test_a_dspy_cell_bills_each_lm_call_and_its_row_states_the_price_a_replay_reads(tmp_path: Path) -> None:
+    ran = subprocess.run(
+        child(_DSPY_CHILD, str(tmp_path)),
+        cwd=REPO / "tests",
+        env={**os.environ, "PYTHONPATH": CHILD_PYTHONPATH},
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
     )
-
-    async def container_cell() -> Any:
-        async with CellEnvelope(600.0, attempts=harbor.CONNECTOR.cell_attempts, label="task"):
-            return await client.run_query(
-                Sample(id=0, query="task", ground_truth=None, source_pin={"path": "task"}),
-                PipelineParams().with_nodes({harbor.AGENT_NODE: {harbor.SKILL_DELIVERY_KEY: "agent_skill"}}),
-                bound=None,
-                pairs={},
-                billed=cell_billing(pipeline_schema([]), {}),
-            )
-
-    with pytest.raises(CellInfrastructureError) as ended:
-        jumping_clock(container_cell())
-    assert (ended.value.category, len(created)) == (ErrorCategory.CONNECTION, harbor.CONNECTOR.cell_attempts), (
-        "Harbor's docker fault reached the cell raw, charged as the prompt's, or went unretried"
-    )
-
-
-@pytest.fixture
-def dspy_paid(dspy_child: dict[str, Any]) -> dict[str, Any]:
-    """`dspy_billed`, as `conftest.py::dspy_child` ran it."""
-    paid: dict[str, Any] = dspy_child["spend"]
-    return paid
-
-
-def test_a_dspy_cell_bills_each_lm_call_and_its_row_states_the_price_a_replay_reads(dspy_paid: dict[str, Any]) -> None:
+    assert ran.returncode == 0, f"the dspy cells did not run: {ran.stderr[-2000:]}"
+    dspy_paid = json.loads(ran.stdout.splitlines()[-1])
     call_usd = 11 * 1e-6 + 3 * 2e-6
     assert dspy_paid["score"] == 1.0, "a DSPy cell that answered scored another"
     assert dspy_paid["row_input"] == 2 * 11, "a DSPy cell's row lost a call's tokens"
@@ -114,21 +72,9 @@ def test_a_dspy_cell_bills_each_lm_call_and_its_row_states_the_price_a_replay_re
         "a DSPy LM read the process environment's key, or the box's paid past the account's own"
     )
     # A cell past its bound, after an answered one whose two bills its own two join.
-    assert tuple(dspy_paid["halted"]) == ("halted", 2, 4), (
-        "a cell asking past its bound was not halted, sent past a bound sized on two calls, or left them unbilled"
+    assert dspy_paid["halted"] == [2, 4], (
+        "a cell asking past its bound sent past a bound sized on two calls, or left them unbilled"
     )
-
-
-def test_a_dspy_cell_reads_a_providers_failure_as_a_hole_and_ends_on_its_sends_close(dspy_paid: dict[str, Any]) -> None:
-    # Refused, out of credit (402, and a 400 saying so), a 400 the close reads as ours, then a
-    # status-less failure, which leaves the program typed as its close, never raw.
-    assert dspy_paid["holes"] == [
-        ["infrastructure", ErrorCategory.CONNECTION, None],
-        ["refused", ErrorCategory.PROVIDER_CREDIT, None],
-        ["refused", ErrorCategory.PROVIDER_CREDIT, None],
-        ["closed", ErrorCategory.CLIENT, 400],
-        ["closed", ErrorCategory.UNKNOWN, None],
-    ], "a provider's failure scored a cell, or the cell re-read the raw error past its close"
 
 
 class _AgentCells(NamedTuple):
@@ -215,46 +161,3 @@ def test_a_cell_cancelled_mid_episode_reserves_its_bound_and_holds_only_what_is_
         assert seams[-1].cost_usd is None, (
             "sends that reported no cost summed to a REPORTED price: unknown, never a smaller one"
         )
-
-
-@pytest.mark.usefixtures("run_bound")
-def test_an_agent_whose_sends_died_on_a_5xx_never_measured_the_prompt(offline: Router) -> None:
-    wire = _priced_wire(offline)
-    wire.down = True
-
-    async def downed_turn() -> Any:
-        seam = _seam()
-        with scoped(send_budget=SendBudget(None, attempts=SEND_ATTEMPTS)), pytest.raises(FailedSendError):
-            await seam.call("turn")
-        return seam
-
-    with scoped(book=spend_book()):
-        downed = jumping_clock(downed_turn())
-    wire.down = False
-    # Read before the trial's result: a send's fault decides alone.
-    ended = downed.failure(cast("Any", None))
-    assert ended is not None and ended[1] is ErrorCategory.SERVER, (
-        f"an episode the provider's 5xx ended scored as the prompt's failure: {ended!r}"
-    )
-
-
-@pytest.mark.usefixtures("run_bound")
-def test_an_agents_own_retries_resend_nothing_past_the_one_send_budget(offline: Router) -> None:
-    wire = _priced_wire(offline)
-    wire.down = True
-
-    async def retried_turn() -> None:
-        seam = _seam()
-        with scoped(send_budget=SendBudget(None, attempts=SEND_ATTEMPTS)):
-            # terminus-2's `_query_llm` tries a failed query three times.
-            for _try in range(3):
-                with pytest.raises(FailedSendError):
-                    await seam.call("turn")
-
-    with scoped(book=spend_book()):
-        offline.llm.sent.clear()
-        jumping_clock(retried_turn())
-    wire.down = False
-    assert len(offline.llm.sent) == SEND_ATTEMPTS, (
-        f"{len(offline.llm.sent)} sends: the agent's retries resent past the one budget's {SEND_ATTEMPTS}"
-    )

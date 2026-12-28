@@ -4,7 +4,6 @@ import shutil
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
-from typing import Literal, get_args
 
 from processes import REPO, Outcome, run
 
@@ -13,10 +12,6 @@ from gatehouse.selection import Selection
 WEBAPP = REPO / "webapp"
 # The plug point's one out-of-package optimizer.
 EXAMPLE_PLUGIN_DIR = "examples/optimizer-plugin"
-# CI's Windows jobs (`ci.yml`'s matrix, which the `extras` check holds to it): the suite, and the
-# legs with what reads them.
-PlatformJob = Literal["suite", "legs"]
-PLATFORM_JOBS: tuple[PlatformJob, ...] = get_args(PlatformJob)
 
 
 def own_files(

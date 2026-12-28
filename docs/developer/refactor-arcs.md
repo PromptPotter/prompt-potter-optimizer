@@ -25,11 +25,11 @@ order of [`../specs/roadmap.md`](../specs/roadmap.md), whether run by a person o
 ## Landing
 
 - **An arc joins its landing (`batch/<n>`, the chains of one census) on proof, not review**: the full
-  gate green on its tip plus the brief's equals-main checks, both by one
-  `gate.py --against <main's sha>` ([`offline-run.md`](offline-run.md) § Proving parity).
+  gate green on its tip, and no behaviour key moved that its brief does not name
+  ([`offline-run.md`](offline-run.md) § Proving parity).
 - **A landing on main pushes only a commit CI passed**: the push gate runs nothing on the desk and
   reads the CI workflow's newest run on the pushed sha (`scripts/gatehouse/doors.py::_ci_of`), whose Linux and
-  two `windows` jobs cover both platforms (`gate.py --platform-bound suite|legs`); anything but `success` refuses.
+  `windows` job cover both platforms (`gate.py --platform-bound`); anything but `success` refuses.
 - **A row that moves a treatment digest lands with the chain that owns its file**, with decisions and
   requests equal to main, before the next paid run.
 - **One independent review covers each landing before main.** One fix pass on the batch branch fixes
@@ -57,11 +57,10 @@ order of [`../specs/roadmap.md`](../specs/roadmap.md), whether run by a person o
   [`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § When a test exists admits one; "reverting the fix
   fails it" is no reason.
 - **A link that replaces a mechanism deletes the facts that pinned it.** Its census lists them beside the holders,
-  and the link's test lines and facts (`complexity_ledger.py` rows `test_lines`, `test_facts`) fall with the code
+  and the link's test lines and functions (`complexity_ledger.py`'s `tests_` counts) fall with the code
   they pinned.
 - **The holdout is never the chain's** ([`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § The holdout). A
-  code chain never edits what a journey asserts, a `Leg` row or knob in `scripts/offline_run.py`, or
-  `equals-main` (`scripts/gatehouse/`, `scripts/gate.py`); it re-points a call there only in a hunk its commit body
+  code chain never edits what a journey asserts, or a `Leg` row or knob in `scripts/offline_run.py`; it re-points a call there only in a hunk its commit body
   names. It deletes only the facts its brief's census lists. A chain that needs a new
   scenario stops and reports, and the orchestrator briefs the scenario apart, to land first. A review flags any
   other hunk there, and the lander refuses the arc.

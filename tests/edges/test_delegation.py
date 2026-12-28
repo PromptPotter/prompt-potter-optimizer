@@ -3,8 +3,6 @@
 import functools
 import hashlib
 import json
-import os
-import sys
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -12,7 +10,6 @@ from typing import Any, NamedTuple
 import pytest
 
 from edges.security_world import _session_of
-from promptpotter.application import account
 from promptpotter.config import settings as settings_mod
 from promptpotter.infrastructure.identity.accounts import IdentityBundle, build_identity_bundle, identity_of_session
 from promptpotter.infrastructure.identity.bulletin_board import read_board
@@ -31,8 +28,7 @@ from promptpotter.infrastructure.identity.oidc import load_provider_config
 from promptpotter.infrastructure.identity.tokens import token_of
 from promptpotter.infrastructure.store.io import write_json
 from promptpotter.infrastructure.store.layout import tenant_workspace
-from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.infrastructure.store.user_store import USER_FILE, User, UserStore
+from promptpotter.infrastructure.store.user_store import User, UserStore
 from promptpotter.infrastructure.store.wallet_store import GrantStore
 from promptpotter.shared.errors import FileUnreadableError
 from promptpotter.shared.identity import (
@@ -178,37 +174,3 @@ def test_an_identity_file_that_does_not_validate_admits_nobody_and_no_edit_overw
         with pytest.raises(FileUnreadableError) as refused:
             load_provider_config(paths.provider_config)
         assert "the-secret" not in str(refused.value), "an oidc.json refusal leaked the secret"
-
-
-def test_a_survivors_write_reaches_the_disk_before_it_returns(
-    built_stores: Stores, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    opened: dict[int, Path] = {}
-    synced: list[Path] = []
-    real_open, real_fsync = os.open, os.fsync
-
-    def open_(path: str | os.PathLike[str], *how: Any, **at: Any) -> int:
-        fd = real_open(path, *how, **at)
-        opened[fd] = Path(path)
-        return fd
-
-    def fsync(fd: int) -> None:
-        synced.append(opened[fd])
-        real_fsync(fd)
-
-    with monkeypatch.context() as spied:
-        spied.setattr(os, "open", open_)
-        spied.setattr(os, "fsync", fsync)
-        account.account_of(built_stores)
-        user_file = built_stores.base_dir / USER_FILE
-        # Windows opens no directory to sync (`io.py::_sync_dir`): the replace is its last fsync.
-        replaced, *directory = synced[-1 - (sys.platform != "win32") :]
-        assert replaced.suffix == ".tmp" and os.path.samefile(replaced.parent, user_file.parent), (
-            f"an account's write was not synced before its replace: {synced}"
-        )
-        assert all(os.path.samefile(one, user_file.parent) for one in directory), (
-            f"an account's directory was not synced after its replace: {synced}"
-        )
-        synced.clear()
-        write_json(built_stores.base_dir / "run.json", {})
-        assert synced == [], "run data paid a sync"

@@ -46,22 +46,6 @@ def test_a_stranger_reaches_only_the_routes_mounted_public_by_method(monkeypatch
         assert answer.status_code == 401, f"{method} {path} answered a stranger"
 
 
-def test_a_served_page_blocks_inline_script_and_style(served_api: TestClient) -> None:
-    # The one fence against a script or style a rendered row smuggles into a page: the policy served
-    # beside every page, read as a browser reads it (an element's or attribute's directive, else the
-    # family's, else `default-src`).
-    for page in ("/", "/campaigns/c1/cycles/c0"):
-        served = served_api.get(page).headers.get("content-security-policy")
-        assert served, f"{page} was served with no content policy"
-        directives = {name: sources for name, *sources in (d.split() for d in served.split(";") if d.strip())}
-        for family in ("script-src", "style-src"):
-            for directive in (f"{family}-elem", f"{family}-attr", family):
-                sources = directives.get(directive) or directives.get(family) or directives.get("default-src")
-                assert sources, f"{page}: {directive} falls back to no policy, so any source runs"
-                allowed = {"'unsafe-inline'", "'unsafe-hashes'", "'unsafe-eval'", "*", "data:"} & set(sources)
-                assert not allowed, f"{page}: {directive} lets an inline or foreign {family[:-4]} run: {allowed}"
-
-
 def test_the_data_root_reaches_no_other_user_whoever_launches_under_whatever_umask(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

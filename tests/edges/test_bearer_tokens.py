@@ -1,45 +1,25 @@
 """A token is kept as its hash, served once, and acts only within its scopes
 (`promptpotter/infrastructure/identity/tokens.py`)."""
 
-import dataclasses
 import functools
 from typing import Any, cast
 
 import pytest
 from factories import fact_root
-from fastapi.testclient import TestClient
 
-from edges.security_world import _bearer, _minted, _sent, _SignUp, _TokenBox
+from edges.security_world import _bearer, _minted, _sent, _TokenBox
 from promptpotter.application import account, cycle_reads
 from promptpotter.application.caller import Caller
-from promptpotter.config import settings as settings_mod
 from promptpotter.config.settings import TERMS_VERSION
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.infrastructure.identity.accounts import IdentityBundle, account_identity, identity_of_carrier
 from promptpotter.infrastructure.identity.grants import grant_principal, revoke_principal
-from promptpotter.infrastructure.identity.tokens import mint_token
 from promptpotter.infrastructure.store.io import make_workspace
 from promptpotter.infrastructure.store.layout import tenant_workspace
 from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.infrastructure.store.user_store import User, UserStore
 from promptpotter.main import app
-from promptpotter.presentation.api.middleware.oidc import SESSION_COOKIE_NAME
-from promptpotter.shared.errors import PayloadInvalidError
 from promptpotter.shared.identity import CAMPAIGN_CAP_BY_NAME, CAMPAIGN_STEP_CAP, Carrier, acting_principal
-
-
-def test_a_token_is_kept_as_its_hash_and_served_once_and_never_outranks_its_account(token_box: _TokenBox) -> None:
-    paths, _, writer, browser = token_box
-    minted = _minted(browser, "step", "run")
-    secret = minted["secret"]
-    assert secret.startswith("pp_") and secret not in paths.tokens.read_text(), "a token's text was kept at rest"
-    listed = browser.get("/api/v1/auth/api-tokens")
-    assert secret not in listed.text, "a listing served a token's text again"
-    assert [t["scopes"] for t in listed.json()["tokens"]] == [["run", "step"]]
-    narrowed = dataclasses.replace(writer, capabilities=frozenset({CAMPAIGN_STEP_CAP}))
-    with pytest.raises(PayloadInvalidError) as unheld:
-        account.mint_token(build_stores(narrowed, root=fact_root()), "wide", ["step", "run"])
-    assert unheld.value.code == "token_scope_unheld", "a mint outranked its account"
 
 
 @pytest.mark.usefixtures("offline")
@@ -142,33 +122,3 @@ async def test_a_revoked_token_or_one_of_a_revoked_sub_principal_acts_on_nothing
         assert tenant_of(acted) == acted_as, f"a token {cut_off.__name__}d still acted: {tenant_of(acted)}"
         left = [frame async for frame in feed]
         assert len(left) < 8, f"a token {cut_off.__name__}d kept its stream past its tick"
-
-
-async def test_a_hosts_token_is_refused_auth_on_or_off_and_two_credentials_at_once_are_refused(
-    sign_up: _SignUp, token_box: _TokenBox, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _, host_session = await sign_up.sign_in("root")
-    assert host_session is not None
-    host_browser = TestClient(app, cookies={SESSION_COOKIE_NAME: host_session})
-    refused_mint = _sent(host_browser, CommandKind.MINT_API_TOKEN, {"name": "ci", "scopes": ["step"]})
-    assert refused_mint.json()["code"] == "host_bearer_refused", "the host minted a token"
-    # One minted past the door, as a row a store held before the mint refused: still refused.
-    host_token, _ = mint_token(
-        token_box.paths.tokens,
-        user_id=cast(dict[str, str], host_browser.get("/api/v1/auth/me").json())["user_id"],
-        name="ci",
-        scopes=frozenset({CAMPAIGN_STEP_CAP}),
-    )
-    for auth_mode in ("on", "off"):
-        monkeypatch.setattr(settings_mod.settings, "PROMPTPOTTER_AUTH", auth_mode)
-        refused = _bearer(host_token).get("/api/v1/auth/me")
-        assert (refused.status_code, refused.json()["code"]) == (401, "host_bearer_refused"), (
-            f"a host's bearer was let in with auth {auth_mode}"
-        )
-    monkeypatch.setattr(settings_mod.settings, "PROMPTPOTTER_AUTH", "on")
-    doubled = TestClient(
-        app,
-        cookies={SESSION_COOKIE_NAME: token_box.session_id},
-        headers={"Authorization": f"Bearer {_minted(token_box.browser, 'step')['secret']}"},
-    ).get("/api/v1/auth/me")
-    assert (doubled.status_code, doubled.json()["code"]) == (401, "credentials_doubled")

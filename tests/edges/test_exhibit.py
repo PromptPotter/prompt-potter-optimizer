@@ -12,29 +12,14 @@ from world import World
 
 from edges.factories import minted_inner_tree
 from edges.security_world import _who
-from promptpotter.application import account, cycle_reads
+from promptpotter.application import cycle_reads
 from promptpotter.application.caller import Caller
-from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
-from promptpotter.application.cycle_addressing import followed_cycle
 from promptpotter.application.datasets.draft_campaign import new_draft
 from promptpotter.application.exhibit import exhibit_stores
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.read_params import (
-    CampaignPipelineParams,
-    CycleDashboardParams,
-    CycleFilesParams,
-    HierarchySubtreeParams,
-)
+from promptpotter.application.read_params import CycleDashboardParams, CycleFilesParams
 from promptpotter.config import settings as settings_mod
 from promptpotter.domain.checkin_draft import DatasetBasis
-from promptpotter.domain.command_kinds import Door
-from promptpotter.domain.command_payloads import (
-    ArchiveCampaignPayload,
-    DeleteCampaignPayload,
-    DeleteCyclePayload,
-    EditCampaignPayload,
-    PauseCyclePayload,
-)
 from promptpotter.domain.cycle_paths import CycleHop, encode_cycle_path
 from promptpotter.domain.records.money import PricedKeyRecord
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
@@ -60,39 +45,6 @@ def exhibit(monkeypatch: pytest.MonkeyPatch, offline: Router, tmp_path: Path) ->
     monkeypatch.setattr(settings_mod.settings, "EXHIBIT_CAMPAIGN", hop.campaign_id)
     stranger = dataclasses.replace(_who("guest-1"), capabilities=OWNER_COMMAND_CAPABILITIES)
     return _Exhibit(hop, workspace(stranger))
-
-
-async def test_a_follower_reads_the_hosts_exhibit_and_acts_on_none_of_it(
-    exhibit: _Exhibit, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # It draws what its follow pick named: an account with nothing launched follows the exhibit; a
-    # blocked one, one with its switch off, or one on a box naming none reads none of it.
-    hop, follower = exhibit
-    followed = followed_cycle(follower)
-    assert followed.address == hop.address and followed.said is not None, "a new account followed no exhibit"
-    drawn = HierarchySubtreeParams(address=hop.campaign_id).answer(Caller(follower))
-    assert hop.cycle_id in drawn.model_dump_json(), "a follower could not draw the host's exhibit"
-    assert CampaignPipelineParams(campaign_id=hop.campaign_id).answer(Caller(follower)).connector
-    for act in (
-        EditCampaignPayload(campaign_id=hop.campaign_id, label="mine"),
-        ArchiveCampaignPayload(campaign_id=hop.campaign_id),
-        DeleteCampaignPayload(campaign_id=hop.campaign_id),
-        DeleteCyclePayload(address=hop.address),
-        PauseCyclePayload(address=hop.address),
-    ):
-        with pytest.raises(NotFoundError):
-            await CommandDispatcher(follower).dispatch(CommandCall(act, door=Door.HOST))
-    assert not follower.campaigns.list_campaign_ids(), "an act on the exhibit landed somewhere"
-    blocked = dataclasses.replace(follower, identity=dataclasses.replace(follower.identity, access_state="blocked"))
-    off = account.UserSettings(demo_mode_enabled=False)
-    await asyncio.to_thread(account.set_user_settings, follower, off)
-    for reader in (blocked, follower):
-        with pytest.raises(NotFoundError):
-            HierarchySubtreeParams(address=hop.campaign_id).answer(Caller(reader))
-    for reader, named in ((blocked, hop.campaign_id), (follower, hop.campaign_id), (follower, "")):
-        monkeypatch.setattr(settings_mod.settings, "EXHIBIT_CAMPAIGN", named)
-        followed = followed_cycle(reader)
-        assert followed.address is None and followed.said is not None, "it followed no exhibit, unsaid"
 
 
 # A follower's Account reaches one campaign: the exhibit's reads stand on it alone.

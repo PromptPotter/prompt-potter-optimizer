@@ -2,66 +2,46 @@
 a held cycle), beside `factories.py`, which keeps the values both tiers build."""
 
 import asyncio
-import functools
 import selectors
 import time
 import uuid
-from collections.abc import AsyncIterator, Callable, Coroutine, Sequence
+from collections.abc import Coroutine, Sequence
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import asynccontextmanager
-from dataclasses import replace
 from pathlib import Path
-from types import EllipsisType, MappingProxyType
+from types import EllipsisType
 from typing import Any
 
-import pytest
-from factories import LAUNCHED_DATASET, fact_root, fake_connector, installed_family, priced
+from factories import fact_root, fake_connector, installed_family, priced
 from offline_run import stand_in_fetch
 from offline_world import Router
 
-from promptpotter.application.bench.cycle import RoundContext
-from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
-from promptpotter.application.commands.launching import job_act, mint_campaign
-from promptpotter.application.datasets.authored import dataset_campaign_block, runnable_definition
-from promptpotter.application.embedded_run import enter
 from promptpotter.application.initialization.mint import run_spec
-from promptpotter.application.initialization.open_cycle import close_init, enter_cycle, open_launch
 from promptpotter.application.jobs.launcher.admission import spawned_of
-from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.runner.entry import JobAct, launch_scope, open_line
-from promptpotter.application.runner.loop import enter_round
-from promptpotter.application.runner.round import round_context, run_init
-from promptpotter.application.scoring.formula.matchers import FUNCTIONS
-from promptpotter.application.session import Launch, Session
+from promptpotter.application.session import Launch
 from promptpotter.connectors.protocol import Connector
 from promptpotter.connectors.termnorm import CONNECTOR as TERMNORM
 from promptpotter.domain.bank import Sample, sample_key
 from promptpotter.domain.campaign import Purpose, RunDeclaration
 from promptpotter.domain.campaign_config import CampaignConfig
-from promptpotter.domain.command_kinds import Door
-from promptpotter.domain.command_payloads import MintCampaignPayload
 from promptpotter.domain.connector import PROBE_WORKLOAD
 from promptpotter.domain.cycle_paths import PROJECTS_DIR, CycleDir, CycleHop, WorkspaceDir
 from promptpotter.domain.job import CampaignLaunch, LaunchMove, PaidCall
 from promptpotter.domain.money_admit import job_hold
 from promptpotter.domain.paired_reading import ArmKey, MeasuredPass, PassArm
 from promptpotter.domain.records.money import Bill, ChargeLine, Hold, SentPart, TokenUsageRecord
-from promptpotter.domain.run_handles import LaunchClock, Spawner
-from promptpotter.domain.run_mode import RunMode
+from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.scoring import MeasuredCell
 from promptpotter.domain.spend import Budget, CeilingMeter, HeldBudget, KeySource, TokenUsageKind
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import SpendBook
 from promptpotter.infrastructure.llm.wallet import account_stores
-from promptpotter.infrastructure.run_scope import scoped
-from promptpotter.infrastructure.store.dataset_access import FAMILY_FILE, resolve_dataset
+from promptpotter.infrastructure.store.dataset_access import FAMILY_FILE
 from promptpotter.infrastructure.store.io import append_jsonl, make_workspace, read_yaml, write_yaml
 from promptpotter.infrastructure.store.layout import inner_tree_dir, tenant_workspace
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
-from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import InputAuthor
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -92,14 +72,6 @@ class _JumpingClockLoop(asyncio.SelectorEventLoop):
 def jumping_clock[T](main: Coroutine[Any, Any, T]) -> T:
     with asyncio.Runner(loop_factory=_JumpingClockLoop) as runner:
         return runner.run(main)
-
-
-def on_jumping_clock[**P, T](test: Callable[P, Coroutine[Any, Any, T]]) -> Callable[P, T]:
-    @functools.wraps(test)
-    def run(*args: P.args, **kwargs: P.kwargs) -> T:
-        return jumping_clock(test(*args, **kwargs))
-
-    return run
 
 
 _HOST = MeasuredPass(arm=PassArm(key=ArmKey("arm"), author=InputAuthor.OPTIMIZER), role=MeasurementRole.PANEL)
@@ -266,66 +238,6 @@ def declaration_of(session: Launch, config: CampaignConfig, purpose: Purpose) ->
     return RunDeclaration(spec=run_spec(session, config, purpose), purpose=purpose)
 
 
-@asynccontextmanager
-async def opened_round(
-    stores: Stores, world: Router, bank: Sequence[Sample], *, optimization: dict[str, Any] | None = None
-) -> AsyncIterator[RoundContext]:
-    """Round 1 of a cycle run init opened on `LAUNCHED_DATASET`, as every door opens one: the
-    offline *world* answers *bank*'s origin walk and an empty price list, admission holds the
-    budget, the mint declares the campaign, unframed. Held open inside the launch's scope, so the block walks the round on the run's own ledger, book and client; a sync
-    journey runs it on `jumping_clock`. Its origin gate is off: a fact's bank may answer none of its
-    cells right."""
-    launched_bank(stores, world, bank)
-    raw = dict(dataset_campaign_block(runnable_definition(resolve_dataset(stores.dataset_roots, LAUNCHED_DATASET))))
-    held = raw["optimization"]
-    if "optimizer" in (optimization or {}):
-        # The template's node overlay is written for the optimizer it selects, and only that one.
-        held.pop("nodes", None)
-    raw |= {
-        "optimization": held | {"budget": {"usd": 1000.0}, "origin_gate": "off"} | (optimization or {}),
-        "dataset_split": {"bench": 0, "demo": 0},
-        "task_framing": "off",
-    }
-    call = CommandCall(
-        MintCampaignPayload.model_validate({"dataset_name": LAUNCHED_DATASET, "campaign_config": raw}),
-        door=Door.HOST,
-        here=True,
-        slot="host",
-    )
-    (launch,) = (await CommandDispatcher(await enter(stores)).answer(mint_campaign, call)).result.launches
-    async with Opening.of(stores, launch.job_id) as opening, job_act()(opening) as session, launched(session) as ctx:
-        yield ctx
-
-
-def held_on(session: Session) -> JobAct:
-    """A job's act that holds it on *session*, bound by the fact: for a run on a session no command's act opens."""
-
-    @asynccontextmanager
-    async def act(_: Opening) -> AsyncIterator[Session]:
-        yield session
-
-    return act
-
-
-@asynccontextmanager
-async def launched(running: Session) -> AsyncIterator[RoundContext]:
-    """Run init on a held job's cycle as its door opens it, round 0 closed (`loop.py::enter_round`):
-    round 1, held open inside the launch's scope."""
-    entered = await asyncio.to_thread(enter_cycle, running)
-    try:
-        with launch_scope(running, LaunchClock(started_at=utcnow_iso(), monotonic=time.monotonic())):
-            origin = await open_launch(running)
-            cycle, entered = await open_line(origin, session=running, entered=entered, mode=RunMode())
-            close_init(cycle)
-            run_init(cycle, 0)
-            ended = await enter_round(cycle, 0)
-            assert ended is None, f"round 0 ended the launch: {ended}"
-            with scoped(round=1):
-                yield round_context(cycle, 1)
-    finally:
-        entered.release()
-
-
 def laid_ledger(cycle_dir: Path) -> CycleEventLog:
     """A scratch ledger in a directory laid as a mint lays one: `open` never creates the cycle."""
     cycle_dir.mkdir(parents=True, exist_ok=True)
@@ -341,10 +253,3 @@ def minted_inner_tree(stores: Stores, owner_campaign_id: str, owner_cycle_id: st
     make_workspace(inner.base_dir)
     inner.campaigns.mint_cycle(CycleHop(campaign_id="innerds__20260101-000000", cycle_id="inner-cycle-0"))
     return inner
-
-
-def revise_matcher(monkeypatch: pytest.MonkeyPatch, name: str, **declared: Any) -> None:
-    """The registered matcher *name* declaring another contract (its ``revision``, its ``call``) for one fact."""
-    table, origins = FUNCTIONS._loaded
-    revised = MappingProxyType({**table, name: replace(table[name], **declared)})
-    monkeypatch.setitem(vars(FUNCTIONS), "_loaded", (revised, origins))

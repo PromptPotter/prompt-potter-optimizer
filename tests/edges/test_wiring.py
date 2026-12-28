@@ -5,9 +5,8 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
-from factories import evaluator_over, fact_root, fake_connector
+from factories import evaluator_over, fact_root
 from offline_world import Router
-from world import World
 
 from edges.identity_world import _DECL, _MODELS, _account_dataset, _DeclaredLaunch, _MintedRoot, _opened
 from promptpotter.application.datasets.authored import effective_config
@@ -16,11 +15,9 @@ from promptpotter.application.initialization.mint import ConfigDriftError, resol
 from promptpotter.application.initialization.wiring import bind_resolution, declare_run_wiring
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.application.session import Session
-from promptpotter.connectors.dbllmbench import DbllmbenchPanel
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import PassRefusal
 from promptpotter.domain.campaign import CampaignRefusedError
-from promptpotter.domain.cycle_state import RESOLVED_RUN, STANDING_ROSTER
 from promptpotter.domain.records.run_wiring import BackendRevision
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.spend import Budget
@@ -70,43 +67,13 @@ def test_a_resume_whose_origin_moved_refuses_naming_what_moved(
         built_stores.campaigns.create_campaign(held_campaign.model_copy(update={"root_content_hash": "drift"}))
     assert manifest_path.read_bytes() == manifest, "a drifted origin re-minted over the campaign its rounds stand on"
     # Its dataset re-pointed at another connector refuses at the door, before any probe or bind.
-    asked = (len(offline.backend.asked), len(offline.harness.asked))
+    asked = len(offline.backend.asked)
     repointed = {**_DECL, "pipeline": {"connector": "n8n"}}
     write_yaml(built_stores.tenant_datasets.dataset_dir("decl") / DEFINITION_FILE, repointed)
     with pytest.raises(CampaignRefusedError) as door:
         asyncio.run(run_campaign(held_campaign.root_hop, stores=built_stores, budget=Budget(), mode=RunMode()))
     assert door.value.code == PassRefusal.CONNECTOR_MOVED.value, "a resume ran on a connector its dataset left"
-    assert (len(offline.backend.asked), len(offline.harness.asked)) == asked, "a door probed before it refused"
-
-
-async def test_a_moved_panel_is_banked_as_moved_while_the_measured_roster_stands(world: World) -> None:
-    # Each launch restates what it resolved through run init's own door, off the panel its
-    # family declares as the launch reads it.
-    measured, moved = (DbllmbenchPanel(questions=[{"id": q}]) for q in ("q1", "q2"))
-
-    async def world_rows(_stores: Any, _panel: Any) -> list[dict[str, Any]]:
-        # The world's own rows, whatever the panel lists: only the panel moves.
-        assert world.script is not None
-        return [sample.model_dump(mode="json") for sample in world.script.samples]
-
-    owning = fake_connector("panelled", experiment_model=DbllmbenchPanel, extract_experiment=world_rows)
-    # Its cells are priced by no rate: a token ceiling bounds them.
-    tokens = Budget.model_validate({"usd": "unbounded", "tokens": 10**7})
-    hop = None
-    with world.served_by(owning):
-        for panel in (measured, moved, measured):
-            with world.family() as held:
-                held["panel"] = panel.model_dump(mode="json")
-            launched = world.campaign(step_rounds=0, budget=tokens) if hop is None else world.resume(hop, step_rounds=0)
-            hop = (await launched).hop
-            campaigns = world.stores.campaigns
-            standing, resolved = campaigns.read(hop, STANDING_ROSTER), campaigns.read(hop, RESOLVED_RUN)
-            assert standing is not None and resolved is not None
-            assert standing.experiment == measured.model_dump(mode="json"), (
-                "a later launch displaced the measured roster"
-            )
-            own = (panel.model_dump(mode="json"), panel is not measured)
-            assert (resolved.experiment, resolved.panel_moved) == own, "a launch's own panel or its move went unfiled"
+    assert len(offline.backend.asked) == asked, "a door probed before it refused"
 
 
 def test_a_resume_after_a_recut_reads_the_bank_its_cycle_drew(

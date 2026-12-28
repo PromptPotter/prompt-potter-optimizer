@@ -5,7 +5,6 @@ import asyncio
 import contextlib
 import dataclasses
 import random
-import ssl
 import time
 import uuid
 from collections.abc import Callable, Iterator
@@ -17,30 +16,24 @@ from factories import LAUNCHED_DATASET, defaulted_config, fact_root, ledger_reco
 from offline_world import Router, Said, completion
 from pydantic import SecretStr
 from rules.spend_values import _CELLS
-from world import Shared, World, mint_now
+from world import Shared, World, minted_now
 
 from edges import identity_world
 from edges.factories import backend_client, booked, claimed, launched_bank, sent_call, spend_book
-from promptpotter.application import free_tier
 from promptpotter.application.bench.fork import cut_operator_fork
-from promptpotter.application.commands.cycle_acts import change_run_limits
-from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, DispatchedToCycle
 from promptpotter.application.commands.launching import cut_read
 from promptpotter.application.free_tier import tier_ceiling
-from promptpotter.application.initialization import mint
 from promptpotter.application.jobs.launcher.opening import open_spend_book
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.run_stop import budget_stop
 from promptpotter.application.scoring.sample_measurement import CellEnvelope, cell_billing
 from promptpotter.application.session import Launch, Session
 from promptpotter.connectors.termnorm import TermNormSession
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.campaign import CampaignCycle, Optimize
+from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CampaignConfig
-from promptpotter.domain.command_kinds import Door
-from promptpotter.domain.command_payloads import ChangeRunLimitsPayload, ForkCyclePayload
+from promptpotter.domain.command_payloads import ForkCyclePayload
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.job import CampaignLaunch, Job, LaunchMove
+from promptpotter.domain.job import Job, LaunchMove
 from promptpotter.domain.layer_fold import Layer
 from promptpotter.domain.money_admit import (
     BackendCells,
@@ -51,11 +44,9 @@ from promptpotter.domain.money_admit import (
     launch_admitted,
     wallet_on,
 )
-from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_params import PipelineParams
-from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.money import Bill, CallPrice, Hold, PriceRead, RootFiling, TokenUsageRecord
-from promptpotter.domain.spend import MONEY_AXES, Amount, Budget, HeldBudget, KeySource, TokenAccount
+from promptpotter.domain.spend import Amount, Budget, HeldBudget, KeySource, TokenAccount
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import pricing
 from promptpotter.infrastructure.llm.base import ChatRequest
@@ -72,45 +63,17 @@ from promptpotter.infrastructure.llm.spend_book import (
 )
 from promptpotter.infrastructure.llm.wallet import account_stores, coupon_terms, keyed_client
 from promptpotter.infrastructure.run_scope import held, scoped
-from promptpotter.infrastructure.store.account_spend import spent_under
 from promptpotter.infrastructure.store.read_model import money_on
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.user_store import User
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
-from promptpotter.shared.identity import IdentityContext, TenantId, UserId, acting_principal
+from promptpotter.shared.identity import IdentityContext, TenantId, UserId
 
 
 def _admitted(stores: Stores, registry: JobRegistry, job_id: str, reserve: Budget) -> None:
     """Admitted as `admit_job` admits it: its hold on the account, then the stamp."""
     stores.charges.file(job_hold(job_id, reserve, None))
     registry.move(job_id, LaunchMove.ADMIT)
-
-
-def _held(
-    stores: Stores,
-    registry: JobRegistry,
-    admitted: Budget,
-    *,
-    reserve: Budget | None = None,
-    standing: Budget | None = None,
-    step_rounds: int | None = None,
-) -> HeldBudget:
-    """Admitted alone, on a job of its own: the cycle's share is the whole of its money axes."""
-    job = registry.create(
-        user_id=str(stores.identity.user_id),
-        principal_id=acting_principal(stores.identity).id,
-        workspace=stores.campaigns.workspace,
-        hop=None,
-        holder=CampaignLaunch("ds1", slot="host"),
-    )
-    _admitted(stores, registry, job.job_id, Budget() if reserve is None else reserve)
-    return HeldBudget(
-        admitted=admitted,
-        standing=Budget() if standing is None else standing,
-        job_id=job.job_id,
-        share=admitted.only(MONEY_AXES),
-        step_rounds=step_rounds,
-    )
 
 
 def _room(book: SpendBook) -> Amount:
@@ -139,15 +102,6 @@ def _budgeted(budget: Budget) -> CampaignConfig:
     return config.model_copy(update={"optimization": optimization})
 
 
-def _change_run_limits(dispatcher: CommandDispatcher, hop: CycleHop, budget: Budget) -> Budget:
-    """The ceiling the change armed: the campaign's money and the cycle's own axes."""
-    payload = ChangeRunLimitsPayload(address=hop.address, budget=budget)
-    at = _at(dispatcher.stores, hop)
-    dispatched = DispatchedToCycle(dispatcher, CommandCall(payload, command_id="limits", door=Door.HOST), at)
-    change_run_limits(dispatched)
-    return dispatcher.stores.campaigns.armed_budget(at)
-
-
 def _at(stores: Stores, hop: CycleHop) -> CampaignCycle:
     """*hop* with its campaign as a launch's door loads it."""
     return stores.campaigns.campaign_cycle(hop)
@@ -166,19 +120,11 @@ def _minted(stores: Stores, net: Router, layer: dict[str, Any] | None = None) ->
     session, config = _opened(stores, net)
     if layer is not None:
         config = config.overlaid(Layer("campaign", layer))
-    plan = mint.resolve_cycle_plan(session, config, Optimize(), session.bank.samples)
-    return mint_now([plan], campaign_id=mint.fresh_campaign_id(session))[0]
+    return asyncio.run(minted_now(session, config))
 
 
-def _line(world: World, forks: int, ran: Shared | None = None) -> list[CycleHop]:
-    """A campaign's root and *forks* beside it: *ran*'s copy, each cut off its origin by the operator's fork door;
-    else, since another account mints its own, one minted and measuring nothing, its cycles minted beside it."""
-    if ran is None:
-        root = asyncio.run(world.minted())
-        beside = [CycleHop(campaign_id=root.campaign_id, cycle_id=f"beside-{n}") for n in range(forks)]
-        for hop in beside:
-            world.stores.campaigns.mint_cycle(hop)
-        return [root, *beside]
+def _line(world: World, forks: int, ran: Shared) -> list[CycleHop]:
+    """A campaign's root and *forks* beside it: *ran*'s copy, each cut off its origin by the operator's fork door."""
     root, world = ran.made, world.adopt(ran)
     asked = ForkCyclePayload(address=root.address)
     read = cut_read(world.stores, world.stores.campaigns.campaign_cycle(root), asked)
@@ -212,23 +158,14 @@ def _sent_on(stores: Stores, ledger: CycleEventLog, cost_usd: float | None, **fi
 @dataclasses.dataclass
 class _Provider:
     """What the world's provider does as the journey flips it: an unpriced reply, at a random
-    lag, flaky (every fifth send cancelled while it is served, some timed out), hung, cut by a TLS
-    fault once, unbilled, or down."""
+    lag, flaky (every fifth send cancelled while it is served, some timed out), or hung."""
 
     rng: random.Random = dataclasses.field(default_factory=lambda: random.Random(7))
     flaky: bool = False
     served: int = 0
     hang: bool = False
-    broken_once: bool = False
-    unbilled: bool = False
-    down: bool = False
 
     async def __call__(self, body: dict[str, Any]) -> Said:
-        if self.down:
-            return httpx.Response(500, json={"error": "down"})
-        if self.broken_once:
-            self.broken_once = False
-            raise ssl.SSLError("bad record mac")
         await asyncio.sleep(self.rng.random() * 0.02)
         if self.flaky:
             self.served += 1
@@ -242,11 +179,7 @@ class _Provider:
         prompt = self.rng.randint(1, len(body["messages"][0]["content"]))
         said = self.rng.randint(0, body["max_completion_tokens"])
         usage = {"prompt_tokens": prompt, "completion_tokens": said, "total_tokens": prompt + said}
-        return completion("ok", model="gpt-x", usage=None if self.unbilled else usage)
-
-
-# A cut of 600 input and 1500 output tokens at `_priced_wire`'s rates.
-_HOLD_USD = 600 * 1e-6 + 1500 * 2e-6
+        return completion("ok", model="gpt-x", usage=usage)
 
 
 def _priced_wire(offline: Router) -> _Provider:
@@ -280,7 +213,6 @@ class _Sent(NamedTuple):
     cache_read_tokens: int | None
     root_filing: RootFiling | None
     price: CallPrice
-    replay: bool
 
 
 def _token_bills(ledger: CycleEventLog) -> list[_Sent]:
@@ -291,7 +223,7 @@ def _token_bills(ledger: CycleEventLog) -> list[_Sent]:
             booked = book.prices.get(r.money.at)
             assert booked is not None, f"{r.node}: its book files no price"
             filed = (r.node, r.input_tokens, r.output_tokens, r.cache_read_tokens, r.root_filing)
-            sends.append(_Sent(*filed, booked.price, r.sent is None))
+            sends.append(_Sent(*filed, booked.price))
     return sends
 
 
@@ -325,15 +257,6 @@ def _drawn(book: SpendBook, usd: float, *, key_source: KeySource = "host", price
         ledger="drawn.jsonl",
     )
     booked(book.charges, call, _bill(call.hold_id, usd if priced else None, key_source=key_source))
-
-
-def _unpriced_sends(ledger: CycleEventLog) -> int:
-    """The account's sends on *ledger* billed with no price, which hold their bound."""
-    return spent_under(_charges(), ledger.path).sent.unread_parts
-
-
-def _stopped_on(book: SpendBook) -> StopReason | None:
-    return None if (stop := budget_stop(book)) is None else stop.reason
 
 
 class _SharedCeiling(NamedTuple):
@@ -441,23 +364,6 @@ def _launch_admitted(
     refusing = registry.get(job_id)
     ask = LaunchAsk(None, None, declared, sends)
     return launch_admitted(wallet, declared, ask, tier=tier_ceiling(stores), refusing=refusing)
-
-
-class _FreeFence(NamedTuple):
-    boxed: free_tier.FreeFence
-    keyed: free_tier.FreeFence
-    oss: str
-    config: CampaignConfig
-    schema: PipelineSchema
-    layered: CampaignConfig
-
-
-def _web_account(sub: str) -> Stores:
-    return workspace(
-        IdentityContext(
-            user_id=UserId(sub), tenant_id=TenantId(sub), claims={}, capabilities=frozenset({"campaign.create"})
-        )
-    )
 
 
 # 3. Spend outlives what spent it

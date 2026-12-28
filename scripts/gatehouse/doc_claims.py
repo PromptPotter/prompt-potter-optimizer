@@ -2,7 +2,6 @@
 
 import ast
 import fnmatch
-import json
 import os
 import posixpath
 import re
@@ -15,10 +14,11 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from processes import REPO, Outcome, git, metered
+from processes import REPO, Outcome, git
 
 from gatehouse.prose import BACKTICKED, FENCE, working_files
 from gatehouse.selection import Selection
+from promptpotter.domain.campaign_config import CampaignConfig
 
 # A paper, a peer's write-up or released history cites code that is not ours to keep.
 _CLAIM_DOCS = ("*.md", ":!paper/", ":!docs/research/", ":!CHANGELOG.md")
@@ -113,19 +113,18 @@ def _schema_admits(node: dict[str, Any], keys: Sequence[str], schemas: dict[str,
 @cache
 def _dataset_shape() -> tuple[Any, dict[str, Any]]:
     defaults = yaml.safe_load((REPO / "promptpotter/assets/datasets/defaults.yaml").read_text(encoding="utf-8"))
-    spec = json.loads((REPO / "docs/specs/openapi.generated.json").read_text(encoding="utf-8"))
-    return defaults, spec["components"]["schemas"]
+    return defaults, CampaignConfig.model_json_schema()
 
 
 def _in_any_dataset(symbol: str) -> bool:
     """The `pipeline` section, a key the definition every `dataset.yaml` is laid over holds, or
     `campaign`'s model declares; a node template is its connector's, not this file's."""
     keys = symbol.split(".")
-    defaults, schemas = _dataset_shape()
+    defaults, campaign = _dataset_shape()
     return (
         keys == ["pipeline"]
         or _key_path(defaults, keys)
-        or (keys[0] == "campaign" and _schema_admits(schemas["CampaignConfig"], keys[1:], schemas))
+        or (keys[0] == "campaign" and _schema_admits(campaign, keys[1:], campaign["$defs"]))
     )
 
 
@@ -437,8 +436,7 @@ def doc_claims(_: Selection) -> Outcome:
                 continue
             probes.append((rel, *parsed.groups()))
     # Each count waits on two git processes, so the counts are asked side by side, in this job.
-    joined = ("group", metered.group)
-    with ThreadPoolExecutor(_PROBE_WIDTH, initializer=metered.__setattr__, initargs=joined) as pool:
+    with ThreadPoolExecutor(_PROBE_WIDTH) as pool:
         counts = list(pool.map(lambda p: _probe_count(p[2], p[3]), probes))
     for (rel, probe, _pattern, _where, op, bound), count in zip(probes, counts, strict=True):
         if isinstance(count, str):

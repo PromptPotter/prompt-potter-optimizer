@@ -1,4 +1,4 @@
-"""The `layering` check: the import ladder, the seven pieces and the fences, which the surface ledger counts against."""
+"""The `layering` check: the import ladder, the seven pieces and the fences, whose edges `complexity_ledger.py` counts."""
 
 import ast
 from dataclasses import dataclass
@@ -164,7 +164,7 @@ _MEMBER_FENCE = (
     f"{_MEMBERS}variation/",
 )
 _MEMBER_BARRED = ("config/settings.py",)
-# The knots the backbone's moves cut, one row each by the files on its two ends: `ladder_edges
+# The knots the backbone's moves cut, one row each by the files on its two ends: `complexity_ledger.py
 # --edges` prints each edge under its row, so a move sees which it cut and deletes a row it emptied.
 _LADDER_KNOTS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
     (
@@ -314,7 +314,7 @@ def _placed(rel: str, table: tuple[tuple[str, tuple[str, ...]], ...] = _LADDER) 
     return max(found)[1] if found else None
 
 
-def without_code(path: Path) -> bool:
+def _without_code(path: Path) -> bool:
     body = ast.parse(path.read_text(encoding="utf-8")).body
     return all(isinstance(s, ast.Expr) and isinstance(s.value, ast.Constant) for s in body)
 
@@ -324,15 +324,11 @@ class Walked:
     """What the ladder and the pieces read: each package file's imported package files, named under
     `promptpotter/` (function bodies and `TYPE_CHECKING` included: a layer a type crosses is crossed);
     the `__init__.py` files holding no code; and each example plugin file's package imports, named
-    from the repo. The surface ledger hands its kept facts (`complexity_ledger.py::_edges_against`)."""
+    from the repo."""
 
     imports: dict[str, set[str]]
     bare: frozenset[str]
     plugin: dict[str, set[str]]
-
-
-def plugin_files(root: Path = REPO) -> list[Path]:
-    return sources(root / EXAMPLE_PLUGIN_DIR, "*.py")
 
 
 def walked() -> Walked:
@@ -345,11 +341,11 @@ def walked() -> Walked:
         path.relative_to(package).as_posix(): {target.removeprefix("promptpotter/") for target in imported_files(path)}
         for path in sources(package, "*.py")
     }
-    bare = frozenset(rel for rel in imports if rel.endswith("__init__.py") and without_code(package / rel))
+    bare = frozenset(rel for rel in imports if rel.endswith("__init__.py") and _without_code(package / rel))
     files = package_modules(REPO)
     plugin = {
         path.relative_to(REPO).as_posix(): {files[n].removeprefix("promptpotter/") for n in package_imports(path)}
-        for path in plugin_files()
+        for path in sources(REPO / EXAMPLE_PLUGIN_DIR, "*.py")
     }
     return Walked(imports, bare, plugin)
 
@@ -360,10 +356,9 @@ def _counted(walk: Walked) -> set[str]:
     return set(walk.imports) - walk.bare
 
 
-def pieces(walk: Walked | None = None) -> tuple[list[str], list[tuple[str, str]]]:
+def pieces(walk: Walked) -> tuple[list[str], list[tuple[str, str]]]:
     """The package's modules `_PIECES` does not place, and the imports against the piece order (each
     file pair once): those whose target sits in a piece after its source's."""
-    walk = walk or walked()
     counted = _counted(walk)
     piece = {rel: at for rel in counted if (at := _placed(rel, _PIECES)) is not None}
     against = sorted((s, t) for s in piece for t in walk.imports[s] if t in piece and piece[t] > piece[s])
@@ -379,11 +374,10 @@ def piece_pairs(edges: list[tuple[str, str]]) -> dict[str, list[str]]:
     return dict(sorted(rows.items(), key=lambda row: -len(row[1])))
 
 
-def ladder(walk: Walked | None = None) -> tuple[list[str], list[str], list[tuple[str, str]]]:
+def ladder(walk: Walked) -> tuple[list[str], list[str], list[tuple[str, str]]]:
     """The package's modules `_LADDER` does not place; the imports leaving their layer; and the
     imports against the ladder (each file pair once), a member's being each one `_MEMBER_FENCE`
     bars."""
-    walk = walk or walked()
     counted = _counted(walk)
     rank = {rel: at for rel in counted if (at := _placed(rel)) is not None}
     edges = {rel: walk.imports[rel] & counted for rel in counted}

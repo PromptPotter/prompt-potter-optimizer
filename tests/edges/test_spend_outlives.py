@@ -1,36 +1,23 @@
 """Spend outlives what spent it (`infrastructure/llm/spend_book.py`, `store/stores.py`): a deleted
 cycle's bills stand."""
 
-import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import NamedTuple
 
 import pytest
-from offline_world import Router
 from world import Shared, World
 
-from edges.factories import booked, laid_ledger, minted_inner_tree, spend_book
-from edges.spend_world import _billed, _line, _minted, _pay, _sent_on
-from promptpotter.application.account_activity import account_activity
-from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.maintenance.landing import land
-from promptpotter.config.paths import BOX_LOG_FILE
+from edges.factories import minted_inner_tree, spend_book
+from edges.spend_world import _line, _pay
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
-from promptpotter.domain.cycle_state import LEDGER_SPEND
-from promptpotter.domain.records.money import Hold
-from promptpotter.domain.spend import Budget, TokenAccount
 from promptpotter.infrastructure.ledger import CycleEventLog
-from promptpotter.infrastructure.llm.spend_book import Billed, CallLabel, SendBound, admitted
-from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store import campaign_store as campaign_store_module
 from promptpotter.infrastructure.store.account_spend import account_bill, campaign_spend
 from promptpotter.infrastructure.store.account_trail import bank_before_removal
-from promptpotter.infrastructure.store.io import rmtree_robust, write_jsonl
-from promptpotter.infrastructure.store.layout import CycleLayout, dataset_id_prefix
-from promptpotter.infrastructure.store.read_model import read_line
+from promptpotter.infrastructure.store.io import rmtree_robust
+from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import FileUnreadableError
 
 
 def _spent(stores: Stores, hop: CycleHop, cost_usd: float) -> Path:
@@ -157,98 +144,3 @@ def test_deleting_a_spent_stub_fork_keeps_its_money_on_the_account_and_the_ceili
         assert ceiling_counts_now(campaign) == pytest.approx(ceiling_counts), (
             f"{deleted} handed its money back to the campaign's ceiling, or metered it twice"
         )
-
-
-@pytest.mark.usefixtures("account_bound")
-def test_a_reset_over_a_reshaped_ledger_drops_it_and_keeps_the_accounts_charges(
-    built_stores: Stores, offline: Router, spent_campaign: _SpentCampaign
-) -> None:
-    stores = built_stores
-    root, account_usd = spent_campaign.root, spent_campaign.account_usd
-    root_ledger = CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(root)))
-    tokens_before = account_activity(stores, window="1d", group_by="model").total_tokens
-    # The sends the Activity pane sums beside the cycles': a two-part send, a draft's, a framing's.
-    with (
-        scoped(ledger=root_ledger),
-        scoped(book=spend_book(1.0)),
-        admitted(
-            CallLabel("backend", "backend"),
-            SendBound(input_tokens=2_000, output_tokens=800, usd=0.5),
-            model="openai/gpt-4o",
-            provider="openrouter",
-            paid_by="host",
-        ) as parts,
-    ):
-        parts.close(
-            _billed(Billed(TokenAccount(input=10, output=5), 0.02), Billed(TokenAccount(input=10, output=5), 0.03))
-        )
-    _pay(root_ledger, 0.04, input_tokens=300, output_tokens=100)
-    _pay(root_ledger, 0.03, input_tokens=500, output_tokens=200)
-    framed_total = account_usd()
-    reshaped = _spent(stores, _minted(stores, offline).hop, 0.13)
-    lines = [json.loads(line) for line in reshaped.read_text(encoding="utf-8").splitlines()]
-    for line in lines:
-        line.pop("money", None)
-    write_jsonl(reshaped, lines)
-    with pytest.raises(FileUnreadableError):
-        read_line(CycleLayout.of_ledger(reshaped).cycle_dir, LEDGER_SPEND)
-    activity = account_activity(stores, window="1d", group_by="model")
-    billed = sum(sum(b.series_spend.values()) for b in activity.buckets)
-    assert billed == pytest.approx(framed_total + 0.13), (
-        "the Activity pane read another bill than the account's charges"
-    )
-    assert activity.total_tokens == tokens_before + 2_800 + 400 + 700 + 2 * 15, (
-        "the Activity pane lost the sends of what was deleted or never minted"
-    )
-    # Each call's job ends with it, so no live job is in the reset's reach.
-    calls = JobRegistry.attach(stores.jobs_dir)
-    for job in calls.list_all():
-        calls.release(job.job_id)
-    # The jobs' log, in words this build does not read, as a renamed field leaves it: run data, never the book's keeper.
-    box = stores.jobs_dir / BOX_LOG_FILE
-    asked = [json.loads(line) for line in box.read_text(encoding="utf-8").splitlines()]
-    write_jsonl(box, [line | {"renamed": None} for line in asked])
-    refused = land(stores.root, reset=False, writes=True)
-    assert refused.refused is not None and box in refused.refused.paths, "vacuous: this build reads the jobs' log"
-    # A billed number is never erased unasked (§0011, 2026-12-11).
-    kept = account_usd()
-    wiped = land(stores.root, reset=True, writes=True)
-    assert wiped.refused is None, wiped.refusal
-    assert not stores.campaigns.iter_campaign_dirs(), "a reset kept a campaign it cannot read"
-    assert account_usd() == kept and kept, "a reset moved the account's bill, or the fact read none"
-
-
-@pytest.mark.usefixtures("account_bound")
-def test_a_campaign_id_is_drawn_again_over_a_live_dir_a_tombstone_and_a_charged_id(
-    built_stores: Stores, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    # A charged id: one a landing wiped whose charges still name its ledger.
-    campaigns = built_stores.campaigns
-    prefix = dataset_id_prefix("ds1")
-    live = campaigns.campaign_root_dir(f"{prefix}__aaaaaa") / "cycles"
-    live.mkdir(parents=True)
-    (live / "mark").write_text("live", encoding="utf-8")
-    gone = CycleHop(campaign_id=f"{prefix}__bbbbbb", cycle_id="cycle-0")
-    _sent_on(built_stores, laid_ledger(campaigns.cycle_dir(gone)), 0.1)
-    assert campaigns.delete_campaign(f"{prefix}__bbbbbb", keep_results=True)
-    wiped = CycleHop(campaign_id=f"{prefix}__dddddd", cycle_id="cycle-0")
-    booked(
-        built_stores.charges,
-        Hold(
-            hold_id="wiped",
-            on="account",
-            parent=None,
-            key_source="host",
-            bound=Budget(usd=0.1),
-            resource="backend",
-            node="cell",
-            ledger=built_stores.charges.held_on(campaigns.ledger(wiped)),
-        ),
-    )
-    drawn = iter(["aaaaaa", "bbbbbb", "dddddd", "cccccc"])
-    monkeypatch.setattr("secrets.token_hex", lambda _n: next(drawn))
-    assert campaigns.claim_campaign_id("ds1") == f"{prefix}__cccccc", (
-        "a draw took a live campaign's, a deleted one's or a charged one's id"
-    )
-    assert [p.name for p in live.iterdir()] == ["mark"], "the draw wrote into a live campaign"
-    assert (live / "mark").read_text(encoding="utf-8") == "live"

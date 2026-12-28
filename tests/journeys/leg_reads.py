@@ -1,35 +1,21 @@
-"""What the journeys read off a leg's directory, as the store filed it: its trace, its cycle's
+"""What the journeys read off a leg's directory, as its run filed it: its trace, its cycle's
 ledger, its archive and its dashboard, raw. Several facts of the tier read each."""
 
 import json
+import re
 from collections import Counter, defaultdict
-from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import Any
 
-from offline_run import (
-    CELL_ROWS,
-    RESUME_APPENDS,
-    ROW_SPLIT,
-    BehaviourTrace,
-    _jsonl,
-    data_root,
-    leg_ledger,
-    parser,
-    paused_after,
-)
+from offline_run import CELL_ROWS, PAUSE_AFTER, RESUME_APPENDS, ROW_SPLIT, BehaviourTrace, _jsonl, data_root, leg_ledger
 
 from journeys.served_leg import stops
 from promptpotter.config.paths import MEASUREMENTS_DIR
 from promptpotter.domain.cycle_paths import PROJECTS_DIR
-from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phases import StopReason
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
-
-PAUSE_AFTER = paused_after(parser().get_default("rounds"))
-"""The round the full entries' pausing legs pause after."""
 
 
 def _graded(bench: dict[str, Any] | None) -> bool:
@@ -64,87 +50,50 @@ def unsplit(node: Any, key: str = "") -> Any:
     return {k: unsplit(v, k) for k, v in node.items()}
 
 
-def the_record(trace: BehaviourTrace) -> dict[str, Any]:
-    """A trace's decisions less the bill: the harness's counts, and which walk paid a cell and which
-    replayed it (a cell the press bought ahead and no turn took replays on the arm's next walk)."""
-    record: dict[str, Any] = unsplit({k: v for k, v in trace.decisions.items() if k != "harness"})
-    return record
+def acted_otherwise(whole: Path, broken: Path, *, pressed: bool) -> list[str]:
+    """What *broken*, the run of *whole* acted on, paused inside a walk and resumed, decided, asked or paid that
+    its unbroken twin did not. A press buys cells ahead: each is one cell and one bill past its twin's, filed once
+    and taken by no arm, and the dollars a request quotes count it, so a request is compared less its dollars."""
+    after = PAUSE_AFTER if pressed else 0
+    ledgers, runs = [leg_ledger(at) for at in (whole, broken)], [BehaviourTrace.read(at) for at in (whole, broken)]
+    wrong = []
+    at, inside = stopped_at(ledgers[1], StopReason.PAUSED)
+    if not inside or at <= after:
+        wrong.append(f"paused {'inside' if inside else 'after'} round {at}, never inside a walk past round {after}")
+    docs = [decided(run, after=after) for run in runs]
+    cells = [doc["harness"].pop("backend_cells") for doc in docs]
+    if docs[0] != docs[1]:
+        wrong.append(f"decisions MOVED in {[k for k in docs[0] if docs[0][k] != docs[1].get(k)]}")
+    if not _graded(docs[1]["run"]["bench"]):
+        wrong.append("its bench UNGRADED")
+    asked = sorted(n for n in {*runs[0].requests, *runs[1].requests} if _asked(whole, n) != _asked(broken, n))
+    if asked:
+        wrong.append(f"requests MOVED {asked}")
+    lines = [walked_lines(ledger) for ledger in ledgers]
+    if redrawn := sorted(
+        f"r{n} {arm[:8]}" for n, arm in {*lines[0], *lines[1]} if lines[0].get((n, arm)) != lines[1].get((n, arm))
+    ):
+        wrong.append(f"arms filed walk lines otherwise {redrawn}")
+    # Each answer is bought once, however the run was broken; what a press bought ahead, no arm of its twin's took.
+    answers = [filed_answers(at) for at in (whole, broken)]
+    if again := {k: n for k, n in answers[1].items() if n > max(answers[0][k], 1)}:
+        wrong.append(f"{len(again)} cells bought again")
+    if lost := taken(ledgers[0]) ^ taken(ledgers[1]):
+        wrong.append(f"{len(lost)} cells taken by one run alone")
+    ahead = answers[1].total() - answers[0].total()
+    (bills, priced), (bills_again, priced_again) = (bought(ledger) for ledger in ledgers)
+    if not (cells[1] - cells[0] == bills_again - bills == ahead) or priced != priced_again:
+        wrong.append(
+            f"{ahead} answers past its twin's, for {cells[1] - cells[0]} cells sent, {bills_again - bills} bills and "
+            f"{priced_again - priced} priced keys more"
+        )
+    return wrong
 
 
-class Twin(NamedTuple):
-    """A leg paused and resumed, the *straight* run it ran beside, the round it pauses after, and
-    whether it pauses inside a walk of a round past it or at the boundary. *origin_stopped*: the
-    origin's charged errors stop its bench pass (crossover's), so its bench reads no grade, and the
-    resume grades the stopped pass again at the reserve it then holds: each reads once, its reserve aside."""
-
-    straight: str
-    leg: str
-    pause_after: int
-    inside: bool = True
-    origin_stopped: bool = False
-
-
-def _stopped_once(doc: dict[str, Any]) -> dict[str, Any]:
-    stopped = ReadingState.PASS_STOPPED.value
-    passes = [
-        {k: v for k, v in g.items() if k not in ("reserve_tokens", "reserve_usd")} if g["state"] == stopped else g
-        for g in doc["ledger"]["passes_graded"]
-    ]
-    once = [g for i, g in enumerate(passes) if g["state"] != stopped or g not in passes[:i]]
-    return {**doc, "ledger": {**doc["ledger"], "passes_graded": once}}
-
-
-def resumed_otherwise(name: str, homes: Mapping[str, Path], row: Twin) -> str | None:
-    """*row*'s leg, each of its two by name in *homes*, paused where it pauses and resumed: its twin's decisions, requests, backend
-    cells, bills, priced keys and filed answers. Its reading where it moved, paused elsewhere or
-    left its bench ungraded; `None` where it held."""
-    straight, leg, pause_after, inside, origin_stopped = row
-    # Each file of the two legs parsed once, for every reading below.
-    traces = {at: BehaviourTrace.read(homes[at]) for at in (straight, leg)}
-    ledgers = {at: leg_ledger(homes[at]) for at in (straight, leg)}
-    again, twin = (decided(traces[at], after=pause_after) for at in (leg, straight))
-    for doc in (again, twin):
-        # Judged below, beside the bills it moves with.
-        doc["harness"] = {k: v for k, v in doc["harness"].items() if k != "backend_cells"}
-    same = (_stopped_once(twin) == _stopped_once(again)) if origin_stopped else twin == again
-    # A cell the press bought and no turn took is no memory of its campaign's, however it ended.
-    asked = sorted(n for n, h in traces[leg].requests.items() if traces[straight].requests.get(n) != h)
-    # A cell the race took before the pause, past its opening draw included (potter's `informative`
-    # rows), is never bought again, and each is billed and priced once.
-    cells = [(traces[at].decisions["harness"]["backend_cells"], *bought(ledgers[at])) for at in (straight, leg)]
-    # A cell filed as it arrived and banked at the pause is filed once, as its twin files it. One the twin's press
-    # bought and its cut discarded, the resume, replaying up to that cut, need not buy: one cell and one bill
-    # less, its key priced by neither.
-    answers = [filed_answers(homes[at]) for at in (straight, leg)]
-    spared = sorted((answers[0] - answers[1]).keys() - taken(ledgers[straight]))
-    refiled = sorted(
-        f"{key[1][:8]} {answers[0][key]}->{answers[1][key]}"
-        for key in {*answers[0], *answers[1]}.difference(spared)
-        if answers[0][key] != answers[1][key]
-    )
-    sent, billed, priced = cells[0]
-    owed = (sent - len(spared), billed - len(spared), priced)
-    # Past the resume's re-entry each cell's walk and draw is filed as often as its twin files it,
-    # so each arm counts its own walk's cells and its catch-ups as its twin does.
-    lines = [walked_lines(ledgers[at]) for at in (straight, leg)]
-    redrawn = sorted(f"r{at[0]} {at[1][:8]}" for at in {*lines[0], *lines[1]} if lines[0].get(at) != lines[1].get(at))
-    same = same and owed == cells[1] and not refiled and not asked and not redrawn
-    at, stood_inside = stopped_at(ledgers[leg], StopReason.PAUSED)
-    # Inside a round past the boundary, whose walk banked; or at the boundary itself.
-    landed = stood_inside and at > pause_after if inside else not stood_inside and at == pause_after
-    graded = origin_stopped or _graded(again["run"]["bench"])
-    if graded and same and landed:
-        return None
-    where = f"inside round {at} past its banked walk" if stood_inside else f"after round {at}"
-    return (
-        f"{name}: {leg} paused {where}{'' if landed else ' (NOT where its leg pauses)'} and "
-        f"resumed, decisions, requests, backend cells, bills, priced keys and filed answers "
-        f"{'UNMOVED' if same else 'MOVED'} ({cells[0]} -> {cells[1]}"
-        f"{f', requests MOVED {asked}' if asked else ''}"
-        f"{f', {len(refiled)} cells filed otherwise {refiled[:3]}' if refiled else ''}"
-        f"{f', {len(redrawn)} arms filed walk lines otherwise {redrawn[:3]}' if redrawn else ''})"
-        f"{'' if graded else ', its bench UNGRADED'}"
-    )
+def _asked(workspace: Path, name: str) -> str | None:
+    """The request a leg filed as *name*, less every dollar it quotes; ``None`` where it sent none."""
+    at = workspace / "requests" / name
+    return re.sub(r"\$\d[\d.,]*", "$", at.read_text(encoding="utf-8")) if at.is_file() else None
 
 
 def bought(ledger: list[dict[str, Any]]) -> tuple[int, int]:

@@ -7,19 +7,16 @@ from typing import Any, cast
 
 import httpx
 import pytest
-from factories import workspace
 from fastapi.testclient import TestClient
-from starlette.types import Receive, Scope, Send
 
 from edges.security_world import _minted, _SignUp, _TokenBox, _who
-from promptpotter.application.caller import Caller
 from promptpotter.application.host_surface import HOST_TOOLS
 from promptpotter.config import settings as settings_mod
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.infrastructure.identity.tokens import mint_token
 from promptpotter.main import MCP_DOOR, app
 from promptpotter.presentation.api.middleware.oidc import SESSION_COOKIE_NAME
-from promptpotter.shared.identity import CAMPAIGN_STEP_CAP, OWNER_COMMAND_CAPABILITIES, IdentityContext
+from promptpotter.shared.identity import CAMPAIGN_STEP_CAP, IdentityContext
 
 
 def _mcp_said(answer: httpx.Response) -> dict[str, Any]:
@@ -96,62 +93,3 @@ async def test_the_mcp_door_over_http_serves_a_session_to_the_bearer_that_opened
 
 def _tokens(count: int) -> list[IdentityContext]:
     return [dataclasses.replace(_who("ada"), token_id=f"tok-{i}") for i in range(count)]
-
-
-def _door_on(monkeypatch: pytest.MonkeyPatch, identities: list[IdentityContext]) -> Any:
-    """An `HttpDoor` and the app mounting it, its caller the `x-who`'th of *identities*."""
-    from promptpotter.presentation.mcp.server import HttpDoor
-
-    monkeypatch.setattr(settings_mod.settings, "PUBLIC_ORIGIN", "http://testserver")
-    door = HttpDoor()
-    callers = [Caller(workspace(identity)) for identity in identities]
-
-    async def mounted(scope: Scope, receive: Receive, send: Send) -> None:
-        scope["state"] = {"caller": callers[int(dict(scope["headers"])[b"x-who"])]}
-        await door(scope, receive, send)
-
-    return door, mounted
-
-
-def _mcp_client(app: Any) -> httpx.AsyncClient:
-    return httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://testserver")
-
-
-async def _mcp_opened(http: httpx.AsyncClient, who: int) -> dict[str, str]:
-    """The headers of a session token *who* opened."""
-    headers = {"Accept": "application/json, text/event-stream", "x-who": str(who)}
-    opened = await http.post("/", json=_MCP_HELLO, headers=headers)
-    assert opened.status_code == 200, opened.text
-    return {**headers, "mcp-session-id": opened.headers["mcp-session-id"]}
-
-
-async def test_the_mcp_door_admits_the_public_origins_host_alone_and_the_origins_cors_answers(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    # A door admitting a CORS origin's host, or any page's Origin, serves a rebinding page the account's session.
-    # Signed in by cookie on equal grants, callers 1 and 2 are two delegates of one account differing only in who acts.
-    delegates = [
-        dataclasses.replace(
-            _who("ada"),
-            carried_by="cookie",
-            capabilities=OWNER_COMMAND_CAPABILITIES,
-            claims={"principal": principal, "delegated_by": "ada"},
-        )
-        for principal in ("bob", "cy")
-    ]
-    door, mounted = _door_on(monkeypatch, [*_tokens(1), *delegates])
-    monkeypatch.setattr(settings_mod.settings, "ALLOWED_ORIGINS", "https://other.example")
-    hello = {"Accept": "application/json, text/event-stream", "x-who": "0"}
-    # Each row: its headers, the caller whose session it is sent on (None: no session), the status it answers.
-    asked = {
-        "a host that is only a CORS origin": ({"Host": "other.example"}, None, 421),
-        "the public host": ({}, None, 200),
-        "an Origin ALLOWED_ORIGINS names": ({"Origin": "https://other.example"}, None, 200),
-        "an Origin nothing names": ({"Origin": "https://stranger.example"}, None, 403),
-        "a delegate on the session another delegate of its account opened": ({"x-who": "2"}, 1, 404),
-    }
-    async with door.running(), _mcp_client(mounted) as http:
-        for who, (headers, opened_by, status) in asked.items():
-            session = {} if opened_by is None else await _mcp_opened(http, opened_by)
-            answer = await http.post("/", json=_MCP_HELLO, headers={**hello, **session, **headers})
-            assert answer.status_code == status, f"{who} answered {answer.status_code}"

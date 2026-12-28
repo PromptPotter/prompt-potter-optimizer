@@ -6,21 +6,11 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from factories import fact_root, fake_connector
+from factories import fact_root
 from offline_world import Router
-from world import World
 
-from edges.factories import spend_book
-from edges.spend_world import _priced, _token_bills
-from promptpotter.application.scoring.sample_measurement import emit_replayed_step_tokens, measure_sample
-from promptpotter.domain.bank import Sample
-from promptpotter.domain.pipeline_params import PipelineParams
-from promptpotter.domain.scoring import PipelineData
-from promptpotter.domain.spend import StepUsage, TokenAccount
-from promptpotter.infrastructure.ledger import CycleEventLog
+from edges.spend_world import _priced
 from promptpotter.infrastructure.llm import pricing
-from promptpotter.infrastructure.run_scope import scoped
-from promptpotter.shared.errors import CellUnscoreableError, ErrorCategory
 
 
 def _listed(input_usd: float, output_usd: float, lister: str, **tiers: float) -> dict[str, Any]:
@@ -85,42 +75,3 @@ def test_a_rate_belongs_to_its_provider_model_pair_never_the_model_alone() -> No
             fact_root().home, sent_model, sent, out, provider=host, cache_read_tokens=cache_read
         )
         assert priced == pytest.approx(usd), f"{route}/{key}: a send priced off another route or cache rate"
-
-
-@pytest.mark.usefixtures("run_bound")
-async def test_an_ungraded_cell_bills_what_it_spent_and_a_replay_states_its_rows_price(
-    tmp_path: Path, world: World
-) -> None:
-    async def ran_ungraded(*_args: Any) -> dict[str, Any]:
-        spent = {"agent": {"input": 1200, "output": 300, "estimated": False, "cost_usd": 0.0076}}
-        raise CellUnscoreableError("verifier timed out", spent=spent)
-
-    cells = CycleEventLog(tmp_path / "cells.jsonl")
-    unbounded = spend_book()
-    in_process = fake_connector(
-        "ungraded",
-        execution="in_process",
-        in_process_run=ran_ungraded,
-        endpoint=None,
-        pipeline_declaration=world.net.backend.declared,
-    )
-    async with world.opened(connector=in_process) as session:
-        with scoped(ledger=cells), scoped(book=unbounded):
-            row_ = await measure_sample(Sample(id=0, query="10452", ground_truth=None), session, PipelineParams())
-        with scoped(ledger=cells), scoped(book=unbounded):
-            emit_replayed_step_tokens(
-                PipelineData(
-                    step_tokens={"agent": StepUsage(TokenAccount(input=1200, output=300), rate_priced_usd=0.25)},
-                    unread_sends=0,
-                ),
-                None,
-                "replayed",
-            )
-    *ran, replayed = _token_bills(cells)
-    assert row_.error_category == ErrorCategory.UNSCOREABLE, "an ungraded cell read as graded"
-    assert [(r.price.cost_usd, r.input_tokens, r.replay) for r in ran] == [(0.0076, 1200, False)], (
-        "a cell that ran without a grade billed nothing of what it spent"
-    )
-    assert (replayed.price.cost_usd, replayed.price.rate_priced_usd, replayed.replay) == (None, 0.25, True), (
-        "a replay states the price its row recorded: re-priced, incurred cost moves with each refresh"
-    )

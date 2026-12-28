@@ -204,7 +204,7 @@ include = ["promptpotter*"]
 promptpotter = [
     "py.typed",
     "infrastructure/llm/data/rates.json",
-    "connectors/resources/*.json",  # n8n workflow templates
+    "connectors/resources/*.json",  # n8n workflow templates, connectors/harbor.py::_ROSTER_DIR
     "connectors/resources/*.yaml",  # connectors/harbor.py::_DOCKER_OVERLAY
     "connectors/resources/*.Dockerfile",  # connectors/dbllmbench.py runner image
     "connectors/resources/*.patch",  # + the patches it applies
@@ -363,7 +363,7 @@ extend_exclude = [
     "examples/.*",  # each a distribution of its own, with its own dependency list
 ]
 # `scripts/` is a directory of programs, not a package: one imports a sibling by its bare name.
-known_first_party = ["gate_upkeep", "gatehouse", "last_green", "leg_store", "metering", "offline_world", "processes"]
+known_first_party = ["gatehouse", "last_green", "offline_world", "processes"]
 
 [tool.deptry.package_module_name_map]
 mlflow-skinny = "mlflow"
