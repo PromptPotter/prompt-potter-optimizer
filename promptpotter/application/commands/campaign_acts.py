@@ -5,7 +5,7 @@ import enum
 from collections.abc import Sequence
 from typing import Final, Self
 
-from promptpotter.application.commands.dispatcher import Dispatched, DispatchedToDraft
+from promptpotter.application.commands.dispatcher import Dispatched
 from promptpotter.application.datasets.checkin_files import rows_first
 from promptpotter.application.datasets.draft_build import DraftCampaignWire, kept_draft_wire, turn_refusal
 from promptpotter.application.datasets.draft_campaign import owned_draft, owned_drafts
@@ -106,8 +106,6 @@ def _refuse_membership(stores: Stores, root: Campaign, campaign_name: str, name:
             "`label` no root there holds",
             code="root_label_taken",
         )
-    # An act minting under the name read its roots before this one asks.
-    stores.campaigns.refuse_minting(campaign_name)
 
 
 def upload_payload(files: Sequence[tuple[str, bytes]], slug: str | None) -> IngestUploadPayload:
@@ -131,7 +129,7 @@ async def open_origin_draft(dispatched: Dispatched[OpenOriginDraftPayload]) -> D
     return await draft_from_origin(stores=dispatched.dispatcher.stores, origin_id=dispatched.payload.origin_id)
 
 
-async def edit_draft_campaign(dispatched: DispatchedToDraft[EditDraftCampaignPayload]) -> DraftCampaignWire:
+async def edit_draft_campaign(dispatched: Dispatched[EditDraftCampaignPayload]) -> DraftCampaignWire:
     stores = dispatched.dispatcher.stores
     held = owned_draft(stores, dispatched.payload.draft_id)
     draft, served = await patched_draft(stores, held, dispatched.payload.patch)
@@ -140,8 +138,8 @@ async def edit_draft_campaign(dispatched: DispatchedToDraft[EditDraftCampaignPay
 
 def discard_draft(dispatched: Dispatched[DiscardDraftPayload]) -> None:
     """Its draft is owned: the dispatcher refused another's before the filing."""
-    drafts = dispatched.dispatcher.stores.drafts
-    drafts.discard(drafts.hold(dispatched.payload.draft_id))
+    with dispatched.dispatcher.stores.drafts.discarding(dispatched.payload.draft_id):
+        pass
 
 
 def delete_dataset(dispatched: Dispatched[DeleteDatasetPayload]) -> None:
@@ -188,7 +186,7 @@ class ResolveOriginResponse(StrictModel):
     draft: DraftCampaignWire
 
 
-async def resolve_origin(dispatched: DispatchedToDraft[ResolveOriginPayload]) -> ResolveOriginResponse:
+async def resolve_origin(dispatched: Dispatched[ResolveOriginPayload]) -> ResolveOriginResponse:
     """Its end keeps the turn's answer: a deduped retry re-spends no LLM call, after a mint too."""
     stores = dispatched.dispatcher.stores
     draft = owned_draft(stores, dispatched.payload.draft_id)

@@ -6,7 +6,7 @@ from pathlib import Path, PurePath
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.paths import jobs_dir
 from promptpotter.domain.cycle_paths import WorkspaceDir
-from promptpotter.domain.job import CampaignLaunch, Job
+from promptpotter.domain.job import Job
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.data_root import LIVE_LOCKS, Found, classify, run_owner
 from promptpotter.infrastructure.store.draft_store import DraftStore
@@ -16,7 +16,6 @@ from promptpotter.infrastructure.store.layout import (
     campaign_root_dir_for,
     campaigns_root_dir_for,
     draft_claim_path,
-    draft_dir_for,
     draft_dirs,
     drafts_root_dir_for,
 )
@@ -64,17 +63,14 @@ def live_jobs(registry: JobRegistry) -> list[Job]:
 
 def _reaches(job: Job, home: Path, root: Path) -> bool:
     """What a live job's run may write under *root*, its workspace read under *home*: its workspace's own files (the
-    account's log, its ledger) and its campaign, its draft too; a mint in flight names no campaign yet, so all of its
-    workspace."""
+    account's log, its ledger) and its campaign; a call or a pass on no cycle, all of its workspace."""
     workspace = job.runs_under(home)
     if not root.is_relative_to(workspace):
         return workspace.is_relative_to(root)
     if job.hop is None or workspace.is_relative_to(root):
         return True
-    owned = [campaign_root_dir_for(workspace, job.hop.campaign_id)]
-    if isinstance(job.holder, CampaignLaunch) and job.holder.draft_id is not None:
-        owned.append(draft_dir_for(workspace, job.holder.draft_id))
-    if any(root.is_relative_to(one) or one.is_relative_to(root) for one in owned):
+    owned = campaign_root_dir_for(workspace, job.hop.campaign_id)
+    if root.is_relative_to(owned) or owned.is_relative_to(root):
         return True
     others = (campaigns_root_dir_for(workspace), drafts_root_dir_for(workspace))
     return not any(root.is_relative_to(one) for one in others)

@@ -13,7 +13,6 @@ from pydantic import Field, computed_field
 
 from promptpotter.application.bench.held_out import derive_verify_samples, verify_due
 from promptpotter.application.bench.line import line_launches
-from promptpotter.application.command_reading import RefusedRoot, refused_roots
 from promptpotter.application.initialization.mint import CyclePlan
 from promptpotter.application.inner.spawn import seat_plans
 from promptpotter.application.inner.tasks import ResolvedInnerPanel
@@ -63,9 +62,6 @@ class RootPrice(StrictModel):
     left_out: list[str] = Field(description="What nothing prices before it runs, so `usd` is a floor where any is.")
     wall_clock_s: float | None = Field(
         description="At `cells_in_flight`; null where unmeasured or no priced cell carried a timing."
-    )
-    ended_refused: RefusedRoot | None = Field(
-        description="Asked before under this label and minted nothing: the refusal its job ended on."
     )
 
 
@@ -341,8 +337,6 @@ def price_roots(plans: Sequence[CyclePlan], requested: Budget, *, on: str | None
     """One start's named roots, each off its own plan and run to *requested*; *on* is the dataset a campaign can buy its
     first cell on, none for an upload no Start committed."""
     first, stores = plans[0], plans[0].session.store
-    refused = refused_roots(stores, {plan.campaign_name for plan in plans if plan.campaign_name is not None})
-    ended = {root.label: root for root in refused}
     walk, treatments = stores.campaigns.walk_campaigns(lifecycle="all"), sorted({p.treatment.digest for p in plans})
     optimizers = {held: optimizer_round_price(stores, walk, held) for held in treatments}
     in_flight = first.session.backend_client.connector.max_cells_in_flight
@@ -398,7 +392,6 @@ def price_roots(plans: Sequence[CyclePlan], requested: Budget, *, on: str | None
                 usd=usd,
                 left_out=_left_out(plan, sent, held),
                 wall_clock_s=wall_clock_s,
-                ended_refused=ended.get(plan.label),
             )
         )
     return RootsPrice(

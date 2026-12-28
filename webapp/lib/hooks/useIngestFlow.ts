@@ -9,12 +9,12 @@ import type {
   Tone,
 } from "@/lib/api/types";
 import { read } from "@/lib/api/reads";
+import { hopAddress } from "@/lib/address";
 import { asker } from "@/lib/asker";
 import { seedForm, type StartForm } from "@/lib/derivations";
 import * as threads from "@/lib/state/chat-thread";
 import { navigate } from "@/lib/state/workspace";
 import { useCommand, type CommandFailure } from "@/lib/hooks/useCommand";
-import { useLaunch } from "@/lib/hooks/useLaunch";
 import { shownData, useRead } from "@/lib/hooks/useRead";
 import {
   type ReadFailure,
@@ -38,9 +38,7 @@ type IngestPhase =
       existingSlug: string;
       suggestedSlug: string;
     }
-  | { stage: "ready" }
-  // The served `DraftReopenResponse.start`: a Start holds the draft, queued on a slot or minting it.
-  | { stage: NonNullable<DraftReopenResponse["start"]>["stage"] };
+  | { stage: "ready" };
 
 /** The check-in the workspace views: a draft id, `NEW_CHECKIN` before one is minted, null off one. */
 export type CheckinSubject = string | null;
@@ -58,9 +56,6 @@ async function uploaded(file: File): Promise<{ filename: string; blob: string }>
     binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return { filename: file.name, blob: btoa(binary) };
 }
-
-const QUEUED_LINE = "Campaign queued — it is minted and starts when a machine slot frees.";
-const STARTING_LINE = "Campaign starting — it is being minted and opens in your list once it runs.";
 
 export interface IngestFlow {
   phase: IngestPhase;
@@ -115,15 +110,11 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
   // By draft id, one a draft typed on: another check-in viewed keeps this one's.
   const [startForms, setStartForms] = useState<ReadonlyMap<string, StartForm>>(new Map());
   const [minting, setMinting] = useState(false);
-  // How a Start's job ended unminted, beside Start as its handler's own refusal would be.
-  const [unminted, setUnminted] = useState<CommandFailure | null>(null);
   // Every write rides a slot; a draft's edits are a queue on one, so overlapping blurs land in order.
   const opening = useCommand<"upload" | "dataset" | "origin">("checkin-open", subject);
   const resolving = useCommand<"resolve">("checkin-resolve", draftId);
   const writing = useCommand<"edit" | "library">("checkin-edit", draftId);
-  // A Start's send, its command followed on the feed until a job of it runs its campaign or it ends.
-  const starting = useLaunch<"start">("checkin-start", draftId);
-  const following = starting.following;
+  const starting = useCommand<"start">("checkin-start", draftId);
   // The held draft's one read, held across stages.
   const draftNow = useRead(draftId !== null ? read("draft", { draft_id: draftId }) : null);
   const served = shownData(draftNow);
@@ -147,8 +138,6 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
       setDraftId(null);
       setInputText("");
       setMinting(false);
-      starting.release();
-      setUnminted(null);
       setResets((n) => n + 1);
     }
   }
@@ -189,37 +178,6 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     // Only a fresh check-in still on screen follows its draft: a run viewed meanwhile stays viewed.
     if (subjectRef.current === NEW_CHECKIN) navigate({ draftId: id });
   };
-
-  // A followed Start stands where its draft's read serves it: queued on a slot, or starting.
-  const stood = served?.start ?? null;
-  if (stood !== null && stood.command_id === following && stood.stage !== phase.stage)
-    setPhase({ stage: stood.stage });
-
-  // Starting, its job consumes the draft: its read asks nothing more until the Start ends unminted.
-  const flying = following !== null && stood?.command_id === following && stood.stage === "starting";
-  useEffect(() => {
-    if (flying && draftId !== null) retireRead(read("draft", { draft_id: draftId }).id);
-  }, [flying, draftId]);
-
-  const launch = starting.launch;
-  useEffect(() => {
-    if (following === null || launch.stage === "waiting") return;
-    starting.release();
-    if (launch.stage === "started") {
-      // Its job runs it: the view moves onto the campaign.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setPhase({ stage: "idle" });
-      setDraftId(null);
-      navigate({ cycle: launch.address });
-      return;
-    }
-    // Refused in its job's own process, or withdrawn: the draft is back in review, the refusal beside Start.
-    if (draftId !== null) reaskRead(read("draft", { draft_id: draftId }).id);
-    say(launch.failure.message, "warn");
-    setUnminted(launch.failure);
-    setPhase({ stage: served ? "ready" : "idle" });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [following, launch]);
 
   // The draft's read decides whether a turn is owed (`turn_owed`): only a re-run buys one it is not.
   const runCheckin = async (id: string, rerun = false) => {
@@ -367,13 +325,6 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
   // Where the served draft stands, landed: `told` is false where the thread already says it.
   const land = (res: DraftReopenResponse, told: boolean) => {
     const draft = res.draft;
-    if (res.start !== null) {
-      if (told) say(res.start.stage === "queued" ? QUEUED_LINE : STARTING_LINE);
-      setPhase({ stage: res.start.stage });
-      // Followed as the tab that tapped Start follows it, until it mints or ends.
-      starting.follow(res.start.command_id, draft.draft_id);
-      return;
-    }
     // No task on file and a turn still owed: asked for first; an empty Send is the ask.
     if (draft.held.raw_task_description === null && res.turn_owed) {
       if (told)
@@ -516,7 +467,6 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     if (phase.stage !== "ready" || !served?.draft.readiness.complete) return;
     const id = served.draft.draft_id;
     const alive = begin();
-    setUnminted(null);
     setMinting(true);
     // The starting tap can be the blur that queued an edit: the queue drains before Start sends.
     const before = unfiled.current;
@@ -526,29 +476,27 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
       await tail;
     } while (tail !== draftWrites.current);
     if (unfiled.current !== before) return setMinting(false);
-    // A mint consumes the draft: its read asks nothing while Start flies, and a Start that minted
-    // none (refused, queued) follows it again.
+    // A Start consumes the draft: its read asks nothing while one flies, and a refused one follows it again.
     const draftKey = read("draft", { draft_id: id }).id;
     retireRead(draftKey);
     // Sparse, so the filed `CommandRecord` shows what the operator declared.
-    const r = await starting.send("start", () =>
+    const r = await starting.run("start", () =>
       commands["start-checkin"]({ draft_id: id, ...limits }),
     );
-    // The Start answers its job, never a cycle: the job mints in its own process. The draft stays the
-    // subject, its read serving where the Start stands, and its command is followed until it mints or ends.
-    reaskRead(draftKey);
     setMinting(false);
-    if (!r.ok || !alive() || r.value.launches.length === 0) return;
-    say(STARTING_LINE);
-    setPhase({ stage: "starting" });
+    if (!r.ok) return reaskRead(draftKey);
+    const made = r.value.launches[0]?.hop;
+    if (!alive() || !made) return;
+    // The campaign stands, in line or running: the view moves onto it.
+    setPhase({ stage: "idle" });
+    setDraftId(null);
+    navigate({ cycle: hopAddress(made) });
   };
 
   const discarded = (id: string) => {
     threads.clear(threads.checkinThreadKey(id));
     if (draftId === id) {
       epoch.current += 1;
-      starting.release();
-      setUnminted(null);
       setPhase({ stage: "idle" });
       setDraftId(null);
       threadKey.current = threads.checkinThreadKey(null);
@@ -614,8 +562,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     busy,
     saving: pendingPatches > 0,
     asksTask,
-    failure:
-      opening.failure ?? resolving.failure ?? writing.failure ?? starting.failure ?? unminted,
+    failure: opening.failure ?? resolving.failure ?? writing.failure ?? starting.failure,
     readFailure: draftNow.status === "failed" ? draftNow.failure : null,
     attachFiles,
     pickDataset,

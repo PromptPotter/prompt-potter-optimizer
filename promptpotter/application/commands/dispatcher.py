@@ -45,10 +45,9 @@ from promptpotter.infrastructure.holders import launched
 from promptpotter.infrastructure.producer_lock import minted_producer, producer_path, this_producer
 from promptpotter.infrastructure.store.command_log import FILER_DIED
 from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments
-from promptpotter.infrastructure.store.draft_store import DraftClaim
 from promptpotter.infrastructure.store.io import Listening, await_free, cancelled_out
 from promptpotter.infrastructure.store.stores import Stores, resolve_cycle_path
-from promptpotter.shared.errors import BadRequestError, ConflictError, NotFoundError, OperatorInputError, PotterError
+from promptpotter.shared.errors import BadRequestError, NotFoundError, OperatorInputError, PotterError
 from promptpotter.shared.identity import acting_principal, require_capability
 from promptpotter.shared.named_rows import imported, returned
 
@@ -63,8 +62,8 @@ class CommandCall[P: CommandPayload]:
     sender sends once, under a fresh one. Its command id is minted here, so a door names what it filed (its `cancel`)
     before the act answers. *door* is where it was pressed, named by every caller. A launch's are the call's too:
     whether the door that pressed it runs its job itself (*here*), the *slot* that job asks (a host program's run its
-    host's), whether a full machine refuses it rather than queue it (*no_wait*), a host's own *program* and *rows*,
-    which its ask plans on as its job does, and the *documents* of a definition its job writes once admitted."""
+    host's), whether a full machine refuses it rather than queue it (*no_wait*), a host's own *program* and *rows*, and
+    the *documents* of a definition its mint writes."""
 
     payload: P
     idempotency_key: str = field(default_factory=lambda: uuid.uuid4().hex)
@@ -128,11 +127,6 @@ class DispatchedToLoop[P: CommandPayload](DispatchedToCycle[P]):
     filing: a press is asked of the run that held its cycle then, never of one that took it since."""
 
     hold: str | None
-
-
-@dataclass(frozen=True, slots=True)
-class DispatchedToDraft[P: CommandPayload](Dispatched[P]):
-    claim: DraftClaim
 
 
 @dataclass(frozen=True, slots=True)
@@ -422,27 +416,21 @@ class CommandDispatcher:
         return await acting._filed(DispatchedToCycle(acting, call, at), recorded)
 
     async def _on_draft(self, call: CommandCall[DraftPayload], recorded: _Recorded) -> Opened[Any, DraftPayload]:
-        # Under the draft's claim, which a Start holds until its mint closed: no command lands inside
+        # Under the draft's claim, which a Start holds to the end of its press: no command lands inside
         # a mint or writes a minted draft back. Owned first, so another user's held claim says nothing.
         draft_id = owned_draft(self.stores, call.payload.draft_id).draft_id
         claim = self.stores.drafts.claim(draft_id)
         try:
-            # A queued Start's claim is its job on disk, its asker gone (`JobRegistry.draft_starts`).
-            if draft_id in self.job_registry.draft_starts(user_id=str(self.stores.identity.user_id)):
-                raise ConflictError(
-                    f"draft {draft_id!r} is held by a Start waiting for a slot; withdraw it or retry once it ran.",
-                    code="draft_held",
-                )
-            opened = await self._filed(DispatchedToDraft(self, call, claim), recorded)
+            opened = await self._filed(Dispatched(self, call), recorded)
         except BaseException:
-            claim.release()
+            claim.retire()
             raise
 
         async def _released() -> CommandOutcome[Any, DraftPayload]:
             try:
                 return await opened.act
             finally:
-                claim.release()
+                claim.retire()
 
         return Opened(opened.accepted, _released())
 

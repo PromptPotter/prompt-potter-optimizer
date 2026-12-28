@@ -103,9 +103,10 @@ def derive_run_state(
     # a run whose job has moved on or ended stands for that run alone.
     hold = holder.job.job_id if producing and holder is not None else None
     claimed = None if producing or holder is None or holder.job.job_id == own_job else holder.stage
-    # No producer on it: how its last claim ended unsaid by a run, as that job's release filed it.
+    # No producer on it: how its last claim ended unsaid by a run, as that job's release filed it; withdrawn, it was refused
+    # nothing.
     job = None if claimer is None else read_box(jobs_dir).jobs.get(claimer)
-    filed = None if producing or job is None else unsaid_ending(jobs_dir, job)
+    filed = None if producing or job is None or job.withdrawn else unsaid_ending(jobs_dir, job)
     declared = read_line(cycle_dir, DECLARED)
     return read_run_state(
         last=declared.last,

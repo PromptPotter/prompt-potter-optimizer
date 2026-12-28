@@ -4,7 +4,7 @@
 import asyncio
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from types import TracebackType
 from typing import Self
 
@@ -12,7 +12,6 @@ from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.run_stop import run_end
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import CycleState
-from promptpotter.domain.job import cuts_cycle
 from promptpotter.domain.phases import RunPhase, StopReason
 from promptpotter.domain.records.box import JobLanded, JobStarted
 from promptpotter.domain.records.lineage import CycleSupersededRecord
@@ -28,16 +27,14 @@ from promptpotter.shared.errors import CycleBusyError, PotterError
 class Opening:
     """A job's exit, by its id, its one closer where this process holds it (`JobRegistry.holds`): the hold its
     admission filed closes, then the job ENDs with what ended it, every hold under it ending too
-    (`holders.py::in_flight`). A raise stamps the cycle its lines name (`JobRegistry.stops`); what that, or the
-    withdrawal of a fork its place cut that never STARTed (`withdrawn`), could not do is its ended line's. A refusal its run closed into
-    its cycle's stop (`RunEnd.refused`) its runner hands it as *refused*: its ended line's alone, the stop declared
-    already."""
+    (`holders.py::in_flight`). A raise stamps the cycle its lines name (`JobRegistry.stops`); where that failed, its
+    ended line says so. A refusal its run closed into its cycle's stop (`RunEnd.refused`) its runner hands it as
+    *refused*: its ended line's alone, the stop declared already."""
 
     stores: Stores
     job_registry: JobRegistry
     job_id: str
     refused: PotterError | None = None
-    undone: list[str] = field(default_factory=list)
 
     @classmethod
     def of(cls, stores: Stores, job_id: str) -> Self:
@@ -54,34 +51,18 @@ class Opening:
         if not self.job_registry.holds(self.job_id):
             return
         # Its hold is filed before the line that grants it; one with none (a raise between) its lease drops.
-        if (job := self.job_registry.known(self.job_id)).admitted and not job.released:
+        if self.job_registry.known(self.job_id).holds_spend:
             self.stores.charges.release(self.job_id)
-        # What it could not do never masks *exc*, which its caller re-raises: its ended line says it.
-        if exc is not None and job.started_at is None and job.hop is not None and cuts_cycle(job.holder):
-            self.withdrawn(job.hop)
-        stop = None if exc is None else self.job_registry.stops(self.job_id, exc)
+        undone, stop = None, None if exc is None else self.job_registry.stops(self.job_id, exc)
         if exc is not None and stop is not None:
             end = run_end(exc)
             try:
                 self.stores.campaigns.declare_stop(
                     stop, RunPhaseRecord.stop(end.reason, cause=end.cause, detail=end.detail), error=end.error
                 )
-            except Exception as fault:  # noqa: BLE001
-                self.undone.append(f"cycle {stop.cycle_id}'s stop was not declared ({fault!r})")
-        self.job_registry.release(self.job_id, exc or self.refused, undone="; ".join(self.undone) or None)
-
-    def withdrawn(self, fork: CycleHop) -> None:
-        """*fork*, cut and ended before it was taken, deleted while its job still holds it; one the delete keeps stands
-        untaken (`untaken_parent`), said on the job's ended line (`undone`)."""
-        if _left_behind(self.stores, fork) is not None and untaken_parent(self.stores, fork) is None:
-            return
-        try:
-            with destroying(self.stores, self.job_registry, fork.campaign_id, cycle_id=fork.cycle_id, by=self.job_id):
-                deleted, why = self.stores.campaigns.cleanup_stub_fork_if_empty(fork)
-        except Exception as fault:  # noqa: BLE001
-            deleted, why = False, repr(fault)
-        if not deleted:
-            self.undone.append(f"the fork {fork.cycle_id} was kept untaken: its withdrawal failed ({why})")
+            except Exception as fault:  # noqa: BLE001 -- it never masks *exc*, which its caller re-raises
+                undone = f"cycle {stop.cycle_id}'s stop was not declared ({fault!r})"
+        self.job_registry.release(self.job_id, exc or self.refused, undone=undone)
 
     async def __aenter__(self) -> Self:
         return self.__enter__()
@@ -145,17 +126,16 @@ def open_spend_book(
 
 @contextmanager
 def destroying(
-    stores: Stores, job_registry: JobRegistry, campaign_id: str, *, cycle_id: str | None = None, by: str | None = None
+    stores: Stores, job_registry: JobRegistry, campaign_id: str, *, cycle_id: str | None = None
 ) -> Iterator[None]:
-    """THE guard of every destroyer (a campaign's archive or delete, a stub's, a refused fork's mint, a landing's torn
-    mint): under the admission gate, no cycle it destroys is taken but by the job *by* that destroys it, so no launch
-    or pass is admitted between the check and the act. *cycle_id* ``None`` destroys every cycle of *campaign_id*,
-    listed under the gate."""
+    """THE guard of every destroyer (a campaign's archive or delete, a stub's, a landing's torn mint): under the
+    admission gate, no cycle it destroys is taken, so no launch or pass is admitted between the check and the act.
+    *cycle_id* ``None`` destroys every cycle of *campaign_id*, listed under the gate."""
     with job_registry.admission_gate():
         if cycle_id is None:
-            refuse_taken_campaign(stores, campaign_id, own_job=by)
+            refuse_taken_campaign(stores, campaign_id)
         else:
-            refuse_taken_cycle(stores, CycleHop(campaign_id=campaign_id, cycle_id=cycle_id), own_job=by)
+            refuse_taken_cycle(stores, CycleHop(campaign_id=campaign_id, cycle_id=cycle_id))
         yield
 
 
@@ -176,9 +156,9 @@ def deletable_stubs(stores: Stores, hop: CycleHop) -> list[CycleHop]:
     return free
 
 
-def refuse_taken_campaign(stores: Stores, campaign_id: str, *, own_job: str | None = None) -> None:
-    for cycle in stores.campaigns.campaign_cycle_dirs(campaign_id):
-        refuse_taken_cycle(stores, CycleHop(campaign_id=campaign_id, cycle_id=cycle.name), own_job=own_job)
+def refuse_taken_campaign(stores: Stores, campaign_id: str) -> None:
+    for hop in stores.campaigns.campaign_cycle_hops(campaign_id):
+        refuse_taken_cycle(stores, hop)
 
 
 def refuse_taken_cycle(stores: Stores, hop: CycleHop, *, own_job: str | None = None) -> None:

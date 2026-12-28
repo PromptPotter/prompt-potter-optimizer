@@ -1,5 +1,6 @@
 import threading
 import time
+from collections.abc import Sequence
 from typing import NamedTuple, assert_never
 
 from pydantic import Field
@@ -8,8 +9,7 @@ from promptpotter.application.account import account_or_opening
 from promptpotter.application.jobs.capacity import SLOT_BOUND_WORDS, SlotBound, run_limit
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.settings import settings
-from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.job import CampaignLaunch, JobHolder, PaidCall, ScoringPass, mints_campaign
+from promptpotter.domain.job import CampaignLaunch, Job, JobHolder, PaidCall, ScoringPass
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError, LaunchRefusalReason, RateLimitedError
@@ -41,34 +41,28 @@ class _Meter(NamedTuple):
     refusal: str
 
 
-def _new_campaign(stores: Stores, holder: JobHolder, hop: CycleHop | None) -> bool:
-    """A stranger's fresh mint: what the launch rate (per server process) and the daily ceiling (per
-    home) meter. The host is exempt: they bound a stranger on its key."""
-    return not stores.identity.host and mints_campaign(holder, hop)
-
-
-def _slot_meter(stores: Stores, holder: JobHolder, hop: CycleHop | None) -> _Meter | None:
+def _slot_meter(stores: Stores, holder: JobHolder, *, mints: bool) -> _Meter | None:
+    """The launch rate (per server process) meters a stranger's fresh mint alone, as the daily ceiling (per home) does.
+    The host is exempt: they bound a stranger on its key."""
     user = stores.identity.user_id
+    if stores.identity.host:
+        return None
     match holder:
-        case CampaignLaunch(slot="machine"):
-            if not _new_campaign(stores, holder, hop):
-                return None
+        case CampaignLaunch(slot="machine") if mints:
             return _Meter(f"launch:{user}", "Too many campaign launches; slow down and retry shortly.")
         # Its spawner or its host meters it.
         case CampaignLaunch():
             return None
         case ScoringPass(pass_kind=verb) | PaidCall(bucket=verb):
-            if stores.identity.host:
-                return None
             return _Meter(f"{verb}:{user}", f"Too many {verb} requests; slow down and retry shortly.")
         case _:
             assert_never(holder)
 
 
-def slot_rate(stores: Stores, holder: JobHolder, hop: CycleHop | None, *, asked: int, take: bool) -> None:
+def slot_rate(stores: Stores, holder: JobHolder, *, mints: bool, asked: int, take: bool) -> None:
     """Refused at the slot door, and debited *asked* tokens (*take*) once it admitted, under one gate, so no two asks
     read one bucket; a refused ask spends no token."""
-    if (meter := _slot_meter(stores, holder, hop)) is None:
+    if (meter := _slot_meter(stores, holder, mints=mints)) is None:
         return
     burst, per_min = settings.USER_RATE_BURST, settings.USER_RATE_PER_MIN
     if (held := _draw(meter.bucket, burst=burst, per_s=per_min / 60.0, asked=asked, take=take)) < asked:
@@ -94,28 +88,30 @@ def refuse_request_rate(identity: IdentityContext, *, read: bool) -> None:
         raise RateLimitedError(refusal, retry_after_s=1 / per_s)
 
 
-def check_launch_quotas(
-    *, stores: Stores, job_registry: JobRegistry, holder: CampaignLaunch, hop: CycleHop | None, launches: int
-) -> None:
-    """Runs before any job is asked, same gate: it counts prior launches, then the
-    *launches* asked together — a comparison's roots, all admitted or none. A lone launch past its account's run
-    limit waits in line (`JobRegistry.placed`); they never wait, so past it they are refused."""
+def refused_place(stores: Stores, job_registry: JobRegistry, asked: Sequence[Job]) -> ConflictError:
+    """Which limit leaves no place for each of *asked*: the machine's where their places and the waiting ones' fill it,
+    else their account's."""
+    together = "" if len(asked) == 1 else f", and this comparison starts {len(asked)} at once"
+    if job_registry.machine_full(asked):
+        free = "Every run slot on this machine is taken" if not together else "This machine has too few free run slots"
+        return ConflictError(f"{free}{together}. Try again once one finishes.", code="machine_busy")
     user = account_or_opening(stores)
-    asking = "" if launches == 1 else f", and this comparison starts {launches} at once"
+    running = sum(j.person_launch for j in job_registry.list_running(user_id=user.user_id))
+    return ConflictError(
+        f"Concurrent-cycles ceiling reached ({running}/{run_limit(user.user_id, user)}{together}); stop one before "
+        "starting another.",
+        code="quota_exceeded",
+    )
 
-    if launches > 1 and job_registry.account_full(user.user_id, stores.campaigns.workspace, launches - 1):
-        running = sum(j.person_launch for j in job_registry.list_running(user_id=user.user_id))
-        raise ConflictError(
-            code="quota_exceeded",
-            message=(
-                f"Concurrent-cycles ceiling reached ({running}/{run_limit(user.user_id, user)}{asking}); stop one "
-                "before starting another."
-            ),
-        )
 
-    if _new_campaign(stores, holder, hop):
+def check_daily_quota(*, stores: Stores, job_registry: JobRegistry, mints: bool, launches: int) -> None:
+    """Runs before any job is asked, same gate: the campaigns prior launches made today, then the *launches* asked
+    together, all admitted or none."""
+    user = account_or_opening(stores)
+    if mints and not stores.identity.host:
         today = campaigns_today(job_registry, user.user_id)
         if today + launches > user.max_campaigns_per_day:
+            asking = "" if launches == 1 else f", and this comparison starts {launches} at once"
             raise ConflictError(
                 code="quota_exceeded",
                 message=(
@@ -126,14 +122,9 @@ def check_launch_quotas(
 
 
 def campaigns_today(job_registry: JobRegistry, user_id: str) -> int:
-    """The daily quota's count, off the box log alone: each launch asked today to mint a campaign (`Job.mints`) that
-    landed on it, or is admitted or in flight toward it, a deleted campaign's included; one refused, withdrawn or
-    orphaned before its LAND spent nothing."""
-    return sum(
-        job.hop is not None or ((job.admitted or job_registry.in_flight(job)) and job_registry.refusal(job) is None)
-        for job in job_registry.list_launched_today(user_id=user_id)
-        if job.mints
-    )
+    """The daily quota's count, off the box log alone: each campaign a launch asked today made (`Job.mints`), one
+    cancelled in line or deleted since included."""
+    return sum(job.mints for job in job_registry.list_launched_today(user_id=user_id))
 
 
 LAUNCH_REFUSAL_LABELS: Worded[LaunchRefusalReason, str] = Worded(

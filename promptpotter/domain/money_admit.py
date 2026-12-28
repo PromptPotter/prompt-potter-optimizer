@@ -593,8 +593,8 @@ class CallAsk(NamedTuple):
 
 
 class LaunchAsk(NamedTuple):
-    """What a run's, an arm's, a pass's or a paid call's money admission asks, stated in the process that runs it (a
-    launch's act, `commands/launching.py::job_act`); *at* is the cycle it claims, none where its open mints one."""
+    """What a run's, an arm's, a pass's or a paid call's money admission asks; *at* is the cycle it claims, none until
+    its press makes one."""
 
     at: CampaignCycle | None
     campaign: Campaign | None
@@ -602,10 +602,11 @@ class LaunchAsk(NamedTuple):
     sends: tuple[Send, ...]
     armed: Budget = Budget()
     requested: Budget = Budget()
-    step_rounds: int | None = None
+    # The closed-round count its run pauses at.
+    pause_at_round: int | None = None
     # An inner run's spawner, whose hold it draws on.
     spawner: Spawner | None = None
-    # Paid on its hold beside its run, before any cycle stands: the framing a launch owes, or a paid call's whole ask.
+    # A paid call's whole ask, or beside a planned run's the framing its press pays first.
     call: CallAsk | None = None
 
 
@@ -627,10 +628,9 @@ def admit(
     drawn: Launching | Spawned,
 ) -> tuple[list[Hold], HeldBudget]:
     """THE admission of every run, pass and paid call, as *money* stands: its hold on the account, its claim
-    of *on*'s cycle (``None`` until its cut or mint names one) at its share of *campaign*'s ceiling
-    and the reshare that claim stands in, in one write: with no cycle yet, the ceiling it names moves with its claim, at
-    its LAND (`admission.py::land_admitted`), so one division counts both. A launch draws on its wallet; a spawn is
-    admitted at its declared budget, refused where its spawner's hold ended: each send asks every enclosing book."""
+    of *on*'s cycle (``None`` for a call or a pass on none) at its share of *campaign*'s ceiling
+    and the reshare that claim stands in, in one write, so one division counts both. A launch draws on its wallet; a
+    spawn is admitted at its declared budget, refused where its spawner's hold ended: each send asks every enclosing book."""
     declared, asked = declare_run_budget(ask.declared, armed=ask.armed, requested=ask.requested)
     if isinstance(drawn, Launching):
         wallet = wallet_on(
@@ -655,9 +655,7 @@ def admit(
     if campaign is not None and on is not None:
         claim = money.refiling(Hold.claim(job.job_id, on.ledger, share))
         lines += reshare(money, campaign, asked, asked=asked, pending=(claim, on))
-    return lines, HeldBudget(
-        admitted=admitted, standing=asked, job_id=job.job_id, share=share, step_rounds=ask.step_rounds
-    )
+    return lines, HeldBudget(admitted=admitted, job_id=job.job_id, share=share)
 
 
 def job_hold(job_id: str, bound: Budget, spawned: Spawned | None) -> Hold:

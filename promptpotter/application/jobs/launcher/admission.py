@@ -2,7 +2,7 @@ import asyncio
 import math
 import time
 from collections.abc import AsyncIterator, Callable, Iterable, Iterator, Mapping, Sequence
-from contextlib import AsyncExitStack, ExitStack, asynccontextmanager, contextmanager, suppress
+from contextlib import AbstractContextManager, AsyncExitStack, ExitStack, asynccontextmanager, nullcontext, suppress
 from functools import partial, reduce
 from types import TracebackType
 from typing import Any, Self
@@ -11,7 +11,7 @@ from promptpotter.application.account import account_of
 from promptpotter.application.datasets.authored import runnable_definition
 from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.jobs.launcher.opening import Opening, open_spend_book, refuse_taken_cycle
-from promptpotter.application.jobs.quota import check_launch_quotas, slot_rate
+from promptpotter.application.jobs.quota import check_daily_quota, refused_place, slot_rate
 from promptpotter.application.jobs.registry import JobRegistry, launch_interrupted
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import cycle_config, draft_source, home_files, source_config
@@ -24,17 +24,7 @@ from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_kinds import filable
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.hierarchy import RunAdmission
-from promptpotter.domain.job import (
-    CampaignLaunch,
-    Job,
-    JobHolder,
-    LaunchCommand,
-    LaunchState,
-    PaidCall,
-    ScoringPass,
-    cuts_cycle,
-    launch_campaign,
-)
+from promptpotter.domain.job import CampaignLaunch, Job, JobHolder, LaunchCommand, PaidCall, ScoringPass
 from promptpotter.domain.money_admit import (
     AccountWallet,
     BackendCells,
@@ -56,7 +46,7 @@ from promptpotter.domain.money_admit import (
 )
 from promptpotter.domain.money_fold import Money
 from promptpotter.domain.phases import PauseCause, RunState
-from promptpotter.domain.records.box import JobClaimed, JobLanded, asked_job
+from promptpotter.domain.records.box import JobAsked, JobClaimed, asked_job
 from promptpotter.domain.records.money import Hold, StandingBudgetRecord
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.run_handles import Spawner
@@ -69,7 +59,7 @@ from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERR
 from promptpotter.infrastructure.store.io import file_sig
 from promptpotter.infrastructure.store.read_model import derived, derived_rows
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import ConflictError, DatasetAccessError, NotFoundError, PotterError
+from promptpotter.shared.errors import ConflictError, DatasetAccessError, PotterError
 from promptpotter.shared.identity import acting_principal
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -124,11 +114,11 @@ def campaign_refusal(stores: Stores, campaign: Campaign) -> CampaignRefusedError
 
 
 def resume_ask(
-    stores: Stores, at: CampaignCycle, requested: Budget = NO_REQUEST, step_rounds: int | None = None
+    stores: Stores, at: CampaignCycle, requested: Budget = NO_REQUEST, pause_at_round: int | None = None
 ) -> LaunchAsk:
     """What a launch of *at* asks of money, off disk alone: its offer's and its start's."""
     declared, armed = cycle_config(stores, at).config.optimization.budget, stores.campaigns.armed_budget(at)
-    return LaunchAsk(at, at.campaign, declared, campaign_sends(stores, at), armed, requested, step_rounds)
+    return LaunchAsk(at, at.campaign, declared, campaign_sends(stores, at), armed, requested, pause_at_round)
 
 
 def _money_refusals(
@@ -158,25 +148,54 @@ def refuse_money(stores: Stores, asks: Sequence[LaunchAsk]) -> None:
             raise refused
 
 
-def refuse_place(stores: Stores, job_registry: JobRegistry, holders: Sequence[JobHolder], hop: CycleHop | None) -> None:
-    """THE refusals of a place, off disk alone: a deploy or a landing under way, what *hop* and its campaign refuse
-    (`refuse_on`), the account's rate, its run limit and its day."""
-    holder, count = holders[0], len(holders)
+def refuse_place(
+    stores: Stores,
+    job_registry: JobRegistry,
+    holders: Sequence[JobHolder],
+    campaign_id: str | None,
+    hop: CycleHop | None,
+    *,
+    waits: bool,
+    command: LaunchCommand | None = None,
+) -> tuple[list[JobAsked], bool]:
+    """THE refusals of a place, off disk alone: a deploy or a landing under way, what the campaign *campaign_id* and its
+    cycle *hop* refuse (`refuse_on`), the account's rate, its day and, but for a launch that *waits*, the limit that
+    leaves no place for each of *holders* (`JobRegistry.placed`). Past them, each one's first line, unfiled, and whether
+    it has its place now."""
+    holder, count, mints = holders[0], len(holders), campaign_id is None
     job_registry.refuse_closed(holder)
-    refuse_on(stores, holder, hop)
-    slot_rate(stores, holder, hop, asked=count, take=False)
+    refuse_on(stores, holder, campaign_id, hop)
+    slot_rate(stores, holder, mints=mints, asked=count, take=False)
     # A scoring pass is load, never a campaign the concurrent and daily ceilings count.
     if isinstance(holder, CampaignLaunch) and holder.slot == "machine":
-        check_launch_quotas(stores=stores, job_registry=job_registry, holder=holder, hop=hop, launches=count)
+        check_daily_quota(stores=stores, job_registry=job_registry, mints=mints, launches=count)
+    lines = [
+        job_registry.asking(
+            user_id=str(stores.identity.user_id),
+            principal_id=acting_principal(stores.identity).id,
+            workspace=stores.campaigns.workspace,
+            holder=seat,
+            command=command,
+            mints=mints and isinstance(seat, CampaignLaunch),
+        )
+        for seat in holders
+    ]
+    placed = job_registry.placed(jobs := [asked_job(line) for line in lines])
+    if not (starts := all(job in placed for job in jobs)) and not waits:
+        raise refused_place(stores, job_registry, jobs)
+    return lines, starts
 
 
-def refuse_on(stores: Stores, holder: JobHolder, hop: CycleHop | None, *, own_job: str | None = None) -> None:
+def refuse_on(
+    stores: Stores, holder: JobHolder, campaign_id: str | None, hop: CycleHop | None, *, own_job: str | None = None
+) -> None:
     """What the campaign and the cycle a job is asked on refuse: the campaign's own, the cycle's run state, another job
     on it. A spawner's seat asks its campaign and its run itself: their refusal is a cell's."""
     if holder.slot != "spawner":
-        if (on := launch_campaign(holder, hop)) is not None and (
-            barred := campaign_refusal(stores, stores.campaigns.campaign(on))
-        ) is not None:
+        if (
+            campaign_id is not None
+            and (barred := campaign_refusal(stores, stores.campaigns.campaign(campaign_id))) is not None
+        ):
             raise barred
         launched = hop if isinstance(holder, CampaignLaunch) else None
         if launched and (left := stores.campaigns.run_state(launched, own_job=own_job).start_refusal) is not None:
@@ -185,24 +204,32 @@ def refuse_on(stores: Stores, holder: JobHolder, hop: CycleHop | None, *, own_jo
         refuse_taken_cycle(stores, hop, own_job=own_job)
 
 
+def open_jobs(stores: Stores) -> dict[str, tuple[Job, bool]]:
+    """Each job of the store's cycles no END line closed, by its id, as its lines leave it, and whether it is in
+    flight: what a read of a run stands on beside its ledger, since a line of the box log marks no store."""
+    jobs = (job for job in read_box(stores.jobs_dir).jobs.values() if job.hop is not None and not job.released)
+    own = (job for job in jobs if job.runs_in(stores.campaigns.workspace))
+    return {job.job_id: (job, in_flight(stores.jobs_dir, job)) for job in own}
+
+
 def run_marks(
     stores: Stores, campaign: Campaign, runs_on: Mapping[CycleHop, str]
 ) -> dict[CycleHop, tuple[object, ...]]:
     """What the reads of each cycle's head stand on, by the cycle its line runs on now, taken before any is made: its
-    ledger, the presses asked of it, its last claim's job and whether that is in flight, then what its campaign's
-    cycles share, read once for them all: the campaign, its refusal and ceiling, and each file they read past their
-    records. A clock grades a cycle a job holds, so its mark equals no other."""
+    ledger, the presses asked of it, its last claim and that job while it is open (`open_jobs`), then what its
+    campaign's cycles share, read once for them all: the campaign, its refusal and ceiling, and each file they read
+    past their records. A clock grades a cycle a job holds, so its mark equals no other."""
     ledgers = {hop: file_sig(stores.campaigns.ledger(hop)) for hop in runs_on}
     files = [(path, file_sig(path)) for path in (*home_files(stores.root), stores.api_keys.path)]
     barred, ceiling = campaign_refusal(stores, campaign), stores.campaigns.read_campaign_ceiling(campaign)
     shared = campaign, barred and Refusal.of(barred), ceiling, files
-    book, jobs = stores.commands.book(), read_box(stores.jobs_dir).jobs
+    book, jobs = stores.commands.book(), open_jobs(stores)
     marks: dict[CycleHop, tuple[object, ...]] = {}
     for hop, live in runs_on.items():
-        job = jobs.get(stores.campaigns.claimer(hop) or "")
-        flying = job is not None and in_flight(stores.jobs_dir, job)
-        clock = object() if flying and job is not None and job.hop == hop else None
-        marks[hop] = ledgers[hop], live, book.controls(stores.campaigns.subject(hop)), job, flying, clock, shared
+        claimer = stores.campaigns.claimer(hop)
+        held = jobs.get(claimer or "")
+        clock = object() if held is not None and held[1] and held[0].hop == hop else None
+        marks[hop] = ledgers[hop], live, book.controls(stores.campaigns.subject(hop)), claimer, held, clock, shared
     return marks
 
 
@@ -219,7 +246,7 @@ def admissions(
         if not RunAdmission.launches(run):
             return run, None
         try:
-            refuse_on(stores, CampaignLaunch(campaign.dataset_name, slot="machine"), hop)
+            refuse_on(stores, CampaignLaunch(campaign.dataset_name, slot="machine"), hop.campaign_id, hop)
             return run, resume_ask(stores, CampaignCycle(campaign, hop.cycle_id))
         except PotterError as refused:
             return run, Refusal.of(refused)
@@ -251,13 +278,12 @@ class Asked(list[Opening]):
         return self
 
     def __exit__(self, kind: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None) -> None:
-        """Each job this process holds, by its exit; then each other one that holds no cycle, waiting or taken by its own
-        process. One already on its cycle there runs on."""
+        """Each job this process holds, by its exit; then each other one that waits. One its own process took runs on."""
         if exc is None:
             return
         with ExitStack() as every:
             for opening in self:
-                every.callback(opening.job_registry.withdraw, opening.job_id)
+                every.callback(opening.job_registry.cancel_queued, opening.job_id)
             for opening in self:
                 every.push(opening)
             every.__exit__(kind, exc, tb)
@@ -272,18 +298,22 @@ def request_jobs(
     job_registry: JobRegistry,
     holder: JobHolder | Sequence[CampaignLaunch],
     asks: Sequence[LaunchAsk],
-    hop: CycleHop | None = None,
+    making: AbstractContextManager[Sequence[LaunchAsk]] | None = None,
     command: LaunchCommand | None = None,
     waits: bool = False,
 ) -> Asked:
     """THE door of every job, whatever its slot (`Job.holds_slot`): one job per *holder* (a comparison's roots, each
-    naming its label), each its `Opening`, its place and its money taken in one step or none of them. Where no slot is
-    free a lone launch that *waits* is asked holding neither (`claim_place`), and a fork always, since its cut is one
-    step with both; N asked together never wait, so no root searches while a sibling waits on another machine."""
+    naming its label), each its `Opening`, its place, the run it is *making*, once nothing refuses it a place or its
+    money, that run's limits (`_limited`) and its money, taken in one step or none of them. Where no slot is free a lone
+    launch that *waits* is asked on its run holding neither (`claim_place`); N asked together never wait, so no root
+    searches while a sibling waits on another machine."""
     holders = holder if isinstance(holder, Sequence) else (holder,)
-    assert len(holders) == 1 or not (hop or waits), "jobs asked together mint their cycles, and never wait"
+    assert len(holders) == 1 or not waits, "jobs asked together never wait"
     assert len({one.slot for one in holders}) == 1, "jobs asked together run on one slot"
-    holder = holders[0]
+    holder, first = holders[0], asks[0]
+    campaign_id = None if first.campaign is None else first.campaign.campaign_id
+    mints = isinstance(holder, CampaignLaunch) and campaign_id is None
+    launches = isinstance(holder, CampaignLaunch) and holder.slot != "spawner"
     # Before the gate, which waits on no account's age; a launch opens its account, which no listing's ask does.
     if isinstance(holder, CampaignLaunch) and holder.slot == "machine":
         account_of(stores)
@@ -291,50 +321,44 @@ def request_jobs(
     # ONE gate: the quota count, the slot count and the money come off the same on-disk jobs and book. An L4 seat is
     # its admitted outer run's work, so it waits its turn: refused, it is a hole that stops the run.
     with job_registry.admission_gate(launching=holder.slot != "spawner"), Asked() as asked:
-        refuse_place(stores, job_registry, holders, hop)
-        lines = [
-            job_registry.asking(
-                user_id=str(stores.identity.user_id),
-                principal_id=acting_principal(stores.identity).id,
-                workspace=stores.campaigns.workspace,
-                holder=seat,
-                hop=hop,
-                command=command,
-                no_wait=not waits,
-            )
-            for seat in holders
-        ]
-        placed = job_registry.placed(jobs := [asked_job(line) for line in lines])
-        starts = all(job in placed for job in jobs)
-        if not (starts or waits):
-            raise _busy(job_registry)
-        for line, job, ask in zip(lines, jobs, asks, strict=True):
-            granted = None
-            if starts and not cuts_cycle(holder):
-                granted = _granted(ask, job, stores, job_registry)
-            elif hop is not None:
-                # Its claim, unshared until its turn shares it, takes the cycle (`holders.py::holder_of`).
-                stores.charges.file_claim(job.job_id, stores.campaigns.ledger(hop), Budget())
-            asked.jobs.append(job_registry.ask(line, granted))
-            asked.append(Opening(stores, job_registry, job.job_id))
-        slot_rate(stores, holder, hop, asked=len(holders), take=True)
+        hop = None if first.at is None else first.at.hop
+        lines, starts = refuse_place(stores, job_registry, holders, campaign_id, hop, waits=waits, command=command)
+        if launches:
+            refuse_money(stores, asks)
+        with making or nullcontext(asks) as made:
+            for line, ask in zip(lines, made, strict=True):
+                hop, granted = None if ask.at is None else ask.at.hop, None
+                if launches:
+                    ask = _limited(stores, ask)
+                if starts:
+                    granted = _granted(ask, asked_job(line), stores, job_registry)
+                elif hop is not None:
+                    # Its claim, unshared until its turn shares it, takes the cycle (`holders.py::holder_of`).
+                    stores.charges.file_claim(line.job_id, stores.campaigns.ledger(hop), Budget())
+                asked.jobs.append(job_registry.ask(line, hop, granted))
+                asked.append(Opening(stores, job_registry, line.job_id))
+            slot_rate(stores, holder, mints=mints, asked=len(holders), take=True)
         return asked
 
 
-def _busy(job_registry: JobRegistry) -> ConflictError:
-    if not job_registry.machine_full():
-        return ConflictError(
-            "This account runs as many campaigns as its limit allows. Try again once one finishes.",
-            code="quota_exceeded",
-        )
-    return ConflictError("Every run slot on this machine is taken. Try again once one finishes.", code="machine_busy")
+def _limited(stores: Stores, ask: LaunchAsk) -> LaunchAsk:
+    """*ask* once its run holds the limits its press named, where every reader and every later launch reads them
+    (`CampaignStore.armed_budget`): its money the campaign's ceiling, shared at its admission; its own axes and its
+    round allowance the cycle's, a press with none clearing the last one's."""
+    assert ask.at is not None, "a launch is asked on its run"
+    campaigns, (campaign, hop) = stores.campaigns, (ask.at.campaign, ask.at.hop)
+    unshared = campaign_share(stores, campaign, ())
+    stores.charges.file(*reshare(stores.charges.folded, unshared, ask.requested, asked=ask.requested))
+    cycle = ask.requested.only(CYCLE_AXES)
+    if cycle.named or campaigns.read_standing_budget(hop).pause_at_round != ask.pause_at_round:
+        campaigns.append(hop, StandingBudgetRecord(budget=cycle, pause_at_round=ask.pause_at_round))
+    return ask._replace(armed=campaigns.armed_budget(ask.at), requested=NO_REQUEST)
 
 
 def _granted(ask: LaunchAsk, job: Job, stores: Stores, job_registry: JobRegistry) -> HeldBudget:
     """THE money admission of every run, arm, pass and paid call, under the gate that gives *job* its place: the
     account's money read once (`_account_read`), `money_admit.py::admit` deciding on it, and its hold, its claim and the
-    reshare that claim stands in filed in one write; the claim of a cycle not on disk yet waits for its LAND
-    (`land_admitted`). A launch charges its account, a spawn its spawner's book."""
+    reshare that claim stands in filed in one write. A launch charges its account, a spawn its spawner's book."""
     money, running = _account_read(stores, job_registry)
     share = None if ask.campaign is None else campaign_share(stores, ask.campaign, running)
     on = None if ask.at is None else _landed(stores, job, ask.at.hop)
@@ -348,37 +372,21 @@ def _granted(ask: LaunchAsk, job: Job, stores: Stores, job_registry: JobRegistry
     return granted
 
 
-def claim_place(ask: LaunchAsk, opening: Opening) -> bool:
-    """A waiting job's turn, under the gate its caller holds: its place and its money in one step, what its campaign and
-    its cycle refuse asked again past the wait. Where its place went to another since, ``False``: it waits on, and this
-    process leaves it; one that does not wait is refused as at its ask."""
+def claim_place(at: CampaignCycle, opening: Opening) -> bool:
+    """A waiting job's turn on *at*: its place and its money in one step, under the limits its run holds then, what its
+    campaign and its cycle refuse asked again. Where its place went to another since, or it was withdrawn, ``False``:
+    this process leaves it."""
     stores, jobs = opening.stores, opening.job_registry
-    job = jobs.known(opening.job_id)
-    if job not in jobs.placed():
-        if job.no_wait:
-            jobs.refuse_closed(job.holder)
-            raise _busy(jobs)
-        jobs.untaken(job.job_id, None)
-        return False
-    refuse_on(stores, job.holder, job.hop, own_job=job.job_id)
-    jobs.move(JobClaimed(job_id=job.job_id, granted=_granted(ask, job, stores, jobs)))
-    return True
-
-
-def land_admitted(opening: Opening, at: CampaignCycle) -> None:
-    """THE LAND of a launch onto the cycle its stand cut or its open minted, under the admission gate its caller holds:
-    its claim of *at*'s cycle at the share its ask was admitted at, and the reshare of its campaign's ceiling that
-    claim stands in, in one write. Its reserve is the hold its ask filed, so LAND refuses nothing its ask holds."""
-    stores, job_registry = opening.stores, opening.job_registry
-    job = job_registry.known(opening.job_id)
-    if job.state is not LaunchState.ADMITTED or (held := job.granted) is None:
-        raise RuntimeError(f"job {job.job_id} lands with no admission waiting on its cycle: it is {job.state}")
-    money, running = _account_read(stores, job_registry)
-    share = campaign_share(stores, at.campaign, running)
-    on = _landed(stores, job, at.hop)
-    claim = money.refiling(Hold.claim(job.job_id, on.ledger, held.share))
-    stores.charges.file(*reshare(money, share, held.standing, asked=held.standing, pending=(claim, on)))
-    job_registry.move(JobLanded(job_id=job.job_id, hop=at.hop))
+    # Work asked already waits its turn at the gate, as long as it is held.
+    stores.charges.ready()
+    with jobs.admission_gate():
+        job = jobs.known(opening.job_id)
+        if job not in jobs.placed():
+            jobs.untaken(job.job_id, None)
+            return False
+        refuse_on(stores, job.holder, None if job.hop is None else job.hop.campaign_id, job.hop, own_job=job.job_id)
+        jobs.move(JobClaimed(job_id=job.job_id, granted=_granted(resume_ask(stores, at), job, stores, jobs)))
+        return True
 
 
 async def admitted_off_loop(admit: Callable[[], Asked]) -> Asked:
@@ -405,15 +413,6 @@ async def _to_its_end(act: asyncio.Future[Any]) -> None:
             await asyncio.wait([act])
 
 
-@contextmanager
-def paying_call(opening: Opening) -> Iterator[None]:
-    """The block pays the call *opening*'s ask names (`LaunchAsk.call`) on its job's own hold, under no ceiling."""
-    charges = opening.stores.charges
-    book = SpendBook(charges=charges, hold_id=opening.job_id, metered_on=None, meters="bill")
-    with scoped(account=opening.stores, book=book):
-        yield
-
-
 @asynccontextmanager
 async def paid_call(stores: Stores, call: CallAsk) -> AsyncIterator[None]:
     """*call* on no cycle and beside no run, slotless so a chat turn never queues behind campaigns: a job whose hold its
@@ -425,7 +424,9 @@ async def paid_call(stores: Stores, call: CallAsk) -> AsyncIterator[None]:
 
     async with (await admitted_off_loop(admitted))[0] as opening:
         await asyncio.to_thread(opening.start)
-        with paying_call(opening):
+        # Its job's own hold, under no ceiling.
+        book = SpendBook(charges=stores.charges, hold_id=opening.job_id, metered_on=None, meters="bill")
+        with scoped(account=stores, book=book):
             yield
 
 
@@ -460,7 +461,6 @@ async def paid_pass(
             stores=stores,
             job_registry=JobRegistry.attach(stores.jobs_dir),
             holder=ScoringPass(pass_kind),
-            hop=None if at is None else at.hop,
             asks=(ask,),
         )
     )
@@ -522,9 +522,10 @@ def _started(opening: Opening, at: CampaignCycle | None) -> SpendBook:
 def campaign_share(stores: Stores, campaign: Campaign, running: Sequence[Job]) -> CampaignShare:
     """*campaign*'s ceiling as an admission shares it: its directory and meter, and each cycle a job of *running*
     landed on and still runs: one whose run declared its stop sends no more, so what it left unspent is its campaign's
-    again before its exit closes its hold."""
+    again before its exit closes its hold. Read under the gate every destroyer takes: a deleted campaign has none."""
+    stores.campaigns.campaign(campaign.campaign_id)
     return CampaignShare(
-        directory=_campaign_directory(stores, campaign.campaign_id),
+        directory=stores.charges.held_on(stores.campaigns.campaign_root_dir(campaign.campaign_id)),
         meter=ceiling_meter(campaign.declaration.purpose),
         landed=tuple(
             _landed(stores, job, on)
@@ -533,17 +534,6 @@ def campaign_share(stores: Stores, campaign: Campaign, running: Sequence[Job]) -
             and ((stop := stores.campaigns.run_state(on).stop) is None or (job.started_at or stop.at) >= stop.at)
         ),
     )
-
-
-def _campaign_directory(stores: Stores, campaign_id: str) -> str:
-    """The directory, relative to the account, of a campaign that still stands (a mint's before its manifest; never a
-    deleted one, whose delete released its ceiling): its ceiling's subject on the book (`Hold.ceiling`), read under
-    the admission gate every destroyer takes."""
-    if not (root := stores.campaigns.campaign_root_dir(campaign_id)).is_dir():
-        raise NotFoundError(f"campaign not found: {campaign_id}")
-    if (manifest := stores.campaigns.load_campaign(campaign_id)) is not None and manifest.lifecycle_status == "deleted":
-        raise NotFoundError(f"campaign {campaign_id} is deleted")
-    return stores.charges.held_on(root)
 
 
 def _landed(stores: Stores, job: Job, hop: CycleHop) -> Landed:
@@ -647,14 +637,6 @@ def launch_bound(wallet: AccountWallet, sends: tuple[Send, ...]) -> Budget:
     if not sends_draw_coupon(sends):
         return Budget()
     return wallet.headroom
-
-
-def declare_round_allowance(stores: Stores, hop: CycleHop, *, resumed_from_round: int, step_rounds: int | None) -> None:
-    """A launch's round allowance on the cycle's standing budget: one with none clears the last launch's."""
-    campaigns = stores.campaigns
-    pause_at_round = None if step_rounds is None else max(resumed_from_round - 1, 0) + step_rounds
-    if campaigns.read_standing_budget(hop).pause_at_round != pause_at_round:
-        campaigns.append(hop, StandingBudgetRecord(pause_at_round=pause_at_round))
 
 
 def next_launch_budget(config: CampaignConfig, *, stores: Stores, at: CampaignCycle) -> Budget:

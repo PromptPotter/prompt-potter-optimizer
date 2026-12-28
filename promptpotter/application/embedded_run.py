@@ -128,7 +128,7 @@ async def run_campaign(
         payload = MintCampaignPayload(dataset_name=target, budget=budget, step_rounds=step_rounds, config=config)
     call = CommandCall(payload, door=Door.HOST, here=True, slot="host", program=program, rows=rows, documents=documents)
     (launch,) = (await CommandDispatcher(stores).answer(begin, call)).result.launches
-    return await run_job(launch.job_id, stores, job_act(program, rows, documents), readout_sink=readout_sink)
+    return await run_job(launch.job_id, stores, job_act(program), readout_sink=readout_sink)
 
 
 async def run_roots(
@@ -147,7 +147,7 @@ async def run_roots(
     await _tell_release(readout_sink)
     call = CommandCall(start, door=Door.HOST, here=True, slot="host", program=program, rows=rows)
     asked = (await CommandDispatcher(stores).answer(begin, call)).result.launches
-    act = job_act(program, rows)
+    act = job_act(program)
     async with AsyncExitStack() as unrun:
         # A raise closes every job after it, whose share no other process would ever hand back; one
         # that ran has ended, and its exit here finds nothing to end.

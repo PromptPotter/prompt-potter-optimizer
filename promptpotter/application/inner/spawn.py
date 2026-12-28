@@ -2,7 +2,7 @@
 
 import asyncio
 import contextlib
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Iterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from typing import Any, NamedTuple
@@ -12,7 +12,7 @@ from promptpotter.application.datasets.authored import ConfigLayers, OuterArm
 from promptpotter.application.initialization.mint import (
     ConfigDriftError,
     CyclePlan,
-    mint,
+    minting,
     refuse_untasked,
     resolve_cycle_plan,
     resolve_resume,
@@ -29,7 +29,6 @@ from promptpotter.application.inner.tasks import (
 )
 from promptpotter.application.inner.transcript import TranscriptUnread, inner_transcript
 from promptpotter.application.jobs.launcher.admission import admitted_off_loop, campaign_refusal, request_jobs
-from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import ManifestSelection, resolved_overrides, select_optimizer
 from promptpotter.application.preflight import refuse_unreachable
@@ -300,24 +299,22 @@ async def _open_seat(cell: _InnerCell, store: Stores, spawner: Spawner) -> Async
         ask = LaunchAsk(at, None if at is None else at.campaign, declared, (), armed, spawner=spawner)
         connector = dataset.owner if at is None else CONNECTORS.get(at.campaign.connector)
         jobs, holder = JobRegistry.attach(store.jobs_dir), CampaignLaunch(dataset.name, slot="spawner")
-        hop = None if at is None else at.hop
-        # Taken BEFORE the mint, as every job is: a refusal mints no seat.
         await refuse_unreachable(store, dataset, connector, dataset.endpoint)
-        (asked,) = await admitted_off_loop(
-            lambda: request_jobs(stores=store, job_registry=jobs, holder=holder, asks=(ask,), hop=hop)
-        )
+        seated = [] if at is None else [resumed_session(plan)]
 
-        @asynccontextmanager
-        async def act(opening: Opening) -> AsyncIterator[Session]:
-            if at is None:
-                (seated,) = [s async for s in mint([plan], openings=(opening,), campaign_id=cell.campaign_id)]
+        @contextlib.contextmanager
+        def making() -> Iterator[Sequence[LaunchAsk]]:
+            with minting([plan], campaign_id=cell.campaign_id) as (seat,):
                 # The spawn is the mint's fact; who asks each seat is its launch's wiring line's.
-                seated.store.campaigns.append(seated.hop, SpawnedRecord(spawned_by=spawner.seated_by))
-            else:
-                seated = resumed_session(plan)
-            yield seated
+                store.campaigns.append(seat.hop, SpawnedRecord(spawned_by=spawner.seated_by))
+                seated.append(seat)
+                yield (ask._replace(at=seat.at, campaign=seat.campaign),)
 
-        yield asked.job_id, act
+        made = making() if at is None else None
+        (asked,) = await admitted_off_loop(
+            lambda: request_jobs(stores=store, job_registry=jobs, holder=holder, asks=(ask,), making=made)
+        )
+        yield asked.job_id, lambda _: contextlib.nullcontext(seated[0])
 
 
 async def _run_inner_campaign(cell: _InnerCell, task: str) -> tuple[CycleResult, list[Round]]:

@@ -10,7 +10,6 @@ from promptpotter.application.datasets.draft_patch import drafted_split
 from promptpotter.application.datasets.prompts import origin_prompts
 from promptpotter.application.datasets.startability import checkin_bank, labelled_rows, offered_dataset
 from promptpotter.application.datasets.tabular_ingest import IngestError, file_extension, read_tabular
-from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.origin_listing import canonical_origin_campaign
 from promptpotter.application.pipeline_resolve import (
     cycle_config,
@@ -120,16 +119,12 @@ async def draft_from_dataset(
 
 
 def _open_checkin_of(stores: Stores, dataset_name: str) -> DraftFile | None:
-    """The newest check-in of *dataset_name* no Start holds: a second pick reopens it, never a
-    twin no row tells apart."""
-    held = JobRegistry.attach(stores.jobs_dir).draft_starts(user_id=str(stores.identity.user_id))
+    """The newest check-in of *dataset_name*: a second pick reopens it, never a twin no row tells apart."""
     return max(
         (
             draft
             for draft in owned_drafts(stores)
-            if isinstance(b := draft.basis, DatasetBasis)
-            and (b.dataset, b.opened_from_origin) == (dataset_name, None)
-            and draft.draft_id not in held
+            if isinstance(b := draft.basis, DatasetBasis) and (b.dataset, b.opened_from_origin) == (dataset_name, None)
         ),
         key=lambda draft: draft.created_at,
         default=None,

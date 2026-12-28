@@ -58,8 +58,6 @@ export function useLaunch<V extends string>(
     if (started) onStarted?.(started);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [started]);
-  /** A launch this surface did not send (a reopened draft's Start), followed on *at*. */
-  const follow = (commandId: string, at: string | null = scope) => setSent({ scope: at, commandId });
   return {
     /** Every job of it has ended, one that STARTed included. */
     ended: reading !== null && ENDED.has(reading.status),
@@ -78,10 +76,8 @@ export function useLaunch<V extends string>(
     send: (verb: V, post: () => Promise<{ command_id: string; launches: unknown[] }>) => {
       setSent(null);
       return cmd.run(verb, post, (answered) => {
-        if (answered.launches.length > 0) follow(answered.command_id);
+        if (answered.launches.length > 0) setSent({ scope, commandId: answered.command_id });
       });
     },
-    follow,
-    release: () => setSent(null),
   };
 }

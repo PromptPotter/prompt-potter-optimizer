@@ -7,6 +7,7 @@ import subprocess
 import sys
 import threading
 from collections.abc import Callable
+from pathlib import Path
 from typing import IO, Any
 
 # Out of the spawner's process group, so its Ctrl+C or a service stop signal is the spawner's alone.
@@ -23,7 +24,10 @@ WORKER = "promptpotter.application.worker"
 
 
 def command(job_id: str) -> list[str]:
-    return [sys.executable, "-X", "utf8", "-m", WORKER, job_id]
+    # By its real directory, never a link an upgrade switches under a run (`deploy-linux/update.sh`'s `current`): what the
+    # run imports late is its own release's. The interpreter's own link stays, as it names the venv.
+    python = Path(sys.executable)
+    return [str(python.parent.resolve() / python.name), "-X", "utf8", "-m", WORKER, job_id]
 
 
 def start(job_id: str, log: IO[bytes]) -> subprocess.Popen[bytes]:

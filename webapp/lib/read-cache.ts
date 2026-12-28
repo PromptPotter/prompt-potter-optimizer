@@ -432,7 +432,7 @@ export function reaskRead(id: string): void {
   ask(slot, true);
 }
 
-// A read whose address an act consumes (Start mints its draft): it keeps its body and asks nothing
+// A read whose address an act consumes (Start takes its draft): it keeps its body and asks nothing
 // more, so no move, ack or beat meets the address gone (I7). `reaskRead` follows it again.
 export function retireRead(id: string): void {
   const slot = slots.get(id);

@@ -27,14 +27,6 @@ With the next box update, which shows the standing files · keys: L · files: `a
   `grant.json` is known to have its `Granted` line. **Re-test:** `git grep -c "stores.grant" --
   promptpotter/application/free_tier.py` 1 → 0.
 
-## R18 · Every file is one `KINDS` row with a decided fate; no data is migrated; a deploy waits on nothing it does not read
-
-With the next box update · keys: none · files: `infrastructure/jobs/spawning.py`, `deploy-linux/`.
-
-- **A run in flight can load the next release's modules** (jl1, 12-24): it imports lazily through `current`, which an upgrade
-  switches under it. Root: a run's process is started from its release's resolved path (`releases/<name>`), and pruning
-  asks which releases run. **Re-test:** a run started before a switch imports a module first after it, from its own release.
-
 ## Struck, and what brings one back
 
 A re-test of every row (12-28) struck these: nobody meets them, or nobody has seen them. None is filed again without its event.

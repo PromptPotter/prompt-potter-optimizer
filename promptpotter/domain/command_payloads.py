@@ -233,7 +233,7 @@ StepRounds = Annotated[WireInt, Field(ge=0, le=100)] | None
 
 class LaunchPayload(CommandPayload):
     """A launch kind: its run may start at a look-ahead, filed as `set-sample-lookahead` on its
-    cycle once the run holds it, before the walk's first cell."""
+    cycle at the press, for its job."""
 
     cli_spellings: ClassVar[Mapping[str, str]] = {
         "lookahead.cells": "--lookahead",
@@ -567,7 +567,7 @@ class RootStart(StrictModel):
 
 
 class RootsPayload(LaunchPayload):
-    """A launch that mints the roots of a campaign, all admitted or none; each then mints or refuses alone."""
+    """A launch that mints the roots of a campaign, all admitted or none."""
 
     cli_spellings: ClassVar[Mapping[str, str]] = {"roots": "--root", "into": "--into"}
     roots: list[RootStart] = Field(

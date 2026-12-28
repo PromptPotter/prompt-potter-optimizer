@@ -15,7 +15,6 @@ from promptpotter.application.datasets.origin_readiness import (
     OriginReadiness,
     column_gaps,
 )
-from promptpotter.application.hierarchy_listing import draft_starts
 from promptpotter.application.jobs.launcher.admission import account_wallet, draft_sends, launch_bound, refuse_money
 from promptpotter.application.optimizer_manifest import checkin_manifest
 from promptpotter.application.pipeline_resolve import (
@@ -41,20 +40,17 @@ from promptpotter.domain.checkin_draft import (
     SetupStep,
     UploadBasis,
 )
-from promptpotter.domain.command_events import CommandRecord, draft_subject
-from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.draft_edit import EditDraftPatch
 from promptpotter.domain.layer_fold import Layer
 from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.money_text import budget_text
 from promptpotter.domain.origin_provenance import Provenance
-from promptpotter.domain.phases import LaunchStage
 from promptpotter.domain.pipeline_schema import ANSWER_TERMS, PipelineDependency, dependencies_from_node_roles
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.scoring import RoleWord, ScoringFormulaError
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import CAP_AXIS_INFO, Budget, CapAxis
-from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.llm.wallet import provider_send
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError, PotterError
@@ -119,13 +115,6 @@ async def kept_draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeli
     return await asyncio.to_thread(_kept)
 
 
-class HeldStart(FrozenModel):
-    """The Start holding a check-in: its stage, and the command a reopen follows to its end."""
-
-    stage: LaunchStage = Field(description="`queued` waits on a machine slot, `starting` is minting it.")
-    command_id: str = Field(description="The `start-checkin` command that filed it, whose reading says how it ends.")
-
-
 class DraftReopenResponse(StrictModel):
     """A re-opened check-in: its draft and what the last resolver turn left."""
 
@@ -136,7 +125,6 @@ class DraftReopenResponse(StrictModel):
         "holds; false, only a re-run buys one."
     )
     turn_refusal: Refusal | None = Field(description="What refuses a check-in turn now; null where one may be bought.")
-    start: HeldStart | None = Field(description="The Start holding it; set, a reopen offers no second Start.")
 
 
 async def reopen_draft(stores: Stores, draft_id: str) -> DraftReopenResponse:
@@ -147,14 +135,6 @@ async def reopen_draft(stores: Stores, draft_id: str) -> DraftReopenResponse:
 
 
 def _reopened(stores: Stores, draft: DraftFile, served: ServedPipeline) -> DraftReopenResponse:
-    """A Start's command is the last `start-checkin` filed on the draft, whoever in the account
-    filed it (`command_reading.py::owned_command`); its claim refuses every command until it mints."""
-    stage = draft_starts(stores).get(draft.draft_id)
-    filed = [
-        event.command_id
-        for event in stores.commands.book().subject_events(draft_subject(draft.draft_id))
-        if isinstance(event, CommandRecord) and event.kind == CommandKind.START_CHECKIN
-    ]
     pipeline = draft_pipeline(stores, draft, served)
     refused = turn_refusal(stores, draft, pipeline, draft_source(stores, draft).dataset)
     return DraftReopenResponse(
@@ -162,7 +142,6 @@ def _reopened(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draft
         resolution=draft.resolution,
         turn_owed=draft.resolver_owed(),
         turn_refusal=None if refused is None else Refusal.of(refused),
-        start=None if stage is None else HeldStart(stage=stage, command_id=filed[-1]),
     )
 
 

@@ -26,7 +26,7 @@ from promptpotter.domain.pipeline_overlay import steers_disallowed_model
 from promptpotter.domain.records.lineage import CutRead, CycleMintedRecord, CycleStart
 from promptpotter.domain.records.money import StandingBudgetRecord
 from promptpotter.domain.run_standing import closed_after_origin, line_reference
-from promptpotter.domain.spend import CYCLE_AXES, Budget, HeldBudget
+from promptpotter.domain.spend import CYCLE_AXES, Budget
 from promptpotter.domain.stop import RunEnd
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.stores import Stores
@@ -167,10 +167,9 @@ def cut_run_fork(
     named: RoundArm | None = None,
     rebased: ConfigPatch | None = None,
 ) -> CycleHop:
-    """THE in-run cut, a rebase's and a divergence's, under the run's admission gate with its job
-    landed on the child and the parent's REBASED stop filed, as `launching.py::_Fork.cut` cuts an
-    operator's: no set-limits between them re-shares the campaign without the fork, and no sweep or
-    launch reads the parent unheld and unended. Its share is what the line has left, since
+    """THE in-run cut, a rebase's and a divergence's, under the run's admission gate with its job landed on the child
+    and the parent's REBASED stop filed: no set-limits between them re-shares the campaign without the fork, and no sweep
+    or launch reads the parent unheld and unended. Its share is what the line has left, since
     *session*'s metered spend is the campaign's. A rebase's start is what the line has left under what it *rebased*;
     it names no `origin_prompts`, since it replays its origin from the parent's round."""
     held = session.run_grant()
@@ -232,13 +231,6 @@ def named_candidate(payload: ForkCyclePayload) -> RoundArm | None:
     if not payload.candidate_id:
         return None
     return RoundArm(round=payload.round, arm=ArmKey(payload.candidate_id))
-
-
-def stand_held_budget(stores: Stores, hop: CycleHop, held: HeldBudget) -> None:
-    """This cycle's own axes; its money is the campaign's, filed at its admission's LAND, its hold the job's."""
-    cycle = held.standing.only(CYCLE_AXES)
-    if stores.campaigns.read_standing_budget(hop).budget != cycle:
-        stores.campaigns.append(hop, StandingBudgetRecord(budget=cycle))
 
 
 def binding_run_limits(

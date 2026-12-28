@@ -85,16 +85,12 @@ def change_run_limits(dispatched: DispatchedToCycle[ChangeRunLimitsPayload]) -> 
 
 
 def cancel_queued_run(dispatched: Dispatched[CancelQueuedRunPayload]) -> None:
-    """A queued FORK's stub stays for ``cleanup-empty-cycles``: deleting a cycle is that verb's."""
+    """The run it waited for stays, empty: deleting a cycle or a campaign is its own verb's."""
     dispatcher, job_id = dispatched.dispatcher, dispatched.payload.job_id
     stores, registry = dispatcher.stores, dispatcher.job_registry
     # Its own launch only: a job's principal never changes, so it is asked outside the gate.
     job = registry.get(job_id)
-    if (
-        job is None
-        or job.principal_id != acting_principal(stores.identity).id
-        or registry.cancel_queued(job_id) is None
-    ):
+    if job is None or job.principal_id != acting_principal(stores.identity).id or not registry.cancel_queued(job_id):
         raise NotFoundError("Not found", code="not_found")
 
 

@@ -3,6 +3,7 @@ import { FailureLine, HoverCard, Icon } from "@/components/ui";
 import { hopAddress } from "@/lib/address";
 import { commands } from "@/lib/api";
 import { cx } from "@/lib/cx";
+import { useCapDrafts } from "@/lib/hooks/useCapDrafts";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useShellHeight } from "@/lib/hooks/useShellHeight";
 import { useViewedDashboard } from "@/lib/state/dashboard";
@@ -26,6 +27,7 @@ export function RemoteControl() {
   const { dash, isLive } = useViewedDashboard();
   const cmd: RemoteCommand = useCommand("remote-control", leaf);
   const [open, setOpen] = useState(false);
+  const boxes = useCapDrafts(leaf, dash?.caps.caps ?? []);
   const publish = useShellHeight("--remote-dock-h");
   // Max speed off returns to the last served look-ahead short of it, whichever door set Max, the panel open or not.
   const served = dash?.lookahead;
@@ -51,7 +53,7 @@ export function RemoteControl() {
       role="group"
       aria-label="Campaign remote control"
     >
-      {open && <RemotePanel cmd={cmd} />}
+      {open && <RemotePanel cmd={cmd} boxes={boxes} />}
       {root !== null && root !== leaf ? (
         <button
           type="button"
@@ -76,7 +78,7 @@ export function RemoteControl() {
           </button>
         </HoverCard>
       ) : null}
-      <RunControlButton />
+      <RunControlButton boxes={boxes} />
       {dash.skip_refusal === "" && skipping && (
         <button
           type="button"
@@ -99,7 +101,11 @@ export function RemoteControl() {
         className={cx("remote-readout", open && "remote-readout-on")}
         aria-expanded={open}
         aria-label="Job status and configuration"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          // A press sends what a box shows, so none is kept unseen.
+          boxes.setTyped({});
+          setOpen((v) => !v);
+        }}
       >
         <Icon className="chev" size={12} viewBox="0 0 12 12" strokeWidth={1.6}>
           <path d="m3 4.5 3 3 3-3" />

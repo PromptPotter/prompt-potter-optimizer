@@ -19,7 +19,7 @@ the edge.
   missing event plus a fold.
 - **Commands are the only way to change anything.** One dispatcher checks a command against the folded state and
   appends its events. All five entry points send commands.
-- **Workers do the slow work**, from a job's id alone, so a crash and a resume are the same thing.
+- **Workers do the slow work**, from a job's id alone, so a crash and a resume are the same thing: a job always runs a run that exists.
 - **Ports are the only I/O:** the user's systems, model providers, identity and storage. The environment is read
   once, at the edge.
 - **Views are projections.** A surface puts them into words and decides nothing.
@@ -86,14 +86,13 @@ workspace, read the way a dataset is.
 
 ## What is left, in order
 
-Each line is a root of [`code-debt-cleanup.md`](code-debt-cleanup.md). Each keeps every decision and request of the offline
-legs unchanged, unless its brief names a move, and writes its missing fact as a test first.
+The roots of [`code-debt-cleanup.md`](code-debt-cleanup.md), in the order they stand there: what a cell cost, one patch for every
+change of a configuration, what a model may be asked, one grade for an answer, one sentence for a score. The configuration decides
+whether campaigns can be joined, split, copied and pooled as the trees they are: all four lay a layer on a document. Then the old
+ways, each when its event comes ([`roadmap.md`](roadmap.md) § The old ways).
 
-1. **The configuration** (R41): the dataset's one home first, then one patch at every door. It decides whether
-   campaigns can be joined, split, copied and pooled as the trees they are: all four lay a layer on a document. It
-   reopens the choice to file a fork's ask as it was asked, so the operator decides.
-2. **The tunable** (R21), beside any of these.
-3. **The old ways**, each when its event comes ([`roadmap.md`](roadmap.md) § The old ways).
+Each root keeps every decision and request of the offline legs unchanged, unless its brief names a move, and ends in fewer lines
+and fewer forms than it began.
 
 ## How progress is judged
 

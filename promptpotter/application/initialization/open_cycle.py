@@ -6,7 +6,6 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from promptpotter.application.bench.cycle import Cycle
-from promptpotter.application.bench.fork import stand_held_budget
 from promptpotter.application.bench.resume import resume_with_divergence_check
 from promptpotter.application.initialization.wiring import bind_resolution, declare_run_wiring
 from promptpotter.application.intelligence.earned_blocks import CampaignSurvey
@@ -46,7 +45,6 @@ async def open_launch(session: Session) -> Concluded:
     granted = session.run_grant()
     # Declared before origin scoring; the record is the readout, the arming below the enforcement.
     declare_run_wiring(session, granted.admitted)
-    stand_held_budget(session.store, session.hop, granted)
 
     # After the declaration, and before the origin pass, which spends.
     arm_run_controls(session)

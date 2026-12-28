@@ -8,7 +8,7 @@ from promptpotter.application.bench.fork import binding_run_limits
 from promptpotter.application.bench.line import cycle_bench, cycle_verify
 from promptpotter.application.datasets.draft_campaign import owned_drafts
 from promptpotter.application.initialization.roots import root_name, row_name, stands_in
-from promptpotter.application.jobs.launcher.admission import admissions, run_marks
+from promptpotter.application.jobs.launcher.admission import admissions, open_jobs, run_marks
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import manifest_files
 from promptpotter.application.pipeline_responses import Unread, campaign_runs_with, line_config
@@ -55,7 +55,7 @@ from promptpotter.domain.hierarchy import (
 )
 from promptpotter.domain.money_text import LifetimeSpend, rate_priced_text, usd_text
 from promptpotter.domain.paired_reading import READING_STATE_INFO, PairedReading, ReadingState, UnreadPair, lift_versus
-from promptpotter.domain.phases import RUN_PHASE_INFO, LaunchStage, RunState
+from promptpotter.domain.phases import RUN_PHASE_INFO, RunState
 from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.run_standing import LivesReading
@@ -485,24 +485,17 @@ def campaign_entry(
     )
 
 
-def draft_starts(stores: Stores) -> dict[str, LaunchStage]:
-    """This account's check-ins a Start holds, at its stage: the listing and the reopen serve them."""
-    jobs = JobRegistry.attach(stores.jobs_dir)
-    return jobs.draft_starts(user_id=str(stores.identity.user_id))
-
-
-def unstarted_entry(stores: Stores, draft: DraftFile, *, start: LaunchStage | None) -> UnstartedCampaign:
+def unstarted_entry(stores: Stores, draft: DraftFile) -> UnstartedCampaign:
     """An open check-in as a campaign: its spend is what the check-in cost."""
     spent = spent_under(stores.charges, stores.drafts.ledger(draft.draft_id)).sent
     dataset = draft.dataset_name
-    lifecycle = "unstarted" if start is None else start.value
     return UnstartedCampaign(
         address=draft.draft_id,
         parent=None,
         label=draft.slug,
         tags=[
             HierarchyTag(kind="dataset", value=dataset, label=dataset),
-            HierarchyTag(kind="lifecycle", value=lifecycle, label=lifecycle),
+            HierarchyTag(kind="lifecycle", value="unstarted", label="unstarted"),
         ],
         figures=[_spend_figure("spend_lifetime", "Spent", spent)],
         lines=[],
@@ -608,18 +601,16 @@ def producer_of(stores: Stores, hop: CycleHop) -> FoldedLogs:
 
 def store_version(stores: Stores, campaign_ids: Collection[str] | None = None) -> FoldedLogs:
     """The `store:` subject's, or its *campaign_ids*' alone: what its writers stamp (`store_logs`), each definition
-    its campaigns name, which no writer stamps, and each job it holds with its producer (`producer_of`). An inner tree
-    is opened before its run's job is asked, so the box log marks one appearing too."""
+    its campaigns name, which no writer stamps, and each job open on it (`admission.py::open_jobs`) with its producer
+    (`producer_of`). An inner tree is opened before its run's job is asked, so the box log marks one appearing too."""
     held = stores.campaigns.list_campaign_ids() if campaign_ids is None else campaign_ids
-    holding = {
-        job.job_id: hop
-        for job in JobRegistry.attach(stores.jobs_dir).list_holding_spend()
-        if (hop := job.hop) is not None
-        and job.runs_in(stores.campaigns.workspace)
-        and (campaign_ids is None or hop.campaign_id in campaign_ids)
-    }
-    jobs = FoldedLogs((), unmarked=tuple(holding), marks=(stores.jobs_dir / BOX_LOG_FILE,))
-    producers = (producer_of(stores, hop) for hop in holding.values())
+    opened = [
+        (hop, job, flying)
+        for job, flying in open_jobs(stores).values()
+        if (hop := job.hop) is not None and (campaign_ids is None or hop.campaign_id in campaign_ids)
+    ]
+    jobs = FoldedLogs((), unmarked=tuple(opened), marks=(stores.jobs_dir / BOX_LOG_FILE,))
+    producers = (producer_of(stores, hop) for hop, _, flying in opened if flying)
     named = definition_logs(stores, {dataset_of_campaign_id(cid) for cid in held})
     return FoldedLogs.of((store_logs(stores, campaign_ids), jobs, *producers, named))
 
@@ -627,21 +618,18 @@ def store_version(stores: Stores, campaign_ids: Collection[str] | None = None) -
 def account_version(stores: Stores) -> FoldedLogs:
     """The `account` subject's: what the account filed (its command log and workspace state), its drafts, the files a
     sign-in or the host writes for it, the host's bulletins and the install's price and model lists; each definition it
-    is offered, its own and the install's, and the host's catalogue and manifests, which a hand edits; and each held draft's Start stage, which the box log
-    marks. Its charges are its store's, so a run moves none. A store reaching one campaign holds none of it
-    (`Stores.holds_account`): it names its reader's, whose switch decides that it is read at all."""
+    is offered, its own and the install's, and the host's catalogue and manifests, which a hand edits. Its charges are its
+    store's, so a run moves none. A store reaching one campaign holds none of it (`Stores.holds_account`): it names its
+    reader's, whose switch decides that it is read at all."""
     if not stores.holds_account:
         return FoldedLogs((ACCOUNT_SUBJECT,))
     install = stores.root.install_datasets_root
     offered = {*stores.tenant_datasets.list_slugs(), *(definition_names(install) if install.is_dir() else ())}
-    starts = tuple(sorted(draft_starts(stores).items())) if stores.drafts.draft_ids() else ()
     stamps = (stores.account_state_dir / STAMP_FILE, stores.account_drafts_dir / STAMP_FILE)
     told = (stores.users.path, stores.grant.path, stores.api_keys.path, IdentityPaths(stores.projects_root).bulletins)
     home = stores.root.home
     lists = (*sorted(home.glob("*.json")), host_catalogue(home), *manifest_files(stores.root))
-    own = FoldedLogs(
-        (ACCOUNT_SUBJECT,), (*stamps, *told, *lists), unmarked=starts, marks=(stores.jobs_dir / BOX_LOG_FILE,)
-    )
+    own = FoldedLogs((ACCOUNT_SUBJECT,), (*stamps, *told, *lists))
     return FoldedLogs.of((own, definition_logs(stores, offered)))
 
 
@@ -649,7 +637,7 @@ def machine_version(jobs: JobRegistry) -> FoldedLogs:
     """The `machine` subject's, the same for every reader of it: the jobs dir's stamp, which marks what is read beside
     it: its live jobs (a box log line) and why admission is closed (a landing's stamp; a deploy's hold, stamped as it
     is taken by `interlock.py::stamp_deploy_hold` and as it ends by `reaper.py::sweep_deaths`)."""
-    held = (*(job.job_id for job in jobs.list_holding_spend()), jobs.admission_closed())
+    held = (*(job.job_id for job in jobs.list_in_flight()), jobs.admission_closed())
     return FoldedLogs((MACHINE_SUBJECT,), (jobs.jobs_dir / STAMP_FILE,), unmarked=held)
 
 
@@ -698,12 +686,7 @@ def list_hierarchy(
     # A check-in is the account's (`Stores.drafts`): an inner tree lists none.
     if not inside and campaign_id is None and not attached_only and lifecycle in ("unstarted", "all"):
         drafts = sorted(owned_drafts(leaf), key=lambda d: d.updated_at, reverse=True)
-        starts = draft_starts(leaf) if drafts else {}
-        unstarted = [
-            unstarted_entry(leaf, draft, start=starts.get(draft.draft_id))
-            for draft in drafts
-            if dataset in (None, draft.dataset_name)
-        ]
+        unstarted = [unstarted_entry(leaf, draft) for draft in drafts if dataset in (None, draft.dataset_name)]
     started = [entry for group in rooted.values() for entry in group]
     attached = [c for entry in started for c in entry.children if c.state.attached]
     attached.sort(key=lambda c: RUN_PHASE_INFO[c.state.status.run_phase].dock_priority)

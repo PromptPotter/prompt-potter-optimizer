@@ -9,20 +9,11 @@ import {
 } from "@/lib/api/types";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
-import { numberInput, parseCapIn, type Cap } from "@/lib/run-limits";
+import { armedText, type CapDrafts } from "@/lib/hooks/useCapDrafts";
+import { numberInput } from "@/lib/run-limits";
 import { useViewedCycle } from "@/lib/state/lineage";
 import { useViewed } from "@/lib/state/workspace";
 import { Button, Dialog, FailureLine, Switch } from "@/components/ui";
-
-type Drafts = Record<CapAxis, string>;
-
-function draftsOf(caps: CapReading[]): Drafts {
-  const out = {} as Drafts;
-  for (const cap of caps) {
-    out[cap.axis] = cap.armed != null ? String(cap.armed / CAP_AXIS_INFO[cap.axis].scale) : "";
-  }
-  return out;
-}
 
 // A lift names its one axis by key: a computed literal would widen to any string's.
 function lifted(axis: CapAxis): Budget {
@@ -31,17 +22,14 @@ function lifted(axis: CapAxis): Budget {
   return budget;
 }
 
-function capsKey(caps: CapReading[]): string {
-  return caps.map((cap) => cap.armed).join("|");
-}
-
 interface Props {
   caps: CapReading[];
+  boxes: CapDrafts;
   overshoot: boolean;
   overshot: ServedOvershoot | null;
 }
 
-export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
+export function RunLimitsControl({ caps, boxes, overshoot, overshot }: Props) {
   const address = useViewed()?.address ?? null;
   const cycle = useViewedCycle();
   // A reader who may not file `set-limits` reads the caps as text; an inner run draws them held, and says why.
@@ -49,16 +37,10 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
   const files = filer("set-limits");
   const inside = filer.inside("set-limits");
   const drawn = files || inside !== null;
-  const [drafts, setDrafts] = useState<Drafts>(() => draftsOf(caps));
-  // Never remounted on a unit switch: unseeded, `apply()` writes the prior cycle's caps on the new.
-  const key = `${address}|${capsKey(caps)}`;
-  const [confirmingHalt, setConfirmingHalt] = useState(false);
-  const [prevKey, setPrevKey] = useState(key);
-  if (key !== prevKey) {
-    setPrevKey(key);
-    setDrafts(draftsOf(caps));
-    setConfirmingHalt(false);
-  }
+  const { budget: next, refused } = boxes;
+  // The caps it was asked on: moved since, it is asked no more.
+  const [confirmed, setConfirmed] = useState<string | null>(null);
+  const confirmingHalt = confirmed === boxes.key;
   const cmd = useCommand<"set-limits">("run-limits", address);
   // An answer is the cycle's it was sent on: it outlives a re-read of the caps, not a moved view.
   const [note, setNote] = useState<{ at: string | null; text: string } | null>(null);
@@ -66,17 +48,8 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
   const pending = cmd.pending !== null;
   const disabled = !address || !files;
 
-  // Only a CHANGED axis is named: an unnamed one stays as it stands; a lift is named `unbounded`.
-  const typed = {} as Record<CapAxis, Cap>;
-  const next: Budget = {};
-  for (const cap of caps) {
-    const parsed = (typed[cap.axis] = parseCapIn(drafts[cap.axis], CAP_AXIS_INFO[cap.axis]));
-    const value = "value" in parsed ? parsed.value : null;
-    if (value != null && value !== cap.armed) next[cap.axis] = value;
-  }
-  // A refused axis holds Set: sending the rest would read as the whole edit taking.
-  const refused = caps.some((cap) => "refused" in typed[cap.axis]);
-  const hasChange = !refused && Object.keys(next).length > 0;
+  // A refused axis holds every press: sending the rest would read as the whole edit taking.
+  const hasChange = refused.length === 0 && Object.keys(next).length > 0;
   // A refused 0 never reaches `next`, so a 0 there is a legal cap admitting nothing more.
   const halting = caps.filter((cap) => next[cap.axis] === 0).map((cap) => cap.axis);
   const isHalt = halting.length > 0;
@@ -85,7 +58,7 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
 
   const send = async (change: { budget?: Budget; overshoot?: boolean }, applied: string) => {
     if (!address) return;
-    setConfirmingHalt(false);
+    setConfirmed(null);
     setNote(null);
     const r = await cmd.run("set-limits", () =>
       commands["set-limits"]({ address, ...change }),
@@ -103,12 +76,8 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
     );
 
   const onSet = () => {
-    if (!hasChange) return;
-    if (isHalt) {
-      setConfirmingHalt(true);
-      return;
-    }
-    apply();
+    if (isHalt) setConfirmed(boxes.key);
+    else apply();
   };
 
   return (
@@ -118,7 +87,7 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
         const row = (key: string) => cap.lines.find((l) => l.key === key)?.label;
         const clamp = row("clamp");
         const label = info.short;
-        const standing = draftsOf(caps)[cap.axis] || "no cap";
+        const standing = armedText(cap) || "no cap";
         return (
           <div key={cap.axis} className="run-limits-row">
             <span className="lbl">{label}</span>
@@ -126,14 +95,14 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
               {drawn ? (
                 <input
                   {...numberInput(info)}
-                  value={drafts[cap.axis]}
-                  aria-invalid={"refused" in typed[cap.axis] || undefined}
+                  value={boxes.text(cap)}
+                  aria-invalid={refused.includes(cap.axis) || undefined}
                   disabled={disabled || pending}
                   // A cleared field sends nothing, so it shows the cap that still stands; Uncap lifts it.
                   placeholder={standing}
                   onChange={(e) => {
                     const value = e.target.value;
-                    setDrafts((d) => ({ ...d, [cap.axis]: value }));
+                    boxes.setTyped((d) => ({ ...d, [cap.axis]: value }));
                     setNote(null);
                     cmd.clear();
                   }}
@@ -215,10 +184,10 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
       <Dialog
         open={confirmingHalt}
         title="Halt this run?"
-        onClose={() => setConfirmingHalt(false)}
+        onClose={() => setConfirmed(null)}
         footer={
           <>
-            <Button onClick={() => setConfirmingHalt(false)}>Cancel</Button>
+            <Button onClick={() => setConfirmed(null)}>Cancel</Button>
             <Button variant="danger" onClick={apply}>
               Set 0 &amp; halt
             </Button>

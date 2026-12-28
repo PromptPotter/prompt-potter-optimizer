@@ -414,26 +414,6 @@ class CampaignStore:
             },
         )
 
-    def refuse_minting(self, campaign_name: str, job_id: str | None = None) -> None:
-        """Refused while a job other than *job_id* holds the name *campaign_name* on the account's money."""
-        holder, money = self._charges.claimer_of(campaign_name), self._charges.money()
-        theirs = None if holder in (None, job_id) else money.of_subject("campaign_name", campaign_name, holder)
-        if theirs is not None and theirs.hold_id in money.open:
-            raise ConflictError(
-                f"another act is minting roots of {campaign_name}; nothing was changed, so retry once it ends",
-                code="campaign_busy",
-                details={"job_id": holder},
-            )
-
-    def hold_campaign(self, campaign_name: str, job_id: str) -> str:
-        """*job_id*'s hold of the name *campaign_name* on the account's book, under the admission gate its caller holds:
-        what one act pays toward, declares and mints under it, no other plans past. Never waited on, since the act
-        pays: a second act is refused before its first paid call. The hold's id."""
-        self.refuse_minting(campaign_name, job_id)
-        held = self._charges.money().refiling(Hold.campaign_name(job_id, campaign_name))
-        self._charges.file(held)
-        return held.hold_id
-
     def update_campaign(self, campaign_id: str, **changes: Unpack[CampaignEdit]) -> None:
         """Read and replaced under the manifest's write lock: a label rename racing an archive loses neither."""
         path = self._manifest_path(campaign_id)
@@ -475,6 +455,11 @@ class CampaignStore:
         delete's retry finds it still filed; *store* is passed since inner campaign ids repeat across trees."""
         if (ceiling := store.read_ceiling(campaign_id)) is not None:
             self._charges.release(ceiling.hold_id)
+
+    def unmake_campaign(self, campaign_id: str) -> None:
+        """A mint undone in the step that made it: no run stopped on it, so no tombstone names it."""
+        self._release_ceiling(self, campaign_id)
+        rmtree_robust(self.campaign_root_dir(campaign_id))
 
     def delete_campaign(self, campaign_id: str, *, keep_results: bool) -> bool:
         """Its spend banked and its ceiling released, its inner trees gone, then its tree; a keepsake's tree stays

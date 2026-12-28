@@ -83,11 +83,9 @@ class CallPrice(FrozenModel):
         return Bills(Fraction(self.cost_usd or 0), Fraction(self.rate_priced_usd or 0), tokens, split=None)
 
 
-# What a hold is on: the account's money (a run's, a call's, a cell's), a campaign (its ceiling),
-# a cycle (a job's claim of it) or a campaign's name (the job minting roots under it).
-HeldOn = Literal["account", "campaign", "cycle", "campaign_name"]
-# A hold naming the job it is that job's claim of: it holds while that job's money does.
-_CLAIMED: frozenset[HeldOn] = frozenset({"cycle", "campaign_name"})
+# What a hold is on: the account's money (a run's, a call's, a cell's), a campaign (its ceiling)
+# or a cycle (a job's claim of it, which holds while that job's money does).
+HeldOn = Literal["account", "campaign", "cycle"]
 
 
 class Hold(FrozenModel):
@@ -111,7 +109,7 @@ class Hold(FrozenModel):
     # The node a call or a cell sends for; ``None`` on a job's (a spawned run's too).
     node: str | None
     # Relative to the account: the ledger a call's sends land on, the one a spawned run's spawner files its sends on,
-    # the cycle's a claim claims, the campaign's directory a ceiling bounds, the name a mint holds; ``None`` on any other job's or a cell's.
+    # the cycle's a claim claims, the campaign's directory a ceiling bounds; ``None`` on any other job's or a cell's.
     ledger: str | None
     # A spawned run's job: every bill under it is filed on its `ledger` at its `resource` too.
     spawned: bool = False
@@ -129,10 +127,10 @@ class Hold(FrozenModel):
 
     @model_validator(mode="after")
     def _of_what_it_is_on(self) -> Self:
-        if (self.job is not None) != (self.on in _CLAIMED):
+        if (self.job is not None) != (self.on == "cycle"):
             raise ValueError(f"a hold on a {self.on} names job {self.job!r}")
-        if self.on in _CLAIMED and self.ledger is None:
-            raise ValueError(f"job {self.job}'s claim names no {self.on}")
+        if self.on == "cycle" and self.ledger is None:
+            raise ValueError(f"job {self.job}'s claim names no cycle")
         if self.asked.named and self.on != "campaign":
             raise ValueError(f"a hold on a {self.on} asks {self.asked}")
         if self.part is not None and self.on != "cycle":
@@ -176,12 +174,6 @@ class Hold(FrozenModel):
     def claim(cls, job_id: str, ledger: str, bound: Budget) -> Hold:
         """*job_id*'s claim of the cycle whose ledger is *ledger*, at its share."""
         return cls._drawing_none("cycle", bound, ledger, job_id, Budget())
-
-    @classmethod
-    def campaign_name(cls, job_id: str, campaign_name: str) -> Hold:
-        """*job_id*'s hold of the campaign named *campaign_name*: the act minting its roots, which no other act passes
-        while it holds."""
-        return cls._drawing_none("campaign_name", Budget(), campaign_name, job_id, Budget())
 
     @classmethod
     def _drawing_none(cls, on: HeldOn, bound: Budget, ledger: str, job: str | None, asked: Budget) -> Hold:
@@ -313,9 +305,20 @@ class ReplayMetered(FrozenModel):
     timestamp: str = Field(default_factory=utcnow_iso)
 
 
+class BillsLanded(FrozenModel):
+    """A mint adopted the draft whose ledger is *ledger*: what the draft billed is filed on *onto*, its cycle's, as what
+    was commanded on it reads (`CommandLanded`). Both are relative to the account, as `Hold.ledger` is."""
+
+    record_type: Literal["bills_landed"] = "bills_landed"
+    ledger: str
+    onto: str
+    timestamp: str = Field(default_factory=utcnow_iso)
+
+
 # One line of the account's charge book (`store/wallet_store.py::ChargeBook`).
 ChargeLine = Annotated[
-    Hold | Bill | Release | Refund | Granted | SpentBefore | ReplayMetered, Field(discriminator="record_type")
+    Hold | Bill | Release | Refund | Granted | SpentBefore | ReplayMetered | BillsLanded,
+    Field(discriminator="record_type"),
 ]
 
 

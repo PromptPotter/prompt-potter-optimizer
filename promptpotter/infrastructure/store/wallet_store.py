@@ -17,6 +17,7 @@ from promptpotter.domain.money_fold import Claimants, Money
 from promptpotter.domain.records.money import (
     BankedSpend,
     Bill,
+    BillsLanded,
     CallPrice,
     ChargeLine,
     Granted,
@@ -259,6 +260,9 @@ class ChargeBook:
         until its admission shares it, it makes the job the cycle's holder (`holders.py::holder_of`)."""
         self._log.append(self.folded.refiling(Hold.claim(job_id, self.held_on(ledger), share).restated(share, part)))
 
+    def land(self, draft: Path, onto: Path) -> None:
+        self._log.append(BillsLanded(ledger=self.held_on(draft), onto=self.held_on(onto)))
+
     def settle(self, hold_id: str, key_source: KeySource, priced: Sequence[tuple[CallPrice, int]]) -> list[Bill]:
         """A call's close, in one append: its bills, each naming its part, or its release where nothing billed."""
         bills = [
@@ -294,12 +298,7 @@ class ChargeBook:
     def claimer(self, ledger: Path) -> str | None:
         """The job whose claim of the cycle *ledger* is this book filed last (`money_fold.py::Claimants`): the
         cycle's holder while that job is in flight (`holders.py::holder_of`)."""
-        return self.claimer_of(self.held_on(ledger))
-
-    def claimer_of(self, held_on: str) -> str | None:
-        """The job whose claim of *held_on* (a cycle's ledger relative to the account, or a campaign's name) this book filed
-        last."""
-        return LedgerIndex.of(self.path).view(Claimants).get(held_on)
+        return LedgerIndex.of(self.path).view(Claimants).get(self.held_on(ledger))
 
     def held_on(self, ledger: Path) -> str:
         return Path(os.path.relpath(short_form(ledger), short_form(self.account_dir))).as_posix()

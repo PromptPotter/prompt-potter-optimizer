@@ -275,7 +275,7 @@ class CommandKind(StrEnum):
         on_inner=INNER_LIMITS_REFUSAL,
         act="change the run's limits",
     )
-    # A queued MINT has no cycle to address yet, and WHOSE launch it is `cancel_queued_run` checks.
+    # WHOSE launch it is `cancel_queued_run` checks.
     CANCEL_QUEUED = Row(
         "cancel-queued", "cycle_acts:cancel_queued_run", CAMPAIGN_RUN_CAP, anyone("cancel-queued"), True
     )

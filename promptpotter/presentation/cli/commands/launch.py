@@ -160,11 +160,6 @@ async def _watch(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> Command
         # The render's session is the one the run ended on: under `--on-divergence fork`, it differs.
         try:
             session, ended = await run_job(launch.job_id, stores, job_act(), readout_sink=_SINK)
-        except RefusalError as refused:
-            if refused.code != "command_cancelled":
-                raise
-            # Stopped before its job held a cycle: its END line says so, and the terminal quits as on a Ctrl+C.
-            raise KeyboardInterrupt from None
         except asyncio.CancelledError:
             if not (await asyncio.to_thread(jobs.known, launch.job_id)).in_line:
                 raise
@@ -239,7 +234,7 @@ def _draft_kept(
     what this terminal alone was asked, each edit typed that it does not hold, and each open field."""
     if (draft := args.stores.drafts.read_draft(press.draft_id)) is None:
         return []
-    (spent,) = unstarted_entry(args.stores, draft, start=None).figures
+    (spent,) = unstarted_entry(args.stores, draft).figures
     here = [flag for flag, asked in (("--preview", preview), ("--no-wait", args.no_wait)) if asked]
     potter = "promptpotter" if args.tenant is None else shlex.join(["promptpotter", "--tenant", args.tenant])
     line = [potter, start_command(press), *here, *map(shlex.quote, args.unlaid)]
@@ -255,8 +250,8 @@ def _draft_kept(
 
 
 def interrupted_lines(args: argparse.Namespace) -> list[str]:
-    """What a Ctrl+C left, past an act that said no stop of its own. A launch's is read off its jobs: a cycle one holds
-    is paused, and a start none of them holds a cycle of started nothing, its check-in kept."""
+    """What a Ctrl+C left, past an act that said no stop of its own. A launch that asked its jobs made its runs, which
+    stand paused; one stopped before started nothing, its check-in kept."""
     if not any(launches(kind) for kind in CommandKind if kind.cli_verb == args.command):
         replayed = "next: every cell it measured is banked, and a rerun replays them"
         return ["Stopped.", replayed, f"cli:  `{args.command}`"]
@@ -266,7 +261,7 @@ def interrupted_lines(args: argparse.Namespace) -> list[str]:
     jobs = [] if launched is None else registry.launched_by(launched, principal_id=asker.id)
     if len(jobs) > 1 and not all(job.released for job in jobs):
         return [f"Each root runs in its own process and was asked to stop. How each ended: `command {launched}`"]
-    if any(job.hop is not None for job in jobs):
+    if jobs:
         return ["Paused. Completed work is saved.", *stop_next_lines(StopReason.PAUSED)]
     return ["Nothing was started.", *([] if checkin is None else _draft_kept(args, checkin, preview=args.preview))]
 
@@ -424,15 +419,8 @@ async def cmd_new(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Co
     if isinstance(started, CommandResult):
         return started
     if len(started.launches) > 1:
-        return await _watch_all(args, dispatcher, started)
-    try:
-        return await _watch(dispatcher, started)
-    except PotterError as refused:
-        # Refused in its job: the check-in it started from still stands, where it started from one.
-        if (checkin := getattr(args, "checkin", None)) is not None:
-            for note in _draft_kept(args, checkin, preview=False):
-                refused.add_note(note)
-        raise
+        return await _watch_all(dispatcher, started)
+    return await _watch(dispatcher, started)
 
 
 async def _started(
@@ -444,15 +432,12 @@ async def _started(
     return await _launch(args, dispatcher, payload, here=len(payload.roots) < 2)
 
 
-async def _watch_all(args: argparse.Namespace, dispatcher: CommandDispatcher, answer: LaunchAnswer) -> CommandResult:
+async def _watch_all(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> CommandResult:
     """Each root runs in its own process, as a server launch does; this waits on every root's END line, woken by its
-    write. A root refused before it minted fails the act, named by its label."""
+    write. A root refused before it started fails the act, named by its label."""
     stores, jobs = dispatcher.stores, dispatcher.job_registry
     asked = [launch.job_id for launch in answer.launches]
-    logger.info(
-        "Each root writes readout.log in its cycle (`cycles` lists them); Ctrl+C pauses every root, and cancels one "
-        "that holds no cycle yet."
-    )
+    logger.info("Each root writes readout.log in its cycle (`cycles` lists them); Ctrl+C pauses every root.")
 
     def every_end(box: Box) -> list[Job] | None:
         roots = [box.jobs[job_id] for job_id in asked]
@@ -465,17 +450,17 @@ async def _watch_all(args: argparse.Namespace, dispatcher: CommandDispatcher, an
     stops = [stores.campaigns.run_state(hop).stop for hop in hops]
     params = CommandParams(command_id=answer.command_id)
     read = await asyncio.to_thread(read_command, stores, jobs, params.command_id)
-    # A root that minted no cycle ended on its job's refusal, which the read says by its label: a failure, never a
-    # silent root fewer; one withdrawn on request reads as an end unobserved.
-    unminted = [
+    # A root that never started ended on its job's refusal, which the read says by its label: a failure, never a silent
+    # root fewer; one withdrawn on request reads as an end unobserved.
+    unstarted = [
         StopOutcome.FAILED if standing.refusal.code != "command_cancelled" else None
         for standing in read.standings
         if standing.refusal is not None and not standing.started
     ]
     said = answers.command(params, read, Caller(stores, jobs))
-    left = [] if hops else ["\n".join(interrupted_lines(args))]
+    left: list[str] = []
     # The one campaign they stand in, whole: the roots it held before this start too.
-    if hops and (stands := stores.campaigns.standing(stores.campaigns.campaign(hops[0].campaign_id))) is not None:
+    if (stands := stores.campaigns.standing(stores.campaigns.campaign(hops[0].campaign_id))) is not None:
         roots = stores.campaigns.roots(stands.campaign_name).ids.values()
         left = [f"Read it: python -m promptpotter {evidence_command(roots)}"]
     return CommandResult(
@@ -484,7 +469,7 @@ async def _watch_all(args: argparse.Namespace, dispatcher: CommandDispatcher, an
         exit_code=worst_exit(
             [
                 *(None if s is None or s.stop_reason is None else stop_reason_outcome(s.stop_reason) for s in stops),
-                *unminted,
+                *unstarted,
             ]
         ),
     )

@@ -84,7 +84,6 @@ def test_the_hosts_first_sign_in_takes_the_terminals_account_in_one_act_or_asks_
         stores=terminal,
         job_registry=JobRegistry(terminal.jobs_dir, capacity=1),
         holder=ScoringPass(MeasurementRole.BENCH),
-        hop=live,
         asks=(LaunchAsk(at := terminal.campaigns.campaign_cycle(live), at.campaign, Budget(), ()),),
     )
     assert claim() is not None and (projects / "default").is_dir(), "a claim moved a tree a pass scores"

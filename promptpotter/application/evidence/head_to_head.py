@@ -6,7 +6,7 @@ from typing import Any, Literal, NamedTuple
 from pydantic import Field
 
 from promptpotter.application.bench.line import bench_rows, cycle_bench, line_launches, line_passes
-from promptpotter.application.command_reading import CampaignRoots, RefusedRoot, roots_read
+from promptpotter.application.command_reading import CampaignRoots, roots_read
 from promptpotter.application.evidence.subjects import RootRead
 from promptpotter.application.hierarchy_listing import campaign_status
 from promptpotter.application.initialization.roots import root_name, stands_in
@@ -379,9 +379,6 @@ class HeadToHead(StrictModel):
     rows: list[HeadToHeadRow]
     guard: PairGuard
     headline: str = Field(description="The part every level and lift here reads, by name.")
-    refused_roots: list[RefusedRoot] = Field(
-        description="Roots asked and never minted, by label, each with the refusal its job ended on."
-    )
     contrasts: list[ArmContrast] = Field(
         description="Every two bench-graded pairs of origin and treatment, oldest arm as `a`."
     )
@@ -478,7 +475,7 @@ def head_to_head(
     evaluator, record = grader.evaluator, grader.record
     stores, asked = entries[0].root.stores, {e.root.campaign.campaign_id for e in entries}
     address = stores.campaigns.campaign_address
-    roots = CampaignRoots({}, {}, [], {}) if record is None else roots_read(stores, record.name)
+    roots = CampaignRoots({}, {}) if record is None else roots_read(stores, record.name)
     entries = [
         *entries,
         *(_root_entry(stores, one.root) for one in roots.standing.values() if one.root.campaign_id not in asked),
@@ -519,7 +516,7 @@ def head_to_head(
         and record.fences(g.member)
         and not g.member.left_comparison
     ]
-    refused, waited = roots.refused, list(dict.fromkeys([*pending, *_awaited(roots, counted)]))
+    waited = list(dict.fromkeys([*pending, *_awaited(roots, counted)]))
     alike, absent = guard.state is not GuardState.DIFFERS, None
     if len(graded) < 2:
         unheld = [_called(g) for g in read if not g.row.bench.bench_size and g.row.campaign_id not in replaced]
@@ -535,9 +532,6 @@ def head_to_head(
             f"comparison. Ungraded: {', '.join(waited)}."
         )
     verdict = alike if absent is None else None
-    # What was never minted has no reading to wait for: it is named beside the verdict, never in its way.
-    unminted = ", ".join(f"{root.label} ({root.refusal.code})" for root in refused)
-    beside = f" Never minted, so read in none of it: {unminted}." if refused else ""
     everywhere = frozenset.intersection(*(g.walks for g in read))
     contrasts = _contrasts(measured, record, evaluator, origins)
     return HeadToHead(
@@ -554,14 +548,13 @@ def head_to_head(
         ],
         guard=guard,
         headline=evaluator.graded_parts.part(BENCH_HEADLINE),
-        refused_roots=refused,
         contrasts=contrasts,
         # An unknown verdict warns like a refused one.
         verdict_line=Said(
             key="verdict",
             tone="success" if verdict else "warn",
             label="Bench head-to-head" + ("" if guard.campaign_name is None else f" {guard.campaign_name}"),
-            sub=(absent or guard.sentence) + beside,
+            sub=absent or guard.sentence,
         ),
         notes=_notes(
             verdict,
@@ -585,10 +578,9 @@ def _called(entry: _Entry) -> str:
 
 
 def _awaited(roots: CampaignRoots, counted: Sequence[_Entry]) -> list[str]:
-    """Each root a verdict over *counted* waits for: one that runs and no bench grades yet, or one still opening."""
+    """Each root a verdict over *counted* waits for: one that runs and no bench grades yet."""
     ungraded = {g.row.campaign_id for g in counted if g.row.bench.state is not ReadingState.READ}
-    running = [n for n, r in roots.standing.items() if r.in_flight and r.root.campaign_id in ungraded]
-    return [*running, *roots.opening]
+    return [n for n, r in roots.standing.items() if r.in_flight and r.root.campaign_id in ungraded]
 
 
 def _measured(read: Sequence[_Entry]) -> tuple[list[_Entry], list[tuple[_Entry, _Entry]]]:

@@ -15,26 +15,6 @@ from promptpotter.domain.spend import HeldBudget
 from promptpotter.shared.identity import Asker
 from promptpotter.shared.measurement_context import MeasurementRole
 
-
-def launch_campaign(holder: JobHolder, hop: CycleHop | None) -> str | None:
-    """The campaign a job runs on: its cycle's, or a fork's before its cut names one; ``None`` for
-    a fresh mint and a job on no campaign."""
-    if hop is not None:
-        return hop.campaign_id
-    return holder.campaign_id if isinstance(holder, CampaignLaunch) else None
-
-
-def mints_campaign(holder: JobHolder, hop: CycleHop | None) -> bool:
-    """Whether a job asked on *hop* opens a campaign of its own: a check-in's Start, which names no cycle yet, included,
-    never a fork, which names its campaign, nor a resume."""
-    return isinstance(holder, CampaignLaunch) and launch_campaign(holder, hop) is None
-
-
-def cuts_cycle(holder: JobHolder) -> bool:
-    """Whether a job of *holder* is a fork's, which cuts the cycle it runs."""
-    return isinstance(holder, CampaignLaunch) and holder.campaign_id is not None
-
-
 # Whose slot a job runs on: the machine's (a person's launch, a scoring pass), its spawner's (an L4 inner run, which
 # never queues), or its host's (an embedded run, which schedules itself); a paid call runs on none.
 Slot = Literal["machine", "spawner", "host"]
@@ -45,16 +25,12 @@ SlotStage = Literal[RunPhase.STARTING, RunPhase.RUNNING]
 
 @dataclass(frozen=True)
 class CampaignLaunch:
-    """A campaign run on its *slot*: its hop is ``None`` until a fresh mint or a fork's cut lands it."""
+    """A campaign run on its *slot*."""
 
     __pydantic_config__: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
 
     dataset_name: str
     slot: Slot
-    # The check-in a Start mints from; null for every other launch. Its draft is served at its stage.
-    draft_id: str | None = None
-    # The campaign a fork spends on before its cut names its cycle; null for every other launch.
-    campaign_id: str | None = None
     # The label its root was asked under, whatever its campaign calls it since; null where its start named no root.
     label: str | None = None
     kind: Literal["campaign_launch"] = "campaign_launch"
@@ -85,9 +61,9 @@ class PaidCall:
 
 
 # Where a launch stands, read off its job's lines (`Job.state`). Holding neither place nor money, it is IN_LINE, or in
-# PLANNING by the process started for it. Holding both, it is ADMITTED on no named cycle yet, then HELD on the one it
-# names. Past its place it moves only by a `records/box.py::LAUNCH_MOVES` line, or its END.
-LaunchState = enum.StrEnum("LaunchState", ["IN_LINE", "PLANNING", "ADMITTED", "HELD", "RUNNING", "ENDED"])
+# PLANNING by the process started for it; holding both, it is ADMITTED. Past its place it moves only by a
+# `records/box.py::LAUNCH_MOVES` line, or its END.
+LaunchState = enum.StrEnum("LaunchState", ["IN_LINE", "PLANNING", "ADMITTED", "RUNNING", "ENDED"])
 
 
 @dataclass(frozen=True)
@@ -136,7 +112,7 @@ class Job:
     principal_id: str
     # The store its hop names a cycle in: an L4 inner tree repeats content-addressed campaign ids.
     workspace: HomeWorkspace
-    # The cycle it holds: ``None`` until its LAND files its share and its claim there.
+    # The cycle it holds, which stands before a launch is asked; ``None`` for a paid call and a pass on no cycle.
     hop: CycleHop | None
     # WHAT holds (or waits for) the slot, or the spend alone.
     holder: JobHolder
@@ -153,11 +129,9 @@ class Job:
     undone: str | None = None
     # What it was granted with its place, as its asked or its CLAIM line filed it; ``None`` while it waits for both.
     granted: HeldBudget | None = None
-    # Whether it was asked to open a campaign (`mints_campaign`), off its asked line: its LAND names a hop either way.
+    # Whether it was asked to open a campaign of its own, as its asked line files it.
     mints: bool = False
     producer_id: str = ""
-    # Refused where no place is free, never put in line, as its asked line files it.
-    no_wait: bool = False
     # Its own process holds it: no second one takes it.
     taken: bool = False
 
@@ -166,14 +140,12 @@ class Job:
         """What holds the slot, in words: every surface naming a job says it this way."""
         where = None if self.hop is None else f"{self.hop.campaign_id}/{self.hop.cycle_id}"
         match self.holder:
-            case CampaignLaunch(dataset_name=dataset, label=str(label)):
-                return f"root {label} on {where or dataset}"
-            case CampaignLaunch(campaign_id=str(parent), slot="machine"):
-                return where or f"a fork in {parent}"
-            case CampaignLaunch(dataset_name=dataset, slot="machine"):
-                return where or f"a new campaign on {dataset}"
-            case CampaignLaunch(dataset_name=dataset, slot=slot):
-                return f"{_RUN_ON[slot]} on {where or dataset}"
+            case CampaignLaunch(label=str(label)):
+                return f"root {label} on {where}"
+            case CampaignLaunch(slot="machine"):
+                return f"{where}"
+            case CampaignLaunch(slot=slot):
+                return f"{_RUN_ON[slot]} on {where}"
             case ScoringPass(pass_kind=pass_kind):
                 return f"{pass_kind} on {where or 'the workspace'}"
             case PaidCall(bucket=bucket):
@@ -182,7 +154,7 @@ class Job:
                 assert_never(self.holder)
 
     def landed_on(self, workspace: WorkspaceDir, campaign_id: str) -> CycleHop | None:
-        """The cycle it landed on in *campaign_id*: before its LAND a job holds no share of any campaign's ceiling."""
+        """The cycle it holds in *campaign_id*, whose ceiling it holds a share of."""
         hop = self.hop
         if hop is None or hop.campaign_id != campaign_id or not self.runs_in(workspace):
             return None
@@ -207,6 +179,11 @@ class Job:
 
     def launched_on(self, day: str) -> bool:
         return self.created_at.startswith(day)
+
+    @property
+    def withdrawn(self) -> bool:
+        """Stopped on request before it started: its asker's own act, a cancel and no refusal."""
+        return self.started_at is None and self.refusal is not None and self.refusal.code == "command_cancelled"
 
     @property
     def in_line(self) -> bool:
@@ -234,9 +211,9 @@ class Job:
             return LaunchState.ENDED
         if self.stage is RunPhase.RUNNING:
             return LaunchState.RUNNING
-        if not self.admitted:
-            return LaunchState.IN_LINE if self.stage is RunPhase.QUEUED else LaunchState.PLANNING
-        return LaunchState.ADMITTED if self.hop is None else LaunchState.HELD
+        if self.admitted:
+            return LaunchState.ADMITTED
+        return LaunchState.IN_LINE if self.stage is RunPhase.QUEUED else LaunchState.PLANNING
 
     @property
     def holds_slot(self) -> bool:

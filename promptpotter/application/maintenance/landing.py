@@ -251,8 +251,7 @@ class Landing(NamedTuple):
     # only where none was paid for (`unasked`). Run data never: a wipe is the operator's word (`--reset`).
     caches: tuple[Unloadable, ...] = ()
     rows: tuple[RowDrops, ...] = ()
-    # A workspace campaign a mint left before its manifest: no verb lists it, and a draft's billed
-    # ledger may sit in it, so it goes as `delete` takes a campaign, its spend banked first.
+    # A workspace campaign a mint left before its manifest: no verb lists it, so it goes as `delete` takes a campaign.
     torn: tuple[Unloadable, ...] = ()
     proven: int = 0
     # What refuses the landing: a file no row names, and a survivor's or a run's file that does not load.
@@ -687,8 +686,8 @@ def _move_aside(data_root: Path, moved: Sequence[tuple[Path, Path]]) -> None:
 
 
 def _minting(jobs: Sequence[Job], unit: Path, data_root: Path) -> str | None:
-    """Who mints the campaign *unit*: a mint lands its job on the cycle only past its first writes
-    (`admission.py::land_admitted`), so a live job landed nowhere reaches its whole workspace."""
+    """Who may yet write the campaign *unit*, whose mint asks its job past its manifest: a live job on no cycle, which
+    reaches its whole workspace."""
     return holder_in_reach(jobs, data_root, (unit,), _locks(data_root, unit))
 
 

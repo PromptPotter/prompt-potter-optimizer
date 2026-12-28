@@ -121,9 +121,9 @@ def placed(
     """A job of this process holding its place, as the door files one (`admission.py::request_jobs`), its hold its
     caller's to file."""
 
-    line = registry.asking(user_id=user_id, principal_id=user_id, workspace=workspace, hop=hop, holder=holder)
-    held = HeldBudget(admitted=Budget(), standing=Budget(), job_id=line.job_id, step_rounds=None, share=Budget())
-    return registry.ask(line, held)
+    line = registry.asking(user_id=user_id, principal_id=user_id, workspace=workspace, holder=holder)
+    held = HeldBudget(admitted=Budget(), job_id=line.job_id, share=Budget())
+    return registry.ask(line, hop, held)
 
 
 def _admitted_job(account: Stores, reserve: Budget, spawner: SpendBook | None, kind: TokenUsageKind) -> str:

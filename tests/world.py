@@ -27,7 +27,7 @@ from pydantic import SecretStr
 from promptpotter.application.datasets.authored import ConfigLayers
 from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.embedded_run import run_campaign
-from promptpotter.application.initialization.mint import mint, resolve_cycle_plan
+from promptpotter.application.initialization.mint import minting, resolve_cycle_plan
 from promptpotter.application.initialization.wiring import init_services, laid_session
 from promptpotter.config.paths import long_form
 from promptpotter.config.settings import settings
@@ -148,7 +148,7 @@ class World:
         return session.hop
 
     async def minted(self) -> CycleHop:
-        """A fresh potter campaign minted as `run_campaign` mints it (`initialization/mint.py::mint`),
+        """A fresh potter campaign minted as `run_campaign` mints it (`initialization/mint.py::minting`),
         no round run and no job admitted: its root cycle, for a fact reading what a mint writes."""
         self._lay(script := scripted(0))
         async with init_services(offered_dataset(self.stores, DATASET), stores=self.stores) as session:
@@ -197,8 +197,7 @@ def offline_network(monkeypatch: pytest.MonkeyPatch) -> Iterator[Router]:
 
 
 async def minted_now(session: Launch, config: CampaignConfig) -> Session:
-    """An optimize run's plan minted as a fresh launch's door mints it (`initialization/mint.py::mint`), no job
+    """An optimize run's plan minted as a fresh launch's door mints it (`initialization/mint.py::minting`), no job
     admitted."""
-    plan = resolve_cycle_plan(session, config, Optimize(), session.bank.samples)
-    (minted,) = [cycle async for cycle in mint([plan], adopting=None, campaign_id=None)]
-    return minted
+    with minting([resolve_cycle_plan(session, config, Optimize(), session.bank.samples)]) as (minted,):
+        return minted

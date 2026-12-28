@@ -8,15 +8,7 @@ from typing import Annotated, ClassVar, Literal, assert_never
 from pydantic import Field, TypeAdapter, ValidationError
 
 from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir
-from promptpotter.domain.job import (
-    CampaignLaunch,
-    HomeWorkspace,
-    Job,
-    JobHolder,
-    LaunchCommand,
-    LaunchState,
-    mints_campaign,
-)
+from promptpotter.domain.job import CampaignLaunch, HomeWorkspace, Job, JobHolder, LaunchCommand, LaunchState
 from promptpotter.domain.phases import RunPhase
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import HeldBudget
@@ -38,7 +30,7 @@ class JobAsked(FrozenModel):
     command: LaunchCommand | None
     created_at: str
     producer_id: str
-    no_wait: bool
+    mints: bool
     granted: HeldBudget | None
 
 
@@ -75,7 +67,7 @@ class JobAdopted(FrozenModel):
 
 
 class JobLanded(FrozenModel):
-    """A launch onto the cycle its mint or its cut named, or a running one onto the fork it rebased on."""
+    """A running launch onto the fork it rebased on."""
 
     event: Literal["landed"] = "landed"
     job_id: str
@@ -90,7 +82,7 @@ class JobStarted(FrozenModel):
 
 class JobEnded(FrozenModel):
     """Its release; *refusal* is its job's raise, whole (a declared stop keeps its words), *undone* what its exit could
-    not do (a stop it failed to declare, a fork its withdrawal kept), filed in the same line (`JobRegistry.release`)."""
+    not do (a stop it failed to declare), filed in the same line (`JobRegistry.release`)."""
 
     event: Literal["ended"] = "ended"
     job_id: str
@@ -111,8 +103,8 @@ LaunchMove = JobClaimed | JobLanded | JobStarted
 # THE launch lifecycle short of its END: the states each move leaves from.
 LAUNCH_MOVES: Mapping[type[LaunchMove], tuple[LaunchState, ...]] = {
     JobClaimed: (LaunchState.PLANNING,),
-    JobLanded: (LaunchState.ADMITTED, LaunchState.RUNNING),
-    JobStarted: (LaunchState.ADMITTED, LaunchState.HELD),
+    JobLanded: (LaunchState.RUNNING,),
+    JobStarted: (LaunchState.ADMITTED,),
 }
 BoxLine = Annotated[
     JobAsked | JobQueued | JobOffered | JobClaimed | JobAdopted | JobLanded | JobStarted | JobEnded | StepPassed,
@@ -137,7 +129,7 @@ def asked_job(line: JobAsked) -> Job:
     asked = dict(line)
     del asked["event"]
     asked["stage"] = RunPhase.QUEUED if line.granted is None else RunPhase.STARTING
-    return Job(**asked, started_at=None, released_at=None, mints=mints_campaign(line.holder, line.hop))
+    return Job(**asked, started_at=None, released_at=None)
 
 
 def moved(job: Job, line: LaunchMove | JobQueued | JobOffered | JobAdopted | JobEnded) -> Job:

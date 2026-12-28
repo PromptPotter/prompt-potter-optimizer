@@ -30,7 +30,7 @@ class DraftEffect(FrozenModel):
 
 
 class LaunchedJob(FrozenModel):
-    """One job a launch launched: the job, the cycle it holds or will, and its words."""
+    """One job a launch launched: the job, the cycle it runs, and its words."""
 
     job_id: str
     hop: CycleHop | None

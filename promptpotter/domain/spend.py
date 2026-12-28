@@ -531,15 +531,13 @@ def money_axes_only(budget: Budget) -> Budget:
 
 
 class HeldBudget(FrozenModel):
-    """A launch past admission; ``standing`` is the axes an operator named, as asked: the account
-    bounds a run through its job's reservation, never through a ceiling it writes."""
+    """A launch past admission: the account bounds a run through its job's reservation, never through a ceiling it
+    writes."""
 
     admitted: Budget
-    standing: Budget
     # The registry job holding its reservation.
     job_id: str
-    step_rounds: int | None
-    # Its share of the campaign's ceiling as admitted: lands on its cycle once that cycle is known.
+    # Its share of the campaign's ceiling as admitted.
     share: Budget
 
 

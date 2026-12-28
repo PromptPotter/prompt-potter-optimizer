@@ -30,7 +30,6 @@ from promptpotter.application.initialization.open_cycle import (
     open_line_cycle,
 )
 from promptpotter.application.initialization.scoring_scope import session_scope
-from promptpotter.application.jobs.launcher.admission import declare_round_allowance
 from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import RUN_ENDS, RUN_STOPS, run_end
@@ -210,14 +209,6 @@ async def _run_line(
                 cycle, entered = await open_line(origin, session=session, entered=entered, mode=mode)
                 close_init(cycle)
                 session = cycle.session
-                if onto is None:
-                    # The launch's own cycle: a rebase's cut stood what is left of it on its fork.
-                    declare_round_allowance(
-                        session.store,
-                        session.hop,
-                        resumed_from_round=session.store.campaigns.state(session.hop, CycleState.resumed_from_round),
-                        step_rounds=session.run_grant().step_rounds,
-                    )
                 book = require_spend_book("the bench's set-aside")
                 end = await run_round_loop(cycle)
             except RUN_ENDS as exc:

@@ -40,7 +40,6 @@ describe("Start launches under the cap its Run step declared", () => {
           resolution: { last_resolution: null, raised: [], degraded_cause: null },
           turn_owed: false,
           turn_refusal: null,
-          start: null,
         };
         return Response.json(body, { headers: stood });
       }

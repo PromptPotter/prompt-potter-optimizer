@@ -43,14 +43,12 @@ async def test_a_taken_cycle_refuses_every_door_that_would_take_or_destroy_it(
     queue = JobRegistry(jobs, capacity=0)
     passes = JobRegistry(jobs, capacity=1)
     ask = functools.partial(request_jobs, stores=built_stores, asks=(LaunchAsk(at, at.campaign, Budget(), ()),))
-    launch = functools.partial(
-        ask, job_registry=queue, holder=CampaignLaunch("ds1", slot="machine"), hop=hop, waits=True
-    )
+    launch = functools.partial(ask, job_registry=queue, holder=CampaignLaunch("ds1", slot="machine"), waits=True)
 
     def scored(on: CycleHop) -> Callable[[], Asked]:
         holder = ScoringPass(MeasurementRole.BENCH)
         asks = (LaunchAsk(at._replace(cycle_id=on.cycle_id), at.campaign, Budget(), ()),)
-        return functools.partial(ask, job_registry=passes, holder=holder, hop=on, asks=asks)
+        return functools.partial(ask, job_registry=passes, holder=holder, asks=asks)
 
     def destroyed(registry: JobRegistry) -> None:
         with destroying(built_stores, registry, hop.campaign_id):
@@ -78,7 +76,7 @@ async def test_a_taken_cycle_refuses_every_door_that_would_take_or_destroy_it(
 
     def hosted() -> Asked:
         holder = CampaignLaunch("ds1", slot="host")
-        asked = ask(job_registry=passes, holder=holder, hop=hop)
+        asked = ask(job_registry=passes, holder=holder)
         opened.enter_context(Opening.of(built_stores, asked.jobs[0].job_id))
         return asked
 

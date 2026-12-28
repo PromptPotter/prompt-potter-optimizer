@@ -202,7 +202,6 @@ _ROOT_COLUMNS = (
     ("calls", ">13"),
     ("cost", ">10"),
     ("wall", ">9"),
-    ("", ""),
 )
 
 
@@ -243,9 +242,6 @@ def _roots_price(price: RootsPrice) -> list[str]:
             f"{'?' if root.search_cells is None else root.search_cells} + {root.pass_cells}",
             UNPRICED_WORD if root.usd is None else bill_text(root.usd, floor=bool(root.left_out)),
             duration_words(root.wall_clock_s),
-            ""
-            if (ended := root.ended_refused) is None
-            else f"  {ended.said.label}: {ended.refusal.code}: {ended.refusal.message}",
         )
         for root in price.roots
     ]

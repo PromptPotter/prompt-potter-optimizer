@@ -19,7 +19,6 @@ from promptpotter.application.jobs.interlock import (
 from promptpotter.config.settings import settings
 from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir
 from promptpotter.domain.job import CampaignLaunch, Job, JobHolder, LaunchCommand, LaunchState, under_home
-from promptpotter.domain.phases import LaunchStage, RunPhase
 from promptpotter.domain.records.box import (
     LAUNCH_MOVES,
     Box,
@@ -33,7 +32,7 @@ from promptpotter.domain.records.box import (
     asked_job,
     moved,
 )
-from promptpotter.domain.refusal import Refusal, RefusalError
+from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import HeldBudget
 from promptpotter.infrastructure.holders import BoxLog, died, held_faults, in_flight, producer_alive, unsaid_ending
 from promptpotter.infrastructure.landed import landing_key
@@ -114,31 +113,30 @@ class JobRegistry:
         user_id: str,
         principal_id: str,
         workspace: WorkspaceDir,
-        hop: CycleHop | None,
         holder: JobHolder,
         command: LaunchCommand | None = None,
-        no_wait: bool = True,
+        mints: bool = False,
     ) -> JobAsked:
-        """A job's first line as it waits, unfiled: what its place is asked on (`placed`) and `ask` files."""
+        """A job's first line, unfiled: what its place is asked on (`placed`) and `ask` files."""
         return JobAsked(
             job_id=secrets.token_hex(8),
             user_id=user_id,
             principal_id=principal_id,
             workspace=under_home(workspace),
-            hop=hop,
+            hop=None,
             holder=holder,
             command=command,
             created_at=utcnow_iso(),
             producer_id=self._producer(),
-            no_wait=no_wait,
+            mints=mints,
             granted=None,
         )
 
-    def ask(self, line: JobAsked, granted: HeldBudget | None) -> Job:
-        """*line* filed, past the money of the place it is *granted*, or while it waits a claim alone: that is filed
-        first, so a line lost between leaves holds of no job."""
+    def ask(self, line: JobAsked, hop: CycleHop | None, granted: HeldBudget | None) -> Job:
+        """*line* filed on *hop*, past the money of the place it is *granted*, or while it waits a claim alone: that is
+        filed first, so a line lost between leaves holds of no job."""
         with self.admission_gate():
-            self._log.append(asked := JobAsked(**{**dict(line), "granted": granted}))
+            self._log.append(asked := JobAsked(**{**dict(line), "hop": hop, "granted": granted}))
         return asked_job(asked)
 
     @contextmanager
@@ -173,10 +171,11 @@ class JobRegistry:
                 placed.append(job)
             return placed
 
-    def machine_full(self) -> bool:
-        """Whether a launch asked now waits for a machine slot: none is free past those the jobs that wait take."""
+    def machine_full(self, asking: Sequence[Job] = ()) -> bool:
+        """Whether a launch asked now waits for a machine slot: none is free past those the jobs that wait, then
+        *asking*, take."""
         with self.admission_gate():
-            return self.occupied() + len(self.placed()) >= self._capacity
+            return self.occupied() + len(self.placed(asking)) >= self._capacity
 
     def account_full(self, user_id: str, workspace: WorkspaceDir, promised: int = 0) -> bool:
         """Whether *user_id*'s launches running, and *promised* more, reach its run limit (`capacity.py::run_limit`):
@@ -207,8 +206,8 @@ class JobRegistry:
     def start(self, job_id: str) -> bool:
         """THE start of a job's own process (`worker.py`), the queue's head a freed slot promotes and a job that took
         its slot at its ask alike, off the gate, this process waiting at its exit for the answer (`untaken`). Its words
-        until it lands are its own: one dying before it takes its job is refused with its last words, and from its LAND
-        its log is its cycle's (`worker.py::work`). ``False`` where no process started, the job ended with why."""
+        until its run is open are its own: one dying before it takes its job is refused with its last words, and from
+        there its log is its cycle's (`worker.py::work`). ``False`` where no process started, the job ended with why."""
         with ExitStack() as unstarted:
             said = unstarted.enter_context(tempfile.TemporaryFile())
             try:
@@ -246,47 +245,26 @@ class JobRegistry:
 
     async def until[T](self, take: Callable[[Box], T | None]) -> T:
         """What *take* first answers of the box, read now and again at each line appended: how a job waits on
-        another's line (a start's root on the root before it, a terminal on its roots' ends), never on a clock. Its
-        waiter stands inside `reaper.py::deaths_swept`, so a dead producer's END is filed at its death."""
+        another's line (a terminal on its roots' ends), never on a clock. Its waiter stands inside
+        `reaper.py::deaths_swept`, so a dead producer's END is filed at its death."""
         return await Listening().until(lambda: take(self._box()), self._log.path)
 
     def _due(self) -> list[str]:
-        """Whom of the line to start: each a place is free for, and one that does not wait, which its claim refuses."""
-        with self.admission_gate():
-            if self.admission_closed() is not None:
-                return []
-            placed = self.placed()
-            return [job.job_id for job in self.queue_order() if job.in_line and (job.no_wait or job in placed)]
+        """Whom of the line to start: each a place is free for."""
+        return [job.job_id for job in self.placed() if job.in_line]
 
     def _workspace(self, job: Job) -> WorkspaceDir:
         return job.runs_under(self.jobs_dir.parent)
 
-    def cancel_queued(self, job_id: str, why: ConflictError | None = None) -> Job | None:
-        """The job withdrawn; ``None`` where it waits no longer. Whose act it is, the caller asks."""
+    def cancel_queued(self, job_id: str, why: ConflictError | None = None) -> bool:
+        """THE stop of a launch no pause reaches, one that waits: ENDED here, so a process started for it takes no place
+        (`LAUNCH_MOVES`), its cycle left as it stands. ``False`` where it waits no longer. Whose act it is, the caller asks."""
         with self.admission_gate():
-            job = self.get(job_id)
-            if job is None or not job.placeless:
-                return None
+            if (job := self.get(job_id)) is None or not job.placeless:
+                return False
             self._end(job_id, why or _withdrawn("withdrawn from the queue"))
-            return job
-
-    def withdraw(self, job_id: str) -> bool:
-        """The one stop of a launch no cycle's pause reaches: queued, or holding no cycle yet, it is ENDED here, so its
-        process admits, mints and starts nothing past this line (`LAUNCH_MOVES`). ``False`` where it holds a cycle or
-        has ended."""
-        with self.admission_gate():
-            if self.cancel_queued(job_id) is None:
-                if (job := self.get(job_id)) is None or job.released or job.hop is not None:
-                    return False
-                self._end(job_id, _withdrawn("stopped on request before it held a cycle"))
         self.promote()
         return True
-
-    def refuse_withdrawn(self, job_id: str) -> None:
-        """Raises the END a stop on request filed on *job_id*, asked by the process that acts it: a `withdraw` comes
-        from outside it."""
-        if (refusal := self.known(job_id).refusal) is not None and refusal.code == "command_cancelled":
-            raise RefusalError(refusal)
 
     def move(self, line: LaunchMove) -> None:
         """THE one writer of a launch's phase short of its END (`release`), every door's: *line* from a state its
@@ -451,15 +429,6 @@ class JobRegistry:
     def list_launched_today(self, *, user_id: str | None = None) -> list[Job]:
         today = utcnow_iso()[:10]
         return [j for j in self.list_all(user_id=user_id) if _counted_on(j, today)]
-
-    def draft_starts(self, *, user_id: str) -> dict[str, LaunchStage]:
-        return {
-            job.holder.draft_id: job.stage
-            for job in self.list_in_flight(user_id=user_id)
-            if isinstance(job.holder, CampaignLaunch)
-            and job.holder.draft_id is not None
-            and job.stage is not RunPhase.RUNNING
-        }
 
     def reap_orphans(self) -> None:
         """The sweep's (`reaper.py::sweep`): a death the lock observed, swept as it falls where a waiter stands

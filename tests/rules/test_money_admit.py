@@ -235,7 +235,7 @@ class _Ceiling:
         self.file(*lines)
         if self.cuts:
             claim, (money, share) = Hold.claim(name, on.ledger, held.share), self.on()
-            self.file(*money_admit.reshare(money, share, held.standing, asked=held.standing, pending=(claim, on)))
+            self.file(*money_admit.reshare(money, share, named, asked=named, pending=(claim, on)))
         self.landed[name] = on
 
     def move(self, cap: int) -> None:

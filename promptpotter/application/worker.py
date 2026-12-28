@@ -27,7 +27,7 @@ from promptpotter.infrastructure.store.stores import build_stores
 
 @asynccontextmanager
 async def _logged(opening: Opening) -> AsyncIterator[Session]:
-    """The job's act, its process's words its cycle's from its LAND (`CycleLayout.job_log`): until then they are its
+    """The job's act, its process's words its cycle's once its run is open (`CycleLayout.job_log`): until then they are its
     refusal's last words (`JobRegistry.start`)."""
     async with job_act()(opening) as session:
         with open_append(CycleLayout(session.store.campaigns.cycle_dir(session.hop)).job_log) as log:

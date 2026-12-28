@@ -1,5 +1,6 @@
 import { FailureLine, Icon, Said } from "@/components/ui";
 import { cx } from "@/lib/cx";
+import type { CapDrafts } from "@/lib/hooks/useCapDrafts";
 import { useRunControl } from "@/lib/hooks/useRunControl";
 
 const PLAY_ICON = (
@@ -15,9 +16,10 @@ const PAUSE_ICON = (
   </Icon>
 );
 
-export function RunControlButton() {
-  const run = useRunControl();
+export function RunControlButton({ boxes }: { boxes: CapDrafts }) {
+  const run = useRunControl(boxes.budget);
   if (!run) return null;
+  const unread = !run.running && boxes.refused.length > 0;
   // How the last claim ended (its hook drops it where the next act's refusal already says it).
   const refused = run.refusedNote ? <Said tone="warn" label={run.refusedNote} live /> : null;
 
@@ -36,13 +38,15 @@ export function RunControlButton() {
         type="button"
         className={cx("remote-btn", run.running ? "remote-pause" : "remote-play")}
         onClick={run.toggle}
-        disabled={run.pending}
+        disabled={run.pending || unread}
         aria-label={run.label}
         title={
           run.action === "pause"
             ? "Pause at the next checkpoint, once cells in flight answer"
-            : (run.stopNote ??
-              (run.action === "resume" ? "Resume the paused run" : "Start / resume the run"))
+            : unread
+              ? "A cap typed below is refused: correct it first"
+              : (run.stopNote ??
+                (run.action === "resume" ? "Resume the paused run" : "Start / resume the run"))
         }
       >
         {run.running ? PAUSE_ICON : PLAY_ICON}
@@ -52,7 +56,7 @@ export function RunControlButton() {
           type="button"
           className="remote-btn remote-step"
           onClick={() => run.step?.(1)}
-          disabled={run.pending}
+          disabled={run.pending || unread}
           aria-label="Run one round, then pause"
         >
           +1

@@ -1,7 +1,7 @@
 import { commands } from "@/lib/api";
 import { useCommand, type CommandFailure } from "@/lib/hooks/useCommand";
 import { useLaunch } from "@/lib/hooks/useLaunch";
-import { REFUSED_WITH_WORDS, type RunAdmission } from "@/lib/api/types";
+import { REFUSED_WITH_WORDS, type Budget, type RunAdmission } from "@/lib/api/types";
 import { refusalText, stopNote } from "@/lib/derivations";
 import { useViewedDashboard } from "@/lib/state/dashboard";
 import { useViewed } from "@/lib/state/workspace";
@@ -23,7 +23,8 @@ interface RunControl {
   step: ((rounds: number) => void) | null;
 }
 
-export function useRunControl(): RunControl | null {
+// *budget*: the caps typed beside the press, the campaign's from it.
+export function useRunControl(budget: Budget = {}): RunControl | null {
   const { dash } = useViewedDashboard();
   const address = useViewed()?.address ?? null;
   const cmd = useCommand<"pause">("run-control", address);
@@ -34,27 +35,16 @@ export function useRunControl(): RunControl | null {
 
   if (!address) return null;
 
+  // A paused cycle's worker has exited, so resume is a relaunch: the same branch as start.
+  // Sent as served: a diverged cycle's relaunch forks (`RunAdmission.payload`).
+  const start = (step_rounds: number | null) =>
+    void launch.send("start-run", () =>
+      commands["start-run"]({ address, ...admission?.payload, budget, step_rounds }),
+    );
   const toggle = () => {
-    if (action === null) return;
-    if (action === "pause") {
-      void cmd.run("pause", () => commands["pause"]({ address }));
-      return;
-    }
-    // A paused cycle's worker has exited, so resume is a relaunch: the same branch as start.
-    // Sent as served: a diverged cycle's relaunch forks (`RunAdmission.payload`).
-    void launch.send("start-run", () =>
-      commands["start-run"]({ address, ...admission?.payload }),
-    );
+    if (action === "pause") void cmd.run("pause", () => commands["pause"]({ address }));
+    else if (action !== null) start(null);
   };
-
-  const step = (rounds: number) =>
-    void launch.send("start-run", () =>
-      commands["start-run"]({
-        address,
-        ...admission?.payload,
-        step_rounds: rounds,
-      }),
-    );
 
   // A resume's job claims its cycle at its ask, so a refusal on its END line is the cycle's last
   // claim's, served to every tab and past a reload: as `refused_with`, history beside the offer it
@@ -78,6 +68,6 @@ export function useRunControl(): RunControl | null {
     refusedNote,
     endedNote: launch.ended && launch.failure === null && action !== "pause" ? stopSaid : null,
     toggle,
-    step: action === null || action === "pause" ? null : step,
+    step: action === null || action === "pause" ? null : start,
   };
 }

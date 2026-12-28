@@ -1,16 +1,15 @@
 import asyncio
 import contextlib
 import functools
-from collections.abc import AsyncIterator, Awaitable, Sequence
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from collections.abc import AsyncIterator, Iterator, Sequence
+from contextlib import AbstractAsyncContextManager, AbstractContextManager, asynccontextmanager, contextmanager
 from dataclasses import dataclass, replace
 from typing import Any, NamedTuple
 from uuid import uuid4
 
 from promptpotter.application.bench.fork import cut_operator_fork, fork_config, fork_remainder, named_candidate
 from promptpotter.application.bench.task_context import Consultation, checkin_ask, checkin_output, run_checkin
-from promptpotter.application.command_reading import refused_roots
-from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, Dispatched, DispatchedToDraft
+from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, Dispatched
 from promptpotter.application.cycle_addressing import resolve_cycle, resolve_subject
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
@@ -32,7 +31,7 @@ from promptpotter.application.initialization.mint import (
     CyclePlan,
     OpenedSource,
     assert_origin_ready,
-    mint,
+    minting,
     open_draft,
     open_source,
     refuse_untasked,
@@ -43,15 +42,13 @@ from promptpotter.application.initialization.mint import (
     root_purpose,
     root_source,
 )
-from promptpotter.application.initialization.open_cycle import completing
 from promptpotter.application.initialization.roots import campaign_asked
 from promptpotter.application.initialization.wiring import bind_cycle_session, laid_session
 from promptpotter.application.jobs.launcher.admission import (
     Asked,
     admitted_off_loop,
     claim_place,
-    land_admitted,
-    paying_call,
+    paid_call,
     refuse_money,
     refuse_place,
     request_jobs,
@@ -59,8 +56,7 @@ from promptpotter.application.jobs.launcher.admission import (
     sends_on,
 )
 from promptpotter.application.jobs.launcher.opening import Opening, supersede_parent, untaken_parent
-from promptpotter.application.jobs.reaper import deaths_swept, sweep
-from promptpotter.application.jobs.registry import JobRegistry
+from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.pipeline_resolve import (
     draft_pipeline,
     draft_source,
@@ -95,11 +91,12 @@ from promptpotter.domain.command_payloads import (
 )
 from promptpotter.domain.cycle_config import CycleConfig
 from promptpotter.domain.cycle_paths import CycleHop, Subject
+from promptpotter.domain.cycle_state import ARM_ACTS
+from promptpotter.domain.fork import ForkTrigger
 from promptpotter.domain.job import CampaignLaunch, Job, LaunchCommand, Slot
 from promptpotter.domain.layer_fold import Folded, Layer, fold_layers
 from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.pipeline_params import laid_calls, lay_nodes
-from promptpotter.domain.records.box import Box
 from promptpotter.domain.records.lineage import ArmAct, CutRead, CycleStart
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.run_handles import PressWait
@@ -109,7 +106,6 @@ from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments
 from promptpotter.infrastructure.store.io import await_lock, make_dirs
-from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError, PotterError, SendRefusedError
 from promptpotter.shared.identity import Asker
@@ -189,8 +185,8 @@ def fork_press(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> 
 
 
 class Planned(NamedTuple):
-    """One run a start begins: its cycle's plan, what it asks of money, and the source its mint lands, none where its
-    cycle or its parent stands already."""
+    """One run a start begins: its cycle's plan, what it asks of money, the framing its press pays among it, and the
+    source its mint lands, none where its cycle or its parent stands already."""
 
     plan: CyclePlan
     ask: LaunchAsk
@@ -199,23 +195,23 @@ class Planned(NamedTuple):
 
 @dataclass(frozen=True, slots=True)
 class _Start[P: LaunchPayload]:
-    """What one command asks to begin, whole when made (`start_of`), off disk alone: its preview, its handler and its
-    job's process read this one object."""
+    """What one command asks to begin, whole when made (`start_of`), off disk alone: its preview and its handler read
+    this one object."""
 
     stores: Stores
     payload: P
     command_id: str
     holders: tuple[CampaignLaunch, ...]
-    # The cycle it is asked on, a resume's own; a mint's and a fork's is named past their place.
+    # The campaign it runs in, a resume's and a fork's; and the cycle a resume runs, which any other start makes.
+    campaign_id: str | None = None
     hop: CycleHop | None = None
     # A host's own.
     program: object | None = None
     rows: Sequence[Sample] | None = None
     documents: DefinitionDocuments | None = None
 
-    def planned(self, label: str | None = None) -> AbstractAsyncContextManager[list[Planned]]:
-        """What it begins (the one root of it named *label*, for its own job), planned as a read on what its backend
-        serves now: each refusal a plan owes is raised here."""
+    def planned(self) -> AbstractAsyncContextManager[list[Planned]]:
+        """What it begins, planned as a read on what its backend serves now: each refusal a plan owes is raised here."""
         raise NotImplementedError(type(self).__name__)
 
     @asynccontextmanager
@@ -227,6 +223,15 @@ class _Start[P: LaunchPayload]:
             async with self.planned() as planned:
                 await asyncio.to_thread(refuse_money, self.stores, [each.ask for each in planned])
                 yield planned
+
+    def framed(self, planned: list[Planned]) -> AbstractAsyncContextManager[list[Planned]]:
+        """*planned* past what its press pays before any run stands, for the block that asks its jobs."""
+        return contextlib.nullcontext(planned)
+
+    def making(self, planned: Sequence[Planned]) -> AbstractContextManager[Sequence[LaunchAsk]]:
+        """What the runs of *planned* ask, each made in the step that asks its job (`request_jobs`), a raise there
+        unmaking them."""
+        return contextlib.nullcontext([each.ask for each in planned])
 
 
 @asynccontextmanager
@@ -240,14 +245,16 @@ async def _bound(stores: Stores, at: CampaignCycle, program: object | None) -> A
 
 class _Resume(_Start[StartRunPayload]):
     @asynccontextmanager
-    async def planned(self, label: str | None = None) -> AsyncIterator[list[Planned]]:  # noqa: ARG002 -- it names no root
+    async def planned(self) -> AsyncIterator[list[Planned]]:
         stores, payload = self.stores, self.payload
-        at = stores.campaigns.campaign_cycle(payload.hop)
+        at, step = stores.campaigns.campaign_cycle(payload.hop), payload.step_rounds
         if (after := payload.mode.from_round) is not None:
             stores.campaigns.rewind_enters(at.hop, after)
+        else:
+            after = stores.campaigns.standing_rounds(at.hop, moment=None).last_closed
         async with _bound(stores, at, self.program) as session:
-            plan = resolve_resume(session, at.campaign, session.bank.samples)
-            yield [Planned(plan, resume_ask(stores, at, payload.budget, payload.step_rounds))]
+            plan = resolve_resume(session, at.campaign, session.bank.samples, raised=payload.budget)
+            yield [Planned(plan, resume_ask(stores, at, payload.budget, None if step is None else (after or 0) + step))]
 
 
 class _Fork(_Start[ForkCyclePayload]):
@@ -262,22 +269,21 @@ class _Fork(_Start[ForkCyclePayload]):
         return parent, laid, LaunchAsk(None, parent.campaign, declared, sends, armed, payload.budget)
 
     @asynccontextmanager
-    async def planned(self, label: str | None = None) -> AsyncIterator[list[Planned]]:  # noqa: ARG002 -- it names no root
+    async def planned(self) -> AsyncIterator[list[Planned]]:
         parent, laid, ask = self.laid()
         async with _bound(self.stores, parent, self.program) as session:
-            forking = (laid, self.payload.budget)
-            yield [Planned(resolve_resume(session, parent.campaign, session.bank.samples, forking=forking), ask)]
+            samples, raised = session.bank.samples, self.payload.budget
+            yield [Planned(resolve_resume(session, parent.campaign, samples, raised=raised, forking=laid), ask)]
 
-    def cut(self, opening: Opening) -> None:
-        """Its cycle, in the step that gave *opening*'s job its place and its money, landed on its campaign's ceiling, so
-        no sibling reads it admitted and uncut; its job's exit withdraws one that never STARTs (`Opening`)."""
+    @contextmanager
+    def making(self, planned: Sequence[Planned]) -> Iterator[Sequence[LaunchAsk]]:
         stores, payload = self.stores, self.payload
         parent = stores.campaigns.campaign_cycle(payload.hop)
         fork = cut_operator_fork(stores, payload, cut_read(stores, parent, payload))
         try:
-            land_admitted(opening, parent._replace(cycle_id=fork.cycle_id))
+            yield [each.ask._replace(at=parent._replace(cycle_id=fork.cycle_id)) for each in planned]
         except BaseException:
-            opening.withdrawn(fork)
+            stores.campaigns.cleanup_stub_fork_if_empty(fork)
             raise
 
 
@@ -311,9 +317,11 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
             yield opened
 
     @asynccontextmanager
-    async def planned(self, label: str | None = None) -> AsyncIterator[list[Planned]]:
-        """What it mints: its named roots, else the one root its source declares, which stands in no campaign."""
+    async def planned(self) -> AsyncIterator[list[Planned]]:
+        """What it mints: its named roots, else the one root its source declares, which stands in no campaign. A
+        check-in's draft goes to its last, its turns having framed them all."""
         payload = self.payload
+        drafted = payload.draft_id if isinstance(payload, StartCheckinPayload) else None
         async with self._opened() as opened:
             session = opened.session
             if (asked := _roots_asked(self.stores, self.holders[0].dataset_name, payload, self.command_id)) is not None:
@@ -325,35 +333,71 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
                     campaign_name=asked.campaign_name,
                     compared=asked.compared,
                     copies=asked.copies,
-                    only=label,
                     start=opened.start,
                 )
             else:
                 laid, config = laid_session(session, opened.layers)
                 plans = [resolve_cycle_plan(laid, config, Optimize(), laid.bank.samples, start=opened.start)]
+            plans[-1] = replace(plans[-1], adopting=drafted)
             # A fenced root's plan declares the act's budget; any other's keeps its own, and this launch asks the act's.
             requested = Budget() if asked is not None and asked.fenced else payload.budget
             steps = payload.step_rounds if isinstance(payload, MintCampaignPayload) else None
-            planned = []
+            planned: list[Planned] = []
             for plan in plans:
                 refuse_untasked(plan, owed=(owed := description_owed(plan, self.task_text)))
                 config = effective_config(plan.spec, self.stores.root)
                 sends = sends_on(self.stores, config, plan.session.backend_client.connector)
-                ask = LaunchAsk(None, None, config.optimization.budget, sends, requested=requested, step_rounds=steps)
-                if owed is not None:
+                ask = LaunchAsk(
+                    None, None, config.optimization.budget, sends, requested=requested, pause_at_round=steps
+                )
+                # One call frames each root that owes it.
+                if owed is not None and drafted is None and all(each.ask.call is None for each in planned):
                     ask = ask._replace(call=await checkin_ask(_framing_asked(plan.session, owed), self.stores))
                 planned.append(Planned(plan, ask, opened))
             yield planned
 
-    async def minted(self, opening: Opening, planned: Planned, label: str | None) -> CycleHop:
-        """*planned*'s campaign, minted on *opening*'s job on the framing its launch paid for, once its source landed."""
-        assert planned.source is not None, "a mint plans on a source"
-        await asyncio.to_thread(planned.source.land)
-        plan, adopting = planned.plan, _adopted_draft(self, label)
-        async with framing_paid(plan, self.task_text, opening, adopting=adopting) as (draft_id, framing):
-            framed = replace(plan, session=plan.session.framed(framing))
-            (hop,) = [minted.hop async for minted in mint([framed], openings=[opening], adopting=draft_id)]
-            return hop
+    @asynccontextmanager
+    async def framed(self, planned: list[Planned]) -> AsyncIterator[list[Planned]]:
+        """*planned* on the framing its press pays: its door's `task_text` frames this act alone; its dataset's own
+        description is committed to the dataset under its framing claim, so a launch racing it waits there and reads that
+        framing. Asked after every refusal its plans owe, so a refused launch pays nothing. The draft it is paid on goes
+        at the block's end, which the first root it frames adopts."""
+        if (payer := next((each for each in planned if each.ask.call is not None), None)) is None:
+            yield planned
+            return
+        stores, session, task_text = self.stores, payer.plan.session, self.task_text
+        dataset, draft_id = session.measured_dataset, None
+        call, description = payer.ask.call, description_owed(payer.plan, task_text)
+        assert call is not None and description is not None, "a root asks the call its description owes"
+        with contextlib.ExitStack() as paid:
+            with await await_lock(stores.tenant_datasets.task_context_claim(dataset)):
+                framing = TaskDecomposition() if task_text else committed_task_context(stores, session.dataset)
+                if not framing:
+                    paid.enter_context(stores.drafts.discarding(draft_id := mint_draft_id()))
+                    make_dirs(stores.drafts.draft_dir(draft_id))
+                    async with paid_call(stores, call):
+                        framing = await _decomposed(session, draft_id, description)
+                    framing.check_budget(source=f"the framing of {'its task text' if task_text else dataset}")
+                    if not task_text:
+                        stores.tenant_datasets.save_task_context(dataset, framing)
+            yield [
+                each
+                if description_owed(each.plan, task_text) is None
+                else each._replace(
+                    plan=replace(each.plan.framed(framing), adopting=draft_id if each is payer else None),
+                    ask=each.ask._replace(call=None),
+                )
+                for each in planned
+            ]
+
+    @contextmanager
+    def making(self, planned: Sequence[Planned]) -> Iterator[Sequence[LaunchAsk]]:
+        plans, source = [each.plan for each in planned], planned[0].source
+        with minting(plans, source=source, command_id=self.command_id) as minted:
+            yield [
+                each.ask._replace(at=made.at, campaign=made.campaign)
+                for each, made in zip(planned, minted, strict=True)
+            ]
 
 
 # What a launch command files, whose job this module acts.
@@ -373,15 +417,14 @@ def start_of(
     """THE one constructor of a start, off its command's *payload*."""
     if isinstance(payload, StartRunPayload | ForkCyclePayload):
         at = stores.campaigns.campaign_cycle(payload.hop)
-        name = at.campaign.dataset_name
+        holder, on = CampaignLaunch(at.campaign.dataset_name, slot), at.hop.campaign_id
         if isinstance(payload, StartRunPayload):
-            return _Resume(stores, payload, command_id, (CampaignLaunch(name, slot),), at.hop, program)
-        holder, press = CampaignLaunch(name, slot, campaign_id=at.campaign.campaign_id), fork_press(stores, at, payload)
-        return _Fork(stores, press, command_id, (holder,), program=program)
+            return _Resume(stores, payload, command_id, (holder,), on, at.hop, program)
+        return _Fork(stores, fork_press(stores, at, payload), command_id, (holder,), on, program=program)
     if isinstance(payload, StartCheckinPayload):
         # Named for its queue by a draft's label alone (`DraftFile.dataset_name`); every decision reads the draft.
         draft = owned_draft(stores, payload.draft_id)
-        holder = CampaignLaunch(draft.dataset_name, slot, draft_id=draft.draft_id)
+        holder = CampaignLaunch(draft.dataset_name, slot)
     else:
         name = payload.dataset_name if documents else offered_dataset(stores, payload.dataset_name).name
         holder = CampaignLaunch(name, slot)
@@ -415,10 +458,8 @@ async def start_preview(stores: Stores, asked: StartCheckinPayload | MintCampaig
     assert isinstance(start, _Mint)
     try:
         async with start.asked() as planned:
-            plans, costs = [each.plan for each in planned], []
-            for plan in plans:
-                framed = description_owed(plan, start.task_text) is None
-                costs.append(await start_cost(plan, asked.budget, framed=framed))
+            plans = [each.plan for each in planned]
+            costs = [await start_cost(each.plan, asked.budget, framed=each.ask.call is None) for each in planned]
             price = unpriced = None
             try:
                 price = price_roots(plans, asked.budget, on=_priced_on(stores, asked)) if asked.roots else None
@@ -449,12 +490,12 @@ UNSENT_LOOKAHEAD = Said(
 
 
 async def begin(dispatched: Dispatched[Any]) -> LaunchAnswer:
-    """THE handler of every launch kind: refused what its place refuses, off disk, so no one waits on a backend to hear of
-    a deploy, then what its plan and its money do (`_Start.asked`), then asked at the one door (`request_jobs`), and
-    nothing else written: the rest is each job's (`job_act`), in its own process or at the door that asked
-    (`CommandCall.here`). One that waits holds neither place nor money, and its job takes them. Asking and starting are one
-    step, run to its end if its asker leaves, and any raise withdraws what it began (`Asked`). Called AFTER everything a
-    person types."""
+    """THE handler of every launch kind: refused what its place refuses, off disk, so no one waits on a backend to hear
+    of a deploy, then what its plan and its money do (`_Start.asked`), then paid its framing (`_Start.framed`), then made
+    and asked at the one door (`request_jobs`): the rest is each job's (`job_act`), in its own process or at the door that
+    asked (`CommandCall.here`). One that waits holds neither place nor money, and its job takes them. Its depth is
+    pressed for its job before any starts. Asking and starting each run to their end if their asker leaves, and any
+    raise withdraws what it began (`Asked`). Called AFTER everything a person types."""
     dispatcher, call = dispatched.dispatcher, dispatched.call
     stores, jobs = dispatcher.stores, dispatcher.job_registry
     command = LaunchCommand(dispatched.command_id, Asker.of(stores.identity), dispatched.door)
@@ -468,33 +509,39 @@ async def begin(dispatched: Dispatched[Any]) -> LaunchAnswer:
         documents=call.documents,
     )
 
-    def asked_of(asks: Sequence[LaunchAsk]) -> Asked:
+    def asked_of(planned: Sequence[Planned]) -> Asked:
         sweep(stores.root)
-        with request_jobs(
+        return request_jobs(
             stores=stores,
             job_registry=jobs,
             holder=start.holders,
-            asks=asks,
-            hop=start.hop,
+            asks=[each.ask for each in planned],
+            making=start.making(planned),
             command=command,
-            waits=len(asks) == 1 and not call.no_wait,
-        ) as asked:
-            if isinstance(dispatched, DispatchedToDraft):
-                # Its job's asked line holds the draft from here (`JobRegistry.draft_starts`); its act takes the claim again.
-                dispatched.claim.release()
-            for job in asked.jobs:
-                if call.here:
-                    jobs.adopt_here(job.job_id)
-                elif job.admitted:
-                    jobs.start(job.job_id)
-            jobs.promote()
-            return asked
+            waits=waits,
+        )
 
-    await asyncio.to_thread(refuse_place, stores, jobs, start.holders, start.hop)
+    def started() -> Asked:
+        for job in asked.jobs:
+            if call.here:
+                jobs.adopt_here(job.job_id)
+            elif job.admitted:
+                jobs.start(job.job_id)
+        jobs.promote()
+        return asked
+
+    waits = len(start.holders) == 1 and not call.no_wait
+    await asyncio.to_thread(refuse_place, stores, jobs, start.holders, start.campaign_id, start.hop, waits=waits)
     asked = Asked()
     try:
-        async with start.asked() as planned:
-            asked = await admitted_off_loop(functools.partial(asked_of, [each.ask for each in planned]))
+        async with start.asked() as planned, start.framed(planned) as framed:
+            asked = await admitted_off_loop(functools.partial(asked_of, framed))
+            if (depth := start.payload.lookahead) is not None:
+                (hop,) = [job.hop for job in asked.jobs]
+                assert hop is not None, "a launch holds a cycle"
+                pressed = SetSampleLookaheadPayload(address=hop.address, **dict(depth))
+                await dispatcher.dispatch(CommandCall(pressed, door=dispatched.door))
+            await admitted_off_loop(started)
     except BaseException as gone:
         await asked.withdraw(gone)
         raise
@@ -502,20 +549,20 @@ async def begin(dispatched: Dispatched[Any]) -> LaunchAnswer:
 
 
 async def cancel_launch(dispatcher: CommandDispatcher, launched: list[Job], door: Door) -> None:
-    """A launch's `cancel`, THE stop of a whole start at every door: each job in flight, one holding no cycle ended
-    (`JobRegistry.withdraw`), first, so no pause hands a root its turn, any other's run paused on the cycle it holds
-    now, keyed by the job so a retried cancel acts once. No job's refusal keeps the stop from the next; the first one
-    of a run still in flight is raised once every job was asked."""
+    """A launch's `cancel`, THE stop of a whole start at every door: each job in flight, one that waits ended
+    (`JobRegistry.cancel_queued`), any other's run paused on the cycle it holds now, keyed by the job so a retried cancel
+    acts once. No job's refusal keeps the stop from the next; the first one of a run still in flight is raised once every
+    job was asked."""
     jobs, workspace = dispatcher.job_registry, dispatcher.stores.campaigns.workspace
     live = [job for job in launched if jobs.in_flight(job)]
     for job in live:
         if not job.runs_in(workspace):
             raise ConflictError(f"{job.what} runs in a workspace this caller does not hold", code="task_uncancellable")
-    held = [job.job_id for job in live if not await asyncio.to_thread(jobs.withdraw, job.job_id)]
+    held = [job.job_id for job in live if not await asyncio.to_thread(jobs.cancel_queued, job.job_id)]
     refused: PotterError | None = None
     for job_id in held:
         while jobs.in_flight(job := jobs.known(job_id)):
-            assert job.hop is not None, "a job no withdrawal ended holds a cycle"
+            assert job.hop is not None, "a launch holds a cycle"
             pause = PauseCyclePayload(address=job.hop.address, reason="command cancelled")
             try:
                 await dispatcher.dispatch(CommandCall(pause, f"cancel:{job_id}", door=door))
@@ -542,39 +589,6 @@ def description_owed(plan: CyclePlan, task_text: str | None) -> str | None:
     return session.dataset.framing.description or None
 
 
-@asynccontextmanager
-async def framing_paid(
-    plan: CyclePlan, task_text: str | None, opening: Opening, *, adopting: str | None
-) -> AsyncIterator[tuple[str | None, TaskDecomposition]]:
-    """The draft a launch's mint adopts and the framing it files, for the block that mints: a Start's own (*adopting*,
-    its turns decomposed its task), else the one the decomposition it owes is paid on here, on its job's own hold
-    (*opening*'s, whose ask counted it: `_Start.planned`). Its door's *task_text* frames this campaign alone; its
-    dataset's own description is committed to the dataset under its framing claim, so a launch racing it waits there and
-    reads that framing. Asked after every refusal its plan owes, so a refused launch
-    pays nothing; a raise inside the block discards the draft paid on."""
-    session, framing = plan.session, plan.session.framing
-    if adopting is not None:
-        yield adopting, framing
-        return
-    stores, dataset, draft_id = session.store, session.measured_dataset, None
-    try:
-        if (description := description_owed(plan, task_text)) is not None:
-            with await await_lock(stores.tenant_datasets.task_context_claim(dataset)):
-                framing = TaskDecomposition() if task_text else committed_task_context(stores, session.dataset)
-                if not framing:
-                    draft_id = mint_draft_id()
-                    make_dirs(stores.drafts.draft_dir(draft_id))
-                    framing = await _decomposed(session, draft_id, description, opening)
-                    framing.check_budget(source=f"the framing of {'its task text' if task_text else dataset}")
-                    if not task_text:
-                        stores.tenant_datasets.save_task_context(dataset, framing)
-        yield draft_id, framing
-    except BaseException:
-        if draft_id is not None:
-            stores.drafts.discard(stores.drafts.hold(draft_id))
-        raise
-
-
 def _framing_asked(session: Launch, description: str) -> Consultation:
     # Each prompt field the chain's prompt nodes declare, once per node declaring it.
     fields = (f for node in session.pipeline_read.declared_schema().prompt_nodes() for f in node.prompt_fields)
@@ -586,9 +600,9 @@ def _framing_asked(session: Launch, description: str) -> Consultation:
     )
 
 
-async def _decomposed(session: Launch, draft_id: str, description: str, opening: Opening) -> TaskDecomposition:
+async def _decomposed(session: Launch, draft_id: str, description: str) -> TaskDecomposition:
     stores, asked = session.store, _framing_asked(session, description)
-    with checkin_readout(stores, draft_id), scoped(ledger=draft_ledger(stores, draft_id)), paying_call(opening):
+    with checkin_readout(stores, draft_id), scoped(ledger=draft_ledger(stores, draft_id)):
         answer, _ = await run_checkin(asked, stores)
     return TaskDecomposition.from_dict({**answer.task_context.model_dump(), "raw_description": description})
 
@@ -599,7 +613,7 @@ async def _taken(dispatcher: CommandDispatcher, parent: CycleHop, fork: CycleHop
     A parent no job holds is asked no pause: no run would take one, and its refusal would read on a trail whose asker
     never asked it. One no pause reaches stays as it stands, its refusal the pause's own outcome, on the parent's log."""
     if (holder := dispatcher.stores.campaigns.holder(parent)) is not None and (
-        await asyncio.to_thread(dispatcher.job_registry.cancel_queued, holder.job.job_id) is None
+        not await asyncio.to_thread(dispatcher.job_registry.cancel_queued, holder.job.job_id)
     ):
         pause = PauseCyclePayload(address=parent.address, reason=f"superseded by fork {fork.cycle_id}")
         with contextlib.suppress(RefusalError):
@@ -613,7 +627,7 @@ class _RootsAsked:
 
     roots: Sequence[RootStart]
     campaign_name: str
-    # One comparison, whatever its count: admitted all or none, each minted in its turn.
+    # One comparison, whatever its count: admitted all or none.
     compared: bool
     budget: Budget
     # Its one root is its source again, whole.
@@ -652,99 +666,13 @@ def _roots_asked(stores: Stores, dataset_name: str, payload: RootsPayload, comma
     return _RootsAsked(roots, named, compared=compared, copies=copies, fenced=fenced, budget=payload.budget)
 
 
-async def _root_turn(payload: RootsPayload, job: Job, label: str | None, jobs: JobRegistry, root: Root) -> None:
-    """A root mints in its turn, the order its act asked them in: once each before it STARTed or ended, read off
-    their lines. So its draw follows the ones filed before it, and a framing its dataset owes and a check-in's draft
-    are each one root's at a time, as when one act minted them in a row."""
-    order, command = [each.label for each in payload.roots], job.command
-    if not (before := set(order[: order.index(label)] if label in order else ())):
-        return
-
-    def turn(box: Box) -> bool | None:
-        waits = any(
-            isinstance(job.holder, CampaignLaunch) and job.holder.label in before and job.started_at is None
-            for job in box.jobs.values()
-            if not job.released and job.command == command
-        )
-        return None if waits else True
-
-    async with deaths_swept(root):
-        await jobs.until(turn)
-
-
-def _adopted_draft(start: _Mint, label: str | None) -> str | None:
-    """The draft this mint adopts, paid toward the cycle that adopts it: its one cycle, or its last root's, every root
-    before it having planned on the draft; one refused may be asked on it again, so it then stands."""
-    stores, payload = start.stores, start.payload
-    if not isinstance(payload, StartCheckinPayload):
-        return None
-    if not payload.roots:
-        return payload.draft_id
-    joined, book = campaign_asked(stores, payload.into, start.command_id, None), stores.commands.book()
-    asks = [filed.payload for r in refused_roots(stores, [joined]) if (filed := book.filing(r.command_id))]
-    owed = any(isinstance(ask, StartCheckinPayload) and ask.draft_id == payload.draft_id for ask in asks)
-    return None if owed or label != payload.roots[-1].label else payload.draft_id
-
-
-async def _cycle_of(start: _Resume | _Fork | _Mint, opening: Opening) -> CycleHop:
-    """The cycle *opening*'s job holds: the one it was asked on, else the one it cuts or mints here; a job that waited
-    takes its place and its money here, on its plan. A check-in's draft is held to its mint's end."""
-    jobs, job = opening.job_registry, opening.job_registry.known(opening.job_id)
-    if job.hop is not None and job.admitted:
-        return job.hop
-    label = holder.label if isinstance(holder := job.holder, CampaignLaunch) else None
-    if isinstance(start, _Mint):
-        await _root_turn(start.payload, job, label, jobs, start.stores.root)
-
-    def turn(planned: Planned) -> bool:
-        # Work asked already waits its turn at the gate, as long as it is held.
-        opening.stores.charges.ready()
-        with jobs.admission_gate():
-            jobs.refuse_withdrawn(job.job_id)
-            if (taken := claim_place(planned.ask, opening)) and isinstance(start, _Fork):
-                start.cut(opening)
-            return taken
-
-    drafted = start.payload.draft_id if isinstance(start.payload, StartCheckinPayload) else None
-    with contextlib.ExitStack() as held:
-        if drafted is not None:
-            held.callback(start.stores.drafts.claim(drafted).release)
-        async with start.planned(label) as (planned,):
-            if not job.admitted:
-                # To its end whatever cancels it: a cancel surfacing mid-turn would leave a fork no scope knows it cut.
-                taken, owed = await completing(asyncio.to_thread(turn, planned))
-                if owed is not None or not taken:
-                    raise owed or asyncio.CancelledError
-            if (hop := jobs.known(job.job_id).hop) is not None:
-                return hop
-            assert isinstance(start, _Mint), "a resume and a fork hold their cycle with their place"
-            return await start.minted(opening, planned, label)
-
-
-async def _unless_ended(jobs: JobRegistry, job_id: str, act: Awaitable[CycleHop]) -> CycleHop:
-    """*act*, its sends and waits cut where *job_id* is ended from outside before it holds a cycle
-    (`JobRegistry.withdraw`), whose refusal it then raises; no job holding a cycle is ended so."""
-    acting = asyncio.ensure_future(act)
-    ended = asyncio.create_task(jobs.until(lambda box: True if box.jobs[job_id].released else None))
-    try:
-        await asyncio.wait((acting, ended), return_when=asyncio.FIRST_COMPLETED)
-    finally:
-        for task in (acting, ended):
-            task.cancel()
-        await asyncio.gather(acting, ended, return_exceptions=True)
-    jobs.refuse_withdrawn(job_id)
-    return acting.result()
-
-
-def job_act(
-    program: object | None = None, rows: Sequence[Sample] | None = None, documents: DefinitionDocuments | None = None
-) -> JobAct:
+def job_act(program: object | None = None) -> JobAct:
     """THE act of a job for the command it names, handed to its run (`runner/entry.py::run_job`) by whoever runs it:
-    its own process, or the door that asked it (a host's on its own *program*, *rows* and *documents*). Read off its
-    lines and its command's filing alone: one whose filing is gone refuses, and its rung is asked again, as its asker's
-    account stands now. Its cycle held (`_cycle_of`), it is opened on what its backend serves now and drift-checked as a
-    resume's, and its depth press is filed before its START. A raise is its job's refusal (its exit), never the cycle's
-    stop: the cycle keeps the one it had."""
+    its own process, or the door that asked it (a host's on its own *program*). Read off its lines and its command's
+    filing alone: one whose filing is gone refuses, and its rung is asked again, as its asker's account stands now. A job
+    always runs a run that exists: its cycle is opened on what its backend serves now and drift-checked; one that waited
+    then takes its place (`claim_place`). A raise is its job's refusal (its exit), never the cycle's stop: the cycle
+    keeps the one it had."""
 
     @asynccontextmanager
     async def act(opening: Opening) -> AsyncIterator[Session]:
@@ -758,19 +686,24 @@ def job_act(
         dispatcher, payload = CommandDispatcher(stores, jobs), record.payload
         assert isinstance(payload, _Launched), "a job acts a launch"
         await dispatcher.require_rung(payload)
-        start = start_of(stores, payload, command.command_id, program=program, rows=rows, documents=documents)
-        hop = await _unless_ended(jobs, job.job_id, _cycle_of(start, opening))
+        hop = job.hop
+        assert hop is not None, "a launch holds a cycle"
         async with _bound(stores, at := stores.campaigns.campaign_cycle(hop), program) as bound:
             session = resumed_session(resolve_resume(bound, at.campaign, bound.bank.samples))
-            if isinstance(start, _Fork):
-                # It spends the arm's ceiling, so the campaign leaves its comparison.
-                stores.campaigns.act(start.payload.hop, ArmAct.FORK)
+            # One whose place went meanwhile leaves it, its job in line again.
+            if not (job.admitted or await asyncio.to_thread(claim_place, at, opening)):
+                raise asyncio.CancelledError
+            if (
+                (cut := stores.campaigns.load(hop, moment=None)) is not None
+                and (arm := cut.parent_cycle_id) is not None
+                and cut.fork is not None
+                and cut.fork.trigger in (ForkTrigger.OPERATOR_REWIND, ForkTrigger.OPERATOR_STEERED)
+                and ArmAct.FORK not in stores.campaigns.read(hop, ARM_ACTS)
+            ):
+                # Whichever launch first runs it spends the arm's ceiling, so the campaign leaves its comparison.
+                stores.campaigns.act(hop.model_copy(update={"cycle_id": arm}), ArmAct.FORK)
             if (parent := await asyncio.to_thread(untaken_parent, stores, hop)) is not None:
                 await _taken(dispatcher, parent, hop, command.door)
-            if payload.lookahead is not None:
-                # Before the walk's first cell, so an origin's cells are held ahead too.
-                pressed = SetSampleLookaheadPayload(address=hop.address, **dict(payload.lookahead))
-                await dispatcher.dispatch(CommandCall(pressed, door=command.door))
             yield session
 
     return act

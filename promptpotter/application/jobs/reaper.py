@@ -63,6 +63,7 @@ def _reap(stores: Stores) -> list[str]:
     """Each cycle of *stores*, then each inner tree one of its cycles owns: none nests by path. A
     cycle it cannot read is a fault it returns, and the rest are reaped all the same."""
     unread: list[str] = []
+    stores.drafts.sweep()
     gate = JobRegistry.attach(stores.jobs_dir).admission_gate
     for campaign_id in stores.campaigns.list_campaign_ids():
         for hop in stores.campaigns.campaign_cycle_hops(campaign_id):

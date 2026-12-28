@@ -13,7 +13,7 @@ import {
   sideTone,
 } from "@/lib/format";
 
-import { readPaired, refusalText } from "@/lib/derivations";
+import { readPaired } from "@/lib/derivations";
 import { Badge, DataTable, EstimateText, Said, type Column } from "@/components/ui";
 
 export function HeadToHeadVerdict({ h2h, evaluatorId }: { h2h: HeadToHead; evaluatorId: string }) {
@@ -29,15 +29,6 @@ export function HeadToHeadVerdict({ h2h, evaluatorId }: { h2h: HeadToHead; evalu
           graded by <code>{evaluatorId}</code>
         </span>
       </p>
-      {/* A root asked and never minted, by its label, with the refusal its job ended on. */}
-      {h2h.refused_roots.map((root) => (
-        <Said
-          key={root.label}
-          tone={root.said.tone}
-          label={root.said.label}
-          sub={`${root.refusal.code}: ${refusalText(root.refusal)}`}
-        />
-      ))}
       {h2h.notes.map((note) => (
         <p key={note} className="note-info">
           {note}

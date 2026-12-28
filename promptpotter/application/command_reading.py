@@ -2,26 +2,20 @@
 status, and for a launch each job it launched (its cycle's stop since the launch, worded by `STOP_REASON_INFO`, or how
 its job left before any run). The host's task, the `command` read and the `cancel` of a launch read it here."""
 
-import contextlib
-from collections.abc import Collection
 from functools import partial
 from typing import Literal, NamedTuple
 
-from promptpotter.application.cycle_addressing import resolve_subject
-from promptpotter.application.initialization.roots import campaign_asked
 from promptpotter.application.jobs.launcher.admission import PassStoppedError
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.command_effects import LaunchedJob
 from promptpotter.domain.command_events import CommandAckRecord, CommandRecord, CommandStatus
 from promptpotter.domain.command_kinds import CommandKind, NextAct, acts_filed, filable
-from promptpotter.domain.command_payloads import RootsPayload
-from promptpotter.domain.cycle_paths import CycleHop, Subject
-from promptpotter.domain.job import CampaignLaunch, Job
+from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.job import Job
 from promptpotter.domain.phases import (
     RUN_PHASE_INFO,
     STOP_REASON_INFO,
-    LaunchStage,
     PauseCause,
     RunPhase,
     RunState,
@@ -36,7 +30,7 @@ from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.store.campaign_store import CampaignWalk, UnreadRoot
 from promptpotter.infrastructure.store.command_log import FILER_DIED, VoidCause
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError, PotterError
+from promptpotter.shared.errors import ConflictError, NotFoundError, PotterError
 
 type TaskStatus = Literal["working", "input_required", "completed", "failed", "cancelled"]
 
@@ -125,9 +119,8 @@ def _on_cycle(stores: Stores, jobs: JobRegistry, job: Job) -> _JobRead:
         # The refusal its run closed its cycle on, as its END line filed it: the stop's words keep no code.
         return _JobRead(status, said + left, acts, refusal=jobs.refusal(job))
     if (refusal := jobs.refusal(job)) is not None:
-        # Never STARTed and stopped on request (withdrawn from the queue, interrupted in its opening): a cancel.
-        stopped = job.started_at is None and refusal.code == "command_cancelled"
-        return _JobRead(*_refused(job.what, refusal, stopped=stopped, left=left), refusal.next_acts, refusal=refusal)
+        read = _refused(job.what, refusal, stopped=job.withdrawn, left=left)
+        return _JobRead(*read, refusal.next_acts, refusal=refusal)
     if undone is not None:
         return _JobRead("failed", f"{job.what}: {undone}")
     return _JobRead("completed", f"{job.what}: returned")
@@ -170,8 +163,7 @@ class OwnedCommand(FrozenModel):
 
 def owned_command(stores: Stores, command_id: str) -> OwnedCommand:
     """*command_id* as the account's log holds it, whoever in the account filed it: a read is gated
-    by tenancy, as a reopen of the draft it was filed on is, so whoever may reopen a draft follows
-    the Start on it (`draft_build.py::HeldStart`); another account's log holds none of it."""
+    by tenancy; another account's log holds none of it."""
     book = stores.commands.book()
     filed, status = book.filing(command_id), book.status(command_id)
     if filed is None or status is None:
@@ -202,27 +194,6 @@ def launched_jobs(jobs: JobRegistry, owned: OwnedCommand) -> list[Job]:
     return jobs.launched_by(owned.filed.command_id, principal_id=owned.filed.issued_by.id)
 
 
-class RefusedRoot(FrozenModel):
-    """A root asked of *campaign_name* that was never minted, by the label its job filed: the refusal its job's END line
-    filed, whole, and the command that asked it."""
-
-    campaign_name: str
-    label: str
-    command_id: str
-    refusal: Refusal
-    # Its head line; each surface words `refusal` beneath it with its own verbs.
-    said: Said
-
-
-def _campaign_name_of(stores: Stores, asked: RootsPayload, command_id: str) -> str:
-    """The name its roots were asked under, as its act named it; a copy whose source is gone names its act's."""
-    source = None
-    if asked.copies and (address := asked.roots[0].from_) is not None:
-        with contextlib.suppress(NotFoundError, OperatorInputError):
-            source = stores.campaigns.campaign(resolve_subject(stores, Subject.parse_address(address)).campaign_id)
-    return campaign_asked(stores, asked.into, command_id, source)
-
-
 class StandingRoot(NamedTuple):
     root: Campaign
     # Its line's cycle now, and how that one runs.
@@ -235,12 +206,9 @@ class StandingRoot(NamedTuple):
 
 
 class CampaignRoots(NamedTuple):
-    """Every root of a campaign, each in one place by its name there: standing, asked and in flight with none standing
-    yet, refused before it minted, or standing with records that could not be read."""
+    """Every root of a campaign by its name there, one whose records could not be read apart."""
 
     standing: dict[str, StandingRoot]
-    opening: dict[str, LaunchStage]
-    refused: list[RefusedRoot]
     unread: dict[str, UnreadRoot]
 
 
@@ -257,50 +225,7 @@ def roots_read(stores: Stores, campaign_name: str) -> CampaignRoots:
     standing = {name: one for name, one in read.items() if one is not None}
     named = {root.campaign_id: name for name, root in held.items()}
     unread |= {named[at]: UnreadRoot(at, fault) for at, fault in walk.unreadable.items()}
-    unminted = unminted_roots(stores, [campaign_name])
-    opening = {label: stage for (_, label), stage in unminted.items() if not isinstance(stage, RefusedRoot)}
-    refused = [root for root in unminted.values() if isinstance(root, RefusedRoot)]
-    return CampaignRoots(standing, opening, refused, unread)
-
-
-def refused_roots(stores: Stores, campaign_names: Collection[str]) -> list[RefusedRoot]:
-    return [root for root in unminted_roots(stores, campaign_names).values() if isinstance(root, RefusedRoot)]
-
-
-def unminted_roots(stores: Stores, campaign_names: Collection[str]) -> dict[tuple[str, str], LaunchStage | RefusedRoot]:
-    """Each label of *campaign_names* asked and minted by none, by campaign and label in the order asked, as its newest
-    ask reads off the account's filings and their jobs' lines: its stage while its job is in flight, else the refusal
-    it ended on before it minted. A label is minted once its newest ask's root filed its first membership line, wherever
-    that root stands since, or a root of its campaign bears it now; one withdrawn on request is none."""
-    jobs, book = JobRegistry.attach(stores.jobs_dir), stores.commands.book()
-    asked: dict[tuple[str, str], LaunchStage | RefusedRoot | None] = {}
-    for _, filed in book.lines():
-        if not isinstance(payload := filed.payload, RootsPayload) or not payload.roots:
-            continue
-        if (campaign_name := _campaign_name_of(stores, payload, filed.command_id)) not in campaign_names:
-            continue
-        if book.status(filed.command_id) == "rejected":
-            continue
-        for job in jobs.launched_by(filed.command_id, principal_id=filed.issued_by.id):
-            if not isinstance(job.holder, CampaignLaunch) or (label := job.holder.label) is None:
-                continue
-            seat = campaign_name, label
-            asked[seat] = None
-            # Its job lands on its cycle a moment before its mint files that line.
-            if job.hop is not None and book.root_line(stores.campaigns.root_subject(job.hop.campaign_id)) is not None:
-                continue
-            if jobs.in_flight(job):
-                asked[seat] = RunPhase.QUEUED if job.in_line else RunPhase.STARTING
-            elif job.hop is None and (refusal := jobs.refusal(job)) is not None and refusal.code != "command_cancelled":
-                asked[seat] = RefusedRoot(
-                    campaign_name=campaign_name,
-                    label=label,
-                    command_id=filed.command_id,
-                    refusal=refusal,
-                    said=Said(key="refused_root", tone="warn", label=f"Root {label} was never minted"),
-                )
-    borne = {(name, label) for name in campaign_names for label in stores.campaigns.roots(name).ids}
-    return {seat: root for seat, root in asked.items() if root is not None and seat not in borne}
+    return CampaignRoots(standing, unread)
 
 
 def read_command(stores: Stores, jobs: JobRegistry, command_id: str) -> CommandReading:

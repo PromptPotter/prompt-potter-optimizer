@@ -117,7 +117,7 @@ def launch_header(session: Session) -> list[str]:
 
 class CheckinReadout(Projection):
     """A readout's lines, on disk and to one sink: a check-in's are its calls' narrated rows, and its mint's cycle
-    writes on after them (`draft_store.py::DraftStore.become`)."""
+    writes on after them (`draft_store.py::DraftStore.copy_onto`)."""
 
     derives = "readout.log"
     # The kinds whose line is their narrated row alone.

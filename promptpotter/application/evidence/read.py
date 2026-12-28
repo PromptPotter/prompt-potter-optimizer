@@ -8,7 +8,7 @@ from typing import NamedTuple
 from pydantic import Field
 
 from promptpotter.application.bench.difficulty import JudgingRuler, restamped
-from promptpotter.application.command_reading import RefusedRoot, roots_read, unminted_roots
+from promptpotter.application.command_reading import roots_read
 from promptpotter.application.evidence.comparison import (
     ArmReplicate,
     Comparability,
@@ -573,22 +573,19 @@ def located(stores: Stores, subjects: Iterable[Subject]) -> Locations:
 
 def _beside(at: RootRead) -> FoldedLogs:
     """Its campaign's, and those of every root it stands beside, as the campaign's one reading holds them
-    (`command_reading.py::roots_read`): what holds each standing one, and each unminted one's place, off the box log."""
+    (`command_reading.py::roots_read`): what holds each standing one, off the box log."""
     own = {at.campaign.campaign_id}
     if (line := at.stores.campaigns.standing(at.campaign)) is None:
         return spend_logs(at.stores, own)
     roots = roots_read(at.stores, line.campaign_name)
     standing = roots.standing.values()
-    unminted = unminted_roots(at.stores, [line.campaign_name])
-    places = ((seat, root.command_id if isinstance(root, RefusedRoot) else root) for seat, root in unminted.items())
     return FoldedLogs.of(
         (
             spend_logs(
                 at.stores,
                 own | {one.campaign_id for one in roots.unread.values()} | {one.root.campaign_id for one in standing},
             ),
-            FoldedLogs((), unmarked=tuple(places)),
-            # The box log marks both: *at* stands here, so one of these names it.
+            # The box log marks them: *at* stands here, so one of these names it.
             *(producer_of(at.stores, one.live) for one in standing),
         )
     )

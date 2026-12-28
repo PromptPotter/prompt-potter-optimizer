@@ -63,7 +63,7 @@ def owned_draft(stores: Stores, draft_id: str) -> DraftFile:
 
 
 def draft_ledger(stores: Stores, draft_id: str) -> CycleEventLog:
-    """What a draft's resolver turn bills, which Start moves into the root cycle it mints."""
+    """What a draft's resolver turn bills, which Start copies onto the root cycle it mints."""
     return CycleEventLog.open(CycleDir(stores.drafts.draft_dir(draft_id)))
 
 

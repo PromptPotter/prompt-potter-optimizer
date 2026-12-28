@@ -72,7 +72,7 @@ def shared_ceiling(built_stores: Stores) -> _SharedCeiling:
         at = _at(built_stores, fork)
         ask = LaunchAsk(at, at.campaign, Budget(usd=usd), _CELLS, requested=Budget(usd=usd))
         holder = CampaignLaunch("ds1", slot="machine")
-        (opening,) = request_jobs(stores=built_stores, job_registry=shared, holder=holder, hop=fork, asks=(ask,))
+        (opening,) = request_jobs(stores=built_stores, job_registry=shared, holder=holder, asks=(ask,))
         return shared.known(opening.job_id), opening.granted
 
     def share(minted_root: HeldBudget) -> float | None:

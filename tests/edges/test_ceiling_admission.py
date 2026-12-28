@@ -64,7 +64,6 @@ def test_forks_launched_side_by_side_hold_one_ceiling_between_them(
             stores=built_stores,
             job_registry=shared,
             holder=CampaignLaunch("ds1", slot="host"),
-            hop=fork_c,
             asks=(LaunchAsk(at, at.campaign, declared, _CELLS, armed=armed),),
         )
         async with contextlib.AsyncExitStack() as closing:

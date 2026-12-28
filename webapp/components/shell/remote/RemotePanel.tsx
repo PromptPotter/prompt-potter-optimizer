@@ -1,5 +1,6 @@
 import { Term } from "@/components/ui";
 import { RunLimitsControl } from "@/components/shell/remote/RunLimitsControl";
+import type { CapDrafts } from "@/lib/hooks/useCapDrafts";
 import { useEntry } from "@/lib/hooks/useRegistry";
 import { useViewedDashboard } from "@/lib/state/dashboard";
 import { useViewed } from "@/lib/state/workspace";
@@ -20,7 +21,7 @@ function Provenance() {
   );
 }
 
-export function RemotePanel({ cmd }: { cmd: RemoteCommand }) {
+export function RemotePanel({ cmd, boxes }: { cmd: RemoteCommand; boxes: CapDrafts }) {
   const entry = useEntry(useViewed()?.address ?? null);
   const { dash } = useViewedDashboard();
   if (!dash) return null;
@@ -32,7 +33,7 @@ export function RemotePanel({ cmd }: { cmd: RemoteCommand }) {
         <div className="section-title">
           Finishing criteria <span className="section-aside">whichever trips first</span>
         </div>
-        <RunLimitsControl caps={dash.caps.caps} overshoot={dash.run_limits.overshoot} overshot={dash.overshot} />
+        <RunLimitsControl caps={dash.caps.caps} boxes={boxes} overshoot={dash.run_limits.overshoot} overshot={dash.overshot} />
       </div>
     </div>
   );

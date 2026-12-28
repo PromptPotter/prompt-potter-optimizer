@@ -9,6 +9,7 @@ from typing import ClassVar, NamedTuple, assert_never, get_args
 from promptpotter.domain.cycle_line import NamedSpan, RecordClasses
 from promptpotter.domain.records.money import (
     Bill,
+    BillsLanded,
     CallPrice,
     Granted,
     HeldOn,
@@ -38,7 +39,7 @@ from promptpotter.domain.spend import (
     usd_sum,
 )
 
-MoneyRecord = Hold | Bill | Release | Refund | Granted | SpentBefore | ReplayMetered | TokenUsageRecord
+MoneyRecord = Hold | Bill | Release | Refund | Granted | SpentBefore | ReplayMetered | BillsLanded | TokenUsageRecord
 
 
 class BookedPrice(NamedTuple):
@@ -70,7 +71,7 @@ class Money(NamedTuple):
     # Each hold at its latest bound, while open or while a kept hold or an unreported send names
     # it; a claim for good, so a stop reads what its run's line claimed.
     holds: dict[str, Hold]
-    # Each claim, campaign name's hold and ceiling `holds` keeps, by its subject (`on`, `ledger`, `job`): its id.
+    # Each claim and ceiling `holds` keeps, by its subject (`on`, `ledger`, `job`): its id.
     by_subject: dict[tuple[HeldOn, str | None, str | None], str]
     # What was drawn under each kept hold, by every call beneath it.
     drawn: dict[str, Spend[BookKey]]
@@ -121,13 +122,13 @@ class Money(NamedTuple):
         return self._replace(open={h: o for h, o in self.open.items() if held(o)})
 
     def of_subject(self, on: HeldOn, ledger: str, job: str | None = None) -> Hold | None:
-        """The claim, name's hold or ceiling (*job* ``None``) the book keeps on *ledger*, closed or not."""
+        """The claim or ceiling (*job* ``None``) the book keeps on *ledger*, closed or not."""
         hold_id = self.by_subject.get((on, ledger, job))
         return None if hold_id is None else self.holds[hold_id]
 
     def refiling(self, hold: Hold) -> Hold:
-        """*hold* under the id the book filed for its subject (`of_subject`), else as minted: THE door a claim, a
-        name's hold or a ceiling is filed through, so a subject keeps one id however its ledger is spelled."""
+        """*hold* under the id the book filed for its subject (`of_subject`), else as minted: THE door a claim
+        or a ceiling is filed through, so a subject keeps one id however its ledger is spelled."""
         filed = self.by_subject.get((hold.on, hold.ledger, hold.job))
         return hold if filed is None else hold.model_copy(update={"hold_id": filed})
 
@@ -188,7 +189,7 @@ class Money(NamedTuple):
 
 
 class Claimants:
-    """By a claim's subject (`Hold.ledger`: a cycle's ledger or a campaign's name), the job whose claim of it the book
+    """By a claim's subject (`Hold.ledger`: a cycle's ledger), the job whose claim of it the book
     filed last: its holder while in flight (`holders.py::holder_of`), held or not. Its own fold, off the book's holds
     alone, so a run state's one claim folds no money."""
 
@@ -268,6 +269,9 @@ class MoneyFold:
                 self._pay(record.timestamp, BookKey(None, "host"), record.spent.bills)
             case ReplayMetered():
                 self._replayed(record)
+            case BillsLanded():
+                self._filed[record.onto] = self._filed.pop(record.ledger, Spend())
+                self._overshot[record.onto] = self._overshot.pop(record.ledger, NO_OVERSHOOT)
             case TokenUsageRecord():
                 self._call(record)
             case _:
