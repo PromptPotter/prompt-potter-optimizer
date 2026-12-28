@@ -59,7 +59,7 @@ from promptpotter.infrastructure.llm.telemetry import (
     RecordedSpend,
     call_price,
     campaign_priced,
-    claim_campaign_price,
+    claim_replay,
     filed_kind,
     token_usage_record,
 )
@@ -781,7 +781,7 @@ def meter_replay(key: str, spent: Sequence[RecordedSpend], what: str, seconds: M
         )
         for part, one in zip(parts, spent, strict=True)
     )
-    if claim_campaign_price(key, *usage) and spent and book is not None:
+    if claim_replay(key, *usage) and spent and book is not None:
         metered = ((part, one.price, one.bound) for part, one in zip(parts, spent, strict=True))
         book.file_replay(bound_ledger("a replay").path, *metered)
 

@@ -767,9 +767,14 @@ def _on_menu(knobs: StrictModel, key: str, field: Mapping[str, Any], menu: Seque
     return {k: v for k, v in field.items() if k == "description"} | {"type": json_type, "enum": values}
 
 
+@functools.cache
+def _knob_schema(knobs: type[StrictModel]) -> dict[str, Any]:
+    return knobs.model_json_schema()
+
+
 def _knob_fields(member: NodeMember) -> dict[str, dict[str, Any]]:
     """Each knob that can be a lever, one whose schema states one type (`param_arm`), by that schema."""
-    fields = member.knobs.model_json_schema().get("properties", {})
+    fields = _knob_schema(member.knobs).get("properties", {})
     return {
         key: {k: v for k, v in field.items() if k != "title"}
         for key, field in fields.items()
@@ -909,11 +914,9 @@ def _carrying_knobs(
             nodes.append(node)
             continue
         dumped = _knobs(member, node.kind, declared.nodes[node.name].config.laid_keys()).model_dump(mode="json")
-        knob_schema = member.knobs.model_json_schema()
-        knob_schema["properties"] = {
-            key: {**prop, "default": dumped[key]} for key, prop in knob_schema["properties"].items()
-        }
-        nodes.append(node.model_copy(update={"knob_schema": knob_schema}))
+        held = _knob_schema(member.knobs)
+        props = {k: {**prop, "default": dumped[k]} for k, prop in held["properties"].items()}
+        nodes.append(node.model_copy(update={"knob_schema": {**held, "properties": props}}))
     return schema.model_copy(update={"declared_nodes": nodes})
 
 

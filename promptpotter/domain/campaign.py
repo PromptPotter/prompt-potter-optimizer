@@ -243,6 +243,8 @@ LIFECYCLE_STATUS_LABELS: Worded[LifecycleStatus, str] = Worded(
     {"active": "Active", "archived": "Archived", "deleted": "Deleted"}
 )
 type LifecycleFilter = Literal["active", "archived", "deleted", "all"]
+# What a listing filter picks: a stored lifecycle, or the open check-ins no manifest holds.
+type ListingLifecycle = Literal["unstarted", "active", "archived", "deleted", "all"]
 
 
 type CampaignRefusalCode = Literal["campaign_not_active", "definition_unread", "connector_moved"]

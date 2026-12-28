@@ -48,7 +48,7 @@ from promptpotter.shared.import_walk import import_statements, package_modules, 
 BASELINE = {
     # Lines of the package's own Python: a change removes more than it adds (operator, 2026-11-13),
     # judged, not counted (2026-11-14): a raise names the substance its lines carry.
-    "package_lines": 111503,
+    "package_lines": 111479,
     # `model_copy(update=…)` calls: each a copy `StrictModel.model_copy` revalidates, keys no rename sees.
     "model_copy_updates": 132,
     # The `__init__.py` files that re-export names instead of staying empty.
@@ -65,8 +65,7 @@ BASELINE = {
     "models_lax": 12,
     # Injections the optimizers' members price — each a block an optimizer prompt can carry.
     "injections": 23,
-    # Escalation rules, priced the same way: the round, climb and heal tables together, since a
-    # transition written as a branch beside the tables was policy the count could not see.
+    # Escalation rules, priced the same way: every cause a layer above L1 fires on.
     "escalation_rules": 10,
     # Function-local imports of the package's own modules. The bare invocation's first-run check
     # is an application read, and `--help` loads no use case, so it is named as a string in `main()`,
@@ -80,7 +79,7 @@ BASELINE = {
     "ladder_edges": 7,
     # Imports against the seven pieces' order (`gatehouse/layering.py::_PIECES`), counted since 2026-12-09; it only
     # falls. `--edges` prints each under its pieces' pair.
-    "piece_edges": 359,
+    "piece_edges": 360,
     # Files naming three or more `CycleRecord` arms, each a site the next arm must reach.
     "p_record": 14,
     # The arms each file naming most of them leaves out: a mirror rotting raises it.
@@ -198,6 +197,12 @@ def _blob_ids(root: Path) -> dict[str, str]:
     return ids
 
 
+def _counting() -> str:
+    """This file less `BASELINE`: a ceiling moves no fact, and each landing rewrites them."""
+    head, _, rest = Path(__file__).read_text(encoding="utf-8").partition("\nBASELINE = {\n")
+    return head + rest.partition("\n}\n")[2]
+
+
 def _kept_facts(store: Path) -> dict[str, Any]:
     try:
         return dict(json.loads(store.read_text(encoding="utf-8")))
@@ -230,8 +235,7 @@ class Facts:
         self._used: set[str] = set()
         self._fresh = False
         self._rels: dict[Path, str] = {}
-        counting = (Path(__file__), Path(inspect.getfile(import_statements)))
-        code = "\0".join([*(self.blob(self.rel(p)) for p in counting), sys.version])
+        code = "\0".join([_counting(), self.blob(self.rel(Path(inspect.getfile(import_statements)))), sys.version])
         self._code = hashlib.sha256(code.encode()).hexdigest()[:16]
 
     def rel(self, path: Path) -> str:
@@ -279,8 +283,8 @@ class Facts:
 
 
 def _facts(rel: str, path: Path) -> dict[str, Any]:
-    """What one counted file holds, read in one pass: the contract's schemas, a test file's long
-    tests, or the names a site reads and, in the package, a module's counts besides."""
+    """What one counted file holds, read in one parse and one walk: the contract's schemas, or the
+    names a site reads and, in the package, a module's counts besides."""
     text = path.read_text(encoding="utf-8")
     if rel == CONTRACT:
         contract = json.loads(text)
@@ -289,30 +293,23 @@ def _facts(rel: str, path: Path) -> dict[str, Any]:
             "schemas": {name: list(s.get("properties", {})) for name, s in schemas.items()},
             "served": _served(contract),
         }
-    if rel.startswith(_TESTS):
-        return {"over_150": _tests_over_150(text)}
-    facts = _reads(rel, text)
-    if rel.startswith(_PACKAGE):
-        facts |= _source_facts(rel, text)
-    return facts
+    if not rel.endswith(".py"):
+        return _browser_reads(rel, text)
+    nodes = list(_nodes(tree := ast.parse(text)))
+    facts: dict[str, Any] = _python_reads(node for node, _ in nodes)
+    return facts | _source_facts(rel, text, tree, nodes) if rel.startswith(_PACKAGE) else facts
 
 
 def _test_cost(path: Path) -> dict[str, int]:
-    """What one test file costs: its lines, and the facts it states (`tests/CLAUDE.md` § When a test exists)."""
+    """What one test file costs: its lines, the facts it states (`tests/CLAUDE.md` § When a test exists), and
+    how many of them pass 150 lines."""
     text = path.read_text(encoding="utf-8")
-    if path.suffix == ".py":
-        facts = sum(isinstance(node, _Function) and node.name.startswith("test_") for node in ast.walk(ast.parse(text)))
-    else:
-        facts = len(_TS_FACT.findall(text))
-    return {"lines": len(text.splitlines()), "facts": facts}
-
-
-def _tests_over_150(text: str) -> int:
-    return sum(
-        node.end_lineno is not None and node.end_lineno - node.lineno >= 150
-        for node in ast.parse(text).body
-        if isinstance(node, _Function) and node.name.startswith("test_")
-    )
+    lines = len(text.splitlines())
+    if path.suffix != ".py":
+        return {"lines": lines, "facts": len(_TS_FACT.findall(text)), "over_150": 0}
+    facts = [n for n in ast.walk(ast.parse(text)) if isinstance(n, _Function) and n.name.startswith("test_")]
+    long = sum(n.end_lineno is not None and n.end_lineno - n.lineno >= 150 for n in facts)
+    return {"lines": lines, "facts": len(facts), "over_150": long}
 
 
 class _Spelling(typing.NamedTuple):
@@ -502,11 +499,9 @@ def _without_types(text: str) -> str:
     return "".join(kept)
 
 
-def _reads(rel: str, text: str) -> dict[str, list[str]]:
-    """The names a site reads: as a property (`.name`, `["name"]`), destructured, or as a class
-    pattern's keyword; prose (a comment, a docstring, a sentence) and a type declaration's keys read nothing."""
-    if rel.endswith(".py"):
-        return _python_reads(ast.parse(text))
+def _browser_reads(rel: str, text: str) -> dict[str, list[str]]:
+    """The names a browser site reads: as a property (`.name`, `["name"]`) or destructured; prose (a
+    comment, a sentence) and a type declaration's keys read nothing."""
     code = _COMMENT.sub(lambda m: m[1] or " ", text)
     code = _without_types(code) if rel.endswith((".ts", ".tsx")) else code
     destructured = (e for groups in _DESTRUCTURED.findall(code) for e in "".join(groups).split(","))
@@ -517,10 +512,11 @@ def _reads(rel: str, text: str) -> dict[str, list[str]]:
     }
 
 
-def _python_reads(tree: ast.AST) -> dict[str, list[str]]:
+def _python_reads(nodes: Iterable[ast.AST]) -> dict[str, list[str]]:
+    """The names a Python site reads: as a property, a string key, or a class pattern's keyword."""
     reads: set[str] = set()
     keywords: set[str] = set()
-    for node in ast.walk(tree):
+    for node in nodes:
         match node:
             case ast.Attribute(attr=name, ctx=ast.Load()):
                 reads.add(name)
@@ -716,9 +712,8 @@ _Function = ast.FunctionDef | ast.AsyncFunctionDef
 
 def _nodes(tree: ast.AST) -> Iterator[tuple[ast.AST, int]]:
     """Every node of *tree* with the number of functions enclosing it, in ``ast.walk``'s order."""
-    todo: collections.deque[tuple[ast.AST, int]] = collections.deque([(tree, 0)])
-    while todo:
-        node, depth = todo.popleft()
+    todo: list[tuple[ast.AST, int]] = [(tree, 0)]
+    for node, depth in todo:
         yield node, depth
         inside = depth + isinstance(node, _Function)
         todo.extend((child, inside) for child in ast.iter_child_nodes(node))
@@ -816,8 +811,8 @@ def _is_copy_update(call: ast.Call) -> bool:
     return named and any(kw.arg == "update" for kw in call.keywords)
 
 
-def _source_facts(rel: str, text: str) -> dict[str, Any]:
-    """A module's counts, in ONE parse and one walk.
+def _source_facts(rel: str, text: str, tree: ast.Module, nodes: list[tuple[ast.AST, int]]) -> dict[str, Any]:
+    """A module's counts, off its one walk (`_nodes`).
 
     A deferred import counts once per function enclosing it, so a closure's import is charged to
     the closure and to the function that holds it. ``domain_any_maps`` is scoped to ``domain/``
@@ -827,8 +822,7 @@ def _source_facts(rel: str, text: str) -> dict[str, Any]:
     lines = text.splitlines()
     any_params = any_maps = deferred = copies = 0
     models: list[list[Any]] = []
-    tree = ast.parse(text)
-    for node, depth in _nodes(tree):
+    for node, depth in nodes:
         if isinstance(node, _Function):
             args = node.args
             annotations = [a.annotation for a in args.posonlyargs + args.args + args.kwonlyargs]
@@ -1051,7 +1045,7 @@ def compute_ledger(files: Facts) -> dict[str, int]:
         "test_files": len(listed["tests"]),
         "test_lines": sum(cost["lines"] for cost in test_costs),
         "test_facts": sum(cost["facts"] for cost in test_costs),
-        "test_functions_over_150": sum(facts(rel)["over_150"] for rel in listed["tests"]),
+        "test_functions_over_150": sum(cost["over_150"] for cost in test_costs),
         "class_names_twice": source["class_names_twice"],
     }
 

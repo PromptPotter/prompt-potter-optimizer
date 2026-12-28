@@ -662,9 +662,6 @@ class UnstartedCampaign(_HierarchyEntry):
     delete: DeleteAct = DeleteAct.of(CommandKind.DISCARD_DRAFT)
 
 
-# What a listing filter picks: a stored lifecycle, or the open check-ins no manifest holds.
-type ListingLifecycle = Literal["unstarted", "active", "archived", "deleted", "all"]
-
 ListedCampaign = Annotated[StartedCampaign | UnstartedCampaign, Field(discriminator="entry_kind")]
 
 

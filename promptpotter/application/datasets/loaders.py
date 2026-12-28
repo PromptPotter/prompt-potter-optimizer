@@ -1,9 +1,10 @@
 import annotationlib
+import functools
 import json
 import random
 import sys
 import typing
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Container, Mapping
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path
@@ -22,9 +23,10 @@ from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.infrastructure.dataset_hub import source_file, source_rows
 from promptpotter.infrastructure.store.dataset_access import MATERIALIZED_PANEL_FILE, PANEL_STAMP_FILE
 from promptpotter.infrastructure.store.io import unlink_robust, write_bytes
+from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError
-from promptpotter.shared.hashing import ADDRESS_HEX, normalized_defs, stable_hash
+from promptpotter.shared.hashing import ADDRESS_HEX, normalized_tree, stable_hash, top_level_defs
 
 Row = dict[str, Any]
 Drawn = tuple[str, str]
@@ -154,19 +156,26 @@ BANK_RECIPES: dict[str, Callable[[Source], BankLoader]] = {"columns": _columns, 
 
 
 def _source_identity(recipe: Callable[..., object], src: Source) -> str:
-    """What *recipe* run on *src* measures: the `source:` section as data, the seed, and the code the
-    recipe calls, prose stripped (`hashing.py::normalized_defs`), digested def by def."""
-    code = []
-    for module, name in sorted(_reached(recipe, set())):
-        defs = normalized_defs(Path(str(sys.modules[module].__file__)).read_text("utf-8"))
-        if name in defs:
-            code.append((module, name, defs[name]))
-        elif not name.startswith("__"):
-            raise ValueError(f"`{module}.{name}` is code a recipe runs and holds no top-level def to digest")
+    """What *recipe* run on *src* measures: the `source:` section as data, the seed, and the code the recipe calls."""
     return stable_hash(
-        [stable_hash(code), BANK_SEED, src.recipe, src.kind.value, src.repo, src.rev, dict(src.params)],
+        [_recipe_code(recipe), BANK_SEED, src.recipe, src.kind.value, src.repo, src.rev, dict(src.params)],
         length=ADDRESS_HEX,
     )
+
+
+@functools.cache
+def _recipe_code(recipe: Callable[..., object]) -> str:
+    """The code *recipe* calls, prose stripped, digested def by def, once per process: it runs what it imported."""
+    held = functools.cache(lambda module: top_level_defs(Path(str(sys.modules[module].__file__)).read_text("utf-8")))
+    # A statement binding several names is stripped once, since the strip is in place.
+    normal = functools.cache(normalized_tree)
+    code = []
+    for module, name in sorted(_reached(recipe, set(), held)):
+        if name in (defs := held(module)):
+            code.append((module, name, normal(defs[name])))
+        elif not name.startswith("__"):
+            raise ValueError(f"`{module}.{name}` is code a recipe runs and holds no top-level def to digest")
+    return stable_hash(code)
 
 
 def cut_identity(src: Source) -> str:
@@ -199,9 +208,11 @@ def _annotated(annotation: object) -> list[type]:
     )
 
 
-def _reached(value: object, seen: set[object], package: str = "") -> set[tuple[str, str]]:
+def _reached(
+    value: object, seen: set[object], held: Callable[[str], Container[str]], package: str = ""
+) -> set[tuple[str, str]]:
     """The `(module, top-level name)` of every def whose code *value* runs, through the globals it
-    names, its nested code, closures, the members and annotated classes of a class, within the
+    names (*held* a module's), its nested code, closures, the members and annotated classes of a class, within the
     top-level package of the first value (a dependency's version is the install's, not the recipe's)."""
     if not isinstance(value, FunctionType | type) or value in seen:
         return set()
@@ -214,7 +225,6 @@ def _reached(value: object, seen: set[object], package: str = "") -> set[tuple[s
     if isinstance(value, type):
         parts = [getattr(m, "fget", None) or getattr(m, "__func__", m) for m in list(vars(value).values())]
     else:
-        defs = normalized_defs(Path(str(sys.modules[module].__file__)).read_text("utf-8"))
         parts = [cell.cell_contents for cell in value.__closure__ or ()]
         parts += [
             cls
@@ -228,10 +238,10 @@ def _reached(value: object, seen: set[object], package: str = "") -> set[tuple[s
                 if name in value.__globals__:
                     named = value.__globals__[name]
                     parts.append(named)
-                    if name in defs and not isinstance(named, FunctionType | type):
+                    if name in held(module) and not isinstance(named, FunctionType | type):
                         reached.add((module, name))
             codes.extend(c for c in code.co_consts if isinstance(c, CodeType))
-    return reached.union(*(_reached(part, seen, package) for part in parts))
+    return reached.union(*(_reached(part, seen, held, package) for part in parts))
 
 
 def _loader(stores: Stores, src: Source) -> BankLoader:
@@ -317,8 +327,9 @@ def _held_rows(stores: Stores, dataset: DatasetDefinition) -> Bank | None:
     if src is None or src.recipe not in BANK_RECIPES:
         return stores.tenant_datasets.labelled(dataset.name)
     if src.kind.local:
+        kept = [stores.tenant_datasets.upload_path(src.repo)] if src.kind is SourceKind.UPLOAD else []
         try:
-            return _cut(_loader(stores, src))
+            return derived(("cut", *kept, cut_identity(src)), of=kept, compute=lambda: _cut(_loader(stores, src)))
         except FileNotFoundError as gone:
             # A kept upload is a survivor: one gone was removed by hand, and its definition says which.
             raise unstartable(dataset.name, StartBlock.UNREADABLE, source=f"upload {src.repo}") from gone

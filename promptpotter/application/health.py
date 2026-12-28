@@ -13,7 +13,7 @@ import httpx
 from promptpotter import connectors
 from promptpotter.application.account import registered_or_default_identity
 from promptpotter.application.datasets.startability import offer_connectors
-from promptpotter.application.maintenance.periodic import WARM_STEP
+from promptpotter.application.jobs.reaper import WARM_STEP
 from promptpotter.application.preflight import probe_backend
 from promptpotter.application.webapp_bundle import REBUILD, WEBAPP_BUNDLE, webapp_bundle
 from promptpotter.config.paths import source_checkout_root

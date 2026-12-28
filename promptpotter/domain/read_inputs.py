@@ -5,12 +5,12 @@ from typing import ClassVar
 
 from pydantic import Field
 
+from promptpotter.domain.campaign import ListingLifecycle
 from promptpotter.domain.cell_rows import HardSampleOrder, HeatmapScope
 from promptpotter.domain.command_payloads import CYCLE_ADDRESS_CHARS, CliSpelled, CommandAddressed, CycleAddressed
 from promptpotter.domain.cycle_paths import CycleAddress
 from promptpotter.domain.dataset_name import DatasetName
 from promptpotter.domain.export import EXPORT_TIER_INFO, ExportTier
-from promptpotter.domain.hierarchy import ListingLifecycle
 from promptpotter.domain.scoring import SampleStatus
 
 # The evidence read's default metric: the seed's own lift where the cells carry one, else fitness.

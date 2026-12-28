@@ -334,10 +334,10 @@ class MeasurementArchive:
         return refs
 
     def _register(self, entry: ArchiveEntry) -> None:
-        config_path = self.path(ArchiveFile.CONFIG, entry.config_key)
-        if not config_path.exists():
-            write_json(config_path, filed_dump(entry, include=set(ArchiveConfig.model_fields)))
-        fold_key = _fold_key(entry.config_key, entry.dataset_hash)
+        if (fold_key := _fold_key(entry.config_key, entry.dataset_hash)) in self._live_rows():
+            return
+        config = filed_dump(entry, include=set(ArchiveConfig.model_fields))
+        write_json(self.path(ArchiveFile.CONFIG, entry.config_key), config)
         row = {_INDEX_FOLD_KEY: fold_key, **filed_dump(entry)}
         # Asked and appended under the index's write lock: two processes never both land one key.
         index = Log[dict[str, Any]](self._index_path(), lambda line: json.dumps(line, ensure_ascii=False).encode())

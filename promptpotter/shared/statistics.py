@@ -2,19 +2,7 @@ import math
 from collections.abc import Callable, Mapping, Sequence
 from functools import cache, lru_cache
 from statistics import NormalDist
-from typing import Literal, overload
-
-import numpy as np
-from numpy.typing import NDArray
-
-
-@overload
-def logistic(x: float) -> float: ...
-@overload
-def logistic(x: NDArray[np.float64]) -> NDArray[np.float64]: ...
-def logistic(x: float | NDArray[np.float64]) -> float | NDArray[np.float64]:
-    p: float | NDArray[np.float64] = 1.0 / (1.0 + np.exp(-np.clip(x, -50, 50)))
-    return p
+from typing import Literal
 
 
 def _beta_fraction(a: float, b: float, x: float) -> float:

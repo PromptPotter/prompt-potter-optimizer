@@ -6,6 +6,7 @@ import argparse
 import asyncio
 import contextlib
 import dataclasses
+import gc
 import importlib
 import json
 import sys
@@ -830,6 +831,8 @@ def main() -> None:
     # Every verb's registries complete as the landing imports. Named as a string like the
     # handlers: `--help` loads no use case.
     landing = importlib.import_module("promptpotter.application.maintenance.landing")
+    # No collection walks what the imports built, the exit's included; never at a host's door, whose heap is not ours.
+    gc.freeze()
     runner = asyncio.Runner()
     try:
         # The process's one open of its root; its refusal is this one catch's to say, as a verb's is.

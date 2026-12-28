@@ -561,9 +561,8 @@ _POST_CLOSE = {"saturation": _verify_saturation, "noise_floor": noise_floor}
 
 def flush_pending_decisions(cycle: Cycle) -> None:
     """The controller acts after its round persisted; unflushed at a stop, a resume re-spends the act."""
-    while cycle.pending_decisions:
-        append_record(cycle.pending_decisions[0])
-        cycle.pending_decisions.pop(0)
+    append_record(*cycle.pending_decisions)
+    cycle.pending_decisions.clear()
 
 
 def closing_round(cycle: Cycle, stood: Round) -> ClosingRound:
@@ -589,8 +588,8 @@ async def close_round(cycle: Cycle, round_result: Round, round_num: int, session
         closing, position_of=cycle.session.bank.position_of, outlay=line_outlay(session, cycle.session.optimizer.phases)
     )
     # Before the close it reads beside: a series no close stands on is read by nothing.
-    append_record(line_series(closing, cycle.rounds, cycle.difficulty))
-    round_result = cycle.lay(closing.model_copy(update={"at_offset": append_record(close)}))
+    at = append_record(line_series(closing, cycle.rounds, cycle.difficulty), close)
+    round_result = cycle.lay(closing.model_copy(update={"at_offset": at}))
     if cycle.sample_index is not None:
         cycle.sample_index.refresh(session.store, evaluator=session.evaluator_setup.evaluator)
     return round_result

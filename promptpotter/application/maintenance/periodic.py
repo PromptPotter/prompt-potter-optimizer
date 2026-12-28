@@ -6,7 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from promptpotter.application.caller import Caller
-from promptpotter.application.jobs.reaper import recorded, sweep, tenants
+from promptpotter.application.jobs.reaper import WARM_STEP, recorded, sweep, tenants
 from promptpotter.application.read_params import HierarchyParams
 from promptpotter.application.release_notice import refresh_release
 from promptpotter.infrastructure.llm.pricing import refresh_rates, refresh_route_answers
@@ -18,7 +18,6 @@ from promptpotter.shared.identity import default_identity
 # Scheduling only: what counts as dead has no clock in it.
 SWEEP_EVERY_S = 900.0
 
-WARM_STEP = "warm"
 ROUTE_ANSWERS_STEP, RATES_STEP, RELEASE_STEP = "route-answers", "rates", "release"
 # Each price run reads the home it is handed (`periodic_sweep` binds it).
 _PRICES: tuple[tuple[str, Callable[[Path], list[str]]], ...] = (

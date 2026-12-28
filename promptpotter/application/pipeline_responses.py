@@ -679,12 +679,12 @@ def _at(data: Any, path: tuple[str, ...]) -> Any:
 
 
 def _knob_rows(res: Resolution) -> list[tuple[NodeConfigParam, frozenset[Estimand]]]:
-    """``source`` read off the fold's stamps (`Resolution.stamps`)."""
     config, selected, stamps = res.cycle.config, res.optimizer, res.stamps
     dumped = config.model_dump(mode="json")
     nodes = {n: selected.knobs(n).model_dump(mode="json") for n in selected.member_nodes}
     dumped["optimization"]["nodes"] = {n: {"config": v} for n, v in nodes.items()}
-    bench = {p: d for p, d in KNOBS.items() if p != NODES_PATH}
+    decls = {p: d for p, d in KNOBS.items() if p != NODES_PATH} | node_decls(selected)
+    schemas = {owner: owner.model_json_schema() for owner in {decl.owner for decl in decls.values()}}
     return [
         (
             NodeConfigParam(
@@ -692,11 +692,11 @@ def _knob_rows(res: Resolution) -> list[tuple[NodeConfigParam, frozenset[Estiman
                 value=None if (value := _at(dumped, path)) is _MISSING else value,
                 source=stamps.get(path[:5] if path[:2] == NODES_PATH else path, "unset"),
                 pickable="any",
-                **knob_row(decl.prop, decl.defs),
+                **knob_row(schemas[decl.owner]["properties"][path[-1]], schemas[decl.owner].get("$defs") or {}),
             ),
             frozenset(decl.knob.estimands),
         )
-        for path, decl in {**bench, **node_decls(selected)}.items()
+        for path, decl in decls.items()
     ]
 
 

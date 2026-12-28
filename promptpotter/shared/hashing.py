@@ -55,15 +55,9 @@ def normalized_module(text: str) -> str:
     return normalized_tree(ast.parse(text))
 
 
-@functools.cache
-def normalized_defs(text: str) -> dict[str, str]:
-    """Each top-level def, class and assignment of a module's text, by the name it binds, to its
-    `normalized_tree`; memoized on the text, as `normalized_module` is."""
-    defs: dict[str, str] = {}
-    for node in ast.parse(text).body:
-        if names := _bound(node):
-            defs.update(dict.fromkeys(names, normalized_tree(node)))
-    return defs
+def top_level_defs(text: str) -> dict[str, ast.stmt]:
+    """Each top-level def, class and assignment of a module's text, by the name it binds."""
+    return {name: node for node in ast.parse(text).body for name in _bound(node)}
 
 
 def _bound(node: ast.stmt) -> list[str]:

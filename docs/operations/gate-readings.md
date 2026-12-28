@@ -44,9 +44,7 @@ the old area sections and is superseded by the root it names, or by none.
   (`test_reaper.py:104, :106`, `test_exhibit.py:180`) reading one shared dead run. **Re-test:** the eight children's
   wait, summed, under 5 % of the suite's wall. Measured (r30, 12-11, 4-core Linux): 13.6 s of 206.7 s (6.6 %); a
   child's `import offline_world` is 1.07 s, its third-party share httpx 0.09 s (`offline_world.py`'s own) and numpy
-  0.06 s (`shared/statistics.py`, called, and a cut there moves capo's key); the rest is the package's own modules
-  (they stay at module scope) under `maintenance/landing.py` 0.89 s, `command_payloads` 0.09 s self (R01) and
-  `health.py` 0.19 s (R20). `mcp` (0.45 s) loads only under `promptpotter.main`, whose API serves it. Remaining
+  0.06 s (`intelligence/rasch.py`); the rest is the package's own modules (they stay at module scope). `mcp` (0.45 s) loads only under `promptpotter.main`, whose API serves it. Remaining
   root: the shared dead run (`r29`).
 - **The suite is 6% slower on the desk and waits on its children's cold imports** (desk verdict and g4, 12-10; R30):
   `gate.py --only pytest`, cold · desk: 341 s at main, 361 s at release/next (3 runs each), 0.52 cpu/wall · Linux:

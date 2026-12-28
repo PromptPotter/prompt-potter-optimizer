@@ -142,7 +142,7 @@ def _catch_up(
     def commit() -> Sequence[GradedCell]:
         walk.collect()
         # Its one row taken, it is done.
-        walk.end(walk.take(walk.finished[sample.id], figures) or walk.judge() or WalkOutcome(), cancel=True)
+        walk.end(walk.take(walk.finished[sample.id], figures, []) or walk.judge() or WalkOutcome(), cancel=True)
         return walk.ctx.evaluator.graded(walk.results).cells
 
     def discard() -> None:
@@ -470,13 +470,6 @@ class _ScoringPhase[K: Hashable]:
         assert walk is not None
         walk.release()
 
-    def read(self, i: int, sample: Sample) -> None:
-        """A turn's row is read: it leaves the calls out."""
-        self.sent.remove((i, sample.id))
-        # The flight is filed at each read, the act that moves it in the run's own order.
-        if self.gauge is not None:
-            self.gauge.touch()
-
     async def step(self) -> bool:
         walk = self.walks[self.turn]
         assert walk is not None
@@ -541,8 +534,10 @@ class _ScoringPhase[K: Hashable]:
 
     def take_head(self, walk: Walk, head: asyncio.Task[Acquired]) -> bool:
         sample = walk.order[len(walk.results)]
-        self.read(self.turn, sample)
-        if (verdict := walk.take(head, self.figures.turns[self.turn])) is not None:
+        # A turn's row is read: it leaves the calls out, and the flight it moved is filed with it.
+        self.sent.remove((self.turn, sample.id))
+        flight = [] if self.gauge is None else self.gauge.moved()
+        if (verdict := walk.take(head, self.figures.turns[self.turn], flight)) is not None:
             return self.ends(walk, verdict)
         if self.owed_catch_ups(sample) or self.catching_on(sample):
             walk.settling = sample

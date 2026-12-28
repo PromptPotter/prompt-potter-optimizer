@@ -14,6 +14,7 @@ import contextlib
 import copy
 import dataclasses
 import functools
+import gc
 import gzip
 import hashlib
 import inspect
@@ -4831,6 +4832,7 @@ LEG_RUNS: dict[str, Callable[[argparse.Namespace, Path], Coroutine[Any, Any, obj
 def run_child_leg(args: argparse.Namespace) -> None:
     if any(os.environ[k] != NOT_A_KEY for k in PROVIDER_KEYS):
         raise SystemExit("offline run: --child runs only under the env its parent builds")
+    gc.freeze()  # as `cli/main.py::main`
     entry_root()
     # Its outputs land in its directory, its run in the data root it was handed.
     workspace = Path.cwd()

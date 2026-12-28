@@ -30,7 +30,7 @@ from promptpotter.shared.errors import FileUnreadableError, NotFoundError, fault
 from promptpotter.shared.identity import default_identity
 
 # The sweep's steps, each returning its faults to `recorded`, any process's.
-SWEEP_STEP, ORPHANS_STEP, DELETED_STEP, DEATHS_STEP = "sweep", "orphans", "deleted", "deaths"
+SWEEP_STEP, ORPHANS_STEP, DELETED_STEP, DEATHS_STEP, WARM_STEP = "sweep", "orphans", "deleted", "deaths", "warm"
 
 
 def reclaim_orphan_inner_trees(root: Root) -> list[str]:

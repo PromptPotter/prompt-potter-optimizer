@@ -14,10 +14,11 @@ from promptpotter.domain.failures import OptimizerPromptParseError
 from promptpotter.domain.records.llm_calls import REPLY_KINDS, FiledReply, offered_paths
 from promptpotter.domain.spend import TokenAccount, TokenUsageKind
 from promptpotter.domain.strict_model import filed_dump, filed_json
+from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.base import ChatRequest, LLMResponse
 from promptpotter.infrastructure.llm.json_parse import try_parse_json
 from promptpotter.infrastructure.llm.spend_book import Booked, meter_replay
-from promptpotter.infrastructure.llm.telemetry import RecordedSpend, claim_campaign_price
+from promptpotter.infrastructure.llm.telemetry import RecordedSpend, bought_claim
 from promptpotter.infrastructure.store.io import read_bytes_optional, write_text
 from promptpotter.shared.hashing import ADDRESS_HEX, stable_hash
 
@@ -153,7 +154,7 @@ class LLMReuseCache:
             if (replayed := self._replay(key, request)) is None:
                 response = await send()
                 # The send metered itself: a later replay of its reply in this campaign meters nothing.
-                claim_campaign_price(priced)
+                append_record(*bought_claim(priced))
                 try:
                     reply, filed = _read(request, response)
                 except ValidationError as refused:

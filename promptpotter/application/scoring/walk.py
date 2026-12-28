@@ -26,6 +26,7 @@ from promptpotter.domain.measurement_provenance import grade_answer
 from promptpotter.domain.paired_reading import MeasuredPass, PassArm
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO, WalkEnd
+from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.passes import (
     Draw,
     FoldBasisRecord,
@@ -41,7 +42,7 @@ from promptpotter.domain.validators import BrokenSignal, StopRule, StopSignal
 from promptpotter.infrastructure.heartbeat import CellBeat, heartbeat
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import HeldOut, bound_book
-from promptpotter.infrastructure.llm.telemetry import bound_round, claim_campaign_price, current_round
+from promptpotter.infrastructure.llm.telemetry import bought_claim, bound_round, current_round
 from promptpotter.infrastructure.run_scope import scope_context
 from promptpotter.infrastructure.store.command_log import LookaheadWindow
 from promptpotter.infrastructure.store.io import KeyHold, handed_unless
@@ -154,9 +155,9 @@ class WalkState:
             return None
         return cell_call_id(bound_round(), recorded.arm.key, recorded.role, self.walk, position)
 
-    def sample_scored(self, cell: GradedCell, sample: Sample, idx: int, total: int) -> None:
+    def sample_scored(self, cell: GradedCell, sample: Sample, idx: int, total: int) -> list[CycleRecord]:
         if (recorded := self.recorded) is None:
-            return
+            return []
         scored = SampleScoredRecord(
             round=bound_round(),
             individual_id=recorded.arm.key,
@@ -170,13 +171,11 @@ class WalkState:
         )
         # Its basis first, where this ledger's last differs: every reader folds the row under it.
         basis = self.session.evaluator_setup.basis
-        filing = () if self.line.filed_basis == basis else (FoldBasisRecord(basis=basis),)
-        append_record(*filing, scored)
+        return [scored] if self.line.filed_basis == basis else [FoldBasisRecord(basis=basis), scored]
 
-    def claim_price(self, sample: Sample) -> None:
+    def claimed(self, sample: Sample) -> list[CycleRecord]:
         """A measured cell claims its campaign's reading of it: a later replay of it in its campaign meters nothing."""
-        if self.feed is not None:
-            claim_campaign_price(self.feed.cell_key(sample.key))
+        return [] if self.feed is None else bought_claim(self.feed.cell_key(sample.key))
 
 
 @dataclass
@@ -371,11 +370,10 @@ class Walk:
         # A row starts once: a handed-back cell sent again files nothing and keeps its first launch's time.
         if sample.id not in self.launched_at:
             # `armed` is the window the round RUNS at, never the in-flight count, empty at each candidate's start.
-            event: LaunchEvent = (sample, armed)
             if self.held is not None:
-                self.held.append(event)
+                self.held.append((sample, armed))
             else:
-                self._started(event)
+                self._started((sample, armed))
             self.launched_at[sample.id] = time.time()
         cell = asyncio.create_task(
             _acquire(sample, self.ctx, self.claiming), name=f"scoring:{sample.id}", context=self._for_cell(sample.id)
@@ -390,25 +388,26 @@ class Walk:
 
     def release(self) -> None:
         held, self.held = self.held or [], None
-        for event in held:
-            self._started(event)
+        self._started(*held)
 
-    def _started(self, event: LaunchEvent) -> None:
+    def _started(self, *events: LaunchEvent) -> None:
         if (recorded := self.ctx.recorded) is not None:
-            sample, armed = event
             append_record(
-                SampleStartedRecord(
-                    round=bound_round(),
-                    individual_id=recorded.arm.key,
-                    role=recorded.role,
-                    walk=self.ctx.walk,
-                    draw=self.ctx.draw,
-                    sample_total=self.budget,
-                    position=sample.id,
-                    query_preview=sample.query,
-                    sample_lookahead=armed.cells,
-                    sample_abreast=armed.abreast,
-                    lookahead_expires=armed.expires,
+                *(
+                    SampleStartedRecord(
+                        round=bound_round(),
+                        individual_id=recorded.arm.key,
+                        role=recorded.role,
+                        walk=self.ctx.walk,
+                        draw=self.ctx.draw,
+                        sample_total=self.budget,
+                        position=sample.id,
+                        query_preview=sample.query,
+                        sample_lookahead=armed.cells,
+                        sample_abreast=armed.abreast,
+                        lookahead_expires=armed.expires,
+                    )
+                    for sample, armed in events
                 )
             )
 
@@ -458,42 +457,45 @@ class Walk:
     def asks_out(self) -> list[Asking]:
         return [asking for asking in self.asking.values() if not asking.done()]
 
-    def take(self, cell: asyncio.Task[Acquired], figures: NodeFigures | None) -> WalkOutcome | None:
+    def take(
+        self, cell: asyncio.Task[Acquired], figures: NodeFigures | None, filing: list[CycleRecord]
+    ) -> WalkOutcome | None:
         """The only writer of the rows; raises the cell's own error in its turn, never in its race. *figures*: its
-        point's per-node figures, which an unread replay is metered at."""
-        acq = cell.result()
-        idx = len(self.results)
-        del self.finished[acq.sample.id]
-        asking = self.asking.pop(acq.sample.id, None)
-        ctx, n = self.ctx, self.budget
-        if acq.fresh:
-            ctx.claim_price(acq.sample)
-        else:
-            assert ctx.feed is not None, "a replay is fed"
-            replayed = (acq.cell.pipeline, figures, ctx.feed.cell_key(acq.sample.key))
-            self._for_cell(acq.sample.id).run(emit_replayed_step_tokens, *replayed)
+        point's per-node figures, which an unread replay is metered at. *filing*: what the take moved, which lands in
+        one append with the row's claim and score, however the take ends."""
+        try:
+            acq = cell.result()
+            idx = len(self.results)
+            del self.finished[acq.sample.id]
+            asking = self.asking.pop(acq.sample.id, None)
+            ctx, n = self.ctx, self.budget
+            if acq.fresh:
+                filing += ctx.claimed(acq.sample)
+            else:
+                assert ctx.feed is not None, "a replay is fed"
+                replayed = (acq.cell.pipeline, figures, ctx.feed.cell_key(acq.sample.key))
+                self._for_cell(acq.sample.id).run(emit_replayed_step_tokens, *replayed)
 
-        # Before the snapshot below, which names the cell by its answer's address.
-        facts = ctx.file(acq.cell)
-        # A refused ask raises here, in its row's turn, its answer filed and ungraded; a lost one is unscored.
-        taken = ctx.evaluator.grade(facts, {} if asking is None else asking.result())
-        # Asked of every row, replays included: a replay carries the stop its measurement named.
-        category = facts.error_category
-        stop = ERROR_CATEGORY_INFO[category].refuses if category is not None else None
-        if stop is not None and is_budget_stop(stop):
+            # Before the snapshot below, which names the cell by its answer's address.
+            facts = ctx.file(acq.cell)
+            # A refused ask raises here, in its row's turn, its answer filed and ungraded; a lost one is unscored.
+            taken = ctx.evaluator.grade(facts, {} if asking is None else asking.result())
+            # Asked of every row, replays included: a replay carries the stop its measurement named.
+            category = facts.error_category
+            stop = ERROR_CATEGORY_INFO[category].refuses if category is not None else None
             # A refusal is never a row: the ceiling refused the cell, it measured nothing.
-            raise StopLoop(stop, unmeasured=n - idx, detail=facts.error or "")
-        self.results.append(taken)
-        # Filed as it is taken, the cell a stop ends the walk on included: a close holds no unlined cell.
-        ctx.sample_scored(taken, acq.sample, idx, n)
-        if stop is not None:
-            raise StopLoop(stop, unmeasured=n - idx, detail=facts.error or "")
+            if stop is None or not is_budget_stop(stop):
+                self.results.append(taken)
+                # Filed as it is taken, the cell a stop ends the walk on included: a close holds no unlined cell.
+                filing += ctx.sample_scored(taken, acq.sample, idx, n)
+            if stop is not None:
+                raise StopLoop(stop, unmeasured=n - idx, detail=facts.error or "")
 
-        # Bought or replayed alike: a replayed charged error ends the walk where its purchase did.
-        if (reason := self._abort_reason(category)) is not None:
+            # Bought or replayed alike: a replayed charged error ends the walk where its purchase did.
             # The untouched tail is counted, never written as rows, which would keep the denominator full.
-            return WalkOutcome(ended_on=reason)
-        return None
+            return None if (reason := self._abort_reason(category)) is None else WalkOutcome(ended_on=reason)
+        finally:
+            append_record(*filing)
 
     def _abort_reason(self, category: ErrorCategory | None) -> WalkEnd | None:
         """What the rows in a row its last row, errored of *category* or none, ends make of the walk: charged errors
@@ -552,21 +554,18 @@ class Walk:
         self.collect()
         head = len(self.results)
         sure = min(m for m in (self.budget, self.horizon(self.budget - 1), sure) if m is not None)
-        paid: list[Sample] = []
+        claims: list[CycleRecord] = []
         samples: list[Sample] = []
         for sample in self.order[head:sure]:
-            if (cell := self.finished.get(sample.id)) is None:
-                continue
-            if cell.cancelled() or cell.exception() is not None:
+            if (cell := self.finished.get(sample.id)) is None or _returned_row(cell) is None:
                 continue
             acq = cell.result()
             if acq.cell.errored:
                 break
             if acq.fresh:
-                paid.append(acq.sample)
+                claims += self.ctx.claimed(acq.sample)
             samples.append(acq.sample)
-        for sample in paid:
-            self.ctx.claim_price(sample)
+        append_record(*claims)
         return samples
 
     def end(self, outcome: WalkOutcome | None, *, cancel: bool) -> list[asyncio.Future[Any]]:

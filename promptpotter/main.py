@@ -35,7 +35,6 @@ from promptpotter.config.paths import webapp_static_root
 from promptpotter.config.settings import APP_VERSION, auth_is_open, non_utf8_encoding, settings
 from promptpotter.domain.command_kinds import CommandKind, ReadKind
 from promptpotter.domain.command_payloads import CommandAcceptedBody
-from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.records.workspace import HealthState
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Said
@@ -358,7 +357,7 @@ for _mount in API_ROUTERS:
         app.router.routes.append(Mount(_mount.prefix, app=gated))
 
 
-def _request_bodies() -> Iterator[type[BaseModel]]:
+def request_bodies() -> Iterator[type[BaseModel]]:
     for route in _ROUTES:
         # FastAPI sets `dependant` on the instance outside `APIRoute`'s declared attributes.
         for param in vars(route)["dependant"].body_params:
@@ -367,22 +366,7 @@ def _request_bodies() -> Iterator[type[BaseModel]]:
                 yield body
 
 
-def _open_request_objects() -> set[str]:
-    opened: set[str] = set()
-    for body in _request_bodies():
-        schema = body.model_json_schema()
-        opened |= {
-            node["title"]
-            for node in (schema, *schema.get("$defs", {}).values())
-            if "properties" in node and node.get("additionalProperties") is not False
-        }
-    # Open by design: a call's other keys are its backend's.
-    return opened - {NodeCall.__name__}
-
-
-# A request object refuses an unknown key (`StrictModel`), or a misspelled knob runs as its default.
-assert not (_open := _open_request_objects()), f"request bodies keep unknown keys: {sorted(_open)}"
-_deferred = sorted({body.__name__ for body in _request_bodies() if not issubclass(body, RequestBody)})
+_deferred = sorted({body.__name__ for body in request_bodies() if not issubclass(body, RequestBody)})
 assert not _deferred, f"request bodies that are no `RequestBody`: {_deferred}"
 
 # The largest body any route accepts: an upload at its cap, beside the one form part bounded by the

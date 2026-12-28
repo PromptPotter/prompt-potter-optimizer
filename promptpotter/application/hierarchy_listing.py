@@ -23,6 +23,7 @@ from promptpotter.domain.campaign import (
     CampaignCycle,
     CampaignRunsWith,
     LifecycleFilter,
+    ListingLifecycle,
 )
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import DraftFile
@@ -47,7 +48,6 @@ from promptpotter.domain.hierarchy import (
     HierarchySpan,
     HierarchyState,
     HierarchyTag,
-    ListingLifecycle,
     StartedCampaign,
     UnstartedCampaign,
 )

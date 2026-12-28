@@ -21,10 +21,11 @@ from promptpotter.application.optimizer_contract import NodeMember
 from promptpotter.domain.command_events import recorded_shape
 from promptpotter.domain.command_kinds import CommandKind
 from promptpotter.domain.kinds import KindTable
+from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.infrastructure.data_root import KINDS
 from promptpotter.infrastructure.landed import SHIPPED_KEY
 from promptpotter.infrastructure.store.file_kinds import Fate, Kind, Opaque, Shape
-from promptpotter.main import app
+from promptpotter.main import app, request_bodies
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.plugin_registry import BUILT_IN
@@ -193,6 +194,11 @@ def landing_key_table(members: Iterable[tuple[str, object]]) -> dict[str, Any]:
 
 
 def openapi() -> dict[str, Any]:
+    # A misspelled knob an open request object keeps runs as its default; a call's other keys are its backend's.
+    schemas = [body.model_json_schema() for body in request_bodies()]
+    nodes = [node for schema in schemas for node in (schema, *schema.get("$defs", {}).values())]
+    opened = {n["title"] for n in nodes if "properties" in n and n.get("additionalProperties") is not False}
+    assert opened <= {NodeCall.__name__}, f"request bodies keep unknown keys: {opened}"
     schema: dict[str, Any] = json.loads(json.dumps(app.openapi()))
     # Pinned: `APP_VERSION` tracks `pyproject.toml`, so every release bump would read as an API diff.
     schema["info"]["version"] = "generated"

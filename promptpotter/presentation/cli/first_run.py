@@ -5,7 +5,7 @@ from promptpotter.config.settings import ENV_FILE, settings
 
 
 def ensure_api_key() -> None:
-    if not lacks_api_key():
+    if not sys.stdin.isatty() or not lacks_api_key():
         return
     print(
         f"\nNo API key found. {settings.BRAND_SHORT_NAME} routes the optimizer LLM through "

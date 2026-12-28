@@ -4,6 +4,7 @@ and by which door; it runs as its asker's account stands now (`identity/accounts
 install's roots, through the one run def (`runner/entry.py::run_job`)."""
 
 import asyncio
+import gc
 import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -66,6 +67,7 @@ async def work(job_id: str, root: Root) -> StopOutcome | None:
 if __name__ == "__main__":
     from promptpotter.application.maintenance.landing import entry_root, land_at_entry
 
+    gc.freeze()  # as `cli/main.py::main`
     setup_logging()
     _root = entry_root()
     try:

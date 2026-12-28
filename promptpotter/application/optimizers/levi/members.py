@@ -9,6 +9,7 @@ import numpy as np
 from pydantic import Field, model_validator
 
 from promptpotter.application import optimizer_contract
+from promptpotter.application.intelligence.rasch import logistic
 from promptpotter.application.optimizer_contract import (
     Calls,
     Children,
@@ -42,7 +43,7 @@ from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.round import OptimizerFact
 from promptpotter.domain.scoring import CellSheet, GradedCell, GradedParts
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.shared.statistics import greedy_column_subset, logistic
+from promptpotter.shared.statistics import greedy_column_subset
 
 
 class DescriptorStats(StrictModel):

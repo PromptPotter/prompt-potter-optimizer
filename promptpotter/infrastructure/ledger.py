@@ -34,9 +34,8 @@ class CycleEventLog:
         return self._log.path
 
     def append(self, *records: CycleRecord) -> int:
-        """One locked write; the last record's offset. A scored cell's five appends are five moments,
-        never one batch: the hold before its send (decisions.md § 0003), a bill per send, the start
-        as the live marker, the priced key with a replay's usage, the score."""
+        """One locked write; the last record's offset. A cell's appends are its moments: its start as the live marker,
+        a bill per send, a replay's claim with its usage, and its take (`walk.py::Walk.take`)."""
         index = LedgerIndex.of(self.path)
         # The offset is the record's LINE, as the index counts it, another writer's lines included.
         return index.land(self._log.append(*records), records)
@@ -61,7 +60,9 @@ def bound_ledger(what: str) -> CycleEventLog:
 def append_record(*records: CycleRecord, on: CycleDir | None = None, projecting: Iterable[Projection] = ()) -> int:
     """THE append door: onto the run scope's ledger, or *on*'s, a named cycle's, through the scope's
     own handle where it is bound there (a second is a second appender), with *projecting* held for
-    the append. A failed append raises to the call site."""
+    the append. A failed append raises to the call site; none writes nothing."""
+    if not records:
+        return -1
     if on is None:
         ledger = bound_ledger(type(records[0]).__name__)
     else:

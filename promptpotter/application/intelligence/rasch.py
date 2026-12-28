@@ -1,6 +1,6 @@
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, NamedTuple, cast
+from typing import Any, NamedTuple, cast, overload
 
 import numpy as np
 from numpy.typing import NDArray
@@ -10,7 +10,15 @@ from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import CalibrationModel, DeltaRuler, Ruler, anchor_id_of, ruler_entry
 from promptpotter.domain.scoring import CellSheet
 from promptpotter.shared.hashing import stable_hash
-from promptpotter.shared.statistics import logistic
+
+
+@overload
+def logistic(x: float) -> float: ...
+@overload
+def logistic(x: NDArray[np.float64]) -> NDArray[np.float64]: ...
+def logistic(x: float | NDArray[np.float64]) -> float | NDArray[np.float64]:
+    p: float | NDArray[np.float64] = 1.0 / (1.0 + np.exp(-np.clip(x, -50, 50)))
+    return p
 
 
 class Observation(NamedTuple):

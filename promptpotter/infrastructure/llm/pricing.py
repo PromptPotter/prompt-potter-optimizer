@@ -391,8 +391,7 @@ def remembered_priced(home: Path, model: str, provider: str) -> bool | None:
     route no answer stands for, or whose last try met an outage."""
     if provider.lower() != "openrouter":
         return lookup_rate(home, model, provider) is not None
-    key = _route_model(model)
-    if key is None:
+    if (key := _route_model(model)) is None:
         return False
     answer = _route_answer(home, key)
     return None if answer is None or answer.outage else answer.priced
@@ -428,7 +427,8 @@ def _route_answer_path(home: Path, route: str) -> Path:
 
 
 def _route_answer(home: Path, route: str) -> RouteAnswer | None:
-    return _kept(_route_answer_path(home, route), ROUTE_ANSWER)
+    path = _route_answer_path(home, route)
+    return derived(("route answer", path), of=[path], compute=lambda: _kept(path, ROUTE_ANSWER))
 
 
 def _route_model(model: str) -> str | None:
@@ -475,8 +475,7 @@ def listed_price(
 ) -> tuple[float, str] | None:
     """What *served_by*'s dearest row on *model*'s last fetched OpenRouter listing prices a send
     at, and its tag, never a fetch: an estimate, no cache discount read."""
-    key = _route_model(model)
-    answer = None if key is None else _route_answer(home, key)
+    answer = None if (key := _route_model(model)) is None else _route_answer(home, key)
     rows = [h for h in (answer.listed or ()) if h.name == served_by] if answer is not None else []
     if not rows or any(h.tiers is None for h in rows):
         return None

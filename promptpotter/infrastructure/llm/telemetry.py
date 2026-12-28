@@ -2,6 +2,7 @@ import math
 from typing import NamedTuple
 
 from promptpotter.domain.cycle_state import PRICED_KEYS
+from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.money import (
     CallPrice,
     PricedKeyRecord,
@@ -173,14 +174,18 @@ def campaign_priced(key: str) -> bool:
     return campaign is not None and key in read_line(campaign, PRICED_KEYS)
 
 
-def claim_campaign_price(key: str, *metered: TokenUsageRecord) -> bool:
-    """Whether this reading of *key* is its campaign's first, which this call claims under the
+def bought_claim(key: str) -> list[CycleRecord]:
+    """A bought answer's claim of *key*, its caller's to file; none where its campaign holds it. The keys are a set
+    and the answer's bill is its send's, so it asks no lock."""
+    return [] if run_scope().priced is None or campaign_priced(key) else [PricedKeyRecord(priced_key=key)]
+
+
+def claim_replay(key: str, *metered: TokenUsageRecord) -> bool:
+    """Whether this replay of *key* is its campaign's first reading, which this call claims under the
     campaign's write lock, so two processes holding its cycles price it once; outside a campaign's
     run every reading is. The usage it *metered* lands in the claim's own append."""
-    campaign = run_scope().priced
-    if campaign is None:
-        if metered:
-            append_record(*metered)
+    if (campaign := run_scope().priced) is None:
+        append_record(*metered)
         return True
     with write_lock(CampaignLayout(campaign).manifest):
         if key in read_line(campaign, PRICED_KEYS):

@@ -3,7 +3,7 @@
 import copy
 import functools
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from itertools import count
 from pathlib import Path
@@ -146,18 +146,21 @@ def definition_layer(raw: bytes) -> dict[str, Any] | None:
     return dict(data)
 
 
-def _read_layer(path: Path) -> dict[str, Any] | None:
-    """*path*'s layer, parsed once per file signature (every session open reads its definition): the
+def _read_layer[R](path: Path, read: Callable[[bytes], R]) -> R | None:
+    """A definition's file by its *read*, parsed once per file signature (every session open reads its definition): the
     caller's own deep copy, since the parse is shared."""
-    layer = derived(
-        ("definition_layer", path), of=[path], compute=lambda: read_file(path, definition_layer, FileKind.STORED_CONFIG)
+    return copy.deepcopy(
+        derived((read, path), of=[path], compute=lambda: read_file(path, read, FileKind.STORED_CONFIG))
     )
-    return copy.deepcopy(layer)
 
 
 def definition_layers(dataset: ResolvedDataset) -> list[tuple[Path, dict[str, Any]]]:
     """Each layer file read whole: one that is no definition layer is refused by its path."""
-    return [(path, layer) for path in definition_files(dataset) if (layer := _read_layer(path)) is not None]
+    return [
+        (path, layer)
+        for path in definition_files(dataset)
+        if (layer := _read_layer(path, definition_layer)) is not None
+    ]
 
 
 def definition_section(layer: Mapping[str, Any], key: str) -> dict[str, Any]:
@@ -179,7 +182,7 @@ def listing_card(dataset: ResolvedDataset) -> DatasetCard | None:
 
 def campaign_defaults(root: Root) -> dict[str, Any]:
     """The shipped ``campaign`` defaults every upload's draft is laid over, as every install definition is."""
-    layer = _read_layer(root.install_datasets_root / DEFAULTS_FILE)
+    layer = _read_layer(root.install_datasets_root / DEFAULTS_FILE, definition_layer)
     assert layer is not None, "the wheel ships `defaults.yaml`"
     return definition_section(layer, "campaign")
 
@@ -223,15 +226,10 @@ def dataset_framing(raw: bytes) -> DatasetFraming:
     return DatasetFraming(body, TaskDecomposition.from_dict({**fields, "raw_description": body}))
 
 
-def read_framing_file(path: Path | None) -> DatasetFraming:
-    framing = None if path is None else read_file(path, dataset_framing, FileKind.STORED_CONFIG)
-    return DatasetFraming("", TaskDecomposition()) if framing is None else framing
-
-
 def read_dataset_framing(dataset: ResolvedDataset) -> DatasetFraming:
     """The dataset's own ``task.md``, else its nearest family's."""
-    held = (d / FRAMING_FILE for d in reversed(definition_chain(dataset)))
-    return read_framing_file(next((path for path in held if path.is_file()), None))
+    held = (_read_layer(d / FRAMING_FILE, dataset_framing) for d in reversed(definition_chain(dataset)))
+    return next(filter(None, held), DatasetFraming("", TaskDecomposition()))
 
 
 def check_shipped_framings(root: Root) -> None:
@@ -247,7 +245,8 @@ def _check_tier_framings(tier: Path) -> None:
     """Once per process per tier: shipped files do not change under a running process, and L4's inner
     runs enter in-process."""
     for path in sorted(tier.rglob(FRAMING_FILE)):
-        read_framing_file(path).framing.check_budget(source=path.relative_to(tier).as_posix())
+        if (held := _read_layer(path, dataset_framing)) is not None:
+            held.framing.check_budget(source=path.relative_to(tier).as_posix())
 
 
 def render_framing_file(description: str, framing: TaskDecomposition) -> str:
@@ -278,8 +277,7 @@ def read_dataset_origin(dataset: ResolvedDataset) -> dict[str, dict[str, str]]:
     """Starting prompts keyed by node; a family's entry is the default for a node it names."""
     out: dict[str, dict[str, str]] = {}
     for directory in definition_chain(dataset):
-        origin = directory / ORIGIN_FILE
-        if (layer := read_file(origin, origin_layer, FileKind.STORED_CONFIG)) is not None:
+        if (layer := _read_layer(directory / ORIGIN_FILE, origin_layer)) is not None:
             out |= layer
     return out
 

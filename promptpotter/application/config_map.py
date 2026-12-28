@@ -23,9 +23,7 @@ class KnobDecl:
     knob: Knob
     # The field's annotation: what the knob holds.
     annotation: object
-    # Its JSON Schema property and the `$defs` it refers into: what its row reads (`knob_row`).
-    prop: Mapping[str, Any]
-    defs: Mapping[str, Any]
+    owner: type[BaseModel]
 
     @property
     def dotted(self) -> str:
@@ -44,13 +42,11 @@ def _unwrap_optional(annotation: object) -> object:
 def knob_decls(model_cls: type[BaseModel], prefix: tuple[str, ...] = ()) -> list[KnobDecl]:
     """Every knob *model_cls* declares, its nested models walked, each on its path under *prefix*."""
     out: list[KnobDecl] = []
-    schema = model_cls.model_json_schema()
     for name, field in model_cls.model_fields.items():
         path = (*prefix, name)
         knob = next((m for m in field.metadata if isinstance(m, Knob)), None)
         if knob is not None:
-            prop = schema["properties"][field.alias or name]
-            out.append(KnobDecl(path, knob, field.annotation, prop, schema.get("$defs") or {}))
+            out.append(KnobDecl(path, knob, field.annotation, model_cls))
             continue
         inner = _unwrap_optional(field.annotation)
         if isinstance(inner, type) and issubclass(inner, BaseModel):

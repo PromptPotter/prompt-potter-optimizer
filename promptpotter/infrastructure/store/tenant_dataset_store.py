@@ -1,10 +1,9 @@
 import hashlib
 import json
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
-from typing import Any
 
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.cycle_paths import validate_path_component
@@ -67,11 +66,10 @@ class TenantDatasetStore:
         return self._base_dir / BANKS_DIR / f"{validate_path_component(digest)}.json"
 
     def put_bank(self, bank: Bank) -> None:
-        rows = bank.banked()
-        held = _read_bank_file(self._bank_path(bank.dataset_hash), list)
+        held = self.bank(bank.dataset_hash)
         if held is None:
-            write_json(self._bank_path(bank.dataset_hash), {"items": rows})
-        elif held != rows:
+            write_json(self._bank_path(bank.dataset_hash), {"items": bank.banked()})
+        elif held.dataset_hash != bank.dataset_hash:
             raise RuntimeError(f"bank {bank.dataset_hash} on disk holds other rows than its hash")
 
     def relabel(self, label: str, digest: str) -> None:
@@ -88,7 +86,8 @@ class TenantDatasetStore:
         return self.labels().get(label)
 
     def bank(self, digest: str) -> Bank | None:
-        return _read_bank_file(self._bank_path(digest), Bank.read)
+        path = self._bank_path(digest)
+        return derived(("bank", path), of=[path], compute=partial(_read_bank_file, path))
 
     def labelled(self, label: str) -> Bank | None:
         digest = self.hash_of(label)
@@ -166,19 +165,15 @@ def read_task_context(raw: bytes) -> TaskDecomposition:
     return TaskDecomposition.from_dict(data)
 
 
-def _bank_items(raw: bytes) -> list[dict[str, Any]]:
-    return list(json.loads(raw)["items"])
-
-
 def read_bank(raw: bytes) -> Bank:
-    return Bank.read(_bank_items(raw))
+    return Bank.read(json.loads(raw)["items"])
 
 
-def _read_bank_file[R](path: Path, read: Callable[[list[dict[str, Any]]], R]) -> R | None:
+def _read_bank_file(path: Path) -> Bank | None:
     """Every store read of a bank file, refused as a bank where its bytes or a row are not this build's."""
-    return read_file(path, lambda raw: read(_bank_items(raw)), FileKind.BANK)
+    return read_file(path, read_bank, FileKind.BANK)
 
 
 def _keys(path: Path) -> frozenset[str]:
-    bank = _read_bank_file(path, Bank.read)
-    return frozenset() if bank is None else frozenset(s.key for s in bank.samples)
+    bank = _read_bank_file(path)
+    return frozenset() if bank is None else frozenset(bank.position_of)

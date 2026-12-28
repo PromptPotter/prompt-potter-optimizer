@@ -48,7 +48,7 @@ class FrozenModel(StrictModel):
 
 
 class RequestBody(StrictModel):
-    """A route's body (`main.py::_request_bodies`)."""
+    """A route's body (`main.py::request_bodies`)."""
 
     # Built at once: FastAPI builds a body's validator under a warning filter that a deferred build escapes.
     model_config = ConfigDict(defer_build=False)

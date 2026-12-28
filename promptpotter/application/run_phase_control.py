@@ -6,6 +6,7 @@ from pathlib import Path
 from promptpotter.domain.command_payloads import UNARMED, LookaheadPress, SkipSearchpointPayload, SubmitArmsPayload
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.phases import CampaignPhase, PauseCause
+from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.provider import FlightRecord, FlightWaiting
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.records.run_wiring import BenchOpenFold
@@ -32,7 +33,7 @@ class Flight:
 
 
 class FlightGauge:
-    """Filed at the act it reports, a phase's read or landing (`_ScoringPhase.read` / `land`), and
+    """Filed at the act it reports, a phase's take or landing (`_ScoringPhase.take_head` / `land`), and
     only where the reading moved: its place on the ledger is the run's order, never a clock's."""
 
     def __init__(self) -> None:
@@ -50,20 +51,15 @@ class FlightGauge:
         self.touch()
 
     def touch(self) -> None:
+        append_record(*self.moved())
+
+    def moved(self) -> list[CycleRecord]:
+        """The reading's line where it moved, its caller's to file with the act that moved it."""
         reading = self._reader() if self._reader is not None else Flight()
-        if reading != self._published:
-            self._published = reading
-            append_record(
-                FlightRecord(
-                    round=bound_round(),
-                    out=int(reading.out),
-                    allowed=int(reading.allowed),
-                    most=int(reading.most),
-                    affordable=None if reading.affordable is None else int(reading.affordable),
-                    cell_usd=None if reading.cell_usd is None else float(reading.cell_usd),
-                    waiting=reading.waiting,
-                )
-            )
+        if reading == self._published:
+            return []
+        self._published = reading
+        return [FlightRecord(round=bound_round(), **vars(reading))]
 
 
 def close_dead_bench(stores: Stores, hop: CycleHop) -> None:

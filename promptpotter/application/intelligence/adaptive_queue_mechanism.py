@@ -3,9 +3,9 @@
 import math
 from collections.abc import Sequence
 
+from promptpotter.application.intelligence.rasch import logistic
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.ruler import PROBIT_SCALE
-from promptpotter.shared.statistics import logistic
 
 
 def _normal_cdf(x: float) -> float:
