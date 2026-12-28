@@ -1,6 +1,6 @@
 # rt-brake: one brake on the model providers, not two
 
-Base: `d6ef1310d3` on `origin/base/roots24`. Read `briefs/common.md`, `briefs/roots_common.md`, `docs/architecture.md` § 0 and § 0.5, and the `CLAUDE.md` of each folder you edit.
+Base: `9284cda4fb` on `origin/base/roots25`. Read `briefs/common.md`, `briefs/roots_common.md`, `docs/architecture.md` § 0 and § 0.5, and the `CLAUDE.md` of each folder you edit.
 
 Every model call passes two gates (`infrastructure/llm/openai_compat.py::_admitted_send`). `send_pacing.py::Backpressure` reacts: after a 429 it waits, halves how many calls run at once, then eases. `send_pacing.py::RateLimiter` predicts: it counts requests and tokens over the last 60 seconds and holds a call that would pass a cap. It works only where a cap is known: from the setting `RATE_LIMITS`, empty as shipped, or from two reply headers that OpenAI and Groq send. The operator has agreed that it goes, with what is lost: on Groq or OpenAI direct a run meets the limit, waits and goes on, where it slowed down ahead of it.
 
