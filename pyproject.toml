@@ -352,7 +352,7 @@ extend_exclude = [
     "examples/.*",  # each a distribution of its own, with its own dependency list
 ]
 # `scripts/` is a directory of programs, not a package: one imports a sibling by its bare name.
-known_first_party = ["gatehouse", "last_green", "offline_world", "processes"]
+known_first_party = ["gatehouse", "last_green", "offline_world", "processes", "rehearsal"]
 
 [tool.deptry.package_module_name_map]
 mlflow-skinny = "mlflow"
