@@ -4,17 +4,11 @@ import {
   type HierarchyState,
   type NextAct,
   type Refusal,
-  type RunPhase,
   type StopReading,
   RUN_PHASE_INFO,
   STOP_REASON_INFO,
 } from "@/lib/api/types";
 import { isCapAxis } from "@/lib/run-limits";
-
-// served: `RUN_PHASE_INFO` is `domain/phases.py`
-export function phaseWalks(runPhase: RunPhase | null | undefined): boolean {
-  return runPhase != null && RUN_PHASE_INFO[runPhase].walks;
-}
 
 /** An act past a stop in the page's words: what pressing its kind does and the field it fills, or the file read. */
 function actText(act: NextAct): string {

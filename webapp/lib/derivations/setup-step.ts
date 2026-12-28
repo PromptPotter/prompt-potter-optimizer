@@ -10,10 +10,8 @@ export interface FieldSchema {
   examples?: string[];
   minimum?: number;
   exclusiveMinimum?: number;
-  maximum?: number;
   minLength?: number;
   maxLength?: number;
-  pattern?: string;
   writeOnly?: boolean;
   default?: unknown;
   // What an emptied field states; absent, a blank is null, which drops the value.

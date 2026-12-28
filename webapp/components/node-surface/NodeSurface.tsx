@@ -32,6 +32,7 @@ export function NodeSurface({
   promptScope = "target",
   edited,
   onApply,
+  onPrompt,
   asTyped,
   onConfigChange,
   onNarrowing,
@@ -50,6 +51,8 @@ export function NodeSurface({
   mode: ConfigMode;
   compact?: boolean | undefined;
   onApply?: ((patch: DraftPatch) => void) | undefined;
+  // One field of one node's prompt, as typed; absent, the prompts are read-only.
+  onPrompt?: ((node: string, field: string, text: string) => void) | undefined;
   asTyped?: boolean | undefined;
   onConfigChange?: ((overlay: Record<string, Record<string, unknown>>) => void) | undefined;
   onNarrowing?: ((locks: ReturnType<typeof movedLocks>) => void) | undefined;
@@ -140,7 +143,7 @@ export function NodeSurface({
           prompts={prompts}
           fields={params.map((p) => p.key)}
           compact={compact}
-          onApply={onApply}
+          onEdit={onPrompt && ((field, text) => onPrompt(name, field, text))}
           asTyped={asTyped}
           locks={Object.fromEntries(params.map((p) => [p.key, p.movable_by.length === 0]))}
           onLock={lockKeys ? (field, locked) => lockKeys([field], locked) : undefined}

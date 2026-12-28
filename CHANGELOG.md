@@ -30,6 +30,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Every optimizer offers the same ten models**, and a free account sees those its start takes. An install's own free-tier file or optimizer manifest deletes its model list.
 - **A start is refused where it asks for what will not be sent**: a host on a TermNorm node, or a thinking level the model does not offer. Both were taken in silence.
 - **Resume and Fork say at the press why they cannot run**: the backend gives no answer within 5 seconds, the definition changed, or the money does not reach. Until now the run began first and then stopped.
+- **Forking a side branch leaves the running campaign running.** A rewind takes the line, so it still pauses it.
+- **A refused edit puts its box back** to the value that runs, with the reason under it, and a Start pressed from that box sends nothing. Until now `12.5` in `max_tokens` and then Start used the draft up.
+- **Someone reading a run that is not theirs reads its limits and settings as text**, where disabled boxes and a locked switch stood.
 - **A score is always named and reads alike**: "fitness 85% against C0's 25%", with the rule that chose at a tie. A plain score shows three digits. The chart's reading line, Leader's table, the constant's floor and the origins' list say it too, and potter's, levi's and gepa's prompts.
 - **Dropped rows whose answer is an object**, `{"vendor": "Alder", "total": 12.5}`, **are graded field by field**, and the critique reads which field a reply missed. Until now only lists of accepted values were recognised.
 - **A rewind onto a formula whose grader never saw the kept rounds is refused**, naming the grader, where it went on from rounds that read unscored.

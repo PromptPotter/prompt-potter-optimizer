@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react";
 import {
-  type DraftPatch,
   type NodePrompt,
   type OptimizerNodePrompt,
   type NodeBlock,
@@ -10,8 +9,9 @@ import {
   type PipelineViewNode,
 } from "@/lib/api/types";
 import { nodeOfKey, type ObserveState, type SelectedNode } from "@/lib/address";
+import type { DraftEdit } from "@/lib/hooks/useIngestFlow";
 import { useCheckinDraft, useIngest } from "@/lib/state/ingest-flow";
-import { armsBuiltBy, draftPrompts, interiorNodes, servedArm, type ObserveSubject } from "@/lib/derivations";
+import { armsBuiltBy, draftPrompts, interiorNodes, promptEdit, servedArm, type ObserveSubject } from "@/lib/derivations";
 import { setViewKeys, useViewed } from "@/lib/state/workspace";
 import { cx } from "@/lib/cx";
 import { useConnector } from "@/lib/hooks/useConnector";
@@ -74,7 +74,7 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
   const isOptimizer = scope === "optimizer";
   const flow = useIngest();
   const draft = useCheckinDraft();
-  const onPromptApply = draft ? flow.applyPatch : undefined;
+  const onApply = draft ? flow.applyPatch : undefined;
   const read = useConnector();
   const served = shownData(read);
   // A check-in's draft is the connector read's transport, so its params are the read's.
@@ -169,7 +169,7 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
             id={id}
             node={node}
             origin={origin}
-            onPromptApply={onPromptApply}
+            onApply={onApply}
           />
         ) : (
           <TargetProgram
@@ -179,7 +179,7 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
             ran={ran}
             ranRead={observed.read}
             isLive={isLive}
-            onPromptApply={onPromptApply}
+            onApply={onApply}
           />
         )}
 
@@ -214,14 +214,19 @@ function OptimizerProgram({
   id,
   node,
   origin,
-  onPromptApply,
+  onApply,
 }: {
   id: string;
   node: Parameters<typeof NodeSurface>[0]["node"];
   origin: OptimizerNodePrompt | null;
   // A check-in's: its optimizer prompt is edited here, as `nodes.<node>.config.<field>`.
-  onPromptApply: ((patch: DraftPatch) => void) | undefined;
+  onApply: ((edit: DraftEdit) => void) | undefined;
 }) {
+  // A cleared field the config sets over the template drops that edit: the template shows again.
+  const onPrompt = (name: string, field: string, text: string) => {
+    const value = text === "" && origin?.edited.includes(field) ? null : text;
+    onApply?.({ config: { optimization: { nodes: { [name]: { config: { [field]: value } } } } } });
+  };
   return (
     <>
       <NodeSurface
@@ -231,7 +236,7 @@ function OptimizerProgram({
         mode="values"
         promptScope="optimizer"
         edited={origin?.edited}
-        onApply={onPromptApply}
+        onPrompt={onApply && onPrompt}
       />
       {origin && origin.versions_declared > 1 && (
         <p className="detail-note">
@@ -249,7 +254,7 @@ function TargetProgram({
   ran,
   ranRead,
   isLive,
-  onPromptApply,
+  onApply,
 }: {
   node: Parameters<typeof NodeSurface>[0]["node"];
   authoring: NodeAuthoring | undefined;
@@ -257,7 +262,7 @@ function TargetProgram({
   ran: Ran | null;
   ranRead: ReadResult<RoundView>;
   isLive: boolean;
-  onPromptApply: ((patch: DraftPatch) => void) | undefined;
+  onApply: ((edit: DraftEdit) => void) | undefined;
 }) {
   const setObserve = (observe: ObserveState) => setViewKeys({ observe });
   if (authoring) {
@@ -268,7 +273,8 @@ function TargetProgram({
         prompts={authoring.prompts}
         overlay={scoped ? authoring.overlay : {}}
         mode={scoped ? "search-space" : "values"}
-        onApply={scoped ? onPromptApply : undefined}
+        onApply={scoped ? onApply : undefined}
+        onPrompt={scoped && onApply ? (...edit) => onApply(promptEdit(...edit)) : undefined}
       />
     );
   }

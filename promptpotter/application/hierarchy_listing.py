@@ -169,11 +169,9 @@ def _unresolved_lines(root: Unread[CampaignRunsWith]) -> list[Said]:
 
 
 def _cycle_said_lines(root: Unread[CampaignRunsWith], line: Unread[CampaignConfig]) -> list[Said]:
-    if root.unread is not None:
-        return _unresolved_lines(root)
-    if line.unread is not None:
+    if root.unread is None and line.unread is not None:
         return [caveat_row("unscored", _UNSCORED, detail=line.unread)]
-    return []
+    return _unresolved_lines(root)
 
 
 def candidate_lines(standing: CandidateStanding, reading: ArmReading) -> list[Said]:
@@ -432,7 +430,17 @@ def campaign_entry(
         )
     live = cycles.get(holder.cycle_id)
     state = _run(stores, live_at, None)[1] if live is None else live.state
-    lifetime = campaign_spend(stores.base_dir, stores.charges, campaign.campaign_id).sent
+    spent = campaign_spend(stores.base_dir, stores.charges, campaign.campaign_id).sent
+    lifetime = _spend_figure("spend_lifetime", "Spent", spent)
+    # Its state is its line's alone, so each run going beside the line is said among its lines.
+    beside = [
+        Said(
+            key=f"beside:{hop.cycle_id}", tone=on.tone, label=f"{on.label}: {_cycle_label(at.minted_as, hop.cycle_id)}"
+        )
+        for hop, at, _ in held.cycles
+        if hop != holder and stores.campaigns.run_state(hop).producer.attached
+        for on in [_run(stores, CampaignCycle(campaign, hop.cycle_id), None)[1].status]
+    ]
     unminted = [caveat_row("unminted", _UNMINTED), *_unresolved_lines(root)]
     return HierarchyCampaign(
         address=Subject(campaign.campaign_id, inside=inside).address,
@@ -440,12 +448,10 @@ def campaign_entry(
         label=row_name(stores, campaign),
         tags=_campaign_tags(stores, campaign, runs_with),
         # The campaign's row reads its live cycle's as its own, its bill the campaign's whole life.
-        figures=[_state_row(state.status), _spend_figure("spend_lifetime", "Spent", lifetime)]
+        figures=[_state_row(state.status), lifetime]
         if live is None
-        else [
-            _spend_figure("spend_lifetime", "Spent", lifetime) if row.key == "spend" else row for row in live.figures
-        ],
-        lines=live.lines if live is not None else unminted if kept else [],
+        else [lifetime if row.key == "spend" else row for row in live.figures],
+        lines=[*beside, *(live.lines if live is not None else unminted if kept else [])],
         state=state,
         span=campaign_span(campaign, held),
         children=list(cycles.values()) if depth > 0 else [],

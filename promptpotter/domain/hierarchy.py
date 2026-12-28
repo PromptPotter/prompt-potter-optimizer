@@ -8,14 +8,7 @@ from promptpotter.domain.arm_reading import ArmReading, Crown
 from promptpotter.domain.bench import BenchScore, PassAdmission
 from promptpotter.domain.campaign import CampaignRunsWith, LifecycleStatus
 from promptpotter.domain.campaign_config import ConfigPatch
-from promptpotter.domain.command_kinds import (
-    INNER_LAUNCH_REFUSAL,
-    CommandKind,
-    NextAct,
-    RefusedKinds,
-    RunAction,
-    acts_filed,
-)
+from promptpotter.domain.command_kinds import INNER_LAUNCH_REFUSAL, CommandKind, NextAct, RunAction, acts_filed
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, ForkCyclePayload
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus
 from promptpotter.domain.cycle_paths import CyclePath
@@ -223,9 +216,7 @@ class CampaignFacts(FrozenModel):
 class CampaignDeep(FrozenModel):
     deletable_stubs: int = Field(description="What `cleanup-empty-cycles` deletes now; 0 where its reader may not.")
     filable: list[CommandKind] = Field(description="The kinds this read's reader may file.")
-    filable_refusals: list[RefusedKinds] = Field(
-        description="The kinds outside `filable`, grouped by what a control for one says."
-    )
+    refused_inside: dict[CommandKind, str] = Field(description="What an inner run says of each kind it alone refuses.")
     candidates: int = Field(ge=0, description="Its own cycles' candidates; a nested campaign's are its own.")
 
 

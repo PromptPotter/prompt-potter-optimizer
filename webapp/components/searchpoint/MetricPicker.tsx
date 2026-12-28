@@ -70,7 +70,7 @@ export function MetricExpression({
         placeholder="lift / latency"
         aria-invalid={invalid ? true : undefined}
         aria-describedby="ev-expr-names"
-        validate={(v) => v.trim() !== ""}
+        required
         onCommit={(v) => onMetric(customMetric(v.trim()))}
       />
       <p className="l4-subtle" id="ev-expr-names">

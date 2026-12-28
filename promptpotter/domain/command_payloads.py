@@ -342,7 +342,7 @@ class StartRunPayload(LaunchPayload, CyclePayload, kind=CommandKind.START_RUN):
 
 class ForkCyclePayload(ReasonedPayload, LaunchPayload, CyclePayload, kind=CommandKind.FORK_CYCLE):
     """The cut, and the shape of the fork's first run (``mode``) — one act, so one command.
-    A parent a producer still holds is paused by the fork's act once the fork's run is admitted."""
+    A rewind takes its parent's line, so its act pauses a parent still running; an offshoot leaves it running."""
 
     cli_spellings: ClassVar[Mapping[str, str]] = {"round": "--rewind", "reason": "--rewind-reason"}
 

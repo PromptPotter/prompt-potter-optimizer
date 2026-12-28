@@ -200,7 +200,7 @@ def refuse_taken_cycle(stores: Stores, hop: CycleHop, *, own_job: str | None = N
 
 def supersede_parent(stores: Stores, fork: CycleHop) -> None:
     """A fork's take, its second record: a superseding fork leaves its parent behind, ended where
-    nothing ended it; an offshoot's parent, paused by the act that takes the fork (`launching.py::_taken`), stays open."""
+    nothing ended it; an offshoot leaves its parent as it stands, running or not."""
     if (parent := _left_behind(stores, fork)) is not None:
         stores.campaigns.append(parent, CycleSupersededRecord(successor_cycle_id=fork.cycle_id))
         # A producer still on the parent declares its own stop.
@@ -209,8 +209,8 @@ def supersede_parent(stores: Stores, fork: CycleHop) -> None:
 
 
 def untaken_parent(stores: Stores, hop: CycleHop) -> CycleHop | None:
-    """The parent of a superseding fork whose ledger never named it (`CycleFacts.taken_forks`): its launch refused and
-    its withdrawal failed, or its process died between the mint and the take. The launch that next runs it takes it."""
+    """The parent of a superseding fork whose ledger does not name it yet (`CycleFacts.taken_forks`), an offshoot's
+    never: the launch that runs the fork takes it, its own or, where that one died untaken, the next."""
     if (parent := _left_behind(stores, hop)) is None:
         return None
     return None if hop.cycle_id in stores.campaigns.state(parent, CycleState.facts).taken_forks else parent

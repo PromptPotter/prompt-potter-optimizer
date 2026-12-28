@@ -1,48 +1,22 @@
 import {
-  createContext,
-  useContext,
-  useEffect,
-  useId,
+  useRef,
   useState,
   type ChangeEvent,
   type InputHTMLAttributes,
   type TextareaHTMLAttributes,
 } from "react";
+import { askedBy } from "@/lib/asker";
+import { Said } from "./Said";
 
 type Own = {
   value: string;
   onCommit: (value: string) => void;
-  // False keeps the draft on screen uncommitted, marked invalid until it is typed on. Not `accept`: a DOM attribute would merge silently.
-  validate?: (draft: string) => boolean;
-  // What the form it stands in calls it where its text is refused; its `aria-label` where unsaid.
-  called?: string | undefined;
+  // Why a text no server is asked about is refused, which puts the box back to `value`; the server says its own.
+  refusal?: ((draft: string) => string | null) | undefined;
+  required?: boolean | undefined;
+  // Each keystroke is handed on, to a host that keeps the text itself and asks for its offer before a press leaves the box.
+  asTyped?: boolean | undefined;
 };
-
-// The fields of one form showing text they refuse, each with why: what sends the form says so and
-// waits, or it would send the last value each took.
-export type RefusedFields = ReadonlyMap<string, string>;
-type SetRefused = (field: string, why: string | null) => void;
-const Refused = createContext<SetRefused | null>(null);
-export const RefusedProvider = Refused.Provider;
-
-export function useRefusedFields(): [RefusedFields, SetRefused] {
-  const [fields, setFields] = useState<RefusedFields>(new Map());
-  const [set] = useState(
-    (): SetRefused => (field, why) =>
-    setFields((was) => {
-      const next = new Map(was);
-      if (why === null) next.delete(field);
-      else next.set(field, why);
-      return next;
-    }),
-  );
-  return [fields, set];
-}
-
-/** Which fields hold the form back and why, by the names it calls them; null where none refuses its text. */
-export function refusedLine(fields: RefusedFields): string | null {
-  return fields.size === 0 ? null : `${[...new Set(fields.values())].join("; ")}. Correct it first.`;
-}
 
 type Owned = "value" | "onChange" | "onBlur" | "onKeyDown";
 
@@ -52,47 +26,75 @@ type MultiLine = Own & { rows: number } & Omit<
     Owned | "rows"
   >;
 
-// Two latches: a caller that rejects a commit keeps its old `value`, so blur alone would re-fire it.
-// Enter is asked, so it resends a draft the caller never adopted — a failed commit is retried there.
-function useCommitted(
-  value: string,
-  onCommit: (value: string) => void,
-  validate: ((draft: string) => boolean) | undefined,
-  called: string,
-) {
-  const [draft, setDraft] = useState(value);
+// Edits refused on this page so far.
+let refusals = 0;
+
+/** A button's press, dropped where the same press left a box whose text was refused: it would send another value. */
+export function usePress(act: () => void) {
+  const at = useRef<number | null>(null);
+  const mark = () => {
+    at.current = refusals;
+  };
+  return {
+    onPointerDown: mark,
+    onKeyDown: mark,
+    onClick: () => {
+      const dropped = at.current !== null && at.current !== refusals;
+      at.current = null;
+      if (!dropped) act();
+    },
+  };
+}
+
+const intoView = (note: HTMLElement | null) => note?.scrollIntoView({ block: "nearest" });
+
+// `sent` is what a caller has not adopted: blur never re-fires it, Enter is asked, so it does.
+function useCommitted<E extends HTMLElement>({ value, onCommit, refusal, required, asTyped = false }: Own) {
+  // Null shows `value`, what runs.
+  const [draft, setDraft] = useState<string | null>(null);
   const [seen, setSeen] = useState(value);
-  const [sent, setSent] = useState(value);
-  const [refused, setRefused] = useState<string | null>(null);
+  const [sent, setSent] = useState<string | null>(null);
+  const [why, setWhy] = useState<string | null>(null);
+  const box = useRef<E>(null);
   if (value !== seen) {
     setSeen(value);
-    setSent(value);
-    setDraft(value);
+    setSent(null);
+    setDraft(null);
   }
-  const shown = refused === draft;
-  const field = useId();
-  const setRefusedField = useContext(Refused);
-  // Only a required field refuses a blank.
-  const why = shown ? `${called}: ${draft.trim() === "" ? "it may not be blank" : "what is typed there is refused"}` : null;
-  useEffect(() => {
-    if (why === null || setRefusedField === null) return;
-    setRefusedField(field, why);
-    return () => setRefusedField(field, null);
-  }, [why, setRefusedField, field]);
-  const commit = (asked: boolean) => {
-    if (draft === (asked ? value : sent)) return;
-    if (validate && !validate(draft)) return setRefused(draft);
-    setRefused(null);
-    setSent(draft);
-    onCommit(draft);
+  const refuse = (said: string) => {
+    refusals += 1;
+    setDraft(null);
+    setSent(null);
+    setWhy(said);
+    return box.current !== null;
+  };
+  const commit = (asked: boolean, text = draft ?? value) => {
+    if (text === (asked ? value : (sent ?? value))) return;
+    const off = required && text.trim() === "" ? "it may not be blank" : refusal?.(text);
+    if (off) {
+      refuse(`Not set: ${off}.`);
+      return;
+    }
+    setSent(text);
+    askedBy(refuse, () => onCommit(text));
   };
   return {
     commit,
+    note:
+      why === null ? null : (
+        <span ref={intoView} role="alert" className="commit-note">
+          <Said tone="warn" label={why} />
+        </span>
+      ),
     field: {
-      value: draft,
-      ...(shown ? { "aria-invalid": true } : {}),
+      ref: box,
+      value: draft ?? value,
       onBlur: () => commit(false),
-      onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft(e.target.value),
+      onChange: (e: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+        setDraft(e.target.value);
+        setWhy(null);
+        if (asTyped) commit(false, e.target.value);
+      },
     },
   };
 }
@@ -106,26 +108,36 @@ const released = (commit: (asked: boolean) => void) => ({
   onKeyUp: () => commit(false),
 });
 
-function Line({ value, onCommit, validate, called, ...rest }: OneLine) {
-  const { commit, field } = useCommitted(value, onCommit, validate, called ?? rest["aria-label"] ?? "");
+function Line({ value, onCommit, refusal, asTyped, ...rest }: OneLine) {
+  const { required } = rest;
+  const { commit, field, note } = useCommitted<HTMLInputElement>({ value, onCommit, refusal, required, asTyped });
   return (
-    <input
-      {...DEFAULTS}
-      {...rest}
-      {...field}
-      {...(rest.type === "range" ? released(commit) : {})}
-      onKeyDown={(e) => {
-        if (e.key !== "Enter") return;
-        e.preventDefault();
-        commit(true);
-      }}
-    />
+    <>
+      <input
+        {...DEFAULTS}
+        {...rest}
+        {...field}
+        {...(rest.type === "range" ? released(commit) : {})}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter") return;
+          e.preventDefault();
+          commit(true);
+        }}
+      />
+      {note}
+    </>
   );
 }
 
-function Area({ value, onCommit, validate, called, rows, ...rest }: MultiLine) {
-  const { field } = useCommitted(value, onCommit, validate, called ?? rest["aria-label"] ?? "");
-  return <textarea {...DEFAULTS} {...rest} {...field} rows={rows} />;
+function Area({ value, onCommit, refusal, asTyped, rows, ...rest }: MultiLine) {
+  const { required } = rest;
+  const { field, note } = useCommitted<HTMLTextAreaElement>({ value, onCommit, refusal, required, asTyped });
+  return (
+    <>
+      <textarea {...DEFAULTS} {...rest} {...field} rows={rows} />
+      {note}
+    </>
+  );
 }
 
 export function CommitInput(props: OneLine | MultiLine) {

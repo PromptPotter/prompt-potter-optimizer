@@ -178,9 +178,11 @@ function FieldRow({
           className="config-input schema-field-name"
           value={name}
           aria-label="Field name"
-          validate={(d) => {
+          required
+          refusal={(d) => {
             const to = d.trim();
-            return to !== "" && !to.includes(".") && (to === name || !taken.includes(to));
+            if (to.includes(".")) return "a field name holds no dot";
+            return to !== name && taken.includes(to) ? `“${to}” is another field's name` : null;
           }}
           onCommit={(d) => {
             if (d.trim() !== name) onRename(d.trim());

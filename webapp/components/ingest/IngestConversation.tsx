@@ -29,10 +29,8 @@ import {
   Button,
   FailureLine,
   Loading,
-  RefusedProvider,
   Said,
-  refusedLine,
-  useRefusedFields,
+  usePress,
 } from "@/components/ui";
 import { DatasetPreview } from "./DatasetPreview";
 import { SchemaFields, patchAt, setIn, type Commit } from "./SchemaFields";
@@ -222,7 +220,6 @@ export function IngestComposer() {
 function ReadyBlock() {
   const flow = useIngest();
   const blockersId = useId();
-  const [refusedFields, setRefusedField] = useRefusedFields();
   const notice = readyData(useRead(machineStatusRead()))?.notice ?? null;
   const { served } = flow;
   const draft = served?.draft ?? null;
@@ -243,20 +240,21 @@ function ReadyBlock() {
   // Start sits right below the refusal, so scrolling to it shows both.
   const startRef = useRef<HTMLButtonElement>(null);
   const failure = flow.failure;
+  const starting = usePress(() => {
+    if (press !== null) flow.startFromReady(press);
+  });
   useEffect(() => {
     if (failure) startRef.current?.scrollIntoView({ block: "nearest" });
   }, [failure]);
   if (served === null || draft === null || form === null) return null;
   const turn = served.resolution;
-  // `blocked` mirrors the two served gates, the origin's and the allowance's at the declared budget, and
-  // what the card shows and could not send: a field refusing its text.
+  // `blocked` mirrors the two served gates, the origin's and the allowance's at the declared budget.
   const { complete: ready, gaps } = draft.readiness;
   const refusal = draft.launch_refusal;
   // Narrowed as `useIngestFlow` narrows a collision's facts: `details` is the refusal's, by name.
   const refusalReason = wordKeys(LAUNCH_REFUSAL_LABELS).find((r) => r === refusal?.details.reason);
   const backend = health === null || health.status === "live" ? null : BACKEND_REACHABILITY_INFO[health.status];
-  const refusedText = refusedLine(refusedFields);
-  const blocked = !ready || refusal !== null || refusedText !== null;
+  const blocked = !ready || refusal !== null;
   const offered = [...draft.proposals, ...turn.raised];
   // A gap a proposal above answers is settled there, by its Apply: its step stays closed.
   const gapped = new Set<Step | null>(gaps.filter((g) => !offered.some((o) => o.field === g.field)).map((g) => g.step));
@@ -269,7 +267,6 @@ function ReadyBlock() {
   };
 
   return (
-    <RefusedProvider value={setRefusedField}>
     <div className="chat-msg ai">
       {turn.degraded_cause ? (
         <p role="status">
@@ -336,11 +333,6 @@ function ReadyBlock() {
           {gaps.map((g) => (
             <li key={g.field}>{g.hint}</li>
           ))}
-          {refusedText !== null ? (
-            <li>
-              <Said tone="warn" label={refusedText} />
-            </li>
-          ) : null}
           {refusal ? (
             <li>
               {refusalReason === undefined ? (
@@ -368,9 +360,7 @@ function ReadyBlock() {
         className="chat-cta-btn"
         disabled={blocked || flow.busy || press === null}
         aria-describedby={blocked ? blockersId : undefined}
-        onClick={() => {
-          if (press !== null) flow.startFromReady(press);
-        }}
+        {...starting}
       >
         {flow.busy
           ? "Starting…"
@@ -381,7 +371,6 @@ function ReadyBlock() {
               : "Start campaign"}
       </button>
     </div>
-    </RefusedProvider>
   );
 }
 

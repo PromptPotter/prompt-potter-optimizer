@@ -594,7 +594,7 @@ async def _decomposed(session: Launch, draft_id: str, description: str, opening:
 
 
 async def _taken(dispatcher: CommandDispatcher, parent: CycleHop, fork: CycleHop, door: Door) -> None:
-    """*fork* once its cycle opened, so one that fails names no parent superseded: its parent left on the fork's own
+    """Superseding *fork* once its cycle opened, so one that fails leaves its parent running: its parent left on its own
     authority (its launch still queued withdrawn, else its run paused), then its act on it, from which the fork stands.
     A parent no job holds is asked no pause: no run would take one, and its refusal would read on a trail whose asker
     never asked it. One no pause reaches stays as it stands, its refusal the pause's own outcome, on the parent's log."""
@@ -762,14 +762,10 @@ def job_act(
         hop = await _unless_ended(jobs, job.job_id, _cycle_of(start, opening))
         async with _bound(stores, at := stores.campaigns.campaign_cycle(hop), program) as bound:
             session = resumed_session(resolve_resume(bound, at.campaign, bound.bank.samples))
-            parent: CycleHop | None
             if isinstance(start, _Fork):
-                # It spends the arm's ceiling and moves its parent, so the campaign leaves its comparison.
-                stores.campaigns.act(parent := start.payload.hop, ArmAct.FORK)
-            else:
-                # A fork whose own launch died before it took: the launch that runs it takes it, or both lines run on.
-                parent = await asyncio.to_thread(untaken_parent, stores, hop)
-            if parent is not None:
+                # It spends the arm's ceiling, so the campaign leaves its comparison.
+                stores.campaigns.act(start.payload.hop, ArmAct.FORK)
+            if (parent := await asyncio.to_thread(untaken_parent, stores, hop)) is not None:
                 await _taken(dispatcher, parent, hop, command.door)
             if payload.lookahead is not None:
                 # Before the walk's first cell, so an origin's cells are held ahead too.

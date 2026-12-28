@@ -1,16 +1,9 @@
-import { useState } from "react";
-import type { DraftPatch, NodePrompt } from "@/lib/api/types";
+import type { NodePrompt } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
-import { promptField, promptFieldsPatch } from "@/lib/derivations";
+import { promptField } from "@/lib/derivations";
 import type { NodeScope } from "@/lib/address";
-import { Term } from "@/components/ui";
+import { CommitInput, Term } from "@/components/ui";
 import { LockButton } from "./NodeConfigEditor";
-
-function asStrings(keys: readonly string[], value: Record<string, string>): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const key of keys) out[key] = value[key] ?? "";
-  return out;
-}
 
 // One prompt node's loci. `fields` is the roster the node declares: its served `prompt` rows.
 export function PromptFieldsEditor({
@@ -19,8 +12,8 @@ export function PromptFieldsEditor({
   prompts,
   fields: keys,
   edited,
-  onApply,
-  asTyped = false,
+  onEdit,
+  asTyped,
   compact = false,
   locks,
   onLock,
@@ -32,53 +25,18 @@ export function PromptFieldsEditor({
   // The fields this config sets over the optimizer's template; absent for a target prompt.
   edited?: readonly string[] | undefined;
   // Absent = read-only: the prompt as banked.
-  onApply: ((patch: DraftPatch) => void) | undefined;
-  // Each keystroke is handed on, to a host that keeps the text itself: its offer is asked for before a press leaves
-  // the field. Unset, a field is handed on as it is left, one filed edit each.
+  onEdit: ((field: string, text: string) => void) | undefined;
   asTyped?: boolean | undefined;
   locks: Record<string, boolean>;
   onLock: ((field: string, locked: boolean) => void) | undefined;
   compact?: boolean | undefined;
 }) {
-  const readOnly = !onApply;
+  const readOnly = !onEdit;
   const own = prompts[node];
   const value = own?.fields ?? {};
-  // `ui/CommitInput`'s two latches, not CommitInput itself: every field merges into ONE patch.
-  const fingerprint = JSON.stringify(asStrings(keys, value));
-  const [prevFp, setPrevFp] = useState(fingerprint);
-  const [sentFp, setSentFp] = useState(fingerprint);
-  const [draft, setDraft] = useState<Record<string, string>>(() => asStrings(keys, value));
-  if (fingerprint !== prevFp) {
-    setPrevFp(fingerprint);
-    setSentFp(fingerprint);
-    setDraft(asStrings(keys, value));
-  }
-  // Never re-sends a sent value: a check-in's patch is a CommandRecord filed on its draft.
-  const commit = (next: Record<string, string>) => {
-    if (!onApply) return;
-    const nextFp = JSON.stringify(asStrings(keys, next));
-    if (nextFp === sentFp) return;
-    setSentFp(nextFp);
-    // A cleared field the config sets over the template drops that edit: the template shows again.
-    const cleared = keys.filter((key) => edited?.includes(key) && (next[key] ?? "") === "");
-    const laid = asStrings(
-      keys.filter((key) => !cleared.includes(key)),
-      next,
-    );
-    // `null`, the wire's clear, on the config alone: a target's fields replace the whole map.
-    const clears = scope === "optimizer" ? cleared.map((key) => [key, null] as const) : [];
-    onApply(promptFieldsPatch(scope, node, prompts, { ...laid, ...Object.fromEntries(clears) }));
-  };
-
-  const write = (key: string, text: string) => {
-    const next = { ...draft, [key]: text };
-    setDraft(next);
-    if (asTyped) commit(next);
-  };
-
   const fewShot = own ? own.shots.length : null;
   const rows = keys.map((key) => ({ key, ...promptField(key) }));
-  const shown = compact && readOnly ? rows.filter((f) => (draft[f.key] ?? "").trim()) : rows;
+  const shown = compact && readOnly ? rows.filter((f) => value[f.key]?.trim()) : rows;
 
   return (
     <section className={cx("prompt-editor", compact && "is-compact")}>
@@ -110,16 +68,18 @@ export function PromptFieldsEditor({
                   />
                 ) : null}
               </span>
-              <textarea
+              <CommitInput
                 className="prompt-field-input"
                 aria-label={f.label}
                 rows={compact ? 2 : (f.rows ?? 2)}
-                value={draft[f.key] ?? ""}
+                // A field its node sets nowhere is blank.
+                value={value[f.key] ?? ""}
+                spellCheck
                 placeholder={f.hint ?? undefined}
                 readOnly={readOnly}
                 disabled={readOnly}
-                onChange={(e) => write(f.key, e.target.value)}
-                onBlur={() => commit(draft)}
+                asTyped={asTyped}
+                onCommit={(text) => onEdit?.(f.key, text)}
               />
             </div>
           );

@@ -113,7 +113,7 @@ class Dispatched[P: CommandPayload]:
 
     @property
     def door(self) -> Door:
-        """Where it was pressed, which an act it files in turn names (a cancel's pause, a fork's parent's)."""
+        """Where it was pressed, which an act it files in turn names (a cancel's pause, a superseded parent's)."""
         return self.call.door
 
 

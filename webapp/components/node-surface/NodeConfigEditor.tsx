@@ -6,12 +6,12 @@ import {
   MOVABLE_AGENT_LABELS,
 } from "@/lib/api/types";
 import { CommitInput, HoverCard, ReadState, Switch, Term, ValueList } from "@/components/ui";
+import { askedBy } from "@/lib/asker";
 import { cx } from "@/lib/cx";
 import { PLACEHOLDER } from "@/lib/format";
 import {
   configRows,
   flatConfigKey,
-  parseParam,
   movedLocks,
   nodeOverlayPatch,
   pickedRoute,
@@ -95,7 +95,12 @@ export function NodeConfigEditor(props: {
   const named = (r: ConfigRow) => (spans ? flatConfigKey(r.node, r.key) : r.key);
 
   const persist = (next: ConfigRow[], marks: ReadonlySet<string>) => {
-    onApply?.(nodeOverlayPatch(nodeId, next));
+    // Refused, the rows are laid from what runs again.
+    const relaid = () => {
+      setPrevBase([]);
+      return false;
+    };
+    askedBy(relaid, () => onApply?.(nodeOverlayPatch(nodeId, next)));
     onNarrowing?.(movedLocks(next));
     const edits = Object.fromEntries(
       next
@@ -444,9 +449,6 @@ export function KnobValue({
       />
     );
   }
-  // An out-of-bounds or non-integer value stays on screen uncommitted.
-  const validate = (d: string) =>
-    (blank === "inherit" && d.trim() === "") || parseParam(type, d) !== undefined;
   const field = {
     value: text,
     disabled,
@@ -455,7 +457,6 @@ export function KnobValue({
         .filter(Boolean)
         .join(" · ") || undefined,
     "aria-label": name,
-    validate,
     onCommit,
   };
   if (type.kind === "nested") {

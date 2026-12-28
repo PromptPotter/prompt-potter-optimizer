@@ -311,7 +311,6 @@ export function MeasurementsPane({ preset = {}, keyed }: { preset?: Measurements
     };
   };
 
-  // A 404 answers no cells yet: a landed read with none is the table's empty, never a wait.
   return (
     <Pane toolbar={toolbar} detail={detail} read={read} subject="the measurements">
       <div className="ms-body">

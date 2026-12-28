@@ -144,7 +144,7 @@ function KeyRow({
               disabled={busy}
               placeholder="Paste a key, then Enter"
               aria-label={`${provider} API key`}
-              validate={(draft) => draft !== ""}
+              required
               onCommit={onSave}
             />
           )}

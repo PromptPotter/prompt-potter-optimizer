@@ -44,9 +44,11 @@ interface Props {
 export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
   const address = useViewed()?.address ?? null;
   const cycle = useViewedCycle();
-  // Where its reader may not file `set-limits`, the caps read, unpressable.
+  // A reader who may not file `set-limits` reads the caps as text; an inner run draws them held, and says why.
   const filer = useFiles(address);
   const files = filer("set-limits");
+  const inside = filer.inside("set-limits");
+  const drawn = files || inside !== null;
   const [drafts, setDrafts] = useState<Drafts>(() => draftsOf(caps));
   // Never remounted on a unit switch: unseeded, `apply()` writes the prior cycle's caps on the new.
   const key = `${address}|${capsKey(caps)}`;
@@ -116,25 +118,30 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
         const row = (key: string) => cap.lines.find((l) => l.key === key)?.label;
         const clamp = row("clamp");
         const label = info.short;
+        const standing = draftsOf(caps)[cap.axis] || "no cap";
         return (
           <div key={cap.axis} className="run-limits-row">
             <span className="lbl">{label}</span>
             <span className="run-limits-input">
-              <input
-                {...numberInput(info)}
-                value={drafts[cap.axis]}
-                aria-invalid={"refused" in typed[cap.axis] || undefined}
-                disabled={disabled || pending}
-                // A cleared field sends nothing, so it shows the cap that still stands; Uncap lifts it.
-                placeholder={draftsOf(caps)[cap.axis] || "no cap"}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  setDrafts((d) => ({ ...d, [cap.axis]: value }));
-                  setNote(null);
-                  cmd.clear();
-                }}
-                aria-label={`${info.title} in ${info.unit}`}
-              />
+              {drawn ? (
+                <input
+                  {...numberInput(info)}
+                  value={drafts[cap.axis]}
+                  aria-invalid={"refused" in typed[cap.axis] || undefined}
+                  disabled={disabled || pending}
+                  // A cleared field sends nothing, so it shows the cap that still stands; Uncap lifts it.
+                  placeholder={standing}
+                  onChange={(e) => {
+                    const value = e.target.value;
+                    setDrafts((d) => ({ ...d, [cap.axis]: value }));
+                    setNote(null);
+                    cmd.clear();
+                  }}
+                  aria-label={`${info.title} in ${info.unit}`}
+                />
+              ) : (
+                <span className="val">{standing}</span>
+              )}
               <span className="text-dim-xs">{info.unit}</span>
             </span>
             <span className="run-limits-used">
@@ -169,20 +176,24 @@ export function RunLimitsControl({ caps, overshoot, overshot }: Props) {
       <div className="row">
         <span className="lbl">Hold calls at mean bill</span>
         <span className="val">
-          <Switch
-            checked={overshoot}
-            label="Hold each call at its node's mean bill"
-            locked={disabled || pending}
-            lockedNote={files ? "saving" : filer.refusal("set-limits")?.label}
-            onChange={() =>
-              void send(
-                { overshoot: !overshoot },
-                overshoot
-                  ? "Applied — every call holds its worst case again."
-                  : "Applied — a call holds its node's mean bill once one has billed.",
-              )
-            }
-          />
+          {drawn ? (
+            <Switch
+              checked={overshoot}
+              label="Hold each call at its node's mean bill"
+              locked={disabled || pending}
+              lockedNote={inside ?? "saving"}
+              onChange={() =>
+                void send(
+                  { overshoot: !overshoot },
+                  overshoot
+                    ? "Applied — every call holds its worst case again."
+                    : "Applied — a call holds its node's mean bill once one has billed.",
+                )
+              }
+            />
+          ) : (
+            overshoot ? "on" : "off"
+          )}
           {overshot?.said ? <span className="run-limits-used">{` · ${overshot.said.label}`}</span> : null}
         </span>
       </div>

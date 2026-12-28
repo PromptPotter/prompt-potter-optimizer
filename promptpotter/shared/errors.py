@@ -562,11 +562,16 @@ def _resolved(node: Mapping[str, Any], defs: Mapping[str, Any]) -> Mapping[str, 
 
 
 def _field(schema: Mapping[str, Any], loc: Iterable[object], defs: Mapping[str, Any]) -> tuple[int, Mapping[str, Any]]:
-    """How much of *loc* names fields, and the deepest one's schema; past it, a union's branch tag."""
+    """How much of *loc* names fields, map keys and list places, and the deepest one's schema; past it, a union's
+    branch tag, which a value that is merely nullable has none of."""
     node, depth = _resolved(schema, defs), 0
     for part in loc:
-        branches = [_resolved(branch, defs).get("properties", {}) for branch in node.get("anyOf", [node])]
-        if not (named := [fields[part] for fields in branches if part in fields]):
+        forms = [_resolved(branch, defs) for branch in node.get("anyOf", [node]) if branch.get("type") != "null"]
+        named = [form["properties"][part] for form in forms if part in form.get("properties", {})]
+        if not named and len(forms) == 1:
+            held = forms[0].get("items" if isinstance(part, int) else "additionalProperties")
+            named = [held] if isinstance(held, Mapping) else []
+        if not named:
             break
         node, depth = _resolved(named[0], defs), depth + 1
     return depth, node

@@ -10,8 +10,7 @@ import { flipTheme, useTheme } from "@/lib/theme";
 export function AccountPreferencesTab() {
   const read = useRead(userSettingsRead());
   const cmd = useCommand<"user-settings">("preferences", ACCOUNT);
-  const files = useFiles("account");
-  const sets = files("set-user-settings");
+  const sets = useFiles("account")("set-user-settings");
 
   const toggle = (next: boolean) =>
     void cmd.run("user-settings", () => commands["set-user-settings"]({ demo_mode_enabled: next }));
@@ -25,15 +24,19 @@ export function AccountPreferencesTab() {
         lede="While you have nothing running, follow the host's exhibit: a run to read, never to act on. Turn it off once you are set up."
         aside={
           <ReadState read={read} subject="this setting">
-            {(settings) => (
-              <Switch
-                label="Follow the host's exhibit"
-                checked={settings.demo_mode_enabled}
-                locked={busy || !sets}
-                lockedNote={sets ? "saving" : files.refusal("set-user-settings")?.label}
-                onChange={() => toggle(!settings.demo_mode_enabled)}
-              />
-            )}
+            {(settings) =>
+              sets ? (
+                <Switch
+                  label="Follow the host's exhibit"
+                  checked={settings.demo_mode_enabled}
+                  locked={busy}
+                  lockedNote="saving"
+                  onChange={() => toggle(!settings.demo_mode_enabled)}
+                />
+              ) : (
+                <span>{settings.demo_mode_enabled ? "on" : "off"}</span>
+              )
+            }
           </ReadState>
         }
       >

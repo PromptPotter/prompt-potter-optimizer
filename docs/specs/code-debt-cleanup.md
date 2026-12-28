@@ -19,11 +19,18 @@ reset only where run data no longer loads) · **T** a treatment digest, cell add
 
 ## R24 · One wire model per subject; a surface words nothing; a served field has a reader
 
-Next · keys: none · files: `webapp/components/ingest/IngestConversation.tsx`.
+Next · keys: none · files: `webapp/components/{shell,measurements}/`, `webapp/components/searchpoint/{SteerForkPanel,LimitReconcile}.tsx`,
+`webapp/components/dataset/PromptFieldsEditor.tsx`, `application/hierarchy.py`.
 
-- **A refused edit leaves its box as typed** (rt-clear, 12-28): the check-in's box stays empty and reads "inherit", and the reason stands
-  below the fold by the Start button (`IngestConversation.tsx`). Root: a refused edit puts its box back to what runs and says why at the
-  box. It changes the page, so it waits for the operator. **Re-test:** empty `max_tokens` on a shipped dataset, on a phone.
+- **A refused prompt text keeps its box as typed** (rt-acts, 12-28): `PromptFieldsEditor.tsx` holds latches of its own beside
+  `CommitInput`, so the reason stands by the Start button. Root: one committed box. **Re-test:** the editor holds no draft state.
+- **A side branch of a running campaign cannot be started from the steer panel** (rt-acts, 12-28): the parent holds the whole
+  ceiling and `LimitReconcile.tsx` offers no higher one, so Confirm stays off. Root: the act that needs a higher ceiling has no box to
+  name it. **Re-test:** steer off a running campaign at its default ceiling, from the page alone.
+- **A campaign reads paused while a side branch of it runs** (rt-acts, 12-28): its state is its line's alone. Root: a campaign's row has no
+  word for a run off its line. **Re-test:** pause the parent, keep the branch, read the sidebar.
+- **A visitor of a shared run reads "No samples on this campaign's dataset yet"** where the run has some (rt-acts, 12-28;
+  `measurements/Roster.tsx`). Root: a list one may not read is drawn as an empty one. **Re-test:** open a shared run as a second account.
 
 ## R07 · Who an account is, is a log; `user.json`, grants and tokens are folds
 

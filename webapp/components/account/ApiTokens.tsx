@@ -59,7 +59,7 @@ export function ApiTokens() {
                   disabled={busy || chosen.size === 0}
                   placeholder="Name a new token, then Enter"
                   aria-label="New token name"
-                  validate={(draft) => draft.trim() !== ""}
+                  required
                   onCommit={(name) => mint(name.trim())}
                 />
               </div>

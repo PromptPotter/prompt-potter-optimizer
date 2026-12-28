@@ -30,7 +30,7 @@ from promptpotter.application.mask.tree_lens import lensed
 from promptpotter.domain.arm_reading import ARM_VERDICT_LABELS, arm_verdict
 from promptpotter.domain.arms import GeneMatch, donated_loci
 from promptpotter.domain.campaign import Campaign
-from promptpotter.domain.command_kinds import CommandKind, filable, refused_kinds
+from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.cycle_index import CycleIndex, LineOwners, line_owners, supersede_walk
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Lens, Subject
 from promptpotter.domain.hierarchy import (
@@ -542,14 +542,15 @@ class _Build:
         _descents(cycles, list(found.values()))
         self._inners(stores, inside, cycles, depth=depth)
         # Inside an inner tree an inner run refuses each kind whose row says so (`Row.on_inner`).
-        refusals = refused_kinds(stores.identity, inner=bool(inside))
-        kinds = [k for k in filable(stores.identity) if not any(k in group.kinds for group in refusals)]
+        own = filable(stores.identity)
+        refused = {k: k.on_inner for k in own if inside and k.on_inner}
+        kinds = [k for k in own if k not in refused]
         cleans = CommandKind.CLEANUP_EMPTY_CYCLES in kinds
         children = [self._cycle(cycle, cycles) for cycle in cycles]
         deep = CampaignDeep(
             deletable_stubs=len(deletable_stubs(stores, campaign.root_hop)) if cleans else 0,
             filable=kinds,
-            filable_refusals=refusals,
+            refused_inside=refused,
             candidates=len(found),
         )
         facts = entry.facts.model_copy(update={"deep": deep})

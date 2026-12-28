@@ -7,8 +7,6 @@ from typing import Any, Literal, NamedTuple, Self
 
 from pydantic import model_validator
 
-from promptpotter.domain.said import Said
-from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.errors import ActValue, PlainAct
 from promptpotter.shared.identity import (
     ACCOUNT_KEYS_CAP,
@@ -224,7 +222,7 @@ class CommandKind(StrEnum):
         on_inner=INNER_LAUNCH_REFUSAL,
         act="start the run again",
     )
-    # Its fork supersedes the line's head, which it pauses.
+    # A rewind supersedes the line's head, which it pauses.
     FORK_CYCLE = Row(
         "fork-cycle",
         "launching:begin",
@@ -455,36 +453,6 @@ def filable(identity: IdentityContext) -> tuple[CommandKind, ...]:
     depth (the look-ahead press's rung, beside its kind's) and a kind's door
     (`CommandKind.pressed_at`): an offer is a kind its reader holds, never a door it reached."""
     return tuple(k for k in CommandKind if has_capability(identity, k.capability))
-
-
-#: What a control drawn for a kind its reader may not file says, served beside `filable`.
-FILABLE_REFUSAL = Said(
-    key="read_only",
-    tone="quiet",
-    label="not yours to set",
-    detail="You read this; only a reader holding its capability sets it.",
-)
-
-
-class RefusedKinds(FrozenModel):
-    """Kinds outside `filable`, grouped by what a control for one says."""
-
-    kinds: list[CommandKind]
-    said: Said
-
-
-def refused_kinds(identity: IdentityContext, *, inner: bool) -> list[RefusedKinds]:
-    """What a control for each kind its reader may not file there says: first those outside its rung, then, inside an
-    inner tree, one group per sentence an inner run refuses a kind it holds with, in kind order. A kind is in one
-    group at most, and an empty one is not served."""
-    held = filable(identity)
-    groups = [RefusedKinds(kinds=[k for k in CommandKind if k not in held], said=FILABLE_REFUSAL)]
-    if inner:
-        sentences = dict.fromkeys(k.on_inner for k in held if k.on_inner)
-        for sentence in sentences:
-            kinds = [k for k in held if k.on_inner == sentence]
-            groups.append(RefusedKinds(kinds=kinds, said=Said(key="inner_run", tone="quiet", label=sentence)))
-    return [group for group in groups if group.kinds]
 
 
 def acts_filed(acts: Iterable[NextAct], kinds: Collection[CommandKind]) -> tuple[NextAct, ...]:

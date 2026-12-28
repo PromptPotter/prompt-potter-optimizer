@@ -1,7 +1,7 @@
 import { CommitInput, Select } from "@/components/ui";
 import { childOf as child, type FieldSchema } from "@/lib/derivations";
 import { CAP_AXIS_INFO, type DraftPatch } from "@/lib/api/types";
-import { isCapAxis, numberInput, parseCapIn } from "@/lib/run-limits";
+import { capRefusal, isCapAxis, numberInput } from "@/lib/run-limits";
 
 // `writeOnly`: the value rides Start and is stored nowhere; otherwise it is the draft patch at `path`.
 export type Commit = (path: string[], value: unknown, writeOnly: boolean) => void;
@@ -24,23 +24,12 @@ export function setIn<T extends object>(target: T, path: string[], value: unknow
   return out as T;
 }
 
-const INVALID = Symbol("invalid");
-
-// A refused number stays INVALID, so the typed text stays on screen uncommitted.
-function parse(field: FieldSchema, text: string, required: boolean, scale: number): unknown {
+// A number the text does not spell goes as typed: the server says what it should be.
+function parse(field: FieldSchema, text: string, scale: number): unknown {
   const s = text.trim();
-  if (s === "") return required ? INVALID : (field.blank ?? null);
-  if (field.type === "integer" || field.type === "number") {
-    const cap = parseCapIn(s, {
-      integer: field.type === "integer",
-      minimum: field.minimum,
-      maximum: field.maximum,
-      exclusive_minimum: field.exclusiveMinimum,
-      scale,
-    });
-    return "value" in cap ? cap.value : INVALID;
-  }
-  return field.pattern && !new RegExp(`^(?:${field.pattern})$`).test(s) ? INVALID : s;
+  if (s === "") return field.blank ?? null;
+  const n = field.type === "string" ? NaN : Number(s) * scale;
+  return Number.isFinite(n) ? n : s;
 }
 
 export function SchemaFields({
@@ -131,9 +120,10 @@ function SchemaField({
     minLength: field.minLength,
     maxLength: field.maxLength,
     required,
-    called: field.title,
-    validate: (draft: string) => parse(field, draft, required, scale) !== INVALID,
-    onCommit: (draft: string) => onCommit([], parse(field, draft, required, scale), writeOnly),
+    refusal: writeOnly
+      ? capRefusal({ integer, minimum: field.minimum, exclusive_minimum: field.exclusiveMinimum, scale })
+      : undefined,
+    onCommit: (draft: string) => onCommit([], parse(field, draft, scale), writeOnly),
   };
   return (
     <p>

@@ -40,11 +40,10 @@ export function rowText(p: NodeConfigParam, value: unknown = p.value): string {
 }
 
 function parseNested(raw: string): unknown {
-  if (raw.trim() === "") return "";
   try {
     return JSON.parse(raw);
   } catch {
-    return undefined;
+    return raw;
   }
 }
 
@@ -113,10 +112,7 @@ export function movedLocks(rows: ConfigRow[]): Locks {
 export function nodeOverlayPatch(node: string, rows: ConfigRow[]): DraftPatch {
   const config: Record<string, unknown> = {};
   for (const r of rows) {
-    if (r.text !== rowText(r)) {
-      const value = r.text.trim() === "" ? null : parseParam(r, r.text);
-      if (value !== undefined) config[r.key] = value;
-    }
+    if (r.text !== rowText(r)) config[r.key] = parseParam(r, r.text);
   }
   const overlay = Object.keys(config).length > 0 ? { pipeline_overlay: { [node]: config } } : {};
   return { config: { ...overlay, optimizer_narrowing: movedLocks(rows) } };
@@ -152,9 +148,8 @@ export function seedOverlayFromRows(
     const edit = edits[flatConfigKey(r.node, r.key)];
     if (!r.inSeed && (edit === undefined || edit === r.text)) continue;
     const raw = edit ?? r.text;
-    const value = raw.trim() !== "" ? parseParam(r, raw) : raw === r.text ? undefined : null;
-    if (value === undefined) continue;
-    (overlay[r.node] ??= {})[r.key] = value;
+    if (raw.trim() === "" && raw === r.text) continue;
+    (overlay[r.node] ??= {})[r.key] = parseParam(r, raw);
   }
   return overlay;
 }
@@ -162,15 +157,6 @@ export function seedOverlayFromRows(
 export function knobText(value: unknown): string {
   if (value === null || value === undefined) return "";
   return typeof value === "string" ? value : JSON.stringify(value);
-}
-
-function withinBounds(knob: NodeConfigParam, n: number): boolean {
-  return (
-    (knob.minimum === null || n >= knob.minimum) &&
-    (knob.exclusive_minimum === null || n > knob.exclusive_minimum) &&
-    (knob.maximum === null || n <= knob.maximum) &&
-    (knob.exclusive_maximum === null || n < knob.exclusive_maximum)
-  );
 }
 
 export function knobRange(knob: NodeConfigParam): string | null {
@@ -182,18 +168,12 @@ export function knobRange(knob: NodeConfigParam): string | null {
   return `${open}${low ?? "−∞"}, ${high ?? "∞"}${close}`;
 }
 
-// The one reading of a typed-in value, by the served row's type: `undefined` is unrepresentable
-// (off its bounds, a bad nested draft), which every emitter drops; a blank is null where legal.
+// The one reading of a typed-in value, by the served row's type: a blank is null, the wire's clear, and a text the
+// type does not read goes as typed, for the server to refuse in its own words.
 export function parseParam(type: NodeConfigParam, text: string): unknown {
   const t = text.trim();
-  if (type.kind === "number" || type.kind === "nested") {
-    if (t === "") return type.nullable ? null : undefined;
-    if (type.kind === "nested") return parseNested(t);
-    if (type.options.includes(t)) return t;
-    const n = Number(t);
-    if (!Number.isFinite(n) || (type.integer && !Number.isInteger(n))) return undefined;
-    return withinBounds(type, n) ? n : undefined;
-  }
+  if (t === "") return null;
   if (type.kind === "bool") return t === "true";
-  return t === "" && type.nullable ? null : text;
+  if (type.kind === "nested") return parseNested(t);
+  return type.kind === "number" && Number.isFinite(Number(t)) ? Number(t) : text;
 }

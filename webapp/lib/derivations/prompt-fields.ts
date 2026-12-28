@@ -1,10 +1,10 @@
 import {
   PROMPT_FIELD_INFO,
+  type DraftCampaignWire,
   type DraftPatch,
   type NodePrompt,
   type PromptFieldInfo,
 } from "@/lib/api/types";
-import type { NodeScope } from "@/lib/address";
 
 // A key the served table does not name is labelled by its own words, with no hint.
 export function promptField(key: string): PromptFieldInfo {
@@ -26,26 +26,14 @@ export function draftPrompts(
   );
 }
 
-// One node's fields after an edit, as the draft patch the check-in sends. A target edit REPLACES
-// `origin_prompts` whole; an optimizer edit is the sparse `config.optimization.nodes.{node}.config.{field}` overlay a knob
-// rides, carrying only the fields that moved.
-export function promptFieldsPatch(
-  scope: NodeScope,
-  node: string,
-  prompts: Record<string, NodePrompt>,
-  fields: Record<string, string | null>,
-): DraftPatch {
-  if (scope === "optimizer") {
-    const before = prompts[node];
-    const config = Object.fromEntries(
-      Object.entries(fields).filter(([k, v]) => before === undefined || before.fields[k] !== v),
-    );
-    return { config: { optimization: { nodes: { [node]: { config } } } } };
-  }
-  const next: Record<string, Record<string, string>> = {};
-  for (const [name, p] of Object.entries(prompts)) next[name] = p.fields;
-  next[node] = Object.fromEntries(
-    Object.entries(fields).flatMap(([k, v]) => (v === null || v.trim() === "" ? [] : [[k, v]])),
-  );
-  return { origin_prompts: next };
+// *fields* with one set to what was typed, none of them blank.
+export function withField(fields: Record<string, string>, key: string, text: string): Record<string, string> {
+  return Object.fromEntries(Object.entries({ ...fields, [key]: text }).filter(([, said]) => said.trim() !== ""));
 }
+
+// One field of a draft's origin prompt, built on what the draft holds at its turn: the patch replaces every node's.
+export const promptEdit =
+  (node: string, field: string, text: string) =>
+  ({ held: { origin_prompts: held } }: DraftCampaignWire): DraftPatch => ({
+    origin_prompts: { ...held, [node]: withField(held[node] ?? {}, field, text) },
+  });

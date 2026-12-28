@@ -44,6 +44,16 @@ export function CampaignRowLabel({ campaign }: { campaign: ListedCampaign | Hier
           {sub}
         </span>
       )}
+      {campaign.lines
+        .filter((line) => line.key.startsWith("beside:"))
+        .map((line) => (
+          <span
+            key={line.key}
+            className={cx("sidebar-tree-sub", `tone-${line.tone}`, vendors.length > 0 && "sidebar-tree-sub-indent")}
+          >
+            <span className="sidebar-tree-mark tone-mark" aria-hidden="true" /> {line.label}
+          </span>
+        ))}
     </span>
   );
 }

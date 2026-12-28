@@ -11,17 +11,15 @@ import { useRound } from "@/lib/hooks/useRound";
 import { setViewState, viewStateOf } from "@/lib/state/view-state";
 import { usePlaceAt } from "@/lib/state/lineage";
 import { useEntry } from "@/lib/hooks/useRegistry";
-import { type movedLocks, phaseWalks, refusalText, servedArm } from "@/lib/derivations";
+import { type movedLocks, refusalText, servedArm, withField } from "@/lib/derivations";
 import { NodeSurface } from "@/components/node-surface/NodeSurface";
 import {
   Empty,
   FailureLine,
   HoverCard,
   ReadState,
-  RefusedProvider,
   Said,
-  refusedLine,
-  useRefusedFields,
+  usePress,
 } from "@/components/ui";
 import { LimitReconcile } from "./LimitReconcile";
 
@@ -40,10 +38,8 @@ export function SteerForkPanel({
   onCancel: () => void;
 }) {
   const { arm } = candidate.reading;
-  const rootCycle = useEntry(usePlaceAt(address).root);
   // The view memory the draft stands in: its top-level campaign's.
-  const rootCampaign = rootCycle?.parent ?? null;
-  const isLive = phaseWalks(rootCycle?.entry_kind === "cycle" ? rootCycle.state.status.run_phase : undefined);
+  const rootCampaign = useEntry(usePlaceAt(address).root)?.parent ?? null;
   const round = useRound(address, arm.round);
   const start = servedArm(round.arms, candidate.address);
   // The editor is seeded from the panel's own edit, so a second node's patch carries the first's.
@@ -52,10 +48,7 @@ export function SteerForkPanel({
   // What the editor holds, whole: the server cuts the press to what moved off the candidate's own start.
   const [edited, setEdited] = useState<Record<string, Record<string, unknown>>>(NO_OVERLAY);
   const [locks, setLocks] = useState<ReturnType<typeof movedLocks>>({});
-  // Null while a typed limit is refused: a fork sent without it would drop it unsaid.
-  const [limits, setLimits] = useState<RunLimitOverrides | null>({});
-  const [refusedFields, setRefusedField] = useRefusedFields();
-  const refusedText = refusedLine(refusedFields);
+  const [limits, setLimits] = useState<RunLimitOverrides>({});
   const ask: ForkAsk = {
     round: arm.round,
     candidate_id: arm.key,
@@ -64,10 +57,10 @@ export function SteerForkPanel({
       config: {
         pipeline_overlay: edited,
         optimizer_narrowing: locks,
-        ...(limits?.nodes ? { optimization: { nodes: limits.nodes } } : {}),
+        ...(limits.nodes ? { optimization: { nodes: limits.nodes } } : {}),
       },
     },
-    ...(limits?.budget ? { budget: limits.budget } : {}),
+    ...(limits.budget ? { budget: limits.budget } : {}),
   };
   // Re-asked as it is typed, one ask in flight and the newest text next, so the last key waits behind no other's. The
   // last verdict stays drawn meanwhile; Confirm posts only the press served for what the editor holds now.
@@ -105,6 +98,7 @@ export function SteerForkPanel({
     if (asking) return setWaited({ id: held.id, steer: shownData(verdict.read)?.steer ?? null });
     if (press !== null) void launch.send("steer-fork", () => commands["fork-cycle"](press));
   };
+  const confirming = usePress(confirm);
   useEffect(() => {
     if (!waits || asking) return;
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -150,7 +144,6 @@ export function SteerForkPanel({
         }}
       </ReadState>
 
-      <RefusedProvider value={setRefusedField}>
       <NodeSurface
         node={null}
         prompts={seeded}
@@ -158,16 +151,9 @@ export function SteerForkPanel({
         address={address}
         mode="values"
         asTyped
-        onApply={(p) => {
-          // The editor writes every node's fields, laid over the seed; each node's shots ride unchanged.
-          const fields = p.origin_prompts ?? {};
-          const next = Object.fromEntries(
-            Object.entries(seeded).map(([node, was]) => {
-              const f = fields[node];
-              return [node, f ? { fields: f, shots: was.shots } : was];
-            }),
-          );
-          setPrompts(next);
+        onPrompt={(node, field, text) => {
+          const { fields = {}, shots = [] } = seeded[node] ?? {};
+          setPrompts({ ...seeded, [node]: { fields: withField(fields, field, text), shots } });
           setViewState(rootCampaign, { steerEdited: steered });
         }}
         onConfigChange={(o) => {
@@ -176,12 +162,16 @@ export function SteerForkPanel({
         }}
         onNarrowing={setLocks}
       />
-      </RefusedProvider>
 
-      <LimitReconcile address={address} onChange={setLimits} />
+      <LimitReconcile
+        address={address}
+        limits={limits}
+        // The last answer's: a box in use outlasts its re-ask.
+        refusal={shownData(verdict.read)?.refusal ?? null}
+        onChange={setLimits}
+      />
 
       {refusal && previewed?.steer !== "refused" ? <Said tone="warn" label={refusalText(refusal)} /> : null}
-      {refusedText !== null ? <Said tone="warn" label={refusedText} /> : null}
       <FailureLine failure={launch.failure} lead="fork:" />
 
       <div className="steer-fork-actions">
@@ -192,11 +182,11 @@ export function SteerForkPanel({
           <button
             type="button"
             className="fork-button"
-            onClick={confirm}
+            {...confirming}
             // Withheld by a failed or refused preview, never by one still out: that would eat the press after a key.
-            disabled={pending || (!asking && press === null) || refusal !== null || limits === null || refusedText !== null}
+            disabled={pending || (!asking && press === null) || refusal !== null}
           >
-            {pending ? "Forking…" : isLive ? "Stop & steer-fork" : "Confirm steered fork"}
+            {pending ? "Forking…" : "Confirm steered fork"}
           </button>
         </HoverCard>
       </div>

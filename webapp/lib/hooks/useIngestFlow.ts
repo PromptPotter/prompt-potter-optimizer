@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { commands, type StartCheckinOptions } from "@/lib/api";
+import { commands, failurePasses, type StartCheckinOptions } from "@/lib/api";
 import type {
   DatasetIndexEntry,
   DraftCampaignWire,
@@ -9,6 +9,7 @@ import type {
   Tone,
 } from "@/lib/api/types";
 import { draftRead } from "@/lib/api/reads";
+import { asker } from "@/lib/asker";
 import { seedForm, type StartForm } from "@/lib/derivations";
 import * as threads from "@/lib/state/chat-thread";
 import { navigate } from "@/lib/state/workspace";
@@ -129,6 +130,8 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
   // A counter, not a boolean: the first queued edit to land must not clear a sibling's flag.
   const [pendingPatches, setPendingPatches] = useState(0);
   const draftWrites = useRef<Promise<unknown>>(Promise.resolve());
+  // Writes refused so far: a Start sends nothing where its queue held one.
+  const unfiled = useRef(0);
   // The thread every message lands in: the held draft's, read at the call, never a stale closure's.
   const threadKey = useRef(threads.checkinThreadKey(null));
   const epoch = useRef(0);
@@ -425,11 +428,17 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     send: (served: DraftCampaignWire) => Promise<DraftCampaignWire>,
   ): Promise<DraftCampaignWire | null> => {
     const alive = begin();
+    const refused = asker();
     setPendingPatches((n) => n + 1);
     const landed = draftWrites.current.then(async () => {
       const served = shownData(readResult(draftRead(id)));
       const r = served && (await writing.run(verb, () => send(served.draft)));
       setPendingPatches((n) => n - 1);
+      if (r && !r.ok) {
+        unfiled.current += 1;
+        // A failure that passes keeps the typed text, to send again.
+        if (r.failure && !failurePasses(r.failure.kind) && refused?.(r.failure.message)) writing.clear();
+      }
       return r?.ok && alive() ? r.value : null;
     });
     draftWrites.current = landed;
@@ -510,11 +519,13 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     setUnminted(null);
     setMinting(true);
     // The starting tap can be the blur that queued an edit: the queue drains before Start sends.
+    const before = unfiled.current;
     let tail: Promise<unknown>;
     do {
       tail = draftWrites.current;
       await tail;
     } while (tail !== draftWrites.current);
+    if (unfiled.current !== before) return setMinting(false);
     // A mint consumes the draft: its read asks nothing while Start flies, and a Start that minted
     // none (refused, queued) follows it again.
     const read = draftRead(id).id;

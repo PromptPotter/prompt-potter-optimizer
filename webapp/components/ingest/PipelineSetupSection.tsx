@@ -3,7 +3,7 @@ import type { DraftCampaignWire } from "@/lib/api/types";
 import { CopyButton, ReadState, Select } from "@/components/ui";
 import { PipelineFlow } from "@/components/pipeline/PipelineFlow";
 import { NodeSurface } from "@/components/node-surface/NodeSurface";
-import { draftPrompts, interiorNodes } from "@/lib/derivations";
+import { draftPrompts, interiorNodes, promptEdit } from "@/lib/derivations";
 import { useConnector } from "@/lib/hooks/useConnector";
 import { useIngest } from "@/lib/state/ingest-flow";
 
@@ -72,6 +72,7 @@ export function PipelineSetupSection({
                   overlay={overlay}
                   mode="search-space"
                   onApply={applyPatch}
+                  onPrompt={(...edit) => applyPatch(promptEdit(...edit))}
                 />
               ) : (
                 <small className="config-hint">This pipeline serves no LLM node.</small>

@@ -96,6 +96,14 @@ td:first-child{color:var(--color-text-primary);font-weight:500}
 .said:last-child {
   margin-bottom: 0;
 }
+/* A box's refusal, on a line of its own under it, whatever row the box stands in. */
+.commit-note {
+  flex-basis: 100%;
+  grid-column: 1 / -1;
+}
+:has(> .commit-note) {
+  flex-wrap: wrap;
+}
 .said::before {
   content: var(--tone-glyph, none);
   margin-right: var(--space-4);
