@@ -21,18 +21,18 @@ import { readyData, useRead } from "@/lib/hooks/useRead";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
 import { openView } from "@/lib/state/workspace";
-import { ACCOUNT, couponRead, machineStatusRead, quotaRead, commands } from "@/lib/api";
+import { ACCOUNT, commands, read } from "@/lib/api";
 
 export function AccountUsageTab() {
-  const read = useRead(quotaRead());
-  const coupon = useRead(couponRead());
-  const machine = readyData(useRead(machineStatusRead()));
+  const served = useRead(read("quota-status"));
+  const coupon = useRead(read("coupon"));
+  const machine = readyData(useRead(read("machine-status")));
   return (
     <>
       <ReadState read={coupon} subject="your allowance">
         {(c) => <AllowanceSection coupon={c} />}
       </ReadState>
-      <ReadState read={read} subject="your usage" idle={null}>
+      <ReadState read={served} subject="your usage" idle={null}>
         {(quota) => (
           <>
             <RunsSection quota={quota} machine={machine} />

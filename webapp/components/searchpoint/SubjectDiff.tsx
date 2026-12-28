@@ -30,7 +30,6 @@ export function SubjectDiff({
         node={null}
         prompts={arm.prompts ?? {}}
         overlay={arm.resolved_params ?? {}}
-        mode="values"
         compact
       />
     </details>

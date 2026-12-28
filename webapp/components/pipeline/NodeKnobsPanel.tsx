@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { readyData, useRead } from "@/lib/hooks/useRead";
-import { optimizerRosterRead } from "@/lib/api";
+import { read } from "@/lib/api";
 import {
   type DraftCampaignWire,
   type DraftPatch,
@@ -69,13 +69,13 @@ export function NodeKnobsPanel({ onApply }: { onApply?: (edit: DraftEdit) => voi
     ? (node, key) =>
         onApply({ config: { optimization: { nodes: { [node]: { config: { [key]: null } } } } } })
     : undefined;
-  const read = useConnector();
-  const rosterRead = useRead(optimizerRosterRead());
+  const connector = useConnector();
+  const rosterRead = useRead(read("optimizers"));
 
   // Idle is no campaign and no check-in viewed: a draft is the read's own transport (`useConnector`).
   return (
     <ReadState
-      read={read}
+      read={connector}
       subject="the optimizer's knobs"
       className="mech-empty"
       idle={<Empty className="mech-empty">Select a campaign to see its optimizer&apos;s knobs.</Empty>}

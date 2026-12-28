@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { cellRead } from "@/lib/api";
+import { read } from "@/lib/api";
 import {
   type Cell,
   type CellRow,
@@ -165,7 +165,7 @@ function CellBody({ cell }: { cell: Cell }) {
 // The Samples pane's detail: the opened cell, read by its archive answer under the evaluator that grades its log.
 export function OpenedCell({ answer, gradedAt }: { answer: string; gradedAt: string | null }) {
   return (
-    <ReadState read={useRead(cellRead(answer, gradedAt))} subject="this sample">
+    <ReadState read={useRead(read("answer", { answer, graded_at: gradedAt }))} subject="this sample">
       {/* Keyed by the address, so a J/K step starts on the first span again. */}
       {(data) => <CellBody key={answer} cell={data} />}
     </ReadState>

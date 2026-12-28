@@ -6,7 +6,6 @@ import { BRAND } from "@/lib/brand";
 import { useConnector } from "@/lib/hooks/useConnector";
 import { shownData, useRead } from "@/lib/hooks/useRead";
 import { heldRead, type ReadResult } from "@/lib/read-cache";
-import { useViewedDashboard } from "@/lib/state/dashboard";
 import { ConnectorInspector } from "./ConnectorInspector";
 import { PipelineFlow, type PipelineLayer } from "./PipelineFlow";
 
@@ -55,16 +54,13 @@ function nestedLayer(
     key,
     inner: inner ?? [],
     label: dataset,
-    view: served?.view ?? null,
+    pipeline: served,
     read,
     dataset,
     connector: served?.connector ?? null,
-    reach: served?.reach ?? null,
     // Read-only: an id collision in another dataset's namespace would light a node not running.
     scope: null,
     nestsNode: served?.nests[0]?.node ?? null,
-    active: null,
-    isLive: false,
   };
 }
 
@@ -72,11 +68,9 @@ export function PipelineStack({ datasetName }: Props) {
   const read = useConnector();
   const served = shownData(read);
   const nests = served?.nests ?? [];
-  const { dash, isLive } = useViewedDashboard();
   const [outermost, setOutermost] = useState(CAMPAIGN_LEVEL);
   // What the campaign's pipeline nests, once that resolved: each dataset's read serves its whole nest.
   const nested = useRead(nests.length > 0 ? nestedPipelinesRead(nests) : null);
-  const active = dash?.active ?? null;
   const unread: string[] = [];
 
   const campaign: Layer = {
@@ -86,27 +80,21 @@ export function PipelineStack({ datasetName }: Props) {
       return nestedLayer(CAMPAIGN_LAYER, dataset, own, own.status === "ready" ? own.data : null, unread);
     }),
     label: datasetName ?? "this campaign's pipeline",
-    view: served?.view ?? null,
+    pipeline: served,
     read,
     connector: served?.connector ?? null,
-    reach: served?.reach ?? null,
     scope: "target",
     nestsNode: nests[0]?.node ?? null,
-    active,
-    isLive,
   };
   const optimizer: Layer = {
     key: "optimizer",
     inner: [campaign],
     label: served ? `the ${served.optimizer} optimization loop` : "the optimization loop",
-    view: served?.optimizer_setup.view ?? null,
+    pipeline: served?.optimizer_setup ?? null,
     read,
     connector: BRAND.provider.name,
-    reach: served?.optimizer_setup.reach ?? null,
     scope: "optimizer",
     nestsNode: served?.optimizer_setup.measurement_node ?? null,
-    active,
-    isLive,
   };
   const levels = [[optimizer]];
   for (let next = optimizer.inner; next.length > 0; next = next.flatMap((l) => l.inner)) levels.push(next);

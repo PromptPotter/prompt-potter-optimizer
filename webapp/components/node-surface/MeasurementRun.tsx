@@ -167,7 +167,6 @@ export function MeasurementRun({
                       node={null}
                       prompts={c.prompts ?? {}}
                       overlay={c.resolved_params ?? {}}
-                      mode="values"
                       compact
                     />
                   </details>

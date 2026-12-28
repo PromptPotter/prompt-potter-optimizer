@@ -3,7 +3,7 @@ import { PotterMark } from "@/components/brand/PotterMark";
 import { CopyButton } from "@/components/ui";
 import { BRAND } from "@/lib/brand";
 import { softwareApplicationLd } from "@/lib/brand-of";
-import { healthRead, meRead } from "@/lib/api";
+import { healthRead, read } from "@/lib/api";
 import { readyData, useRead } from "@/lib/hooks/useRead";
 import { formatDiagnostics, useIncidents } from "@/lib/diagnostics";
 import { cx } from "@/lib/cx";
@@ -16,7 +16,7 @@ export function AccountAboutTab() {
   const health = readyData(useRead(healthRead()));
   const version = health?.version ?? null;
   // The host's alone: an account that cannot upgrade the install hears of it by the host's bulletin.
-  const release = readyData(useRead(meRead()))?.release ?? null;
+  const release = readyData(useRead(read("me")))?.release ?? null;
   const incidents = useIncidents();
 
   const verified = BRAND.verification === "verified";

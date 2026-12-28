@@ -1,6 +1,6 @@
 import { Figure, FigureRow } from "@/components/shell/FigureRow";
 import { Loading, ReadState, Said } from "@/components/ui";
-import { activeRead } from "@/lib/api/reads";
+import { read } from "@/lib/api/reads";
 import type { HierarchyCycle } from "@/lib/api/types";
 import { figureOf, type FigureKey } from "@/lib/derivations";
 import { useRead } from "@/lib/hooks/useRead";
@@ -14,10 +14,10 @@ const SHOWN: readonly FigureKey[] = ["state", "rounds", "lift"];
 // served figures; the served line says whose run it is, or why there is none.
 // It holds no control.
 export function Stage() {
-  const read = useRead(activeRead());
+  const served = useRead(read("active-session"));
   return (
     <main className="stage-screen">
-      <ReadState read={read} subject="the run to follow">
+      <ReadState read={served} subject="the run to follow">
         {(active) => (
           <>
             <div className="stage-said">

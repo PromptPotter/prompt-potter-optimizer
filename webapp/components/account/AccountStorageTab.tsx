@@ -1,5 +1,5 @@
 import { useRead } from "@/lib/hooks/useRead";
-import { workspaceStorageRead } from "@/lib/api";
+import { read } from "@/lib/api";
 import { type WorkspaceStorageResponse, LIFECYCLE_STATUS_LABELS } from "@/lib/api/types";
 import { cssPct, fmtBytes } from "@/lib/format";
 import { cx } from "@/lib/cx";
@@ -9,9 +9,9 @@ import { DeleteAnswersControl } from "./DeleteAnswersControl";
 import { LeafSplit } from "./LeafSplit";
 
 export function AccountStorageTab() {
-  const read = useRead(workspaceStorageRead());
+  const served = useRead(read("workspace-storage"));
   return (
-    <ReadState read={read} subject="workspace storage">
+    <ReadState read={served} subject="workspace storage">
       {(data) => <WorkspaceStorage data={data} />}
     </ReadState>
   );

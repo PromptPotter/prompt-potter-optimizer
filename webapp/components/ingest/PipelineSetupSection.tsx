@@ -70,7 +70,6 @@ export function PipelineSetupSection({
                   node={llmNode}
                   prompts={draftPrompts(draft.held.origin_prompts)}
                   overlay={overlay}
-                  mode="search-space"
                   onApply={applyPatch}
                   onPrompt={(...edit) => applyPatch(promptEdit(...edit))}
                 />
@@ -80,14 +79,11 @@ export function PipelineSetupSection({
             ) : (
               <PipelineFlow
                 layer={{
-                  view: pipeline.view,
+                  pipeline,
                   read,
                   connector: pipeline.connector,
-                  reach: pipeline.reach,
                   scope: "target",
                   nestsNode: null,
-                  active: null,
-                  isLive: false,
                 }}
                 tone="neutral"
               />

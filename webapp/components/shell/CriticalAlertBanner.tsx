@@ -1,6 +1,6 @@
 import { FailureLine, Said } from "@/components/ui";
 import { BACKEND_REACHABILITY_INFO, TONES, type Said as SaidRow } from "@/lib/api/types";
-import { activeRead, healthRead, meRead } from "@/lib/api";
+import { healthRead, read } from "@/lib/api";
 import { cx } from "@/lib/cx";
 import { useBackend } from "@/lib/hooks/useConnector";
 import { failureOf, readyData, useRead } from "@/lib/hooks/useRead";
@@ -12,23 +12,23 @@ import { useChosen, useGoneAddress, useViewed } from "@/lib/state/workspace";
 // The pinned line: the connection's own row, else the loudest of the run's served `said`, its
 // backend probe's, the page's own build and a security release. A connection row is the one said row the client makes.
 export function CriticalAlertBanner() {
-  const { read, dash } = useViewedDashboard();
+  const { read: dashRead, dash } = useViewedDashboard();
   const address = useViewed()?.address ?? null;
   const chosen = useChosen();
   const goneAddress = useGoneAddress();
   const registryFailure = failureOf(useRegistry().read);
-  const pointerFailure = failureOf(useRead(activeRead()));
+  const pointerFailure = failureOf(useRead(read("active-session")));
   const run = useRunControl();
   const { health } = useBackend();
   const page = readyData(useRead(healthRead()))?.webapp ?? null;
   // Served to the host alone, who can upgrade the install; a newer release is the About tab's line.
-  const release = readyData(useRead(meRead()))?.release ?? null;
+  const release = readyData(useRead(read("me")))?.release ?? null;
   const security = release?.state === "security" ? release.said : null;
 
   // The workspace's verdict wins: the dashboard has already reset onto another address. With no
   // unit in view, the reads that list and point at runs are the connection.
   const connection = connectionSaid(
-    address ? failureOf(read) : (pointerFailure ?? registryFailure),
+    address ? failureOf(dashRead) : (pointerFailure ?? registryFailure),
     goneAddress ? goneAddress.cause : !address ? "listing" : chosen ? "chosen" : "followed",
   );
   const backend: SaidRow | null =

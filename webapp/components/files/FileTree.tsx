@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { cx } from "@/lib/cx";
-import { activeRead, filesRead } from "@/lib/api";
+import { read } from "@/lib/api";
 import type { FileEntry, FilesResponse } from "@/lib/api/types";
 import { useRegistry } from "@/lib/hooks/useRegistry";
 import { failureOf, useRead } from "@/lib/hooks/useRead";
@@ -9,7 +9,7 @@ import { setViewState, useViewState } from "@/lib/state/view-state";
 import { useViewed } from "@/lib/state/workspace";
 import { Empty, FailureLine, ReadState, Tree, TreeRow, Unasked, type TreeNode, type TreeRowAt } from "@/components/ui";
 
-export type FilePick = { scope: string; path: string };
+export type FilePick = Pick<FileEntry, "scope" | "path">;
 
 // The Files pane's one picked file, kept under the viewed cycle, and its one writer.
 export function useFilePick(): [FilePick | null, (f: FilePick | null) => void] {
@@ -43,13 +43,13 @@ function nodesUnder(entries: FileEntry[], under: string, subject: string): FileN
 export function FileTree() {
   const viewed = useViewed();
   const registryFailure = failureOf(useRegistry().read);
-  const pointerFailure = failureOf(useRead(activeRead()));
-  const read = useRead(viewed?.root ? filesRead(viewed.root) : null);
+  const pointerFailure = failureOf(useRead(read("active-session")));
+  const served = useRead(viewed?.root ? read("cycle-files", { address: viewed.root }) : null);
   const netFailure = pointerFailure ?? registryFailure;
 
   return (
     <ReadState
-      read={read}
+      read={served}
       subject="this cycle’s files"
       idle={
         netFailure !== null ? (

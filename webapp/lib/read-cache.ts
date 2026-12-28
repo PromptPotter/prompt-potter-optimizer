@@ -38,8 +38,8 @@ export interface ReadDescriptor<T, B = T> {
   // Which read it is, as an incident names it.
   kind: string;
   load: ReadLoad<B>;
-  // Idle until the session is confirmed; a 401 re-probes it.
-  auth?: boolean;
+  // Asked before a session is known; any other waits for one, and its 401 re-probes it.
+  open?: boolean;
   // A 404 is this read's ordinary empty answer: it lands as a null body, answered like any other —
   // no incident, no gone verdict.
   expects?: null extends B ? "gone" : never;
@@ -356,8 +356,8 @@ export function dropCachedRead(id: string): void {
 let identity: string | null | undefined;
 
 // Every body, kept body, verdict, flight and feed version belongs to the last identity but *said*'s
-// (the answer naming the new one). A mounted read is re-asked under the new one; signed out, an auth
-// read is left to `useRead`'s gate. The cache forgets whose it was: the next adoption is a first one.
+// (the answer naming the new one). A mounted read is re-asked under the new one; signed out, only an
+// `open` one is, any other left to `useRead`'s gate. The cache forgets whose it was: the next adoption is a first one.
 export function clearReadCache(signedIn: boolean, said?: string): void {
   identity = undefined;
   keeps.clear();
@@ -375,13 +375,13 @@ export function clearReadCache(signedIn: boolean, said?: string): void {
     slot.misses = 0;
     slot.stopped = false;
     changed(slot);
-    if (signedIn || !descriptorOf(slot).auth) ask(slot, false);
+    if (signedIn || descriptorOf(slot).open) ask(slot, false);
   }
   settleReached();
 }
 
 // The probe *said* names the session's identity. The first adoption keeps every body: each was read
-// under the session it names, and an auth read waited in `useRead`'s gate. A flip forgets the last's.
+// under the session it names, and any but an `open` one waited in `useRead`'s gate. A flip forgets the last's.
 export function adoptIdentity(next: string | null, said: string): void {
   if (next === identity) return;
   if (identity === undefined) followFeed(next === null ? null : moved);

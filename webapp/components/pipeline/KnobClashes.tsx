@@ -1,6 +1,6 @@
 import { readyData, useRead } from "@/lib/hooks/useRead";
 import type { ReadResult } from "@/lib/read-cache";
-import { configMapRead } from "@/lib/api";
+import { read } from "@/lib/api";
 import {
   type ConfigMapResponse,
   type Coupling,
@@ -20,9 +20,9 @@ export function useKnobClashes(): {
   active: Coupling[] | null;
 } {
   const campaign = useViewed()?.rootCampaign ?? null;
-  const read = useRead(campaign ? configMapRead(campaign) : null);
-  const map = readyData(read);
-  return { read, active: map ? violated(map) : null };
+  const served = useRead(campaign ? read("config-map", { campaign_id: campaign }) : null);
+  const map = readyData(served);
+  return { read: served, active: map ? violated(map) : null };
 }
 
 export function KnobClashes() {

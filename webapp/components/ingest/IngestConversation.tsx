@@ -5,13 +5,7 @@ import {
   BACKEND_REACHABILITY_INFO,
   LAUNCH_REFUSAL_LABELS,
 } from "@/lib/api/types";
-import {
-  backendHealthRead,
-  datasetIndexRead,
-  machineStatusRead,
-  originsRead,
-  startPreviewRead,
-} from "@/lib/api/reads";
+import { read } from "@/lib/api/reads";
 import { wordKeys } from "@/lib/api/words";
 import { ELAPSED_TICK_MS } from "@/lib/cadence";
 import { startAsk, stepAnswer, type FieldSchema } from "@/lib/derivations";
@@ -67,8 +61,8 @@ function EntryList({ open }: { open: boolean }) {
   const drafts = useRegistry().unstarted;
   // What a fresh campaign starts from, read only while the list is on screen: a run viewed never
   // waits on, or polls, either. The open check-ins are the registry's unstarted campaigns.
-  const datasets = useRead(datasetIndexRead());
-  const origins = useRead(originsRead());
+  const datasets = useRead(read("datasets"));
+  const origins = useRead(read("origins"));
   const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
   const originList = readyData(origins);
   const datasetList = readyData(datasets);
@@ -220,20 +214,20 @@ export function IngestComposer() {
 function ReadyBlock() {
   const flow = useIngest();
   const blockersId = useId();
-  const notice = readyData(useRead(machineStatusRead()))?.notice ?? null;
+  const notice = readyData(useRead(read("machine-status")))?.notice ?? null;
   const { served } = flow;
   const draft = served?.draft ?? null;
   // The draft's pipeline as every section under it reads it: the connector read.
   const pipeline = shownData(useConnector());
   // The probe the run control reads, on the connector this draft would launch.
   const health = readyData(
-    useRead(draft ? backendHealthRead(draft.pipeline.connector) : null),
+    useRead(draft ? read("backend-health", { backend_id: draft.pipeline.connector }) : null),
   );
   const form = draft ? flow.startForm(draft) : null;
   // What Start posts: the press served for the form as it stands, none until that answer lands. An origin with
   // gaps mints nothing, so none is asked for.
   const previewed = useRead(
-    draft?.readiness.complete && form ? startPreviewRead(draft.draft_id, startAsk(form)) : null,
+    draft?.readiness.complete && form ? read("draft-start-preview", { draft_id: draft.draft_id }, startAsk(form)) : null,
   );
   const start = readyData(previewed);
   const press = start?.press ?? null;

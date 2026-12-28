@@ -4,7 +4,7 @@ import { plotAxis } from "@/lib/derivations";
 import { fmtCompact, fmtPlotted } from "@/lib/format";
 import { seriesVar } from "@/lib/theme";
 import { useRead } from "@/lib/hooks/useRead";
-import { activityRead } from "@/lib/api";
+import { read } from "@/lib/api";
 import {
   type ActivityBucket,
   type ActivityGroupBy,
@@ -24,7 +24,7 @@ const GROUP_BY_OPTIONS: readonly SelectOption<ActivityGroupBy>[] = [
 export function AccountActivityTab() {
   const [window, setWindow] = useState<ActivityWindow>("1d");
   const [groupBy, setGroupBy] = useState<ActivityGroupBy>("model");
-  const read = useRead(activityRead(window, groupBy));
+  const served = useRead(read("activity", { window, group_by: groupBy }));
 
   return (
     <>
@@ -45,7 +45,7 @@ export function AccountActivityTab() {
         />
       </div>
       <ReadState
-        read={read}
+        read={served}
         subject="activity"
         empty={(data) =>
           data.total_requests === 0 ? (

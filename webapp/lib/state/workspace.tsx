@@ -19,10 +19,10 @@ import {
   type ViewKeys,
   type ViewedSubject,
 } from "@/lib/address";
-import { activeRead, dashboardRead, entryRead, hierarchyRead } from "@/lib/api/reads";
+import { dashboardRead, entryRead, read } from "@/lib/api/reads";
 import type { HierarchyCycle, ListedCampaign, RunEntry } from "@/lib/api/types";
 import { GONE_NOTICE_MS } from "@/lib/cadence";
-import { registryOf, useRegistry } from "@/lib/hooks/useRegistry";
+import { LISTING, registryOf, useRegistry } from "@/lib/hooks/useRegistry";
 import { shownData } from "@/lib/hooks/useRead";
 import { heldRead, readResult, subscribe, type ReadDescriptor, type ReadResult } from "@/lib/read-cache";
 import { useAuth } from "./auth";
@@ -75,8 +75,8 @@ const lineOf = (subject: ViewedSubject): string | null => (subject !== null && "
 // The reads are the signed-in identity's: an anon page joins none (I5).
 let signedIn = false;
 const peek = <T, B>(read: ReadDescriptor<T, B> | null): ReadResult<T> => readResult(signedIn ? read : null);
-const activeNow = (): string | null => shownData(peek(activeRead()))?.address ?? null;
-const listed = (): ReadonlyMap<string, RunEntry> => registryOf(shownData(peek(hierarchyRead()))).byAddress;
+const activeNow = (): string | null => shownData(peek(read("active-session")))?.address ?? null;
+const listed = (): ReadonlyMap<string, RunEntry> => registryOf(shownData(peek(LISTING))).byAddress;
 
 // What an address is, as the cache holds it now.
 interface Join {
@@ -137,7 +137,7 @@ function viewedOf(address: string | null, join: Join, prev: ViewedCycle | null):
 }
 
 function unlistedOf(screen: Address, viewed: ViewedCycle | null, join: Join): string {
-  const { status } = peek(hierarchyRead());
+  const { status } = peek(LISTING);
   if (status === "idle" || status === "loading") return "";
   const asked = [lineOf(screen.subject), viewed?.address, viewed?.root];
   return [...new Set(asked.filter((a) => a != null && join.held(a) === null))].join("\n");
@@ -434,7 +434,7 @@ export function WorkspaceListener(): null {
     const dash = dashId === null ? null : viewedDashRead(screen, viewed);
     // Its own address confirming a line gone leaves it.
     const entries = unlisted ? unlisted.split("\n").map((a) => ({ ...entryRead(a), onGone: () => reportLineGone(a) })) : [];
-    const reads = signedIn ? [activeRead(), hierarchyRead(), dash, ...entries] : [];
+    const reads = signedIn ? [read("active-session"), LISTING, dash, ...entries] : [];
     const offs = reads.flatMap((r) => (r ? [subscribe(() => r as ReadDescriptor<unknown>, () => commit({}))] : []));
     commit({});
     return () => offs.forEach((off) => off());

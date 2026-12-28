@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AccountSection } from "./AccountSection";
 import { Button, Chip, ChipGroup, CommitInput, Empty, FailureLine, ReadState } from "@/components/ui";
-import { ACCOUNT, apiTokensRead, commands } from "@/lib/api";
+import { ACCOUNT, commands, read } from "@/lib/api";
 import type { AccountTokens, MintedToken, TokenEntry } from "@/lib/api/types";
 import { fmtAgo } from "@/lib/format";
 import { useCommand } from "@/lib/hooks/useCommand";
@@ -16,11 +16,11 @@ export function ApiTokens() {
   const cmd = useCommand<TokenVerb>("account-tokens", ACCOUNT);
   const [minted, setMinted] = useState<MintedToken | null>(null);
   const [scopes, setScopes] = useState<ReadonlySet<string> | null>(null);
-  const read = useRead(apiTokensRead());
+  const served = useRead(read("api-tokens"));
   const busy = cmd.pending !== null;
 
   return (
-    <ReadState read={read} subject="your API tokens" gone={false}>
+    <ReadState read={served} subject="your API tokens" gone={false}>
       {(held: AccountTokens) => {
         const chosen = scopes ?? new Set(held.grantable);
         const toggle = (scope: string) =>

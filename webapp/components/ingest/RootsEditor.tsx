@@ -1,4 +1,4 @@
-import { optimizerRosterRead } from "@/lib/api";
+import { read } from "@/lib/api";
 import type { ManifestNodeOverlay, OptimizerSetup, RootsPrice, StartPreview } from "@/lib/api/types";
 import type { RootDraft, RootsDraft } from "@/lib/derivations";
 import { fmtDuration, fmtValue } from "@/lib/format";
@@ -220,7 +220,7 @@ export function RootsEditor({
   previewed,
   ...props
 }: Omit<Parameters<typeof RootList>[0], "optimizers"> & { previewed: ReadResult<StartPreview> }) {
-  const rosterRead = useRead(optimizerRosterRead());
+  const rosterRead = useRead(read("optimizers"));
   return (
     <ReadState read={rosterRead} subject="the optimizers this install runs" className="mech-empty">
       {(roster) => (

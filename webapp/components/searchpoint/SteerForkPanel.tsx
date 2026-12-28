@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { commands, forkPreviewRead, type ForkAsk, type RunLimitOverrides } from "@/lib/api";
+import { commands, type ForkAsk, read, type RunLimitOverrides } from "@/lib/api";
 import { readyData, shownData, useRead } from "@/lib/hooks/useRead";
 import { useLaunch } from "@/lib/hooks/useLaunch";
 import {
@@ -64,7 +64,7 @@ export function SteerForkPanel({
   };
   // Re-asked as it is typed, one ask in flight and the newest text next, so the last key waits behind no other's. The
   // last verdict stays drawn meanwhile; Confirm posts only the press served for what the editor holds now.
-  const held = forkPreviewRead(address, ask);
+  const held = read("cycle-fork-preview", { address }, ask);
   const [asked, setAsked] = useState(held);
   const answer = useRead(asked);
   const [verdict, setVerdict] = useState({ id: asked.id, read: answer });
@@ -149,7 +149,6 @@ export function SteerForkPanel({
         prompts={seeded}
         overlay={start?.resolved_params ?? NO_OVERLAY}
         address={address}
-        mode="values"
         asTyped
         onPrompt={(node, field, text) => {
           const { fields = {}, shots = [] } = seeded[node] ?? {};

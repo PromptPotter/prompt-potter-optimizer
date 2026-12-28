@@ -5,12 +5,12 @@ import { Badge, Button, CopyButton, Empty, FailureLine, ReadState } from "@/comp
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
 import { useRead } from "@/lib/hooks/useRead";
-import { ACCOUNT, commands, meRead, postLogout } from "@/lib/api";
+import { ACCOUNT, commands, postLogout, read } from "@/lib/api";
 import type { MeResponse } from "@/lib/api/types";
 
 export function AccountProfileTab() {
   return (
-    <ReadState read={useRead(meRead())} subject="your profile">
+    <ReadState read={useRead(read("me"))} subject="your profile">
       {(me) => (
         <>
           <IdentityCard me={me} />

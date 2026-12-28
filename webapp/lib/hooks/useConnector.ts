@@ -1,11 +1,12 @@
 // The viewed pipeline: each caller its own `useRead` subscription, the cache's one flight per id.
 
 import { useMemo } from "react";
-import { backendHealthRead, backendsRead, campaignPipelineRead } from "@/lib/api";
+import { read } from "@/lib/api";
 import type {
   BackendHealthResponse,
   BackendResponse,
   CampaignPipelineResponse,
+  PipelineGraph,
 } from "@/lib/api/types";
 import { readyData, shownData, useRead } from "@/lib/hooks/useRead";
 import { useCheckinDraft } from "@/lib/state/ingest-flow";
@@ -13,8 +14,7 @@ import { usePlaceAt } from "@/lib/state/lineage";
 import { heldRead, type ReadResult } from "@/lib/read-cache";
 import { useViewed } from "@/lib/state/workspace";
 import type { NodeScope } from "@/lib/address";
-import { nodeSchemaReading, weighables, type Weighable } from "@/lib/derivations";
-import type { NodeSchemaReading } from "@/lib/types";
+import { weighables, type Weighable } from "@/lib/derivations";
 
 // The registered backends beside the one the viewed pipeline runs on.
 interface BackendReading {
@@ -35,7 +35,7 @@ export function useConnector(address: string | null = null): ReadResult<Campaign
   const draft = address === null ? checkin : null;
   const { campaign } = address === null ? (viewed ?? placed) : placed;
   const served = useRead(
-    !draft && campaign ? campaignPipelineRead(campaign, address ?? viewed?.address ?? null) : null,
+    !draft && campaign ? read("campaign-pipeline", { campaign_id: campaign, at: address ?? viewed?.address }) : null,
   );
   // A viewed check-in's draft (`resolve_pipeline_for_draft`) is a second transport of the same answer, never a second source.
   return useMemo(
@@ -44,11 +44,15 @@ export function useConnector(address: string | null = null): ReadResult<Campaign
   );
 }
 
-// A pipeline's node rows for one scope, at `useConnector`'s address: the one door every node surface reads, so a
-// host hands identity, never the rows. The read rides beside its rows: a pending read is never an empty node.
-export function useNodeSchema(scope: NodeScope, address: string | null): NodeSchemaReading {
+// The pipeline of one scope, at `useConnector`'s address: the one door every node surface reads, so a host
+// hands identity, never the rows. Its read rides beside it: a pending read is never an empty node.
+export function useScopedPipeline(
+  scope: NodeScope,
+  address: string | null = null,
+): { read: ReadResult<CampaignPipelineResponse>; pipeline: PipelineGraph | null } {
   const read = useConnector(address);
-  return useMemo(() => ({ read, ...nodeSchemaReading(shownData(read), scope) }), [read, scope]);
+  const served = shownData(read);
+  return { read, pipeline: scope === "optimizer" ? (served?.optimizer_setup ?? null) : served };
 }
 
 // The names a criterion's sliders weigh: the core's, then those the connector at `useConnector`'s address binds.
@@ -60,13 +64,13 @@ export function useWeighables(address: string | null = null): readonly Weighable
 export function useBackend(): BackendReading {
   const connector = shownData(useConnector())?.connector ?? null;
   // Gated on the session: an anon preview must never fire the protected read (I5).
-  const backends = shownData(useRead(backendsRead())) ?? NO_BACKENDS;
+  const backends = shownData(useRead(read("backends"))) ?? NO_BACKENDS;
   const active = useMemo(
     () => (connector ? (backends.find((b) => b.id === connector) ?? null) : null),
     [connector, backends],
   );
   // Our own API down is the dashboard banner's to say: a failed read is unknown, not offline.
-  const health = readyData(useRead(active ? backendHealthRead(active.id) : null));
+  const health = readyData(useRead(active ? read("backend-health", { backend_id: active.id }) : null));
   return useMemo(
     () => ({ active, others: active ? backends.filter((b) => b !== active) : backends, health }),
     [active, backends, health],

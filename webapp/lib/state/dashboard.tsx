@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { failurePasses } from "@/lib/api/client";
-import { dashboardRead, earlierStepsRead, stepsRead } from "@/lib/api/reads";
+import { dashboardRead, earlierStepsRead, read } from "@/lib/api/reads";
 import type {
   HierarchyStep,
   HierarchySteps,
@@ -116,7 +116,7 @@ interface TimeRay {
 // The viewed cycle's steps: a head window the feed moves, then pages asked one by one.
 export function useTimeRay(): TimeRay {
   const unit = useViewed()?.address ?? null;
-  const head = useRead(unit ? stepsRead(unit, RAY_WINDOW, null) : null);
+  const head = useRead(unit ? read("hierarchy-steps", { address: unit, limit: RAY_WINDOW }) : null);
   const headWindow = shownData(head);
   // The pages ride the cursor the head had when first paged, so a moving head never slides them.
   const paged = useViewState(unit, "paging");

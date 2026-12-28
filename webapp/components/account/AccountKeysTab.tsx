@@ -2,7 +2,7 @@ import { AccountSection } from "./AccountSection";
 import { ApiTokens } from "./ApiTokens";
 import { useState } from "react";
 import { Button, CommitInput, Dialog, Empty, FailureLine, ReadState } from "@/components/ui";
-import { ACCOUNT, commands, couponRead } from "@/lib/api";
+import { ACCOUNT, commands, read } from "@/lib/api";
 import {
   type AccountKey,
   type CouponStatus,
@@ -15,9 +15,9 @@ import { useFiles } from "@/lib/hooks/useFiles";
 import { useRead } from "@/lib/hooks/useRead";
 
 export function AccountKeysTab() {
-  const read = useRead(couponRead());
+  const served = useRead(read("coupon"));
   return (
-    <ReadState read={read} subject="your provider keys">
+    <ReadState read={served} subject="your provider keys">
       {(coupon) => (
         <>
           <ProviderKeys coupon={coupon} />

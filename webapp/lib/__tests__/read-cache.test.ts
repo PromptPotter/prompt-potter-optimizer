@@ -66,9 +66,9 @@ describe("read cache", () => {
     expect(readResult(kept)).toEqual({ status: "ready", data: 1 });
     clearReadCache(true);
     expect(readResult(kept)).toEqual({ status: "loading", kept: null });
-    // On a flip to signed out, an auth read is left to the gate: asked nothing more, holding nothing.
+    // On a flip to signed out, a read is left to the gate: asked nothing more, holding nothing.
     let asks = 0;
-    const gated = at("quota\x1fu", async () => ({ kind: "ok" as const, data: ++asks, validator: null }), { auth: true });
+    const gated = at("quota\x1fu", async () => ({ kind: "ok" as const, data: ++asks, validator: null }));
     watch(gated);
     await settle();
     clearReadCache(false);

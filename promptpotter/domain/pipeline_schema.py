@@ -947,40 +947,6 @@ def node_reach(params: list[NodeConfigParam]) -> NodeReach:
     )
 
 
-class PipelineGraph(StrictModel):
-    """One pipeline's graph block, as every pipeline read serves it: its topology and each node's
-    typed config rows, with where the search reaches summed off them."""
-
-    view: PipelineView | None = Field(description="The graph topology")
-    node_config_schema: dict[str, list[NodeConfigParam]] = Field(
-        description="Per node, its typed config rows — an llm node's call config and prompt "
-        "fields, a member's knobs; valueless on a declared read: what its graph and node detail draw"
-    )
-
-    @classmethod
-    def of(
-        cls,
-        schema: PipelineSchema,
-        rows: dict[str, list[NodeConfigParam]],
-        menu: CapabilityMenu,
-        *,
-        declared: PipelineSchema,
-        **fields: Any,
-    ) -> Self:
-        """*schema*'s graph, each axis row flagged against the model its node's rows carry and what *declared*, the
-        schema before narrowing, offers."""
-        models = declared.selectable_models()
-        axes = {n: _with_axis(p, menu, models) for n, p in rows.items()}
-        return cls(view=schema.view, node_config_schema=axes, **fields)
-
-    @computed_field(  # type: ignore[prop-decorator]
-        description="Where the search reaches per node, summed off `node_config_schema`"
-    )
-    @property
-    def reach(self) -> dict[str, NodeReach]:
-        return {node: node_reach(rows) for node, rows in self.node_config_schema.items()}
-
-
 class NestedPipelineRef(StrictModel):
     """Which node of this pipeline runs another whole pipeline, and whose."""
 
@@ -1039,6 +1005,49 @@ CAPABILITY_ANSWERED_PARAMS: frozenset[str] = frozenset({"reasoning_effort"})
 
 # NOMINAL rung order, never a measured cost. `default` omits the field, so it has no position.
 _EFFORT_LADDER_ORDER: tuple[str, ...] = ("none", "minimal", "low", "medium", "high", "xhigh", "max")
+
+
+class PipelineGraph(StrictModel):
+    """One pipeline's graph block, as every pipeline read serves it: its topology and each node's
+    typed config rows, with where the search reaches summed off them."""
+
+    view: PipelineView | None = Field(description="The graph topology")
+    node_config_schema: dict[str, list[NodeConfigParam]] = Field(
+        description="Per node, its typed config rows — an llm node's call config and prompt "
+        "fields, a member's knobs; valueless on a declared read: what its graph and node detail draw"
+    )
+    node_output_schema: dict[str, NodeOutputSchema | None]
+    model_capabilities: CapabilityMenu = Field(description="By each node's provider and model")
+    is_single_node: bool
+
+    @classmethod
+    def of(
+        cls,
+        schema: PipelineSchema,
+        rows: dict[str, list[NodeConfigParam]],
+        menu: CapabilityMenu,
+        *,
+        declared: PipelineSchema,
+        **fields: Any,
+    ) -> Self:
+        """*schema*'s graph, each axis row flagged against the model its node's rows carry and what *declared*, the
+        schema before narrowing, offers."""
+        models = declared.selectable_models()
+        axes = {n: _with_axis(p, menu, models) for n, p in rows.items()}
+        return cls(
+            view=schema.view,
+            node_config_schema=axes,
+            model_capabilities=menu,
+            is_single_node=schema.is_single_node,
+            **fields,
+        )
+
+    @computed_field(  # type: ignore[prop-decorator]
+        description="Where the search reaches per node, summed off `node_config_schema`"
+    )
+    @property
+    def reach(self) -> dict[str, NodeReach]:
+        return {node: node_reach(rows) for node, rows in self.node_config_schema.items()}
 
 
 def sent_effort(effort: str | None) -> str | None:

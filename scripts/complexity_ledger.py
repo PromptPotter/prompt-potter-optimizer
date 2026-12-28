@@ -27,7 +27,7 @@ BASELINE = {
     "tests_functions": 506,
     "tests_types": 46,
     # The webapp's TypeScript and styles, vitest's files among them.
-    "browser_lines": 33038,
+    "browser_lines": 32744,
     # Imports against `gatehouse/layering.py`'s two orders: `_LADDER` (a member's past its fence too) and `_PIECES`.
     "ladder_edges": 7,
     "piece_edges": 351,

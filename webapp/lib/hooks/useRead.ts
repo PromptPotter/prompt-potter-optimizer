@@ -33,7 +33,7 @@ type Untyped = ReadDescriptor<unknown>;
 // The one hook on the cache: everything that varies per read is its descriptor's.
 export function useRead<T, B = T>(read: ReadDescriptor<T, B> | null): ReadResult<T> {
   const { status, refresh } = useAuth();
-  const live = read !== null && (!read.auth || status === "authed") ? read : null;
+  const live = read !== null && (read.open || status === "authed") ? read : null;
   const id = live?.id ?? null;
 
   // The subscription outlives the render: the cache reads this subscriber's newest descriptor.
@@ -60,7 +60,7 @@ export function useRead<T, B = T>(read: ReadDescriptor<T, B> | null): ReadResult
   useEffect(() => (flying ? mark() : undefined), [flying, mark]);
 
   // A 401 re-probes the session, so one that died mid-run stops its reads.
-  const lapsed = live?.auth === true && result.status === "failed" && result.failure.kind === "auth";
+  const lapsed = live !== null && !live.open && result.status === "failed" && result.failure.kind === "auth";
   useEffect(() => {
     if (lapsed) refresh();
   }, [lapsed, result, refresh]);

@@ -10,7 +10,7 @@ import { AccountPreferencesTab } from "./AccountPreferencesTab";
 import { AccountStorageTab } from "./AccountStorageTab";
 import { Pane, ToolbarFold, ToolbarSpacer } from "@/components/ui";
 import { cx } from "@/lib/cx";
-import { meRead } from "@/lib/api";
+import { read } from "@/lib/api";
 import { ACCOUNT_TAB_INFO, type AccountTab } from "@/lib/api/types";
 import { wordRows } from "@/lib/api/words";
 import { readyData, useRead } from "@/lib/hooks/useRead";
@@ -37,7 +37,7 @@ const GROUPS = [...new Set(TABS.map((t) => t.group))];
 
 // A null tab is the first; a key naming none leaves the nav with nothing picked.
 export function AccountView({ tab }: { tab: string | null }) {
-  const me = readyData(useRead(meRead()));
+  const me = readyData(useRead(read("me")));
   const shown = TABS.find((t) => t.key === (tab ?? TABS[0]!.key)) ?? null;
   const who = me ? (me.name ?? me.email ?? (me.provider ? me.user_id : "Local workspace")) : null;
 

@@ -1,6 +1,6 @@
 import { Fragment, useMemo, useState, type ReactNode } from "react";
 import {
-  type DraftPatch,
+  type PipelineGraph,
   type ModelCapability,
   type NodeConfigParam,
   MOVABLE_AGENT_LABELS,
@@ -16,43 +16,32 @@ import {
   nodeOverlayPatch,
   pickedRoute,
   seedOverlayFromRows,
-  type ConfigMode,
   type ConfigRow,
 } from "@/lib/derivations";
 import { useStableContent } from "@/lib/stable";
-import { useNodeSchema } from "@/lib/hooks/useConnector";
-import type { NodeScope } from "@/lib/address";
+import type { ReadResult } from "@/lib/read-cache";
+import type { NodeSurfaceProps } from "./NodeSurface";
 
-export function NodeConfigEditor(props: {
-  mode: ConfigMode;
-  scope: NodeScope;
-  address: string | null;
-  overlay: Record<string, unknown>;
-  node: string | undefined;
-  readOnly: boolean;
-  compact: boolean | undefined;
-  onApply: ((patch: DraftPatch) => void) | undefined;
-  onNarrowing: ((locks: ReturnType<typeof movedLocks>) => void) | undefined;
-  onChange: ((overlay: Record<string, Record<string, unknown>>) => void) | undefined;
+const NO_SEED: Record<string, unknown> = {};
+
+export function NodeConfigEditor({
+  surface,
+  read,
+  pipeline,
+  keysAskedElsewhere,
+}: {
+  // Its host's own props, whole.
+  surface: NodeSurfaceProps;
+  read: ReadResult<unknown>;
+  pipeline: PipelineGraph | null;
   keysAskedElsewhere: readonly string[] | undefined;
 }) {
-  const {
-    mode,
-    scope,
-    address,
-    overlay,
-    node,
-    readOnly,
-    compact = false,
-    onApply,
-    onNarrowing,
-    onChange,
-    keysAskedElsewhere,
-  } = props;
-  const { read, config: declared, reach, capabilities, isSingleNode } = useNodeSchema(scope, address);
-  const nodeId = node ?? "";
+  const { overlay, compact = false, onApply, onNarrowing, onConfigChange } = surface;
+  const node = surface.node?.id;
+  const declared = pipeline?.node_config_schema ?? null;
+  const seed = onApply ? NO_SEED : overlay;
   // Keyed on its content: an answer whose base holds the same values keeps an edit in flight.
-  const base = useStableContent(useMemo(() => configRows(declared, overlay, mode, node), [declared, overlay, mode, node]));
+  const base = useStableContent(useMemo(() => configRows(declared, seed, node), [declared, seed, node]));
   const [rows, setRows] = useState<ConfigRow[]>(base);
   const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set());
   // A press on the params lock a host files nowhere it re-reads (a fork's narrowing) shows till it lands.
@@ -100,14 +89,14 @@ export function NodeConfigEditor(props: {
       setPrevBase([]);
       return false;
     };
-    askedBy(relaid, () => onApply?.(nodeOverlayPatch(nodeId, next)));
+    askedBy(relaid, () => onApply?.(nodeOverlayPatch(node ?? "", next)));
     onNarrowing?.(movedLocks(next));
     const edits = Object.fromEntries(
       next
         .filter((r) => marks.has(flatConfigKey(r.node, r.key)))
         .map((r) => [flatConfigKey(r.node, r.key), r.text]),
     );
-    onChange?.(seedOverlayFromRows(base, edits));
+    onConfigChange?.(seedOverlayFromRows(base, edits));
   };
   const update = (i: number, patch: Partial<ConfigRow>) => {
     const next = rows.map((r, j) => (j === i ? { ...r, ...patch } : r));
@@ -121,10 +110,10 @@ export function NodeConfigEditor(props: {
   };
 
   const narrowChannel = onApply !== undefined || onNarrowing !== undefined;
-  const canSetValue = onApply !== undefined || onChange !== undefined;
+  const readOnly = onApply === undefined && onConfigChange === undefined;
 
   // Served (`NodeReach`): the node's one params lock, never a fold of the rows' ticks.
-  const tuning = node !== undefined ? reach?.[node] : undefined;
+  const tuning = node !== undefined ? pipeline?.reach[node] : undefined;
   const paramsLocked = (tuning?.params_locked ?? false) !== lockPressed;
   const toggleParamsLock = () => {
     const next = rows.map((r) =>
@@ -153,7 +142,7 @@ export function NodeConfigEditor(props: {
   };
 
   // A route is one node's: an editor over the whole pipeline names none.
-  const { model: pickedModel, caps } = pickedRoute(rows, node === undefined ? null : capabilities);
+  const { model: pickedModel, caps } = pickedRoute(rows, node === undefined ? null : (pipeline?.model_capabilities ?? null));
   const toggleLock = (i: number, r: ConfigRow) =>
     narrowChannel && r.lockable ? () => update(i, { locked: !r.locked }) : undefined;
 
@@ -176,7 +165,7 @@ export function NodeConfigEditor(props: {
                 ignoredBy={caps?.unsupported_params?.includes(r.key) ? pickedModel : undefined}
                 readOnly={readOnly || r.pickable === "none"}
                 onToggleLock={toggleLock(i, r)}
-                onValue={canSetValue ? (v) => update(i, { text: v }) : undefined}
+                onValue={readOnly ? undefined : (v) => update(i, { text: v })}
               />
             </Fragment>
           );
@@ -210,7 +199,7 @@ export function NodeConfigEditor(props: {
                   note={axisNote(r, caps, pickedModel)}
                   readOnly={readOnly}
                   addPlaceholder={r.kind === "model" ? "another model id…" : "another value…"}
-                  onPick={canSetValue ? (v) => update(i, { text: v }) : undefined}
+                  onPick={readOnly ? undefined : (v) => update(i, { text: v })}
                   onToggle={narrowChannel ? (v) => toggle(i, v) : undefined}
                   onAdd={narrowChannel ? (v) => add(i, v) : undefined}
                 />
@@ -221,7 +210,7 @@ export function NodeConfigEditor(props: {
         );
       })}
 
-      {!isSingleNode && narrowChannel && tuning && tuning.lockable > 0 ? (
+      {!pipeline?.is_single_node && narrowChannel && tuning && tuning.lockable > 0 ? (
         <div className="config-row config-node-row">
           <span className="config-label">Tuning</span>
           <HoverCard
@@ -262,13 +251,12 @@ function EmptyConfig({
   schema: Record<string, NodeConfigParam[]> | null;
   node: string | undefined;
 }) {
-  const scoped = node !== undefined && schema !== null ? schema[node] : undefined;
-  const declared = node !== undefined ? scoped : Object.values(schema ?? {}).flat();
+  const declared = node !== undefined ? schema?.[node] : Object.values(schema ?? {}).flat();
   const subject = node !== undefined ? "node" : "pipeline";
   const said =
-    node !== undefined && schema !== null && scoped === undefined
+    declared === undefined
       ? `The served pipeline declares no node called ${node}.`
-      : declared && declared.length > 0
+      : declared.length > 0
         ? `Every param on this ${subject} is a prompt field — the prompt editor below is where they are.`
         : `This ${subject} declares no params.`;
   return (

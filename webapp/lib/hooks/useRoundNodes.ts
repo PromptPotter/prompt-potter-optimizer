@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { roundAuditRead } from "@/lib/api";
+import { read } from "@/lib/api";
 import { useViewedDashboard } from "@/lib/state/dashboard";
 import { useObserveSubject } from "./useObserveSubject";
 import { readyData, useRead } from "./useRead";
@@ -25,7 +25,7 @@ export function useRoundNodes(): RoundNodes {
   const { round } = useObserveSubject();
   const showsCurrent = round != null && round === (dash?.current_round.round ?? null);
   const audit = useRead(
-    viewed && round != null && !showsCurrent ? roundAuditRead(viewed, round) : null,
+    viewed && round != null && !showsCurrent ? read("cycle-round-audit", { address: viewed, round_num: round }) : null,
   );
   const doc = readyData(audit);
   const nodes = useMemo(() => {

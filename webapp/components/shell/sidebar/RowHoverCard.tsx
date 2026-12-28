@@ -1,7 +1,7 @@
 import { Fragment, useState, type ReactNode } from "react";
 import { CopyButton, HoverCard, ReadState } from "@/components/ui";
 import { readyData, useRead } from "@/lib/hooks/useRead";
-import { campaignStorageRead, configMapRead } from "@/lib/api";
+import { read } from "@/lib/api";
 import {
   LAYER_SET_BY,
   type ConfigMapResponse,
@@ -61,12 +61,12 @@ function EntryBody({ entry }: { entry: HierarchyRow | UnstartedCampaign }) {
   const campaign = entry.entry_kind === "campaign" ? entry : null;
   // Storage and config are routed by a top-level campaign id; an inner run's inner tree has neither.
   const campaignId = campaign && campaign.parent === null ? campaign.address : null;
-  const read = useRead(campaignId != null ? campaignStorageRead(campaignId) : null);
-  const data = readyData(read);
+  const served = useRead(campaignId != null ? read("campaign-storage", { campaign_id: campaignId }) : null);
+  const data = readyData(served);
   // Waits for the fold; latches true so closing it again keeps the answer.
   const [configAsked, setConfigAsked] = useState(false);
   const configMap = readyData(
-    useRead(campaignId != null && configAsked ? configMapRead(campaignId) : null),
+    useRead(campaignId != null && configAsked ? read("config-map", { campaign_id: campaignId }) : null),
   );
   const knobs = configMap ? declaredKnobs(configMap) : null;
   const runsWith = campaign?.facts.runs_with ?? null;
@@ -131,7 +131,7 @@ function EntryBody({ entry }: { entry: HierarchyRow | UnstartedCampaign }) {
               {data ? fmtBytes(data.total) : PLACEHOLDER}
             </span>
           </summary>
-          <ReadState read={read} subject="its size on disk">
+          <ReadState read={served} subject="its size on disk">
             {(bytes) => <LeafSplit bytes={bytes} />}
           </ReadState>
         </details>

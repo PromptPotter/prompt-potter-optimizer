@@ -94,7 +94,7 @@ const FORK: [string, NodeConfigParam[], Record<string, unknown>, Record<string, 
 
 describe("the fork's start", () => {
   it.each(FORK)("%s", (_, extra, seed, edits, sent) => {
-    const rows = configRows({ llm_only: [...schema.llm_only!, ...extra] }, seed, "values");
+    const rows = configRows({ llm_only: [...schema.llm_only!, ...extra] }, seed);
     expect(seedOverlayFromRows(rows, edits)).toEqual(sent);
     expect(movedLocks(rows), "a lock no one pressed was sent").toEqual({});
     const pressed = rows.map((r) => (r.key === "model" ? { ...r, allowed: ["b"] } : { ...r, locked: !r.locked }));

@@ -128,7 +128,7 @@ export function useLeaderEvidence(point: string | null, ask: EvidenceAsk): Leade
   const subjects = useMemo(() => roster.flatMap((r) => (r.subject === null ? [] : [r.subject])), [roster]);
   // The origin's evaluator grades the read: a pin under another formula reads unread beside it.
   const originKey = lead > 0 ? (roster[0]?.subject ?? undefined) : undefined;
-  const read = useEvidence(subjects, attached, originKey === undefined ? ask : { ...ask, gradedBy: originKey });
+  const read = useEvidence(subjects, attached, originKey === undefined ? ask : { ...ask, graded_by: originKey });
   const evidence = readyData(read);
 
   const shownKey = lead > 1 ? (roster[1]?.subject ?? undefined) : undefined;

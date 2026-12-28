@@ -5,7 +5,7 @@ import "../styles/index.css";
 import { Boxes } from "@/components/boxes/Boxes";
 import { Button, Empty, ErrorBoundary, FailureLine, Loading, Said } from "@/components/ui";
 import { NO_KEYS, formatAddress } from "@/lib/address";
-import { failureKind, meRead } from "@/lib/api";
+import { failureKind, read } from "@/lib/api";
 import { setDoor } from "@/lib/api/client";
 import { operatorMessage } from "@/lib/api/errors";
 import { answerOf, hostDoor } from "@/lib/api/host-door";
@@ -26,7 +26,7 @@ function Run({ said, framed }: { said: ShownRun["said"]; framed: boolean }) {
   if (status === "unauthed") {
     return (
       <Empty>
-        <FailureLine failure={failureOf(readResult(meRead()))} /> <Button onClick={refresh}>Ask again</Button>
+        <FailureLine failure={failureOf(readResult(read("me")))} /> <Button onClick={refresh}>Ask again</Button>
       </Empty>
     );
   }

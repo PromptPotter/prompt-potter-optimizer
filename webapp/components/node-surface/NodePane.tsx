@@ -14,7 +14,7 @@ import { useCheckinDraft, useIngest } from "@/lib/state/ingest-flow";
 import { armsBuiltBy, draftPrompts, interiorNodes, promptEdit, servedArm, type ObserveSubject } from "@/lib/derivations";
 import { setViewKeys, useViewed } from "@/lib/state/workspace";
 import { cx } from "@/lib/cx";
-import { useConnector } from "@/lib/hooks/useConnector";
+import { useScopedPipeline } from "@/lib/hooks/useConnector";
 import { shownData } from "@/lib/hooks/useRead";
 import type { ReadResult } from "@/lib/read-cache";
 import { useViewedDashboard } from "@/lib/state/dashboard";
@@ -34,7 +34,7 @@ import {
   Term,
   ToolbarSpacer,
 } from "@/components/ui";
-import { NodeSurface } from "./NodeSurface";
+import { NodeSurface, type NodeSurfaceProps } from "./NodeSurface";
 import { MeasurementRun } from "./MeasurementRun";
 import { L1Variants } from "./L1Variants";
 
@@ -75,7 +75,7 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
   const flow = useIngest();
   const draft = useCheckinDraft();
   const onApply = draft ? flow.applyPatch : undefined;
-  const read = useConnector();
+  const { read, pipeline } = useScopedPipeline(scope);
   const served = shownData(read);
   // A check-in's draft is the connector read's transport, so its params are the read's.
   const authoring = useMemo<NodeAuthoring | undefined>(
@@ -86,7 +86,6 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
     [draft, isOptimizer, served],
   );
   const { dash, isLive } = useViewedDashboard();
-  const optimizer = served?.optimizer_setup ?? null;
   const subject = useObserveSubject();
   const viewed = useViewed()?.address ?? null;
   const point = !isOptimizer && !authoring ? subject.point : null;
@@ -101,8 +100,7 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
       prompts: own ? { [id]: own } : {},
     };
 
-  const view = isOptimizer ? optimizer?.view : served?.view;
-  const node = interiorNodes(view).find((n) => n.id === id) ?? null;
+  const node = interiorNodes(pipeline?.view).find((n) => n.id === id) ?? null;
   const servedKind = node?.kind ?? null;
 
   const {
@@ -115,7 +113,7 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
   const calls: NodeBlock[] = (isOptimizer ? roundNodes[id] : undefined) ?? [];
 
   // Under the viewed config, its field edits laid on: what this node runs, not the bare template.
-  const origin = (isOptimizer ? optimizer?.prompts[id] : undefined) ?? null;
+  const origin = (isOptimizer ? served?.optimizer_setup.prompts[id] : undefined) ?? null;
 
   const identity = { id, scope, kind: servedKind };
   const program = isOptimizer
@@ -217,7 +215,7 @@ function OptimizerProgram({
   onApply,
 }: {
   id: string;
-  node: Parameters<typeof NodeSurface>[0]["node"];
+  node: NodeSurfaceProps["node"];
   origin: OptimizerNodePrompt | null;
   // A check-in's: its optimizer prompt is edited here, as `nodes.<node>.config.<field>`.
   onApply: ((edit: DraftEdit) => void) | undefined;
@@ -233,8 +231,7 @@ function OptimizerProgram({
         node={node}
         prompts={startPrompts(id, origin)}
         overlay={{}}
-        mode="values"
-        promptScope="optimizer"
+        scope="optimizer"
         edited={origin?.edited}
         onPrompt={onApply && onPrompt}
       />
@@ -256,7 +253,7 @@ function TargetProgram({
   isLive,
   onApply,
 }: {
-  node: Parameters<typeof NodeSurface>[0]["node"];
+  node: NodeSurfaceProps["node"];
   authoring: NodeAuthoring | undefined;
   subject: ObserveSubject;
   ran: Ran | null;
@@ -266,15 +263,13 @@ function TargetProgram({
 }) {
   const setObserve = (observe: ObserveState) => setViewKeys({ observe });
   if (authoring) {
-    const scoped = node != null;
     return (
       <NodeSurface
-        node={scoped ? node : null}
+        node={node}
         prompts={authoring.prompts}
-        overlay={scoped ? authoring.overlay : {}}
-        mode={scoped ? "search-space" : "values"}
-        onApply={scoped ? onApply : undefined}
-        onPrompt={scoped && onApply ? (...edit) => onApply(promptEdit(...edit)) : undefined}
+        overlay={node ? authoring.overlay : {}}
+        onApply={node ? onApply : undefined}
+        onPrompt={node && onApply ? (...edit) => onApply(promptEdit(...edit)) : undefined}
       />
     );
   }
@@ -309,7 +304,6 @@ function TargetProgram({
                 prompts={ran.prompts}
                 overlay={ran.resolved_params}
                 label={ran.searchpoint}
-                mode="values"
               />
               {Object.keys(ran.prompts).length === 0 && (
                 <p className="detail-note">

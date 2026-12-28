@@ -1,5 +1,5 @@
 import { ReadState, Term } from "@/components/ui";
-import { couponRead } from "@/lib/api";
+import { read } from "@/lib/api";
 import type { CouponStatus } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
 import { cssPct } from "@/lib/format";
@@ -8,7 +8,7 @@ import { useRead } from "@/lib/hooks/useRead";
 // An anon reads no spend: its read stays idle, and idle draws nothing (I4).
 export function AccountSpend() {
   return (
-    <ReadState read={useRead(couponRead())} subject="your spend" className="account-spend-muted" idle={null}>
+    <ReadState read={useRead(read("coupon"))} subject="your spend" className="account-spend-muted" idle={null}>
       {(data) => <Spend data={data} />}
     </ReadState>
   );

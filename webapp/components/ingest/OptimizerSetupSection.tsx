@@ -1,4 +1,4 @@
-import { optimizerRosterRead } from "@/lib/api";
+import { read } from "@/lib/api";
 import { BRAND } from "@/lib/brand";
 import { useConnector } from "@/lib/hooks/useConnector";
 import { shownData, useRead } from "@/lib/hooks/useRead";
@@ -15,7 +15,7 @@ export function OptimizerSetupSection() {
   const pipeline = shownData(useConnector());
   const optimizer = pipeline?.optimizer ?? null;
   const setup = pipeline?.optimizer_setup ?? null;
-  const rosterRead = useRead(optimizerRosterRead());
+  const rosterRead = useRead(read("optimizers"));
 
   return (
     <>
@@ -61,14 +61,11 @@ export function OptimizerSetupSection() {
       {setup && (
         <PipelineFlow
           layer={{
-            view: setup.view,
+            pipeline: setup,
             read: heldRead(setup),
             connector: BRAND.provider.name,
-            reach: setup.reach,
             scope: "optimizer",
             nestsNode: setup.measurement_node,
-            active: null,
-            isLive: false,
           }}
           tone="neutral"
         />

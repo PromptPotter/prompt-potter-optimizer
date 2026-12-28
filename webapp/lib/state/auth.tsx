@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { failureKind, failurePasses, meRead } from "@/lib/api";
+import { failureKind, failurePasses, read } from "@/lib/api";
 import { type MeResponse, SIGN_IN_REFUSAL_INFO } from "@/lib/api/types";
 import { RECONNECT_POLL_MS } from "@/lib/cadence";
 import { adoptIdentity, readThrough } from "@/lib/read-cache";
@@ -51,7 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     probeIdRef.current = probeId;
     let cancelled = false;
     let retry: ReturnType<typeof setTimeout> | undefined;
-    const probe = meRead();
+    const probe = read("me");
     const adopt = (identity: string | null) => {
       probedRef.current = true;
       adoptIdentity(identity, probe.id);

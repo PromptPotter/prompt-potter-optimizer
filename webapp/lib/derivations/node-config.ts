@@ -7,8 +7,6 @@ import {
   SCHEMA_DESCRIPTION_PREFIX,
 } from "@/lib/api/types";
 
-export type ConfigMode = "search-space" | "values";
-
 // The served row, plus what the editor holds: the typed-in `text`, the ticks it allows, its lock and
 // whether the emitted seed keeps it even untouched (a transport fact, never provenance: that is `source`).
 export type ConfigRow = NodeConfigParam & {
@@ -70,11 +68,10 @@ export function descriptionSubtree(keys: readonly string[], path: string): strin
   return path === "" ? [...keys] : keys.filter((k) => k === key || k.startsWith(`${key}.`));
 }
 
-// `valuesSeed` is read in `values` mode only: search-space rows are served (`webapp/CLAUDE.md` I9).
+// *seed* is what a point ran, laid over the rows; an editor of the served rows lays none (`webapp/CLAUDE.md` I9).
 export function configRows(
   schema: Record<string, NodeConfigParam[]> | null,
-  valuesSeed: Record<string, unknown>,
-  mode: ConfigMode,
+  seed: Record<string, unknown>,
   node?: string,
 ): ConfigRow[] {
   if (!schema) return [];
@@ -82,13 +79,13 @@ export function configRows(
   const entries: [string, NodeConfigParam[]][] =
     node != null ? (scoped ? [[node, scoped]] : []) : Object.entries(schema);
   return entries.flatMap(([n, params]) => {
-    const seed = asObj(valuesSeed[n]);
+    const laid = asObj(seed[n]);
     return params.map((p): ConfigRow => {
-      const inSeed = mode === "values" && p.key in seed;
-      // The lock is the served flag in both modes: a steer fork's held param starts held.
+      const inSeed = p.key in laid;
+      // The lock is the served flag, seeded or not: a steer fork's held param starts held.
       const locked = p.movable_by.length === 0;
       // An untouched axis states nothing: its ticks are the served ones, the menu beside them `axis`'s.
-      return { ...p, node: n, text: rowText(p, inSeed ? seed[p.key] : p.value), inSeed, locked, allowed: p.permitted };
+      return { ...p, node: n, text: rowText(p, inSeed ? laid[p.key] : p.value), inSeed, locked, allowed: p.permitted };
     });
   });
 }
@@ -126,7 +123,7 @@ export function nodeLockPatch(
 ): DraftPatch {
   return nodeOverlayPatch(
     node,
-    configRows(schema, {}, "search-space", node).map((r) =>
+    configRows(schema, {}, node).map((r) =>
       keys.includes(r.key) ? { ...r, locked } : r,
     ),
   );

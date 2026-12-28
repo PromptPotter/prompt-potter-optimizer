@@ -46,11 +46,8 @@ export function useCells(preset: CellsPreset | null, status?: CellStatus): Cells
     preset !== null && subject && datasetName
       ? cellsRead(
           datasetName,
-          subject,
-          preset.scope ?? scope,
-          rankedBy,
-          { candidateId: preset.candidateId, round: preset.round, status },
-          at,
+          { address: subject, candidate_id: preset.candidateId, round: preset.round, status },
+          { scope: preset.scope ?? scope, order: rankedBy, at },
         )
       : null,
   );

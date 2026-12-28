@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ACCOUNT, archiveDatasetsRead, commands } from "@/lib/api";
+import { ACCOUNT, commands, read } from "@/lib/api";
 import { type AnswersDeletion } from "@/lib/api/types";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
@@ -12,7 +12,7 @@ export function DeleteAnswersControl() {
   const [report, setReport] = useState<AnswersDeletion | null>(null);
   const dry = useCommand<string>("answers-preview", ACCOUNT);
   const commit = useCommand<string>("answers-delete", ACCOUNT);
-  const held = useRead(archiveDatasetsRead());
+  const held = useRead(read("archive-datasets"));
   const maintains = useFiles("account")("delete-answers");
   const busy = dry.pending !== null || commit.pending !== null;
 

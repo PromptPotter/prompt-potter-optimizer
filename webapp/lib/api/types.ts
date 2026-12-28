@@ -17,6 +17,7 @@ import type {
   HierarchyRound,
   InnerCampaignOutline,
   InnerCycleOutline,
+  OptimizerSetup,
   ReadPair,
   ServedDashboard,
   UnreadPair,
@@ -65,3 +66,5 @@ export type ActivityGroupBy = NonNullable<ReadQueries["activity"]["group_by"]>;
 
 // provider → model → capability; the provider key is the node's own `provider` value, "" for none.
 export type CapabilityMenu = CampaignPipelineResponse["model_capabilities"];
+// `domain/pipeline_schema.py::PipelineGraph`, which every served pipeline is.
+export type PipelineGraph = Pick<OptimizerSetup, keyof OptimizerSetup & keyof CampaignPipelineResponse>;

@@ -1,6 +1,6 @@
 import { AccountSection } from "./AccountSection";
 import { FailureLine, ReadState, Switch } from "@/components/ui";
-import { ACCOUNT, commands, userSettingsRead } from "@/lib/api";
+import { ACCOUNT, commands, read } from "@/lib/api";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
 import { useRead } from "@/lib/hooks/useRead";
@@ -8,7 +8,7 @@ import { setDevice, useDevice } from "@/lib/state/view-state";
 import { flipTheme, useTheme } from "@/lib/theme";
 
 export function AccountPreferencesTab() {
-  const read = useRead(userSettingsRead());
+  const served = useRead(read("user-settings"));
   const cmd = useCommand<"user-settings">("preferences", ACCOUNT);
   const sets = useFiles("account")("set-user-settings");
 
@@ -23,7 +23,7 @@ export function AccountPreferencesTab() {
         title="Try & learn"
         lede="While you have nothing running, follow the host's exhibit: a run to read, never to act on. Turn it off once you are set up."
         aside={
-          <ReadState read={read} subject="this setting">
+          <ReadState read={served} subject="this setting">
             {(settings) =>
               sets ? (
                 <Switch

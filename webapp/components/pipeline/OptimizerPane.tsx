@@ -34,7 +34,7 @@ export function OptimizerPane() {
   const active = dash?.active ?? null;
   const { nodes: roundNodes } = useRoundNodes();
   const read = useConnector();
-  const optimizerSetup = shownData(read)?.optimizer_setup ?? null;
+  const setup = shownData(read)?.optimizer_setup ?? null;
 
   // One predicate, `isLive`, for its class and its glow (the served `active` is null unless
   // appending). What the round axis beside it does not already say: where the line runs on, the node firing,
@@ -100,14 +100,11 @@ export function OptimizerPane() {
         <PipelineFlow
           bare
           layer={{
-            view: optimizerSetup?.view ?? null,
+            pipeline: setup,
             read,
             connector: null,
-            reach: optimizerSetup?.reach ?? null,
             scope: "optimizer",
-            nestsNode: optimizerSetup?.measurement_node ?? null,
-            active,
-            isLive,
+            nestsNode: setup?.measurement_node ?? null,
           }}
           tone="neutral"
         />

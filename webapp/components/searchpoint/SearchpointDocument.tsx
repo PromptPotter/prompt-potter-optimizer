@@ -104,7 +104,6 @@ export function SearchpointDocument({
               prompts={arm.prompts ?? {}}
               overlay={arm.resolved_params ?? {}}
               address={cycle}
-              mode="values"
               compact
             />
           ))

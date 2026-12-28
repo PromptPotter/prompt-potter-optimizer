@@ -45,10 +45,8 @@ from promptpotter.domain.pipeline_manifest import prompt_edits, prompt_key
 from promptpotter.domain.pipeline_overlay import SteerOutside, SteerVerdict
 from promptpotter.domain.pipeline_params import NODES_PATH, laid_calls
 from promptpotter.domain.pipeline_schema import (
-    CapabilityMenu,
     NestedPipelineRef,
     NodeConfigParam,
-    NodeOutputSchema,
     ParamLayer,
     PipelineGraph,
     PipelineSchema,
@@ -122,8 +120,6 @@ class OptimizerSetup(PipelineGraph):
     """What the selected optimizer runs under a config: its graph, knobs, prompts and pools."""
 
     measurement_node: str = Field(description="The node of `view` a campaign's pipeline nests under")
-    node_output_schema: dict[str, NodeOutputSchema | None]
-    model_capabilities: CapabilityMenu = Field(description="The locked models' rungs and prices")
     main: list[KnobAt] = Field(description="The knobs a setup surface leads with, in order")
     knobs: dict[str, list[str]] = Field(description="Each member taking a knob to its knobs' keys")
     prompts: dict[str, OptimizerNodePrompt] = Field(description="By node, each running a prompt")
@@ -146,11 +142,8 @@ class CampaignPipelineResponse(PipelineGraph):
     leaves: dict[str, dict[str, LeafKind]] = Field(
         description="By node and key, what each leaf a point may differ on is"
     )
-    node_output_schema: dict[str, NodeOutputSchema | None]
-    model_capabilities: CapabilityMenu = Field(description="By each node's provider and model here")
     nests: list[NestedPipelineRef] = Field(description="The inner pipelines this chain nests")
     cell_bindings: list[CellBinding] = Field(description="The names its connector's cells bind beside the core's")
-    is_single_node: bool
 
 
 class SteerOutsideInfo(NamedTuple):
@@ -309,7 +302,6 @@ def optimizer_setup(
         declared=schema,
         measurement_node=selected.plan.measurement,
         node_output_schema=schema.node_output_schemas(),
-        model_capabilities=menu,
         main=[(node, knob) for node, _, knob in (r.partition(".") for r in selected.manifest.main)],
         knobs={
             node: [k for k in keys if any(r.key == k for r in rows.get(node, ()))]
@@ -433,10 +425,8 @@ def _response(
             for n in filtered.declared_nodes
         },
         node_output_schema=resolved_output_schemas(filtered, res.params),
-        model_capabilities=menu,
         nests=_nests(res.declared),
         cell_bindings=list(connector.cell_bindings),
-        is_single_node=filtered.is_single_node,
     )
 
 
@@ -513,6 +503,7 @@ async def resolve_pipeline_for_dataset(
         res.schema.node_config_schema(steer_bound=False, laid=Folded()),
         resolve_schema_menu(stores.root.home, res.schema),
         declared=res.declared,
+        node_output_schema=res.schema.node_output_schemas(),
         connector=source.connector.name,
         nests=[await _nested(stores, ref, above | {dataset_name}) for ref in _nests(res.declared)],
     )

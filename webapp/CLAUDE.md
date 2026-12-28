@@ -29,7 +29,7 @@ A data-backed surface is `anon` (public preview, demo content), `auth_empty` (no
 
 - **One tag exception, `mint`**, served typed as `facts.mint`. <!-- probe: git grep -cE "tagValue\(.*mint" -- webapp == 0 -->
 - **One run-state derivation**: a campaign's `state` IS its line cycle's, and a run going beside the line is one of its `lines`. <!-- probe: git grep -cE "HierarchyState\.of\(" -- promptpotter == 1 --> <!-- probe: git grep -cE "RunStatus\.of\(" -- promptpotter == 2 --> The listing serves `attached` and no clock, so it answers 304 between writes.
-- **One listing read** over every lifecycle; the sidebar filter is layout over `facts.lifecycle`. <!-- probe: git grep -cE "hierarchyRead\(" -- webapp/lib/hooks/useRegistry.ts == 1 -->
+- **One listing read** over every lifecycle; the sidebar filter is layout over `facts.lifecycle`. <!-- probe: git grep -cE "read\(.hierarchy.," -- webapp/*.ts* == 1 -->
 - **The genealogy is the same entry, read deep** (`GET /hierarchy/{address}`), no second route and no client fold of genealogy: a spine is the served `main_line`, a withdrawal the served `rests_on`, each keyed by address. <!-- probe: git grep -cE "\}/tree" -- promptpotter/presentation == 0 --> A cycle's chronology is its STEPS (`GET /hierarchy/{cycle}/@`), never `children`.
 
 ## The chat thread — rendered, never authored

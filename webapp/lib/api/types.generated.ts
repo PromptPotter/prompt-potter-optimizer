@@ -3705,6 +3705,10 @@ export interface CampaignPipelineResponse {
    * a member's knobs; valueless on a declared read: what its graph and node
    * detail draw */
   node_config_schema: Record<string, NodeConfigParam[]>;
+  node_output_schema: Record<string, NodeOutputSchema | null>;
+  /** By each node's provider and model */
+  model_capabilities: Record<string, Record<string, ModelCapability>>;
+  is_single_node: boolean;
   campaign_id: string;
   cycle_id: string;
   dataset_name: string;
@@ -3720,14 +3724,10 @@ export interface CampaignPipelineResponse {
   params: Record<string, unknown>;
   /** By node and key, what each leaf a point may differ on is */
   leaves: Record<string, Record<string, 'prompt' | 'shots' | 'config'>>;
-  node_output_schema: Record<string, NodeOutputSchema | null>;
-  /** By each node's provider and model here */
-  model_capabilities: Record<string, Record<string, ModelCapability>>;
   /** The inner pipelines this chain nests */
   nests: NestedPipelineRef[];
   /** The names its connector's cells bind beside the core's */
   cell_bindings: CellBinding[];
-  is_single_node: boolean;
   /** Where the search reaches per node, summed off `node_config_schema` */
   reach: Record<string, NodeReach>;
 }
@@ -3803,36 +3803,6 @@ export interface AxisValue {
   user_added: boolean;
 }
 
-/** What the selected optimizer runs under a config: its graph, knobs, prompts and
- * pools. */
-export interface OptimizerSetup {
-  /** The graph topology */
-  view: PipelineView | null;
-  /** Per node, its typed config rows — an llm node's call config and prompt fields,
-   * a member's knobs; valueless on a declared read: what its graph and node
-   * detail draw */
-  node_config_schema: Record<string, NodeConfigParam[]>;
-  /** The node of `view` a campaign's pipeline nests under */
-  measurement_node: string;
-  node_output_schema: Record<string, NodeOutputSchema | null>;
-  /** The locked models' rungs and prices */
-  model_capabilities: Record<string, Record<string, ModelCapability>>;
-  /** The knobs a setup surface leads with, in order */
-  main: [string, string][];
-  /** Each member taking a knob to its knobs' keys */
-  knobs: Record<string, string[]>;
-  /** By node, each running a prompt */
-  prompts: Record<string, OptimizerNodePrompt>;
-  /** Arms each round tests */
-  arms_per_round: number;
-  /** The nodes making each round's arms, walk order */
-  proposers: ProposerRow[];
-  /** What the members draw from */
-  pools: PoolRow[];
-  /** Where the search reaches per node, summed off `node_config_schema` */
-  reach: Record<string, NodeReach>;
-}
-
 export interface NodeOutputSchema {
   fields: string[];
   json_schema: Record<string, unknown>;
@@ -3887,6 +3857,37 @@ export interface ModelCapability {
   input_usd_per_mtok_text: string | null;
   /** SERVED: `output_usd_per_mtok` in dollars; null beside it. */
   output_usd_per_mtok_text: string | null;
+}
+
+/** What the selected optimizer runs under a config: its graph, knobs, prompts and
+ * pools. */
+export interface OptimizerSetup {
+  /** The graph topology */
+  view: PipelineView | null;
+  /** Per node, its typed config rows — an llm node's call config and prompt fields,
+   * a member's knobs; valueless on a declared read: what its graph and node
+   * detail draw */
+  node_config_schema: Record<string, NodeConfigParam[]>;
+  node_output_schema: Record<string, NodeOutputSchema | null>;
+  /** By each node's provider and model */
+  model_capabilities: Record<string, Record<string, ModelCapability>>;
+  is_single_node: boolean;
+  /** The node of `view` a campaign's pipeline nests under */
+  measurement_node: string;
+  /** The knobs a setup surface leads with, in order */
+  main: [string, string][];
+  /** Each member taking a knob to its knobs' keys */
+  knobs: Record<string, string[]>;
+  /** By node, each running a prompt */
+  prompts: Record<string, OptimizerNodePrompt>;
+  /** Arms each round tests */
+  arms_per_round: number;
+  /** The nodes making each round's arms, walk order */
+  proposers: ProposerRow[];
+  /** What the members draw from */
+  pools: PoolRow[];
+  /** Where the search reaches per node, summed off `node_config_schema` */
+  reach: Record<string, NodeReach>;
 }
 
 /** The prompt an optimizer node runs under a config, before any L4 override. */
@@ -4476,6 +4477,10 @@ export interface DatasetPipelineResponse {
    * a member's knobs; valueless on a declared read: what its graph and node
    * detail draw */
   node_config_schema: Record<string, NodeConfigParam[]>;
+  node_output_schema: Record<string, NodeOutputSchema | null>;
+  /** By each node's provider and model */
+  model_capabilities: Record<string, Record<string, ModelCapability>>;
+  is_single_node: boolean;
   /** The connector the definition declares */
   connector: string;
   /** The pipelines this one nests, read whole */
@@ -5479,7 +5484,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "989ef03c3859d6c7";
+export const SERVED_CONTRACT = "43cdaa894e3ce513";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

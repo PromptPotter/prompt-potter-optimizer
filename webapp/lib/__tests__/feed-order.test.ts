@@ -3,7 +3,7 @@ import { createElement, type ReactNode } from "react";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands } from "@/lib/api/commands";
-import { userSettingsRead } from "@/lib/api/reads";
+import { read } from "@/lib/api/reads";
 import { FEED_VERSIONS_HEADER, type CommandPayloads } from "@/lib/api/types";
 import { FakeStream, feedVersion } from "@/lib/__tests__/fake-stream";
 import { useCommand } from "@/lib/hooks/useCommand";
@@ -12,7 +12,7 @@ import { clearReadCache, readResult, subscribe, type ReadDescriptor } from "@/li
 import { AuthProvider } from "@/lib/state/auth";
 
 const wrapper = ({ children }: { children: ReactNode }) => createElement(AuthProvider, null, children);
-const read = userSettingsRead() as unknown as ReadDescriptor<unknown>;
+const settings = read("user-settings") as unknown as ReadDescriptor<unknown>;
 const settle = () => act(() => vi.advanceTimersByTimeAsync(0));
 
 describe("a write answers where its reads stand", () => {
@@ -56,7 +56,7 @@ describe("a write answers where its reads stand", () => {
   });
 
   it("files one start-run on a double press: the second meets the first still standing up its reads", async () => {
-    const unwatch = subscribe(() => read, () => {});
+    const unwatch = subscribe(() => settings, () => {});
     await settle();
     let release = () => {};
     // Each render's press state beside the body its gating read shows.
@@ -64,7 +64,7 @@ describe("a write answers where its reads stand", () => {
     const view = renderHook(
       () => {
         const command = useCommand<"start">("start", "c1");
-        seen.push([command.pending, readyData(useRead(read))]);
+        seen.push([command.pending, readyData(useRead(settings))]);
         return command;
       },
       { wrapper },
@@ -95,7 +95,7 @@ describe("a write answers where its reads stand", () => {
     expect((await first).ok).toBe(true);
     expect(view.result.current.pending).toBeNull();
     // Applied renders the read that stands on the write: never before it.
-    expect(readResult(read)).toEqual({ status: "ready", data: { served: 2 } });
+    expect(readResult(settings)).toEqual({ status: "ready", data: { served: 2 } });
     // Every render after the press that shows it pressable shows the read past the write.
     const rearmed = seen.slice(seen.findIndex(([pending]) => pending === "start"));
     const shown = rearmed.filter(([pending]) => pending === null).map(([, body]) => body);

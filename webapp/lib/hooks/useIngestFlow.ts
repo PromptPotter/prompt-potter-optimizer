@@ -8,7 +8,7 @@ import type {
   OriginEntry,
   Tone,
 } from "@/lib/api/types";
-import { draftRead } from "@/lib/api/reads";
+import { read } from "@/lib/api/reads";
 import { asker } from "@/lib/asker";
 import { seedForm, type StartForm } from "@/lib/derivations";
 import * as threads from "@/lib/state/chat-thread";
@@ -124,8 +124,8 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
   // A Start's send, its command followed on the feed until a job of it runs its campaign or it ends.
   const starting = useLaunch<"start">("checkin-start", draftId);
   const following = starting.following;
-  // The held draft's one read (`draftRead`), held across stages.
-  const draftNow = useRead(draftId !== null ? draftRead(draftId) : null);
+  // The held draft's one read, held across stages.
+  const draftNow = useRead(draftId !== null ? read("draft", { draft_id: draftId }) : null);
   const served = shownData(draftNow);
   // A counter, not a boolean: the first queued edit to land must not clear a sibling's flag.
   const [pendingPatches, setPendingPatches] = useState(0);
@@ -198,7 +198,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
   // Starting, its job consumes the draft: its read asks nothing more until the Start ends unminted.
   const flying = following !== null && stood?.command_id === following && stood.stage === "starting";
   useEffect(() => {
-    if (flying && draftId !== null) retireRead(draftRead(draftId).id);
+    if (flying && draftId !== null) retireRead(read("draft", { draft_id: draftId }).id);
   }, [flying, draftId]);
 
   const launch = starting.launch;
@@ -214,7 +214,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
       return;
     }
     // Refused in its job's own process, or withdrawn: the draft is back in review, the refusal beside Start.
-    if (draftId !== null) reaskRead(draftRead(draftId).id);
+    if (draftId !== null) reaskRead(read("draft", { draft_id: draftId }).id);
     say(launch.failure.message, "warn");
     setUnminted(launch.failure);
     setPhase({ stage: served ? "ready" : "idle" });
@@ -224,7 +224,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
   // The draft's read decides whether a turn is owed (`turn_owed`): only a re-run buys one it is not.
   const runCheckin = async (id: string, rerun = false) => {
     if (!rerun) {
-      const was = shownData(readResult(draftRead(id)));
+      const was = shownData(readResult(read("draft", { draft_id: id })));
       if (!was) return setPhase({ stage: "reopening" });
       if (!was.turn_owed) {
         say(was.draft.recap);
@@ -239,7 +239,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     if (!alive()) return;
     // The ack answers once the draft's read stands on the turn, so the read is what lands; a
     // refused turn lands in review on the draft as served, its failure printed beside Start.
-    const now = shownData(readResult(draftRead(id)));
+    const now = shownData(readResult(read("draft", { draft_id: id })));
     if (!now) return setPhase({ stage: "reopening" });
     const turn = r.ok ? now.resolution : null;
     if (turn?.degraded_cause) say(turn.degraded_cause, "warn");
@@ -396,7 +396,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     if (subject === null || subject === NEW_CHECKIN || subject === draftId) return;
     threadKey.current = threads.checkinThreadKey(subject);
     // A reopen lands on a fresh answer, never a body kept from an earlier visit.
-    dropCachedRead(draftRead(subject).id);
+    dropCachedRead(read("draft", { draft_id: subject }).id);
     // The address asks for a server read: the state it sets is that read's own start.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setDraftId(subject);
@@ -431,7 +431,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     const refused = asker();
     setPendingPatches((n) => n + 1);
     const landed = draftWrites.current.then(async () => {
-      const served = shownData(readResult(draftRead(id)));
+      const served = shownData(readResult(read("draft", { draft_id: id })));
       const r = served && (await writing.run(verb, () => send(served.draft)));
       setPendingPatches((n) => n - 1);
       if (r && !r.ok) {
@@ -528,15 +528,15 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     if (unfiled.current !== before) return setMinting(false);
     // A mint consumes the draft: its read asks nothing while Start flies, and a Start that minted
     // none (refused, queued) follows it again.
-    const read = draftRead(id).id;
-    retireRead(read);
+    const draftKey = read("draft", { draft_id: id }).id;
+    retireRead(draftKey);
     // Sparse, so the filed `CommandRecord` shows what the operator declared.
     const r = await starting.send("start", () =>
       commands["start-checkin"]({ draft_id: id, ...limits }),
     );
     // The Start answers its job, never a cycle: the job mints in its own process. The draft stays the
     // subject, its read serving where the Start stands, and its command is followed until it mints or ends.
-    reaskRead(read);
+    reaskRead(draftKey);
     setMinting(false);
     if (!r.ok || !alive() || r.value.launches.length === 0) return;
     say(STARTING_LINE);

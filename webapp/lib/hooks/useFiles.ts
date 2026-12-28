@@ -1,4 +1,4 @@
-import { meRead } from "@/lib/api/reads";
+import { read } from "@/lib/api/reads";
 import type { Filable } from "@/lib/api/types";
 import { shownData, useRead } from "@/lib/hooks/useRead";
 import { usePlaceAt, useLineageTree } from "@/lib/state/lineage";
@@ -15,10 +15,10 @@ export type Files = ((kind: Filable) => boolean) & { inside: (kind: Filable) => 
 export function useFiles(on: ActSubject): Files {
   const account = on === "account";
   const { campaign } = usePlaceAt(account ? null : on);
-  const me = shownData(useRead(account ? meRead() : null));
+  const me = shownData(useRead(account ? read("me") : null));
   const tree = shownData(useLineageTree(campaign ?? "", campaign !== null));
-  const read = account ? me : tree?.facts.deep;
-  const files = (kind: Filable) => read?.filable.includes(kind) ?? false;
+  const reader = account ? me : tree?.facts.deep;
+  const files = (kind: Filable) => reader?.filable.includes(kind) ?? false;
   const inside = (kind: Filable) => tree?.facts.deep?.refused_inside[kind] ?? null;
   return Object.assign(files, { inside });
 }

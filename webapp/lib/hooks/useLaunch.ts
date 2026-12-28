@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { commandRead } from "@/lib/api/reads";
+import { read } from "@/lib/api/reads";
 import type { CommandReading } from "@/lib/api/types";
 import { refusalText, withActs } from "@/lib/derivations";
 import { useCommand, type CommandFailure } from "./useCommand";
@@ -51,7 +51,7 @@ export function useLaunch<V extends string>(
   const cmd = useCommand<V>(surface, scope);
   const [sent, setSent] = useState<{ scope: string | null; commandId: string } | null>(null);
   const following = sent !== null && sent.scope === scope ? sent.commandId : null;
-  const reading = readyData(useRead(following !== null ? commandRead(following) : null));
+  const reading = readyData(useRead(following !== null ? read("command", { command_id: following }) : null));
   const launch = useMemo(() => (following === null ? WAITING : launchRead(reading)), [following, reading]);
   const started = launch.stage === "started" ? launch.address : null;
   useEffect(() => {

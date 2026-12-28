@@ -1,18 +1,15 @@
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { useWidth } from "@/lib/hooks/useWidth";
 import {
-  type ActiveNode,
+  type PipelineGraph,
   type PipelineView,
   type PipelineViewEdge,
-  type NodeReach,
   MOVABLE_AGENT_LABELS,
 } from "@/lib/api/types";
 import { nodeKey, type NodeScope } from "@/lib/address";
-import { shownData } from "@/lib/hooks/useRead";
 import type { ReadResult } from "@/lib/read-cache";
 import { useViewedDashboard } from "@/lib/state/dashboard";
 import { closeView, openView, useViewedNode } from "@/lib/state/workspace";
-import { useConnector } from "@/lib/hooks/useConnector";
 import { interiorNodes, layoutGrid, nodeModel, rowHopD, wrapAt } from "@/lib/derivations";
 import { reportIncident } from "@/lib/diagnostics";
 import { cssPx } from "@/lib/theme";
@@ -72,19 +69,16 @@ function PipelineNone() {
 }
 
 export interface PipelineLayer {
-  view: PipelineView | null;
-  // The read that served `view`: an empty view under a pending read is in flight, never empty.
+  // As served, at the viewed config. A node absent from its `reach` is UNKNOWN — never draw it as shut.
+  pipeline: PipelineGraph | null;
+  // The read that served it: an empty view under a pending read is in flight, never empty.
   read: ReadResult<unknown>;
   // A nested level's own (`NestedPipelineRef.dataset`); absent on the campaign's levels, which the masthead names.
   dataset?: string;
   connector: string | null;
-  // A node absent from the map is UNKNOWN — never draw it as shut.
-  reach: Record<string, NodeReach> | null;
+  // Null on a nested dataset's: declared, run by no config, so nothing of it is picked, lit or modelled.
   scope: NodeScope | null;
   nestsNode: string | null;
-  // The served `current_round.active`: null unless the cycle is appending.
-  active: ActiveNode | null;
-  isLive: boolean;
 }
 
 // The card's tag: its dataset, the connector beneath it; the connector alone where no dataset is the layer's own.
@@ -115,18 +109,13 @@ interface Mark {
 }
 
 function PipelineBox({ view, layer, compact }: BoxProps) {
-  const { active, reach: reachByNode, scope, nestsNode } = layer;
-  const lit = (id: string) => active !== null && scope === "optimizer" && active.node === id;
+  const { pipeline, scope, nestsNode } = layer;
+  // The served `active` is null unless the cycle is appending.
+  const active = useViewedDashboard().dash?.active;
+  const lit = (id: string) => scope === "optimizer" && active?.node === id;
   const selected = useViewedNode();
-  const served = shownData(useConnector());
-  // The layer's own served rows at the viewed config: the model a node is configured with, nothing a run reported.
-  const rows =
-    scope === "optimizer"
-      ? (served?.optimizer_setup.node_config_schema ?? null)
-      : scope === "target"
-        ? (served?.node_config_schema ?? null)
-        : null;
-  const model = (id: string) => nodeModel(rows, id);
+  // The model a node is configured with, nothing a run reported.
+  const model = (id: string) => (scope === null ? "" : nodeModel(pipeline?.node_config_schema, id));
   // The ring folds to the box it sits in, so no node is ever scrolled out of sight.
   const boxRef = useRef<HTMLDivElement>(null);
   const boxW = useWidth(boxRef);
@@ -350,7 +339,7 @@ function PipelineBox({ view, layer, compact }: BoxProps) {
             isActive && "active",
           );
           const nests = n.id === nestsNode;
-          const reach = reachByNode?.[n.id] ?? null;
+          const reach = pipeline?.reach[n.id] ?? null;
           const lock: "open" | "closed" | null = !reach
             ? null
             : reach.state === "locked"
@@ -473,13 +462,13 @@ function FlowEnd({ icon, lbl, val }: { icon: ReactNode; lbl: string; val: string
 }
 
 export function PipelineFlow({ layer, inspector, nested, tone, bare = false }: PipelineFlowProps) {
-  const { view, read } = layer;
-  const { dash } = useViewedDashboard();
+  const view = layer.pipeline?.view;
+  const { dash, isLive } = useViewedDashboard();
   // The input IS the query in flight, when the run names one.
-  const query = (layer.isLive && dash?.current_query_payload) || "Query";
+  const query = (layer.scope !== null && isLive && dash?.current_query_payload) || "Query";
   const interior = interiorNodes(view);
   const box = (
-    <ReadState read={read} subject="the pipeline" idle={<PipelineNone />}>
+    <ReadState read={layer.read} subject="the pipeline" idle={<PipelineNone />}>
       {() =>
         view == null || interior.length === 0 ? (
           <PipelineNone />

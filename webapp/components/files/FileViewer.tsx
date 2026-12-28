@@ -1,15 +1,16 @@
 import { useMemo } from "react";
 import { renderMarkdownSafe } from "@/lib/markdown";
-import { cycleFileRead } from "@/lib/api";
+import { read } from "@/lib/api";
 import type { FileContentResponse } from "@/lib/api/types";
 import { useRead } from "@/lib/hooks/useRead";
 import { ReadState } from "@/components/ui";
+import type { FilePick } from "./FileTree";
 import { RoundFileView } from "./RoundFileView";
 
 interface Props {
   // The cycle whose record the file is in.
   address: string;
-  selected: { scope: string; path: string };
+  selected: FilePick;
 }
 
 interface ViewerState {
@@ -19,7 +20,7 @@ interface ViewerState {
 
 const ROUND_FILE_RE = /^rounds\/round_(\d+)\.json$/;
 
-function roundOfFile(selected: { scope: string; path: string }): number | null {
+function roundOfFile(selected: FilePick): number | null {
   const n = selected.scope === "cycle" ? ROUND_FILE_RE.exec(selected.path)?.[1] : undefined;
   return n === undefined ? null : Number(n);
 }
@@ -51,13 +52,13 @@ function viewerState(r: FileContentResponse): ViewerState {
 }
 
 export function FileViewer({ address, selected }: Props) {
-  const read = useRead(cycleFileRead(address, selected.scope, selected.path));
+  const served = useRead(read("cycle-file", { address, ...selected }));
   const round = roundOfFile(selected);
 
   // Pane's detail names the file; the read says its size and kind.
   return (
     <div className="viewer-pane">
-      <ReadState read={read} subject="this file" className="viewer-body">
+      <ReadState read={served} subject="this file" className="viewer-body">
         {(f) => (
           <>
             <p className="viewer-meta">

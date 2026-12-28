@@ -6,9 +6,8 @@ import {
   SCHEMA_DESCRIPTION_PREFIX,
   type PipelineViewNode,
 } from "@/lib/api/types";
-import { useNodeSchema } from "@/lib/hooks/useConnector";
+import { useScopedPipeline } from "@/lib/hooks/useConnector";
 import {
-  type ConfigMode,
   authoredAnswerFields,
   authoredOutputSchema,
   descriptionSubtree,
@@ -21,25 +20,10 @@ import { PromptFieldsEditor } from "./PromptFieldsEditor";
 import { LockButton, NodeConfigEditor } from "./NodeConfigEditor";
 import { SchemaTreeEditor } from "./SchemaTreeEditor";
 
-export function NodeSurface({
-  node,
-  prompts,
-  overlay,
-  address = null,
-  label,
-  mode,
-  compact,
-  promptScope = "target",
-  edited,
-  onApply,
-  onPrompt,
-  asTyped,
-  onConfigChange,
-  onNarrowing,
-}: {
+export interface NodeSurfaceProps {
   node: PipelineViewNode | null;
-  // Whose pipeline the prompt rows are: an optimizer node's edit is an optimizer override.
-  promptScope?: NodeScope;
+  // Whose pipeline it reads: an optimizer node's edit is an optimizer override.
+  scope?: NodeScope;
   // The fields a config sets over the optimizer's template.
   edited?: readonly string[] | undefined;
   prompts: Record<string, NodePrompt>;
@@ -48,54 +32,54 @@ export function NodeSurface({
   // The cycle whose pipeline's rows it reads; absent, the viewed one.
   address?: string | null;
   label?: string;
-  mode: ConfigMode;
   compact?: boolean | undefined;
+  // A draft's: the search space is edited as served. Absent, the rows are the values *overlay* ran.
   onApply?: ((patch: DraftPatch) => void) | undefined;
   // One field of one node's prompt, as typed; absent, the prompts are read-only.
   onPrompt?: ((node: string, field: string, text: string) => void) | undefined;
   asTyped?: boolean | undefined;
   onConfigChange?: ((overlay: Record<string, Record<string, unknown>>) => void) | undefined;
   onNarrowing?: ((locks: ReturnType<typeof movedLocks>) => void) | undefined;
-}) {
-  const kind = node?.kind;
-  const schema = useNodeSchema(promptScope, address);
+}
+
+export function NodeSurface(props: NodeSurfaceProps) {
+  const { node, prompts, overlay, label, compact, scope = "target", edited, onApply, onPrompt, asTyped } = props;
+  const { read, pipeline } = useScopedPipeline(scope, props.address);
   // A node shows its own prompt; the whole pipeline shows each prompt node's, by its served `prompt` rows.
-  const promptNodes = (schema.config ? Object.entries(schema.config) : [])
+  const promptNodes = Object.entries(pipeline?.node_config_schema ?? {})
     .filter(([id]) => node === null || id === node.id)
     .map(([id, params]) => [id, params.filter((p) => p.kind === "prompt")] as const)
     .filter(([, params]) => params.length > 0);
   // Absent from the served map = no contract declared, distinct from a declared-null one.
-  const ownOutput = node && schema.output ? schema.output[node.id] : undefined;
+  const outputs = pipeline?.node_output_schema ?? null;
+  const ownOutput = node ? outputs?.[node.id] : undefined;
   const nodeOutput = node
     ? ownOutput === undefined
       ? null
       : { [node.id]: ownOutput }
-    : schema.output;
-
-  const configReadOnly = mode === "search-space" ? !onApply : !onConfigChange;
+    : outputs;
 
   // A registry schema (`schema_family`) is the backend's: an inline one over it is ignored at parse.
   const nodeId = node?.id;
-  const author = mode === "search-space" ? onApply : undefined;
   const authored = nodeId ? authoredOutputSchema(overlay, nodeId) : undefined;
-  const rows = nodeId ? schema.config?.[nodeId] : undefined;
+  const rows = nodeId ? pipeline?.node_config_schema[nodeId] : undefined;
   const toggle = rows?.find((p) => p.role === "answer_format");
   const asksForSchema = toggle?.permitted.includes("json") === true;
   const onAuthor =
-    author &&
+    onApply &&
     nodeId &&
-    kind === "llm" &&
+    node.kind === "llm" &&
     rows?.some((p) => p.role === "schema_family") !== true &&
     (authored !== undefined || (!ownOutput && asksForSchema))
       ? (next: Record<string, unknown>, answers?: string[]) =>
-          author({
+          onApply({
             node_output: { node: nodeId, output_schema: next, answer_fields: answers ?? null },
           })
       : undefined;
   const lockKeys =
-    author && nodeId
+    onApply && nodeId
       ? (keys: readonly string[], locked: boolean) =>
-          author(nodeLockPatch(schema.config, nodeId, keys, locked))
+          onApply(nodeLockPatch(pipeline?.node_config_schema ?? null, nodeId, keys, locked))
       : undefined;
   const ofKind = (kind: string) => (rows ?? []).filter((p) => p.kind === kind);
   const locksOf = (kind: string, prefix = "") =>
@@ -104,7 +88,7 @@ export function NodeSurface({
     );
   const described = ofKind("description").map((p) => p.key);
   const tree: ContractTree = {
-    tuning: nodeId ? schema.reach?.[nodeId] : undefined,
+    tuning: nodeId ? pipeline?.reach[nodeId] : undefined,
     types: ownOutput?.editable_types ?? [],
     authored,
     answers: nodeId ? authoredAnswerFields(overlay, nodeId) : undefined,
@@ -120,16 +104,9 @@ export function NodeSurface({
       {label ? <p className="text-dim-xs">{label}</p> : null}
 
       <NodeConfigEditor
-        mode={mode}
-        scope={promptScope}
-        address={address}
-        node={node?.id}
-        overlay={overlay}
-        readOnly={configReadOnly}
-        compact={compact}
-        onApply={author}
-        onChange={onConfigChange}
-        onNarrowing={onNarrowing}
+        surface={props}
+        read={read}
+        pipeline={pipeline}
         keysAskedElsewhere={onAuthor && authored ? described : undefined}
       />
 
@@ -137,7 +114,7 @@ export function NodeSurface({
       {promptNodes.map(([name, params]) => (
         <PromptFieldsEditor
           key={name}
-          scope={promptScope}
+          scope={scope}
           node={name}
           edited={edited}
           prompts={prompts}

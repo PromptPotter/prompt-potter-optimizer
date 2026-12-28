@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { hierarchyRead } from "@/lib/api/reads";
+import { read } from "@/lib/api/reads";
 import type {
   HierarchyCycle,
   HierarchyResponse,
@@ -65,10 +65,13 @@ export function registryOf(body: HierarchyResponse | null): RegistryIndex {
   return index;
 }
 
+// Every lifecycle: an address resolves whether or not the sidebar's filter lists it.
+export const LISTING = read("hierarchy", { depth: 1, lifecycle: "all" });
+
 export function useRegistry(): RegistryIndex & { read: ReadResult<HierarchyResponse> } {
-  const read = useRead(hierarchyRead());
-  const index = registryOf(shownData(read));
-  return useMemo(() => ({ read, ...index }), [read, index]);
+  const served = useRead(LISTING);
+  const index = registryOf(shownData(served));
+  return useMemo(() => ({ read: served, ...index }), [served, index]);
 }
 
 export function useEntry(address: string | null): RunEntry | null {

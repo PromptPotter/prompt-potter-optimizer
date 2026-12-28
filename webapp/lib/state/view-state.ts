@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from "react";
 import type {
   CellStatus,
+  FileEntry,
   HardSampleOrder,
   HardSamplesScope,
   HierarchyCampaign,
@@ -38,7 +39,7 @@ export interface SubjectView {
   // The cycle's look-ahead as pressed before Max speed went on: switching it off returns there.
   beforeMaxSpeed: { cells: LookaheadDepth["cells"]; abreast: LookaheadAbreastStep["abreast"] } | null;
   // The file the Files pane shows, under the viewed cycle it lists.
-  filePick: { scope: string; path: string } | null;
+  filePick: Pick<FileEntry, "scope" | "path"> | null;
   // The candidate an open Steer & fork draft has edited, under its root campaign, naming its panel's cycle
   // (`lineage.tsx::useWithdrawn`).
   steerEdited: { cycle: string; candidate: string } | null;

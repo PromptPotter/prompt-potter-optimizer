@@ -1,7 +1,7 @@
 // The host's bulletins: one marked to pop up opens on every page load until this account
 // dismisses it (closing it only waits for the next load); every one waits in the list.
 import { useState } from "react";
-import { ACCOUNT, bulletinsRead, commands } from "@/lib/api";
+import { ACCOUNT, commands, read } from "@/lib/api";
 import type { ServedBulletin } from "@/lib/api/types";
 import { fmtDateTime } from "@/lib/format";
 import { useCommand } from "@/lib/hooks/useCommand";
@@ -20,12 +20,12 @@ function Bulletin({ bulletin }: { bulletin: ServedBulletin }) {
 }
 
 export function Bulletins() {
-  const read = useRead(bulletinsRead());
+  const served = useRead(read("bulletins"));
   const cmd = useCommand<"dismiss-bulletin">("bulletins", ACCOUNT);
   const [listOpen, setListOpen] = useState(false);
   const [closed, setClosed] = useState<ReadonlySet<string>>(new Set());
 
-  const bulletins = shownData(read)?.bulletins;
+  const bulletins = shownData(served)?.bulletins;
   if (!bulletins?.length) return null;
   const unread = bulletins.filter((b) => !b.dismissed);
   const popup = listOpen ? undefined : unread.find((b) => b.pops_up && !closed.has(b.id));

@@ -147,11 +147,11 @@ function Read({ evidence, invalid, inkOf, controls }: { evidence: Evidence; inva
           </Section>
           <Section
             title="Branches behind these subjects"
-            actions={hasBranch && !ask.winnerChain && <Button onClick={() => onAsk({ winnerChain: true })}>Show winner chains</Button>}
+            actions={hasBranch && !ask.winner_chain && <Button onClick={() => onAsk({ winner_chain: true })}>Show winner chains</Button>}
           >
             {!hasBranch ? (
               <p className="note-lede">Every subject here is a campaign, which is its origin — nothing precedes it.</p>
-            ) : !ask.winnerChain ? (
+            ) : !ask.winner_chain ? (
               <p className="note-lede">
                 Not fetched. A winner chain opens every round file its branch elected on, which is why it waits for a press.
               </p>

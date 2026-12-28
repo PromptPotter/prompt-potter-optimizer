@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import { commands, namedStartRead } from "@/lib/api";
+import { commands, read } from "@/lib/api";
 import type { ListedCampaign } from "@/lib/api/types";
 import { tagValue } from "@/lib/derivations";
 import { useCommand } from "@/lib/hooks/useCommand";
@@ -25,7 +25,7 @@ export function CampaignMenu({ campaign }: { campaign: ListedCampaign }) {
     copying === null || dataset === null
       ? null
       : { dataset_name: dataset, roots: [{ label: copying, from_: campaign.address }] };
-  const previewed = useRead(copy && namedStartRead(copy));
+  const previewed = useRead(copy && read("start-preview", {}, copy));
   const launch = useLaunch<"duplicate">("campaign-menu", campaign.address, (cycle) =>
     navigate({ cycle }, { resume: true }),
   );
