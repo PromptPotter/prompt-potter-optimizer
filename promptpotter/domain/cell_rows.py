@@ -44,18 +44,10 @@ class SampleDifficulty(StrictModel):
         return DELTA_STATE_LABEL[self.state]
 
 
-class HardSampleCell(StrictModel):
-    candidate: str
-    sample_key: str
-    fitness: float
-
-
 class HardSamples(StrictModel):
     """A scope's hard-sample view, folded per request (a cycle's off its ledger); it fits nothing.
     Every sample is its ``Sample.key``; ``positions`` places each at its row in the dataset served."""
 
-    cycle_id: str | None
-    generated_at: str
     ruler: RulerStanding
     # The scope's θ on that scale (`JudgingRuler.frontier`): a reading, the absence, or ``None`` with no scale or score.
     frontier: AbilityReading | UnreadAbility | None
@@ -65,7 +57,8 @@ class HardSamples(StrictModel):
     # The samples this scope measured: δ descending, then the ones off the ruler; ties by row.
     ranked_keys: list[str]
     samples: dict[str, SampleDifficulty]
-    cells: list[HardSampleCell]
+    # Each observed cell: its individual, its sample's key and its fitness.
+    cells: list[tuple[str, str, float]]
 
     def difficulty(self, key: str) -> SampleDifficulty:
         held = self.samples.get(key)
@@ -98,12 +91,8 @@ class CellCandidate(StrictModel):
     label: str = Field(description="`C{round}.{n}` in a campaign; in dataset scope its first-measured role.")
     candidate_id: str | None = Field(default=None, description="The individual's lineage id. Null in dataset scope.")
     round: int | None = Field(default=None, description="Null in dataset scope.")
-    cycle_id: str | None = Field(default=None, description="Null in dataset scope.")
     live: bool = Field(
         default=False, description="No score report has landed for it, so its cells are a prefix of the walk."
-    )
-    created_at: str | None = Field(
-        default=None, description="When the configuration was first measured; dataset scope only."
     )
     graded_at: str = Field(description="The cycle whose evaluator grades its cells, as the answer read takes it.")
 

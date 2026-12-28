@@ -13,10 +13,6 @@ def _ellide(s: str, n: int) -> str:
     return s if len(s) <= n else s[: n - 1] + "…"
 
 
-def _append_annotation(line: str, indent: str, color: str, emoji: str, text: str) -> str:
-    return line + f"\n{indent}{color}{emoji} {text}{RESET}"
-
-
 def _one_line(text: str) -> str:
     return " ".join(text.split())
 
@@ -91,9 +87,8 @@ def fmt_query_result(
         line = f"{indent}{time_col} {sid_col} {lift_col}{delta_col}{fit_col}{step_block}{tok_col} q:{q!r}"
         if inner.series_reason is None:
             return line
-        return _append_annotation(
-            line, " " * len(indent) or "      ", DIM, "Δ", f"withheld: {series_reason_head(inner.series_reason)}"
-        )
+        under = " " * len(indent) or "      "
+        return f"{line}\n{under}{DIM}Δ withheld: {series_reason_head(inner.series_reason)}{RESET}"
 
     # A verifier-graded cell has no label: `predicted` is the `NO_RESULT` sentinel.
     if facts.verifier_graded:

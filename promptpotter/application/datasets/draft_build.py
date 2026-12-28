@@ -15,13 +15,14 @@ from promptpotter.application.datasets.origin_readiness import (
     OriginReadiness,
     column_gaps,
 )
-from promptpotter.application.jobs.launcher.admission import account_wallet, draft_sends, launch_bound, refuse_money
+from promptpotter.application.jobs.launcher.admission import account_wallet, launch_bound, refuse_money, sends_on
 from promptpotter.application.optimizer_manifest import checkin_manifest
 from promptpotter.application.pipeline_resolve import (
     Resolution,
     ServedPipeline,
     draft_pipeline,
     draft_source,
+    source_config,
     source_served,
     unrunnable_refusal,
 )
@@ -45,20 +46,24 @@ from promptpotter.domain.layer_fold import Layer
 from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.money_text import budget_text
 from promptpotter.domain.origin_provenance import Provenance
-from promptpotter.domain.pipeline_schema import ANSWER_TERMS, PipelineDependency, dependencies_from_node_roles
+from promptpotter.domain.pipeline_schema import NodeRole
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.scoring import RoleWord, ScoringFormulaError
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import CAP_AXIS_INFO, Budget, CapAxis
-from promptpotter.domain.strict_model import StrictModel
+from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.infrastructure.llm.wallet import provider_send
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError, PotterError
 
 
-class DraftDependency(PipelineDependency):
+class DraftDependency(FrozenModel):
     """One input the draft's active pipeline needs. Soft: unfulfilled, it does not block mint."""
 
+    kind: str
+    node: str
+    title: str
+    hint: str
     fulfilled: bool
 
 
@@ -260,7 +265,7 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         PipelineMode(name=name, steps=steps, pickable=upload or mode_exclusions(pipeline.declared, steps) is not None)
         for name, steps in draft_modes(served.over({})).items()
     ]
-    wallet, sends = account_wallet(stores), draft_sends(stores, draft)
+    sends = sends_on(stores, source_config(stores, source), source.connector)
     # What its Start is refused for, off the draft alone: run init's, its mint's routes', then its money.
     unrunnable = unrunnable_refusal(pipeline, draft.dataset_name, source.dataset)
     refused: PotterError | None = unrunnable or route_refusal(pipeline)
@@ -270,7 +275,7 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
             refuse_money(stores, [LaunchAsk(None, None, config.optimization.budget, sends)])
         except PotterError as barred:
             refused = barred
-    roles = {n.name: n.role for n in pipeline.chain.running_nodes if n.role is not None}
+    sources = ", ".join(sorted(n.name for n in pipeline.chain.running_nodes if n.role == NodeRole.CANDIDATE_SOURCE))
     return DraftCampaignWire(
         draft_id=draft.draft_id,
         held=draft,
@@ -282,9 +287,18 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         modes=modes,
         mode=next((m.name for m in modes if m.steps == active), None),
         dependencies=[
-            DraftDependency(**dep.model_dump(), fulfilled=dep.kind == ANSWER_TERMS and bool(draft.answer_terms))
-            for dep in dependencies_from_node_roles(roles)
-        ],
+            DraftDependency(
+                kind="answer_terms",
+                node=sources,
+                title="Answer terms",
+                hint=f"The candidate-source stage ({sources}) ranks each query against a target library. Drop the full "
+                "target list (one entry per line, or a single-column CSV/Excel) so ranking isn't limited to the "
+                "answers already in your data.",
+                fulfilled=bool(draft.answer_terms),
+            )
+        ]
+        if sources
+        else [],
         readiness=origin_readiness(draft, pipeline),
         proposals=row_proposals(draft, pipeline),
         launch_refusal=None if refused is None else Refusal.of(refused),
@@ -294,7 +308,7 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
             config,
             below=source.layers._replace(campaign={}).folded().document.get("evaluator") or {},
             stated=None if source.dataset is None else source.dataset.fixed_answers,
-            launch=launch_bound(wallet, sends),
+            launch=launch_bound(account_wallet(stores), sends),
             graders=fitting_texts(
                 [] if (bank := pipeline.bank) is None else [s.ground_truth or "" for s in bank.samples]
             ),

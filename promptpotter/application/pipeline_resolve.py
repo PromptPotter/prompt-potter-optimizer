@@ -718,12 +718,11 @@ class Resolution:
     @property
     def model_floors(self) -> dict[str, NodeCall]:
         """Per node, each key the `model_floor` layer laid and runs: all it read of a card."""
-        fold = self.param_fold
-        return {
-            node: NodeCall.model_validate(laid)
-            for node, stamps in fold.stamped().items()
-            if (laid := {k: fold.document[node][k] for k, s in stamps.items() if s == "model_floor"})
-        }
+        laid: dict[str, dict[str, Any]] = {}
+        for path, name in self.param_fold.stamps.items():
+            if name == "model_floor" and len(path) == 2:
+                laid.setdefault(path[0], {})[path[1]] = self.param_fold.document[path[0]][path[1]]
+        return {node: NodeCall.model_validate(keys) for node, keys in laid.items()}
 
     @functools.cached_property
     def chain(self) -> PipelineSchema:

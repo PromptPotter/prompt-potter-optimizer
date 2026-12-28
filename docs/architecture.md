@@ -307,8 +307,8 @@ the model is [`methods/verdict-resolution.md`](methods/verdict-resolution.md)'s,
 - **One writer, one resolver** — an arm that read no cell has `None`; `order_floor` alone turns
   absence into a number inside an ordering; `Round.ranked` **is not a selection** — the
   `selector` node is.
-- **Every score is served, never recomputed in the consumer**, and a `score:F` lens grades the
-  way a fresh run under `F` would.
+- **Every score is served, never recomputed in the consumer**, and an `evaluator:<part>=F` lens grades
+  the way a fresh run under `F` would.
 - **A cycle's "best" has two bases** — the optimizer's declared pick and the bench headline — and
   which pick that is, against the origin, is ONE `RunStanding`.
 

@@ -29,7 +29,7 @@ that root's evidence. A line goes when its owed reading is taken and acted on.
   raised 34 `extra_forbidden` errors on a launch's read while starting up; green on rerun. r25 replayed 7,651 reads
   and none raised; a read files nothing now, so no half-written file is a read's. Left: a model built before its class
   completes. **Re-test:** a dashboard read during a launch's first write answers the starting state, never a 500.
-- **A re-score under the served formula disagrees with the served tree** (12-04, PLAUSIBLE; R25): `lens=score:fitness`
+- **A re-score under the served formula disagrees with the served tree** (12-04, PLAUSIBLE; R25): that lens
   flipped one candidate's divergent mark in the same measurement. Owner: `mask/tree_lens.py::lensed`. **Re-test:**
   under `lens=evaluator:<part>=<its served text>`, every candidate's value and mark equal the unlensed read's.
 - **A wiped campaign answered two failure kinds:** a still-open tab's `/campaigns/<wiped>/pipeline` read 400 beside
@@ -65,8 +65,7 @@ that root's evidence. A line goes when its owed reading is taken and acted on.
   the ruler (`judging_ruler`). **Owed:** time the three on a cold verify, `command` → the `verify` phase's `enter`,
   then cut the one that holds it.
 - **A cold process folds each log it reads again** (12-27, a desk home of 18 runs, medians of 3): the first dashboard
-  of its largest run (16 MB, 7,609 lines) is 2.3 s, the campaign list 5.9 s, a `resume` to its first send 12.1 s; with
-  the folds' copies on disk, since deleted, 0.7, 3.3 and 14.2 s, and each round close wrote for 0.4 s.
+  of its largest run (16 MB, 7,609 lines) is 2.3 s, the campaign list 5.9 s, a `resume` to its first send 12.1 s.
 
 ## Trials and decided leads
 

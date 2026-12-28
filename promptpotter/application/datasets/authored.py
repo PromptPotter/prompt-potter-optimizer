@@ -204,18 +204,14 @@ class DatasetDefinition(ResolvedDataset):
         return named if isinstance(named := self.pipeline.get("endpoint"), str) else None
 
 
-def campaign_framing(
-    stores: Stores, campaign_config: CampaignConfig, dataset: DatasetDefinition | None
-) -> TaskDecomposition:
+def campaign_framing(stores: Stores, campaign_config: CampaignConfig, dataset: DatasetDefinition) -> TaskDecomposition:
     return TaskDecomposition() if campaign_config.task_framing == "off" else committed_task_context(stores, dataset)
 
 
-def committed_task_context(stores: Stores, dataset: DatasetDefinition | None) -> TaskDecomposition:
+def committed_task_context(stores: Stores, dataset: DatasetDefinition) -> TaskDecomposition:
     """A PURE read, so identity may use it: a decomposition needs the cycle a mint is still computing.
     An upload's own framing wins; an install's yields to the one this tenant decomposed or edited,
     which the read-only tier cannot hold. A blank record is absent; one over budget is refused here."""
-    if dataset is None:
-        return TaskDecomposition()
     committed = dataset.framing.framing
     decomposed = stores.tenant_datasets.load_task_context(dataset.name)
     tiers = (committed, decomposed) if dataset.tier == "yours" else (decomposed, committed)

@@ -39,7 +39,6 @@ export function PinMask({
         What if <code>{label}</code> had been scored differently?
       </p>
       <LensEditor
-        startRung={1}
         address={cycle}
         parts={facts?.graded_parts ?? null}
         own={facts?.composite_formula ?? ""}

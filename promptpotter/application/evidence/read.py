@@ -10,6 +10,7 @@ from pydantic import Field
 from promptpotter.application.bench.difficulty import JudgingRuler, restamped
 from promptpotter.application.command_reading import roots_read
 from promptpotter.application.evidence.comparison import (
+    ORDER_CONFOUND_RHO,
     ArmReplicate,
     Comparability,
     EvidencePower,
@@ -17,9 +18,9 @@ from promptpotter.application.evidence.comparison import (
     MetricReading,
     SubjectMember,
     comparability,
+    level_vs_order,
     metric_measurand,
     metric_reading,
-    order_confound,
     pair_subjects,
     power,
     replicates,
@@ -90,15 +91,6 @@ from promptpotter.shared.errors import BadRequestError, NotFoundError, PotterErr
 from promptpotter.shared.measurement_context import RoleScope
 
 
-class EffectProvenance(StrictModel):
-    """Where one occurrence of an edit was measured on disk."""
-
-    campaign_id: str
-    cycle_id: str
-    round: int
-    candidate_id: str
-
-
 class RankedEdit(StrictModel):
     """One searchpoint (keyed ``sp_hash``) against its own campaign's origin; never pooled across campaigns."""
 
@@ -107,7 +99,7 @@ class RankedEdit(StrictModel):
     # Its campaign subject's `label` (`roots.py::root_name`).
     campaign_label: str
     label: str
-    provenance: list[EffectProvenance]
+    provenance: list[str] = Field(description="The candidate that ran it, by id, once per round it stood in.")
     reading: PairedReading = Field(
         description="Over its campaign's origin under the metric, on the cells both read; `family` is Holm across edits."
     )
@@ -181,10 +173,11 @@ def _said(e: Evidence, unit: MeasurandUnit, why: Mapping[str, str], chain_points
         mde = f"{se} so the smallest detectable effect is {at(p.min_detectable_effect)}."
         cost = "" if p.cells_for_largest_gap is None else f"; resolving it takes ~{p.cells_for_largest_gap} cells"
         say("power", mde, f"The widest gap on the roster is {at(p.largest_subject_gap)}{cost}.")
-    if (oc := order_confound(e.subjects)) is not None and oc.level_vs_order is not None:
-        rho = f"Run-order confound: value vs order \N{GREEK SMALL LETTER RHO} {oc.level_vs_order:+.2f}."
+    if (rho := level_vs_order(e.subjects)) is not None:
+        said = f"Run-order confound: value vs order \N{GREEK SMALL LETTER RHO} {rho:+.2f}."
         chronology = "The order is also the chronology: subject and run time cannot be told apart."
-        say("order_confound", rho, chronology if oc.order_confounded else None, warn=oc.order_confounded)
+        confounded = abs(rho) >= ORDER_CONFOUND_RHO
+        say("order_confound", said, chronology if confounded else None, warn=confounded)
     if m.n_tests:
         say("pairs", f"Holm corrects across the {m.n_tests} pair(s) read here,", "never across metrics.")
     axes = () if g is None else (g.row_key, g.col_key)
@@ -200,7 +193,7 @@ def _said(e: Evidence, unit: MeasurandUnit, why: Mapping[str, str], chain_points
 class _Accum:
     def __init__(self, arm: ArmName) -> None:
         self.arm = arm
-        self.provenance: list[EffectProvenance] = []
+        self.provenance: list[str] = []
         self.sheet = NO_CELLS
 
 
@@ -888,17 +881,15 @@ def _campaign_edits(
         if not isinstance(state, Concluded) or state.sp_hash == anchor_hash:
             continue
         acc = accums.setdefault(state.sp_hash, _Accum(arm_name(cand_id, state, round_num)))
-        if all(p.candidate_id != cand_id for p in acc.provenance):
+        if cand_id not in acc.provenance:
             acc.sheet = acc.sheet.merged(cycle.sheet(cand_id))
-        acc.provenance.append(
-            EffectProvenance(campaign_id=hop.campaign_id, cycle_id=hop.cycle_id, round=round_num, candidate_id=cand_id)
-        )
+        acc.provenance.append(cand_id)
     levels, _, parts = ladder = cycle.stores.campaigns.lift_levels(hop)
     on_ladder = (ladder.foot, parts) == (address.individual_id, measurand.parts) and measurand.key in parts
 
     def lift(edit: RankedEdit) -> float | None:
         if on_ladder and not origin.masked:
-            return next((levels[p.candidate_id] for p in reversed(edit.provenance) if p.candidate_id in levels), None)
+            return next((levels[at] for at in reversed(edit.provenance) if at in levels), None)
         return edit.reading.headline.estimate.value if edit.reading.state is ReadingState.READ else None
 
     edits = [

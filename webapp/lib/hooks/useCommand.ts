@@ -8,7 +8,6 @@ import { reportIncident } from "@/lib/diagnostics";
 export interface CommandFailure {
   kind: FailureKind;
   message: string;
-  errorId: string | null;
   // The refusal's served `code` and `details`, for a caller whose next step is the refusal itself.
   code: string | null;
   details: Record<string, unknown> | null;
@@ -19,7 +18,7 @@ type CommandResult<R> = { ok: true; value: R } | { ok: false; failure: CommandFa
 
 export interface CommandSlot<V extends string> {
   pending: V | null;
-  failure: (CommandFailure & { verb: V }) | null;
+  failure: CommandFailure | null;
   /** Never throws; a throwing `then` is the caller's incident, never a `failure`. A send while
    * another of its scope is in flight is refused as `failure: null`. */
   run<R>(verb: V, send: () => Promise<R>, then?: (r: R) => void): Promise<CommandResult<R>>;
@@ -78,11 +77,10 @@ export function useCommand<V extends string>(surface: string, scope: string | nu
       const f: CommandFailure = {
         kind,
         message: commandMessage(e, kind),
-        errorId: api?.errorId ?? null,
         code: api?.code ?? null,
         details: api?.details ?? null,
       };
-      setFailure({ ...f, verb });
+      setFailure(f);
       return { ok: false, failure: f };
     }
     // Settled before `then`, so a send it chains is admitted, never dropped as a double press.

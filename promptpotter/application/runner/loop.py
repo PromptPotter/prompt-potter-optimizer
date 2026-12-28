@@ -7,7 +7,6 @@ from promptpotter.application.origin import origin_gate
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import RUN_ENDS, budget_stop, kept_end, run_end
 from promptpotter.application.runner.round import execute_round, post_round, round_context, run_init
-from promptpotter.application.session import Session
 from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.phases import PauseCause, StopReason
 from promptpotter.domain.records.rounds import RoundEnteredRecord
@@ -18,11 +17,6 @@ from promptpotter.infrastructure.run_scope import scoped
 
 # Counted in ARMS, not rounds: a one-child optimizer gets as many proposals as a five-arm one.
 HARD_CAP_ARMS: int = 500
-
-
-def pause_round(session: Session) -> int | None:
-    """The round a stepped launch pauses at, read live: a set-limits moves it mid-run."""
-    return session.store.campaigns.read_standing_budget(session.hop).pause_at_round
 
 
 async def enter_round(cycle: Cycle, round_num: int) -> RunEnd | None:
@@ -57,7 +51,8 @@ async def _rounds(cycle: Cycle) -> RunEnd:
         if cycle.closed_rounds:
             await origin_gate(round_context(cycle, 0), cycle.rounds[0], None)
         while True:
-            pause_at = pause_round(cycle.session)
+            # Read live: a set-limits moves it mid-run.
+            pause_at = cycle.session.store.campaigns.read_standing_budget(cycle.session.hop).pause_at_round
             cap = cycle.session.run_budget().rounds
             if cap is not None and clean_rounds >= cap:
                 return RunEnd(StopReason.ROUNDS_BUDGET, detail=f"{clean_rounds} of {cap} rounds, its admitted cap")

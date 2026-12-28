@@ -389,7 +389,8 @@ class BodyBoundMiddleware:
             return
         declared = Headers(scope=scope).get("content-length", "")
         if declared.isdigit() and int(declared) > MAX_REQUEST_BYTES:
-            await _too_large(scope)(scope, receive, send)
+            refused = Refusal(code="too_large", message=_TOO_LARGE, details={})
+            await _error_response(Request(scope), refused)(scope, receive, send)
             return
         counted = 0
 
@@ -405,10 +406,6 @@ class BodyBoundMiddleware:
 
 
 _TOO_LARGE = f"A request body holds at most {MAX_REQUEST_BYTES} bytes."
-
-
-def _too_large(scope: Scope) -> JSONResponse:
-    return _error_response(Request(scope), Refusal(code="too_large", message=_TOO_LARGE, details={}))
 
 
 # Innermost of the stack, so the refusal carries every header the outer seams add.

@@ -293,8 +293,8 @@ BRAND_SHORT_NAME="MyApp Preview"             # the login wordmark says which ins
 **Its `.env`.** Copy live's, then edit it:
 - Leave `PUBLIC_ORIGIN` as copied: the preview's first `update.sh` rewrites it from its own `PUBLIC_HOSTNAME`; empty `ALLOWED_ORIGINS`, which names live's other origins.
 - Add `MAX_ACCOUNTS=0`, so only `HOST_ADMIN_EMAIL` opens an account.
-- Add `MACHINE_RUN_CAPACITY=1`. Run slots, the daily quota and provider rate ceilings are counted per data
-  root, so two instances otherwise double-book the machine and the provider key.
+- Add `MACHINE_RUN_CAPACITY=1`. Run slots and the daily quota are counted per data root, so two
+  instances otherwise double-book the machine.
 - Delete the `ADMIN_BOT_*`, `N8N_*` and `TRACE_VIEWERS` lines, so the preview sends no notices, sign-ups or traces into live's channels.
 
 **Steps.** Run these on the box, in order:

@@ -55,26 +55,14 @@ class Declined(NamedTuple):
         return self.why.value if self.reading is None else f"{self.why.value}: {self.reading}"
 
 
-# Derived from the trigger, never stored. Exhaustiveness is checked at import below.
+# Derived from the trigger, never stored.
 FORK_DIRECTION: dict[ForkTrigger, ForkDirection] = {
     ForkTrigger.OPERATOR_STEERED: ForkDirection.OFFSHOOT,
     ForkTrigger.OPERATOR_REWIND: ForkDirection.SUPERSEDE,
     ForkTrigger.OPTIMIZER_REBASE: ForkDirection.SUPERSEDE,
     ForkTrigger.SCORING_DIVERGENCE: ForkDirection.SUPERSEDE,
 }
-
-
-_undirected = [t for t in ForkTrigger if t not in FORK_DIRECTION]
-
-
-if _undirected:
-    raise RuntimeError(
-        f"ForkTrigger members missing from FORK_DIRECTION: {_undirected}. A cut whose "
-        "direction nobody declared renders as an offshoot, which is a lie half the time."
-    )
-
-
-del _undirected
+assert FORK_DIRECTION.keys() == set(ForkTrigger)
 
 
 class ForkRemainder(FrozenModel):

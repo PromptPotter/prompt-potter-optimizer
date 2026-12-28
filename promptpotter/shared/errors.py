@@ -254,24 +254,12 @@ class NotFoundError(PotterError[Served404]):
     code: Served404 = "not_found"
 
 
-class MethodNotAllowedError(PotterError[Served405]):
-    code: Served405 = "method_not_allowed"
-
-
-class NotAcceptableError(PotterError[Served406]):
-    code: Served406 = "not_acceptable"
-
-
 class ConflictError(PotterError[Served409]):
     code: Served409 = "version_conflict"
 
 
 class TooLargeError(PotterError[Served413]):
     code: Served413 = "too_large"
-
-
-class UnsupportedMediaError(PotterError[Served415]):
-    code: Served415 = "unsupported_media_type"
 
 
 class UnprocessableError(PotterError[Served422]):
@@ -304,27 +292,27 @@ class UnavailableError(PotterError[Served503]):
     code: Served503 = "service_unavailable"
 
 
-#: Each status's class, whose own code is what a door serves for that status raised bare by the
-#: framework (`served_row`): every status group has exactly one.
+#: The code a door serves for a status raised bare by the framework (`served_row`): its class's own, and
+#: the one code of a status only the framework raises.
 _STATUS_ROWS: Mapping[int, tuple[ServedCode | RetiredCode, int]] = {
-    _ROWS[raised.code][1]: _ROWS[raised.code]
-    for raised in (
-        BadRequestError,
-        UnauthorizedError,
-        ForbiddenError,
-        NotFoundError,
-        MethodNotAllowedError,
-        NotAcceptableError,
-        ConflictError,
-        TooLargeError,
-        UnsupportedMediaError,
-        UnprocessableError,
-        RateLimitedError,
-        ServerFaultError,
-        UnavailableError,
+    _ROWS[code][1]: _ROWS[code]
+    for code in (
+        BadRequestError.code,
+        UnauthorizedError.code,
+        ForbiddenError.code,
+        NotFoundError.code,
+        "method_not_allowed",
+        "not_acceptable",
+        ConflictError.code,
+        TooLargeError.code,
+        "unsupported_media_type",
+        UnprocessableError.code,
+        RateLimitedError.code,
+        ServerFaultError.code,
+        UnavailableError.code,
     )
 }
-assert _STATUS_ROWS.keys() == {status for _code, status in _ROWS.values()}, "a status group has no class"
+assert _STATUS_ROWS.keys() == {status for _code, status in _ROWS.values()}, "a status group has no code"
 
 
 class SendRefusedError(PotterError[Served422 | Served503]):
@@ -531,8 +519,6 @@ class SlugTakenError(ConflictError):
             f"A dataset named '{slug}' already exists. Suggested slug: {suggested}.",
             details={"slug": slug, "suggested_slug": suggested},
         )
-        self.slug = slug
-        self.suggested = suggested
 
 
 def _located(

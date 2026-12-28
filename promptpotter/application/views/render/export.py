@@ -83,13 +83,13 @@ def export_files(
     *,
     unit: MeasuredUnit,
     export: PromptExport | None,
-    no_export: str,
 ) -> ExportFiles:
-    """*no_export* says why ``export`` is absent, for the tiers that cannot stand without it."""
-
     def required_export() -> PromptExport:
         if export is None:
-            raise ConflictError(f"The {tier} tier carries export.json, and {no_export}")
+            raise ConflictError(
+                f"The {tier} tier carries export.json, and this cycle has none: it is written when the cycle ends "
+                "with a round closed"
+            )
         return export
 
     base = provenance.base

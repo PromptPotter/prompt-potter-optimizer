@@ -77,14 +77,6 @@ class Folded[N: str]:
     # Each path a layer laid, to the last layer that laid it.
     stamps: dict[tuple[str, ...], N] = field(default_factory=dict)
 
-    def stamped(self, *at: str) -> dict[str, dict[str, N]]:
-        """Per key under *at*, the stamp of each of its own keys."""
-        out: dict[str, dict[str, N]] = {}
-        for path, name in self.stamps.items():
-            if len(path) == len(at) + 2 and path[: len(at)] == at:
-                out.setdefault(path[-2], {})[path[-1]] = name
-        return out
-
 
 def laid_by[N: str](rule: Rule, stamps: Mapping[tuple[str, ...], N], path: tuple[str, ...]) -> N | None:
     """The layer that laid *path*'s value: its own stamp, or the stamp of the ancestor a layer laid

@@ -42,9 +42,7 @@ def decision_information_gain(
     mu_miss, var_miss = update_theta_posterior(mu_c, var_c, delta_s, se_delta_s, False)
     p_hit = _normal_cdf((mu_hit - mu_s) / math.sqrt(var_hit + var_s))
     p_miss = _normal_cdf((mu_miss - mu_s) / math.sqrt(var_miss + var_s))
-    m = mu_c - delta_s
-    v = var_c + se_delta_s * se_delta_s
-    p_bar = logistic(m / math.sqrt(1.0 + PROBIT_SCALE * v))
+    p_bar = marginal_hit_probability(mu_c=mu_c, var_c=var_c, delta_s=delta_s, se_delta_s=se_delta_s)
     return _binary_entropy(p0) - (p_bar * _binary_entropy(p_hit) + (1.0 - p_bar) * _binary_entropy(p_miss))
 
 

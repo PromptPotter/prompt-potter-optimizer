@@ -114,7 +114,6 @@ function Merged({ evidence, inkOf }: { evidence: Evidence; inkOf: InkOf }) {
   }
   return (
     <PlotRows
-      className="ov-interval-rows"
       domain={domain}
       rows={rows.flatMap((r) => [
         mergedRow(r.key, r.label, r.key, r, inkOf(r.key), cx(r.comparable === false && "ev-row-muted")),

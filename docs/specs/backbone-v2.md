@@ -32,9 +32,7 @@ view field.
 A subject has **one type, whole when it is made, under one address**. Every door serves that type or a part of it, and
 none builds its own. A change to a subject is a patch of that same type.
 
-This law was missing, and the code shows it. Under law 1 alone the old mechanisms went, and each door, screen and
-stage grew its own form of the same thing: from v0.8.20 to the end of the rebuild the functions and the classes rose by a
-fifth, and the lines of code did not fall. Read end to end on 2026-12-25:
+Under law 1 alone each door, screen and stage grows its own form of the same thing. Read end to end on 2026-12-25:
 
 | Subject | Forms then | One shape |
 |---|---|---|
@@ -72,9 +70,7 @@ says so to the operator, with the reason in its commit.
 | **Runs** | The loop. It walks an optimizer pipeline over a target pipeline and scores through one gateway. Self-optimization (L4) is a run whose target is an optimizer. |
 | **Control** | The catalogue of commands, reads and refusals, and the served contract. The doors (CLI, the run skill, the embedded run, REST, the webapp, the landing and the worker entry) only put it into words. |
 
-Imports point inward along that order, toward Host. Records sits second because the archive and the logs are the
-port every piece files to. The gate states each piece's paths and counts the imports against the order, a count
-that only falls (`scripts/gatehouse/layering.py::_PIECES`).
+Imports point inward along that order; why, and what counts them: [`decisions.md`](../decisions.md) § 0013.
 
 ## An optimizer is yaml
 
@@ -86,9 +82,7 @@ workspace, read the way a dataset is.
 
 ## What is left, in order
 
-The roots of [`code-debt-cleanup.md`](code-debt-cleanup.md), in the order they stand there: what a cell cost, one patch for every
-change of a configuration, what a model may be asked, one grade for an answer, one sentence for a score. The configuration decides
-whether campaigns can be joined, split, copied and pooled as the trees they are: all four lay a layer on a document. Then the old
+The roots of [`code-debt-cleanup.md`](code-debt-cleanup.md), in the order they stand there. Then the old
 ways, each when its event comes ([`roadmap.md`](roadmap.md) § The old ways).
 
 Each root keeps every decision and request of the offline legs unchanged, unless its brief names a move, and ends in fewer lines

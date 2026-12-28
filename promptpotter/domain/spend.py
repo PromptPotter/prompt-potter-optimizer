@@ -323,11 +323,6 @@ class Budget(FrozenModel):
         tokens = math.inf if self.tokens is None else None if out.tokens is None else self.tokens - out.tokens
         return None if usd is None or tokens is None else Amount(usd, tokens)
 
-    @classmethod
-    def amount(cls, usd: float | None, tokens: int | None) -> Budget:
-        """An axis never learnt stays unnamed, so a read of it raises rather than reading 0."""
-        return cls(usd=usd, tokens=tokens)
-
 
 @overload
 def usd_sum(*parts: float) -> float: ...

@@ -108,7 +108,7 @@ def launch_header(session: Session) -> list[str]:
         answers = f"open; its rows hold {truths} distinct (`fixed_answers: true` in its dataset.yaml lists them)"
     return [
         f"  backend   {connector.name} ({connector.execution}) · {wire}",
-        f"  dataset   {session.dataset_name or '?'} ({len(session.bank.samples)} queries)",
+        f"  dataset   {session.measured_dataset} ({len(session.bank.samples)} queries)",
         *([] if answers is None else [f"  answers   {answers}"]),
         f"  pipeline  {nodes}",
         f"  campaign  {campaign} · {short_form(session.store.campaigns.campaign_root_dir(campaign))}",

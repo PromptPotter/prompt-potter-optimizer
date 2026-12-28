@@ -64,7 +64,7 @@ def _l1_variants(audit: RoundAudit, row: str) -> list[L1Variant]:
 def _shown_l1_prompt(audit: RoundAudit, row: str) -> str:
     block = audit.newest(row)
     fields = {} if block is None else block.input.template_fields
-    return " ".join(str(v) for v in fields.values() if isinstance(v, str))
+    return "\n".join(str(v) for v in fields.values() if isinstance(v, str))
 
 
 # The mark `panels.py::clustered_sample_ids` rosters: a row a cluster, and so a variant, may name.
@@ -237,14 +237,7 @@ _LOCUS_SECTION_RE = re.compile(
 
 def _shown_prompt_loci(audit: RoundAudit, row: str) -> dict[str, str | None]:
     """Read off the prompt the round rendered, in its order: locus → its mark. A marked field is not stale."""
-    block = audit.newest(row)
-    fields = {} if block is None else block.input.template_fields
-    return {
-        m.group(1): m.group(2)
-        for text in fields.values()
-        if isinstance(text, str)
-        for m in _LOCUS_SECTION_RE.finditer(text)
-    }
+    return {m.group(1): m.group(2) for m in _LOCUS_SECTION_RE.finditer(_shown_l1_prompt(audit, row))}
 
 
 def _stale_prompt_field(ctx: ValidatorContext, shown: dict[str, str | None]) -> str | None:

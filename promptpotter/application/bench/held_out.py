@@ -16,7 +16,7 @@ from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grad
 from promptpotter.application.scoring.walk import filed_entry
 from promptpotter.domain.arms import BankedSearchPointError, Concluded, arm_name
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.bench import PASS_REFUSAL_INFO, PassStop
+from promptpotter.domain.bench import PASS_REFUSAL_INFO
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_effects import VerifySaturated
 from promptpotter.domain.command_kinds import CommandKind, NextAct
@@ -162,30 +162,6 @@ def _scored_candidate(stores: Stores, hop: CycleHop, candidate_id: str) -> tuple
     raise DiagnosticError(f"no round of {hop.campaign_id}/{hop.cycle_id} scored candidate {candidate_id!r}.")
 
 
-def _verify_pass(
-    arm: ArmName,
-    *,
-    sp_hash: str = "",
-    cells: list[WalkedCell] | None = None,
-    picked: Sequence[Sample] = (),
-    stop: PassStop | None = None,
-    evaluator_id: str = "",
-    strategy: VerifyStrategy = "random",
-    seed: int | None,
-) -> VerifyPass:
-    """The one builder of a verify pass: what its walk took, or a refusal's, which bought nothing."""
-    return VerifyPass(
-        arm=arm,
-        sp_hash=sp_hash,
-        cells=cells or [],
-        sample_keys=[s.key for s in picked],
-        stop=stop,
-        evaluator_id=evaluator_id,
-        strategy=strategy,
-        seed=seed,
-    )
-
-
 async def verify_candidate(
     session: Session, *, candidate_id: str, samples: int | None, strategy: VerifyStrategy, seed: int | None
 ) -> PassGradedRecord | VerifySaturated:
@@ -261,11 +237,11 @@ async def verify_candidate(
             if isinstance(halt, StopLoop):
                 raise stop_refused(halt.reason, unmeasured=halt.unmeasured) from None
             raise DiagnosticError(f"the verify pass of {label!r} was paused before it measured a cell.") from None
-        banked = _verify_pass(
-            arm,
+        banked = VerifyPass(
+            arm=arm,
             sp_hash=sp_hash,
             cells=cells,
-            picked=picked,
+            sample_keys=[s.key for s in picked],
             stop=stop,
             evaluator_id=session.evaluator.id,
             strategy=strategy,
@@ -293,7 +269,10 @@ async def verify_on_saturation(
         await verify_candidate(session, candidate_id=winner_id, samples=None, strategy="random", seed=seed)
     except (DiagnosticError, BankedSearchPointError) as exc:
         # No round may name the winner here, so its id is its label.
-        refused = _verify_pass(ArmName(key=ArmKey(winner_id), round=round_num, label=winner_id), seed=seed)
+        arm = ArmName(key=ArmKey(winner_id), round=round_num, label=winner_id)
+        refused = VerifyPass(
+            arm=arm, sp_hash="", cells=[], sample_keys=[], stop=None, evaluator_id="", strategy="random", seed=seed
+        )
         file_graded(refused, None, ReadingState.MEMBER_UNSCOREABLE, refusal=str(exc))
 
 

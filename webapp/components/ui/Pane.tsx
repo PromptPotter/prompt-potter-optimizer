@@ -32,10 +32,8 @@ export type PaneDetail = {
 };
 
 type Read =
-  | { read: ReadResult<unknown>; subject: string; idle?: ReactNode }
-  | { read?: undefined; subject?: undefined; idle?: undefined };
-
-const NOTHING_VIEWED = "No run is viewed yet.";
+  | { read: ReadResult<unknown>; subject: string }
+  | { read?: undefined; subject?: undefined };
 
 function Close({ label, onClose, className }: { label: string; onClose: () => void; className: string | undefined }) {
   return (
@@ -101,7 +99,7 @@ export function Pane({
     <ReadState
       read={gap}
       subject={stands.subject!}
-      idle={<Unasked>{stands.idle ?? <Empty>{NOTHING_VIEWED}</Empty>}</Unasked>}
+      idle={<Unasked><Empty>No run is viewed yet.</Empty></Unasked>}
     >
       {() => null}
     </ReadState>

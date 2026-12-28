@@ -58,7 +58,6 @@ class OriginEntry(StrictModel):
     origin_id: str = Field(description="Origin content identity — its campaigns' root_content_hash")
     dataset_name: str = Field(description="Dataset this origin starts from")
     label: str = Field(default="", description="Operator-supplied label, if any")
-    n_samples: int | None = Field(default=None, description="Dataset sample count; ``null`` if unmaterialized")
     n_campaigns: int = Field(description="Active campaigns minted from this origin")
     origin_fitness: Estimate | None = Field(default=None, description="The origin's C0 score, as its round 0 closed")
     created_at: str = Field(description="ISO 8601 — earliest campaign on this origin")
@@ -66,7 +65,6 @@ class OriginEntry(StrictModel):
 
 class OriginListResponse(StrictModel):
     origins: list[OriginEntry] = Field(description="Runnable origins, newest first")
-    total: int = Field(description="Number of origins")
     unreadable: list[UnreadableEntry] = Field(
         description="Campaigns whose manifest or ledger is unreadable: `origins` counts none of the first and scores none."
     )
@@ -89,16 +87,13 @@ def canonical_origin_campaign(stores: Stores, origin_id: str) -> Campaign | None
 
 
 def list_origins(stores: Stores) -> OriginListResponse:
-    n_samples = {
-        r.dataset.name: dataset_reading(stores, r.dataset.name).n_held
-        for r in list_readable_datasets(stores.dataset_roots)
-    }
+    in_reach = {ref.dataset.name for ref in list_readable_datasets(stores.dataset_roots)}
     out: list[OriginEntry] = []
     walk = stores.campaigns.walk_campaigns(None, lifecycle="active")
     for origin_id, group in _by_origin(walk.readable).items():
         canonical = _canonical(group)
         # In reach only: its campaigns still list, each refusing a launch on the dataset it lost.
-        if canonical.dataset_name not in n_samples:
+        if canonical.dataset_name not in in_reach:
             continue
         # The BEST across the origin's campaigns: origin scoring is nondeterministic at the backend.
         scores = [
@@ -116,15 +111,12 @@ def list_origins(stores: Stores) -> OriginListResponse:
                 origin_id=origin_id,
                 dataset_name=canonical.dataset_name,
                 label=canonical.label,
-                n_samples=n_samples.get(canonical.dataset_name),
                 n_campaigns=len(group),
                 origin_fitness=max(scores, key=lambda level: level.value, default=None),
                 created_at=canonical.created_at,
             )
         )
-    return OriginListResponse(
-        origins=sorted(out, key=lambda o: o.created_at, reverse=True), total=len(out), unreadable=walk.entries()
-    )
+    return OriginListResponse(origins=sorted(out, key=lambda o: o.created_at, reverse=True), unreadable=walk.entries())
 
 
 class DatasetIndexResponse(StrictModel):

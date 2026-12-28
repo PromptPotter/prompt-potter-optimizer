@@ -83,37 +83,6 @@ def sample_status(cell: GradedCell, graded_parts: GradedParts) -> SampleStatus:
     return "HIT" if cell.value(graded_parts.hit) else "MISS"
 
 
-class DashboardSample(StrictModel):
-    """One scored sample as `dashboard.json` serves it, display-trimmed and one shape in any state."""
-
-    position: int = Field(description="The sample's slot in the bank the cycle drew, not its place in the walk.")
-    sample_key: str = Field(description="What the sample IS (`Sample.key`).")
-    status: SampleStatus = Field(description="The grading verdict.")
-    fitness: float | None = Field(
-        default=None, description="The graded per-cell score `status` is the verdict of; null on an errored row."
-    )
-    terminal_node: str | None = Field(
-        default=None, description="The deepest pipeline node the row reached; null where it names none."
-    )
-    cached: bool = Field(
-        default=False, description="Measurement reused from a prior identical searchpoint, not a fresh call."
-    )
-    cost_s: float | None = Field(
-        default=None, description="Seconds producing this row cost, summed off `step_timings`; null without them."
-    )
-    predicted: str = Field(default="", description="Prediction, trimmed for display; empty on a verifier-graded row.")
-    ground_truth: str = Field(
-        default="", description="Ground truth, trimmed for display; empty declares a verifier-graded row."
-    )
-    ground_truth_text: str = Field(description="`ground_truth` as a surface shows it (`scoring::ground_truth_text`).")
-    query: str = Field(default="", description="Query, trimmed for display.")
-    input_tokens: int | None = Field(default=None)
-    output_tokens: int | None = Field(default=None)
-    cache_read_tokens: int | None = Field(
-        default=None, description="Input tokens the provider served off its prefix cache; null where unreported."
-    )
-
-
 class DashboardCandidate(FrozenModel):
     """One arm of a line as its ledger holds it: its round's reading, and what it launched."""
 
@@ -171,10 +140,12 @@ class ServedArm(FrozenModel):
 
 
 class LiveCandidate(FrozenModel):
-    """A candidate of the round in flight, with its sample tape; the round read serves its searchpoint."""
+    """A candidate of the round in flight, with the cells it walked; the round read serves its searchpoint."""
 
     reading: ArmReading
-    samples: list[DashboardSample] = Field(default_factory=list)
+    samples: list[int] = Field(
+        description="Each cell it walked, by its slot in the bank the cycle drew, in walk order."
+    )
     open_cells: list[int] = Field(
         default_factory=list,
         description="The positions of this arm's cells out now, oldest first; empty between its walks.",

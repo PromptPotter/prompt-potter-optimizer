@@ -177,9 +177,6 @@ class Job:
     def released(self) -> bool:
         return self.released_at is not None
 
-    def launched_on(self, day: str) -> bool:
-        return self.created_at.startswith(day)
-
     @property
     def withdrawn(self) -> bool:
         """Stopped on request before it started: its asker's own act, a cancel and no refusal."""

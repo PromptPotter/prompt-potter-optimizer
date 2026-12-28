@@ -588,7 +588,7 @@ def description_owed(plan: CyclePlan, task_text: str | None) -> str | None:
         return None
     if task_text:
         return None if session.framing.raw_description == task_text else task_text
-    if session.dataset is None or session.framing:
+    if session.framing:
         return None
     return session.dataset.framing.description or None
 

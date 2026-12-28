@@ -53,11 +53,6 @@ from promptpotter.shared.errors import (
 _LAST_WORDS_BYTES = 2000
 
 
-def _counted_on(job: Job, day: str) -> bool:
-    """What the daily quota counts: a campaign launch of *day*; a scoring pass is load, never one."""
-    return job.launched_on(day) and job.person_launch
-
-
 def _last_words(said: IO[bytes]) -> str:
     """The tail of what a process wrote to its log before it died, as one line."""
     said.seek(0, 2)
@@ -428,7 +423,8 @@ class JobRegistry:
 
     def list_launched_today(self, *, user_id: str | None = None) -> list[Job]:
         today = utcnow_iso()[:10]
-        return [j for j in self.list_all(user_id=user_id) if _counted_on(j, today)]
+        # A scoring pass is load, never a launch.
+        return [j for j in self.list_all(user_id=user_id) if j.created_at.startswith(today) and j.person_launch]
 
     def reap_orphans(self) -> None:
         """The sweep's (`reaper.py::sweep`): a death the lock observed, swept as it falls where a waiter stands

@@ -6,7 +6,6 @@ import functools
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import replace
-from typing import Any
 
 import httpx
 from pydantic import BaseModel
@@ -140,26 +139,15 @@ async def init_services(
     dataset: RunnableDefinition,
     *,
     stores: Stores,
+    connector: Connector | None = None,
     program: object | None = None,
     served: ServedPipeline | None = None,
     bank: Bank | None = None,
 ) -> AsyncIterator[Launch]:
-    """*stores* relocates the tree (an L4 inner run's inner tree); *served* and *bank* are what a check-in's Start read."""
-    async with _session(stores, dataset, dataset.owner, program=program, served=served, bank=bank) as launch:
-        yield launch
-
-
-@asynccontextmanager
-async def _session(
-    stores: Stores,
-    dataset: RunnableDefinition,
-    connector: Connector,
-    *,
-    program: object | None = None,
-    served: ServedPipeline | None = None,
-    bank: Bank | None = None,
-) -> AsyncIterator[Launch]:
-    """THE opener of a backend client, and its one closer: every door enters it as a block."""
+    """THE opener of a backend client, and its one closer: every door enters it as a block. *stores* relocates the tree
+    (an L4 inner run's inner tree); *connector* is a standing campaign's own; *served* and *bank* are what a check-in's
+    Start read."""
+    connector = connector or dataset.owner
     listed = functools.partial(ensure_model_capabilities, stores.root.home)
     if (press := run_scope().press) is None:
         await listed()
@@ -204,7 +192,6 @@ async def _session(
             bank=bank,
             bank_facts=bank.facts(served.two_valued_observations),
             answer_terms=answer_terms,
-            dataset_name=dataset_name,
             dataset=dataset,
         )
     finally:
@@ -216,7 +203,8 @@ async def bind_cycle_session(
     stores: Stores, at: CampaignCycle, dataset: RunnableDefinition, *, program: object | None = None
 ) -> AsyncIterator[Session]:
     """Bound, never configured: a resume's drift refusal reads the schema before the config lands."""
-    async with _session(stores, dataset, CONNECTORS.get(at.campaign.connector), program=program) as launch:
+    connector = CONNECTORS.get(at.campaign.connector)
+    async with init_services(dataset, stores=stores, connector=connector, program=program) as launch:
         yield launch.bound(at)
 
 
@@ -255,21 +243,10 @@ def laid_session[L: Launch](session: L, layers: ConfigLayers) -> tuple[L, Campai
     return replace(session, pipeline_read=session.pipeline_read.laying(laid)).framed(framing), config
 
 
-def identity_layer(
-    stores: Stores | None, connector: Connector | None, experiment: BaseModel | None, *, base_url: str
-) -> dict[str, dict[str, Any]]:
-    """The connector's ONE channel into the archive key."""
-    if connector is None or connector.identity_config is None:
-        return {}
-    if stores is None:
-        raise ValueError(f"{connector.name}: its identity needs the stores")
-    return connector.identity_config(stores, experiment, base_url)
-
-
 def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
     """THE resolution of a launch: *session* bound to what *cycle* runs over its own read and bank."""
-    dataset_name, dataset = session.measured_dataset, session.dataset
-    ships_prompts = dataset is not None and bool(dataset.origin)
+    dataset = session.dataset
+    ships_prompts = bool(dataset.origin)
     res = Resolution(
         bank_facts=session.bank_facts,
         recorded=session.pipeline_read,
@@ -288,9 +265,11 @@ def bind_resolution[L: Launch](session: L, cycle: CycleConfig) -> L:
         and (cells := origin_cells(session.store, session.campaign))
     ):
         res = res.over_origin(cells)
-    res.refuse_unrunnable(dataset=dataset_name, ships_prompts=ships_prompts)
+    res.refuse_unrunnable(dataset=dataset.name, ships_prompts=ships_prompts)
     schema, params, client = res.schema, res.params, session.backend_client
-    identity = identity_layer(session.store, client.connector, client.workload.experiment, base_url=client.base_url)
+    # The connector's ONE channel into the archive key.
+    lay = client.connector.identity_config
+    identity = {} if lay is None else lay(session.store, client.workload.experiment, client.base_url)
     return replace(
         session.on(res),
         pipeline_params=params,

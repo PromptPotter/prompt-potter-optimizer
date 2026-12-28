@@ -31,7 +31,6 @@ export function launchRead(reading: CommandReading | null): FollowedLaunch {
     failure: {
       kind: "refused",
       message,
-      errorId: null,
       code: refusal?.code ?? null,
       details: refusal?.details ?? null,
     },

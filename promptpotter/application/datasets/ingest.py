@@ -77,15 +77,11 @@ async def ingest_draft(
 
 
 async def draft_from_dataset(
-    *,
-    stores: Stores,
-    dataset_name: str,
-    overrides: dict[str, Any] | None = None,
-    origin_campaign: Campaign | None = None,
+    *, stores: Stores, dataset_name: str, origin_campaign: Campaign | None = None
 ) -> DraftCampaignWire:
     await _open_checkin(stores)
     dataset = offered_dataset(stores, dataset_name)
-    if overrides is None and origin_campaign is None and (reopened := _open_checkin_of(stores, dataset_name)):
+    if origin_campaign is None and (reopened := _open_checkin_of(stores, dataset_name)):
         return await kept_draft_wire(stores, reopened, await source_served(stores, draft_source(stores, reopened)))
     task = dataset.framing.description or None
     # The dataset's block is the draft's basis: the draft sets only what the origin's declaration laid on its nodes.
@@ -105,16 +101,16 @@ async def draft_from_dataset(
         headers=["query", "ground_truth"],
     )
     served = await source_served(stores, draft_source(stores, draft))
-    running = draft_pipeline(stores, draft, served).chain.running
+    prompts = origin_prompts(dataset, draft_pipeline(stores, draft, served).chain.running)
+    if origin_campaign is not None and (start := cycle_config(stores, origin_campaign.root_cycle).origin) is not None:
+        prompts = start.origin_prompts
     draft = draft.patch(
         {} if task is None else {"task_description": Provenance.CONFIRMED},
         raw_task_description=task,
         config=config,
-        origin_prompts={node: dict(prompt.fields) for node, prompt in origin_prompts(dataset, running).items()},
+        origin_prompts={node: dict(prompt.fields) for node, prompt in prompts.items()},
         answer_terms=dataset.answer_terms,
     )
-    if overrides:
-        draft = draft.patch(**overrides)
     return await kept_draft_wire(stores, await asyncio.to_thread(drafted_split, stores, draft), served)
 
 
@@ -135,10 +131,4 @@ async def draft_from_origin(*, stores: Stores, origin_id: str) -> DraftCampaignW
     campaign = canonical_origin_campaign(stores, origin_id)
     if campaign is None:
         raise NotFoundError(f"Origin '{origin_id}' not found", code="command_target_not_found")
-    overrides: dict[str, Any] = {}
-    start = cycle_config(stores, campaign.root_cycle).origin
-    if start is not None:
-        overrides["origin_prompts"] = {node: dict(prompt.fields) for node, prompt in start.origin_prompts.items()}
-    return await draft_from_dataset(
-        stores=stores, dataset_name=campaign.dataset_name, overrides=overrides, origin_campaign=campaign
-    )
+    return await draft_from_dataset(stores=stores, dataset_name=campaign.dataset_name, origin_campaign=campaign)

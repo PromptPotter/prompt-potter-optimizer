@@ -14,8 +14,6 @@ import { shownData, useRead } from "./useRead";
 interface RegistryIndex {
   // Every lifecycle, so an address resolves whatever the filter lists; the unstarted lead.
   entries: readonly ListedCampaign[];
-  // `entries` with a run: the ones `byAddress` holds, with their cycles.
-  started: readonly StartedCampaign[];
   // The open check-ins, most recently edited first; each `address` is its draft id.
   unstarted: readonly UnstartedCampaign[];
   // Campaigns whose manifest the server could not read: an id and its fault, no entry.
@@ -27,7 +25,6 @@ interface RegistryIndex {
 
 const EMPTY: RegistryIndex = {
   entries: [],
-  started: [],
   unstarted: [],
   unreadable: [],
   byAddress: new Map(),
@@ -42,9 +39,8 @@ export function registryOf(body: HierarchyResponse | null): RegistryIndex {
   const hit = indexed.get(body);
   if (hit) return hit;
   const entries = body.entries;
-  const started = entries.filter((c): c is StartedCampaign => c.entry_kind === "campaign");
   const byAddress = new Map<string, RunEntry>();
-  for (const campaign of started) {
+  for (const campaign of entries.filter((c): c is StartedCampaign => c.entry_kind === "campaign")) {
     byAddress.set(campaign.address, campaign);
     for (const cycle of campaign.children) byAddress.set(cycle.address, cycle);
   }
@@ -55,7 +51,6 @@ export function registryOf(body: HierarchyResponse | null): RegistryIndex {
   });
   const index: RegistryIndex = {
     entries,
-    started,
     unstarted: entries.filter((c): c is UnstartedCampaign => c.entry_kind === "unstarted"),
     unreadable: body.unreadable,
     byAddress,

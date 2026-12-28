@@ -15,14 +15,12 @@ from promptpotter.domain.dashboard_rows import (
     Check,
     CheckState,
     DashboardCandidate,
-    DashboardSample,
     LaunchedCell,
     LiveCandidate,
     RoundHealth,
     ServedRound,
     precision_verdict,
     sample_movements,
-    sample_status,
 )
 from promptpotter.domain.fitness_fold import FoldBasis, role_level
 from promptpotter.domain.l4.proxies import panel_precision
@@ -42,50 +40,10 @@ from promptpotter.domain.round_audit import NodeBlock
 from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.run_standing import RunStanding
-from promptpotter.domain.scoring import (
-    GradedCell,
-    GradedParts,
-    RoleWord,
-    SampleStatus,
-    graded_answer,
-    ground_truth_text,
-    is_verifier_graded,
-)
+from promptpotter.domain.scoring import GradedCell, GradedParts, RoleWord
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.verification import NoiseBand, VerifyReading
 from promptpotter.shared.measurement_context import MeasurementRole
-
-
-def _trim(text: str, n: int) -> str:
-    t = str(text or "").replace("\n", " ").strip()
-    return t if len(t) <= n else t[: n - 1] + "…"
-
-
-def sample_row(position: int, cell: GradedCell, parts: GradedParts) -> DashboardSample:
-    facts, grade = cell.facts, cell.grade
-    cost_s = facts.cost_s
-    status: SampleStatus = sample_status(cell, parts)
-    fitness = grade.parts.get(parts.fitness)
-    # A verifier-graded row's `predicted` is the `NO_RESULT` sentinel: served EMPTY, not as an answer.
-    ground_truth = _trim(facts.ground_truth, 20)
-    graded_by_verifier = is_verifier_graded(ground_truth)
-    account = facts.pipeline.used
-    return DashboardSample(
-        position=position,
-        sample_key=facts.sample_key,
-        status=status,
-        fitness=fitness if isinstance(fitness, float) else None,
-        terminal_node=facts.pipeline.terminal_node,
-        cached=facts.cached,
-        cost_s=None if cost_s is None else round(cost_s, 2),
-        predicted="" if graded_by_verifier else _trim(graded_answer(facts, grade) or "", 28),
-        ground_truth=ground_truth,
-        ground_truth_text=ground_truth_text(ground_truth),
-        query=_trim(facts.query, 42),
-        input_tokens=account.input if account else None,
-        output_tokens=account.output if account else None,
-        cache_read_tokens=account.cache_read if account else None,
-    )
 
 
 def build_candidate_rows(
@@ -98,13 +56,8 @@ def build_candidate_rows(
         if not held.state.role.is_proposal:
             continue
         reading = Round.read_arm(round_num, key, states, fold=held.fold, caught=len(held.caught), election=election)
-        parts = held.rows.evaluator.graded_parts
         rows.append(
-            LiveCandidate(
-                reading=reading,
-                samples=[sample_row(slot, cell, parts) for slot, cell in held.tape],
-                open_cells=open_cells.get(key, []),
-            )
+            LiveCandidate(reading=reading, samples=[slot for slot, _ in held.tape], open_cells=open_cells.get(key, []))
         )
     return rows
 

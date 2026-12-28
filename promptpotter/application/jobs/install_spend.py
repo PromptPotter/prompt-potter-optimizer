@@ -50,23 +50,8 @@ class AccountUsage(NamedTuple):
         return " · ".join(filter(None, said))
 
 
-class InstallSpend(NamedTuple):
-    """Every account on the install, the heaviest first, and what they total (an unreadable one adds nothing)."""
-
-    accounts: list[AccountUsage]
-
-    @property
-    def lines(self) -> list[str]:
-        """The totals, then each account."""
-        rows = self.accounts
-        if not rows:
-            return ["No accounts on this install."]
-        total, torn = Bills.sum(r.spent for r in rows), sum(1 for r in rows if r.unreadable)
-        head = f"{len(rows)} account{'' if len(rows) == 1 else 's'}, {sends_text(total)} / {total.tokens:,} tokens"
-        return [f"{head} (excludes {torn} unreadable)" if torn else head, *(r.line for r in rows)]
-
-
-def read_install_spend(root: Root) -> InstallSpend:
+def read_install_spend(root: Root) -> list[str]:
+    """What every account on the install totals (an unreadable one adds nothing), then each, the heaviest first."""
     rows: list[AccountUsage] = []
     for account in read_accounts(root.projects_root):
         if isinstance(account.user, Torn):
@@ -79,7 +64,11 @@ def read_install_spend(root: Root) -> InstallSpend:
             # A ledger that will not scan is the same row as a `user.json` that will not load.
             rows.append(_unreadable_row(account.workspace, f"{type(exc).__name__}: {exc}"))
     rows.sort(key=lambda r: (r.spent.usd, r.spent.tokens), reverse=True)
-    return InstallSpend(rows)
+    if not rows:
+        return ["No accounts on this install."]
+    total, torn = Bills.sum(r.spent for r in rows), sum(1 for r in rows if r.unreadable)
+    head = f"{len(rows)} account{'' if len(rows) == 1 else 's'}, {sends_text(total)} / {total.tokens:,} tokens"
+    return [f"{head} (excludes {torn} unreadable)" if torn else head, *(r.line for r in rows)]
 
 
 def _unreadable_row(tenant_dir: WorkspaceDir, why: str) -> AccountUsage:
@@ -108,9 +97,9 @@ def _account_row(user: User, campaigns: CampaignStore) -> AccountUsage:
         spent=host.plus(own),
         own=own,
         face=face,
-        over=Budget.amount(
-            0.0 if face.usd is None else max(0.0, usd_sum(host.usd, -face.usd)),
-            0 if face.tokens is None else max(0, host.tokens - face.tokens),
+        over=Budget(
+            usd=0.0 if face.usd is None else max(0.0, usd_sum(host.usd, -face.usd)),
+            tokens=0 if face.tokens is None else max(0, host.tokens - face.tokens),
         ),
         campaigns=len(campaigns.iter_campaign_dirs()),
         cycles=sum(len(cycle_ledgers(at)) for at in campaigns.iter_campaign_dirs()),

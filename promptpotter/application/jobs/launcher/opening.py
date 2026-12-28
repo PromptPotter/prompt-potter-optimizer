@@ -73,10 +73,6 @@ class Opening:
         """Off the loop: the release waits on the admission gate."""
         await asyncio.to_thread(self.__exit__, _type, exc, tb)
 
-    async def withdraw(self, exc: BaseException) -> None:
-        """Its exit on *exc*, where the act that admitted it raised, or its asker left, before any run held it."""
-        await self.__aexit__(type(exc), exc, exc.__traceback__)
-
     def start(self) -> str:
         """THE START of every job past its last refusal, a raise from here no refusal (`JobRegistry.release`): the
         instant its START line stamps, a run's clock (`LaunchClock`). One gone raises."""

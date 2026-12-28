@@ -30,20 +30,14 @@ class FileEntry(StrictModel):
 
 
 class FilesResponse(StrictModel):
-    campaign_id: str
-    cycle_id: str
+    cycle_id: str = Field(description="The ROOT hop's, the address the caller named; the files are the leaf's.")
     entries: list[FileEntry] = Field(
         description="The cycle's files, then the campaign's, each by path segment, case folded first: served in order."
     )
 
 
 class FileContentResponse(StrictModel):
-    campaign_id: str
-    cycle_id: str
-    scope: FileScope
-    path: str
     size: int
-    mtime: str
     content_type: Literal["json", "markdown", "log", "text", "binary"]
     content: str | None = Field(default=None, description="UTF-8 text content; None when binary or oversized")
 
@@ -53,12 +47,8 @@ def _shown(relative: Path) -> bool:
     return not any(part.startswith(".") and part != ".cache" for part in relative.parts)
 
 
-def _mtime(held: os.stat_result) -> str:
-    return iso_z(datetime.fromtimestamp(held.st_mtime, UTC))
-
-
 def _entry(path: str, scope: FileScope, held: os.stat_result) -> FileEntry:
-    return FileEntry(path=path, scope=scope, size=held.st_size, mtime=_mtime(held))
+    return FileEntry(path=path, scope=scope, size=held.st_size, mtime=iso_z(datetime.fromtimestamp(held.st_mtime, UTC)))
 
 
 def _resolve_safe_file(scope_root: Path, raw_path: str) -> Path:
@@ -69,7 +59,6 @@ def _resolve_safe_file(scope_root: Path, raw_path: str) -> Path:
 
 
 def list_cycle_files(stores: Stores, path: CyclePath) -> FilesResponse:
-    """The ids echoed are the ROOT hop's — the address the caller named; the files are the leaf's."""
     cycle = view_cycle(stores, path)
     campaign_dir = campaign_root_dir_for(cycle.stores.base_dir, cycle.hop.campaign_id)
 
@@ -84,7 +73,7 @@ def list_cycle_files(stores: Stores, path: CyclePath) -> FilesResponse:
             entries.append(_entry(f.name, "campaign", artifact))
     # By path segment, case folded first: a directory's entries stay together, and no name sorts by its case.
     listed = sorted(entries, key=lambda e: (e.scope != "cycle", [(p.casefold(), p) for p in e.path.split("/")]))
-    return FilesResponse(campaign_id=path[0].campaign_id, cycle_id=path[0].cycle_id, entries=listed)
+    return FilesResponse(cycle_id=path[0].cycle_id, entries=listed)
 
 
 def read_cycle_file(stores: Stores, path: CyclePath, *, scope: FileScope, file: str) -> FileContentResponse:
@@ -109,13 +98,4 @@ def read_cycle_file(stores: Stores, path: CyclePath, *, scope: FileScope, file: 
             content = raw.decode("utf-8")
         except UnicodeDecodeError:
             content_type = "binary"
-    return FileContentResponse(
-        campaign_id=path[0].campaign_id,
-        cycle_id=path[0].cycle_id,
-        scope=scope,
-        path=file,
-        size=held.st_size,
-        mtime=_mtime(held),
-        content_type=content_type,
-        content=content,
-    )
+    return FileContentResponse(size=held.st_size, content_type=content_type, content=content)

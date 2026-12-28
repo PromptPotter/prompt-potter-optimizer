@@ -162,11 +162,6 @@ _REPLY: TypeAdapter[_FaultReply | ChatReply] = TypeAdapter(
 )
 
 
-def _plus(a: TokenAccount | None, b: TokenAccount | None) -> TokenAccount | None:
-    """An unknown part leaves the sum unknown."""
-    return None if a is None or b is None else a + b
-
-
 def _reasoning_chars(reply: ChatReply) -> int | None:
     """A host that returns no reasoning leaves its length unobserved, never zero."""
     reasoning = reply.choices[0].reasoning
@@ -177,7 +172,7 @@ def _failure_diagnostics(response: ChatReply, first: TokenAccount | None) -> dic
     return {
         "model": response.model,
         "finish_reason": response.finish_reason,
-        "usage": _plus(response.tokens, first),
+        "usage": TokenAccount.sum((response.tokens, first)),
         "reasoning_chars": _reasoning_chars(response),
     }
 
@@ -300,7 +295,7 @@ def _llm_response(landed: _ParsedReply, provider_name: str) -> LLMResponse:
         reasoning=choice.reasoning or "",
         tool_calls=[call.parsed(provider_name) for call in choice.tool_calls or ()],
         model=response.model,
-        usage=_plus(response.tokens, landed.earlier),
+        usage=TokenAccount.sum((response.tokens, landed.earlier)),
         sends=landed.booked.sends,
         served_by=response.served_by,
         finish_reason=response.finish_reason,
@@ -611,7 +606,7 @@ class OpenAICompatibleClient:
                     err.diagnosis(),
                 )
                 raise err from validation_err
-            earlier = _plus(earlier, response.tokens)
+            earlier = TokenAccount.sum((earlier, response.tokens))
         return _ParsedReply(response, content, parsed, booked, earlier, repair_errors)
 
     async def _one_attempt(

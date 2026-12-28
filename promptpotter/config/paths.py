@@ -29,10 +29,6 @@ def source_checkout_root() -> Path | None:
     return candidate if name == _PROJECT_NAME else None
 
 
-class NoUserDirectoryError(RuntimeError):
-    """No variable names the OS's per-user directory and no home holds it: a unit names its own instead."""
-
-
 def os_user_dir(purpose: Literal["data", "config"]) -> Path:
     """The OS's per-user directory for *purpose*, read off the environment: only `config/` asks, at
     a door (`home_from_env`, `settings.py::desk_key_file`), so no read past a door sees it move."""
@@ -48,9 +44,7 @@ def os_user_dir(purpose: Literal["data", "config"]) -> Path:
             named = os.environ.get("XDG_DATA_HOME" if data else "XDG_CONFIG_HOME")
             return (Path(named) if named else Path.home() / (".local/share" if data else ".config")) / "promptpotter"
     except RuntimeError as none:  # `Path.home` where no HOME is set and the user holds no home directory
-        raise NoUserDirectoryError(
-            f"no per-user {purpose} directory: {none} Set PROMPTPOTTER_HOME, BOX_KEY_FILE"
-        ) from none
+        raise RuntimeError(f"no per-user {purpose} directory: {none} Set PROMPTPOTTER_HOME, BOX_KEY_FILE") from none
 
 
 def long_form(p: str | Path) -> str:

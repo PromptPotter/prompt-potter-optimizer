@@ -6,10 +6,8 @@ delete-list. The seam is kept simple on purpose — clean internal structure + t
 delete-list, not a prematurely-extracted package. It can be lifted into its own
 module later; reversible by design.
 
-This is **Arc 1: curated activity + loop control** — the chat renders a curated
-layer over the live cycle event stream and surfaces in-thread decision buttons
-that fire the existing `/commands/{kind}` verbs. The free-form "talk to an
-assistant" host is open —
+The chat renders a curated layer over the live cycle event stream and surfaces
+decision buttons that fire the `/commands/{kind}` verbs. The free-form host is open —
 [`docs/specs/roadmap.md`](../../../docs/specs/roadmap.md) § Host assistant.
 
 ## Keep — the reusable core
@@ -29,7 +27,7 @@ The core imports nothing from an optimizer module; each file's import list is th
   one table the readout log also writes. The thread shows what the task is doing NOW, never its
   log: a record reads as at most one row, each with its `Lifetime`
   ([`stable-api.md`](../../../docs/developer/stable-api.md) § The event stream), and every cycle frame
-  carries the fold whole as `activity: {status, notices}`. A new kind is one row in that table,
+  carries the fold whole as `activity: {status, notices, decision}`. A new kind is one row in that table,
   and any client — this one, an MCP tool, another agent's UI — renders the newest frame.
 - **The SSE client** — `lib/hooks/useCycleEvents.ts` over the page's one stream
   (`lib/live-stream.ts`), transport only: it keeps the newest `activity` and reads nothing

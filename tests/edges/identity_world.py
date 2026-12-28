@@ -43,7 +43,6 @@ def _opened(stores: Stores, name: str, rows: Sequence[Sample] | None = None) -> 
     async def opening() -> tuple[Launch, CampaignConfig]:
         async with init_services(offered_dataset(stores, name), stores=stores) as session:
             dataset = session.dataset
-            assert dataset is not None
             if rows is not None:
                 stores.tenant_datasets.put_bank(bank := Bank.of(rows))
                 session = replace(session, bank=bank)

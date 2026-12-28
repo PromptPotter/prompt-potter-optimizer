@@ -123,7 +123,7 @@ the round's parent, one per hypothesis, a combined arm only beside its parts. Be
 
 1. **The lever is in the node's sight**: its row's `panels` and its rendered prompt in a banked round.
    The field is one the round's SPs table lists. `l1_generate.answer_format` is held from the outer's proposer, not
-   from you: your arm on it is measured in the inner runs (leg `potter/l4-authored`).
+   from you: your arm on it is measured in the inner runs.
 2. **The lever binds**: an axis the inner solver never reaches, or one the inner
    `{dataset}/dataset.yaml::pipeline` does not open, moves nothing; settle headroom with `ab` first.
 3. **The edit changes what the node EMITS**: run it on banked decision points against the parent's output.

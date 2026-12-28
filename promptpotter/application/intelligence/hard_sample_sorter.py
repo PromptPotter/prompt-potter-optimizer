@@ -4,9 +4,8 @@ from collections.abc import Collection, Mapping, Sequence
 
 from promptpotter.application.intelligence.adaptive_queue_mechanism import pick_value
 from promptpotter.application.intelligence.rasch import Observation
-from promptpotter.domain.cell_rows import HardSampleCell, HardSampleOrder, HardSamples, SampleDifficulty
+from promptpotter.domain.cell_rows import HardSampleOrder, HardSamples, SampleDifficulty
 from promptpotter.domain.ruler import AbilityReading, DeltaRuler, RulerLack, RulerStanding, UnreadAbility, withheld
-from promptpotter.shared.clock import utcnow_iso
 
 
 def build_hard_samples(
@@ -15,7 +14,6 @@ def build_hard_samples(
     *,
     frontier: AbilityReading | UnreadAbility | None,
     slots: Mapping[str, int],
-    cycle_id: str | None,
 ) -> HardSamples:
     """*slots* places each ``Sample.key`` at its row in the dataset served: a cell no row holds is not drawn. A pick
     score reads *frontier*'s θ only where it is ability."""
@@ -42,19 +40,13 @@ def build_hard_samples(
     candidate_order = sorted({o.candidate_id for o in observations})
     held = sorted({*carried, *measured}, key=slots.__getitem__)
     return HardSamples(
-        cycle_id=cycle_id,
-        generated_at=utcnow_iso(),
         ruler=standing,
         frontier=frontier,
         candidate_order=candidate_order,
         positions={key: slots[key] for key in held},
         ranked_keys=sorted(measured, key=rank),
         samples={key: difficulty(key) for key in held},
-        cells=[
-            HardSampleCell(candidate=o.candidate_id, sample_key=o.key, fitness=o.response)
-            for o in observations
-            if o.key in slots
-        ],
+        cells=[(o.candidate_id, o.key, o.response) for o in observations if o.key in slots],
     )
 
 

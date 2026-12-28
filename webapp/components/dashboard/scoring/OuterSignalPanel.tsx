@@ -114,7 +114,7 @@ export const OuterSignalPanel = memo(function OuterSignalPanel() {
               <>was not read over the adopted on its round&rsquo;s draw: {latest.unread}.</>
             )}
           </p>
-          <PlotRows className="ov-interval-rows" domain={domain} reference={0} rows={crowns.map((d) => crownRow(d, d === latest))} />
+          <PlotRows domain={domain} reference={0} rows={crowns.map((d) => crownRow(d, d === latest))} />
           {precision ? (
             <p className="note-lede">
               Each cell was measured to ±{fmtLogits(precision.estimation_sd)}; the cells landed ±

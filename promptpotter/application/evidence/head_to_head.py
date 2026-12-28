@@ -333,7 +333,6 @@ class HeadToHeadRow(StrictModel):
     # `None` where the line drew no partition: nothing is held out for it to be graded on.
     bench_set: BenchSet | None
     guard: PairGuard
-    treatment_digest: str
     spend_metered: MeteredSpend | None
     status: RunStatus
     elects_on: str | None = Field(
@@ -343,7 +342,6 @@ class HeadToHeadRow(StrictModel):
     bench_said: Said = Field(description="SERVED: `bench` in words, read or why not.")
     calls: int | None
     worked_s: float | None
-    rounds: int
 
 
 class ContrastArm(StrictModel):
@@ -726,7 +724,6 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
             swapped_in=[],
             bench_set=member.bench_set,
             guard=pair_guard([member], record, origins=None),
-            treatment_digest=campaign.treatment.digest,
             spend_metered=None
             if cost is None
             else MeteredSpend.of(cost.spend, ceiling_meter(campaign.declaration.purpose)),
@@ -736,7 +733,6 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
             bench_said=bench_said(bench, campaign_id),
             calls=None if cost is None else cost.calls,
             worked_s=worked_seconds(launches),
-            rounds=0 if standing is None else standing.rounds_closed,
         ),
         member=member,
         walks=frozenset(selected.member_nodes),

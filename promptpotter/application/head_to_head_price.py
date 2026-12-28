@@ -176,7 +176,7 @@ async def panel_estimate(plans: Sequence[CyclePlan], requested: Budget) -> str |
     session = plans[0].session
     if not isinstance(panel := session.backend_client.workload.experiment, ResolvedInnerPanel):
         return None
-    ran = measured_cell_price(session.store, session.bank.dataset_hash, plans[0].pipeline_params)
+    ran = measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)
     left: set[str] = set()
     unmeasured = False
     basis = "each at what such a run cost in the archive, replays included"
@@ -221,7 +221,7 @@ async def _cell_bounds(plan: CyclePlan, rounds: int | None) -> tuple[SendBound |
     """The most a cell may cost on the prompt *plan* starts from, sized to its rows, and on one its *rounds* are yet to
     write, which has no size and so stands at the backend's own limit; with no round to write one, the first is both."""
     written = await point_bound(plan.session, plan.origin_point, [*plan.partition.search, *plan.partition.bench])
-    return written, written if rounds == 0 else await cell_bound(plan.session, plan.pipeline_params)
+    return written, written if rounds == 0 else await cell_bound(plan.session, plan.session.pipeline_params)
 
 
 class _SeatRun(NamedTuple):
@@ -238,7 +238,7 @@ def _seat_run(plan: CyclePlan) -> _SeatRun:
     sent = _Passes.of(plan, rounds)
     walked = session.optimizer.round_walk_cells_ceiling(len(plan.partition.search)) + sent.panel
     cells = sent.origin + sent.replicates + sent.origin_bench + rounds * walked + (sent.elected_bench or 0)
-    measured = measured_cell_price(session.store, session.bank.dataset_hash, plan.pipeline_params)
+    measured = measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)
     walk = session.store.campaigns.walk_campaigns(lifecycle="all")
     calls = optimizer_round_price(session.store, walk, plan.treatment.digest)
     usd = None if measured is None else cells * measured.usd + (0.0 if calls is None else rounds * calls.usd)
@@ -344,7 +344,7 @@ def price_roots(plans: Sequence[CyclePlan], requested: Budget, *, on: str | None
     for plan in plans:
         assert plan.label is not None, "a named root is planned under its label"
         session, config, held = plan.session, plan.cycle.config, optimizers[plan.treatment.digest]
-        cell = measured_cell_price(session.store, session.bank.dataset_hash, plan.pipeline_params)
+        cell = measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)
         if cell is None:
             raise OperatorInputError(
                 f"no archive row prices a cell of {session.measured_dataset} on the models it runs, so there is no "

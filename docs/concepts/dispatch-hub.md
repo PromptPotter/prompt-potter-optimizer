@@ -73,44 +73,9 @@ Caps live at each renderer; here only the role and the rule a reader cannot get 
 - **`block_pool`** ← the `BlockPool` slice through `PotterView.block_window()`, what the `active` paths of the node `block_pool` keep of the phrasings other campaigns earned on this answer space (`earned_blocks.py::pool_entries`), as material L1 may reuse, adapt or ignore. None is named by default, and an empty pool renders nothing.
 - **`demo_pool`** ← the node's `DemoPool` draw + its `k_max`: the value space of the `shots` field — the parent's shots first (the one place L1 sees them), then a `pool_window` rotating by round. Silent with no pool or `k_max: 0`. `potter/validators.py::l1_shots_in_demo_pool` rejects an id outside the pool, a repeat, or a list past `k_max`.
 - **`recombination_pool`** ← `Lineage.measured` ranked on `Lineage.lift_levels`, the paired-lift ladder (`run_standing.py::lift_levels`): the top `pool_window` marked main, then the rest, and the loci a main may take — the value space of the `recombinations` field. Silent at `recombine: 0`, under another `recombination_host`, or with no two tradable entries, which withdraws the field. `l2_recombination_pool` is the same pool under `recombination_host: l2_context`.
-- **`plan`** ← `L3Memory.plan`, L3's strategic replan, which every layer's prompt reads until L3 writes the next one; silent before L3 first fires.
+- **`plan`** ← `L3Memory.plan`, L3's strategic replan, standing until L3 writes the next one; silent before L3 first fires.
 - **`l1_overrides`** ← `dispatch/facade.py::l1_overrides`, the numeric steer L2 laid over `l1_generate` key by key; silent while L2 has laid none.
 - **`l1_panels`** ← the set `l1_generate` reads under the standing steer, what its reply cannot do without, and every other panel with its sentence: what L2 writes `l1_overrides.panels` from.
-
-### The fields each panel renders
-
-🧩 follows every sub-member name: scan for an atomic field whichever panel owns it.
-
-| Panel | Fields |
-|---|---|
-| `diagnostics` | STATUS `fires`🧩 `stall_count`🧩 · body `rank_buckets`🧩 `top_k_accuracy`🧩 `error_rate`🧩 `warning_rate`🧩 `l1_yield`🧩 · EVOLUTION `l1_stall_depth`🧩 `advance`🧩 `crown`🧩 `headline`🧩 |
-| `l1_failures` | validation `axis`🧩 `value`🧩 `reason`🧩 `allowed`🧩 `l1_parse_failure`🧩 · runtime `owner`🧩 `dominant_warning`🧩 `degraded_rate`🧩 `total_scored`🧩 `observed`🧩 |
-| `guard_breaches` | `validator_id`🧩 `evidence`🧩 |
-| `critique` | `fix_axis`🧩 `priority_fix`🧩 `suggested_axes`🧩 `failure_highlights`🧩 (`mechanism`🧩 `sample_ids`🧩 `claim`🧩) |
-| `task_context` | `domain`🧩 `pipeline_purpose`🧩 `data_characteristics`🧩 `optimization_goals`🧩 `key_challenges`🧩 `upstream_context`🧩 `downstream_context`🧩; never `raw_description`🧩 |
-| `escalation_panel` | `exploration_budget`🧩 `l1_stall_depth`🧩 `L2Memory.note`🧩 |
-| `evidence_health` | `node_failure_rates`🧩 `evidence_starved_node`🧩 |
-| `answer_distribution` | the `graded_answer`🧩 tally · the truths' tally · `constant_answer`🧩 against the parent's fitness, all on the parent's own rows |
-| `failing_samples` | a `parent_rows` line · `delta`🧩 the transcript's last step |
-| `sample_transcripts` | what a `parent_rows` line holds · the transcript (`reasoning_trace`🧩, the reply where there is none, or an L4 cell's inner run: per round its ending and calls, the field its critique's fix names, each arm's edit, outcome, `fitness`🧩 and lift; each rebase; last, the run's account) · a lost cell's `lost`🧩 `tried`🧩 `by`🧩 `hit`🧩 |
-| `parent_rows` | `sample_tag`🧩 `query`🧩 a miss's `span`🧩, else the end of `predicted`🧩 · `ground_truth`🧩, of an object answer both by the fields the misses lost · each keyed `parts`🧩 key below its top · a miss's place of the truth in each node's candidates (`row_diagnostics.py::truth_ranks`), grader verdict (`row_diagnostics.py::grader_readings`) and output ceiling · verifier-graded `fitness`🧩 `outcome_note`🧩 `turns`🧩 `step_tokens`🧩 |
-| `mutation_memory` | per edit `label`🧩 and its makers' (`panels.py::_made_from`), `fitness`🧩 against that of the arm its round read it against, `composite`🧩, its `mechanism`🧩 (L1's, the child's `changes_description`), `gained`🧩 `lost`🧩, and of its targets the ones it got right and the ones still wrong (`Round.on_targets`); none for an arm refused before a cell, which tested no idea (`l1_failures` says why); an arm of a round a fork left (`PotterView.dropped`) marked off the line · the cells edits keep missing that the parent does not, the arm that `hit`🧩 each, `lost`🧩 of `tried`🧩 |
-| `measurand` | the `composite` role's part by its name🧩 · `parent_ability`🧩's `theta`🧩 `se`🧩 where it is a reading · the arm's `levels`🧩 under a charged formula |
-| `detectable_move` | `detectable_rows`🧩: the expected information of `latest_sample_keys`🧩 at `parent_ability`🧩 where it is a reading, both arms, at `admission`🧩 |
-| `confounds` | `parent_ability`🧩's `caveat`🧩, a reading's or the absence's, in `THETA_CAVEAT_INFO`'s `label`🧩 `detail`🧩, with its number (`round_span`🧩 `ruler_span`🧩, `unlinked`🧩, `pinned_share`🧩, the absence's `cells`🧩) · a subset moved whole (`latest_sample_keys`🧩, `prev_sample_keys`🧩) |
-| `budget_state` | `round_num`🧩 `budget_rounds`🧩 `spend_used_usd`🧩 `spend_cap_usd`🧩 |
-| `rebase_capability` | `fork_proposal`🧩 (`reason`🧩 `unlock_schema_field_rename`🧩 `stand_on`🧩) · ELECTIONS `picked`🧩 `locked_in`🧩 `unelected`🧩 · STAND ON `reading`🧩 |
-| `terminate_capability` | `terminate_proposal`🧩 (`reason`🧩) · `terminate_offer`🧩 |
-| `skill_tiers` | `VALID`🧩 `NO REPEATS`🧩 `LIFT`🧩 |
-| `l3_to_l2_note` | `note`🧩 |
-| `plan` | `plan`🧩 |
-| `rendered_prompt` | `[node.field]`🧩 per `prompt_fields`🧩, a closed one marked held, an open empty one marked empty · the inner nodes' `[node.field]`🧩 per `RENDER_ORDER`🧩 |
-| `pipeline_param_catalogue` | `param_offers`🧩 (each offered key's `param_row`🧩 description and `param_options`🧩 menu, as the wire reads it) `param_indistinct`🧩 · `output_schema_descriptions.<path>`🧩 · `response_format`🧩 + the matcher's `note`🧩 |
-| `block_pool` | per field `text`🧩 |
-| `demo_pool` | the parent's `shots`🧩 per node, `k_max`🧩 · each row's `sample_tag`🧩 `query`🧩 `ground_truth`🧩 |
-| `recombination_pool`, `l2_recombination_pool` | each entry's `label`🧩 `level`🧩 `main`🧩 and `loci`🧩 values · answered as `main`🧩 `donor`🧩 `from_donor`🧩 `changes_description`🧩 |
-| `l1_panels` | `L1GenerateKnobs.panels`🧩 · `Panel.makes`🧩 of each other row |
-| `l1_overrides` | `n_variants`🧩 `temperature`🧩 |
 
 ## Mechanics
 

@@ -179,7 +179,7 @@ async def _watch(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> Command
             ended,
             spend,
             pipeline_schema=session.bound_resolution.chain,
-            dataset_name=session.dataset_name,
+            dataset_name=session.measured_dataset,
             campaign_dir=session.store.campaigns.campaign_root_dir(session.campaign_id),
         ),
         exit_code=stop_reason_outcome(ended.end.reason).exit_code,

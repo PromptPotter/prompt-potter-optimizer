@@ -92,11 +92,11 @@ class StartingPrompts(NamedTuple):
     laid_by: tuple[StartLayer, ...]
 
 
-def starting_prompts(dataset: DatasetDefinition | None, nodes: Sequence[PipelineNode]) -> StartingPrompts:
+def starting_prompts(dataset: DatasetDefinition, nodes: Sequence[PipelineNode]) -> StartingPrompts:
     """Each node's served start (`NodePromptInfo.start`) with the dataset's ``origin.yaml`` laid
     over it, field by field."""
     served = {n.name: n.prompt_info.start for n in nodes if n.prompt_info and n.prompt_info.start}
-    authored = {} if dataset is None else declared_origin_prompts(dataset, nodes)
+    authored = declared_origin_prompts(dataset, nodes)
     layers: tuple[Layer[StartLayer], ...] = (
         Layer("served", served),
         Layer("dataset", {node: dict(p.fields) for node, p in authored.items()}),

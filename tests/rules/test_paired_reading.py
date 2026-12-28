@@ -21,7 +21,6 @@ from factories import (
 )
 
 from promptpotter.application.bench.held_out import verify_reading
-from promptpotter.application.bench.node_context import own_rows
 from promptpotter.application.datasets.authored import defaults_config
 from promptpotter.application.evidence.head_to_head import (
     GuardDifference,
@@ -364,8 +363,7 @@ def test_an_individuals_cells_are_one_set_its_later_reading_standing() -> None:
     for got, want, why in (
         (read(InRunCells(rounds).sheet(origin_sp.id)), whole, "ONE set: the later reading of cell 2 stands"),
         (read(rounds[1].sheet_of(origin_sp.id)), {"k2": 0.0, "k3": 1.0}, "a round's sheet holds its own cells"),
-        (read(own_rows(rounds, origin)), whole, "a parent's own rows are its latest cell per sample, no other arm's"),
-        (read(own_rows([], origin)), {}, "a parent no round walked has no rows"),
+        (read(InRunCells([]).sheet(origin_sp.id)), {}, "a parent no round walked has no rows"),
         (standing(first), {a.key: 0.0, b.key: 0.0}, "one query, two cells"),
         (standing(first, later), {a.key: 1.0, b.key: 1.0}, "the same two samples at other slots, at the later read"),
     ):

@@ -70,7 +70,7 @@ def handle_command(root: Root, command: str, argument: str) -> str:
     reads: dict[str, Callable[[], str]] = {
         "blocked": lambda: _blocked(root),
         "grants": lambda: _grants(root),
-        "spend": lambda: "\n".join(read_install_spend(root).lines),
+        "spend": lambda: "\n".join(read_install_spend(root)),
     }
     if (read := reads.get(command)) is not None:
         return read()

@@ -274,7 +274,6 @@ async def measure_population(
             continue
         electable.append(key)
 
-    raced_rows = {**rows, adopted.key: adopted.rows}
     walked = _walked_arms(ctx)
     filed = {key: walked[key] for key in arms} | {key: read for key, read in walked.items() if key not in arms}
     return MeasuredRound(
@@ -291,7 +290,6 @@ async def measure_population(
         electable=electable,
         coverage_floor=coverage_floor,
         cut=cut,
-        raced=raced_rows,
         pairs=pairs,
     )
 

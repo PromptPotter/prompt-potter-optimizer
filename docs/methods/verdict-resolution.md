@@ -25,7 +25,7 @@ and Student-t on a graded one, and `side` is `spans` wherever
 head-to-head's at Holm's first step) and `panel_precision` serve reads only. A level's band is
 `shared/statistics.py::bounded_mean_interval`: Clopper-Pearson on a binary column, else a t on the
 largest variance the support allows (20/20 reads [0.832, 1] binary, [0.820, 1] graded; both cover
-p = 0.95 at n = 20 98.4% of the time, the Wald-t it replaced 64.1%).
+p = 0.95 at n = 20 98.4% of the time).
 
 **Scope:** fixed pipeline, labelled dataset, scalar fitness. θ is one latent ability per candidate,
 so multi-objective fitness, open-ended synthesis and unlabelled tasks are not supported.
@@ -67,9 +67,8 @@ underdispersion (measured `φ = 0.10`, θ_se 0.28 where the information gives 0.
 **1PL by default; a dataset graduates to 2PL where it wins held-out CV** (`rasch.py::graduate_ruler_model`).
 2PL is the field default, so 1PL is what needs defending —
 [`../research/external-constraints.md`](../research/external-constraints.md) § The preprint carries the
-benchmarks. 2PL adds per-sample discrimination `aₛ`; it graduates per dataset, behind the same θ
-interface, only when it clears a BIC gate and beats 1PL on held-out CV log-likelihood by a margin
-(`intelligence/rasch.py::graduate_ruler_model`), so a thin dataset never regresses.
+benchmarks. 2PL adds per-sample discrimination `aₛ` behind the same θ interface; it must clear a
+BIC gate and beat 1PL's held-out log-likelihood by a margin, so a thin dataset never regresses.
 
 ---
 

@@ -781,10 +781,6 @@ def _repeatedly_lost(b: PotterView) -> list[tuple[str, _Loss]]:
     )
 
 
-def _theta_fit_on_formula(b: PotterView) -> bool:
-    return b.target.composite_text is not None
-
-
 def _r_mutation_memory(b: PotterView) -> list[Item]:
     # This cycle alone under either purpose; an arm's own search is what is compared.
     items: list[Item] = []
@@ -820,7 +816,7 @@ def _edit_outcome(b: PotterView, edit: _Edit, mechanism: str) -> str:
     lift = pair.headline
     ran = unit_count(pair.coverage.scored, b.target.measured_unit)
     scored = f"{lift.against(edit.against)} on {ran} both ran, {lift.flips.gained} won, {lift.flips.lost} lost"
-    if _theta_fit_on_formula(b) and (composite := pair.lift("composite")) is not None:
+    if b.target.composite_text is not None and (composite := pair.lift("composite")) is not None:
         scored += f", {composite.against(edit.against)}"
     scored += edit.round.election.tie(edit.key, edit.round.arms)
     delta = edit.flipped() if edit.led else FlippedCells[str]([], [], [])

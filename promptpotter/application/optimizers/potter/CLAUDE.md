@@ -36,7 +36,7 @@ An arm is crowned only on the samples it shares with the adopted pick (`election
 - **Beside the note L2 writes exactly `l1_overrides`, one node overlay on `l1_generate`** (`optimizer_contract.py::Steer`, laid on the round's selection alone): its panels, temperature and count, never `pipeline_params`; as recombination host, `recombinations` (ids and loci only); plus the layer-control channel. The note cites the edits by label or the rows by id.
 - **No layer writes `task_context`**: no wire schema has its field; target text is L1's alone, through `edits`. <!-- probe: git grep -cE "task_context:" -- promptpotter/application/optimizers/potter/dispatch/schemas.py == 0 -->
 - **What a call reads is its row's `panels`, a set out of `dispatch/library.py::PANELS`**, one line a campaign, L4 and L2's steer all write whole; one rule refuses a set (`library.py::panel_set`), and no condition or per-panel option enters the row.
-- **L3 fires on L2 stall** (`members.py::Escalation.act`), and writes a strategic replan (`L3Memory.plan`) every prompt reads.
+- **L3 fires on L2 stall** (`members.py::Escalation.act`), and writes a strategic replan (`L3Memory.plan`), the `plan` panel.
 
 ## The layer-control channel — `fork_proposal` + `terminate_proposal`
 

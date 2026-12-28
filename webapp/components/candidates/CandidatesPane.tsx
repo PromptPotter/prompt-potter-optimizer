@@ -421,7 +421,6 @@ function LensCriterion({
     <>
       <LensEditor
         className="fitness-mask"
-        startRung={1}
         lens={draft.text}
         onLens={(text) => setDraft((d) => ({ ...d, text, edited: true }))}
         own={served.formula ?? ""}

@@ -75,8 +75,8 @@ from promptpotter.domain.cycle_state import LAUNCH_WIRING, RESOLVED_RUN
 from promptpotter.domain.layer_fold import Layer, patch_between
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
-from promptpotter.domain.pipeline_params import CellIdentity, PipelineParams, laid_calls, moved_leaves
-from promptpotter.domain.pipeline_schema import KeyLock, PipelineSchema, closing
+from promptpotter.domain.pipeline_params import CellIdentity, laid_calls, moved_leaves
+from promptpotter.domain.pipeline_schema import KeyLock, closing
 from promptpotter.domain.pool import BlockPool, DemoPool
 from promptpotter.domain.records.lineage import CutRead, CycleMintedRecord, CycleStart
 from promptpotter.domain.records.partition import PartitionRecord
@@ -128,8 +128,6 @@ class CyclePlan:
     spec: RunSpec
     # A comparison's names no ruler version until its mint fences it (`_fenced`).
     purpose: Purpose
-    schema: PipelineSchema
-    pipeline_params: PipelineParams
     origin: OptSearchPoint
     partition: BankPartition
     # The draw every later read of the cycle restores, written by the seam that mints it.
@@ -153,8 +151,8 @@ class CyclePlan:
     @functools.cached_property
     def origin_point(self) -> JobSearchPoint:
         """The origin as it is SENT, its reply form and labels rendered: what a price or a cap reads."""
-        points = PointContext(schema=self.schema, framing=self.session.framing, demo=self.partition.demo)
-        return points.job(self.origin)
+        schema, framing = self.session.bound_resolution.declared, self.session.framing
+        return PointContext(schema=schema, framing=framing, demo=self.partition.demo).job(self.origin)
 
     @functools.cached_property
     def origin_hash(self) -> str:
@@ -194,7 +192,6 @@ def run_spec(session: Launch, campaign_config: CampaignConfig, purpose: Purpose)
                 "bench_trigger": _compared_trigger(campaign_config),
             }
         )
-    assert session.dataset is not None, "a declaration names the dataset the session opened"
     return declare_run(
         campaign_config,
         root=session.store.root,
@@ -239,14 +236,13 @@ def _planned(
 ) -> CyclePlan:
     configured = bind_resolution(session, cycle)
     res = configured.bound_resolution
-    schema, pipeline_params = res.declared, configured.pipeline_params
     partition = runnable_partition(configured, dataset)
     origin = resolve_origin_opt_search_point(
         session.store.root.home,
         dataset=session.dataset,
         start=cycle.origin,
-        pipeline_params=pipeline_params,
-        schema=schema,
+        pipeline_params=configured.pipeline_params,
+        schema=res.declared,
     )
     # A smaller demo pool, or one another seed ranked, leaves a shot out of it.
     shots = {key for prompt in origin.prompts.values() for key in prompt.shots}
@@ -259,8 +255,6 @@ def _planned(
     plan = CyclePlan(
         spec=spec,
         purpose=purpose,
-        schema=schema,
-        pipeline_params=pipeline_params,
         origin=origin,
         partition=partition,
         # Slots in the session's bank, whichever rows of it the caller hands in.
@@ -658,7 +652,7 @@ async def refuse_unjoinable(plans: Sequence[CyclePlan]) -> None:
             continue
         assert plan.campaign_name is not None
         bound = await point_bound(plan.session, plan.origin_point, plan.partition.search)
-        measured = measured_cell_price(plan.session.store, plan.session.bank.dataset_hash, plan.pipeline_params)
+        measured = measured_cell_price(plan.session.store, plan.session.bank.dataset_hash, plan.session.pipeline_params)
         refuse_root_below_round(
             f"{plan.label} of {plan.campaign_name}",
             plan.session.bound_resolution,

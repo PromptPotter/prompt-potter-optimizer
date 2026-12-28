@@ -2049,45 +2049,15 @@ export interface CurrentRound {
   nodes: Record<string, NodeBlock[]>;
 }
 
-/** A candidate of the round in flight, with its sample tape; the round read
+/** A candidate of the round in flight, with the cells it walked; the round read
  * serves its searchpoint. */
 export interface LiveCandidate {
   reading: ArmReading;
-  samples: DashboardSample[];
+  /** Each cell it walked, by its slot in the bank the cycle drew, in walk order. */
+  samples: number[];
   /** The positions of this arm's cells out now, oldest first; empty between its
    * walks. */
   open_cells: number[];
-}
-
-/** One scored sample as `dashboard.json` serves it, display-trimmed and one shape
- * in any state. */
-export interface DashboardSample {
-  /** The sample's slot in the bank the cycle drew, not its place in the walk. */
-  position: number;
-  /** What the sample IS (`Sample.key`). */
-  sample_key: string;
-  /** The grading verdict. */
-  status: 'HIT' | 'MISS' | 'ERR' | 'UNSC';
-  /** The graded per-cell score `status` is the verdict of; null on an errored row. */
-  fitness: number | null;
-  /** The deepest pipeline node the row reached; null where it names none. */
-  terminal_node: string | null;
-  /** Measurement reused from a prior identical searchpoint, not a fresh call. */
-  cached: boolean;
-  /** Seconds producing this row cost, summed off `step_timings`; null without them. */
-  cost_s: number | null;
-  /** Prediction, trimmed for display; empty on a verifier-graded row. */
-  predicted: string;
-  /** Ground truth, trimmed for display; empty declares a verifier-graded row. */
-  ground_truth: string;
-  /** `ground_truth` as a surface shows it (`scoring::ground_truth_text`). */
-  ground_truth_text: string;
-  /** Query, trimmed for display. */
-  query: string;
-  input_tokens: number | null;
-  output_tokens: number | null;
-  /** Input tokens the provider served off its prefix cache; null where unreported. */
-  cache_read_tokens: number | null;
 }
 
 /** One optimizer node's call in one round: what it was asked, what it answered
@@ -2749,8 +2719,6 @@ export interface SampleWalk {
   cursor: number;
   /** Each `ids` row's place around `cursor`, as `ids`. */
   places: ('measured' | 'just_measured' | 'now' | 'next' | 'queued')[];
-  /** Changes when the walk does — a new arm is a new axis. */
-  key: string;
 }
 
 /** The rounds a round-scoped surface may show. */
@@ -2899,7 +2867,7 @@ export interface RoundWarningRecord {
 }
 
 export interface FilesResponse {
-  campaign_id: string;
+  /** The ROOT hop's, the address the caller named; the files are the leaf's. */
   cycle_id: string;
   /** The cycle's files, then the campaign's, each by path segment, case folded
    * first: served in order. */
@@ -2918,12 +2886,7 @@ export interface FileEntry {
 }
 
 export interface FileContentResponse {
-  campaign_id: string;
-  cycle_id: string;
-  scope: 'cycle' | 'campaign';
-  path: string;
   size: number;
-  mtime: string;
   content_type: 'json' | 'markdown' | 'log' | 'text' | 'binary';
   /** UTF-8 text content; None when binary or oversized */
   content: string | null;
@@ -3123,7 +3086,6 @@ export interface HeadToHeadRow {
   swapped_in: string[];
   bench_set: BenchSet | null;
   guard: PairGuard;
-  treatment_digest: string;
   spend_metered: MeteredSpend | null;
   status: RunStatus;
   /** The campaign part its electing round chose on, by name; null before one. */
@@ -3133,7 +3095,6 @@ export interface HeadToHeadRow {
   bench_said: Said;
   calls: number | null;
   worked_s: number | null;
-  rounds: number;
 }
 
 /** The bench set and grader behind a headline; two compare only where
@@ -3285,19 +3246,15 @@ export interface ConfigKeys {
  * identical partition (same marginal). */
 export interface FactorReading {
   key: string;
-  kind: 'dataset' | 'config' | 'prompt_field';
   levels: FactorLevel[];
   confounded_with: string[];
-  note: string;
 }
 
 /** One factor level: its marginal pools every member's cells (never means); None
  * unpoolable or unscored. */
 export interface FactorLevel {
   level: string;
-  subjects: string[];
   estimate: Estimate | null;
-  n_cells: number | null;
 }
 
 /** The requested 2-D face of the factor cube; `marginalised` names every factor
@@ -3359,7 +3316,8 @@ export interface RankedEdit {
   campaign_id: string;
   campaign_label: string;
   label: string;
-  provenance: EffectProvenance[];
+  /** The candidate that ran it, by id, once per round it stood in. */
+  provenance: string[];
   /** Over its campaign's origin under the metric, on the cells both read; `family`
    * is Holm across edits. */
   reading: ReadPair | UnreadPair;
@@ -3367,14 +3325,6 @@ export interface RankedEdit {
    * read, their lifts over each adopted, summed; under any other metric,
    * `reading`'s. Null, and last, where neither was read. */
   rank: number | null;
-}
-
-/** Where one occurrence of an edit was measured on disk. */
-export interface EffectProvenance {
-  campaign_id: string;
-  cycle_id: string;
-  round: number;
-  candidate_id: string;
 }
 
 /** A re-opened check-in: its draft and what the last resolver turn left. */
@@ -4547,12 +4497,8 @@ export interface CellCandidate {
   candidate_id: string | null;
   /** Null in dataset scope. */
   round: number | null;
-  /** Null in dataset scope. */
-  cycle_id: string | null;
   /** No score report has landed for it, so its cells are a prefix of the walk. */
   live: boolean;
-  /** When the configuration was first measured; dataset scope only. */
-  created_at: string | null;
   /** The cycle whose evaluator grades its cells, as the answer read takes it. */
   graded_at: string;
 }
@@ -4648,8 +4594,6 @@ export interface CellSpan {
 export interface OriginListResponse {
   /** Runnable origins, newest first */
   origins: OriginEntry[];
-  /** Number of origins */
-  total: number;
   /** Campaigns whose manifest or ledger is unreadable: `origins` counts none of the
    * first and scores none. */
   unreadable: UnreadableEntry[];
@@ -4664,8 +4608,6 @@ export interface OriginEntry {
   dataset_name: string;
   /** Operator-supplied label, if any */
   label: string;
-  /** Dataset sample count; ``null`` if unmaterialized */
-  n_samples: number | null;
   /** Active campaigns minted from this origin */
   n_campaigns: number;
   /** The origin's C0 score, as its round 0 closed */
@@ -5443,7 +5385,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "93243419c7034ed7";
+export const SERVED_CONTRACT = "07cf713767bb2d11";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {

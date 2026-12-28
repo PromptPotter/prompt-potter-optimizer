@@ -553,7 +553,15 @@ class ManifestSelection:
 
     @property
     def steered_axes(self) -> dict[str, set[str]]:
-        return _steered_axes(self.node_members, self.llm_nodes)
+        """The steer's roster (`LlmNode.steers`) of each llm node, by the row of the member it lays on
+        (`_open_edges` refuses a roster holding none or two of a steered class)."""
+        stated = _llm_members(self.node_members)
+        out: dict[str, set[str]] = {}
+        for node in self.llm_nodes:
+            for target, keys in (stated[node].steers if node in stated else {}).items():
+                for row in (n for n, m in self.node_members.items() if isinstance(m, target)):
+                    out.setdefault(row, set()).update(keys)
+        return out
 
     def lever_schemas(self, node: str) -> dict[str, dict[str, Any]]:
         """Each lever *node*'s row declares, what an outer run may write there beyond its prompt, by its wire schema:
@@ -706,18 +714,6 @@ class ManifestSelection:
             manifest=stable_hash(values),
             behaviour=behaviour_key(self.name, self.members, self.directories),
         )
-
-
-def _steered_axes(members: Mapping[str, NodeMember], nodes: Iterable[str]) -> dict[str, set[str]]:
-    """The steer's roster (`LlmNode.steers`) of each llm node in *nodes*, by the row of the member it lays on
-    (`_open_edges` refuses a roster holding none or two of a steered class)."""
-    stated = _llm_members(members)
-    out: dict[str, set[str]] = {}
-    for node in nodes:
-        for target, keys in (stated[node].steers if node in stated else {}).items():
-            for row in (n for n, m in members.items() if isinstance(m, target)):
-                out.setdefault(row, set()).update(keys)
-    return out
 
 
 def _lever_keys(manifest: PipelineManifest, node: str) -> list[str]:
@@ -920,10 +916,9 @@ def manifest_file(root: Root, shipped: Path) -> Path:
     return root.shadow(_OWN_OPTIMIZERS / shipped.name / "pipeline.yaml", shipped / "pipeline.yaml")
 
 
-def _located(root: Root, name: str) -> tuple[Path, PipelineManifest | ManifestSwitch]:
-    directory = optimizer_directory(root, name)
-    path = manifest_file(root, directory)
-    return directory, _read_manifest(path, file_sig(path))
+def _authored(root: Root, name: str) -> PipelineManifest | ManifestSwitch:
+    path = manifest_file(root, optimizer_directory(root, name))
+    return _read_manifest(path, file_sig(path))
 
 
 def manifest_files(root: Root) -> list[Path]:
@@ -932,17 +927,15 @@ def manifest_files(root: Root) -> list[Path]:
 
 
 def _whole(root: Root, name: str) -> PipelineManifest:
-    _, authored = _located(root, name)
-    if isinstance(authored, ManifestSwitch):
+    if isinstance(authored := _authored(root, name), ManifestSwitch):
         raise _walk_refused(name, "a switch extends and swaps from whole manifests, never a switch.")
     return authored
 
 
 def _resolved(root: Root, name: str) -> PipelineManifest:
     """*name*'s manifest; a switch's swapped node brings its prompt, and its member its reply schema."""
-    _, authored = _located(root, name)
-    if not isinstance(authored, ManifestSwitch):
-        return _whole(root, name)
+    if not isinstance(authored := _authored(root, name), ManifestSwitch):
+        return authored
     base = _whole(root, authored.extends)
     prompts = dict(base.resolved_prompts)
     swapped: dict[str, tuple[str, ManifestNode]] = {}
@@ -965,7 +958,7 @@ def _resolved(root: Root, name: str) -> PipelineManifest:
     pipelines = {
         walk: [swapped[n][0] if n in swapped else n for n in walked] for walk, walked in base.pipelines.items()
     }
-    manifest = base.model_copy(
+    return base.model_copy(
         update={
             "name": authored.name,
             "version": authored.version,
@@ -976,7 +969,6 @@ def _resolved(root: Root, name: str) -> PipelineManifest:
             "resolved_prompts": prompts,
         }
     ).laid_over({swap.node: swap.config for swap in authored.swap.values()})
-    return manifest
 
 
 def _effort_floors(home: Path, schema: PipelineSchema) -> dict[str, str]:
@@ -998,9 +990,8 @@ def _select(
     gate: ArmGateMode,
     menu: tuple[str, ...],
 ) -> ManifestSelection:
-    _, authored = _located(root, name)
     read = [name]
-    if isinstance(authored, ManifestSwitch):
+    if isinstance(authored := _authored(root, name), ManifestSwitch):
         read += [authored.extends, *(swap.of for swap in authored.swap.values())]
     declared = _resolved(root, name)
     manifest = declared.laid_over({}, target.model_dump())

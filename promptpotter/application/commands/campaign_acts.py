@@ -3,7 +3,7 @@
 import asyncio
 import enum
 from collections.abc import Sequence
-from typing import Final, Self
+from typing import Self
 
 from promptpotter.application.commands.dispatcher import Dispatched
 from promptpotter.application.datasets.checkin_files import rows_first
@@ -152,10 +152,6 @@ def delete_dataset(dispatched: Dispatched[DeleteDatasetPayload]) -> None:
         delete_own_definition(stores.dataset_roots, name)
 
 
-# The refusal of a turn no draft owes; no door sends one to ask: the draft's read serves `turn_owed`.
-RESOLVER_NOT_OWED: Final = "resolver_not_owed"
-
-
 class TurnFailure(enum.StrEnum):
     """Why a paid check-in turn set nothing up, served as `resolver_failed`'s `details.cause` with
     its sentence: the exception's own text rides as its chained cause, never the operator's."""
@@ -195,7 +191,7 @@ async def resolve_origin(dispatched: Dispatched[ResolveOriginPayload]) -> Resolv
         raise ConflictError(
             "No check-in turn is owed: a turn already set this draft up, or its prompts are "
             "authored. Re-run the check-in to buy one.",
-            code=RESOLVER_NOT_OWED,
+            code="resolver_not_owed",
         )
     source = draft_source(stores, draft)
     served = await source_served(stores, source)

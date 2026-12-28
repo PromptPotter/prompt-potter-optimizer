@@ -77,9 +77,7 @@ class Launch:
     bank_facts: BankFacts
     # Ranked beside the bank's ground truths; empty where a connector owns the panel.
     answer_terms: tuple[str, ...] = ()
-    dataset_name: str | None = None
-    # Where `dataset_name` resolved at init, read; `None` where a launch measures no definition.
-    dataset: RunnableDefinition | None = None
+    dataset: RunnableDefinition
     # The L4 panel seat this launch runs (`inner/spawn.py::_laid_seat`); `None` for every other run.
     seat: Seat | None = None
     # What `on` bound (`wiring.py::bind_resolution`, an origin's bound values): it owns the schema; `None` until then.
@@ -147,9 +145,7 @@ class Launch:
 
     @property
     def measured_dataset(self) -> str:
-        if not self.dataset_name:
-            raise RuntimeError("session.dataset_name is unset — this session measures no dataset.")
-        return self.dataset_name
+        return self.dataset.name
 
     def max_pass_rows(self, kind: MeasurementRole) -> int:
         return MAX_SEAT_BENCH_ROWS if self.seat is not None and kind is MeasurementRole.BENCH else MAX_PASS_ROWS
@@ -295,10 +291,7 @@ class InnerSpawnContext:
     search_rows: Mapping[str, int] = field(default_factory=dict)
 
 
-def inner_spawn_of(session: Session) -> InnerSpawnContext | None:
-    """``None`` is a run measuring no definition."""
-    if session.dataset is None:
-        return None
+def inner_spawn_of(session: Session) -> InnerSpawnContext:
     client = session.backend_client
     panel = client.workload.experiment if client.connector.self_optimization else None
     if panel is None:

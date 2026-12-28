@@ -57,7 +57,7 @@ from promptpotter.shared.errors import (
 )
 from promptpotter.shared.measurement_context import MeasurementRole
 
-_FACE = Budget.amount(settings.HOST_COUPON.usd or 0.0, settings.HOST_COUPON.tokens or 0)
+_FACE = Budget(usd=settings.HOST_COUPON.usd or 0.0, tokens=settings.HOST_COUPON.tokens or 0)
 
 
 def _running(stores: Stores, registry: JobRegistry, reserve: Budget) -> None:

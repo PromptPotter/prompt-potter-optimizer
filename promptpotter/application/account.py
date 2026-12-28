@@ -203,15 +203,10 @@ def account_of(stores: Stores) -> User:
     return arrive(stores, device=None).user
 
 
-def account_read(stores: Stores) -> User | None:
-    """The account a read answers, writing nothing; ``None`` for one not opened yet."""
-    return stores.users.load()
-
-
 def account_or_opening(stores: Stores) -> User:
     """The limits and preferences the caller's account holds, writing nothing: one not opened yet
     holds what `arrive` would open it with."""
-    return account_read(stores) or _opening(stores.identity)
+    return stores.users.load() or _opening(stores.identity)
 
 
 def sign_in(stores: Stores, *, device: Device | None, claiming: bool = False) -> Arrival:

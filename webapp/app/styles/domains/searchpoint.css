@@ -51,7 +51,6 @@
 /* The outer signal under an L4 root's Leader (`OuterSignalPanel.tsx`). */
 .ov-head{margin:0 0 var(--space-6);font-size:var(--text-base);font-weight:600}
 .ov-latest{font-weight:700}
-.ov-interval-rows{display:flex;flex-direction:column;gap:1px;margin-top:var(--space-6)}
 .l4-readings{display:flex;flex-wrap:wrap;gap:var(--space-16);margin:var(--space-12) 0}
 .l4-readings dt{color:var(--color-text-secondary);font-size:var(--text-xs);text-transform:uppercase;letter-spacing:.03em}
 .l4-readings dd{font-weight:600;font-variant-numeric:tabular-nums}

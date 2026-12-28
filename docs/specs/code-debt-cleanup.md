@@ -41,6 +41,8 @@ A re-test of every row (12-28) struck these: nobody meets them, or nobody has se
   fixed at its start never cuts.
 - **An L4 run that needs it:** a knob for NPO's structure · a transcript window that names whose runs it reads · new behaviour of a
   knob shipped as a member of its own, so its branch moves no other arm's key.
+- **An account with more than some 20 campaigns:** each write in a running run costs an open page's campaign list about 6 ms a
+  campaign (355 ms at 60). A kept answer per campaign made that 59 ms for 64 lines more, and was not landed for it.
 - **Issue #100's definition:** an agent episode's hold against its bill is tested again with it, at `--max-usd 0.50`.
 - **Untidy, without a wrong answer:** the rename of `Stores` · one tunable in several maps, one optimizer node in five · the
   refusal value imports two others' words · a listed offer says less than its press refuses · a call key the backend never sends

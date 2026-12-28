@@ -23,7 +23,7 @@ from promptpotter.domain.ruler import AbilityReading
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.statistics import min_detectable_effect, rank_correlation, two_way_effect_sds
 
-_ORDER_CONFOUND_RHO = 0.9
+ORDER_CONFOUND_RHO = 0.9
 
 ComparabilityReason = Literal["one_ruler", "rulers_differ", "ruler_unstamped", "datasets_differ"]
 
@@ -146,13 +146,6 @@ class ArmReplicate(StrictModel):
     campaign_ids: list[str]
     level_spread: float
     n_instruments: int
-
-
-class OrderConfound(StrictModel):
-    """Run order against outcome: the ruler and caches move with the calendar, so WHEN confounds the subject."""
-
-    level_vs_order: float | None
-    order_confounded: bool
 
 
 def metric_reading(
@@ -348,12 +341,10 @@ def power(decomposition: EvidenceVariance | None, rows: list[SubjectReading]) ->
     )
 
 
-def order_confound(rows: list[SubjectReading]) -> OrderConfound | None:
-    """*rows* is already oldest-first, so the index IS the chronology."""
-    if len(rows) < 3:
-        return None
+def level_vs_order(rows: list[SubjectReading]) -> float | None:
+    """Run order against outcome: the ruler and caches move with the calendar, so WHEN confounds the subject.
+    *rows* is already oldest-first, so the index IS the chronology."""
     levels = [r.estimate.value for r in rows if r.estimate is not None]
-    level_rho = rank_correlation([float(i) for i in range(len(rows))], levels) if len(levels) == len(rows) else None
-    return OrderConfound(
-        level_vs_order=level_rho, order_confounded=level_rho is not None and abs(level_rho) >= _ORDER_CONFOUND_RHO
-    )
+    if not 3 <= len(rows) == len(levels):
+        return None
+    return rank_correlation([float(i) for i in range(len(rows))], levels)

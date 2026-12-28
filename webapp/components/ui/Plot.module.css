@@ -92,7 +92,7 @@
 .compact .label{justify-content:flex-end;padding-right:var(--space-6);font-family:var(--font-mono)}
 .compact .label strong{font-weight:400;color:var(--color-text-secondary)}
 /* Rotated: one lane per subject, the value axis across. */
-.rows{display:flex;flex-direction:column;gap:1px}
+.rows{display:flex;flex-direction:column;gap:1px;margin-top:var(--space-6)}
 .row{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--space-10);font-size:var(--text-sm);font-variant-numeric:tabular-nums}
 .rowLabel{flex:0 1 12ch;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--font-mono);
   font-size:var(--text-xs);color:var(--color-text-secondary)}

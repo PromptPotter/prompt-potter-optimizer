@@ -86,29 +86,6 @@ def merge_cells(values: dict[str, float], metric: MetricSpec) -> Estimate | None
     return Estimate(value=value, ci_lo=lo, ci_hi=hi, n=len(ordered), se=se, unit=metric.unit, form="lift")
 
 
-def _row(
-    key: str,
-    label: str,
-    unit: MeasurandUnit,
-    form: EstimateForm,
-    better: bool | None,
-    expr: str,
-    *,
-    binary: bool = False,
-    description: str,
-) -> MetricSpec:
-    return MetricSpec(
-        key=key,
-        label=label,
-        expression=expr,
-        unit=unit,
-        form=form,
-        binary=binary,
-        higher_is_better=better,
-        description=description,
-    )
-
-
 _DESCRIPTIONS = {
     "final_lift": "Where the seed's inner campaign ENDED on its paired-lift ladder: each pick's paired fitness lift over "
     "the prompt it was read against, summed from its own origin. Not the held-out lift the loop scores.",
@@ -146,19 +123,28 @@ def catalogue_for(
 ) -> tuple[MetricSpec, ...]:
     """The Fitness row reads the part *evaluator*, the grader, gives the role."""
     facts = evaluator.role("fitness")
-    fitness = _row(
-        MEASURAND,
-        "Fitness",
-        facts.unit,
-        "level",
-        True,
-        evaluator.part("fitness"),
+    fitness = MetricSpec(
+        key=MEASURAND,
+        label="Fitness",
+        unit=facts.unit,
+        form="level",
+        higher_is_better=True,
+        expression=evaluator.part("fitness"),
         binary=facts.binary,
         description="The value each cell was scored at, under the one formula every campaign here declares. A cell "
         "here is a sample, which has no origin of its own to lift over.",
     )
     channels = (
-        _row(key, label, units.get(name, "none"), form, better, name, description=_DESCRIPTIONS[key])
+        MetricSpec(
+            key=key,
+            label=label,
+            unit=units.get(name, "none"),
+            form=form,
+            higher_is_better=better,
+            expression=name,
+            binary=False,
+            description=_DESCRIPTIONS[key],
+        )
         for key, name, label, form, better in _ENTRIES
     )
     return tuple(m for m in (fitness, *channels) if m.expression in available)
@@ -186,13 +172,14 @@ def resolve_metric(
             raise BadRequestError(f"{CUSTOM_METRIC_PREFIX!r} was given no expression.")
         compiled = compile_metric(expression, available)
         return (
-            _row(
-                CUSTOM_METRIC_KEY,
-                expression,
-                unit_said(compiled, evaluator.facts, units),
-                "level",
-                None,
-                expression,
+            MetricSpec(
+                key=CUSTOM_METRIC_KEY,
+                label=expression,
+                unit=unit_said(compiled, evaluator.facts, units),
+                form="level",
+                higher_is_better=None,
+                expression=expression,
+                binary=False,
                 description="Composed from the channels this selection carries.",
             ),
             compiled,

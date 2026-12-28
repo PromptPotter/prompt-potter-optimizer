@@ -108,14 +108,6 @@ if TYPE_CHECKING:
     from promptpotter.application.optimizer_contract import Controller, NodeMember, Proposer, RaceSnapshot
 
 
-def own_rows(line: Sequence[Round], parent: ArmKey) -> CellSheet:
-    """Each sample's latest cell of *parent* ITSELF in the line's rounds, never another's and no origin-panel pass's."""
-    rows = NO_CELLS
-    for rr in line:
-        rows = rows.merged(rr.rows(parent))
-    return rows
-
-
 def line_series(closing: Round, prior: Sequence[Round], difficulty: DifficultyView) -> LevelSeriesRecord:
     """*closing*'s line read on the δ scale at its close, banked beside the close."""
     line = [*(rr for rr in prior if rr.round < closing.round), closing]
@@ -295,7 +287,7 @@ class BenchLineage(_BenchRead, Lineage):
         return tuple(individual for individual, _ in self._cycle.measured_pool().values())
 
     def own_rows(self, individual_id: str) -> CellSheet:
-        return own_rows(self._cycle.rounds, ArmKey(individual_id))
+        return self._cycle.in_run_cells.sheet(individual_id)
 
     @property
     def lift_levels(self) -> Mapping[str, float]:
@@ -318,7 +310,7 @@ class BenchLineage(_BenchRead, Lineage):
             rr = next(rr for rr in reversed(rounds) if key in rr.arms)
             arm = rr.arms[key]
             return pairs.member(
-                key, own_rows(rounds, key), name=arm_name(key, arm, rr.round), role=None, cut=walked_short(arm)
+                key, cycle.in_run_cells.sheet(key), name=arm_name(key, arm, rr.round), role=None, cut=walked_short(arm)
             )
 
         return pairs.read(

@@ -114,7 +114,6 @@ export function Criterion({
   summary,
   note,
   fields,
-  startRung = 0,
   className,
 }: {
   text: string;
@@ -136,10 +135,9 @@ export function Criterion({
   note?: ReactNode;
   // Each part's own text field, under "Formula and more".
   fields?: ReactNode;
-  startRung?: CriterionRung;
   className?: string;
 }) {
-  const [rung, setRung] = useState<CriterionRung>(startRung);
+  const [rung, setRung] = useState<CriterionRung>(1);
   // A slider at 0 has no other way to stay on screen.
   const [added, setAdded] = useState<readonly string[]>([]);
   const [typing, setTyping] = useState(false);

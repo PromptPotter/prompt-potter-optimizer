@@ -592,14 +592,6 @@ def read_json_tolerant[T](path: Path, read: Callable[[bytes], T]) -> T | None:
         return None
 
 
-def read_text_optional(path: Path) -> str:
-    try:
-        with open_text_robust(path) as f:
-            return f.read()
-    except FileNotFoundError:
-        return ""
-
-
 _YAML_FOLD_OVER = 90
 
 

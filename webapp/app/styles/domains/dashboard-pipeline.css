@@ -111,7 +111,7 @@
 .wf-hero-node.llm.wf-hero-node-multi.is-ring{width:100%;max-width:none}
 /* The top padding is glow room: `pulse-active` reaches 14px and the rail's own clip would shave the halo. */
 .wf-hero-multi-rail{max-width:100%;padding-top:var(--space-8);overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scroll-behavior:smooth}
-/* No height: one contradicting the strip's `height={CELL_H}` makes `meet` scale the level instead of shortening it. */
+/* No height: one contradicting the strip's `height={canvasH}` makes `meet` scale the level instead of shortening it. */
 .wf-hero-multi-svg{display:block;overflow:visible}
 .wf-hero-multi-svg .edge{stroke:var(--color-accent);stroke-opacity:.55;stroke-width:1.5;fill:none;filter:drop-shadow(0 0 3px var(--color-accent-glow))}
 .wf-hero-multi-svg .edge.kind-loop{stroke:var(--color-success);stroke-dasharray:5 3}

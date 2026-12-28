@@ -165,37 +165,7 @@ MEMBER_KINDS: frozenset[NodeKind] = frozenset(
 assert not (MEMBER_KINDS & THINKING_KINDS) and frozenset(NodeKind) >= MEMBER_KINDS
 
 
-ANSWER_TERMS = "answer_terms"
 ANSWER_TERMS_FILE = "answer_terms.txt"
-
-
-class PipelineDependency(FrozenModel):
-    """Surfaced to the operator as a missing input, never a hidden fabricated default."""
-
-    kind: str
-    node: str
-    title: str
-    hint: str
-
-
-def dependencies_from_node_roles(role_by_name: Mapping[str, NodeRole]) -> tuple[PipelineDependency, ...]:
-    deps: list[PipelineDependency] = []
-    candidate_sources = sorted(name for name, role in role_by_name.items() if role == NodeRole.CANDIDATE_SOURCE)
-    if candidate_sources:
-        served = ", ".join(candidate_sources)
-        deps.append(
-            PipelineDependency(
-                kind=ANSWER_TERMS,
-                node=served,
-                title="Answer terms",
-                hint=(
-                    f"The candidate-source stage ({served}) ranks each query against a target "
-                    "library. Drop the full target list (one entry per line, or a single-column "
-                    "CSV/Excel) so ranking isn't limited to the answers already in your data."
-                ),
-            )
-        )
-    return tuple(deps)
 
 
 class ObservationMapping(FrozenModel):

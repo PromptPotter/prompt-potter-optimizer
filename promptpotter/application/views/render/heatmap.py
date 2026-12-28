@@ -25,7 +25,7 @@ def render_hard_sample_heatmap(
 
     candidate_order, sample_order = view.candidate_order, view.ranked_keys
     row = view.positions
-    cells = {(c.candidate, c.sample_key): c.fitness for c in view.cells}
+    cells = {(candidate, key): fitness for candidate, key, fitness in view.cells}
     fitted = view.ruler.state == "fitted"
 
     label_w = max(_HEATMAP_LABEL_W, min(24, max(len(c) for c in candidate_order)))

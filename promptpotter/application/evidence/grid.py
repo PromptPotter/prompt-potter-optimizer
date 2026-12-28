@@ -1,5 +1,4 @@
 from collections.abc import Mapping
-from typing import Literal
 
 from promptpotter.application.evidence.metric_catalogue import MetricSpec, merge_cells
 from promptpotter.application.evidence.subjects import SubjectReading
@@ -16,19 +15,15 @@ class FactorLevel(StrictModel):
     """One factor level: its marginal pools every member's cells (never means); None unpoolable or unscored."""
 
     level: str
-    subjects: list[str]
     estimate: Estimate | None
-    n_cells: int | None
 
 
 class FactorReading(StrictModel):
     """A discovered varying factor; `confounded_with` names factors cutting the identical partition (same marginal)."""
 
     key: str
-    kind: Literal["dataset", "config", "prompt_field"]
     levels: list[FactorLevel]
     confounded_with: list[str]
-    note: str
 
 
 class FactorCell(StrictModel):
@@ -98,34 +93,23 @@ def factors(rows: list[SubjectReading], levels: Mapping[str, dict[str, str]], sp
     by_key = {r.key: r for r in rows}
     keys = sorted({k for lv in levels.values() for k in lv})
 
-    partitions: dict[str, frozenset[frozenset[str]]] = {}
-    for key in keys:
-        buckets: dict[str, set[str]] = {}
-        for subject, subject_levels in levels.items():
-            buckets.setdefault(subject_levels[key], set()).add(subject)
-        partitions[key] = frozenset(frozenset(v) for v in buckets.values())
+    grouped: dict[str, dict[str, list[str]]] = {key: {} for key in keys}
+    for subject in sorted(levels):
+        for key, level in levels[subject].items():
+            grouped[key].setdefault(level, []).append(subject)
+    cuts = {key: sorted(held.values()) for key, held in grouped.items()}
 
-    out: list[FactorReading] = []
-    for key in keys:
-        grouped: dict[str, list[str]] = {}
-        for subject, subject_levels in levels.items():
-            grouped.setdefault(subject_levels[key], []).append(subject)
-        readings: list[FactorLevel] = []
-        for level in sorted(grouped):
-            members = sorted(grouped[level])
-            estimate, n_cells = _pool(members, by_key, note, spec)
-            readings.append(FactorLevel(level=level, subjects=members, estimate=estimate, n_cells=n_cells))
-        out.append(
-            FactorReading(
-                key=key,
-                kind=("dataset" if key == _DATASET_FACTOR else "config" if "." in key else "prompt_field"),
-                levels=readings,
-                confounded_with=sorted(
-                    other for other in keys if other != key and partitions[other] == partitions[key]
-                ),
-                note=note,
-            )
+    out = [
+        FactorReading(
+            key=key,
+            levels=[
+                FactorLevel(level=level, estimate=_pool(members, by_key, note, spec)[0])
+                for level, members in sorted(held.items())
+            ],
+            confounded_with=[other for other in keys if other != key and cuts[other] == cuts[key]],
         )
+        for key, held in grouped.items()
+    ]
     # Separable first: the order served is the order a grid axis is offered in.
     return sorted(out, key=lambda factor: len(factor.confounded_with))
 

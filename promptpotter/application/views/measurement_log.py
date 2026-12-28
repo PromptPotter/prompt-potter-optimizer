@@ -267,7 +267,6 @@ def cycle_hard_samples(stores: Stores, hop: CycleHop, rounds: list[Round], confi
         (judging and judging.ruler) or "not_fitted",
         frontier=None if judging is None else judging.frontier(cells),
         slots=bank.position_of,
-        cycle_id=hop.cycle_id,
     )
 
 
@@ -358,7 +357,7 @@ def _dataset_view(stores: Stores, name: str, bank: Bank, scales: list[tuple[str,
     composites, thresholds = {part for part, _ in scales}, tuple(n_min for _, n_min in scales)
     if len(composites) != 1:
         lack: RulerLack = "composites_differ" if composites else "not_fitted"
-        return build_hard_samples((), lack, frontier=None, slots=bank.position_of, cycle_id=None)
+        return build_hard_samples((), lack, frontier=None, slots=bank.position_of)
     scope = RulerScope(part=composites.pop(), dataset=name)
     reach = RulerReach(version=stores.ruler.version(), own=None)
 
@@ -372,7 +371,7 @@ def _dataset_view(stores: Stores, name: str, bank: Bank, scales: list[tuple[str,
         if len(thresholds) == 1:
             # No election reads this scale, so it judges no one.
             ruler = judging_ruler(stores.ruler, scope, reach, (), n_min=thresholds[0]).ruler or "not_fitted"
-        return build_hard_samples(observations, ruler, frontier=None, slots=bank.position_of, cycle_id=None)
+        return build_hard_samples(observations, ruler, frontier=None, slots=bank.position_of)
 
     key = ("dataset_hard_samples", stores.ruler.path, scope, reach, bank.dataset_hash, thresholds)
     return derived(key, build)
@@ -477,7 +476,6 @@ def _cycle_cells(
             label=str(arm_name(arm_key, state, round_no).label),
             candidate_id=state.individual.id,
             round=round_no,
-            cycle_id=grader.at.cycle_id,
             live=live,
             graded_at=grader.address,
         )
@@ -506,9 +504,7 @@ def _dataset_cells(
         sheet = walked_rows(stores, [at for a in made if (at := a.cell.address) is not None], evaluator)
         if not sheet:
             continue
-        columns[key] = CellCandidate(
-            key=key, label=f"{entry.name} {key[:8]}", created_at=entry.created_at, graded_at=grader.address
-        )
+        columns[key] = CellCandidate(key=key, label=f"{entry.name} {key[:8]}", graded_at=grader.address)
         cells += _scope_cells(sheet, evaluator.facts, key, wanted)
     return columns, cells, ungraded
 

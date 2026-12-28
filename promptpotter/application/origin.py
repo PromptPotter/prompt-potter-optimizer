@@ -64,14 +64,6 @@ class CheckInSeat(contract.Sampler, contract.Proposer, contract.Selector):
         cells = self.cells
         return contract.RoundSamples(cells=cells, order=[], block_size=max(len(cells), 1))
 
-    def parent_read(self, _panel: contract.DrawSize) -> int:
-        """Round 0 has no parent to read."""
-        return 0
-
-    def adopted_read(self, _panel: contract.DrawSize) -> int:
-        """Nor an adopted to read against."""
-        return 0
-
     def opening(self, _ctx: NodeContext, bench: contract.RoundOpening) -> contract.RoundOpening:
         return replace(bench, arms=0)
 
@@ -198,9 +190,9 @@ _START_LAYER_LINEAGE: dict[StartLayer, str] = {
 
 def resolve_origin_opt_search_point(
     home: Path,
-    dataset: DatasetDefinition | None = None,
+    dataset: DatasetDefinition,
     *,
-    start: LaidSpan | None = None,
+    start: LaidSpan | None,
     pipeline_params: PipelineParams,
     schema: PipelineSchema,
 ) -> OptSearchPoint:

@@ -28,12 +28,12 @@ function withFields(obj: Schema, fields: Fields): Schema {
   return { ...obj, type: "object", properties: Object.fromEntries(fields) };
 }
 
-const leaf = (type: string): Schema => ({ type, description: "" });
+const LEAF: Schema = { type: "string", description: "" };
 
 function retyped(field: Schema, type: string): Schema {
   const description = str(field.description);
   if (type === "array") return { type, description, items: { type: "string" } };
-  if (type === "object") return { ...withFields({}, [["field", leaf("string")]]), description };
+  if (type === "object") return { ...withFields({}, [["field", LEAF]]), description };
   return { type, description };
 }
 
@@ -51,7 +51,7 @@ function branchOf(field: Schema): Schema | undefined {
 function withChild(field: Schema): Schema {
   const branch = branchOf(field);
   const kids = branch ? fieldsOf(branch) : [];
-  const next = withFields(branch ?? {}, [...kids, [freshName(kids.map(([k]) => k)), leaf("string")]]);
+  const next = withFields(branch ?? {}, [...kids, [freshName(kids.map(([k]) => k)), LEAF]]);
   return field.type === "array"
     ? { ...field, items: next }
     : { ...next, description: str(field.description) };
@@ -88,7 +88,7 @@ export function SchemaTreeEditor({
         variant="ghost"
         className="schema-add"
         onClick={() =>
-          onChange(withFields(schema, [...fieldsOf(schema), [freshName(names), leaf("string")]]))
+          onChange(withFields(schema, [...fieldsOf(schema), [freshName(names), LEAF]]))
         }
       >
         + field

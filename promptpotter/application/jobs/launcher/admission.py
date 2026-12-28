@@ -14,13 +14,12 @@ from promptpotter.application.jobs.launcher.opening import Opening, open_spend_b
 from promptpotter.application.jobs.quota import check_daily_quota, refused_place, slot_rate
 from promptpotter.application.jobs.registry import JobRegistry, launch_interrupted
 from promptpotter.application.optimizer_manifest import select_optimizer
-from promptpotter.application.pipeline_resolve import cycle_config, draft_source, home_files, source_config
+from promptpotter.application.pipeline_resolve import cycle_config, home_files
 from promptpotter.application.run_phase_control import RunBoundary, close_dead_bench
 from promptpotter.connectors import CONNECTORS
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignRefusedError, ceiling_meter
 from promptpotter.domain.campaign_config import CampaignConfig
-from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_kinds import filable
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.hierarchy import RunAdmission
@@ -659,9 +658,3 @@ def sends_on(stores: Stores, config: CampaignConfig, connector: Connector) -> tu
 def campaign_sends(stores: Stores, at: CampaignCycle) -> tuple[Send, ...]:
     """What a run or pass on *at* sends, under its resolved config and connector."""
     return sends_on(stores, cycle_config(stores, at).config, CONNECTORS.get(at.campaign.connector))
-
-
-def draft_sends(stores: Stores, draft: DraftFile) -> tuple[Send, ...]:
-    """What a Start sends, and who pays each."""
-    source = draft_source(stores, draft)
-    return sends_on(stores, source_config(stores, source), source.connector)

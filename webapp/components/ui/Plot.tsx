@@ -19,11 +19,6 @@ import { HoverCard } from "./HoverCard";
 import { ownPress } from "./press";
 import s from "./Plot.module.css";
 
-// The closed set of marks. `bar`, `stack`, `line` and `point` are a series' own; a ribbon is a dense
-// bar's interval, a whisker a roomy one's; `tick` draws a lane's own stops, `cell` its tiles, `link`
-// a tree's descent (`PlotLinks`).
-export type PlotMark = "bar" | "stack" | "line" | "point" | "ribbon" | "tick" | "cell" | "link";
-
 export interface PlotSeries<U extends string = string> {
   key: string;
   // served words, drawn in the one legend; `named: false` where a control beside the plot says them.
@@ -686,16 +681,14 @@ export function PlotRows({
   rows,
   domain,
   reference,
-  className,
 }: {
   rows: readonly PlotRow[];
   domain: PlotDomain;
   reference?: number;
-  className?: string;
 }) {
   const at = (v: number) => cssPct((v - domain[0]) / (domain[1] - domain[0]));
   return (
-    <div className={cx(s.rows, className)}>
+    <div className={s.rows}>
       {rows.map((row) => (
         <div key={row.key} className={cx(s.row, row.className)} style={row.ink ? ink(row.ink) : undefined}>
           <span className={s.rowLabel} title={row.title}>

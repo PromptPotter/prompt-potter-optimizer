@@ -52,7 +52,6 @@ from promptpotter.domain.records.lineage import CycleFinalRecord
 from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.run_standing import round_clocks
-from promptpotter.domain.spend import MeterAmount
 from promptpotter.domain.stop import CycleResult, RunEnd
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import SpendBook, require_spend_book
@@ -61,7 +60,6 @@ from promptpotter.infrastructure.store.io import write_text
 from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import utcnow_iso
-from promptpotter.shared.errors import NotFoundError
 
 
 def close_cycle(
@@ -129,18 +127,12 @@ def close_cycle(
             # A rebase's cut filed its stop in the step that moved its job off it (`bench/fork.py::cut_run_fork`).
             # Its hold closes at its job's exit, past the drain (`opening.py::Opening`).
             holds = None if cycle is None else cycle.resume_holds()
-            declare_run_stop(session, end, job_id=stops, resume_holds=holds)
+            store.declare_stop(
+                session.hop, run_stop_record(session, end, job_id=stops, resume_holds=holds), error=end.error
+            )
         return result
     finally:
         drain_cycle(session, entered)
-
-
-def declare_run_stop(session: Session, end: RunEnd, *, job_id: str, resume_holds: MeterAmount | None = None) -> None:
-    """THE door of a run's stop, declared where the run ENDS, never at the checkpoint that raised
-    it: its end as `run_stop.py::run_end` read it. A rebase's is filed by its cut, in the step that
-    lands its job on the fork (`bench/fork.py::cut_run_fork`)."""
-    record = run_stop_record(session, end, job_id=job_id, resume_holds=resume_holds)
-    session.store.campaigns.declare_stop(session.hop, record, error=end.error)
 
 
 @contextmanager
@@ -273,8 +265,8 @@ def job_run_mode(stores: Stores, job: Job) -> RunMode:
     seat) or its kind asks no mode."""
     if (command := job.command) is None:
         return RunMode()
-    if (record := stores.commands.book().filing(command.command_id)) is None:
-        raise NotFoundError(f"the command {command.command_id} job {job.job_id} acts for is gone")
+    record = stores.commands.book().filing(command.command_id)
+    assert record is not None, "its act read the command (`launching.py::job_act`)"
     return record.payload.mode if isinstance(record.payload, StartRunPayload | ForkCyclePayload) else RunMode()
 
 

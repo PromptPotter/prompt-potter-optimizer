@@ -41,7 +41,6 @@ export function ScoringSection({
 
   return (
     <Criterion
-      startRung={1}
       text={evaluator[composite] ?? ""}
       fitness={scaled}
       onText={weigh}

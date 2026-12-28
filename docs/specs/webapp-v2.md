@@ -6,24 +6,7 @@ the first thing this closes. Once it has shipped, this file is deleted.
 
 ## The root
 
-The webapp has no model of a view. A view is one of twelve families (`FAMILY_IDS` in `lib/address.ts`), and a family
-is a label and a hand-built pane. So each family grew its own frame, state store, renderer, detail and read-state
-branches, and showing N subjects at once grew into a second app (Compare). The same root shows up as:
-- **The x-axis comes from the canvas.** The bars' x-axis is read back from a chart.js canvas a frame late, so the
-  tree and the steps draw nothing until it arrives.
-- **Every kind of display has several renderers:**
-  - five for marks on a shared axis (chart.js, three SVG coordinate systems, CSS tile grids);
-  - four for measured cells;
-  - three trees;
-  - four legends;
-  - five view-level close buttons;
-  - at least twelve DETAIL mechanisms.
-- **Compare's writers are scattered**: eight call sites over five actions.
-- **State is not keyed by its subject.**
-  - "The value chosen on this subject" is hand-rolled nine times, as a global slot or a `useState` plus an owner
-    tag.
-  - Three state writes happen during render.
-  - One card's toggles live in at least six mechanisms.
+A view was a label and a hand-built pane, so each family grew its own frame, state, renderer and detail.
 
 ## The end state
 
@@ -106,15 +89,9 @@ A new field goes to one of these three, by that rule.
 - **What becomes a lane:**
   - the fitness bars, the paired tree and the steps;
   - spend, at round or candidate grain;
-  - the outer-signal intervals and `IntervalRow`, as the Plot rotated, one lane per subject;
+  - the outer-signal intervals, as the Plot rotated, one lane per subject;
   - evidence's per-cell charts, the sample trajectory, and the account activity chart.
 - **`RoundAxis` keeps its own layout:** it stays a tablist that reads and writes the round.
-- **chart.js and react-chartjs-2 leave.**
-  - Its tooltip and legend are already refused, and every annotation is a hand-written plugin.
-  - Kept, it costs those plugins, the theme re-ink bridge, the canvas mock in the tests, and a canvas with no
-    keyboard, for good.
-  - **Before chart.js is deleted,** measure SVG paint on the densest served cycle: one path per series, with label
-    thinning.
 
 ### Rows: one core for every list of rows
 
@@ -175,16 +152,12 @@ Around these four:
 ## Sequence
 
 Central pieces come first. Each served field lands in the step whose client-side mint it deletes.
-1. **View model**: subjects × reading × arrangement on the address. One Pane and the family rows as data have
-   landed (§ Already standing); the reading and the arrangement on the address are owed.
-2. **Plot**: the axis, the series registry, the arrangement and the cursor. The cost lane lands here, and chart.js
-   leaves.
+1. **View model**: subjects × reading × arrangement on the address. The reading on the address is owed.
+2. **Plot**: the arrangement and the cursor. The cost lane lands here.
    - Drawn here: each arm's billed spend, by kind, as the round bill is (the operator's word, 2026-12-04).
      - It is recorded and served ahead of this step, with the terminal door as its first reader.
      - The arm goes on each call's record, and the host arm on an L4 inner run's filing. That is a landing-key
        move.
-
-Rows, Compare into Leader and the one searchpoint Document have landed (§ Already standing).
 
 ## Must not regress
 
@@ -210,39 +183,7 @@ Rows, Compare into Leader and the one searchpoint Document have landed (§ Alrea
   - The feed-driven re-ask stays untouched, and I1–I12 hold.
   - An old deep link goes through the `retired` refusal, never a second reader.
 
-## Already standing
-
-As of 2026-12-04:
-- `ui/Lanes`, with its playhead;
-- the steps placed on the bars by `time-ray.ts::placeSteps`;
-- the Timeline family, deleted;
-- the state backbone (§ State's mechanisms 2 and 3, and the derived mask):
-  - the lens and the arrangement on the address;
-  - the keyed view store and its device scope;
-  - the address as a module store whose callers read slices;
-- a campaign's lineage holds only its own candidates, on the server and in the client. An inner run is its host
-  candidate's child subject, read at its own address;
-- an outer's lineage read outlines each inner campaign (`domain/hierarchy.py::InnerCampaignOutline`, with its
-  status and cycles), and every reader of an inner run reads it at its own address;
-- a filed round's rank, served on each arm (`ServedArm.rank`). A place the re-read parent held is a gap;
-- `ui/Pane`, the one frame of every view: the column's title, one toolbar row, one close, a read's state through
-  `ReadState`, and one detail slot;
-- the shell's one side panel (`ui/SideLayer`): a detail, the picked candidate, a node and, beside the chat, the samples
-  (`shell/families.tsx::laidOut`) are layers of it, the newest drawn. A phone and a host's page have none and draw a
-  detail in its column;
-- the family rows as data (`shell/families.tsx`): label, reading, glances and body, with a masthead door for every
-  family a column draws;
-- marks on a shared axis have one renderer, `ui/Plot` (SVG), on the axis `plot-axis.ts::plotAxis` derives from
-  served rows; chart.js is gone;
-- every list of rows draws on `ui/Rows` through `ui/DataTable`, `ui/Matrix` or `ui/Tree`.
-  The Heatmap is the matrix lens of Samples, and the Samples lens is kept in the view store.
-  - A rank on evidence rows is served (`read.py::RankedEdit.rank`). A rank is a score, and the column registry
-    must not ship a minted one.
-- Compare dissolved into Leader (below): the pins, the roster key, the roster table and the Evidence card, with the
-  pins inked in the bars. The channel stack and Compare's store are gone.
-  - Served with it: the resolved hierarchy address on the evidence subject reading.
-  - Served with it: the evidence verdict prose as `Said` rows.
-- one searchpoint Document (§ Graph and Document).
+## Owed to the Plot
 
 `Lanes` becomes the Plot's frame, and `placeSteps` the tick lane's derivation.
 
@@ -251,15 +192,4 @@ What changes from the working tree:
   moves `at`.
 - There, the steps after `at` are cut from the lane. Under this spec, they are drawn as ahead.
 
-### Compare dissolves into Leader
-
-- **One evidence read.** Leader reads evidence for [origin, pick, …pins], the call it already makes for two.
-- **Where its parts land:**
-  - The roster table sits under Leader.
-  - The Evidence card is Leader's detail: pairwise, intervals, power, factor grid, ranking, head-to-head.
-  - Pins are ink marks in the bars and the Forest.
-- **One writer.** The sidebar tick, the Candidates toggle and the map's add all become "pin".
-- **What goes:**
-  - the channel stack, with its second pick, second mask, second inspector and second Forest host;
-  - the config-edit overlay, which only turns numbers into `?`;
-  - the `compare` family.
+The config-edit overlay, which only turns numbers into `?`, goes.

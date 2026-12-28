@@ -84,10 +84,6 @@ async def held_out(dispatched: DispatchedToCycle[HeldOutPayload]) -> BenchScore:
     return await grade_line_bench(stores=dispatched.dispatcher.stores, at=dispatched.at, acting=dispatched.command_id)
 
 
-class BenchTriggerError(ConflictError):
-    """The bench pass cannot be sent for this cycle as it stands on disk."""
-
-
 async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) -> BenchScore:
     """Admitted exactly where the served status says so (``BenchScore.can_run``)."""
     async with paid_pass(
@@ -101,7 +97,7 @@ async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) ->
         asked = cycle_bench(stores, at)
         if asked.refusal is not None:
             held = "" if asked.held_by is None else f" Holder: {asked.held_by}."
-            raise BenchTriggerError(PASS_REFUSAL_INFO[asked.refusal] + held)
+            raise ConflictError(PASS_REFUSAL_INFO[asked.refusal] + held)
         standing = stores.campaigns.standing_rounds(at.hop, moment=None).rounds
         rounds = [standing[n] for n in sorted(standing)]
         async with open_diagnostic(stores, at) as session:

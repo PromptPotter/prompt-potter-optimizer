@@ -386,7 +386,7 @@ class MeParams(ReadParams, read=ReadKind.ME, route="/auth/me", framing="hashed",
 
     def answer(self, caller: Caller) -> account.MeResponse:
         stores = caller.stores
-        return account.me(stores, account.account_read(stores), configured=caller.providers)
+        return account.me(stores, stores.users.load(), configured=caller.providers)
 
 
 class BulletinsParams(

@@ -108,7 +108,6 @@ class SampleWalk(StrictModel):
     ids: list[int] = Field(description="The arm's rows it took, in the order it took them, then those out now.")
     cursor: int = Field(description="The cell in flight in `ids`, else the one after the last taken.")
     places: list[WalkPlace] = Field(description="Each `ids` row's place around `cursor`, as `ids`.")
-    key: str = Field(description="Changes when the walk does — a new arm is a new axis.")
 
 
 def walk_place(at: int, cursor: int) -> WalkPlace:
@@ -237,24 +236,21 @@ def _observed(state: LiveDashboard, *, live: bool) -> ArmName | None:
     return closed[-1].reading.arm if closed else None
 
 
-def _walk(state: LiveDashboard, hop: CycleHop, *, live: bool) -> SampleWalk | None:
+def _walk(state: LiveDashboard, *, live: bool) -> SampleWalk | None:
     """The newest arm with a cell out, on the cells it took then those out; ``None`` where no
     arm walks: `current_round` rows linger after a stop."""
-    current = state.current_round
-    walking = [c for c in current.candidates if c.open_cells]
+    walking = [c for c in state.current_round.candidates if c.open_cells]
     if not live or state.round_closed() or not walking:
         return None
-    row = walking[-1]
-    key = f"{hop.cycle_id}:{current.round}:{row.reading.arm.key}"
-    return sample_walk([s.position for s in row.samples], row.open_cells, key)
+    return sample_walk(walking[-1].samples, walking[-1].open_cells)
 
 
-def sample_walk(taken: list[int], out: list[int], key: str) -> SampleWalk:
+def sample_walk(taken: list[int], out: list[int]) -> SampleWalk:
     """The walk over the cells *taken*, then those *out* it has not taken, its cursor on the first out:
     one place per row."""
     ids = taken + [c for c in out if c not in taken]
     cursor = ids.index(out[0])
-    return SampleWalk(ids=ids, cursor=cursor, places=[walk_place(at, cursor) for at in range(len(ids))], key=key)
+    return SampleWalk(ids=ids, cursor=cursor, places=[walk_place(at, cursor) for at in range(len(ids))])
 
 
 class Compared(StrictModel):
@@ -774,7 +770,7 @@ def _serve(
         ),
         observed=None if observed is None else at(observed),
         selected=None if selected is None else at(selected),
-        walk=_walk(state, hop, live=live),
+        walk=_walk(state, live=live),
         round_axis=axis,
         held_call=held_call(run.producer, state.waiting_on if live else None),
         said=run_said(state.error, run, state.rounds[-1].health if state.rounds else None, producer_row(run.producer)),

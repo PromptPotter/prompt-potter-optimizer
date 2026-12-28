@@ -122,41 +122,22 @@ def find_divergences(record: MaskRecord, verdict: Verdict) -> DivergenceResult:
     divergences: list[Divergence] = []
     divergent: list[tuple[str, int]] = []
     forked_after: list[str] = []
+
+    def walk(cycle: MaskCycle, *, after: bool) -> None:
+        if after:
+            forked_after.append(cycle.cycle_id)
+        div_round: int | None = None
+        for rnd in cycle.rounds:
+            if after or div_round is not None:
+                divergent.append((cycle.cycle_id, rnd.round))
+            elif (parted := verdict(cycle, rnd)) is not None:
+                div_round = rnd.round
+                divergences.append(parted)
+        for child in sorted(children.get(cycle.cycle_id, []), key=lambda c: c.cycle_id):
+            # An unknown root round cannot be proven counterfactual.
+            rooted_after = div_round is not None and child.cut_round is not None and child.cut_round > div_round
+            walk(child, after=after or rooted_after)
+
     for root in sorted(roots, key=lambda c: c.cycle_id):
-        _walk(root, children, verdict, divergences, divergent, forked_after)
+        walk(root, after=False)
     return DivergenceResult(divergences=divergences, divergent=divergent, forked_after=forked_after)
-
-
-def _walk(
-    cycle: MaskCycle,
-    children: dict[str, list[MaskCycle]],
-    verdict: Verdict,
-    divergences: list[Divergence],
-    divergent: list[tuple[str, int]],
-    forked_after: list[str],
-) -> None:
-    div_round: int | None = None
-    for rnd in cycle.rounds:
-        if div_round is not None:
-            divergent.append((cycle.cycle_id, rnd.round))
-        elif (parted := verdict(cycle, rnd)) is not None:
-            div_round = rnd.round
-            divergences.append(parted)
-
-    for child in sorted(children.get(cycle.cycle_id, []), key=lambda c: c.cycle_id):
-        rooted_after = div_round is not None and child.cut_round is not None and child.cut_round > div_round
-        if rooted_after:
-            _mark_subtree_divergent(child, children, divergent, forked_after)
-        else:
-            # An unknown root round lands here too: it cannot be proven counterfactual.
-            _walk(child, children, verdict, divergences, divergent, forked_after)
-
-
-def _mark_subtree_divergent(
-    cycle: MaskCycle, children: dict[str, list[MaskCycle]], divergent: list[tuple[str, int]], forked_after: list[str]
-) -> None:
-    forked_after.append(cycle.cycle_id)
-    for rnd in cycle.rounds:
-        divergent.append((cycle.cycle_id, rnd.round))
-    for child in children.get(cycle.cycle_id, []):
-        _mark_subtree_divergent(child, children, divergent, forked_after)

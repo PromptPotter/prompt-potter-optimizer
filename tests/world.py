@@ -152,7 +152,6 @@ class World:
         no round run and no job admitted: its root cycle, for a fact reading what a mint writes."""
         self._lay(script := scripted(0))
         async with init_services(offered_dataset(self.stores, DATASET), stores=self.stores) as session:
-            assert session.dataset is not None, "a dataset session resolved its dataset"
             layers = ConfigLayers(session.dataset.campaign_layers, stated(script.config).stated)
             laid, config = laid_session(session, layers)
             running = await minted_now(laid, config)
