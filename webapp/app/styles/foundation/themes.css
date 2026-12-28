@@ -26,6 +26,7 @@
   --color-live-text:var(--color-text-primary);
   --color-warn:#55251D;
   --color-new:#1D4ED8;
+  --change-new-bg:#F3D98B; --change-new-text:#7A5600;
   /* No orange on the light surface: cobalt, oxblood, olive and ink. */
   --chart-series-1:var(--color-accent); --chart-series-2:var(--color-warn);
   --chart-series-3:#696047; --chart-series-4:#4f5bd5;

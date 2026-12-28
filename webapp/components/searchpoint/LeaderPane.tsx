@@ -19,7 +19,7 @@ import { RoundFacts } from "./RoundFacts";
 import { SearchpointDocument } from "./SearchpointDocument";
 import { WinnerStanding } from "./WinnerStanding";
 
-const FIRST_ASK: EvidenceAsk = { config: true };
+const FIRST_ASK: EvidenceAsk = {};
 
 // The viewed run's leader, read beside its origin and every pin in ONE evidence read; its Evidence is
 // the pane's one detail; at an L4 root, its outer signal under it. I1: until the viewed cycle's
@@ -94,7 +94,6 @@ export function LeaderPane() {
                         evidence?.metric.pairwise.find(
                           (p) => p.subject_a === leader.roster[0]?.subject && p.subject_b === pinned.key,
                         ) ?? null,
-                      read: leader.read,
                     }}
                   />
                 ),

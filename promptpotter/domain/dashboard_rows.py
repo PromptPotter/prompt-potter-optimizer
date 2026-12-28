@@ -1,5 +1,5 @@
 from collections import Counter
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any, Literal, get_args
 
 from pydantic import Field, computed_field
@@ -7,6 +7,7 @@ from pydantic import Field, computed_field
 from promptpotter.domain.arm_reading import ArmReading, sent_nothing
 from promptpotter.domain.arms import ArmState, Proposed, ReplyItem
 from promptpotter.domain.bench import BenchReading
+from promptpotter.domain.change import ChangedFrom, changed_from
 from promptpotter.domain.failures import ValidationFailure
 from promptpotter.domain.l4.proxies import PanelPrecision
 from promptpotter.domain.layer_fold import Unbounded
@@ -112,9 +113,14 @@ class ServedArm(FrozenModel):
     built_from: list[ReplyItem] = Field(
         description="The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did."
     )
+    changed_from: list[ChangedFrom] = Field(
+        description="What it changed, against its parent and against the start: one row where they are one, none on the start."
+    )
 
     @classmethod
-    def of(cls, address: str, reading: ArmReading, arm: ArmState, rank: int | None) -> ServedArm:
+    def of(
+        cls, address: str, reading: ArmReading, arm: ArmState, rank: int | None, *, held: Mapping[str, ArmState]
+    ) -> ServedArm:
         resolved = None if isinstance(arm, Proposed) else PipelineParams.model_validate(arm.resolved_params)
         return cls(
             address=address,
@@ -125,6 +131,7 @@ class ServedArm(FrozenModel):
             resolved_params=None if resolved is None else resolved.laid_nodes,
             validation_failures=arm.validation_failures,
             built_from=arm.built_from,
+            changed_from=changed_from(arm, held),
         )
 
 
