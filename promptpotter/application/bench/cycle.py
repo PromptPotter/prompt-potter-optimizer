@@ -16,7 +16,7 @@ from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.domain.arms import Broken, Concluded, Cut, PointContext, arm_end
 from promptpotter.domain.campaign import ceiling_meter
 from promptpotter.domain.campaign_config import CampaignConfig
-from promptpotter.domain.cycle_state import CYCLE_FACTS, StandingRounds
+from promptpotter.domain.cycle_state import CycleState, StandingRounds
 from promptpotter.domain.failures import RuntimeFailure, rf_dedup_key
 from promptpotter.domain.fitness_fold import arm_folds
 from promptpotter.domain.opt_search_point import OptSearchPoint
@@ -48,7 +48,7 @@ def _sibling_runtime_failures(session: Session) -> list[RuntimeFailure]:
     for hop in campaigns.campaign_cycle_hops(session.campaign_id):
         if hop == session.hop:
             continue
-        reason = campaigns.read(hop, CYCLE_FACTS, moment=moment).stop_reason
+        reason = campaigns.state(hop, CycleState.facts, moment=moment).stop_reason
         if reason is None or stop_reason_outcome(reason) is not StopOutcome.SUCCESS:
             continue
         rounds = campaigns.standing_rounds(hop, moment=moment).rounds

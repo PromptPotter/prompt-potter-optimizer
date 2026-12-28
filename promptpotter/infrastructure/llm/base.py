@@ -181,7 +181,7 @@ class LLMResponse(StrictModel):
         return Booked(self.sends).unread_sends
 
 
-# Per read gap: a reasoning model may think for minutes before its first byte.
+# Per send, its whole reply: a reasoning model may think for minutes before its first byte.
 WIRE_TIMEOUT_S = 600.0
 
 # A wait no read clock cuts short (a slow first byte, a remote cell) tells a dropped link from an

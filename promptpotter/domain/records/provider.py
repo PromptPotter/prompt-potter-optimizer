@@ -67,4 +67,3 @@ class FlightRecord(CycleRecord):
     affordable: int | None = None
     cell_usd: float | None = None
     waiting: FlightWaiting | None = None
-    backpressure: BackpressureReading | None = None

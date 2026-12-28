@@ -21,7 +21,7 @@ from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_effects import VerifySaturated
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import CYCLE_FACTS
+from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.paired_reading import ArmKey, ArmName, CellSetName, Estimate, MeasurandUnit, ReadingState
 from promptpotter.domain.phases import stop_refused
@@ -212,7 +212,7 @@ async def verify_candidate(
 
     budget = derive_verify_samples(
         round_cell_budget=round_cells,
-        rounds_unverified=round_num - (stores.campaigns.read(hop, CYCLE_FACTS).verified or 0),
+        rounds_unverified=round_num - (stores.campaigns.state(hop, CycleState.facts).verified or 0),
         unmeasured=len(unmeasured),
     )
     if samples is not None and samples > budget:
@@ -287,7 +287,7 @@ async def verify_on_saturation(
     # Asked here: the loop consults its own ceiling only at the next round boundary, after this.
     if budget_stop(require_spend_book("the saturation verify")) is not None:
         return
-    if not verify_due(round_num, session.store.campaigns.read(session.hop, CYCLE_FACTS).verified):
+    if not verify_due(round_num, session.store.campaigns.state(session.hop, CycleState.facts).verified):
         return
     try:
         await verify_candidate(session, candidate_id=winner_id, samples=None, strategy="random", seed=seed)

@@ -16,7 +16,7 @@ from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.command_payloads import UNARMED, LookaheadAbreast, LookaheadCells
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import CYCLE_FACTS, DASHBOARD, LEDGER_SPEND, LedgerSpend
+from promptpotter.domain.cycle_state import LEDGER_SPEND, CycleState, LedgerSpend
 from promptpotter.domain.dashboard_fold import ActiveNode, DashboardFacts, LiveDashboard, WaitingOn
 from promptpotter.domain.dashboard_rows import (
     AheadArm,
@@ -36,7 +36,6 @@ from promptpotter.domain.narration import LOOKAHEAD_WORDS, lookahead_axes
 from promptpotter.domain.origin_panel import LineRate, line_by_individual
 from promptpotter.domain.paired_reading import ArmKey, ArmName
 from promptpotter.domain.phases import (
-    PHASE_PAUSE_WORDS,
     PRODUCER_STATE_INFO,
     RUN_PHASE_INFO,
     ProducerReading,
@@ -276,9 +275,10 @@ class ServedDashboard(DashboardFacts):
     run_phase: RunPhase = Field(description="The cycle's phase, derived at the read, never the runner's declared one.")
     producer: ProducerReading = Field(description="The cycle's producer, derived with the phase.")
     admission: RunAdmission = Field(description="The verb the run control offers now, or why it offers none.")
-    pausing_note: str = Field(description="What a pause asked now waits on, as one sentence.")
     skip_refusal: str = Field(description="Why `skip-searchpoint` is refused; empty where it is admitted.")
-    stop: StopReading | None = Field(description="Why the cycle reads `paused` or `terminal`; null otherwise.")
+    stop: StopReading | None = Field(
+        description="Why the cycle reads `pausing`, `paused` or `terminal`; null otherwise."
+    )
     compared: Compared
     bench_line_n: int | None = Field(description="The rows every bench pass sends; null where none ran or they differ.")
     lookahead: SampleLookahead
@@ -315,14 +315,8 @@ class ServedDashboard(DashboardFacts):
 
 def producer_row(producer: ProducerReading) -> Said:
     """Read against the clock, so only the dashboard, never the listing, carries it."""
-    info, silent = PRODUCER_STATE_INFO[producer.state], producer.silent_for_s
-    clocked = "" if silent is None else f" for {duration_words(silent)}"
-    return Said(
-        key=f"producer_{producer.state.value}",
-        tone=info.tone,
-        label=info.label,
-        detail=None if info.detail is None else info.detail + clocked,
-    )
+    info = PRODUCER_STATE_INFO[producer.state]
+    return Said(key=f"producer_{producer.state.value}", tone=info.tone, label=info.label, detail=info.detail)
 
 
 def held_call(producer: ProducerReading, waiting: WaitingOn | None) -> Said | None:
@@ -357,7 +351,7 @@ def _addresser(stores: Stores, hop: CycleHop) -> Callable[[int, ArmKey], str]:
 def _ahead(stores: Stores, hop: CycleHop, state: LiveDashboard) -> list[AheadArm]:
     """The head's arms the moment *state* holds none of, in the head's order: its closed rounds, then its round in
     flight. Off the fold, never the served line, which a held series empties."""
-    head = stores.campaigns.read(hop, DASHBOARD)
+    head = stores.campaigns.state(hop, CycleState.dashboard)
     assert head is not None, "a moment folds off a head"
     owners = _addresser(stores, hop)
 
@@ -604,7 +598,7 @@ def _verify_offers(
     """What a verify buys of a row at most, priced off its own round's spend: the archive may hold more of it than its
     row does, so the pass may buy fewer."""
     search = len(drawn_partition(stores.campaigns, at.hop).search_ids)
-    verified, per_round, refused = stores.campaigns.read(at.hop, CYCLE_FACTS).verified or 0, 0, ""
+    verified, per_round, refused = stores.campaigns.state(at.hop, CycleState.facts).verified or 0, 0, ""
     try:
         per_round = resolved(stores, at).optimizer.round_cells(search)
     except OperatorInputError as exc:
@@ -719,8 +713,6 @@ def _serve(
         run_phase=run.run_phase,
         producer=run.producer,
         admission=admission,
-        pausing_note=f"Finishing {state.optimizer_step or PHASE_PAUSE_WORDS[state.phase]}"
-        " — will pause after the current sample.",
         skip_refusal=skip_refusal,
         stop=run.stop,
         compared=compared,
@@ -792,7 +784,7 @@ def served_dashboard(
     skip_refusal = run.skip_refusal.message if run.skip_refusal else ("" if skips else READ_ONLY.message)
 
     moment = None if at is None else Moment(CycleLayout(cycle_path).ledger, at)
-    state = stores.campaigns.read(hop, DASHBOARD, moment=moment)
+    state = stores.campaigns.state(hop, CycleState.dashboard, moment=moment)
     if state is None:
         return WarmingDashboard(
             campaign_id=hop.campaign_id,

@@ -11,7 +11,7 @@ from promptpotter.application.mask.load import replayed_under
 from promptpotter.application.mask.record import MaskCycle, MaskRecord, MaskRound
 from promptpotter.application.scoring.closed_rounds import closed_rounds
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import RESUMED_FROM_ROUND, StandingRounds
+from promptpotter.domain.cycle_state import CycleState, StandingRounds
 from promptpotter.domain.fork import ForkSpec, ForkTrigger
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.round import Round
@@ -75,7 +75,9 @@ async def resume_with_divergence_check(cycle: Cycle, mode: RunMode) -> CycleHop 
     # Decided on the round this run enters, before its rewind is written: a halt displaces nothing.
     rewind, accept = mode.from_round, mode.on_divergence == OnDivergence.ACCEPT
     resumed_from_round = (
-        campaign_store.read(hop, RESUMED_FROM_ROUND) if rewind is None else campaign_store.rewind_enters(hop, rewind)
+        campaign_store.state(hop, CycleState.resumed_from_round)
+        if rewind is None
+        else campaign_store.rewind_enters(hop, rewind)
     )
     evaluator = session.evaluator_setup.evaluator
     prior = closed_rounds(session.store, hop, evaluator, before_round=resumed_from_round, moment=None)

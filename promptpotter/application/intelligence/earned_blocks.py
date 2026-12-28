@@ -1,17 +1,80 @@
 from collections import defaultdict
 from collections.abc import Iterable
 from functools import partial
-from typing import Any, assert_never
+from typing import Any, NamedTuple, assert_never
 
 from promptpotter.application.pipeline_resolve import drawn_partition
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.paired_reading import MemberAddress
+from promptpotter.domain.cycle_state import StandingCloses
+from promptpotter.domain.opt_search_point import Locus
+from promptpotter.domain.optimizer_template import PROMPT_FIELDS
+from promptpotter.domain.paired_reading import MemberAddress, ReadingState, ReadPair
 from promptpotter.domain.records.partition import PartitionRecord
-from promptpotter.domain.scoring import ANSWER_SPACE_CAP
+from promptpotter.domain.records.rounds import RoundClosedRecord
+from promptpotter.domain.scoring import ANSWER_SPACE_CAP, WalkedCell
 from promptpotter.infrastructure.store.archive_queries import ArmOf, OpenAt, memory_scope, walked_answers
-from promptpotter.infrastructure.store.campaign_store import EARNED, CampaignStore, CampaignWalk, RoundsEarned
+from promptpotter.infrastructure.store.campaign_store import CampaignStore, CampaignWalk
+from promptpotter.infrastructure.store.read_model import LedgerSpan, read_fold
 from promptpotter.infrastructure.store.stores import Stores
+
+# instruction/problem_description are task-specific; the reply form is its evaluator's (`matchers.py::reply_form`).
+_REUSABLE_FIELDS: frozenset[str] = frozenset({"persona", "task_intent", "thinking_style"})
+assert set(PROMPT_FIELDS) >= _REUSABLE_FIELDS
+
+
+def _credible_lift(reading: ReadPair) -> float | None:
+    """Fitness, never the composite: blocks pool across campaigns, each pricing cells its own way."""
+    lift = reading.on_whole_set
+    if lift is None or lift.estimate.ci_lo is None or lift.estimate.ci_lo <= 0:
+        return None
+    return lift.estimate.value
+
+
+class _Earned(NamedTuple):
+    """An arm's credible lift over the individual it was READ against: a round's arms may have several parents."""
+
+    arm: MemberAddress
+    reference_id: str
+    lift: float
+
+
+class RoundEarned(NamedTuple):
+    """What a closed round earned (`_accumulate` pools it): its credible lifts in slot order, the cells it walked
+    (one a sample, none where no lift asks its answer space), and its individuals' reusable texts, which any round's
+    lift may be read against."""
+
+    lifts: tuple[_Earned, ...]
+    walked: tuple[WalkedCell, ...]
+    texts: dict[str, dict[Locus, str]]
+
+    @classmethod
+    def of(cls, closed: RoundClosedRecord) -> RoundEarned:
+        lifts = tuple(
+            _Earned(reading.b.address, reading.a.address.individual_id, lift)
+            for key in closed.proposed
+            if (reading := closed.vs_reference(key)) is not None
+            and reading.state is ReadingState.READ
+            and (lift := _credible_lift(reading)) is not None
+        )
+        walked = {cell[0]: cell for cells in closed.cells.values() for cell in cells} if lifts else {}
+        texts = {
+            arm.individual.id: {
+                Locus(node, field): text
+                for node, prompt in arm.individual.prompts.items()
+                for field, text in prompt.fields.items()
+                if field in _REUSABLE_FIELDS
+            }
+            for arm in closed.arms.values()
+        }
+        return cls(lifts, tuple(walked.values()), texts)
+
+
+type RoundsEarned = dict[int, RoundEarned]
+
+
+def _earned(closes: StandingCloses) -> RoundsEarned:
+    return {n: RoundEarned.of(closed) for n, closed in closes.value().items()}
 
 
 class CampaignSurvey:
@@ -30,7 +93,11 @@ class CampaignSurvey:
 
     def cycles(self, campaign: Campaign) -> Iterable[RoundsEarned]:
         for hop in self._store.campaign_cycle_hops(campaign.campaign_id):
-            if (rounds := self.walk.read(hop.campaign_id, partial(self._store.read, hop, EARNED))) is not None:
+            if (
+                rounds := self.walk.read(
+                    hop.campaign_id, partial(read_fold, LedgerSpan(self._store.ledger(hop)), StandingCloses, _earned)
+                )
+            ) is not None:
                 yield rounds
 
 

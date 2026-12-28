@@ -510,7 +510,7 @@ def _emit_live_windows() -> str:
         "// How often an open call beats (infrastructure/heartbeat.py::HEARTBEAT_INTERVAL_S).\n"
         f"export const HEARTBEAT_INTERVAL_S = {HEARTBEAT_INTERVAL_S:g};\n"
         "// The shortest silence between two ray steps worth marking. Mirror of\n"
-        "// infrastructure/run_state.py::RECENT_STEP_S, the window a producer reads `live` in.\n"
+        "// infrastructure/run_state.py::RECENT_STEP_S, the window a gap is ordinary in.\n"
         f"export const RECENT_STEP_S = {RECENT_STEP_S:g};"
     )
 

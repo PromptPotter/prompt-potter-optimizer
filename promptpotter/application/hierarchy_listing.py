@@ -30,7 +30,7 @@ from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus, SupersedeLine, supersede_walk
 from promptpotter.domain.cycle_line import CYCLE, last
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject, encode_cycle_path
-from promptpotter.domain.cycle_state import CYCLE_FACTS
+from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.dashboard_rows import run_said
 from promptpotter.domain.hierarchy import (
     CANDIDATE_STANDING_INFO,
@@ -334,9 +334,7 @@ def cycle_entry(
         span=HierarchySpan(opened_at=index.created_at, last_at=index.updated_at),
         facts=facts,
         said=run_said(
-            stores.campaigns.read(hop, CYCLE_FACTS, moment=None).error,
-            run,
-            index.rounds[-1].health if index.rounds else None,
+            stores.campaigns.state(hop, CycleState.facts).error, run, index.rounds[-1].health if index.rounds else None
         ),
         children=[],
     )

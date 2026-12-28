@@ -6,7 +6,7 @@ from promptpotter.application.scoring.closed_rounds import closed_rounds
 from promptpotter.application.session import drawn_bank
 from promptpotter.config.settings import APP_VERSION
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
-from promptpotter.domain.cycle_state import CYCLE_FACTS, LEDGER_SPEND
+from promptpotter.domain.cycle_state import LEDGER_SPEND, CycleState
 from promptpotter.domain.export import build_prompt_export
 from promptpotter.domain.run_standing import declared_selection
 from promptpotter.domain.spend_rows import MeteredSpend
@@ -28,7 +28,7 @@ class ExportProjection(Projection):
         stores, at = self._stores, self._at
         store, hop = stores.campaigns, at.hop
         index = store.load(hop, moment=None)
-        facts = store.read(hop, CYCLE_FACTS, moment=None)
+        facts = store.state(hop, CycleState.facts)
         standing = store.standing_rounds(hop, moment=None)
         series, bench = standing.level_series, facts.bench
         if (

@@ -7,7 +7,7 @@ from typing import NamedTuple
 from promptpotter.domain.arm_reading import fold_fitness_text
 from promptpotter.domain.arms import ArmState, Cut, Measured, arm_name
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import CYCLE_FACTS, StandingRounds
+from promptpotter.domain.cycle_state import CycleState, StandingRounds
 from promptpotter.domain.l4.inner_facts import InnerCellFacts, series_reason_head
 from promptpotter.domain.l4.proxies import floor_words
 from promptpotter.domain.opt_search_point import OptSearchPoint, candidate_delta
@@ -224,12 +224,12 @@ def inner_transcript(
         return _unread(ran)
     campaigns, root = ran
     line = campaigns.line(root)
-    stated = campaigns.read(line[-1], CYCLE_FACTS, moment=None)
+    stated = campaigns.state(line[-1], CycleState.facts)
     if stated.final is None or stated.stop_reason is None:
         return _unread(TranscriptUnread.UNCLOSED)
     head = _head(line[-1], stated.stop_reason, facts, floored=floored)
     spans = [
-        _Span(hop, campaigns.standing_rounds(hop, moment=None), campaigns.read(hop, CYCLE_FACTS, moment=None).minted)
+        _Span(hop, campaigns.standing_rounds(hop, moment=None), campaigns.state(hop, CycleState.facts).minted)
         for hop in line
     ]
     spent = [close for span in spans for close in span.own]

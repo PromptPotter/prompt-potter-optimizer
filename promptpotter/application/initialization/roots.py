@@ -8,7 +8,7 @@ from functools import partial
 from promptpotter.application.bench.line import live_cycle_run
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.cycle_paths import Subject
-from promptpotter.domain.cycle_state import CYCLE_FACTS
+from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.infrastructure.store.campaign_store import CampaignWalk
 from promptpotter.infrastructure.store.stores import Stores
@@ -57,7 +57,7 @@ def bare_name(root: Campaign) -> str:
 
 
 def start_of(stores: Stores, root: Campaign) -> CycleStart | None:
-    minted = stores.campaigns.read(root.root_hop, CYCLE_FACTS).minted
+    minted = stores.campaigns.state(root.root_hop, CycleState.facts).minted
     return None if minted is None else minted.start
 
 

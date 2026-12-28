@@ -58,9 +58,6 @@ export function RunControlButton() {
           +1
         </button>
       ) : null}
-      {run.pausing && run.running ? (
-        <Said tone="warn" label={run.pausingNote} live />
-      ) : null}
       {refused}
       {run.endedNote ? <Said tone="quiet" label={run.endedNote} live /> : null}
       <FailureLine failure={run.failure} />

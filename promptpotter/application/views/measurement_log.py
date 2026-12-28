@@ -36,7 +36,7 @@ from promptpotter.domain.cell_rows import (
     hit_spread,
 )
 from promptpotter.domain.cycle_paths import CycleHop, Subject, decode_cycle_path, encode_cycle_path
-from promptpotter.domain.cycle_state import BOUGHT_ANSWERS, STANDING_ROUNDS
+from promptpotter.domain.cycle_state import BOUGHT_ANSWERS, CycleState
 from promptpotter.domain.dashboard_rows import sample_status
 from promptpotter.domain.evaluator import Evaluator, role_ids
 from promptpotter.domain.fitness_fold import role_level
@@ -59,7 +59,7 @@ from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.archive_queries import OpenAt, buying_cycle, list_populations, load_population
 from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
-from promptpotter.infrastructure.store.read_model import Moment, derived, line_walks, read_line
+from promptpotter.infrastructure.store.read_model import Moment, derived, line_walks, read_state
 from promptpotter.infrastructure.store.stores import Stores, inner_tree, resolve_cycle_path
 from promptpotter.shared.errors import BadRequestError, ConflictError, NotFoundError, OperatorInputError
 
@@ -456,7 +456,7 @@ def _cycle_cells(
     cells over the line, then those *round* (else the line) filed."""
     cycle_dir, evaluator = cycle_dir_for(stores.base_dir, grader.at), grader.evaluator
     line = LineCells(stores, line_walks(cycle_dir, moment=moment), evaluator)
-    standing = read_line(cycle_dir, STANDING_ROUNDS, moment=moment)
+    standing = read_state(cycle_dir, CycleState.value, moment=moment)
     columns: dict[str, CellCandidate] = {}
     cells: list[ScopeCell] = []
     own: list[ScopeCell] = []

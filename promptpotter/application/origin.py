@@ -20,7 +20,7 @@ from promptpotter.domain.arms import ArmPosition, Concluded, Proposed
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import LaidSpan
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import CYCLE_FACTS
+from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.opt_search_point import OptSearchPoint, VariationMode
 from promptpotter.domain.phases import CampaignPhase, StopReason
 from promptpotter.domain.pipeline_overlay import overlay_is_locked_axis_only
@@ -124,7 +124,7 @@ async def origin_gate(ctx: RoundContext, result: Round, _cut: StopLoop | None) -
         words.append(f"{said.label}: {said.detail}")
     if config.optimization.origin_gate == "strict" and words and not origin_gate_passed(session, ctx.round_num):
         halt = StopReason.ORIGIN_GATE
-        if session.store.campaigns.read(session.hop, CYCLE_FACTS).resumed_ending is not halt:
+        if session.store.campaigns.state(session.hop, CycleState.facts).resumed_ending is not halt:
             raise StopLoop(halt, detail=" ".join(words))
         append_record(decision(OriginGatePass(by="resume"), "proceed", node=None, round=ctx.round_num))
     # Approved: the origin's bench pass, priced aside under the search's ceiling; the bench declared.

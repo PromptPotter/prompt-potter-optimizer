@@ -1,9 +1,8 @@
-import { useState } from "react";
 import { commands } from "@/lib/api";
 import { useCommand, type CommandFailure } from "@/lib/hooks/useCommand";
 import { useLaunch } from "@/lib/hooks/useLaunch";
 import { REFUSED_WITH_WORDS, type RunAdmission } from "@/lib/api/types";
-import { phaseWalks, refusalText, stopNote } from "@/lib/derivations";
+import { refusalText, stopNote } from "@/lib/derivations";
 import { useViewedDashboard } from "@/lib/state/dashboard";
 import { useViewed } from "@/lib/state/workspace";
 
@@ -11,9 +10,6 @@ interface RunControl {
   action: RunAdmission["offers"];
   running: boolean;
   pending: boolean;
-  // Pause clicked, `paused` not yet declared: the runner finishes the current sample first.
-  pausing: boolean;
-  pausingNote: string;
   failure: CommandFailure | null;
   label: string;
   noneReason: string | null;
@@ -32,26 +28,15 @@ export function useRunControl(): RunControl | null {
   const address = useViewed()?.address ?? null;
   const cmd = useCommand<"pause">("run-control", address);
   const launch = useLaunch<"start-run">("run-control", address);
-  // The address a pause was pressed on: its note is that cycle's alone.
-  const [pausedAt, setPausedAt] = useState<string | null>(null);
-
-  const runPhase = dash?.run_phase;
   const admission = dash?.admission;
   const action = admission?.offers ?? null;
   const stop = dash?.stop ?? null;
-
-  const [prevRunPhase, setPrevRunPhase] = useState(runPhase);
-  if (runPhase !== prevRunPhase) {
-    setPrevRunPhase(runPhase);
-    if (!phaseWalks(runPhase)) setPausedAt(null);
-  }
 
   if (!address) return null;
 
   const toggle = () => {
     if (action === null) return;
     if (action === "pause") {
-      setPausedAt(address);
       void cmd.run("pause", () => commands["pause"]({ address }));
       return;
     }
@@ -85,9 +70,6 @@ export function useRunControl(): RunControl | null {
     action,
     running: action === "pause",
     pending: cmd.pending !== null || launch.sending !== null,
-    // A refused pause retires the note, or it promises a wait that never ends.
-    pausing: pausedAt === address && cmd.failure === null,
-    pausingNote: dash?.pausing_note ?? "",
     failure: cmd.failure ?? launchFailure,
     label: admission?.label ?? "",
     // No dashboard yet: a warming cycle's launch is already in flight.

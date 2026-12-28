@@ -18,7 +18,7 @@ from typing import Any, ClassVar, NamedTuple, Protocol, cast, overload, runtime_
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from promptpotter.config.paths import short_form
-from promptpotter.domain.cycle_index import LineOwners, line_owners, supersede_walk
+from promptpotter.domain.cycle_index import CycleIndex, LineOwners, line_owners, supersede_walk
 from promptpotter.domain.cycle_line import (
     CAMPAIGN,
     CAMPAIGN_WALKS,
@@ -34,17 +34,7 @@ from promptpotter.domain.cycle_line import (
     RecordClasses,
     last,
 )
-from promptpotter.domain.cycle_state import (
-    CYCLE_FACTS,
-    CYCLE_FOLDS,
-    CYCLE_INDEX,
-    GRADED_PASSES,
-    OWN_ROUNDS,
-    STANDING_ROUNDS,
-    CycleState,
-    LedgerClock,
-    LineSaid,
-)
+from promptpotter.domain.cycle_state import CYCLE_FOLDS, GRADED_PASSES, CycleState, LedgerClock, LineSaid, index_of
 from promptpotter.domain.money_fold import Claimants, Money, MoneyFold
 from promptpotter.domain.pass_kinds import IndividualWalk, by_individual
 from promptpotter.domain.record_kinds import RECORDS
@@ -758,7 +748,7 @@ class LedgerIndex(_LineTail):
         return _tail_at(path, lambda: cls(path))
 
     def _reset(self) -> None:
-        self._chain: CycleState | None | object = _UNREAD
+        self._chain: dict[_Maker, LedgerFold[Any, Any] | None] = {}
         super()._reset()
         self._prefixes: OrderedDict[tuple[_Make, int], LedgerFold[Any, Any]] = OrderedDict()
 
@@ -766,12 +756,10 @@ class LedgerIndex(_LineTail):
         return _fresh(make, self._start(cast("_Make", make)))
 
     def _start(self, fold: _Maker) -> LedgerFold[Any, Any] | None:
-        """`CycleState`'s start, its chain's state at a fork's cut; every other fold starts empty."""
-        if fold is not CycleState:
-            return None
-        if self._chain is _UNREAD:
-            self._chain = _parent_state(self._path)
-        return cast("CycleState | None", self._chain)
+        """The start of a fold a fork carries on (`forked`), its parent's at the cut; every other starts empty."""
+        if hasattr(fold, "forked") and fold not in self._chain:
+            self._chain[fold] = _parent_fold(self._path, fold)
+        return self._chain.get(fold)
 
     @overload
     def view[V](self, fold: Callable[[], LedgerFold[Any, V]], until: int | None = None) -> V: ...
@@ -855,7 +843,7 @@ class LedgerIndex(_LineTail):
             self._queue.append((self._lines, raw, [h for h, _ in self._held.values()], None, told))
 
 
-_UNREAD = object()
+_FORKED = methodcaller("forked")
 # The cycle dirs whose chain this thread is starting: a mint naming one of them describes a cycle.
 _STARTING = threading.local()
 
@@ -873,8 +861,8 @@ def _first_mint(ledger: Path) -> CycleMintedRecord | None:
     return None
 
 
-def _parent_state(ledger: Path) -> CycleState | None:
-    """The state a fork's ledger starts from: its parent's at the cut, `CycleState.forked`."""
+def _parent_fold(ledger: Path, fold: _Maker) -> LedgerFold[Any, Any] | None:
+    """What a fork's ledger starts *fold* from: its parent's at the cut."""
     cycle_dir = CycleLayout.of_ledger(ledger).cycle_dir
     minted = _first_mint(ledger)
     parent = None if minted is None else minted.parent_cycle_dir(cycle_dir)
@@ -885,8 +873,8 @@ def _parent_state(ledger: Path) -> CycleState | None:
     starting: set[str] = _STARTING.__dict__.setdefault("dirs", set())
     try:
         _on_chain(starting, cycle_dir, parent)
-        index = LedgerIndex.of(CycleLayout(parent).ledger)
-        return index.view(CycleState, cut, read=CycleState.forked)
+        started: LedgerFold[Any, Any] = LedgerIndex.of(CycleLayout(parent).ledger).view(fold, cut, read=_FORKED)
+        return started
     finally:
         starting.discard(os.path.normcase(short_form(cycle_dir)))
 
@@ -933,6 +921,18 @@ def read_fold[F, T](span: LedgerSpan, fold: Callable[[], F], read: Callable[[F],
 _MINTED = last(CycleMintedRecord, CYCLE)
 
 
+def read_state[T](cycle_dir: Path, read: Callable[[CycleState], T], *, moment: Moment | None = None) -> T:
+    """THE read of a cycle's one state, by a *read* of `CycleState`'s own: its own ledger's alone, whose state is its
+    chain's, cut at *moment*."""
+    ledger = CycleLayout(cycle_dir).ledger
+    return read_fold(LedgerSpan(ledger) if moment is None else moment.span(ledger), CycleState, read)
+
+
+def read_index(cycle_dir: Path, *, moment: Moment | None = None) -> CycleIndex | None:
+    made = read_state(cycle_dir, index_of, moment=moment)
+    return None if made is None else made(cycle_id=cycle_dir.name)
+
+
 def fork_chain(cycle_dir: Path) -> list[LedgerSpan]:
     """A cycle's fork prefix, its root's first, each cut where its child forked, then its own: off its mints alone, so
     naming a chain opens no cycle's state."""
@@ -963,7 +963,7 @@ def _widest_walks(campaign_root: Path) -> list[LedgerSpan]:
 
 def supersede_line(cycle_dir: Path, moment: Moment | None = None) -> list[Path]:
     """*cycle_dir*, then each fork its line moved to (`cycle_index.py::supersede_walk`), as of *moment*."""
-    walk = supersede_walk(cycle_dir.name, lambda at: read_line(cycle_dir.parent / at, CYCLE_INDEX, moment=moment))
+    walk = supersede_walk(cycle_dir.name, lambda at: read_index(cycle_dir.parent / at, moment=moment))
     return [cycle_dir.parent / cycle_id for cycle_id in (cycle_dir.name, *walk.ahead)]
 
 
@@ -995,7 +995,7 @@ def scope_spans(scope: LineScope, at: Path) -> list[LedgerSpan]:
 
 
 def line_walks(cycle_dir: Path, *, moment: Moment | None) -> dict[str, list[IndividualWalk[WalkedCell]]]:
-    standing = read_line(cycle_dir, STANDING_ROUNDS, moment=moment)
+    standing = read_state(cycle_dir, CycleState.value, moment=moment)
     walks = [walk for close in standing.rounds.values() for walk in close.walks()]
     # Per round: one individual walked in two open rounds is two walks.
     for held in standing.held.values():
@@ -1121,8 +1121,8 @@ def fork_line_owners(cycle_dir: Path, moment: Moment | None = None) -> LineOwner
     """`line_owners` over *cycle_dir*'s fork chain as its ledgers stand at *moment*: each parent
     as of its child's cut, so an owner is its ledger under that bound."""
     ledger = CycleLayout(cycle_dir).ledger
-    own = read_line(cycle_dir, OWN_ROUNDS, moment=moment)
-    minted = read_line(cycle_dir, CYCLE_FACTS, moment=moment).minted
+    own = read_state(cycle_dir, CycleState.own_rounds, moment=moment)
+    minted = read_state(cycle_dir, CycleState.facts, moment=moment).minted
     parent = None if minted is None else minted.parent_cycle_dir(cycle_dir)
     below = None
     if minted is not None and parent is not None:

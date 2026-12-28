@@ -39,7 +39,7 @@ from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.cycle_index import supersede_walk
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import BENCH_PASSES, CYCLE_FACTS, LAUNCH_CLOCKS, TIMELINES, wall_clock_of
+from promptpotter.domain.cycle_state import BENCH_PASSES, LAUNCH_CLOCKS, TIMELINES, CycleState, wall_clock_of
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.fitness_fold import cell_channels_of, role_level
 from promptpotter.domain.fork import ForkTrigger
@@ -828,12 +828,12 @@ def live_cycle_run(stores: Stores, hop: CycleHop, *, launch: LaunchWord | None =
     index = stores.campaigns.load(hop, moment=None) if named else None
     standing = None if index is None else index.standing
     # A pass holds the cycle too: only the loop's hold is a run still selecting. Its job says so, as
-    # its phase cannot: a pass with a pause asked reads PAUSED.
+    # its phase cannot: a pass with a pause asked reads PAUSING.
     run = stores.campaigns.run_state(hop) if named else None
     attached = run is not None and run.producer.attached
     passing = attached and (held := stores.campaigns.holder(hop)) is not None and held.scoring
     if launch is None:
-        facts = stores.campaigns.read(hop, CYCLE_FACTS, moment=None) if named else None
+        facts = stores.campaigns.state(hop, CycleState.facts) if named else None
         ending, selecting = None if facts is None else facts.stop_reason, attached and not passing
     else:
         ending, selecting = launch.ending, launch.ending is None

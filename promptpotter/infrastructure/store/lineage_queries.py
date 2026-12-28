@@ -7,7 +7,7 @@ from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.arms import ArmState, GeneMatch
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath
-from promptpotter.domain.cycle_state import RECORD_ROUNDS
+from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.hierarchy import UnreadableEntry
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.round import Election, Round
@@ -136,7 +136,7 @@ class CycleRoundsRead(NamedTuple):
 
 def read_cycle(stores: Stores, hop: CycleHop, *, moment: Moment | None) -> CycleRoundsRead:
     """One cycle's own record: its arms in round and position order, read, and each round's election."""
-    standing = stores.campaigns.read(hop, RECORD_ROUNDS, moment=moment)
+    standing = stores.campaigns.state(hop, CycleState.record_rounds, moment=moment)
 
     def election_of(rnd: int) -> Election | None:
         if (election := standing.elections.get(rnd)) is not None:

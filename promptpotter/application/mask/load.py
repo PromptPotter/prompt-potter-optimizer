@@ -14,7 +14,7 @@ from promptpotter.domain.arms import ArmState, arm_elimination, is_electable, is
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import start_layer
 from promptpotter.domain.cycle_paths import CycleHop, Lens, lens_part
-from promptpotter.domain.cycle_state import OWN_ROUNDS
+from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.fitness_fold import part_level, role_level
 from promptpotter.domain.fork import lens_overrides
 from promptpotter.domain.paired_reading import ArmKey
@@ -53,7 +53,7 @@ def load_lineage_spine(stores: Stores, at: CycleHop) -> list[SpineCycle]:
         if climbed.parts and under.parts and climbed.parts != under.parts:
             continue
         # The cycle's OWN closes: a fork's lifted rounds are its parent's simulations.
-        own = frozenset(stores.campaigns.read(hop, OWN_ROUNDS).rounds)
+        own = frozenset(stores.campaigns.state(hop, CycleState.own_rounds).rounds)
         cycles.append(
             SpineCycle(
                 cycle_id=hop.cycle_id,

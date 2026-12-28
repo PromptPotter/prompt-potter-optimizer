@@ -40,7 +40,7 @@ fifth, and the lines of code did not fall. Read end to end on 2026-12-25:
 |---|---|---|
 | A **candidate** as served | one reading, completed by five later steps, no two doors the same; nine "which candidate" records in the browser | one served candidate: its address, its scores, its bill, its checks |
 | A **campaign's configuration** | one document, but four vocabularies for changing it, and a dataset's values kept in two places | one document; a start, a root, a fork and a check-in edit are each one layer of it |
-| A **run's state** | one fold, read through 34 named lines and seven scopes; a round spread over 25 collections | the state itself, with its rounds in it |
+| A **run's state** | one fold, and a fork's share of it read again off its parent's file; a round spread over 25 collections | the state itself, with its rounds in it |
 | A **start** | seven places that may refuse it; a slot first, the money later | one list of refusals an act; slot and money in one step |
 | A **held-out grade** | about 14 types | one reading, with its pair or the reason there is none |
 | A **tunable** | five maps in the file, three row types, six derived maps | one row, from the file to the page |
@@ -91,8 +91,7 @@ legs unchanged, unless its brief names a move, and writes its missing fact as a 
 
 1. **The candidate** (R40). First, because the export's bill is wrong today, it touches no stored event, and every page to
    come draws candidates: the chat's widgets, the comparison, the records.
-2. **The run's state** (R13): the ten named lines that only pick a part of the state, then the round as an object, alone,
-   with nothing else in flight on that file.
+2. **The run's state** (R13): the round as an object, alone, with nothing else in flight on that file.
 3. **The configuration** (R41): the dataset's one home first, then one patch at every door. It decides whether
    campaigns can be joined, split, copied and pooled as the trees they are: all four lay a layer on a document. It
    reopens the choice to file a fork's ask as it was asked, so the operator decides.

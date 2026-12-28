@@ -31,7 +31,7 @@ from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject
-from promptpotter.domain.cycle_state import DASHBOARD
+from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.dashboard_rows import ServedArm
 from promptpotter.domain.export import ExportTier
 from promptpotter.domain.hierarchy import HierarchySteps
@@ -105,7 +105,7 @@ def _closed(stores: Stores, at: CampaignCycle, round_num: int, *, moment: Moment
 
 def served_round(stores: Stores, hop: CycleHop, round_num: int, *, moment: Moment | None) -> RoundView | None:
     # One series: a round no file holds yet (the dashboard's `unfiled`) is the fold's, merged here.
-    state = stores.campaigns.read(hop, DASHBOARD, moment=moment)
+    state = stores.campaigns.state(hop, CycleState.dashboard, moment=moment)
     if state is not None and state.unfiled() == round_num:
         return RoundView(
             round=round_num, election=None, candidates=[*state.current_round.candidates], headline=None, unfiled=True

@@ -28,7 +28,7 @@ shipped `promptpotter/assets/datasets/`), a raw file path ([onboarding.md](refer
    runs: `python -m promptpotter cycles --attached` (`--inside <campaign>::<cycle>` for an L4 inner run's).
 2. `python -m promptpotter dashboard --campaign <id> [--cycle <id>]` (the served dashboard, `--json` for
    the body) + newest `rounds/round_NNNN.json`. Trust its `run_phase`, `pause` and `admission` (the verb
-   the cycle admits), never `dashboard.json`'s `declared_phase`.
+   the cycle admits).
 3. That cycle's `readout.log` tail.
 
 Then **one line**: `mode · what's live · next action`. Nothing before it. Node I/O:

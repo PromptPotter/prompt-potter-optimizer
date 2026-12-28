@@ -21,7 +21,7 @@ from promptpotter.application.session import Session, cycle_projections
 from promptpotter.domain.arms import Concluded
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
-from promptpotter.domain.cycle_state import RESUMED_FROM_ROUND, RUN_LIMITS
+from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.l4.inner_origin import inner_origin_of
 from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened, fold_fitness
 from promptpotter.domain.phases import CampaignPhase
@@ -106,7 +106,7 @@ def enter_cycle(
     hold = RunBoundary(store, session.hop)
     projecting = LedgerIndex.of(store.campaigns.ledger(session.hop)).projecting()
     try:
-        if store.campaigns.read(session.hop, RUN_LIMITS) is None:
+        if store.campaigns.state(session.hop, CycleState.limits) is None:
             raise RuntimeError(f"enter_cycle: the ledger of {session.hop} declares no run wiring")
         # Each joins at the line the index stands at; the dashboard is first written at a close.
         projecting.add(DashboardCheckout(CycleDir(store.campaigns.cycle_dir(session.hop))))
@@ -272,7 +272,7 @@ def close_init(cycle: Cycle) -> None:
                 cycle_id=session.cycle_id,
                 samples=len(partition.search),
                 bench_samples=len(partition.bench),
-                resumed_from_round=session.store.campaigns.read(session.hop, RESUMED_FROM_ROUND),
+                resumed_from_round=session.store.campaigns.state(session.hop, CycleState.resumed_from_round),
                 # Round 0 is built fresh by `Cycle.start`, so only later rounds count as cached.
                 cached_rounds=sum(1 for rr in cycle.rounds if rr.round > 0),
                 framing_keys=len(session.framing),

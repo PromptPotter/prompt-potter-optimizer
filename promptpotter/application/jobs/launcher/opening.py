@@ -11,7 +11,7 @@ from typing import Self
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.run_stop import run_end
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import CYCLE_FACTS
+from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.job import cuts_cycle
 from promptpotter.domain.phases import RunPhase, StopReason
 from promptpotter.domain.records.box import JobLanded, JobStarted
@@ -213,7 +213,7 @@ def untaken_parent(stores: Stores, hop: CycleHop) -> CycleHop | None:
     its withdrawal failed, or its process died between the mint and the take. The launch that next runs it takes it."""
     if (parent := _left_behind(stores, hop)) is None:
         return None
-    return None if hop.cycle_id in stores.campaigns.read(parent, CYCLE_FACTS).taken_forks else parent
+    return None if hop.cycle_id in stores.campaigns.state(parent, CycleState.facts).taken_forks else parent
 
 
 def _left_behind(stores: Stores, hop: CycleHop) -> CycleHop | None:

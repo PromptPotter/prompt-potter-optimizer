@@ -4,24 +4,19 @@ import secrets
 from collections.abc import Callable, Sequence
 from functools import partial
 from pathlib import Path, PurePosixPath
-from typing import Any, ClassVar, Literal, NamedTuple, Unpack
+from typing import Any, Literal, NamedTuple, Unpack
 
 from promptpotter.domain.campaign import CAMPAIGN_UNREAD, Campaign, CampaignCycle, CampaignEdit, LifecycleFilter
 from promptpotter.domain.campaign_config import LaidSpan
 from promptpotter.domain.command_events import CampaignRootRecord
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.cycle_index import CycleIndex
-from promptpotter.domain.cycle_line import CHAIN, CYCLE, Line, NamedSpan, RecordClasses, each_last, last
+from promptpotter.domain.cycle_line import CHAIN, CYCLE, Line, each_last, last
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop, CyclePath, Subject, WorkspaceDir, sibling_cycle_id
 from promptpotter.domain.cycle_state import (
-    CYCLE_FACTS,
-    CYCLE_INDEX,
     LINE_OWN_SPEND,
-    OWN_ROUNDS,
     RESOLVED_RUN,
-    RUN_LIMITS,
-    STANDING_BUDGET,
-    STANDING_ROUNDS,
+    CycleState,
     LedgerSpend,
     SpentSpan,
     StandingRounds,
@@ -32,20 +27,16 @@ from promptpotter.domain.dashboard_rows import RunLimits
 from promptpotter.domain.export import PromptExport, parse_prompt_export
 from promptpotter.domain.hierarchy import UnreadableEntry
 from promptpotter.domain.money_fold import Money
-from promptpotter.domain.opt_search_point import Locus
-from promptpotter.domain.optimizer_template import PROMPT_FIELDS
-from promptpotter.domain.paired_reading import MemberAddress, ReadingState, ReadPair
 from promptpotter.domain.phases import ProducerState, RunState, StopReason
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CutRead, CycleMintedRecord, CycleStart
 from promptpotter.domain.records.money import Hold, StandingBudgetRecord
-from promptpotter.domain.records.rounds import RoundClosedRecord, RoundEnteredRecord
+from promptpotter.domain.records.rounds import RoundEnteredRecord
 from promptpotter.domain.records.run_phase import ErrorRecord, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import EvaluatorBoundRecord, PipelineRead, ResolvedRunRecord
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_standing import LiftLevels, lift_levels
-from promptpotter.domain.scoring import WalkedCell
 from promptpotter.domain.spend import Bills, Budget, CeilingMeter
 from promptpotter.domain.strict_model import filed_dump
 from promptpotter.domain.value_tree import ValueLeaf
@@ -83,8 +74,10 @@ from promptpotter.infrastructure.store.read_model import (
     money_on,
     read_file,
     read_fold,
+    read_index,
     read_line,
     read_spans,
+    read_state,
     supersede_line,
 )
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
@@ -143,101 +136,6 @@ class StandingRoots(NamedTuple):
         """Each name taken in it, and the campaign id that holds it."""
         held = {name: root.campaign_id for name, root in self.held.items()}
         return held | {name: root.campaign_id for name, root in self.unread.items()}
-
-
-# instruction/problem_description are task-specific; the reply form is its evaluator's (`matchers.py::reply_form`).
-_REUSABLE_FIELDS: frozenset[str] = frozenset({"persona", "task_intent", "thinking_style"})
-assert set(PROMPT_FIELDS) >= _REUSABLE_FIELDS
-
-
-def _credible_lift(reading: ReadPair) -> float | None:
-    """Fitness, never the composite: blocks pool across campaigns, each pricing cells its own way."""
-    lift = reading.on_whole_set
-    if lift is None or lift.estimate.ci_lo is None or lift.estimate.ci_lo <= 0:
-        return None
-    return lift.estimate.value
-
-
-class _Earned(NamedTuple):
-    """An arm's credible lift over the individual it was READ against: a round's arms may have several parents."""
-
-    arm: MemberAddress
-    reference_id: str
-    lift: float
-
-
-class RoundEarned(NamedTuple):
-    """What a closed round earned (`earned_blocks.py` pools it): its credible lifts in slot order, the cells it walked
-    (one a sample, none where no lift asks its answer space), and its individuals' reusable texts, which any round's
-    lift may be read against."""
-
-    lifts: tuple[_Earned, ...]
-    walked: tuple[WalkedCell, ...]
-    texts: dict[str, dict[Locus, str]]
-
-    @classmethod
-    def of(cls, closed: RoundClosedRecord) -> RoundEarned:
-        lifts = tuple(
-            _Earned(reading.b.address, reading.a.address.individual_id, lift)
-            for key in closed.proposed
-            if (reading := closed.vs_reference(key)) is not None
-            and reading.state is ReadingState.READ
-            and (lift := _credible_lift(reading)) is not None
-        )
-        walked = {cell[0]: cell for cells in closed.cells.values() for cell in cells} if lifts else {}
-        texts = {
-            arm.individual.id: {
-                Locus(node, field): text
-                for node, prompt in arm.individual.prompts.items()
-                for field, text in prompt.fields.items()
-                if field in _REUSABLE_FIELDS
-            }
-            for arm in closed.arms.values()
-        }
-        return cls(lifts, tuple(walked.values()), texts)
-
-
-type RoundsEarned = dict[int, RoundEarned]
-
-
-def _below(rounds: RoundsEarned, entered: int | None) -> RoundsEarned:
-    return {n: held for n, held in rounds.items() if entered is None or n < entered}
-
-
-class EarnedRounds:
-    """What each round a ledger closed earned, by its last close standing: a start opens no old campaign's rounds."""
-
-    records: ClassVar[RecordClasses] = (CycleMintedRecord, RoundEnteredRecord, RoundClosedRecord)
-
-    def __init__(self) -> None:
-        self._rounds: RoundsEarned = {}
-        # The first round this ledger entered: its parent's rounds stand below it alone.
-        self._entered: int | None = None
-
-    def feed(self, record: CycleMintedRecord | RoundEnteredRecord | RoundClosedRecord) -> None:
-        if isinstance(record, RoundClosedRecord):
-            self._rounds[record.round] = RoundEarned.of(record)
-            return
-        # A fork's mint enters its cut.
-        entered = record.cut_round if isinstance(record, CycleMintedRecord) else record.round
-        if entered is not None:
-            self._rounds = _below(self._rounds, entered)
-            self._entered = entered if self._entered is None else min(self._entered, entered)
-
-    def value(self) -> tuple[int | None, RoundsEarned]:
-        return self._entered, dict(self._rounds)
-
-
-LedgerIndex.readers(EarnedRounds)
-
-
-def _stand(held: RoundsEarned, own: tuple[int | None, RoundsEarned], _: NamedSpan) -> RoundsEarned:
-    entered, rounds = own
-    return _below(held, entered) | rounds
-
-
-# What each round standing on a cycle's chain earned.
-EARNED: Line[tuple[int | None, RoundsEarned], RoundsEarned] = Line(EarnedRounds, dict, _stand, CHAIN)
 
 
 class CycleIndexProjection(Projection):
@@ -338,7 +236,7 @@ class CampaignStore:
     def declare_ended(self, hop: CycleHop, reason: StopReason) -> bool:
         """Ends a minted cycle on *reason*, where it has not ended; a vanished producer's only where its run is still
         owed (a pause since stands). Its caller asks first that no producer holds it (`holders.py::holder_of`)."""
-        facts = self.read(hop, CYCLE_FACTS, moment=None)
+        facts = self.state(hop, CycleState.facts)
         if facts.minted is None or facts.ended is not None:
             return False
         if reason is StopReason.PRODUCER_VANISHED and self.run_state(hop).producer.state is not ProducerState.SILENT:
@@ -381,6 +279,9 @@ class CampaignStore:
     def read[V, L](self, hop: CycleHop, line: Line[V, L], *, moment: Moment | None = None) -> L:
         """THE keyed read of a line at *hop*: the ledgers answering are the line's own scope's."""
         return read_line(self._line_at(hop, line), line, moment=moment)
+
+    def state[T](self, hop: CycleHop, read: Callable[[CycleState], T], *, moment: Moment | None = None) -> T:
+        return read_state(self.cycle_dir(hop), read, moment=moment)
 
     def _line_at(self, hop: CycleHop, line: Line[Any, Any]) -> Path:
         return self.campaign_root_dir(hop.campaign_id) if line.over.of_campaign else self.cycle_dir(hop)
@@ -615,7 +516,7 @@ class CampaignStore:
         remove_bare_dir(inner.workspace.parent)
 
     def load(self, hop: CycleHop, *, moment: Moment | None) -> CycleIndex | None:
-        return self.read(hop, CYCLE_INDEX, moment=moment)
+        return read_index(self.cycle_dir(hop), moment=moment)
 
     def lift_levels(self, hop: CycleHop) -> LiftLevels:
         """The line's paired-lift ladder, its one reader, off its closes: a fork's hold its parent's below its cut, so no
@@ -631,7 +532,7 @@ class CampaignStore:
         if minted.parent is None:
             make_dirs(self.campaign_root_dir(hop.campaign_id))
         make_dirs(self.cycle_dir(hop))
-        held = self.read(hop, CYCLE_FACTS, moment=None).minted
+        held = self.state(hop, CycleState.facts).minted
         if held is None:
             self.append(hop, minted)
         elif held != minted.model_copy(update={"timestamp": held.timestamp}):
@@ -646,7 +547,7 @@ class CampaignStore:
         self.append(hop, ArmActRecord(act=act))
 
     def standing_rounds(self, hop: CycleHop, *, moment: Moment | None) -> StandingRounds:
-        return self.read(hop, STANDING_ROUNDS, moment=moment)
+        return self.state(hop, CycleState.value, moment=moment)
 
     def rewind_enters(self, hop: CycleHop, after_round: int) -> int:
         if not self.ledger(hop).exists():
@@ -698,12 +599,12 @@ class CampaignStore:
             return "not on disk"
         if index.minted_as == "root":
             return "family root — deletion is for sibling stubs only"
-        own = self.read(hop, OWN_ROUNDS).rounds
+        own = self.state(hop, CycleState.own_rounds).rounds
         if own:
             return f"closed {len(own)} round(s) of its own — cycle ran real work"
         here = Path(os.path.normpath(cycle_dir))
         for other in self.campaign_cycle_dirs(hop.campaign_id):
-            minted = read_line(other, CYCLE_FACTS).minted
+            minted = read_state(other, CycleState.facts).minted
             if minted is not None and minted.parent_cycle_dir(other) == here:
                 return f"has descendant {other.name}"
         return None
@@ -780,7 +681,7 @@ class CampaignStore:
 
     def read_standing_budget(self, hop: CycleHop) -> StandingBudgetRecord:
         """Read live by the book at each send, so a running change binds its next one."""
-        return self.read(hop, STANDING_BUDGET)
+        return self.state(hop, CycleState.standing_budget)
 
     def claimer(self, hop: CycleHop) -> str | None:
         """The job whose claim of *hop*'s cycle the account's book filed last: its holder while in
@@ -814,7 +715,7 @@ class CampaignStore:
     def run_limits(self, at: CampaignCycle, *, offset: int | None = None) -> RunLimits | None:
         """The cycle's fold to *offset*, its campaign's ceiling laid over; ``None`` before its first wiring."""
         moment = None if offset is None else Moment(self.ledger(at.hop), offset)
-        folded = self.read(at.hop, RUN_LIMITS, moment=moment)
+        folded = self.state(at.hop, CycleState.limits, moment=moment)
         if folded is None:
             return None
         return folded.model_copy(update={"budget": folded.budget.over(self.read_campaign_ceiling(at.campaign))})

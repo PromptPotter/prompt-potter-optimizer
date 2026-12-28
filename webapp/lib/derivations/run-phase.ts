@@ -50,7 +50,7 @@ export function refusalText(refusal: RefusalSaid | null): string | null {
  * (served `stop_acts`) — a pause asked and not yet reached, where the run stops. */
 export function stopNote(stop: StopReading, acts: readonly NextAct[]): string {
   if (stop.stop_reason === null) {
-    return `${stop.said} — ${refusalText(RUN_PHASE_INFO.paused.refusal) ?? ""}`;
+    return `${stop.said} — ${refusalText(RUN_PHASE_INFO.pausing.refusal) ?? ""}`;
   }
   const next = withActs(STOP_REASON_INFO[stop.stop_reason].next_step, acts);
   return next ? `${stop.said} — ${next}` : stop.said;

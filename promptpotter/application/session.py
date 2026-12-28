@@ -20,7 +20,7 @@ from promptpotter.domain.campaign import Campaign, CampaignCycle, Purpose, ceili
 from promptpotter.domain.command_kinds import MINT_FRESH
 from promptpotter.domain.cycle_line import CYCLE, last
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import RESOLVED_RUN, RUN_LIMITS, STANDING_ROSTER
+from promptpotter.domain.cycle_state import RESOLVED_RUN, STANDING_ROSTER, CycleState
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.l4.cells import InnerCells, Seat
@@ -244,9 +244,9 @@ class Session(Launch):
         return PointContext(schema=self.bound_resolution.chain, framing=self.framing, demo=self.drawn.demo)
 
     def run_budget(self) -> Budget:
-        """THE budget a running cycle reads: its last declared wiring's (`RUN_LIMITS`), its standing
+        """THE budget a running cycle reads: its last declared wiring's (`CycleState.limits`), its standing
         axes over it, so a moved cap reads one way at every reader."""
-        wired = self.store.campaigns.read(self.hop, RUN_LIMITS)
+        wired = self.store.campaigns.state(self.hop, CycleState.limits)
         if wired is None:
             raise RuntimeError(f"a run's budget is read only past the wiring {self.hop} declares")
         return wired.budget.over(self.store.campaigns.read_standing_budget(self.hop).budget)

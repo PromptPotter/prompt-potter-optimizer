@@ -44,7 +44,7 @@ from promptpotter.domain.bench import BenchCurve
 from promptpotter.domain.command_payloads import ForkCyclePayload, StartRunPayload
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_result import CycleFinal
-from promptpotter.domain.cycle_state import CYCLE_TIMELINES, LEDGER_SPEND, RESUMED_FROM_ROUND, wall_clock_of
+from promptpotter.domain.cycle_state import CYCLE_TIMELINES, LEDGER_SPEND, CycleState, wall_clock_of
 from promptpotter.domain.fork import ConfigOverrides, RebaseRequest
 from promptpotter.domain.job import Job
 from promptpotter.domain.optimizer_state import StateSlice
@@ -107,7 +107,7 @@ def close_cycle(
             prompt_hashes=selected.prompt_hashes(),
             evaluator_id=evaluator.id,
             cycle_id=session.cycle_id,
-            resumed_from_round=store.read(session.hop, RESUMED_FROM_ROUND),
+            resumed_from_round=store.state(session.hop, CycleState.resumed_from_round),
             curve=curve,
         )
         standing = None if cycle is None else store.standing_rounds(session.hop, moment=None)
@@ -217,7 +217,7 @@ async def _run_line(
                     declare_round_allowance(
                         session.store,
                         session.hop,
-                        resumed_from_round=session.store.campaigns.read(session.hop, RESUMED_FROM_ROUND),
+                        resumed_from_round=session.store.campaigns.state(session.hop, CycleState.resumed_from_round),
                         step_rounds=session.run_grant().step_rounds,
                     )
                 book = require_spend_book("the bench's set-aside")

@@ -62,7 +62,7 @@ from promptpotter.domain.arms import Concluded, Proposed, arm_name
 from promptpotter.domain.campaign import CAMPAIGN_UNREAD, Campaign, CampaignCycle
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject, parse_pool, validate_path_component
-from promptpotter.domain.cycle_state import DASHBOARD, LEDGER_SPEND, STANDING_ROUNDS, StandingRounds
+from promptpotter.domain.cycle_state import LEDGER_SPEND, CycleState, StandingRounds
 from promptpotter.domain.narration import StandingArm
 from promptpotter.domain.opt_search_point import loci_text
 from promptpotter.domain.paired_reading import (
@@ -550,7 +550,7 @@ class _Located(NamedTuple):
     def graded(self) -> _Cycle:
         hop, graded_under = self.at.hop, resolved(self.stores, self.campaign.root_cycle).evaluator
         cells = LineCells(self.stores, line_walks(self.cycle_dir, moment=None), graded_under)
-        return _Cycle(self.stores, hop, self.stores.campaigns.read(hop, STANDING_ROUNDS), cells)
+        return _Cycle(self.stores, hop, self.stores.campaigns.standing_rounds(hop, moment=None), cells)
 
 
 # Each subject by its key: `None` for an address naming nothing, its fault for a campaign that does not read.
@@ -781,7 +781,7 @@ def _spend_to_round(
     candidate of it is served the empty bill under the dashboard's own rule (`DashboardCandidate.bill`); else unknown."""
     unread = [r for r in range(rnd + 1) if r not in by_round]
     if unread:
-        dashboard = stores.campaigns.read(hop, DASHBOARD)
+        dashboard = stores.campaigns.state(hop, CycleState.dashboard)
         if dashboard is None or not {row.round for row in dashboard.rounds}.issuperset(unread):
             return None
         rows = [row for row in dashboard.line if row.reading.arm.round in unread]
@@ -794,7 +794,7 @@ def _cycle_basis(
     stores: Stores, at: CampaignCycle, rnd: int
 ) -> tuple[SubjectCycle, JudgingRuler | None, BilledSpend | None]:
     campaign, hop = at.campaign, at.hop
-    scanned = stores.campaigns.read(hop, STANDING_ROUNDS)
+    scanned = stores.campaigns.standing_rounds(hop, moment=None)
     standing, series = scanned.rounds, scanned.level_series
     spent = stores.campaigns.spend(hop, LEDGER_SPEND)
     drawn = drawn_partition(stores.campaigns, hop)

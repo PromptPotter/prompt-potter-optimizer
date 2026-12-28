@@ -332,7 +332,7 @@ class ReadoutProjection(CheckinReadout):
         # Every entry point's readout ends on why, so no completion box repeats it; this block is
         # the stop's narration row.
         paused = state if isinstance(state, Paused) else None
-        facts = self._cycle.facts
+        facts = self._cycle.facts()
         head, *rest = stop_lines(
             state.stop_reason,
             detail=state.detail,

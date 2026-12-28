@@ -38,7 +38,7 @@ from promptpotter.application.session import Session
 from promptpotter.domain.arms import ArmState, Measured, Proposal, gene_sources, joined_items, leaves_reading
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.command_payloads import SubmittedArm
-from promptpotter.domain.cycle_state import CYCLE_FACTS, RESUMED_FROM_ROUND
+from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.failures import ValidationFailure, ValidationReason, failure_text
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, candidate_delta, loci_of
 from promptpotter.domain.paired_reading import ArmKey, ReadingState, RoundArm
@@ -299,11 +299,11 @@ async def _panel_gate(ctx: RoundContext, round_result: Round, cut: StopLoop | No
     if (halt := gate.tripped) is None:
         return
     campaigns, hop = ctx.cycle.session.store.campaigns, ctx.cycle.session.hop
-    resumed = campaigns.read(hop, CYCLE_FACTS).resumed_ending is halt.reason is StopReason.PANEL_HOLE
+    resumed = campaigns.state(hop, CycleState.facts).resumed_ending is halt.reason is StopReason.PANEL_HOLE
     # The launch's first round is the one that halted; a later round's holes halt it on their own.
     if (
         not resumed
-        or ctx.round_num != campaigns.read(hop, RESUMED_FROM_ROUND)
+        or ctx.round_num != campaigns.state(hop, CycleState.resumed_from_round)
         or any(sheet.fillable(cell) for sheet in gate.holed.values() for cell in sheet)
     ):
         raise halt

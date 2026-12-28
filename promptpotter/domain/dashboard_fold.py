@@ -31,7 +31,7 @@ from promptpotter.domain.l4.proxies import panel_precision
 from promptpotter.domain.narration import StandingArms, row_basis
 from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, ReadingState
 from promptpotter.domain.phase_acts import PassOpened, ProposeOpened, RowsRan, StepOpened
-from promptpotter.domain.phases import CampaignPhase, RunPhase
+from promptpotter.domain.phases import CampaignPhase
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.llm_calls import LLMCallRecord, LLMCallStartRecord
 from promptpotter.domain.records.passes import CellBeatRecord, PassGradedRecord, SampleScoredRecord, SampleStartedRecord
@@ -251,9 +251,6 @@ class DashboardFacts(StrictModel):
 
 
 class LiveDashboard(DashboardFacts):
-    # Says "running" forever after a kill: the answer is ``ServedDashboard.run_phase``.
-    declared_phase: RunPhase = RunPhase.RUNNING
-    optimizer_step: str | None = None  # served only as `ServedDashboard.pausing_note`
     # A FAILED stop's failure, else absent: served only as the run's pinned `said` row.
     error: ErrorRecord | None = None
     # The cycle entry serves both (`CycleEntryFacts.standing` / `elects_on`); the file keeps them.
@@ -263,7 +260,6 @@ class LiveDashboard(DashboardFacts):
     active: ActiveNode | None = None
     # The cell the open call holds; served only as `ServedDashboard.held_call`.
     waiting_on: WaitingOn | None = None
-    waiting_since: float | None = None
 
     # The look-ahead gauge, served only as `ServedDashboard.lookahead`.
     sample_lookahead_discards: int = 0
@@ -344,8 +340,8 @@ class DashboardFold:
         self._bench = BenchOpenFold()
         # The loop's own place, and the place inside the open bench bracket: the phase shown is the one
         # the bracket's fold picks (`_show`), so a bracket's exit, or the wiring closing a dead one, restores nothing.
-        self._loop: tuple[CampaignPhase, str | None]
-        self._in_bench: tuple[CampaignPhase, str | None] = (CampaignPhase.BENCH, None)
+        self._loop: CampaignPhase
+        self._in_bench = CampaignPhase.BENCH
         # Each arm's launch lines not answered replayed: no launch resets it, no entry displaces it.
         self._sends = ArmSends()
         # By kind and individual: no entry drops one, a pass measuring no round.
@@ -392,7 +388,7 @@ class DashboardFold:
             case RunWiringRecord():
                 self._wiring(record)
             case RunPhaseRecord():
-                self._run_phase(record)
+                self._ended = isinstance(record.state, Ended) or self._ended
             case BackendWarningRecord():
                 warned = [*self.state.recent_backend_warnings, record][-10:]
                 self.state.recent_backend_warnings = warned
@@ -427,34 +423,27 @@ class DashboardFold:
                 self._open_calls.pop(record.call_id, None)
 
     def _show(self) -> None:
-        self.state.phase, self.state.optimizer_step = self._in_bench if self._bench.value() else self._loop
+        self.state.phase = self._in_bench if self._bench.value() else self._loop
 
     def _wiring(self, record: RunWiringRecord) -> None:
         # What each launch declares, and clears of what the last left.
         declared = LiveDashboard.declared(record)
-        for name in (*declared.model_fields_set, "phase", "optimizer_step"):
+        for name in (*declared.model_fields_set, "phase"):
             setattr(self.state, name, getattr(declared, name))
         self.checks = {key: check.orphaned() for key, check in self.checks.items()}
-        self._loop = (self.state.phase, self.state.optimizer_step)
+        self._loop = self.state.phase
         self._sends.wired()
         self._launch()
-
-    def _run_phase(self, record: RunPhaseRecord) -> None:
-        if self.state.declared_phase == record.state.run_phase:
-            return
-        self.state.declared_phase = record.state.run_phase
-        self._ended = isinstance(record.state, Ended) or self._ended
 
     def _phase(self, record: PhaseRecord, was_open: bool) -> None:
         s = self.state
         act = record.act
         if self._bench.value() and not was_open:
             # Stopped included: `held-out` opens a pass outside any run, and the loop's place stands under it.
-            self._in_bench = (CampaignPhase.BENCH, None)
+            self._in_bench = CampaignPhase.BENCH
         elif record.step == "enter" and not self._ended:
-            # An optimizer's own phase (its llm node's) leaves the loop where it is, naming its step.
-            phase = CampaignPhase(record.phase) if record.phase in CampaignPhase else s.phase
-            place = (phase, act.activity if isinstance(act, StepOpened) else None)
+            # An optimizer's own phase (its llm node's) leaves the loop where it is.
+            place = CampaignPhase(record.phase) if record.phase in CampaignPhase else s.phase
             if self._bench.value():
                 self._in_bench = place
             else:
@@ -577,7 +566,6 @@ class DashboardFold:
         in_flight, allowed, most = self._flight if any(self._flight) else idle
         walking = arms.get(live, {})
         waiting_on: WaitingOn | None = None
-        waiting_since: float | None = None
         w = self._waiting
         opened = None if w is None else self._open_samples.get((w.individual_id, w.position))
         if w is not None and opened is not None:
@@ -585,7 +573,6 @@ class DashboardFold:
             if arm is not None and (held := walking.get(arm)) is not None:
                 label = arm_name(arm, held.state, live).label
             waiting_on = WaitingOn(label=label, position=w.position)
-            waiting_since = w.since
         oldest = next(iter(self._open_samples.values()), None)
         # Every node on this ledger is the optimizer's: a target's calls land on its own ledger.
         active = [*self._open_calls.values()] or [*self._open_phases.values()]
@@ -627,7 +614,6 @@ class DashboardFold:
                 "lookahead_affordable": self._affordable,
                 "cell_reserve_usd": self._cell_reserve_usd,
                 "waiting_on": waiting_on,
-                "waiting_since": waiting_since,
                 # The field holds one sender: the episode that has held longest.
                 "backpressure": backpressure,
             }

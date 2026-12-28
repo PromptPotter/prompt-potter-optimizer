@@ -7,7 +7,7 @@ from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign import Campaign, CampaignCycle
 from promptpotter.domain.command_kinds import MINT_FRESH, CommandKind, NextAct
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import MOVES_ROUNDS, OWN_ROUNDS
+from promptpotter.domain.cycle_state import MOVES_ROUNDS, CycleState
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pass_kinds import IndividualWalk, individual_cells
@@ -19,7 +19,7 @@ from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.store.archive_queries import walked_answers
 from promptpotter.infrastructure.store.io import unlink_robust, write_json
 from promptpotter.infrastructure.store.layout import ROUND_GLOB, round_number
-from promptpotter.infrastructure.store.read_model import Moment, Projection, derived, read_line
+from promptpotter.infrastructure.store.read_model import Moment, Projection, derived, read_state
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import NotFoundError
 from promptpotter.shared.measurement_context import RoleScope
@@ -159,7 +159,7 @@ class RoundFileProjection(Projection):
             self._sync()
 
     def _sync(self) -> None:
-        own = read_line(self._layout.cycle_dir, OWN_ROUNDS).rounds
+        own = read_state(self._layout.cycle_dir, CycleState.own_rounds).rounds
         landed = {n: at for n, close in own.items() if (at := close.at_offset) is not None}
         rounds = self._layout.rounds
         on_disk = sorted(rounds.glob(ROUND_GLOB)) if rounds.exists() else []

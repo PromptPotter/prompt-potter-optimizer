@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -481,9 +482,13 @@ class OpenAICompatibleClient:
 
     async def _post(self, body: dict[str, Any]) -> httpx.Response:
         http = wire_client(self._spec.base_url, timeout_s=self._spec.timeout)
-        reply = await http.post(
-            "chat/completions", json=body, headers={"Authorization": f"Bearer {self._key.secret.get_secret_value()}"}
-        )
+        sent = {"Authorization": f"Bearer {self._key.secret.get_secret_value()}"}
+        try:
+            # httpx bounds each read's gap alone, which a provider trickling its reply never trips.
+            async with asyncio.timeout(self._spec.timeout):
+                reply = await http.post("chat/completions", json=body, headers=sent)
+        except TimeoutError as exc:
+            raise httpx.ReadTimeout(f"no whole reply within {self._spec.timeout:.0f}s") from exc
         if not reply.is_success:
             # httpx's own message names the status alone; the provider's words are the diagnosis.
             raise httpx.HTTPStatusError(

@@ -47,9 +47,9 @@ def line_owners[T](
 
 
 class CycleIndex(FrozenModel):
-    """Folded off the ledger (`cycle_state.py::CYCLE_INDEX`), which the tree, the mask and the
+    """Folded off the ledger (`cycle_state.py::index_of`), which the tree, the mask and the
     evidence read; ``index.json`` is this written out. Its stop, end and failure are the cycle's
-    own records' (`cycle_state.py::CYCLE_FACTS`)."""
+    own records' (`cycle_state.py::CycleFacts`)."""
 
     cycle_id: str
     created_at: str

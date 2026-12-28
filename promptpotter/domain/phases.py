@@ -34,22 +34,6 @@ class CampaignPhase(enum.StrEnum):
     VERIFY = "verify"
 
 
-#: What a pause asked in each phase waits on; an optimizer's open step is named by its own name.
-PHASE_PAUSE_WORDS: Worded[CampaignPhase, str] = Worded(
-    {
-        CampaignPhase.INIT: "starting up",
-        CampaignPhase.ORIGIN: "scoring origin",
-        CampaignPhase.PROPOSE: "generating candidates",
-        CampaignPhase.MEASURE: "scoring samples",
-        CampaignPhase.SELECT: "the optimizer's step",
-        CampaignPhase.ADAPT: "the optimizer's step",
-        CampaignPhase.BENCH: "grading on the bench set",
-        CampaignPhase.VERIFY: "grading the verification pass",
-    }
-)
-assert set(PHASE_PAUSE_WORDS) == set(CampaignPhase)
-
-
 class StopReason(enum.StrEnum):
     """Why a cycle's run ended or paused."""
 
@@ -128,9 +112,11 @@ class RunPhase(enum.StrEnum):
     - ``starting``: a claimed launch past the queue, its process coming up.
     - ``running``: a process is attached and driving the cycle.
     - ``scoring``: a paid pass (bench, verify, noise floor) holds the cycle outside its loop.
+    - ``pausing``: a pause is asked or declared and its process runs on to its checkpoint.
     - ``paused``: the worker exited and the cycle stays active and resumable.
     - ``gate``: holding for the operator, at the round-0 origin gate or for a round's arms.
-    - ``detached``: active with no process holding its lock; derived at the read, never stored.
+    - ``minted``: cut, and no run of it ever declared itself.
+    - ``detached``: its last word was that it ran or held, and no process holds it: it died where it stood.
     - ``terminal``: the cycle finished, and its stop reason says why.
     """
 
@@ -138,8 +124,10 @@ class RunPhase(enum.StrEnum):
     STARTING = "starting"
     RUNNING = "running"
     SCORING = "scoring"
+    PAUSING = "pausing"
     PAUSED = "paused"
     GATE = "gate"
+    MINTED = "minted"
     DETACHED = "detached"
     TERMINAL = "terminal"
 
@@ -167,7 +155,7 @@ def stop_said(stop_reason: StopReason | None, *, cause: PauseCause | None, detai
     """A stop as every door words it: its label, a pause's its cause ("Paused by interrupt"), then
     what said so, in the declarer's own words."""
     if cause is not None:
-        label = f"Paused by {cause.value}"
+        label = f"{'Pause asked' if stop_reason is None else 'Paused'} by {cause.value}"
     else:
         assert stop_reason is not None, "a stop no pause caused names its reason"
         label = STOP_REASON_INFO[stop_reason].label
@@ -195,9 +183,7 @@ class ProducerState(enum.StrEnum):
     """Whether a process is attached to a cycle, and whether it is getting anywhere."""
 
     LIVE = "live"
-    # Attached, heartbeats alone past that window — legitimate while a cell is open.
-    IDLE = "idle"
-    # Attached, getting nowhere: no heartbeat, or only heartbeats past the wedge window, no cell open.
+    # Attached, getting nowhere: no line, not a heartbeat, inside the window every open call beats in.
     WEDGED = "wedged"
     # Attached and waiting on the operator at a gate; it appends nothing until answered.
     HELD = "held"
@@ -210,7 +196,7 @@ class ProducerState(enum.StrEnum):
     ABSENT = "absent"
 
 
-_APPENDING = frozenset({ProducerState.LIVE, ProducerState.IDLE, ProducerState.WEDGED})
+_APPENDING = frozenset({ProducerState.LIVE, ProducerState.WEDGED})
 
 # An open cell younger than this is an ordinary call; past it, a surface names it as the hold.
 CALL_HOLDS_AFTER_S = 10.0
@@ -227,8 +213,7 @@ class ProducerStateInfo(NamedTuple):
 PRODUCER_STATE_INFO: Worded[ProducerState, ProducerStateInfo] = Worded(
     {
         ProducerState.LIVE: ProducerStateInfo("live", "Running", None),
-        ProducerState.IDLE: ProducerStateInfo("live", "Running", None),
-        ProducerState.WEDGED: ProducerStateInfo("warn", "Run wedged", "heartbeats only"),
+        ProducerState.WEDGED: ProducerStateInfo("warn", "Run wedged", "no heartbeat for over 30s"),
         ProducerState.HELD: ProducerStateInfo("attention", "Waiting on the operator", None),
         ProducerState.SILENT: ProducerStateInfo(
             "warn", "Run went silent", "its producer is gone — Start relaunches from the last closed round"
@@ -241,27 +226,22 @@ PRODUCER_STATE_INFO: Worded[ProducerState, ProducerStateInfo] = Worded(
 
 
 class ProducerReading(FrozenModel):
-    """One cycle's producer as served: its state and its two server-measured clocks."""
+    """One cycle's producer as served: its state and its server-measured clock."""
 
     state: ProducerState
     attached: bool = Field(description="A process holds this cycle, running or launching it.")
     appending: bool = Field(description="That process is walking the loop, so the transient indicators are live.")
-    silent_for_s: float | None = Field(description="Seconds since the last non-heartbeat record, or null.")
     # Off the wire: its one reader is the served `held_call`, which words it.
     open_for_s: float | None = Field(None, exclude=True)
 
     @classmethod
-    def of(
-        cls, state: ProducerState, *, silent_for_s: float | None = None, open_for_s: float | None = None
-    ) -> ProducerReading:
+    def of(cls, state: ProducerState, *, open_for_s: float | None = None) -> ProducerReading:
         appending = state in _APPENDING
         open_s = open_for_s if appending else None
-        silent_s = silent_for_s if appending else None
         return cls(
             state=state,
             attached=appending or state in (ProducerState.HELD, ProducerState.CLAIMED),
             appending=appending,
-            silent_for_s=silent_s,
             open_for_s=open_s,
         )
 
@@ -439,18 +419,18 @@ RUN_PHASE_INFO: Worded[RunPhase, RunPhaseInfo] = Worded(
         RunPhase.RUNNING: RunPhaseInfo("Running", "●", "live", True, False, False, 1, "pause", None),
         # No loop walks it, so a skip or a look-ahead has nothing to spend; the one stop reaches it.
         RunPhase.SCORING: RunPhaseInfo("Scoring", "◐", "live", False, False, False, 1, "pause", None),
-        # Asked to pause, an attached producer runs on to its checkpoint.
-        RunPhase.PAUSED: RunPhaseInfo(
-            "Paused",
+        RunPhase.PAUSING: RunPhaseInfo(
+            "Pausing",
             "‖",
-            "quiet",
+            "live",
             False,
             False,
             False,
-            2,
-            "resume",
+            1,
+            None,
             worded_refusal("run_stopping", "Stopping at its next checkpoint."),
         ),
+        RunPhase.PAUSED: RunPhaseInfo("Paused", "‖", "quiet", False, False, False, 2, "resume", None),
         # Blocked on the operator, so it leads the dock; its act answers the arms it holds for. The verb
         # alone: a hold with no draft (authored) takes `arms`, one with drafts `keep` too, as its own line says.
         RunPhase.GATE: RunPhaseInfo(
@@ -466,9 +446,8 @@ RUN_PHASE_INFO: Worded[RunPhase, RunPhaseInfo] = Worded(
                 "run_held", "Holding for you — the chat says what it waits on.", NextAct(kind=CommandKind.SUBMIT_ARMS)
             ),
         ),
-        RunPhase.DETACHED: RunPhaseInfo(
-            "Detached", "⊘", "warn", False, False, False, 3, "start", worded_refusal("run_detached", "Producer gone.")
-        ),
+        RunPhase.MINTED: RunPhaseInfo("Not started", "○", "quiet", False, False, False, 3, "start", None),
+        RunPhase.DETACHED: RunPhaseInfo("Went silent", "⊘", "warn", False, False, False, 3, "start", None),
         RunPhase.TERMINAL: RunPhaseInfo(
             "Ended",
             "?",

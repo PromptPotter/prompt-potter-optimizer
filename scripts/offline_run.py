@@ -131,14 +131,7 @@ from promptpotter.domain.command_payloads import (
 )
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_paths import CycleHop, Subject, sibling_cycle_id
-from promptpotter.domain.cycle_state import (
-    CYCLE_FACTS,
-    CYCLE_INDEX,
-    LEDGER_SPEND,
-    OWN_ROUNDS,
-    STANDING_ROUNDS,
-    WALKED_ANSWERS,
-)
+from promptpotter.domain.cycle_state import LEDGER_SPEND, WALKED_ANSWERS, CycleState
 from promptpotter.domain.draft_edit import CampaignLayer, OptimizationOverrides
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.phases import StopReason, stop_reason_outcome
@@ -173,7 +166,7 @@ from promptpotter.infrastructure.store.io import (
     write_yaml,
 )
 from promptpotter.infrastructure.store.layout import CycleLayout
-from promptpotter.infrastructure.store.read_model import read_line
+from promptpotter.infrastructure.store.read_model import read_index, read_state
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores, inner_tree
 from promptpotter.presentation.cli import main as cli_main
@@ -857,14 +850,14 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
         workspace,
         rounds=rounds,
         # Each fork's end, and the rounds the line's forks ran between them from where each was cut.
-        fork_ends=[stores.campaigns.read(hop, CYCLE_FACTS, moment=None).stop_reason for hop in forks],
+        fork_ends=[stores.campaigns.state(hop, CycleState.facts).stop_reason for hop in forks],
         rounds_spent=sum(
             1
             for hop, index in cycles.items()
             for rnd in stores.campaigns.standing_rounds(hop, moment=None).rounds
             if rnd >= (1 if index.cut_round is None else index.cut_round)
         ),
-        line_end=stores.campaigns.read(session.hop, CYCLE_FACTS, moment=None).stop_reason,
+        line_end=stores.campaigns.state(session.hop, CycleState.facts).stop_reason,
         # The L1 sends L2's steer reached, and those offered the lever the node's wire withholds.
         steered=sum(L2_STEER.items() <= request.items() for request in sent),
         offered_rename=sum(SCHEMA_RENAME_PARAM in json.dumps(request) for request in sent),
@@ -1343,9 +1336,9 @@ async def run_l4_forked(workspace: Path, *, rows: int) -> None:
             raise SystemExit(f"offline run: the forking resume ended {result.end.reason}, never paused")
         fork = session.hop
         forked_at_init(stores, paused, fork)
-        paused_after = max(read_line(Path(stores.campaigns.cycle_dir(fork)), OWN_ROUNDS).rounds)
+        paused_after = max(read_state(Path(stores.campaigns.cycle_dir(fork)), CycleState.own_rounds).rounds)
         session, result = await launched(stores, fork)
-    own = sorted(read_line(Path(stores.campaigns.cycle_dir(fork)), OWN_ROUNDS).rounds)
+    own = sorted(read_state(Path(stores.campaigns.cycle_dir(fork)), CycleState.own_rounds).rounds)
     if session.hop != fork or len(own) < 2:
         raise SystemExit(f"offline run: the fork {session.hop.cycle_id} closed {own} of its own, not two rounds")
     print(f"the fork {fork.cycle_id} closed rounds {own}, paused after {paused_after}")
@@ -1836,7 +1829,7 @@ def _id_map(ledger: list[dict[str, Any]]) -> dict[str, str]:
 
 def _cycle_index(cycle: Path) -> CycleIndex:
     """A cycle the world left as a bare tree, folded off its chain as the store folds a hop's."""
-    index = read_line(cycle, CYCLE_INDEX)
+    index = read_index(cycle)
     assert index is not None, f"{cycle.name} ran without minting its cycle"
     return index
 
@@ -2066,8 +2059,8 @@ def extract(cycle: Path, bench: BenchScore | None) -> dict[str, Any]:
     ledger = _jsonl(cycle / ".runtime" / "cycle_events.jsonl")
     ids = _id_map(ledger)
     canon = Canon(ids, _cycle_labels(cycle))
-    facts = read_line(cycle, CYCLE_FACTS)
-    closes = read_line(cycle, STANDING_ROUNDS).rounds
+    facts = read_state(cycle, CycleState.facts)
+    closes = read_state(cycle, CycleState.value).rounds
     run = picked({
         **_cycle_index(cycle).model_dump(mode="json"),
         "stop_reason": facts.stop_reason,

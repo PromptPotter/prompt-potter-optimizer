@@ -8,7 +8,7 @@ from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import RUN_ENDS, budget_stop, kept_end, run_end
 from promptpotter.application.runner.round import execute_round, post_round, round_context, run_init
 from promptpotter.application.session import Session
-from promptpotter.domain.cycle_state import RESUMED_FROM_ROUND
+from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.phases import PauseCause, StopReason
 from promptpotter.domain.records.rounds import RoundEnteredRecord
 from promptpotter.domain.stop import RunEnd
@@ -48,7 +48,7 @@ async def run_round_loop(cycle: Cycle) -> RunEnd:
 
 
 async def _rounds(cycle: Cycle) -> RunEnd:
-    round_num = cycle.session.store.campaigns.read(cycle.session.hop, RESUMED_FROM_ROUND)
+    round_num = cycle.session.store.campaigns.state(cycle.session.hop, CycleState.resumed_from_round)
     # Round 0 counts toward no cap and no step pause.
     clean_rounds = round_num - 1
     try:
