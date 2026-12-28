@@ -167,7 +167,7 @@ def drafted_parts(draft: DraftFile, config: CampaignConfig, bank: Bank | None) -
     if bank is None or not isinstance(draft.basis, UploadBasis):
         return {}
     fitness, laid = config.graded_parts.fitness, config.evaluator
-    fit = [text for text in fitting_texts([s.ground_truth or "" for s in bank.samples]) if "predicted" in text]
+    fit = [text for text in fitting_texts(bank) if "predicted" in text]
     theirs = {n for n in (fitness, "fields") if draft.field_provenance.get(f"evaluator.{n}") is Provenance.CONFIRMED}
     if not fit or (fitness in theirs and laid.get(fitness) != FIELD_SHARE):
         return {}
@@ -186,15 +186,17 @@ def row_proposals(draft: DraftFile, pipeline: Resolution) -> list[RaisedCommand]
         patch = EditDraftPatch(fixed_answers=True)
         offered.append(RaisedCommand.of(draft.draft_id, patch, field, label, evidence))
     config = pipeline.cycle.config
-    # One proposal: a part over these golds is refused beside a `fitness` that grades none of them.
-    if drafted := drafted_parts(draft, config, pipeline.bank):
+    # One proposal: a part over these golds is refused beside a `fitness` that grades none of them. None beside a turn's
+    # for the same part, which quotes a person.
+    turned = {command.field for command in draft.resolution.raised}
+    drafted = drafted_parts(draft, config, pipeline.bank)
+    if drafted and (field := f"evaluator.{next(iter(drafted))}") not in turned:
         patch = EditDraftPatch.model_validate({"config": {"evaluator": drafted}})
         if part_refusal(pipeline, patch) is None:
             fitness, gold = config.graded_parts.fitness, f"every “{draft.column_ground_truth}”"
             running = f"the running {config.evaluator.get(fitness)!r} does not grade {gold}"
             evidence = running if fitness in drafted else f"{gold} names its fields"
             said = "; ".join(f"Take {n} out" if t is None else f"Score {n} by “{t}”" for n, t in drafted.items())
-            field = f"evaluator.{next(iter(drafted))}"
             offered.append(RaisedCommand.of(draft.draft_id, patch, field, said, evidence))
     return offered
 
@@ -309,9 +311,7 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
             below=source.layers._replace(campaign={}).folded().document.get("evaluator") or {},
             stated=None if source.dataset is None else source.dataset.fixed_answers,
             launch=launch_bound(account_wallet(stores), sends),
-            graders=fitting_texts(
-                [] if (bank := pipeline.bank) is None else [s.ground_truth or "" for s in bank.samples]
-            ),
+            graders=fitting_texts(pipeline.bank),
         ),
     )
 
