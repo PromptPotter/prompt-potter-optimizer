@@ -186,9 +186,10 @@ def feed_fold[T](fold: _Feeds[T], record: T, *, ledger: Path, offset: int, kind:
 logger = logging.getLogger(__name__)
 
 # What a process keeps of what it read: each line file's tail, by the bytes it read of it and never past `TAIL_MAX_BYTES`,
-# so no one file's age empties the rest, and each answer, by its own bytes (`ANSWER_BYTES` where it does not pickle).
-KEPT_MAX_BYTES = 64 << 20
-TAIL_MAX_BYTES = KEPT_MAX_BYTES // 4
+# so no one file's age empties the rest, and each answer, by its own bytes (`ANSWER_BYTES` where it does not pickle), on a
+# shelf of its own: a tail weighs a hundred times the answer it leaves, and would take it along.
+TAILS_MAX_BYTES = 48 << 20
+TAIL_MAX_BYTES = ANSWERS_MAX_BYTES = 16 << 20
 ANSWER_BYTES = 32 << 10
 PREFIXES_MAX = 16
 # How many of the reads a ledger was last asked its tail answers as it leaves (`LedgerIndex.asked`).
@@ -207,11 +208,12 @@ class _Answer(NamedTuple):
         return self.sig == sig and not any(path.exists() for path in self.awaited)
 
 
-# Guards the four below, only while one moves: never a file.
+# Guards what is below, only while one moves: never a file.
 _KEPT_LOCK = threading.RLock()
-# The last used last, each beside its weight: a tail at its key, its path or (path, fold); an answer at its own.
-_KEPT: OrderedDict[Hashable, tuple[_LineTail | _Answer, int]] = OrderedDict()
-_WEIGHT = 0
+# The last used last: each tail beside its weight, at its path or (path, fold); each answer at its own key.
+_TAILS: OrderedDict[Hashable, tuple[_LineTail, int]] = OrderedDict()
+_ANSWERS: OrderedDict[Hashable, _Answer] = OrderedDict()
+_TAILS_BYTES = _ANSWERS_BYTES = 0
 # Every tail any holder still has, kept or not: a key has one tail while one lives, so what a holder joins to its tail
 # (a projection) is on the tail the next append is given.
 _LIVING: weakref.WeakValueDictionary[Hashable, _LineTail] = weakref.WeakValueDictionary()
@@ -231,43 +233,50 @@ def _tail_at[I: _LineTail](key: Hashable, make: Callable[[], I]) -> I:
     return cast("I", tail)
 
 
-def _keep(key: Hashable, held: _LineTail | _Answer, size: int) -> None:
-    global _WEIGHT
+def _keep(key: Hashable, tail: _LineTail, size: int) -> None:
+    global _TAILS_BYTES
     with _KEPT_LOCK:
-        _WEIGHT += size - _KEPT.pop(key, (None, 0))[1]
-        _KEPT[key] = held, size
+        _TAILS_BYTES += size - _TAILS.pop(key, (None, 0))[1]
+        _TAILS[key] = tail, size
+
+
+def _leave(key: Hashable, answer: _Answer) -> None:
+    global _ANSWERS_BYTES
+    with _KEPT_LOCK:
+        _ANSWERS_BYTES += answer.size - (0 if (held := _ANSWERS.pop(key, None)) is None else held.size)
+        _ANSWERS[key] = answer
+        while _ANSWERS_BYTES > ANSWERS_MAX_BYTES and len(_ANSWERS) > 1:
+            _ANSWERS_BYTES -= _ANSWERS.popitem(last=False)[1].size
 
 
 def _answered(key: Hashable) -> _Answer | None:
     with _KEPT_LOCK:
-        if key not in _KEPT:
-            return None
-        _KEPT.move_to_end(key)
-        return cast("_Answer", _KEPT[key][0])
+        if key in _ANSWERS:
+            _ANSWERS.move_to_end(key)
+        return _ANSWERS.get(key)
 
 
 def _lighten() -> None:
-    """Past the weight the least used leave, a tail once it laid what it leaves behind (`_LineTail._parting`). One in use
+    """Past the weight the least used tails go, each once it laid what it leaves behind (`_LineTail._parting`). One in use
     (its lock held, a projection waiting on it) counts as used now, never waited for: this thread may hold it."""
-    global _WEIGHT
-    for _ in range(len(_KEPT) - 1):
+    global _TAILS_BYTES
+    for _ in range(len(_TAILS) - 1):
         with _KEPT_LOCK:
-            if _WEIGHT <= KEPT_MAX_BYTES:
+            if _TAILS_BYTES <= TAILS_MAX_BYTES:
                 return
-            key, (held, size) = next(iter(_KEPT.items()))
-            if isinstance(held, _LineTail) and (held.projects or not held._lock.acquire(blocking=False)):
-                _KEPT.move_to_end(key)
+            key, (tail, size) = next(iter(_TAILS.items()))
+            if tail.projects or not tail._lock.acquire(blocking=False):
+                _TAILS.move_to_end(key)
                 continue
-            del _KEPT[key]
-            _WEIGHT -= size
-        if isinstance(held, _LineTail):
-            try:
-                for at, answer in held._parting().items():
-                    _keep(at, answer, answer.size)
-            except Exception:  # noqa: BLE001 -- another file's reader is waiting: this one is read again at its next ask
-                logger.warning("%s left memory with no answer kept", held._path, exc_info=True)
-            finally:
-                held._lock.release()
+            del _TAILS[key]
+            _TAILS_BYTES -= size
+        try:
+            for at, answer in tail._parting().items():
+                _leave(at, answer)
+        except Exception:  # noqa: BLE001 -- another file's reader is waiting: this one is read again at its next ask
+            logger.warning("%s left memory with no answer kept", tail._path, exc_info=True)
+        finally:
+            tail._lock.release()
 
 
 def _fed_on(tail: _LineTail) -> None:
@@ -306,7 +315,7 @@ class _LineTail:
 
     def _weigh(self) -> None:
         with _KEPT_LOCK:
-            if self.key in _KEPT:
+            if self.key in _TAILS:
                 _keep(self.key, self, self.size)
 
     @property
@@ -1114,8 +1123,7 @@ def derived[T](
     on the files *of* and on *sig*, and until a file it *awaits* is there; none of their content is kept with it."""
     signed = (*((path, file_sig(path)) for path in of), sig)
     if (held := _answered(at := ("derived", key))) is None or not held.stands(signed):
-        _keep(at, held := _answer(signed, compute, awaits), held.size)
-        _lighten()
+        _leave(at, held := _answer(signed, compute, awaits))
     return cast("T", held.value)
 
 
@@ -1135,9 +1143,7 @@ def derived_rows[K, V](
         if row not in rows or not rows[row].stands(sig)
     }:
         rows = rows | moved
-        size = sum(row.size for row in rows.values())
-        _keep(at, _Answer(None, rows, size), size)
-        _lighten()
+        _leave(at, _Answer(None, rows, sum(row.size for row in rows.values())))
     return {row: rows[row].value for row in signed}
 
 
