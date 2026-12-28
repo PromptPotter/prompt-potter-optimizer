@@ -17,9 +17,9 @@ from gatehouse.layering import ladder, ladder_knots, piece_pairs, pieces, walked
 from processes import REPO, replace_changed
 
 BASELINE = {
-    "package_lines": 109395,
-    "package_functions": 6774,
-    "package_types": 1860,
+    "package_lines": 109341,
+    "package_functions": 6771,
+    "package_types": 1862,
     "scripts_lines": 8622,
     "scripts_functions": 446,
     "scripts_types": 30,

@@ -49,10 +49,10 @@ from promptpotter.application.cycle_reads import (
     ViewedCycle,
     export_cycle,
     feed_frames,
-    feed_versions,
     open_family_ray,
     round_audit,
     served_round,
+    stood_versions,
     view_cycle,
 )
 from promptpotter.application.datasets.draft_build import DraftReopenResponse, reopen_draft
@@ -327,7 +327,7 @@ class ReadParams(StrictModel):
     def _stood(self, caller: Caller) -> tuple[dict[str, FeedVersion], *Folds]:
         """The feed's versions are read BEFORE the row folds: a write between the two is then behind its frame,
         never stamped as read. A subject no feed read has found is behind its first frame."""
-        versions = feed_versions(caller.stores, caller.jobs)
+        versions = stood_versions(caller.stores, caller.jobs)
         folded, build = self.folds(caller)
         unfound = FeedVersion(process=SERVING_PROCESS, n=0)
         return {subject: versions.get(subject, unfound) for subject in folded.subjects}, folded, build
@@ -380,7 +380,8 @@ def _addressed(caller: Caller, address: str) -> Stores:
     return read_stores(caller.stores, Subject.parse_address(address).root_campaign_id)
 
 
-class MeParams(ReadParams, read=ReadKind.ME, route="/auth/me", framing="hashed", logs=_account):
+# No write marks the release it tells the host of, so it is heard at its store's too.
+class MeParams(ReadParams, read=ReadKind.ME, route="/auth/me", framing="hashed", logs=_entries):
     """The caller's identity envelope; ``available_providers`` is the configured ones minus the
     connected one."""
 
@@ -892,7 +893,7 @@ class EvidenceParams(
 
 
 class DraftParams(
-    DraftAddressed, ReadParams, read=ReadKind.DRAFT, route="/drafts/{draft_id}", framing="hashed", logs=_account
+    DraftAddressed, ReadParams, read=ReadKind.DRAFT, route="/drafts/{draft_id}", framing="hashed", logs=_entries
 ):
     """Re-open a check-in: its draft and its last resolver turn. Not found once started or
     discarded."""
@@ -907,7 +908,7 @@ class StartPreviewParams(
     read=ReadKind.DRAFT_START_PREVIEW,
     route="/drafts/{draft_id}/start-preview",
     framing="hashed",
-    logs=_account,
+    logs=_entries,
     method="POST",
 ):
     """The `start-checkin` press of this ask and what it costs, priced on the source its Start opens. Refused where the

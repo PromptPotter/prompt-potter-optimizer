@@ -7,11 +7,11 @@ from pydantic import Field
 
 from promptpotter.application.bench.line import bench_line, line_launches, line_passes, live_cycle_run, read_bench
 from promptpotter.application.command_reading import CampaignRoots, RefusedRoot, roots_read
+from promptpotter.application.evidence.subjects import RootRead
 from promptpotter.application.hierarchy_listing import campaign_status
 from promptpotter.application.initialization.roots import root_name, stands_in
 from promptpotter.application.jobs.launcher.admission import next_launch_budget
-from promptpotter.application.optimizer_manifest import select_optimizer
-from promptpotter.application.pipeline_resolve import drawn_partition, resolved
+from promptpotter.application.pipeline_resolve import drawn_partition
 from promptpotter.application.scoring.paired import MemberRows, grade_measurands, in_family, read_arms
 from promptpotter.domain.bench import BENCH_HEADLINE, BenchColumn, BenchScore, BenchTrigger, bench_said
 from promptpotter.domain.campaign import (
@@ -400,8 +400,7 @@ class HeadToHeadEntry(NamedTuple):
     # Its evidence subject, by key.
     subject: str
     human_intervened: bool
-    stores: Stores
-    campaign_id: str
+    root: RootRead
 
 
 class Grader(NamedTuple):
@@ -426,11 +425,11 @@ class _Entry(NamedTuple):
     sources: tuple[str, ...]
 
 
-def _read_against(roots: list[tuple[Stores, Campaign]]) -> ReadCampaign | None:
+def _read_against(roots: list[RootRead]) -> ReadCampaign | None:
     """The campaign most of *roots* stand in; a tie goes to the oldest's, so they are oldest first. Its declaration is
     its oldest root's that no other reads in place of."""
     standing = [
-        (stores, line.campaign_name) for stores, root in roots if (line := stores.campaigns.standing(root)) is not None
+        (r.stores, line.campaign_name) for r in roots if (line := r.stores.campaigns.standing(r.campaign)) is not None
     ]
     if not standing:
         return None
@@ -443,24 +442,23 @@ def _read_against(roots: list[tuple[Stores, Campaign]]) -> ReadCampaign | None:
 
 
 def comparison_grader(
-    walk: CampaignWalk, campaigns: Mapping[str, tuple[Stores, Campaign]], graded_by: tuple[Stores, Campaign] | None
+    walk: CampaignWalk, campaigns: Mapping[str, RootRead], graded_by: RootRead | None
 ) -> Grader | None:
     """One evaluator grades a read, so its columns are one quantity: *graded_by*'s campaign's, else the oldest's of
     *campaigns* (by address). A campaign another evaluator grades is outside it, never a refusal of the read, and so is
     one whose own does not compile or whose optimizer is gone, which joins *walk*; ``None`` where none of them has one."""
 
-    def own(stores: Stores, campaign: Campaign) -> tuple[Evaluator, str]:
-        res = resolved(stores, campaign.root_cycle)
+    def own(root: RootRead) -> tuple[Evaluator, str]:
         # The table reads each arm's line and its installed optimizer's nodes (`_read`), so one short of either is out here.
-        _ = res.optimizer, stores.campaigns.live_cycle(campaign.root_hop)
-        return res.evaluator, res.grading_id(campaign.root_content_hash)
+        _ = root.resolution.optimizer, root.stores.campaigns.live_cycle(root.campaign.root_hop)
+        return root.resolution.evaluator, root.grading_id
 
-    read = {address: walk.read(address, partial(own, *campaign)) for address, campaign in campaigns.items()}
+    read = {address: walk.read(address, partial(own, root)) for address, root in campaigns.items()}
     graders = {address: grader for address, grader in read.items() if grader is not None}
     if not graders:
         return None
-    oldest = sorted(graders, key=lambda address: campaigns[address][1].created_at)
-    evaluator, grading = graders[oldest[0]] if graded_by is None else own(*graded_by)
+    oldest = sorted(graders, key=lambda address: campaigns[address].campaign.created_at)
+    evaluator, grading = graders[oldest[0]] if graded_by is None else own(graded_by)
     grades = [address for address in oldest if graders[address][1] == grading]
     return Grader(evaluator, _read_against([campaigns[address] for address in grades]), frozenset(grades))
 
@@ -474,15 +472,16 @@ def head_to_head(
     if not entries:
         return None
     evaluator, record = grader.evaluator, grader.record
-    stores, asked = entries[0].stores, {e.campaign_id for e in entries}
-    address, campaign = stores.campaigns.campaign_address, stores.campaigns.campaign
+    stores, asked = entries[0].root.stores, {e.root.campaign.campaign_id for e in entries}
+    address = stores.campaigns.campaign_address
     roots = CampaignRoots({}, {}, [], {}) if record is None else roots_read(stores, record.name)
     entries = [
         *entries,
         *(_root_entry(stores, one.root) for one in roots.standing.values() if one.root.campaign_id not in asked),
     ]
-    entries.sort(key=lambda e: campaign(e.campaign_id).created_at)
-    read = [g for e in entries if (g := walk.read(address(e.campaign_id), partial(_read, e, evaluator, record)))]
+    entries.sort(key=lambda e: e.root.campaign.created_at)
+    placed_at = [(address(e.root.campaign.campaign_id), e) for e in entries]
+    read = [g for at, e in placed_at if (g := walk.read(at, partial(_read, e, evaluator, record)))]
     if not read:
         return None
     # A root whose candidate another here started from keeps its row, and that one reads in its place.
@@ -573,9 +572,8 @@ def head_to_head(
 
 def _root_entry(stores: Stores, root: Campaign) -> HeadToHeadEntry:
     index = stores.campaigns.load(root.root_hop, moment=None)
-    return HeadToHeadEntry(
-        Subject(root.campaign_id).key, index is not None and index.human_intervened, stores, root.campaign_id
-    )
+    intervened = index is not None and index.human_intervened
+    return HeadToHeadEntry(Subject(root.campaign_id).key, intervened, RootRead(stores, root))
 
 
 def _called(entry: _Entry) -> str:
@@ -665,13 +663,11 @@ def _seen(stores: Stores, drawn: PartitionRecord, source: Campaign) -> SeenRows 
 
 
 def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | None) -> _Entry:
-    subject, human_intervened, stores, campaign_id = entry
-    campaign = stores.campaigns.campaign(campaign_id)
-    res = resolved(stores, campaign.root_cycle)
-    config = res.cycle.config
+    subject, human_intervened, root = entry
+    stores, campaign, campaign_id = root.stores, root.campaign, root.campaign.campaign_id
+    config, selected = root.resolution.cycle.config, root.resolution.optimizer
     at = CampaignCycle(campaign, stores.campaigns.live_cycle(campaign.root_hop).cycle_id)
     hop = at.hop
-    selected = select_optimizer(config.optimization, stores.root)
     passes = line_passes(stores, campaign)
     run = live_cycle_run(stores, hop)
     line = bench_line(stores, at, config, run=run)
@@ -708,7 +704,7 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
             dataset_hash=drawn.dataset_hash,
             split=drawn.split,
             bench_rows=drawn.bench_rows,
-            evaluator_id=res.grading_id(campaign.root_content_hash),
+            evaluator_id=root.grading_id,
             instrument_id=drawn.instrument_id,
             origin_params=None if origin_round is None else origin_round.origin.individual.pipeline_params,
             origin=campaign.root_content_hash,

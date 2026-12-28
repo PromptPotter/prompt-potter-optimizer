@@ -44,6 +44,7 @@ from promptpotter.application.evidence.metric_catalogue import (
 )
 from promptpotter.application.evidence.subjects import (
     CellMean,
+    RootRead,
     SubjectCycle,
     SubjectMask,
     SubjectReading,
@@ -54,12 +55,12 @@ from promptpotter.application.hierarchy_listing import FoldedLogs, account_versi
 from promptpotter.application.initialization.roots import root_name
 from promptpotter.application.mask.divergence import scenario_spine
 from promptpotter.application.mask.load import load_mask_record
-from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
+from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition
 from promptpotter.application.scoring.closed_rounds import LineCells, cycle_bank
 from promptpotter.application.scoring.formula.compiler import CompiledExpression, refuse_reply_read
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, as_family, reads_as_filed
 from promptpotter.domain.arms import Concluded, Proposed, arm_name
-from promptpotter.domain.campaign import CAMPAIGN_UNREAD, Campaign, CampaignCycle
+from promptpotter.domain.campaign import CAMPAIGN_UNREAD, CampaignCycle
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject, parse_pool, validate_path_component
 from promptpotter.domain.cycle_state import LEDGER_SPEND, CycleState, StandingRounds
@@ -369,51 +370,39 @@ def subject_evidence(
         # A lens is its asker's: what it refuses is theirs to read, never its campaign's fault.
         return read() if spec.lens else walk.read(campaign_at[spec.key], read)
 
-    def answers(at: _Located, spec: Subject) -> bool:
-        return derived(
-            ("evidence_answers", at.campaign_dir, spec.key),
-            of=[at.root_ledger],
-            sig=_folded(at).version,
-            compute=partial(_answers, at, spec),
-        )
-
     walk.unreadable.update({campaign_at[key]: at for key in wanted if isinstance(at := held[key], PotterError)})
-    answering = {
-        key: at
-        for key, spec in wanted.items()
-        if isinstance(at := held[key], _Located) and read_in(spec, partial(answers, at, spec))
-    }
-    owners = {campaign_at[key]: (at.stores, at.campaign) for key, at in answering.items()}
+    answering: dict[str, _Located] = {}
+    reads: dict[str, _SubjectRead] = {}
+    folded: dict[RootRead, tuple[object, ...]] = {}
+    for key, spec in wanted.items():
+        if not isinstance(at := held[key], _Located):
+            continue
+        read = partial(_read_subject, at, spec)
+        # A lens grades through the campaign's resolved config, which no signature here covers.
+        if not spec.lens:
+            if at.root not in folded:
+                folded[at.root] = spend_logs(at.root.stores, [at.root.campaign.campaign_id]).version
+            read = partial(
+                derived,
+                ("evidence_subject", ledger := at.root.stores.campaigns.ledger(at.root.campaign.root_hop), spec.key),
+                of=[ledger],
+                sig=(folded[at.root], at.name),
+                compute=read,
+                awaits=lambda found: found is not None and found.awaits(),
+                replies=at.root.stores.evaluator_reuse.signature,
+            )
+        if (found := read_in(spec, read)) is not None:
+            answering[key], reads[key] = at, found
+    owners = {campaign_at[key]: at.root for key, at in answering.items()}
     named = None if graded_by is None else held[graded_by.key]
     if graded_by is not None and named is None:
         raise BadRequestError(f"`graded_by` {graded_by.key!r} names no campaign to read an evaluator off.")
     if isinstance(named, PotterError):
         raise named
-    grader = comparison_grader(walk, owners, named and (named.stores, named.campaign))
+    grader = comparison_grader(walk, owners, named and named.root)
     # Another evaluator's subject is unread beside the rest, never a refusal of the read.
-    ungraded = [
-        key for key in answering if grader is not None and campaign_at[key] not in {*grader.grades, *walk.unreadable}
-    ]
-    reads: dict[str, _SubjectRead] = {}
-    for key, at in answering.items():
-        if key in ungraded:
-            continue
-        spec = wanted[key]
-        read = partial(_read_subject, at, spec)
-        # A lens grades through the campaign's resolved config, which no signature here covers.
-        if not spec.lens:
-            read = partial(
-                derived,
-                ("evidence_subject", at.campaign_dir, spec.key),
-                of=[at.root_ledger],
-                sig=(_folded(at).version, at.name),
-                compute=read,
-                awaits=lambda found: found is not None and found.awaits(),
-                replies=at.stores.evaluator_reuse.signature,
-            )
-        if (found := read_in(spec, read)) is None:
-            continue
-        reads[key] = found
+    ungraded = [k for k in reads if grader is not None and campaign_at[k] not in {*grader.grades, *walk.unreadable}]
+    reads = {k: found for k, found in reads.items() if k not in ungraded and campaign_at[k] not in walk.unreadable}
 
     if grader is None or not reads:
         if len(wanted) == 1 and walk.unreadable.keys() & set(campaign_at.values()):
@@ -482,8 +471,7 @@ def subject_evidence(
         graded_by=graded_by and graded_by.key,
     )
     arms = [
-        HeadToHeadEntry(r.key, r.human_intervened, answering[r.key].stores, campaign_of[r.key])
-        for r in _campaign_channels(rows, campaign_at)
+        HeadToHeadEntry(r.key, r.human_intervened, answering[r.key].root) for r in _campaign_channels(rows, campaign_at)
     ]
     answer = Evidence(
         evaluator_id=grader.evaluator.id,
@@ -528,38 +516,32 @@ def _campaign_channels(rows: list[SubjectReading], campaign_at: Mapping[str, str
 
 
 class _Located(NamedTuple):
-    """The address resolved ONCE by `_at` — inner tree, campaign manifest, campaign dir, cycle dir."""
+    """The address resolved ONCE by `located` — inner tree, campaign manifest, cycle dir."""
 
-    stores: Stores
-    campaign: Campaign
-    campaign_dir: Path
+    root: RootRead
     cycle_dir: Path
 
     @property
     def at(self) -> CampaignCycle:
-        return CampaignCycle(self.campaign, self.cycle_dir.name)
-
-    @property
-    def root_ledger(self) -> Path:
-        return self.stores.campaigns.ledger(self.campaign.root_hop)
+        return CampaignCycle(self.root.campaign, self.cycle_dir.name)
 
     @property
     def name(self) -> str:
-        return root_name(self.stores, self.campaign)
+        return root_name(self.root.stores, self.root.campaign)
 
     def graded(self) -> _Cycle:
-        hop, graded_under = self.at.hop, resolved(self.stores, self.campaign.root_cycle).evaluator
-        cells = LineCells(self.stores, line_walks(self.cycle_dir, moment=None), graded_under)
-        return _Cycle(self.stores, hop, self.stores.campaigns.standing_rounds(hop, moment=None), cells)
+        hop, stores = self.at.hop, self.root.stores
+        cells = LineCells(stores, line_walks(self.cycle_dir, moment=None), self.root.resolution.evaluator)
+        return _Cycle(stores, hop, stores.campaigns.standing_rounds(hop, moment=None), cells)
 
 
 # Each subject by its key: `None` for an address naming nothing, its fault for a campaign that does not read.
 type Locations = Mapping[str, _Located | PotterError | None]
 
 
-def _at(stores: Stores, spec: Subject) -> _Located | PotterError | None:
+def _at(stores: Stores, spec: Subject, roots: dict[Path, RootRead]) -> _Located | PotterError | None:
     """An address that names nothing answers `None`; a deleted campaign, and one whose manifest does not read, its
-    fault, which refuses it alone."""
+    fault, which refuses it alone. Subjects of one campaign share its root's one read (*roots*)."""
     try:
         leaf, _ = inner_tree(stores, spec.inside), spec.cycle_id and validate_path_component(spec.cycle_id)
     except BadRequestError, NotFoundError, ValueError:
@@ -567,26 +549,23 @@ def _at(stores: Stores, spec: Subject) -> _Located | PotterError | None:
     campaign_dir = next((d for d in leaf.campaigns.iter_campaign_dirs() if d.name == spec.campaign_id), None)
     if campaign_dir is None:
         return None
-    try:
-        campaign = leaf.campaigns.campaign(spec.campaign_id)
-    except CAMPAIGN_UNREAD as fault:
-        return fault
+    if (root := roots.get(campaign_dir)) is None:
+        try:
+            root = roots[campaign_dir] = RootRead(leaf, leaf.campaigns.campaign(spec.campaign_id))
+        except CAMPAIGN_UNREAD as fault:
+            return fault
     # The root cycle by the manifest, never a directory walk: a fork sits beside it.
-    cycle_id = spec.cycle_id or campaign.root_cycle_id
-    return _Located(leaf, campaign, campaign_dir, campaign_cycles_dir(campaign_dir) / cycle_id)
-
-
-def _folded(at: _Located) -> FoldedLogs:
-    """Its campaign's stamps: the archive, the manifest and the ledger it reads are its writers'."""
-    return spend_logs(at.stores, [at.campaign.campaign_id])
+    cycle_id = spec.cycle_id or root.campaign.root_cycle_id
+    return _Located(root, campaign_cycles_dir(campaign_dir) / cycle_id)
 
 
 def located(stores: Stores, subjects: Iterable[Subject]) -> Locations:
     """Each subject at its address, by its key."""
-    return {spec.key: _at(stores, spec) for spec in subjects}
+    roots: dict[Path, RootRead] = {}
+    return {spec.key: _at(stores, spec, roots) for spec in subjects}
 
 
-def _beside(at: _Located) -> FoldedLogs:
+def _beside(at: RootRead) -> FoldedLogs:
     """Its campaign's, and those of every root it stands beside, as the campaign's one reading holds them
     (`command_reading.py::roots_read`): what holds each standing one, and each unminted one's place, off the box log."""
     own = {at.campaign.campaign_id}
@@ -614,20 +593,16 @@ def evidence_logs(stores: Stores, held: Locations, dataset: str) -> FoldedLogs:
     none that reads its store, whose mint or repair may make it, a pool's store, every manifest of which picks its members, and the
     account, whose log says which root stands where."""
     pool = () if not dataset else (spend_logs(inner_tree(stores, parse_pool(dataset)[1])),)
-    each = (_beside(at) if isinstance(at, _Located) else store_logs(stores) for at in held.values())
+    roots = dict.fromkeys(at.root if isinstance(at, _Located) else None for at in held.values())
+    each = (store_logs(stores) if root is None else _beside(root) for root in roots)
     return FoldedLogs.of((*each, account_version(stores), *pool))
-
-
-def _answers(at: _Located, spec: Subject) -> bool:
-    head = _resolve_head(at, spec)
-    return head is not None and bool(head.point.sheet)
 
 
 def _read_subject(at: _Located, spec: Subject) -> _SubjectRead | None:
     head = _resolve_head(at, spec)
-    if head is None or not head.point.sheet:
+    if head is None:
         return None
-    return _SubjectRead(head, cell_channels(head.point.sheet), *_cycle_basis(at.stores, at.at, head.point.round))
+    return _SubjectRead(head, cell_channels(head.point.sheet), *_cycle_basis(at.root.stores, at.at, head.point.round))
 
 
 def _member(hop: CycleHop, spec: Subject, read: _SubjectRead) -> SubjectMember:
@@ -649,12 +624,12 @@ def _member_rows(
 
 def _resolve_head(at: _Located, spec: Subject) -> _Head | None:
     cycle = at.graded()
-    index = at.stores.campaigns.load(cycle.hop, moment=None)
+    index = at.root.stores.campaigns.load(cycle.hop, moment=None)
     scenario, chain = (None, None)
     if spec.kind == "campaign":
         point: _ChainPoint | None = cycle.point(0)
     elif spec.lens:
-        if (read := _scenario(at.stores, spec, cycle)) is None:
+        if (read := _scenario(at.root.stores, spec, cycle)) is None:
             return None
         scenario, chain = read
         point = chain[-1]
@@ -666,12 +641,13 @@ def _resolve_head(at: _Located, spec: Subject) -> _Head | None:
         point = cycle.point(spec.round, candidate_id=spec.candidate_id)
     if point is None:
         return None
-    masked = _masked(point, cycle.mask(spec.samples))
+    if not (masked := _masked(point, cycle.mask(spec.samples))).sheet:
+        return None
     origin = spec.kind == "campaign"
     # Two campaigns of one setup share a cycle id, so a branch head is named with its campaign.
     return _Head(
         label=at.name if origin else f"{at.name} · {spec.cycle_id}" if spec.kind == "cycle" else point.label,
-        created_at=at.campaign.created_at if origin else "" if index is None else index.created_at,
+        created_at=at.root.campaign.created_at if origin else "" if index is None else index.created_at,
         point=masked,
         authorship=masked.arm.state.individual.lineage.source,
         human_intervened=index is not None and index.human_intervened,

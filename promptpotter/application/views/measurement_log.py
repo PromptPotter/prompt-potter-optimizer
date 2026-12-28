@@ -425,9 +425,9 @@ def _scope_read(cells: CellsScope, *, order: HardSampleOrder | None, round: int 
         moment = (
             None if cells.at is None else Moment(CycleLayout(cycle_dir_for(art_store.base_dir, hop)).ledger, cells.at)
         )
-        at = art_store.campaigns.campaign_cycle(hop)
-        grader = _Grader(resolved(art_store, at).evaluator, hop, art_store.campaigns.subject(hop).address)
-        config = cycle_config(art_store, at).config
+        resolution = resolved(art_store, art_store.campaigns.campaign_cycle(hop))
+        config = resolution.cycle.config
+        grader = _Grader(resolution.evaluator, hop, art_store.campaigns.subject(hop).address)
         drawn = drawn_partition(art_store.campaigns, hop)
         bank = drawn_bank(cells.stores, drawn)
         positions = {bank.samples[slot].key: slot for slot in drawn.bank_ids}

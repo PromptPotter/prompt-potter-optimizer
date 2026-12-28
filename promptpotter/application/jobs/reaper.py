@@ -15,13 +15,13 @@ from promptpotter.infrastructure.docker_host import reap_dead_producers
 from promptpotter.infrastructure.holders import read_box
 from promptpotter.infrastructure.producer_lock import producer_path, this_producer
 from promptpotter.infrastructure.store.io import (
+    STAMP_FILE,
     Listening,
     await_free,
     cancelled_out,
     refuse_on_event_loop,
     rmtree_robust,
     stamp,
-    stamp_files,
 )
 from promptpotter.infrastructure.store.layout import campaigns_root_dir_for, inner_trees
 from promptpotter.infrastructure.store.root import Root
@@ -207,7 +207,7 @@ async def sweep_deaths(root: Root) -> None:
     await asyncio.to_thread(recorded, root, DEATHS_STEP, list)
     async with asyncio.TaskGroup() as waits:
         waits.create_task(filed(watch(producers, jobs / BOX_LOG_FILE)))
-        waits.create_task(filed(watch(deploy, *stamp_files(jobs))))
+        waits.create_task(filed(watch(deploy, jobs / STAMP_FILE)))
 
 
 @asynccontextmanager

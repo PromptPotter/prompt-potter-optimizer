@@ -1,20 +1,41 @@
+from dataclasses import dataclass
+from functools import cached_property
 from typing import get_args
 
 from pydantic import Field
 
+from promptpotter.application.pipeline_resolve import Resolution, resolved
 from promptpotter.domain.arms import ArmStateKind
+from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.cycle_paths import SubjectKind
 from promptpotter.domain.paired_reading import Estimate
 from promptpotter.domain.ruler import AbilityReading, UnreadAbility
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend_rows import BilledSpend
 from promptpotter.domain.strict_model import StrictModel
+from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.worded import Worded
 
 SUBJECT_KIND_LABELS: Worded[SubjectKind, str] = Worded(
     {"campaign": "origin", "cycle": "branch head", "candidate": "searchpoint"}
 )
 assert SUBJECT_KIND_LABELS.keys() == set(get_args(SubjectKind))
+
+
+@dataclass(frozen=True, eq=False)
+class RootRead:
+    """One root in one read of evidence: resolved once, whatever subjects, grader and rows of the read ask it."""
+
+    stores: Stores
+    campaign: Campaign
+
+    @cached_property
+    def resolution(self) -> Resolution:
+        return resolved(self.stores, self.campaign.root_cycle)
+
+    @cached_property
+    def grading_id(self) -> str:
+        return self.resolution.grading_id(self.campaign.root_content_hash)
 
 
 class CellMean(StrictModel):

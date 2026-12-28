@@ -231,77 +231,75 @@ class StampedFeedFrame(FeedFrame, FrameStamp):
 
 
 type _Reader = tuple[CommandKind, ...]
+type _Stats = tuple[object, ...]
 
 
 @dataclass
 class _Owned:
     """One account's count of moves over every subject its reads may fold, the machine's and a followed exhibit's beside
-    its own, so one `n` says all a page was told; and each the last read found, per reader (the kinds it files, which
-    its reads' offers stand on), at its stats and `n`: one no read finds any more leaves. A reader's first read counts
-    past every move, so a grant moves its versions. Stat'ed and counted under its own lock, one write moves a subject
-    once for each reader; a store's inner trees are kept at the version they were found at, an unmoved one unwalked."""
+    its own, so one `n` says all a page was told; and per reader (the kinds it files, which its reads' offers stand on)
+    the last count: when, each subject's stats, its version. A reader's first is past every move, so a grant moves its
+    versions. Stat'ed and counted under its own lock, one write moves a subject once for each reader."""
 
     moves: int = 0
-    held: dict[tuple[_Reader, str], tuple[tuple[object, ...], int]] = field(default_factory=dict)
-    trees: dict[str, tuple[tuple[object, ...], list[Stores]]] = field(default_factory=dict)
+    held: dict[_Reader, tuple[float, dict[str, _Stats], dict[str, FeedVersion]]] = field(default_factory=dict)
     lock: threading.Lock = field(default_factory=threading.Lock)
 
-    def stores_found(self, stores: Stores) -> tuple[dict[str, tuple[object, ...]], list[FoldedLogs]]:
-        """The store's subject and each inner tree's under it, at its stats, and what each folded; one deleted under
-        the read is gone, never a raise (the command whose ack reads it was already filed), its logs still heard."""
-        subject = store_subject(stores)
-        try:
-            folded = store_version(stores)
-            stats = folded.version
-            if (kept := self.trees.get(subject)) is None or kept[0] != stats:
-                hops = stores.campaigns.cycle_hops()
-                kept = self.trees[subject] = (stats, [inner_tree(stores, (hop,)) for hop in hops])
-        except FileNotFoundError, NotFoundError:
-            self.trees.pop(subject, None)
-            return {}, [store_logs(stores)]
-        found, logs = {subject: stats}, [folded]
-        for inner in kept[1]:
-            # Heard where it would appear: a cell opens it long after its cycle was filed.
-            logs.append(FoldedLogs((), marks=(inner.base_dir,)))
-            if inner.base_dir.is_dir():
-                below, named = self.stores_found(inner)
-                found |= below
-                logs += named
-        return found, logs
+    def counted(self, reader: _Reader, found: dict[str, _Stats]) -> dict[str, FeedVersion]:
+        _, was, said = self.held.get(reader, (0.0, {}, {}))
+        said = {subject: version for subject, version in said.items() if was[subject] == found.get(subject)}
+        for subject in found.keys() - said.keys():
+            self.moves += 1
+            said[subject] = FeedVersion(process=SERVING_PROCESS, n=self.moves)
+        self.held[reader] = time.monotonic(), found, said
+        return said
 
-    def counted(self, reader: _Reader, found: dict[str, tuple[object, ...]]) -> dict[str, FeedVersion]:
-        for gone in [s for r, s in self.held if r == reader and s not in found]:
-            del self.held[reader, gone]
-        for subject, stats in found.items():
-            if (was := self.held.get((reader, subject))) is None or was[0] != stats:
-                self.moves += 1
-                self.held[reader, subject] = (stats, self.moves)
-        return {s: FeedVersion(process=SERVING_PROCESS, n=self.held[reader, s][1]) for s in found}
+
+def _stores_found(stores: Stores) -> list[FoldedLogs]:
+    """The store's subject and each inner tree's under it; one deleted under the read is gone, never a raise (the
+    command whose ack reads it was already filed), its logs still heard."""
+    try:
+        logs = [store_version(stores)]
+        trees = [inner_tree(stores, (hop,)) for hop in stores.campaigns.cycle_hops()]
+    except FileNotFoundError, NotFoundError:
+        return [FoldedLogs((), marks=store_logs(stores).logs)]
+    for inner in trees:
+        # Heard where it would appear: a cell opens it long after its cycle was filed.
+        logs.append(FoldedLogs((), marks=(inner.base_dir,)))
+        if inner.base_dir.is_dir():
+            logs += _stores_found(inner)
+    return logs
 
 
 # Keyed by the registry and the account's store, so every reader of the account shares one count.
 _OWNED: dict[str, _Owned] = {}
 
 
+def _owned(stores: Stores, jobs: JobRegistry) -> tuple[_Owned, _Reader]:
+    return _OWNED.setdefault(f"{jobs.jobs_dir}\x1f{stores.base_dir}", _Owned()), filable(stores.identity)
+
+
+def stood_versions(stores: Stores, jobs: JobRegistry) -> dict[str, FeedVersion]:
+    """What a read says it stood on: the feed's last count, or a new one where that is past its floor. A count from
+    before a write only has the read asked again, never passed over."""
+    owned, reader = _owned(stores, jobs)
+    at, _, said = owned.held.get(reader, (0.0, {}, {}))
+    return said if said and time.monotonic() - at < _FEED_FLOOR_S else feed_versions(stores, jobs)
+
+
 def feed_versions(stores: Stores, jobs: JobRegistry) -> dict[str, FeedVersion]:
-    """Each subject the caller's reads may fold, by its name (`FoldedLogs.subjects`), at its version, counted from
+    """Each subject the caller's reads may fold, by its name (`FoldedLogs.subjects`), at its version, counted now from
     its writers' stamps, per the kinds its reader files."""
     return _feed_read(stores, jobs)[0]
 
 
 def _feed_read(stores: Stores, jobs: JobRegistry) -> tuple[dict[str, FeedVersion], FoldedLogs]:
     """`feed_versions`, and what they folded, with what turns the exhibit on or off for the caller."""
-    reader, owned = filable(stores.identity), _OWNED.setdefault(f"{jobs.jobs_dir}\x1f{stores.base_dir}", _Owned())
+    owned, reader = _owned(stores, jobs)
     with owned.lock:
-        found, logs = owned.stores_found(stores)
-        if (exhibit := exhibit_stores(stores)) is not None:
-            shown, named = owned.stores_found(exhibit)
-            found |= shown
-            logs += named
-        for own in (account_version(stores), machine_version(jobs)):
-            found |= dict.fromkeys(own.subjects, own.version)
-            logs.append(own)
-        versions = owned.counted(reader, found)
+        logs = [log for one in (stores, exhibit_stores(stores)) if one is not None for log in _stores_found(one)]
+        logs += account_version(stores), machine_version(jobs)
+        versions = owned.counted(reader, {subject: log.version for log in logs for subject in log.subjects})
     return versions, FoldedLogs.of((*logs, FoldedLogs((), marks=exhibit_marks(stores))))
 
 
@@ -318,7 +316,7 @@ def feed_moves_said(stores: Stores, jobs: JobRegistry, stood: dict[str, FeedVers
 @dataclass
 class _Page:
     """What one page is told at each wake: every subject moved past the version it *stood* on, `_FEED_FLOOR_S` apart at
-    least, and the lines of the cycle at *path* past its *since*, as they land."""
+    least and no write heard for them between, and the lines of the cycle at *path* past its *since*, as they land."""
 
     caller: Caller
     path: CyclePath | None
@@ -334,9 +332,7 @@ class _Page:
             return None
         lines, moves = self._lines(), self._moves()
         marks = stands.files if self.tail is None else (*stands.files, CycleLayout(self.tail[0].dir).ledger)
-        wakes = FoldedLogs((), marks=marks, until=stands.until)
-        floor = FoldedLogs((), until=self.due if self.due > time.time() else None)
-        return [*lines, *moves], FoldedLogs.of((self.folded, wakes, floor))
+        return [*lines, *moves], FoldedLogs.of((self.folded, FoldedLogs((), marks=marks, until=stands.until)))
 
     def _lines(self) -> list[CycleFrame]:
         """Found anew at each wake: a cycle the caller does not read (not minted yet, deleted, an exhibit it follows no
@@ -374,6 +370,7 @@ class _Page:
         ]
         if moved:
             self.stood, self.due = moved[-1].version, now + _FEED_FLOOR_S
+            self.folded = FoldedLogs((), until=self.due)
         return moved
 
 

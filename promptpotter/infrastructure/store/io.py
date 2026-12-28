@@ -99,7 +99,7 @@ if sys.platform == "win32":
 
     def _open_stamp(name: str) -> int:
         """Shared for delete, so a stamp's open never blocks a delete of its subject (NTFS
-        unlinks it at once); append-only, so each byte lands at the end however it was truncated."""
+        unlinks it at once); append-only, so two processes' bytes both land."""
         append_and_stat, share_all, open_always, normal = 0x0004 | 0x0080, 0x7, 4, 0x80
         handle = _kernel32.CreateFileW(name, append_and_stat, share_all, None, open_always, normal, None)
         if handle is None or handle == ctypes.c_void_p(-1).value:
@@ -209,10 +209,12 @@ else:
 
 
 # A subject's version is stamped by its writer, once, as it writes: every write here appends one
-# byte to the `.stamp` of the nearest subject root above it, so a reader stats one file per subject
-# and walks none. A root is matched by its PLACE from the data root (`_SUBJECT`), as a delete's
-# anchor is, never by a segment's name: a workspace holds user-named dirs (`datasets/<name>`).
+# byte to the `.stamp` of the nearest subject root above it, which nothing shortens, so a reader stats
+# one file per subject and walks none. A root is matched by its PLACE from the data root (`_SUBJECT`),
+# as a delete's anchor is, never by a segment's name: a workspace holds user-named dirs (`datasets/<name>`).
 STAMP_FILE = ".stamp"
+# What a run appends to under its cycle: each one's length is its version, so a write there stamps no campaign.
+LEDGER_FILE, READOUT_FILE = GROWN_FILES = ".runtime/cycle_events.jsonl", "readout.log"
 
 
 def _spelled(path: Path | str) -> str:
@@ -246,36 +248,33 @@ def _from_root(path: Path | str) -> tuple[str, str] | None:
 
 
 def stamp(path: Path | str) -> None:
-    """THE stamp of a write at *path*; a root gone with its tree stamps nothing, never re-made. A
-    campaign is a subject of its own, and its writes stamp its workspace's `campaigns/` beside it,
-    so a store's version still stats one file per subject."""
+    """THE stamp of a write at *path*; a root gone with its tree stamps nothing, never re-made. A campaign's writes
+    stamp its workspace's `campaigns/`, so a store's version is one file's whatever it holds, and the campaign's own
+    too, but for one of `GROWN_FILES`."""
     if (placed := _from_root(path)) is None:
         return
     if campaign := _CAMPAIGN.match(placed[1]):
-        subjects = [campaign[0], campaign[0].rpartition("/")[0]]
+        subjects = [campaign[0].rpartition("/")[0], *(() if placed[1].endswith(GROWN_FILES) else (campaign[0],))]
     elif subject := _SUBJECT.match(placed[1]):
         subjects = [subject[0]]
     else:
         return
     for subject_root in subjects:
-        root = os.path.join(placed[0], subject_root)
-        with _gone_with_root():
-            if _stamped(long_form(os.path.join(root, STAMP_FILE))) >= _STAMP_COMPACTS_AT:
-                _compact_stamp(root)
+        with contextlib.suppress(FileNotFoundError, NotADirectoryError):
+            _stamped(long_form(os.path.join(placed[0], subject_root, STAMP_FILE)))
 
 
 # One lock over a stamp's open-to-close and `move_tree`'s rename: this process holds no stamp open under its own move.
 _STAMP_LOCK = threading.Lock()
 
 
-def _stamped(name: str) -> int:
+def _stamped(name: str) -> None:
     """Opened and closed per write, so a listener hears it (rule one of `infrastructure/CLAUDE.md`'s wait); a subject
     deleted between the open and the write loses that one byte."""
     with _STAMP_LOCK:
         fd = _open_stamp(name)
         try:
             os.write(fd, b".")
-            return os.fstat(fd).st_size
         finally:
             os.close(fd)
 
@@ -285,48 +284,6 @@ def move_tree(src: Path, dst: Path) -> None:
     a handle is open below, and another process's stamp holds one for its write."""
     with _STAMP_LOCK:
         _retried(lambda: os.rename(long_form(src), long_form(dst)))
-
-
-# The stamp truncates at this length, its epoch one byte longer before and after (odd between), so
-# a version is the epoch's and the stamp's lengths, the stamp only growing within an even epoch.
-STAMP_EPOCH_FILE = ".stamp-epoch"
-_STAMP_COMPACTS_AT = 2048
-_UNSETTLED = itertools.count()
-_gone_with_root = partial(contextlib.suppress, FileNotFoundError, NotADirectoryError)
-
-
-def _compact_stamp(root: str) -> None:
-    """By the writer that grew it past the length, if it takes the epoch's lock (a taker crashed
-    in an odd epoch is completed); no write waits on it."""
-    stamp_path, epoch_path = (long_form(os.path.join(root, name)) for name in (STAMP_FILE, STAMP_EPOCH_FILE))
-    with _gone_with_root(), open(epoch_path, "ab", buffering=0, opener=partial(os.open, mode=0o600)) as epoch:
-        if not _lock(epoch.fileno()):
-            return
-        try:
-            if os.stat(stamp_path).st_size >= _STAMP_COMPACTS_AT:
-                if os.fstat(epoch.fileno()).st_size % 2 == 0:
-                    epoch.write(b".")
-                os.truncate(stamp_path, 0)
-                epoch.write(b".")
-        finally:
-            _unlock(epoch.fileno())
-
-
-def stamp_files(root: Path) -> tuple[Path, Path]:
-    """*root*'s epoch and stamp, which a wait on its version listens to: a compaction's last write is the epoch's."""
-    return root / STAMP_EPOCH_FILE, root / STAMP_FILE
-
-
-def stamp_of(root: Path) -> tuple[int, ...] | None:
-    """A subject's version, which only its writers move (never a clock): read between two equal
-    even epochs, else a compaction is under way and the version is one no read held before."""
-    epoch_file, stamp_file = stamp_files(root)
-    before, st, after = (stat_optional(p) for p in (epoch_file, stamp_file, epoch_file))
-    if st is None:
-        return None
-    if (epoch := before.st_size if before else 0) % 2 or (after.st_size if after else 0) != epoch:
-        return (-1, next(_UNSETTLED))
-    return st.st_ino, epoch, st.st_size
 
 
 def _retried[T](act: Callable[[], T], on: type[OSError] = PermissionError, mend: str = "") -> T:
@@ -428,9 +385,8 @@ def remove_bare_dir(path: Path | str) -> None:
     no version left to keep (`stamp`), so its stamp goes with it; a directory holding more stays."""
     at = long_form(path)
     with contextlib.suppress(OSError):
-        if (left := set(os.listdir(at))) and left <= {STAMP_FILE, STAMP_EPOCH_FILE}:
-            for name in left:
-                os.unlink(os.path.join(at, name))
+        if os.listdir(at) == [STAMP_FILE]:
+            os.unlink(os.path.join(at, STAMP_FILE))
         os.rmdir(at)
 
 

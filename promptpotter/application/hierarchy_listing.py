@@ -66,12 +66,14 @@ from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.run_standing import LivesReading
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend import Bills
+from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.run_state import producer_stamps
 from promptpotter.infrastructure.store.account_spend import campaign_spend, spent_under
 from promptpotter.infrastructure.store.campaign_store import CampaignWalk
 from promptpotter.infrastructure.store.dataset_access import definition_names, definition_places, resolve_dataset
-from promptpotter.infrastructure.store.io import file_sig, stamp_files, stamp_of
+from promptpotter.infrastructure.store.io import GROWN_FILES, STAMP_FILE, file_sig
 from promptpotter.infrastructure.store.layout import (
+    campaign_cycle_dirs,
     campaign_root_dir_for,
     campaigns_root_dir_for,
     dataset_of_campaign_id,
@@ -509,9 +511,7 @@ class FoldedLogs:
 
     # The feed's name of each subject it folds (`cycle_reads.py::feed_versions`).
     subjects: tuple[str, ...]
-    # Subject roots, each stamped by its writers (`io.py::stamp`).
-    stamped: tuple[Path, ...] = ()
-    # Read by their stats: a ledger, or a file a hand may edit.
+    # Read by their stats: a subject's stamp (`io.py::stamp`), a ledger, or a file a hand may edit.
     files: tuple[Path, ...] = ()
     # Each fact read off no log's stats, computed at the ask, and the files a write of one lands in, which move for
     # others too: a wait hears them, and no version reads them.
@@ -526,7 +526,6 @@ class FoldedLogs:
         held = list(parts)
         return cls(
             tuple(dict.fromkeys(subject for part in held for subject in part.subjects)),
-            tuple(dict.fromkeys(root for part in held for root in part.stamped)),
             tuple(dict.fromkeys(path for part in held for path in part.files)),
             tuple(fact for part in held for fact in part.unmarked),
             tuple(dict.fromkeys(path for part in held for path in part.marks)),
@@ -535,17 +534,12 @@ class FoldedLogs:
 
     @property
     def version(self) -> tuple[object, ...]:
-        return (
-            *((str(root), stamp_of(root)) for root in self.stamped),
-            *((str(path), file_sig(path)) for path in self.files),
-            *self.unmarked,
-        )
+        return *((str(path), file_sig(path)) for path in self.files), *self.unmarked
 
     @property
     def logs(self) -> tuple[Path, ...]:
         """What a wait listens to, beside `until`: every file whose write moves the version."""
-        stamps = (path for root in self.stamped for path in stamp_files(root))
-        return tuple(dict.fromkeys((*stamps, *self.files, *self.marks)))
+        return tuple(dict.fromkeys((*self.files, *self.marks)))
 
 
 def store_subject(stores: Stores) -> str:
@@ -558,18 +552,17 @@ def store_subject(stores: Stores) -> str:
 
 
 def store_logs(stores: Stores, campaign_ids: Collection[str] | None = None) -> FoldedLogs:
-    """What the store's writers stamp: its campaigns and ledgers (*campaign_ids*' alone where named), and the account's
-    ruler, datasets and charges and the archive home it reads. A store reaching one campaign reads it and the archive
-    home alone."""
+    """What the store's writers stamp: its campaigns (where named, *campaign_ids*' alone, each by its stamp and its
+    cycles' `io.py::GROWN_FILES`), and the account's ruler, datasets and charges and the archive home it reads. A store
+    reaching one campaign reads it and the archive home alone."""
     if (reaches := stores.account.reaches) is not None and not stores.account.inside:
         campaign_ids = (reaches,)
-    campaigns = (
-        [campaigns_root_dir_for(stores.base_dir)]
-        if campaign_ids is None
-        else [campaign_root_dir_for(stores.base_dir, c) for c in sorted(set(campaign_ids))]
-    )
+    named = [campaign_root_dir_for(stores.base_dir, c) for c in sorted(set(campaign_ids or ()))]
+    stamped = [campaigns_root_dir_for(stores.base_dir)] if campaign_ids is None else named
     own = (stores.base_dir, stores.account_dir) if stores.holds_account else ()
-    return FoldedLogs((store_subject(stores),), tuple(dict.fromkeys((*campaigns, *own, stores.archive_home.root))))
+    stamps = (root / STAMP_FILE for root in dict.fromkeys((*stamped, *own, stores.archive_home.root)))
+    grown = (cycle / name for root in named for cycle in campaign_cycle_dirs(root) for name in GROWN_FILES)
+    return FoldedLogs((store_subject(stores),), (*stamps, *grown))
 
 
 def spend_logs(stores: Stores, campaign_ids: Collection[str] | None = None) -> FoldedLogs:
@@ -622,18 +615,22 @@ def store_version(stores: Stores, campaign_ids: Collection[str] | None = None) -
 
 
 def account_version(stores: Stores) -> FoldedLogs:
-    """The `account` subject's: what the account filed (its command log and workspace state, a grant), its drafts, and
-    its own tree's writes (its charges and coupon, which a draft's Start refusal reads); each definition it is offered,
-    its own and the install's, which a hand edits; and each held draft's Start stage, which the box log marks. A run's
-    appends to its campaign move none. A store reaching one campaign holds none of it (`Stores.holds_account`): it names
-    its reader's, whose switch decides that it is read at all."""
+    """The `account` subject's: what the account filed (its command log and workspace state), its drafts, the files a
+    sign-in or the host writes for it, the host's bulletins and the install's price and model lists; each definition it
+    is offered, its own and the install's, which a hand edits; and each held draft's Start stage, which the box log
+    marks. Its charges are its store's, so a run moves none. A store reaching one campaign holds none of it
+    (`Stores.holds_account`): it names its reader's, whose switch decides that it is read at all."""
     if not stores.holds_account:
         return FoldedLogs((ACCOUNT_SUBJECT,))
     install = stores.root.install_datasets_root
     offered = {*stores.tenant_datasets.list_slugs(), *(definition_names(install) if install.is_dir() else ())}
     starts = tuple(sorted(draft_starts(stores).items())) if stores.drafts.draft_ids() else ()
-    filed = (stores.account_state_dir, stores.account_drafts_dir, stores.account_dir)
-    own = FoldedLogs((ACCOUNT_SUBJECT,), filed, unmarked=starts, marks=(stores.jobs_dir / BOX_LOG_FILE,))
+    stamps = (stores.account_state_dir / STAMP_FILE, stores.account_drafts_dir / STAMP_FILE)
+    told = (stores.users.path, stores.grant.path, stores.api_keys.path, IdentityPaths(stores.projects_root).bulletins)
+    lists = sorted(stores.root.home.glob("*.json"))
+    own = FoldedLogs(
+        (ACCOUNT_SUBJECT,), (*stamps, *told, *lists), unmarked=starts, marks=(stores.jobs_dir / BOX_LOG_FILE,)
+    )
     return FoldedLogs.of((own, definition_logs(stores, offered)))
 
 
@@ -642,7 +639,7 @@ def machine_version(jobs: JobRegistry) -> FoldedLogs:
     it: its live jobs (a box log line) and why admission is closed (a landing's stamp; a deploy's hold, stamped as it
     is taken by `interlock.py::stamp_deploy_hold` and as it ends by `reaper.py::sweep_deaths`)."""
     held = (*(job.job_id for job in jobs.list_holding_spend()), jobs.admission_closed())
-    return FoldedLogs((MACHINE_SUBJECT,), (jobs.jobs_dir,), unmarked=held)
+    return FoldedLogs((MACHINE_SUBJECT,), (jobs.jobs_dir / STAMP_FILE,), unmarked=held)
 
 
 def entry_logs(stores: Stores, campaign_ids: Collection[str] | None = None) -> FoldedLogs:

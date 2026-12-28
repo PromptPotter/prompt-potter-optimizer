@@ -18,7 +18,14 @@ from promptpotter.domain.cycle_paths import (
 from promptpotter.domain.dataset_name import validate_dataset_name
 from promptpotter.domain.export import PromptExport, parse_prompt_export
 from promptpotter.infrastructure.store.file_kinds import LEDGER, LayoutFile, Leaf, Opaque, Parsed, layout_files
-from promptpotter.infrastructure.store.io import ARCHIVE_HOMES_DIR, CAMPAIGNS_DIR, CYCLES_DIR, DRAFTS_DIR
+from promptpotter.infrastructure.store.io import (
+    ARCHIVE_HOMES_DIR,
+    CAMPAIGNS_DIR,
+    CYCLES_DIR,
+    DRAFTS_DIR,
+    LEDGER_FILE,
+    READOUT_FILE,
+)
 from promptpotter.shared.identity import IdentityContext
 
 
@@ -187,9 +194,9 @@ class CycleLayout:
         "export.json", Leaf.REPORTS, Parsed(lambda raw: parse_prompt_export(raw.decode()), PromptExport), keepsake=True
     )
     optimized_surface = LayoutFile("optimized.txt", Leaf.REPORTS, keepsake=True)
-    readout = LayoutFile("readout.log", Leaf.REPORTS, keepsake=True)
+    readout = LayoutFile(READOUT_FILE, Leaf.REPORTS, keepsake=True)
     rounds = LayoutFile("rounds", Leaf.STATE, under=ROUND_GLOB)
-    ledger = LayoutFile(".runtime/cycle_events.jsonl", Leaf.HISTORY, LEDGER)
+    ledger = LayoutFile(LEDGER_FILE, Leaf.HISTORY, LEDGER)
     # A detached launch's stderr; every launch of the cycle appends to it.
     job_log = LayoutFile(".runtime/job.log", Leaf.TRACE)
     sent_traces = LayoutFile(

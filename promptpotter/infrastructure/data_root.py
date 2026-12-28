@@ -81,7 +81,6 @@ from promptpotter.infrastructure.store.io import (
     CAMPAIGNS_DIR,
     CYCLES_DIR,
     DRAFTS_DIR,
-    STAMP_EPOCH_FILE,
     STAMP_FILE,
     WORKSPACE_STATE_DIR,
     complete_lines,
@@ -353,11 +352,7 @@ PAID_CACHES = frozenset(kind for kind in ARCHIVE_KINDS if kind.glob not in _FREE
 KINDS: tuple[Kind, ...] = (
     ATOMIC_WRITE,
     # A subject's version (`io.py::stamp`): its length moves with every write under it.
-    *rows(
-        _INSTALL,
-        ("subject stamp", f"**/{STAMP_FILE}", Fate.MACHINE, Opaque("one byte a write")),
-        ("stamp epoch", f"**/{STAMP_EPOCH_FILE}", Fate.MACHINE, Opaque("2 a compaction")),
-    ),
+    Kind("subject stamp", _INSTALL, f"**/{STAMP_FILE}*", Fate.MACHINE, Opaque("one byte a write")),
     *INSTALL_KINDS,
     *ACCOUNT_KINDS,
     *WORKSPACE_KINDS,

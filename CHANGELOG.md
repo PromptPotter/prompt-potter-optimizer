@@ -21,6 +21,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **potter's writer reads every edit the last rounds tried**, where a long list was cut before. A long opening that every question shares is shown once, so each excerpt shows the question's own part.
 - **potter's second layer judges the edits**: whether they differ enough and aim at real failures. Its note reaches the writer until a round wins. Until now its reasons reached no other layer.
 - **The admin bot's daily visitor message names the install's address and counts a scraper as no person**: a person's browser ran a page of the app. Its "unsure" line is gone.
+- **Picked rounds add up on the page**: with samples or rounds picked, the chart compares candidates only on the questions the origin and those rounds' winners all answered. The rest are drawn dashed.
+- **Every winner is asked the origin's first 20 questions** (`origin_panel_cells`, was 0), so its lift over the origin shows by default. That is up to 20 more answers per winner, and no decision reads them. A larger value than the origin was asked is no longer refused.
+- **API: a run's spend has one shape**, a `total` and one row per kind with the same fields in each: in `export.json` (version 12), the dashboard's `spend_metered`, and the JSON answer of `new` and `resume`.
 - **API: one live stream.** `GET /feed?address=<cycle>` carries that run's lines beside every move, resumed on `since`; `/cycles/{address}/events:subscribe` is gone.
 
 ### Fixed
