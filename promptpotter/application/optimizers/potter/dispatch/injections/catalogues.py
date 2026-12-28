@@ -26,7 +26,7 @@ from promptpotter.domain.pipeline_schema import (
     ReplyForm,
     runs_at,
 )
-from promptpotter.domain.pool import Access, BlockPool, DemoPool
+from promptpotter.domain.pool import DemoPool
 
 
 def _schema_description_block(node: PipelineNode, keys: list[str], current: dict[str, Any]) -> list[Item]:
@@ -100,29 +100,15 @@ def _r_pipeline_param_catalogue(b: PotterView) -> list[Item]:
     return [*trusted("PIPELINE PARAM CATALOGUE:"), *items] if items else []
 
 
-# `off` renders nothing, so the prompt is bit-for-bit a no-pool ablation run.
-_BLOCK_POOL_HEADERS: dict[Access, str] = {
-    "open": "PROMPT BLOCK POOL (reuse one verbatim, adapt one, or write your own):",
-    "closed": "PROMPT BLOCK POOL — a pooled field takes one of these ids, never your own text:",
-}
-
-
 @signal("block_pool", kind=InjectionKind.DERIVED, char_cap=None, citable=False)
 def _r_block_pool(b: PotterView) -> list[Item]:
     window = b.block_window()
     if not window:
         return []
-    closed = b.ctx.access(BlockPool) == "closed"
     return [
-        *trusted(_BLOCK_POOL_HEADERS[b.ctx.access(BlockPool)]),
+        *trusted("PROMPT BLOCK POOL (reuse one verbatim, adapt one, or write your own):"),
         *(
-            Item(
-                UntrustedText(
-                    "\n".join(
-                        [f"  {field}:", *(f"    - {f'{blk.id}: ' if closed else ''}{blk.text}" for blk in blocks)]
-                    )
-                )
-            )
+            Item(UntrustedText("\n".join([f"  {field}:", *(f"    - {block.text}" for block in blocks)])))
             for field, blocks in window.items()
         ),
     ]

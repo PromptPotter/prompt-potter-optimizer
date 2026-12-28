@@ -8,7 +8,6 @@ from dataclasses import dataclass
 from promptpotter.application.bench.cycle import Cycle
 from promptpotter.application.bench.resume import resume_with_divergence_check
 from promptpotter.application.initialization.wiring import bind_resolution, declare_run_wiring
-from promptpotter.application.intelligence.earned_blocks import CampaignSurvey
 from promptpotter.application.jobs.launcher.opening import open_spend_book, supersede_parent
 from promptpotter.application.origin import launch_origin
 from promptpotter.application.pipeline_resolve import cycle_config
@@ -18,10 +17,9 @@ from promptpotter.application.scoring.sample_measurement import cell_bound, meas
 from promptpotter.application.scoring.turns import NEXT_CELL
 from promptpotter.application.session import Session, cycle_projections
 from promptpotter.domain.arms import Concluded
-from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
+from promptpotter.domain.campaign import CampaignCycle, Compare, ceiling_meter
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_state import CycleState
-from promptpotter.domain.l4.inner_origin import inner_origin_of
 from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened, fold_fitness
 from promptpotter.domain.phases import CampaignPhase
 from promptpotter.domain.records.run_phase import PhaseRecord, Running, RunPhaseRecord
@@ -191,45 +189,30 @@ def _init_cycle(session: Session) -> None:
     )
 
 
-def _campaigns_on_origin(session: Session, survey: CampaignSurvey) -> list[str]:
-    own = session.campaign
-    # One origin graded under another identity is another measurement, never the identical one.
+def _campaigns_on_origin(session: Session) -> list[str]:
+    """By manifest alone, no log of another campaign opened. An L4 seat's siblings and a comparison's roots share
+    their origin by design."""
+    own, campaigns = session.campaign, session.store.campaigns
+    if campaigns.inner or isinstance(session.purpose, Compare):
+        return []
     return sorted(
         other.campaign_id
-        for other in survey.campaigns
+        for other in campaigns.list_campaigns(lifecycle="all")
         if other.campaign_id != own.campaign_id
-        and other.root_content_hash == own.root_content_hash
-        and (drawn := survey.drawn(other.root_hop)) is not None
-        and drawn.cell_identity == session.cell_identity
+        and (other.root_content_hash, other.connector) == (own.root_content_hash, own.connector)
     )
 
 
-def _banked_instruments(session: Session, survey: CampaignSurvey) -> list[str]:
-    banked: list[str] = []
-    for campaign in survey.campaigns:
-        if campaign.dataset_name != session.measured_dataset:
-            continue
-        if (drawn := survey.drawn(campaign.root_hop)) is not None:
-            banked.append(drawn.instrument_id)
-    return banked
-
-
-async def _enter_init(origin: Concluded, session: Session, survey: CampaignSurvey) -> None:
+async def _enter_init(origin: Concluded, session: Session) -> None:
     dataset = list(session.drawn.search)
     bound = await point_bound(session, session.points.job(origin.individual), dataset)
     measured = measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)
-    # An L4 cell's instrument names its inner origin; another's is its bank alone.
-    inner = inner_origin_of(session.pipeline_params.keyed_by(session.cell_identity))
-    instrument = None if inner is None else session.instrument_id
     warnings = run_preflight_checks(
         session,
         dataset,
         cell_usd=None if bound is None else bound.usd,
         measured_cell_usd=None if measured is None else measured.usd,
-        origin_campaigns=_campaigns_on_origin(session, survey),
-        instrument=instrument,
-        banked_instruments=[] if instrument is None else _banked_instruments(session, survey),
-        unread=survey.walk.unreadable,
+        origin_campaigns=_campaigns_on_origin(session),
     )
     append_record(
         PhaseRecord(
@@ -243,13 +226,11 @@ async def _enter_init(origin: Concluded, session: Session, survey: CampaignSurve
 async def open_line_cycle(origin: Concluded, *, session: Session, mode: RunMode) -> tuple[Cycle, CycleHop | None]:
     """Beside the cycle, the fork a divergence cut, untaken; INIT stays open for `close_init`."""
     _init_cycle(session)
-    # The one cross-campaign read of this cycle: preflight's and every round's earned blocks.
-    survey = CampaignSurvey(session.store.campaigns)
-    await _enter_init(origin, session, survey)
+    await _enter_init(origin, session)
     # A round the ledger closed, the origin's included, is replayed, never closed again; a rewind
     # keeps the round it rewinds to, so it always replays and is written once the replay proceeds.
     last_closed = session.store.campaigns.standing_rounds(session.hop, moment=None).last_closed
-    cycle = Cycle.start(origin, session=session, survey=survey)
+    cycle = Cycle.start(origin, session=session)
     cut = await resume_with_divergence_check(cycle, mode) if last_closed is not None else None
     return cycle, cut
 

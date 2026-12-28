@@ -1,11 +1,10 @@
 """EMISSION, not validation; the parse twin is ``schemas.py::build_l1_response_model``, and a rename map the two disagree on fails every parse."""
 
 import json
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Collection, Mapping
 from typing import Any, NamedTuple, cast
 
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
-    BLOCK_ID_INSTRUCTION,
     LENGTH_BUDGET_TEXT,
     SCHEMA_DESCRIPTION_MAX_CHARS,
     SCHEMA_DESCRIPTIONS_INSTRUCTION,
@@ -117,17 +116,6 @@ def param_offers(schema: PipelineSchema, *, schema_field_rename: bool) -> dict[s
     return out
 
 
-def _pooled_edit(props: dict[str, Any], locus: str, block_ids: Sequence[str]) -> dict[str, Any]:
-    """A whole-field replace by an offered id: `op` and `anchor` are pinned, the id alone decides."""
-    return {
-        **props,
-        "at": {**props["at"], "enum": [locus]},
-        "op": {**props["op"], "enum": ["replace"]},
-        "anchor": {**props["anchor"], "enum": [""]},
-        "text": {**props["text"], "enum": list(block_ids)},
-    }
-
-
 # A field whose panel produced nothing is withdrawn: L1 cannot fill a value space it was not shown.
 _FIELD_PANEL: dict[str, str] = {
     "edits": "rendered_prompt",
@@ -142,7 +130,6 @@ def build_l1_response_schema(
     silent_panels: Collection[str] = (),
     schema_field_rename: bool = False,
     n_variants: int | None = None,
-    pooled_fields: Mapping[str, Sequence[str]] | None = None,
     recombination: RecombinationOffer | None = None,
     field_names: Mapping[str, str],
     length_budget: int,
@@ -184,31 +171,15 @@ def build_l1_response_schema(
             "additionalProperties": False,
         }
 
-    # The roster's prompt nodes, each by ITS open fields; under `closed` only a field the pool holds.
+    # The roster's prompt nodes, each by ITS open fields.
     prompt_nodes = pipeline_schema.prompt_nodes()
-    loci = {
-        Locus(n.name, f).name: f
-        for n in prompt_nodes
-        for f in n.open_prompt_fields
-        if pooled_fields is None or pooled_fields.get(f)
-    }
+    loci = [Locus(n.name, f).name for n in prompt_nodes for f in n.open_prompt_fields]
     # STRICTER than the parse twin on purpose: tolerated missing at the parse boundary, never OFFERED as `null`.
     if loci:
         # Stated, never a `maxLength`: `children.py::length_failures` refuses past it at the mint.
         stated = LENGTH_BUDGET_TEXT.format(length_budget)
         edits = variant_props["edits"] = {**_said(variant_props["edits"]), "minItems": 1, "description": stated}
-        edit = edits["items"]
-        if pooled_fields is None:
-            edit["properties"]["at"]["enum"] = list(loci)
-        else:
-            # One branch per locus: a block id is legal only for the field whose pool lists it.
-            edits["items"] = {
-                "anyOf": [
-                    {**edit, "properties": _pooled_edit(edit["properties"], locus, pooled_fields[f])}
-                    for locus, f in loci.items()
-                ]
-            }
-            edits["description"] = f"{BLOCK_ID_INSTRUCTION} {stated}"
+        edits["items"]["properties"]["at"]["enum"] = loci
     else:
         del variant_props["edits"]
     if prompt_nodes:

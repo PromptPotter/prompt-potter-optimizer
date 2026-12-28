@@ -414,6 +414,12 @@ class CampaignStore:
             },
         )
 
+    def filed_under(self, walk: CampaignWalk) -> dict[str, str]:
+        """The name each campaign of *walk* is filed under, an unreadable one's too, its own id where nothing names it."""
+        lines = {at: self.root_subject(at) for at in (*(c.campaign_id for c in walk.foldable), *walk.unreadable)}
+        book = self._commands.book()
+        return {at: line.campaign_name if (line := book.standing_root(root)) else at for at, root in lines.items()}
+
     def update_campaign(self, campaign_id: str, **changes: Unpack[CampaignEdit]) -> None:
         """Read and replaced under the manifest's write lock: a label rename racing an archive loses neither."""
         path = self._manifest_path(campaign_id)
@@ -643,14 +649,15 @@ class CampaignStore:
         spans: list[LaidSpan] = []
         for record, values in zip(minted, bound, strict=True):
             if record is None or record.start is None or record.cut is None:
-                spans.append(LaidSpan(start=None if record is None else record.start, bound=values))
+                start, blocks = (None, None) if record is None else (record.start, record.blocks)
+                spans.append(LaidSpan(start=start, bound=values, blocks=blocks))
                 continue
             parent_id = sibling_cycle_id(record.parent)
             assert record.forked_at_offset is not None and parent_id is not None, "a fork's mint names its sibling cut"
             parent = hop.model_copy(update={"cycle_id": parent_id})
             cut = Moment(self.ledger(parent), record.forked_at_offset - 1)
             span = self.cut_span(parent, record.start, record.cut, moment=cut)
-            spans.append(span.model_copy(update={"bound": values}))
+            spans.append(span.model_copy(update={"bound": values, "blocks": record.blocks}))
         return spans
 
     def cut_span(self, parent: CycleHop, start: CycleStart, cut: CutRead, *, moment: Moment | None) -> LaidSpan:

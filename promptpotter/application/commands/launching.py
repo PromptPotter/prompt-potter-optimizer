@@ -44,6 +44,7 @@ from promptpotter.application.initialization.mint import (
 )
 from promptpotter.application.initialization.roots import campaign_asked
 from promptpotter.application.initialization.wiring import bind_cycle_session, laid_session
+from promptpotter.application.intelligence.earned_blocks import pool_entries
 from promptpotter.application.jobs.launcher.admission import (
     Asked,
     admitted_off_loop,
@@ -60,6 +61,7 @@ from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.pipeline_resolve import (
     draft_pipeline,
     draft_source,
+    drawn_partition,
     permitted_models,
     resolved,
     source_served,
@@ -96,7 +98,8 @@ from promptpotter.domain.fork import ForkTrigger
 from promptpotter.domain.job import CampaignLaunch, Job, LaunchCommand, Slot
 from promptpotter.domain.layer_fold import Folded, Layer, fold_layers
 from promptpotter.domain.money_admit import LaunchAsk
-from promptpotter.domain.pipeline_params import laid_calls, lay_nodes
+from promptpotter.domain.pipeline_params import NODES_PATH, laid_calls, lay_nodes
+from promptpotter.domain.pool import BlockPool
 from promptpotter.domain.records.lineage import ArmAct, CutRead, CycleStart
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.run_handles import PressWait
@@ -111,29 +114,28 @@ from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInp
 from promptpotter.shared.identity import Asker
 
 
-def cut_read(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> CutRead:
-    """What a fork of *at* reads at its cut that no ledger of its line holds, filed on its mint beside the ask: the
-    candidate it names, and the rounds *at*'s cap has left, the ones on screen, which an offshoot takes."""
-    rounds = None if payload.keep_rounds else fork_remainder(stores, at.hop).rounds
-    return CutRead(candidate=named_candidate(payload), rounds=rounds)
-
-
 def fork_lay(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> CycleConfig:
-    """A fork of *at* laid before its cut, as its mint reads back (`bench/fork.py::fork_config`). Refused where
-    its asker may not babysit its steer (decisions.md § 0005), then by the lay itself: a steer the rounds it keeps would
-    overrule, an evaluator that asks another reply than they were sent under or a grader they hold no reply of, an
-    unknown candidate, a knob its optimizer does not take, and of what is typed a clear of nothing and a value off the
-    free tier."""
+    """A fork of *at* laid before its cut, as its mint reads back (`bench/fork.py::fork_config`), over what no ledger of
+    its line holds: the candidate it names, the rounds *at*'s cap has left, which an offshoot takes, and what a pool it
+    moves keeps. Refused where its asker may not babysit its steer (decisions.md § 0005), then by the lay itself: a
+    setting the rounds it keeps would overrule, an evaluator that asks another reply than they were sent under or a
+    grader they hold no reply of, a pool path that keeps nothing, an unknown candidate, a knob its optimizer does not
+    take, and of what is typed a clear of nothing and a value off the free tier."""
     steer = payload.start.config.block("pipeline_overlay")
     if steer_verdict(stores, permitted_models(stores, at), steer) == "refused":
         raise NotFoundError("Not found", code="not_found")
-    if payload.keep_rounds and steer:
-        named = ", ".join(f"{node}.{key}" for node, keys in steer.items() for key in keys)
-        said = f"A rewind keeps rounds that carry their own settings, so its steer of {named} would never run."
-        raise OperatorInputError(f"{said} Steer without `--rewind` (`keep_rounds`) to start from an edited origin.")
-    cut = cut_read(stores, at, payload)
-    stood, laid = (fork_config(stores, at, start, cut) for start in (CycleStart(), payload.start))
+    rounds = None if payload.keep_rounds else fork_remainder(stores, at.hop).rounds
+    cut = CutRead(candidate=named_candidate(payload), rounds=rounds)
+    spans = (stores.campaigns.cut_span(at.hop, start, cut, moment=None) for start in (CycleStart(), payload.start))
+    stood, laid = (fork_config(stores, at, own) for own in spans)
     forked = replace(ran := replace(resolved(stores, at), reads_menu=True), cycle=laid)
+    if payload.keep_rounds:
+        # Only run init reads these, and round 0 stands.
+        for init in forked.optimizer.plan.initializers:
+            steer = steer | {init.name: payload.start.config.block(*NODES_PATH, init.name, "config")}
+        if named := ", ".join(f"{node}.{key}" for node, keys in steer.items() for key in keys):
+            said = f"A rewind keeps rounds that carry their own settings, so its steer of {named} would never run."
+            raise OperatorInputError(f"{said} Steer without `--rewind` (`keep_rounds`) to start from an edited origin.")
     calls, tier = laid_calls(ran.read.dataset_overlay), laid_calls(ran.read.laid.free_tier_overlay)
     held = stood.config.model_dump(mode="json", exclude_unset=True)
     held["pipeline_overlay"] = lay_nodes(calls, tier, held.get("pipeline_overlay", {}), *stood.start_nodes)
@@ -154,7 +156,9 @@ def fork_lay(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> Cy
             said = f"A rewind keeps rounds as they were answered, and {graders} has not graded them: they would read unscored."
     if said:
         raise OperatorInputError(f"{said} Fork without `--rewind` (`keep_rounds`) to measure from round 0 under it.")
-    return laid
+    if (paths := forked.optimizer.in_play(BlockPool)) == ran.optimizer.in_play(BlockPool):
+        return laid
+    return laid.drawing(pool_entries(stores, paths, drawn_partition(stores.campaigns, at.hop).answer_space))
 
 
 def fork_press(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> ForkCyclePayload:
@@ -279,7 +283,7 @@ class _Fork(_Start[ForkCyclePayload]):
     def making(self, planned: Sequence[Planned]) -> Iterator[Sequence[LaunchAsk]]:
         stores, payload = self.stores, self.payload
         parent = stores.campaigns.campaign_cycle(payload.hop)
-        fork = cut_operator_fork(stores, payload, cut_read(stores, parent, payload))
+        fork = cut_operator_fork(stores, payload, planned[0].plan.cycle.spans[-1])
         try:
             yield [each.ask._replace(at=parent._replace(cycle_id=fork.cycle_id)) for each in planned]
         except BaseException:

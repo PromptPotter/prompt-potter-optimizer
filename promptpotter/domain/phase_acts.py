@@ -199,39 +199,20 @@ class CapUnderRound(_Note):
 
 
 class OriginAlreadyRun(_Note):
-    """A cycle id is content-addressed: another campaign holding it ran the identical origin."""
+    """Other campaigns that send the same origin over the same connector: how their backend answered is not read."""
 
     check: Literal["origin_already_run"] = "origin_already_run"
     campaigns: tuple[str, ...]
 
     @property
     def title(self) -> str:
-        return f"identical origin already run in {', '.join(self.campaigns)}"
+        return f"same origin as {', '.join(self.campaigns)}"
 
     @property
     def detail(self) -> str:
         return (
-            "A fresh campaign re-measures the identical seed. Resuming one of those continues it instead; a fresh "
-            "campaign is for an origin you have CHANGED (optimizer prompt, config, or dataset)."
-        )
-
-
-class InstrumentNovel(_Note):
-    check: Literal["instrument_novel"] = "instrument_novel"
-    instrument: str
-    campaigns: int
-    fingerprints: int
-
-    @property
-    def title(self) -> str:
-        return f"instrument {self.instrument} is new — none of {self.campaigns} prior campaigns replay"
-
-    @property
-    def detail(self) -> str:
-        return (
-            f"Those campaigns carry {self.fingerprints} other fingerprint(s), so no banked cell replays: this run "
-            "re-measures its origin and can be compared to none of them. Expected while the engine is being rewritten; "
-            "it is also the reason a panel does not accumulate across runs."
+            "Each sends what this campaign sends for its origin, to the same connector. To go on with one of them, resume "
+            "it: that is refused where its backend or its settings moved since."
         )
 
 
@@ -252,32 +233,8 @@ class NoRanker(_Note):
         )
 
 
-class SurveyUnread(_Note):
-    """Campaigns the survey of earlier runs could not read: their rounds inform nothing here."""
-
-    check: Literal["survey_unread"] = "survey_unread"
-    campaigns: tuple[str, ...]
-    reason: str
-
-    @property
-    def title(self) -> str:
-        return f"the survey of earlier runs skipped {', '.join(self.campaigns)}"
-
-    @property
-    def detail(self) -> str:
-        return f"Their rounds could not be read ({self.reason}), so no block this run earns reads them."
-
-
 PreflightNote = Annotated[
-    RoundOverBank
-    | OptimizerBelowTarget
-    | Coupling
-    | Unframed
-    | CapUnderRound
-    | OriginAlreadyRun
-    | InstrumentNovel
-    | NoRanker
-    | SurveyUnread,
+    RoundOverBank | OptimizerBelowTarget | Coupling | Unframed | CapUnderRound | OriginAlreadyRun | NoRanker,
     Field(discriminator="check"),
 ]
 

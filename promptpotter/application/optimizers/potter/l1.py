@@ -68,7 +68,7 @@ from promptpotter.domain.optimizer_state import (
 from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.pipeline_overlay import moved_writes, overlaid
 from promptpotter.domain.pipeline_schema import PipelineSchema, never_axis
-from promptpotter.domain.pool import BlockPool, DemoPool
+from promptpotter.domain.pool import DemoPool
 from promptpotter.domain.round import OptimizerFact, Round, walked_labels
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.run_standing import rounds_without_advance
@@ -94,12 +94,6 @@ async def l1_generate(view: PotterView) -> L1Generation:
     citable = citable_fields(view.layout, exploration_budget=view.exploration_budget, rendered=filled.rendered)
     schema_field_rename = knobs.schema_field_rename
     field_names = effective_l1_field_names(calls.levers())
-    # Under `closed` the wire takes an active entry's id where a pooled field's text would go.
-    pooled = (
-        {name: {b.id: b.text for b in blocks} for name, blocks in view.block_window().items()}
-        if view.ctx.access(BlockPool) == "closed"
-        else None
-    )
     recombination = view.recombination_offer("l1_generate")
     marked = clustered_sample_ids(view)
     output_schema = build_l1_response_schema(
@@ -107,7 +101,6 @@ async def l1_generate(view: PotterView) -> L1Generation:
         silent_panels=view.silent_l1_panels,
         schema_field_rename=schema_field_rename,
         n_variants=n_variants,
-        pooled_fields=None if pooled is None else {f: list(ids) for f, ids in pooled.items()},
         recombination=recombination,
         field_names=field_names,
         length_budget=knobs.length_budget,
@@ -136,7 +129,7 @@ async def l1_generate(view: PotterView) -> L1Generation:
     population: list[Proposal] = []
     for i, v in enumerate(generated.said.variants[:n_variants]):
         # `bench/children.py::carried_writes` fails the child on an undeclared node, field or key.
-        texts, failures = applied_edits(v.edits, opt_sp, pooled=pooled)
+        texts, failures = applied_edits(v.edits, opt_sp)
         written, withheld = offered_writes(moved(v.pipeline_overlay), offers, pipeline_schema)
         failures += withheld
         prompt_loci: dict[Locus, Any] = dict(texts)
@@ -177,30 +170,15 @@ async def l1_generate(view: PotterView) -> L1Generation:
     return L1Generation(population, None)
 
 
-def applied_edits(
-    edits: Sequence[L1Edit], parent: OptSearchPoint, *, pooled: Mapping[str, Mapping[str, str]] | None
-) -> tuple[dict[Locus, str], list[ValidationFailure]]:
-    """Each edit on its field's text so far, in order; an anchor naming no one span of it, or under
-    `closed` an id the pool lacks, is the arm's failure and changes nothing."""
+def applied_edits(edits: Sequence[L1Edit], parent: OptSearchPoint) -> tuple[dict[Locus, str], list[ValidationFailure]]:
+    """Each edit on its field's text so far, in order; an anchor naming no one span of it is the arm's
+    failure and changes nothing."""
     texts: dict[Locus, str] = {}
     failures: list[ValidationFailure] = []
     for edit in edits:
         node, _, key = edit.at.partition(".")
         locus = Locus(node, key)
         current = texts.get(locus, parent.prompt(node).fields.get(key, ""))
-        if pooled is not None:
-            if (block := pooled.get(key, {}).get(edit.text)) is not None:
-                texts[locus] = block
-                continue
-            failures.append(
-                ValidationFailure(
-                    axis=locus.name,
-                    value=edit.text[:300],
-                    allowed=list(pooled.get(key, ())),
-                    reason=ValidationReason.NOT_IN_BLOCK_POOL,
-                )
-            )
-            continue
         # No anchor is the whole field; an anchor is its words (a quote reflows a field's wraps).
         words = r"\s+".join(map(re.escape, edit.anchor.split()))
         spans = [m.span() for m in re.finditer(words, current)] if words else [(0, len(current))]

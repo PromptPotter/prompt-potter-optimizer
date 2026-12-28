@@ -6,7 +6,6 @@ from functools import partial
 from statistics import fmean
 from typing import TYPE_CHECKING, NamedTuple
 
-from promptpotter.application.intelligence.earned_blocks import CampaignSurvey
 from promptpotter.application.jobs.launcher.admission import campaign_refusal
 from promptpotter.application.pipeline_resolve import drawn_partition, resolved
 from promptpotter.application.run_stop import run_end
@@ -787,17 +786,22 @@ def _pair_origins(session: Session, passes: BenchPasses) -> None:
     Of two lines, the one banking second reads the first's pass, so a comparison pairs no bench itself. An L4 seat
     files none: its siblings on its rows and instrument ran its own origin."""
     stores, evaluator = session.store, session.evaluator
+    if stores.campaigns.inner:
+        return
     drawn = drawn_partition(stores.campaigns, session.hop)
     if (own := bench_rows(stores, session.hop, drawn, passes, passes.origin.arm.key, evaluator)) is None:
         return
     pairs = _bench_pairs(session.hop, drawn, evaluator)
-    survey = CampaignSurvey(stores.campaigns)
-    for campaign in survey.campaigns:
-        if campaign.campaign_id == session.hop.campaign_id or (theirs := survey.drawn(campaign.root_hop)) is None:
+    walk = stores.campaigns.walk_campaigns(lifecycle="all")
+    for campaign in walk.foldable:
+        if campaign.campaign_id == session.hop.campaign_id:
+            continue
+        theirs = walk.read(campaign.campaign_id, partial(drawn_partition, stores.campaigns, campaign.root_hop))
+        if theirs is None:
             continue
         if (theirs.instrument_id, theirs.bench_rows) != (drawn.instrument_id, drawn.bench_rows):
             continue
-        if (held := survey.walk.read(campaign.campaign_id, partial(line_passes, stores, campaign))) is None:
+        if (held := walk.read(campaign.campaign_id, partial(line_passes, stores, campaign))) is None:
             continue
         if (other := bench_rows(stores, campaign.root_hop, theirs, held, held.origin.arm.key, evaluator)) is not None:
             reading = pair_on_bench(pairs, other, own, sample_keys=passes.origin.sample_keys)
@@ -809,7 +813,7 @@ def _pair_origins(session: Session, passes: BenchPasses) -> None:
                     reading=reading,
                 )
             )
-    for campaign_id, fault in survey.walk.unreadable.items():
+    for campaign_id, fault in walk.unreadable.items():
         said = f"no origin was paired with {campaign_id}'s, which could not be read"
         append_record(RoundWarningRecord.handled("origin_unpaired", fault, said=said, round=None))
 

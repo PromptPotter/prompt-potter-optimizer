@@ -21,7 +21,7 @@ from world import Shared, World, minted_now
 from edges import identity_world
 from edges.factories import backend_client, booked, claimed, launched_bank, sent_call, spend_book
 from promptpotter.application.bench.fork import cut_operator_fork
-from promptpotter.application.commands.launching import cut_read
+from promptpotter.application.commands.launching import fork_lay
 from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.jobs.launcher.opening import open_spend_book
 from promptpotter.application.jobs.registry import JobRegistry
@@ -115,9 +115,9 @@ def _line(world: World, forks: int, ran: Shared) -> list[CycleHop]:
     """A campaign's root and *forks* beside it: *ran*'s copy, each cut off its origin by the operator's fork door."""
     root, world = ran.made, world.adopt(ran)
     asked = ForkCyclePayload(address=root.address)
-    read = cut_read(world.stores, world.stores.campaigns.campaign_cycle(root), asked)
+    laid = fork_lay(world.stores, world.stores.campaigns.campaign_cycle(root), asked).spans[-1]
     # Offshoots: each mint is its whole fork.
-    return [root, *(cut_operator_fork(world.stores, asked, read) for _ in range(forks))]
+    return [root, *(cut_operator_fork(world.stores, asked, laid) for _ in range(forks))]
 
 
 def _priced(rate: Rate | None) -> tuple[float | None, ...] | None:

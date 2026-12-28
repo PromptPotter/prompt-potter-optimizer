@@ -4,35 +4,27 @@ Each pool is a ``StateSlice`` of one kind from one ``PoolSource``, banking what 
 """
 
 import enum
-from abc import abstractmethod
-from collections.abc import Iterable, Mapping, Sequence
-from typing import ClassVar, Literal, NamedTuple
+from collections.abc import Collection, Iterable, Mapping
+from typing import ClassVar, NamedTuple
 
 from pydantic import Field
 
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.optimizer_state import StateSlice
-from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.worded import Worded
 
-# How a reader takes a pool: not at all, as material it may adapt, or by entry id alone.
-Access = Literal["off", "open", "closed"]
-
-# A block's source: a run on the same answer space measured it as a lift.
-EARNED_SOURCE: str = "earned"
-
 
 class PoolSource(enum.StrEnum):
     # The blocks runs earned: they move under a running campaign, so the pool banks its entries whole.
-    EARNED = EARNED_SOURCE
+    EARNED = "earned"
     # The cycle's demo split, pinned by its bank's hash: the pool banks sample keys.
     PARTITION = "partition"
 
 
 class PoolSourceInfo(NamedTuple):
-    """What a pool's entries are called, by where they come from."""
+    """What its `active` paths name, by where its entries come from."""
 
     one: str
     many: str
@@ -41,7 +33,7 @@ class PoolSourceInfo(NamedTuple):
 
 POOL_SOURCE_INFO: Worded[PoolSource, PoolSourceInfo] = Worded(
     {
-        PoolSource.EARNED: PoolSourceInfo("phrasing", "phrasings", "Phrasings in play"),
+        PoolSource.EARNED: PoolSourceInfo("campaign", "campaigns", "Phrasings in play"),
         PoolSource.PARTITION: PoolSourceInfo("row", "rows", "Rows in play"),
     }
 )
@@ -53,86 +45,27 @@ def entry_id(field: str, text: str) -> str:
 
 
 class PoolEntry(FrozenModel):
+    # A block's leads with its field (`entry_id`); a shot's is its sample key.
     id: str
-    # The leading run an `active` path may name: ``(field, source)`` for a block.
-    group: tuple[str, ...]
     text: str
 
 
-OfferKind = Literal["all", "part", "source", "entry"]
-
-_LABEL_CHARS = 72
-
-
 class PoolOffer(FrozenModel):
-    """One path an initializer's `active` knob may name, with what it keeps."""
+    """One path an initializer's `active` knob may name."""
 
     path: str = Field(description="The value to write into `active`")
-    kind: OfferKind = Field(description="`all` is `*`, `part` a block's field, `source` one source's run, `entry` one")
-    label: str = Field(description="What the path reads as: a field key, a source in words, or an entry's text cut")
-    entries: int = Field(description="How many entries the path keeps")
+    label: str = Field(description="What the path reads as, cut")
+    entries: int | None = Field(default=None, description="How many entries `*` keeps; null where nothing counted them")
 
 
-def offers(entries: Sequence[PoolEntry]) -> list[PoolOffer]:
-    """``*``, then each group run under its parent in first-seen order, each entry under its group; none over none."""
-    if not entries:
-        return []
-    out = [PoolOffer(path="*", kind="all", label="All entries", entries=len(entries))]
-    runs: dict[tuple[str, ...], list[PoolEntry]] = {}
-    for entry in entries:
-        for depth in range(1, len(entry.group) + 1):
-            runs.setdefault(entry.group[:depth], []).append(entry)
-    placed: set[tuple[str, ...]] = set()
-    for entry in entries:
-        for depth in range(1, len(entry.group) + 1):
-            run = entry.group[:depth]
-            if run not in placed:
-                placed.add(run)
-                part = depth == 1
-                out.append(
-                    PoolOffer(
-                        path="/".join(run),
-                        kind="part" if part else "source",
-                        label=run[0] if part else "Earned in past runs",
-                        entries=len(runs[run]),
-                    )
-                )
-        text = " ".join(entry.text.split())
-        label = text if len(text) <= _LABEL_CHARS else text[: _LABEL_CHARS - 1] + "…"
-        out.append(PoolOffer(path=entry.id, kind="entry", label=label, entries=1))
-    return out
-
-
-def _in_play(path: str, entry: str, group: Sequence[str]) -> bool:
-    if path in ("*", entry):
-        return True
-    parts = tuple(path.split("/"))
-    return parts == tuple(group[: len(parts)])
-
-
-def kept(paths: Sequence[str], entries: Iterable[tuple[str, Sequence[str]]]) -> tuple[str, ...]:
-    """The ``(id, group)`` entries some path keeps — ``*``, the id, or a leading run of its group — in source order."""
-    return tuple(i for i, group in entries if any(_in_play(p, i, group) for p in paths))
-
-
-def unnamed(paths: Sequence[str], entries: Iterable[tuple[str, Sequence[str]]]) -> list[str]:
-    """The paths, ``*`` aside, that keep no entry: a typo, refused before any spend."""
-    held = list(entries)
-    return [p for p in paths if p != "*" and not kept([p], held)]
+def kept(paths: Collection[str], ids: Iterable[str]) -> tuple[str, ...]:
+    """The *ids* some path keeps, ``*`` or the id itself, in source order."""
+    return tuple(i for i in ids if "*" in paths or i in paths)
 
 
 class Pool(StateSlice, kind=None):
     source: ClassVar[PoolSource]
     writers = "many"
-
-    @abstractmethod
-    def drawn(self, demo: Mapping[str, Sample], /) -> tuple[object, ...]:
-        """Its entries in draw order, read off this slice and the cycle's demo split alone."""
-
-    @classmethod
-    @abstractmethod
-    def part(cls, entry: PoolEntry) -> str:
-        """The part of a candidate the entry lands in: a prompt field, or the shots."""
 
 
 class BlockPool(Pool, kind="block_pool"):
@@ -140,21 +73,11 @@ class BlockPool(Pool, kind="block_pool"):
     # Required, so a reader no walked initializer writes for is refused at load.
     entries: tuple[PoolEntry, ...]
 
-    def drawn(self, _demo: Mapping[str, Sample]) -> tuple[PoolEntry, ...]:
-        return self.entries
-
-    @classmethod
-    def part(cls, entry: PoolEntry) -> str:
-        return entry.group[0]
-
 
 class DemoPool(Pool, kind="demo_pool"):
     source: ClassVar[PoolSource] = PoolSource.PARTITION
     keys: tuple[str, ...]
 
     def drawn(self, demo: Mapping[str, Sample]) -> tuple[Sample, ...]:
+        """Its rows in draw order, off the cycle's demo split."""
         return tuple(demo[key] for key in self.keys)
-
-    @classmethod
-    def part(cls, _entry: PoolEntry) -> str:
-        return SHOTS_KEY

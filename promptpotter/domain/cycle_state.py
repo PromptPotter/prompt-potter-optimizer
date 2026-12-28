@@ -855,8 +855,8 @@ def moves_index(record: CycleRecord) -> bool:
 
 
 class StandingCloses:
-    """The rounds a cycle's chain stands, by their closes alone: what a survey of every old campaign reads, whose cells
-    it never folds."""
+    """The rounds a cycle's chain stands, by their closes alone: what a pool drawn on another campaign reads, whose
+    cells it never folds."""
 
     records: ClassVar[RecordClasses] = (CycleMintedRecord, *MOVES_ROUNDS)
 

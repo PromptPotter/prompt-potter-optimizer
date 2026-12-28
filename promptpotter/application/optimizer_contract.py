@@ -37,7 +37,7 @@ from promptpotter.domain.pipeline_schema import (
     NodeKind,
     PipelineSchema,
 )
-from promptpotter.domain.pool import Access, DemoPool, Pool, PoolEntry
+from promptpotter.domain.pool import DemoPool, Pool, PoolEntry
 from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.round import InRunCells, OptimizerFact, Round
 from promptpotter.domain.round_audit import RoundAudit
@@ -64,7 +64,6 @@ if TYPE_CHECKING:
     from promptpotter.domain.paired_reading import RoundArm
     from promptpotter.domain.phase_acts import FitnessFact, StepClosed, StepOpened
     from promptpotter.domain.pipeline_schema import PipelineNode
-    from promptpotter.domain.pool import BlockPool
     from promptpotter.domain.records import CycleRecord
     from promptpotter.domain.records.decision import DecisionInputs
     from promptpotter.domain.records.rounds import RoundClosedRecord
@@ -117,28 +116,14 @@ class ElectsOnKnobs(StrictModel):
 
 
 @dataclass(frozen=True)
-class AccessKnob:
-    """A reader's access to a pool is the value of one ``Access`` knob, its own or a consulted member's."""
-
-    knobs: type[StrictModel]
-    knob: str
-
-    def access(self, selected: SelectedOptimizer, member: NodeMember) -> Access:
-        return cast("Access", getattr(selected.reached_knobs(member, self.knobs), self.knob))
-
-
-@dataclass(frozen=True)
 class CountKnob:
-    """Shots are taken by id or not at all: a count above zero is ``closed``, zero is ``off``."""
+    """How many shots a member draws at most; zero draws none."""
 
     knobs: type[StrictModel]
     knob: str
 
     def count(self, selected: SelectedOptimizer, member: NodeMember) -> int:
         return cast("int", getattr(selected.reached_knobs(member, self.knobs), self.knob))
-
-    def access(self, selected: SelectedOptimizer, member: NodeMember) -> Access:
-        return "closed" if self.count(selected, member) > 0 else "off"
 
     def coupling(self, selected: SelectedOptimizer, member: NodeMember) -> Coupling:
         """Inert where the campaign holds out no demo pool, read on the run's config; on the knob's
@@ -159,13 +144,11 @@ class CountKnob:
 class ShotCap:
     """The bench seat's draw: as many shots as any proposer of the round may draw (``SelectedOptimizer.shot_cap``)."""
 
-    def access(self, selected: SelectedOptimizer, _member: NodeMember) -> Access:
-        return "closed" if selected.shot_cap > 0 else "off"
+    def count(self, selected: SelectedOptimizer, _member: NodeMember) -> int:
+        return selected.shot_cap
 
 
-# A manifest member's draw: one knob sets it.
-KnobDraw = AccessKnob | CountKnob
-Draw = KnobDraw | ShotCap
+Draw = CountKnob | ShotCap
 
 
 class SelectedOptimizer(Protocol):
@@ -350,8 +333,9 @@ class Target(CycleRead, Protocol):
     @property
     def contract_rows(self) -> tuple[str, ...]: ...
     def runtime_failures(self) -> list[RuntimeFailure]: ...
-    def earned_blocks(self) -> Mapping[str, tuple[str, ...]]:
-        """By prompt field, the blocks runs sharing the origin's answer space measured as a lift."""
+    @property
+    def earned_blocks(self) -> tuple[PoolEntry, ...]:
+        """The blocks other runs measured as a lift, as the start that named them kept them."""
 
     @property
     def nodes_ran(self) -> frozenset[str] | None:
@@ -498,15 +482,8 @@ class NodeContext(Protocol):
     def record(self, *records: CycleRecord) -> None:
         """Onto the run's ledger (`infrastructure/ledger.py::append_record`)."""
 
-    def access(self, kind: type[Pool]) -> Access:
-        """Its own draw's, else the ONE consulted drawer's (`ManifestSelection.draw_owner`)."""
-
-    @typing.overload
-    def drawn(self, kind: type[DemoPool]) -> tuple[Sample, ...]: ...
-    @typing.overload
-    def drawn(self, kind: type[BlockPool]) -> tuple[PoolEntry, ...]: ...
-    def drawn(self, kind: type[Pool]) -> tuple[Any, ...]:
-        """Its own draw, else the ONE consulted drawer's view of *kind*."""
+    def drawn(self, kind: type[DemoPool]) -> tuple[Sample, ...]:
+        """Its own draw, else the ONE consulted drawer's (`ManifestSelection.draw_owner`)."""
 
 
 class NodeMember(Protocol):
@@ -525,7 +502,7 @@ class NodeMember(Protocol):
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset()
     # Every read beyond its own state, knobs and pools it is handed (`NodeContext.read`).
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset()
-    # The pools it draws from, each under the draw that sets its access; read only through `NodeContext.drawn`.
+    # The pools it draws from, each under the draw that counts it; read only through `NodeContext.drawn`.
     draws: ClassVar[Mapping[type[Pool], Draw]] = MappingProxyType({})
     # What a row's `member_data` is, where the entry is made of data: `built` validates by it, the landing key hashes it.
     made_of: ClassVar[type[StrictModel] | None] = None
@@ -1067,12 +1044,6 @@ class Initializer(NodeMember, Protocol):
 
     def active(self, selected: SelectedOptimizer) -> list[str]: ...
 
-    def held(self, demo: Sequence[Sample] | None) -> list[PoolEntry]:
-        """The entries an ``active`` path may name, given the demo split a mint draws; ``None`` at load, which knows none."""
-
-    def refusal(self, selected: SelectedOptimizer, closed: bool, demo: Sequence[Sample] | None) -> str | None:
-        """At load with *demo* ``None``, again before the mint."""
-
     def initialize(self, ctx: NodeContext) -> None: ...
 
 
@@ -1130,7 +1101,7 @@ class _MemberShape(BaseModel):
     writes: frozenset[type[StatePart]]
     sees: frozenset[type]
     consults: frozenset[type]
-    draws: Mapping[type[Pool], InstanceOf[AccessKnob] | InstanceOf[CountKnob]]
+    draws: Mapping[type[Pool], InstanceOf[CountKnob]]
 
 
 def _validate(obj: object, origin: str) -> NodeMember:

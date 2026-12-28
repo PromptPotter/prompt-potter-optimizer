@@ -14,6 +14,7 @@ from promptpotter.domain.opt_search_point import NodePrompt
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
 from promptpotter.domain.pipeline_params import NODES_PATH, PipelineParams
 from promptpotter.domain.pipeline_schema import ParamLayer
+from promptpotter.domain.pool import PoolEntry
 from promptpotter.domain.records.lineage import CutRead, CycleStart
 from promptpotter.domain.records.run_wiring import EvaluatorBoundRecord
 from promptpotter.domain.strict_model import FrozenModel
@@ -28,6 +29,7 @@ class LaidSpan(FrozenModel):
     bound: EvaluatorBoundRecord | None = None
     cut: CutRead | None = None
     candidate: ArmState | None = None
+    blocks: tuple[PoolEntry, ...] | None = None
 
     @property
     def walked(self) -> Measuring | Cut | Measured | None:
@@ -114,6 +116,15 @@ class CycleConfig(FrozenModel):
         *above, own = self.spans
         held = own.model_copy(update={"bound": EvaluatorBoundRecord(values={**self.bound, **values})})
         return self.model_copy(update={"spans": (*above, held)})
+
+    @property
+    def blocks(self) -> tuple[PoolEntry, ...]:
+        """The phrasings the last mint of its line that named a pool kept."""
+        return next((span.blocks for span in reversed(self.spans) if span.blocks is not None), ())
+
+    def drawing(self, blocks: tuple[PoolEntry, ...]) -> CycleConfig:
+        *above, own = self.spans
+        return self.model_copy(update={"spans": (*above, own.model_copy(update={"blocks": blocks}))})
 
     @property
     def own_start(self) -> CycleStart | None:

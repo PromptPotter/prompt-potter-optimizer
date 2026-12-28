@@ -14,6 +14,7 @@ from promptpotter.domain.cycle_result import CycleFinal, WallClock
 from promptpotter.domain.fork import ForkSpec
 from promptpotter.domain.opt_search_point import NodePrompt
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
+from promptpotter.domain.pool import PoolEntry
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -92,6 +93,8 @@ class CycleMintedRecord(CycleRecord):
     fork: ForkSpec | None = None
     start: CycleStart | None = None
     cut: CutRead | None = None
+    # What the paths it named kept of other campaigns' phrasings, read once; None runs its line's.
+    blocks: tuple[PoolEntry, ...] | None = None
     # decisions.md § 0005: its start steers outside the permitted narrowing, an act the line holds.
     babysat: bool = False
 

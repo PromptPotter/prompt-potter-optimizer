@@ -33,7 +33,6 @@ from promptpotter.application.optimizer_contract import (
 from promptpotter.application.scoring.formula.compiler import compile_expression, grader_calls, knob_text_reads
 from promptpotter.config.paths import PACKAGE_ROOT, checkin_assets_root, optimizers_root
 from promptpotter.domain.arms import ArmRole
-from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import (
     ArmGateMode,
     CallTarget,
@@ -87,7 +86,7 @@ from promptpotter.domain.pipeline_schema import (
     json_type_admits,
     param_arm,
 )
-from promptpotter.domain.pool import Access, DemoPool, Pool
+from promptpotter.domain.pool import DemoPool, Pool
 from promptpotter.domain.round import OptimizerFact
 from promptpotter.domain.scoring import GradedParts, ScoringFormulaError
 from promptpotter.domain.strict_model import StrictModel
@@ -475,14 +474,9 @@ class ManifestSelection:
     def draw_owner(self, member: NodeMember, pool: type[Pool]) -> NodeMember:
         return self._owner(member, lambda m: pool in m.draws, f"the {pool.kind!r} pool")
 
-    def access(self, member: NodeMember, pool: type[Pool]) -> Access:
-        if (draw := member.draws.get(pool)) is None:
-            raise KeyError(f"{member.name!r} draws from the {pool.kind!r} pool and does not declare it")
-        return draw.access(self, member)
-
     def draws(self, member: NodeMember) -> frozenset[type[Pool]]:
-        """The pools *member* reads entries of: an ``off`` draw reads none."""
-        return frozenset(pool for pool in member.draws if self.access(member, pool) != "off")
+        """The pools *member* reads entries of: a draw counting zero reads none."""
+        return frozenset(pool for pool, draw in member.draws.items() if draw.count(self, member) > 0)
 
     @property
     def shot_cap(self) -> int:
@@ -504,19 +498,9 @@ class ManifestSelection:
             raise TypeError(f"optimizer {self.name!r} declares {len(held)} length budgets, not one")
         return held[0] if held else None
 
-    def pool_refusals(self, demo: Sequence[Sample] | None) -> list[str]:
-        """Why a pool seeds nothing its readers may draw: at load with no *demo* split, before a mint with its own."""
-        refused: list[str] = []
-        for initializer in self.plan.initializers:
-            closed = any(
-                self.access(member, pool) == "closed"
-                for member in self.members
-                for pool in member.draws
-                if pool in initializer.writes
-            )
-            if why := initializer.refusal(self, closed, demo):
-                refused.append(why)
-        return refused
+    def in_play(self, pool: type[Pool]) -> list[str]:
+        """The `active` paths of *pool*'s initializer; none where none is walked."""
+        return [path for init in self.plan.initializers if init.pool is pool for path in init.active(self)]
 
     def declared_knobs(self, name: str) -> StrictModel:
         return _knobs(self.member(name), self.node(name).kind, self.manifest.nodes[name].config.laid_keys())
@@ -1108,8 +1092,6 @@ def _select(
     _refuse_unheld_steers(selected)
     _refuse_unknown_slots(selected)
     _refuse_couplings(selected)
-    if refused := selected.pool_refusals(None):
-        raise ValueError("; ".join(refused))
     return selected
 
 

@@ -26,7 +26,7 @@
     "pause": "0f374c4d4d8b846e",
     "post-bulletin": "f645fa726f32e7ea",
     "remove-api-key": "0371cb36cc6e92f1",
-    "resolve-origin": "eeba6bbf0c0bd525",
+    "resolve-origin": "ef7f6b3bf4d6998f",
     "revoke-api-token": "0e1d25425e89c86f",
     "revoke-delegation": "de843e8409b23074",
     "set-api-key": "d6263e3fe2e307b4",
@@ -44,7 +44,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_specs.py`.",
-  "key": "704b2de61eb0896f",
+  "key": "12c00a0dc0e270ce",
   "kinds": {
     "account opening lock": "7389225e5e11d2f3",
     "admission lock": "18e16ac73a615ae6",
@@ -71,7 +71,7 @@
     "cycle dashboard": "d03963a52e724ff2",
     "cycle export": "56a1ccb65c32abf6",
     "cycle job log": "af0f44e9f58a4a27",
-    "cycle ledger": "150a6637b3433ce7",
+    "cycle ledger": "a466b73f2eabc348",
     "cycle manifest": "b17d40a10f2c6bd4",
     "cycle optimized surface": "0ad2e05836508d82",
     "cycle readout": "6100fa96ddabdb8d",
@@ -89,7 +89,7 @@
     "draft dashboard": "b4a28a872ab5ee55",
     "draft export": "c4b3134deafbecdb",
     "draft job log": "a00e2087b991bba6",
-    "draft ledger": "b67c144282aab739",
+    "draft ledger": "555789a65d11260f",
     "draft manifest": "ead9bf6b61f71840",
     "draft optimized surface": "5501239a79c064ba",
     "draft readout": "9a6e8d6bc8389107",
@@ -126,19 +126,19 @@
     "trace send locks": "c905175036a79d19",
     "upload": "332d4b274086e276",
     "user": "3c5f2e93f46f2d01",
-    "workspace ledger": "e73765306f8e1e5e"
+    "workspace ledger": "c745662187506f9f"
   },
   "members": {
     "adaptive_queue": "4d7566e680d94ad5",
-    "block_pool": "b2b85595ae8cfd9c",
+    "block_pool": "6e5d1b205d852e3b",
     "blocks": "6cc8b12f8aa02afb",
     "capo_init": "527e2cf37056182f",
-    "demo_pool": "b2b85595ae8cfd9c",
+    "demo_pool": "5684ab787d6653e5",
     "escalation": "9dab1995f13d2b29",
     "few_shot": "dd6da947dcc1faee",
     "gepa_reflect": "40499be26ba36ff1",
     "l1_critique": "0510da70294211b3",
-    "l1_generate": "5e0c58c32be6bd23",
+    "l1_generate": "0e27b010c8693831",
     "l2_context": "16499541875b4bc9",
     "l3_plan": "16499541875b4bc9",
     "levi_paradigm_shift": "7c16cd44d0c0d0af",
@@ -169,8 +169,8 @@
     "promptpotter": "80d69c006ed3d0cc"
   },
   "tables": {
-    "record": "e9b1d8205d1d6e46",
+    "record": "cf6bda50b1f83dc4",
     "reply": "b0dd7dfe01bb54e1",
-    "state": "d4ce383ebf18f2f3"
+    "state": "6156805b55205f34"
   }
 }

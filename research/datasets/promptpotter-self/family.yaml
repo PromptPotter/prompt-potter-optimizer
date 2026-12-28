@@ -70,7 +70,6 @@ campaign:
           strata: dataset
       l1_generate:
         config:
-          block_access: 'off'
           n_variants: 3
           length_budget: 2000
           # Up to two seats' whole inner runs, every round and arm, as far as the share holds them.

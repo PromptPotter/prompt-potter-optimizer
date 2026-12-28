@@ -7,7 +7,6 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, cast
 
 from promptpotter.application.bench.difficulty import DifficultyView
-from promptpotter.application.intelligence.earned_blocks import CampaignSurvey
 from promptpotter.application.optimizer_contract import RoundSamples, Steer
 from promptpotter.application.optimizer_manifest import ManifestSelection, RoundPlan, steered_selection
 from promptpotter.application.scoring.formula.compiler import grader_calls
@@ -84,8 +83,6 @@ class Cycle:
     session: Session
     slices: SliceMap
     difficulty: DifficultyView
-    # Read once at the cycle's open (`initialization/open_cycle.py::open_line_cycle`): what every round's earned blocks mine.
-    survey: CampaignSurvey
     # Round 0 before it closes, its head the origin as INIT's exit resolved it.
     _seated: Round
     # By round, what each round not yet closed has produced, which its close banks (`close_state`).
@@ -107,7 +104,7 @@ class Cycle:
     in_run_cells: InRunCells = field(default_factory=lambda: InRunCells(()))
 
     @classmethod
-    def start(cls, arm: Concluded, *, session: Session, survey: CampaignSurvey) -> Cycle:
+    def start(cls, arm: Concluded, *, session: Session) -> Cycle:
         sp = session.points.job(arm.individual)
         _assert_overlay_preserved(sp, session.pipeline_params)
         selected = session.optimizer
@@ -134,7 +131,6 @@ class Cycle:
         cycle = cls(
             session=session,
             slices=SliceMap(selected.slices),
-            survey=survey,
             difficulty=DifficultyView.open(session, origin=arm.config_key),
             _seated=seated,
         )

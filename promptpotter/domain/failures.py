@@ -34,11 +34,10 @@ class ValidationReason(enum.StrEnum):
     # Non-fatal: the phantom node's edit is stripped and the candidate still scores.
     HALLUCINATED_NODE = "hallucinated_node"
     DROPPED_MANDATORY_PLACEHOLDER = "dropped_mandatory_placeholder"
-    # Few-shot demos and pooled blocks, out of what the round offered.
+    # Few-shot demos, out of what the round offered.
     SHOT_NOT_IN_DEMO_POOL = "shot_not_in_demo_pool"
     SHOT_REPEATED = "shot_repeated"
     SHOTS_OVER_CAP = "shots_over_cap"
-    NOT_IN_BLOCK_POOL = "not_in_block_pool"
     OVER_CEILING = "over_ceiling"
     # A role tag or a fence tag an edit adds: the reply carries markup its prompt quoted.
     INJECTED_MARKUP = "injected_markup"

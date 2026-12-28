@@ -1,7 +1,7 @@
 import asyncio
 import random
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from typing import TYPE_CHECKING, Any, Literal, cast, overload
+from typing import TYPE_CHECKING, Any, Literal, cast
 
 from pydantic import BaseModel
 
@@ -15,7 +15,6 @@ from promptpotter.application.bench.children import (
 )
 from promptpotter.application.bench.line import dropped_rounds, line_reads
 from promptpotter.application.bench.llm_call import LLMCallContext, answer, llm_call
-from promptpotter.application.intelligence.earned_blocks import answer_space_signature, earned_blocks_for
 from promptpotter.application.mask.backprop import select_branch_round
 from promptpotter.application.mask.load import load_lineage_spine
 from promptpotter.application.optimizer_contract import (
@@ -77,7 +76,7 @@ from promptpotter.domain.origin_panel import OverlapReading
 from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReading, ReadPair, RoundArm
 from promptpotter.domain.phase_acts import CellFormula, FitnessFact, StepClosed, StepOpened, fold_fitness
 from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema
-from promptpotter.domain.pool import Access, BlockPool, DemoPool, Pool, PoolEntry
+from promptpotter.domain.pool import DemoPool, PoolEntry
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.decision import DecisionInputs, decision
 from promptpotter.domain.records.passes import RaceStandingRecord
@@ -224,13 +223,12 @@ def _bind_origin(round_: RoundContext, rows: CellSheet) -> CellSheet:
     return session.evaluator.sheet(cell.facts for cell in rows)
 
 
-def _drawn(round_: RoundContext, member: NodeMember, kind: type[Pool]) -> tuple[Any, ...]:
+def _drawn(round_: RoundContext, member: NodeMember, kind: type[DemoPool]) -> tuple[Sample, ...]:
     """The one reading of a pool, by its reader's draw: its entries in draw order, none where it draws none."""
     cycle = round_.cycle
     if kind not in round_.optimizer.draws(member):
         return ()
-    demo = cycle.session.drawn.demo
-    return cycle.slices.get(kind).drawn({s.key: s for s in demo})
+    return cycle.slices.get(kind).drawn({s.key: s for s in cycle.session.drawn.demo})
 
 
 def _parents(cycle: Cycle, child: OptSearchPoint) -> list[OptSearchPoint]:
@@ -487,12 +485,9 @@ class BenchTarget(_BenchRead, Target):
     def runtime_failures(self) -> list[RuntimeFailure]:
         return self._cycle.runtime_failures()
 
-    def earned_blocks(self) -> Mapping[str, tuple[str, ...]]:
-        session = self._cycle.session
-        signature = answer_space_signature(
-            (cell.facts.ground_truth for cell in self._cycle.rounds[0].results), dataset=session.measured_dataset
-        )
-        return earned_blocks_for(session.store, self._cycle.survey, signature)
+    @property
+    def earned_blocks(self) -> tuple[PoolEntry, ...]:
+        return self._cycle.session.bound_resolution.cycle.blocks
 
     @property
     def nodes_ran(self) -> frozenset[str] | None:
@@ -881,14 +876,6 @@ class BenchContext(NodeContext):
         if records:
             append_record(*records)
 
-    def access(self, kind: type[Pool]) -> Access:
-        selected = self._round.optimizer
-        return selected.access(selected.draw_owner(self._member, kind), kind)
-
-    @overload
-    def drawn(self, kind: type[DemoPool]) -> tuple[Sample, ...]: ...
-    @overload
-    def drawn(self, kind: type[BlockPool]) -> tuple[PoolEntry, ...]: ...
-    def drawn(self, kind: type[Pool]) -> tuple[Any, ...]:
+    def drawn(self, kind: type[DemoPool]) -> tuple[Sample, ...]:
         owner = self._round.optimizer.draw_owner(self._member, kind)
         return _drawn(self._round, owner, kind)

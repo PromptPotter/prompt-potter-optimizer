@@ -1,22 +1,21 @@
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Collection, Sequence
 from functools import partial
-from typing import Any, NamedTuple, assert_never
+from statistics import fmean
+from typing import NamedTuple
 
 from promptpotter.application.pipeline_resolve import drawn_partition
 from promptpotter.domain.campaign import Campaign
-from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import StandingCloses
 from promptpotter.domain.opt_search_point import Locus
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.paired_reading import MemberAddress, ReadingState, ReadPair
-from promptpotter.domain.records.partition import PartitionRecord
+from promptpotter.domain.pool import PoolEntry, entry_id
 from promptpotter.domain.records.rounds import RoundClosedRecord
-from promptpotter.domain.scoring import ANSWER_SPACE_CAP, WalkedCell
-from promptpotter.infrastructure.store.archive_queries import ArmOf, OpenAt, memory_scope, walked_answers
-from promptpotter.infrastructure.store.campaign_store import CampaignStore, CampaignWalk
+from promptpotter.infrastructure.store.campaign_store import CampaignWalk
 from promptpotter.infrastructure.store.read_model import LedgerSpan, read_fold
 from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.shared.errors import OperatorInputError
 
 # instruction/problem_description are task-specific; the reply form is its evaluator's (`matchers.py::reply_form`).
 _REUSABLE_FIELDS: frozenset[str] = frozenset({"persona", "task_intent", "thinking_style"})
@@ -40,12 +39,10 @@ class _Earned(NamedTuple):
 
 
 class RoundEarned(NamedTuple):
-    """What a closed round earned (`_accumulate` pools it): its credible lifts in slot order, the cells it walked
-    (one a sample, none where no lift asks its answer space), and its individuals' reusable texts, which any round's
-    lift may be read against."""
+    """What a closed round earned (`_accumulate` pools it): its credible lifts in slot order, and its individuals'
+    reusable texts, which any round's lift may be read against."""
 
     lifts: tuple[_Earned, ...]
-    walked: tuple[WalkedCell, ...]
     texts: dict[str, dict[Locus, str]]
 
     @classmethod
@@ -57,7 +54,6 @@ class RoundEarned(NamedTuple):
             and reading.state is ReadingState.READ
             and (lift := _credible_lift(reading)) is not None
         )
-        walked = {cell.key: cell for cells in closed.cells.values() for cell in cells} if lifts else {}
         texts = {
             arm.individual.id: {
                 Locus(node, field): text
@@ -67,7 +63,7 @@ class RoundEarned(NamedTuple):
             }
             for arm in closed.arms.values()
         }
-        return cls(lifts, tuple(walked.values()), texts)
+        return cls(lifts, texts)
 
 
 type RoundsEarned = dict[int, RoundEarned]
@@ -77,107 +73,79 @@ def _earned(closes: StandingCloses) -> RoundsEarned:
     return {n: RoundEarned.of(closed) for n, closed in closes.value().items()}
 
 
-class CampaignSurvey:
-    """THE cross-campaign survey; a campaign whose ledger this build cannot read is a faulted row, never a crash. An L4
-    seat's is empty: its siblings run its origin by design, and it mines none of them."""
-
-    def __init__(self, campaigns: CampaignStore) -> None:
-        self._store = campaigns
-        # A run says each it could not read at its start (`preflight.py::SurveyUnread`).
-        self.walk = CampaignWalk([], {}) if campaigns.inner else campaigns.walk_campaigns(lifecycle="all")
-        self.campaigns = self.walk.foldable
-
-    def drawn(self, hop: CycleHop) -> PartitionRecord | None:
-        """What *hop*'s chain measured on and was graded under; ``None`` where its ledger faulted."""
-        return self.walk.read(hop.campaign_id, partial(drawn_partition, self._store, hop))
-
-    def cycles(self, campaign: Campaign) -> Iterable[RoundsEarned]:
-        for hop in self._store.campaign_cycle_hops(campaign.campaign_id):
-            if (
-                rounds := self.walk.read(
-                    hop.campaign_id, partial(read_fold, LedgerSpan(self._store.ledger(hop)), StandingCloses, _earned)
-                )
-            ) is not None:
-                yield rounds
-
-
-# An open answer space is the ABSENCE of a shape: keyed by its dataset, it transfers nowhere else.
-OPEN_ANSWER_SPACE = "OPEN"
-
-
-class EarnedBlock:
-    __slots__ = ("field", "mean_lift", "n", "text")
-
-    def __init__(self, field: str, text: str, mean_lift: float, n: int) -> None:
-        self.field = field
-        self.text = text
-        self.mean_lift = mean_lift
-        self.n = n
-
-
-def answer_space_signature(labels: Iterable[Any], *, dataset: str) -> str:
-    distinct = {label for label in labels if isinstance(label, str) and label}
-    if not distinct or len(distinct) > ANSWER_SPACE_CAP:
-        return f"{OPEN_ANSWER_SPACE}:{dataset}"
-    return "|".join(sorted(distinct))
-
-
 def _accumulate(
     stores: Stores,
-    rounds: RoundsEarned,
-    dataset: str,
-    acc: dict[tuple[str, str, str], list[float]],
+    campaign: Campaign,
+    answer_space: str,
+    acc: dict[tuple[str, str], list[float]],
     counted: set[MemberAddress],
 ) -> None:
-    texts = {individual_id: held for closed in rounds.values() for individual_id, held in closed.texts.items()}
-    for _, closed in sorted(rounds.items()):
-        # A reading is its address: a fork's chain and a repair's re-close each carry it again.
-        earned = [one for one in closed.lifts if one.arm not in counted]
-        if not earned:
-            continue
-        counted.update(one.arm for one in earned)
-        answers = walked_answers(stores, closed.walked)
-        answer_space = answer_space_signature((cell.ground_truth for cell in answers), dataset=dataset)
-        for arm, reference_id, lift in earned:
-            if (reference := texts.get(reference_id)) is None:
-                continue
-            own = texts[arm.individual_id]
-            # By field name, across nodes: a block earned on one node's `persona` is a `persona`.
-            for locus in dict.fromkeys((*reference, *own)):
-                if own.get(locus) != reference.get(locus) and (block := own.get(locus, "").strip()):
-                    acc[(answer_space, locus.key, block)].append(lift)
+    """Pools what *campaign* earned, where it searched *answer_space*."""
+    if drawn_partition(stores.campaigns, campaign.root_hop).answer_space != answer_space:
+        return
+    for hop in stores.campaigns.campaign_cycle_hops(campaign.campaign_id):
+        rounds = read_fold(LedgerSpan(stores.campaigns.ledger(hop)), StandingCloses, _earned)
+        texts = {individual_id: held for closed in rounds.values() for individual_id, held in closed.texts.items()}
+        for _, closed in sorted(rounds.items()):
+            # A reading is its address: a fork's chain and a repair's re-close each carry it again.
+            for arm, reference_id, lift in [one for one in closed.lifts if one.arm not in counted]:
+                counted.add(arm)
+                if (reference := texts.get(reference_id)) is None:
+                    continue
+                own = texts[arm.individual_id]
+                # By field name, across nodes: a block earned on one node's `persona` is a `persona`.
+                for locus in dict.fromkeys((*reference, *own)):
+                    if own.get(locus) != reference.get(locus) and (block := own.get(locus, "").strip()):
+                        acc[(locus.key, block)].append(lift)
 
 
-def mine_earned_blocks(stores: Stores, survey: CampaignSurvey) -> dict[str, list[EarnedBlock]]:
-    """Optimize mines the campaign TREE as it stands; an arm and an L4 cell mine none."""
-    match scope := memory_scope():
-        case OpenAt():
-            pass
-        case ArmOf():
-            return {}
-        case _:
-            assert_never(scope)
+# How many blocks of one field a campaign's path keeps.
+_PER_FIELD = 3
 
-    acc: dict[tuple[str, str, str], list[float]] = defaultdict(list)
+
+def _mined(stores: Stores, walk: CampaignWalk, reached: Collection[str], answer_space: str) -> list[PoolEntry]:
+    """The blocks the campaigns *reached* earned on *answer_space*, the best mean lift first."""
+    acc: dict[tuple[str, str], list[float]] = defaultdict(list)
     counted: set[MemberAddress] = set()
-    for campaign in survey.campaigns:
-        for rounds in survey.cycles(campaign):
-            _accumulate(stores, rounds, campaign.dataset_name, acc, counted)
-
-    by_fit: dict[str, list[EarnedBlock]] = defaultdict(list)
-    for (fit, field, block), lifts in acc.items():
-        by_fit[fit].append(EarnedBlock(field, block, sum(lifts) / len(lifts), len(lifts)))
-    for blocks in by_fit.values():
-        blocks.sort(key=lambda b: b.mean_lift, reverse=True)
-    return dict(by_fit)
+    for campaign in walk.foldable:
+        if campaign.campaign_id in reached:
+            walk.read(campaign.campaign_id, partial(_accumulate, stores, campaign, answer_space, acc, counted))
+    lifts = {at: fmean(held) for at, held in acc.items()}
+    best = sorted(lifts, key=lambda at: lifts[at], reverse=True)
+    return [PoolEntry(id=entry_id(field, text), text=text) for field, text in best]
 
 
-def earned_blocks_for(
-    stores: Stores, survey: CampaignSurvey, fit_signature: str, *, per_field_cap: int = 3
-) -> dict[str, tuple[str, ...]]:
-    earned = mine_earned_blocks(stores, survey).get(fit_signature, [])
-    by_field: dict[str, list[str]] = defaultdict(list)
-    for block in earned:
-        if len(by_field[block.field]) < per_field_cap:
-            by_field[block.field].append(block.text)
-    return {field: tuple(texts) for field, texts in by_field.items() if texts}
+def pool_offers(stores: Stores, answer_space: str) -> list[str]:
+    """The paths `pool_entries` takes on *answer_space*, one a campaign name, `*` first."""
+    walk = stores.campaigns.walk_campaigns(lifecycle="all")
+    earned = {c.campaign_id for c in walk.foldable if _mined(stores, walk, [c.campaign_id], answer_space)}
+    names = stores.campaigns.filed_under(walk)
+    offered = sorted({names[at] for at in earned} - {names[at] for at in walk.unreadable})
+    return ["*", *offered] if offered and not walk.unreadable else offered
+
+
+def pool_entries(stores: Stores, paths: Sequence[str], answer_space: str) -> tuple[PoolEntry, ...]:
+    """What `block_pool.active` keeps of the blocks other runs measured as a lift on *answer_space*: a path is ``*``, a
+    campaign by id or name, one ``/field`` of it, or an entry's id. Refused where a campaign it reaches does not read,
+    or it keeps none; no path opens no campaign."""
+    if not paths:
+        return ()
+    walk = stores.campaigns.walk_campaigns(lifecycle="all")
+    names, pool = stores.campaigns.filed_under(walk), dict[str, PoolEntry]()
+    for path in paths:
+        by_id = path.partition(".")[0] in _REUSABLE_FIELDS
+        named, _, field = ("*", "", "") if by_id else path.partition("/")
+        reached = {at for at in names if named in ("*", at)} or {at for at, name in names.items() if name == named}
+        mined = _mined(stores, walk, reached, answer_space)
+        by_field: dict[str, list[PoolEntry]] = defaultdict(list)
+        for block in mined:
+            by_field[block.id.partition(".")[0]].append(block)
+        best = [block for at, held in by_field.items() if field in ("", at) for block in held[:_PER_FIELD]]
+        said = "keeps no phrasing earned on this task's answers" if reached else "reaches no campaign"
+        if unread := sorted(reached & walk.unreadable.keys()):
+            said = f"reaches campaign {unread[0]!r}, which cannot be read: {walk.unreadable[unread[0]]}"
+        kept = [block for block in mined if block.id == path] if by_id else best
+        if unread or not kept:
+            raise OperatorInputError(f"block_pool.active names {path!r}, which {said}", code="optimizer_overlay")
+        pool |= {block.id: block for block in kept}
+    return tuple(pool.values())

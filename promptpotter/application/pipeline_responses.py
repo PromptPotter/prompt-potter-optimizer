@@ -1,5 +1,4 @@
 import typing
-from collections import Counter
 from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any, NamedTuple
@@ -8,7 +7,8 @@ from pydantic import Field
 
 from promptpotter.application.config_map import KNOBS, check_couplings, declared_couplings, node_decls
 from promptpotter.application.free_tier import FreeFence
-from promptpotter.application.optimizer_contract import KnobDraw
+from promptpotter.application.intelligence.earned_blocks import pool_offers
+from promptpotter.application.optimizer_contract import CountKnob
 from promptpotter.application.optimizer_manifest import (
     ManifestSelection,
     bench_choice,
@@ -53,7 +53,8 @@ from promptpotter.domain.pipeline_schema import (
     knob_row,
     schema_laying,
 )
-from promptpotter.domain.pool import Access, Pool, PoolEntry, PoolOffer, PoolSource, kept, offers
+from promptpotter.domain.pool import DemoPool, Pool, PoolOffer, PoolSource, kept
+from promptpotter.domain.records.partition import answer_space_of
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Tone
 from promptpotter.domain.search_point import SHOTS_KEY
@@ -64,6 +65,7 @@ from promptpotter.infrastructure.llm.pricing import remembered_priced
 from promptpotter.infrastructure.store.dataset_access import campaign_defaults
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
+from promptpotter.shared.answer_text import truncate
 from promptpotter.shared.errors import BadRequestError, PotterError
 from promptpotter.shared.identity import CAMPAIGN_BABYSIT_CAP, has_capability
 from promptpotter.shared.worded import Worded
@@ -77,19 +79,10 @@ type KnobAt = tuple[str, str]
 
 
 class PoolDraw(StrictModel):
-    """The nodes that read a pool under one knob: one knob, one access, however many readers."""
+    """The nodes that read a pool under one knob, however many readers."""
 
-    switch: KnobAt = Field(description="The knob that sets `access`")
-    access: Access = Field(description="How they draw: `off` not at all, `open` a window, `closed` ids")
+    switch: KnobAt = Field(description="The knob that counts what they draw")
     nodes: list[str] = Field(description="Every node reading the pool as this knob sets it, walk order")
-
-
-class PoolFill(StrictModel):
-    """One part of a candidate a pool's entries in play reach: the place a surface draws the pool."""
-
-    part: str = Field(description="A prompt field a target prompt node opens to search, or `shots`")
-    entries: int = Field(description="How many entries in play land there")
-    most: int | None = Field(description="The most shots one candidate carries; null for a field")
 
 
 class PoolRow(StrictModel):
@@ -97,9 +90,14 @@ class PoolRow(StrictModel):
     source: PoolSource = Field(description="Where its entries come from")
     initializer: str = Field(description="The run-init node writing it once, before round 0")
     active: list[str] = Field(description="The initializer's `active` paths: the entries in play")
-    offered: list[PoolOffer] = Field(description="Every path `active` may name, with what it keeps")
+    offered: list[PoolOffer] = Field(
+        description="The paths `active` may name, `*` first; none where this read sets none"
+    )
     drawn_by: list[PoolDraw]
-    fills: list[PoolFill] = Field(description="The candidate parts its entries in play reach")
+    entries: int | None = Field(
+        description="How many entries in play an arm may draw, 0 where it draws none; null where the start reads them"
+    )
+    most: int | None = Field(description="The most of them one arm carries; null where nothing caps it")
 
 
 class OptimizerNodePrompt(StrictModel):
@@ -215,31 +213,12 @@ class OptimizerRoster(StrictModel):
 def _pool_draws(selected: ManifestSelection, pool: type[Pool]) -> list[PoolDraw]:
     grouped: dict[tuple[str, str], PoolDraw] = {}
     for member in selected.members:
-        if not isinstance(draw := member.draws.get(pool), KnobDraw):
+        if not isinstance(draw := member.draws.get(pool), CountKnob):
             continue
         at = (selected.knob_owner(member, draw.knobs), draw.knob)
-        held = grouped.setdefault(at, PoolDraw(switch=at, access=selected.access(member, pool), nodes=[]))
+        held = grouped.setdefault(at, PoolDraw(switch=at, nodes=[]))
         held.nodes.append(member.name)
     return list(grouped.values())
-
-
-def _pool_fills(
-    selected: ManifestSelection, initializer: Initializer, held: list[PoolEntry], opened: list[str]
-) -> list[PoolFill]:
-    in_play = set(kept(initializer.active(selected), ((e.id, e.group) for e in held)))
-    landed = Counter(initializer.pool.part(e) for e in held if e.id in in_play)
-    return [
-        PoolFill(part=part, entries=landed[part], most=selected.shot_cap if part == SHOTS_KEY else None)
-        for part in opened
-        if landed[part]
-    ]
-
-
-def _opened_parts(target: PipelineSchema) -> list[str]:
-    """Each part an edit may write, in the target nodes' own field order, then the shots."""
-    nodes = target.prompt_nodes()
-    fields = [f for node in nodes for f in node.open_prompt_fields]
-    return list(dict.fromkeys([*fields, *([SHOTS_KEY] if nodes else [])]))
 
 
 def _node_prompts(selected: ManifestSelection) -> dict[str, OptimizerNodePrompt]:
@@ -260,18 +239,32 @@ def _node_prompts(selected: ManifestSelection) -> dict[str, OptimizerNodePrompt]
 
 
 def _pool_row(
-    selected: ManifestSelection, initializer: Initializer, demo: Sequence[Sample] | None, opened: list[str]
+    selected: ManifestSelection,
+    initializer: Initializer,
+    demo: Sequence[Sample] | None,
+    target: PipelineSchema,
+    campaigns: Sequence[str] | None,
 ) -> PoolRow:
-    held = initializer.held(demo)
-    drawn = any(initializer.pool in selected.draws(member) for member in selected.members)
+    active, shots = initializer.active(selected), initializer.pool is DemoPool
+    rows = {row.key: row.query for row in demo or ()}
+    offers, whole = {"*": "All entries", **rows} if rows else {}, len(rows) if shots else None
+    if not shots:
+        # A path the setup holds that none of them is stays offered, so it can be let go.
+        paths = () if campaigns is None else (*campaigns, *active)
+        offers = {at: "Every campaign" if at == "*" else at for at in paths}
+    drawn = target.prompt_nodes() and selected.shot_cap > 0
     return PoolRow(
         pool=initializer.pool.kind,
         source=initializer.pool.source,
         initializer=initializer.name,
-        active=initializer.active(selected),
-        offered=offers(held),
+        active=active,
+        offered=[
+            PoolOffer(path=at, label=truncate(" ".join(said.split()), 72), entries=whole if at == "*" else None)
+            for at, said in offers.items()
+        ],
         drawn_by=_pool_draws(selected, initializer.pool),
-        fills=_pool_fills(selected, initializer, held, opened) if drawn else [],
+        entries=(len(kept(active, rows)) if drawn else 0) if shots else None,
+        most=selected.shot_cap if shots else None,
     )
 
 
@@ -281,10 +274,10 @@ def optimizer_setup(
     target: PipelineSchema,
     stamps: Mapping[tuple[str, ...], ParamLayer],
     fence: FreeFence | None,
+    campaigns: Sequence[str] | None,
 ) -> OptimizerSetup:
-    """Under a *fence* its calls send in, it offers the models a Start takes. *stamps*: the run config's fold
-    (`Resolution.stamps`); a knob none laid is its manifest's."""
-    opened = _opened_parts(target)
+    """Under a *fence* its calls send in, it offers the models a Start takes. *campaigns*: the paths a Start takes, where
+    the reader sets a pool. *stamps*: the run config's fold (`Resolution.stamps`); a knob none laid is its manifest's."""
     schema = schema_laying(selected.schema, laid_calls(selected.node_configs))
     laid: dict[tuple[str, ...], ParamLayer] = {(p[2], p[4]): layer for p, layer in stamps.items() if is_node_knob(p)}
     # An optimizer node's config is no steer: nothing binds its rows.
@@ -311,7 +304,7 @@ def optimizer_setup(
         prompts=_node_prompts(selected),
         arms_per_round=selected.arms_per_round,
         proposers=[ProposerRow(node=p.name, makes=selected.makes(p)) for p in selected.proposing],
-        pools=[_pool_row(selected, i, demo, opened) for i in selected.plan.initializers],
+        pools=[_pool_row(selected, i, demo, target, campaigns) for i in selected.plan.initializers],
     )
 
 
@@ -346,14 +339,6 @@ def _nests(schema: PipelineSchema) -> list[NestedPipelineRef]:
         for dataset in node.nested_datasets
     ]
     return sorted(refs, key=lambda ref: (ref.dataset, ref.node))
-
-
-def _draft_demo(pipeline: Resolution) -> Sequence[Sample] | None:
-    """The demo split the draft's Start will draw, so its pool offers the keys before Start."""
-    if pipeline.bank is None:
-        return None
-    cfg = pipeline.cycle.config
-    return partition_bank(pipeline.bank.samples, cfg.dataset_split, seed=cfg.run_seed).demo
 
 
 def _cycle_demo(stores: Stores, hop: CycleHop) -> Sequence[Sample] | None:
@@ -401,6 +386,7 @@ def _response(
     cycle_id: str,
     dataset_name: str,
     demo: Sequence[Sample] | None,
+    campaigns: Sequence[str] | None = None,
 ) -> CampaignPipelineResponse:
     filtered, connector = res.schema, res.connector
     menu = resolve_schema_menu(stores.root.home, res.chain)
@@ -415,7 +401,7 @@ def _response(
         connector=connector.name,
         self_optimization=connector.self_optimization,
         optimizer=res.cycle.config.optimization.optimizer,
-        optimizer_setup=optimizer_setup(res.optimizer, demo, filtered, res.stamps, res.fence(stores)),
+        optimizer_setup=optimizer_setup(res.optimizer, demo, filtered, res.stamps, res.fence(stores), campaigns),
         params=res.params.dump(),
         leaves={
             n.name: {
@@ -431,7 +417,9 @@ def _response(
 
 
 def resolve_pipeline_for_draft(stores: Stores, draft: DraftFile, pipeline: Resolution) -> CampaignPipelineResponse:
-    """*pipeline* is *draft*'s (`draft_pipeline`), resolved once by the caller."""
+    """*pipeline* is *draft*'s (`draft_pipeline`), resolved once by the caller; its pools offer what its Start takes."""
+    cfg, bank = pipeline.cycle.config, pipeline.bank
+    drawn = None if bank is None else partition_bank(bank.samples, cfg.dataset_split, seed=cfg.run_seed)
     return _response(
         stores,
         pipeline,
@@ -440,7 +428,8 @@ def resolve_pipeline_for_draft(stores: Stores, draft: DraftFile, pipeline: Resol
         campaign_id=draft.draft_id,
         cycle_id="",
         dataset_name=draft.slug,
-        demo=_draft_demo(pipeline),
+        demo=None if drawn is None else drawn.demo,
+        campaigns=[] if drawn is None else pool_offers(stores, answer_space_of(drawn.search, draft.slug)),
     )
 
 

@@ -54,6 +54,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **capo drops no candidate before it has answered `elimination_n_min` questions**, as every other race does.
 - **API: a run's spend has one shape**, a `total` and one row per kind with the same fields in each: in `export.json` (version 12), the dashboard's `spend_metered`, and the JSON answer of `new` and `resume`.
 - **API: one live stream.** `GET /feed?address=<cycle>` carries that run's lines beside every move, resumed on `since`; `/cycles/{address}/events:subscribe` is gone.
+- **potter shows its writer phrasings of earlier campaigns only where the start names them**: `--set config.optimization.nodes.block_pool.config.active='["*"]'` for every campaign, or one's id or name, `<campaign>/persona` for one field of it, or one phrasing's id. It ships empty, where every earlier campaign was read. A path that keeps nothing, or reaches a campaign that cannot be read, is refused before anything is made, a fork's too; a rewind and an arm of a comparison take none, and a copy runs its source's. The setup page offers the campaigns whose phrasings this start can take.
 
 ### Fixed
 
@@ -71,6 +72,8 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Removed
 
+- **potter's setting `block_access`** (node `l1_generate`), with its `closed` mode: `block_pool.active` alone says what is in play. A file that states it is refused until the line is deleted.
+- **Two notes at a run's start**: that a self-optimization's instrument is new, and that earlier campaigns could not be read. A start surveys no other campaign's log unless it names one, so it is quicker on an account of many. "Identical origin already run" stays.
 - **The snippet library beside a prompt**: each field of a prompt is a plain text box. Block packs go with it: the `packs` setting (node `block_pool`), the `block_packs/` folders, `GET /library` and `snippet_versions` in a start or a fork. A file that states `packs` is refused until the line is deleted. Phrasings earned in past runs and example rows stay.
 - **potter's settings `dispatch`, `shape`, `read_order` and `refit`** (node `pobb`) and **`pool_parent`** (node `paired_election`): the way potter ships is now the only one. A file that states one is refused until the line is deleted.
 - **The working copies of each run's log**, kept under `.cache/fold-checkpoints`. The first page after a restart takes some three seconds longer with 18 runs. Delete that folder: `land-data` refuses files it no longer names. Delete `measurements/sample_folds` with it: the tally of settings that peaked and questions that always fail is gone too, and no page showed it. The storage page's row, `working_copy_bytes` and the `home:fold-checkpoints` health line go with them.

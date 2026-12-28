@@ -119,7 +119,7 @@ from promptpotter.domain.optimizer_state import Critique, StatePart
 from promptpotter.domain.phase_acts import CountFact, SettingsFact, StepClosed, StepOpened, TextFact
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM, NodeKind
-from promptpotter.domain.pool import BlockPool, DemoPool, Pool
+from promptpotter.domain.pool import DemoPool, Pool
 from promptpotter.domain.records.rounds import RoundWarningRecord
 from promptpotter.domain.results_health import evidence_starved_node
 from promptpotter.domain.round import OptimizerFact, Round
@@ -209,10 +209,7 @@ class L1Generate(LayoutNode, optimizer_contract.Proposer):
     sees: ClassVar[frozenset[type[CycleRead]]] = VIEW_SEES | {Calls, Children}
     # Every view member reads the pools through this draw (`NodeContext.drawn`), so L2 lays out what L1 is shown.
     draws: ClassVar[Mapping[type[Pool], Draw]] = MappingProxyType(
-        {
-            BlockPool: optimizer_contract.AccessKnob(L1GenerateKnobs, "block_access"),
-            DemoPool: optimizer_contract.CountKnob(L1GenerateKnobs, "k_max"),
-        }
+        {DemoPool: optimizer_contract.CountKnob(L1GenerateKnobs, "k_max")}
     )
     response_model: ClassVar[type[BaseModel] | None] = L1GenerateOutput
     layout_spec: ClassVar[NodeLayoutSpec] = L1_GENERATE_LAYOUT

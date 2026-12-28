@@ -26,9 +26,8 @@ Direction: [`backbone-v2.md`](backbone-v2.md); what is left of it is ordered bel
    - the engine ships only `retune`, and a host-edited model catalogue supplies new models' capabilities
      and prices.
 
-**Block picker:** the pool pick already rides the draft. What is left: earned blocks offered at
-check-in, their lift and n kept, the provenance chip; and earned blocks mined before the start's check, without which
-`block_access: closed` finds no entry and is refused at every start.
+**Block picker:** the pool is one setting, `block_pool`'s `active`, empty as shipped. What is left: earned blocks
+offered at check-in, their lift and n kept, the provenance chip.
 
 ### Forks left to the operator
 
@@ -60,7 +59,7 @@ setting, not an optimizer axis; a reorder re-keys every cell) · the host assist
 
 **Kept on the operator's word** (2026-11-12; a survey proposes none of them again): the n8n and
 dbllmbench connectors; the grounding and simpleqa judges; SealQA (a Harbor source recipe);
-`halt_at_fitness`; the `block_access` modes; `schema_field_rename`; the three recombination routes
+`halt_at_fitness`; `schema_field_rename`; the three recombination routes
 (left to M13); archive and unarchive; the visits and the daily digest; the account trail; the Telegram
 admin bot.
 
@@ -430,11 +429,11 @@ What is true of L4 is [`../concepts/l4.md`](../concepts/l4.md)'s. Owed:
 Every optimizer's features as switchable members ([`../decisions.md`](../decisions.md) § 0007;
 `domain/pool.py::Pool`). Never a fifth sealed optimizer, a second overlay beside `optimization.nodes`, a pool written
 by a file edit, or a credit model steering before a reading shows it informative. A **pool** is a named
-set of one entry kind (`individual` · `block` · `shot`) that nodes draw from under an **access**
-(`off` · `open` · `closed`); a **variation node** turns parents and pool entries into arms. Owed, in
+set of one entry kind (`individual` · `block` · `shot`) that nodes draw from, as far as its `active` names;
+a **variation node** turns parents and pool entries into arms. Owed, in
 order: (1) `mix` on the opening node, a knob, then the mode head-to-head (PAID), matched on USD and
 cells, with a fresh individual as donor separating recombination from macro-mutation; (2) L4 reach,
-`mix` and access as levers (`application/optimizer_contract.py::NodeMember.lever_schemas`, declared by a
+`mix` as a lever (`application/optimizer_contract.py::NodeMember.lever_schemas`, declared by a
 manifest row's `optimizer.param_keys`), the instrument never; (3) a pool fed while a campaign runs, its writers declared, a write a record at a round boundary,
 a controlled arm taking none; (4) parent and survivor rules past `tournament`, ranked on θ alone, and the
 paper compositions (EvoPrompt, PhaseEvo, GEPA's merge). Never a shipped block library.

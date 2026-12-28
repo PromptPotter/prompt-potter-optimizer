@@ -17,10 +17,10 @@ from promptpotter.application.jobs.launcher.opening import Opening, destroying, 
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import CleanupEmptyCyclesPayload, DeleteCyclePayload, ForkCyclePayload
+from promptpotter.domain.cycle_config import LaidSpan
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import CampaignLaunch, ScoringPass
 from promptpotter.domain.money_admit import LaunchAsk
-from promptpotter.domain.records.lineage import CutRead
 from promptpotter.domain.refusal import RefusalError
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.store.stores import Stores
@@ -38,7 +38,7 @@ async def test_a_taken_cycle_refuses_every_door_that_would_take_or_destroy_it(
     hop, jobs = held_cycle.hop, fact_root().jobs_dir
     # An offshoot, so its parent stands and is launched.
     asked = ForkCyclePayload(address=hop.address)
-    stub = cut_operator_fork(built_stores, asked, CutRead(candidate=None, rounds=None))
+    stub = cut_operator_fork(built_stores, asked, LaidSpan(start=None))
     at = built_stores.campaigns.campaign_cycle(hop)
     queue = JobRegistry(jobs, capacity=0)
     passes = JobRegistry(jobs, capacity=1)

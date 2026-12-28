@@ -8,7 +8,6 @@ import {
   type NodeConfigParam,
   type OptimizerRoster,
   type OptimizerSetup,
-  type PoolFill,
   type PoolOffer,
   type PoolRow,
   LAYER_SET_BY,
@@ -19,7 +18,6 @@ import {
   knobText,
   parseParam,
   promptField,
-  promptFieldLabel,
 } from "@/lib/derivations";
 import { useConnector } from "@/lib/hooks/useConnector";
 import type { DraftEdit } from "@/lib/hooks/useIngestFlow";
@@ -42,12 +40,16 @@ type OnToggle = ((pool: string, path: string) => void) | undefined;
 
 // A pool's `active` toggled by one path, built at the write's turn from the pool the served draft holds
 // then: a second press inside the first's ack builds on the first, never on the list a chip drew.
-// A pool the served draft no longer serves takes no toggle.
+// A pool the served draft no longer serves takes no toggle. Back at the manifest's own list it is the clear: stated,
+// it would be a setup beside the one never picked in.
 export function poolToggle(pool: string, path: string): (served: DraftCampaignWire) => DraftPatch {
   return (served) => {
-    const now = served.pipeline.optimizer_setup.pools.find((p) => p.pool === pool);
+    const { pools, node_config_schema: rows } = served.pipeline.optimizer_setup;
+    const now = pools.find((p) => p.pool === pool);
     if (!now) return {};
-    const active = now.active.includes(path) ? now.active.filter((p) => p !== path) : [...now.active, path];
+    const next = now.active.includes(path) ? now.active.filter((p) => p !== path) : [...now.active, path];
+    const own = rows[now.initializer]?.find((row) => row.key === "active")?.declared;
+    const active = JSON.stringify(next) === JSON.stringify(own) ? null : next;
     return { config: { optimization: { nodes: { [now.initializer]: { config: { active } } } } } };
   };
 }
@@ -292,9 +294,9 @@ function counted(n: number, noun: { one: string; many: string }): string {
   return `${n} ${n === 1 ? noun.one : noun.many}`;
 }
 
-// Each pool is drawn at the arm's prompt parts it fills; one filling none renders nothing.
+// One line a pool; one no arm may draw from renders nothing.
 function CandidateBorrows({ pools, onToggle }: { pools: PoolRow[]; onToggle: OnToggle }) {
-  const shown = pools.filter((p) => p.fills.length > 0);
+  const shown = pools.filter((p) => p.entries !== 0);
   if (shown.length === 0) return null;
   return (
     <div className="mech-borrow">
@@ -308,26 +310,15 @@ function CandidateBorrows({ pools, onToggle }: { pools: PoolRow[]; onToggle: OnT
 
 function PoolInPlace({ pool, onToggle }: { pool: PoolRow; onToggle: OnToggle }) {
   const noun = POOL_SOURCE_INFO[pool.source];
-  const closed = pool.drawn_by.some((d) => d.access === "closed");
+  const { label, hint, count, teaching } = pool.entries === null ? namedPool(pool) : shotPool(pool, pool.entries);
   return (
     <div className="stack-6 mech-borrow-pool">
-      <ul className="mech-fills" aria-label={`Where ${noun.many} land`}>
-        {pool.fills.map((f) => {
-          const { label: part, hint } = promptField(f.part);
-          return (
-            <li key={f.part} className="mech-fill">
-              <span className="mech-fill-part">
-                {hint ? <Term content={hint}>{part}</Term> : part}
-              </span>
-              <Term className="mech-fill-count" content={fillTeaching(pool, f, part, closed)}>
-                {f.most === null
-                  ? counted(f.entries, noun)
-                  : `up to ${f.most} of ${counted(f.entries, noun)}`}
-              </Term>
-            </li>
-          );
-        })}
-      </ul>
+      <div className="mech-fill">
+        <span className="mech-fill-part">{hint ? <Term content={hint}>{label}</Term> : label}</span>
+        <Term className="mech-fill-count" content={teaching}>
+          {count}
+        </Term>
+      </div>
       {pool.offered.length > 0 ? (
         <details className="fold mech-fold">
           <summary>Pick {noun.many}</summary>
@@ -335,7 +326,6 @@ function PoolInPlace({ pool, onToggle }: { pool: PoolRow; onToggle: OnToggle }) 
           <ul className="mech-pool-readers" aria-label="Read by">
             {pool.drawn_by.map((d) => (
               <li key={d.switch.join(".")}>
-                <span className="mech-pool-access">{d.access}</span>
                 <span>{d.nodes.join(", ")}</span>
                 <small className="mech-row-node">
                   set by {d.switch.join(".")}
@@ -349,17 +339,25 @@ function PoolInPlace({ pool, onToggle }: { pool: PoolRow; onToggle: OnToggle }) 
   );
 }
 
-function fillTeaching(pool: PoolRow, f: PoolFill, part: string, closed: boolean): string {
-  if (pool.source === "partition") {
-    const cap = f.most === null ? "some" : `up to ${f.most}`;
-    return `Rows of your data held out of scoring. The optimizer may attach ${cap} to an arm's prompt as worked examples, each with its answer.`;
-  }
-  return closed
-    ? `An arm's ${part.toLowerCase()} is one of these phrasings, word for word: the optimizer picks one and never writes its own.`
-    : `When the optimizer rewrites an arm's ${part.toLowerCase()}, it may reuse one of these phrasings as is, adapt one, or write its own.`;
+function shotPool(pool: PoolRow, entries: number) {
+  const rows = counted(entries, POOL_SOURCE_INFO[pool.source]);
+  return {
+    ...promptField("shots"),
+    count: `up to ${pool.most} of ${rows}`,
+    teaching: `Rows of your data held out of scoring. The optimizer may attach up to ${pool.most} to an arm's prompt as worked examples, each with its answer.`,
+  };
 }
 
-// A lit chip is a path in play, lit from the served `active`; the last one stays lit, since a pool keeps at least one.
+function namedPool(pool: PoolRow) {
+  return {
+    label: POOL_SOURCE_INFO[pool.source].in_play,
+    hint: null,
+    count: pool.active.map((path) => (path === "*" ? "every campaign" : path)).join(", ") || "none",
+    teaching: `Wording that earlier runs measured as a lift on the same answers. A run reads only the campaigns its start names in ${pool.initializer}.active, once, at its start.`,
+  };
+}
+
+// A lit chip is a path in play, lit from the served `active`; the last row stays lit, since shots keep at least one.
 function PoolPicker({ pool, onToggle }: { pool: PoolRow; onToggle: OnToggle }) {
   const noun = POOL_SOURCE_INFO[pool.source];
   const [all, setAll] = useState(false);
@@ -369,24 +367,18 @@ function PoolPicker({ pool, onToggle }: { pool: PoolRow; onToggle: OnToggle }) {
       <Chip
         key={o.path}
         on={on}
-        disabled={!onToggle || (on && pool.active.length === 1)}
+        disabled={!onToggle || (on && pool.entries !== null && pool.active.length === 1)}
         onClick={() => onToggle?.(pool.pool, o.path)}
       >
-        <span
-          className={cx(
-            "mech-offer",
-            (o.kind === "part" || o.kind === "source") && "is-group",
-            o.kind === "entry" && "is-entry",
-          )}
-        >
-          {o.kind === "part" ? promptFieldLabel(o.label) : o.label}
-          {o.kind === "entry" ? null : <> <small>{o.entries}</small></>}
+        <span className={cx("mech-offer", o.path !== "*" && "is-entry")}>
+          {o.label}
+          {o.entries === null ? null : <> <small>{o.entries}</small></>}
         </span>
       </Chip>
     );
   };
-  const groups = pool.offered.filter((o) => o.kind !== "entry");
-  const entries = pool.offered.filter((o) => o.kind === "entry");
+  const groups = pool.offered.filter((o) => o.path === "*");
+  const entries = pool.offered.filter((o) => o.path !== "*");
   const { in_play: inPlay } = noun;
   if (entries.length <= ENTRIES_INLINE) {
     return <ChipGroup label={inPlay}>{pool.offered.map(chip)}</ChipGroup>;

@@ -14,11 +14,11 @@ main:
   - escalation.escalation_ladder
 nodes:
   # Run init's, both: the pools `l1_generate` draws from, seeded once before round 0's critique
-  # reads them. The block pool holds what earlier runs on this answer space earned.
+  # reads them. The block pool holds what the campaigns its paths name earned on this answer space.
   block_pool:
     member: block_pool
     config:
-      active: ['*']
+      active: []
   demo_pool:
     member: demo_pool
     config:
@@ -61,7 +61,6 @@ nodes:
       # Recombination by an LLM host, off at 0; `mating` + `locus_crossover` host it by a draw.
       recombine: 0
       recombination_host: l1_generate
-      block_access: open
       schema_field_rename: false
       transcripts: 3
       transcript_chars: 2200

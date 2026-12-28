@@ -12,7 +12,6 @@ from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.evaluator import PartText
 from promptpotter.domain.layer_fold import Unbounded
 from promptpotter.domain.phase_acts import Coupling
-from promptpotter.domain.pool import Access
 from promptpotter.domain.scoring import MAX_PASS_ROWS
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.statistics import sign_posterior
@@ -157,17 +156,6 @@ class L1GenerateKnobs(TranscriptKnobs, LengthKnobs):
             "Which call writes those children, the pool panel and the reply field moving with it. "
             "``l1_generate``: the call that writes this round's variants. ``l2_context``: a fire, "
             "its children joining the next round's arms."
-        )
-    )
-    block_access: Annotated[Access, Knob(Estimand.SEARCH)] = Field(
-        description=(
-            "How ``l1_generate`` takes the ``block_pool`` node's pool — the blocks earlier runs on "
-            "this answer space earned which its ``active`` paths keep. ``open`` "
-            "shows them by field as material L1 may reuse verbatim, adapt or ignore. "
-            "``closed`` makes a pooled field's value one of the active subset's entry ids, an enum "
-            "on the wire listing them all, and withdraws every field the subset holds no entry "
-            "for; refused while no entry is known before run init. ``off`` shows "
-            "nothing, so the prompt is bit-for-bit a no-pool ablation run."
         )
     )
     schema_field_rename: Annotated[bool, Knob(Estimand.SEARCH)] = Field(

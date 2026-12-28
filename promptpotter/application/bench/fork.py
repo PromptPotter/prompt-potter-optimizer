@@ -23,7 +23,7 @@ from promptpotter.domain.money_admit import forked
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.phases import RunState, StopReason
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
-from promptpotter.domain.records.lineage import CutRead, CycleMintedRecord, CycleStart
+from promptpotter.domain.records.lineage import CycleMintedRecord, CycleStart
 from promptpotter.domain.records.money import StandingBudgetRecord
 from promptpotter.domain.run_standing import closed_after_origin, line_reference
 from promptpotter.domain.spend import CYCLE_AXES, Budget
@@ -38,13 +38,9 @@ if TYPE_CHECKING:
     from promptpotter.application.session import Session
 
 
-def fork_config(stores: Stores, parent: CampaignCycle, start: CycleStart | None, cut: CutRead | None) -> CycleConfig:
-    """What a fork of *parent* under *start* runs, laid before its cut as its mint will read back: the declaration
-    under its parent's line and its own start, an operator's over what its *cut* read."""
-    if start is None or cut is None:
-        own = LaidSpan(start=start)
-    else:
-        own = stores.campaigns.cut_span(parent.hop, start, cut, moment=None)
+def fork_config(stores: Stores, parent: CampaignCycle, own: LaidSpan) -> CycleConfig:
+    """What a fork of *parent* runs, laid before its cut as its mint will read back: the declaration under its parent's
+    line and its *own* span, an operator's over what its cut read (`campaign_store.py::CampaignStore.cut_span`)."""
     return CycleConfig.laid(declared_config(stores, parent.campaign).config, [*cycle_config(stores, parent).spans, own])
 
 
@@ -103,8 +99,7 @@ def cut_fork(
     ask: ForkSpec,
     *,
     named: RoundArm | None = None,
-    start: CycleStart | None = None,
-    cut: CutRead | None = None,
+    own: LaidSpan,
 ) -> CycleHop:
     """``fork_from_round`` is how many parent rounds the cut lifts, recorded as its ``cut_round``; *ask* is filed as
     given. Answers the fork minted and untaken: `opening.py::supersede_parent` takes it."""
@@ -134,7 +129,7 @@ def cut_fork(
     # The babysit act its launch's verdict judged (outside what *parent*'s line permits), or a line
     # steered outside what its campaign's root permits, which every fork of it carries.
     at = CampaignCycle(campaign, parent.cycle_id)
-    laid = fork_config(stores, at, start, cut)
+    laid = fork_config(stores, at, own)
     steered = steers_disallowed_model(permitted_models(stores, at), laid.spans[-1].edit)
     babysat = steered or laid.steers_outside(permitted_models(stores, campaign.root_cycle))
     parent_dir = campaign_store.cycle_dir(parent)
@@ -151,8 +146,9 @@ def cut_fork(
             cut_round=fork_from_round,
             from_candidate=edge,
             fork=ask,
-            start=start,
-            cut=cut,
+            start=own.start,
+            cut=own.cut,
+            blocks=own.blocks,
             babysat=babysat,
         ),
     )
@@ -185,7 +181,7 @@ def cut_run_fork(
             asked = [Layer("left", {"optimization": {"budget": left}}), Layer("rebased", rebased.stated)]
             laid_as_one = fold_layers(CAMPAIGN_RULE, asked, as_patch=True).document
             start = CycleStart(config=ConfigPatch.model_validate(laid_as_one))
-        fork = cut_fork(stores, parent, fork_from_round, ask, named=named, start=start)
+        fork = cut_fork(stores, parent, fork_from_round, ask, named=named, own=LaidSpan(start=start))
         claim = stores.campaigns.claim(parent, job.job_id)
         if claim is None:
             raise RuntimeError(f"job {job.job_id} runs on {parent} with no claim of it filed")
@@ -210,9 +206,8 @@ def cut_run_fork(
     return fork
 
 
-def cut_operator_fork(stores: Stores, payload: ForkCyclePayload, cut: CutRead) -> CycleHop:
-    """The operator's cut: its mint files the start as *payload* sent it, beside what its cut read (*cut*,
-    `launching.py::cut_read`)."""
+def cut_operator_fork(stores: Stores, payload: ForkCyclePayload, own: LaidSpan) -> CycleHop:
+    """The operator's cut, on its *own* span as `launching.py::fork_lay` laid it."""
     hop = payload.hop
     keep, at = payload.keep_rounds, payload.round
     ask = ForkSpec(
@@ -224,7 +219,7 @@ def cut_operator_fork(stores: Stores, payload: ForkCyclePayload, cut: CutRead) -
             else f"operator-steered fork from {hop.cycle_id}"
         ),
     )
-    return cut_fork(stores, hop, at if keep else 0, ask, named=named_candidate(payload), start=payload.start, cut=cut)
+    return cut_fork(stores, hop, at if keep else 0, ask, named=named_candidate(payload), own=own)
 
 
 def named_candidate(payload: ForkCyclePayload) -> RoundArm | None:

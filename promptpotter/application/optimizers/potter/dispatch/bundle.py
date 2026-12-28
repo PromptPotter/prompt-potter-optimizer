@@ -97,10 +97,6 @@ LENGTH_BUDGET_TEXT = (
     "Together a variant's edits may lengthen or shorten CURRENT PROMPTS by at most {} characters; "
     "past it, either way, the variant is refused."
 )
-BLOCK_ID_INSTRUCTION = (
-    "Each edit replaces its pooled field whole: `text` is the id of a block the PROMPT BLOCK "
-    "POOL panel lists for that field."
-)
 # The evaluator parses these, so an edit to one scores near 0 however good its reasoning.
 L1_HELD_PROMPT_FIELDS: tuple[str, ...] = ("answer_format",)
 # The ELECTIONS panel's reach: its latest rounds, and per round the challengers its pick beat.

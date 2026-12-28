@@ -2843,7 +2843,7 @@ export interface ValidationFailure {
   value: string;
   /** The accept-set checked against; empty on a mode-based failure. */
   allowed: string[];
-  reason: 'forbidden_axis' | 'unknown_param' | 'type_mismatch' | 'not_in_available_models' | 'not_in_param_allowed_values' | 'not_accepted_by_model' | 'reproposes_known_failing_config' | 'hallucinated_node' | 'dropped_mandatory_placeholder' | 'shot_not_in_demo_pool' | 'shot_repeated' | 'shots_over_cap' | 'not_in_block_pool' | 'over_ceiling' | 'injected_markup' | 'edit_anchor_not_one_span' | 'recombination_parent_unknown' | 'recombination_take_out_of_range' | 'optimizer_prompt_parse_failure' | 'l1_provider_empty_response' | 'no_op_variant' | 'duplicate_variant';
+  reason: 'forbidden_axis' | 'unknown_param' | 'type_mismatch' | 'not_in_available_models' | 'not_in_param_allowed_values' | 'not_accepted_by_model' | 'reproposes_known_failing_config' | 'hallucinated_node' | 'dropped_mandatory_placeholder' | 'shot_not_in_demo_pool' | 'shot_repeated' | 'shots_over_cap' | 'over_ceiling' | 'injected_markup' | 'edit_anchor_not_one_span' | 'recombination_parent_unknown' | 'recombination_take_out_of_range' | 'optimizer_prompt_parse_failure' | 'l1_provider_empty_response' | 'no_op_variant' | 'duplicate_variant';
 }
 
 /** The citation L1 declares to justify a mutation, and the panel found holding
@@ -3901,45 +3901,32 @@ export interface PoolRow {
   initializer: string;
   /** The initializer's `active` paths: the entries in play */
   active: string[];
-  /** Every path `active` may name, with what it keeps */
+  /** The paths `active` may name, `*` first; none where this read sets none */
   offered: PoolOffer[];
   drawn_by: PoolDraw[];
-  /** The candidate parts its entries in play reach */
-  fills: PoolFill[];
+  /** How many entries in play an arm may draw, 0 where it draws none; null where
+   * the start reads them */
+  entries: number | null;
+  /** The most of them one arm carries; null where nothing caps it */
+  most: number | null;
 }
 
-/** One path an initializer's `active` knob may name, with what it keeps. */
+/** One path an initializer's `active` knob may name. */
 export interface PoolOffer {
   /** The value to write into `active` */
   path: string;
-  /** `all` is `*`, `part` a block's field, `source` one source's run, `entry` one */
-  kind: 'all' | 'part' | 'source' | 'entry';
-  /** What the path reads as: a field key, a source in words, or an entry's text cut */
+  /** What the path reads as, cut */
   label: string;
-  /** How many entries the path keeps */
-  entries: number;
+  /** How many entries `*` keeps; null where nothing counted them */
+  entries: number | null;
 }
 
-/** The nodes that read a pool under one knob: one knob, one access, however many
- * readers. */
+/** The nodes that read a pool under one knob, however many readers. */
 export interface PoolDraw {
-  /** The knob that sets `access` */
+  /** The knob that counts what they draw */
   switch: [string, string];
-  /** How they draw: `off` not at all, `open` a window, `closed` ids */
-  access: 'off' | 'open' | 'closed';
   /** Every node reading the pool as this knob sets it, walk order */
   nodes: string[];
-}
-
-/** One part of a candidate a pool's entries in play reach: the place a surface
- * draws the pool. */
-export interface PoolFill {
-  /** A prompt field a target prompt node opens to search, or `shots` */
-  part: string;
-  /** How many entries in play land there */
-  entries: number;
-  /** The most shots one candidate carries; null for a field */
-  most: number | null;
 }
 
 /** How far the search reaches on one node: an unmoved param is SHUT, an absent
@@ -5455,7 +5442,7 @@ export type ReadKind = keyof typeof READ_ROUTES;
 export const FEED_VERSIONS_HEADER = "X-Feed-Versions";
 // The API shape this bundle is built against, which every answer names
 // (presentation/api/served_contract.py::SERVED_CONTRACT).
-export const SERVED_CONTRACT = "f15d3efaef0c5891";
+export const SERVED_CONTRACT = "6dda7b0dffd2be12";
 
 // Each GET read's query (application/read_params.py::ReadParams): its fields the route does not fill.
 export interface ReadQueries {
@@ -6596,7 +6583,7 @@ export const NODE_KIND_INFO: Record<'io' | 'llm' | 'tool' | 'retriever' | 'cache
 
 // Mirror of domain/pool.py::POOL_SOURCE_INFO, in display order.
 export const POOL_SOURCE_INFO: Record<PoolSource, PoolSourceInfo> = {
-  "earned": { one: "phrasing", many: "phrasings", in_play: "Phrasings in play" },
+  "earned": { one: "campaign", many: "campaigns", in_play: "Phrasings in play" },
   "partition": { one: "row", many: "rows", in_play: "Rows in play" },
 };
 

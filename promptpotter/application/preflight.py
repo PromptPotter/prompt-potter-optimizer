@@ -1,6 +1,6 @@
 import functools
 import re
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 from pathlib import Path
 
 from promptpotter.application.config_map import check_couplings
@@ -14,7 +14,6 @@ from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import BankPartition
-from promptpotter.domain.campaign import Compare
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_kinds import MINT_FRESH
 from promptpotter.domain.connector import BackendUnreachableError
@@ -22,13 +21,11 @@ from promptpotter.domain.layer_fold import leaves
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.phase_acts import (
     CapUnderRound,
-    InstrumentNovel,
     NoRanker,
     OptimizerBelowTarget,
     OriginAlreadyRun,
     PreflightNote,
     RoundOverBank,
-    SurveyUnread,
     Unframed,
 )
 from promptpotter.domain.pipeline_params import NODES_PATH, NodeCall, PipelineParams
@@ -132,15 +129,10 @@ def run_preflight_checks(
     cell_usd: float | None,
     measured_cell_usd: float | None,
     origin_campaigns: Sequence[str],
-    instrument: str | None,
-    banked_instruments: Sequence[str],
-    unread: Mapping[str, Exception],
 ) -> tuple[PreflightNote, ...]:
-    """*unread* is each campaign the survey of earlier runs could not read, by its fault."""
     res, budget = session.bound_resolution, session.run_budget()
     selected, config = res.optimizer, res.cycle.config
     target_models = tuple(v.model for v in session.pipeline_params.nodes.values() if v.model)
-    novel = instrument is not None and bool(banked_instruments) and instrument not in banked_instruments
     # Only the PER-ROUND draw: an origin budget above the bank is fine (`sample_dataset` slices).
     bank, asked = len(dataset), selected.round_cells_asked(len(dataset))
     of_a_round = [
@@ -151,17 +143,8 @@ def run_preflight_checks(
         *(of_a_round if budget.rounds != 0 else ()),
         _check_optimizer_below_target(selected.model(), target_models),
         _check_task_context_present(config, session.framing),
-        # The roots of a comparison share their origin by design.
-        OriginAlreadyRun(campaigns=tuple(origin_campaigns))
-        if origin_campaigns and not isinstance(session.purpose, Compare)
-        else None,
-        InstrumentNovel(
-            instrument=instrument, campaigns=len(banked_instruments), fingerprints=len(set(banked_instruments))
-        )
-        if novel and instrument is not None
-        else None,
+        OriginAlreadyRun(campaigns=tuple(origin_campaigns)) if origin_campaigns else None,
         _check_labels_have_ranker(session.bound_resolution.chain, session.bank, session.backend_client.connector),
-        SurveyUnread(campaigns=tuple(unread), reason=str(next(iter(unread.values())))) if unread else None,
         *check_couplings(selected, config, budget),
     ]
     return tuple(note for note in found if note is not None)

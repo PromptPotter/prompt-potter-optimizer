@@ -246,7 +246,7 @@ def _sample_keys(round_result: Round) -> frozenset[str]:
 
 
 # What `PotterView` reads, sees and draws, so every node rendering through one declares each.
-VIEW_READS: frozenset[type[StatePart]] = frozenset({L2Memory, Steer, L3Memory, Ladder, L1Readout, Critique})
+VIEW_READS: frozenset[type[StatePart]] = frozenset({L2Memory, Steer, L3Memory, Ladder, L1Readout, Critique, BlockPool})
 VIEW_SEES: frozenset[type[CycleRead]] = frozenset({Lineage, Dropped, Parent, Ruler, Bounds, Target})
 
 
@@ -254,13 +254,6 @@ def l1_overrides(steer: Steer, generate: str) -> dict[str, Any]:
     """L2's call settings on ``l1_generate``'s row *generate* (the rest of its `Steer`), its ``layout`` apart."""
     held = steer.nodes.get(generate)
     return {} if held is None else {k: v for k, v in held.config.items() if k != "layout"}
-
-
-def _by_field(entries: tuple[PoolEntry, ...]) -> dict[str, tuple[PoolEntry, ...]]:
-    out: dict[str, list[PoolEntry]] = {}
-    for entry in entries:
-        out.setdefault(BlockPool.part(entry), []).append(entry)
-    return {field: tuple(held) for field, held in out.items()}
 
 
 class _Recombination(NamedTuple):
@@ -484,10 +477,14 @@ class PotterView:
         prompt_nodes = self.pipeline_schema.prompt_nodes()
         return bool(self.ctx.drawn(DemoPool) and prompt_nodes) and self.generate.k_max > 0
 
-    def block_window(self) -> dict[str, tuple[PoolEntry, ...]]:
-        """By field a prompt node opens, the blocks the panel shows: under ``closed`` its wire's enum."""
+    def block_window(self) -> dict[str, list[PoolEntry]]:
+        """By field a prompt node opens, the blocks the panel shows."""
         opened = {n for node in self.pipeline_schema.prompt_nodes() for n in node.open_prompt_fields}
-        return {name: held for name, held in _by_field(self.ctx.drawn(BlockPool)).items() if name in opened}
+        by_field: dict[str, list[PoolEntry]] = {}
+        for entry in self.ctx.slice(BlockPool).entries:
+            if (field := entry.id.partition(".")[0]) in opened:
+                by_field.setdefault(field, []).append(entry)
+        return by_field
 
     @functools.cached_property
     def silent_l1_panels(self) -> frozenset[str]:

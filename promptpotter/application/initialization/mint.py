@@ -25,6 +25,7 @@ from promptpotter.application.initialization.wiring import (
     init_services,
     laid_session,
 )
+from promptpotter.application.intelligence.earned_blocks import pool_entries
 from promptpotter.application.optimizer_manifest import bench_choice, select_optimizer
 from promptpotter.application.origin import resolve_origin_opt_search_point
 from promptpotter.application.pipeline_resolve import (
@@ -76,6 +77,7 @@ from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.pipeline_params import CellIdentity, PipelineParams, laid_calls, moved_leaves
 from promptpotter.domain.pipeline_schema import KeyLock, PipelineSchema, closing
+from promptpotter.domain.pool import BlockPool, DemoPool
 from promptpotter.domain.records.lineage import CutRead, CycleMintedRecord, CycleStart
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrift
@@ -110,8 +112,10 @@ def runnable_partition(session: Launch, dataset: Sequence[Sample]) -> BankPartit
     partition = partition_bank(dataset, campaign_config.dataset_split, seed=campaign_config.run_seed)
     refuse_search_split_below_round(res, len(partition.search))
     refuse_pass_too_large(session, partition)
-    if pools := selected.pool_refusals(partition.demo):
-        raise OperatorInputError("; ".join(pools), code="optimizer_overlay")
+    # At load no demo row is known, so its paths are asked here.
+    if strays := set(selected.in_play(DemoPool)) - {"*", *(row.key for row in partition.demo)}:
+        said = f"demo_pool.active names {sorted(strays)}, which the demo partition lacks"
+        raise OperatorInputError(said, code="optimizer_overlay")
     if (refused := route_refusal(res)) is not None:
         raise refused
     return partition
@@ -154,8 +158,8 @@ class CyclePlan:
 
     @functools.cached_property
     def origin_hash(self) -> str:
-        """What the origin SENDS over its search rows, which two declarations on one origin share; a cell's identity
-        is checked beside it (`CampaignSurvey.drawn`)."""
+        """What the origin SENDS over its search rows, which two declarations on one origin share; under what identity
+        its backend answers is no part of it."""
         return self.origin_point.content_hash(list(self.partition.search), answer_terms=self.session.answer_terms)[:12]
 
     @property
@@ -211,9 +215,23 @@ def resolve_cycle_plan(
     spec = run_spec(session, config, purpose)
     # The one span the mint writes, so the cycle is what it reads back as.
     cycle = CycleConfig.laid(effective_config(spec, session.store.root), [LaidSpan(start=start)])
-    plan = _planned(session, spec, purpose, dataset, cycle)
+    plan = _pool_kept(_planned(session, spec, purpose, dataset, cycle))
     refuse_off_tier(plan.session.bound_resolution, stood, session.store)
     return plan
+
+
+def _pool_kept(plan: CyclePlan) -> CyclePlan:
+    """A start's alone, on what its paths keep: any other plan runs what its line's mints filed."""
+    session = plan.session
+    if not (paths := session.optimizer.in_play(BlockPool)):
+        return plan
+    if (inner := session.store.campaigns.inner) or isinstance(plan.purpose, Compare):
+        who = "an inner run of a self-optimization" if inner else "an arm of a comparison"
+        raise OperatorInputError(
+            f"{who} draws on no earlier run: drop {paths} from block_pool.active", code="optimizer_overlay"
+        )
+    cycle = plan.cycle.drawing(pool_entries(session.store, paths, plan.drawn.answer_space))
+    return replace(plan, session=session.on(replace(session.bound_resolution, cycle=cycle)))
 
 
 def _planned(
@@ -251,6 +269,7 @@ def _planned(
             facts=session.bank_facts,
             instrument_id=configured.instrument_id,
             cell_identity=configured.cell_identity,
+            dataset=session.measured_dataset,
         ),
         session=configured,
     )
@@ -410,7 +429,8 @@ def _candidate_laid(stores: Stores, at: CampaignCycle, named: RoundArm) -> tuple
     """A candidate of *at* as an origin, laid as a fork that names it and edits nothing (`bench/fork.py::fork_config`),
     and the start that states it whole, so the new root reads nothing of its source's."""
     arm = fork_edge(stores.campaigns.standing_rounds(at.hop, moment=None), named.round, named)
-    laid = fork_config(stores, at, CycleStart(), CutRead(candidate=arm, rounds=None))
+    cut = CutRead(candidate=arm, rounds=None)
+    laid = fork_config(stores, at, stores.campaigns.cut_span(at.hop, CycleStart(), cut, moment=None))
     prompts = {} if laid.origin is None else laid.origin.origin_prompts
     return laid, CycleStart(origin_prompts=prompts)
 
@@ -565,14 +585,14 @@ def _fenced(plans: Sequence[CyclePlan], campaign_name: str) -> list[CyclePlan]:
 
 
 def _copied(session: Launch, source: Campaign, dataset: Sequence[Sample]) -> CyclePlan:
-    """*source* planned again whole, its filed declaration, own start and purpose, through a resume's checks: refused
-    as well on a default that moved, which a resume goes on over."""
+    """*source* planned again whole, its filed declaration, own start, pool and purpose, through a resume's checks:
+    refused as well on a default that moved, which a resume goes on over."""
     plan, drift = _resumed(session.bound(source.root_cycle), source, dataset)
     if drift.details["stored_hash"] != drift.details["current_hash"] or drift.moved or drift.details["defaults_moved"]:
         raise drift
-    start = _started(plan.cycle.own_start or CycleStart(), source.campaign_id, {})
-    spec = source.declaration.spec
-    cycle = CycleConfig.laid(effective_config(spec, session.store.root), [LaidSpan(start=start)])
+    (own,), spec = plan.cycle.spans, source.declaration.spec
+    span = LaidSpan(start=_started(own.start or CycleStart(), source.campaign_id, {}), blocks=own.blocks)
+    cycle = CycleConfig.laid(effective_config(spec, session.store.root), [span])
     return replace(_planned(plan.session, spec, source.declaration.purpose, dataset, cycle), copied=source)
 
 
@@ -702,7 +722,7 @@ def _minted(plan: CyclePlan, *, campaign_id: str, command_id: str | None) -> Ses
         stores.drafts.copy_onto(plan.adopting, campaigns.cycle_dir(hop))
     # The mint first, its start on it; then the draw, so it is on disk before any launch, fork or
     # read of the cycle, and what the origin hash was taken under, before the campaign is visible.
-    campaigns.mint_cycle(hop, CycleMintedRecord(start=plan.cycle.own_start))
+    campaigns.mint_cycle(hop, CycleMintedRecord(start=plan.cycle.own_start, blocks=plan.cycle.spans[-1].blocks))
     campaigns.append(hop, plan.drawn)
     session = plan.session.bound(CampaignCycle(campaign, hop.cycle_id)).on(plan.session.bound_resolution)
     session.record_resolved_run()
