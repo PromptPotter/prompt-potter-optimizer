@@ -200,12 +200,10 @@ promptpotter = [
     "connectors/resources/*.patch",  # + the patches it applies
     "assets/optimizers/*/*.yaml",   # one pipeline manifest per optimizer
     "assets/checkin/*.yaml",        # the bench's check-in node
-    "assets/checkin/*.json",        # + its generated schema registry
     "assets/free_tier.yaml",        # what a free account may run
     "assets/model_catalogue.yaml",  # the shipped model rows the host's catalogue lies over
     "assets/behaviour_keys.json",   # each built-in optimizer's fingerprint (offline_run.py)
-    "assets/estimator_corpus.json", # + the estimator's input its key names (optimizer_contract.py)
-    "infrastructure/landing_key.json",  # the key a data root lands under (build_specs.py)
+    "infrastructure/landing_key.json",  # the key a data root lands under (build_landing_key.py)
     "assets/datasets/**/*.yaml",    # dataset definitions, family and install defaults
     "assets/datasets/**/*.md",      # + task framing and READMEs
     "assets/panels/**/*",           # Harbor task templates a panel recipe lays per row

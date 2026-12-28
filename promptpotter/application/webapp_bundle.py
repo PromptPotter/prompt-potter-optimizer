@@ -81,10 +81,7 @@ def webapp_bundle() -> ProbeReading | None:
             tree = git(["git", "write-tree", "--prefix=webapp/"], check=True).stdout.strip()
         except (OSError, ValueError, subprocess.SubprocessError) as exc:  # a failed git says why on its stderr
             return ProbeReading("unverified", f"no webapp/ tree to compare: {getattr(exc, 'stderr', None) or exc}")
-    try:
-        built = json.loads((served / BUILD_SOURCE).read_text(encoding="utf-8")).get("webapp_tree")
-    except OSError, ValueError, AttributeError:
-        built = None
+    built = _stamp("webapp_tree")
     stamp = "carries no build stamp" if built is None else "was built from another webapp/ than this checkout's"
     same = ProbeReading("held", "built from this checkout's webapp/")
     reading = same if built == tree else ProbeReading("broken", f"the page {stamp}")
@@ -92,9 +89,19 @@ def webapp_bundle() -> ProbeReading | None:
     return reading
 
 
-def stale_page() -> Said | None:
-    """The page's own build, said where the checkout moved past it: `/health` serves it."""
+def _stamp(of: str) -> object:
+    try:
+        built = json.loads((webapp_static_root() / BUILD_SOURCE).read_text(encoding="utf-8")).get(of)
+    except OSError, ValueError, AttributeError:
+        built = None
+    return built
+
+
+def stale_page(contract: str) -> Said | None:
+    """The page's own build, said where the checkout moved past it, in `webapp/` or in the API it was built
+    against (*contract* is the one served now): `/health` serves it."""
     bundle = webapp_bundle()
-    if bundle is None or bundle.state != "broken":
+    if bundle is None or (bundle.state != "broken" and _stamp("served_contract") == contract):
         return None
-    return Said(key=WEBAPP_BUNDLE, tone="warn", label="This page is out of date", sub=f"{bundle.said}: {REBUILD}.")
+    said = bundle.said if bundle.state == "broken" else "the page was built against another API than this checkout's"
+    return Said(key=WEBAPP_BUNDLE, tone="warn", label="This page is out of date", sub=f"{said}: {REBUILD}.")

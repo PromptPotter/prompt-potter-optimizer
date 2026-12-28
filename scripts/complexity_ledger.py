@@ -17,32 +17,29 @@ from gatehouse.layering import ladder, ladder_knots, piece_pairs, pieces, walked
 from processes import REPO, replace_changed
 
 BASELINE = {
-    "package_lines": 105224,
-    "package_functions": 6552,
+    "package_lines": 105264,
+    "package_functions": 6555,
     "package_types": 1791,
-    "scripts_lines": 8605,
-    "scripts_functions": 446,
+    "scripts_lines": 8360,
+    "scripts_functions": 440,
     "scripts_types": 30,
     "tests_lines": 10079,
     "tests_functions": 499,
     "tests_types": 45,
     # The webapp's TypeScript and styles, vitest's files among them.
-    "browser_lines": 32643,
+    "browser_lines": 32676,
     # Imports against `gatehouse/layering.py`'s two orders: `_LADDER` (a member's past its fence too) and `_PIECES`.
     "ladder_edges": 6,
     "piece_edges": 343,
 }
 
-# The one Python file a script writes.
-_GENERATED = REPO / "promptpotter/presentation/api/served_contract.py"
 # Matched by line, a child program's in a quoted string among them.
 _FUNCTION = re.compile(r"^\s*(?:async )?def \w", re.MULTILINE)
 _TYPE = re.compile(r"^\s*(?:class \w+[(:\[]|type \w+(?:\[.*\])? = )", re.MULTILINE)
 
 
 def _python(name: str, root: str) -> dict[str, int]:
-    files = (path for path in sources(REPO / root, "*.py") if path != _GENERATED)
-    texts = [path.read_text(encoding="utf-8") for path in files]
+    texts = [path.read_text(encoding="utf-8") for path in sources(REPO / root, "*.py")]
     return {
         f"{name}_lines": sum(len(text.splitlines()) for text in texts),
         f"{name}_functions": sum(len(_FUNCTION.findall(text)) for text in texts),

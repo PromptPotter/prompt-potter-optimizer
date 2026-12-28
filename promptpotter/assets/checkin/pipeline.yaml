@@ -1,8 +1,7 @@
 # The bench's check-in node — what resolves an upload into a complete origin before any optimizer
 # runs, so every optimizer starts from the same origin (`architecture.md` § Origin, parent, and
 # check-in). Same shape as an optimizer manifest and a backend's GET /pipeline response, parsed by
-# the same parser; no campaign selects it and no optimizer's overlay reaches it. Its generated
-# schema registry is the sibling resolved_schemas.json (scripts/build_optimizer_schemas.py).
+# the same parser; no campaign selects it and no optimizer's overlay reaches it.
 # Operator-owned: shadow it at `$PROMPTPOTTER_HOME/checkin/pipeline.yaml`.
 name: checkin
 version: v1.0
