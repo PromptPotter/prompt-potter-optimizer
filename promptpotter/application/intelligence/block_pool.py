@@ -182,6 +182,8 @@ def pool_entries(stores: Stores, paths: Sequence[str], answer_space: str) -> tup
             raise _refused(path, said)
         source = "earlier runs" if named == "*" else named
         pool |= {block.id: block.model_copy(update={"source": source}) for block in kept}
+    if not pool:
+        raise _refused(path, "keeps no block, only the answers counted for one: name beside it what to keep")
     blocks = tuple(pool.values())
     for campaign_id in counted:
         ledgers = [stores.campaigns.ledger(hop) for hop in stores.campaigns.campaign_cycle_hops(campaign_id)]
