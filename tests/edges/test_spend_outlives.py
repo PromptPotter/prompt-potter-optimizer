@@ -57,8 +57,8 @@ def spent_campaign(built_stores: Stores, world: World, ran_24: Shared) -> _Spent
         filed = stores.charges.money().filed_under(
             stores.charges.held_on(stores.campaigns.campaign_root_dir(campaign_id))
         )
-        counted, searched = filed.metered("bill"), filed.metered("search_incurred")
-        return counted.usd, counted.tokens, searched.usd
+        counted = filed.metered("bill")
+        return counted.usd, counted.tokens, filed.searched.usd
 
     return _SpentCampaign(root, stub, retried, stub_ledger, retried_ledger, account_usd, cleanup, ceiling_counts_now)
 
@@ -99,12 +99,12 @@ def test_deleting_a_spent_stub_fork_keeps_its_money_on_the_account_and_the_ceili
         return cleanup(retried)
 
     # An L4 campaign: its own send, and its inner run's, spawned by its bench pass on the inner tree it owns,
-    # which its bill counts and its search meter skips.
+    # which its bill counts and what its search spent leaves out.
     outer = CycleHop(campaign_id="outer__000001", cycle_id="c0")
     stores.campaigns.mint_cycle(outer)
     inner = minted_inner_tree(stores, outer.campaign_id, outer.cycle_id)
     outer_ledger = CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(outer)))
-    outer_book = spend_book(1.0, meters="search_incurred", metered_on=outer_ledger.path)
+    outer_book = spend_book(1.0, meters="incurred", metered_on=outer_ledger.path)
     outer_book.ledger = outer_ledger
     _pay(outer_ledger, 0.07, input_tokens=2_000, output_tokens=800, book=outer_book)
     nested = CycleDir(

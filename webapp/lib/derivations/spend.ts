@@ -12,7 +12,6 @@ interface SpendLine {
   label: string;
   spent: SpendRow;
   metered: string;
-  counted: boolean;
 }
 
 // A kind the wire lacks is dropped, never zeroed.
@@ -20,7 +19,7 @@ export function spendLines(m: MeteredSpend): SpendLine[] {
   return wordRows(SPEND_KIND_LABELS).flatMap(([key, label]) => {
     const [spent, metered] = [m.kinds[key], m.metered_usd_text[key]];
     const known = spent !== undefined && metered !== undefined;
-    return known ? [{ key, label, spent, metered, counted: m.counted.includes(key) }] : [];
+    return known ? [{ key, label, spent, metered }] : [];
   });
 }
 

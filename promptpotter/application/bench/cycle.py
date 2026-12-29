@@ -13,7 +13,6 @@ from promptpotter.application.scoring.formula.compiler import grader_calls
 from promptpotter.application.scoring.paired import RoundPairs, grade_measurands
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.domain.arms import Broken, Concluded, Cut, PointContext, arm_end
-from promptpotter.domain.campaign import ceiling_meter
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cycle_state import CycleState, StandingRounds
 from promptpotter.domain.failures import RuntimeFailure, rf_dedup_key
@@ -30,7 +29,7 @@ from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.run_standing import declared_selection, line_reference, measured_arm
 from promptpotter.domain.scoring import NO_CELLS, CellSheet
 from promptpotter.domain.search_point import JobSearchPoint
-from promptpotter.domain.spend import METER_KINDS, NOTHING_METERED, MeterAmount
+from promptpotter.domain.spend import NOTHING_METERED, MeterAmount
 from promptpotter.domain.verification import BenchPasses
 from promptpotter.infrastructure.store.read_model import Moment
 
@@ -94,6 +93,8 @@ class Cycle:
     population: list[OptSearchPoint] = field(default_factory=list)
     pending_decisions: list[DecisionRecord] = field(default_factory=list)
     bench_passes: BenchPasses | None = None
+    # What its caps keep from the search for its held-out passes, as this launch opened it (`origin.py::origin_gate`).
+    aside: MeterAmount = NOTHING_METERED
     # Bumped by every write to `_rounds`: the memos below key on it, never on a round's address.
     _rounds_version: int = 0
     # `measured_pool`'s fold at a version.
@@ -301,14 +302,7 @@ class Cycle:
             )
         ):
             return None
-        return self.bench_kept
-
-    @property
-    def bench_kept(self) -> MeterAmount:
-        """What its caps keep from the search for the selection's held-out pass."""
-        if self.bench_passes is None or "bench" not in METER_KINDS[ceiling_meter(self.session.purpose)]:
-            return NOTHING_METERED
-        return MeterAmount(usd=self.bench_passes.reserve_usd, tokens=self.bench_passes.reserve_tokens)
+        return self.aside
 
     def seat_walk(self, round_num: int, walked: OptimizerState) -> None:
         """A replayed walk runs no proposer: the cycle takes up the state its first walk left."""

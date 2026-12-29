@@ -118,7 +118,7 @@ def dspy_billed(net: Router, out: Path) -> dict[str, Any]:
         purse = spend_book(1.0)
         answered = dspy_cell(2)
         replays = CycleEventLog(out / "replays.jsonl")
-        replay_arm = spend_book(1.0, meters="search_incurred", metered_on=replays.path)
+        replay_arm = spend_book(1.0, meters="incurred", metered_on=replays.path)
         with _billing_on(replays, replay_arm):
             emit_replayed_step_tokens(rows[-1], "replayed")
         step = rows[-1].step_tokens[dspy_module.PROGRAM_NODE]

@@ -9,6 +9,9 @@
 .run-models{display:inline-flex;align-items:baseline;gap:var(--space-6);min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-family:var(--font-mono);color:var(--color-text-secondary)}
 .run-model{display:inline-flex;align-items:baseline;gap:2px}
 .run-setup .said{margin-inline-start:var(--space-8)}
+.run-offer{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-6) var(--space-12);margin-top:var(--space-6);font-size:var(--text-sm)}
+.run-offer .said{margin:0}
+.run-offer-acts{display:flex;flex-wrap:wrap;gap:var(--space-6)}
 .run-setup-toggle{display:none;flex:0 0 auto;padding:0 var(--space-4);border:0;background:none;font:inherit;color:var(--color-accent);cursor:pointer}
 /* The header's own rule closes it: the figure row draws none here, and wraps at the column's width. */
 .run-header .figure-row{margin-top:var(--space-6);padding-block:0;border-block:0;display:flex;flex-wrap:wrap;gap:var(--space-4) var(--space-12)}

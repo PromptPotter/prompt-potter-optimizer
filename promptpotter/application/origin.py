@@ -5,7 +5,7 @@ from typing import ClassVar
 from promptpotter.application import optimizer_contract as contract
 from promptpotter.application.bench.cycle import Cycle, RoundContext
 from promptpotter.application.bench.held_out import measure_noise_floor
-from promptpotter.application.bench.line import bench_origin, declare_line_bench
+from promptpotter.application.bench.line import bench_origin, declare_line_bench, untested_price
 from promptpotter.application.datasets.authored import DatasetDefinition
 from promptpotter.application.datasets.loaders import sample_dataset
 from promptpotter.application.datasets.prompts import StartLayer, starting_prompts
@@ -31,6 +31,7 @@ from promptpotter.domain.results_health import health_reading, origin_said
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.scoring import GradedParts
+from promptpotter.domain.spend import MeterAmount
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
@@ -120,14 +121,18 @@ async def origin_gate(ctx: RoundContext, result: Round, cut: StopLoop | None) ->
         if session.store.campaigns.state(session.hop, CycleState.facts).resumed_ending is not halt:
             raise cut or StopLoop(halt, detail=" ".join(words))
         append_record(decision(OriginGatePass(by="resume"), "proceed", node=None, round=ctx.round_num))
-    # Approved: the origin's bench pass, priced aside under the search's ceiling; the bench declared.
-    if config.bench_trigger != "manual" and session.drawn.bench:
-        book = require_spend_book("the bench's set-aside")
+    # Approved: what its held-out passes still cost, set aside under its ceiling, and the bench declared. A trigger that
+    # sends them has sent the origin's; `manual` sends neither, and sets aside what both cost at the origin's own price.
+    aside: MeterAmount | None = None
+    if config.bench_trigger == "manual":
+        aside = untested_price(session, result.results)
+    elif session.drawn.bench:
         cycle.bench_passes = await bench_origin(session, cycle.points.job(cycle.origin), origin=cycle.origin)
-        if cycle.bench_passes is not None and book.binds("bench"):
-            passes = cycle.bench_passes
-            paid_by = session.cells_paid_by(session.pipeline_params)
-            book.set_aside(passes.reserve_usd, passes.reserve_tokens, paid_by=paid_by)
+        if (passes := cycle.bench_passes) is not None:
+            aside = MeterAmount(usd=passes.reserve_usd, tokens=passes.reserve_tokens)
+    if aside is not None:
+        cycle.aside, paid_by = aside, session.cells_paid_by(session.pipeline_params)
+        require_spend_book("the bench's set-aside").set_aside(aside.usd, aside.tokens, paid_by=paid_by)
     declare_line_bench(session.store, session.at)
 
 
