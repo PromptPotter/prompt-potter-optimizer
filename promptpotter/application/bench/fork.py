@@ -11,14 +11,16 @@ from promptpotter.application.session import run_stop_record
 from promptpotter.domain.arms import arm_name
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig, ConfigPatch
+from promptpotter.domain.change import forebears, taken_over
 from promptpotter.domain.command_kinds import MINT_FRESH
 from promptpotter.domain.command_payloads import OpenForkDraftPayload
 from promptpotter.domain.cycle_config import CycleConfig, LaidSpan
-from promptpotter.domain.cycle_paths import ArmKey, CycleDir, CycleHop, parent_address
+from promptpotter.domain.cycle_paths import ArmKey, CycleDir, CycleHop, Subject, parent_address
 from promptpotter.domain.cycle_state import StandingRounds
 from promptpotter.domain.dashboard_rows import RunLimits
 from promptpotter.domain.fork import ForkDirection, ForkRemainder, ForkSpec, ForkTrigger
 from promptpotter.domain.layer_fold import Layer, fold_layers
+from promptpotter.domain.opt_search_point import Author, Variation, wrote
 from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.phases import RunState, StopReason
 from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CycleMintedRecord, CycleStart
@@ -79,6 +81,13 @@ def fork_edge(standing: StandingRounds, cut_round: int, named: RoundArm | None) 
     return line_reference(below, origin=origin)
 
 
+def taken_arm(standing: StandingRounds, parent: CycleHop, edge: RoundArm) -> list[Variation]:
+    """The layer of a start that takes the prompts of *parent*'s arm *edge*."""
+    arm = standing.at(edge.round).arms[edge.arm].state
+    at = Subject.of((parent,))._replace(round=edge.round, candidate_id=edge.arm).address
+    return taken_over(at, arm.label, forebears(arm.individual, standing.through(edge.round)))
+
+
 def rebased_detail(stores: Stores, parent: CycleHop, fork: CycleHop) -> str:
     """The parent's REBASED stop's detail: the fork its line continues on and the arm it stands
     on, as its mint holds them."""
@@ -127,6 +136,10 @@ def cut_fork(
     child = parent.model_copy(update={"cycle_id": _sibling_id(campaign.root_cycle_id, parent, ask)})
     # Laid before anything is written: a refusal here leaves no minted child.
     fork_config(stores, CampaignCycle(campaign, parent.cycle_id), own)
+    if (start := own.start) is not None and own.candidate is not None:
+        by, stood = [Author(kind="person", name=act.command_id) for act in acts if act.command_id], own.candidate
+        steered = [edit for one in by for edit in wrote(one, stood.individual.prompts, own.origin_prompts)]
+        start = start.model_copy(update={"written": [*taken_arm(standing, parent, edge), *steered]})
     parent_dir = campaign_store.cycle_dir(parent)
     new_dir = campaign_store.cycle_dir(child)
     if new_dir.exists():
@@ -141,7 +154,7 @@ def cut_fork(
             cut_round=fork_from_round,
             from_candidate=edge,
             fork=ask,
-            start=own.start,
+            start=start,
             cut=own.cut,
             blocks=own.blocks,
             acts=tuple(acts),

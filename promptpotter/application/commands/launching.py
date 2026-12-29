@@ -292,6 +292,7 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
                     compared=asked.compared,
                     copies=asked.copies,
                     start=opened.start,
+                    press=self.command_id,
                 )
             else:
                 laid, config = laid_session(session, opened.layers)

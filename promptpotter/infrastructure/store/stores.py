@@ -4,6 +4,7 @@ from pathlib import Path
 from promptpotter.config import paths
 from promptpotter.domain.change import Who
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, WorkspaceDir, validate_path_component
+from promptpotter.domain.opt_search_point import Author
 from promptpotter.infrastructure.identity.user_store import Account, UserStore
 from promptpotter.infrastructure.llm.reuse_cache import LLMReuseCache
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
@@ -104,9 +105,12 @@ def press_words(stores: Stores, *, named: bool = True) -> Who:
     """`pressed` as a changed line says it to the reader of *stores*, "you" to the account that pressed alone."""
     reader = acting_principal(stores.identity).id
 
-    def said(press: str) -> str:
-        who, through = pressed(stores, press, named=named)
+    def said(by: Author) -> str:
+        who, through = pressed(stores, by.name, named=named)
         name = "a person" if who is None else "you" if who.id == reader else who.display
+        if by.label is not None:
+            # A file's name may be a person's own words: it stays inside the account too.
+            through = f"handed in as {'a file' if who is None else by.label}"
         return name if through is None else f"{name}, {through}"
 
     return said

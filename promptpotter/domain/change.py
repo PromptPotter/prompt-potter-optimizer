@@ -8,8 +8,9 @@ from typing import Any, Literal, NamedTuple
 from pydantic import Field
 
 from promptpotter.domain.arms import ArmState, Proposal
+from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.failures import failure_text, fatal_validation_failures
-from promptpotter.domain.opt_search_point import Author, Locus, OptSearchPoint, candidate_delta
+from promptpotter.domain.opt_search_point import Author, Locus, OptSearchPoint, Variation, candidate_delta
 from promptpotter.domain.said import Said
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.strict_model import FrozenModel
@@ -21,10 +22,10 @@ LineSign = Literal["same", "gone", "new"]
 _SENTENCE_END = re.compile(r"(?<=[^\d\s][.!?])\s+(?=[^a-z\s])")
 
 # A person's press in the words its reader is told (`stores.py::press_words`).
-type Who = Callable[[str], str]
+type Who = Callable[[Author], str]
 
 
-def a_person(_press: str) -> str:
+def a_person(_by: Author) -> str:
     return "a person"
 
 
@@ -46,10 +47,10 @@ class Change(FrozenModel):
 
 
 class ChangedFrom(FrozenModel):
-    """A candidate against one earlier state, which is named."""
+    """A candidate against one earlier state, which is named; the start itself, against none, by who wrote it alone."""
 
     to: Literal["start", "parent"]
-    said: str = Field(description="The state it is held against, in words.")
+    said: str | None = Field(description="The state it is held against, in words; null on the start itself.")
     changes: list[Change] | None = Field(description="In the prompt's order; null where no round holds that state.")
     written: str | None = Field(description="Who wrote what changed, in one sentence; null where no writer is on file.")
 
@@ -77,9 +78,15 @@ def changed_lines(was: list[str], now: list[str]) -> list[ChangedLine]:
 def author_said(by: Author, who: Who, *, whole: bool = False) -> str:
     """At a line's end, or, *whole*, in a sentence."""
     if by.kind == "person":
-        return who(by.name)
-    step, model = by.name.rpartition(":")[2], (by.model or "").rpartition("/")[2]
+        return who(by)
+    said = {"checkin": "the check-in", "dataset": "the dataset", "backend": "the backend", "campaign": by.label}
+    step, model = said.get(by.kind) or by.name.rpartition(":")[2], (by.model or "").rpartition("/")[2]
     return step if not model else f"{step} ({model})" if whole else f"{step}, {model}"
+
+
+# What a start's own layers did to it; every other author wrote it.
+_LAID = {"backend": "served by ", "dataset": "laid by "}
+_RANK = ("dataset", "backend", "campaign", "checkin", "step", "person", None)
 
 
 class _Written(NamedTuple):
@@ -93,7 +100,26 @@ class _Written(NamedTuple):
         by = "a writer not on file" if self.by is None else author_said(self.by, who, whole=whole)
         if whole and self.round is not None:
             by += f", in round {self.round}"
-        return by if self.taken is None else f"taken from {self.taken}" + (f", written by {by}" if self.by else "")
+        if self.taken is None:
+            return by
+        return f"taken from {self.taken}" + (f", {_LAID.get(self.by.kind, 'written by ')}{by}" if self.by else "")
+
+
+def taken_over(address: str, label: str, earlier: list[Variation]) -> list[Variation]:
+    """The one layer of a start another campaign's candidate, *label* at *address*, gives: whatever *earlier* wrote."""
+    by = Author(kind="campaign", name=address, label=f"{Subject.parse_address(address).campaign_id}, {label}")
+    loci = list(dict.fromkeys(name for edit in earlier for name in edit.loci))
+    return [Variation(by=by, loci=loci, earlier=earlier)] if loci else []
+
+
+def forebears(child: OptSearchPoint, held: Mapping[str, ArmState]) -> list[Variation]:
+    """Every edit that led to *child*, its start's layers first, each with the texts it was handed."""
+    held = {key: arm for key, arm in held.items() if key != child.id}
+    if (main := next(map(held.get, child.lineage.parent_ids), None)) is None:
+        return child.lineage.variations
+    was = {at.name: text for at, text in main.individual.loci().items() if isinstance(text, str)}
+    own = [(edit, {name: was[name] for name in edit.loci if name in was}) for edit in child.lineage.variations]
+    return [*forebears(main.individual, held), *(e.model_copy(update={"was": given | e.was}) for e, given in own)]
 
 
 def _writers(child: OptSearchPoint, at: Locus, held: Mapping[str, ArmState]) -> dict[str, _Written]:
@@ -109,9 +135,13 @@ def _writers(child: OptSearchPoint, at: Locus, held: Mapping[str, ArmState]) -> 
     ):
         given: dict[str, _Written] = {}
         wrote = _Written(
-            step.by, round=own.position.round if own and own.position and step.by.kind == "person" else None
+            step.by, round=own.position.round or None if own and own.position and step.by.kind == "person" else None
         )
-        if at.name in step.donated:
+        if step.by.kind == "campaign":
+            there = child.lineage.model_copy(update={"variations": step.earlier, "parent_ids": []})
+            given = _writers(child.model_copy(update={"lineage": there}), at, {})
+            wrote = _Written(taken=step.by.label)
+        elif at.name in step.donated:
             given = {} if donor is None else _writers(donor.individual, at, held)
             wrote = _Written(taken="its donor" if donor is None else donor.label)
         elif at.name in step.blocks:
@@ -130,8 +160,8 @@ def _credited(
     tally = Counter(of[c.at].get(x.text, _Written()) for c in changes for x in c.lines if x.sign == "new")
     # What only took lines away is its last writer's.
     last = [v.by for v in child.lineage.variations if any(c.at in v.loci for c in changes)][-1:]
-    # What a step drafted is said ahead of what a person changed in it.
-    ranked = sorted(tally or map(_Written, last), key=lambda one: one.by is None or one.by.kind == "person")
+    # What a layer or a step drafted is said ahead of what a person changed in it.
+    ranked = sorted(tally or map(_Written, last), key=lambda one: _RANK.index(one.by and one.by.kind))
     if not any(one.by or one.taken for one in ranked):
         return changes, None
 
@@ -140,11 +170,13 @@ def _credited(
         return line.model_copy(update={"by": by})
 
     first, *rest = ranked
-    verb = "" if first.taken else "drafted by " if first.by and first.by.kind == "step" else "written by "
-    said = verb + first.said(who, whole=True)
+    verb = {**_LAID, "step": "drafted by "}.get(first.by.kind if first.by else "", "written by ")
+    said = ("" if first.taken else verb) + first.said(who, whole=True)
     for one in rest:
-        lines = f"{tally[one]} line{'' if tally[one] == 1 else 's'} {'' if one.taken else 'changed by '}"
-        said += f"; {lines}{one.said(who, whole=True)}"
+        lines = f"; {tally[one]} line{'' if tally[one] == 1 else 's'} {'' if one.taken else 'changed by '}"
+        # Only a dataset is ranked ahead of what its backend serves.
+        under = one.by is not None and one.by.kind == "backend" and not one.taken
+        said += " over what the backend serves" if under else lines + one.said(who, whole=True)
     if rest:
         changes = [c.model_copy(update={"lines": [signed(c.at, x) for x in c.lines]}) for c in changes]
     return changes, f"{said[0].upper()}{said[1:]}."
@@ -170,8 +202,8 @@ def changes(child: OptSearchPoint, base: OptSearchPoint) -> list[Change]:
 
 
 def changed_from(arm: Proposal, held: Mapping[str, ArmState], who: Who = a_person) -> list[ChangedFrom]:
-    """*arm* against its parent, then against the start where that is another; *held* is every arm up to its round by
-    its individual's id, the start first. *who* says a person's press to its reader."""
+    """*arm* against its parent, then against the start where that is another, the start itself by who wrote it; *held*
+    is every arm up to its round by its individual's id, the start first. *who* says a person's press to its reader."""
     child, start = arm.individual, next(iter(held.values()), None)
 
     def against(to: Literal["start", "parent"], said: str, state: ArmState) -> ChangedFrom:
@@ -192,6 +224,10 @@ def changed_from(arm: Proposal, held: Mapping[str, ArmState], who: Who = a_perso
             return out
     if start is not None and start.individual.id != child.id:
         out.append(against("start", f"the start {start.label}", start))
+    elif not out:
+        bare = OptSearchPoint(pipeline_params=child.pipeline_params)
+        if (written := _credited(changes(child, bare), child, held, who)[1]) is not None:
+            out.append(ChangedFrom(to="start", said=None, changes=None, written=written))
     return out
 
 

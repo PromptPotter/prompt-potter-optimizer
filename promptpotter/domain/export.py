@@ -67,8 +67,8 @@ class RoundActivity(_ProvModel):
 
     round: int
     authors: list[str] = Field(
-        description="Who wrote the candidate, in the order they did: an optimizer step and its model, or a person and "
-        "the door they came by, never a name; empty on the origin."
+        description="Who wrote the candidate, in the order they did, the origin's layers among them: a person by the "
+        "door they came by, never a name."
     )
 
 

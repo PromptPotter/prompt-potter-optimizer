@@ -5,7 +5,7 @@ from contextlib import asynccontextmanager, contextmanager
 from dataclasses import dataclass, replace
 from typing import Any, Literal
 
-from promptpotter.application.bench.fork import fork_config, fork_edge
+from promptpotter.application.bench.fork import fork_config, fork_edge, taken_arm
 from promptpotter.application.config_map import measured_address
 from promptpotter.application.datasets.authored import (
     ConfigLayers,
@@ -65,7 +65,7 @@ from promptpotter.domain.campaign import (
     most_share,
 )
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig
-from promptpotter.domain.change import moved_text, moved_value
+from promptpotter.domain.change import moved_text, moved_value, taken_over
 from promptpotter.domain.checkin_draft import DraftFile, UploadBasis
 from promptpotter.domain.command_events import CampaignRootRecord, CommandLanded, draft_subject
 from promptpotter.domain.command_kinds import CommandKind, NextAct
@@ -74,7 +74,7 @@ from promptpotter.domain.cycle_paths import ArmKey, CycleHop, Subject, validate_
 from promptpotter.domain.cycle_state import LAUNCH_WIRING, RESOLVED_RUN
 from promptpotter.domain.draft_edit import RootStart
 from promptpotter.domain.layer_fold import Layer, patch_between
-from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
+from promptpotter.domain.opt_search_point import Author, OptSearchPoint, wrote
 from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.pipeline_params import CellIdentity, laid_calls, moved_leaves
 from promptpotter.domain.pipeline_schema import KeyLock, closing
@@ -286,7 +286,7 @@ def _planned(
     origin = resolve_origin_opt_search_point(
         session.store.root.home,
         dataset=session.dataset,
-        start=cycle.origin,
+        cycle=cycle,
         pipeline_params=configured.pipeline_params,
         schema=res.declared,
     )
@@ -463,11 +463,11 @@ def root_source(stores: Stores, address: str) -> tuple[Subject, Campaign]:
 def _candidate_laid(stores: Stores, at: CampaignCycle, named: RoundArm) -> tuple[CycleConfig, CycleStart]:
     """A candidate of *at* as an origin, laid as a fork that names it and edits nothing (`bench/fork.py::fork_config`),
     and the start that states it whole, so the new root reads nothing of its source's."""
-    arm = fork_edge(stores.campaigns.standing_rounds(at.hop, moment=None), named.round, named)
+    arm = fork_edge(standing := stores.campaigns.standing_rounds(at.hop, moment=None), named.round, named)
     cut = CutRead(candidate=arm, rounds=None)
     laid = fork_config(stores, at, stores.campaigns.cut_span(at.hop, CycleStart(), cut, moment=None))
     prompts = {} if laid.origin is None else laid.origin.origin_prompts
-    return laid, CycleStart(origin_prompts=prompts)
+    return laid, CycleStart(origin_prompts=prompts, written=taken_arm(standing, at.hop, arm))
 
 
 # What a root started beside others brings of its source, by a campaign block's own keys; all else is its act's.
@@ -476,7 +476,7 @@ _TREATMENT_KEYS = {"optimizer", "nodes", "arm_gate"}
 
 
 def laid_roots(
-    stores: Stores, layers: ConfigLayers, roots: Sequence[RootStart], *, alone: bool, start: CycleStart | None
+    stores: Stores, layers: ConfigLayers, roots: Sequence[RootStart], alone: bool, start: CycleStart | None, press: str
 ) -> dict[str, tuple[ConfigLayers, CycleStart | None, Resolution | None]]:
     """Each of an act's *roots* laid (`root_lay`), under its own patch its share of the nodes typed for the act. They are
     the optimizer's the act names (a draft's are filed naming it, `ConfigLayers.addressed`), so a root running another
@@ -489,7 +489,7 @@ def laid_roots(
     loop = dict(layers.campaign.get("optimization") or {})
     typed = loop.pop("nodes", None)
     bare = layers._replace(campaign={**layers.campaign, "optimization": loop}) if typed else layers
-    laid = {root.label: root_lay(stores, bare, root, alone=alone, start=start) for root in roots}
+    laid = {root.label: root_lay(stores, bare, root, alone=alone, start=start, press=press) for root in roots}
     if not typed:
         return laid
     names, act = {label: runs(own) for label, (own, *_) in laid.items()}, runs(layers)
@@ -508,10 +508,10 @@ def laid_roots(
 
 
 def root_lay(
-    stores: Stores, layers: ConfigLayers, root: RootStart, *, alone: bool, start: CycleStart | None
+    stores: Stores, layers: ConfigLayers, root: RootStart, *, alone: bool, start: CycleStart | None, press: str
 ) -> tuple[ConfigLayers, CycleStart | None, Resolution | None]:
-    """*root* over its act's *layers* and the origin its act starts from (*start*): what it is started from, then its
-    patch. Alone, its source's whole declaration stands under the act's edit; beside others its source brings its
+    """*root* over its act's *layers* and the origin its act, *press*, starts from (*start*): what it is started from,
+    then its patch. Alone, its source's whole declaration stands under the act's edit; beside others its source brings its
     origin and its treatment, and everything else is the act's. Either way it pays on its source's keys, the act's own
     laid over. Last, what its source runs."""
     came_from = stood = None
@@ -519,7 +519,7 @@ def root_lay(
         subject, source = root_source(stores, root.from_)
         spec = source.declaration.spec
         declared = spec.config.stated
-        stood, start = replace(resolved(stores, source.root_cycle), reads_menu=True), start_of(stores, source)
+        stood, start = replace(resolved(stores, source.root_cycle), reads_menu=True), _root_taken(stores, source)
         paid = stood.cycle.config.keys | (layers.campaign.get("keys") or {})
         origin: list[Mapping[str, Any]] = [{key: declared[key] for key in _ORIGIN_KEYS if key in declared}]
         origin.append({"keys": paid})
@@ -540,13 +540,18 @@ def root_lay(
             layers = functools.reduce(ConfigLayers.under, origin, layers)
     layers = layers.under(root.config.stated, pressed=True)
     if came_from is not None or root.origin_prompts:
-        start = _started(start or CycleStart(), came_from, root.origin_prompts)
+        held = start or CycleStart()
+        prompts = {**held.origin_prompts, **root.origin_prompts}
+        written = [*held.written, *wrote(Author(kind="person", name=press), held.origin_prompts, prompts)]
+        start = held.model_copy(update={"origin_prompts": prompts, "came_from": came_from, "written": written})
     return layers, start, stood
 
 
-def _started(start: CycleStart, came_from: str | None, edited: Mapping[str, NodePrompt]) -> CycleStart:
-    """*start* as a root's own: what it came from, and each prompt node *edited* names laid whole."""
-    return start.model_copy(update={"origin_prompts": {**start.origin_prompts, **edited}, "came_from": came_from})
+def _root_taken(stores: Stores, source: Campaign) -> CycleStart:
+    """*source*'s own start as another root's: where it came from, and who wrote it there."""
+    start = start_of(stores, source) or CycleStart()
+    taken = taken_over(source.campaign_id, "C0", start.written)
+    return start.model_copy(update={"came_from": source.campaign_id, "written": taken})
 
 
 def root_purpose(stores: Stores, campaign_name: str, held: Purpose, *, compared: bool) -> Purpose:
@@ -637,7 +642,7 @@ def _copied(session: Launch, source: Campaign, dataset: Sequence[Sample]) -> Cyc
     if drift.details["stored_hash"] != drift.details["current_hash"] or drift.moved or drift.details["defaults_moved"]:
         raise drift
     (own,), spec = plan.cycle.spans, source.declaration.spec
-    span = LaidSpan(start=_started(own.start or CycleStart(), source.campaign_id, {}), blocks=own.blocks)
+    span = LaidSpan(start=_root_taken(session.store, source), blocks=own.blocks)
     cycle = CycleConfig.laid(effective_config(spec, session.store.root), [span])
     again = _planned(session := plan.session, spec, source.declaration.purpose, dataset, cycle)
     drawn = drawn_partition(session.store.campaigns, source.root_hop)
@@ -654,6 +659,7 @@ def root_plans(
     compared: bool,
     copies: bool = False,
     start: CycleStart | None = None,
+    press: str,
 ) -> list[CyclePlan]:
     """THE one place a named root is planned, over the act's *layers* and the origin it starts from (*start*): every
     refusal it owes, before any label is taken or anything paid."""
@@ -661,7 +667,7 @@ def root_plans(
     sources = {root.label: root_source(stores, root.from_) for root in roots if root.from_ is not None}
     plans: list[CyclePlan] = []
     alone = len(roots) == 1 and not compared
-    laid = {} if copies else laid_roots(stores, layers, roots, alone=alone, start=start)
+    laid = {} if copies else laid_roots(stores, layers, roots, alone=alone, start=start, press=press)
     for root in roots:
         source = sources[root.label][1] if root.label in sources else None
         if copies:

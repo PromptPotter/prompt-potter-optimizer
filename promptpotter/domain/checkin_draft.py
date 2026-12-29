@@ -11,6 +11,7 @@ from promptpotter.domain.command_payloads import EditDraftCampaignPayload, OpenF
 from promptpotter.domain.connector import ConnectorName
 from promptpotter.domain.cycle_paths import CycleAddress
 from promptpotter.domain.draft_edit import EditDraftPatch, StartAsked
+from promptpotter.domain.opt_search_point import Author, NodePrompt, Variation, wrote
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.pipeline_schema import ANSWER_FIELDS_KEY, OUTPUT_SCHEMA_KEY, PipelineSchema
 from promptpotter.domain.search_point import unfilled
@@ -135,6 +136,7 @@ class DroppedFile(FrozenModel):
     kept: str
     # Whether it is a set of prompt blocks (`pool.py::read_blocks`), which that model reads nothing of.
     block_set: bool
+    press: str
 
 
 class HeldDraft(FrozenModel):
@@ -166,7 +168,7 @@ class HeldDraft(FrozenModel):
 
     @property
     def own_prompt(self) -> bool:
-        """Its starting prompt is a person's, typed or brought: no turn writes it."""
+        """Its starting prompt is settled: no turn writes it."""
         return self.field_provenance.get("origin_prompts") is Provenance.CONFIRMED and self.authored_prompts()
 
     def authored_prompts(self) -> bool:
@@ -188,6 +190,7 @@ class DraftFile(HeldDraft):
     decomposed_task_context: dict[str, Any]
     answer_terms: tuple[str, ...]
     files: tuple[DroppedFile, ...] = ()
+    written: list[Variation] = Field(default_factory=list)
     # A file or an answer came since the last turn.
     unread: bool = False
     # A resolver turn has run on it: an edit keeps it, so a reopen reviews, never re-resolves.
@@ -242,6 +245,11 @@ class DraftFile(HeldDraft):
                 fields = {"instruction": task}
             committed[node.name] = fields
         return committed
+
+    def credited(self, by: Author, was: DraftFile, chain: PipelineSchema) -> DraftFile:
+        """Itself, *by* the writer of what it moved of the prompts *was* committed over *chain*."""
+        held = ({n: NodePrompt(fields=f) for n, f in one.committed_prompts(chain).items()} for one in (was, self))
+        return self.model_copy(update={"written": [*self.written, *wrote(by, *held)]})
 
     def patch(self, provenance: dict[str, Provenance] | None = None, **changes: object) -> DraftFile:
         """Another target column clears what was said of the old one's answers, and a reply's field of its name is graded."""

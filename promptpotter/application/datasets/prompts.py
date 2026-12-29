@@ -1,11 +1,11 @@
 from collections.abc import Collection, Mapping, Sequence
-from typing import Any, Literal, NamedTuple
+from typing import Any, NamedTuple
 
 from promptpotter.application.datasets.authored import DatasetDefinition, load_dataset_campaign_config
 from promptpotter.application.scoring.formula.compiler import fitness_rows
 from promptpotter.application.scoring.formula.matchers import reply_form
-from promptpotter.domain.layer_fold import Layer, fold_layers, untyped_rule
-from promptpotter.domain.opt_search_point import NodePrompt
+from promptpotter.domain.cycle_config import CycleConfig
+from promptpotter.domain.opt_search_point import Author, IndividualLineage, NodePrompt, OptSearchPoint, wrote
 from promptpotter.domain.pipeline_schema import (
     DEFAULT_PIPELINE,
     PHASE_PIPELINES,
@@ -83,27 +83,17 @@ def proven_origin(dataset: DatasetDefinition) -> bool:
     return True
 
 
-StartLayer = Literal["served", "dataset"]
-
-
-class StartingPrompts(NamedTuple):
-    prompts: dict[str, NodePrompt]
-    # The layers that laid any field, in fold order.
-    laid_by: tuple[StartLayer, ...]
-
-
-def starting_prompts(dataset: DatasetDefinition, nodes: Sequence[PipelineNode]) -> StartingPrompts:
-    """Each node's served start (`NodePromptInfo.start`) with the dataset's ``origin.yaml`` laid
-    over it, field by field."""
-    served = {n.name: n.prompt_info.start for n in nodes if n.prompt_info and n.prompt_info.start}
-    authored = declared_origin_prompts(dataset, nodes)
-    layers: tuple[Layer[StartLayer], ...] = (
-        Layer("served", served),
-        Layer("dataset", {node: dict(p.fields) for node, p in authored.items()}),
-    )
-    folded = fold_layers(untyped_rule, layers)
-    stamped = set(folded.stamps.values())
-    return StartingPrompts(
-        {node: NodePrompt(fields=fields) for node, fields in folded.document.items()},
-        tuple(layer.name for layer in layers if layer.name in stamped),
-    )
+def starting_point(dataset: DatasetDefinition, nodes: Sequence[PipelineNode], cycle: CycleConfig) -> OptSearchPoint:
+    """C0's prompts, their writers its lineage: as the line's last start that stated them (`CycleConfig.origin`), else
+    each node's served start (`NodePromptInfo.start`), the dataset's ``origin.yaml`` laid over it, field by field."""
+    written = next((s.start.written for s in reversed(cycle.spans) if s.start and s.start.written), [])
+    if cycle.origin is not None:
+        laid = cycle.origin.origin_prompts
+    else:
+        served = {n.name: NodePrompt(fields=info.start) for n in nodes if (info := n.prompt_info) and info.start}
+        own = declared_origin_prompts(dataset, nodes)
+        laid = served | {n: NodePrompt(fields={**served.get(n, p).fields, **p.fields}) for n, p in own.items()}
+        # An upload's origin is its definition's own, and its start says who wrote that (`draft_pipeline`).
+        over = written or wrote(Author(kind="dataset", name=dataset.name), served, laid)
+        written = [*wrote(Author(kind="backend", name=dataset.connector), {}, served), *over]
+    return OptSearchPoint(prompts=laid, lineage=IndividualLineage(variations=written))

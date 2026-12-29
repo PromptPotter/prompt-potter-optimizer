@@ -399,12 +399,14 @@ class ReadoutProjection(CheckinReadout):
 
     def _handle_arm(self, record: ArmRecord) -> None:
         state = record.state
+        # A reference re-read is no arm the round proposed: its numbers print on the verdict line; a start says its writer.
+        if not state.role.is_proposal:
+            if isinstance(state, Measuring) and record.round == 0:
+                self._write("\n".join(change_lines(changed_from(state, {}, press_words(self._stores, named=False)))))
+            return
         # A proposal's line is its variation chain; one with none says nothing yet.
         if isinstance(state, Proposed) and state.individual.lineage.variations:
             self._say()
-            return
-        # A reference re-read is no arm the round proposed: its numbers print on the verdict line.
-        if not state.role.is_proposal:
             return
         match state:
             case Measuring():

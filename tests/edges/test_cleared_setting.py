@@ -26,7 +26,8 @@ async def test_a_clear_changes_what_runs_or_is_refused(world: World) -> None:
                 asked = OpenForkDraftPayload.model_validate({**fork, "reason": "x", "start": clear})
                 runs = fork_lay(stores, at, fork_press(stores, at, asked))
             else:
-                runs = draft_pipeline(stores, *await patched_draft(stores, draft, EditDraftPatch.model_validate(clear)))
+                sent = EditDraftPatch.model_validate(clear)
+                runs = draft_pipeline(stores, *await patched_draft(stores, draft, sent, "press"))
             said = "ran on" if key in runs.params.node("llm_only").laid_keys() else "cleared"
         except (PotterError, ValueError) as refused:
             said = "refused" if f"llm_only.{key}" in str(refused) else str(refused)

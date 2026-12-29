@@ -86,12 +86,14 @@ def node_source(manifest: str, node: str) -> str:
 class Author(FrozenModel):
     """THE fact of who wrote an edit; every wording of it is `change.py::author_said`'s."""
 
-    kind: Literal["person", "step"]
+    kind: Literal["person", "step", "checkin", "dataset", "backend", "campaign"]
     name: str = Field(
-        description="A step's `{manifest}:{node}`. A person's command, whose filing says who pressed it and by which "
-        "door: a round's file is served to a reader of a shared run, so it names no account."
+        description="A step's `{manifest}:{node}`, the check-in's node, a dataset, its backend, or the address a take is "
+        "from. A person's command, whose filing says who pressed it and by which door: a round's file is served to a "
+        "reader of a shared run, so it names no account."
     )
-    model: str | None = Field(default=None, description="The model a step asked; null where it asked none.")
+    model: str | None = Field(default=None, description="The model that wrote it; null where none was asked.")
+    label: str | None = Field(default=None, description="The file a person handed in, or the candidate a take names.")
 
 
 class Variation(FrozenModel):
@@ -110,6 +112,7 @@ class Variation(FrozenModel):
     was: dict[str, str] = Field(
         default_factory=dict, description="Of `loci`, the texts an earlier edit of the same individual had left there."
     )
+    earlier: list[Variation] = Field(default_factory=list, description="A campaign's: each edit that made it there.")
 
     @property
     def node(self) -> str:
@@ -138,8 +141,8 @@ class IndividualLineage(StrictModel):
     changes_description: str = ""
     variations: list[Variation] = Field(
         default_factory=list,
-        description="Every variation node that wrote it, in the order they ran; empty for an "
-        "individual the bench minted as an origin. A later node appends its own and rewrites none.",
+        description="Every edit that wrote it, in the order they ran: an origin's are its start's layers "
+        "(`CycleStart.written`). A later node appends its own and rewrites none.",
     )
     evidence_grounding: EvidenceGrounding | None = None
     targets_rows: list[int] = Field(
@@ -293,10 +296,6 @@ class OptSearchPoint(FrozenModel):
             nodes[node] = {**pp.node(node).laid_keys(), "prompt": prompt}
         return JobSearchPoint(pipeline_params=pp.with_nodes(nodes), prompt_fields=scored)
 
-    def as_origin(self, *, changes_description: str) -> OptSearchPoint:
-        lineage = IndividualLineage(changes_description=changes_description)
-        return self.model_copy(update={"lineage": lineage})
-
     def _parts(self) -> tuple[dict[Locus, Any], dict[Locus, Any]]:
         """Its prompt loci (fields, then shots, per node) and its config loci."""
         prompt: dict[Locus, Any] = {}
@@ -443,6 +442,14 @@ def candidate_delta(child: OptSearchPoint, parent: OptSearchPoint) -> CandidateD
         if (locus in mine, mine.get(locus)) != (locus in theirs, theirs.get(locus))
     }
     return CandidateDelta(moved, frozenset(moved.keys() - prompt_side))
+
+
+def wrote(by: Author, was: Mapping[str, NodePrompt], now: Mapping[str, NodePrompt]) -> list[Variation]:
+    """A start's one layer: what *by* made of the prompts it was handed; none where it moved nothing."""
+    after, before = (OptSearchPoint(prompts=dict(prompts)) for prompts in (now, was))
+    loci = candidate_delta(after, before).names
+    held = {at.name: text for at, text in before.loci().items() if at.name in loci and isinstance(text, str)}
+    return [Variation(by=by, loci=loci, was=held)] if loci else []
 
 
 def taken(parents: Sequence[OptSearchPoint], take: Mapping[Locus, int], schema: PipelineSchema) -> dict[Locus, Any]:

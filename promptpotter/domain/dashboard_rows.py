@@ -122,7 +122,7 @@ class ServedArm(FrozenModel):
         description="The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did."
     )
     changed_from: list[ChangedFrom] = Field(
-        description="What it changed, against its parent and against the start: one row where they are one, none on the start."
+        description="What it changed, against its parent and against the start: one row where they are one, and who wrote it alone on the start."
     )
 
     @classmethod
