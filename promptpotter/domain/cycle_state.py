@@ -49,7 +49,7 @@ from promptpotter.domain.narration import (
     on_enclosing_ray,
     row_basis,
 )
-from promptpotter.domain.paired_reading import PairedReading, RoundArm
+from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened, MeasureOpened, RowsRan
 from promptpotter.domain.phases import CampaignPhase, StopReason
 from promptpotter.domain.record_kinds import RECORDS
@@ -73,7 +73,6 @@ from promptpotter.domain.records.passes import (
     BenchScoredRecord,
     CellBeatRecord,
     FoldBasisRecord,
-    OriginBenchPairedRecord,
     PassGradedRecord,
     RaceStandingRecord,
     SampleScoredRecord,
@@ -1092,14 +1091,6 @@ MOVED_LIMITS: Line[list[Hand], list[Hand]] = Line(
     lambda held, own, _: [*held, *own],
     CAMPAIGN,
     read=lambda acts: [Hand.of(record) for record in acts.value() if record.round is None],
-)
-# Each origin bench pairing the campaign's lines filed, by the other campaign and the evaluator it was read under: a later
-# filing of one pair stands over an earlier.
-ORIGIN_PAIRINGS: Line[list[OriginBenchPairedRecord], dict[tuple[str, str], PairedReading]] = Line(
-    EachOf(OriginBenchPairedRecord),
-    dict,
-    lambda held, own, _: held | {(record.other, record.part_id): record.reading for record in own},
-    CAMPAIGN,
 )
 # Each cycle's OWN appends: a launch banks on the cycle holding the line as it ends.
 LAUNCH_CLOCKS = line_concat(EachOf(LaunchClockRecord), SUPERSEDE_LINE)

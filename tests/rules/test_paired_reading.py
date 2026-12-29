@@ -400,7 +400,7 @@ def test_a_pair_differs_on_exactly_what_its_members_ran_apart_on() -> None:
     alike, unread = OriginsRead.ALIKE, OriginsRead.UNREAD
     for moved, origins, differs_on, uncontrolled_on in (
         ({}, alike, [], []),
-        # No line filed the pair's origins: unread is served as itself, and differs on nothing read.
+        # An unread pair of origins is served as itself, and differs on nothing read.
         ({}, unread, [], []),
         ({"bench_set": bench.model_copy(update={"bench_rows": other_rows})}, None, [GuardDifference.BENCH_ROWS], []),
         # Two sides whose picks run two models; one side's replicates may each elect their own.

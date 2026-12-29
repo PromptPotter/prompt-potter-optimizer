@@ -162,10 +162,7 @@ class TenantDatasetStore:
 
 
 def read_task_context(raw: bytes) -> TaskDecomposition:
-    data = parse_yaml(raw)
-    if not isinstance(data, dict | None):
-        raise ValueError("a task context is a mapping of its fields")
-    return TaskDecomposition.from_dict(data)
+    return TaskDecomposition.model_validate(parse_yaml(raw) or {})
 
 
 def read_bank(raw: bytes) -> Bank:
