@@ -1,0 +1,19 @@
+# rt-empty: the first page after an update, with a hundred runs
+
+Base: `7d9f4d1363` on `origin/base/roots65`. Read `briefs/common.md`, `briefs/roots_common.md`, `docs/developer/offline-run.md`, `promptpotter/infrastructure/store/CLAUDE.md`, `promptpotter/application/CLAUDE.md`. Work on `arc/rt-empty`. Nobody works beside you, but one landing waits: edit none of `cycle_acts.py`, `command_payloads.py`, `runner/round.py`, `domain/change.py`, `domain/opt_search_point.py`, `domain/records/rounds.py`, `domain/narration.py`, nor the round gate in `webapp/`.
+
+**Why.** An earlier pass (e1115cbe17) made the campaign list fast after a written line: 1.30 to 0.10 s at 100 finished runs and one live. Measured then and left, one machine, medians of five: the list with an empty disk cache 18 s, the first page after a start with an empty cache 29 s, the list in a new process with a full cache 2.4 s, the campaign's tree the first time 4.8 s and after each written line 1.4 s. **Every update empties that cache**, because a kept fold is signed by the package's bytes, so everybody with many runs waits half a minute after each one. What was read then, not proven:
+- nearly all of the empty-cache time folds each run's whole ledger into `CycleState` (`feed`), and copies the parent's state for each fork (`forked`);
+- the tree reads all 101 cycles' rounds from disk again after each line;
+- a config is laid three times for one written line (its line, its row, its launch ask).
+
+**Measure first**, on your base, one machine, five times each, median and spread: those five waits, on 100 finished runs and a live one (clone an offline run's fork: real ledgers), and on an L4 campaign of 24 inner runs. Profile the empty-cache list and the first page down to the calls that hold the time, and count: ledgers folded, how often the same ledger or the same shared part of a fork is folded again, bytes parsed, states copied, how much of a fold the list actually serves. Look at what the first page asks that the list has not already answered.
+
+**Then build what is proven**, largest wait first, at most three roots. The shape to reach: a line of a ledger is parsed and folded once, a fork stands on its parent's fold without copying what it never changes, an answer asks for the part of a state it serves, a config is laid once for a cycle by the one place that owns it. **Not answers:** a longer-lived cache with its own rule for when it is stale, a fold kept across a release whose code could read it differently, a time limit, a background refresh, more processes, a row that may lag behind its log, or a list that serves less than it does.
+
+**After.** Each root: the same measurement on base and tip, runs of the two taken in turn, not one after the other. A root whose spreads overlap is taken out again and named. If nothing can be shown, report that and where the time is: that is a full result.
+
+**Nothing served differs**: every list, tree, dashboard and record answer equal byte for byte between base and tip, on an empty and on a full cache, and after each kind of write (a round closes, a fork, a rename, an archive, a limit changed, a run ends, a late bill). A resumed run replays to the same state: the offline run's traces and requests equal the base byte for byte, `behaviour_keys.json` and the landing key unmoved.
+
+**Size.** `package_lines` no larger than the base. **Rules.** One commit a root. No line in `CHANGELOG.md`. No new test, no timing check. The repository is public: a weakness somebody could use that `v0.9.3` also has is written nowhere, say only "one finding held back, ask me".
+**Report** (at most 50 lines): the five waits before and after; the counts before and after; each root in at most six lines; what is left and what it would take; lines + and −. Put the measuring scripts beside it (`probes/`), so the next pass starts from them.
