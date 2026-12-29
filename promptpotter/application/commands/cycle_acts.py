@@ -59,11 +59,11 @@ async def cancel(dispatched: Dispatched[CancelPayload]) -> None:
 
 def change_run_limits(dispatched: DispatchedToCycle[ChangeRunLimitsPayload]) -> ArmedCaps:
     """Answers the caps as ARMED, each against its own book: a clamp is said where it was made. Clamped to the account
-    FIRST: unclamped, a raise here is the way around the host-wallet gate. Settable on every root of a comparison: a
-    change that moves a ceiling the root runs under moves it alone, off its comparison's budget, so the act is its exit
-    (decisions.md § 0009); a change restating the ceilings it stands under leaves the root in its comparison."""
+    FIRST: unclamped, a raise here is the way around the host-wallet gate. Settable on every root of a comparison,
+    whose guard reads the budgets; one restating the limits it stands under is no act."""
     dispatcher, at, change = dispatched.dispatcher, dispatched.at, dispatched.payload
     stores = dispatcher.stores
+    was = current_caps(stores, at.hop)
     changed = change_budget(
         change.budget,
         overshoot=change.overshoot,
@@ -73,9 +73,11 @@ def change_run_limits(dispatched: DispatchedToCycle[ChangeRunLimitsPayload]) -> 
         # A change naming no money axis reads no config: it sends nothing a clamp asks of.
         sends=campaign_sends(stores, at) if change.budget.named & MONEY_AXES else (),
     )
+    now = current_caps(stores, at.hop)
     if changed:
-        append(stores, at.hop, ArmActRecord(act=ArmAct.SET_LIMITS))
-    return current_caps(stores, at.hop)
+        pressed = dispatched.command_id
+        append(stores, at.hop, ArmActRecord(act=ArmAct.SET_LIMITS, command_id=pressed, was=was.armed, now=now.armed))
+    return now
 
 
 def cancel_queued_run(dispatched: Dispatched[CancelQueuedRunPayload]) -> None:

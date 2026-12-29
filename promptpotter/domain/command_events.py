@@ -8,7 +8,7 @@ from pydantic import Field, SerializeAsAny, TypeAdapter, ValidationInfo, field_v
 
 from promptpotter.domain.campaign import RootName
 from promptpotter.domain.command_effects import DraftEffect, NoEffect, StandingEffect
-from promptpotter.domain.command_kinds import CommandKind
+from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CommandPayload, IngestUploadPayload
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.refusal import Refusal
@@ -24,6 +24,7 @@ CommandStatus = Literal["filed", CommandAckStatus]
 # The subject a command is filed on, as the log spells it: the workspace, a draft, or a campaign or
 # cycle at its address (`Subject.key`, unmasked).
 WORKSPACE_SUBJECT = ""
+CLIENT_CHARS = 64
 _DRAFT = "draft:"
 
 
@@ -72,6 +73,9 @@ class CommandRecord(FrozenModel):
     issued_by: Principal
     # The API token it was filed through; ``None`` for a session or the terminal.
     token_id: str | None = None
+    door: Door
+    # What a host program calls itself, unproven: words for a person, never read for a right.
+    client: str | None = Field(default=None, max_length=CLIENT_CHARS)
     subject: SpelledSubject
     # The producer that files and acts it: gone with no end, the act died with it (`producer_alive`).
     filer: str
@@ -84,6 +88,17 @@ class CommandRecord(FrozenModel):
         if isinstance(raw, dict) and isinstance(kind, CommandKind):
             return recorded_shape(kind).model_validate(raw)
         return raw
+
+    @property
+    def through(self) -> str:
+        """Its door in words, the API's sign-in apart from its token."""
+        match self.door:
+            case Door.API:
+                return "the page" if self.token_id is None else "the API"
+            case Door.TERMINAL:
+                return "the terminal"
+            case Door.HOST:
+                return self.client or "a host program"
 
 
 CommandEffect = Annotated[NoEffect | StandingEffect | DraftEffect, Field(discriminator="kind")]

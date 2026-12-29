@@ -101,7 +101,7 @@ def _line(world: World, forks: int, ran: Shared) -> list[CycleHop]:
     asked = OpenForkDraftPayload(address=root.address)
     laid = fork_lay(world.stores, world.stores.campaigns.campaign_cycle(root), asked).cycle.spans[-1]
     # Offshoots: each mint is its whole fork.
-    return [root, *(cut_operator_fork(world.stores, asked, laid) for _ in range(forks))]
+    return [root, *(cut_operator_fork(world.stores, asked, laid, "c1") for _ in range(forks))]
 
 
 def _priced(rate: Rate | None) -> tuple[float | None, ...] | None:

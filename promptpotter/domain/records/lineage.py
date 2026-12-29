@@ -3,7 +3,7 @@
 import enum
 import os
 from pathlib import Path
-from typing import Literal
+from typing import Literal, NamedTuple
 
 from pydantic import ConfigDict, Field, model_validator
 
@@ -16,6 +16,7 @@ from promptpotter.domain.opt_search_point import NodePrompt
 from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.pool import PoolEntry
 from promptpotter.domain.records import CycleRecord
+from promptpotter.domain.spend import CapAxis
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -78,6 +79,52 @@ class SpawnedBy(StrictModel):
         return None if self.individual_id is None else RoundArm(round=self.round, arm=ArmKey(self.individual_id))
 
 
+class ArmAct(enum.StrEnum):
+    """What a person did to a run by hand (decisions.md § 0013)."""
+
+    REWIND = "rewind"
+    FORK_ON_DIVERGENCE = "fork_on_divergence"
+    NO_DIVERGENCE_CHECK = "no_divergence_check"
+    FORK = "fork"
+    SUBMIT_ARMS = "submit_arms"
+    SKIP = "skip"
+    SET_LIMITS = "set_limits"
+
+
+class ArmActInfo(NamedTuple):
+    # Whether its line is hands-on from its round, and out of its controlled comparison.
+    marks: bool
+    said: str
+
+
+# An arms gate opens only where a start declared a person writes: a branch that declares it holds its own `FORK`.
+ARM_ACT_INFO: dict[ArmAct, ArmActInfo] = {
+    ArmAct.REWIND: ArmActInfo(True, "went back and ran again from round {round}"),
+    ArmAct.FORK_ON_DIVERGENCE: ArmActInfo(True, "went on from round {round}, where its scores no longer match"),
+    ArmAct.NO_DIVERGENCE_CHECK: ArmActInfo(True, "went on from round {round} with its scores unchecked"),
+    ArmAct.FORK: ArmActInfo(True, "started this branch with a change"),
+    ArmAct.SUBMIT_ARMS: ArmActInfo(False, "wrote the candidates of round {round}"),
+    ArmAct.SKIP: ArmActInfo(True, "cut {arm} short in round {round}"),
+    ArmAct.SET_LIMITS: ArmActInfo(False, "moved the {moved}"),
+}
+
+
+class ArmActRecord(CycleRecord):
+    """ONE record per act, on the branch where it was done: a fork's in its mint."""
+
+    record_type: Literal["arm_act"] = "arm_act"
+    act: ArmAct
+    # ``None`` on a moved limit, which is its campaign's.
+    round: int | None = None
+    # The press, whose filing says who and by which door (`command_events.py::CommandRecord`).
+    command_id: str | None = None
+    # The candidate a skip cut.
+    arm: ArmKey | None = None
+    # The caps armed before and after a moved limit.
+    was: dict[CapAxis, float | None] = Field(default_factory=dict)
+    now: dict[CapAxis, float | None] = Field(default_factory=dict)
+
+
 class CycleMintedRecord(CycleRecord):
     """One per cycle's own ledger, after only the lines it adopted, and its first own fact: a chain
     is walked off it alone. A cycle runs every start its chain's mints hold, root first."""
@@ -95,8 +142,8 @@ class CycleMintedRecord(CycleRecord):
     cut: CutRead | None = None
     # What the paths it named kept of other campaigns' phrasings, read once; None runs its line's.
     blocks: tuple[PoolEntry, ...] | None = None
-    # decisions.md § 0005: its start steers outside the permitted narrowing, an act the line holds.
-    babysat: bool = False
+    # The acts of the person who asked the cut; none where a layer or the engine did.
+    acts: tuple[ArmActRecord, ...] = ()
 
     @model_validator(mode="after")
     def _fork_is_whole(self) -> CycleMintedRecord:
@@ -139,32 +186,6 @@ class CycleSupersededRecord(CycleRecord):
 
     record_type: Literal["cycle_superseded"] = "cycle_superseded"
     successor_cycle_id: str
-
-
-class ArmAct(enum.StrEnum):
-    """An act on an arm, admitted like on any campaign; on a comparison's root it is the root's
-    exit, from which its line reads uncontrolled (decisions.md § 0009)."""
-
-    REWIND = "rewind"
-    FORK_ON_DIVERGENCE = "fork_on_divergence"
-    NO_DIVERGENCE_CHECK = "no_divergence_check"
-    FORK = "fork"
-    SUBMIT_ARMS = "submit_arms"
-    SKIP = "skip"
-    SET_LIMITS = "set_limits"
-
-    @property
-    def babysits(self) -> bool:
-        """decisions.md § 0005: an act inside the loop makes the cycle babysat for good."""
-        return self in (ArmAct.SUBMIT_ARMS, ArmAct.SKIP)
-
-
-class ArmActRecord(CycleRecord):
-    """ONE record per act, on the arm's own line and never a fork's, so deleting the fork leaves
-    it standing: the arm's exit and, where the act `babysits`, the cycle's intervention."""
-
-    record_type: Literal["arm_act"] = "arm_act"
-    act: ArmAct
 
 
 class GeneSourcesRecord(CycleRecord):

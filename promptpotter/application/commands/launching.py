@@ -86,12 +86,9 @@ from promptpotter.domain.command_payloads import (
 )
 from promptpotter.domain.cycle_config import CycleConfig
 from promptpotter.domain.cycle_paths import CycleHop, Subject
-from promptpotter.domain.cycle_state import ARM_ACTS
 from promptpotter.domain.draft_edit import LookaheadPress, RootStart, StartAsked
-from promptpotter.domain.fork import ForkTrigger
 from promptpotter.domain.job import CampaignLaunch, Job, LaunchCommand, Slot
 from promptpotter.domain.money_admit import LaunchAsk, ProviderSend
-from promptpotter.domain.records.lineage import ArmAct, ArmActRecord
 from promptpotter.domain.records.run_wiring import PayersRecord
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.run_handles import PressWait
@@ -236,7 +233,7 @@ class _Fork(_Start[StartForkPayload]):
     def making(self, planned: Sequence[Planned]) -> Iterator[Sequence[LaunchAsk]]:
         stores = self.stores
         parent = stores.campaigns.campaign_cycle(self.cut.hop)
-        fork = cut_operator_fork(stores, self.cut, planned[0].plan.cycle.spans[-1])
+        fork = cut_operator_fork(stores, self.cut, planned[0].plan.cycle.spans[-1], self.command_id)
         try:
             yield [each.ask._replace(at=parent._replace(cycle_id=fork.cycle_id)) for each in planned]
         except BaseException:
@@ -650,15 +647,6 @@ def job_act(program: object | None = None) -> JobAct:
             # One whose place went meanwhile leaves it, its job in line again.
             if not (job.admitted or await asyncio.to_thread(claim_place, at, opening)):
                 raise asyncio.CancelledError
-            if (
-                (cut := stores.campaigns.load(hop)) is not None
-                and (arm := cut.parent_cycle_id) is not None
-                and cut.fork is not None
-                and cut.fork.trigger in (ForkTrigger.OPERATOR_REWIND, ForkTrigger.OPERATOR_STEERED)
-                and ArmAct.FORK not in stores.campaigns.read(hop, ARM_ACTS)
-            ):
-                # Whichever launch first runs it spends the arm's ceiling, so the campaign leaves its comparison.
-                append(stores, hop.model_copy(update={"cycle_id": arm}), ArmActRecord(act=ArmAct.FORK))
             if (parent := await asyncio.to_thread(untaken_parent, stores, hop)) is not None:
                 await _taken(dispatcher, parent, hop, command.door)
             yield session

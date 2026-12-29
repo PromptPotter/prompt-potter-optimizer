@@ -97,7 +97,6 @@ from promptpotter.application.optimizers.race import PBestTest, Race
 from promptpotter.application.optimizers.round_values import round_samples, stat_fact
 from promptpotter.domain.arms import Replied
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.failures import ReplyParseError, ValidationReason
 from promptpotter.domain.fork import Declined, RebaseRequest
 from promptpotter.domain.opt_search_point import VariationMode
@@ -580,18 +579,6 @@ class Escalation(optimizer_contract.Controller):
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({Ladder})
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Ruler, Bounds, Replay})
     fires: ClassVar[frozenset[type]] = frozenset({L2Context, L3Plan})
-
-    def limits(self, selected: SelectedOptimizer) -> tuple[OptimizerLimit, ...]:
-        esc = selected.knobs_of(self.name, EscalationKnobs)
-        patiences = [
-            ("l1_patience", "L1 patience", esc.l1_patience),
-            ("l2_patience", "L2 patience", esc.l2_patience),
-            ("l3_patience", "L3 patience", esc.l3_patience),
-        ]
-        return tuple(
-            OptimizerLimit(node=self.name, knob=knob, label=label, value=value, integer=True)
-            for knob, label, value in patiences
-        )
 
     def bank_round(self, ctx: NodeContext, round_result: Round) -> str | None:
         knobs = ctx.knobs(EscalationKnobs)

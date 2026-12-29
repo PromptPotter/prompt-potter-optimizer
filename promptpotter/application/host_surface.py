@@ -156,7 +156,7 @@ class HostTool:
         carried = _output(self)[1] or not isinstance(value, dict)
         return {"result": value} if carried else value  # type: ignore[return-value]
 
-    def arguments(self, sent: Mapping[str, Any]) -> CommandCall[CommandPayload] | ReadParams:
+    def arguments(self, sent: Mapping[str, Any], client: str | None) -> CommandCall[CommandPayload] | ReadParams:
         """Validated as JSON, the wire a host speaks: an upload's bytes arrive base64, decoded here,
         so a call runs this off the event loop. A command's call carries the key its caller sent
         (`CommandCall` refuses none)."""
@@ -168,7 +168,7 @@ class HostTool:
             raise OperatorInputError.refusing(exc.errors()) from exc
         if isinstance(validated, ReadParams):
             return validated
-        return CommandCall(validated, key, door=Door.HOST)
+        return CommandCall(validated, key, door=Door.HOST, client=client)
 
 
 @functools.cache
@@ -299,6 +299,7 @@ class CallTool(HostRequest[HostAnswer]):
 
     name: str
     arguments: Mapping[str, Any]
+    client: str | None = None
 
     @property
     def reads(self) -> bool:
@@ -306,7 +307,7 @@ class CallTool(HostRequest[HostAnswer]):
         return (tool := HOST_TOOLS.get(self.name)) is None or tool.read_only
 
     async def answered_by(self, session: HostSession) -> HostAnswer:
-        return await session._call_tool(host_tool(self.name), self.arguments)
+        return await session._call_tool(host_tool(self.name), self.arguments, self.client)
 
 
 @dataclass(frozen=True, slots=True)
@@ -339,13 +340,14 @@ class AnswerHold(HostRequest[None]):
 
     held: HostHold
     content: Mapping[str, Any]
+    client: str | None
 
     @property
     def reads(self) -> bool:
         return False
 
     async def answered_by(self, session: HostSession) -> None:
-        answer = CommandCall(self.held.answered(self.content), self.held.key, door=Door.HOST)
+        answer = CommandCall(self.held.answered(self.content), self.held.key, door=Door.HOST, client=self.client)
         await session._dispatcher().dispatch(answer)
 
 
@@ -479,8 +481,8 @@ class HostSession:
     def _dispatcher(self) -> CommandDispatcher:
         return CommandDispatcher(self.caller.stores, job_registry=self.caller.jobs)
 
-    async def _call_tool(self, tool: HostTool, arguments: Mapping[str, Any]) -> HostAnswer:
-        sent = await off_loop(tool.arguments, arguments)
+    async def _call_tool(self, tool: HostTool, arguments: Mapping[str, Any], client: str | None) -> HostAnswer:
+        sent = await off_loop(tool.arguments, arguments, client)
         if isinstance(sent, ReadParams):
             return HostAnswer(_jsonable(await sent.answered(self.caller)))
         if tool.as_task:

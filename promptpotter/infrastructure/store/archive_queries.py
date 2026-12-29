@@ -1,12 +1,13 @@
 """Where a run files answers and its memory scope is applied; maintenance rewrites the archive itself."""
 
 from collections.abc import Callable, Collection
+from dataclasses import replace
 from functools import partial
 from typing import TYPE_CHECKING, ClassVar, NamedTuple, assert_never
 
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.bank import Bank
-from promptpotter.domain.cycle_line import CAMPAIGN_WALKS, Line, RecordClasses, line_union
+from promptpotter.domain.cycle_line import CAMPAIGN_WALKS, LINE_WALKS, Line, RecordClasses, line_union
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import BOUGHT_ANSWERS, WALKED_ANSWERS
 from promptpotter.domain.records.passes import UntakenBoughtRecord
@@ -22,13 +23,18 @@ if TYPE_CHECKING:
 
 
 class CampaignWalks(NamedTuple):
-    """One campaign's walks, read when memory is: a cycle it forks after the scope is its own too."""
+    """One campaign's walks, or those of the line *cycle_id* stands on, read when memory is: a cycle it forks after the
+    scope is its own too."""
 
     campaigns: CampaignStore
     campaign_id: str
+    cycle_id: str | None = None
 
     def read[V, L](self, line: Line[V, L]) -> L:
-        return read_line(self.campaigns.campaign_root_dir(self.campaign_id), line)
+        if self.cycle_id is None:
+            return read_line(self.campaigns.campaign_root_dir(self.campaign_id), line)
+        hop = CycleHop(campaign_id=self.campaign_id, cycle_id=self.cycle_id)
+        return read_line(self.campaigns.cycle_dir(hop), replace(line, over=LINE_WALKS))
 
 
 class OpenAt(NamedTuple):
@@ -40,7 +46,7 @@ class OpenAt(NamedTuple):
 
 
 class ArmOf(NamedTuple):
-    """A compare arm or an L4 cell: its campaign's walks alone, and the ruler at ``ruler_version``
+    """A compare arm or an L4 cell: its line's or its campaign's walks alone, and the ruler at ``ruler_version``
     (its comparison's open; 0 for a cell) plus its own campaign's lines since."""
 
     walks: CampaignWalks

@@ -10,7 +10,7 @@ from promptpotter.domain.campaign import CampaignRunsWith, LifecycleStatus
 from promptpotter.domain.campaign_config import ConfigPatch
 from promptpotter.domain.command_kinds import INNER_LAUNCH_REFUSAL, CommandKind, NextAct, RunAction, acts_filed
 from promptpotter.domain.command_payloads import Act, OpenForkDraftPayload
-from promptpotter.domain.cycle_index import CycleIndex, RunStatus
+from promptpotter.domain.cycle_index import RunStatus
 from promptpotter.domain.cycle_paths import ArmKey, CyclePath, Lens
 from promptpotter.domain.fork import ForkDirection, ForkSpec, ForkTrigger
 from promptpotter.domain.narration import ScoredRow
@@ -193,18 +193,18 @@ class HierarchyState(FrozenModel):
     attached: bool = Field(description="A process holds this cycle, running or launching it.")
     stop: StopReading | None = Field(description="Why the run reads paused or ended, or null.")
     admission: RunAdmission
-    intervened: bool = Field(description="An operator intervened by hand: not purely reproducible.")
+    by_hand: list[Said] = Field(description="What people did to the run by hand; empty where none did.")
 
     @classmethod
     def of(
-        cls, run: RunState, index: CycleIndex | None, *, lifecycle: LifecycleStatus, admission: RunAdmission
+        cls, run: RunState, by_hand: list[Said], *, lifecycle: LifecycleStatus, admission: RunAdmission
     ) -> HierarchyState:
         return cls(
             status=RunStatus.of(run, lifecycle=lifecycle),
             attached=run.producer.attached,
             stop=run.stop,
             admission=admission,
-            intervened=index is not None and index.human_intervened,
+            by_hand=by_hand,
         )
 
 
