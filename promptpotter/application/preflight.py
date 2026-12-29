@@ -51,9 +51,8 @@ def _model_params_b(model_id: str) -> float | None:
     return float(match.group(1)) if match else None
 
 
-def _check_optimizer_below_target(opt_model: str, target_models: tuple[str, ...]) -> OptimizerBelowTarget | None:
-    opt_b = _model_params_b(opt_model)
-    if opt_b is None:
+def _check_optimizer_below_target(opt_model: str | None, target_models: tuple[str, ...]) -> OptimizerBelowTarget | None:
+    if opt_model is None or (opt_b := _model_params_b(opt_model)) is None:
         return None
     bigger = sorted({m for m in target_models if (b := _model_params_b(m)) is not None and b > opt_b})
     return OptimizerBelowTarget(optimizer=opt_model, bigger=tuple(bigger)) if bigger else None

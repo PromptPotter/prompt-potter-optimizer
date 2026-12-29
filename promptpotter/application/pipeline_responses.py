@@ -7,7 +7,7 @@ from pydantic import Field
 
 from promptpotter.application.config_map import KNOBS, check_couplings, declared_couplings, node_decls
 from promptpotter.application.free_tier import FreeFence
-from promptpotter.application.intelligence.earned_blocks import pool_offers
+from promptpotter.application.intelligence.block_pool import pool_offers
 from promptpotter.application.optimizer_contract import CountKnob
 from promptpotter.application.optimizer_manifest import (
     ManifestSelection,
