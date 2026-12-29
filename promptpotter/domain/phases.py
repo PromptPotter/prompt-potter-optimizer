@@ -268,7 +268,11 @@ LOOKAHEAD_NO_RUN = worded_refusal("run_declined", "No run of this cycle is in fl
 
 def arms_offered(drafts: Sequence[Said]) -> Refusal:
     """What an answer naming no arm is told: what the hold asks, and each draft it offers."""
-    asked = "keep a draft by its index, add an arm of your own, or both" if drafts else "every arm it measures is yours"
+    asked = (
+        "keep or change a draft by its index, add an arm of your own, or both"
+        if drafts
+        else "every arm it measures is yours"
+    )
     said = f"This round holds for its arms: {asked}."
     return Refusal(code="run_declined", message=said, details={}, notes=tuple(said_text(draft) for draft in drafts))
 
@@ -355,20 +359,20 @@ class RunState(NamedTuple):
             return None
         return LOOKAHEAD_NO_RUN
 
-    def arms_refusal(self, keep: Sequence[int], *, authored: int) -> Refusal | None:
-        """Why `submit-arms` keeping the drafts at *keep* beside *authored* arms is refused; null where it is
-        admitted. One naming no arm is answered with the drafts."""
+    def arms_refusal(self, named: Sequence[int], *, authored: int) -> Refusal | None:
+        """Why `submit-arms` keeping or changing the drafts at *named* beside *authored* arms is refused; null where it
+        is admitted. One naming no arm is answered with the drafts."""
         if self.inner:
             return worded_refusal("run_declined", INNER_ARMS_REFUSAL)
         if self.run_phase is not RunPhase.GATE:
             return ARMS_NO_GATE
-        if not keep and not authored:
+        if not named and not authored:
             return arms_offered(self.drafts)
-        if not keep:
+        if not named:
             return None
         if not self.drafts:
-            return worded_refusal("run_declined", "No proposer ran this round, so there is no draft to keep.")
-        if stray := sorted(i for i in keep if i >= len(self.drafts)):
+            return worded_refusal("run_declined", "No proposer ran this round, so it holds no draft.")
+        if (stray := max(named)) >= len(self.drafts):
             return worded_refusal(
                 "run_declined", f"This round holds drafts 0 to {len(self.drafts) - 1}; there is no draft {stray}."
             )

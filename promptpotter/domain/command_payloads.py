@@ -205,8 +205,15 @@ class LaunchPayload(CommandPayload):
 
 
 class SubmittedArm(StrictModel):
-    """One arm an operator wrote: an EDIT of the round's parent, never a whole individual."""
+    """One arm an operator wrote: an EDIT of the round's parent or of a draft, never a whole individual."""
 
+    draft: int | None = Field(
+        default=None,
+        strict=True,
+        ge=0,
+        description="The draft this arm changes, by its index at the hold: what it leaves out is the draft's, and "
+        "`keep` alone measures the draft as proposed too. Omit to edit the round's parent.",
+    )
     prompt_fields: dict[str, dict[str, str]] = Field(
         default_factory=dict,
         description="`{node: {field: text}}`: the prompt fields this arm rewrites, each under the "
@@ -220,12 +227,19 @@ class SubmittedArm(StrictModel):
     pipeline_overlay: dict[str, dict[str, Any]] = Field(
         default_factory=dict, description="`{node: {param: value}}` laid over the parent's pipeline params."
     )
-    changes_description: str = Field(min_length=1, max_length=2000)
+    changes_description: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=2000,
+        description="Its title; one changing a draft may leave it out: the draft's, said to be changed by hand.",
+    )
 
     @model_validator(mode="after")
-    def _edits_the_parent(self) -> SubmittedArm:
+    def _edits_something(self) -> SubmittedArm:
         if not self.prompt_fields and not self.shots and not self.pipeline_overlay:
-            raise ValueError("an arm that edits nothing is the round's parent")
+            raise ValueError("an arm that edits nothing is what it starts from")
+        if self.draft is None and self.changes_description is None:
+            raise ValueError("an arm of your own needs a `changes_description`")
         return self
 
 
@@ -236,8 +250,8 @@ class SubmitArmsPayload(LoopPayload, kind=CommandKind.SUBMIT_ARMS):
     arms: list[SubmittedArm] = Field(
         default_factory=list,
         max_length=32,
-        description="Each an edit of the round's parent: `changes_description` and at least one "
-        "of `prompt_fields`, `shots`, `pipeline_overlay`.",
+        description="Each an edit of the round's parent, with its `changes_description`, or of the draft its `draft` "
+        "names: at least one of `prompt_fields`, `shots`, `pipeline_overlay`.",
     )
     keep: list[Annotated[int, Field(strict=True, ge=0)]] = Field(
         default_factory=list,
