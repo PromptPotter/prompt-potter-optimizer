@@ -644,7 +644,10 @@ class Resolution:
         prompts = span.origin_prompts
         for node in self.schema.prompt_nodes():
             if node.name in prompts:
-                node.taking(prompts[node.name].fields, by="the start's origin", author=InputAuthor.OPERATOR)
+                fields = prompts[node.name].fields
+                node.taking(fields, by="the start's origin", author=InputAuthor.OPERATOR)
+                rendered = render_prompt(fields, node.prompt_fields)
+                refuse_unplaced_variables(node, rendered, whose="The start's", bank=self.bank)
 
     def overlaid(self, *layers: Layer[str]) -> Self:
         config = self.cycle.config.overlaid(*layers)
@@ -711,7 +714,7 @@ class Resolution:
         for node in nodes:
             if node.name in authored:
                 rendered = render_prompt(authored[node.name].fields, node.prompt_fields)
-                refuse_unplaced_variables(node, rendered, dataset=self.prompted_by.name)
+                refuse_unplaced_variables(node, rendered, whose=f"Dataset {self.prompted_by.name}'s", bank=self.bank)
                 out[node.name] = {"prompt": rendered}
         return out
 

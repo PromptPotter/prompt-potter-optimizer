@@ -141,7 +141,8 @@ def checkin_bank(stores: Stores, dataset: RunnableDefinition) -> Bank:
 
 def upload_source(draft: DraftFile, upload: UploadBasis) -> dict[str, Any]:
     """The definition names the kept upload and the cut; the rows stay in the upload alone."""
-    return {"recipe": "table", "upload": upload.kept, "query": draft.column_query, "truth": draft.column_ground_truth}
+    cut = {"recipe": "table", "upload": upload.kept, "query": draft.column_query, "truth": draft.column_ground_truth}
+    return cut | ({"keeps": list(draft.keeps)} if draft.keeps else {})
 
 
 def draft_bank(stores: Stores, draft: DraftFile, dataset: DatasetDefinition | None) -> Bank | None:

@@ -72,7 +72,7 @@ class MatingKnobs(StrictModel):
     blocks_per_field: Annotated[int, Knob(Estimand.SEARCH)] = Field(
         ge=1,
         description="The most blocks of one field a donor drawn from `block_pool` joins, in the order "
-        "the pool lists them.",
+        "the run's seed draws them.",
     )
     tournament: Annotated[int, Knob(Estimand.SEARCH)] = Field(
         ge=1,
@@ -147,14 +147,13 @@ def drawn_blocks(
     main: OptSearchPoint, target: Target, per_field: int, rng: random.Random
 ) -> dict[Locus, list[PoolEntry]]:
     """What a donor of blocks gives *main*: for each open prompt field 1 to *per_field* of the pool's, any number alike
-    likely, and of the fields that differ `donor_take`'s minority."""
-    drawn = {}
+    likely, and of the fields that differ `donor_take`'s minority. None that its node would be refused for."""
+    drawn, stands = {}, main.loci()
     for node in target.schema.prompt_nodes():
-        for field in node.open_prompt_fields:
-            if held := [block for block in target.pool_blocks if block.field == field]:
-                picked = rng.sample(range(len(held)), rng.randint(1, min(per_field, len(held))))
-                drawn[Locus(node.name, field)] = [held[at] for at in sorted(picked)]
-    stands = main.loci()
+        for locus in (Locus(node.name, field) for field in node.open_prompt_fields):
+            fits = [block for block in target.pool_blocks(node) if block.field == locus.key]
+            if held := [b for b in fits if not target.schema.drops_name(node.name, stands.get(locus), b.text)]:
+                drawn[locus] = rng.sample(held, rng.randint(1, min(per_field, len(held))))
     differing = [locus for locus, blocks in drawn.items() if stands.get(locus) != _joined(blocks)]
     return {locus: drawn[locus] for locus in donor_take(differing, rng)}
 
@@ -162,7 +161,7 @@ def drawn_blocks(
 def crossable(cross: Cross, schema: PipelineSchema) -> list[Locus]:
     """The loci the donor can give the main: each the two differ on, shots left to
     `shot_crossover`, and of the config loci those the donor sets and a search may move: a key the
-    fold laid (a model's route) follows its model."""
+    fold laid (a model's route) follows its model; no prompt that drops a name its backend fills."""
     first, second = cross.main.loci(), cross.donor.loci()
     movable = schema.node_param_keys()
     return [
@@ -171,6 +170,7 @@ def crossable(cross: Cross, schema: PipelineSchema) -> list[Locus]:
         if (kind := schema.locus_kind(*locus)) != "shots"
         and first.get(locus) != second.get(locus)
         and (kind != "config" or (locus in second and locus.key in movable.get(locus.node, ())))
+        and not (kind == "prompt" and schema.drops_name(locus.node, first.get(locus), second.get(locus)))
     ]
 
 

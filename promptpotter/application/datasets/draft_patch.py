@@ -126,7 +126,8 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
     )
     changes["resolution"] = OriginResolution() if retold else draft.resolution.past(settled, patch.answers or ())
     edited = draft.patch(provenance, **changes)
-    if changes.keys() & {"column_query", "column_ground_truth"} or sent.keys() & {"dataset_split", "run_seed"}:
+    recut = changes.keys() & {"column_query", "column_ground_truth"} or edited.keeps != draft.keeps
+    if recut or sent.keys() & {"dataset_split", "run_seed"}:
         edited = await asyncio.to_thread(drafted_split, stores, edited, served)
     return edited, served
 
@@ -191,6 +192,13 @@ def _columns(
             )
         changes[name] = column
         provenance[key] = Provenance.CONFIRMED
+    if patch.kept_columns is not None:
+        truth = changes.get("column_ground_truth", draft.column_ground_truth)
+        offered = [h for h in draft.headers if h != truth] if isinstance(draft.basis, UploadBasis) else []
+        if strays := [name for name in patch.kept_columns if name not in offered]:
+            why = "a saved dataset's definition states its own, and the right answer's column is never kept"
+            raise OperatorInputError(f"patch.kept_columns {strays}: this check-in can keep {offered}; {why}.")
+        changes["kept_columns"] = tuple(patch.kept_columns)
 
 
 def _operator_laid(sent: dict[str, Any]) -> dict[str, Provenance]:
@@ -216,7 +224,9 @@ def drafted_split(stores: Stores, draft: DraftFile, served: ServedPipeline) -> D
     config = draft_pipeline(stores, draft, served).cycle.config
     part = partition_bank(bank.samples, config.dataset_split, seed=config.run_seed)
     if upload:
-        searched = {s.query for s in part.search}
+        keys = {s.key for s in part.search}
+        # One question may stand on both sides, its columns apart.
+        searched = {s.query for s in part.search} - {s.query for s in bank.samples if s.key not in keys}
         rows = [row for row in checkin_rows(stores, draft) if row.get(draft.column_query or "") in searched]
     else:
         rows = labelled_rows(part.search)

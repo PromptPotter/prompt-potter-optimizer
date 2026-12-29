@@ -1401,6 +1401,11 @@ class PipelineSchema(FrozenModel):
             return "shots"
         return "config"
 
+    def drops_name(self, node: str, was: object, text: object) -> bool:
+        """Whether *text* in the place of *was* loses a name *node*'s backend fills."""
+        theirs = {name: n.prompt_info.template_variables for name, n in self._node_map.items() if n.prompt_info}
+        return any((at := f"{{{{{name}}}}}") in str(was) and at not in str(text) for name in theirs.get(node, ()))
+
 
 def running_only(schema: PipelineSchema, *, exclude: Iterable[str]) -> PipelineSchema:
     """*schema* declaring its running set alone, less *exclude*."""

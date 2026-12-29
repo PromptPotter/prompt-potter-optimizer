@@ -13,6 +13,7 @@ from promptpotter.domain.cycle_paths import CycleAddress
 from promptpotter.domain.draft_edit import EditDraftPatch, StartAsked
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.pipeline_schema import ANSWER_FIELDS_KEY, OUTPUT_SCHEMA_KEY, PipelineSchema
+from promptpotter.domain.search_point import unfilled
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import OperatorInputError
@@ -153,6 +154,15 @@ class HeldDraft(FrozenModel):
     field_provenance: dict[str, Provenance] = Field(description="By checklist field id; none mints until `confirmed`.")
     origin_prompts: dict[str, dict[str, str]] = Field(description="Per active step, its origin prompt's fields.")
     start: StartAsked = Field(description="What its Start runs under.")
+    kept_columns: tuple[str, ...] = Field(default=(), description="The columns a person keeps for a prompt to name.")
+
+    @property
+    def keeps(self) -> tuple[str, ...]:
+        """The columns its questions keep: a person's, and those a person's own prompt names. Never its answer's, nor an
+        input column that `Bank.fills` names already."""
+        texts = [text for fields in self.origin_prompts.values() for text in fields.values()] if self.own_prompt else ()
+        said = {self.column_ground_truth, *({self.column_query} & {"query", "question"})}
+        return tuple(h for h in self.headers if h in {*self.kept_columns, *unfilled("\n".join(texts))} - said)
 
     @property
     def own_prompt(self) -> bool:

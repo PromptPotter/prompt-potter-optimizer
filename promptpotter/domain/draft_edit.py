@@ -198,6 +198,9 @@ class EditDraftPatch(StrictModel):
         description="Whether every answer is one of a fixed set, whose labels the solver is then shown; over what the dataset states. "
         "Another target column asks it again.",
     )
+    kept_columns: list[str] | None = Field(
+        default=None, max_length=64, description="An upload's columns a prompt may name, beside those its own names."
+    )
     # Per step, its fields by name; replaces the draft's whole map. A field holds any prompt a file may bring.
     origin_prompts: dict[str, dict[str, Annotated[str, Field(max_length=100_000)]]] | None = None
     # The library's three sources; one patch sends at most one (`draft_patch.py`).
