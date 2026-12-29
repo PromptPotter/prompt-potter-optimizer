@@ -1,0 +1,13 @@
+# rt-where: the server says what an address means, the page stops working it out
+
+Base: `9cbadf7132` on `origin/base/roots63`. Read `briefs/common.md`, `briefs/roots_common.md`, `webapp/CLAUDE.md`, `webapp/lib/CLAUDE.md`, `promptpotter/application/hierarchy_listing.py`, `promptpotter/application/hierarchy_subtree.py`, `docs/specs/backbone-v2.md`. Work on `arc/rt-where`. Beside you: `rt-vars`, `rt-shape` (owns `bench/line.py`, `evidence/head_to_head.py`, `domain/cycle_state.py`, `domain/job.py`), `rt-begin` (owns `origin.py`, `change.py`, `opt_search_point.py`). Touch none of theirs.
+
+**Why.** One candidate is served in several answers (the tree, the dashboard, a round, its own page, the live line), and the page joins them itself: which row is meant by the address in the bar, which run it moved to, who its parent is, whether two rows are the same candidate. That is `webapp/lib/state/workspace.tsx`, `lib/state/lineage.tsx`, `lib/hooks/useRegistry.ts`, `lib/derivations/{lineage-candidates,search-point,candidate-views,hierarchy}.ts`. The server knows all of it already. Two answers to one question can disagree, and a join over the whole tree costs time on each step of a large campaign.
+
+**Root.** Each served candidate and run carries its own address, and, where it was carried on elsewhere, the address it moved to. The page opens an address by asking for it. What an address means is worked out in one place, on the server.
+
+**First a count, before any change** (put it at the top of the report): each finder and join in the files above, its callers, and whether an answer that is already asked for on that screen would do. **If less than half of those lines would go, stop there and report the table.** Do not build a smaller version.
+**Must hold.** The page looks and acts as before, also on a phone: the same address opens the same thing; an address of a candidate that moved lands where it landed; back and forward work; a reader of a shared run sees no more than before. The tree is not sent again at each step. The first page and a click in a campaign of a hundred runs are not slower: time both five times, before and after (`probes/` of a scene as `scripts/` offers; build one from offline legs if none does).
+**Size.** `browser_lines` and `package_lines` together shrink; name what goes.
+**Rules.** One commit, or two if the server's side stands alone. No line in `CHANGELOG.md`. No new test unless a loss is silent and cannot be undone; the author of a change never writes its judge (`tests/CLAUDE.md` § The holdout). The repository is public: a weakness somebody could use that `v0.9.3` also has is written nowhere, say only "one finding held back, ask me".
+**Report** (at most 50 lines), with pictures only if a picture changed.
