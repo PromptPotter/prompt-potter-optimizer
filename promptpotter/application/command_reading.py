@@ -80,7 +80,7 @@ def hands_read(stores: Stores, hop: CycleHop, *, named: bool = True) -> list[tup
 def by_hand(stores: Stores, hop: CycleHop, *, named: bool = True) -> list[Said]:
     """`hands_read` as every door lists it, the round the run is hands-on from first."""
     read = hands_read(stores, hop, named=named)
-    marked = [hand.act.round or 0 for hand, _ in read if hand.marks]
+    marked = [hand.since for hand, _ in read if hand.marks]
     since = [Said(key="hands_on", tone="attention", label=f"Hands-on from round {min(marked)}")] if marked else []
     return [*since, *(said for _, said in read)]
 

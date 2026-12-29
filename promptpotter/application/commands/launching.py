@@ -65,6 +65,7 @@ from promptpotter.application.pipeline_resolve import (
 from promptpotter.application.preflight import refuse_unreachable
 from promptpotter.application.runner.entry import JobAct
 from promptpotter.application.scoring.sample_measurement import point_bound
+from promptpotter.application.served_dashboard import current_caps
 from promptpotter.application.session import Launch, Session
 from promptpotter.application.views.readout import checkin_readout
 from promptpotter.connectors import CONNECTORS
@@ -89,6 +90,7 @@ from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.draft_edit import LookaheadPress, RootStart, StartAsked
 from promptpotter.domain.job import CampaignLaunch, Job, LaunchCommand, Slot
 from promptpotter.domain.money_admit import LaunchAsk, ProviderSend
+from promptpotter.domain.records.lineage import ArmAct, ArmActRecord
 from promptpotter.domain.records.run_wiring import PayersRecord
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.run_handles import PressWait
@@ -205,11 +207,15 @@ class _Resume(_Start[StartRunPayload]):
 
     @contextmanager
     def making(self, planned: Sequence[Planned]) -> Iterator[Sequence[LaunchAsk]]:
-        """The keys it names are its cycle's from here, where its job and every later read of it finds them."""
+        """The keys it names are its cycle's from here, for every later read; a limit it moves is `set-limits`' act."""
+        stores, hop = self.stores, self.payload.hop
         if named := self.payload.keys:
-            filed = cycle_config(self.stores, self.stores.campaigns.campaign_cycle(self.payload.hop)).config.keys
-            append(self.stores, self.payload.hop, PayersRecord(keys=filed | named))
+            filed = cycle_config(stores, stores.campaigns.campaign_cycle(hop)).config.keys
+            append(stores, hop, PayersRecord(keys=filed | named))
+        was = current_caps(stores, hop).armed
         yield [each.ask for each in planned]
+        if (now := current_caps(stores, hop).armed) != was:
+            append(stores, hop, ArmActRecord(act=ArmAct.SET_LIMITS, command_id=self.command_id, was=was, now=now))
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

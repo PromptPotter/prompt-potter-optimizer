@@ -39,6 +39,7 @@ from promptpotter.domain.dashboard_fold import DashboardFold, LiveDashboard
 from promptpotter.domain.dashboard_rows import RoundHealth, RunLimits, moved_words
 from promptpotter.domain.evaluator import role_ids
 from promptpotter.domain.fitness_fold import FoldBasis
+from promptpotter.domain.fork import ForkDirection
 from promptpotter.domain.money_fold import Money, MoneyFold, filed, priced_by_round
 from promptpotter.domain.narration import (
     Narrated,
@@ -57,6 +58,7 @@ from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.decision import DecisionRecord
 from promptpotter.domain.records.lineage import (
     ARM_ACT_INFO,
+    ArmAct,
     ArmActRecord,
     CycleFinalRecord,
     CycleMintedRecord,
@@ -393,6 +395,8 @@ _RoundStep = (
 _ROUND_STEPS: RecordClasses = get_args(_RoundStep)
 # The lines that move an arm of their round, or are told off its arms.
 _ARMED = (ArmRecord, SampleScoredRecord, RoundClosedRecord, RaceStandingRecord, DecisionRecord)
+# The acts that made a line go on: what follows one is there because of it, whatever round the line goes back to after.
+_WENT_ON = {ArmAct.REWIND, ArmAct.FORK, ArmAct.FORK_ON_DIVERGENCE, ArmAct.NO_DIVERGENCE_CHECK}
 
 
 class RayRow(NamedTuple):
@@ -503,17 +507,18 @@ class LineSaid(NamedTuple):
 
 
 class Hand(NamedTuple):
-    """One act of a person, its candidate named as its round stood: a rewind reopens that round."""
+    """One act of a person on a line from its round *since* on, its candidate named as that round stood."""
 
     act: ArmActRecord
     # What they did, after their name.
     said: str
+    since: int
 
     @classmethod
     def of(cls, act: ArmActRecord, arm: StandingArm | None = None) -> Hand:
         cut = "a candidate" if arm is None or act.arm is None else arm_name(act.arm, arm.state, act.round or 0).label
         said = ARM_ACT_INFO[act.act].said
-        return cls(act, said.format(round=act.round, arm=cut, moved=moved_words(act.was, act.now)))
+        return cls(act, said.format(round=act.round, arm=cut, moved=moved_words(act.was, act.now)), act.round or 0)
 
     @property
     def marks(self) -> bool:
@@ -539,7 +544,7 @@ class CycleState:
         self._dashboard = DashboardFold()
         # The round last entered (a fork's cut, a re-entry's round), the one cursor every part reads.
         self.live: int | None = None
-        # What people did to the chain by hand, oldest first: a fork keeps its parent's below its cut.
+        # What people did to the chain by hand, oldest first, less what they did in a round gone since (`_enter`).
         self.hands: list[Hand] = []
         # The treatment the chain's last launch ran: a close files it for its round, a fork's below its cut.
         self._ran_under: Treatment | None = None
@@ -707,11 +712,11 @@ class CycleState:
 
     def _step(self, record: _RoundStep) -> None:
         if isinstance(record, CycleMintedRecord):
-            # A fork's mint is its rewound entry at its cut: the rounds below are its parent line's,
-            # and a parent's act in the cut's round or past it lands in a round the fork re-runs.
+            # A fork's mint is its rewound entry at its cut: the rounds below are its parent line's. An offshoot has none.
             if (cut := record.cut_round) is not None:
                 self._enter(cut, rewound=True, at=record.timestamp)
-                self.hands = [hand for hand in self.hands if (hand.act.round or 0) < cut]
+            if record.fork is not None and record.fork.direction is ForkDirection.OFFSHOOT:
+                self.hands = []
             self.hands += map(Hand.of, record.acts)
             return
         if isinstance(record, FoldBasisRecord):
@@ -772,6 +777,8 @@ class CycleState:
                 for n in [n for n in audited if n >= rnd]:
                     del audited[n]
             self._answers = {n for n in self._answers if n < rnd}
+            stay = [hand for hand in self.hands if hand.since < rnd or hand.act.act in _WENT_ON]
+            self.hands = [hand._replace(since=min(hand.since, rnd)) for hand in stay]
         self._closed.pop(rnd, None)
         # A round re-entered past its answer keeps when it was first entered.
         if rnd not in self._answers or rnd not in self._opened:
