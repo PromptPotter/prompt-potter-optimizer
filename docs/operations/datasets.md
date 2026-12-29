@@ -90,7 +90,7 @@ name before anything is paid, a candidate of a run at its mint, and a pool's blo
 |---|---|---|
 | `{{question}}` | the question, without the context a row packs beside it where the row tells them apart | every dataset |
 | `{{query}}` | the whole input as the row holds it | every dataset |
-| `{{labels}}` | the closed answers, one a line | `fixed_answers: true` |
+| `{{labels}}` | the closed answers, one a line: put it last, a full stop after it sticks to the last answer | `fixed_answers: true` |
 | `{{a column's own header}}` | that row's cell | the columns the dataset keeps |
 | what the backend declares for the node (`template_variables`) | filled by the backend, and never lost by an edit | that node |
 

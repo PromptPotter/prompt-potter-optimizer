@@ -40,7 +40,7 @@ nodes:
     # member's `steers`. The rest are menus the operator picks from; `model`'s is the catalogue's,
     # an outer run's the list its campaign permits.
     optimizer:
-      param_keys: [model, output_schema_field_names, panels, transcript_rounds, transcript_chars]
+      param_keys: [model, output_schema_field_names, panels, transcript_rounds, transcript_chars, length_budget]
       param_allowed_values: &node_menus
         reasoning_effort: [none, default, low, medium, high]
         provider: [openrouter, groq, openai]
@@ -53,9 +53,8 @@ nodes:
       # A truncated answer is a zero-candidate round, and 12000 was measured truncating.
       max_tokens: 20000
       n_variants: 5
-      # Above the largest of 199 measured L1 proposals (+785 chars on the `run` C0's inner runs,
-      # every one of them a growth).
-      length_budget: 800
+      # Room for a whole method written out, which 800 characters cannot hold; 9,000 gained no more on the same runs.
+      length_budget: 4000
       # No shots unless a dataset holds out a demo pool and names its `k_max` (justlogic does).
       k_max: 0
       pool_window: 8
@@ -216,7 +215,16 @@ resolved_prompts:
       NEW, NOT RESTATED. A mechanism an ALREADY TRIED row tested is the same hypothesis in other words
       or in another field. The critique's priority_fix is one hypothesis among yours, never all of them.
 
-      AN EDIT HOLDS FOR THE WHOLE CLUSTER. The change must help every row the cluster spans: a procedure
+      VARIANT 1 IS THE WHOLE METHOD, WRITTEN OUT. Where the right answers come from a fixed list, or follow rules
+      CURRENT PROMPTS leave unsaid, variant 1 tests no single mechanism: it writes into `instruction` the complete way to decide, so that a
+      solver who never saw this task answers right. In this order: what the text is and what its short forms mean; each possible answer with
+      the condition that leads to it and the words that show it, ordered so that the first one that fits is taken; the answer when none fits;
+      then eight to fifteen short examples, input and answer, that you MAKE UP in the style of the rows, most of them where the parent takes
+      one answer for another. Copy no shown row. Ask for no reasoning the reply form does not ask for. Build it from every row whose right
+      answer a panel shows, hit or missed. Where CURRENT PROMPTS already hold such a method, variant 1 corrects it line by line from the rows
+      it still misses. Its targets_rows are the largest cluster's. The other variants test one mechanism each.
+
+      THE OTHER EDITS HOLD FOR THE WHOLE CLUSTER. The change must help every row the cluster spans: a procedure
       for one row's problem, a worked answer to one query, or one row's vocabulary pasted into the
       instruction is a per-row patch the other rows never meet — and the scorer measures them all.
 
