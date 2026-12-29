@@ -149,7 +149,8 @@ class Unframed(_Note):
 
 
 class CapUnderRound(_Note):
-    """A USD cap under what one round's arm walks can cost, priced on a billed cell where one is archived."""
+    """A USD cap under what one round's arm walks may plausibly cost: a cell at what the archive says one billed, else at
+    its models' listed prices. The most a cell may cost is the spend book's to hold, never this note's to say."""
 
     check: Literal["spend_cap_below_round"] = "spend_cap_below_round"
     optimizer: str
@@ -165,7 +166,7 @@ class CapUnderRound(_Note):
         priced = (
             f"a cell of this dataset has billed {usd_text(self.price)} on these models"
             if self.billed
-            else f"the spend book admits a cell at up to {usd_text(self.price)}"
+            else f"a cell should cost about {usd_text(self.price)} at the listed prices, none having billed yet"
         )
         return (
             f"One round's arm walks of {self.optimizer} can measure up to {self.cells} cells off the "
@@ -174,23 +175,14 @@ class CapUnderRound(_Note):
 
     @property
     def title(self) -> str:
-        cap, need = usd_text(self.cap), usd_text(self.need)
-        if self.billed:
-            return f"spend cap {cap} is under what one round's arm walks can cost ({need})"
-        return f"spend cap {cap} is under the bound on one round's arm walks ({need})"
+        return f"spend cap {usd_text(self.cap)} is under what one round's arm walks can cost ({usd_text(self.need)})"
 
     @property
     def detail(self) -> str:
-        need, advice = (usd_text(self.need), "Raise its `budget.usd`, or narrow the round in `optimization.nodes`.")
-        if self.billed:
-            return (
-                f"{self.costing}, so a full round is expected to cost {need} and this run to stop "
-                f"on `spend_budget` inside round 1 unless an eliminator cuts arms short. {advice}"
-            )
         return (
-            f"{self.costing}, so only a cap of {need} is certain to close a round. A cell usually "
-            "bills well under its bound and an eliminator cuts arms short, so this run may still "
-            f"close rounds — or stop on `spend_budget` inside round 1 with none closed. {advice}"
+            f"{self.costing}, so a full round is expected to cost {usd_text(self.need)} and this run to stop "
+            "on `spend_budget` inside round 1 unless an eliminator cuts arms short. Raise its `budget.usd`, or narrow "
+            "the round in `optimization.nodes`."
         )
 
 

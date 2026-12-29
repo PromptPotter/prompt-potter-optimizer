@@ -522,7 +522,7 @@ class Narration:
                 return None
             tone = stop_mark(stop.stop_reason)[1]
             label = stop_said(stop.stop_reason, cause=stop.cause, detail="")
-            return _Line(tone, label, stop.detail or None, "run")
+            return _Line(tone, label, _joined((stop.detail, stop.next_step)), "run")
         if (gate := self.gate) is None:
             return None
         # The arms gate's row, said while it holds; its drafts are served beside it (`change.py::Draft`).
