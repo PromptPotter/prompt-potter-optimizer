@@ -380,6 +380,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
             "blob": "the FILE positional: its bytes",
             "patch": "`--config`'s section, then `--set`, `--slug`, `--task-*` and the start's own flags",
             "rerun": "a FILE form buys only the turn its draft owes; the browser's re-run forces one",
+            "payers": "the terminal prices and starts in one act; the browser's page stands between them",
         },
         help="Mint a fresh campaign from a dataset NAME or a raw FILE (CSV). A file is ingested, "
         "origin-resolved and committed as a tenant dataset, then run, as the web onboarding does.",
@@ -467,6 +468,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
             "start.origin_prompts": "a terminal fork edits no prompt; the browser's draft does",
             "candidate_id": "a terminal fork starts from a round's line, never a named candidate",
             "draft_id": "`resume` starts the draft it opened, or drops it",
+            "payers": "the terminal prices and starts in one act; the browser's page stands between them",
         },
         help="Continue the active campaign. Bare `resume` picks up where it "
         "left off; flags handle rewind and divergence.",
@@ -521,6 +523,14 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 "config.optimizer_narrowing.llm_only.model.open=false`. A number, bool or object is spelled as JSON, "
                 "and `null` clears a value, whichever layer set it. Steering a node to a gateway or to a model it does not permit is a babysit act: "
                 "it requires the `campaign.babysit` capability and caps the fork's cells at grade B.",
+            ),
+            Arg(
+                "--keys",
+                action="append",
+                default=[],
+                metavar="PLACE=KEY",
+                help="Repeatable: the key it pays on from here, by provider or by part: `--keys openrouter=openrouter/team`, "
+                "`--keys backend=openrouter/host`. Unset, it pays on those its campaign filed.",
             ),
             STEP_ROUNDS,
             NO_WAIT,

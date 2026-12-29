@@ -17,6 +17,7 @@ from promptpotter.application.initialization.mint import CyclePlan
 from promptpotter.application.inner.spawn import seat_plans
 from promptpotter.application.inner.tasks import ResolvedInnerPanel
 from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price, point_bound
+from promptpotter.domain.bench import HELD_OUT_SHARE
 from promptpotter.domain.campaign import Campaign, Purpose, ceiling_meter
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.command_payloads import MintCampaignPayload, StartCheckinPayload, StartForkPayload
@@ -169,8 +170,12 @@ def costs_text(plans: Sequence[CyclePlan], costs: Sequence[float | str], panel: 
     session, rows = plans[0].session, len(plans[0].partition.bench)
     if rows and plans[0].cycle.config.bench_trigger == "at_end":
         cell = measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)
-        about = "" if cell is None else f", about {usd_text(2 * rows * len(plans) * cell.usd)} of it"
-        said += f" The start prompt and the winner are each asked the {rows} rows the search never sees{about}."
+        cut = len(session.bank.samples) - len(plans[0].partition.bank)
+        held_out = f"{rows} of the {rows + cut}" if cut else f"the {rows}"
+        passes = plans[0].held_out_passes(plans[0].cycle.config.optimization.budget.rounds) or 0
+        about = "" if cell is None else f", about {usd_text(passes * rows * len(plans) * cell.usd)} of it"
+        why = f": {HELD_OUT_SHARE:.0%} of its budget pays no more" if cut else ""
+        said += f" The start prompt and the winner are each asked {held_out} rows the search never sees{about}{why}."
     return said if panel is None else f"{said} {panel}"
 
 
@@ -268,9 +273,7 @@ class _Passes(NamedTuple):
     def of(cls, plan: CyclePlan, rounds: int | None) -> _Passes:
         config, search = plan.cycle.config, len(plan.partition.search)
         held_out = 0 if config.bench_trigger == "manual" else len(plan.partition.bench)
-        origin = min(config.sp_budget_origin, search)
-        # An origin no round follows is what it elects, so one pass grades both.
-        graded = rounds if config.bench_trigger == "every_adoption" or rounds == 0 else 1
+        origin, passes = min(config.sp_budget_origin, search), plan.held_out_passes(rounds)
         per_round = plan.session.optimizer.round_cells(search)
         # The last round's and back from it, the most and the widest a cycle sends; a line its controller may fork can be
         # a new cycle each round, which counts its own.
@@ -286,7 +289,7 @@ class _Passes(NamedTuple):
             replicates=(config.origin_replicates or 0) * origin,
             panel=len(origin_panel(plan.partition.search[:origin], size=config.origin_panel_cells)),
             origin_bench=held_out,
-            elected_bench=None if graded is None else graded * held_out,
+            elected_bench=None if passes is None else (passes - 1) * held_out,
             verified=verified,
         )
 

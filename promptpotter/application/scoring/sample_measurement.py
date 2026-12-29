@@ -659,8 +659,9 @@ async def _send_cell(
     ):
         try:
             with scoped(cell_line=line):
+                paid_by = session.cells_paid_by(wire_params)
                 data = await client.run_query(
-                    sample, pipeline_params=wire_params, bound=bound, pairs=pairs, billed=bill
+                    sample, pipeline_params=wire_params, bound=bound, paid_by=paid_by, pairs=pairs, billed=bill
                 )
         except FailedSendError as exc:
             if not _answered_nothing(exc.outcome.detail):

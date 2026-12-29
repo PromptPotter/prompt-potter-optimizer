@@ -17,7 +17,7 @@ from promptpotter.application.datasets.draft_patch import drafted_split
 from promptpotter.application.datasets.origin_readiness import checklist_field
 from promptpotter.application.datasets.startability import draft_bank
 from promptpotter.application.jobs.launcher.admission import paid_call
-from promptpotter.application.pipeline_resolve import Resolution, draft_source
+from promptpotter.application.pipeline_resolve import Resolution, ServedPipeline, draft_source
 from promptpotter.application.scoring.formula.matchers import functions_said
 from promptpotter.domain.campaign_config import CampaignConfig, timed_text
 from promptpotter.domain.checkin_draft import (
@@ -143,7 +143,9 @@ def _grading_block(pipeline: Resolution) -> str:
     )
 
 
-async def resolve_origin_turn(*, stores: Stores, draft: DraftFile, pipeline: Resolution) -> DraftFile:
+async def resolve_origin_turn(
+    *, stores: Stores, draft: DraftFile, served: ServedPipeline, pipeline: Resolution
+) -> DraftFile:
     """Keeps no draft: its caller keeps the turn's once the answer is built."""
     consultation = build_origin_consultation(draft, pipeline)
     keys = pipeline.cycle.config.keys
@@ -155,7 +157,7 @@ async def resolve_origin_turn(*, stores: Stores, draft: DraftFile, pipeline: Res
     updated = _apply_findings(draft, raw, raised, pipeline)
     degraded = _degraded_cause(raw, updated is not draft, repair_attempts, refused)
     # The columns this turn found cut the bank its split ranks, and its rows bound the labels a turn may lay.
-    updated = await asyncio.to_thread(drafted_split, stores, updated)
+    updated = await asyncio.to_thread(drafted_split, stores, updated, served)
     if updated.fixed_answers and draft.fixed_answers is None:
         bank = draft_bank(stores, updated, draft_source(stores, updated).dataset)
         if bank is None or not bank.repeats_answers:

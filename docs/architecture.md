@@ -315,6 +315,7 @@ the model is [`methods/verdict-resolution.md`](methods/verdict-resolution.md)'s,
 **A budget is never one value — ask "at which position?"** One `Budget` stands at four: asked,
 admitted, standing, spent (a fold of spend facts, never a record) — [`decisions.md`](decisions.md) § 0003.
 
-- **Only the run's spend book halts a run**; a call out, or billed with no price, binds at the
-  most it may cost, never counted spent; a send that ends with no bill costs nothing.
+- **Only the run's spend book halts a run**; a call out, or billed with no price or no token
+  count, binds at the most it may cost, never counted spent, its run's end or kill included; a
+  send refused before it left, or answered with an error that bills nothing, costs nothing.
 - **An L4 inner cycle spends under its root's book** and charges its owner's account.

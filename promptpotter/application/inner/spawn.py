@@ -28,7 +28,7 @@ from promptpotter.application.inner.tasks import (
     seat_layer,
 )
 from promptpotter.application.inner.transcript import TranscriptUnread, inner_transcript
-from promptpotter.application.jobs.launcher.admission import admitted_off_loop, campaign_refusal, request_jobs, sends_on
+from promptpotter.application.jobs.launcher.admission import admitted_off_loop, campaign_refusal, request_jobs
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import ManifestSelection, resolved_overrides, select_optimizer
 from promptpotter.application.preflight import refuse_unreachable
@@ -61,7 +61,7 @@ from promptpotter.domain.l4.proxies import (
     outer_proxies_of,
 )
 from promptpotter.domain.layer_fold import Layer
-from promptpotter.domain.money_admit import LaunchAsk, ProviderSend
+from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.paired_reading import MeasuredPass
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO, StopReason
 from promptpotter.domain.pipeline_params import PipelineParams
@@ -70,7 +70,7 @@ from promptpotter.domain.round import Round
 from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.scoring import PipelineData
 from promptpotter.domain.search_point import split_rendered_prompt
-from promptpotter.domain.spend import Budget
+from promptpotter.domain.spend import Budget, seat_place_outside
 from promptpotter.domain.stop import CycleResult
 from promptpotter.infrastructure.llm.send_failure import FailedSendError
 from promptpotter.infrastructure.llm.spend_book import SendOutcome
@@ -258,10 +258,9 @@ async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str
     keys: dict[str, str] = {}
     async with contextlib.aclosing(seat_plans(stores, panel)) as plans:
         async for seat, plan in plans:
-            laid = plan.cycle.config
-            for send in sends_on(stores, laid, plan.session.backend_client.connector):
-                if isinstance(send, ProviderSend) and send.payer is None:
-                    raise send.unpaid()
+            laid, ran = plan.cycle.config, plan.session.bound_resolution
+            sends = [*ran.called_places, *ran.cell_places(ran.params)]
+            panel.inner_places.update(dict.fromkeys((seat_place_outside(at), on) for at, on in sends))
             panel.search_rows[seat.id] = len(plan.partition.search)
             if (refused := overrun_split(laid, plan.session.optimizer, panel.search_rows[seat.id])) is not None:
                 name = panel.inner_panel.dataset_for(seat)
@@ -298,8 +297,9 @@ async def _open_seat(cell: _InnerCell, store: Stores, spawner: Spawner) -> Async
             plan, at = resumed, resumed.session.at
         # A spawner's run sends nothing of its own: each send is admitted by its book AND the ROOT's.
         declared = plan.cycle.config.optimization.budget
-        armed = Budget() if at is None else store.campaigns.armed_budget(at)
-        ask = LaunchAsk(at, None if at is None else at.campaign, declared, (), armed, spawner=spawner)
+        if at is not None:
+            declared = declared.over(store.campaigns.read_standing_budget(at.hop).budget)
+        ask = LaunchAsk(at, None if at is None else at.campaign, declared, (), spawner=spawner)
         connector = dataset.owner if at is None else CONNECTORS.get(at.campaign.connector)
         jobs, holder = JobRegistry.attach(store.jobs_dir), CampaignLaunch(dataset.name, slot="spawner")
         await refuse_unreachable(store, dataset, connector, dataset.endpoint)

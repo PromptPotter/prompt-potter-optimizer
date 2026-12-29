@@ -150,7 +150,7 @@ type Served409 = Literal["account_running", "answers_stood_on", "archive_writers
     "cycle_minted_otherwise", "definition_unread", "diagnostic_refused", "draft_held", "export_unreadable",
     "file_unreadable", "graded", "held_elsewhere", "host_undeletable", "idempotency_key_acting",
     "idempotency_key_reused", "in_flight", "inner", "ledger_unreadable", "log_criteria_differ", "machine_busy",
-    "manifest_unreadable", "no_holdout", "no_selection", "older_release", "origin_unscored", "pass_stopped", "queue_expired", "quota_exceeded",
+    "manifest_unreadable", "no_holdout", "no_selection", "older_release", "origin_unscored", "pass_stopped", "payers_moved", "queue_expired", "quota_exceeded",
     "resolver_not_owed", "resume_diverged", "root_label_taken", "root_off_bench_set", "roster_unpinned", "ruler_unreadable", "run_declined",
     "run_ending", "run_held", "run_queued", "run_starting", "run_stopping", "selecting", "slug_collision",
     "spawner_ended", "task_uncancellable", "terms_version_stale", "tokens_full", "version_conflict"]
@@ -392,14 +392,16 @@ class NoApiKeyError(SendRefusedError):
     code = "no_api_key"
 
     def __init__(self, *, provider: str, key: str, named: str | None) -> None:
-        message = (
-            f"No key pays a send on {provider}. Add your own {provider} key to this account, or the box's operator may "
-            f"set {key} and restart the app."
-            if named is None
-            else f"This campaign pays on the key {named}, which this account does not hold. Add it, or pick another."
-        )
+        own, box = f"your own {provider} key", f"the box's operator may set {key} and restart the app"
+        if named is None:
+            said = f"No key is named to pay a send on {provider}. Add {own} to this account, or {box}"
+        elif named.endswith("/host"):
+            said = f"This campaign pays on the box's {provider} key, and it holds none. Add {own} to this account, or {box}"
+        else:
+            said = f"This campaign pays on own key {named}, which this account does not hold. Save it again, or add another"
         super().__init__(
-            message,
+            f"{said}: a setup picks one under Paid by, a started run's Resume offers it (in a terminal, "
+            f"`resume --keys {provider}=NAME`).",
             category=ErrorCategory.KEY_REJECTED,
             details={"provider": provider, "key": key, "reason": LaunchRefusalReason.NO_KEY},
         )
