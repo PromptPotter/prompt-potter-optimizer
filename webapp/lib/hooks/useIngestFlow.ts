@@ -47,11 +47,15 @@ export type CheckinSubject = string | null;
 export type DraftEdit = DraftPatch | ((served: DraftCampaignWire) => DraftPatch);
 export const NEW_CHECKIN = "";
 
-const ANY_GOAL: RunGoal = { right: 1, within_s: null, formula: null };
-// What a person moved of the goal. 100 % states no stop, over a dataset's own too; no seconds lift the time.
-type GoalEdit = Partial<Pick<RunGoal, "right" | "within_s">>;
-const goalPatch = ({ right, within_s }: GoalEdit): DraftPatch => ({
-  ...(right === undefined ? {} : { config: { optimization: { halt_at_fitness: right === 1 ? "unbounded" : right } } }),
+const ANY_GOAL: RunGoal = { right: 1, within_s: null, formula: null, wish: { counts: "price", more_right: null } };
+// What a person moved of the goal *held*. 100 % states no stop, over a dataset's own too; no seconds lift the time.
+type GoalEdit = Partial<Pick<RunGoal, "right" | "within_s" | "wish">>;
+const goalPatch = ({ right, within_s, wish }: GoalEdit, held: RunGoal | null): DraftPatch => ({
+  config: {
+    ...(right === undefined ? {} : { optimization: { halt_at_fitness: right === 1 ? "unbounded" : right } }),
+    // A number nobody set is nothing to clear.
+    ...(wish === undefined ? {} : { wish: held?.wish.more_right === wish.more_right ? { counts: wish.counts } : wish }),
+  },
   ...(within_s === undefined ? {} : { within_s: Number(within_s) }),
 });
 
@@ -371,7 +375,9 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
   };
 
   const sendGoal = (id: string, edit: GoalEdit) =>
-    void mutateDraft("edit", id, () => commands["edit-draft-campaign"]({ draft_id: id, patch: goalPatch(edit) }));
+    void mutateDraft("edit", id, ({ goal }) =>
+      commands["edit-draft-campaign"]({ draft_id: id, patch: goalPatch(edit, goal) }),
+    );
   const setGoal = (edit: GoalEdit) =>
     draftId === null ? setTypedGoal({ ...typedGoal, ...edit }) : sendGoal(draftId, edit);
 

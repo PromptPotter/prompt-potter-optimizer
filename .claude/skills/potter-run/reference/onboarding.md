@@ -23,8 +23,10 @@ same steps from `open-dataset-draft <name>`, and one of its campaigns' own start
 Omit `--set` to let the resolver propose the framing and ask; `--set` takes `EditDraftPatch`'s own
 dotted paths: `--set config.optimization.optimizer=capo` and
 `--set config.optimization.nodes.<node>.config.<knob>=V` are the picker's answers. The goal is
-`--set config.optimization.halt_at_fitness=0.9` (stop there; unset, the budget ends it) and `--set within_s=3`
-(a slower answer scores less, and the pick reads that score); say it back once at the start, as the run's
+`--set config.optimization.halt_at_fitness=0.9` (stop there; unset, the budget ends it), `--set within_s=3`
+(a slower answer scores less, and the pick reads that score) and what counts after right answers, `--set
+config.wish.counts=time` (unset, the price, between equals alone) with `--set config.wish.more_right=20` (twice of it
+only for 20 more right in 100); say it back once at the start, as the run's
 `goal` line does. A run stopping short
 of a complete origin keeps its check-in: `new --draft <draft_id> --set …` edits, resolves and starts it
 (an `open-dataset-draft` one too); Discard is `discard-draft <draft_id>`.

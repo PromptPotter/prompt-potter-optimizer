@@ -104,6 +104,7 @@ export function Criterion({
   fitness,
   onText,
   matcher,
+  weighs,
   typed,
   address = null,
   formula,
@@ -120,6 +121,8 @@ export function Criterion({
   // An edit of the text as it stands when it is sent, so a second slider never undoes the first.
   onText: (edit: (text: string) => string) => void;
   matcher?: Matcher;
+  // The one name weighed here; unset, every one.
+  weighs?: string;
   typed?: TypedLens;
   // The cycle whose connector's names it weighs; null is the viewed one.
   address?: string | null;
@@ -142,8 +145,10 @@ export function Criterion({
   const terms = useWeighables(address);
   const weights = spelled(text, fitness, terms);
   const inType = typed !== undefined && (typing || weights === null);
-  const shown = terms.filter((t) => t.primary || weights?.[t.name] !== undefined || added.includes(t.name));
-  const addable = terms.filter((t) => !shown.includes(t));
+  const shown = terms.filter((t) =>
+    weighs === undefined ? t.primary || weights?.[t.name] !== undefined || added.includes(t.name) : t.name === weighs,
+  );
+  const addable = weighs === undefined ? terms.filter((t) => !shown.includes(t)) : [];
   // A text no slider spells has one view: its own.
   const switches = typed !== undefined && weights !== null;
 
@@ -177,7 +182,7 @@ export function Criterion({
 
       {rung > 0 && (
         <div className="criterion-body">
-          {note ? <p className="l4-subtle">{note}</p> : null}
+          {note ? <div className="l4-subtle">{note}</div> : null}
 
           <div className="criterion-rows">
             {fitness === null ? null : (
