@@ -151,14 +151,14 @@ def _scored_candidate(stores: Stores, hop: CycleHop, candidate_id: str) -> tuple
     standing = stores.campaigns.standing_rounds(hop, moment=None).rounds
     if 0 not in standing:
         raise DiagnosticError(
-            f"{hop.campaign_id}/{hop.cycle_id} holds no closed round 0, so {candidate_id!r} has no origin to be read over."
+            f"{hop.address} holds no closed round 0, so {candidate_id!r} has no origin to be read over."
         )
     # Newest first: a repair re-measures an arm in place without re-proposing it.
     for round_num, held in reversed(standing.items()):
         arm = held.arms.get(ArmKey(candidate_id))
         if isinstance(arm, Concluded) and arm.role.is_proposal:
             return round_num, arm
-    raise DiagnosticError(f"no round of {hop.campaign_id}/{hop.cycle_id} scored candidate {candidate_id!r}.")
+    raise DiagnosticError(f"no round of {hop.address} scored candidate {candidate_id!r}.")
 
 
 async def verify_candidate(

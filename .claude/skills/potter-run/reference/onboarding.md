@@ -18,7 +18,7 @@ python -m promptpotter new <file.csv> --file guide.md --file prompt-in-use.txt
 
 `--file` takes any text or table, again on the kept draft (`new --draft <draft_id> --file more.md`), and each buys
 a turn that reads them all. A row one of them quotes is left out of what the model reads. A saved dataset takes the
-same steps from `open-dataset-draft <name>`, and one of its campaigns' own start from `--campaign-id <id>` beside it.
+same steps from `open-dataset-draft <name>`, and one of its campaigns' own start from `<campaign>` beside it.
 
 Omit `--set` to let the resolver propose the framing and ask; `--set` takes `EditDraftPatch`'s own
 dotted paths: `--set config.optimization.optimizer=capo` and

@@ -11,7 +11,7 @@ The **record** is the realized lineage — a tree. A mask splits it: **invariant
 | Ask | How | Names an alternative? |
 |---|---|---|
 | **A different scoring formula** | `?lens=evaluator:<part>=<expression>` on `GET /hierarchy/{address}` (one part of the evaluator replaced; each candidate gets a `lens_value`, and the part's text is served as `lens_criterion`) | Yes — the arm the re-taken election stands on, where one does |
-| **A changed engine or evaluator** | `python -m promptpotter ab [--campaign <id>]` | Where an election flips (`round_winner`, `ranked_winner`), yes |
+| **A changed engine or evaluator** | `python -m promptpotter ab [<campaign>[::<cycle>]]` | Where an election flips (`round_winner`, `ranked_winner`), yes |
 
 **A lens is scored the way the run is.** `evaluator:name=F` is the cycle's own evaluator with part `name` set to `F` (the `config.evaluator` a fork applying it sends), run over each arm's rows — a `lens_value` is what a fresh run under `F` reports, never `F` over a round's means ([`persistence-and-state.md`](persistence-and-state.md) § Changing the composite formula); a parent carried across a fork edge is re-graded under the child's evaluator.
 

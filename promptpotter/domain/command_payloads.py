@@ -83,9 +83,6 @@ class CycleAddressed(CliSpelled):
         "`~`-joined. A command takes a prefix of the last campaign's id, and of its cycle's.",
     )
 
-    # A person types the address as its two ids, joined at the terminal (`cycle_addressing.py::cycle_target`).
-    cli_spellings: ClassVar[Mapping[str, str]] = {"campaign_id": "--campaign", "cycle_id": "--cycle"}
-
     @property
     def path(self) -> CyclePath:
         return Subject.parse_address(self.address).path
@@ -593,6 +590,8 @@ class IngestUploadPayload(CommandPayload, kind=CommandKind.INGEST_UPLOAD):
 class OpenDatasetDraftPayload(CommandPayload, kind=CommandKind.OPEN_DATASET_DRAFT):
     """Open a dataset, or one of its campaigns' own start, as a prefilled check-in draft; nothing runs until
     ``start-checkin``."""
+
+    cli_spellings: ClassVar[Mapping[str, str]] = {"campaign_id": "campaign_id"}
 
     dataset_name: PayloadDatasetName
     campaign_id: str | None = Field(

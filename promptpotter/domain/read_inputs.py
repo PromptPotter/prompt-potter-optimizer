@@ -125,7 +125,7 @@ class HierarchyInput(ReadInput):
     """Every campaign in one store the caller owns, as hierarchy entries, each with its cycles: the account's, or the
     inner store of the cycle at ``address``."""
 
-    cli_spellings: ClassVar[dict[str, str]] = {"address": "--inside"}
+    cli_spellings: ClassVar[dict[str, str]] = {"address": "--inside", "campaign": "campaign"}
 
     address: CycleAddress | None = Field(
         default=None,
@@ -174,6 +174,8 @@ class CycleExportInput(CycleAddressed, ReadInput):
 class DatasetCellsInput(ReadInput):
     """The measurement log; under a filter, ``samples`` and ``candidates`` shrink to the ones
     holding a kept cell."""
+
+    cli_spellings: ClassVar[dict[str, str]] = {"address": "address"}
 
     name: DatasetName = Field(min_length=1, description="The dataset name")
     limit: int = Field(default=50, ge=1, le=1000, description="Samples per page.")
