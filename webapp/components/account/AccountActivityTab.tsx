@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Empty, Plot, ReadState, Select, type PlotLane, type SelectOption } from "@/components/ui";
-import { plotAxis } from "@/lib/derivations";
+import { plotAxis } from "@/lib/plot-axis";
 import { fmtCompact, fmtPlotted } from "@/lib/format";
 import { seriesVar } from "@/lib/theme";
 import { useRead } from "@/lib/hooks/useRead";
@@ -67,7 +67,7 @@ export function AccountActivityTab() {
 function ActivityCharts({ data }: { data: ActivityResponse }) {
   const labels = data.series_labels;
   const axis = useMemo(
-    () => plotAxis(data.buckets.map((_, i) => ({ key: String(i), round: null, label: String(i + 1) }))),
+    () => plotAxis(data.buckets.map((_, i) => ({ key: String(i), label: String(i + 1) }))),
     [data.buckets],
   );
   const lane = (

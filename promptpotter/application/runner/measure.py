@@ -31,9 +31,10 @@ from promptpotter.domain.arms import (
     walked_short,
 )
 from promptpotter.domain.bank import Sample
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.fitness_fold import arm_folds
 from promptpotter.domain.origin_panel import OverlapReading, PanelTrigger, TriggeredReading, origin_panel, panel_trigger
-from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReading, ReadingState
+from promptpotter.domain.paired_reading import CellSetName, PairedReading, ReadingState
 from promptpotter.domain.records.rounds import ArmRecord
 from promptpotter.domain.round import Round, TargetsReading
 from promptpotter.domain.run_standing import LineStep, best_line, walked_position

@@ -6,7 +6,8 @@ from promptpotter.application.optimizers.potter.knobs import ElectionKnobs, Next
 from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands
 from promptpotter.domain.arms import ArmState, arm_name, is_leader_eligible, walked_short
-from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState
+from promptpotter.domain.cycle_paths import ArmKey
+from promptpotter.domain.paired_reading import PairedReading, ReadingState
 from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import ChoiceRule, Decided, RoundEnding, foremost

@@ -13,7 +13,7 @@ that root's evidence. A line goes when its owed reading is taken and acted on.
   cleared; the gate's mypy now owns its cache. Never reproduced on Linux. **Re-test, on the desk:** a bare
   `mypy scripts`, then `gate.py --only mypy`, is green.
 - **A round's cost sits in the run's write path** (r30c, 12-12, the old suite under cProfile): a run's job led,
-  `read_model.py::Log.append` next; a CAPO round on 16 rows walks in ~0.7 s, a tenth of it one `fsync` of
+  `lines.py::Log.append` next; a CAPO round on 16 rows walks in ~0.7 s, a tenth of it one `fsync` of
   `charges.jsonl` per send. b8-home-3 refuted both one-stat roots for an append: the path stat catches another
   process's move, the pre-write fstat an unterminated tail. Operator, 2026-11-26: removing indirections closes it,
   never added complexity for seconds.

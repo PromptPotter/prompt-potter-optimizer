@@ -2,9 +2,10 @@ from collections.abc import Sequence
 
 from promptpotter.application.scoring.paired import origin_floor
 from promptpotter.domain.arms import ArmState, Concluded
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.origin_panel import OverlapReading
-from promptpotter.domain.paired_reading import ArmKey, UnreadState
+from promptpotter.domain.paired_reading import UnreadState
 from promptpotter.domain.results_health import compute_round_health
 from promptpotter.domain.round import Election, Round, RoundRows
 from promptpotter.domain.round_diagnostics import RoundDiagnostics

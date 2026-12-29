@@ -15,8 +15,12 @@ from promptpotter.application import account, browser_sign_in
 from promptpotter.domain.visit_device import device_of
 from promptpotter.infrastructure.identity.accounts import IdentityBundle
 from promptpotter.infrastructure.identity.oidc import CodeExchangeError, IDTokenInvalidError
-from promptpotter.presentation.api.deps import require_identity_bundle, served_root
-from promptpotter.presentation.api.middleware.oidc import OWNER_DEVICE_COOKIE_NAME, SESSION_COOKIE_NAME
+from promptpotter.presentation.api.middleware.oidc import (
+    OWNER_DEVICE_COOKIE_NAME,
+    SESSION_COOKIE_NAME,
+    require_identity_bundle,
+    served_root,
+)
 
 auth_flow_router = APIRouter(prefix="/auth", tags=["Auth"])
 

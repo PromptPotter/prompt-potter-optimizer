@@ -26,9 +26,9 @@ from promptpotter.infrastructure.identity.grants import (
 )
 from promptpotter.infrastructure.identity.oidc import load_provider_config
 from promptpotter.infrastructure.identity.tokens import token_of
+from promptpotter.infrastructure.identity.user_store import User, UserStore
 from promptpotter.infrastructure.store.io import write_json
-from promptpotter.infrastructure.store.layout import tenant_workspace
-from promptpotter.infrastructure.store.user_store import User, UserStore
+from promptpotter.infrastructure.store.root import tenant_workspace
 from promptpotter.infrastructure.store.wallet_store import GrantStore
 from promptpotter.shared.errors import FileUnreadableError
 from promptpotter.shared.identity import (

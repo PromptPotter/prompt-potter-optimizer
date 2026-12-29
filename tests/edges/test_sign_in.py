@@ -38,10 +38,10 @@ from promptpotter.infrastructure.identity.oidc import (
     ProviderConfigBundle,
     ProviderIdentity,
 )
+from promptpotter.infrastructure.identity.user_store import User, UserStore
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE
 from promptpotter.infrastructure.store.io import write_json, write_yaml
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.infrastructure.store.user_store import User, UserStore
 from promptpotter.presentation.api.middleware.oidc import SESSION_COOKIE_NAME
 from promptpotter.presentation.api.routers import auth
 from promptpotter.shared.measurement_context import MeasurementRole

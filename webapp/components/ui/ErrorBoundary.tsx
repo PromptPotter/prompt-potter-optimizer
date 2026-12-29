@@ -4,6 +4,8 @@ import { STORAGE_KEYS } from "@/lib/storage-keys";
 import s from "./ErrorBoundary.module.css";
 
 interface Props {
+  // What the reader is told is untouched.
+  spared: string;
   children: ReactNode;
 }
 
@@ -59,6 +61,7 @@ export class ErrorBoundary extends Component<Props, State> {
     const { error, reload } = this.state;
     if (!error) return this.props.children;
     const stale = fromStaleBuild(error);
+    const { spared } = this.props;
     return (
       <div role="alert" className={s.panel}>
         <h1 className={s.heading}>
@@ -66,10 +69,10 @@ export class ErrorBoundary extends Component<Props, State> {
         </h1>
         <p className={s.body}>
           {!stale
-            ? "A render error never writes to disk — your campaign is untouched. Reloading usually clears it; if it repeats, the console has the component stack."
+            ? `A render error never writes to disk — your ${spared} is untouched. Reloading usually clears it; if it repeats, the console has the component stack.`
             : reload === "already-tried"
-              ? "Your campaign is untouched. Reloading was tried once and did not clear it: the webapp the server holds is older than the server, or its build is still running. Once it is rebuilt (`npm run build` in `webapp/`), reload."
-              : "Your campaign is untouched — this tab was built against another version of the server. Reload once any build has finished."}
+              ? `Your ${spared} is untouched. Reloading was tried once and did not clear it: the webapp the server holds is older than the server, or its build is still running. Once it is rebuilt (\`npm run build\` in \`webapp/\`), reload.`
+              : `Your ${spared} is untouched — this tab was built against another version of the server. Reload once any build has finished.`}
         </p>
         <pre className={s.detail}>{error.message}</pre>
         <button type="button" className={s.action} onClick={() => window.location.reload()}>

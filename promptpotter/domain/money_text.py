@@ -2,9 +2,9 @@ from typing import Literal
 
 from pydantic import Field, computed_field
 
-from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.spend import Amount, Bills, Budget, CeilingMeter, MeterAmount, SpendCount
 from promptpotter.domain.strict_model import StrictModel
+from promptpotter.domain.units import level_text
 from promptpotter.shared.worded import Worded
 
 # A spend figure's readings, each headed by its word wherever it is printed or shown.

@@ -20,7 +20,7 @@ _IMPORTS_OPTIMIZER = (
 # `auth.py` is exempt: the Identity adapter, whose subject is the infrastructure it wraps.
 _ROUTER_IMPORTS_INFRASTRUCTURE = ("presentation/api/routers/", ("infrastructure/",), "presentation/api/routers/auth.py")
 # `api/` is held by the router rule alone: its deps and middleware are the Identity adapter's seam;
-# the admin bot rings the operator's channel itself (`infrastructure/outbound.py::notify_operator`).
+# the admin bot rings the operator's channel itself (`identity/outbound.py::notify_operator`).
 _PRESENTATION_IMPORTS_INFRASTRUCTURE = (
     "presentation/",
     ("infrastructure/",),
@@ -41,7 +41,10 @@ _LADDER: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("shared", ("shared/", "__init__.py")),
     ("domain", ("domain/",)),
     ("config", ("config/",)),
-    # The store and the infrastructure files beside it.
+    # Who may enter, on the store's plain files: nothing here knows a campaign.
+    ("access", ("infrastructure/identity/", *map("infrastructure/store/{}.py".format, ("doc", "io", "lines", "root")))),
+    # What an account is and what the host tells it: under everything that knows a campaign.
+    ("accounts", tuple(f"{_APP}{m}.py" for m in ("account", "bulletins", "release_notice"))),
     ("store", ("infrastructure/",)),
     ("llm", ("infrastructure/llm/",)),
     ("projections", ("infrastructure/projections/", "infrastructure/backend.py")),
@@ -93,7 +96,7 @@ _LADDER: tuple[tuple[str, tuple[str, ...]], ...] = (
     # May it start; how it stops.
     (
         "A2 admission",
-        (f"{_APP}jobs/", *(f"{_APP}{m}.py" for m in ("run_stop", "run_phase_control", "account", "release_notice"))),
+        (f"{_APP}jobs/", *(f"{_APP}{m}.py" for m in ("run_stop", "run_phase_control", "account_holdings"))),
     ),
     ("A3 session", (f"{_APP}session.py",)),
     ("A4 measuring", (f"{_APP}scoring/", f"{_APP}intelligence/", f"{_APP}mask/")),
@@ -120,10 +123,8 @@ _LADDER: tuple[tuple[str, tuple[str, ...]], ...] = (
                     "hierarchy_subtree",
                     "pipeline_responses",
                     "account_activity",
-                    "app_visits",
                     "backend_listing",
                     "browser_sign_in",
-                    "bulletins",
                     "caller",
                     "command_reading",
                     "cycle_addressing",
@@ -148,7 +149,7 @@ _LADDER: tuple[tuple[str, tuple[str, ...]], ...] = (
 )
 # The rank each layer opens at: `shared/`, `domain/`, `config/`, `infrastructure/` with the
 # connectors, `application/`, presentation.
-_LAYER_HEADS = ("shared", "domain", "config", "store", "G", "presentation")
+_LAYER_HEADS = ("shared", "domain", "config", "access", "G", "presentation")
 _MEMBERS = f"{_APP}optimizers/"
 # What a member (`optimizers/**`, and the example plugin) may import: `shared`, `domain`, `config`'s
 # types (a setting reaches it through the face, so never `_MEMBER_BARRED`), the grading rank, the

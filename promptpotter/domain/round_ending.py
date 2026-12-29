@@ -2,7 +2,8 @@ from collections.abc import Collection, Mapping
 from enum import StrEnum
 from typing import Literal, assert_never, get_args
 
-from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState, ReadingStateKind
+from promptpotter.domain.cycle_paths import ArmKey
+from promptpotter.domain.paired_reading import PairedReading, ReadingState, ReadingStateKind
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.identity import Principal
 from promptpotter.shared.worded import Worded, Wording

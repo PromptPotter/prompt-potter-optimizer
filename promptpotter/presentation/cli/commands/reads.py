@@ -12,7 +12,7 @@ from pydantic import ConfigDict
 from pydantic_core import to_jsonable_python
 
 from promptpotter.application import health, notices
-from promptpotter.application.account import trail_by_email
+from promptpotter.application.account_holdings import trail_by_email
 from promptpotter.application.caller import Caller
 from promptpotter.application.cycle_addressing import cycle_target
 from promptpotter.application.jobs.interlock import deploy_lock, stamp_deploy_hold

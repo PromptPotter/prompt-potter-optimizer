@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ChangeList, SegmentedControl } from "@/components/ui";
+import { ChangeList } from "@/components/setting/Changed";
+import { SegmentedControl } from "@/components/ui";
 import { armsBuiltBy, promptFieldLabel } from "@/lib/derivations";
 import type { L1GenerateOutput, L1Variant, ServedArm } from "@/lib/api/types";
 import { fmtSampleTag, fmtValue } from "@/lib/format";

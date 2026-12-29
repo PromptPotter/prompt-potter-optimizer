@@ -371,7 +371,7 @@ export function Forest({
             ))}
 
           {ends.map(({ lane: { cycle }, x, y, name, hearts }) => {
-            // Inside an <svg>, so `<Hearts>` can't mount; the served figure is the same pips as text.
+            // Inside an <svg>, so no drawn heart (`TopStrip`) can mount; the served figure is the same pips as text.
             return (
               <text
                 key={`elabel-${cycle.address}`}

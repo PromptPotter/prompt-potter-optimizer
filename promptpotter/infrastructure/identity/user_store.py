@@ -1,5 +1,6 @@
 import uuid
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, NamedTuple
 
@@ -11,9 +12,10 @@ from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.visit_device import Device
 from promptpotter.infrastructure.store.doc import Doc
 from promptpotter.infrastructure.store.io import make_dirs, move_tree, remove_bare_dir
-from promptpotter.infrastructure.store.layout import inner_parts
-from promptpotter.infrastructure.store.read_model import Log, model_line, read_rows
+from promptpotter.infrastructure.store.lines import Log, model_line, read_rows
+from promptpotter.infrastructure.store.root import Root, inner_parts
 from promptpotter.shared.errors import FileUnreadableError, NotFoundError
+from promptpotter.shared.identity import IdentityContext
 
 USER_FILE = "user.json"
 CONSENT_FILE = "consent.jsonl"
@@ -55,7 +57,7 @@ class User(FrozenModel):
 
 
 class UserStore(Doc[User]):
-    """An opening's `save` is made under the accounts lock (`account.py::arrive`); every later edit is `update`'s."""
+    """An opening's `save` is made under the accounts lock (`account.py::arriving`); every later edit is `update`'s."""
 
     def __init__(self, base_dir: Path) -> None:
         super().__init__(base_dir / USER_FILE, User)
@@ -81,6 +83,18 @@ class UserStore(Doc[User]):
             if line.event == "terms_accepted" and line.user_id == principal_id:
                 accepted = line.subject
         return accepted
+
+
+@dataclass(frozen=True)
+class Account:
+    """Who asks, the home Host opened for them, the account's own tree in it and its user record: no campaign, job or
+    charge. `stores.py::Stores` is one, with what it has here."""
+
+    identity: IdentityContext
+    root: Root
+    # Its ruler, datasets, charges and filings: under an inner tree, its owner's.
+    account_dir: WorkspaceDir
+    users: UserStore
 
 
 def account_dirs(projects_root: Path) -> list[WorkspaceDir]:

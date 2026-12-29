@@ -6,7 +6,8 @@ from functools import partial
 
 from promptpotter.domain.arms import ArmState
 from promptpotter.domain.cell_bindings import CELL_BINDINGS
-from promptpotter.domain.paired_reading import ArmKey, Estimate, MeasurandUnit
+from promptpotter.domain.cycle_paths import ArmKey
+from promptpotter.domain.paired_reading import Estimate
 from promptpotter.domain.pipeline_schema import NodeRole, PipelineNode, PipelineSchema
 from promptpotter.domain.results_health import is_degraded, is_deprecated
 from promptpotter.domain.scoring import (
@@ -24,6 +25,7 @@ from promptpotter.domain.scoring import (
 )
 from promptpotter.domain.spend import TokenAccount, usd_sum
 from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.units import MeasurandUnit
 from promptpotter.shared.statistics import TWO_VALUES, bounded_mean_interval, within_value_set
 
 

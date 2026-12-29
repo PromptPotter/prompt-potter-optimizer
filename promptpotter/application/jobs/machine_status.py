@@ -13,7 +13,7 @@ from promptpotter.domain.phases import QUEUE_STARTS_ITSELF, RunPhase
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.infrastructure.store.layout import tenant_workspace
+from promptpotter.infrastructure.store.root import tenant_workspace
 from promptpotter.shared.identity import IdentityContext, acting_principal
 
 _WHAT_DOC = (

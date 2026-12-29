@@ -5,10 +5,10 @@ from typing import NamedTuple
 
 from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.arms import ArmState, GeneMatch
-from promptpotter.domain.cycle_paths import CycleHop, CyclePath
+from promptpotter.domain.cycle_paths import ArmKey, CycleHop, CyclePath
 from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.hierarchy import UnreadableEntry
-from promptpotter.domain.paired_reading import ArmKey, RoundArm
+from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.round import Election, Round
 from promptpotter.infrastructure.store.read_model import Moment
 from promptpotter.infrastructure.store.stores import Stores, inner_tree, resolve_cycle_path

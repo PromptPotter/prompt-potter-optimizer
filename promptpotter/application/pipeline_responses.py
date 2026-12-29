@@ -36,9 +36,8 @@ from promptpotter.domain.campaign_config import CampaignConfig, Estimand
 from promptpotter.domain.cell_bindings import CellBinding
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
 from promptpotter.domain.cycle_config import is_node_knob
-from promptpotter.domain.cycle_paths import CycleHop, Subject
+from promptpotter.domain.cycle_paths import ArmKey, CycleHop, Subject
 from promptpotter.domain.layer_fold import Folded, value_at
-from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phase_acts import Coupling, CouplingSeverity
 from promptpotter.domain.pipeline_manifest import prompt_edits, prompt_key
 from promptpotter.domain.pipeline_overlay import SteerOutside

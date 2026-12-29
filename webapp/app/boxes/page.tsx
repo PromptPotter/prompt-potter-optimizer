@@ -49,7 +49,7 @@ let body: (framed: boolean) => ReactNode = () => <Loading>Waiting for the run…
 function draw(next = body): void {
   body = next;
   const mode = app.getHostContext()?.displayMode ?? "inline";
-  root.render(<ErrorBoundary>{body(mode !== "inline")}</ErrorBoundary>);
+  root.render(<ErrorBoundary spared="campaign">{body(mode !== "inline")}</ErrorBoundary>);
 }
 
 function hostMoved(): void {

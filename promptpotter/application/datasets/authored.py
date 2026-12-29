@@ -40,7 +40,7 @@ from promptpotter.infrastructure.store.dataset_access import (
     tenant_dataset,
 )
 from promptpotter.infrastructure.store.io import parse_yaml
-from promptpotter.infrastructure.store.read_model import read_file
+from promptpotter.infrastructure.store.lines import read_file
 from promptpotter.infrastructure.store.root import DatasetRoots, Root
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (

@@ -36,10 +36,11 @@ from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.domain.arms import Proposal
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import Estimand, Knob
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.evaluator import PartText
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.optimizer_state import StatePart, StateSlice
-from promptpotter.domain.paired_reading import ArmKey, Estimate, level_said
+from promptpotter.domain.paired_reading import Estimate, level_said
 from promptpotter.domain.pipeline_schema import INITIAL_POPULATION, NodeKind
 from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.round import OptimizerFact, walked_labels

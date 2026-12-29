@@ -1,4 +1,4 @@
-import { cellsRead } from "../api/reads";
+import { cellsRead } from "../api/campaign-reads";
 import type { CellStatus, CellsResponse, HardSamplesScope } from "@/lib/api/types";
 import type { ReadResult } from "../read-cache";
 import { setViewState, useViewState, type SubjectView } from "../state/view-state";

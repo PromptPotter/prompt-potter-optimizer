@@ -14,7 +14,6 @@ import { read } from "@/lib/api";
 import { ACCOUNT_TAB_INFO, type AccountTab } from "@/lib/api/types";
 import { wordRows } from "@/lib/api/words";
 import { readyData, useRead } from "@/lib/hooks/useRead";
-import { openView } from "@/lib/state/workspace";
 
 // Each served tab's body; its label and group are `ACCOUNT_TAB_INFO`'s, which refusals name too.
 const BODIES: Record<AccountTab, ComponentType> = {
@@ -36,7 +35,7 @@ const TABS = wordRows(ACCOUNT_TAB_INFO).map(([key, info]) => ({
 const GROUPS = [...new Set(TABS.map((t) => t.group))];
 
 // A null tab is the first; a key naming none leaves the nav with nothing picked.
-export function AccountView({ tab }: { tab: string | null }) {
+export function AccountView({ tab, pick }: { tab: string | null; pick: (tab: AccountTab) => void }) {
   const me = readyData(useRead(read("me")));
   const shown = TABS.find((t) => t.key === (tab ?? TABS[0]!.key)) ?? null;
   const who = me ? (me.name ?? me.email ?? (me.provider ? me.user_id : "Local workspace")) : null;
@@ -58,7 +57,7 @@ export function AccountView({ tab }: { tab: string | null }) {
                       type="button"
                       className={cx("quiet-btn account-nav-item", t === shown && "active")}
                       aria-current={t === shown ? "page" : undefined}
-                      onClick={() => openView("account", t.key)}
+                      onClick={() => pick(t.key)}
                     >
                       {t.label}
                     </button>

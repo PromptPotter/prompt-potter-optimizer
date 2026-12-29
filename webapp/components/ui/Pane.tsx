@@ -31,9 +31,10 @@ export type PaneDetail = {
   children: ReactNode;
 };
 
+// `unasked` is what the body says while there is nothing to ask of.
 type Read =
-  | { read: ReadResult<unknown>; subject: string }
-  | { read?: undefined; subject?: undefined };
+  | { read: ReadResult<unknown>; subject: string; unasked: string }
+  | { read?: undefined; subject?: undefined; unasked?: undefined };
 
 function Close({ label, onClose, className }: { label: string; onClose: () => void; className: string | undefined }) {
   return (
@@ -99,7 +100,7 @@ export function Pane({
     <ReadState
       read={gap}
       subject={stands.subject!}
-      idle={<Unasked><Empty>No run is viewed yet.</Empty></Unasked>}
+      idle={<Unasked><Empty>{stands.unasked}</Empty></Unasked>}
     >
       {() => null}
     </ReadState>

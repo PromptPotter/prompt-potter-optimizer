@@ -20,8 +20,9 @@ from promptpotter.infrastructure.identity.accounts import is_host_account
 from promptpotter.infrastructure.projections.run_trace import traces_of
 from promptpotter.infrastructure.projections.trace_viewers import Langfuse, Mlflow, Viewer
 from promptpotter.infrastructure.store.io import KeyedLocks, read_json_tolerant, write_json
-from promptpotter.infrastructure.store.layout import CycleLayout, in_inner_tree
+from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.read_model import Projection, fork_chain, money_on
+from promptpotter.infrastructure.store.root import in_inner_tree
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import PotterError, UnavailableError
 from promptpotter.shared.hashing import stable_hash

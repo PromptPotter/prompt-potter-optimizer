@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui";
-import { nestedPipelinesRead } from "@/lib/api";
+import { nestedPipelinesRead } from "@/lib/api/campaign-reads";
 import type { DatasetPipelineResponse } from "@/lib/api/types";
 import { BRAND } from "@/lib/brand";
 import { useConnector } from "@/lib/hooks/useConnector";

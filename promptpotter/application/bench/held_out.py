@@ -18,15 +18,16 @@ from promptpotter.domain.arms import BankedSearchPointError, Concluded, arm_name
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.command_effects import VerifySaturated
 from promptpotter.domain.command_kinds import CommandKind, NextAct
-from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.cycle_paths import ArmKey, CycleHop
 from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.evaluator import Evaluator
-from promptpotter.domain.paired_reading import ArmKey, ArmName, CellSetName, Estimate, MeasurandUnit, ReadingState
+from promptpotter.domain.paired_reading import ArmName, CellSetName, Estimate, ReadingState
 from promptpotter.domain.phases import stop_refused
 from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.scoring import MAX_PASS_ROWS, CellSheet, WalkedCell
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
+from promptpotter.domain.units import MeasurandUnit
 from promptpotter.domain.verification import NoiseBand, NoiseFloorPass, VerifyPass, VerifyReading, VerifyStrategy
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.run_scope import scoped

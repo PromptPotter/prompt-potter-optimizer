@@ -1,46 +1,40 @@
-// The Plot's x-axis, derived from the served rows alone: a band scale whose slots (a candidate, a
-// cell, a sample) sit at (i + ½)/n in served order, grouped by round. Fractions of the plot, so a
-// width change costs no work; the gutters are CSS constants (`ui/Plot.module.css`).
+// The Plot's x-axis, derived from the served rows alone: slots at (i + ½)/n in served order, neighbours
+// of one number a band. Fractions of the plot, so a width change costs no work; the gutters are CSS
+// constants (`ui/Plot.module.css`).
 
 export interface AxisSlot {
   key: string;
-  // The round a slot ran in; null where the rows hold no rounds (cells, samples, buckets).
-  round: number | null;
-  // Its arm's key, which a step of no round names; none on a slot of no arm.
-  arm?: string | null;
+  // The band it stands in; none where the rows group in none.
+  band?: number | null;
   label: string;
 }
 
-export interface AxisRound {
-  round: number;
+export interface AxisBand {
+  band: number;
+  label: string;
   // Its slots, first and last, in served order.
   from: number;
   to: number;
 }
 
-export interface PlotAxis {
-  slots: readonly AxisSlot[];
+export interface PlotAxis<S extends AxisSlot = AxisSlot> {
+  slots: readonly S[];
   centers: readonly number[];
   // One slot's width.
   step: number;
-  rounds: readonly AxisRound[];
+  bands: readonly AxisBand[];
 }
 
-export function plotAxis(slots: readonly AxisSlot[]): PlotAxis {
+export function plotAxis<S extends AxisSlot>(slots: readonly S[], bandLabel: (band: number) => string = String): PlotAxis<S> {
   const n = slots.length;
-  const rounds: AxisRound[] = [];
-  slots.forEach(({ round }, i) => {
-    const last = rounds[rounds.length - 1];
-    if (round === null) return;
-    if (last && last.round === round && last.to === i - 1) last.to = i;
-    else rounds.push({ round, from: i, to: i });
+  const bands: AxisBand[] = [];
+  slots.forEach(({ band }, i) => {
+    const last = bands[bands.length - 1];
+    if (band == null) return;
+    if (last && last.band === band && last.to === i - 1) last.to = i;
+    else bands.push({ band, label: bandLabel(band), from: i, to: i });
   });
-  return { slots, centers: slots.map((_, i) => (i + 0.5) / n), step: n === 0 ? 0 : 1 / n, rounds };
-}
-
-// A round as every surface spells it: no round label is served, its number is.
-export function roundLabel(round: number): string {
-  return `R${round}`;
+  return { slots, centers: slots.map((_, i) => (i + 0.5) / n), step: n === 0 ? 0 : 1 / n, bands };
 }
 
 // The slot a fraction of the plot falls in: a column is the hit, never its drawn mark.
@@ -48,9 +42,9 @@ export function slotAt(axis: PlotAxis, f: number): number {
   return Math.min(axis.slots.length - 1, Math.max(0, Math.floor(f * axis.slots.length)));
 }
 
-// A round's own band, edge to edge of its slots.
-export function roundBand(axis: PlotAxis, r: AxisRound): readonly [number, number] {
-  return [r.from * axis.step, (r.to + 1) * axis.step];
+// A band, edge to edge of its slots.
+export function bandEdges(axis: PlotAxis, b: AxisBand): readonly [number, number] {
+  return [b.from * axis.step, (b.to + 1) * axis.step];
 }
 
 export type PlotDomain = readonly [number, number];

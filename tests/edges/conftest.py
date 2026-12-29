@@ -35,7 +35,7 @@ from promptpotter.infrastructure.identity.oidc import (
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.io import make_workspace
-from promptpotter.infrastructure.store.layout import tenant_workspace
+from promptpotter.infrastructure.store.root import tenant_workspace
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.main import app
 from promptpotter.presentation.api.middleware.oidc import SESSION_COOKIE_NAME

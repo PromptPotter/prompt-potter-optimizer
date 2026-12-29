@@ -33,7 +33,8 @@ from promptpotter.infrastructure.identity import sealing
 from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.store.doc import Doc
 from promptpotter.infrastructure.store.io import read_lines, unlink_robust, write_json, write_lock
-from promptpotter.infrastructure.store.read_model import LedgerIndex, Log, money_on, read_file
+from promptpotter.infrastructure.store.lines import Log, read_file
+from promptpotter.infrastructure.store.read_model import LedgerIndex, money_on
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import FileKind, FileUnreadableError
 
@@ -115,8 +116,8 @@ class SpentCoupons(FrozenModel):
 
 
 class SpentCouponStore(Doc[SpentCoupons]):
-    """What a deleted account's coupon had paid, kept past it (`account.py::delete_account`): the next account of its
-    sign-in opens on it (`account.py::arrive`), and only that one's own deletion moves the row."""
+    """What a deleted account's coupon had paid, kept past it (`account_holdings.py::delete_account`): the next account
+    of its sign-in opens on it (`account_holdings.py::arrive`), and only that one's own deletion moves the row."""
 
     def __init__(self, projects_root: Path) -> None:
         super().__init__(IdentityPaths(projects_root).spent_coupons, SpentCoupons)

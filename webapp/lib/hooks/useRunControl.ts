@@ -1,10 +1,10 @@
 import { hopAddress } from "@/lib/address";
-import { commands, read } from "@/lib/api";
+import { commands, read, refusalText } from "@/lib/api";
 import { useCommand, type CommandFailure } from "@/lib/hooks/useCommand";
 import { useLaunch } from "@/lib/hooks/useLaunch";
 import { readyData, useRead } from "@/lib/hooks/useRead";
 import { REFUSED_WITH_WORDS, type Budget, type MachineQueueEntry, type RunAdmission } from "@/lib/api/types";
-import { refusalText, stopNote } from "@/lib/derivations";
+import { stopNote } from "@/lib/derivations";
 import { useViewedDashboard } from "@/lib/state/dashboard";
 import { useViewed } from "@/lib/state/workspace";
 

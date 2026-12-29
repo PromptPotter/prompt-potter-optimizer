@@ -5,12 +5,13 @@
 **The import ladder orders the flat packages: a module imports only ranks to its left.** The table is `scripts/gatehouse/layering.py::_LADDER` (file by file; a module it does not place fails `layering`), and each import against it is counted in `scripts/complexity_ledger.py`'s `ladder_edges`, which no change may raise (`--edges` lists them by knot):
 
 ```
-shared < domain < config < infrastructure/ (store) < llm/ < projections/, backend.py < data_root.py < connectors/
+shared < domain < config < identity/, store/{doc,io,lines,root}.py < account.py, bulletins.py, release_notice.py
+  < infrastructure/ (store) < llm/ < projections/, backend.py < data_root.py < connectors/
   < G   grading: scoring/formula/, scoring/{classification,paired,race_protocol,replies,row_diagnostics,round_analysis}.py,
         intelligence/{rasch,adaptive_queue_mechanism}.py
   < A0  optimizer_contract.py
   < A1  pipeline_resolve.py, optimizer_manifest.py, config_map.py, free_tier.py, the datasets/ readers
-  < A2  jobs/, run_stop.py, run_phase_control.py, account.py
+  < A2  jobs/, run_stop.py, run_phase_control.py, account_holdings.py
   < A3  session.py
   < A4  scoring/, intelligence/, mask/
   < A5  bench/
@@ -52,7 +53,7 @@ A member (`optimizers/**`, the example plugin) imports only `shared`, `domain`, 
 L4's law is `domain/l4/`; this package runs it, and the `promptpotter` connector's `in_process_run` delegates to `spawn.py::run_inner_cycle`.
 - **The spawn is the session's, never the run scope's**: `session.py::inner_spawn_of`, laid on its client's workload for its scope's block (`scoring_scope.py::session_scope`), so the bench reaches an inner run's transcript only through the connector (`Connector.cell_transcript`), and a cell's beat reads the campaign its seat's door laid on the cell's own scope (`RunScope.cell_line`).
 - **The inner campaign runs in its own `asyncio.Task`**, so the child's context copy carries the outer's pause inward. **The outer L1's mutations are laid into the cell's `optimization.nodes` at spawn**, reaching the inner optimizer only; a mutation the seat's selection refuses is charged to its arm (`PARAMETER_REFUSED`), never dropped.
-- **Inner trees are a FLAT per-cycle registry** (`<home>/.inner/<campaign>~<cycle>/<tenant>/`, named by the owner's whole path, `store/layout.py::inner_tree_dir`), never nested, so the recursion stays re-entrant and a path stays short, and reached only down one walk, `stores.py::inner_tree`. The spawn context (`session.py::InnerSpawnContext`) is the session's and constant over its line; WHICH cycle asks, and so which tree a cell runs and bills in, is the scope's control (`run_phase_control.py::RunControl.around_spawn`), read at the cell, so a fork moves it by re-arming.
+- **Inner trees are a FLAT per-cycle registry** (`<home>/.inner/<campaign>~<cycle>/<tenant>/`, named by the owner's whole path, `store/root.py::inner_tree_dir`), never nested, so the recursion stays re-entrant and a path stays short, and reached only down one walk, `stores.py::inner_tree`. The spawn context (`session.py::InnerSpawnContext`) is the session's and constant over its line; WHICH cycle asks, and so which tree a cell runs and bills in, is the scope's control (`run_phase_control.py::RunControl.around_spawn`), read at the cell, so a fork moves it by re-arming.
 
 ## Run admission (`jobs/`)
 

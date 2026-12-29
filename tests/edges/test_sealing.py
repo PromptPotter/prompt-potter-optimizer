@@ -9,7 +9,7 @@ from pydantic import SecretStr
 from rules.security_values import _seal_refuses
 
 from edges.security_world import _who
-from promptpotter.application.account import remove_account_key, sign_in
+from promptpotter.application.account_holdings import remove_account_key, sign_in
 from promptpotter.config.settings import settings
 from promptpotter.infrastructure.identity import sealing
 from promptpotter.infrastructure.store.io import write_bytes, write_json

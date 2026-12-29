@@ -4,7 +4,7 @@ The host's install spend is said here too, the admin bot's own read."""
 
 from pathlib import Path
 
-from promptpotter.application.account import AccountTrail
+from promptpotter.application.account_holdings import AccountTrail
 from promptpotter.application.bulletins import AccountBulletins
 from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import CommandReading

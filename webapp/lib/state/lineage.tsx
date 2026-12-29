@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { entryRead, subtreeRead } from "@/lib/api/reads";
+import { entryRead, subtreeRead } from "@/lib/api/campaign-reads";
 import type { Said, HierarchyCampaign, HierarchyCycle } from "@/lib/api/types";
 import {
   cycleAt,

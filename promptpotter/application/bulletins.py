@@ -8,7 +8,7 @@ from promptpotter.domain.bulletin import Bulletin
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.identity import bulletin_board
 from promptpotter.infrastructure.identity.grants import IdentityPaths
-from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.infrastructure.identity.user_store import Account
 from promptpotter.shared.errors import NotFoundError, OperatorInputError
 
 
@@ -24,13 +24,13 @@ class AccountBulletins(StrictModel):
     bulletins: list[ServedBulletin] = Field(description="Newest first.")
 
 
-def _board(stores: Stores) -> Path:
-    return IdentityPaths(stores.projects_root).bulletins
+def _board(account: Account) -> Path:
+    return IdentityPaths(account.root.projects_root).bulletins
 
 
-def account_bulletins(stores: Stores) -> AccountBulletins:
-    board = bulletin_board.read_board(_board(stores))
-    dismissed = set(board.dismissed.get(str(stores.identity.user_id), ()))
+def account_bulletins(account: Account) -> AccountBulletins:
+    board = bulletin_board.read_board(_board(account))
+    dismissed = set(board.dismissed.get(str(account.identity.user_id), ()))
     return AccountBulletins(
         bulletins=[
             ServedBulletin(id=b.id, posted_at=b.posted_at, text=b.text, pops_up=b.pops_up, dismissed=b.id in dismissed)
@@ -39,25 +39,25 @@ def account_bulletins(stores: Stores) -> AccountBulletins:
     )
 
 
-def _require_host(stores: Stores) -> None:
-    if not stores.identity.host:
+def _require_host(account: Account) -> None:
+    if not account.identity.host:
         raise OperatorInputError(
             "Only whoever runs this box posts or withdraws a bulletin.", code="bulletin_posted_by_host"
         )
 
 
-def post_bulletin(stores: Stores, *, text: str, pops_up: bool) -> Bulletin:
-    _require_host(stores)
-    return bulletin_board.post(_board(stores), text=text, pops_up=pops_up)
+def post_bulletin(account: Account, *, text: str, pops_up: bool) -> Bulletin:
+    _require_host(account)
+    return bulletin_board.post(_board(account), text=text, pops_up=pops_up)
 
 
-def withdraw_bulletin(stores: Stores, bulletin_id: str) -> None:
-    _require_host(stores)
-    if not bulletin_board.withdraw(_board(stores), bulletin_id=bulletin_id):
+def withdraw_bulletin(account: Account, bulletin_id: str) -> None:
+    _require_host(account)
+    if not bulletin_board.withdraw(_board(account), bulletin_id=bulletin_id):
         raise NotFoundError(f"No bulletin {bulletin_id!r} was posted.", code="bulletin_unknown")
 
 
-def dismiss_bulletin(stores: Stores, bulletin_id: str) -> None:
-    account_id = str(stores.identity.user_id)
-    if not bulletin_board.dismiss(_board(stores), account_id=account_id, bulletin_id=bulletin_id):
+def dismiss_bulletin(account: Account, bulletin_id: str) -> None:
+    account_id = str(account.identity.user_id)
+    if not bulletin_board.dismiss(_board(account), account_id=account_id, bulletin_id=bulletin_id):
         raise NotFoundError(f"No bulletin {bulletin_id!r} was posted.", code="bulletin_unknown")

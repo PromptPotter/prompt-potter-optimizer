@@ -6,9 +6,9 @@ from typing import Annotated, Literal, Self
 from pydantic import AfterValidator, Field, model_validator
 
 from promptpotter.domain.bench import BenchReading, BenchScore, BenchSubject
-from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.cycle_paths import ArmKey, CycleHop
 from promptpotter.domain.fitness_fold import FoldBasis
-from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState
+from promptpotter.domain.paired_reading import PairedReading, ReadingState
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.scoring import LedgerCell

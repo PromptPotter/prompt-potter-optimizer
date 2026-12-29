@@ -1,4 +1,4 @@
-import { evidenceRead } from "@/lib/api/reads";
+import { evidenceRead } from "@/lib/api/campaign-reads";
 import type { Evidence } from "@/lib/api/types";
 import { useRead } from "@/lib/hooks/useRead";
 import type { ReadResult } from "@/lib/read-cache";

@@ -1,6 +1,6 @@
 import { useCallback, useMemo } from "react";
 import { samePin, type Pin } from "@/lib/address";
-import { pinnedRead, pinSubject, servedSubject } from "@/lib/api/reads";
+import { pinnedRead, pinSubject, servedSubject } from "@/lib/api/campaign-reads";
 import type { Evidence, PairwiseComparison, SubjectReading } from "@/lib/api/types";
 import { candidateAt, originAt, originOf } from "@/lib/derivations";
 import { useViewedLineage } from "@/lib/state/lineage";

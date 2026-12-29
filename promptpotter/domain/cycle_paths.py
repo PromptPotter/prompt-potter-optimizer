@@ -59,6 +59,8 @@ class CycleHop(FrozenModel):
 
 
 CyclePath = tuple[CycleHop, ...]
+# An individual's content id; a proposal rejected before it cost a cell is keyed by its slot.
+ArmKey = NewType("ArmKey", str)
 
 
 def encode_cycle_path(path: CyclePath) -> str:

@@ -13,10 +13,11 @@ from pydantic import BaseModel
 
 from promptpotter.domain.bench import BenchReading
 from promptpotter.domain.connector import MeasuredUnit, unit_count
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.dashboard_rows import Candidate
 from promptpotter.domain.export import ExportTier, PromptExport, SentRequest
 from promptpotter.domain.hierarchy import HierarchyCandidate, HierarchyCycle, HierarchyRound
-from promptpotter.domain.paired_reading import ArmKey, ReadPair, level_said
+from promptpotter.domain.paired_reading import ReadPair, level_said
 from promptpotter.domain.treatment import Treatment
 from promptpotter.domain.verification import VERIFY_STRATEGY_LABELS, VerifyReading
 from promptpotter.shared.errors import ConflictError

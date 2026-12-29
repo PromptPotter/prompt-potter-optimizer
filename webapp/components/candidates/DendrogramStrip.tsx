@@ -1,10 +1,10 @@
 import { memo, useMemo } from "react";
 import { cx } from "@/lib/cx";
-import type { PlotAxis } from "@/lib/derivations";
 import type { HierarchyCycle } from "@/lib/api/types";
 import { cssPct } from "@/lib/format";
+import type { PlotAxis } from "@/lib/plot-axis";
 import { useStableContent } from "@/lib/stable";
-import { PlotLinks, pressable } from "@/components/ui";
+import { pressable } from "@/components/ui";
 import type { CandidateBar } from "@/lib/types";
 import { paired, pairedRow, type PairedRow } from "./lineage-tree";
 
@@ -33,7 +33,13 @@ export const DendrogramStrip = memo(function DendrogramStrip({
 }: Props) {
   return (
     <>
-      <PlotLinks beams={geo.beams} stubs={geo.stubs} />
+      {/* Each link a beam at its row and the stubs that reach it. */}
+      {geo.beams.map((b) => (
+        <line key={b.key} className={cx("cand-dendro-link", b.variant)} x1={cssPct(b.x1f)} y1={b.y} x2={cssPct(b.x2f)} y2={b.y} />
+      ))}
+      {geo.stubs.map((t, i) => (
+        <line key={i} className={cx("cand-dendro-link", t.variant)} x1={cssPct(t.xf)} y1={t.y1} x2={cssPct(t.xf)} y2={t.y2} />
+      ))}
       {/* Index in the key: a repair re-measures without re-minting, so two bars can share an address. */}
       {geo.nodes.map((n, i) => {
         if (n.address === null) return null;

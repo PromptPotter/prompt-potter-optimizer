@@ -6,7 +6,7 @@ from promptpotter.application.mask.load import load_mask_record
 from promptpotter.application.mask.record import MaskRecord
 from promptpotter.application.optimizer_contract import NODE_MEMBERS, Eliminator
 from promptpotter.domain.arms import ArmState, is_electable, is_leader_eligible
-from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Lens, Subject, lens_part
+from promptpotter.domain.cycle_paths import ArmKey, CycleHop, CyclePath, Lens, Subject, lens_part
 from promptpotter.domain.fitness_fold import role_level
 from promptpotter.domain.hierarchy import (
     CandidateFacts,
@@ -25,7 +25,7 @@ from promptpotter.domain.hierarchy import (
     map_entries,
     rank_moves,
 )
-from promptpotter.domain.paired_reading import ArmKey, Estimate
+from promptpotter.domain.paired_reading import Estimate
 from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.domain.round import Round
 from promptpotter.domain.scoring import NO_CELLS

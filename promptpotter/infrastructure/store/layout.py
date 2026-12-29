@@ -1,20 +1,11 @@
-from collections.abc import Iterator
 from dataclasses import dataclass
-from pathlib import Path, PurePath
+from pathlib import Path
 from typing import Literal
 
 from pydantic import TypeAdapter
 
 from promptpotter.domain.campaign import Campaign
-from promptpotter.domain.cycle_paths import (
-    HOP_SEP,
-    ID_COMPONENT_RE,
-    INNER_TREES_DIR,
-    CycleHop,
-    CyclePath,
-    WorkspaceDir,
-    validate_path_component,
-)
+from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir, validate_path_component
 from promptpotter.domain.dataset_name import validate_dataset_name
 from promptpotter.domain.export import PromptExport, parse_prompt_export
 from promptpotter.infrastructure.store.file_kinds import LEDGER, LayoutFile, Leaf, Opaque, Parsed, layout_files
@@ -26,6 +17,7 @@ from promptpotter.infrastructure.store.io import (
     LEDGER_FILE,
     READOUT_FILE,
 )
+from promptpotter.infrastructure.store.root import in_inner_tree, inner_tree_dir, tenant_workspace
 from promptpotter.shared.identity import IdentityContext
 
 
@@ -38,10 +30,6 @@ def dataset_id_prefix(name: str) -> str:
 def dataset_of_campaign_id(campaign_id: str) -> str:
     """The dataset a campaign id names: its `dataset_id_prefix`, then ``__`` and its own suffix."""
     return campaign_id.rpartition("__")[0].replace(".", "/")
-
-
-def tenant_workspace(projects_root: Path, tenant_id: str) -> WorkspaceDir:
-    return WorkspaceDir(projects_root / validate_path_component(tenant_id))
 
 
 ArchiveHomeOwner = Literal["tenant", "install"]
@@ -108,49 +96,6 @@ def cycle_ledgers(campaign_root: Path) -> list[Path]:
 def cycle_dir_for(tenant_root: WorkspaceDir, hop: CycleHop) -> Path:
     campaign_root = campaign_root_dir_for(tenant_root, hop.campaign_id)
     return campaign_cycles_dir(campaign_root) / validate_path_component(hop.cycle_id)
-
-
-def inner_trees_dir(projects_root: Path) -> Path:
-    """The flat registry of every inner tree, beside the account trees: takes the HOME's projects root (an inner
-    tree's own ``projects_root`` is one of its entries)."""
-    return projects_root.parent / INNER_TREES_DIR
-
-
-def in_inner_tree(path: PurePath) -> bool:
-    return INNER_TREES_DIR in path.parts
-
-
-# An inner tree is named by the path of the cycle that owns it, ids paired on the cycle-path grammar's one
-# Windows-legal separator: `.inner/<campaign>~<cycle>[~<campaign>~<cycle>…]/<tenant>/`. One segment, so it is a
-# workspace (`io.py::WORKSPACE_SHAPES`); no id holds the separator, so the name reads back as its owner and no file
-# names it. The full path, since an inner campaign's ids are content-addressed and repeat under two owners.
-def inner_tree_dir(projects_root: Path, owner: CyclePath) -> Path:
-    ids = (validate_path_component(i) for hop in owner for i in (hop.campaign_id, hop.cycle_id))
-    return inner_trees_dir(projects_root) / HOP_SEP.join(ids)
-
-
-def inner_tree_owner(tree_dir: Path) -> CyclePath | None:
-    """The owner path *tree_dir*'s name spells; ``None`` for a name that spells none, a tree every caller KEEPS."""
-    ids = tree_dir.name.split(HOP_SEP)
-    if len(ids) % 2 or not all(ID_COMPONENT_RE.fullmatch(i) for i in ids):
-        return None
-    return tuple(CycleHop(campaign_id=c, cycle_id=y) for c, y in zip(ids[::2], ids[1::2], strict=True))
-
-
-def inner_trees(projects_root: Path) -> Iterator[tuple[Path, CyclePath | None]]:
-    """THE walk of the registry: each inner tree's directory, sorted, and the owner path it names."""
-    registry = inner_trees_dir(projects_root)
-    for tree in sorted(registry.iterdir()) if registry.is_dir() else ():
-        if tree.is_dir():
-            yield tree, inner_tree_owner(tree)
-
-
-def inner_parts(projects_root: Path, tenant_id: str) -> Iterator[tuple[Path, CyclePath]]:
-    """The tenant's part of each inner tree (`.inner/<owner>/<tenant>`) and the owner path it names; a tree whose name
-    spells no owner is no tenant's."""
-    for tree, owner in inner_trees(projects_root):
-        if owner is not None and (part := tree / tenant_id).is_dir():
-            yield part, owner
 
 
 def inner_cycle_ledgers(ledger: Path) -> list[Path]:

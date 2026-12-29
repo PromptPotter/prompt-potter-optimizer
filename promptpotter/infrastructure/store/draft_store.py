@@ -17,7 +17,7 @@ from promptpotter.infrastructure.store.io import (
     write_bytes,
 )
 from promptpotter.infrastructure.store.layout import CycleLayout, draft_claim_path, draft_dir_for, draft_dirs
-from promptpotter.infrastructure.store.read_model import read_file
+from promptpotter.infrastructure.store.lines import read_file
 from promptpotter.shared.errors import ConflictError, NotFoundError
 
 DRAFT_FILE = "draft.json"

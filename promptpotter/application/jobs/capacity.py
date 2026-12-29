@@ -2,7 +2,7 @@ from enum import StrEnum
 
 from promptpotter.config.settings import settings
 from promptpotter.infrastructure.identity.accounts import is_host_account
-from promptpotter.infrastructure.store.user_store import OPENING_RUN_LIMIT, User
+from promptpotter.infrastructure.identity.user_store import OPENING_RUN_LIMIT, User
 from promptpotter.shared.worded import Worded
 
 

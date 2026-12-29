@@ -7,10 +7,11 @@ from promptpotter.domain.cell_bindings import CELL_BINDINGS
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.fitness_fold import CELL_CHANNELS, cell_channels_of, mean_level
 from promptpotter.domain.l4.proxies import INNER_CELL_BINDINGS
-from promptpotter.domain.paired_reading import Estimate, EstimateForm, MeasurandUnit
+from promptpotter.domain.paired_reading import Estimate, EstimateForm
 from promptpotter.domain.read_inputs import MEASURAND
 from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.strict_model import StrictModel
+from promptpotter.domain.units import MeasurandUnit
 from promptpotter.shared.errors import BadRequestError
 from promptpotter.shared.statistics import paired_mean_t
 

@@ -19,13 +19,14 @@ from promptpotter.config.paths import PACKAGE_ROOT
 from promptpotter.domain.arms import ArmPosition, Concluded, Proposal, Proposed, Replied, ReplyItem, arm_end
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import ArmGateMode, Estimand, Knob
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.evaluator import PartText
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.opt_search_point import OptSearchPoint, VariationMode
 from promptpotter.domain.optimizer_state import StatePart, StateSlice
 from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
-from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState, ReadPair, UnreadPair
+from promptpotter.domain.paired_reading import PairedReading, ReadingState, ReadPair, UnreadPair
 from promptpotter.domain.phase_acts import Coupling, StepFact
 from promptpotter.domain.pipeline_params import lay_nodes, node_config_path
 from promptpotter.domain.pipeline_schema import (

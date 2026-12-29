@@ -25,9 +25,9 @@ from promptpotter.infrastructure.identity.oidc import (
     load_provider_config,
 )
 from promptpotter.infrastructure.identity.tokens import TOKEN_CHARS, TOKEN_PREFIX, ApiToken, account_tokens, token_of
+from promptpotter.infrastructure.identity.user_store import USER_FILE, User, UserStore, read_accounts
 from promptpotter.infrastructure.store.io import move_tree
-from promptpotter.infrastructure.store.layout import tenant_workspace
-from promptpotter.infrastructure.store.user_store import USER_FILE, User, UserStore, read_accounts
+from promptpotter.infrastructure.store.root import tenant_workspace
 from promptpotter.shared.errors import UnauthorizedError
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.identity import (
