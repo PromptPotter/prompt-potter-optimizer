@@ -632,14 +632,15 @@ def served_dashboard(
         banked["backpressure"] = ServedBackpressure.at(held, time.time())
     book, subject = stores.commands.book(), stores.campaigns.subject(hop)
     acting = {asked.candidate_id: by for by, asked in book.acting(subject, VerifyCandidatePayload)}
-    # The closed series' version, each part the version of an aggregate held, none a copy of a closed round: the
-    # fold's count of closes and lines moving a closed arm's sends, the checks a closed arm carries (an orphaned one
-    # among them), each closed round's bill, which a late bill on the account's book and an inner run's ledger move,
-    # the samples the line compares on, why no arm of it is verified now, else what the ceiling leaves one, and which
-    # command verifies which.
+    unfiled = state.unfiled()
+    # The closed series' version, each part the version of an aggregate held, none a copy of a closed round: the log's
+    # where each closed, each closed arm's sends, the checks a closed arm carries (an orphaned one among them), each
+    # closed round's bill, which a late bill on the account's book and an inner run's ledger move, the samples the line
+    # compares on, why no arm of it is verified now, else what the ceiling leaves one, and which command verifies which.
     stamp = stable_hash(
         [
-            state.series_moves,
+            state.closed_at,
+            [row.unreplayed for row in state.line if row.reading.arm.round != unfiled],
             [filed_dump(check) for check in checks],
             [None if (bill := spend.by_round.get(r.round)) is None else str(bill.by_kind) for r in state.rounds],
             compared.positions,
@@ -652,7 +653,6 @@ def served_dashboard(
     checked = {(check.kind, check.arm.key): check for check in checks}
     benched = {check.rows for check in checks if check.kind is MeasurementRole.BENCH}
     at = arms_at(stores, hop)
-    unfiled = state.unfiled()
     observed = _observed(state, live=live)
     # The one arm a skip names: offered while its walk is what it would cut.
     standing = stores.campaigns.standing_rounds(hop, moment=None)

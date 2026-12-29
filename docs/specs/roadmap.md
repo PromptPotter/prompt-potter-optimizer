@@ -123,12 +123,6 @@ An old way that stands beside its replacement leaves with the event named here, 
 ([`backbone-v2.md`](backbone-v2.md) § Law 3). A landing that brings a new way deletes the old one, or adds its line here.
 KEY: it moves an optimizer's key, so all of these land together, before the next paid round.
 
-**At once: nothing holds it.**
-
-| Old way | What replaced it | Root |
-|---|---|---|
-| two counts of "has this moved" beside a log's own version | `FoldedLogs.version` | R25 |
-
 **When a comparison is read, or the operator picks.** The landing that files the answer deletes the loser.
 
 | Old way | Against | What is owed |
