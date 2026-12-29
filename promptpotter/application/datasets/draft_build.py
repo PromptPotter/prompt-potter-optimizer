@@ -79,9 +79,10 @@ class HeldFile(StrictModel):
 
     filename: str
     rows_left_out: int = Field(description="How many inputs of the rows it quoted, which no model reads there.")
-    block_set: str | None = Field(
-        description="What `block_pool.active` names it by, where it is a set of prompt blocks; the model reads none of it."
+    kept: str = Field(
+        description="The name it is kept under, by which `block_pool.active` takes a set of prompt blocks."
     )
+    block_set: bool = Field(description="Whether it is such a set; the model reads none of it.")
 
 
 class SetupRow(Setting):
@@ -297,7 +298,7 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         goal=None if source.connector.self_optimization else RunGoal.of(config),
         pipeline=resolve_pipeline_for_draft(stores, draft, pipeline),
         answer_terms_size=len(draft.answer_terms),
-        files=[HeldFile(**file.model_dump(exclude={"text"})) for file in draft.files],
+        files=[HeldFile(**file.model_dump(include=set(HeldFile.model_fields))) for file in draft.files],
         active_steps=active,
         connectors=[ConnectorChoice(name=n, says=c.says) for n, c in upload_choices().items()] if upload else [],
         modes=modes,

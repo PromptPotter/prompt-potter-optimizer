@@ -585,6 +585,10 @@ class PipelineNode(FrozenModel):
         return () if self.prompt_info is None else self.prompt_info.fields
 
     @property
+    def rewrite_field(self) -> str | None:
+        return None if self.prompt_info is None else self.prompt_info.rewrite_field
+
+    @property
     def authored_prompt_fields(self) -> tuple[str, ...]:
         """The ones an individual may set: every declared field its reply form does not supply."""
         return tuple(f for f in self.prompt_fields if f != REPLY_FORM_FIELD or not self.reply_form)

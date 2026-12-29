@@ -12,7 +12,7 @@ from promptpotter.domain.connector import ConnectorName
 from promptpotter.domain.cycle_paths import CycleAddress
 from promptpotter.domain.draft_edit import EditDraftPatch, StartAsked
 from promptpotter.domain.origin_provenance import Provenance
-from promptpotter.domain.pipeline_schema import PipelineSchema
+from promptpotter.domain.pipeline_schema import ANSWER_FIELDS_KEY, OUTPUT_SCHEMA_KEY, PipelineSchema
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import OperatorInputError
@@ -130,8 +130,10 @@ class DroppedFile(FrozenModel):
     text: str
     # The inputs of the rows it quoted, left out of its text: a held-out one may be among them.
     rows_left_out: int
-    # A set of prompt blocks (`pool.py::read_blocks`), which that model reads nothing of: the name it is kept under.
-    block_set: str | None
+    # The kept file's name, whose own text is laid where it is the prompt in use.
+    kept: str
+    # Whether it is a set of prompt blocks (`pool.py::read_blocks`), which that model reads nothing of.
+    block_set: bool
 
 
 class HeldDraft(FrozenModel):
@@ -151,6 +153,15 @@ class HeldDraft(FrozenModel):
     field_provenance: dict[str, Provenance] = Field(description="By checklist field id; none mints until `confirmed`.")
     origin_prompts: dict[str, dict[str, str]] = Field(description="Per active step, its origin prompt's fields.")
     start: StartAsked = Field(description="What its Start runs under.")
+
+    @property
+    def own_prompt(self) -> bool:
+        """Its starting prompt is a person's, typed or brought: no turn writes it."""
+        return self.field_provenance.get("origin_prompts") is Provenance.CONFIRMED and self.authored_prompts()
+
+    def authored_prompts(self) -> bool:
+        # Wiped strings count as blank: emptied fields read unauthored, as an empty map does.
+        return any(t.strip() for fields in self.origin_prompts.values() for t in fields.values())
 
 
 class DraftFile(HeldDraft):
@@ -209,10 +220,6 @@ class DraftFile(HeldDraft):
         assert self.raw_task_description is not None, "a Start passed a gate holding no task"
         return self.raw_task_description
 
-    def authored_prompts(self) -> bool:
-        # Wiped strings count as blank: emptied fields read unauthored, as an empty map does.
-        return any(t.strip() for fields in self.origin_prompts.values() for t in fields.values())
-
     def committed_prompts(self, chain: PipelineSchema) -> dict[str, dict[str, str]]:
         """Over the *chain* the draft runs. The raw task, where held, seeds `instruction` only on a chain
         of ONE prompt node that declares it, and only where that node holds no authored text."""
@@ -227,12 +234,18 @@ class DraftFile(HeldDraft):
         return committed
 
     def patch(self, provenance: dict[str, Provenance] | None = None, **changes: object) -> DraftFile:
-        """Another target column clears what was said of the old one's answers."""
-        retargeted = changes.get("column_ground_truth", self.column_ground_truth) != self.column_ground_truth
+        """Another target column clears what was said of the old one's answers, and a reply's field of its name is graded."""
+        truth = changes.get("column_ground_truth", self.column_ground_truth)
+        if truth != self.column_ground_truth:
+            config: Any = changes.get("config", self.config)
+            overlay = dict(config.get("pipeline_overlay") or {})
+            for name, call in overlay.items():
+                if truth in (call.get(OUTPUT_SCHEMA_KEY) or {}).get("properties", ()):
+                    overlay[name] = {**call, ANSWER_FIELDS_KEY: [truth]}
+            changes = {"fixed_answers": None, **changes, "config": {**config, "pipeline_overlay": overlay}}
         return self.model_copy(
             update={
                 "updated_at": utcnow_iso(),
-                **({"fixed_answers": None} if retargeted else {}),
                 "field_provenance": {**self.field_provenance, **(provenance or {})},
                 **changes,
             }

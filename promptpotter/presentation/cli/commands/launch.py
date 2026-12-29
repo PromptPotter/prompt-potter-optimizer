@@ -351,6 +351,8 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
             with checkin_readout(dispatcher.stores, draft_id, _SINK):
                 resolved = (await dispatcher.answer(campaign_acts.resolve_origin, resolve)).result
             turn, draft = resolved.resolution, resolved.draft
+        if draft.held.own_prompt:
+            logger.info("Starting prompt: your prompt, as it stands")
         # No one is asked here, so what the rows propose, or the turn in their place, is laid and said; `--set` says
         # otherwise.
         said = [] if turn is None else [c for c in turn.raised if (row := checklist_field(c.field)) and row.by_rows]

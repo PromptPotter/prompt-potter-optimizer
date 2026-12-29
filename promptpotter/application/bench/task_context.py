@@ -1,7 +1,7 @@
 """Read resolves tenant-then-install; a decomposition always lands in tenant."""
 
-from collections.abc import Iterable, Mapping
-from typing import Any, ClassVar, NamedTuple
+from collections.abc import Iterable, Mapping, Sequence
+from typing import Any, ClassVar, Literal, NamedTuple
 
 from pydantic import Field, ValidationInfo, create_model, model_validator
 from pydantic.json_schema import SkipJsonSchema
@@ -60,6 +60,7 @@ class CheckinOutput(OptimizerResponseModel):
     offered: ClassVar[tuple[str, ...]] = PROMPT_FIELDS
 
     # Field order is GENERATION order; optional and trailing, a constrained decoder skips a field.
+    prompt_file: SkipJsonSchema[str] = ""
     persona: str = ""
     task_intent: str
     answer_format: str = Field(
@@ -81,7 +82,7 @@ class CheckinOutput(OptimizerResponseModel):
 
     @model_validator(mode="after")
     def _check_the_starting_prompt(self, info: ValidationInfo) -> CheckinOutput:
-        if info.context is FILED:
+        if info.context is FILED or self.prompt_file:
             return self
         # Never a wire `maxLength`: a constrained decoder honours that by cutting mid-sentence.
         problems = [
@@ -106,21 +107,24 @@ assert set(PROMPT_FIELDS) <= set(CheckinOutput.model_fields)
 REPLY_KINDS.files("bench.checkin", CheckinOutput)
 
 
-_SPLICE_FIELDS = ("upstream_context", "downstream_context")
+SPLICE_FIELDS = ("upstream_context", "downstream_context")
 
 
-def checkin_output(prompt_fields: Iterable[str]) -> type[CheckinOutput]:
-    """A slot for each prompt field a node declares, so a chain bearing none offers the model none; the splice framing
-    only where ONE node declares its target (`scored_prompts`). A hidden slot keeps its place and reads empty."""
+def checkin_output(prompt_fields: Iterable[str], files: Sequence[str] = ()) -> type[CheckinOutput]:
+    """A slot for each prompt field a turn may write, so a chain bearing none offers the model none; the splice framing
+    only where ONE node declares its target (`scored_prompts`); `prompt_file` where one of *files* may be the prompt. A
+    hidden slot keeps its place and reads empty."""
     declared = list(prompt_fields)
     offered = tuple(f for f in PROMPT_FIELDS if f in declared)
-    if offered == PROMPT_FIELDS and declared.count("problem_description") == 1:
-        return CheckinOutput
     hidden: dict[str, Any] = {name: (SkipJsonSchema[str], "") for name in PROMPT_FIELDS if name not in offered}
+    hidden["prompt_file"] = (SkipJsonSchema[str], Field(default="", max_length=0))
+    if files:
+        said = "The file that is a prompt already in use for this task; empty where none is."
+        hidden["prompt_file"] = (Literal["", *files], Field(description=said))
     if declared.count("problem_description") != 1:
         # Excluded from the dump the framing commits: a hidden splice reads empty.
         splices: dict[str, Any] = {
-            name: (SkipJsonSchema[str], Field(default="", exclude=True)) for name in _SPLICE_FIELDS
+            name: (SkipJsonSchema[str], Field(default="", exclude=True)) for name in SPLICE_FIELDS
         }
         unspliced = create_model(
             "CheckinTaskContext", __base__=CheckinTaskContext, __doc__=CheckinTaskContext.__doc__, **splices

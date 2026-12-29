@@ -2,7 +2,7 @@ import asyncio
 from typing import Any, Literal
 
 from promptpotter import connectors
-from promptpotter.application.datasets.checkin_files import with_files
+from promptpotter.application.datasets.checkin_files import answer_shape, with_files
 from promptpotter.application.datasets.draft_build import drafted_parts
 from promptpotter.application.datasets.draft_campaign import PREVIEW_ROWS, draft_modes, mode_exclusions
 from promptpotter.application.datasets.startability import checkin_rows, draft_bank, labelled_rows
@@ -59,15 +59,13 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         if "basis" in changes
         else held
     )
-    if patch.origin_prompts is not None:
-        changes["origin_prompts"] = patch.origin_prompts
     if patch.start is not None:
         changes["start"] = laid_start(draft.start, patch.start)
     if (library := await _answer_terms(stores, draft, patch)) is not None:
         changes["answer_terms"] = library
     if patch.files is not None:
         files, new = await asyncio.to_thread(with_files, stores, draft, patch.files), {f.filename for f in patch.files}
-        told = any(file.block_set is None for file in files if file.filename in new)
+        told = any(not file.block_set for file in files if file.filename in new)
         changes |= {"files": files, "unread": draft.unread or told}
 
     _columns(draft, patch, changes, provenance)
@@ -92,10 +90,18 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         config = source.layers._replace(campaign=config).addressed()
     if patch.mode is not None:
         config = _picked_mode(changes, draft, config, patch.mode, served, was.declared)
-    if patch.node_output is not None:
-        if (declared := was.chain.get_node(patch.node_output.node)) is None:
-            raise OperatorInputError(f"patch.node_output.node {patch.node_output.node!r} is no node of the pipeline.")
-        config = _authored_contract(config, was.params, patch.node_output, declared)
+    if patch.origin_prompts is not None:
+        changes["origin_prompts"] = patch.origin_prompts
+        provenance["origin_prompts"] = Provenance.CONFIRMED
+    output = patch.node_output
+    if output is None and (shape := answer_shape(patch.files or ())) and (scored := was.chain.scored_node):
+        truth = changes.get("column_ground_truth", draft.column_ground_truth)
+        said = {"node": scored.name, "output_schema": shape, "answer_fields": [truth] if truth else None}
+        output = OperatorInputError.validating(NodeOutputEdit, said, under=("files",))
+    if output is not None:
+        if (declared := was.chain.get_node(output.node)) is None:
+            raise OperatorInputError(f"patch.node_output.node {output.node!r} is no node of the pipeline.")
+        config = _authored_contract(config, was.params, output, declared)
     if isinstance(draft.basis, UploadBasis) and changes.keys() & {"column_query", "column_ground_truth"}:
         config = _drafted_evaluator(stores, draft.patch(provenance, **changes), config, was)
     if config != draft.config:
