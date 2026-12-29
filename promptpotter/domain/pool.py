@@ -51,6 +51,8 @@ class PoolEntry(FrozenModel):
     # A block's leads with its field (`entry_id`); a shot's is its sample key.
     id: str
     text: str
+    # The set or campaign `block_pool.active` kept a block of; a shot has none.
+    source: str = ""
 
     @property
     def field(self) -> str:

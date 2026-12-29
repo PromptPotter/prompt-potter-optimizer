@@ -27,7 +27,7 @@ export function SubjectDiff({ arm, first, address }: { arm: ServedArm; first: St
             )}
           </div>
           {held.changes?.length === 0 && <p className="text-dim-sm">Nothing: the two are alike.</p>}
-          <ChangeList changes={held.changes ?? []} />
+          <ChangeList changes={held.changes ?? []} written={held.written} />
         </section>
       )}
       <details open={!held}>

@@ -7,10 +7,10 @@ from factories import defaulted_config, fact_root, samples
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import BankPartition, DatasetSplit, partition_bank
 from promptpotter.domain.campaign_config import CampaignConfig
-from promptpotter.domain.opt_search_point import Variation
+from promptpotter.domain.opt_search_point import Author, Variation
 from promptpotter.infrastructure.store.dataset_access import shipped_defaults
 
-_L1 = Variation(node="potter:l1_generate", mode="llm")
+_L1 = Variation(by=Author(kind="step", name="potter:l1_generate"))
 
 
 # A panel's `inner_campaign` that reads a held-out lift: two rounds, a bench graded at the end,
