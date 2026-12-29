@@ -1,7 +1,7 @@
 import { useViewed } from "@/lib/state/workspace";
 import { cx } from "@/lib/cx";
 import { ActButton } from "@/components/act/ActMenu";
-import { Said } from "@/components/ui";
+import { ChangeList, Said } from "@/components/ui";
 import type { ActivityDecision, Said as SaidRow } from "@/lib/api/types";
 
 export function LiveSegment({
@@ -54,11 +54,12 @@ export function LiveSegment({
               )}
             />
           </div>
-          {decision.facts.length > 0 ? (
+          {decision.drafts.length > 0 ? (
             <ul className="chat-decision-verdict">
-              {decision.facts.map((f) => (
-                <li key={f.key}>
-                  <Said tone={f.tone} label={f.label} value={f.value} sub={f.sub} detail={f.detail} />
+              {decision.drafts.map(({ said, changed_from }) => (
+                <li key={said.key} className="stack-4">
+                  <Said tone={said.tone} label={said.label} value={said.value} detail={said.detail} />
+                  <ChangeList changes={changed_from[0]?.changes ?? []} />
                 </li>
               ))}
             </ul>

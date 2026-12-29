@@ -28,6 +28,7 @@ from promptpotter.application.served_dashboard import ServedDashboard, WarmingDa
 from promptpotter.application.views.render.export import ExportFiles, ExportProvenance, export_files
 from promptpotter.config.settings import APP_VERSION
 from promptpotter.domain.arm_reading import ArmReading
+from promptpotter.domain.change import change_text, changed_from
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject
@@ -156,6 +157,11 @@ def export_cycle(stores: Stores, path: CyclePath, tier: ExportTier) -> ExportFil
         prompt=best_prompt(cycle.stores, at, alone=True) if tier == "prompt" else None,
         answered=answered,
         candidate=candidate,
+        changed={
+            key: change_text(changed_from(arm.state, rounds.through(n)))
+            for n, held in rounds.held.items()
+            for key, arm in held.arms.items()
+        },
     )
 
 

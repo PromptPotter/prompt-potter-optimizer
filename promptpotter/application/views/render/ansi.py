@@ -1,5 +1,5 @@
 from collections.abc import Iterator, Mapping, Sequence
-from itertools import groupby
+from itertools import chain, groupby
 from typing import assert_never
 
 from promptpotter.application.views.render.primitives import (
@@ -20,7 +20,7 @@ from promptpotter.application.views.render.primitives import (
 )
 from promptpotter.domain.arms import ArmState
 from promptpotter.domain.bench import BENCH_HEADLINE
-from promptpotter.domain.change import Change, changed_from
+from promptpotter.domain.change import Change, ChangedFrom, changed_from
 from promptpotter.domain.failures import COLLAPSE_WORDS, collapse_counts, collapse_reason
 from promptpotter.domain.paired_reading import READING_STATE_INFO, level_said, level_text
 from promptpotter.domain.phase_acts import (
@@ -130,13 +130,18 @@ def render_population(
         for state in changed_from(arm, held)[:1]:
             nothing = ": nothing" if state.changes == [] else ""
             out.append(_node_line(f"{BOLD}{arm.label}{RESET} changed from {state.said}{nothing}"))
-            out.extend(_node_line(line) for change in state.changes or () for line in _change_lines(change))
+            out.extend(map(_node_line, change_lines([state])))
     return "\n".join(out)
 
 
 _CHANGE_INK = {"same": ("", " "), "gone": (RED, "-"), "new": (YELLOW, "+")}
 # The most lines of a changed run printed; the page opens the rest.
 _CHANGE_RUN = 8
+
+
+def change_lines(states: Sequence[ChangedFrom]) -> Iterator[str]:
+    """Against the first of *states* alone: a candidate's parent."""
+    return chain.from_iterable(_change_lines(change) for state in states[:1] for change in state.changes or ())
 
 
 def _change_lines(change: Change) -> Iterator[str]:

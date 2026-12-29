@@ -6,6 +6,7 @@ from typing import Annotated, Any, ClassVar, Literal
 from pydantic import Field
 
 from promptpotter.domain.bench import BenchColumn
+from promptpotter.domain.change import Change, moved_text
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.evaluator import BoundValue
@@ -23,26 +24,18 @@ from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.treatment import Treatment
 
 
-class MovedDefault(FrozenModel):
-    """One leaf this launch lays other than the launch before filed it; ``None`` where a side lays none."""
-
-    path: str
-    filed: Any
-    now: Any
-
-
 class DefaultsDrift(FrozenModel):
     """What the run's treatment lays that moved since the launch before, so this launch runs today's
     value under the same declaration, whose bench defaults it filed; filed at that launch alone."""
 
     # Each leaf of the optimizer's manifest (`RunWiringRecord.manifest_laid`) that moved.
-    manifest: list[MovedDefault]
+    manifest: list[Change]
     # Each other part of the treatment that differs, of which no value is filed: a prompt hash, `behaviour`.
     parts: list[str]
 
     def moved(self) -> list[str]:
-        """Each leaf that moved, filed → now, and each other part of the treatment that did."""
-        return [*(f"{leaf.path}: {leaf.filed!r} → {leaf.now!r}" for leaf in self.manifest), *self.parts]
+        """Each leaf and each other part of the treatment that moved, in words."""
+        return [*map(moved_text, self.manifest), *self.parts]
 
 
 class BackendRevision(FrozenModel):

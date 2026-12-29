@@ -2,6 +2,7 @@
 // old, arrow, new. The sign is text, so a copy and a screen reader carry it; the colour only helps.
 import type { Change } from "@/lib/api/types";
 import { cx } from "@/lib/cx";
+import { promptFieldLabel } from "@/lib/derivations";
 import s from "./Changed.module.css";
 
 type Line = Change["lines"][number];
@@ -25,16 +26,24 @@ function runsOf(lines: readonly Line[]): Line[][] {
   return runs;
 }
 
-export function Changed({ change }: { change: Change }) {
-  const { kind, lines } = change;
+export function ChangedValue({ was, now }: Record<"was" | "now", string | undefined>) {
+  const unset = <span className={s.unset}>not set</span>;
+  return (
+    <span className={s.value}>
+      {was ? <del>{was}</del> : unset}
+      <span aria-hidden="true"> → </span>
+      {now ? <ins>{now}</ins> : unset}
+    </span>
+  );
+}
+
+function Changed({ change: { kind, lines } }: { change: Change }) {
   if (lines.every((l) => l.sign === "same")) return <p className="text-dim-sm">Only its spacing changed.</p>;
   const [gone, come] = (["gone", "new"] as const).map((sign) => lines.filter((l) => l.sign === sign));
   if (kind === "config" && gone!.length <= 1 && come!.length <= 1 && gone!.length + come!.length === lines.length) {
     return (
-      <p className={s.value}>
-        {gone![0] ? <del>{gone![0].text}</del> : <span className={s.unset}>not set</span>}
-        <span aria-hidden="true"> → </span>
-        {come![0] ? <ins>{come![0].text}</ins> : <span className={s.unset}>not set</span>}
+      <p className={s.lead}>
+        <ChangedValue was={gone![0]?.text} now={come![0]?.text} />
       </p>
     );
   }
@@ -56,4 +65,24 @@ export function Changed({ change }: { change: Change }) {
       })}
     </div>
   );
+}
+
+const nodeOf = (at: string) => at.slice(0, at.lastIndexOf("."));
+
+export function ChangeList({ changes }: { changes: readonly Change[] }) {
+  const spans = new Set(changes.map((c) => nodeOf(c.at))).size > 1;
+  return changes.map((change) => {
+    const node = nodeOf(change.at);
+    const key = change.at.slice(node.length + 1);
+    return (
+      <div key={change.at} className="stack-4">
+        <span className="text-dim-sm">
+          {spans && `${node} · `}
+          <strong>{change.kind === "config" ? key : promptFieldLabel(key)}</strong>
+          {change.by && ` · ${change.by}`}
+        </span>
+        <Changed change={change} />
+      </div>
+    );
+  });
 }
