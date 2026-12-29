@@ -216,9 +216,7 @@ def line_spans(stores: Stores, evaluator: Evaluator, hop: CycleHop) -> list[Line
     listed = {index.cycle_id: index for _, index in stores.campaigns.campaign_cycles(hop.campaign_id)}
     return [
         LineSpan(
-            closed_rounds(stores, at, evaluator, moment=None),
-            index.cut_round,
-            None if index.fork is None else index.fork.trigger,
+            closed_rounds(stores, at, evaluator), index.cut_round, None if index.fork is None else index.fork.trigger
         )
         for cycle_id in (*supersede_walk(hop.cycle_id, listed.get).behind, hop.cycle_id)
         for at, index in ((CycleHop(campaign_id=hop.campaign_id, cycle_id=cycle_id), listed[cycle_id]),)

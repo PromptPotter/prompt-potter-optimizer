@@ -225,7 +225,7 @@ function remember(viewed: ViewedCycle | null, subject: ViewedSubject): void {
 
 // The viewed cycle's dashboard as the reconciler reads it: the descriptor its panes share.
 const viewedDashRead = (screen: Address, viewed: ViewedCycle | null) =>
-  viewed && dashboardRead(viewed.address, chosenOf(screen.subject)?.at ?? null, screen.keys.samples);
+  viewed && dashboardRead(viewed.address, screen.keys.samples);
 
 // A lens the viewed cycle's served criterion already is asks nothing: sent, it re-scores the tree.
 // Judged in the commit that lands the cycle's dashboard, or the move's own where it is cached.
@@ -361,8 +361,8 @@ export function arrange(families: readonly FamilyId[]): void {
   commit({ screen: { ...screen, views }, reveal: last ? { family: last } : reveal });
 }
 
-// The pick's one writer: a candidate's served address, on the cycle it ran on, keeping the moment while
-// that stays the viewed one; null unpicks.
+// The pick's one writer: a candidate's served address, on the cycle it ran on, keeping the pressed step
+// while that stays the viewed one; null unpicks.
 export function pickCandidate(next: string | null): void {
   const { viewed, screen } = store.get();
   const to = next?.slice(0, next.indexOf("/")) ?? viewed?.address;
@@ -370,7 +370,7 @@ export function pickCandidate(next: string | null): void {
   navigate({ cycle: to, pick: next, at: to === viewed?.address ? (chosenOf(screen.subject)?.at ?? null) : null });
 }
 
-// A press on a candidate: the held pick is let go and its cycle's head opens, any other is picked.
+// A press on a candidate: the held pick is let go, and the pressed step with it; any other is picked.
 export function pressCandidate(address: string): void {
   const chosen = chosenOf(store.get().screen.subject);
   if (chosen?.pick === address) navigate({ cycle: chosen.cycle });
@@ -452,7 +452,7 @@ export const usePick = (): string | null =>
 export const useCheckin = (): { draftId: string | null } | null =>
   store.useStore((s) => (s.screen.subject !== null && "draftId" in s.screen.subject ? s.screen.subject : null));
 
-// An offset in the viewed LEAF's ledger (`StepFacts.offset`); null is the head.
+// The step pressed on the timeline, by its offset in the viewed LEAF's ledger (`StepFacts.offset`); null is none.
 export const useAt = (): number | null => store.useStore((s) => chosenOf(s.screen.subject)?.at ?? null);
 
 // The subject is one the operator chose, a campaign's line or a cycle, not the active run followed.
@@ -464,12 +464,6 @@ export const useKeys = (): ViewKeys => store.useStore((s) => s.screen.keys);
 export const usePins = (): readonly Pin[] => store.useStore((s) => s.screen.pins);
 export const useReveal = (): { family: FamilyId } | null => store.useStore((s) => s.reveal);
 export const useGoneAddress = (): GoneAddress | null => store.useStore((s) => s.goneAddress);
-
-export function useMomentAt(cycle: string | null): number | null {
-  const at = useAt();
-  const viewed = useViewed();
-  return cycle !== null && viewed?.address === cycle ? at : null;
-}
 
 // What every pipeline graph lights and the one `NodeDetail` shows: the open `node` view's.
 export function useViewedNode(): SelectedNode | null {

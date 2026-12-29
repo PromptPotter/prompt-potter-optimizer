@@ -194,6 +194,6 @@ def untaken_parent(stores: Stores, hop: CycleHop) -> CycleHop | None:
 
 def _left_behind(stores: Stores, hop: CycleHop) -> CycleHop | None:
     """The parent *hop*'s take supersedes (`CycleIndex.supersedes`, the walk's own step back)."""
-    index = stores.campaigns.load(hop, moment=None)
+    index = stores.campaigns.load(hop)
     parent_id = None if index is None else index.supersedes
     return None if parent_id is None else CycleHop(campaign_id=hop.campaign_id, cycle_id=parent_id)

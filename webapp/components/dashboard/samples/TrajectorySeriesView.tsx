@@ -26,7 +26,7 @@ export function SeriesView({
   const { columns } = sorted;
   const { samples: picked } = useKeys();
   const { dash } = useViewedDashboard();
-  const axis = useMemo(() => plotAxis(columns.map((sid) => ({ key: String(sid), round: null, label: String(sid), ahead: false }))), [columns]);
+  const axis = useMemo(() => plotAxis(columns.map((sid) => ({ key: String(sid), round: null, label: String(sid) }))), [columns]);
   const ids: PlotLane = {
     key: "id",
     label: "id",

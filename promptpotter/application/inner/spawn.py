@@ -202,7 +202,7 @@ def _continue_inner_campaign(session: Launch, campaign: Campaign) -> CyclePlan:
     # A rebase retires the root under `superseded_by`; the banked trajectory is its successor's.
     hop = store.live_cycle(campaign.root_hop)
     run = session.store.campaigns.run_state(hop)
-    if store.load(hop, moment=None) is None:
+    if store.load(hop) is None:
         raise CellFaultError("successor_unindexed", {"campaign": campaign.campaign_id, "successor": hop.cycle_id})
     if not run.resumable:
         # Another producer owns it, and two runs writing one cycle is not a measurement.

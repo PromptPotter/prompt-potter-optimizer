@@ -3,10 +3,8 @@
 A fork IS a cycle, hung off the candidate it was cut from; status is derived after every line resolves.
 """
 
-import math
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import InitVar, dataclass, field
-from datetime import UTC, datetime
 from functools import cached_property, partial
 from typing import Literal, NamedTuple
 
@@ -63,7 +61,7 @@ from promptpotter.domain.round import Election
 from promptpotter.domain.said import Said
 from promptpotter.infrastructure.store.lineage_queries import MAX_CYCLE_DEPTH, CycleArm, CycleRoundsRead, read_cycle
 from promptpotter.infrastructure.store.read_model import Moment
-from promptpotter.infrastructure.store.stores import Stores, inner_tree, resolve_cycle_path
+from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import NotFoundError
 
 
@@ -403,12 +401,11 @@ def _standing(c: _Candidate, *, stood_on: bool) -> CandidateStanding:
 
 def _listed(held: CycleReads, inside: CyclePath) -> list[_ListedCycle]:
     return [
-        _ListedCycle(hop, index, Subject(hop.campaign_id, hop.cycle_id, inside=inside).address)
-        for hop, index, _ in held.cycles
+        _ListedCycle(hop, index, Subject(hop.campaign_id, hop.cycle_id, inside=inside).address) for hop, index in held
     ]
 
 
-def _place_lines(stores: Stores, cycles: list[_ListedCycle], moment: Moment | None) -> dict[str, _Candidate]:
+def _place_lines(stores: Stores, cycles: list[_ListedCycle]) -> dict[str, _Candidate]:
     """Every line first, then every candidate's status as a function of those lines: the one
     verdict on what a supersede retired or a rewind re-ran. Every cycle is read once per offset."""
     by_address = {c.address: c for c in cycles}
@@ -422,7 +419,7 @@ def _place_lines(stores: Stores, cycles: list[_ListedCycle], moment: Moment | No
     def read(cycle: _ListedCycle, offset: int | None) -> _Read:
         """*cycle* at its head, or as its ledger stood at a fork's cut, over its parent as of ITS cut."""
         if (got := cycle.at.get(offset)) is None:
-            at = moment if offset is None else Moment(stores.campaigns.ledger(cycle.hop), offset - 1)
+            at = None if offset is None else Moment(stores.campaigns.ledger(cycle.hop), offset - 1)
             rounds = read_cycle(stores, cycle.hop, moment=at)
             cut, parent = cycle.index.forked_at_offset, cycle.parent
             below = None if parent is None or cut is None else read(parent, cut)
@@ -460,13 +457,12 @@ class _Hang(NamedTuple):
     cycle: _ListedCycle
 
     @classmethod
-    def of(cls, tree: Stores, listed: Campaign, cycle: _ListedCycle, moment: Moment | None) -> _Hang | None:
+    def of(cls, tree: Stores, listed: Campaign, cycle: _ListedCycle) -> _Hang | None:
         """Where *listed*, in *cycle*'s inner tree, hangs: looked up, never searched for; None where its root is unread."""
-        held = campaign_cycle_reads(tree, listed, moment=moment)
-        if all(hop != listed.root_hop for hop, _, _ in held.cycles):
+        held = campaign_cycle_reads(tree, listed)
+        if all(hop != listed.root_hop for hop, _ in held):
             return None
-        # Its latest seat's asker, as the listing's moment reads it.
-        spawned = seat_asker(tree, listed.root_hop, moment)
+        spawned = seat_asker(tree, listed.root_hop)
         return cls(held, spawned, inner_host(spawned, cycle.ran), cycle)
 
     @property
@@ -487,8 +483,7 @@ class _Hang(NamedTuple):
 
 
 class _Build:
-    def __init__(self, moment: Moment | None) -> None:
-        self.moment = moment
+    def __init__(self) -> None:
         # Each listed cycle's entry, by address: what its card names.
         self.entries: dict[str, HierarchyCycle] = {}
         # Each placed cycle's mint, outlined or whole: what a retirement's tag names.
@@ -499,7 +494,7 @@ class _Build:
         only placed, down the inner trees the address names."""
         subject = Subject.parse_address(address)
         campaign = stores.campaigns.kept_campaign(subject.root_campaign_id)
-        held = campaign_cycle_reads(stores, campaign, moment=self.moment)
+        held = campaign_cycle_reads(stores, campaign)
         inside: CyclePath = ()
         hung: _Hang | None = None
         depth = MAX_CYCLE_DEPTH  # inner trees the descent may still open: `_inners`' one reading
@@ -510,7 +505,7 @@ class _Build:
             cycle = next((c for c in cycles if c.hop == hop), None)
             tree = inner_tree(stores, (hop,)) if cycle is not None and depth > 0 else None
             nested = None if tree is None else tree.campaigns.load_campaign(name)
-            hung = _Hang.of(tree, nested, cycle, self.moment) if cycle and tree and nested else None
+            hung = _Hang.of(tree, nested, cycle) if cycle and tree and nested else None
             if tree is None or nested is None or hung is None:
                 raise NotFoundError(f"No hierarchy entry at {address!r}")
             stores, inside, campaign, held, depth = tree, (*inside, hop), nested, hung.held, depth - 1
@@ -521,7 +516,7 @@ class _Build:
         self, stores: Stores, inside: CyclePath, held: CycleReads, hang: _Hang | None
     ) -> tuple[list[_ListedCycle], dict[str, _Candidate]]:
         cycles = _listed(held, inside)
-        found = _place_lines(stores, cycles, self.moment)
+        found = _place_lines(stores, cycles)
         for cycle in cycles:
             edge, then = cycle.index.from_candidate, cycle.head.below
             if edge is None:
@@ -565,7 +560,7 @@ class _Build:
             cycle.unreadable = walk.entries()
 
     def _hang(self, tree: Stores, inside: CyclePath, listed: Campaign, cycle: _ListedCycle, depth: int) -> None:
-        if (hang := _Hang.of(tree, listed, cycle, self.moment)) is not None:
+        if (hang := _Hang.of(tree, listed, cycle)) is not None:
             hang.lists(self._outline(tree, inside, listed, hang, depth=depth))
 
     def _outline(
@@ -574,14 +569,14 @@ class _Build:
         """No campaign entry is built: each field is the index's or its lines', and the rest its own address serves."""
         cycles, found = self._placed(stores, inside, hang.held, hang)
         _descents(cycles, list(found.values()))
-        shapes = {c.address: cycle_shape(stores, inside, campaign, c.hop, c.index, self.moment) for c in cycles}
+        shapes = {c.address: cycle_shape(stores, inside, campaign, c.hop, c.index) for c in cycles}
         self.mints |= {address: shape.mint for address, shape in shapes.items()}
         self._inners(stores, inside, cycles, depth=depth)
         return InnerCampaignOutline(
             address=Subject(campaign.campaign_id, inside=inside).address,
             parent=hang.parent,
             label=row_name(stores, campaign),
-            status=campaign_status(stores, campaign, moment=hang.held.moment),
+            status=campaign_status(stores, campaign),
             span=campaign_span(campaign, hang.held),
             note=hang.note,
             children=[self._outline_cycle(c, shapes[c.address]) for c in cycles],
@@ -687,28 +682,14 @@ class _Build:
         )
 
 
-def _read_under(root: HierarchyCampaign, lens: Lens | None, moment: Moment | None) -> HierarchyCampaign:
+def _read_under(root: HierarchyCampaign, lens: Lens) -> HierarchyCampaign:
     """Every cycle says what re-read its stats, so a frozen copy never passes as the record."""
-    # Every cycle is cut at the moment's wall clock; its offset is only the viewed leaf's line.
-    instant = None if moment is None else moment.instant
-    # (the tag a toolbar badge carries, the clause the sentence behind it reads)
-    under: list[tuple[str, str]] = []
-    if lens is not None:
-        under.append(("abort off" if lens.kind == "abort" else "re-scored", f"the {lens.spelling} lens"))
-    if instant is not None and math.isfinite(instant):
-        at = datetime.fromtimestamp(instant, UTC).isoformat(timespec="seconds")
-        under.append(("rewound", f"the moment {at}"))
-    elif instant is not None:
-        under.append(("rewound", "a moment before its ledger's first timestamp"))
-    if not under:
-        return root
     read_under = Said(
         key="read_under",
         tone="attention",
-        label=" · ".join(tag for tag, _ in under),
-        detail=f"Read under {' and '.join(clause for _, clause in under)}, not the realized record.",
+        label="abort off" if lens.kind == "abort" else "re-scored",
+        detail=f"Read under the {lens.spelling} lens, not the realized record.",
     )
-
     rebuilt = map_entries(
         root, lambda entry: {"lines": [*entry.lines, read_under]} if isinstance(entry, HierarchyCycle) else {}
     )
@@ -716,39 +697,17 @@ def _read_under(root: HierarchyCampaign, lens: Lens | None, moment: Moment | Non
     return rebuilt
 
 
-def hierarchy_subtree(stores: Stores, address: str, lens: Lens | None, *, moment: Moment | None) -> HierarchyEntry:
-    """The entry at *address* with everything under it; *moment* replays the ledgers only."""
-    tree = _Build(moment).holding(stores, address)
+def hierarchy_subtree(stores: Stores, address: str, lens: Lens | None) -> HierarchyEntry:
+    """The entry at *address* with everything under it."""
+    tree = _Build().holding(stores, address)
     if lens is not None:
-        tree = lensed(stores, tree, lens)
-    tree = _read_under(tree, lens, moment)
+        tree = _read_under(lensed(stores, tree, lens), lens)
     found = next((entry for entry in entries_under(tree) if entry.address == address), None)
     if found is None:
         subject = Subject.parse_address(address)
         inner_tree(stores, subject.inside).campaigns.campaign(subject.campaign_id)
         raise NotFoundError(f"No hierarchy entry at {address!r}")
     return found
-
-
-def _root_path(stores: Stores, address: str) -> CyclePath:
-    subject = Subject.parse_address(address)
-    inside = subject.inside
-    return (*inside, inner_tree(stores, inside).campaigns.kept_campaign(subject.campaign_id).root_hop)
-
-
-def subtree_moment(stores: Stores, address: str, at: int | None, at_cycle: CyclePath) -> Moment | None:
-    """``at`` is a line of *at_cycle*'s own ledger; no cycle named, the campaign root's. A cycle off
-    the address's own tree is not found: its ledger is no moment of this subtree."""
-    if at is None:
-        return None
-    if at_cycle and at_cycle[0].campaign_id != Subject.parse_address(address).root_campaign_id:
-        raise NotFoundError(f"Cycle '{at_cycle[-1].campaign_id}/{at_cycle[-1].cycle_id}' not found")
-    path = at_cycle or _root_path(stores, address)
-    leaf_store, leaf = resolve_cycle_path(stores, path)
-    layout = leaf_store.campaigns.layout(leaf)
-    if not layout.cycle_dir.is_dir():
-        raise NotFoundError(f"Cycle '{leaf.campaign_id}/{leaf.cycle_id}' not found")
-    return Moment(layout.ledger, at)
 
 
 def subtree_cycle(stores: Stores, path: CyclePath) -> HierarchyCycle:
@@ -759,8 +718,8 @@ def subtree_cycle(stores: Stores, path: CyclePath) -> HierarchyCycle:
     campaign = leaf.campaigns.load_campaign(hop.campaign_id)
     address = Subject.of(path).address
     if campaign is not None:
-        held = campaign_cycle_reads(leaf, campaign, moment=None)
-        built = _Build(None).campaign(leaf, inside, campaign, held, depth=0, hang=None)
+        held = campaign_cycle_reads(leaf, campaign)
+        built = _Build().campaign(leaf, inside, campaign, held, depth=0, hang=None)
         for cycle in built.children:
             if cycle.address == address:
                 return cycle
