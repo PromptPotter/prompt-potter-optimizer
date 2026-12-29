@@ -74,6 +74,7 @@ from offline_world import child as child_line
 from processes import REPO, end_children_with_this_process, legs_home, long_path, replace_changed
 
 from promptpotter.application.caller import Caller
+from promptpotter.application.commands.campaign_acts import open_fork_draft
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.commands.launching import begin, job_act
 from promptpotter.application.datasets.authored import (
@@ -117,11 +118,12 @@ from promptpotter.domain.command_kinds import CommandKind, Door, ReadKind
 from promptpotter.domain.command_payloads import (
     ChangeRunLimitsPayload,
     CommandPayload,
-    ForkCyclePayload,
     MintCampaignPayload,
+    OpenForkDraftPayload,
     PauseCyclePayload,
     SetSampleLookaheadPayload,
     SkipSearchpointPayload,
+    StartForkPayload,
     SubmitArmsPayload,
     SubmittedArm,
 )
@@ -567,9 +569,12 @@ def laid_world(
     return harness, stores
 
 
-async def steered(stores: Stores, asked: ForkCyclePayload) -> CycleHop:
-    """The cycle *asked* forks through the fork door at the terminal, run to its end."""
-    forked = await CommandDispatcher(stores).answer(begin, CommandCall(asked, door=Door.TERMINAL, here=True))
+async def steered(stores: Stores, asked: OpenForkDraftPayload) -> CycleHop:
+    """The cycle *asked* forks through its draft and that draft's press at the terminal, run to its end."""
+    door = CommandDispatcher(stores)
+    drafted = await door.answer(open_fork_draft, CommandCall(asked, door=Door.TERMINAL))
+    start = StartForkPayload(draft_id=drafted.result.draft_id)
+    forked = await door.answer(begin, CommandCall(start, door=Door.TERMINAL, here=True))
     (launch,) = forked.result.launches
     await run_job(launch.job_id, stores, job_act(), readout_sink=print)
     hop = JobRegistry.attach(stores.jobs_dir).known(launch.job_id).hop
@@ -1636,7 +1641,7 @@ async def run_controlled(workspace: Path, *, rows: int) -> None:
     # An act on a root is admitted, and takes it out (decisions.md § 0009).
     name, (cycle, cid) = next(iter(roots.items()))
     root = CycleHop(campaign_id=cid, cycle_id=cycle.name)
-    await steered(stores, ForkCyclePayload(address=root.address, round=1, keep_rounds=True))
+    await steered(stores, OpenForkDraftPayload(address=root.address, round=1, keep_rounds=True))
     after = subject_evidence(stores, [Subject(c) for c in subjects]).head_to_head
     assert after is not None
     file_read(workspace, **read, forked=next(r.guard.state for r in after.rows if r.campaign_id == cid))

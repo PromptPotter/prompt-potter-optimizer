@@ -13,7 +13,6 @@ export function PromptFieldsEditor({
   fields: keys,
   edited,
   onEdit,
-  asTyped,
   compact = false,
   locks,
   onLock,
@@ -26,7 +25,6 @@ export function PromptFieldsEditor({
   edited?: readonly string[] | undefined;
   // Absent = read-only: the prompt as banked.
   onEdit: ((field: string, text: string) => void) | undefined;
-  asTyped?: boolean | undefined;
   locks: Record<string, boolean>;
   onLock: ((field: string, locked: boolean) => void) | undefined;
   compact?: boolean | undefined;
@@ -78,7 +76,6 @@ export function PromptFieldsEditor({
                 placeholder={f.hint ?? undefined}
                 readOnly={readOnly}
                 disabled={readOnly}
-                asTyped={asTyped}
                 onCommit={(text) => onEdit?.(f.key, text)}
               />
             </div>

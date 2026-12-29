@@ -19,8 +19,8 @@ import { useCycleAt } from "@/lib/state/lineage";
 import { useDashboard } from "@/lib/state/dashboard";
 import { Button, CopyButton, Empty, EstimateText, FailureLine, ReadState, Said, Term } from "@/components/ui";
 import { ActButton } from "@/components/act/ActMenu";
+import { ForkPress } from "@/components/act/ForkPress";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
-import { SteerForkAction } from "./SteerForkAction";
 import { SubjectDiff } from "./SubjectDiff";
 import { SubjectFlips } from "./SubjectFlips";
 import { SubjectHeadline } from "./SubjectHeadline";
@@ -99,7 +99,12 @@ export function SearchpointDocument({
           Cells
         </Button>
         <ActButton act={line.acts.find((act) => act.kind === "verify-candidate")} subject={cycle} of={label} noted />
-        <SteerForkAction cycle={cycle} candidate={line} label={label} />
+        <ForkPress
+          ask={{ address: cycle, round: preset.round, candidate_id: preset.candidateId }}
+          hint="Set up a run that starts from this searchpoint: review or edit its evolved prompt, node config and run limits, then Start it. Edits are optional."
+        >
+          Steer &amp; fork
+        </ForkPress>
       </div>
       {cells && (
         <div className="inspector-samples">

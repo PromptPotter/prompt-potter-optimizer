@@ -3,7 +3,7 @@
 A fork IS a cycle, hung off the candidate it was cut from; status is derived after every line resolves.
 """
 
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import InitVar, dataclass, field
 from functools import cached_property, partial
 from typing import Literal, NamedTuple
@@ -149,9 +149,6 @@ def inner_host[C](spawned: SpawnedBy | None, ran: Mapping[tuple[int, ArmKey], C]
     return None if ran is None or arm is None else ran.get((arm.round, arm.arm))
 
 
-_UNKNOWN: Literal["unknown"] = "unknown"
-
-
 @dataclass
 class _Read:
     """One cycle's record as one read saw it, and the line it stood on then."""
@@ -208,8 +205,6 @@ class _Candidate:
     donor_note: str | None = None
     # Read off its round's proposal line, matched nowhere here; `None` where that line filed none (unread).
     gene_sources: list[GeneSource] | None = None
-    # Every candidate its numbers rest on (`CandidateFacts.rests_on`), set by `_descents`.
-    rests_on: list[str] | None = None
 
     @property
     def round(self) -> int:
@@ -229,9 +224,8 @@ def _label(arm: CycleArm) -> str:
     return arm.reading.arm.label
 
 
-def _descents(cycles: list[_ListedCycle], everyone: list[_Candidate]) -> None:
-    """Every candidate's descent, over what its read measured before its round: one fold per read; then what
-    each candidate and cycle rests on."""
+def _descents(everyone: list[_Candidate]) -> None:
+    """Every candidate's descent, over what its read measured before its round: one fold per read."""
     by_read: dict[int, list[_Candidate]] = {}
     for c in everyone:
         by_read.setdefault(id(c.read_in), []).append(c)
@@ -244,47 +238,6 @@ def _descents(cycles: list[_ListedCycle], everyone: list[_Candidate]) -> None:
         earlier = measured_before((c.round for c in group), walked)
         for c in group:
             _descent(c, earlier[c.round])
-    _rest_on(cycles, everyone)
-
-
-def _rest_on(cycles: list[_ListedCycle], everyone: list[_Candidate]) -> None:
-    """What each candidate and cycle of one scope rests on, by one memoized fold over its up-edges (descent, donor,
-    cycle, hang). A node met while it is in progress is unknown, and unknown propagates: nothing raises."""
-    here = {id(c) for c in everyone}
-    done: dict[int, list[str] | None] = {}
-    open_: set[int] = set()
-
-    def memo(node: object, build: Callable[[], list[str] | None]) -> list[str] | None:
-        key = id(node)
-        if key in done:
-            return done[key]
-        if key in open_:
-            return None
-        open_.add(key)
-        done[key] = out = build()
-        open_.discard(key)
-        return out
-
-    def union(*parts: list[str] | None) -> list[str] | None:
-        return None if any(p is None for p in parts) else list(dict.fromkeys(a for p in parts if p for a in p))
-
-    def of_candidate(c: _Candidate | None) -> list[str] | None:
-        if c is None:
-            return []
-        if id(c) not in here:
-            return c.rests_on
-        return memo(
-            c,
-            lambda: union([c.address], of_candidate(c.descends_from), of_candidate(c.donor), of_cycle(c.read_in.cycle)),
-        )
-
-    def of_cycle(cycle: _ListedCycle) -> list[str] | None:
-        return memo(cycle, lambda: None if cycle.hangs_from == _UNKNOWN else of_candidate(cycle.hangs_from))
-
-    for c in everyone:
-        c.rests_on = of_candidate(c)
-    for cycle in cycles:
-        cycle.rests_on = of_cycle(cycle)
 
 
 def _descent(c: _Candidate, earlier: dict[str, _Candidate]) -> None:
@@ -330,10 +283,8 @@ class _ListedCycle:
     # Inner campaigns of its tree whose manifest or ledger is unreadable: no outline is built for one.
     unreadable: list[UnreadableEntry] = field(default_factory=list)
     # The candidate it hangs from: a fork's from-candidate, an inner root cycle's host; `None` on a root no
-    # candidate produced, `_UNKNOWN` where its record names a producer this read does not hold.
-    hangs_from: _Candidate | Literal["unknown"] | None = None
-    # Every candidate its numbers rest on (`CycleDeep.rests_on`), set by `_descents`.
-    rests_on: list[str] | None = None
+    # candidate produced, or where its record names a producer this read does not hold.
+    hangs_from: _Candidate | None = None
 
     @cached_property
     def subject(self) -> Subject:
@@ -371,7 +322,7 @@ def _main_line(c: _Candidate) -> list[MainLineStep]:
     owned = line.owner.candidates
     first = min(owned.keys() | {c.round})
     base = owned[first].cycle if first in owned else line.cycle
-    hung = None if base.index.cut_round or base.hangs_from == _UNKNOWN else base.hangs_from
+    hung = None if base.index.cut_round else base.hangs_from
     crowns = {r: line.crown(r) for r, o in line.owner.elections.items() if o.elections[r] is not None}
     through = () if hung is None else line_through(_main_line(hung), hung.address)
     return main_line(c.round, c.address, crowns, through)
@@ -501,8 +452,7 @@ class _Build:
         depth = MAX_CYCLE_DEPTH  # inner trees the descent may still open: `_inners`' one reading
         below = (*(hop.campaign_id for hop in subject.inside), subject.campaign_id)[1:]
         for hop, name in zip(subject.inside, below, strict=True):
-            cycles, found = self._placed(stores, inside, held, hung)
-            _descents(cycles, list(found.values()))
+            cycles, _ = self._placed(stores, inside, held, hung)
             cycle = next((c for c in cycles if c.hop == hop), None)
             tree = inner_tree(stores, (hop,)) if cycle is not None and depth > 0 else None
             nested = None if tree is None else tree.campaigns.load_campaign(name)
@@ -521,11 +471,9 @@ class _Build:
         for cycle in cycles:
             edge, then = cycle.index.from_candidate, cycle.head.below
             if edge is None:
-                cycle.hangs_from = None if hang is None else hang.host or _UNKNOWN
+                cycle.hangs_from = None if hang is None else hang.host
             elif then is not None and (address := then.address(edge)) is not None:
                 cycle.hangs_from = found[address]
-            else:
-                cycle.hangs_from = _UNKNOWN
         return cycles, found
 
     def campaign(
@@ -535,7 +483,7 @@ class _Build:
         self.entries |= {listed.address: listed for listed in entry.children}
         self.mints |= {listed.address: listed.facts.mint for listed in entry.children}
         cycles, found = self._placed(stores, inside, held, hang)
-        _descents(cycles, list(found.values()))
+        _descents(list(found.values()))
         self._inners(stores, inside, cycles, depth=depth)
         # Inside an inner tree an inner run refuses each kind whose row says so (`Row.on_inner`).
         own = filable(stores.identity)
@@ -576,8 +524,7 @@ class _Build:
         self, stores: Stores, inside: CyclePath, campaign: Campaign, hang: _Hang, *, depth: int
     ) -> InnerCampaignOutline:
         """No campaign entry is built: each field is the index's or its lines', and the rest its own address serves."""
-        cycles, found = self._placed(stores, inside, hang.held, hang)
-        _descents(cycles, list(found.values()))
+        cycles, _ = self._placed(stores, inside, hang.held, hang)
         shapes = {c.address: cycle_shape(stores, inside, campaign, c.hop, c.index) for c in cycles}
         self.mints |= {address: shape.mint for address, shape in shapes.items()}
         self._inners(stores, inside, cycles, depth=depth)
@@ -612,8 +559,7 @@ class _Build:
             lens_shift=None,
             lens_fork=None,
             origin=head.crown(0) if 0 in head.owner.candidates else None,
-            from_candidate=hung.address if cycle.index.fork is not None and isinstance(hung, _Candidate) else None,
-            rests_on=cycle.rests_on,
+            from_candidate=hung.address if cycle.index.fork is not None and hung is not None else None,
             unreadable_inner=cycle.unreadable,
         )
 
@@ -675,7 +621,6 @@ class _Build:
             main_line=_main_line(c),
             descends_from=None if c.descends_from is None else c.descends_from.address,
             donor=None if c.donor is None else c.donor.address,
-            rests_on=c.rests_on,
             donor_note=c.donor_note,
             gene_sources=c.gene_sources,
             lens_value=None,

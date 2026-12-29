@@ -16,7 +16,7 @@ import { ActButton } from "@/components/act/ActMenu";
 import { TreePairing } from "./TreePairing";
 import { Forest, type CladogramCtx } from "./Forest";
 import { useCampaignForest } from "@/lib/hooks/useCampaignForest";
-import { useViewedCycle, useViewedLineage, useWithdrawn } from "@/lib/state/lineage";
+import { useViewedCycle, useViewedLineage } from "@/lib/state/lineage";
 import { usePinMarks } from "@/lib/hooks/useLeaderEvidence";
 
 // The bars' lineage lane freed into a box of its own under them, in the Candidates pane's body.
@@ -38,21 +38,19 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
   const forkParent = cycleAt(index, facts?.spawn?.parent ?? null);
 
   const pins = usePinMarks();
-  const invalidated = useWithdrawn();
   const ctx = useMemo<CladogramCtx>(() => {
     const compared = new Map(dash.line.map((c) => [c.address, c.overlap?.level.point]));
     return {
       viewedKey: address,
-      // The pins, in the ink Leader reads each in; `?` under an open steer draft's edit.
+      // The pins, in the ink Leader reads each in.
       pins,
-      invalidated,
       answered,
       isPicked: (n) => n.node.address === pick,
       onPickCandidate: (n) => pickCandidate(n.node.address === pick ? null : n.node.address),
       // Under picked samples, the bars' own level (`ServedDashboard.compared`): none off the viewed line.
       levelOf: ({ node }) => (picked ? compared.get(node.address) : node.facts.reading.own?.[metric]?.point) ?? PLACEHOLDER,
     };
-  }, [address, pick, pins, invalidated, answered, dash.line, picked, metric]);
+  }, [address, pick, pins, answered, dash.line, picked, metric]);
 
   return (
     <section className="box-full" aria-label="Campaign lineage">

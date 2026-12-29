@@ -7,7 +7,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, NamedTuple
 from uuid import uuid4
 
-from promptpotter.application.bench.fork import cut_operator_fork, fork_config, fork_remainder, named_candidate
+from promptpotter.application.bench.fork import cut_operator_fork
 from promptpotter.application.bench.task_context import Consultation, checkin_ask, checkin_output, run_checkin
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, Dispatched
 from promptpotter.application.cycle_addressing import resolve_cycle, resolve_subject
@@ -18,6 +18,7 @@ from promptpotter.application.datasets.authored import (
     effective_config,
 )
 from promptpotter.application.datasets.draft_campaign import draft_ledger, mint_draft_id, owned_draft
+from promptpotter.application.datasets.fork_draft import fork_ask, fork_lay, fork_press, held_cut
 from promptpotter.application.datasets.startability import campaign_dataset, offered_dataset
 from promptpotter.application.head_to_head_price import (
     UNPRICED,
@@ -44,7 +45,6 @@ from promptpotter.application.initialization.mint import (
 )
 from promptpotter.application.initialization.roots import campaign_asked
 from promptpotter.application.initialization.wiring import bind_cycle_session, laid_session
-from promptpotter.application.intelligence.earned_blocks import pool_entries
 from promptpotter.application.jobs.launcher.admission import (
     Asked,
     admitted_off_loop,
@@ -58,36 +58,25 @@ from promptpotter.application.jobs.launcher.admission import (
 )
 from promptpotter.application.jobs.launcher.opening import Opening, supersede_parent, untaken_parent
 from promptpotter.application.jobs.reaper import sweep
-from promptpotter.application.pipeline_resolve import (
-    draft_pipeline,
-    draft_source,
-    drawn_partition,
-    permitted_models,
-    resolved,
-    source_served,
-    steer_verdict,
-)
-from promptpotter.application.pipeline_responses import ForkPreviewResponse, resolve_pipeline_for_campaign
-from promptpotter.application.preflight import refuse_off_tier, refuse_unreachable
+from promptpotter.application.pipeline_resolve import draft_pipeline, draft_source, source_served
+from promptpotter.application.preflight import refuse_unreachable
 from promptpotter.application.runner.entry import JobAct
-from promptpotter.application.scoring.closed_rounds import closed_rounds
-from promptpotter.application.scoring.formula.compiler import fitness_rows
 from promptpotter.application.session import Launch, Session
 from promptpotter.application.views.readout import checkin_readout
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle, Optimize, ceiling_meter
-from promptpotter.domain.campaign_config import CAMPAIGN_RULE, ConfigPatch
 from promptpotter.domain.command_effects import LaunchAnswer, LaunchedJob
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import (
     CommandPayload,
-    ForkCyclePayload,
     LaunchPayload,
     MintCampaignPayload,
+    OpenForkDraftPayload,
     PauseCyclePayload,
     SetSampleLookaheadPayload,
     StartCheckinPayload,
+    StartForkPayload,
     StartRunPayload,
 )
 from promptpotter.domain.cycle_config import CycleConfig
@@ -96,11 +85,8 @@ from promptpotter.domain.cycle_state import ARM_ACTS
 from promptpotter.domain.draft_edit import LookaheadPress, RootStart, StartAsked
 from promptpotter.domain.fork import ForkTrigger
 from promptpotter.domain.job import CampaignLaunch, Job, LaunchCommand, Slot
-from promptpotter.domain.layer_fold import Folded, Layer, fold_layers
 from promptpotter.domain.money_admit import LaunchAsk
-from promptpotter.domain.pipeline_params import NODES_PATH, laid_calls, lay_nodes
-from promptpotter.domain.pool import BlockPool
-from promptpotter.domain.records.lineage import ArmAct, CutRead, CycleStart
+from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.run_handles import PressWait
 from promptpotter.domain.search_point import TaskDecomposition
@@ -111,80 +97,6 @@ from promptpotter.infrastructure.store.io import await_lock, make_dirs
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError, PotterError, SendRefusedError
 from promptpotter.shared.identity import Asker
-
-
-def fork_lay(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> CycleConfig:
-    """A fork of *at* laid before its cut, as its mint reads back (`bench/fork.py::fork_config`), over what no ledger of
-    its line holds: the candidate it names, the rounds *at*'s cap has left, which an offshoot takes, and what a pool it
-    moves keeps. Refused where its asker may not babysit its steer (decisions.md § 0005), then by the lay itself: a
-    setting the rounds it keeps would overrule, an evaluator that asks another reply than they were sent under or a
-    grader they hold no reply of, a pool path that keeps nothing, an unknown candidate, a knob its optimizer does not
-    take, and of what is typed a clear of nothing and a value off the free tier."""
-    steer = payload.start.config.block("pipeline_overlay")
-    if steer_verdict(stores, permitted_models(stores, at), steer) == "refused":
-        raise NotFoundError("Not found", code="not_found")
-    rounds = None if payload.keep_rounds else fork_remainder(stores, at.hop).rounds
-    cut = CutRead(candidate=named_candidate(payload), rounds=rounds)
-    spans = (stores.campaigns.cut_span(at.hop, start, cut, moment=None) for start in (CycleStart(), payload.start))
-    stood, laid = (fork_config(stores, at, own) for own in spans)
-    forked = replace(ran := replace(resolved(stores, at), reads_menu=True), cycle=laid)
-    if payload.keep_rounds:
-        # Only run init reads these, and round 0 stands.
-        for init in forked.optimizer.plan.initializers:
-            steer = steer | {init.name: payload.start.config.block(*NODES_PATH, init.name, "config")}
-        if named := ", ".join(f"{node}.{key}" for node, keys in steer.items() for key in keys):
-            said = f"A rewind keeps rounds that carry their own settings, so its steer of {named} would never run."
-            raise OperatorInputError(f"{said} Steer without `--rewind` (`keep_rounds`) to start from an edited origin.")
-    calls, tier = laid_calls(ran.read.dataset_overlay), laid_calls(ran.read.laid.free_tier_overlay)
-    held = stood.config.model_dump(mode="json", exclude_unset=True)
-    held["pipeline_overlay"] = lay_nodes(calls, tier, held.get("pipeline_overlay", {}), *stood.start_nodes)
-    typed = Layer("start", payload.start.config.stated, pressed=True)
-    fold_layers(CAMPAIGN_RULE, [typed], under=Folded(held), onto={"pipeline_overlay": calls})
-    forked.refuse_unoffered()
-    refuse_off_tier(forked, replace(ran, cycle=stood), stores)
-    evaluator = forked.proven_evaluator()
-    said = ""
-    if payload.keep_rounds and not forked.asks_as(ran):
-        reads = ", ".join(fitness_rows(laid.config)) or "the evaluator's `fitness`"
-        said = f"A rewind keeps rounds sent under their own reply form, and {reads} asks another: none would replay."
-    elif payload.keep_rounds and evaluator.sending:
-        kept = closed_rounds(stores, at.hop, evaluator, before_round=payload.round)
-        waiting = [sheet for held in kept for sheet in held.held_rows.cells.values() if sheet.awaits()]
-        if owed := {part for sheet in waiting for cell in sheet for part in cell.grade.awaits} & evaluator.sending:
-            graders = ", ".join(sorted(owed))
-            said = f"A rewind keeps rounds as they were answered, and {graders} has not graded them: they would read unscored."
-    if said:
-        raise OperatorInputError(f"{said} Fork without `--rewind` (`keep_rounds`) to measure from round 0 under it.")
-    if (paths := forked.optimizer.in_play(BlockPool)) == ran.optimizer.in_play(BlockPool):
-        return laid
-    return laid.drawing(pool_entries(stores, paths, drawn_partition(stores.campaigns, at.hop).answer_space))
-
-
-def fork_press(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> ForkCyclePayload:
-    """*payload* as asked, its start cut to what moved off what the fork of *at* starts from: the named candidate's
-    own start (its prompts, and each row its pipeline read serves at it), or with none named what the cut lays with
-    no arm under it (`campaign_store.py::CampaignStore.cut_span`: no prompt, and each row *at* serves). A prompt node
-    rides where its fields differ, an overlay key where its value differs or its node's `model` moves, which drops what
-    the old one was sent with, all else as asked."""
-    start, named = payload.start, named_candidate(payload)
-    subject, own = Subject.of((at.hop,)), {}
-    if named is not None:
-        subject = subject._replace(candidate_id=named.arm, round=named.round)
-        arm = stores.campaigns.standing_rounds(at.hop, moment=None).at(named.round).arms.get(named.arm)
-        own = {} if arm is None else arm.state.individual.prompts
-    prompts = {n: p for n, p in start.origin_prompts.items() if n not in own or p.fields != own[n].fields}
-    config = start.config.stated
-    if typed := config.pop("pipeline_overlay", None):
-        rows, overlay = resolve_pipeline_for_campaign(stores, at.campaign, at=subject).node_config_schema, {}
-        for node, keys in typed.items():
-            served = {row.key: row.value for row in rows.get(node, [])}
-            # A clear is the lay's to answer (`fork_lay`).
-            moved = {k: v for k, v in keys.items() if v is None or k not in served or v != served[k]}
-            if moved:
-                overlay[node] = keys if "model" in moved else moved
-        config |= {"pipeline_overlay": overlay} if overlay else {}
-    cut = CycleStart(origin_prompts=prompts, config=ConfigPatch.model_validate(config))
-    return ForkCyclePayload(**{**dict(payload), "start": cut})
 
 
 class Planned(NamedTuple):
@@ -266,35 +178,35 @@ class _Resume(_Start[StartRunPayload]):
             yield [Planned(plan, resume_ask(stores, at, payload.budget, None if step is None else (after or 0) + step))]
 
 
-class _Fork(_Start[ForkCyclePayload]):
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _Fork(_Start[StartForkPayload]):
+    # What its draft holds, less what moves nothing off what it is cut from (`fork_draft.py::fork_press`).
+    cut: OpenForkDraftPayload
+
     def laid(self) -> tuple[CampaignCycle, CycleConfig, LaunchAsk]:
-        """Its parent, the cycle its cut will mint and what that asks of money, off disk alone. It inherits no standing
-        budget of its parent's cycle."""
-        stores, payload = self.stores, self.payload
-        parent = stores.campaigns.campaign_cycle(payload.hop)
-        laid = fork_lay(stores, parent, payload)
-        sends = sends_on(stores, laid.config, CONNECTORS.get(parent.campaign.connector))
-        armed, declared = stores.campaigns.read_campaign_ceiling(parent.campaign), laid.config.optimization.budget
-        ask = LaunchAsk(None, parent.campaign, declared, sends, armed, payload.budget, supersedes=payload.keep_rounds)
-        return parent, laid, ask
+        """Its parent, the cycle its cut will mint and what that asks of money, off disk alone."""
+        parent = self.stores.campaigns.campaign_cycle(self.cut.hop)
+        laid = fork_lay(self.stores, parent, self.cut).cycle
+        return parent, laid, fork_ask(self.stores, parent, laid.config, self.cut)
 
     @asynccontextmanager
     async def planned(self) -> AsyncIterator[list[Planned]]:
         parent, laid, ask = self.laid()
         async with _bound(self.stores, parent, self.program) as session:
-            samples, raised = session.bank.samples, self.payload.budget
+            samples, raised = session.bank.samples, self.cut.budget
             yield [Planned(resolve_resume(session, parent.campaign, samples, raised=raised, forking=laid), ask)]
 
     @contextmanager
     def making(self, planned: Sequence[Planned]) -> Iterator[Sequence[LaunchAsk]]:
-        stores, payload = self.stores, self.payload
-        parent = stores.campaigns.campaign_cycle(payload.hop)
-        fork = cut_operator_fork(stores, payload, planned[0].plan.cycle.spans[-1])
+        stores = self.stores
+        parent = stores.campaigns.campaign_cycle(self.cut.hop)
+        fork = cut_operator_fork(stores, self.cut, planned[0].plan.cycle.spans[-1])
         try:
             yield [each.ask._replace(at=parent._replace(cycle_id=fork.cycle_id)) for each in planned]
         except BaseException:
             stores.campaigns.cleanup_stub_fork_if_empty(fork)
             raise
+        stores.drafts.drop(self.payload.draft_id)
 
 
 class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
@@ -413,7 +325,7 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
 
 
 # What a launch command files, whose job this module acts.
-_Launched = StartRunPayload | ForkCyclePayload | MintCampaignPayload | StartCheckinPayload
+_Launched = StartRunPayload | StartForkPayload | MintCampaignPayload | StartCheckinPayload
 
 
 def start_of(
@@ -427,15 +339,21 @@ def start_of(
     documents: DefinitionDocuments | None = None,
 ) -> _Resume | _Fork | _Mint:
     """THE one constructor of a start, off its command's *payload*."""
-    if isinstance(payload, StartRunPayload | ForkCyclePayload):
+    if isinstance(payload, StartRunPayload):
         at = stores.campaigns.campaign_cycle(payload.hop)
-        holder, on = CampaignLaunch(at.campaign.dataset_name, slot), at.hop.campaign_id
-        if isinstance(payload, StartRunPayload):
-            return _Resume(stores, payload, command_id, (holder,), on, at.hop, program)
-        return _Fork(stores, fork_press(stores, at, payload), command_id, (holder,), on, program=program)
+        holder = CampaignLaunch(at.campaign.dataset_name, slot)
+        return _Resume(stores, payload, command_id, (holder,), at.hop.campaign_id, at.hop, program)
+    if isinstance(payload, StartForkPayload):
+        asked = held_cut(owned_draft(stores, payload.draft_id))
+        at = stores.campaigns.campaign_cycle(asked.hop)
+        holder = CampaignLaunch(at.campaign.dataset_name, slot)
+        asks = StartAsked(budget=asked.budget, lookahead=asked.lookahead)
+        cut = fork_press(stores, at, asked)
+        return _Fork(stores, payload, command_id, (holder,), at.hop.campaign_id, program=program, asks=asks, cut=cut)
     if isinstance(payload, StartCheckinPayload):
         # Named for its queue by a draft's label alone (`DraftFile.dataset_name`); every decision reads the draft.
         draft = owned_draft(stores, payload.draft_id)
+        draft_source(stores, draft)
         holder, asks = CampaignLaunch(draft.dataset_name, slot), draft.start
     else:
         name = payload.dataset_name if documents else offered_dataset(stores, payload.dataset_name).name
@@ -444,30 +362,14 @@ def start_of(
     return _Mint(stores, payload, command_id, holders, program=program, rows=rows, documents=documents, asks=asks)
 
 
-def fork_preview(stores: Stores, hop: CycleHop, payload: ForkCyclePayload) -> ForkPreviewResponse:
-    """What *payload*, a fork cut at *hop*, would meet, asked without forking: the press it cuts (`fork_press`), that
-    press's steer, then what its lay and its money refuse, off disk alone, since each key typed asks it: its backend is
-    asked at the press."""
-    at, refusal = stores.campaigns.campaign_cycle(hop), None
-    start = start_of(stores, payload, uuid4().hex)
-    assert isinstance(start, _Fork)
-    overlay = start.payload.start.config.block("pipeline_overlay")
-    steer = steer_verdict(stores, permitted := permitted_models(stores, at), overlay)
-    try:
-        refuse_money(stores, [start.laid()[2]])
-    except PotterError as refused:
-        refusal = Refusal.of(refused)
-    press = None if steer == "refused" else start.payload
-    return ForkPreviewResponse(steer=steer, permitted=permitted, refusal=refusal, press=press)
-
-
-async def start_preview(stores: Stores, asked: StartCheckinPayload | MintCampaignPayload) -> StartPreview:
+async def start_preview(
+    stores: Stores, asked: StartCheckinPayload | StartForkPayload | MintCampaignPayload
+) -> StartPreview:
     """The press a start posts as *asked*, the most it may cost and what an L4 one is expected to, for a draft or a named
     dataset: asked as its handler asks it (`_Start.asked`) and stopped there, so each refusal of its plan and its money
     withholds the press here."""
     # Named for no act, so the campaign its act would name holds nothing here either.
     start = start_of(stores, asked, uuid4().hex)
-    assert isinstance(start, _Mint)
     try:
         async with start.asked() as planned:
             plans = [each.plan for each in planned]
@@ -487,7 +389,7 @@ async def start_preview(stores: Stores, asked: StartCheckinPayload | MintCampaig
         return StartPreview(press=None, refusal=Refusal.of(refused))
 
 
-def _priced_on(stores: Stores, asked: StartCheckinPayload | MintCampaignPayload) -> str | None:
+def _priced_on(stores: Stores, asked: StartCheckinPayload | StartForkPayload | MintCampaignPayload) -> str | None:
     """The dataset a campaign can buy its first cell on; none for an upload no Start committed."""
     if isinstance(asked, MintCampaignPayload):
         return asked.dataset_name

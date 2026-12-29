@@ -4,8 +4,6 @@ interface BarBase {
   // `node.address`
   key: string;
   label: string;
-  // An open Steer & fork draft withdrew it: the number rests on a setup nothing would run (`useWithdrawn`).
-  withdrawn: boolean;
 }
 
 // One bar of the candidates chart: its `dash.line` row, a closed round's or the live one's, WHOLE, beside `node`,

@@ -150,7 +150,7 @@ export function plotSeries(ctx: SeriesCtx): (PlotSeries<MeasurandUnit> & { point
   const hollow = views.map((v) => !ctx.picked && v.reading?.partial_panel === true);
   return activeSeries(ctx).map((spec) => {
     // A null level draws blank, never 0: no reading is not a reading of nothing.
-    const levels = views.map((v) => (v.withdrawn ? null : spec.levelOf(v)));
+    const levels = views.map(spec.levelOf);
     const banded = spec.key === "fitness" || spec.mark === "point";
     const count = spec.count?.(ctx);
     return {
