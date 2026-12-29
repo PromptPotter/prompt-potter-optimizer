@@ -127,7 +127,6 @@ KEY: it moves an optimizer's key, so all of these land together, before the next
 
 | Old way | Against | What is owed |
 |---|---|---|
-| a reply refused unless its prose names every setting it moved (KEY) | the edits, filed as data | `mutation_memory` shows L1 an earlier arm by its sentence alone (`panels.py::_Edit.mechanism`): the memory prints what each arm moved, then the refusal goes |
 | a fitness written by hand as `:.4f`, and `composite {...}`, in a model's prompt (KEY) | the one reader of a level, the part's own name | one paid read of potter with both |
 
 **When every box has landed a release that no longer writes the file.**

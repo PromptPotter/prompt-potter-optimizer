@@ -24,7 +24,7 @@ An arm is crowned only on the samples it shares with the adopted pick (`election
 - **Never reorder `L1Variant` alone**: `evidence_grounding`, `mechanism`, `targets_rows`, then `edits` and the overrides; `mechanism` becomes the child's `changes_description`.
 - **A citation is scored, never a refusal**: `validators.py::l1_evidence_grounding` files where the quote was found, and a variant is measured whatever it quoted.
 - **L1 edits, never restates**: an `edits` entry names one field's verbatim `anchor`, applied to the parent in `l1.py::applied_edits` alone; an empty anchor is the whole field; one absent or held twice is the arm's `edit_anchor_not_one_span`.
-- **An arm's statement names every lever its overlay moves**, as `node.param`, or the reply is refused back naming it (`dispatch/schemas.py::_stated_moves`); a value its node already runs is no write (`domain/pipeline_overlay.py::moved_writes`).
+- **What an arm moved is read off its edits, never its words**: `mutation_memory` prints it (`panels.py::_Edit.moved`); a value its node already runs is no write (`domain/pipeline_overlay.py::moved_writes`).
 - **A cluster spans two marked rows at least**, whatever the detectable move; a variant's edit holds for every row it `targets_rows`, no per-row patch, and is asked two of them after the election unless it was cut (`Round.on_targets`).
 - **An arm is refused as a no-op or a twin of its own round alone** (`validators.py::detect_invariants`): L1 reads what lost in `mutation_memory`, and nothing refuses an arm for its words.
 
