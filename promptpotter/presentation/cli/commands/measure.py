@@ -10,7 +10,7 @@ from promptpotter.application.evidence.ab_replay import ab_replay_cycle
 from promptpotter.application.initialization.scoring_scope import open_diagnostic
 from promptpotter.config.logging import setup_logging
 from promptpotter.domain.bench import bench_said
-from promptpotter.domain.command_effects import VERIFY_WORDS, VerifySaturated
+from promptpotter.domain.command_effects import VerifySaturated
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import HeldOutPayload, VerifyCandidatePayload
 from promptpotter.domain.cycle_paths import Subject
@@ -95,8 +95,7 @@ async def cmd_verify(args: argparse.Namespace) -> CommandResult:
 
     graded = dispatched.result
     if isinstance(graded, VerifySaturated):
-        said = VERIFY_WORDS["saturated"].format(**graded.model_dump())
-        return CommandResult(human=f"{spec.candidate_id}: {said}")
+        return CommandResult(human=f"{spec.candidate_id}: {graded.said}")
     reading = graded.reading
     assert isinstance(reading, VerifyReading), "a graded verify pass reads under its evaluator"
     return CommandResult(data=reading.model_dump(mode="json"), human=said_text(reading.said))

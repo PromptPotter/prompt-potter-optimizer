@@ -3,7 +3,7 @@ import { commands, read } from "@/lib/api";
 import { useCommand, type CommandFailure } from "@/lib/hooks/useCommand";
 import { useLaunch } from "@/lib/hooks/useLaunch";
 import { readyData, useRead } from "@/lib/hooks/useRead";
-import { REFUSED_WITH_WORDS, type Budget, type RunAdmission } from "@/lib/api/types";
+import { REFUSED_WITH_WORDS, type Budget, type MachineQueueEntry, type RunAdmission } from "@/lib/api/types";
 import { refusalText, stopNote } from "@/lib/derivations";
 import { useViewedDashboard } from "@/lib/state/dashboard";
 import { useViewed } from "@/lib/state/workspace";
@@ -15,8 +15,8 @@ interface RunControl {
   failure: CommandFailure | null;
   label: string;
   noneReason: string | null;
-  // The reader's own launch of the cycle still in line, by its job; null where none is.
-  waiting: string | null;
+  // The cycle's launch still in line; undefined where none is.
+  waiting: MachineQueueEntry | undefined;
   // served: `dash.stop`, and how the cycle's last claim ended (`refused_with`); null where none.
   stopNote: string | null;
   refusedNote: string | null;
@@ -72,7 +72,7 @@ export function useRunControl(budget: Budget = {}): RunControl | null {
     label: admission?.label ?? "",
     // No dashboard yet: a warming cycle's launch is already in flight.
     noneReason: admission === undefined ? "Starting up…" : refusalText(admission.refusal),
-    waiting: queue?.find((q) => q.mine && q.cycle && hopAddress(q.cycle) === address)?.job_id ?? null,
+    waiting: queue?.find((q) => q.cycle && hopAddress(q.cycle) === address),
     stopNote: stopSaid,
     refusedNote,
     endedNote: launch.ended && launch.failure === null && action !== "pause" ? stopSaid : null,

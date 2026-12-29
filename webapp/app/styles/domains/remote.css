@@ -49,6 +49,7 @@
 .remote-btn:hover:not(:disabled){border-color:var(--color-accent)}
 .remote-btn:disabled{opacity:.5;cursor:not-allowed}
 .remote-skip{color:var(--color-warn)}
+.remote-control > .note-failure{order:1}
 .remote-drill{color:var(--color-accent)}
 .remote-play{color:var(--color-success)}
 .remote-pause{color:var(--color-warn)}

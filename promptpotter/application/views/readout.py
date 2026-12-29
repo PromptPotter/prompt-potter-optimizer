@@ -276,10 +276,8 @@ class ReadoutProjection(CheckinReadout):
                     act,
                     record.round,
                     proposer=self._opened.node,
-                    origin=self._closed_round(0),
-                    parent=self._closed_round(self._opened.parent_round),
+                    held=self._cycle.standing.through(record.round),
                     arms=[arm.state for arm in self._arms(record.round).values()],
-                    schema=self._schema,
                 )
             case _:
                 rendered = to_text(record.phase, act)

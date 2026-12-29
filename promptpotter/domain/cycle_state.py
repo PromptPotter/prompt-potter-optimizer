@@ -12,7 +12,7 @@ from operator import methodcaller
 from typing import Any, ClassVar, NamedTuple, assert_never, cast, get_args
 
 from promptpotter.domain.activity import ActivityAt
-from promptpotter.domain.arms import Cut, GeneMatch, Measured, Measuring, Proposed, Skipped
+from promptpotter.domain.arms import ArmState, Cut, GeneMatch, Measured, Measuring, Proposed, Skipped
 from promptpotter.domain.bench import BenchScore
 from promptpotter.domain.campaign_config import LivesConfig
 from promptpotter.domain.cycle_index import CycleIndex, IndexRound
@@ -282,6 +282,15 @@ class StandingRounds(NamedTuple):
 
     def at(self, rnd: int) -> StandingRound:
         return self.held.get(rnd) or StandingRound(rnd)
+
+    def through(self, rnd: int) -> dict[str, ArmState]:
+        """Every arm of the rounds up to *rnd* by its individual's id, each at its first walk: a round breeds from its
+        own arms too."""
+        found: dict[str, ArmState] = {}
+        for n in sorted(n for n in self.held if n <= rnd):
+            for arm in self.held[n].arms.values():
+                found.setdefault(arm.state.individual.id, arm.state)
+        return found
 
     def reopened(self, rnd: int, *, rewound: bool) -> StandingRounds:
         """As an entry into *rnd* leaves them: the rounds before it keep all but their arms' rows."""

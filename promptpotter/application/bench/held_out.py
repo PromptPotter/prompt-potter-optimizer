@@ -7,7 +7,7 @@ from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
 
 from promptpotter.application.bench.difficulty import judging_ruler, ruler_clock, session_ruler_scope
-from promptpotter.application.bench.line import cycle_verify, file_graded, one_pass, own_level, pass_stop
+from promptpotter.application.bench.line import file_graded, one_pass, own_level, pass_stop, verify_refusal
 from promptpotter.application.pipeline_resolve import drawn_partition
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import budget_stop
@@ -346,7 +346,7 @@ async def measure_noise_floor(session: Session, origin_sp: JobSearchPoint, k: in
 
 
 def refuse_unverifiable(stores: Stores, at: CampaignCycle) -> None:
-    """An asked verify is admitted exactly where the served answer says so (`CycleEntryFacts.verify`), read before its
-    own pass holds the cycle; the loop's own verify runs under the loop's hold and asks nothing."""
-    if (refusal := cycle_verify(stores, at).refusal) is not None:
+    """An asked verify is admitted exactly where the served act says so (`Candidate.acts`); the loop's own verify runs
+    under the loop's hold and asks nothing."""
+    if (refusal := verify_refusal(stores, at)) is not None:
         raise DiagnosticError(PASS_REFUSAL_INFO[refusal])

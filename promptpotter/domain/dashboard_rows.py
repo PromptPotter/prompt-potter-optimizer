@@ -1,5 +1,5 @@
 from collections import Counter
-from collections.abc import Collection, Iterable, Sequence
+from collections.abc import Collection, Iterable, Mapping, Sequence
 from typing import Any, Literal, get_args
 
 from pydantic import Field, computed_field
@@ -7,6 +7,8 @@ from pydantic import Field, computed_field
 from promptpotter.domain.arm_reading import ArmReading, sent_nothing
 from promptpotter.domain.arms import ArmState, Proposed, ReplyItem
 from promptpotter.domain.bench import BenchReading
+from promptpotter.domain.change import ChangedFrom, changed_from
+from promptpotter.domain.command_payloads import Act
 from promptpotter.domain.failures import ValidationFailure
 from promptpotter.domain.l4.proxies import PanelPrecision
 from promptpotter.domain.layer_fold import Unbounded
@@ -39,7 +41,7 @@ from promptpotter.domain.spend import (
 )
 from promptpotter.domain.spend_rows import BilledSpend
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
-from promptpotter.domain.verification import VerifyOffer, VerifyReading
+from promptpotter.domain.verification import VerifyReading
 from promptpotter.shared.clock import duration_words
 from promptpotter.shared.measurement_context import MeasurementRole
 from promptpotter.shared.worded import Worded, Wording
@@ -80,6 +82,13 @@ class DashboardCandidate(FrozenModel):
         description="Its launch lines no scored row answered replayed, in any launch: its round's passes', and its "
         "verify and bench passes' in any round."
     )
+    samples: list[int] | None = Field(
+        description="While its round is unfiled, each cell it walked, by its slot in the bank the cycle drew, in walk "
+        "order; null once a file holds the round."
+    )
+    open_cells: list[int] = Field(
+        description="The slots of its cells out now, oldest first; empty between its walks and once its round is filed."
+    )
 
     def bill(self, spent: Spend[LineKey] | None, checks: Iterable[Check]) -> BilledSpend | None:
         """Its own calls' bill off its round's (*spent*, ``None`` where it filed none), a nested one its host's: where
@@ -112,9 +121,14 @@ class ServedArm(FrozenModel):
     built_from: list[ReplyItem] = Field(
         description="The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did."
     )
+    changed_from: list[ChangedFrom] = Field(
+        description="What it changed, against its parent and against the start: one row where they are one, none on the start."
+    )
 
     @classmethod
-    def of(cls, address: str, reading: ArmReading, arm: ArmState, rank: int | None) -> ServedArm:
+    def of(
+        cls, address: str, reading: ArmReading, arm: ArmState, rank: int | None, *, held: Mapping[str, ArmState]
+    ) -> ServedArm:
         resolved = None if isinstance(arm, Proposed) else PipelineParams.model_validate(arm.resolved_params)
         return cls(
             address=address,
@@ -125,29 +139,16 @@ class ServedArm(FrozenModel):
             resolved_params=None if resolved is None else resolved.laid_nodes,
             validation_failures=arm.validation_failures,
             built_from=arm.built_from,
+            changed_from=changed_from(arm, held),
         )
-
-
-class LiveCandidate(FrozenModel):
-    """A candidate of the round in flight, with the cells it walked; the round read serves its searchpoint."""
-
-    reading: ArmReading
-    samples: list[int] = Field(
-        description="Each cell it walked, by its slot in the bank the cycle drew, in walk order."
-    )
-    open_cells: list[int] = Field(
-        default_factory=list,
-        description="The positions of this arm's cells out now, oldest first; empty between its walks.",
-    )
 
 
 class Candidate(DashboardCandidate):
     """One arm of a cycle's served line, a closed row and a live one in one shape."""
 
     address: str = Field(description="The candidate's address on the cycle that ran it.")
-    in_flight: bool = Field(description="Whether a cell of it is out now; false on a closed round.")
     verify: Check | None = Field(description="Its latest verify pass, on search cells its rounds never bought.")
-    verify_offer: VerifyOffer = Field(description="What a verify of it buys now.")
+    acts: list[Act] = Field(description="What its reader may do to it.")
     bench: Check | None = Field(description="Its latest held-out bench pass.")
     spend: BilledSpend | None = Field(
         description="Its own calls' bill: every pass on it filed in its round, so far on the live round, a shared call "

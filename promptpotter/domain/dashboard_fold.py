@@ -16,7 +16,6 @@ from promptpotter.domain.dashboard_rows import (
     CheckState,
     DashboardCandidate,
     LaunchedCell,
-    LiveCandidate,
     RoundHealth,
     ServedRound,
     precision_verdict,
@@ -35,7 +34,7 @@ from promptpotter.domain.records.provider import NO_FLIGHT, BackendWarningRecord
 from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord, line_standing
 from promptpotter.domain.records.run_phase import Ended, ErrorRecord, PhaseRecord, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import BenchOpenFold, RunWiringRecord
-from promptpotter.domain.round import Election, Round
+from promptpotter.domain.round import Round
 from promptpotter.domain.round_audit import NodeBlock
 from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.ruler import LevelSeries
@@ -44,22 +43,6 @@ from promptpotter.domain.scoring import GradedCell, GradedParts, RoleWord
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.verification import NoiseBand, VerifyReading
 from promptpotter.shared.measurement_context import MeasurementRole
-
-
-def build_candidate_rows(
-    arms: StandingArms, round_num: int, election: Election | None, open_cells: dict[ArmKey, list[int]]
-) -> list[LiveCandidate]:
-    """The live round: each arm announced at *round_num*, with the cells it walked."""
-    rows: list[LiveCandidate] = []
-    states = {key: held.state for key, held in arms.items()}
-    for key, held in arms.items():
-        if not held.state.role.is_proposal:
-            continue
-        reading = Round.read_arm(round_num, key, states, fold=held.fold, caught=len(held.caught), election=election)
-        rows.append(
-            LiveCandidate(reading=reading, samples=[slot for slot, _ in held.tape], open_cells=open_cells.get(key, []))
-        )
-    return rows
 
 
 def _selection(close: RoundClosedRecord) -> list[int]:
@@ -153,7 +136,6 @@ class CurrentRound(StrictModel):
     round: int = 0
     measurement_node: str = Field(description="The optimizer node every scoring pass of the run runs as.")
     inner: CycleHop | None = Field(default=None, description="The inner cycle an open L4 cell runs, or null.")
-    candidates: list[LiveCandidate] = Field(default_factory=list)
     nodes: dict[str, list[NodeBlock]] = Field(default_factory=dict)
 
 
@@ -486,17 +468,26 @@ class DashboardFold:
         for (_, position), (_, arm, _) in self._open_samples.items():
             if arm is not None:
                 open_cells.setdefault(arm, []).append(position)
-        close = rounds.get(live)
-        current = CurrentRound(
-            round=live,
-            measurement_node=s.wiring.measurement_node,
-            inner=self._inner,
-            candidates=build_candidate_rows(walking, live, None if close is None else close.election, open_cells),
-            nodes=nodes,
-        )
+        current = CurrentRound(round=live, measurement_node=s.wiring.measurement_node, inner=self._inner, nodes=nodes)
         closes = [rounds[n] for n in sorted(rounds)]
-        stood = [r for held in closes for r in held.arm_readings() if r.role.is_proposal]
-        line = stood + ([c.reading for c in current.candidates] if close is None else [])
+        unreplayed = self._sends.unreplayed
+        line = [
+            DashboardCandidate(reading=r, unreplayed=unreplayed(r.arm.round, r.arm.key), samples=None, open_cells=[])
+            for held in closes
+            for r in held.arm_readings()
+            if r.role.is_proposal
+        ]
+        states = {key: held.state for key, held in walking.items()}
+        line += [
+            DashboardCandidate(
+                reading=Round.read_arm(live, key, states, fold=held.fold, caught=len(held.caught), election=None),
+                unreplayed=unreplayed(live, key),
+                samples=[slot for slot, _ in held.tape],
+                open_cells=open_cells.get(key, []),
+            )
+            for key, held in walking.items()
+            if live not in rounds and held.state.role.is_proposal
+        ]
         return s.model_copy(
             update={
                 "round": live,
@@ -505,10 +496,7 @@ class DashboardFold:
                 "error": error,
                 "rounds": served_rounds(closes, series, arms, rows_ran, regraded),
                 "run_standing": line_standing(rounds),
-                "line": [
-                    DashboardCandidate(reading=r, unreplayed=self._sends.unreplayed(r.arm.round, r.arm.key))
-                    for r in line
-                ],
+                "line": line,
                 "checks": [*self.checks.values()],
                 "at_offset": at_offset,
                 "current_round": current,
