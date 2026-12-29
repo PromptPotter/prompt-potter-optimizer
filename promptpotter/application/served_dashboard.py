@@ -632,7 +632,6 @@ def _serve(
     state: LiveDashboard,
     *,
     hop: CycleHop,
-    skip_refusal: str,
     run: RunState,
     admission: RunAdmission,
     meter: CeilingMeter,
@@ -712,6 +711,9 @@ def _serve(
         for r in (() if elided else state.rounds)
     ]
     observed = _observed(state, live=live)
+    # The one arm the control names: offered while its walk is what a skip would cut.
+    standing_now, files = stores.campaigns.standing_rounds(hop, moment=None), filable(stores.identity)
+    skip = run.skip_refusal(walks=observed is not None and standing_now.walks_on(observed.key))
     selected = None if state.run_standing is None else state.run_standing.selection
     scored = sum(r.role.is_proposal and r.role is not MeasurementRole.ORIGIN and r.own is not None for r in on_line)
     replayed = sum(1 for reading in on_line if reading.samples.cached)
@@ -727,7 +729,7 @@ def _serve(
         run_phase=run.run_phase,
         producer=run.producer,
         admission=admission,
-        skip_refusal=skip_refusal,
+        skip_refusal=skip.message if skip else ("" if CommandKind.SKIP_SEARCHPOINT in files else READ_ONLY.message),
         stop=run.stop,
         compared=compared,
         bench_line_n=benched.pop() if len(benched) == 1 else None,
@@ -795,8 +797,6 @@ def served_dashboard(
     marks = run_marks(stores, campaign, {hop: stores.campaigns.live_cycle(hop).cycle_id})
     run, admission = admissions(stores, campaign, marks)[hop]
     meter = ceiling_meter(campaign.declaration.purpose)
-    skips = CommandKind.SKIP_SEARCHPOINT in filable(stores.identity)
-    skip_refusal = run.skip_refusal.message if run.skip_refusal else ("" if skips else READ_ONLY.message)
 
     moment = None if at is None else Moment(CycleLayout(cycle_path).ledger, at)
     state = stores.campaigns.state(hop, CycleState.dashboard, moment=moment)
@@ -817,7 +817,6 @@ def served_dashboard(
         return _serve(
             state,
             hop=hop,
-            skip_refusal=skip_refusal,
             run=run,
             admission=admission,
             meter=meter,
@@ -836,7 +835,6 @@ def served_dashboard(
     return _serve(
         state,
         hop=hop,
-        skip_refusal=skip_refusal,
         run=run,
         admission=admission,
         meter=meter,

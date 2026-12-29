@@ -353,6 +353,8 @@ async def run_inner_cycle(
             with contextlib.suppress(asyncio.CancelledError):
                 await inner_task
         raise
+    if result.end.reason is StopReason.PAUSED:
+        raise asyncio.CancelledError("cut by the pause of a run around it")
     # Its reason alone: the words its stop filed are its own run state's to serve.
     said = cell_fault_said("inner_stopped", {"campaign": cell.campaign_id, "reason": result.end.reason})
     if result.end.reason is StopReason.INPUT_REFUSED:

@@ -109,8 +109,8 @@
 }
 /* A ring folds to its box (`layoutGrid` `maxW`), so it takes the whole width it is given. */
 .wf-hero-node.llm.wf-hero-node-multi.is-ring{width:100%;max-width:none}
-/* The top padding is glow room: `pulse-active` reaches 14px and the rail's own clip would shave the halo. */
-.wf-hero-multi-rail{max-width:100%;padding-top:var(--space-8);overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scroll-behavior:smooth}
+/* The padding is glow room: `pulse-active` reaches 14px and the rail's own clip would shave the halo. */
+.wf-hero-multi-rail{max-width:100%;padding-block:var(--space-8);overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;scroll-behavior:smooth}
 /* No height: one contradicting the strip's `height={canvasH}` makes `meet` scale the level instead of shortening it. */
 .wf-hero-multi-svg{display:block;overflow:visible}
 .wf-hero-multi-svg .edge{stroke:var(--color-accent);stroke-opacity:.55;stroke-width:1.5;fill:none;filter:drop-shadow(0 0 3px var(--color-accent-glow))}
@@ -185,6 +185,28 @@
 .wf-hero-nested .wf-hero-node .ico svg{width:20px;height:20px}
 @container column (max-width:640px){
   .wf-hero-nested{padding-left:var(--space-4);padding-right:var(--space-4)}
+  .wf-hero-flow{padding:var(--space-4) 0;max-width:100%;min-width:0}
+  .wf-hero-end{
+    flex:0 0 auto;min-width:0;
+    padding:0 var(--space-4);gap:0;justify-content:center;
+    background:none;border:0;box-shadow:none
+  }
+  .wf-hero-end .ico svg{width:22px;height:22px}
+  .wf-hero-end .text-col{display:none}
+  .wf-hero-node.llm{
+    flex:1 1 auto;min-width:0;max-width:min(238px,100%);
+    padding:var(--space-4) var(--space-10);gap:var(--space-4);
+  }
+  .wf-hero-node.llm.wf-hero-node-multi{min-width:0;max-width:100%}
+  .wf-hero-node.llm .lbl{font-size:var(--text-md)}
+  .wf-hero-node.llm .head{gap:var(--space-6)}
+  .wf-hero-node.llm .ico svg{width:18px;height:18px}
+  /* The model wraps at its own width under the node's name, so the hero never outgrows its column. */
+  .wf-hero-sole{flex-flow:row wrap;align-items:baseline;justify-content:center;gap:0 var(--space-6);width:auto}
+  .wf-hero-node.llm .val{max-width:100%;white-space:normal;overflow-wrap:anywhere}
+  .wf-hero-multi-tag{padding-bottom:0}
+  .pipeline-stack{padding:0}
+  .wf-hero-arrow{flex:0 1 auto;min-width:14px;max-width:32px}
 }
 
 .pipeline-stack-note {

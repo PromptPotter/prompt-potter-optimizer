@@ -160,12 +160,15 @@ UNPRICED = frozenset({"cell_unpriced", "budget_unpriced", "budget_unbounded"})
 
 
 def costs_text(plans: Sequence[CyclePlan], costs: Sequence[float | str], panel: str | None) -> str:
-    """A start's words, each root's bound in *costs* or why it has none: the first reason, else the bounds' sum; then
-    its held-out rows, and an L4 start's estimate (*panel*, `panel_estimate`)."""
+    """A start's words, each root's bound in *costs* or why it has none: the first reason, else the bounds' sum, what
+    of it a comparison's cap leaves out, and the call a book admits while anything is left; then its held-out rows, and
+    an L4 start's estimate (*panel*, `panel_estimate`)."""
     if reasons := [cost for cost in costs if isinstance(cost, str)]:
         said = f"Unpriced: {reasons[0]}."
     else:
-        said = f"It costs at most {usd_text(sum(cost for cost in costs if not isinstance(cost, str)))}."
+        most, purpose = usd_text(sum(cost for cost in costs if not isinstance(cost, str))), plans[0].purpose
+        past = "" if ceiling_meter(purpose) == "bill" else " with its held-out and verify passes, which no cap counts"
+        said = f"It costs at most {most}{past}, and one call more where a cap ends it."
     session, rows = plans[0].session, len(plans[0].partition.bench)
     if rows and plans[0].cycle.config.bench_trigger == "at_end":
         cell = measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)

@@ -93,7 +93,6 @@ const KINDS = {
   "cycle-round-audit": once,
   "cycle-file": once,
   "cycle-files": once,
-  "cycle-fork-preview": once,
   answer: once,
   "campaign-storage": once,
   "workspace-storage": once,
