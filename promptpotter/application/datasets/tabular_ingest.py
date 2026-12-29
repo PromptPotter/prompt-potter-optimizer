@@ -1,7 +1,7 @@
 """Any tabular file a person can export becomes one ``Table``.
 
 The format is read off the BYTES, never trusted from the extension: a first-time user's file is an
-Excel CSV in their locale's code page and separator, a pre-2007 ``.xls``, a JSONL saved as ``.json``.
+Excel CSV in their locale's code page and separator, a JSONL saved as ``.json``.
 The extension only breaks a tie the content cannot (``.tsv`` with one column).
 """
 
@@ -11,12 +11,10 @@ import csv
 import io
 import json
 import zipfile
-from collections.abc import Iterable, Iterator, Sequence
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
-from itertools import repeat
 from pathlib import Path
-from typing import IO, Any, Literal
-from xml.etree import ElementTree
+from typing import Any, Literal
 
 from promptpotter.config.settings import settings
 from promptpotter.domain.bank import Sample
@@ -38,12 +36,10 @@ csv.field_size_limit(32 * 1024 * 1024)
 _DELIMITERS = ",;\t|"
 _SNIFF_CHARS = 64 * 1024
 
-TabularFormat = Literal["text", "xlsx", "ods", "xls"]
-
-SUPPORTED_FORMATS_HINT = (
-    "Drop a table: CSV or TSV (any separator or encoding), JSON, JSONL, Excel (.xlsx, .xls) or OpenDocument (.ods)."
+_UNSUPPORTED = (
+    "That file (an older or OpenDocument spreadsheet, a Word file, a PDF or an image?) is neither text nor an .xlsx "
+    "workbook: save its table as .xlsx or CSV and drop it again."
 )
-
 
 IngestReason = Literal[
     "unreadable",
@@ -79,32 +75,18 @@ def file_extension(filename: str) -> str:
     return filename.rsplit(".", 1)[-1].lower() if "." in filename else ""
 
 
-def sniff_format(blob: bytes) -> TabularFormat:
-    if blob.startswith(b"PK\x03\x04"):
-        return _zip_format(blob)
-    if blob.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"):
-        return "xls"
-    return "text"
-
-
-def _zip_format(blob: bytes) -> TabularFormat:
+def _is_workbook(blob: bytes) -> bool:
+    if not blob.startswith(b"PK\x03\x04"):
+        return False
     try:
         with zipfile.ZipFile(io.BytesIO(blob)) as zf:
             if sum(info.file_size for info in zf.infolist()) > _MAX_INFLATED_BYTES:
                 raise IngestError(reason="too_large", message="The spreadsheet inflates past the upload cap.")
-            names = set(zf.namelist())
-            if "xl/workbook.xml" in names:
-                return "xlsx"
-            if "mimetype" in names and zf.read("mimetype").startswith(
-                b"application/vnd.oasis.opendocument.spreadsheet"
-            ):
-                return "ods"
+            if "xl/workbook.xml" in zf.namelist():
+                return True
     except zipfile.BadZipFile:
         raise IngestError(reason="unreadable", message="The file is a damaged ZIP archive.") from None
-    raise IngestError(
-        reason="unsupported_format",
-        message=f"That ZIP archive is not a spreadsheet (a Word file, perhaps?). {SUPPORTED_FORMATS_HINT}",
-    )
+    raise IngestError(reason="unsupported_format", message=_UNSUPPORTED)
 
 
 async def read_tabular(blob: bytes, filename: str) -> Table:
@@ -117,23 +99,17 @@ def read_kept_table(path: Path) -> Table:
 
 
 def _parse_table(blob: bytes, filename: str) -> Table:
-    fmt = sniff_format(blob)
-    if fmt != "text" and settings.HARDENED_MODE:
+    workbook = _is_workbook(blob)
+    if workbook and settings.HARDENED_MODE:
         # A spreadsheet is a macro / zip-bomb / XXE vector.
         raise IngestError(
             reason="hardened_blocked",
             message="Spreadsheet uploads are disabled in hardened mode — export your sheet to CSV and drop it again.",
         )
     try:
-        match fmt:
-            case "xlsx":
-                return _records_to_table(_xlsx_records(blob))
-            case "ods":
-                return _records_to_table(_ods_records(blob))
-            case "xls":
-                return _records_to_table(_xls_records(blob))
-            case "text":
-                return _read_text(decode_text(blob), file_extension(filename))
+        if workbook:
+            return _records_to_table(_xlsx_records(blob))
+        return _read_text(decode_text(blob), file_extension(filename))
     except RecursionError, MemoryError:
         raise IngestError(
             reason="too_large", message="The file nests or expands past what this server parses."
@@ -142,7 +118,7 @@ def _parse_table(blob: bytes, filename: str) -> Table:
 
 def file_text(blob: bytes, filename: str) -> str:
     """A file as a model reads it: its own text, a spreadsheet's rows as CSV."""
-    if sniff_format(blob) == "text":
+    if not _is_workbook(blob):
         return decode_text(blob)
     table, out = _parse_table(blob, filename), io.StringIO()
     writer = csv.DictWriter(out, table.headers, restval="", lineterminator="\n")
@@ -154,7 +130,7 @@ def file_text(blob: bytes, filename: str) -> str:
 def reads_as_table(blob: bytes, filename: str) -> bool:
     """Whether a file holds rows rather than prose: two columns or more, each delimited line as wide as its header."""
     try:
-        if sniff_format(blob) == "text" and not (text := decode_text(blob)).lstrip().startswith(("{", "[")):
+        if not _is_workbook(blob) and not (text := decode_text(blob)).lstrip().startswith(("{", "[")):
             lines = [
                 line
                 for line in csv.reader(io.StringIO(text), delimiter=_delimiter(text, file_extension(filename)))
@@ -187,10 +163,7 @@ def decode_text(blob: bytes) -> str:
         if half and nuls > 0.9 * half and clean < 0.01 * half:
             return blob.decode(encoding, errors="replace")
     if b"\x00" in head or blob.startswith(b"%PDF"):
-        raise IngestError(
-            reason="unsupported_format",
-            message=f"That looks like a binary file (a PDF or an image?), not text. {SUPPORTED_FORMATS_HINT}",
-        )
+        raise IngestError(reason="unsupported_format", message=_UNSUPPORTED)
     try:
         return blob.decode("utf-8")
     except UnicodeDecodeError:
@@ -347,29 +320,6 @@ def _stringify_cell(value: Any) -> str:
     return str(value).strip()
 
 
-def _sheet_records(rows: Iterable[Sequence[Any]]) -> Iterator[dict[str, Any]]:
-    scanned = _scan_bounded(rows)
-    header = list(next((r for r in scanned if any(map(_stringify_cell, r))), ()))
-    while header and not _stringify_cell(header[-1]):
-        header.pop()
-    if not header:
-        raise IngestError(reason="unreadable", message="The sheet has no header row.")
-    headers = _unique_headers(header)
-    for cells in scanned:
-        yield {h: _sheet_cell(c) for h, c in zip(headers, cells, strict=False)}
-
-
-# A blank row is skipped, never free: a run of them is the file's claim, so it counts toward a ceiling.
-def _scan_bounded(rows: Iterable[Sequence[Any]]) -> Iterator[Sequence[Any]]:
-    for scanned, cells in enumerate(rows, start=1):
-        if scanned > _MAX_SCANNED_ROWS:
-            raise IngestError(
-                reason="too_large",
-                message=f"Upload exceeds the per-file cap of {_MAX_SCANNED_ROWS} rows, blank ones included.",
-            )
-        yield cells
-
-
 def _sheet_cell(value: Any) -> Any:
     # A spreadsheet stores every number as a float; `3.0` is the label `3`.
     return int(value) if isinstance(value, float) and value.is_integer() else value
@@ -389,86 +339,23 @@ def _xlsx_records(blob: bytes) -> Iterator[dict[str, Any]]:
             raise IngestError(reason="unreadable", message="Excel workbook has no active sheet.")
         # The declared <dimension> and row `r=` gaps are the file's claim: the caps bound the walk.
         ws.reset_dimensions()
-        yield from _sheet_records(
-            ws.iter_rows(max_row=_MAX_SCANNED_ROWS + 1, max_col=MAX_COLUMNS + 1, values_only=True)
-        )
+        headers: list[str] = []
+        rows = ws.iter_rows(max_row=_MAX_SCANNED_ROWS + 1, max_col=MAX_COLUMNS + 1, values_only=True)
+        for scanned, cells in enumerate(rows, start=1):
+            # A blank row is skipped, never free: a run of them is the file's claim, so it counts toward a ceiling.
+            if scanned > _MAX_SCANNED_ROWS:
+                raise IngestError(
+                    reason="too_large",
+                    message=f"Upload exceeds the per-file cap of {_MAX_SCANNED_ROWS} rows, blank ones included.",
+                )
+            if headers:
+                yield {h: _sheet_cell(c) for h, c in zip(headers, cells, strict=False)}
+            elif filled := [i for i, cell in enumerate(cells, start=1) if _stringify_cell(cell)]:
+                headers = _unique_headers(cells[: filled[-1]])
+        if not headers:
+            raise IngestError(reason="unreadable", message="The sheet has no header row.")
     finally:
         wb.close()
-
-
-def _xls_records(blob: bytes) -> Iterator[dict[str, Any]]:
-    require_extra(Extra.EXCEL)
-    import xlrd  # lazy: an extra, and off the hot text path
-
-    try:
-        # Ragged: a row holds its own cells, never padded to the widest one.
-        book = xlrd.open_workbook(file_contents=blob, on_demand=True, ragged_rows=True)
-        sheet = book.sheet_by_index(0)
-    except Exception as exc:  # xlrd raises its own grab-bag on bad blobs
-        raise IngestError(reason="unreadable", message=f"Excel parse failed: {exc}") from exc
-    return _sheet_records(sheet.row_values(i, end_colx=MAX_COLUMNS + 1) for i in range(sheet.nrows))
-
-
-_TABLE_NS = "{urn:oasis:names:tc:opendocument:xmlns:table:1.0}"
-_ODS_TABLE = f"{_TABLE_NS}table"
-_ODS_ROW = f"{_TABLE_NS}table-row"
-_ODS_TEXT_P = "{urn:oasis:names:tc:opendocument:xmlns:text:1.0}p"
-
-
-def _ods_records(blob: bytes) -> Iterator[dict[str, Any]]:
-    with zipfile.ZipFile(io.BytesIO(blob)) as zf:
-        try:
-            source = zf.open("content.xml")  # inflates no further than its declared size
-        except KeyError as exc:
-            raise IngestError(reason="unreadable", message=f"OpenDocument parse failed: {exc}") from None
-        with source:
-            try:
-                yield from _sheet_records(_ods_rows(source))
-            except (ElementTree.ParseError, ValueError) as exc:  # ValueError: a non-integer repeat
-                raise IngestError(reason="unreadable", message=f"OpenDocument parse failed: {exc}") from None
-
-
-# Streamed: every element is dropped once read, so memory holds one open path and one cell. A repeat count is the file's
-# claim, and blank tails repeat to the sheet's edge: blanks expand only once a value follows, a valued row streams to
-# the row cap, a row stops one past the column cap, and a blank row yields once whatever it declares.
-def _ods_rows(source: IO[bytes]) -> Iterator[list[str]]:
-    rows_repeated = f"{_TABLE_NS}number-rows-repeated"
-    columns_repeated = f"{_TABLE_NS}number-columns-repeated"
-    path: list[ElementTree.Element] = []
-    table: ElementTree.Element | None = None
-    row: ElementTree.Element | None = None
-    cell: ElementTree.Element | None = None
-    cells: list[str] = []
-    blanks = 0
-    for event, elem in ElementTree.iterparse(source, events=("start", "end")):
-        if event == "start":
-            if table is None and elem.tag == _ODS_TABLE:
-                table = elem
-            elif row is not None and cell is None and path[-1] is row:
-                cell = elem
-            elif table is not None and row is None and elem.tag == _ODS_ROW:
-                row, cells, blanks = elem, [], 0
-            path.append(elem)
-            continue
-        path.pop()
-        if elem is cell:
-            cell = None
-            value = "\n".join("".join(p.itertext()) for p in elem.findall(_ODS_TEXT_P))
-            count = int(elem.get(columns_repeated, "1"))
-            if not value:
-                blanks += count
-            elif len(cells) <= MAX_COLUMNS:
-                cells.extend([""] * min(blanks, MAX_COLUMNS + 1 - len(cells)))
-                cells.extend([value] * min(count, MAX_COLUMNS + 1 - len(cells)))
-                blanks = 0
-        elif elem is row:
-            row = None
-            yield from repeat(cells, int(elem.get(rows_repeated, "1"))) if cells else ([],)
-        elif elem is table:
-            return
-        if cell is None and path:
-            path[-1].remove(elem)
-    raise IngestError(reason="unreadable", message="The OpenDocument file has no sheet.")
 
 
 def materialize_samples(table: Table, *, query_col: str, ground_truth_col: str) -> list[Sample]:
@@ -505,7 +392,7 @@ async def parse_answer_terms(blob: bytes, filename: str) -> tuple[str, ...]:
 
 
 def _library_terms(blob: bytes, filename: str) -> tuple[str, ...]:
-    if sniff_format(blob) == "text" and file_extension(filename) in ("txt", ""):
+    if not _is_workbook(blob) and file_extension(filename) in ("txt", ""):
         terms = _dedup_terms(decode_text(blob).splitlines())
     else:
         table = _parse_table(blob, filename)

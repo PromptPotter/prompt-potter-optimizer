@@ -1,11 +1,7 @@
 from collections import defaultdict
-from collections.abc import Callable
 from typing import Any
 
-from pydantic import Field
-
-from promptpotter.application.mask.record import MaskCycle, MaskRecord
-from promptpotter.domain.arms import arm_elimination
+from promptpotter.application.mask.record import MaskCycle
 from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.round import Round
 from promptpotter.domain.strict_model import FrozenModel
@@ -19,19 +15,6 @@ class Divergence(FrozenModel):
     alternative_candidate_id: str | None = None
 
 
-# Where a cycle's round would have gone another way, ``None`` where it stands.
-Verdict = Callable[[MaskCycle, Round], Divergence | None]
-
-
-class DivergenceResult(FrozenModel):
-    """``divergences`` are the markers; ``divergent`` the dimmed ``(cycle_id, round)`` STRICTLY after each, and every
-    round of ``forked_after``: the cycles forked after an ancestor's parting, closed rounds or none."""
-
-    divergences: list[Divergence] = Field(default_factory=list)
-    divergent: list[tuple[str, int]] = Field(default_factory=list)
-    forked_after: list[str] = Field(default_factory=list)
-
-
 class ReplayMismatch(FrozenModel):
     """Evidence, not a departure point: where a branch stops carrying over is a *divergence*."""
 
@@ -42,6 +25,17 @@ class ReplayMismatch(FrozenModel):
     inputs: dict[str, Any]
     # `Replayed.stands_on` of `current_outcome`: the one-step counterfactual's arm.
     stands_on: str | None
+
+
+class DivergenceResult(FrozenModel):
+    """``divergences`` are the markers, ``mismatches`` what each re-derived elsewhere; ``divergent`` the dimmed
+    ``(cycle_id, round)`` STRICTLY after each, and every round of ``forked_after``: the cycles forked after an
+    ancestor's parting, closed rounds or none."""
+
+    mismatches: list[ReplayMismatch]
+    divergences: list[Divergence]
+    divergent: list[tuple[str, int]]
+    forked_after: list[str]
 
 
 def replay_all_mismatches(ctx: ReplayContext) -> list[ReplayMismatch]:
@@ -89,36 +83,15 @@ def replay_mismatches(cycle: MaskCycle, rd: Round) -> list[ReplayMismatch]:
     return [*_identity(cycle, rd), *replay_all_mismatches(cycle.context(rd))]
 
 
-def replay_verdict(sink: list[ReplayMismatch]) -> Verdict:
-    def verdict(cycle: MaskCycle, rd: Round) -> Divergence | None:
-        found = replay_mismatches(cycle, rd)
-        sink.extend(found)
-        if not found:
-            return None
-        return Divergence(cycle_id=cycle.cycle_id, round=rd.round, alternative_candidate_id=measured_instead(found, rd))
-
-    return verdict
-
-
-def make_abort_verdict(suppress: frozenset[str]) -> Verdict:
-    """Suppressing a contributor that DID fire is record-computable; ADDING one needs the ``p_best`` stream."""
-
-    def verdict(cycle: MaskCycle, rd: Round) -> Divergence | None:
-        # The gate it names, never inferred from the cut kind, which cannot tell a collapse from an ε cut.
-        fired = (e.context.get("gate") for arm in rd.proposed.values() if (e := arm_elimination(arm)) is not None)
-        return Divergence(cycle_id=cycle.cycle_id, round=rd.round) if any(g in suppress for g in fired) else None
-
-    return verdict
-
-
-def find_divergences(record: MaskRecord, verdict: Verdict) -> DivergenceResult:
+def find_divergences(record: list[MaskCycle]) -> DivergenceResult:
     children: dict[str, list[MaskCycle]] = defaultdict(list)
-    ids = {c.cycle_id for c in record.cycles}
-    for c in record.cycles:
+    ids = {c.cycle_id for c in record}
+    for c in record:
         if c.parent_cycle_id and c.parent_cycle_id in ids:
             children[c.parent_cycle_id].append(c)
-    roots = [c for c in record.cycles if not c.parent_cycle_id or c.parent_cycle_id not in ids]
+    roots = [c for c in record if not c.parent_cycle_id or c.parent_cycle_id not in ids]
 
+    mismatches: list[ReplayMismatch] = []
     divergences: list[Divergence] = []
     divergent: list[tuple[str, int]] = []
     forked_after: list[str] = []
@@ -130,9 +103,13 @@ def find_divergences(record: MaskRecord, verdict: Verdict) -> DivergenceResult:
         for rnd in cycle.rounds:
             if after or div_round is not None:
                 divergent.append((cycle.cycle_id, rnd.round))
-            elif (parted := verdict(cycle, rnd)) is not None:
+            elif found := replay_mismatches(cycle, rnd):
                 div_round = rnd.round
-                divergences.append(parted)
+                mismatches.extend(found)
+                instead = measured_instead(found, rnd)
+                divergences.append(
+                    Divergence(cycle_id=cycle.cycle_id, round=rnd.round, alternative_candidate_id=instead)
+                )
         for child in sorted(children.get(cycle.cycle_id, []), key=lambda c: c.cycle_id):
             # An unknown root round cannot be proven counterfactual.
             rooted_after = div_round is not None and child.cut_round is not None and child.cut_round > div_round
@@ -140,4 +117,6 @@ def find_divergences(record: MaskRecord, verdict: Verdict) -> DivergenceResult:
 
     for root in sorted(roots, key=lambda c: c.cycle_id):
         walk(root, after=False)
-    return DivergenceResult(divergences=divergences, divergent=divergent, forked_after=forked_after)
+    return DivergenceResult(
+        mismatches=mismatches, divergences=divergences, divergent=divergent, forked_after=forked_after
+    )

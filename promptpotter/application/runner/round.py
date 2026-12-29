@@ -328,7 +328,6 @@ def announce_opening(ctx: RoundContext, walk: RoundWalk) -> RoundOpening:
                 arms=opening.arms,
                 facts=opening.facts,
                 model=None if node is None else ctx.optimizer.model(node),
-                lives=cycle.closes.lives(cycle.config.optimization.lives),
             ),
         )
     )
@@ -580,6 +579,5 @@ async def post_round(cycle: Cycle, walked: RoundWalked) -> None:
     await _POST_CLOSE[walked.ctx.plan.verify](cycle, walked.result)
     reserve_selection_pass(cycle)
 
-    lives = cycle.closes.lives(cycle.config.optimization.lives)
-    if (stop := standing_tripped(cycle.rounds, lives, cycle.config)) is not None:
+    if (stop := standing_tripped(cycle.rounds, cycle.config)) is not None:
         raise StopLoop(stop)

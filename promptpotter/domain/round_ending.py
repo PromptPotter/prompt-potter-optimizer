@@ -74,8 +74,8 @@ class Reelection(FrozenModel):
     displaced: RoundEnding
 
 
-# Marked: `Election.stall` is the ONE pacing rule L1 patience, `rounds_without_advance` and the
-# life bank read; the words (`ROUND_ADVANCE_INFO`) reach a closure only where a prompt prints one.
+# Marked: `Election.stall` is the ONE pacing rule L1 patience and `rounds_without_advance` read; the
+# words (`ROUND_ADVANCE_INFO`) reach a closure only where a prompt prints one.
 class RoundAdvance(StrEnum):
     """Whether a closed round ADVANCED the best-so-far line."""
 

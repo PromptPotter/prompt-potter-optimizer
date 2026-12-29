@@ -21,7 +21,6 @@ from promptpotter.domain.round_ending import Reelection, RoundAdvance, RoundEndi
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.units import UNIT_FORMATS, lift_text
 from promptpotter.shared.clock import duration_words
-from promptpotter.shared.worded import Worded
 
 
 def closed_after_origin(rounds: Sequence[int]) -> int:
@@ -39,65 +38,6 @@ def rounds_without_advance(rounds: Sequence[Round]) -> int:
             case StallEffect.SKIPS:
                 pass
     return depth
-
-
-def stalls_left(rounds: Sequence[Round], lives: tuple[int, int]) -> int:
-    """A round no arm reached the election of banks nothing: evidence about the proposer, not the search."""
-    start, cap = lives
-    bank = max(0, min(cap, start))
-    for rr in rounds:
-        if not rr.election.electable:
-            continue
-        match rr.election.stall:
-            case StallEffect.RESETS:
-                bank = min(cap, bank + 1)
-            case StallEffect.COUNTS:
-                bank = max(0, bank - 1)
-            case StallEffect.STARTS | StallEffect.SKIPS:
-                pass
-    return bank
-
-
-# A life bank's words: one pip per banked life, one per spent one, a skull on an empty bank.
-type LivesWord = Literal["banked", "spent_pip", "empty", "empty_sentence", "life", "lives"]
-LIVES_WORDS: Worded[LivesWord, str] = Worded(
-    {
-        "banked": "♥",
-        "spent_pip": "♡",
-        "empty": "💀",
-        "empty_sentence": "No lives left — the run stops after this round",
-        "life": "life",
-        "lives": "lives",
-    }
-)
-
-
-class LivesReading(FrozenModel):
-    """A run's life bank: what is left of it, and its cap."""
-
-    left: int
-    cap: int | None = Field(description="Null where the bank has no cap.")
-
-    @property
-    def spent(self) -> bool:
-        """The bank is empty: the run stops after this round."""
-        return self.left <= 0
-
-    @property
-    def bar(self) -> str:
-        if self.spent:
-            return LIVES_WORDS["empty"]
-        spent = 0 if self.cap is None or self.cap < self.left else self.cap - self.left
-        return LIVES_WORDS["banked"] * self.left + LIVES_WORDS["spent_pip"] * spent
-
-    @property
-    def label(self) -> str:
-        if self.spent:
-            return LIVES_WORDS["empty_sentence"]
-        noun = LIVES_WORDS["life" if self.left == 1 else "lives"]
-        if self.cap is None or self.cap < self.left:
-            return f"{self.left} {noun} left"
-        return f"{self.left} of {self.cap} {noun} left"
 
 
 class LineStep(NamedTuple):

@@ -19,7 +19,6 @@ import {
 } from "@/components/ui";
 import { exportText, exportUrl } from "@/lib/api/campaign-reads";
 import {
-  ABORT_LENS_LABELS,
   BENCH_COLUMN_INFO,
   EXPORT_TIER_INFO,
   READING_STATE_INFO,
@@ -36,9 +35,6 @@ import { pickCandidate, pin, setViewKeys, useKeys, usePick, usePins, useViewed }
 
 type Bars = ReturnType<typeof useCandidateBars>;
 
-const lensOptions = (labels: Record<string, string>) =>
-  wordRows(labels).map(([value, label]) => ({ value, label }));
-
 type LensOption = { value?: string; label?: string; heading?: string };
 
 // The scoring preset is the served knob's (`fitnessLens`). A lens no preset names (the criterion
@@ -48,8 +44,6 @@ function lensOptionsWith(lens: string | null, served: ServedScoring): readonly L
   const options: LensOption[] = [
     { value: "", label: "Realized" },
     ...(preset === null ? [] : [{ heading: "Scoring" }, { value: preset, label: served.fitness ?? preset }]),
-    { heading: "Abort off" },
-    ...lensOptions(ABORT_LENS_LABELS),
   ];
   if (lens === null || options.some((o) => o.value === lens)) return options;
   return [...options, { heading: "Custom" }, { value: lens, label: lens }];

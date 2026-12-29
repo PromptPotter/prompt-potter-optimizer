@@ -27,7 +27,7 @@ from promptpotter.application.hierarchy_subtree import subtree_cycle
 from promptpotter.application.pipeline_resolve import resolved
 from promptpotter.application.scoring.closed_rounds import closed_round
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard, arms_at, served_dashboard
-from promptpotter.application.views.render.export import ExportFiles, ExportProvenance, export_files
+from promptpotter.application.views.render.export import ExportFile, ExportProvenance, export_file
 from promptpotter.config.settings import APP_VERSION
 from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.change import change_text, changed_from
@@ -122,7 +122,7 @@ def served_round(stores: Stores, hop: CycleHop, round_num: int) -> RoundView | N
     )
 
 
-def export_cycle(stores: Stores, path: CyclePath, tier: ExportTier) -> ExportFiles:
+def export_cycle(stores: Stores, path: CyclePath, tier: ExportTier) -> ExportFile:
     """Every surface's export: the served tree, the served dashboard and ``export.json``, read once."""
     cycle = view_cycle(stores, path)
     hop = cycle.hop
@@ -140,7 +140,7 @@ def export_cycle(stores: Stores, path: CyclePath, tier: ExportTier) -> ExportFil
     if export is not None and tier in ("curl", "preset"):
         ran, candidate = resolved(cycle.stores, at), rounds.rounds[export.measurement.round].head.label
         answered = f"in {(n := len(ran.schema.active_steps))} step{'s' * (n != 1)} on {ran.connector.name}"
-    return export_files(
+    return export_file(
         tier,
         entry,
         line,
@@ -167,11 +167,10 @@ def export_cycle(stores: Stores, path: CyclePath, tier: ExportTier) -> ExportFil
     )
 
 
-def write_export(files: ExportFiles, root: Path) -> None:
+def write_export(export: ExportFile, root: Path) -> None:
     """The CLI's `--out`: a file a person names is no run data, so it follows their umask, not 0600."""
-    for rel, text in files.files.items():
-        make_dirs((root / rel).parent)
-        (root / rel).write_bytes(text.encode("utf-8"))
+    make_dirs(root)
+    (root / export.file).write_bytes(export.text.encode("utf-8"))
 
 
 class CycleFrame(ProjectionEnvelope):

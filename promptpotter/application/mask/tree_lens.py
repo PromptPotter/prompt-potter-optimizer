@@ -1,12 +1,10 @@
 from collections import Counter
-from typing import cast
 
-from promptpotter.application.mask.divergence import Verdict, find_divergences, make_abort_verdict, replay_verdict
+from promptpotter.application.mask.divergence import find_divergences
 from promptpotter.application.mask.load import load_mask_record
-from promptpotter.application.mask.record import MaskRecord
-from promptpotter.application.optimizer_contract import NODE_MEMBERS, Eliminator
+from promptpotter.application.mask.record import MaskCycle
 from promptpotter.domain.arms import ArmState, is_electable, is_leader_eligible
-from promptpotter.domain.cycle_paths import ArmKey, CycleHop, CyclePath, Lens, Subject, lens_part
+from promptpotter.domain.cycle_paths import ArmKey, CycleHop, CyclePath, Lens, Subject
 from promptpotter.domain.fitness_fold import role_level
 from promptpotter.domain.hierarchy import (
     CandidateFacts,
@@ -26,29 +24,14 @@ from promptpotter.domain.hierarchy import (
     rank_moves,
 )
 from promptpotter.domain.paired_reading import Estimate
-from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.domain.round import Round
 from promptpotter.domain.scoring import NO_CELLS
 from promptpotter.infrastructure.store.stores import Stores, resolve_cycle_path
-from promptpotter.shared.errors import BadRequestError
 
 
-def _abort_suppress(variant: str) -> frozenset[str]:
-    """Read per call: the member table completes at a declared step, never at import."""
-    variants = {
-        name: gates
-        for member in NODE_MEMBERS.table.values()
-        if member.kind is NodeKind.ELIMINATOR
-        for name, gates in cast("Eliminator", member).abort_lenses.items()
-    }
-    if variant not in variants:
-        raise BadRequestError(f"Unknown abort lens: {variant!r} (expected one of {sorted(variants)})")
-    return variants[variant]
-
-
-def _mask_records(stores: Stores, root: HierarchyCampaign, lens: Lens) -> dict[CyclePath, MaskRecord]:
+def _mask_records(stores: Stores, root: HierarchyCampaign, lens: Lens) -> dict[CyclePath, list[MaskCycle]]:
     """One per campaign, keyed by a cycle's PATH: one inner campaign id sits in several sibling inner trees."""
-    out: dict[CyclePath, MaskRecord] = {}
+    out: dict[CyclePath, list[MaskCycle]] = {}
     seen: set[tuple[CyclePath, str]] = set()
     for cycle in entries_under(root):
         if not isinstance(cycle, HierarchyCycle):
@@ -107,18 +90,17 @@ def _move(before: int | None, after: int | None) -> RankMove | None:
 
 
 class _Overlay:
-    def __init__(self, records: dict[CyclePath, MaskRecord], verdict: Verdict):
+    def __init__(self, records: dict[CyclePath, list[MaskCycle]], lens: Lens):
+        self.lens = lens
         self.diverged: dict[tuple[CyclePath, int], LineageDivergence] = {}
         self.readings: dict[tuple[CyclePath, int, str], Estimate | None] = {}
         self.electable: set[tuple[CyclePath, int, str]] = set()
-        # Presence is what serves a `lens_value`: an `abort:` lens names none.
-        self.criteria = {path: record.criterion for path, record in records.items()}
         self.kept: set[CyclePath] = set()
         dimmed: set[tuple[CyclePath, int]] = set()
         forked_after: set[CyclePath] = set()
         for path, record in records.items():
             owner, campaign_id = path[:-1], path[-1].campaign_id
-            result = find_divergences(record, verdict)
+            result = find_divergences(record)
             for d in result.divergences:
                 cycle = (*owner, CycleHop(campaign_id=campaign_id, cycle_id=d.cycle_id))
                 alt = d.alternative_candidate_id
@@ -130,9 +112,8 @@ class _Overlay:
             forked_after.update(
                 (*owner, CycleHop(campaign_id=campaign_id, cycle_id=cid)) for cid in result.forked_after
             )
-            for cyc in record.cycles:
+            for cyc in record:
                 cycle = (*owner, CycleHop(campaign_id=campaign_id, cycle_id=cyc.cycle_id))
-                self.criteria.setdefault(cycle, record.criterion)
                 if cyc.kept:
                     self.kept.add(cycle)
                 for rd in cyc.rounds:
@@ -168,18 +149,15 @@ class _Overlay:
         moves, shift = _rank_moves(list(read.values()), electable)
         parted = [r for p, r in (*self.diverged, *self.dimmed) if p == path]
         cut = min(parted) if parted else entry.facts.rounds_closed + 1
-        criterion = self.criteria.get(path)
-        part = None if criterion is None else lens_part(criterion)
-        replays = path in self.kept
         fork = None
         if path not in self.forked_after:
-            fork = LensFork.at(cut, parts=bool(parted), path=path, lensed=part, replays=replays)
+            fork = LensFork.at(cut, parts=bool(parted), path=path, lens=self.lens, replays=path in self.kept)
         self._stamped |= {a: c.facts.model_copy(update={"lens_rank_move": moves[a]}) for a, c in read.items()}
         return {
             "facts": entry.facts.model_copy(
                 update={
                     "deep": CycleDeep(
-                        lens_criterion=criterion,
+                        lens_criterion="=".join(self.lens.laid),
                         lens_shift=shift,
                         lens_fork=fork,
                         origin=deep.origin,
@@ -193,8 +171,6 @@ class _Overlay:
     def _candidate(self, cycle: CyclePath, c: HierarchyCandidate) -> HierarchyCandidate:
         arm = c.facts.reading.arm
         key = (cycle, arm.round)
-        reading = self.readings.get((*key, arm.key))
-        lensed = self.criteria.get(cycle) is not None
         return c.model_copy(
             update={
                 "facts": c.facts.model_copy(
@@ -202,7 +178,7 @@ class _Overlay:
                         # On the crowned candidate: the winner is who the lens would have replaced.
                         "divergence": self.diverged.get(key) if c.facts.reading.election.selected else None,
                         "divergent": key in self.dimmed,
-                        "lens_value": reading if lensed else None,
+                        "lens_value": self.readings.get((*key, arm.key)),
                     }
                 )
             }
@@ -211,7 +187,6 @@ class _Overlay:
 
 def lensed(stores: Stores, root: HierarchyCampaign, lens: Lens) -> HierarchyCampaign:
     """The subtree as *lens* reads it: what WOULD have been elected, beside the filed elections."""
-    verdict = make_abort_verdict(_abort_suppress(lens.body)) if lens.kind == "abort" else replay_verdict([])
-    out = map_entries(root, _Overlay(_mask_records(stores, root, lens), verdict))
+    out = map_entries(root, _Overlay(_mask_records(stores, root, lens), lens))
     assert isinstance(out, HierarchyCampaign)
     return out

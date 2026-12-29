@@ -44,7 +44,6 @@ from promptpotter.domain.draft_edit import LookaheadAbreast, LookaheadCells, Loo
 from promptpotter.domain.layer_fold import UNBOUNDED
 from promptpotter.domain.phases import StopOutcome
 from promptpotter.domain.read_inputs import (
-    ArchiveInventoryInput,
     BulletinsInput,
     CommandInput,
     CycleDashboardInput,
@@ -115,7 +114,6 @@ READ_VERBS: dict[ReadKind, ReadVerb] = {
         args=(Arg("email", nargs="?", default="", help="Every account on the box carrying this address, instead."),),
         handler="cli.commands.reads:cmd_trail",
     ),
-    ReadKind.ARCHIVE_INVENTORY: ReadVerb("archive-inventory", ArchiveInventoryInput),
     ReadKind.MACHINE_STATUS: ReadVerb("machine-status", MachineStatusInput),
 }
 
@@ -570,19 +568,9 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         ),
     ),
     Verb(
-        "reindex",
-        "cli.commands.writes:cmd_reindex",
-        terminal_only="disk repair of the data root this process opens",
-        help="Rebuild the measurement index (measurements/index.jsonl) from the detail "
-        "files, dropping index rows no detail file stands behind. The index is derived, so this "
-        "loses nothing — use after a crash mid-append. Refuses while any cycle can still append. "
-        "Dry-run by default: names what it would index, writes nothing. Pure disk work, zero spend.",
-        args=(Arg("--apply", action="store_true", help="Write (default: report only)."),),
-    ),
-    Verb(
         "delete-answers",
         "cli.commands.writes:cmd_delete_answers",
-        help=f"{DeleteAnswersPayload.__doc__} Size it with `archive-inventory` first. Pure disk work, zero spend.",
+        help=f"{DeleteAnswersPayload.__doc__} Pure disk work, zero spend.",
         args=_model_args(DeleteAnswersPayload),
     ),
     Verb(

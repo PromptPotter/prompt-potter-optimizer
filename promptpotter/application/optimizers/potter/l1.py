@@ -99,7 +99,7 @@ def citable_fields(view: PotterView, rendered: Mapping[str, str]) -> tuple[str, 
 
 
 async def l1_generate(view: PotterView) -> L1Generation:
-    """Under the round's knobs and call settings, L2's steer laid (`L1Generate.bounded_steer`)."""
+    """Under the round's knobs and call settings, L2's steer laid."""
     ctx = view.ctx
     calls, knobs = ctx.read(Calls), ctx.knobs(L1GenerateKnobs)
     n_variants = knobs.n_variants

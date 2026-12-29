@@ -622,10 +622,6 @@ class LlmNode(NodeMember):
     # whose ONE row the roster holds (`NodeContext.row`).
     steers: ClassVar[Mapping[type, frozenset[str]]] = {}
 
-    def bounded_steer(self, _knobs: StrictModel, steer: Mapping[str, Any]) -> dict[str, Any]:
-        """A steer onto this node as a round lays it, bounded by its unsteered *_knobs*."""
-        return dict(steer)
-
     def unknown_slots(self, _template: OptimizerPromptTemplate) -> set[str]:
         """The ``{{slot}}`` names its running template holds and its call never fills, which selection refuses."""
         return set()
@@ -872,10 +868,6 @@ class RaceSnapshot:
 
 
 class Eliminator(NodeMember, Protocol):
-    @property
-    def abort_lenses(self) -> Mapping[str, frozenset[str]]:
-        """Each ``abort:<variant>`` the mask's lens offers, by the ``Elimination.context["gate"]`` values it switches off."""
-
     @property
     def stop_disqualifies(self) -> bool:
         """False where a stop only ends the buying of an arm, which its selector may still read; True takes it out of ``MeasuredRound.electable``."""

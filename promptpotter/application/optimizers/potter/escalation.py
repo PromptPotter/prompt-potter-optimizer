@@ -117,7 +117,7 @@ def bank_round(ladder: Ladder, stall: StallEffect) -> Ladder:
 
 
 def _read_layer(layer: LayerCounters, rounds: Sequence[Round]) -> LayerCounters:
-    """The stall stream L1 patience and the lives read: a layer's first read only seeds it, a RESETS round past its entry resets it, any other ask stalls it."""
+    """The stall stream L1 patience reads: a layer's first read only seeds it, a RESETS round past its entry resets it, any other ask stalls it."""
     now = max(rr.round for rr in rounds)
     entered = layer.entered_round
     if entered is None:

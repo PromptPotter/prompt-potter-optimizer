@@ -50,7 +50,7 @@ In the webapp that leaves two things:
 `tsc` over the generated contract holds every shape, and eslint's `no-restricted-syntax` refuses `?? 0` over `app/`, `components/` and `lib/` (a value not served is unknown, never 0: a Map counter's `.get(k) ?? 0` alone passes), and a broken view is found in use. There is no browser walk.
 A look by eye runs the private screenshot harness, which uses the Playwright library directly.
 
-The gate is `python scripts/gate.py --web`; its typecheck makes `strict` real (`vite build` checks no types). **Vitest runs two projects** (`vitest.config.ts`): `logic` (node) over `{lib,components}/**/__tests__/*.test.ts`, reader-side derivations and `lib/read-cache.ts` / `useRead`, and `dom` (jsdom, RTL) over `components/**/__tests__/*.test.tsx`, a component's own render. A case states the served fields it reads, typed by the generated contract. Smoke at `http://localhost:8001/`: as-is for **anon**, `PROMPTPOTTER_AUTH=off` for **authed + live** at zero spend, [`../dev/oidc-local/`](../dev/oidc-local/) for real OIDC.
+The gate is `python scripts/gate.py --web`; its typecheck makes `strict` real (`vite build` checks no types). **Vitest runs** `{lib,components}/**/__tests__/*.test.ts` (`vitest.config.ts`), reader-side derivations and `lib/read-cache.ts` / `useRead`, in node; a file that renders a hook names jsdom at its head. A case states the served fields it reads, typed by the generated contract. Smoke at `http://localhost:8001/`: as-is for **anon**, `PROMPTPOTTER_AUTH=off` for **authed + live** at zero spend, [`../dev/oidc-local/`](../dev/oidc-local/) for real OIDC.
 
 ## Build + run
 

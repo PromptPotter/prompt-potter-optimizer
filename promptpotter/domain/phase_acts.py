@@ -12,8 +12,6 @@ from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.paired_reading import ArmName, Estimate
-from promptpotter.domain.run_standing import LivesReading
-from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.verification import VerifyStrategy
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -88,12 +86,10 @@ CouplingSeverity = Literal["refused", "collision", "inert"]
 
 @dataclass(frozen=True)
 class CouplingFacts:
-    """What a coupling reads beside its model's own value (a ``couplings`` ClassVar on the model,
-    in names relative to it): the run's budget (``None`` at selection, before a run), the manifest's
-    declared value of that model (``None`` for the run config's) and the optimizer selection
+    """What a coupling reads beside its model's own value (a ``couplings`` ClassVar on the model, in names relative
+    to it): the manifest's declared value of that model (``None`` for the run config's) and the optimizer selection
     (`optimizer_contract.py::SelectedOptimizer`, above this layer)."""
 
-    budget: Budget | None
     declared: Any
     selection: Any
 
@@ -307,8 +303,6 @@ class ProposeOpened(FrozenModel):
     arms: int | None
     facts: dict[str, StepFact | None]
     model: str | None
-    # The life bank the line's closes leave (`cycle_state.py::StandingRounds.lives`); null where none banks.
-    lives: LivesReading | None
 
 
 class ProposeClosed(FrozenModel):

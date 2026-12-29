@@ -1,7 +1,7 @@
 import itertools
 from collections.abc import Collection, Mapping, Sequence
 from types import MappingProxyType
-from typing import Any, ClassVar, Literal, cast
+from typing import Any, ClassVar, Literal
 
 from pydantic import BaseModel
 
@@ -259,14 +259,6 @@ class L1Generate(PanelNode, optimizer_contract.Proposer):
             if len(held) > 1:
                 refused.append(f"{SCHEMA_RENAME_PARAM} names {wire!r} for {', '.join(map(repr, held))}")
         return refused
-
-    def bounded_steer(self, knobs: StrictModel, steer: Mapping[str, Any]) -> dict[str, Any]:
-        """L2's `n_variants`, capped at `n_variants_steer_cap` times the knob's."""
-        held = cast("L1GenerateKnobs", knobs)
-        if "n_variants" not in steer:
-            return dict(steer)
-        cap = held.n_variants * held.n_variants_steer_cap
-        return {**steer, "n_variants": min(int(steer["n_variants"]), cap)}
 
     def arms(self, selected: SelectedOptimizer) -> int:
         knobs = selected.knobs_of(self.name, L1GenerateKnobs)

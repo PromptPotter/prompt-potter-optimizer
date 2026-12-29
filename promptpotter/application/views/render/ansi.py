@@ -81,13 +81,7 @@ def _render_init_exit(v: InitClosed) -> str:
 
 def render_round_start(v: ProposeOpened, round_num: int | None, parent: Round, schema: PipelineSchema) -> str:
     """*parent* is the round the parent last ended (``parent_round``): its head and its level."""
-    round_label = (
-        f"ROUND {round_num}  {v.lives.bar}"
-        if v.lives is not None
-        else f"ROUND {round_num}"
-        if v.budget_rounds is None
-        else f"ROUND {round_num}/{v.budget_rounds}"
-    )
+    round_label = f"ROUND {round_num}" if v.budget_rounds is None else f"ROUND {round_num}/{v.budget_rounds}"
     # The header renders before candidates exist: it describes the parent.
     head = parent.head.individual
     preview = "\n\n".join(head.render(node) for node in schema.prompt_nodes()).strip()

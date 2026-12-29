@@ -11,13 +11,16 @@ from promptpotter.domain.wire_record import typed_record
 from promptpotter.shared.measurement_context import MeasurementRole
 
 
-class ArchiveConfig(FrozenModel):
-    """A configuration as its archive file holds it: nothing any dataset or answer says of it."""
+class ArchiveEntry(FrozenModel):
+    """A configuration under ONE dataset; ``name`` and ``created_at`` are its first answer's."""
 
     # ``PipelineSchema.sp_hash``, what the arm sends; never indexes entries.
     prompt_fields_id: str
     node_configs: NodeChain
     pipeline_params: PipelineParams
+    dataset_hash: str
+    name: str = ""
+    created_at: str = ""
 
     @cached_property
     def config_key(self) -> str:
@@ -29,14 +32,6 @@ class ArchiveConfig(FrozenModel):
         """The individual measured, by what it sends: one spans an entry per cell identity, so it
         names a row to a reader and is never the archive's address (``config_key``)."""
         return self.prompt_fields_id
-
-
-class ArchiveEntry(ArchiveConfig):
-    """A configuration under ONE dataset; ``name`` and ``created_at`` are its first answer's."""
-
-    dataset_hash: str
-    name: str = ""
-    created_at: str = ""
 
 
 def _stated(row: Mapping[str, object], key: str) -> str:

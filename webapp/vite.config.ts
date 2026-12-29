@@ -1,6 +1,3 @@
-import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
 import path from "node:path";
 import react from "@vitejs/plugin-react";
 import { defineConfig, loadEnv, type HtmlTagDescriptor, type Plugin } from "vite";
@@ -86,29 +83,8 @@ export function defines(brand: Brand): Record<string, string> {
   return { __BRAND__: JSON.stringify(brand) };
 }
 
-// The `webapp/` bytes a build read, as a git tree of the worktree in an index of its own copied from
-// the checkout's, so only a file whose stat moved is hashed: the tree the server names
-// (`application/webapp_bundle.py::webapp_bundle`); null outside git.
+// The API a build was made against, which the server compares with its own (`application/webapp_bundle.py::stale_page`).
 const BUILD_SOURCE = "build-source.json";
-function webappTree(): string | null {
-  const scratch = mkdtempSync(path.join(tmpdir(), "pp-stamp-"));
-  const index = path.join(scratch, "index");
-  const git = (args: string[], env?: NodeJS.ProcessEnv) =>
-    execFileSync("git", args, { cwd: WEBAPP, env, encoding: "utf8" }).trim();
-  try {
-    copyFileSync(git(["rev-parse", "--path-format=absolute", "--git-path", "index"]), index);
-    const env = { ...process.env, GIT_INDEX_FILE: index };
-    git(["add", "-A", "--", "."], env);
-    // What a bundle never reads (`build-excludes.json`, which `webapp_bundle.py` reads too) is no input.
-    const { exclude } = JSON.parse(readFileSync(path.join(WEBAPP, "build-excludes.json"), "utf8")) as { exclude: string[] };
-    git(["rm", "-r", "-q", "-f", "--cached", "--ignore-unmatch", "--", ...exclude.map((glob) => `:(glob)${glob}`)], env);
-    return git(["write-tree", "--prefix=webapp/"], env);
-  } catch {
-    return null;
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
-  }
-}
 
 // The page a host draws (`boxes/index.html`) is one file: its frame loads nothing beside it, so its script
 // and its styles are written into it.
@@ -176,8 +152,8 @@ function shell(brand: Brand): Plugin {
         icons: [{ src: "/brand/app-icon-pot-512.png", sizes: "512x512", type: "image/png" }],
       };
       this.emitFile({ type: "asset", fileName: "manifest.webmanifest", source: JSON.stringify(manifest) });
-      const source = { webapp_tree: webappTree(), served_contract: SERVED_CONTRACT };
-      this.emitFile({ type: "asset", fileName: BUILD_SOURCE, source: JSON.stringify(source) });
+      const source = JSON.stringify({ served_contract: SERVED_CONTRACT });
+      this.emitFile({ type: "asset", fileName: BUILD_SOURCE, source });
     },
   };
 }

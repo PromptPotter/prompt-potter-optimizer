@@ -321,9 +321,6 @@ class Connector:
     auth_scheme: Callable[[], AuthScheme] = bearer
     """Read beside ``auth_token``, so the header is operator config too."""
 
-    completion_check: Callable[[], None] | None = None
-    """Run where the table completes, so a raise stops the server at boot and a run at init."""
-
     pipeline_declaration: Callable[[Stores, Any], dict[str, Any]] | None = None
     """The backend's graph off the panel's experiment, read in place of ``GET /pipeline``;
     ``dataset.yaml::pipeline`` overlays it."""

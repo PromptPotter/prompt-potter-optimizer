@@ -10,7 +10,6 @@ from promptpotter.application.commands.cycle_acts import read_payload_file
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.cycle_addressing import cycle_target
 from promptpotter.application.datasets.startability import deployment_extras
-from promptpotter.application.maintenance.archive_maintenance import reindex_measurement_archive
 from promptpotter.application.maintenance.landing import Landing, holding_landing, land, last_landing
 from promptpotter.application.views.render.maintenance import render_deletion, render_landing
 from promptpotter.application.views.traces import send_finished
@@ -111,19 +110,6 @@ async def cmd_delete_answers(args: argparse.Namespace) -> CommandResult:
     )
     report = sent.result
     return CommandResult(data=report.model_dump(mode="json"), human=render_deletion(report, dataset=payload.dataset))
-
-
-async def cmd_reindex(args: argparse.Namespace) -> CommandResult:
-    stores = args.stores
-    apply = bool(args.apply)
-    counts = reindex_measurement_archive(stores, apply=apply)
-    human = (
-        f"reindex: {'indexed' if apply else 'would index'} {counts['indexed']} run(s), "
-        f"{counts['undescribed']} undescribed left out."
-    )
-    if not apply:
-        human += "\nDry run. Re-run with --apply to write."
-    return CommandResult(data={**counts, "applied": apply}, human=human)
 
 
 async def cmd_send_traces(args: argparse.Namespace) -> CommandResult:

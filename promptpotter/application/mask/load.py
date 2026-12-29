@@ -1,8 +1,8 @@
-from promptpotter.application.mask.record import MaskCycle, MaskRecord, SpineCycle
+from promptpotter.application.mask.record import MaskCycle, SpineCycle
 from promptpotter.application.pipeline_resolve import resolved
 from promptpotter.application.scoring.closed_rounds import closed_rounds, origin_cells
 from promptpotter.domain.campaign import CampaignCycle
-from promptpotter.domain.cycle_paths import CycleHop, Lens, lens_part
+from promptpotter.domain.cycle_paths import CycleHop, Lens
 from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.layer_fold import Layer
 from promptpotter.infrastructure.store.stores import Stores
@@ -42,21 +42,19 @@ def load_lineage_spine(stores: Stores, at: CycleHop) -> list[SpineCycle]:
     return cycles
 
 
-def load_mask_record(stores: Stores, campaign_id: str, *, lens: Lens | None) -> MaskRecord:
+def load_mask_record(stores: Stores, campaign_id: str, *, lens: Lens | None) -> list[MaskCycle]:
     """Every cycle's WHOLE line off its chain (a lifted round is crowned where its parent ran it), graded under the
     cycle's own evaluator, *lens*'s part laid over it."""
     campaign = stores.campaigns.campaign(campaign_id)
-    part = lens_part(lens.body) if lens is not None and lens.kind == "evaluator" else None
 
     cycles: list[MaskCycle] = []
     for hop, index in stores.campaigns.campaign_cycles(campaign_id):
         res = ran = resolved(stores, CampaignCycle(campaign, hop.cycle_id))
-        if part is not None:
-            if part[0] not in (held := res.evaluator.texts):
-                raise OperatorInputError(
-                    f"a lens lays a part this run's evaluator names, {sorted(held)}: not {part[0]!r}"
-                )
-            res = res.overlaid(Layer("start", {"evaluator": dict([part])}))
+        if lens is not None:
+            part, expression = lens.laid
+            if part not in (held := res.evaluator.texts):
+                raise OperatorInputError(f"a lens lays a part this run's evaluator names, {sorted(held)}: not {part!r}")
+            res = res.overlaid(Layer("start", {"evaluator": {part: expression}}))
             origin = origin_cells(stores, campaign)
             res = res.over_origin(origin) if origin else res
         cycles.append(
@@ -67,7 +65,7 @@ def load_mask_record(stores: Stores, campaign_id: str, *, lens: Lens | None) -> 
                 optimizer=res.optimizer,
                 parent_cycle_id=index.parent_cycle_id,
                 cut_round=index.cut_round,
-                kept=part is None or res.asks_as(ran),
+                kept=lens is None or res.asks_as(ran),
             )
         )
-    return MaskRecord(cycles=cycles, criterion=None if part is None else "=".join(part))
+    return cycles

@@ -150,25 +150,17 @@ class CallRefusal(NamedTuple):
 
 
 def call_refusals(home: Path, call: NodeCall) -> Iterator[CallRefusal]:
-    """THE question of a finished call, whichever seat makes it: each key its model does not take, a number outside the
-    range its row states, a level it does not offer, an answer limit its thinking would spend whole. Unknown refuses
-    nothing."""
+    """THE question of a finished call, whichever seat makes it: each key its model does not take, a level it does not
+    offer, an answer limit its thinking would spend whole. Unknown refuses nothing."""
     if not (model := call.model):
         return
-    row = model_row(home, model)
-    for key, stated in row.accepts.ranges.items():
-        if (value := getattr(call, key)) is not None and not stated.low <= value <= stated.high:
-            said = f"{stated.low:g}..{stated.high:g}"
-            yield CallRefusal(
-                key, str(value), [said], f"{key} {value} lies outside {said}, which model {model!r} states"
-            )
     if (level := sent_effort(call.reasoning_effort)) is not None:
         able = resolve_model_capabilities(home, model, call.provider or "")
         offered = able.reasoning_efforts
         if level in able.refused_efforts or (offered is not None and level not in offered):
             why = f"model {model!r} does not offer reasoning_effort {level!r}"
             yield CallRefusal(_EFFORT_PARAM, level, offered or [], f"{why}, only {offered}" if offered else why)
-    if (limit := call.max_tokens) is not None and limit < (floor := row.measured.min_max_tokens):
+    if (limit := call.max_tokens) is not None and limit < (floor := model_row(home, model).measured.min_max_tokens):
         why = f"max_tokens {limit} is under the {floor} model {model!r} needs, which would think it away and answer nothing"
         yield CallRefusal("max_tokens", str(limit), [f">= {floor}"], why)
 

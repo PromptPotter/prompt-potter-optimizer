@@ -107,7 +107,7 @@ const eslintConfig = defineConfig([
     },
   },
   // `vitest.config.ts` isolates no file, so a mock misses a module another file loaded first: a fact
-  // mounts the real providers (`lib/test-utils/in-workspace.ts`) and serves their reads off `fetch`.
+  // mounts the real providers and serves their reads off `fetch`.
   {
     files: ["**/__tests__/**"],
     rules: {
@@ -116,7 +116,7 @@ const eslintConfig = defineConfig([
         {
           selector:
             "CallExpression[callee.object.name='vi'][callee.property.name=/^(mock|doMock)$/]",
-          message: "Mount the real provider (lib/test-utils/in-workspace.ts) and serve its reads off `fetch`: a mock silently misses a module another file loaded.",
+          message: "Mount the real provider and serve its reads off `fetch`: a mock silently misses a module another file loaded.",
         },
       ],
     },

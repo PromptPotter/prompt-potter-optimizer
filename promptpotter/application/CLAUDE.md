@@ -2,7 +2,7 @@
 
 ## Layer rule
 
-**The import ladder orders the flat packages: a module imports only ranks to its left.** The table is `scripts/gatehouse/layering.py::_LADDER` (file by file; a module it does not place fails `layering`), and each import against it is counted in `scripts/complexity_ledger.py`'s `ladder_edges`, which no change may raise (`--edges` lists them by knot):
+**The import ladder orders the flat packages: a module imports only ranks to its left.** The table is `scripts/gatehouse/layering.py::_LADDER` (file by file; a module it does not place fails `layering`), and each import against it is counted in `scripts/complexity_ledger.py`'s `ladder_edges`, which no change may raise (`--edges` lists them):
 
 ```
 shared < domain < config < identity/, store/{doc,io,lines,root}.py < account.py, bulletins.py, release_notice.py
