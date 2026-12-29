@@ -55,14 +55,13 @@ from promptpotter.config.paths import webapp_static_root
 from promptpotter.domain.command_effects import LaunchAnswer
 from promptpotter.domain.command_kinds import CommandKind, Door, ReadKind, filable
 from promptpotter.domain.command_payloads import (
-    CYCLE_ADDRESS_CHARS,
     PAYLOAD_MODELS,
     CancelPayload,
     CommandAcceptedBody,
     CommandPayload,
     SubmitArmsPayload,
 )
-from promptpotter.domain.cycle_paths import Subject, encode_cycle_path
+from promptpotter.domain.cycle_paths import CYCLE_ADDRESS_CHARS, Subject, encode_cycle_path
 from promptpotter.domain.refusal import RefusalError
 from promptpotter.domain.said import Said, said_text
 from promptpotter.domain.strict_model import FrozenModel

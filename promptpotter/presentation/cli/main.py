@@ -34,14 +34,12 @@ from promptpotter.domain.command_payloads import (
     ForkCyclePayload,
     IngestUploadPayload,
     LaunchPayload,
-    LookaheadAbreast,
-    LookaheadCells,
-    LookaheadPress,
     MintCampaignPayload,
     StartCheckinPayload,
     StartRunPayload,
     VerifyCandidatePayload,
 )
+from promptpotter.domain.draft_edit import LookaheadAbreast, LookaheadCells, LookaheadPress
 from promptpotter.domain.layer_fold import UNBOUNDED
 from promptpotter.domain.phases import StopOutcome
 from promptpotter.domain.read_inputs import (
@@ -380,7 +378,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         unspelled={
             "filename": "the FILE positional: its name",
             "blob": "the FILE positional: its bytes",
-            "patch": "`--config`'s section, then `--set`, `--slug` and `--task-*`",
+            "patch": "`--config`'s section, then `--set`, `--slug`, `--task-*` and the start's own flags",
             "rerun": "a FILE form buys only the turn its draft owes; the browser's re-run forces one",
         },
         help="Mint a fresh campaign from a dataset NAME or a raw FILE (CSV). A file is ingested, "
