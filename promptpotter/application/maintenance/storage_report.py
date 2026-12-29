@@ -8,7 +8,7 @@ from promptpotter.config.paths import SHARED_CACHE_DIRS
 from promptpotter.domain.campaign import LifecycleStatus
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.data_root import campaign_row
-from promptpotter.infrastructure.store.file_kinds import LEAF_INFO, Leaf
+from promptpotter.infrastructure.store.file_kinds import Leaf
 from promptpotter.infrastructure.store.io import CAMPAIGNS_DIR, iter_files
 from promptpotter.infrastructure.store.root import inner_parts, inner_trees
 from promptpotter.infrastructure.store.stores import Stores
@@ -31,7 +31,6 @@ class LeafBytes(StrictModel):
     """One campaign tree on disk, every byte in exactly one leaf; `file_kinds.py::LEAF_INFO` words them."""
 
     total: int = Field(description="The campaign dir and its part of each inner tree it owns: the sum of `leaves`.")
-    loop: int = Field(description="What the loop wrote: the leaves `LEAF_INFO` marks `loop`.")
     leaves: list[LeafShare] = Field(description="Every leaf once, in `Leaf` order, an empty one at 0.")
 
 
@@ -48,30 +47,11 @@ def _campaign_split(root: Path, parts: list[Path]) -> LeafBytes:
             else:
                 leaf = Leaf.UNCLASSIFIED
             acc[leaf] += st.st_size
-    return LeafBytes(
-        total=sum(acc.values()),
-        loop=sum(n for leaf, n in acc.items() if LEAF_INFO[leaf].loop),
-        leaves=[LeafShare(leaf=leaf, bytes=acc[leaf]) for leaf in Leaf],
-    )
+    return LeafBytes(total=sum(acc.values()), leaves=[LeafShare(leaf=leaf, bytes=acc[leaf]) for leaf in Leaf])
 
 
 def _dir_size(root: Path, *, skip: frozenset[str] = frozenset()) -> int:
     return sum(st.st_size for _, st in iter_files(root, skip=skip))
-
-
-def _owned_parts(stores: Stores) -> dict[str, list[Path]]:
-    """The account's part of each inner tree, by the ROOT campaign of its owner path: what that campaign's delete
-    frees (`campaign_store.py::CampaignStore.delete_campaign`)."""
-    by_root: dict[str, list[Path]] = {}
-    for part, owner in inner_parts(stores.shared_root, stores.base_dir.name):
-        by_root.setdefault(owner[0].campaign_id, []).append(part)
-    return by_root
-
-
-def campaign_storage(stores: Stores, campaign_id: str) -> LeafBytes:
-    """Raises ``NotFoundError`` on a campaign the caller does not own, as on a missing one."""
-    stores.campaigns.kept_campaign(campaign_id)
-    return _campaign_split(stores.campaigns.campaign_root_dir(campaign_id), _owned_parts(stores).get(campaign_id, []))
 
 
 class WorkspaceStorageEntry(StrictModel):
@@ -109,7 +89,11 @@ class WorkspaceStorageResponse(StrictModel):
 
 
 def workspace_storage(stores: Stores) -> WorkspaceStorageResponse:
-    by_root = _owned_parts(stores)
+    # The account's part of each inner tree, by the ROOT campaign of its owner path: what that campaign's delete
+    # frees (`campaign_store.py::CampaignStore.delete_campaign`).
+    by_root: dict[str, list[Path]] = {}
+    for part, owner in inner_parts(stores.shared_root, stores.base_dir.name):
+        by_root.setdefault(owner[0].campaign_id, []).append(part)
     entries = [
         WorkspaceStorageEntry(
             campaign_id=campaign.campaign_id,

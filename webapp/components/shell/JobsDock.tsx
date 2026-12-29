@@ -1,35 +1,23 @@
 import { useRegistry } from "@/lib/hooks/useRegistry";
+import { useAuth } from "@/lib/state/auth";
 import { navigate, openView, useViewed } from "@/lib/state/workspace";
 import { cx } from "@/lib/cx";
 import { fmtAgo } from "@/lib/format";
-import { RUN_PHASE_INFO, type HierarchyCycle, type MachineJob } from "@/lib/api/types";
+import { ACCOUNT_TAB_INFO, RUN_PHASE_INFO, type HierarchyCycle } from "@/lib/api/types";
 import { read } from "@/lib/api/reads";
 import { readyData, useRead } from "@/lib/hooks/useRead";
 import { Menu, MenuCheck, MenuItem } from "@/components/ui";
-import { PotterMark } from "@/components/brand/PotterMark";
+import { UnitMark, type UnitState } from "@/components/brand/UnitMark";
 
-const POTTER_GLYPH = <PotterMark size={16} />;
+const SAID: Record<UnitState, string> = { idle: "Nothing runs", spending: "Runs, spending", waits: "Waits for you" };
 
-// A pass scoring no cycle has no status: its phase is its slot's stage.
-function passLabel(s: MachineJob): string {
-  return `${s.what} · ${s.stage === "running" ? `started ${fmtAgo(s.started_at)}` : s.stage}`;
-}
-
+// Whether money is being spent now, on the page and on its tab, and the door to each job that spends it.
 export function JobsDock() {
   const { running, byAddress } = useRegistry();
   const viewedRoot = useViewed()?.root ?? null;
   const machine = readyData(useRead(read("machine-status")));
-  // A slot holding a cycle is that cycle, already listed above; only a cycleless pass is the
-  // machine read's alone.
-  const passes = (machine?.running ?? []).filter(
-    (s) => s.mine && s.holder.kind === "scoring_pass" && s.cycle === null,
-  );
-  const n = running.length + passes.length;
-
-  if (n === 0) return null;
-
-  const pick = (c: HierarchyCycle) => navigate({ cycle: c.address });
-  const openUsage = () => openView("account", "usage");
+  const authed = useAuth().status === "authed";
+  if (!authed) return null;
 
   // Served words only: the campaign the job belongs to, then which cycle of it — none for its root.
   const wordsOf = (c: HierarchyCycle): [string, string | null] => {
@@ -37,25 +25,27 @@ export function JobsDock() {
     if (campaign?.entry_kind !== "campaign") return [c.label, null];
     return [campaign.label, campaign.facts.root === c.address ? null : c.label];
   };
-
-  if (n === 1) {
-    const [c, state] = [running[0], running[0]?.state.status];
-    const label = c ? wordsOf(c).filter((w) => w !== null).join(", ") : passes.map(passLabel).join();
-    const door = state ? ` (${state.label}). Go to it.` : ". A scoring pass has no run to open; open account usage.";
-    return (
-      <div className="jobs-dock">
-        <button
-          type="button"
-          className={cx("jobs-dock-btn", state && `tone-${state.tone}`)}
-          aria-label={`1 active job — ${label}${door}`}
-          title={state ? `${state.label}: ${label}` : label}
-          onClick={() => (c ? pick(c) : openUsage())}
-        >
-          {POTTER_GLYPH}
-        </button>
-      </div>
-    );
-  }
+  const openUsage = () => openView("account", "usage");
+  const jobs = [
+    ...running.map((c) => ({
+      key: c.address,
+      status: c.state.status,
+      words: wordsOf(c),
+      open: () => navigate({ cycle: c.address }),
+    })),
+    // A job holding a cycle is that cycle, listed above; one holding none has no run to open.
+    ...(machine?.running ?? [])
+      .filter((s) => s.mine && s.cycle === null)
+      .map((s) => ({
+        key: s.job_id,
+        status: RUN_PHASE_INFO[s.stage],
+        words: [s.what, fmtAgo(s.started_at)] as const,
+        open: openUsage,
+      })),
+  ];
+  const tones = jobs.map((j) => j.status.tone);
+  const state = tones.includes("attention") ? "waits" : tones.includes("live") ? "spending" : "idle";
+  const said = machine === null && jobs.length === 0 ? "Reading what runs" : SAID[state];
 
   return (
     <div className="jobs-dock">
@@ -65,69 +55,54 @@ export function JobsDock() {
           <button
             type="button"
             className="jobs-dock-btn"
-            aria-label={`${n} active jobs. Open the list.`}
+            aria-label={`${said}. ${jobs.length} active job${jobs.length === 1 ? "" : "s"}. Open the list.`}
             aria-expanded={open}
             aria-haspopup="menu"
-            title={`${n} active jobs`}
+            title={said}
             onClick={toggle}
           >
-            {POTTER_GLYPH}
-            <span className="jobs-dock-count" aria-hidden="true">
-              {n}
-            </span>
+            <UnitMark state={state} />
+            {jobs.length > 1 && (
+              <span className="jobs-dock-count" aria-hidden="true">
+                {jobs.length}
+              </span>
+            )}
           </button>
         )}
       >
         {({ close }) => (
           <>
-            {running.map((r) => (
+            {jobs.map(({ key, status, words: [name, sub], open }) => (
               <MenuCheck
-                key={r.address}
-                on={r.address === viewedRoot}
+                key={key}
+                on={key === viewedRoot}
                 onClick={() => {
-                  pick(r);
+                  open();
                   close();
                 }}
               >
                 <span className="jobs-dock-row">
-                  <StateChip cycle={r} />
-                  <span className="ellipsis">{wordsOf(r)[0]}</span>
-                  {wordsOf(r)[1] !== null && (
-                    <span className="jobs-dock-item-cycle">{wordsOf(r)[1]}</span>
-                  )}
+                  <span className={cx("phase-chip", `tone-${status.tone}`)}>
+                    <span className="phase-dot" aria-hidden="true" />
+                    {status.label}
+                  </span>
+                  <span className="ellipsis">{name}</span>
+                  {sub && <span className="jobs-dock-item-cycle">{sub}</span>}
                 </span>
               </MenuCheck>
             ))}
-            {passes.map((s) => (
-              <MenuItem
-                key={s.job_id}
-                onClick={() => {
-                  openUsage();
-                  close();
-                }}
-              >
-                <span className="jobs-dock-row">
-                  <span className={cx("phase-chip", `tone-${RUN_PHASE_INFO[s.stage].tone}`)}>
-                    <span className="phase-dot" aria-hidden="true" />
-                    {s.stage}
-                  </span>
-                  <span className="ellipsis">{passLabel(s)}</span>
-                </span>
-              </MenuItem>
-            ))}
+            <MenuItem
+              onClick={() => {
+                openUsage();
+                close();
+              }}
+            >
+              {jobs.length === 0 ? `${said}. ` : ""}
+              {ACCOUNT_TAB_INFO.usage.label}
+            </MenuItem>
           </>
         )}
       </Menu>
     </div>
-  );
-}
-
-function StateChip({ cycle }: { cycle: HierarchyCycle }) {
-  const state = cycle.state.status;
-  return (
-    <span className={cx("phase-chip", `tone-${state.tone}`)}>
-      <span className="phase-dot" aria-hidden="true" />
-      {state.label}
-    </span>
   );
 }
