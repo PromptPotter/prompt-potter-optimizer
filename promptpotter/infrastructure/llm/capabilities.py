@@ -21,7 +21,7 @@ from promptpotter.domain.strict_model import StrictModel, filed_json
 from promptpotter.infrastructure.llm.model_catalogue import CATALOGUE_FILE, catalogue, model_row
 from promptpotter.infrastructure.llm.openai_compat import PROVIDER_REQUEST_PARAMS
 from promptpotter.infrastructure.llm.pricing import lookup_rate
-from promptpotter.infrastructure.llm.registry import openai_compat_spec
+from promptpotter.infrastructure.llm.registry import is_gateway
 from promptpotter.infrastructure.store.io import read_json_tolerant, write_bytes
 from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.shared.tls import tls_context
@@ -177,8 +177,7 @@ def unlisted_model(home: Path, model: str, provider: str) -> str | None:
     """*model*'s nearest listed id where neither the catalogue nor the gateway's fetched list holds
     it (``""`` where none is near); ``None`` where one does, or where it is unobserved: no snapshot
     on this host, or a direct provider, whose ids that list does not name."""
-    spec = openai_compat_spec(provider)
-    if spec is None or not spec.gateway or (cached := _cached(home)) is None:
+    if not is_gateway(provider) or (cached := _cached(home)) is None:
         return None
     listed = {*cached.models, *catalogue(home).models}
     if (key := normalize_model_id(model)) in listed:

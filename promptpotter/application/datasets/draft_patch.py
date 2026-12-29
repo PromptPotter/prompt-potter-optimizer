@@ -136,6 +136,8 @@ def _timed(stores: Stores, was: Resolution, within_s: float | None) -> dict[str,
     price = measured_cell_price(stores, was.bank.dataset_hash, was.params) if within_s and was.bank else None
     if goal.formula is not None:
         why = f"this campaign's own formula stands, `{goal.formula}`"
+    elif parts.composite == parts.fitness:
+        why = f"this campaign ranks on `{parts.fitness}` itself (`graded_parts.composite`), so no part can hold a time"
     elif was.connector.self_optimization:
         why = "a cell here is a whole inner run, which no answer time is asked of"
     elif price is not None and price.seconds is None:

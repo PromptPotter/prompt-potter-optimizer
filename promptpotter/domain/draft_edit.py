@@ -182,7 +182,7 @@ class EditDraftPatch(StrictModel):
         '`""` is the empty string. An `evaluator` mapping lays its parts name by name over the '
         "map the draft runs; a part it lays is the operator's, never re-drafted by an upload's columns.",
     )
-    within_s: Annotated[float, Field(ge=0, le=3600), AfterValidator(lambda s: round(s, 1))] | None = Field(
+    within_s: Annotated[float, Field(ge=0, le=3600, multiple_of=0.1)] | None = Field(
         default=None, description="The seconds an answer has (`timed_text`), read by the pick; 0 lifts it."
     )
     start: StartPatch | None = Field(

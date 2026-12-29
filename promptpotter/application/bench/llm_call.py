@@ -254,10 +254,8 @@ async def call_bound(
 ) -> Budget:
     """The most `answer` may cost, nothing sent: each round trip its parse ladder may take, at its request's bound."""
     provider = context.config.answered_by()[0]
-    if (spec := openai_compat_spec(provider)) is None:
-        return Budget()
     messages = _messages(filled.compose(context.template), user_content)
-    bound = await request_bound(home, spec, provider, _request(context.sent, messages, reply))
+    bound = await request_bound(home, openai_compat_spec(provider), provider, _request(context.sent, messages, reply))
     return bound.budget.times(MAX_ROUND_TRIPS)
 
 
