@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any, Literal, cast, get_args, get_origin
 
 from pydantic import Field, JsonValue, TypeAdapter, ValidationError
-from pydantic_core import to_jsonable_python
+from pydantic_core import from_json
 
 from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import (
@@ -64,7 +64,7 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.cycle_paths import CYCLE_ADDRESS_CHARS, Subject, encode_cycle_path
 from promptpotter.domain.refusal import RefusalError
 from promptpotter.domain.said import Said, said_text
-from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.strict_model import FrozenModel, served_json
 from promptpotter.infrastructure.store.io import Listening
 from promptpotter.shared.errors import ForbiddenError, NotFoundError, OperatorInputError
 from promptpotter.shared.named_rows import returned
@@ -203,7 +203,7 @@ def host_tool(name: str) -> HostTool:
 
 
 def _jsonable(value: object) -> JsonValue:
-    return to_jsonable_python(value, by_alias=True)  # type: ignore[no-any-return]
+    return from_json(served_json(value))  # type: ignore[no-any-return]
 
 
 # The answer a hold asks for, as a form's flat fields: the payload's own, less its cycle's address.

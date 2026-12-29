@@ -16,7 +16,6 @@ from typing import Any, ClassVar, Literal, get_args, get_origin
 from urllib.parse import parse_qsl, unquote
 
 from pydantic import BaseModel, Field
-from pydantic_core import to_json
 
 from promptpotter.application import account, account_holdings, cycle_files
 from promptpotter.application.account_activity import (
@@ -160,7 +159,7 @@ from promptpotter.domain.read_inputs import (
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend import HOST, Bills, Budget, MoneyAxis
-from promptpotter.domain.strict_model import StrictModel
+from promptpotter.domain.strict_model import StrictModel, served_json
 from promptpotter.infrastructure.llm.registry import providers
 from promptpotter.infrastructure.store.account_spend import account_bill
 from promptpotter.infrastructure.store.lineage_queries import family_campaigns
@@ -209,10 +208,6 @@ class ReadEnvelope:
     body: bytes | None
     validator: str
     stood: dict[str, FeedVersion]
-
-
-def _json(answer: object) -> bytes:
-    return to_json(answer, by_alias=True, inf_nan_mode="null")
 
 
 def _weak(hashed: bytes) -> str:
@@ -296,7 +291,7 @@ class ReadParams(StrictModel):
         """Against the validator *held*: built where its logs moved, or each time where it is `hashed`."""
         if self.framing == "hashed":
             stood, _, build = await off_loop(self._stood, caller)
-            said = ReadEnvelope(body := await off_loop(_json, await _built(build)), _weak(body), stood)
+            said = ReadEnvelope(body := await off_loop(served_json, await _built(build)), _weak(body), stood)
         else:
             key = repr(caller.stores.identity), repr(self)
             said = await off_loop(asked_at_once, key, functools.partial(self._logged, caller))
@@ -309,7 +304,7 @@ class ReadParams(StrictModel):
         reader = caller.stores.identity
         stamped = (SERVING_PROCESS, str(reader.user_id), filable(reader), self, *folded.version)
         validator = _weak("\x1f".join(map(repr, stamped)).encode())
-        body = last.body if last and last.validator == validator else _json(build())
+        body = last.body if last and last.validator == validator else served_json(build())
         return ReadEnvelope(body, validator, stood)
 
     def _stood(self, caller: Caller) -> tuple[dict[str, FeedVersion], *Folds]:

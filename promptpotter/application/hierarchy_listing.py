@@ -312,6 +312,7 @@ def cycle_entry(
     spent = charges.folded.filed_under(charges.held_on(stores.campaigns.ledger(hop)))
     facts = CycleEntryFacts(
         mint=mint,
+        connector=campaign.connector,
         spawn=spawn,
         task=task,
         line_live=Subject(hop.campaign_id, supersede.live, inside=inside).address,

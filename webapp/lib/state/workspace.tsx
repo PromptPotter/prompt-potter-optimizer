@@ -23,6 +23,7 @@ import { dashboardRead, entryRead } from "@/lib/api/campaign-reads";
 import { read } from "@/lib/api/reads";
 import type { HierarchyCycle, ListedCampaign, RunEntry } from "@/lib/api/types";
 import { GONE_NOTICE_MS } from "@/lib/cadence";
+import { tagValue } from "@/lib/derivations";
 import { LISTING, registryOf, useRegistry } from "@/lib/hooks/useRegistry";
 import { shownData } from "@/lib/hooks/useRead";
 import { heldRead, readResult, subscribe, type ReadDescriptor, type ReadResult } from "@/lib/read-cache";
@@ -32,11 +33,14 @@ import { forgetViewed, setViewState, viewStateOf } from "./view-state";
 import { spellsServed } from "./scoring-mask";
 
 // The viewed cycle, once: its `address` (every read's and the hierarchy's cycle key) and what its served
-// entry places it by, each null until an entry says it: the `campaign` it sits in, the top-level cycle it
-// ran under (`root`, itself at depth 1) and that cycle's campaign (ingest, Files, view memory).
+// entry places it by, each null until an entry says it: the `campaign` it sits in, the `dataset` it measures and
+// the `connector` it runs on, the top-level cycle it ran under (`root`, itself at depth 1) and that cycle's
+// campaign (ingest, Files, view memory).
 export interface ViewedCycle {
   address: string;
   campaign: string | null;
+  dataset: string | null;
+  connector: string | null;
   root: string | null;
   rootCampaign: string | null;
 }
@@ -122,6 +126,8 @@ function placeOf(address: string, join: Join): ViewedCycle {
   return {
     address,
     campaign: cycle?.parent ?? null,
+    dataset: tagValue(cycle, "dataset"),
+    connector: cycle?.facts.connector ?? null,
     root,
     rootCampaign: join.cycle(root)?.parent ?? null,
   };
@@ -133,7 +139,7 @@ function viewedOf(address: string | null, join: Join, prev: ViewedCycle | null):
   if (address === null) return null;
   const next = placeOf(address, join);
   if (prev?.address !== address) return next;
-  const known = (["campaign", "root", "rootCampaign"] as const).filter((k) => prev[k] === null && next[k] !== null);
+  const known = (["campaign", "dataset", "connector", "root", "rootCampaign"] as const).filter((k) => prev[k] === null && next[k] !== null);
   return known.length === 0 ? prev : { ...next, ...Object.fromEntries(Object.entries(prev).filter(([, v]) => v !== null)) };
 }
 

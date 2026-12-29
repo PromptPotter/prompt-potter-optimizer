@@ -22,7 +22,7 @@ import { tagValue, type FigureKey } from "@/lib/derivations";
 import { fmtAgo } from "@/lib/format";
 import { useWeighables } from "@/lib/hooks/useConnector";
 import { useServedCriterion } from "@/lib/hooks/useServedCriterion";
-import { useViewedCycle, useViewedDatasetName, useViewedLineage } from "@/lib/state/lineage";
+import { useViewedCycle, useViewedLineage } from "@/lib/state/lineage";
 import { useViewedDashboard } from "@/lib/state/dashboard";
 import { useRegistry } from "@/lib/hooks/useRegistry";
 import { useAuth } from "@/lib/state/auth";
@@ -47,8 +47,7 @@ export function RunMasthead() {
   const { running } = useRegistry();
   const listing = useViewedListing();
   // A run's is its viewed leaf's; a check-in's, its unstarted campaign's.
-  const leafDataset = useViewedDatasetName();
-  const dataset = viewed ? leafDataset : tagValue(listing, "dataset");
+  const dataset = viewed ? viewed.dataset : tagValue(listing, "dataset");
   const runsWith = useViewedCycle()?.facts.runs_with ?? null;
   return (
     <header className={cx("run-header", listing === null && viewed === null && "is-bare")}>

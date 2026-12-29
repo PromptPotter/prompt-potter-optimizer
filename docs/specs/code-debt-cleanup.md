@@ -85,7 +85,7 @@ Belongs to the TermNorm repo's own list:
 Belongs to the `/potter-box` checklist:
 
 - **The MCP door's claude.ai connector is unproven on the box**: the door serves Streamable HTTP at
-  `/mcp/` on the account's bearer (`promptpotter/presentation/mcp/server.py::HttpDoor`). Action: the
+  `/mcp/` on the account's bearer (`promptpotter/presentation/mcp/door.py::HttpDoor`). Action: the
   operator's step after the box update, a connector with the token as its `Authorization` request
   header. **Rides with:** the next box update. **Re-test:** in claude.ai, a custom connector at the
   box's MCP URL answers `tools/list`.
