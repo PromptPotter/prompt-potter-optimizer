@@ -20,7 +20,6 @@ from promptpotter.application.jobs.launcher.admission import spawned_of
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.session import Launch
 from promptpotter.connectors.protocol import Connector
-from promptpotter.connectors.termnorm import CONNECTOR as TERMNORM
 from promptpotter.domain.bank import Sample, sample_key
 from promptpotter.domain.campaign import Purpose, RunDeclaration
 from promptpotter.domain.campaign_config import CampaignConfig
@@ -38,8 +37,7 @@ from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import SpendBook
 from promptpotter.infrastructure.llm.wallet import account_stores
-from promptpotter.infrastructure.store.dataset_access import FAMILY_FILE
-from promptpotter.infrastructure.store.io import append_jsonl, make_workspace, read_yaml, write_yaml
+from promptpotter.infrastructure.store.io import append_jsonl, make_workspace
 from promptpotter.infrastructure.store.layout import inner_tree_dir, tenant_workspace
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
@@ -227,15 +225,7 @@ def booked(book: ChargeBook, *lines: ChargeLine) -> None:
 def launched_bank(stores: Stores, world: Router, bank: Sequence[Sample]) -> None:
     """`LAUNCHED_DATASET` installed in *stores* on *bank*, the offline *world* answering it."""
     world.backend.truth |= {s.query: s.ground_truth for s in bank}
-    # The family walks the graph the world serves (`FakeBackend.nodes`); a node it never declared
-    # runs as `llm_only` does, on its connector's route and the family's task model.
-    family_file = installed_family(stores) / FAMILY_FILE
-    held = read_yaml(family_file)
-    declared = held["pipeline"]["nodes"]
-    route = TERMNORM.node_templates["llm_only"]["config"]
-    owned = {"config": {**route, "model": declared["llm_only"]["config"]["model"]}}
-    held["pipeline"]["nodes"] = {n: declared.get(n, owned) for n in world.backend.nodes}
-    write_yaml(family_file, held)
+    installed_family(stores)
     stand_in_fetch(stores, list(bank))
 
 
