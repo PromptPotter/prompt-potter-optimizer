@@ -20,7 +20,7 @@ campaign:
   hard_sample_order: info_gain
   dataset_split: {bench: 0, demo: 0, validation: 0, tolerance: 0}
   run_seed: 0
-  bench_trigger: manual
+  bench_trigger: at_end
   optimization:
     optimizer: potter
     # The bench runs every optimizer on one model, so a head-to-head compares optimizers alone. Why

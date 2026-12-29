@@ -301,7 +301,12 @@ class Cycle:
             )
         ):
             return None
-        if self.bench_passes is None or "bench" not in METER_KINDS[ceiling_meter(session.purpose)]:
+        return self.bench_kept
+
+    @property
+    def bench_kept(self) -> MeterAmount:
+        """What its caps keep from the search for the selection's held-out pass."""
+        if self.bench_passes is None or "bench" not in METER_KINDS[ceiling_meter(self.session.purpose)]:
             return NOTHING_METERED
         return MeterAmount(usd=self.bench_passes.reserve_usd, tokens=self.bench_passes.reserve_tokens)
 

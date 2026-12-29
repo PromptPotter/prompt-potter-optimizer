@@ -471,7 +471,7 @@ async def start_preview(stores: Stores, asked: StartCheckinPayload | MintCampaig
                 if unread.code not in UNPRICED:
                     raise
                 unpriced = Refusal.of(unread)
-            said = costs_text(costs, await panel_estimate(plans, asked.budget))
+            said = costs_text(plans, costs, await panel_estimate(plans, asked.budget))
             return StartPreview(press=asked, costs=said, price=price, unpriced=unpriced)
     except (OperatorInputError, ConflictError, SendRefusedError) as refused:
         return StartPreview(press=None, refusal=Refusal.of(refused))
