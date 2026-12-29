@@ -2,7 +2,7 @@ import { useId, useState } from "react";
 import type { CheckinQuestion } from "@/lib/api/types";
 import { useIngest } from "@/lib/state/ingest-flow";
 import { Select } from "@/components/ui";
-import { patchAt } from "./SchemaFields";
+import { patchAt } from "./SetupFields";
 
 // Answers to the questions on the task are sent together: they join its text, and one turn reads them all. Each is
 // free text, the offered answers its suggestions: "a default label" is no answer until it names one.

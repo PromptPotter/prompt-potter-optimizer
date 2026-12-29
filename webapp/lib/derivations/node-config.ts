@@ -6,6 +6,7 @@ import {
   type NodeConfigParam,
   SCHEMA_DESCRIPTION_PREFIX,
 } from "@/lib/api/types";
+import { settingText, settingValue } from "@/lib/setting";
 
 // The served row, plus what the editor holds: the typed-in `text`, the ticks it allows, its lock and
 // whether the emitted seed keeps it even untouched (a transport fact, never provenance: that is `source`).
@@ -29,20 +30,6 @@ export function pickedRoute(
 
 function asObj(v: unknown): Record<string, unknown> {
   return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
-}
-
-// A row's text as the editor shows it: the served value unless *value* is given.
-export function rowText(p: NodeConfigParam, value: unknown = p.value): string {
-  if (value == null) return "";
-  return p.kind === "nested" ? JSON.stringify(value, null, 1) : String(value);
-}
-
-function parseNested(raw: string): unknown {
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return raw;
-  }
 }
 
 // Off the served `params` (what each node runs, a reused dataset's own contract included), never
@@ -85,7 +72,7 @@ export function configRows(
       // The lock is the served flag, seeded or not: a steer fork's held param starts held.
       const locked = p.movable_by.length === 0;
       // An untouched axis states nothing: its ticks are the served ones, the menu beside them `axis`'s.
-      return { ...p, node: n, text: rowText(p, inSeed ? laid[p.key] : p.value), inSeed, locked, allowed: p.permitted };
+      return { ...p, node: n, text: settingText(p, inSeed ? laid[p.key] : p.value), inSeed, locked, allowed: p.permitted };
     });
   });
 }
@@ -109,7 +96,7 @@ export function movedLocks(rows: ConfigRow[]): Locks {
 export function nodeOverlayPatch(node: string, rows: ConfigRow[]): DraftPatch {
   const config: Record<string, unknown> = {};
   for (const r of rows) {
-    if (r.text !== rowText(r)) config[r.key] = parseParam(r, r.text);
+    if (r.text !== settingText(r, r.value)) config[r.key] = settingValue(r, r.text);
   }
   const overlay = Object.keys(config).length > 0 ? { pipeline_overlay: { [node]: config } } : {};
   return { config: { ...overlay, optimizer_narrowing: movedLocks(rows) } };
@@ -146,31 +133,7 @@ export function seedOverlayFromRows(
     if (!r.inSeed && (edit === undefined || edit === r.text)) continue;
     const raw = edit ?? r.text;
     if (raw.trim() === "" && raw === r.text) continue;
-    (overlay[r.node] ??= {})[r.key] = parseParam(r, raw);
+    (overlay[r.node] ??= {})[r.key] = settingValue(r, raw);
   }
   return overlay;
-}
-
-export function knobText(value: unknown): string {
-  if (value === null || value === undefined) return "";
-  return typeof value === "string" ? value : JSON.stringify(value);
-}
-
-export function knobRange(knob: NodeConfigParam): string | null {
-  const low = knob.exclusive_minimum ?? knob.minimum;
-  const high = knob.exclusive_maximum ?? knob.maximum;
-  if (low === null && high === null) return null;
-  const open = knob.exclusive_minimum !== null || low === null ? "(" : "[";
-  const close = knob.exclusive_maximum !== null || high === null ? ")" : "]";
-  return `${open}${low ?? "−∞"}, ${high ?? "∞"}${close}`;
-}
-
-// The one reading of a typed-in value, by the served row's type: a blank is null, the wire's clear, and a text the
-// type does not read goes as typed, for the server to refuse in its own words.
-export function parseParam(type: NodeConfigParam, text: string): unknown {
-  const t = text.trim();
-  if (t === "") return null;
-  if (type.kind === "bool") return t === "true";
-  if (type.kind === "nested") return parseNested(t);
-  return type.kind === "number" && Number.isFinite(Number(t)) ? Number(t) : text;
 }
