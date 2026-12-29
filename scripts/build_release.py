@@ -122,7 +122,6 @@ def _wheel_problem(wheel: Path, *, expect_webapp: bool) -> tuple[str | None, int
         "assets/panels/**/*": "promptpotter/assets/panels/longseal/base/environment/Dockerfile",
         "assets/optimizers/*/*.yaml": "promptpotter/assets/optimizers/potter/pipeline.yaml",
         "assets/checkin/*.yaml": "promptpotter/assets/checkin/pipeline.yaml",
-        "assets/checkin/*.json": "promptpotter/assets/checkin/resolved_schemas.json",
     }
     if expect_webapp:
         required["assets/webapp"] = "promptpotter/assets/webapp/index.html"

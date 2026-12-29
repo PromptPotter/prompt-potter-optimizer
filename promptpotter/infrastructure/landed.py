@@ -13,7 +13,7 @@ from promptpotter.infrastructure.store.io import read_json, read_json_tolerant
 
 # The key a data root lands under (`LandedStamp`): derived from the shapes it stores and each
 # shipped member's models a manifest shadow holds, each command's payload and kept answer and the report each shipped
-# connector holds its rows to and files its roster in (`scripts/build_specs.py::landing_key_table`), so
+# connector holds its rows to and files its roster in (`scripts/build_landing_key.py::landing_key_table`), so
 # a code move that keeps every shape keeps the key, and shipped beside this module, so no entry hashes a schema.
 SHIPPED_KEY = Path(__file__).with_name("landing_key.json")
 

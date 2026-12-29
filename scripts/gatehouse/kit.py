@@ -12,6 +12,12 @@ from gatehouse.selection import Selection
 WEBAPP = REPO / "webapp"
 # The plug point's one out-of-package optimizer.
 EXAMPLE_PLUGIN_DIR = "examples/optimizer-plugin"
+# Where the hand-written code stands (`complexity_ledger.py`).
+COUNTED_ROOTS = (
+    *("promptpotter", "scripts", "tests", EXAMPLE_PLUGIN_DIR),
+    *(f"webapp/{root}" for root in ("app", "components", "lib")),
+)
+COUNTED_SUFFIXES = (".py", ".ts", ".tsx", ".css")
 
 
 def own_files(
@@ -50,6 +56,12 @@ def rewrote(out: str) -> Outcome:
 
 def sources(root: Path, *patterns: str) -> list[Path]:
     return sorted(p for pattern in patterns for p in root.rglob(pattern))
+
+
+def tree_files() -> dict[str, str]:
+    """This tree's files the size check counts, each one's text by its name from the repo."""
+    paths = (p for root in COUNTED_ROOTS for p in sources(REPO / root, *(f"*{s}" for s in COUNTED_SUFFIXES)))
+    return {p.relative_to(REPO).as_posix(): p.read_text(encoding="utf-8") for p in paths}
 
 
 def probe(source: str, judge: Callable[[str], Outcome]) -> Callable[[Selection], Outcome]:

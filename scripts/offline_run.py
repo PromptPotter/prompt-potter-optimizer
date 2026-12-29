@@ -89,7 +89,7 @@ from promptpotter.application.evidence.read import subject_evidence
 from promptpotter.application.host_surface import CallTool, HostSession
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.maintenance.landing import check_every_treatment, entry_root, land, land_at_entry
-from promptpotter.application.optimizer_contract import BEHAVIOUR_KEYS_FILE, ESTIMATOR_CORPUS_MAX_BYTES, BehaviourKeys
+from promptpotter.application.optimizer_contract import BEHAVIOUR_KEYS_FILE, BehaviourKeys
 from promptpotter.application.optimizer_manifest import (
     base_optimizer_template,
     bench_choice,
@@ -195,7 +195,7 @@ READ = "read.json"
 # What a banked cycle's ledger billed beside what its world answered, as `banked` compared them; a
 # journey judges it (`served_leg.py::a_bill_is_what_its_world_answered`), so a misbill files its leg.
 BILL = "bill.json"
-# Beside `BEHAVIOUR_KEYS_FILE`, which names it: the L4 leg's inner half the estimator key hashes.
+# In the L4 leg's directory: its inner half, which the estimator key hashes.
 ESTIMATOR_CORPUS = "estimator_corpus.json"
 # A straight run files the lines it ran into its workspace.
 RAN_LINES = "ran-lines.json"
@@ -2139,34 +2139,23 @@ def behaviour_keys(legs: Path) -> KeysVerdict:
         draws = {(at := legs / name / leg): BehaviourTrace.read(at) for leg in straight_draws(name)}
         material = draws_material(list(draws.values()), unrun(name, legs / name))
         fingerprints[name] = keyed(name, material, {at: trace.requests for at, trace in draws.items()})
-    corpus_file = BEHAVIOUR_KEYS_FILE.parent / ESTIMATOR_CORPUS
     inner = BehaviourTrace.read(outer := legs / NESTED / L4)
     fingerprint = keyed("estimator", inner.inner_half(), {outer: inner.inner_requests})
     # `stable_hash`'s own canonical form, so the key is the hash of the file a reader opens.
     corpus = json.dumps(inner.inner_half(), sort_keys=True, separators=(",", ":"))
-    if len(corpus.encode()) >= ESTIMATOR_CORPUS_MAX_BYTES:
-        print(f"refused estimator: its corpus holds {len(corpus.encode()):,} bytes, past its bound")
-        return "refused"
+    (outer / ESTIMATOR_CORPUS).write_text(corpus, encoding="utf-8")
     if cut:
         for key, tokens in sorted(cut.items()):
             print(f"refused {key}: it hashes {tokens}, cut from a held key, so it is no fixpoint")
         return "refused"
-    kept = BehaviourKeys(
-        world=WORLD,
-        fingerprints=dict(sorted(fingerprints.items())),
-        estimator=fingerprint,
-        estimator_corpus=ESTIMATOR_CORPUS,
-    )
+    kept = BehaviourKeys(world=WORLD, fingerprints=dict(sorted(fingerprints.items())), estimator=fingerprint)
     text = json.dumps(kept.model_dump(mode="json"), indent=1) + "\n"
     old, new = ({**k.fingerprints, "estimator": k.estimator} for k in (held, kept))
     moves = [f"{n} {old.get(n)} -> {new.get(n)}" for n in sorted(old | new) if old.get(n) != new.get(n)]
-    wrote = False
-    for path, content, keys in ((corpus_file, corpus, []), (BEHAVIOUR_KEYS_FILE, text, moves)):
-        moved = replace_changed(path, content)
-        named = f" ({', '.join(keys)})" if keys else ""
-        print(f"{'wrote' if moved else 'unchanged'} {path.relative_to(REPO).as_posix()}{named}")
-        wrote |= moved
-    return "wrote" if wrote else "unchanged"
+    verdict: KeysVerdict = "wrote" if replace_changed(BEHAVIOUR_KEYS_FILE, text) else "unchanged"
+    named = f" ({', '.join(moves)})" if moves else ""
+    print(f"{verdict} {BEHAVIOUR_KEYS_FILE.relative_to(REPO).as_posix()}{named}")
+    return verdict
 
 
 _OPTIMIZERS = PACKAGE_ROOT / "application" / "optimizers"

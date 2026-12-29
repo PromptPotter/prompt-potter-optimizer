@@ -75,7 +75,7 @@ jobs:
         run: uv run --frozen python scripts/gate.py --py
 
       - name: Build the dashboard
-        run: npm ci && npm run build
+        run: npm ci && uv run --frozen --no-sync npm run build
         working-directory: webapp
 
       # No `--no-webapp`, and that is the whole difference from ci.yml's wheel job. The

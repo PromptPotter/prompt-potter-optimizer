@@ -1,19 +1,13 @@
 # Vendor marks — the gap assets
 
 Brand marks for model vendors that the `simple-icons` devDependency does **not** carry. Everything
-else is read straight out of `node_modules/simple-icons/icons/` at generate time, so this
-directory holds only the exceptions.
-
-`scripts/build_vendor_marks.py` reads this directory first, then falls back to `simple-icons`, and
-writes `webapp/components/ui/vendor-marks.generated.ts`. The gate's `vendor-marks` check fails if
-that file and the generator disagree, so a mark can never drift from its source.
+else `webapp/components/ui/VendorLogo.tsx` imports straight out of that package, as it does these.
 
 ## Why these are files rather than another dependency
 
 The one package that covers every AI vendor is `@lobehub/icons`, and it peer-depends on **Ant
-Design** — an entire second design system in a repo that has none. Its asset-only sibling
-`@lobehub/icons-static-svg` ships raw `.svg` with no JS entry point, so consuming it would mean
-adding an SVG loader. Four files, reviewed once, cost less than either.
+Design** — an entire second design system in a repo that has none. Four files, reviewed once, cost
+less than its asset-only sibling `@lobehub/icons-static-svg`.
 
 | File | Source | Licence |
 |---|---|---|
@@ -24,11 +18,9 @@ adding an SVG loader. Four files, reviewed once, cost less than either.
 
 `simple-icons` dropped its OpenAI mark, and never carried xAI, Zhipu or Upstage — that is the whole
 reason this directory exists. Re-check after a `simple-icons` upgrade: if it gains one of these,
-delete the file here and give the vendor an `si` slug in the generator instead.
+delete the file here and import the package's instead.
 
 ## What a file here must satisfy
-
-The generator refuses anything else, so these are checked, not conventions:
 
 - `viewBox="0 0 24 24"` — every mark shares one box, which is what lets the component size them
   against each other.
