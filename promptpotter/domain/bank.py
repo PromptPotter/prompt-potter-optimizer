@@ -145,8 +145,8 @@ def _refuse_kept(samples: tuple[Sample, ...]) -> None:
     for name in (samples and samples[0].kept_columns) or ():
         rows = [((s.kept_columns or {})[name].strip().casefold(), (s.ground_truth or "").casefold()) for s in samples]
         told = len({value for value, _ in rows}) > 1 and all(value and truth.endswith(value) for value, truth in rows)
-        if told or not re.fullmatch(r"\w+", name):
-            why = "it holds the right answer" if told else "a kept name is letters, digits and underscores"
+        if told or re.search(r"[{}]", name):
+            why = "it holds the right answer" if told else "a kept name holds no brace"
             raise OperatorInputError(f"column {name!r} cannot be kept: {why}", code="source_incomplete")
 
 

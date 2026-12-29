@@ -91,9 +91,12 @@ name before anything is paid, a candidate of a run at its mint, and a pool's blo
 | `{{question}}` | the question, without the context a row packs beside it where the row tells them apart | every dataset |
 | `{{query}}` | the whole input as the row holds it | every dataset |
 | `{{labels}}` | the closed answers, one a line: put it last, a full stop after it sticks to the last answer | `fixed_answers: true` |
-| `{{a column's own header}}` | that row's cell | the columns the dataset keeps |
+| `{{a column's own header}}` | that row's cell; the header as the file spells it, spaces, dots and hyphens too, but no brace | the columns the dataset keeps |
 | what the backend declares for the node (`template_variables`) | filled by the backend, and never lost by an edit | that node |
 
+- **JSON, code and a template language stay text**: what stands between the braces is no name where nothing fills it and
+  it reads as code (`search_point.py::unfilled`: a quote, `|`, a square bracket, a call, `:`, `=` and the like), so `{{"a": 1}}` and `{{ user | upper }}` are sent as written. A plain `{{word}}` meant as
+  text takes a space between its braces: `{ {word} }`.
 - **A dataset keeps a column only where it says so**: `source.keeps: [context]`, or an upload's check-in, which keeps those
   the prompt you brought names and those added by hand (`edit-draft-campaign`'s `kept_columns`). A kept column is part of its
   question, so keeping one more measures the rows anew; a dataset keeping none is addressed as before.

@@ -591,7 +591,8 @@ def refuse_unplaced_variables(node: PipelineNode, rendered: str, *, whose: str, 
     if bank is not None and (unknown := unfilled(rendered, bank.names_on(declared))):
         _refuse(
             f"{whose} prompt for node {node.name!r} names {braced(unknown)}, which nothing fills. It may name "
-            f"{braced(bank.names_on(declared))}, and a column once its dataset keeps it, never the right answer's.",
+            f"{braced(bank.names_on(declared))}, and a column once its dataset keeps it, never the right answer's. Braces "
+            "meant as text take a space between them: { {name} }.",
             author=InputAuthor.OPERATOR,
         )
 

@@ -15,7 +15,9 @@ SHOTS_KEY: str = "shots"
 
 
 # A `{{name}}` of a TARGET prompt, spaces inside allowed; the OPTIMIZER's slots are `optimizer_template.py`'s.
-_NAME_RE = re.compile(r"\{\{\s*(\w+)\s*\}\}")
+_NAME_RE = re.compile(r"\{\{([^{}]*)\}\}")
+# What only JSON, code or a template language writes between braces: no name, so sent as it stands.
+_CODE_RE = re.compile(r"""["'|\[\]:;=<>$\\]|\w\(|^#\w|^[/!^]|^$""")
 
 
 def missing_template_vars(rendered: str, declared: list[str], *, fields: Collection[str]) -> list[str]:
@@ -23,9 +25,14 @@ def missing_template_vars(rendered: str, declared: list[str], *, fields: Collect
     return [v for v in declared if v not in fields and "{{" + v + "}}" not in rendered]
 
 
+def named(text: str) -> list[str]:
+    """What stands between each pair of braces in *text*: a name where something fills it, in any signs."""
+    return list(dict.fromkeys(map(str.strip, _NAME_RE.findall(text))))
+
+
 def unfilled(text: str, known: Collection[str] = ()) -> list[str]:
     """Each name *text* holds that is none of *known* (`Bank.names_on`)."""
-    return [name for name in dict.fromkeys(_NAME_RE.findall(text)) if name not in known]
+    return [name for name in named(text) if name not in known and not _CODE_RE.search(name)]
 
 
 def braced(names: Iterable[str]) -> str:
@@ -36,7 +43,7 @@ def filled(prompt: Any, values: Mapping[str, str]) -> Any:
     """*prompt*, a text or a node's field map, filled in one pass: a value's own braces, and any other name, stay."""
     if isinstance(prompt, Mapping):
         return {field: filled(text, values) for field, text in prompt.items()}
-    return _NAME_RE.sub(lambda m: values.get(m[1], m[0]), prompt) if isinstance(prompt, str) else prompt
+    return _NAME_RE.sub(lambda m: values.get(m[1].strip(), m[0]), prompt) if isinstance(prompt, str) else prompt
 
 
 def split_rendered_prompt(cfg: Mapping[str, object]) -> tuple[object, dict[str, object]]:
