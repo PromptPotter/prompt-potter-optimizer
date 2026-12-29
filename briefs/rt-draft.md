@@ -1,20 +1,17 @@
-# rt-draft: a fork half made is a draft like any other (the first step decides)
+# rt-draft: change a sentence of a proposed candidate, before it is measured
 
-Base: `c37e5fb877` on `origin/base/roots37`. Read `briefs/common.md`, `briefs/roots_common.md`, `webapp/CLAUDE.md`, `docs/specs/webapp-v2.md`, `docs/specs/backbone-v2.md` (the three laws), `domain/checkin_draft.py`, `domain/draft_patch.py`.
+Base: `d61fa2db72` on `origin/base/roots64`. Read `briefs/common.md`, `briefs/roots_common.md`, root `CLAUDE.md`, `docs/architecture.md` §0, `docs/decisions.md` § 0005, § 0009, § 0013, `promptpotter/application/CLAUDE.md`, `webapp/CLAUDE.md`. Work on `arc/rt-draft`. Beside you: `rt-waste` (counts what every paid call costs and may mend the sending side: `scoring/`, `infrastructure/llm/`, `connectors/`, the optimizers' dispatch). Touch none of those.
 
-**The operator's yes, 28 December:** four roots of the web app, one after the other, the page looks the same; each starts with the trial that can kill it. This is the first.
+**Why.** A run may stop at the round gate and show the candidates its writer proposes. The operator, or a chat acting for them, can keep them, leave some out, or write candidates of their own. What nobody can say today is "the third one, with this sentence changed": an answer at the gate is an edit of the round's parent, so a change to a proposed candidate means writing the whole of it again, and then the page says the person wrote all of it. The operator calls saying who wrote what "crucial".
 
-**The root.** A setup somebody has half made lives in three places. The check-in has a server file, yet the page keeps its own seven stages, a queue of writes and the conversation (`useIngestFlow`, `IngestConversation`, `RootsEditor`, `chat-thread`, `start-form`, `ingest-flow`: about 1,400 lines). The steered fork exists only in the page (`SteerForkPanel`, `LimitReconcile`, `SteerForkAction`), and because of it the settings editor has two ways to write (`NodeSurface`, `NodeConfigEditor`, `node-config`).
+**Build.** An answer at the gate may name the proposed candidate it starts from. What is sent is only the change, in the same form an answer has today. The candidate is then that proposal with the change laid over it, measured like any other; its parent stays the round's parent. Its lines say who wrote them, by what `change.py` already does for several writers: the proposal's lines by the step and its model, the changed lines by the person and the door they came through. One proposal may be answered with several versions. The proposal it came from is measured too only if it is kept as well.
+- Refused before anything is paid, in one sentence: a proposal that is not on the table, a change that changes nothing, a change over what the round allows.
+- The list of what was done by hand says it as it is: "changed 1 of 5 drafts". Where the start declared that candidates are written by hand, the run is not marked, as today.
+- **Five doors, one rule:** the page, the terminal, a chat, the REST route and the embedded run take it through the command that answers the gate today. No new command, no new route, no second form of an answer.
+- **On the page:** a proposed candidate at the gate can be edited where it stands, with the field already filled, and its changes shown as all changes are shown (minus lines on red, plus lines on gold). Nothing else on the page moves. Works on a phone.
 
-**After.** One draft on the server, started from an upload, a dataset (both exist) or a candidate. One edit command, one setup, one Start. The limits and the roots of a start are its fields; it keeps its conversation and says its next step. The page keeps the text field, the file upload and "sending". `cycle-fork-preview`, `start-preview` and `draft-start-preview` become the draft's own answer. The terminal, the run skill, the chat host and the embedded run reach the same steered fork as the page.
-
-**First step, alone: serve a draft made from one candidate, read-only.** Compare, on the offline fork runs, its settings with what the fork panel shows and with what `fork_press` cuts. **It dies** if a draft cannot say "start from this candidate, keep these rounds" without a second kind of configuration. Then push a short report at once and stop.
-
-**If it lives:** three landings, a commit series each, good without the next: (1) the roots and the limits of a start are the draft's; (2) the fork; (3) the conversation and the next step. Do as many as stay clean; say where you stopped.
-
-**Look out for:** a half-made fork is now stored: discarding it, whether the list shows it (it does not, unless the page did before), two tabs at one draft, a draft whose campaign is deleted, a guest who may not fork. Every edit is a write: say what one costs, before and after. A number under an open edit that no longer holds reads `?` today; keep that.
-
-**It must end at least 900 hand-written lines smaller** over web and package once all three are in, landing 1 already smaller. No new visible element; pictures before and after, desk and phone, of every surface it touches. No optimizer's request, decision or key moves.
-
-**Rules.** No line in `CHANGELOG.md`; the two sentences in `webapp-v2.md` this replaces are rewritten in the commit that does it. Edit no file with a script to get round a hook that refused you. The repository is public: a weakness somebody could use that `v0.9.3` also has is written nowhere, say only "one finding held back, ask me".
-**Report:** at most 80 lines.
+**Must hold.** A run nobody edits: what every step is sent and what the loop decides, equal byte for byte; `behaviour_keys.json` unmoved.
+**Size.** `promptpotter/` at most +60 lines net, `webapp/` at most +50. First look at what the answer, the edit and the author already do: most of it should be there. If it does not fit, stop, say where it goes over and what a smaller shape would lose.
+**Show.** Pictures, dark, desk and phone: the gate with a proposal being changed; the measured candidate with both writers' lines. The operator sees them before it lands. And the same answer as a terminal command and as a chat call, with what each prints.
+**Rules.** One commit. No line in `CHANGELOG.md`. No new test unless a loss is silent and cannot be undone; the author of a change never writes its judge (`tests/CLAUDE.md` § The holdout). The repository is public: a weakness somebody could use that `v0.9.3` also has is written nowhere, say only "one finding held back, ask me".
+**Report** (at most 50 lines).
