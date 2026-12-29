@@ -100,18 +100,18 @@ history stays rewritable until the box has passed.
       starts nothing, so CHANGELOG's `Upgrading` part gives the operator the hand edit.
 - [ ] Land a copy of that backup on this desk first: unpack it into the scratchpad, then in the release
       worktree `PROMPTPOTTER_HOME=<copy>/promptpotter PROMPTPOTTER_ENV_FILE=<an empty file> python -m
-      promptpotter land-data --dry-run`, with `--reset` where it names run data or a file no row names. Each other refusal is a fix on the branch, or a
+      promptpotter land-data --dry-run`. Each refusal is a fix on the branch, or a
       hand edit the operator makes before `update.sh`. The paid answers it counts are said in the release's text. The copy is account data: delete it
       once it proves.
 - [ ] The release's `update.sh` asks the RUNNING code before the switch, and live runs the last tag while the
       preview runs `release/next`: each verb the handed `update.sh` asks without `RELEASE=` (`grep -n as_unit
       deploy-linux/update.sh`) is in the last tag's verb table (`git show <last tag>:promptpotter/presentation/cli/main.py`)
       or the script asks that tag in its own words. v0.9.2 found it on the box (`deploy-wait`, which 0.9.1 lacks).
-- [ ] A release that desk landing refuses on run data wipes it (`--reset`, on the operator's word) and warns every account FIRST, before
-      `update.sh`, with a bulletin that pops up until each one dismisses it. Its board is a survivor, so
-      the warning outlives the wipe. Send `/post-bulletin --pops-up "<text>"` to the admin bot, or on the box
-      `deploy-linux/verb.sh post-bulletin "The next deploy, at <HH:MM> UTC, wipes run data: export what
-      you keep." --pops-up`. Either way, `deploy-linux/verb.sh bulletins` there reads it back. Give the accounts the time the text names.
+- [ ] A release whose desk landing sets runs aside warns every account FIRST, before `update.sh`, with a bulletin that
+      pops up until each one dismisses it: they stay listed, and can no longer be opened or exported. Send
+      `/post-bulletin --pops-up "<text>"` to the admin bot, or on the box
+      `deploy-linux/verb.sh post-bulletin "The next deploy, at <HH:MM> UTC, sets older runs aside: export what
+      you still read." --pops-up`. Either way, `deploy-linux/verb.sh bulletins` there reads it back. Give the accounts the time the text names.
 - [ ] Deploy the branch as `/potter-box` says (`$INSTALL_DIR/current/deploy-linux/update.sh release/vX.Y.Z`). Verify: health on 127.0.0.1
       and on the public host, both units active, `offer_faults()` empty for the unit's `DATASET_OFFER`,
       `update.sh`'s `landed: proven N file(s)` line (`nothing to land:` where the root needed none). The operator tests the UI there.

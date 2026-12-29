@@ -543,13 +543,13 @@ def _at(stores: Stores, spec: Subject, roots: dict[Path, RootRead]) -> _Located 
     fault, which refuses it alone. Subjects of one campaign share its root's one read (*roots*)."""
     try:
         leaf, _ = inner_tree(stores, spec.inside), spec.cycle_id and validate_path_component(spec.cycle_id)
+        campaign_dir = leaf.campaigns.campaign_root_dir(spec.campaign_id)
     except BadRequestError, NotFoundError, ValueError:
-        return None
-    campaign_dir = next((d for d in leaf.campaigns.iter_campaign_dirs() if d.name == spec.campaign_id), None)
-    if campaign_dir is None:
         return None
     if (root := roots.get(campaign_dir)) is None:
         try:
+            if leaf.campaigns.load_campaign(spec.campaign_id) is None:
+                return None
             root = roots[campaign_dir] = RootRead(leaf, leaf.campaigns.campaign(spec.campaign_id))
         except CAMPAIGN_UNREAD as fault:
             return fault
