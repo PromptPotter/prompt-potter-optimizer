@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from promptpotter.domain.account_words import refusal_words
+from promptpotter.domain.campaign_config import RunGoal
 from promptpotter.domain.phases import (
     ERROR_CATEGORY_INFO,
     REFUSAL_STOPS,
@@ -32,10 +33,10 @@ from promptpotter.shared.errors import (
 from promptpotter.shared.statistics import anytime_level_lower
 
 if TYPE_CHECKING:
-    from promptpotter.domain.campaign_config import GateMode, OptimizationConfig
+    from promptpotter.domain.campaign_config import CampaignConfig, GateMode
     from promptpotter.domain.round import Round
     from promptpotter.domain.run_standing import LivesReading
-    from promptpotter.domain.scoring import CellSheet
+    from promptpotter.domain.scoring import CellSheet, RoleWord
 
 
 RUN_STOPS = (StopLoop, SendRefusedError)
@@ -153,27 +154,26 @@ def panel_gate_tripped(holed: Sequence[CellSheet], cut: StopLoop | None, mode: G
 _CEILING_ALPHA = 0.025
 
 
-def ceiling_floor(rounds: Sequence[Round]) -> tuple[float | None, int]:
+def ceiling_floor(rounds: Sequence[Round], config: CampaignConfig) -> tuple[float | None, int]:
     """The adopted pick's level at its one-sided anytime-valid lower bound (``_CEILING_ALPHA``), pooled over
     its own cells on the rounds that re-read it after its crowning: draws the line had not read, so no
-    selection rode them. ``None`` before a re-read; beside it, how many re-read cells it pools."""
-    pick = declared_selection(rounds)
+    selection rode them; the composite's under an answer time. ``None`` before a re-read; beside it, the cells."""
+    pick, timed = declared_selection(rounds), RunGoal.of(config).within_s is not None
+    role: RoleWord = "composite" if timed else "fitness"
     assert pick.election.selected is not None
     reread = [
-        v for rr in rounds if rr.round > pick.round for v in rr.rows(pick.election.selected).column("fitness").values()
+        v for rr in rounds if rr.round > pick.round for v in rr.rows(pick.election.selected).column(role).values()
     ]
     return anytime_level_lower(sum(reread), len(reread), _CEILING_ALPHA), len(reread)
 
 
-def standing_tripped(
-    rounds: Sequence[Round], lives: LivesReading | None, optimization: OptimizationConfig
-) -> StopReason | None:
+def standing_tripped(rounds: Sequence[Round], lives: LivesReading | None, config: CampaignConfig) -> StopReason | None:
     """The ONE reading of whether the last of *rounds*, leaving *lives*, is the last: the close's
     stop, the adapter's skip and the controller's act all read it. The ceiling stop reads the
     `ceiling_floor`, valid at whichever round it is looked at; no re-read, no stop."""
     if lives is not None and lives.spent:
         return StopReason.LIVES_EXHAUSTED
-    if (target := optimization.halt_at_fitness) is None:
+    if (target := config.optimization.halt_at_fitness) is None:
         return None
-    floor, _ = ceiling_floor(rounds)
+    floor, _ = ceiling_floor(rounds, config)
     return StopReason.TARGET_HIT if floor is not None and floor >= target else None

@@ -21,7 +21,7 @@ That's it. The skill takes over from here.
 
 ## What if I have my own data?
 
-Drop your table on the web app's start page, together with anything that says how the task is done: a guide, the prompt you use today, notes. The check-in reads them all, sets up the starting prompt from them and asks only what none of them says. In a terminal:
+Drop your table on the web app's start page, together with anything that says how the task is done: a guide, the prompt you use today, notes. The check-in reads them all, sets up the starting prompt from them and asks only what none of them says. Say what counts in an answer ("right, a little less for long answers") and it proposes the formula, which scores nothing until you apply it. In a terminal:
 
 ```bash
 python -m promptpotter new my-rows.csv --file guide.md --file my-prompt.txt

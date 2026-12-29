@@ -353,8 +353,10 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
             with checkin_readout(dispatcher.stores, draft_id, _SINK):
                 resolved = (await dispatcher.answer(campaign_acts.resolve_origin, resolve)).result
             turn, draft = resolved.resolution, resolved.draft
-        # No one is asked here, so what the rows propose is laid and said; `--set` says otherwise.
-        for proposal in draft.proposals:
+        # No one is asked here, so what the rows propose, or the turn in their place, is laid and said; `--set` says
+        # otherwise.
+        said = [] if turn is None else [c for c in turn.raised if (row := checklist_field(c.field)) and row.by_rows]
+        for proposal in (*draft.proposals, *said):
             laid = CommandCall(proposal.payload, door=Door.TERMINAL)
             await dispatcher.answer(campaign_acts.edit_draft_campaign, laid)
             logger.info("Check-in laid: %s (%s)", proposal.label, proposal.evidence)
