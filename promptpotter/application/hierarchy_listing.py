@@ -1,4 +1,3 @@
-import re
 from collections.abc import Collection, Iterable, Mapping
 from dataclasses import dataclass
 from functools import partial
@@ -555,17 +554,7 @@ def _campaign_acts(entry: HierarchyCampaign, files: Collection[CommandKind]) -> 
     acts: list[Act] = []
     if dataset is not None:
         acts.append(
-            Act(
-                kind=CommandKind.MINT_CAMPAIGN,
-                sends={"dataset_name": dataset.value, "roots": [{"label": "", "from_": entry.address}]},
-                label="Duplicate",
-                title=f'Duplicate "{label}"',
-                says="The same setup and origin again, on the next draw, in the same campaign.",
-                # A root's name is letters, digits, "-" and "_" (`campaign.py::RootName`).
-                asks=[Asked(field="roots.0.label", label="Name", value=f"{re.sub('[^A-Za-z0-9_-]+', '-', label)}-2")],
-                priced_by="start-preview",
-                button="Start",
-            )
+            Act(kind=CommandKind.OPEN_DATASET_DRAFT, sends={"dataset_name": dataset.value, **here}, label="Duplicate")
         )
     into = Asked(
         field="into",

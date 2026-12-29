@@ -1,14 +1,9 @@
-from functools import partial
-
 from pydantic import Field
 
 from promptpotter.application.datasets.startability import dataset_reading, offered
-from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.command_payloads import Act
 from promptpotter.domain.dataset_start import StartBlock
-from promptpotter.domain.hierarchy import UnreadableEntry
-from promptpotter.domain.paired_reading import Estimate
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.dataset_access import DatasetTier, list_readable_datasets
@@ -63,73 +58,6 @@ def no_dataset_hint(stores: Stores) -> str:
         if offered(stores, ref.dataset.name)
     ]
     return "Available datasets, by name:\n\n" + ("\n".join(names) or "  (no datasets readable here)")
-
-
-class OriginEntry(StrictModel):
-    """A MINTED origin, its id the mint's hash; a dataset no campaign ran is a `DatasetIndexEntry`."""
-
-    origin_id: str = Field(description="Origin content identity — its campaigns' root_content_hash")
-    dataset_name: str = Field(description="Dataset this origin starts from")
-    label: str = Field(default="", description="Operator-supplied label, if any")
-    n_campaigns: int = Field(description="Active campaigns minted from this origin")
-    origin_fitness: Estimate | None = Field(default=None, description="The origin's C0 score, as its round 0 closed")
-    created_at: str = Field(description="ISO 8601 — earliest campaign on this origin")
-
-
-class OriginListResponse(StrictModel):
-    origins: list[OriginEntry] = Field(description="Runnable origins, newest first")
-    unreadable: list[UnreadableEntry] = Field(
-        description="Campaigns whose manifest or ledger is unreadable: `origins` counts none of the first and scores none."
-    )
-
-
-def _by_origin(campaigns: list[Campaign]) -> dict[str, list[Campaign]]:
-    by_origin: dict[str, list[Campaign]] = {}
-    for campaign in campaigns:
-        by_origin.setdefault(campaign.origin_id, []).append(campaign)
-    return by_origin
-
-
-def _canonical(group: list[Campaign]) -> Campaign:
-    return min(group, key=lambda c: c.created_at)
-
-
-def canonical_origin_campaign(stores: Stores, origin_id: str) -> Campaign | None:
-    group = _by_origin(stores.campaigns.list_campaigns(None, lifecycle="active")).get(origin_id)
-    return _canonical(group) if group else None
-
-
-def list_origins(stores: Stores) -> OriginListResponse:
-    in_reach = {ref.dataset.name for ref in list_readable_datasets(stores.dataset_roots)}
-    out: list[OriginEntry] = []
-    walk = stores.campaigns.walk_campaigns(None, lifecycle="active")
-    for origin_id, group in _by_origin(walk.readable).items():
-        canonical = _canonical(group)
-        # In reach only: its campaigns still list, each refusing a launch on the dataset it lost.
-        if canonical.dataset_name not in in_reach:
-            continue
-        # The BEST across the origin's campaigns: origin scoring is nondeterministic at the backend.
-        scores = [
-            level
-            for c in group
-            if (
-                standing := walk.read(c.campaign_id, partial(stores.campaigns.standing_rounds, c.root_hop, moment=None))
-            )
-            and (origin := standing.rounds.get(0))
-            and origin.fold
-            and (level := origin.fold.role("fitness"))
-        ]
-        out.append(
-            OriginEntry(
-                origin_id=origin_id,
-                dataset_name=canonical.dataset_name,
-                label=canonical.label,
-                n_campaigns=len(group),
-                origin_fitness=max(scores, key=lambda level: level.value, default=None),
-                created_at=canonical.created_at,
-            )
-        )
-    return OriginListResponse(origins=sorted(out, key=lambda o: o.created_at, reverse=True), unreadable=walk.entries())
 
 
 class DatasetIndexResponse(StrictModel):

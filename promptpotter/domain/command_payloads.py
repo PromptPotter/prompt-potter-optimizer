@@ -6,7 +6,7 @@ import json
 import re
 from collections import ChainMap
 from collections.abc import Mapping
-from typing import Annotated, Any, ClassVar, Literal, get_args
+from typing import Annotated, Any, ClassVar, get_args
 
 from pydantic import (
     ConfigDict,
@@ -591,15 +591,17 @@ class IngestUploadPayload(CommandPayload, kind=CommandKind.INGEST_UPLOAD):
 
 
 class OpenDatasetDraftPayload(CommandPayload, kind=CommandKind.OPEN_DATASET_DRAFT):
-    """Open an authored dataset's files as a prefilled check-in draft; nothing runs until ``start-checkin``."""
+    """Open a dataset, or one of its campaigns' own start, as a prefilled check-in draft; nothing runs until
+    ``start-checkin``."""
 
     dataset_name: PayloadDatasetName
-
-
-class OpenOriginDraftPayload(CommandPayload, kind=CommandKind.OPEN_ORIGIN_DRAFT):
-    """Open a prior origin as a prefilled check-in draft, its prompts verbatim; nothing runs until ``start-checkin``."""
-
-    origin_id: str = Field(min_length=1, max_length=128)
+    campaign_id: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=128,
+        description="The campaign, which measured the dataset, whose own start the draft opens with: its prompts, "
+        "settings and limits. Unset, the dataset's.",
+    )
 
 
 class SetUserSettingsPayload(CommandPayload, kind=CommandKind.SET_USER_SETTINGS):
@@ -772,9 +774,6 @@ class Act(FrozenModel):
     title: str | None = Field(None, description="Its dialog's; null sends at the press.")
     says: str = Field("", description="What it does; where a button holds its questions, what they set.")
     asks: list[Asked] = Field([], description="What its presser may answer first; none sends `sends` as it is.")
-    priced_by: Literal["start-preview"] | None = Field(
-        None, description="The read that takes its body and answers what it costs, or why not."
-    )
     button: str = Field("", description="What its dialog sends by.")
     removes: bool = Field(False, description="Its subject is gone once it lands.")
 
