@@ -9,7 +9,7 @@ from promptpotter.domain.bench import BenchScore, PassAdmission
 from promptpotter.domain.campaign import CampaignRunsWith, LifecycleStatus
 from promptpotter.domain.campaign_config import ConfigPatch
 from promptpotter.domain.command_kinds import INNER_LAUNCH_REFUSAL, CommandKind, NextAct, RunAction, acts_filed
-from promptpotter.domain.command_payloads import PAYLOAD_MODELS, ForkCyclePayload
+from promptpotter.domain.command_payloads import Act, ForkCyclePayload
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus
 from promptpotter.domain.cycle_paths import CyclePath
 from promptpotter.domain.fork import ForkDirection, ForkSpec, ForkTrigger
@@ -64,7 +64,6 @@ RANK_MOVE_INFO: Worded[RankMove, RankMoveInfo] = Worded(
         "unchanged": RankMoveInfo("·", "unchanged", "quiet"),
     }
 )
-DeleteKind = Literal[CommandKind.DELETE_CAMPAIGN, CommandKind.DISCARD_DRAFT]
 
 
 class CandidateStanding(StrEnum):
@@ -496,18 +495,6 @@ class _HierarchyEntry(_HierarchyNode):
         return next((t for t in self.tags if t.kind == kind), None)
 
 
-class DeleteAct(FrozenModel):
-    kind: DeleteKind
-    says: str = Field(description="The payload's own sentence: what the act removes and keeps.")
-    keep_results: str | None = Field(description="What `keep_results` spares; null without it.")
-
-    @classmethod
-    def of(cls, kind: DeleteKind) -> DeleteAct:
-        payload = PAYLOAD_MODELS[kind]
-        keep = payload.model_fields.get("keep_results")
-        return cls(kind=kind, says=str(payload.__doc__), keep_results=keep and keep.description)
-
-
 class _RunEntry(_HierarchyEntry):
     state: HierarchyState
     span: HierarchySpan
@@ -626,7 +613,7 @@ def map_entries(entry: HierarchyEntry, fields: Callable[[HierarchyEntry], Mappin
 
 
 class StartedCampaign(HierarchyCampaign):
-    delete: DeleteAct = Field(DeleteAct.of(CommandKind.DELETE_CAMPAIGN), description="The Delete a listed row offers.")
+    acts: list[Act] = Field(description="What its reader may do to it, in menu order.")
 
 
 class UnstartedCampaign(_HierarchyEntry):
@@ -634,7 +621,7 @@ class UnstartedCampaign(_HierarchyEntry):
 
     entry_kind: Literal["unstarted"] = "unstarted"
     span: HierarchySpan
-    delete: DeleteAct = DeleteAct.of(CommandKind.DISCARD_DRAFT)
+    acts: list[Act] = Field(description="What its reader may do to it, in menu order.")
 
 
 ListedCampaign = Annotated[StartedCampaign | UnstartedCampaign, Field(discriminator="entry_kind")]
