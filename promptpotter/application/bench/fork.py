@@ -20,7 +20,7 @@ from promptpotter.domain.cycle_state import StandingRounds
 from promptpotter.domain.dashboard_rows import RunLimits
 from promptpotter.domain.fork import ForkDirection, ForkRemainder, ForkSpec, ForkTrigger
 from promptpotter.domain.layer_fold import Layer, fold_layers
-from promptpotter.domain.opt_search_point import Author, Variation, wrote
+from promptpotter.domain.opt_search_point import Variation
 from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.phases import RunState, StopReason
 from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CycleMintedRecord, CycleStart
@@ -136,10 +136,6 @@ def cut_fork(
     child = parent.model_copy(update={"cycle_id": _sibling_id(campaign.root_cycle_id, parent, ask)})
     # Laid before anything is written: a refusal here leaves no minted child.
     fork_config(stores, CampaignCycle(campaign, parent.cycle_id), own)
-    if (start := own.start) is not None and own.candidate is not None:
-        by, stood = [Author(kind="person", name=act.command_id) for act in acts if act.command_id], own.candidate
-        steered = [edit for one in by for edit in wrote(one, stood.individual.prompts, own.origin_prompts)]
-        start = start.model_copy(update={"written": [*taken_arm(standing, parent, edge), *steered]})
     parent_dir = campaign_store.cycle_dir(parent)
     new_dir = campaign_store.cycle_dir(child)
     if new_dir.exists():
@@ -154,7 +150,7 @@ def cut_fork(
             cut_round=fork_from_round,
             from_candidate=edge,
             fork=ask,
-            start=start,
+            start=own.start,
             cut=own.cut,
             blocks=own.blocks,
             acts=tuple(acts),

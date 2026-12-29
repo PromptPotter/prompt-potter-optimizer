@@ -21,7 +21,7 @@
     "mint-api-token": "b4c44c34d5c8436a",
     "mint-campaign": "b89c4a356e88ea76",
     "open-dataset-draft": "4ce0aa8ef7f2c09c",
-    "open-fork-draft": "987fd9ee9216101f",
+    "open-fork-draft": "064f452f9e4f62db",
     "pause": "0f374c4d4d8b846e",
     "post-bulletin": "f645fa726f32e7ea",
     "remove-api-key": "95ceecb8c0662e3b",
@@ -44,7 +44,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_landing_key.py`.",
-  "key": "cd741d389a6c34ed",
+  "key": "79079fe9d62a4382",
   "kinds": {
     "account opening lock": "7389225e5e11d2f3",
     "admission lock": "18e16ac73a615ae6",
@@ -70,7 +70,7 @@
     "cycle dashboard": "d03963a52e724ff2",
     "cycle export": "427a37ebd58b8c58",
     "cycle job log": "af0f44e9f58a4a27",
-    "cycle ledger": "a3719b1a5a86e28a",
+    "cycle ledger": "d40c3ee03c9c3508",
     "cycle manifest": "b17d40a10f2c6bd4",
     "cycle optimized": "0ad2e05836508d82",
     "cycle readout": "6100fa96ddabdb8d",
@@ -83,12 +83,12 @@
     "dataset origin": "7570a737292c6bc1",
     "deleted account": "2183eabe03e2fcb2",
     "deploy lock": "b38a5dc8c88f207b",
-    "draft": "e2c7e81d5ee358a5",
+    "draft": "ff65aa91401d218f",
     "draft claim": "f6057f7cd9dccc8f",
     "draft dashboard": "b4a28a872ab5ee55",
     "draft export": "49f4ed5a8ec740fe",
     "draft job log": "a00e2087b991bba6",
-    "draft ledger": "ca7d154bb98068ab",
+    "draft ledger": "3f3c88e5f762f77d",
     "draft manifest": "ead9bf6b61f71840",
     "draft optimized": "5501239a79c064ba",
     "draft readout": "9a6e8d6bc8389107",
@@ -128,7 +128,7 @@
     "unread cache": "430e8e5f281934ff",
     "upload": "332d4b274086e276",
     "user": "89d8d2672098dd76",
-    "workspace ledger": "60df6924a2ad4063"
+    "workspace ledger": "3b2887cfa5149958"
   },
   "members": {
     "adaptive_queue": "4d7566e680d94ad5",
@@ -171,7 +171,7 @@
     "promptpotter": "f9a46da766a91fa2"
   },
   "tables": {
-    "record": "613d341f622d24b5",
+    "record": "4cbc46e0b1466424",
     "reply": "a37850b3ae5d2d5b",
     "state": "69240c532061139d"
   }

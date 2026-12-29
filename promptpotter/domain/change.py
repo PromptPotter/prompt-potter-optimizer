@@ -117,7 +117,7 @@ def forebears(child: OptSearchPoint, held: Mapping[str, ArmState]) -> list[Varia
     held = {key: arm for key, arm in held.items() if key != child.id}
     if (main := next(map(held.get, child.lineage.parent_ids), None)) is None:
         return child.lineage.variations
-    was = {at.name: text for at, text in main.individual.loci().items() if isinstance(text, str)}
+    was = {at.name: held for at, held in main.individual.loci().items() if isinstance(held, str | tuple)}
     own = [(edit, {name: was[name] for name in edit.loci if name in was}) for edit in child.lineage.variations]
     return [*forebears(main.individual, held), *(e.model_copy(update={"was": given | e.was}) for e, given in own)]
 

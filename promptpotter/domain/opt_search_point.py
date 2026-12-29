@@ -109,8 +109,8 @@ class Variation(FrozenModel):
     blocks: dict[str, list[str]] = Field(
         default_factory=dict, description="Of `loci`, those it wrote out of the block pool: each block and its set."
     )
-    was: dict[str, str] = Field(
-        default_factory=dict, description="Of `loci`, the texts an earlier edit of the same individual had left there."
+    was: dict[str, str | tuple[str, ...]] = Field(
+        default_factory=dict, description="Of `loci`, the text or shots an earlier edit of it had left there."
     )
     earlier: list[Variation] = Field(default_factory=list, description="A campaign's: each edit that made it there.")
 
@@ -380,7 +380,7 @@ class OptSearchPoint(FrozenModel):
         update: dict[str, Any] = {}
         if written:
             rewritten = {name for v in self.lineage.variations for name in v.loci}.intersection(written)
-            was = {at.name: v for at, v in self.loci().items() if at.name in rewritten and isinstance(v, str)}
+            was = {at.name: v for at, v in self._parts()[0].items() if at.name in rewritten}
             step = variation.stepped(written, donated).model_copy(update={"was": was})
             update["variations"] = [*self.lineage.variations, step]
         if changes_description is not None:
@@ -448,7 +448,7 @@ def wrote(by: Author, was: Mapping[str, NodePrompt], now: Mapping[str, NodePromp
     """A start's one layer: what *by* made of the prompts it was handed; none where it moved nothing."""
     after, before = (OptSearchPoint(prompts=dict(prompts)) for prompts in (now, was))
     loci = candidate_delta(after, before).names
-    held = {at.name: text for at, text in before.loci().items() if at.name in loci and isinstance(text, str)}
+    held = {at.name: v for at, v in before.loci().items() if at.name in loci}
     return [Variation(by=by, loci=loci, was=held)] if loci else []
 
 
