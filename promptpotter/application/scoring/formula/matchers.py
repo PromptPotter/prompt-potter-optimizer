@@ -94,7 +94,7 @@ def _bbeh_equates(span: str, ground_truth: str) -> bool:
     for wrapper in ("boxed{", "text{", "texttt{"):
         if wrapper in p and p.endswith("}"):
             p = p[:-1].split(wrapper)[1]
-    g = extract_last_bold(ground_truth).text.strip().lower().replace(", ", ",")
+    g = extract_last_bold(ground_truth).line.lower().replace(", ", ",")
     if p == g:
         return True
     if len(p) == 3 and p[0] == "(" and p[-1] == ")":
@@ -128,7 +128,9 @@ def _squad_equates(span: str, ground_truth: str) -> bool:
 
 
 def _span_match(equates: Callable[[str, str], bool]) -> Callable[[str, str], float]:
-    return lambda predicted, ground_truth: float(equates(extract_last_bold(predicted).text, ground_truth))
+    return lambda predicted, ground_truth: float(
+        equates((said := extract_last_bold(predicted)).text, ground_truth) or equates(said.line, ground_truth)
+    )
 
 
 _MATH_TEXT_RE = re.compile(r"\\(?:text|textbf|mathrm|mbox)\{([^{}]*)\}")
@@ -413,11 +415,12 @@ def _list_answer(text: str) -> AnswerSpan:
 
 
 def _math_answer(text: str) -> AnswerSpan:
-    """The last box; a reply that boxes nothing falls back to its last bold span, else last line."""
+    """The last box; a reply that boxes nothing falls back to its last bold span, else last line, whose dash is a sign."""
     if (boxed := extract_last_boxed(text)) is not None:
         return AnswerSpan(boxed, "in_form")
-    bold = extract_last_bold(text)
-    return bold if bold.form == "none" else bold._replace(form="fell_back")
+    said = extract_last_bold(text)
+    text = said.line if said.line.startswith("-") else said.text
+    return said if said.form == "none" else AnswerSpan(text, "fell_back")
 
 
 def _scalar(gold: str) -> bool:
@@ -445,7 +448,7 @@ ENTRY_POINT_GROUP = "promptpotter.functions"
 _BUILTIN: tuple[Function, ...] = (
     Function(
         name="label_match",
-        revision=2,
+        revision=3,
         call=_span_match(_bbeh_equates),
         answers=two_valued,
         contract=AnswerContract(
@@ -457,13 +460,13 @@ _BUILTIN: tuple[Function, ...] = (
             form=_CLOSED_FORM,
             equates=_bbeh_equates,
             ports="google-deepmind/bbeh evaluate.py (preprocess_sample, fuzzy_match) on the last bold span; "
-            "departs: an unbolded reply falls back to its last line; over a bank's closed label set, the label the span "
-            "commits",
+            "departs: an unbolded reply falls back to its last line, less the markup around it; over a bank's closed "
+            "label set, the label the span commits",
         ),
     ),
     Function(
         name="em_match",
-        revision=3,
+        revision=4,
         call=_span_match(_squad_equates),
         answers=two_valued,
         contract=AnswerContract(
@@ -478,13 +481,13 @@ _BUILTIN: tuple[Function, ...] = (
             # A closed gold set is the answers an exact match reads (trec's classes).
             equates=_squad_equates,
             ports="SQuAD normalize_answer exact match; departs: a number keeps its point and sign, read off "
-            "the last bold span, else the last line; over a bank's closed label set, the label the "
-            "span commits; a gold SQuAD normalization empties is not graded",
+            "the last bold span, else the last line less the markup around it; over a bank's closed label set, the "
+            "label the span commits; a gold SQuAD normalization empties is not graded",
         ),
     ),
     Function(
         name="math_match",
-        revision=1,
+        revision=2,
         call=_math_match,
         answers=two_valued,
         contract=AnswerContract(
@@ -496,7 +499,7 @@ _BUILTIN: tuple[Function, ...] = (
             form="Put the final answer alone in \\boxed{} on the last line, in the simplest exact form the "
             "problem asks for — no units, no words and no equals sign inside the box.",
             ports="hendrycks/math is_equiv's string rules; departs: no decimal-to-fraction rewrite, and an "
-            "unboxed reply falls back to its last bold span, else its last line",
+            "unboxed reply falls back to its last bold span, else its last line less the markup around it",
         ),
     ),
     Function(
