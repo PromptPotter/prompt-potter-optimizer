@@ -5,6 +5,7 @@ import asyncio
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
+from functools import partial
 from types import TracebackType
 from typing import Self
 
@@ -17,7 +18,7 @@ from promptpotter.domain.records.box import JobLanded, JobStarted
 from promptpotter.domain.records.lineage import CycleSupersededRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.spend import Budget, CeilingMeter, HeldBudget
-from promptpotter.infrastructure.llm.spend_book import LiveCycle, SpendBook
+from promptpotter.infrastructure.llm.spend_book import SpendBook
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import CycleBusyError, PotterError
@@ -81,21 +82,19 @@ class Opening:
 
     @property
     def granted(self) -> HeldBudget:
-        """What its admission granted it, its share of its campaign's ceiling included, off the line that gave its place."""
+        """What its admission granted it, its campaign's ceiling as composed included, off the line that gave its place."""
         if (granted := self.job_registry.known(self.job_id).granted) is None:
             raise RuntimeError(f"job {self.job_id} is read before its admission granted it")
         return granted
 
 
-def land_job(
-    stores: Stores, job_registry: JobRegistry, job_id: str, hop: CycleHop, share: Budget, part: Budget | None
-) -> None:
-    """THE LAND of a running launch onto its fork: its claim of the cycle at its *share* and its
-    line's *part*, which makes it the cycle's holder, then its job's hop, under the gate its caller holds, so no read
-    finds the job on its campaign unshared; then its presses, a pause pressed as it was cut among them."""
+def land_job(stores: Stores, job_registry: JobRegistry, job_id: str, hop: CycleHop, purse: Budget) -> None:
+    """THE LAND of a running launch onto its fork: its claim of the cycle at the *purse* its run holds, which makes it
+    the cycle's holder, then its job's hop, under the gate its caller holds, so no read finds the job unclaimed; then its
+    presses, a pause pressed as it was cut among them."""
     left = job_registry.known(job_id).hop
     assert left is not None, "a run lands from the cycle it holds"
-    stores.charges.file_claim(job_id, stores.campaigns.ledger(hop), share, part)
+    stores.charges.file_claim(job_id, stores.campaigns.ledger(hop), purse)
     job_registry.move(JobLanded(job_id=job_id, hop=hop))
     here, onto = stores.campaigns.subject(left).key, stores.campaigns.subject(hop).key
     stores.commands.carry(here, onto, job_id)
@@ -104,19 +103,20 @@ def land_job(
 def open_spend_book(
     held: HeldBudget, *, stores: Stores, hop: CycleHop | None, meters: CeilingMeter, opened: float, live: bool
 ) -> SpendBook:
-    """On a cycle its share is read live off the cycle's claim, which a reshare moves, and meters
-    the cycle's ledger; off one, as admitted, metering its job's hold. Its reserve is its hold's on
-    the account, which a set-limits restates. A *live* book reads the cycle's standing axes too."""
+    """On a cycle its purse is read live off its claim and its campaign's ceiling, which a set-limits moves; off one, as
+    admitted, counting its job's hold. What it took of the coupon is its hold's on the account. A *live* book reads the
+    cycle's standing axes too."""
     ledger = None if hop is None else stores.campaigns.ledger(hop)
     return SpendBook(
         declared=held.admitted,
-        share=held.share if hop is None else LiveCycle(stores.campaigns, hop),
+        ceiling=held.ceiling,
+        campaign=None if hop is None else stores.charges.held_on(stores.campaigns.campaign_root_dir(hop.campaign_id)),
         charges=stores.charges,
         hold_id=held.job_id,
         metered_on=ledger,
         meters=meters,
         opened=opened,
-        cycle=LiveCycle(stores.campaigns, hop) if live and hop is not None else None,
+        standing=partial(stores.campaigns.read_standing_budget, hop) if live and hop else None,
     )
 
 

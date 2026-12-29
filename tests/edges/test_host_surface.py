@@ -53,7 +53,7 @@ async def test_a_caller_without_the_rung_is_refused_at_the_dispatchers_gate_what
 
     cancel = CommandCall(CancelPayload(command_id=minted.command_id), door=Door.API)
     host, ada = workspace(), _uploader("ada")
-    held_from_hosts = SetApiKeyPayload(provider="openrouter", secret=SecretStr("sk-host-aaaa"))
+    held_from_hosts = SetApiKeyPayload(key="openrouter", secret=SecretStr("sk-host-aaaa"))
     for row, sender, call, refused, code in (
         ("a host's kind its press keeps from hosts", await host_dispatcher(host), CommandCall(held_from_hosts, door=Door.HOST), BadRequestError, None),
         ("the host's administration at the API", CommandDispatcher(host), CommandCall(BlockEmailPayload(email="eve@x.com"), door=Door.API), PayloadInvalidError, "administered_by_host"),

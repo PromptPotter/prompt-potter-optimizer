@@ -219,7 +219,6 @@ CELL_USD = 0.002
 CAPPED = "capped"
 UNPRICED = "unpriced"
 CAPPED_UNMEASURED = "capped-unmeasured"
-CAPPED_CELLS = 2
 CAPPED_LAG = 40
 # A press moves the cell a skip lands on, so one optimizer's pair is skipped and never pressed; every other's is pressed.
 SKIPS, SKIP_AT = "capo-pobb", 2
@@ -687,8 +686,7 @@ async def read_aside(stores: Stores, workspace: Path) -> None:
 def capping(stores: Stores, backend: FakeBackend, workspace: Path, round_num: int) -> Callable[[], Awaitable[None]]:
     """The cap an operator lowers as a cell is answered of a round from *round_num* on whose walk
     banked, two or more of its cells out and every cell it launched sent (one launched and not yet
-    held would be refused at its hold): to what the run's book counts, what the cells out bill and
-    `CAPPED_CELLS` cells more, under what the cells out hold."""
+    held would be refused at its hold): to what the run's book counts and its cells out hold, the least it may be."""
     asked, answered = False, Counter[int | None]()
 
     async def cap() -> None:
@@ -704,8 +702,7 @@ def capping(stores: Stores, backend: FakeBackend, workspace: Path, round_num: in
         asked = True
         # The act runs in the run's context: the book is the run's own.
         count = require_spend_book("a lowered cap").count()
-        usd = count.counted.usd_amount + (out + CAPPED_CELLS) * backend.cell_usd
-        await _limited(stores, Budget(usd=usd))
+        await _limited(stores, Budget(usd=count.counted.usd_amount + count.out.usd_amount))
 
     return cap
 
