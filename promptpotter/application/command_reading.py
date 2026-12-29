@@ -4,7 +4,6 @@ its job left before any run). The host's task, the `command` read and the `cance
 
 from collections.abc import Iterator
 from functools import partial
-from operator import attrgetter
 from typing import Literal, NamedTuple
 
 from promptpotter.application.jobs.launcher.admission import PassStoppedError, resume_ask, waits_after
@@ -14,7 +13,7 @@ from promptpotter.domain.command_effects import LaunchedJob
 from promptpotter.domain.command_events import CommandAckRecord, CommandRecord, CommandStatus, subject_of
 from promptpotter.domain.command_kinds import CommandKind, NextAct, acts_filed, filable
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import MOVED_LIMITS, Hand
+from promptpotter.domain.cycle_state import HANDS, MOVED_LIMITS, Hand
 from promptpotter.domain.job import Job, ScoringPass
 from promptpotter.domain.phases import (
     RUN_PHASE_INFO,
@@ -71,7 +70,7 @@ def hands_read(stores: Stores, *hops: CycleHop, named: bool = True) -> Iterator[
     campaigns = stores.campaigns
     limits = campaigns.read(hops[0], MOVED_LIMITS) if hops else []
     for hop in hops:
-        hands, read = [*campaigns.state(hop, attrgetter("hands")), *limits], list[tuple[Hand, Said]]()
+        hands, read = [*campaigns.state(hop, HANDS), *limits], list[tuple[Hand, Said]]()
         for hand in sorted(hands, key=lambda one: one.act.timestamp):
             who, through = pressed(stores, hand.act.command_id, named=named)
             label = f"{'a person' if who is None else who.display} {hand.said}"

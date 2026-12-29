@@ -115,3 +115,6 @@ def _rounds_read(state: CycleState) -> CycleRoundsRead:
         arms.append(CycleArm(rnd, key, held.state, reading, standing.at(rnd).sources.get(key)))
     numbers = sorted({rnd for rnd, _, _ in walked} | set(standing.rounds))
     return CycleRoundsRead(arms, {rnd: election_of(rnd) for rnd in numbers}, rereads, standing.entered)
+
+
+CycleState.parts += (_rounds_read,)

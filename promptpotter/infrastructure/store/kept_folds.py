@@ -105,14 +105,14 @@ def take(log: Path, make: Hashable, until: int | None = None) -> Kept | None:
     return kept
 
 
-def lay(log: Path, make: Hashable, kept: Kept, until: int | None = None) -> None:
-    """What cannot be written is not kept, and refuses no read."""
+def lay(log: Path, make: Hashable, kept: Kept, until: int | None = None) -> bool:
+    """Whether it is kept: what cannot be written is not, and refuses no read."""
     if (
         kept.marks[-1][1].end < WORTH_KEEPING_BYTES
         or (place := _place(log, make, until)) is None
         or (code := _code()) is None
     ):
-        return
+        return False
     try:
         state = zstd.compress(pickle.dumps(kept, pickle.HIGHEST_PROTOCOL), 1)
         write_bytes(place[0], hashlib.sha256(code + place[1] + state).digest() + state)
@@ -121,3 +121,5 @@ def lay(log: Path, make: Hashable, kept: Kept, until: int | None = None) -> None
             rmtree_robust(place[0].parent)
     except (OSError, pickle.PicklingError, AttributeError, TypeError) as fault:
         logger.warning("%s: a fold is not kept: %s", log, fault)
+        return False
+    return True
