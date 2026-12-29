@@ -85,6 +85,7 @@ from promptpotter.domain.records.run_wiring import BackendRevision, DefaultsDrif
 from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.treatment import Treatment
+from promptpotter.infrastructure.store.cycle_log import append, mint_cycle
 from promptpotter.infrastructure.store.dataset_access import (
     DatasetFraming,
     DefinitionDocuments,
@@ -741,8 +742,8 @@ def _minted(plan: CyclePlan, *, campaign_id: str, command_id: str | None) -> Ses
         stores.drafts.copy_onto(plan.adopting, campaigns.cycle_dir(hop))
     # The mint first, its start on it; then the draw, so it is on disk before any launch, fork or
     # read of the cycle, and what the origin hash was taken under, before the campaign is visible.
-    campaigns.mint_cycle(hop, CycleMintedRecord(start=plan.cycle.own_start, blocks=plan.cycle.spans[-1].blocks))
-    campaigns.append(hop, plan.drawn)
+    mint_cycle(stores, hop, CycleMintedRecord(start=plan.cycle.own_start, blocks=plan.cycle.spans[-1].blocks))
+    append(stores, hop, plan.drawn)
     session = plan.session.bound(CampaignCycle(campaign, hop.cycle_id)).on(plan.session.bound_resolution)
     session.record_resolved_run()
     declare_run_wiring(session, plan.cycle.config.optimization.budget)

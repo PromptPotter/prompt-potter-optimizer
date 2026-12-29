@@ -69,7 +69,7 @@ A CLI read verb, or an embedded host's read, on a root another code landed refus
 
 ## File reference
 
-Each file's contract is its model; this says only what the type cannot.
+Each file's contract is its model; this says only what the type cannot. Every file of a cycle's folder follows its log, whoever appends the line (`cycle_log.py::CYCLE_FILES`): the run, or a sweep, a skip or a fork past its end.
 
 | File | What the type does not say |
 |---|---|

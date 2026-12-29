@@ -86,7 +86,7 @@ Nothing on this path imports a server: `pip install promptpotter` is the engine,
 
 ## 5c. The export artifact
 
-`cycles/{id}/export.json` answers *what the run found, and how good it is*, for a reader that never opens the campaign tree; written by `bench/export.py::ExportProjection` as the run drains, off the ledger whose `cycle_final` record banks the result.
+`cycles/{id}/export.json` answers *what the run found, and how good it is*, for a reader that never opens the campaign tree; written by `bench/export.py::ExportProjection` as the run drains and at each later line that moves it, off the ledger whose `cycle_final` record banks the result.
 
 ```python
 from promptpotter.domain.export import parse_prompt_export
