@@ -1092,12 +1092,11 @@ DECLARED: Line[Declared, Declared] = Line(
     _DeclaredFold, lambda: Declared(None, None), lambda held, own, _: held if own.last is None else own, CYCLE
 )
 # Every limit a person moved on any branch: a cap bounds the campaign.
-MOVED_LIMITS: Line[list[Hand], list[Hand]] = Line(
+MOVED_LIMITS: Line[list[ArmActRecord], list[Hand]] = Line(
     EachOf(ArmActRecord),
     list,
-    lambda held, own, _: [*held, *own],
+    lambda held, own, _: [*held, *(Hand.of(record) for record in own if record.round is None)],
     CAMPAIGN,
-    read=lambda acts: [Hand.of(record) for record in acts.value() if record.round is None],
 )
 # Each cycle's OWN appends: a launch banks on the cycle holding the line as it ends.
 LAUNCH_CLOCKS = line_concat(EachOf(LaunchClockRecord), SUPERSEDE_LINE)

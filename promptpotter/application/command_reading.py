@@ -2,6 +2,7 @@
 status, and for a launch each job it launched (its cycle's stop since the launch, worded by `STOP_REASON_INFO`, or how
 its job left before any run). The host's task, the `command` read and the `cancel` of a launch read it here."""
 
+from collections.abc import Iterator
 from functools import partial
 from operator import attrgetter
 from typing import Literal, NamedTuple
@@ -64,25 +65,26 @@ def _ended(what: str, ending: StopReason, stop: StopReading) -> tuple[TaskStatus
     return status, f"{what}: {stop.said}. {stop.next_step}", info.next_acts
 
 
-def hands_read(stores: Stores, hop: CycleHop, *, named: bool = True) -> list[tuple[Hand, Said]]:
-    """What people did to *hop*'s run by hand, oldest first: its chain's own acts, and each limit moved on its campaign,
-    who and by which door off the press's filing (`stores.py::pressed`)."""
+def hands_read(stores: Stores, *hops: CycleHop, named: bool = True) -> Iterator[list[tuple[Hand, Said]]]:
+    """What people did by hand to each run of *hops*, one campaign's, oldest first: its chain's own acts, and each limit
+    moved on the campaign, who and by which door off the press's filing (`stores.py::pressed`)."""
     campaigns = stores.campaigns
-    hands = [*campaigns.state(hop, attrgetter("hands")), *campaigns.read(hop, MOVED_LIMITS)]
-    read: list[tuple[Hand, Said]] = []
-    for hand in sorted(hands, key=lambda one: one.act.timestamp):
-        who, through = pressed(stores, hand.act.command_id, named=named)
-        label = f"{'a person' if who is None else who.display} {hand.said}"
-        read.append((hand, Said(key=f"by_hand:{len(read)}", tone="quiet", label=label, sub=through)))
-    return read
+    limits = campaigns.read(hops[0], MOVED_LIMITS) if hops else []
+    for hop in hops:
+        hands, read = [*campaigns.state(hop, attrgetter("hands")), *limits], list[tuple[Hand, Said]]()
+        for hand in sorted(hands, key=lambda one: one.act.timestamp):
+            who, through = pressed(stores, hand.act.command_id, named=named)
+            label = f"{'a person' if who is None else who.display} {hand.said}"
+            read.append((hand, Said(key=f"by_hand:{len(read)}", tone="quiet", label=label, sub=through)))
+        yield read
 
 
-def by_hand(stores: Stores, hop: CycleHop, *, named: bool = True) -> list[Said]:
+def by_hand(stores: Stores, *hops: CycleHop, named: bool = True) -> Iterator[list[Said]]:
     """`hands_read` as every door lists it, the round the run is hands-on from first."""
-    read = hands_read(stores, hop, named=named)
-    marked = [hand.since for hand, _ in read if hand.marks]
-    since = [Said(key="hands_on", tone="attention", label=f"Hands-on from round {min(marked)}")] if marked else []
-    return [*since, *(said for _, said in read)]
+    for read in hands_read(stores, *hops, named=named):
+        marked = [hand.since for hand, _ in read if hand.marks]
+        since = [Said(key="hands_on", tone="attention", label=f"Hands-on from round {min(marked)}")] if marked else []
+        yield [*since, *(said for _, said in read)]
 
 
 class ArmsHold(FrozenModel):

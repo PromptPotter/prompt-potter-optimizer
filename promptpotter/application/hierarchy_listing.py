@@ -402,14 +402,10 @@ def campaign_entry(
     live_at = CampaignCycle(campaign, supersede_walk(campaign.root_cycle_id, indexes.get).live)
     holder = live_at.hop
     hops = dict.fromkeys((holder, *(hop for hop, _ in held)))
-    runs = _runs(stores, campaign, hops)
+    runs, minted = _runs(stores, campaign, hops), [hop for hop, _ in held]
+    hands = dict(zip(minted, by_hand(stores, *minted), strict=True))
     states = {
-        hop: HierarchyState.of(
-            run,
-            by_hand(stores, hop) if hop.cycle_id in indexes else [],
-            lifecycle=campaign.lifecycle_status,
-            admission=admission,
-        )
+        hop: HierarchyState.of(run, hands.get(hop, []), lifecycle=campaign.lifecycle_status, admission=admission)
         for hop, (run, admission) in runs.items()
     }
     # What a delete removed is read by nothing, and missed by no caveat: the row says it is deleted.

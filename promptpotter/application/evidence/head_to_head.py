@@ -705,7 +705,7 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
         determinism=config.optimization.determinism,
         bench_defaults=campaign.declaration.spec.bench_defaults,
         optimizer_models=tuple(sorted({call.answered_by()[1] for call in selected.node_configs.values()})),
-        hands=tuple(f"in {called}, {said.label}" for hand, said in hands_read(stores, hop) if hand.marks),
+        hands=tuple(f"in {called}, {said.label}" for hand, said in next(hands_read(stores, hop)) if hand.marks),
         campaign_name=None if joined is None else joined.campaign_name,
         cell_identity=drawn.cell_identity,
         run_seed=declared.run_seed,
