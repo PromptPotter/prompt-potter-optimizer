@@ -1,6 +1,6 @@
 """Read resolves tenant-then-install; a decomposition always lands in tenant."""
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from typing import Any, ClassVar, Literal, NamedTuple
 
 from pydantic import Field, ValidationInfo, create_model, model_validator
@@ -107,29 +107,15 @@ assert set(PROMPT_FIELDS) <= set(CheckinOutput.model_fields)
 REPLY_KINDS.files("bench.checkin", CheckinOutput)
 
 
-SPLICE_FIELDS = ("upstream_context", "downstream_context")
-
-
-def checkin_output(prompt_fields: Iterable[str], files: Sequence[str] = ()) -> type[CheckinOutput]:
-    """A slot for each prompt field a turn may write, so a chain bearing none offers the model none; the splice framing
-    only where ONE node declares its target (`scored_prompts`); `prompt_file` where one of *files* may be the prompt. A
-    hidden slot keeps its place and reads empty."""
-    declared = list(prompt_fields)
-    offered = tuple(f for f in PROMPT_FIELDS if f in declared)
+def checkin_output(prompt_fields: Collection[str], files: Sequence[str] = ()) -> type[CheckinOutput]:
+    """A slot for each prompt field a turn may write, so a chain bearing none offers the model none; `prompt_file` where
+    one of *files* may be the prompt. A hidden slot keeps its place and reads empty."""
+    offered = tuple(f for f in PROMPT_FIELDS if f in prompt_fields)
     hidden: dict[str, Any] = {name: (SkipJsonSchema[str], "") for name in PROMPT_FIELDS if name not in offered}
     hidden["prompt_file"] = (SkipJsonSchema[str], Field(default="", max_length=0))
     if files:
         said = "The file that is a prompt already in use for this task; empty where none is."
         hidden["prompt_file"] = (Literal["", *files], Field(description=said))
-    if declared.count("problem_description") != 1:
-        # Excluded from the dump the framing commits: a hidden splice reads empty.
-        splices: dict[str, Any] = {
-            name: (SkipJsonSchema[str], Field(default="", exclude=True)) for name in SPLICE_FIELDS
-        }
-        unspliced = create_model(
-            "CheckinTaskContext", __base__=CheckinTaskContext, __doc__=CheckinTaskContext.__doc__, **splices
-        )
-        hidden["task_context"] = (unspliced, Field(default_factory=unspliced))
     narrowed = create_model("CheckinOutput", __base__=CheckinOutput, __doc__=CheckinOutput.__doc__, **hidden)
     narrowed.offered = offered
     return narrowed

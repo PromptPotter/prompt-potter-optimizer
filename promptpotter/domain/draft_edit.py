@@ -191,6 +191,7 @@ class EditDraftPatch(StrictModel):
         "absent key leaves its value and `null` clears it.",
     )
     node_output: NodeOutputEdit | None = None
+    answer_field: str | None = Field(default=None, max_length=256, description="The answer's field the run grades.")
     column_query: str | None = Field(default=None, max_length=256)
     column_ground_truth: str | None = Field(default=None, max_length=256)
     fixed_answers: bool | None = Field(

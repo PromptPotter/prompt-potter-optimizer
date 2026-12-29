@@ -101,6 +101,8 @@ name before anything is paid, a candidate of a run at its mint, and a pool's blo
   the prompt you brought names and those added by hand (`edit-draft-campaign`'s `kept_columns`). A kept column is part of its
   question, so keeping one more measures the rows anew; a dataset keeping none is addressed as before.
 - **The right answer's column is never kept**, under its own header or as a copy under another.
+- **An upload's row whose input its starting prompt quotes is measured on neither side** (`source.leaves_out`, its number
+  in the file): the prompt would hold its answer. A saved dataset measures the rows its definition says.
 - **The closed answers are those of all rows**, held-out ones included: the list the reply form already shows the solver.
 - **`direct` sends the question as the user message whatever the prompt says**, so a prompt placing `{{question}}` or
   `{{query}}` there shows it twice. Leave it out of the prompt and name only what the message lacks.

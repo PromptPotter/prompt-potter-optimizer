@@ -6,7 +6,6 @@ from typing import Any, NamedTuple
 from pydantic import ValidationError
 
 from promptpotter.application.bench.task_context import (
-    SPLICE_FIELDS,
     CheckinOutput,
     Consultation,
     checkin_ask,
@@ -40,7 +39,7 @@ from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import validation_reason
+from promptpotter.shared.errors import OperatorInputError, validation_reason
 
 
 class OriginProposal(NamedTuple):
@@ -57,7 +56,7 @@ def build_origin_consultation(draft: DraftFile, pipeline: Resolution) -> Consult
     nodes, scored = ([] if draft.own_prompt else pipeline.chain.prompt_nodes()), pipeline.chain.scored_node
     files = [file for file in draft.files if not file.block_set]
     may_be = [file.filename for file in files if nodes and scored and scored.rewrite_field]
-    response_model = checkin_output((f for node in nodes for f in node.authored_prompt_fields), may_be)
+    response_model = checkin_output({f for node in nodes for f in node.authored_prompt_fields}, may_be)
     state: dict[str, Any] = {
         "uploaded_columns": list(draft.headers),
         "n_samples": draft.n_samples,
@@ -120,8 +119,8 @@ def _files_block(draft: DraftFile, files: Sequence[DroppedFile], may_be: Sequenc
     )
     if may_be:
         stated += (
-            " Where one is a prompt already in use, name it in `prompt_file` and leave every Layer 1 field and both "
-            "context splices empty: it is laid as the starting prompt word for word."
+            " Where one is a prompt already in use, name it in `prompt_file` and leave every Layer 1 field empty: it is "
+            "laid as the starting prompt word for word."
         )
     if draft.authored_prompts():
         standing = json.dumps(draft.origin_prompts, indent=2, ensure_ascii=False)
@@ -179,9 +178,16 @@ async def resolve_origin_turn(
         by = Author(kind="person", name=file.press, label=file.filename)
         updated = updated.patch({"origin_prompts": Provenance.CONFIRMED}, origin_prompts=brought)
         updated = updated.credited(by, found, pipeline.chain)
+    # The columns this turn found cut the bank its split ranks, and its rows bound the labels a turn may lay. Ones that
+    # cut none stand proposed, for a person to settle: the turn is paid, so kept.
+    try:
+        updated = await asyncio.to_thread(drafted_split, stores, updated, served)
+    except OperatorInputError as uncut:
+        refused.append(str(uncut))
+        held = {k for k, said in draft.field_provenance.items() if said is Provenance.CONFIRMED} | {"task_description"}
+        updated = updated.patch(dict.fromkeys(updated.field_provenance.keys() - held, Provenance.PROPOSED))
+        updated = await asyncio.to_thread(drafted_split, stores, updated, served)
     degraded = _degraded_cause(raw, bool(raw.prompt_file) or found is not draft, repair_attempts, refused)
-    # The columns this turn found cut the bank its split ranks, and its rows bound the labels a turn may lay.
-    updated = await asyncio.to_thread(drafted_split, stores, updated, served)
     if updated.fixed_answers and draft.fixed_answers is None:
         bank = draft_bank(stores, updated, draft_source(stores, updated).dataset)
         if bank is None or not bank.repeats_answers:
@@ -276,9 +282,9 @@ def _apply_findings(
     values: dict[str, Any] = {}
     provenance: dict[str, Provenance] = {}
     for proposal in raised:
-        # A node's model moves spend and a part moves the score: each lands only as its raised edit, a model's
-        # route refusal served by its start's preview (`head_to_head_price.py::StartPreview`).
-        if proposal.patch.config is None:
+        # A model moves spend, a part and the graded field the score: each lands only as its raised edit, a model's route
+        # refusal served by its start's preview (`head_to_head_price.py::StartPreview`).
+        if proposal.patch.config is None and proposal.patch.answer_field is None:
             values.update(proposal.patch.model_dump(exclude_unset=True))
             provenance[proposal.field] = Provenance.CONFIRMED if proposal.confident else Provenance.PROPOSED
     written = {
@@ -298,8 +304,7 @@ def _apply_findings(
             **{step: {**draft.origin_prompts.get(step, {}), **f} for step, f in written.items()},
         }
         provenance["origin_prompts"] = Provenance.PROPOSED
-    # A splice would add the model's words to a prompt that is laid word for word.
-    decomposed = output.task_context.model_dump(exclude=set(SPLICE_FIELDS) if output.prompt_file else None)
+    decomposed = output.task_context.model_dump()
     if any(str(value).strip() for value in decomposed.values()):
         values["decomposed_task_context"] = decomposed
     return draft.patch(provenance, **values) if values else draft

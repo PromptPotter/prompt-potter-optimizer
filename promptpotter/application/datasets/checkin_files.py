@@ -1,13 +1,12 @@
 """The files dropped on a check-in beside its rows: which one IS the rows, and what the others hand its model."""
 
 import json
-import re
 from collections.abc import Sequence
 from contextlib import suppress
 from typing import Any
 
 from promptpotter.application.account_holdings import record_upload
-from promptpotter.application.datasets.startability import checkin_rows
+from promptpotter.application.datasets.startability import checkin_rows, quoted
 from promptpotter.application.datasets.tabular_ingest import IngestError, file_extension, file_text, reads_as_table
 from promptpotter.domain.checkin_draft import DraftFile, DroppedFile
 from promptpotter.domain.draft_edit import UploadedFile
@@ -83,19 +82,8 @@ def answer_shape(sent: Sequence[UploadedFile]) -> dict[str, Any] | None:
 
 
 def _less_rows(text: str, draft: DraftFile, rows: Sequence[dict[str, str]]) -> tuple[str, int]:
-    """*text* less each input it quotes from the rows, and how many: a file may repeat rows the search never reads, and
-    the model that writes the starting prompt reads this one. A quote stands apart, no word beside it, so a file keeps
-    its own words where the inputs are terms; one word alone is none. Before the input column is known it is the one
-    holding the most text."""
+    """*text* less each input it quotes, and how many rows that is: the model that writes the starting prompt reads it, and
+    the search may never read them. Before the input column is known it is the one holding the most text."""
     column = draft.column_query or max(draft.headers, key=lambda name: sum(len(row.get(name, "")) for row in rows))
-    inputs = {cell for row in rows if len((cell := row.get(column, "").strip()).split()) > 1}
-    held = sorted((cell for cell in inputs if cell in text), key=len, reverse=True)
-    if not held:
-        return text, 0
-    quoted: set[str] = set()
-
-    def left_out(match: re.Match[str]) -> str:
-        quoted.add(match[0])
-        return _LEFT_OUT
-
-    return re.sub(rf"(?<!\w)(?<!\w )(?:{'|'.join(map(re.escape, held))})(?! ?\w)", left_out, text), len(quoted)
+    quotes, told = quoted(text, [row.get(column, "") for row in rows])
+    return quotes.sub(_LEFT_OUT, text), len(told)

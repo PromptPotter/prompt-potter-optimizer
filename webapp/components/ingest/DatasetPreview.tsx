@@ -32,6 +32,8 @@ export function DatasetPreview({ held }: { held: HeldDraft }) {
     <div>
       <p className="ds-preview-caption">
         First {rows.length} of {held.n_samples.toLocaleString()} rows
+        {held.given_away.length > 0 &&
+          `, less the ${held.given_away.length.toLocaleString()} your starting prompt quotes: the run asks none of them`}
       </p>
       <DataTable
         ariaLabel="Dataset preview"

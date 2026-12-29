@@ -99,13 +99,13 @@ class CheckinTaskContext(OptimizerResponseModel):
         description="One sentence (<=40 words): the 1-2 dominant failure patterns to defend "
         "against THIS round — a single current challenge, never a growing list.",
     )
-    upstream_context: str = Field("", description="Short framing prepended around problem_description, or empty.")
-    downstream_context: str = Field("", description="Short framing appended around problem_description, or empty.")
 
 
 # Operator-authored, never measured, frozen for the run: `application/optimizers/potter/CLAUDE.md` § L2 — what.
 class TaskDecomposition(CheckinTaskContext, FrozenModel):
-    # The text the fields were read from: no model writes it, so the reply's own class lacks it.
+    # No model writes these: a dataset's own words sent around `problem_description`, and the text the fields came from.
+    upstream_context: str = ""
+    downstream_context: str = ""
     raw_description: str = ""
 
     def to_dict(self) -> dict[str, str]:

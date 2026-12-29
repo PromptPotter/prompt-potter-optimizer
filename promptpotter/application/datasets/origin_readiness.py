@@ -40,6 +40,7 @@ CHECKLIST_FIELDS: dict[str, ChecklistField] = {
     "column.ground_truth": ChecklistField(
         ("column_ground_truth",), SetupStep.DATA, "Grade against “{}”", of_headers=True
     ),
+    "answer_field": ChecklistField(("answer_field",), SetupStep.DATA, "Grade the answer's field “{}”"),
     "fixed_answers": ChecklistField(
         ("fixed_answers",), SetupStep.DATA, "Every answer is one of a fixed set: “{}”", by_rows=True
     ),

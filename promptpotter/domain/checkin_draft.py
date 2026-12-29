@@ -14,7 +14,7 @@ from promptpotter.domain.draft_edit import EditDraftPatch, StartAsked
 from promptpotter.domain.opt_search_point import Author, NodePrompt, Variation, wrote
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.pipeline_schema import ANSWER_FIELDS_KEY, OUTPUT_SCHEMA_KEY, PipelineSchema
-from promptpotter.domain.search_point import unfilled
+from promptpotter.domain.search_point import named
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import OperatorInputError
@@ -157,6 +157,7 @@ class HeldDraft(FrozenModel):
     origin_prompts: dict[str, dict[str, str]] = Field(description="Per active step, its origin prompt's fields.")
     start: StartAsked = Field(description="What its Start runs under.")
     kept_columns: tuple[str, ...] = Field(default=(), description="The columns a person keeps for a prompt to name.")
+    given_away: tuple[int, ...] = Field(default=(), description="Rows its start prompt quotes, from 1: none is asked.")
 
     @property
     def keeps(self) -> tuple[str, ...]:
@@ -164,7 +165,14 @@ class HeldDraft(FrozenModel):
         input column that `Bank.fills` names already."""
         texts = [text for fields in self.origin_prompts.values() for text in fields.values()] if self.own_prompt else ()
         said = {self.column_ground_truth, *({self.column_query} & {"query", "question"})}
-        return tuple(h for h in self.headers if h in {*self.kept_columns, *unfilled("\n".join(texts))} - said)
+        return tuple(h for h in self.headers if h in {*self.kept_columns, *named("\n".join(texts))} - said)
+
+    @property
+    def sends(self) -> str:
+        """Every text its start's prompts hold, the task's where none is authored (`committed_prompts`)."""
+        held = [*self.origin_prompts.values(), *(p.fields for r in self.start.roots for p in r.origin_prompts.values())]
+        texts = [text for fields in held for text in fields.values()]
+        return "\n".join(texts if self.authored_prompts() else [*texts, self.raw_task_description or ""])
 
     @property
     def own_prompt(self) -> bool:
@@ -251,16 +259,28 @@ class DraftFile(HeldDraft):
         held = ({n: NodePrompt(fields=f) for n, f in one.committed_prompts(chain).items()} for one in (was, self))
         return self.model_copy(update={"written": [*self.written, *wrote(by, *held)]})
 
+    def reply_shape(self, chain: PipelineSchema) -> tuple[dict[str, dict[str, Any]], list[str]]:
+        """The fields of the reply it lays on *chain*'s scored node, none where it lays none, and those a run grades."""
+        node, overlay = chain.scored_node, self.config.get("pipeline_overlay") or {}
+        call = (overlay.get(node.name) or {}) if node and node.reads(ANSWER_FIELDS_KEY) else {}
+        return (call.get(OUTPUT_SCHEMA_KEY) or {}).get("properties") or {}, call.get(ANSWER_FIELDS_KEY) or []
+
+    def grading(self, chain: PipelineSchema, graded: list[str]) -> dict[str, Any]:
+        """Its config, a run grading the fields *graded* of that reply; as it stands on none."""
+        if not graded:
+            return self.config
+        fields, _ = self.reply_shape(chain)
+        if (node := chain.scored_node) is None or not {*graded} <= fields.keys():
+            raise OperatorInputError(f"patch.answer_field: {graded} is not among the answer's fields {[*fields]}.")
+        laid = {**self.config["pipeline_overlay"][node.name], ANSWER_FIELDS_KEY: graded}
+        return {**self.config, "pipeline_overlay": {**self.config["pipeline_overlay"], node.name: laid}}
+
     def patch(self, provenance: dict[str, Provenance] | None = None, **changes: object) -> DraftFile:
-        """Another target column clears what was said of the old one's answers, and a reply's field of its name is graded."""
-        truth = changes.get("column_ground_truth", self.column_ground_truth)
-        if truth != self.column_ground_truth:
-            config: Any = changes.get("config", self.config)
-            overlay = dict(config.get("pipeline_overlay") or {})
-            for name, call in overlay.items():
-                if truth in (call.get(OUTPUT_SCHEMA_KEY) or {}).get("properties", ()):
-                    overlay[name] = {**call, ANSWER_FIELDS_KEY: [truth]}
-            changes = {"fixed_answers": None, **changes, "config": {**config, "pipeline_overlay": overlay}}
+        """Another target column clears what was said of the old one's answers, the graded field of a reply among it."""
+        if changes.get("column_ground_truth", self.column_ground_truth) != self.column_ground_truth:
+            calls = (self.config.get("pipeline_overlay") or {}).items()
+            overlay = {node: {k: v for k, v in call.items() if k != ANSWER_FIELDS_KEY} for node, call in calls}
+            changes = {"fixed_answers": None, "config": {**self.config, "pipeline_overlay": overlay}, **changes}
         return self.model_copy(
             update={
                 "updated_at": utcnow_iso(),

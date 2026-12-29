@@ -150,12 +150,13 @@ def _columns(src: Source) -> BankLoader:
 
 
 def _table(src: Source) -> BankLoader:
-    path = Path(src.repo)
+    """An upload's `query` and `truth` columns, less the rows `leaves_out` numbers from 1."""
+    path, left_out = Path(src.repo), frozenset(src.get("leaves_out", ()))
 
     def rows() -> list[Row]:
         table = read_kept_table(path)
         materialize_samples(table, query_col=src["query"], ground_truth_col=src["truth"])
-        return list(table.rows)
+        return [row for number, row in enumerate(table.rows, start=1) if number not in left_out]
 
     keeps = tuple(src.get("keeps", ()))
     return BankLoader(rows, False, lambda row: (row[src["query"]], row[src["truth"]]), keeps=keeps)
