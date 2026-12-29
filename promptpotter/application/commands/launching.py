@@ -402,7 +402,7 @@ def start_of(
         holder, asks = CampaignLaunch(draft.dataset_name, slot), draft.start
         copied = copied_start(stores, draft, source.dataset)
         edited = draft.config or draft.fixed_answers is not None or len(asks.roots) != 1 or asks.roots[0].lays
-        if copied is not None and not (edited or edited_prompts(draft, copied)):
+        if copied is not None and not (edited or edited_prompts(draft.origin_prompts, copied.origin_prompts)):
             # Nothing it holds was changed: its source again, whole, as a mint that names it asks.
             roots = [asks.roots[0].model_copy(update={"from_": copied.came_from})]
             asks = MintCampaignPayload(dataset_name=draft.dataset_name, **{**dict(asks), "roots": roots})
