@@ -8,6 +8,7 @@ import s from "./ValueList.module.css";
 export function ValueList({
   name,
   values,
+  start = values[0] ?? "",
   checked,
   inert,
   userAdded,
@@ -21,6 +22,8 @@ export function ValueList({
   name: string;
   // ALREADY ordered current-first by the caller; this component never sorts.
   values: readonly string[];
+  // The value held; empty is unset, and none of them.
+  start?: string;
   // `undefined` = no tick column, never a column of empty boxes reading "nothing permitted".
   checked?: readonly string[] | undefined;
   inert?: readonly string[];
@@ -35,7 +38,6 @@ export function ValueList({
   // The free-text input clears by REMOUNT: `CommitInput` latches what it sent, so a constant "" never re-clears it.
   const [added, setAdded] = useState(0);
 
-  const start = values[0] ?? "";
   const permitted = checked === undefined ? null : values.filter((v) => checked.includes(v));
   const count = permitted === null ? null : `${permitted.length}/${values.length}`;
   const summary =
@@ -72,8 +74,8 @@ export function ValueList({
         };
         return (
           <div className={s.panel} role={onPick ? "listbox" : "group"} aria-label={name}>
-            {values.map((value, i) => {
-              const isStart = i === 0 && onPick !== undefined;
+            {values.map((value) => {
+              const isStart = value === start && onPick !== undefined;
               const isInert = inert?.includes(value) ?? false;
               const isOn = checked?.includes(value);
               const lastTick = isOn === true && permitted?.length === 1;

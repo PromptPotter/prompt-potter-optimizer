@@ -16,12 +16,12 @@ _LEFT_OUT = "[a row of the data]"
 
 
 def rows_first(files: Sequence[UploadedFile]) -> list[UploadedFile]:
-    """*files* with the one that is the dataset leading: a file alone, else the only one reading as a table."""
-    if len(files) == 1:
+    """*files* with the one that is the dataset leading: the only one reading as a table, or alone and no prose."""
+    if len(files) == 1 and file_extension(files[0].filename) not in ("md", "txt"):
         return list(files)
     tables = [file for file in files if reads_as_table(file.blob, file.filename)]
     if len(tables) != 1:
-        which = "None of these files reads" if not tables else f"{' and '.join(f.filename for f in tables)} each read"
+        which = "No file here reads" if not tables else f"{' and '.join(f.filename for f in tables)} each read"
         raise IngestError(
             reason="several_tables" if tables else "unreadable",
             message=f"{which} as a table of rows. Drop the file with your rows first, then the others onto its check-in.",

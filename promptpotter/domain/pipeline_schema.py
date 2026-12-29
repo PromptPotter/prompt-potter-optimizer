@@ -4,7 +4,7 @@ import re
 from collections.abc import Collection, Iterable, Mapping
 from typing import Annotated, Any, Literal, NamedTuple, Self, get_args
 
-from pydantic import ConfigDict, Field, computed_field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
 from promptpotter.domain.layer_fold import Folded, Lay
 from promptpotter.domain.optimizer_template import EDITABLE_TYPES
@@ -12,6 +12,8 @@ from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.pipeline_params import (
     PARAM_FORBIDDEN_KEYS,
     RESERVED_NODE_NAMES,
+    WHO_ANSWERS_KEYS,
+    CallPatch,
     NodeCall,
     NodeChain,
     PipelineParams,
@@ -799,7 +801,7 @@ class NodeConfigParam(Setting):
     )
     @property
     def lockable(self) -> bool:
-        return self.kind != "prompt" and self.role != "answer_format" and bool(self.movable_by or self.held)
+        return self.role != "answer_format" and bool(self.movable_by or self.held)
 
 
 def _row_text(row: NodeConfigParam | None) -> str:
@@ -828,7 +830,8 @@ def _with_axis(params: list[NodeConfigParam], menu: CapabilityMenu, models: list
 _RST_LITERAL = re.compile(r"``(.+?)``", re.DOTALL)
 # Read on the marked text: a stop before a capital, a literal or the end ends a sentence; "e.g. x" and "0.15" end none.
 _SENTENCE_END = re.compile(r"(?<=[.!?])(?=\s+[A-Z(`]|\s*$)")
-_CLAUSE_END = re.compile(r"[:;](?=\s)|\s—\s")
+# Never inside a literal: what follows it holds whole ones.
+_CLAUSE_END = re.compile(r"(?:[:;](?=\s)|\s—\s)(?=(?:[^`]|(`+)[^`]+\1)*$)")
 _SUMMARY_CHARS = 120
 # A clause shorter than this is a symbol being named (`T: …`, `b: …`), no summary.
 _CLAUSE_MIN_CHARS = 24
@@ -839,11 +842,9 @@ def _plain(text: str) -> str:
 
 
 def _summary(marked: str) -> str:
-    first = _plain(_SENTENCE_END.split(marked.strip(), maxsplit=1)[0].strip())
-    if len(first) <= _SUMMARY_CHARS:
-        return first
-    clause = _CLAUSE_END.search(first, _CLAUSE_MIN_CHARS)
-    return first[: clause.start()].rstrip() if clause else first
+    first = _SENTENCE_END.split(marked.strip(), maxsplit=1)[0].strip()
+    clause = _CLAUSE_END.search(first, _CLAUSE_MIN_CHARS) if len(_plain(first)) > _SUMMARY_CHARS else None
+    return _plain(first[: clause.start()].rstrip() if clause else first)
 
 
 class TypedArm(NamedTuple):
@@ -894,6 +895,15 @@ def knob_row(prop: Mapping[str, Any], defs: Mapping[str, Any]) -> dict[str, Any]
     }
 
 
+def number_row(form: type[BaseModel], key: str) -> dict[str, Any]:
+    """What the number *form* holds at *key* may be, as its row states it."""
+    row = knob_row(form.model_json_schema()["properties"][key], {})
+    return {k: v for k, v in row.items() if k in ("kind", "integer") or k.endswith("imum")}
+
+
+_CALL_NUMBERS = {key: number_row(CallPatch, key) for key in ("temperature", "top_p", "max_tokens")}
+
+
 class NodeReach(FrozenModel):
     """How far the search reaches on one node: an unmoved param is SHUT, an absent node unknown."""
 
@@ -911,7 +921,7 @@ class NodeReach(FrozenModel):
 def node_reach(params: list[NodeConfigParam]) -> NodeReach:
     openable = [p for p in params if not p.never_axis]
     opened = [p for p in openable if p.movable_by]
-    lockable = [p for p in params if p.lockable and p.kind not in ("description", "model", "enum")]
+    lockable = [p for p in params if p.lockable and p.kind not in ("prompt", "description", "model", "enum")]
     described = [p for p in params if p.kind == "description"]
     agents = sorted({a for p in opened for a in p.movable_by}, key=MOVABLE_AGENTS.index)
     state: Literal["open", "partial", "locked", "nothing"] = (
@@ -1246,7 +1256,7 @@ class PipelineSchema(FrozenModel):
         for n in self.declared_nodes:
             params: list[NodeConfigParam] = []
             current = n.current_config.laid_keys()
-            resolved = laid.document.get(n.name, current)
+            resolved = laid.document.get(n.name, {} if declared else current)
             # `param_keys_held` joins: a closed axis unset in `current_config` otherwise leaves the surface.
             keys = n.param_keys | n.param_keys_held | set(current) | set(n.prompt_fields)
             if n.name == carrier and self.available_models and not model_declared:
@@ -1281,10 +1291,14 @@ class PipelineSchema(FrozenModel):
                             "options": options,
                             "permitted": permitted,
                             "description": row.description,
+                            **_CALL_NUMBERS.get(key, {}),
                             **row.knob,
                         },
                         key=key,
-                        value=runs_at(n, key, resolved),
+                        # Who answers is named, never its backend's default (`refuse_unowned_models`).
+                        value=None
+                        if n.is_llm and key in WHO_ANSWERS_KEYS - resolved.keys()
+                        else runs_at(n, key, resolved),
                         never_axis=never,
                         movable_by=movable,
                         source=laid.stamps.get((n.name, key), "unset"),

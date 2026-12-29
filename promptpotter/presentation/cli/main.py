@@ -426,7 +426,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 "seed that draws it, `--set config.pipeline_overlay.<node>.<param>=null` to clear the dataset's own; a "
                 "launch's bound is `--max-*`'s. The file form also confirms an origin field, by a check-in edit's own "
                 "path (`EditDraftPatch`), e.g. `--set raw_task_description='map names to codes'` or `--set "
-                "column_query=input`, applied before the resolver runs; `--set connector=NAME` picks what answers its rows, "
+                "column_query=input`, applied before the resolver runs; `--set within_s=2` asks for an answer within 2 s; `--set connector=NAME` picks what answers its rows, "
                 "and a wrong name lists the right ones.",
             ),
             Arg(

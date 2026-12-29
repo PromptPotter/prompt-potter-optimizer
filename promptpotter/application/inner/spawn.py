@@ -70,7 +70,7 @@ from promptpotter.domain.round import Round
 from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.scoring import PipelineData
 from promptpotter.domain.search_point import split_rendered_prompt
-from promptpotter.domain.spend import Budget, seat_place_outside
+from promptpotter.domain.spend import seat_place_outside
 from promptpotter.domain.stop import CycleResult
 from promptpotter.infrastructure.llm.send_failure import FailedSendError
 from promptpotter.infrastructure.llm.spend_book import SendOutcome
@@ -239,7 +239,7 @@ def _laid_seat(session: Launch, cells: InnerCells, cell: Seat, arm: OuterArm | N
 def _keyed_plan(session: Launch, config: CampaignConfig) -> CyclePlan:
     """A seat's plan as keyed: under `Optimize` whether its outer optimizes or compares, so the two run one cell."""
     plan = resolve_cycle_plan(session, config, Optimize(), session.bank.samples)
-    refuse_unstartable(plan, Budget(), owed=None)
+    refuse_unstartable(plan, owed=None)
     return plan
 
 
