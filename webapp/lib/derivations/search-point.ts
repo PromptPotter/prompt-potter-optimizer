@@ -64,8 +64,7 @@ export interface ObserveSubject {
   point: ArmAt | null;
   // How the point stands ("best · C1.3").
   title: string;
-  // The round as served, its verdict too, so a card names one round; null for the one no file
-  // holds yet (`round_axis.unfiled`).
+  // The round as served, its verdict too, so a card names one round; null for the one no file holds yet.
   reading: ServedRound | null;
   round: number | null;
   live: boolean;
@@ -89,9 +88,8 @@ export function resolveObserveSubject(
   observe: ObserveState | null,
 ): ObserveSubject {
   const closed = (round: number | null) => dash?.rounds.find((x) => x.round === round) ?? null;
-  // Served `round_axis.live` is the round in flight: null once no producer appends or it closed.
   const latest = dash?.observed ?? null;
-  const liveRound = dash?.round_axis.live ?? null;
+  const liveRound = dash?.live_round ?? null;
   const inFlight = latest !== null && latest.round === liveRound;
   // Served `leading` is the arm the selector read the round off, so a held round still has one.
   const targets = { best: dash?.selected ?? null, latest, round: closed(picked)?.leading ?? null };

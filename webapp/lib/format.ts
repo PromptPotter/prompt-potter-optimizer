@@ -2,7 +2,7 @@ import {
   type Estimate,
   type MeasuredLift,
   type MeasuredUnit,
-  LIFT_SIDE_INFO,
+  LIFT_SIDE_TONE,
   RECENT_STEP_S,
   SAMPLE_TAG_DIGITS,
   UNIT_FORMATS,
@@ -127,9 +127,9 @@ export function fmtLogits(v: number): string {
   return `${v.toFixed(2)} logits`;
 }
 
-// A side's served ink (`LIFT_SIDE_INFO`); no side reads as a band spanning zero.
+// A side's served ink; no side reads as one not separated.
 export function sideTone(side: LiftSide | null | undefined): string {
-  return cx("l4-eff", `tone-${LIFT_SIDE_INFO[side ?? "spans"].tone}`);
+  return cx("l4-eff", `tone-${LIFT_SIDE_TONE[side ?? "spans"]}`);
 }
 
 export function fmtClock(s: unknown): string {

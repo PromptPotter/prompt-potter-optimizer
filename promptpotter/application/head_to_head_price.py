@@ -12,7 +12,6 @@ from typing import NamedTuple
 from pydantic import Field, computed_field
 
 from promptpotter.application.bench.held_out import derive_verify_samples, verify_due
-from promptpotter.application.bench.line import line_launches
 from promptpotter.application.initialization.mint import CyclePlan
 from promptpotter.application.inner.spawn import seat_plans
 from promptpotter.application.inner.tasks import ResolvedInnerPanel
@@ -22,7 +21,7 @@ from promptpotter.domain.bench import HELD_OUT_SHARE
 from promptpotter.domain.campaign import Campaign, ceiling_meter
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.command_payloads import MintCampaignPayload, StartCheckinPayload, StartForkPayload
-from promptpotter.domain.cycle_state import LINE_CELLS_BY_ROUND, LINE_SPEND
+from promptpotter.domain.cycle_state import LAUNCH_CLOCKS, LINE_CELLS_BY_ROUND, LINE_SPEND
 from promptpotter.domain.money_text import bill_text, usd_text
 from promptpotter.domain.origin_panel import origin_panel
 from promptpotter.domain.refusal import Refusal
@@ -103,7 +102,8 @@ def _called_rounds(stores: Stores, campaign: Campaign) -> tuple[list[Bills], lis
     called = {n: spent.where(lambda key: key.kind == "optimizer").incurred for n, spent in by_round.items() if n > 0}
     paid = {n: bills for n, bills in called.items() if bills.usd > 0 or bills.floor}
     closed = stores.campaigns.read(campaign.root_hop, LINE_CELLS_BY_ROUND)
-    clocks = (launch.clock.worked_s.get("optimizer", {}) for launch in line_launches(stores, campaign))
+    launches = stores.campaigns.read(campaign.root_hop, LAUNCH_CLOCKS)
+    clocks = (launch.clock.worked_s.get("optimizer", {}) for launch in launches)
     return [*paid.values()], [closed[n] for n in paid if n in closed], sum(sum(clock.values()) for clock in clocks)
 
 

@@ -58,7 +58,7 @@ const SPECS: { [K in keyof Values]: Spec<Values[K]> } = {
   },
   lift: {
     label: (
-      <Term content="The candidate's blocked lift over the adopted, the last crowned candidate, with its 95% interval. An interval spanning 0 means the round could not separate them.">
+      <Term content="The candidate's blocked lift over the adopted, the last crowned candidate, with its 95% interval. Whether it separates them is its test's to say, never the interval's: the exact sign test where each cell is right or wrong, else Student-t.">
         Lift
       </Term>
     ),
