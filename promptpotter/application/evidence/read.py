@@ -303,7 +303,6 @@ class _Head(NamedTuple):
     label: str
     created_at: str
     point: _ChainPoint
-    authorship: str
     scenario: Said | None = None
     chain: list[_ChainPoint] | None = None
 
@@ -628,7 +627,6 @@ def _resolve_head(at: _Located, spec: Subject) -> _Head | None:
         label=at.name if origin else f"{at.name} · {spec.cycle_id}" if spec.kind == "cycle" else point.label,
         created_at=at.root.campaign.created_at if origin else "" if index is None else index.created_at,
         point=masked,
-        authorship=masked.arm.state.individual.lineage.source,
         scenario=scenario,
         chain=chain,
     )
@@ -816,7 +814,6 @@ def _reading_row(
             if include_winner_chain and spec.kind != "campaign"
             else None
         ),
-        authorship=head.authorship,
         status=state.state,
         expected_samples=None if isinstance(state, Proposed) else state.expected_samples,
         cached_samples=None if head.point.concluded is None or (fold := head.point.arm.fold) is None else fold.cached,

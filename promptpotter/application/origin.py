@@ -8,7 +8,7 @@ from promptpotter.application.bench.held_out import measure_noise_floor
 from promptpotter.application.bench.line import bench_origin, declare_line_bench, untested_price
 from promptpotter.application.datasets.authored import DatasetDefinition
 from promptpotter.application.datasets.loaders import sample_dataset
-from promptpotter.application.datasets.prompts import StartLayer, starting_prompts
+from promptpotter.application.datasets.prompts import starting_point
 from promptpotter.application.optimizer_contract import NodeContext
 from promptpotter.application.optimizer_manifest import ReferenceRead, RoundPlan
 from promptpotter.application.pipeline_resolve import configured
@@ -18,7 +18,7 @@ from promptpotter.application.scoring.walk import filed_entry
 from promptpotter.application.session import Session
 from promptpotter.domain.arms import ArmPosition, Concluded, Proposed
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.cycle_config import LaidSpan
+from promptpotter.domain.cycle_config import CycleConfig
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.opt_search_point import OptSearchPoint, VariationMode
@@ -35,7 +35,6 @@ from promptpotter.domain.spend import MeterAmount
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
-from promptpotter.infrastructure.store.dataset_access import ORIGIN_FILE
 from promptpotter.infrastructure.store.read_model import Moment
 from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -203,41 +202,20 @@ def edge_cells(session: Session, origin: OptSearchPoint) -> frozenset[str] | Non
     return frozenset(cell.key for cell in rows)
 
 
-_START_LAYER_LINEAGE: dict[StartLayer, str] = {
-    "served": "the backend's served start",
-    "dataset": f"the dataset's {ORIGIN_FILE}",
-}
-
-
 def resolve_origin_opt_search_point(
     home: Path,
     dataset: DatasetDefinition,
     *,
-    start: LaidSpan | None,
+    cycle: CycleConfig,
     pipeline_params: PipelineParams,
     schema: PipelineSchema,
 ) -> OptSearchPoint:
-    """*start*, the span of the line that last stated C0's prompts (`CycleConfig.origin`), named by its mint's kind:
-    a fork's, which holds what its cut read, else its campaign's → each prompt node's served start under its
-    ``origin.yaml`` → empty."""
-    origin: OptSearchPoint | None = None
-    if start is not None:
-        # A step bearing no prompt reads none: a check-in seeds every active step alike.
-        borne = {node.name for node in schema.prompt_nodes()}
-        prompts = {n: p for n, p in start.origin_prompts.items() if n in borne}
-        origin = OptSearchPoint(prompts=prompts).as_origin(
-            changes_description="Operator-steered fork — edited searchpoint as origin"
-            if start.cut is not None
-            else "Fresh campaign minted from a chosen prior origin"
-        )
-    elif (starting := starting_prompts(dataset, schema.prompt_nodes())).prompts:
-        laid = " over ".join(_START_LAYER_LINEAGE[layer] for layer in reversed(starting.laid_by))
-        origin = OptSearchPoint(prompts=starting.prompts).as_origin(
-            changes_description=f"Origin from {laid} ({', '.join(starting.prompts)})"
-        )
-    if origin is None:
-        origin = OptSearchPoint().as_origin(changes_description="Origin (no starting prompt — param-only optimization)")
-    return configured(home, origin.model_copy(update={"pipeline_params": pipeline_params}), schema)
+    """C0 as *cycle* starts (`starting_point`); empty where nothing lays a prompt."""
+    origin = starting_point(dataset, nodes := schema.prompt_nodes(), cycle)
+    # A step bearing no prompt reads none: a check-in seeds every active step alike.
+    prompts = {node.name: origin.prompts[node.name] for node in nodes if node.name in origin.prompts}
+    laid = {"prompts": prompts, "pipeline_params": pipeline_params}
+    return configured(home, origin.model_copy(update=laid), schema)
 
 
 def launch_origin(session: Session, dataset: list[Sample]) -> Concluded:
@@ -248,7 +226,7 @@ def launch_origin(session: Session, dataset: list[Sample]) -> Concluded:
     resolved_origin = resolve_origin_opt_search_point(
         session.store.root.home,
         dataset=session.dataset,
-        start=cycle.origin,
+        cycle=cycle,
         pipeline_params=session.pipeline_params,
         schema=session.bound_resolution.chain,
     )
