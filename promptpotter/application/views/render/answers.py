@@ -95,6 +95,8 @@ def cycles(params: HierarchyParams, listing: HierarchyResponse, caller: Caller) 
             lines += [campaign.address, "    " + " · ".join(said_text(r) for r in campaign.figures)]
         for cycle in campaign.children:
             lines.append(_cycle_line(cycle, active=cycle.address == active))
+            if (drew := cycle.tag("dataset")) is not None and drew.label != drew.value:
+                lines.append(f"    dataset {drew.label}")
             if (refused := cycle.state.admission.refused_with) is not None:
                 lines += [f"    {_LAST_LAUNCH}: {refused.message}", *(f"    {a}" for a in acts_line(refused.next_acts))]
             lines.append("    " + " · ".join(said_text(r) for r in cycle.figures))

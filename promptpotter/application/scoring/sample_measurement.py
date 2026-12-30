@@ -8,12 +8,13 @@ from functools import partial
 from pathlib import Path
 from statistics import fmean
 from types import TracebackType
-from typing import Any, Literal
+from typing import Any
 
+from promptpotter.application.datasets.loaders import sets_had
 from promptpotter.application.scoring.classification import terminal_ranking
 from promptpotter.application.session import Launch, Session
 from promptpotter.connectors.protocol import Connector
-from promptpotter.domain.bank import Sample
+from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.connector import PricedPair
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.fitness_fold import cell_channels_of
@@ -353,34 +354,22 @@ def _node_spends(
 _PRICED_RUNS = 32
 
 
-def _newest_channels(stores: Stores, dataset_hash: str, wire_params: PipelineParams) -> Iterator[Mapping[str, float]]:
-    on_models = {name: {"model": cfg.model} for name, cfg in wire_params.nodes.items() if cfg.model}
-    for m in stores.archive.measurements_for_config(on_models, dataset_hash=dataset_hash, newest=_PRICED_RUNS):
+def newest_channels(stores: Stores, dataset: str, bank: Bank, sent: PipelineParams) -> Iterator[Mapping[str, float]]:
+    """What each of the archive's newest rows of *dataset* on these models took, the channels it reported alone."""
+    on_models = {name: {"model": cfg.model} for name, cfg in sent.nodes.items() if cfg.model}
+    banks = sets_had(stores, dataset, bank.dataset_hash)
+    for m in stores.archive.measurements_for_config(on_models, banks=banks, newest=_PRICED_RUNS):
         # An archive row carries no grade, and what it took is no formula's reading.
         yield cell_channels_of(m.cell, None)
 
 
-def never_reported(
-    stores: Stores, dataset_hash: str, wire_params: PipelineParams, channel: Literal["cost", "latency"]
-) -> bool:
-    """Whether the archive's newest rows on these models exist and none holds *channel*."""
-    held = [row.get(channel) is not None for row in _newest_channels(stores, dataset_hash, wire_params)]
-    return bool(held) and not any(held)
-
-
-def measured_cell_price(stores: Stores, dataset_hash: str, wire_params: PipelineParams) -> CellPrice | None:
-    """What a cell's answer cost on these models over the archive's newest rows; ``None`` before any."""
-    costs: list[float] = []
-    seconds: list[float] = []
-    for channels in _newest_channels(stores, dataset_hash, wire_params):
-        if (cost := channels.get("cost")) is None:
-            continue
-        costs.append(cost)
-        if (spent := channels.get("latency")) is not None:
-            seconds.append(spent)
-    if not costs:
+def measured_cell_price(session: Launch) -> CellPrice | None:
+    """What a cell's answer cost on its models over the archive's newest rows of its dataset; ``None`` before any."""
+    newest = newest_channels(session.store, session.dataset.name, session.bank, session.pipeline_params)
+    if not (billed := [channels for channels in newest if "cost" in channels]):
         return None
-    return CellPrice(usd=fmean(costs), seconds=fmean(seconds) if seconds else None, cells=len(costs))
+    usd, seconds = fmean(row["cost"] for row in billed), [row["latency"] for row in billed if "latency" in row]
+    return CellPrice(usd=usd, seconds=fmean(seconds) if seconds else None, cells=len(billed))
 
 
 @dataclass(frozen=True)

@@ -5,11 +5,10 @@ from typing import Annotated, Any, Literal, NamedTuple, TypedDict, assert_never
 
 from pydantic import Field
 
-from promptpotter.domain.bench import DatasetSplit, PassRefusal
+from promptpotter.domain.bench import PassRefusal
 from promptpotter.domain.campaign_config import ConfigPatch
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.paired_reading import CellSet
-from promptpotter.domain.pipeline_params import CellIdentity
+from promptpotter.domain.paired_reading import CellSet, instrument_of
 from promptpotter.domain.pipeline_schema import ParamLayer
 from promptpotter.domain.records.lineage import LaunchClockRecord
 from promptpotter.domain.records.partition import PartitionRecord
@@ -40,12 +39,11 @@ CAMPAIGN_UNREAD = (
 
 
 class BenchSet(FrozenModel):
-    """The bench set and grader behind a headline; two compare only where `graded_apart` names nothing."""
+    """The test set and grader behind a headline; two compare only where `graded_apart` names nothing."""
 
     # `instrument_of`: the id a pair refuses two members across.
     instrument_id: str
-    dataset_hash: str
-    split: DatasetSplit | None
+    # THE identity of a test set: its questions and their right answers, whatever bank or training set they sat beside.
     bench_rows: CellSet
     # `pipeline_resolve.py::Resolution.grading_id`.
     evaluator_id: str
@@ -55,9 +53,7 @@ class BenchSet(FrozenModel):
 
 def bench_set_of(drawn: PartitionRecord, *, evaluator_id: str, models: dict[str, str], origin: str) -> BenchSet:
     return BenchSet(
-        instrument_id=drawn.instrument_id,
-        dataset_hash=drawn.dataset_hash,
-        split=drawn.split,
+        instrument_id=instrument_of(drawn.cell_identity),
         bench_rows=drawn.bench_rows,
         evaluator_id=evaluator_id,
         models=models,
@@ -65,17 +61,11 @@ def bench_set_of(drawn: PartitionRecord, *, evaluator_id: str, models: dict[str,
     )
 
 
-def graded_apart(graded: Sequence[tuple[BenchSet, CellIdentity]]) -> list[str]:
+def graded_apart(graded: Sequence[BenchSet]) -> list[str]:
     """THE rule of what makes two bench headlines two quantities, asked by the mint before money and by every read:
-    each `BenchSet` field *graded* disagrees on, less the origin, a factor a comparison may vary. Cells of another
-    identity are another instrument's."""
-    if not graded:
-        return []
-    first, identity = graded[0]
-    moved = {f for ran, _ in graded for f in BenchSet.model_fields if getattr(ran, f) != getattr(first, f)}
-    if any(held != identity for _, held in graded):
-        moved.add("instrument_id")
-    return [f for f in BenchSet.model_fields if f in moved and f != "origin"]
+    each `BenchSet` field *graded* disagrees on, less the origin, a factor a comparison may vary."""
+    fields = [f for f in BenchSet.model_fields if f != "origin"]
+    return [f for f in fields if any(getattr(ran, f) != getattr(graded[0], f) for ran in graded)]
 
 
 def most_share[T](each: Sequence[T], declared: T) -> T:

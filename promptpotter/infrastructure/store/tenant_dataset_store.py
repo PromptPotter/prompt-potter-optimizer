@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
 
-from promptpotter.domain.bank import Bank
+from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.cycle_paths import validate_path_component
 from promptpotter.domain.dataset_name import validate_dataset_name
 from promptpotter.domain.pipeline_schema import ANSWER_TERMS_FILE
@@ -31,6 +31,10 @@ UPLOAD_NAME = re.compile(r"[0-9a-f]{64}(\.\w{1,8})?")
 LABELS_FILE = "labels.jsonl"
 # Which bank each fetched `source:` recipe cut: a content fact, so an inner tree shares it.
 CUTS_FILE = "cuts.jsonl"
+# Beside a dataset's definition: the rows a person added to it or took out.
+ADDED_FILE = "added.jsonl"
+# Beside the datasets: every question a search drew, a check-in's model was shown or a starting prompt quoted.
+READ_FILE = "questions-read.jsonl"
 # Each dataset's decomposed framing, which shadows its definition's committed one.
 TASK_CONTEXT_DIR = "task-context"
 
@@ -49,9 +53,27 @@ class BankCut(FrozenModel):
     dataset_hash: str
 
 
+class AddedRow(FrozenModel):
+    """A line of a dataset's `added.jsonl`: *row* as a person's act left it, its set and whether it is taken out on it.
+    The last line of a row's content stands (`loaders.py::held_bank` lays it over the dataset's own)."""
+
+    row: Sample
+    # The command that filed it, its asker's id and when: the command log is reset with the run data.
+    batch: str
+    by: str
+    at: str
+
+
+class QuestionsRead(FrozenModel):
+    """A line of `questions-read.jsonl`: what one act was the first here to read, each a `Sample.question_key`."""
+
+    questions: tuple[str, ...]
+
+
 class TenantDatasetStore:
     def __init__(self, base_dir: Path):
         self._base_dir = base_dir
+        self._read = Log[QuestionsRead](self.committed_datasets_root() / READ_FILE, model_line)
         self._labels = Log[BankLabel](base_dir / BANKS_DIR / LABELS_FILE, model_line)
         self._cuts = Log[BankCut](base_dir / BANKS_DIR / CUTS_FILE, model_line)
 
@@ -61,6 +83,18 @@ class TenantDatasetStore:
     def dataset_dir(self, slug: str) -> Path:
         validate_dataset_name(slug)
         return self.committed_datasets_root() / slug
+
+    def added(self, slug: str) -> Log[AddedRow]:
+        """In the account's own folder of the name, a shipped dataset's too, which no file but a definition shadows."""
+        return Log(self.dataset_dir(slug) / ADDED_FILE, model_line)
+
+    def file_questions(self, read: frozenset[str]) -> None:
+        if fresh := read - self.questions_filed():
+            self._read.append(QuestionsRead(questions=tuple(sorted(fresh))))
+
+    def questions_filed(self) -> frozenset[str]:
+        lines = read_rows(self._read.path, QuestionsRead.model_validate_json)
+        return frozenset(question for line in lines for question in line.questions)
 
     def list_slugs(self) -> list[str]:
         return definition_names(self.committed_datasets_root())

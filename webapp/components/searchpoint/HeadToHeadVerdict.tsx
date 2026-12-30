@@ -144,10 +144,9 @@ const ARM_COLUMNS: readonly Column<HeadToHeadRow>[] = [
 type ArmContrast = HeadToHead["contrasts"][number];
 type ContrastArm = ArmContrast["a"];
 
-// Two arms of one treatment are apart on their origin alone.
 const armLabel = (arm: ContrastArm) =>
-  `${arm.optimizer}·${arm.treatment_digest.slice(0, 6)} on ${arm.origin.slice(0, 6)} ×${arm.replicates.length}`;
-const armId = (arm: ContrastArm) => `${arm.origin}/${arm.treatment_digest}`;
+  `${arm.optimizer}·${arm.treatment_digest.slice(0, 6)} on ${arm.origin.slice(0, 6)}${arm.version === null ? "" : `, version ${arm.version}`} ×${arm.replicates.length}`;
+const armId = (arm: ContrastArm) => arm.replicates.join("+");
 const contrastId = (c: ArmContrast) => `${armId(c.a)}>${armId(c.b)}`;
 
 const CONTRAST_COLUMNS: readonly Column<ArmContrast>[] = [

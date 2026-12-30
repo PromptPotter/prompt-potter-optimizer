@@ -73,7 +73,8 @@ export function DatasetPickList({
                       onClick={() => pickDataset(d)}
                     >
                       <span>
-                        {d.title ? `${d.name} — ${d.title}` : d.name}
+                        {d.version === null ? d.name : `${d.name}, version ${d.version}`}
+                        {d.title && ` — ${d.title}`}
                       </span>
                       <span className="ingest-pick-meta">{d.n_samples ?? PLACEHOLDER}</span>
                     </button>

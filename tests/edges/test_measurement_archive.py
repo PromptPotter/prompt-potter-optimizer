@@ -155,7 +155,7 @@ def test_the_archive_on_disk_keeps_every_paid_answer(built_stores: Stores) -> No
     held = archive.population(entry)
     assert [a.cell.predicted for a in held] == ["first", "second", "ERROR"], "an answer was dropped"
     assert standing(held)["k1"].cell.predicted == "first", "an errored answer stood over a graded one"
-    described = {e.config_key for e in archive.list_all(dataset_hash="kept")}
+    described = {e.config_key for e in archive.list_all() if e.dataset_hash == "kept"}
     assert described == {config_key(LLM_ONLY), config_key(other)}
     with pytest.raises(ValueError, match="no archive address"):
         config_key([])  # one constant address would replay a chain-less point's cells as another's
@@ -196,7 +196,8 @@ def test_a_deletion_takes_nothing_while_a_run_appends_and_only_what_its_plan_nam
     assert (plan.answers, archive.population(mine)) == (2, before), "a dry run deleted"
     done = delete_dataset_answers(built_stores, dataset="mine", apply=True)
     assert (done.files, done.answers, done.bytes) == (plan.files, plan.answers, plan.bytes)
-    assert archive.population(mine) == [] and archive.list_all(dataset_hash=mine.dataset_hash) == []
+    assert archive.population(mine) == []
+    assert mine.dataset_hash not in {e.dataset_hash for e in archive.list_all()}
     assert archive.population(beside) == kept, "another dataset's answer in the same file went too"
 
 

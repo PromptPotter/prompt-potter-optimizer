@@ -147,7 +147,7 @@ type Served409 = Literal["account_running", "answers_stood_on", "archive_writers
     "bank_unreadable", "banked_searchpoint_moved", "box_log_unreadable", "campaign_ceiling_held", "campaign_exists",
     "campaign_name_taken", "campaign_not_active", "campaign_roster_unreadable", "command_cancelled", "command_id_reused",
     "command_log_unreadable", "command_rejected", "command_voided", "config_drift", "connector_moved", "cycle_busy",
-    "cycle_minted_otherwise", "definition_unread", "diagnostic_refused", "draft_held", "export_unreadable",
+    "cycle_minted_otherwise", "dataset_remeasured", "definition_unread", "diagnostic_refused", "draft_held", "export_unreadable",
     "file_unreadable", "graded", "held_elsewhere", "host_undeletable", "idempotency_key_acting",
     "idempotency_key_reused", "in_flight", "inner", "ledger_unreadable", "log_criteria_differ", "machine_busy",
     "manifest_unreadable", "no_holdout", "no_selection", "older_release", "origin_unscored", "pass_stopped", "payers_moved", "queue_expired", "quota_exceeded",
