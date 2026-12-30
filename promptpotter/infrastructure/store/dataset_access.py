@@ -217,14 +217,9 @@ def dataset_framing(raw: bytes) -> DatasetFraming:
         fields = parse_yaml(m.group(1)) or {}
     except ValueError as exc:
         raise ValueError(f"front matter is {exc}") from exc
-    if not isinstance(fields, dict):
-        raise ValueError("front matter must be a mapping")
-    body = text[m.end() :].strip()
-    framing = TaskDecomposition.from_dict(fields)
+    body, framing = text[m.end() :].strip(), TaskDecomposition.model_validate(fields)
     # Blank fields commit nothing: the shape `render_framing_file` writes, read back the same.
-    if not framing:
-        return DatasetFraming(body, TaskDecomposition())
-    return DatasetFraming(body, TaskDecomposition.from_dict({**fields, "raw_description": body}))
+    return DatasetFraming(body, framing.model_copy(update={"raw_description": body}) if framing else framing)
 
 
 def read_dataset_framing(dataset: ResolvedDataset) -> DatasetFraming:
