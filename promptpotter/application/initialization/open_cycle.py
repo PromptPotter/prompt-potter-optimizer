@@ -181,12 +181,6 @@ def _init_cycle(session: Session) -> None:
     # Restated on every launch: the backend may have moved its axes since.
     session.record_resolved_run()
     session.file_bound_origin()
-    session.store.campaigns.write_optimized_surface(
-        session.hop,
-        session.bound_resolution.chain.value_tree(
-            prompt_delivery=session.backend_client.connector.prompt_delivery(session.pipeline_params)
-        ),
-    )
 
 
 def _campaigns_on_origin(session: Session) -> list[str]:

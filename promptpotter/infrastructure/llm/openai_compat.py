@@ -1,7 +1,7 @@
 import asyncio
 import json
 import logging
-from collections.abc import Awaitable, Callable, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated, Any, TypedDict, TypeVar
@@ -10,12 +10,8 @@ import httpx
 from pydantic import AliasPath, BaseModel, Field, TypeAdapter, ValidationError
 
 from promptpotter.domain.backend import BackpressureReading
-from promptpotter.domain.failures import (
-    MIN_CONTENT_CHARS,
-    RETRY_CLEAN_REASK,
-    RETRY_SCHEMA_REPAIR,
-    OptimizerPromptParseError,
-)
+from promptpotter.domain.export import SentRequest
+from promptpotter.domain.failures import MIN_CONTENT_CHARS, RETRY_CLEAN_REASK, RETRY_SCHEMA_REPAIR, ReplyParseError
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
 from promptpotter.domain.pipeline_schema import sent_effort
 from promptpotter.domain.round_audit import RepairAttempt
@@ -62,6 +58,9 @@ logger = logging.getLogger(__name__)
 
 # The stops after which a reply is a prefix: re-asked clean, never repaired into an answer.
 CUT_STOPS = frozenset({"length", "error"})
+
+# The parse ladder inside `chat()` is a repair then a clean re-ask, each a whole round trip.
+MAX_ROUND_TRIPS = 3
 
 _R = TypeVar("_R")
 
@@ -168,16 +167,7 @@ def _reasoning_chars(reply: ChatReply) -> int | None:
     return None if reasoning is None else len(reasoning)
 
 
-def _failure_diagnostics(response: ChatReply, first: TokenAccount | None) -> dict[str, Any]:
-    return {
-        "model": response.model,
-        "finish_reason": response.finish_reason,
-        "usage": TokenAccount.sum((response.tokens, first)),
-        "reasoning_chars": _reasoning_chars(response),
-    }
-
-
-# Exactly the node-config keys `_request_params` puts on the wire; every other is the BACKEND's.
+# Exactly the node-config keys `sent_request` puts on the wire; every other is the BACKEND's.
 PROVIDER_REQUEST_PARAMS: frozenset[str] = frozenset(
     {"temperature", "max_tokens", "reasoning_effort", "seed", "response_format", "top_p"}
 )
@@ -216,7 +206,7 @@ def gateway_body(
                 "it on the node, or name a gateway as its `provider`."
             )
         return None
-    body: dict[str, Any] = {"usage": {"include": True}}
+    body: dict[str, Any] = {}
     route: dict[str, Any] = {}
     if max_price is not None:
         route["max_price"] = {"prompt": max_price.input * 1_000_000, "completion": max_price.output * 1_000_000}
@@ -304,15 +294,12 @@ def _llm_response(landed: _ParsedReply, provider_name: str) -> LLMResponse:
     )
 
 
-def _hosts_asked(request_params: Mapping[str, Any]) -> str:
-    """The hosts that alone may answer it, as a failure names them; empty where the gateway picks."""
-    order = request_params.get("provider", {}).get("order")
-    return f" on {' or '.join(order)}" if order else ""
+# A gateway's list of what a host takes names a strict schema by its own word.
+_LISTED_AS = {"response_format": "structured_outputs"}
 
 
-def _request_params(
-    spec: ProviderSpec, provider: str, request: ChatRequest, ceiling: RateCeiling | None
-) -> dict[str, Any]:
+def sent_request(spec: ProviderSpec, provider: str, request: ChatRequest, ceiling: RateCeiling | None) -> SentRequest:
+    """*request* exactly as *spec*'s wire is sent it."""
     seed, top_p = request.seed, request.top_p
     request_params: dict[str, Any] = {"model": request.model, "messages": _wire_messages(request.messages)}
     if request.temperature is not None:
@@ -343,7 +330,12 @@ def _request_params(
             "type": "json_schema",
             "json_schema": {"name": request.response_model.__name__, "schema": request.wire_schema, "strict": True},
         }
-    return request_params
+    # A host that would drop a setting unsaid is passed over, where another takes them all: a model whose every host
+    # lacks one (a temperature, a strict schema) would have none left to answer.
+    asked = {_LISTED_AS.get(key, key) for key in request_params} - {"model", "messages", "provider"}
+    if body is not None and ceiling is not None and any(asked <= takes for takes in ceiling.takes):
+        request_params["provider"]["require_parameters"] = True
+    return SentRequest(address=f"{spec.base_url}/chat/completions", key_variable=spec.api_key_attr, body=request_params)
 
 
 async def _sent_ceiling(home: Path, provider: str, request: ChatRequest) -> RateCeiling | None:
@@ -351,17 +343,17 @@ async def _sent_ceiling(home: Path, provider: str, request: ChatRequest) -> Rate
     return await hold_ceiling(home, request.model, provider, hosts=tuple(request.route_order or ()) or None)
 
 
-def _sent_bound(spec: ProviderSpec, request_params: Mapping[str, Any], ceiling: RateCeiling | None) -> SendBound:
-    """The most one send of *request_params* may cost, as its door holds it."""
-    sent = {k: request_params[k] for k in ("messages", "response_format", "tools") if k in request_params}
-    return send_bound(ceiling, sent=sent, max_tokens=request_params.get(spec.max_tokens_key))
+def _sent_bound(spec: ProviderSpec, sent: SentRequest, ceiling: RateCeiling | None) -> SendBound:
+    """The most one send of *sent* may cost, as its door holds it."""
+    texts = {k: sent.body[k] for k in ("messages", "response_format", "tools") if k in sent.body}
+    return send_bound(ceiling, sent=texts, max_tokens=sent.body.get(spec.max_tokens_key))
 
 
 async def request_bound(home: Path, spec: ProviderSpec, provider: str, request: ChatRequest) -> SendBound:
     """THE bound of one send of *request*, unsent and keyless: its body as `_chat` builds it, held as its door
     holds it."""
     ceiling = await _sent_ceiling(home, provider, request)
-    return _sent_bound(spec, _request_params(spec, provider, request, ceiling), ceiling)
+    return _sent_bound(spec, sent_request(spec, provider, request, ceiling), ceiling)
 
 
 class OpenAICompatibleClient:
@@ -472,13 +464,13 @@ class OpenAICompatibleClient:
                 continue
             await send_pacing.held_wait(wait, f"{ask.label.node} {self._provider_name}")
 
-    async def _post(self, body: dict[str, Any]) -> httpx.Response:
+    async def _post(self, sent: SentRequest) -> httpx.Response:
         http = wire_client(self._spec.base_url, timeout_s=self._spec.timeout)
-        sent = {"Authorization": f"Bearer {self._key.secret.get_secret_value()}"}
+        key = {"Authorization": f"Bearer {self._key.secret.get_secret_value()}"}
         try:
             # httpx bounds each read's gap alone, which a provider trickling its reply never trips.
             async with asyncio.timeout(self._spec.timeout):
-                reply = await http.post("chat/completions", json=body, headers=sent)
+                reply = await http.post(sent.address, json=sent.body, headers=key)
         except TimeoutError as exc:
             raise httpx.ReadTimeout(f"no whole reply within {self._spec.timeout:.0f}s") from exc
         if not reply.is_success:
@@ -491,21 +483,21 @@ class OpenAICompatibleClient:
     async def _chat(self, request: ChatRequest, label: CallLabel) -> LLMResponse:
         # One read per call: the price its body caps a host at is the one each send is admitted on.
         ceiling = await _sent_ceiling(self._home, self._provider, request)
-        request_params = _request_params(self._spec, self._provider, request, ceiling)
+        sent = sent_request(self._spec, self._provider, request, ceiling)
         response, content, validation_err, parsed, booked = await self._one_attempt(
-            request_params, request.response_model, label, ceiling
+            sent, request.response_model, label, ceiling
         )
         if validation_err is None:
             return _llm_response(_ParsedReply(response, content, parsed, booked), self._provider_name)
         assert request.response_model is not None  # only a model's validation fails a reply
         landed = await self._climb_retry_ladder(
-            request_params, request.response_model, label, ceiling, response, content, validation_err, booked
+            sent, request.response_model, label, ceiling, response, content, validation_err, booked
         )
         return _llm_response(landed, self._provider_name)
 
     async def _climb_retry_ladder(
         self,
-        request_params: dict[str, Any],
+        sent: SentRequest,
         response_model: type[BaseModel],
         label: CallLabel,
         ceiling: RateCeiling | None,
@@ -535,10 +527,10 @@ class OpenAICompatibleClient:
             if content_len < MIN_CONTENT_CHARS
             else "response is schema-noncompliant"
         )
-        repair_params = {
-            **request_params,
+        repair = {
+            **sent.body,
             "messages": [
-                *request_params["messages"],
+                *sent.body["messages"],
                 {"role": "assistant", "content": content},
                 {
                     "role": "user",
@@ -553,15 +545,13 @@ class OpenAICompatibleClient:
             ],
         }
         # A pinned seed is ADVANCED, not dropped: dropping it leaves the route the campaign declared.
-        reask_params = dict(request_params)
-        if (pinned_seed := reask_params.get("seed")) is not None:
-            reask_params["seed"] = pinned_seed + 1
+        reask = dict(sent.body)
+        if (pinned_seed := reask.get("seed")) is not None:
+            reask["seed"] = pinned_seed + 1
         ladder = (
-            [(RETRY_CLEAN_REASK, reask_params)]
-            if clean_reask
-            else [(RETRY_SCHEMA_REPAIR, repair_params), (RETRY_CLEAN_REASK, reask_params)]
+            [(RETRY_CLEAN_REASK, reask)] if clean_reask else [(RETRY_SCHEMA_REPAIR, repair), (RETRY_CLEAN_REASK, reask)]
         )
-        for attempt_no, (retry_kind, retry_params) in enumerate(ladder, start=1):
+        for attempt_no, (retry_kind, body) in enumerate(ladder, start=1):
             repair_errors.append(_retried(validation_err, content, response))
             logger.warning(
                 "%s: %s parse failed (%d errors, %d content chars, finish=%s) on %s — %s. "
@@ -571,7 +561,7 @@ class OpenAICompatibleClient:
                 validation_err.error_count(),
                 content_len,
                 first_finish_reason,
-                request_params.get("model", "?"),
+                sent.body["model"],
                 cause,
                 retry_kind,
                 attempt_no,
@@ -579,21 +569,23 @@ class OpenAICompatibleClient:
                 truncate(repair_errors[-1].broke, 900),
             )
             response, content, validation_err, parsed, rung = await self._one_attempt(
-                retry_params, response_model, label, ceiling
+                sent.model_copy(update={"body": body}), response_model, label, ceiling
             )
             booked = booked.plus(rung)
             if validation_err is None:
                 break
             if attempt_no == len(ladder):
-                err = OptimizerPromptParseError(
+                failed = _ParsedReply(response, content, None, booked, earlier, repair_errors)
+                err = ReplyParseError(
                     raw=content,
                     error=validation_err,
+                    spent=_llm_response(failed, self._provider_name).step,
                     attempts=attempt_no + 1,
                     first_finish_reason=first_finish_reason,
                     first_content_chars=content_len,
                     first=first,
                     retry_kind=retry_kind,
-                    **_failure_diagnostics(response, earlier),
+                    reasoning_chars=_reasoning_chars(response),
                 )
                 logger.error(
                     "%s: %s parse failed on every rung (%d errors, %d content chars on the "
@@ -610,17 +602,13 @@ class OpenAICompatibleClient:
         return _ParsedReply(response, content, parsed, booked, earlier, repair_errors)
 
     async def _one_attempt(
-        self,
-        request_params: dict[str, Any],
-        response_model: type[BaseModel] | None,
-        label: CallLabel,
-        ceiling: RateCeiling | None,
+        self, sent: SentRequest, response_model: type[BaseModel] | None, label: CallLabel, ceiling: RateCeiling | None
     ) -> tuple[ChatReply, str, ValidationError | None, Any, Booked]:
         async def send() -> ChatReply:
             try:
-                reply = await self._post(request_params)
+                reply = await self._post(sent)
             except httpx.HTTPStatusError as refused:
-                if (generated := self._refused_generation(refused, request_params)) is None:
+                if (generated := self._refused_generation(refused, sent)) is None:
                     raise
                 return generated
             said = _REPLY.validate_json(reply.content)
@@ -630,11 +618,11 @@ class OpenAICompatibleClient:
                 raise FailedSendError(replied(code, headers=reply.headers, said=reply.text))
             return said
 
-        model, bound = request_params["model"], _sent_bound(self._spec, request_params, ceiling)
+        model, bound = sent.body["model"], _sent_bound(self._spec, sent, ceiling)
         response, booked = await self._admitted_send(
             SendAsk(label, bound, self._key.paid_by, model, self._provider),
             self._backpressure.setdefault(model, Backpressure(f"{self._provider_name} {model}")),
-            hosts=_hosts_asked(request_params),
+            hosts=sent.hosts,
             send=send,
             billed=ChatReply.bill,
         )
@@ -657,16 +645,14 @@ class OpenAICompatibleClient:
             return response, content, err, None, booked
         return response, content, None, parsed, booked
 
-    def _refused_generation(self, exc: httpx.HTTPStatusError, request_params: dict[str, Any]) -> ChatReply | None:
+    def _refused_generation(self, exc: httpx.HTTPStatusError, sent: SentRequest) -> ChatReply | None:
         """A refusal that carries its generation, read as the reply it would have been: no usage
         rides a 400, so it reports no bill."""
         raise_if_request_too_large(exc, self._provider_name)
         raise_if_context_overflow(exc, self._provider_name)
         if exc.response.status_code == 404:
-            asked = f"{request_params['model']!r}{_hosts_asked(request_params)}"
+            asked = f"{sent.body['model']!r}{sent.hosts}"
             raise ValueError(f"{self._provider_name} does not serve model {asked}: {exc}") from exc
         if (generated := failed_generation(exc)) is None:
             return None
-        return ChatReply.model_validate(
-            {"model": request_params["model"], "choices": [{"message": {"content": generated}}]}
-        )
+        return ChatReply.model_validate({"model": sent.body["model"], "choices": [{"message": {"content": generated}}]})

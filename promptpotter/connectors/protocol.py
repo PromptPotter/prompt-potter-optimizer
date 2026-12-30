@@ -19,7 +19,6 @@ from promptpotter.domain.connector import (
     MeasuredUnit,
     PricedPair,
     ReplyReader,
-    SentInputBytes,
     SentSpendBound,
     SessionProtocol,
     WireAdapter,
@@ -31,7 +30,7 @@ from promptpotter.domain.layer_fold import Rule, rules_of
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.spend import TokenAccount
 from promptpotter.domain.value_tree import Delivery
-from promptpotter.infrastructure.llm.base import ProviderKey
+from promptpotter.infrastructure.llm.base import ChatRequest, ProviderKey
 from promptpotter.infrastructure.llm.pricing import priced_pair
 from promptpotter.infrastructure.llm.send_failure import failed_send
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS
@@ -167,9 +166,9 @@ class Connector:
     cells_priced: bool
     """A cell's dollars are bounded before it is sent; ``False`` refuses a dollar ceiling at the mint."""
 
-    sent_input_bytes: SentInputBytes = lambda _node, _call, _sample: None
-    """Laid on the cell as its node's ``input_bytes``, the cap past which its backend refuses a send unsent, so the
-    cell is held at its own size; ``None``: the backend writes some of that text, so its served cap alone bounds it."""
+    one_call: Callable[[dict[str, Any]], tuple[str, ChatRequest]] | None = None
+    """A row's payload -> the provider and the one call our own client answers it with: it prices a run before any send
+    and exports its best prompt. ``None``: no single call answers a row, and its nodes' bounds price it."""
 
     price_capped_on: frozenset[str] = frozenset()
     """The providers on which its backend enforces a call's laid ``max_price``, so no host priced above it serves
@@ -334,12 +333,11 @@ class Connector:
     """A fresh upload's ``pipelines.default``. Set = a check-in may name it: it runs an uploaded table's rows, and
     nothing beside them."""
 
+    says: str = ""
+    """One short clause for the person choosing what answers their table; stated with ``upload_chain``."""
+
     node_templates: Mapping[str, Mapping[str, Any]] = field(default_factory=dict)
     """Per node name, laid under every definition naming this connector that declares that node."""
-
-    @property
-    def serves_uploads(self) -> bool:
-        return self.upload_chain is not None
 
     @property
     def owns_panel(self) -> bool:

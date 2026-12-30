@@ -37,7 +37,7 @@ def failed_send(exc: BaseException) -> SendOutcome:
         return SendOutcome(sent=False, may_have_billed=False, failure=exc.category, detail=str(exc))
     if isinstance(exc, UngeneratedRequestError):
         # It carries the provider's refusal as its cause.
-        return SendOutcome(sent=True, may_have_billed=False, failure=ErrorCategory.CLIENT, detail=str(exc))
+        return SendOutcome(sent=True, may_have_billed=False, failure=exc.category, detail=str(exc))
     if (carried := _failed_status(exc)) is not None:
         status, carrier = carried
         resp = getattr(carrier, "response", None)

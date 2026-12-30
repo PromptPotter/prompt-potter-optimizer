@@ -4,7 +4,7 @@ import re
 import sys
 import time
 import uuid
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from functools import reduce
@@ -99,6 +99,24 @@ class SendBound:
     @property
     def budget(self) -> Budget:
         return Budget(usd=self.usd, tokens=self.tokens)
+
+    def times(self, n: int) -> SendBound:
+        output = None if self.output_tokens is None else n * self.output_tokens
+        return SendBound(n * self.input_tokens, output, self.budget.times(n).usd, self.unpriced)
+
+    @classmethod
+    def dearest(cls, bounds: Iterable[SendBound | None]) -> SendBound | None:
+        """The most any of *bounds* may cost, an unknown among them unknown; ``None`` where there is none."""
+        if not (held := [b for b in bounds if b is not None]):
+            return None
+        outputs = [b.output_tokens for b in held]
+        costs = [b.usd for b in held]
+        return cls(
+            input_tokens=max(b.input_tokens for b in held),
+            output_tokens=None if None in outputs else max(o for o in outputs if o is not None),
+            usd=None if None in costs else max(c for c in costs if c is not None),
+            unpriced=tuple(dict.fromkeys(name for b in held for name in b.unpriced)),
+        )
 
 
 @dataclass(frozen=True)

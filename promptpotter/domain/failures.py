@@ -5,7 +5,7 @@ from typing import Any
 from pydantic import Field, ValidationError
 
 from promptpotter.domain.pipeline_params import PipelineParams
-from promptpotter.domain.spend import TokenAccount
+from promptpotter.domain.spend import StepUsage, TokenAccount
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.hashing import stable_hash
 
@@ -162,7 +162,7 @@ RETRY_CLEAN_REASK = "clean_reask"
 RETRY_SCHEMA_REPAIR = "schema_repair"
 
 
-class OptimizerPromptParseError(RuntimeError):
+class ReplyParseError(RuntimeError):
     """Two round-trips, two accounts: ``first_*`` is the attempt that failed, the rest the repair."""
 
     def __init__(
@@ -170,10 +170,8 @@ class OptimizerPromptParseError(RuntimeError):
         raw: str,
         error: ValidationError,
         *,
+        spent: StepUsage,
         attempts: int = 2,
-        model: str | None = None,
-        finish_reason: str | None = None,
-        usage: TokenAccount | None = None,
         reasoning_chars: int | None = None,
         first_finish_reason: str | None = None,
         first_content_chars: int | None = None,
@@ -181,16 +179,15 @@ class OptimizerPromptParseError(RuntimeError):
         retry_kind: str = "",
     ):
         super().__init__(
-            f"Optimizer prompt response failed Pydantic validation after {attempts} attempt(s): "
-            f"{error.error_count()} errors"
+            f"The model's reply failed validation after {attempts} attempt(s): {error.error_count()} errors"
         )
         self.raw = raw
         self.error = error
         self.attempts = attempts
-        self.model = model
-        self.finish_reason = finish_reason
-        # BILLED across every round-trip: `bench/llm_call.py` meters the burned spend off it.
-        self.usage = usage
+        # BILLED across every round-trip; its model and stop are the last one's.
+        self.spent = spent
+        self.usage = spent.used
+        self.finish_reason = spent.finish_reason
         self.reasoning_chars = reasoning_chars
         self.first_finish_reason = first_finish_reason
         self.first_content_chars = first_content_chars
@@ -241,5 +238,5 @@ class OptimizerPromptParseError(RuntimeError):
             f"retry={self.retry_kind or 'none'} attempt2(finish={self.finish_reason} chars={self.raw_chars} "
             f"reasoning_chars={self.reasoning_chars}) "
             f"reproduced={self.reproduced if self.retry_kind == RETRY_CLEAN_REASK else 'n/a'} billed={self.usage} "
-            f"model={self.model}"
+            f"model={self.spent.model}"
         )
