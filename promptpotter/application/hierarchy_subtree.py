@@ -29,6 +29,7 @@ from promptpotter.domain.arm_reading import ARM_VERDICT_LABELS, arm_verdict
 from promptpotter.domain.arms import GeneMatch, donated_loci
 from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.command_kinds import CommandKind, filable
+from promptpotter.domain.command_payloads import Act
 from promptpotter.domain.cycle_index import CycleIndex, LineOwners, line_owners, supersede_walk
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Lens, Subject
 from promptpotter.domain.hierarchy import (
@@ -540,14 +541,22 @@ class _Build:
         own = filable(stores.identity)
         refused = {k: k.on_inner for k in own if inside and k.on_inner}
         kinds = [k for k in own if k not in refused]
-        cleans = CommandKind.CLEANUP_EMPTY_CYCLES in kinds
-        children = [self._cycle(cycle, cycles) for cycle in cycles]
-        deep = CampaignDeep(
-            deletable_stubs=len(deletable_stubs(stores, campaign.root_hop)) if cleans else 0,
-            filable=kinds,
-            refused_inside=refused,
-            candidates=len(found),
-        )
+        clean, acts = CommandKind.CLEANUP_EMPTY_CYCLES, []
+        if clean in kinds and (stubs := len(deletable_stubs(stores, campaign.root_hop))):
+            some = "" if stubs == 1 else "s"
+            acts = [
+                Act(
+                    kind=clean,
+                    sends={"address": entry.facts.root},
+                    label=f"Delete {stubs} empty-stub fork{some} from disk",
+                    title=f"Clean up {stubs} empty stub{some}?",
+                    says="Removes every fork dir in this campaign that has n_rounds = 0 and no descendants. Units that "
+                    "ran real work, the active unit, session roots, and units with children are skipped.",
+                    button="Delete stubs",
+                )
+            ]
+        children = [self._cycle(cycle, cycles, kinds) for cycle in cycles]
+        deep = CampaignDeep(acts=acts, filable=kinds, refused_inside=refused, candidates=len(found))
         facts = entry.facts.model_copy(update={"deep": deep})
         return entry.model_copy(update={"children": children, "facts": facts})
 
@@ -608,10 +617,14 @@ class _Build:
             unreadable_inner=cycle.unreadable,
         )
 
-    def _cycle(self, cycle: _ListedCycle, siblings: list[_ListedCycle]) -> HierarchyCycle:
-        entry = self.entries[cycle.address]
+    def _cycle(self, cycle: _ListedCycle, siblings: list[_ListedCycle], files: list[CommandKind]) -> HierarchyCycle:
+        entry, rounds, delete = self.entries[cycle.address], self._rounds(cycle, siblings), CommandKind.DELETE_CYCLE
+        acts = entry.acts
+        if entry.facts.spawn is not None and delete in files and not any(r.children for r in rounds):
+            label, sends = "delete this empty fork", {"address": cycle.address}
+            acts = [*acts, Act(kind=delete, sends={**sends}, label=label, doing="deleting…", removes=True)]
         facts = entry.facts.model_copy(update={"deep": self._deep(cycle)})
-        return entry.model_copy(update={"children": [*self._rounds(cycle, siblings), *cycle.unplaced], "facts": facts})
+        return entry.model_copy(update={"children": [*rounds, *cycle.unplaced], "facts": facts, "acts": acts})
 
     def _rounds(self, cycle: _ListedCycle, siblings: list[_ListedCycle]) -> list[HierarchyRound]:
         head = cycle.head

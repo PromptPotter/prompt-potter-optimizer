@@ -10,7 +10,6 @@ import {
   type OptimizerSetup,
   type PoolOffer,
   type PoolRow,
-  LAYER_SET_BY,
   POOL_SOURCE_INFO,
 } from "@/lib/api/types";
 import { promptField } from "@/lib/derivations";
@@ -25,7 +24,7 @@ import {
   ReadState,
   Term,
 } from "@/components/ui";
-import { SettingRow, type SettingLook } from "@/components/setting/SettingRow";
+import { SettingChanged, SettingRow, type SettingLook } from "@/components/setting/SettingRow";
 import { cx } from "@/lib/cx";
 import { settingRange, settingText, settingValue } from "@/lib/setting";
 import { fmtValue } from "@/lib/format";
@@ -100,10 +99,6 @@ export function knobGroups(setup: OptimizerSetup): { node: string; knobs: NodeCo
   });
 }
 
-function declaredLabel(entry: OptimizerRoster["optimizers"][number] | undefined): string {
-  return entry?.paper ? "paper" : "default";
-}
-
 function KnobGroups({
   optimizer,
   setup,
@@ -119,7 +114,6 @@ function KnobGroups({
   onReset: OnReset;
   onToggle: OnToggle;
 }) {
-  const declared = declaredLabel(entry);
   const groups = knobGroups(setup);
   const isMain = (node: string, key: string) =>
     setup.main.some(([n, k]) => n === node && k === key);
@@ -152,7 +146,6 @@ function KnobGroups({
                 key={`${node}.${knob.key}`}
                 node={node}
                 knob={knob}
-                declaredLabel={declared}
                 showNode
                 onChange={onChange}
                 onReset={onReset && (() => onReset(node, knob.key))}
@@ -199,7 +192,6 @@ function KnobGroups({
                     key={k.key}
                     node={group.node}
                     knob={k}
-                    declaredLabel={declared}
                     onChange={onChange}
                     onReset={onReset && (() => onReset(group.node, k.key))}
                   />
@@ -221,23 +213,20 @@ const KNOB_LOOK: SettingLook = {
   input: "mech-knob-input",
 };
 
-// `declared` is what "Changed from" and Reset name: the manifest's here, the setup's on a root of a start.
+// Reset lays `declared`: the manifest's here, the setup's on a root of a start.
 export function KnobItem({
   node,
   knob: k,
-  declaredLabel,
   showNode = false,
   onChange,
   onReset,
 }: {
   node: string;
   knob: NodeConfigParam;
-  declaredLabel: string;
   showNode?: boolean;
   onChange: OnChange;
   onReset: (() => void) | undefined;
 }) {
-  const changed = JSON.stringify(k.value) !== JSON.stringify(k.declared);
   const set = onChange ? (next: unknown) => onChange({ [node]: { config: { [k.key]: next } } }) : null;
   const range = settingRange(k);
   // The whole text, and the range, behind the name: the row itself carries one served line.
@@ -266,19 +255,13 @@ export function KnobItem({
       onCommit={(text) => set?.(settingValue(k, text))}
     >
       {k.summary ? <p className="mech-row-desc">{k.summary}</p> : null}
-      {changed ? (
-        <p className="mech-row-default">
-          <span>
-            Changed from {declaredLabel} {fmtValue(k.declared)}
-            {LAYER_SET_BY[k.source] ? ` ${LAYER_SET_BY[k.source]}` : null}
-          </span>
-          {onReset ? (
-            <Button variant="ghost" className="mech-reset" onClick={onReset}>
-              Reset
-            </Button>
-          ) : null}
-        </p>
-      ) : null}
+      <SettingChanged row={k}>
+        {onReset ? (
+          <Button variant="ghost" className="mech-reset" onClick={onReset}>
+            Reset
+          </Button>
+        ) : null}
+      </SettingChanged>
     </SettingRow>
   );
 }

@@ -115,7 +115,6 @@ function RootKnobs({
                 node={g.node}
                 // A root's move is no layer's: it is named against the setup alone.
                 knob={{ ...knob, declared: knob.value, value: runs, source: "unset" }}
-                declaredLabel="the setup's"
                 showNode
                 onChange={onChange}
                 onReset={() => onChange({ [g.node]: { config: { [knob.key]: knob.value } } })}

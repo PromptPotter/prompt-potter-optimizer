@@ -2,10 +2,11 @@
 
 from typing import Literal
 
+from pydantic import computed_field
+
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import CampaignLaunch, Job
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.shared.worded import Worded
 
 
 class NoEffect(FrozenModel):
@@ -58,14 +59,10 @@ class VerifySaturated(FrozenModel):
     dataset_name: str
     already_measured: int
 
-
-VerifyWord = Literal["saturated"]
-
-
-# What a `VerifySaturated` says, filled from its own fields: every surface reads it here.
-VERIFY_WORDS: Worded[VerifyWord, str] = Worded(
-    {
-        "saturated": "Every sample in the {dataset_name} search split is already measured for "
-        "this config ({already_measured} total). Nothing to add."
-    }
-)
+    @computed_field(description="Every surface's words of it.")  # type: ignore[prop-decorator]
+    @property
+    def said(self) -> str:
+        return (
+            f"Every sample in the {self.dataset_name} search split is already measured for this config "
+            f"({self.already_measured} total). Nothing to add."
+        )

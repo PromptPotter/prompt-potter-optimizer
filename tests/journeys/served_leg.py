@@ -193,13 +193,9 @@ class ServedCycle(NamedTuple):
             yield f"tree {address}/r{n}/{key}", filed, tree.get((n, key))
         if isinstance(self.dashboard, WarmingDashboard):
             return
-        # The round it stands in is served twice once it closes: as it was narrated, and as it closed.
         rows: defaultdict[tuple[int, str], list[ArmReading]] = defaultdict(list)
-        live = self.dashboard.current_round
-        for one in live.candidates:
-            rows[live.round, one.reading.arm.key].append(one.reading)
-        for closed in self.dashboard.line:
-            rows[closed.reading.arm.round, closed.reading.arm.key].append(closed.reading)
+        for one in self.dashboard.line:
+            rows[one.reading.arm.round, one.reading.arm.key].append(one.reading)
         stand, _ = filed_arms(self.chain)
         for n, key in sorted({*stand, *rows}):
             for reading in rows.get((n, key), [None]):
@@ -652,11 +648,12 @@ def cells_as_filed(leg: ServedLeg) -> Iterator[str]:
     serves one sample row for each cell it serves scored: a launch wired past a pause leaves both."""
     for cycle in leg.cycles:
         if not isinstance(cycle.dashboard, WarmingDashboard):
-            live = cycle.dashboard.current_round
-            for one in live.candidates:
+            for one in cycle.dashboard.line:
+                if one.samples is None:
+                    continue
                 scored, rows = one.reading.samples.scored or 0, len(one.samples)
                 if rows != scored:
-                    where = f"dashboard {cycle.entry.address}/r{live.round}/{one.reading.arm.key}"
+                    where = f"dashboard {one.address}"
                     yield f"{where} serves {scored} cells scored, {rows} sample rows"
         for where, filed, reading in cycle.arms():
             cells = [] if filed is None else list(filed.cells.values())
