@@ -10,25 +10,17 @@ source:
   truth: answer
 pipeline:
   version: v0.1
-  backend_name: TermNorm
-  connector: termnorm
   available_models:
   - inception/mercury-2.5
   - meta-llama/llama-3.1-8b-instruct:nitro
   - openai/gpt-oss-20b:nitro
   - xiaomi/mimo-v2.6-flash
-  description: 'LegalBench function_of_decision_section (Guha et al. 2023): the role a paragraph of a US court opinion plays. Routes through TermNorm /matches with the llm_only pipeline.'
+  description: 'LegalBench function_of_decision_section (Guha et al. 2023): the role a paragraph of a US court opinion plays.'
   nodes:
     llm_only:
-      type: llm
-      runtime: backend
-      node_role: ranker
-      description: Direct LLM generation on the TermNorm backend.
       config:
         model: xiaomi/mimo-v2.6-flash
-        temperature: 0.0
         max_tokens: 1536
-        provider: openrouter
         reasoning_effort: none
       optimizer:
         param_keys:
@@ -40,11 +32,6 @@ pipeline:
         - answer_format
         - model
         - reasoning_effort
-        observation_name: llm_only
-        observation_mappings:
-        - pipeline_key: final_ranking
-          output_field: generated_text
-          is_llm: true
 campaign:
   dataset_split:
     bench: 100

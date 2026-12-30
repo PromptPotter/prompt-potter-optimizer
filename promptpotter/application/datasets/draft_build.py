@@ -31,6 +31,7 @@ from promptpotter.application.preflight import refuse_off_tier, route_refusal
 from promptpotter.application.read_workers import off_loop
 from promptpotter.application.scoring.formula.compiler import own_parts
 from promptpotter.application.scoring.formula.matchers import FIELD_SHARE, FIELD_VERDICTS, fitting_texts
+from promptpotter.connectors import upload_choices
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign_config import CampaignConfig, OptimizationConfig
 from promptpotter.domain.checkin_draft import (
@@ -75,6 +76,13 @@ class PipelineMode(StrictModel):
     pickable: bool = Field(description="`EditDraftPatch.mode` takes it: on any upload, or where its chain holds them.")
 
 
+class ConnectorChoice(StrictModel):
+    """One connector an upload may run on, taken by `EditDraftPatch.connector`."""
+
+    name: str
+    says: str = Field(description="Its one clause about itself.")
+
+
 class HeldFile(StrictModel):
     """A file beside the rows (`checkin_draft.py::DroppedFile`) less its text."""
 
@@ -95,6 +103,9 @@ class DraftCampaignWire(StrictModel):
         default_factory=list, description="The files its check-in's model reads beside the rows."
     )
     active_steps: list[str] = Field(description="The chain this draft runs, in order.")
+    connectors: list[ConnectorChoice] = Field(
+        description="What may answer an upload's rows; empty on a reused dataset, whose definition names its own."
+    )
     modes: list[PipelineMode] = Field(description="The pipelines its connector declares; empty where it declares none.")
     mode: str | None = Field(description="The mode whose steps are `active_steps`; null where none matches.")
     dependencies: list[DraftDependency]
@@ -284,6 +295,7 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         answer_terms_size=len(draft.answer_terms),
         files=[HeldFile(**file.model_dump(exclude={"text"})) for file in draft.files],
         active_steps=active,
+        connectors=[ConnectorChoice(name=n, says=c.says) for n, c in upload_choices().items()] if upload else [],
         modes=modes,
         mode=next((m.name for m in modes if m.steps == active), None),
         dependencies=[

@@ -212,7 +212,7 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
 // The run's export doors: copy a pasted tier, download a filed one. None where no link can leave the page.
 function RunExports({ address }: { address: string }) {
   const filed = wordRows(EXPORT_TIER_INFO).flatMap(([id, t]) => {
-    const url = t.pasted ? null : exportUrl(address, id);
+    const url = t.pasted === false ? exportUrl(address, id) : null;
     return url === null ? [] : [{ id, url, label: t.label }];
   });
   if (filed.length === 0) return null;

@@ -14,7 +14,7 @@ That's it. The skill takes over from here.
 
 ## What the skill does
 
-1. **Checks your setup.** Your `.env`, your backend, and any run already in flight.
+1. **Checks your setup.** Your `.env`, the dataset's backend if it names one, and any run already in flight.
 2. **Asks about the dataset.** Pass a name (`/potter-run justlogic/d234`) or let the skill show you what's available. Each dataset has its own config and starting prompt.
 3. **Launches the campaign.** `python -m promptpotter new <name>` for a fresh one, `python -m promptpotter resume` to continue. Campaigns take minutes to hours.
 4. **Watches and explains.** It reads each round as it lands and summarizes it — what won, what failed, what the critique said, what's next.
@@ -31,7 +31,7 @@ A dataset you added earlier takes the same steps when you pick it from the list.
 
 ## What if I don't have a backend?
 
-You'll need one: a dataset names its connector; the shipped datasets name the companion project [TermNorm-excel](https://github.com/runfish5/TermNorm-excel), and `/potter-run` clones and starts it beside this checkout. What a backend must expose: [`operations/backend-integration.md`](../operations/backend-integration.md).
+A plain prompt needs none: PromptPotter calls the model itself, on the key in your `.env`, for the shipped datasets and your own table alike. To tune a pipeline of your own, put it behind a backend: [`operations/backend-integration.md`](../operations/backend-integration.md).
 
 ## What if I don't want to use Claude Code?
 

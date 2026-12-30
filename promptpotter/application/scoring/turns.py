@@ -10,7 +10,7 @@ from typing import Any, NamedTuple, Protocol
 from promptpotter.application.run_phase_control import FlightGauge, run_control
 from promptpotter.application.run_stop import budget_cut, budget_stop, clock_stop
 from promptpotter.application.scoring.race_protocol import Decider, Decision, RoundRace, View
-from promptpotter.application.scoring.sample_measurement import cell_bound, sized
+from promptpotter.application.scoring.sample_measurement import cell_bound
 from promptpotter.application.scoring.walk import (
     Acquired,
     Walk,
@@ -40,21 +40,6 @@ from promptpotter.infrastructure.store.command_log import LookaheadWindow, effec
 from promptpotter.infrastructure.store.io import Listening
 from promptpotter.shared.errors import SendRefusedError
 from promptpotter.shared.measurement_context import MeasurementRole
-
-
-def _dearest(bounds: Sequence[SendBound | None]) -> SendBound | None:
-    """``None`` where no cell is held whole (``Connector.holds_own_sends``)."""
-    if not (held := [b for b in bounds if b is not None]):
-        return None
-    outputs = [b.output_tokens for b in held]
-    costs = [b.usd for b in held]
-    return SendBound(
-        input_tokens=max(b.input_tokens for b in held),
-        output_tokens=None if None in outputs else max(o for o in outputs if o is not None),
-        usd=None if None in costs else max(c for c in costs if c is not None),
-        unpriced=tuple(dict.fromkeys(name for b in held for name in b.unpriced)),
-    )
-
 
 NEXT_CELL = CallLabel("the next cell", "backend")
 
@@ -153,9 +138,8 @@ async def run_walks[K: Hashable](
     assert all(w is None or w.budget <= session.max_pass_rows(w.ctx.kind) for w in walks.values()), "pass_too_large"
     points = [walk.ctx.search_point for walk in walks.values() if walk is not None]
     points += [] if catch_ups is None else [prior.point for prior in catch_ups.passes.values()]
-    rows = list({s.id: s for walk in walks.values() if walk is not None for s in walk.order}.values())
-    # The phase's unit: the dearest cell of what it sends, read once at its opening.
-    cell = _dearest([await cell_bound(session, sized(session, point.pipeline_params, rows)) for point in points])
+    # The phase's unit: the dearest cell of what it sends, read once at its opening; none where no cell is held whole.
+    cell = SendBound.dearest([await cell_bound(session, point.pipeline_params) for point in points])
     phase = _ScoringPhase(list(walks), list(walks.values()), session, catch_ups, race, on_turn, on_decided, cell)
     if phase.gauge is not None:
         phase.gauge.open(phase.reading)

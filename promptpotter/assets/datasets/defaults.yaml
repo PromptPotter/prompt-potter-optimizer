@@ -4,6 +4,9 @@
 # file names is required there, and a layer states any subset of an instance's keys. An instance
 # whose absence means something else (a `lives`) is held here by none, so its declaration
 # states every key. A node's template is its connector's (`Connector.node_templates`).
+pipeline:
+  # What answers a row where a definition, or an upload's check-in, names no other.
+  connector: direct
 campaign:
   sp_budget_origin: 40
   origin_panel_cells: 20

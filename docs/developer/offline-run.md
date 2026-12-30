@@ -77,7 +77,7 @@ Requests moving while decisions hold is a rendering change; decisions moving is 
 `scripts/offline_world.py` is one LLM provider, one backend and one router over every network edge; the suite's `offline` fixture installs the same one.
 
 - **The bank**: synthetic JustLogic-shaped rows for `justlogic/d234`, written before the session opens.
-- **The backend**: TermNorm's wire, one `llm_only` node, right with probability `k/10`, `k` read off the `Variant <tag>:` marker in the prompt, each draw keyed on the row and on what the prompt decides (`scripts/offline_world.py::FakeBackend.decided`), so a reworded frame moves nothing. Potter's markers follow a script whose stalls fire L2; `FakeBackend(hardness=…)` spreads `k` per row so a δ ruler fits.
+- **What answers a cell**: one solver on two wires, the model's own for a cell `direct` sends and TermNorm's for a definition naming it; right with probability `k/10`, `k` read off the `Variant <tag>:` marker in the prompt, each draw keyed on the row and on what the prompt decides (`scripts/offline_world.py::FakeBackend.decided`), so a reworded frame moves nothing. Potter's markers follow a script whose stalls fire L2; `FakeBackend(hardness=…)` spreads `k` per row so a δ ruler fits.
 - **The optimizer LLM** answers by what the request asks (its node, and its round or seed), never by asker, count, wording or arrival order: a structured call gets a minimal valid instance of its schema.
 - **The clock**: a held send's wait is answered unslept and no heartbeat ticks; every cell takes the one `CELL_SECONDS` the world serves.
 

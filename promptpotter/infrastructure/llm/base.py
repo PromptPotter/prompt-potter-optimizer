@@ -4,14 +4,15 @@ import json
 import socket
 from dataclasses import dataclass, fields
 from pathlib import Path
-from typing import Any, Literal, NamedTuple, NotRequired, TypedDict, cast
+from typing import Any, Literal, NamedTuple, NotRequired, Self, TypedDict, cast
 
 import httpx
 from pydantic import BaseModel, Field, SecretStr
 
+from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_schema import sent_effort
 from promptpotter.domain.round_audit import RepairAttempt
-from promptpotter.domain.spend import KeySource, TokenAccount
+from promptpotter.domain.spend import KeySource, StepUsage, TokenAccount
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.llm.pricing import PriceListUnreachableError, PriceTier, RateCeiling, rate_ceiling
 from promptpotter.infrastructure.llm.spend_book import FRAMING_TOKENS, BankedSend, Booked, SendBound, bound_book
@@ -89,6 +90,29 @@ class ChatRequest:
         # A schema is the model's narrowed wire form: alone, nothing would validate its reply.
         if self.response_schema is not None and self.response_model is None:
             raise ValueError("response_model is None: no model validates the schema's reply")
+
+    @classmethod
+    def of(
+        cls,
+        call: NodeCall,
+        messages: list[ChatMessage],
+        *,
+        response_model: type[BaseModel] | None,
+        response_schema: dict[str, Any] | None,
+    ) -> Self:
+        """*messages* asked with every setting *call* lays."""
+        return cls(
+            messages,
+            call.answered_by()[1],
+            temperature=call.temperature,
+            max_tokens=call.max_tokens,
+            response_model=response_model,
+            response_schema=response_schema,
+            reasoning_effort=call.reasoning_effort,
+            top_p=call.top_p,
+            seed=call.seed,
+            route_order=call.route_order,
+        )
 
     @functools.cached_property
     def wire_schema(self) -> dict[str, Any] | None:
@@ -179,6 +203,21 @@ class LLMResponse(StrictModel):
     @property
     def unread_sends(self) -> int:
         return len(Booked(self.sends).unread.sends)
+
+    @property
+    def step(self) -> StepUsage:
+        """What the call spent over its every send, as a cell files it on the node that made it."""
+        read, lost = Booked(self.sends).read, Booked(self.sends).unread
+        return StepUsage(
+            self.usage or TokenAccount(),
+            cost_usd=read.usd if read.sends else None,
+            at_most_usd=lost.bound.usd if lost.sends and lost.bound is not None else None,
+            model=self.model,
+            served_by=self.served_by,
+            finish_reason=self.finish_reason,
+            reasked_stops=tuple(stop for tried in self.schema_repair_errors if (stop := tried.finish_reason)),
+            unreported_attempts=len(lost.sends),
+        )
 
 
 # Per send, its whole reply: a reasoning model may think for minutes before its first byte.

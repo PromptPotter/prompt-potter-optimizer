@@ -81,9 +81,11 @@ You don't need to do anything — the optimizer has already handled it. These li
 Each run is a cycle under `.promptpotter/`. When it finishes:
 
 - `export.json` — the winning prompt and configuration, with its provenance
+- `optimized.txt` — the best prompt so far, how good it is and what it runs on; it is there from the start of the run and rewritten as better prompts win. `python -m promptpotter export --tier prompt` prints the prompt alone
+- `python -m promptpotter export --tier curl` — the best prompt as one `curl` command, for a Unix shell, Git Bash or any tool's "import cURL": the last message, `ROW TEXT`, is where your row's text goes, as the dataset joins its columns, and a `{{column}}` in the prompt takes that column's value. It is the same request, not a promise of the same words, and it does not ask again after a broken reply, as the run does
+- `python -m promptpotter export --tier preset` — the same command, storing the prompt at OpenRouter under a name you then type as the model. You run it, with your own management key; storing under a name already used replaces what every tool using that name sends from then on
 - `readout.log` — every round's block, and at the stop the spend per node, the optimizer's review and the hard samples
 - `python -m promptpotter held-out` — scores the winner on held-out samples, the headline number; it needs samples set aside when the campaign started. A file you upload keeps a fifth of its rows for this, at most 100, from 100 different rows up; any other dataset keeps what its definition says, or what you ask for (`new <name> --set config.dataset_split.bench=50`)
-- `python -m promptpotter export --tier package` — the winner as a folder another agent opens
 
 ## Stopping and resuming
 

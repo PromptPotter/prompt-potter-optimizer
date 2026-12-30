@@ -1,8 +1,8 @@
 # promptpotter-self: PromptPotter optimizing its own optimizer
 
 **Experimental, and not proven**: nothing it found has yet proved better than the prompts potter ships with. It is for
-people who work on the optimizer. It runs from a checkout only, needs a TermNorm backend and an OpenRouter key, and
-costs money there.
+people who work on the optimizer. It runs from a checkout only, needs an OpenRouter key, and costs
+money there.
 
 ```bash
 python -m promptpotter new promptpotter-self/run --preview   # what it may cost; starts nothing

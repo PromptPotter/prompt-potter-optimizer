@@ -16,15 +16,12 @@ import { useViewed } from "@/lib/state/workspace";
 import type { NodeScope } from "@/lib/address";
 import { weighables, type Weighable } from "@/lib/derivations";
 
-// The registered backends beside the one the viewed pipeline runs on.
+// The backend the viewed pipeline runs on.
 interface BackendReading {
   active: BackendResponse | null;
-  others: BackendResponse[];
   // Real reachability, distinct from the stream's `isLive` (is the optimizer scoring through it now).
   health: BackendHealthResponse | null;
 }
-
-const NO_BACKENDS: BackendResponse[] = [];
 
 // Read at the viewed leaf's address, so an L4 inner run resolves its OWN pipeline; or at the cycle *address*
 // names (a pin's), whose campaign may be another than the viewed one.
@@ -64,15 +61,8 @@ export function useWeighables(address: string | null = null): readonly Weighable
 export function useBackend(): BackendReading {
   const connector = shownData(useConnector())?.connector ?? null;
   // Gated on the session: an anon preview must never fire the protected read (I5).
-  const backends = shownData(useRead(read("backends"))) ?? NO_BACKENDS;
-  const active = useMemo(
-    () => (connector ? (backends.find((b) => b.id === connector) ?? null) : null),
-    [connector, backends],
-  );
+  const active = shownData(useRead(read("backends")))?.find((b) => b.id === connector) ?? null;
   // Our own API down is the dashboard banner's to say: a failed read is unknown, not offline.
   const health = readyData(useRead(active ? read("backend-health", { backend_id: active.id }) : null));
-  return useMemo(
-    () => ({ active, others: active ? backends.filter((b) => b !== active) : backends, health }),
-    [active, backends, health],
-  );
+  return useMemo(() => ({ active, health }), [active, health]);
 }

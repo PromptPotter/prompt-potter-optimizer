@@ -58,9 +58,9 @@ A landing that brings a new way deletes the one it replaces. Where it cannot, th
 An old way without one of these three goes at once. A landing that raises the package's lines, types or declared fields
 says so to the operator, with the reason in its commit.
 
-## The seven pieces
+## Who owns what
 
-| Piece | Owns |
+| Part | Owns |
 |---|---|
 | **Host** | The box: its log of launches, the jobs and workers, and the locks that prove a process alive. Under it, the kernel: the home and the install's frozen settings. |
 | **Records** | The content-keyed measurement archive and the logs. |
@@ -70,7 +70,7 @@ says so to the operator, with the reason in its commit.
 | **Runs** | The loop. It walks an optimizer pipeline over a target pipeline and scores through one gateway. Self-optimization (L4) is a run whose target is an optimizer. |
 | **Control** | The catalogue of commands, reads and refusals, and the served contract. The doors (CLI, the run skill, the embedded run, REST, the webapp, the landing and the worker entry) only put it into words. |
 
-Imports point inward along that order; why, and what counts them: [`decisions.md`](../decisions.md) § 0013.
+These are subjects, not folders: no check places a module in one.
 
 ## An optimizer is yaml
 
@@ -91,6 +91,6 @@ and fewer forms than it began.
 ## How progress is judged
 
 By the table of law 2: how many forms each subject has. Then by what anyone can run before and after, and by the package's
-lines, types, declared fields, import cycles and edges against the piece order. These roots take out one to three lines in
+lines, types, declared fields and imports against the ladder. These roots take out one to three lines in
 a hundred. They make the code easier to hold in one's head, which is their purpose; a much smaller package is a decision
 about features, never a reshaping.

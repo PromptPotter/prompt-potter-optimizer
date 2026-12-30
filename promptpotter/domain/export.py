@@ -1,19 +1,19 @@
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+from functools import partial
+from itertools import chain
+from textwrap import wrap
 from typing import Any, Literal, NamedTuple, get_args
 
 from pydantic import ConfigDict, Field
 
-from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import BenchScore, OwnLevel
 from promptpotter.domain.opt_search_point import OptSearchPoint, candidate_delta
 from promptpotter.domain.paired_reading import PairedReading
 from promptpotter.domain.phases import StopReason
-from promptpotter.domain.pipeline_params import PipelineParams
-from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import AbilityReading, UnreadAbility
-from promptpotter.domain.search_point import TaskDecomposition, strip_rendered_prompt
+from promptpotter.domain.search_point import strip_rendered_prompt
 from promptpotter.domain.spend_rows import MeteredSpend
 from promptpotter.domain.strict_model import FrozenModel, filed_json
 from promptpotter.domain.treatment import Treatment
@@ -22,23 +22,25 @@ from promptpotter.shared.worded import Worded
 EXPORT_ARTIFACT_VERSION = 12
 """Bumped only when a reader of the old shape would MISREAD the new one, never for an added field."""
 
-type ExportTier = Literal["chat", "report", "notebook", "deploy", "package"]
+type ExportTier = Literal["prompt", "chat", "report", "curl", "preset", "notebook", "deploy"]
 
 
 class ExportTierInfo(NamedTuple):
     label: str
-    # Text a person pastes; otherwise files a program opens.
-    pasted: bool
+    # Text a person pastes, else files a program opens; ``None``: a terminal's, which no page offers.
+    pasted: bool | None
 
 
 # One reading of a cycle per reader's next move, the same names on every surface.
 EXPORT_TIER_INFO: Worded[ExportTier, ExportTierInfo] = Worded(
     {
+        "prompt": ExportTierInfo("Prompt — the best prompt so far, alone", pasted=None),
         "chat": ExportTierInfo("Chat — the candidates as compact text", pasted=True),
         "report": ExportTierInfo("Report — that text under its provenance header", pasted=True),
+        "curl": ExportTierInfo("Curl — the best prompt as one call, ROW TEXT where the row stands", pasted=True),
+        "preset": ExportTierInfo("Preset — the call that stores it at OpenRouter under a name", pasted=True),
         "notebook": ExportTierInfo("Notebook — candidates.jsonl and its dataset card", pasted=False),
         "deploy": ExportTierInfo("Deploy — export.json", pasted=False),
-        "package": ExportTierInfo("Package — a skill folder for another agent", pasted=False),
     }
 )
 assert tuple(EXPORT_TIER_INFO) == get_args(ExportTier.__value__)
@@ -107,6 +109,20 @@ class ExportMeasurement(FrozenModel):
     ability: AbilityReading | UnreadAbility | None
 
 
+class SentRequest(FrozenModel):
+    """One send, whole: where it goes, the variable its key is read from, and the body, which holds no key."""
+
+    address: str
+    key_variable: str
+    body: dict[str, Any]
+
+    @property
+    def hosts(self) -> str:
+        """The hosts that alone may answer it, as a failure names them; empty where the gateway picks."""
+        order = self.body.get("provider", {}).get("order")
+        return f" on {' or '.join(order)}" if order else ""
+
+
 class PromptExport(_ProvModel):
     """One campaign's answer, self-describing. ``to_json()`` IS ``export.json``."""
 
@@ -125,6 +141,8 @@ class PromptExport(_ProvModel):
     prompts: dict[str, dict[str, str]]
     # Minus each node's rendered ``prompt``, which is ``prompts`` rendered.
     tuned_params: dict[str, dict[str, Any]]
+    # ``None`` where no single call answered a row; unset on a file written before it was kept.
+    request: SentRequest | None = None
     # The optimizer's own reading on the rows that chose it: not an estimate.
     measurement: ExportMeasurement
     # The deployment estimate: the same prompt on a bench set no optimizer node read.
@@ -168,18 +186,14 @@ def build_prompt_export(
     formula: str | None,
     own: OwnLevel,
     level: AbilityReading | UnreadAbility | None,
-    schema: PipelineSchema,
-    framing: TaskDecomposition,
-    demo: Sequence[Sample],
+    prompts: dict[str, dict[str, str]],
+    request: SentRequest | None,
     bench: BenchScore,
     spend: MeteredSpend,
 ) -> PromptExport:
     """*winner* may be the origin round: a campaign that never selected past it exports round 0."""
     election, head = winner.election, winner.head
     selected = None if election.selected is None else winner.vs_reference(election.selected)
-    # Framing splices in at render: the stored fields alone re-render a prompt nothing was scored on.
-    individual = head.individual
-    prompts = individual.scored_prompts(schema, framing, demo=demo)
     return PromptExport(
         artifact_version=EXPORT_ARTIFACT_VERSION,
         tool_version=tool_version,
@@ -191,7 +205,8 @@ def build_prompt_export(
         stop_reason=stop_reason,
         finished_at=finished_at,
         prompts=prompts,
-        tuned_params=_tuned_params(individual.pipeline_params),
+        tuned_params=strip_rendered_prompt(head.individual.pipeline_params).laid_nodes,
+        request=request,
         measurement=ExportMeasurement(
             round=winner.round,
             formula=formula,
@@ -239,5 +254,26 @@ def _delta(individual: OptSearchPoint, parent: OptSearchPoint | None) -> dict[st
     return {locus.name: value for locus, value in moved.items()}
 
 
-def _tuned_params(pipeline_params: PipelineParams | None) -> dict[str, dict[str, Any]]:
-    return {} if pipeline_params is None else strip_rendered_prompt(pipeline_params).laid_nodes
+def prompt_text(
+    prompts: Mapping[str, Mapping[str, str]],
+    params: Mapping[str, Mapping[str, Any]],
+    said: Sequence[str] = (),
+    *,
+    skill: bool = False,
+) -> str:
+    """The prompts as sent, no line of theirs wrapped: under what is *said* of them, a block a step, its settings then
+    its prompt; with nothing said, the prompts alone."""
+    cut = partial(wrap, width=59, break_long_words=False, break_on_hyphens=False)
+    lines, steps = [*chain.from_iterable(map(cut, said))], dict.fromkeys([*params, *prompts])
+    for step in steps:
+        rest = dict(params.get(step, {}))
+        model, provider = rest.pop("model", None), rest.pop("provider", None)
+        if len(steps) > 1 and rest:
+            lines.append(f"\nstep {step}")
+        lines += [] if model is None else cut(f"model {model}" + ("" if provider is None else f" on {provider}"))
+        lines += cut(", ".join(f"{key} {v if isinstance(v, str) else json.dumps(v)}" for key, v in rest.items()))
+        if (fields := prompts.get(step)) is not None:
+            if said or len(prompts) > 1:
+                lines.append(f"---- {step}: the {'skill file' if skill else 'prompt, as sent'} ----")
+            lines.append("\n\n".join(fields.values()))
+    return "\n".join(lines) + "\n"

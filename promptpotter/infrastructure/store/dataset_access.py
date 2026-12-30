@@ -85,7 +85,7 @@ def _holds_definition(directory: Path) -> bool:
 
 def definition_chain(dataset: ResolvedDataset) -> list[Path]:
     """The directories a definition is laid from, root first: the install's tier (its ``defaults.yaml``,
-    `campaign_defaults`'s one home), every directory strictly between the tier root and the leaf holding ``family.yaml``
+    `shipped_defaults`'s one home), every directory strictly between the tier root and the leaf holding ``family.yaml``
     or a ``dataset.yaml``, then the leaf; a plain directory between them is a path segment, never a layer. An account's
     own has no tier root, so it is its leaf over the defaults alone: no family lies under it."""
     return [dataset.install_root, *(d for d in _between(dataset) if _holds_definition(d)), dataset.directory]
@@ -181,11 +181,11 @@ def listing_card(dataset: ResolvedDataset) -> DatasetCard | None:
     return _card(cards[-1]) if cards else None
 
 
-def campaign_defaults(root: Root) -> dict[str, Any]:
-    """The shipped ``campaign`` defaults every upload's draft is laid over, as every install definition is."""
+def shipped_defaults(root: Root, section: Literal["campaign", "pipeline"]) -> dict[str, Any]:
+    """The shipped *section* every upload's draft is laid over, as every install definition is."""
     layer = _read_layer(root.install_datasets_root / DEFAULTS_FILE, definition_layer)
     assert layer is not None, "the wheel ships `defaults.yaml`"
-    return definition_section(layer, "campaign")
+    return definition_section(layer, section)
 
 
 def declared_pipelines(declaration: Mapping[str, Any]) -> dict[str, list[str]]:

@@ -1,7 +1,7 @@
 import logging
 import os
 import secrets
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Mapping
 from functools import partial
 from pathlib import Path, PurePosixPath
 from types import MappingProxyType
@@ -40,7 +40,6 @@ from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_standing import LiftLevels, lift_levels
 from promptpotter.domain.spend import Bills, Budget, CeilingMeter
 from promptpotter.domain.strict_model import filed_dump
-from promptpotter.domain.value_tree import ValueLeaf
 from promptpotter.infrastructure.holders import CycleHolder, holder_of, read_box
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
@@ -56,7 +55,6 @@ from promptpotter.infrastructure.store.io import (
     rmtree_robust,
     write_json,
     write_lock,
-    write_text,
 )
 from promptpotter.infrastructure.store.layout import (
     OLDER_RUNS_DIR,
@@ -751,20 +749,3 @@ class CampaignStore:
         )
         if last is None or last.model_dump(exclude={"timestamp"}) != record.model_dump(exclude={"timestamp"}):
             self.append(hop, record)
-
-    def write_optimized_surface(self, hop: CycleHop, leaves: Sequence[ValueLeaf]) -> None:
-        by_delivery: dict[str, list[ValueLeaf]] = {}
-        for leaf in leaves:
-            by_delivery.setdefault(leaf.delivery, []).append(leaf)
-        lines = [
-            "What this cycle optimizes: its axes, derived at run init from the pipeline's value tree.",
-            "The values they hold are this cycle's resolved_run record. A may-not-arrive channel",
-            "reaches the model only if it opens the artifact carrying the value.",
-        ]
-        for delivery in sorted(by_delivery):
-            group = by_delivery[delivery]
-            caveat = " · may-not-arrive" if group[0].may_not_arrive else ""
-            lines += ["", f"{delivery} — {group[0].visibility}{caveat}"]
-            lines += [f"  {leaf.path} ({leaf.kind}){'' if leaf.mutable else ' PINNED'}" for leaf in group]
-        lines.append("")
-        write_text(self.layout(hop).optimized_surface, "\n".join(lines))

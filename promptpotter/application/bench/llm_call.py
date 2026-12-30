@@ -8,7 +8,7 @@ from typing import Any, cast
 from pydantic import BaseModel
 
 from promptpotter.domain.arms import Replied
-from promptpotter.domain.failures import OptimizerPromptParseError
+from promptpotter.domain.failures import ReplyParseError
 from promptpotter.domain.optimizer_template import FilledPrompt, OptimizerPromptTemplate
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.records.llm_calls import REPLY_KINDS, FiledReply, LLMCallRecord, LLMCallStartRecord
@@ -17,7 +17,7 @@ from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.heartbeat import CallBeat, heartbeat
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.base import ChatMessage, ChatRequest, LLMResponse
-from promptpotter.infrastructure.llm.openai_compat import OpenAICompatibleClient, request_bound
+from promptpotter.infrastructure.llm.openai_compat import MAX_ROUND_TRIPS, OpenAICompatibleClient, request_bound
 from promptpotter.infrastructure.llm.registry import openai_compat_spec
 from promptpotter.infrastructure.llm.reuse_cache import Answered, LLMReuseCache
 from promptpotter.infrastructure.llm.send_failure import FailedSendError
@@ -50,9 +50,6 @@ _DEFAULT_TEMPERATURE = 0.0
 # Per round trip: the client's own httpx timeout is per-read-gap, so a slow stream never trips it.
 OPTIMIZER_CALL_DEADLINE_S: float = 180.0
 
-# The parse ladder inside `chat()` is a repair then a clean re-ask, each a whole round trip.
-_MAX_ROUND_TRIPS_PER_CALL = 3
-
 _REASONING_LEDGER_CAP = 4000
 
 
@@ -67,7 +64,7 @@ async def _chat_under_deadline(
     llm_client: OpenAICompatibleClient, request: ChatRequest, *, node_label: str
 ) -> LLMResponse:
     """Bounds the provider WORKING: held time (throttle, 5xx backoff) is given back."""
-    budget = SendBudget(OPTIMIZER_CALL_DEADLINE_S * _MAX_ROUND_TRIPS_PER_CALL, attempts=SEND_ATTEMPTS)
+    budget = SendBudget(OPTIMIZER_CALL_DEADLINE_S * MAX_ROUND_TRIPS, attempts=SEND_ATTEMPTS)
     try:
         async with budget.clock:
             with scoped(send_budget=budget):
@@ -106,10 +103,6 @@ class _Call:
         return keyed_client(self.provider)
 
 
-def _sampled_at(merged: NodeCall) -> float:
-    return _DEFAULT_TEMPERATURE if merged.temperature is None else merged.temperature
-
-
 def _announce(call: _Call) -> None:
     context, label = call.context, call.label
     prompt_chars = sum(len(m.get("content") or "") for m in call.request.messages)
@@ -144,7 +137,7 @@ def _call_record(
 ) -> LLMCallRecord:
     """Enough to rebuild the request beside what came back: the config, prompt and schema sent."""
     merged = call.merged
-    config = {"temperature": _sampled_at(merged), "route_order": call.request.route_order}
+    config = {"temperature": call.request.temperature, "route_order": call.request.route_order}
     keys = ("model", "max_tokens", "reasoning_effort", "top_p", "seed")
     asked = {"config": merged.model_dump(include=set(keys)) | config}
     asked |= trace_meta or {"messages": call.request.messages}
@@ -178,7 +171,7 @@ def _answered_record(call: _Call, answered: Answered, trace_meta: dict[str, Any]
 
 def _failed_record(call: _Call, failure: BaseException, trace_meta: dict[str, Any] | None) -> LLMCallRecord:
     """The reply text a failure carries: the last rung's where the repair ladder ran out, a refusal's body."""
-    parse = failure if isinstance(failure, OptimizerPromptParseError) else None
+    parse = failure if isinstance(failure, ReplyParseError) else None
     sent = failure.outcome if isinstance(failure, FailedSendError) else None
     refused = None if sent is None or sent.status is None else sent.detail
     said = {
@@ -202,18 +195,9 @@ def _request(
     response_model: type[BaseModel] | None,
     response_schema: dict[str, Any] | None = None,
 ) -> ChatRequest:
-    return ChatRequest(
-        messages=messages,
-        model=merged.answered_by()[1],
-        temperature=_sampled_at(merged),
-        max_tokens=merged.max_tokens,
-        response_model=response_model,
-        response_schema=response_schema,
-        reasoning_effort=merged.reasoning_effort,
-        top_p=merged.top_p,
-        seed=merged.seed,
-        route_order=merged.route_order,
-    )
+    if merged.temperature is None:
+        merged = merged.model_copy(update={"temperature": _DEFAULT_TEMPERATURE})
+    return ChatRequest.of(merged, messages, response_model=response_model, response_schema=response_schema)
 
 
 async def _asked(
@@ -274,7 +258,7 @@ async def call_bound(
         return Budget()
     messages = _messages(filled.compose(context.template), user_content)
     bound = await request_bound(home, spec, provider, _request(context.sent, messages, reply))
-    return bound.budget.times(_MAX_ROUND_TRIPS_PER_CALL)
+    return bound.budget.times(MAX_ROUND_TRIPS)
 
 
 async def answer[M: BaseModel](
@@ -285,7 +269,7 @@ async def answer[M: BaseModel](
     response_schema: dict[str, Any] | None = None,
     user_content: str | None = None,
 ) -> tuple[Replied[M], int]:
-    """With its schema repairs; every fault is one `OptimizerPromptParseError`, a reply its kind refuses included."""
+    """With its schema repairs; every fault is one `ReplyParseError`, a reply its kind refuses included."""
     template = filled.compose(context.template)
     call_id, answered = await _asked(
         _messages(template, user_content),
