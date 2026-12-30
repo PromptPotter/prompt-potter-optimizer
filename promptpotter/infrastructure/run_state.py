@@ -7,6 +7,7 @@ from pathlib import Path
 from promptpotter.domain.change import change_text
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import DECLARED, CycleState
+from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.phases import (
     LaunchStage,
     PauseCause,
@@ -102,10 +103,11 @@ def derive_run_state(
     # a run whose job has moved on or ended stands for that run alone.
     hold = holder.job.job_id if producing and holder is not None else None
     claimed = None if producing or holder is None or holder.job.job_id == own_job else holder.stage
-    # No producer on it: how its last claim ended unsaid by a run, as that job's release filed it; withdrawn, it was refused
-    # nothing.
+    # No producer on it: how its last launch ended before it started, as that job's release filed it. A pass is no launch,
+    # a run that started and died was refused nothing, and neither was one withdrawn.
     job = None if claimer is None else read_box(jobs_dir).jobs.get(claimer)
-    filed = None if producing or job is None or job.withdrawn else unsaid_ending(jobs_dir, job)
+    unstarted = job is not None and isinstance(job.holder, CampaignLaunch) and job.started_at is None
+    filed = None if producing or job is None or not unstarted or job.withdrawn else unsaid_ending(jobs_dir, job)
     declared = read_line(cycle_dir, DECLARED)
     state = read_run_state(
         last=declared.last,

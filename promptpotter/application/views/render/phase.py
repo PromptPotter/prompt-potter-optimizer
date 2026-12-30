@@ -130,14 +130,15 @@ def render_progress_table(rounds: Sequence[Round], series: LevelSeries, parts: G
 
 def round_verdict_basis(round_result: Round) -> list[str]:
     lines: list[str] = []
-    # The pair the round was decided on: its interval separates a resolved round from one that
+    # The pair the round was decided on: its test separates a resolved round from one that
     # resolved nothing, which read the same point.
     election = round_result.election
     if isinstance(pair := election.deciding_pair, ReadPair):
         stop = pair.coverage.state is CoverageState.SELECTED_BY_STOP
-        verdict = "clears 0" if pair.headline.separated else f"{YELLOW}spans 0 — not separated from the adopted{RESET}"
+        lift = pair.headline
+        verdict = lift.verdict if lift.separated else f"{YELLOW}{lift.verdict}{RESET}"
         lines.append(
-            f"decided on {fmt_coverage(pair.coverage)}, lift {pair.headline.estimate.text}"
+            f"decided on {fmt_coverage(pair.coverage)}, lift {lift.estimate.text}"
             + (", stopped before covering the adopted's cells" if stop else "")
             + f"  |  {verdict}"
         )

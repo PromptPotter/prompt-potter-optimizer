@@ -10,6 +10,7 @@ from promptpotter.application.bench.line import (
     cycle_bench,
     declare_line_bench,
     line_passes,
+    refuse_verify,
 )
 from promptpotter.application.commands.dispatcher import DispatchedToCycle
 from promptpotter.application.initialization.scoring_scope import open_diagnostic, verb_ledger
@@ -40,7 +41,7 @@ async def verify_candidate(dispatched: DispatchedToCycle[VerifyCandidatePayload]
     """Answers the graded pass, or what was already measured where that is every sample; its end
     keeps that answer, so a retry and its task's result read this pass, never a later one."""
     stores, at, payload = dispatched.dispatcher.stores, dispatched.at, dispatched.payload
-    held_out_pass.refuse_unverifiable(stores, at)
+    refuse_verify(stores, at)
     # Taken and opened HERE, not inside `verify_candidate`: the loop's saturation check calls that under its book, on
     # its own session.
     async with (

@@ -41,7 +41,7 @@ ROUND 3/10
   3   C3.3     14/50        57%     [29%, 82%]         57%        ---  (eliminated)
   ✓ C3.1: Won round 3: 74% against C2.1's 58% on 50 cells.
   · C3.3: Stopped after 14 of 50 cells. The optimizer's eliminator stopped buying it: a budget call, not a verdict on the idea.
-  decided on 50 shared, lift +16.0 pts [+4.0, +28.0]  |  clears 0
+  decided on 50 shared, lift +16.0 pts [+4.0, +28.0]  |  separated by the exact sign test
 ```
 
 What to read:
@@ -52,7 +52,7 @@ What to read:
   - **L3** — engaged when L2 also stalls; it replans the strategy
 - **`Cells`** — read it first: how many samples the candidate holds, over those asked of it where it holds fewer. A candidate cut at `14/50` is not comparable to one at `50`.
 - **The line per candidate** — why it won or did not (`domain/round.py::Election.why`), the sentence the page, the export and a host show too; `✓` marks the winner. The winner is the candidate with the largest gain over the best so far on the samples both answered, not the highest fitness column. A round that **crowned nobody and moved on** to its leader mutates it next, and is still measured against the best so far. A round an L2/L3 fork **moved the line** in never counts as an improvement.
-- **The `decided on` line** — how many cells the round was decided on, and the lift with its interval in its fitness part's unit (points where the formula is one matcher's call, score units otherwise). `spans 0` means the round did not really separate them.
+- **The `decided on` line** — how many cells the round was decided on, and the lift with its interval in its fitness part's unit (points where the formula is one matcher's call, score units otherwise). `not separated by` its test means the round did not really tell them apart, wherever the interval sits.
 
 Candidates are labelled `C0` for the origin and `C{round}.{n}` after it.
 

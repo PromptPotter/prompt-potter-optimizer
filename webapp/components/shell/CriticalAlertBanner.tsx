@@ -2,6 +2,7 @@ import { FailureLine, Said } from "@/components/ui";
 import { BACKEND_REACHABILITY_INFO, TONES, type Said as SaidRow } from "@/lib/api/types";
 import { healthRead, read } from "@/lib/api";
 import { cx } from "@/lib/cx";
+import { useStream } from "@/lib/live-stream";
 import { useBackend } from "@/lib/hooks/useConnector";
 import { failureOf, readyData, useRead } from "@/lib/hooks/useRead";
 import { connectionSaid, useViewedDashboard } from "@/lib/state/dashboard";
@@ -30,6 +31,7 @@ export function CriticalAlertBanner() {
   const connection = connectionSaid(
     address ? failureOf(dashRead) : (pointerFailure ?? registryFailure),
     goneAddress ? goneAddress.cause : !address ? "listing" : chosen ? "chosen" : "followed",
+    useStream((s) => s.lost),
   );
   const backend: SaidRow | null =
     health === null || health.status === "live"

@@ -6,7 +6,7 @@ from functools import partial
 from statistics import fmean
 from typing import TYPE_CHECKING, NamedTuple
 
-from promptpotter.application.jobs.launcher.admission import campaign_refusal
+from promptpotter.application.jobs.launcher.admission import admitted_budgets, campaign_refusal, resume_ask
 from promptpotter.application.pipeline_resolve import drawn_partition, resolved
 from promptpotter.application.run_stop import run_end
 from promptpotter.application.scoring.closed_rounds import closed_rounds, walked_rows
@@ -19,6 +19,7 @@ from promptpotter.domain.arms import BankedSearchPointError, Concluded, candidat
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import (
     BENCH_HEADLINE,
+    PASS_REFUSAL_INFO,
     BenchCurve,
     BenchReading,
     BenchScore,
@@ -38,6 +39,7 @@ from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import (
     BENCH_PASSES,
     LAUNCH_CLOCKS,
+    LINE_SPEND,
     ORIGIN_PAIRINGS,
     TIMELINES,
     CycleState,
@@ -89,6 +91,7 @@ from promptpotter.infrastructure.store.archive_queries import bench_reads
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import utcnow_iso
+from promptpotter.shared.errors import DiagnosticError
 from promptpotter.shared.measurement_context import MeasurementRole, RoleScope
 
 if TYPE_CHECKING:
@@ -674,29 +677,22 @@ async def bench_selection(
     return banked
 
 
-def _line(session: Session) -> list[CycleHop] | None:
-    line = session.store.campaigns.line(session.campaign.root_hop)
-    return line if line[-1] == session.hop else None
-
-
 def bank_campaign_result(
     session: Session, *, clock: LaunchClock, finished_at: str, optimizer_phases: frozenset[str]
 ) -> None:
-    """Once per launch, on the cycle holding the line as it ends: a rebased parent banks none."""
-    line = _line(session)
-    if line is None:
-        return
-    append_record(launch_clock_record(session.store, line, clock, finished_at, optimizer_phases))
+    """Once per launch, on the cycle holding its line as it ends: a rebased parent banks none."""
+    if session.store.campaigns.live_cycle(session.hop) == session.hop:
+        append_record(launch_clock_record(session.store, session.hop, clock, finished_at, optimizer_phases))
 
 
 def launch_clock_record(
-    stores: Stores, line: list[CycleHop], clock: LaunchClock, finished_at: str, phases: frozenset[str]
+    stores: Stores, hop: CycleHop, clock: LaunchClock, finished_at: str, phases: frozenset[str]
 ) -> LaunchClockRecord:
     return LaunchClockRecord(
         started_at=clock.started_at,
         finished_at=finished_at,
         clock=wall_clock_of(
-            stores.campaigns.read(line[0], TIMELINES),
+            stores.campaigns.read(hop, TIMELINES),
             started_at=clock.started_at,
             finished_at=finished_at,
             optimizer_phases=phases,
@@ -704,20 +700,15 @@ def launch_clock_record(
     )
 
 
-def line_launches(stores: Stores, campaign: Campaign) -> list[LaunchClockRecord]:
-    """Each cycle's OWN appends: a launch banks on the cycle holding the line as it ends."""
-    return stores.campaigns.read(campaign.root_hop, LAUNCH_CLOCKS)
-
-
 def line_outlay(session: Session, phases: frozenset[str]) -> LineOutlay:
-    """What the line has paid by now, and the worked seconds of each ended launch and of this one to now."""
-    stores, clock = session.store, held(run_scope().launch_clock, LaunchClock)
-    campaign = session.campaign
-    line = stores.campaigns.line(campaign.root_hop)
-    closing = launch_clock_record(stores, line, clock, utcnow_iso(), phases)
+    """What the search of the closing cycle's line has incurred by now, and the worked seconds of each launch it ended
+    and of this one to now."""
+    stores, hop, clock = session.store, session.hop, held(run_scope().launch_clock, LaunchClock)
+    spent = stores.campaigns.spend(hop, LINE_SPEND).spend.metered("search_incurred")
+    closing = launch_clock_record(stores, hop, clock, utcnow_iso(), phases)
     return LineOutlay(
-        search_usd=stores.campaigns.search_incurred_usd(campaign.root_hop),
-        worked_s=worked_seconds([*line_launches(stores, campaign), closing]),
+        search_usd=None if spent.floor else spent.usd,
+        worked_s=worked_seconds([*stores.campaigns.read(hop, LAUNCH_CLOCKS), closing]),
     )
 
 
@@ -739,7 +730,7 @@ async def _to_send_again(session: Session, sheet: CellSheet, point: JobSearchPoi
 
 
 async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin: OptSearchPoint) -> BenchPasses | None:
-    if _line(session) is None:
+    if session.store.campaigns.live_cycle(session.campaign.root_hop) != session.hop:
         return None
     held = line_passes(session.store, session.campaign)
     if held is not None and _answered(session, held.origin, origin_sp, [s.key for s in session.drawn.bench]):
@@ -857,15 +848,16 @@ def cycle_bench(
     return _read_bench(stores, at, passes, grader, line)
 
 
-def verify_refusal(stores: Stores, at: CampaignCycle) -> PassRefusal | None:
-    """Why `verify-candidate` on *at* is refused now, as its command and its offer say it. Read before the verify's own
-    pass holds the cycle, so any pass's lock is one in flight."""
-    if stores.campaigns.inner:
-        return PassRefusal.INNER
-    if (refused := _refused(stores, at.campaign)) is not None:
-        return refused
-    run = live_cycle_run(stores, at.hop)
-    return PassRefusal.IN_FLIGHT if run.passing else PassRefusal.SELECTING if run.selecting else None
+def refuse_verify(stores: Stores, at: CampaignCycle) -> None:
+    """What refuses `verify-candidate` on *at* now, its command and its offer alike, its admission's money included: it
+    sends as a launch does. Read before the verify's own pass holds the cycle, so any pass's lock is one in flight."""
+    refused = PassRefusal.INNER if stores.campaigns.inner else _refused(stores, at.campaign)
+    if refused is None:
+        run = live_cycle_run(stores, at.hop)
+        refused = PassRefusal.IN_FLIGHT if run.passing else PassRefusal.SELECTING if run.selecting else None
+    if refused is not None:
+        raise DiagnosticError(PASS_REFUSAL_INFO[refused])
+    admitted_budgets(stores, [resume_ask(stores, at)])
 
 
 def _refused(stores: Stores, campaign: Campaign) -> PassRefusal | None:

@@ -19,9 +19,8 @@ interface Cells {
   // The dataset its own cycle measured, never the viewed one's where the preset names another.
   datasetName: string | null;
   // `CellRow.candidate` joins `CellCandidate.key`. Served chronologically; bucket, never re-sort.
-  // Answered null where its cells are not there or not the reader's. Consumers MUST render its failure: an empty roster
-  // and a broken read spell the rows the same way.
-  read: ReadResult<CellsResponse | null>;
+  // Consumers MUST render its failure: an empty roster and a broken read spell the rows the same way.
+  read: ReadResult<CellsResponse>;
   // The roster's controls on its cycle. `rankedBy` moves on click, while every LABEL names the served
   // `order` until the rows land; the optimizer's picker runs on the dataset scope regardless of `scope`.
   view: SubjectView["cells"];
