@@ -16,7 +16,7 @@ from promptpotter.application.datasets.draft_build import (
 from promptpotter.application.datasets.draft_campaign import new_draft, owned_draft
 from promptpotter.application.datasets.draft_patch import laid_start
 from promptpotter.application.datasets.origin_readiness import OriginReadiness
-from promptpotter.application.intelligence.earned_blocks import pool_entries
+from promptpotter.application.intelligence.block_pool import pool_entries
 from promptpotter.application.jobs.launcher.admission import sends_on
 from promptpotter.application.pipeline_resolve import (
     Resolution,

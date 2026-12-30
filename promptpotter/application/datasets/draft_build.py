@@ -79,6 +79,9 @@ class HeldFile(StrictModel):
 
     filename: str
     rows_left_out: int = Field(description="How many inputs of the rows it quoted, which no model reads there.")
+    block_set: str | None = Field(
+        description="What `block_pool.active` names it by, where it is a set of prompt blocks; the model reads none of it."
+    )
 
 
 class SetupRow(Setting):
@@ -126,7 +129,7 @@ class DraftCampaignWire(StrictModel):
     proposals: list[RaisedCommand] = Field(description="What the upload's own rows propose, recomputed per read.")
     answer_terms_size: int = Field(description="A count: a library runs to tens of thousands.")
     files: list[HeldFile] = Field(
-        default_factory=list, description="The files its check-in's model reads beside the rows."
+        default_factory=list, description="The files handed in beside the rows, which its check-in's model reads."
     )
     active_steps: list[str] = Field(description="The chain this draft runs, in order.")
     connectors: list[ConnectorChoice] = Field(
