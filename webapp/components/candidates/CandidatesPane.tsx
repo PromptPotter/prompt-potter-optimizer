@@ -393,7 +393,7 @@ function LensCriterion({
           ) : null
         }
       />
-      <ApplyScenarioPanel address={address} isLive={isLive} fork={answers ? fork : null} />
+      <ApplyScenarioPanel isLive={isLive} fork={answers ? fork : null} />
     </>
   );
 }

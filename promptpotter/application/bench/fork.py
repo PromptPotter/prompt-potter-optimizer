@@ -11,7 +11,7 @@ from promptpotter.domain.arms import arm_name
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig, ConfigPatch
 from promptpotter.domain.command_kinds import MINT_FRESH
-from promptpotter.domain.command_payloads import ForkCyclePayload
+from promptpotter.domain.command_payloads import OpenForkDraftPayload
 from promptpotter.domain.cycle_config import CycleConfig, LaidSpan
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop, parent_address
 from promptpotter.domain.cycle_state import StandingRounds
@@ -198,8 +198,8 @@ def cut_run_fork(
     return fork
 
 
-def cut_operator_fork(stores: Stores, payload: ForkCyclePayload, own: LaidSpan) -> CycleHop:
-    """The operator's cut, on its *own* span as `launching.py::fork_lay` laid it."""
+def cut_operator_fork(stores: Stores, payload: OpenForkDraftPayload, own: LaidSpan) -> CycleHop:
+    """The operator's cut, on its *own* span as `fork_draft.py::fork_lay` laid it."""
     hop = payload.hop
     keep, at = payload.keep_rounds, payload.round
     ask = ForkSpec(
@@ -214,7 +214,7 @@ def cut_operator_fork(stores: Stores, payload: ForkCyclePayload, own: LaidSpan) 
     return cut_fork(stores, hop, at if keep else 0, ask, named=named_candidate(payload), own=own)
 
 
-def named_candidate(payload: ForkCyclePayload) -> RoundArm | None:
+def named_candidate(payload: OpenForkDraftPayload) -> RoundArm | None:
     if not payload.candidate_id:
         return None
     return RoundArm(round=payload.round, arm=ArmKey(payload.candidate_id))

@@ -10,8 +10,9 @@ from typing import Annotated, Any, Literal, TypeAliasType, Union, cast, get_args
 from pydantic import BaseModel, TypeAdapter
 
 from promptpotter.application.cycle_addressing import resolve_cycle, resolve_subject
-from promptpotter.application.datasets.draft_build import DraftCampaignWire, read_draft_wire
+from promptpotter.application.datasets.draft_build import DraftCampaignWire
 from promptpotter.application.datasets.draft_campaign import owned_draft
+from promptpotter.application.datasets.fork_draft import read_draft_wire
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle
@@ -32,6 +33,7 @@ from promptpotter.domain.command_payloads import (
     CommandAcceptedBody,
     CommandPayload,
     CyclePayload,
+    DiscardDraftPayload,
     DraftAddressed,
     DraftPayload,
     EditDraftCampaignPayload,
@@ -176,12 +178,17 @@ def addressed[P: CommandPayload](stores: Stores, payload: P) -> P:
 
 def _rungs(stores: Stores, payload: CommandPayload) -> list[str]:
     """The capabilities *payload* acts under, each named by its row and its payload alone: its kind's (a cancel's, the
-    command's it stops, so a stop never reaches past what its caller could have filed), and a start at depth, launched or
-    laid on its draft, the press's own."""
+    command's it stops, so a stop never reaches past what its caller could have filed; an act on a fork's draft, its
+    opening's), and a start at depth, launched or laid on its draft, the press's own."""
     kind = payload.kind
     if isinstance(payload, CancelPayload):
         filed = stores.commands.book().filing(payload.command_id)
         kind = kind if filed is None else filed.kind
+    elif (
+        isinstance(payload, DraftPayload | DiscardDraftPayload)
+        and (draft := stores.drafts.read_draft(payload.draft_id)) is not None
+    ):
+        kind = draft.acts_as(kind)
     start = payload.patch.start if isinstance(payload, EditDraftCampaignPayload) else payload
     if isinstance(start, LaunchPayload | StartPatch) and start.lookahead is not None:
         return [kind.capability, CommandKind.SET_SAMPLE_LOOKAHEAD.capability]

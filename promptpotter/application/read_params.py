@@ -34,7 +34,7 @@ from promptpotter.application.backend_listing import (
 from promptpotter.application.bulletins import AccountBulletins, account_bulletins
 from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import CommandReading, launched_jobs, owned_command, read_command
-from promptpotter.application.commands.launching import fork_preview, start_preview
+from promptpotter.application.commands.launching import start_preview
 from promptpotter.application.cycle_addressing import ActiveSessionResponse, followed_cycle, resolve_subject
 from promptpotter.application.cycle_files import FileContentResponse, FileScope, FilesResponse
 from promptpotter.application.cycle_reads import (
@@ -55,7 +55,9 @@ from promptpotter.application.cycle_reads import (
     stood_versions,
     view_cycle,
 )
-from promptpotter.application.datasets.draft_build import DraftReopenResponse, reopen_draft
+from promptpotter.application.datasets.draft_build import DraftReopenResponse
+from promptpotter.application.datasets.draft_campaign import owned_draft
+from promptpotter.application.datasets.fork_draft import reopen_draft
 from promptpotter.application.evidence.read import Evidence, evidence_logs, located, select_evidence
 from promptpotter.application.exhibit import exhibit_stores, read_stores
 from promptpotter.application.head_to_head_price import StartPreview
@@ -99,7 +101,6 @@ from promptpotter.application.pipeline_responses import (
     CampaignPipelineResponse,
     ConfigMapResponse,
     DatasetPipelineResponse,
-    ForkPreviewResponse,
     OptimizerRoster,
     campaign_config_map,
     optimizer_roster,
@@ -113,14 +114,15 @@ from promptpotter.application.views.measurement_log import CellsScope, cells_sco
 from promptpotter.application.views.render.export import ExportFiles
 from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.domain.cell_rows import Cell, CellsResponse
+from promptpotter.domain.checkin_draft import ForkBasis
 from promptpotter.domain.command_kinds import ReadKind, filable
 from promptpotter.domain.command_payloads import (
     CampaignAddressed,
     CycleAddressed,
     DraftAddressed,
-    ForkCyclePayload,
     MintCampaignPayload,
     StartCheckinPayload,
+    StartForkPayload,
 )
 from promptpotter.domain.cycle_paths import (
     CYCLE_ADDRESS_CHARS,
@@ -868,7 +870,9 @@ class StartPreviewParams(
     where the Start's read refuses; no LLM call is made and nothing is started."""
 
     async def answer(self, caller: Caller) -> StartPreview:
-        return await start_preview(caller.stores, StartCheckinPayload(draft_id=self.draft_id))
+        forks = isinstance(owned_draft(caller.stores, self.draft_id).basis, ForkBasis)
+        start = StartForkPayload if forks else StartCheckinPayload
+        return await start_preview(caller.stores, start(draft_id=self.draft_id))
 
 
 class MintPreviewParams(
@@ -907,28 +911,6 @@ class CampaignPipelineParams(
     def answer(self, caller: Caller) -> CampaignPipelineResponse:
         root = pipeline_subject(self.at, self.campaign_id).root_campaign_id
         return resolve_pipeline_at(read_stores(caller.stores, root), self.campaign_id, self.at)
-
-
-class ForkPreviewParams(
-    ForkCyclePayload,
-    ReadParams,
-    read=ReadKind.CYCLE_FORK_PREVIEW,
-    route="/cycles/{address}/fork-preview",
-    framing="hashed",
-    logs=_entries,
-    method="POST",
-):
-    """The `fork-cycle` press of this ask, with what the fork would meet: its steer's verdict on the
-    babysit path and its launch's refusal, asked without forking. The ask is the press's own field
-    set, its `start` as the editor holds it, whole.
-
-    A read despite the POST: nothing is written, and no capability is needed to ask.
-    """
-
-    def answer(self, caller: Caller) -> ForkPreviewResponse:
-        cycle = view_cycle(_addressed(caller, self.address), self.path)
-        asked = ForkCyclePayload(**{name: getattr(self, name) for name in ForkCyclePayload.model_fields})
-        return fork_preview(cycle.stores, cycle.hop, asked)
 
 
 class ConfigMapParams(

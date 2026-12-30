@@ -641,7 +641,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             (
                 NextAct(kind=CommandKind.START_RUN),
                 NextAct(kind=CommandKind.MINT_CAMPAIGN),
-                NextAct(kind=CommandKind.FORK_CYCLE),
+                NextAct(kind=CommandKind.OPEN_FORK_DRAFT),
             ),
         ),
         StopReason.BACKEND_UNREACHABLE: StopReasonInfo(
@@ -746,7 +746,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             "The run declined a value an optimizer wrote, as its words name it; the operator's "
             "input stands. Fork before the round to search past it, or change the optimizer.",
             False,
-            (NextAct(kind=CommandKind.FORK_CYCLE),),
+            (NextAct(kind=CommandKind.OPEN_FORK_DRAFT),),
         ),
         StopReason.BACKEND_ANSWER_REFUSED: StopReasonInfo(
             "Backend answer refused",

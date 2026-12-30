@@ -33,7 +33,6 @@ export interface CladogramCtx {
   isPicked: (n: RoundNodePos) => boolean;
   onPickCandidate: (n: RoundNodePos) => void;
   pins: readonly CladogramPin[];
-  invalidated?: ReadonlySet<string>;
   // `ViewedLineage.answered`.
   answered: boolean;
   levelOf: (n: RoundNodePos) => string;
@@ -57,7 +56,6 @@ const CandidateNode = memo(function CandidateNode({
   dimmed,
   alt,
   divergence,
-  invalidated,
   ink,
   d,
 }: {
@@ -69,7 +67,6 @@ const CandidateNode = memo(function CandidateNode({
   dimmed: boolean;
   alt: boolean;
   divergence: boolean;
-  invalidated: boolean;
   ink: string | null;
   d: Density;
 }) {
@@ -86,24 +83,19 @@ const CandidateNode = memo(function CandidateNode({
         retiredBy && "retired",
         alt && "mask-alt",
         divergence && "mask-divergence",
-        invalidated && "unknown",
         ink && "pinned",
       )}
       {...pressable(() => onPick(n))}
       aria-pressed={selected}
-      aria-label={`Round ${n.round} candidate ${n.label}, ${invalidated ? "unknown — a setting was changed at or above this point" : `${part} ${level}`}${verdict === null ? "" : `, ${verdict}`}${ink ? ", a pin Leader reads" : ""}${retiredBy ? ", retired — the run branched away and continued elsewhere" : ""}${divergence ? ", divergence point under the lens" : ""}${alt ? ", would be elected under the scoring lens" : ""}${dimmed ? ", counterfactual under the scoring lens" : ""}`}
+      aria-label={`Round ${n.round} candidate ${n.label}, ${part} ${level}${verdict === null ? "" : `, ${verdict}`}${ink ? ", a pin Leader reads" : ""}${retiredBy ? ", retired — the run branched away and continued elsewhere" : ""}${divergence ? ", divergence point under the lens" : ""}${alt ? ", would be elected under the scoring lens" : ""}${dimmed ? ", counterfactual under the scoring lens" : ""}`}
       style={{ cursor: "pointer" }}
     >
       <title>
-        {n.label} ·{" "}
-        {invalidated ? "unknown" : level}
-        {count && !invalidated ? ` (${count.label}: ${count.value})` : ""}
+        {n.label} · {level}
+        {count ? ` (${count.label}: ${count.value})` : ""}
         {n.node.facts.variations
           .map((v) => `\n${v.node} (${v.mode}): ${v.loci.join(", ") || "nothing"}`)
           .join("")}
-        {invalidated
-          ? "\na setting was changed here or above — nothing ran at that value, so this point's numbers describe a searchpoint it no longer is"
-          : ""}
         {verdict === null ? "" : `\n${verdict}`}
         {retiredBy
           ? `\n${retiredBy} — the run branched there and continued; kept as the record of what ran`
@@ -138,7 +130,7 @@ const CandidateNode = memo(function CandidateNode({
           className={cx("lineage-label", n.isWinner && "winner")}
           style={ink ? { fill: ink } : undefined}
         >
-          {n.label} {invalidated ? "?" : level}
+          {n.label} {level}
         </text>
       )}
       <rect
@@ -373,7 +365,6 @@ export function Forest({
                 dimmed={n.divergent}
                 alt={alternatives.has(n.candKey)}
                 divergence={n.divergence !== null}
-                invalidated={!!ctx.invalidated?.has(n.candKey)}
                 ink={inkOf(n)}
                 d={d}
               />

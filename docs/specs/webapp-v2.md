@@ -116,12 +116,11 @@ A new field goes to one of these three, by that rule.
    - `viewed` stays a hook, because it joins the address with the listing and the line's reads.
 3. **One keyed view store**, `viewState(subjectAddress)`, persisted per field, with a device scope beside the
    per-subject one.
-   - Per subject, it absorbs view memory, every owner-tagged slot, paging, the cells view and the point an open
-     Steer & fork draft edited.
+   - Per subject, it absorbs view memory, every owner-tagged slot, paging and the cells view.
    - The prefs go in its device scope.
    - It never holds a measurement, a mask or a lens.
-4. **Local state**, for a field's text until it commits. A check-in is its server draft, the roots and limits of its
-   start included.
+4. **Local state**, for a field's text until it commits. A check-in and a steered fork are each a server draft, the
+   roots and limits of its start included.
 
 Around these four:
 - **The mask is derived**: the address's lens, else the served mask.
@@ -164,8 +163,8 @@ Central pieces come first. Each served field lands in the step whose client-side
   - 44px boxes.
   - Pulse and tweens sit under `prefers-reduced-motion`.
   - No CSS anchor positioning.
-- **The `?` rule.** No number stays alive under a changed setup (`lib/state/lineage.tsx::useWithdrawn`). When
-  config-edit goes, the Steer & fork draft becomes what feeds it.
+- **A changed setup is a draft of its own.** An edit is made on the setup page, which shows no measured number of
+  another setup, so none stays alive under one.
 - **Tests.** Only facts [`../../tests/CLAUDE.md`](../../tests/CLAUDE.md) § When a test exists admits, and their count
   falls. The Leader + pins pane is looked at by eye at phone width first, on the private screenshot harness.
 - **The rest.**

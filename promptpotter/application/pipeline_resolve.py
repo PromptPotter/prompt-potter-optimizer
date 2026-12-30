@@ -40,7 +40,7 @@ from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignRunsWi
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig
 from promptpotter.domain.cell_bindings import CellBinding, bound
 from promptpotter.domain.change import moved_value
-from promptpotter.domain.checkin_draft import DatasetBasis, DraftBasis, DraftFile, UploadBasis
+from promptpotter.domain.checkin_draft import DatasetBasis, DraftBasis, DraftFile, ForkBasis, UploadBasis
 from promptpotter.domain.connector import PROBE_WORKLOAD
 from promptpotter.domain.cycle_config import CycleConfig, LaidSpan, is_node_knob
 from promptpotter.domain.cycle_paths import CycleHop
@@ -307,6 +307,10 @@ def basis_source(stores: Stores, basis: DraftBasis, edit: Mapping[str, Any]) -> 
         case DatasetBasis(dataset=name):
             dataset = runnable_definition(resolve_dataset(stores.dataset_roots, name))
             return DraftSource(dataset, dataset.owner, dataset.endpoint, edit, stores.root)
+        case ForkBasis():
+            raise OperatorInputError(
+                "this draft is a fork's: it runs its campaign's backend, and `start-fork` starts it."
+            )
         case _:
             assert_never(basis)
 

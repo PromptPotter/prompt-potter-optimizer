@@ -243,7 +243,7 @@ def _registered(
 
 
 def _infer_param_types(declared: dict[str, str], param_keys: list[str], node_config: NodeCall) -> dict[str, str]:
-    """Covers config-only keys too: the steer panel renders them, so their widget kind must resolve."""
+    """Covers config-only keys too: a fork's setup renders them, so their widget kind must resolve."""
     laid = node_config.laid_keys()
     config_only = [k for k in laid if k not in param_keys]
     for param in (*param_keys, *config_only):
