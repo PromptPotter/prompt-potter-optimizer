@@ -20,7 +20,6 @@ from promptpotter.application.bench.line import (
     read_curve,
 )
 from promptpotter.application.initialization.open_cycle import (
-    EnteredCycle,
     close_init,
     completing,
     drain_cycle,
@@ -57,14 +56,16 @@ from promptpotter.domain.stop import CycleResult, RunEnd
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import SpendBook, require_spend_book
 from promptpotter.infrastructure.run_scope import held, run_scope, scoped
+from promptpotter.infrastructure.store.cycle_log import append, declare_stop
 from promptpotter.infrastructure.store.io import write_text
 from promptpotter.infrastructure.store.layout import CycleLayout
+from promptpotter.infrastructure.store.read_model import Projecting
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import utcnow_iso
 
 
 def close_cycle(
-    cycle: Cycle | None, session: Session, end: RunEnd, *, entered: EnteredCycle, stops: str | None
+    cycle: Cycle | None, session: Session, end: RunEnd, *, entered: Projecting, stops: str | None
 ) -> CycleResult:
     """THE close of a cycle, where every end of it converges: what it banks, then its stop, then
     the drain of what it *entered*. *cycle* is ``None`` where its loop never opened; *stops* is the job whose run
@@ -123,12 +124,12 @@ def close_cycle(
             bank_campaign_result(session, clock=clock, finished_at=finished_at, optimizer_phases=selected.phases)
         if STOP_REASON_INFO[end.reason].outcome is not StopOutcome.PAUSED:
             # A pause leaves the cycle ACTIVE: the PAUSED it declares stays the last declaration read.
-            store.append(session.hop, CycleFinalRecord(final=final))
+            append(session.store, session.hop, CycleFinalRecord(final=final))
         if stops is not None:
             # A rebase's cut filed its stop in the step that moved its job off it (`bench/fork.py::cut_run_fork`).
             # Its hold closes at its job's exit, past the drain (`opening.py::Opening`).
             stop = run_stop_record(session, end, job_id=stops, kept=NOTHING_METERED if cycle is None else cycle.aside)
-            store.declare_stop(session.hop, stop, error=end.error)
+            declare_stop(session.store, session.hop, stop, error=end.error)
         return result
     finally:
         drain_cycle(session, entered)
@@ -154,8 +155,8 @@ def launch_scope(session: Session, clock: LaunchClock) -> Iterator[None]:
 
 
 async def open_line(
-    origin: Concluded, *, session: Session, entered: EnteredCycle, mode: RunMode
-) -> tuple[Cycle, EnteredCycle]:
+    origin: Concluded, *, session: Session, entered: Projecting, mode: RunMode
+) -> tuple[Cycle, Projecting]:
     """The line's cycle, INIT open for `close_init`, and what it entered: a fork run init took is a cycle of its own."""
     cycle, fork = await open_line_cycle(origin, session=session, mode=mode)
     if fork is not None:
@@ -171,7 +172,7 @@ def _cut_rebase_fork(session: Session, rebase_req: RebaseRequest, learned: dict[
     its line has left; its working state is what the optimizer *learned* on the line up to the fire that asked for the
     fork, since the cut rewinds the line, never that. A re-election is the round it hangs from, so the line continues
     from the arm a layer named. Untaken: `onto_fork` takes it."""
-    store = session.store.campaigns
+    store = session.store
     cut = rebase_req.fork_from_round
     hung = rebase_req.hangs_from
     picked = hung.election.selected if hung is not None else None
@@ -182,13 +183,13 @@ def _cut_rebase_fork(session: Session, rebase_req: RebaseRequest, learned: dict[
         named=None if picked is None else RoundArm(round=cut - 1, arm=picked),
         rebased=rebase_req.config,
     )
-    branch = hung or store.standing_rounds(fork, moment=None).rounds[cut - 1]
-    store.append(fork, branch.restated(branch.optimizer_state.model_copy(update={"slices": learned})))
+    branch = hung or store.campaigns.standing_rounds(fork, moment=None).rounds[cut - 1]
+    append(store, fork, branch.restated(branch.optimizer_state.model_copy(update={"slices": learned})))
     return fork
 
 
 async def _run_line(
-    origin: Concluded, *, session: Session, entered: EnteredCycle, mode: RunMode, job_id: str
+    origin: Concluded, *, session: Session, entered: Projecting, mode: RunMode, job_id: str
 ) -> tuple[Session, CycleResult]:
     """Each cycle of *job_id*'s line to its close, onto the fork a rebase cut until one ends it, the last it
     *entered* released on every exit. Answers the session the line ENDED on: run init may fork it."""
@@ -257,7 +258,7 @@ async def _run_line(
             mode = mode.model_copy(update={"from_round": None})
             session, entered = await onto_fork(session, entered, onto)
     finally:
-        entered.release()
+        entered.close(drain=False)
 
 
 def job_run_mode(stores: Stores, job: Job) -> RunMode:
@@ -277,7 +278,7 @@ def job_run_mode(stores: Stores, job: Job) -> RunMode:
 
 def _start(
     session: Session, opening: Opening, sink: Callable[[str], None] | None
-) -> tuple[LaunchClock, RunMode, EnteredCycle]:
+) -> tuple[LaunchClock, RunMode, Projecting]:
     """START, then the cycle's entry, in one step: the launch's clock IS its job's START line, its monotonic read
     beside it; its mode read first, where a raise is still a refusal."""
     mode = job_run_mode(session.store, opening.job_registry.known(opening.job_id))
@@ -330,4 +331,4 @@ async def run_job(
                 return session, ended
         finally:
             # Whatever path exits; the line released each cycle it moved onto (a second close is none).
-            entered.release()
+            entered.close(drain=False)

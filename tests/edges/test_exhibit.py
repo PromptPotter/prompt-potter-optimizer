@@ -21,6 +21,7 @@ from promptpotter.config import settings as settings_mod
 from promptpotter.domain.checkin_draft import DatasetBasis
 from promptpotter.domain.cycle_paths import CycleHop, encode_cycle_path
 from promptpotter.domain.records.money import PricedKeyRecord
+from promptpotter.infrastructure.store.cycle_log import append, mint_cycle
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import NotFoundError
 from promptpotter.shared.identity import OWNER_COMMAND_CAPABILITIES, default_identity
@@ -63,18 +64,18 @@ def test_a_followers_exhibit_reads_the_exhibit_and_nothing_else_of_the_host(
     host.drafts.write_draft(drafted)
     assert cycle.folds(Caller(follower))[0].version == validator, "the host's draft moved it"
     fed = cycle_reads.feed_versions(follower)["store:exhibit"]
-    host.campaigns.append(other, PricedKeyRecord(priced_key="elsewhere"))
+    append(host, other, PricedKeyRecord(priced_key="elsewhere"))
     assert cycle_reads.feed_versions(follower)["store:exhibit"] == fed, (
         "another host campaign's append moved the exhibit's subject"
     )
-    host.campaigns.append(hop, PricedKeyRecord(priced_key="here"))
+    append(host, hop, PricedKeyRecord(priced_key="here"))
     moved = cycle_reads.feed_versions(follower)["store:exhibit"]
     assert moved.n > fed.n, "the exhibit's own append left its subject standing"
     # The inner tree key is flat: an address naming a private host cycle under the exhibit splices none of it in.
     inner = CycleHop(campaign_id="innerds__20260101-000000", cycle_id="inner-cycle-0")
     for outer in (hop, other):
         minted_inner_tree(host, outer.campaign_id, outer.cycle_id)
-        inner_tree(host, (outer,)).campaigns.mint_cycle(inner)
+        mint_cycle(inner_tree(host, (outer,)), inner)
 
     def viewed(*below: CycleHop) -> object:
         return CycleFilesParams(address=encode_cycle_path((hop, *below))).viewed(Caller(follower))

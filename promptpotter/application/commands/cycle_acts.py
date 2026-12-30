@@ -31,9 +31,10 @@ from promptpotter.domain.command_payloads import (
 )
 from promptpotter.domain.dashboard_rows import ArmedCaps
 from promptpotter.domain.phases import ARMS_NO_GATE, LOOKAHEAD_NO_RUN, PAUSE_NO_RUN, SKIP_NO_WALK, RunPhase
-from promptpotter.domain.records.lineage import ArmAct
+from promptpotter.domain.records.lineage import ArmAct, ArmActRecord
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.spend import MONEY_AXES
+from promptpotter.infrastructure.store.cycle_log import append
 from promptpotter.infrastructure.store.io import Listening, read_yaml
 from promptpotter.shared.errors import ConflictError, CycleBusyError, NotFoundError, OperatorInputError
 from promptpotter.shared.identity import acting_principal
@@ -72,7 +73,7 @@ def change_run_limits(dispatched: DispatchedToCycle[ChangeRunLimitsPayload]) -> 
         sends=campaign_sends(stores, at) if change.budget.named & MONEY_AXES else (),
     )
     if changed:
-        stores.campaigns.act(at.hop, ArmAct.SET_LIMITS)
+        append(stores, at.hop, ArmActRecord(act=ArmAct.SET_LIMITS))
     return current_caps(stores, at.hop)
 
 

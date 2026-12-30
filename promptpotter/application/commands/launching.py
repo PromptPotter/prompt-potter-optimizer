@@ -84,13 +84,14 @@ from promptpotter.domain.draft_edit import LookaheadPress, RootStart, StartAsked
 from promptpotter.domain.fork import ForkTrigger
 from promptpotter.domain.job import CampaignLaunch, Job, LaunchCommand, Slot
 from promptpotter.domain.money_admit import LaunchAsk, ProviderSend
-from promptpotter.domain.records.lineage import ArmAct
+from promptpotter.domain.records.lineage import ArmAct, ArmActRecord
 from promptpotter.domain.records.run_wiring import PayersRecord
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.run_handles import PressWait
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import Budget, key_said
 from promptpotter.infrastructure.run_scope import scoped
+from promptpotter.infrastructure.store.cycle_log import append
 from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments
 from promptpotter.infrastructure.store.io import await_lock, make_dirs
 from promptpotter.infrastructure.store.stores import Stores
@@ -202,9 +203,8 @@ class _Resume(_Start[StartRunPayload]):
     def making(self, planned: Sequence[Planned]) -> Iterator[Sequence[LaunchAsk]]:
         """The keys it names are its cycle's from here, where its job and every later read of it finds them."""
         if named := self.payload.keys:
-            campaigns = self.stores.campaigns
-            filed = cycle_config(self.stores, campaigns.campaign_cycle(self.payload.hop)).config.keys
-            campaigns.append(self.payload.hop, PayersRecord(keys=filed | named))
+            filed = cycle_config(self.stores, self.stores.campaigns.campaign_cycle(self.payload.hop)).config.keys
+            append(self.stores, self.payload.hop, PayersRecord(keys=filed | named))
         yield [each.ask for each in planned]
 
 
@@ -645,7 +645,7 @@ def job_act(program: object | None = None) -> JobAct:
                 and ArmAct.FORK not in stores.campaigns.read(hop, ARM_ACTS)
             ):
                 # Whichever launch first runs it spends the arm's ceiling, so the campaign leaves its comparison.
-                stores.campaigns.act(hop.model_copy(update={"cycle_id": arm}), ArmAct.FORK)
+                append(stores, hop.model_copy(update={"cycle_id": arm}), ArmActRecord(act=ArmAct.FORK))
             if (parent := await asyncio.to_thread(untaken_parent, stores, hop)) is not None:
                 await _taken(dispatcher, parent, hop, command.door)
             yield session

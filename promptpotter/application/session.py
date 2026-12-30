@@ -1,10 +1,10 @@
 """The run context: a ``Launch``, what a door opened (its stores, backend client, read and bank); a
 ``Session``, that launch bound to one cycle, always, scoring under what its own resolution derives. A
 fork is a new ``Session``. Init writes both frozen and nothing writes either after: a run's handles
-ride its `run_scope.py::RunScope`, the cycle it entered its `open_cycle.py::EnteredCycle`."""
+ride its `run_scope.py::RunScope`, the cycle it entered its `open_cycle.py::enter_cycle`'s hold."""
 
 import functools
-from collections.abc import Callable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field, fields, replace
 from typing import Any, Self
 
@@ -27,7 +27,7 @@ from promptpotter.domain.l4.cells import InnerCells, Seat
 from promptpotter.domain.paired_reading import instrument_of
 from promptpotter.domain.phases import SELF_PAUSE_CAUSE, StopOutcome, StopReason, stop_reason_outcome
 from promptpotter.domain.pipeline_params import PipelineParams
-from promptpotter.domain.records.lineage import ArmAct
+from promptpotter.domain.records.lineage import ArmAct, ArmActRecord
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.passes import FoldBasisRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
@@ -43,7 +43,7 @@ from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.llm.spend_book import spend_counts
 from promptpotter.infrastructure.llm.wallet import cells_paid_by
 from promptpotter.infrastructure.run_scope import run_scope
-from promptpotter.infrastructure.store.read_model import Projection
+from promptpotter.infrastructure.store.cycle_log import append, write_resolved_run
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError, OperatorInputError
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -175,7 +175,7 @@ class Session(Launch):
         own = self.bound_resolution.cycle.spans[-1].bound
         if own is not None and own != self.store.campaigns.read(self.hop, last(EvaluatorBoundRecord, CYCLE)):
             # The basis seated here too, so the round that closes the selection closes on it.
-            self.store.campaigns.append(self.hop, own, FoldBasisRecord(basis=self.basis))
+            append(self.store, self.hop, own, FoldBasisRecord(basis=self.basis))
 
     def record_resolved_run(self) -> None:
         """The launch's roster, filed whole, and whether it moved off the standing one: equal documents
@@ -195,7 +195,8 @@ class Session(Launch):
                 refused = Refusal.of(err)
             else:
                 moved = was != panel.measured_values(self.store)
-        self.store.campaigns.write_resolved_run(
+        write_resolved_run(
+            self.store,
             self.hop,
             self.pipeline_read,
             experiment=doc,
@@ -206,7 +207,7 @@ class Session(Launch):
 
     def act(self, act: ArmAct) -> None:
         """decisions.md § 0005: the act is banked on the cycle, and every run it scores after is capped at B."""
-        self.store.campaigns.act(self.hop, act)
+        append(self.store, self.hop, ArmActRecord(act=act))
 
     @property
     def campaign_id(self) -> str:
@@ -304,20 +305,3 @@ def inner_spawn_of(session: Session) -> InnerSpawnContext:
         return InnerSpawnContext(stores=session.store)
     cells, definitions = panel.resolved(session.store)
     return InnerSpawnContext(session.store, cells, definitions, panel.search_rows)
-
-
-# What every cycle a run enters projects past its dashboard's checkout, in the order its line reaches them, the
-# line's readout first (on the session, its sink and the parent readout a fork's continues): completed by
-# registration (`maintenance/landing.py::complete_registries`), so run init imports none of the layers that own them.
-type LineReadout = Callable[[Session, Callable[[str], None] | None, Projection | None], Projection]
-_CYCLE_PROJECTIONS: list[tuple[LineReadout, tuple[Callable[[Session], Projection], ...]]] = []
-
-
-def project_every_cycle(readout: LineReadout, *made: Callable[[Session], Projection]) -> None:
-    _CYCLE_PROJECTIONS[:] = [(readout, made)]
-
-
-def cycle_projections() -> tuple[LineReadout, tuple[Callable[[Session], Projection], ...]]:
-    if not _CYCLE_PROJECTIONS:
-        raise RuntimeError("a cycle's projections are read before the landing registered them")
-    return _CYCLE_PROJECTIONS[0]

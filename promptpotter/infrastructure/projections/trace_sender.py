@@ -4,10 +4,9 @@ where the last send of it stopped. What a viewer missed waits on the ledger, who
 import logging
 import re
 import threading
-from collections.abc import Callable
 from functools import cached_property
 from pathlib import Path
-from typing import Any, ClassVar, NamedTuple
+from typing import ClassVar, NamedTuple
 
 from pydantic import TypeAdapter
 
@@ -167,10 +166,6 @@ class MlflowTrace(_SentTrace):
     viewer = Mlflow
 
 
-def viewer_projections() -> list[Callable[[Any], Projection]]:
-    """Each named viewer's projection, made on a session."""
-
-    def on(kind: type[_SentTrace]) -> Callable[[Any], Projection]:
-        return lambda session: kind(session.store, session.store.campaigns.cycle_dir(session.hop))
-
-    return [on(kind) for kind in (LangfuseTrace, MlflowTrace) if kind.viewer in named_viewers()]
+def viewer_projections() -> list[type[_SentTrace]]:
+    """Each named viewer's: a run's own, since a line filed outside one waits for no viewer."""
+    return [kind for kind in (LangfuseTrace, MlflowTrace) if kind.viewer in named_viewers()]
