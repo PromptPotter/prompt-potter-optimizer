@@ -601,7 +601,7 @@ class CycleState:
             if isinstance(record.act, MeasureOpened):
                 self._round(live or 0).rows_ran = record.act.rows
         # A cycle's last moment is its newest record's, whichever fold takes it.
-        facts = self._facts._replace(updated_at=record.timestamp)
+        facts = self._facts._replace(updated_at=max(self._facts.updated_at, record.timestamp))
         self._facts = _fact(facts, cast("_CycleFact", record)) if isinstance(record, _FACTS) else facts
         if isinstance(record, FlightRecord | RunPhaseRecord):
             self._waiting = record.waiting if isinstance(record, FlightRecord) else None
