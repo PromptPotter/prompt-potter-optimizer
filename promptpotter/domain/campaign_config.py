@@ -283,8 +283,8 @@ class CampaignConfig(StrictModel):
         "under the ceiling once its origin is measured; as it ends it offers them at that price, and the operator asks "
         "for them (`held-out`), raises the limit, or skips them. `at_end`: the origin's pass at launch, the next one's "
         "price set aside, and the selection's once the run ends. "
-        "`every_adoption`: as `at_end`, and the end grades every selection the line adopted, one pass each, so the "
-        "line's held-out curve reads. No round is graded on the bench, so no selection reads the test set."
+        "`every_adoption`: as `at_end`, and the end grades every selection the line adopted, one pass each. "
+        "No round is graded on the bench, so no selection reads the test set."
     )
     keys: Annotated[dict[str, str], Knob(Estimand.SPEND)] = Field(
         default_factory=dict,

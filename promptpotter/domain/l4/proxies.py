@@ -9,7 +9,7 @@ from pydantic.fields import FieldInfo
 
 from promptpotter.domain.cell_bindings import CellBinding, at_origin
 from promptpotter.domain.l4.inner_facts import InnerCellFacts, SeriesGap
-from promptpotter.domain.paired_reading import READING_STATE_INFO, Estimate
+from promptpotter.domain.paired_reading import READING_STATE_INFO, Estimate, ReadingState, ReadPair
 from promptpotter.domain.phases import StopOutcome, StopReason, stop_reason_outcome
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import ThetaCaveat, withheld
@@ -27,9 +27,8 @@ class OuterSampleProxies(FrozenModel):
 
     # 1 where the optimizer prompt spoiled the inner run (`floor_reason`): no lift was measured.
     floored: Literal[0, 1]
-    # The standing selection's headline on the cell's held-out rows minus the origin's on the same
-    # rows, averaged over the round budget (`BenchCurve.area`'s estimate): what ranks and separates
-    # outer cells. ``None`` on a floored cell.
+    # The headline of the prompt the run ended on over its origin's, paired on the cell's held-out rows
+    # (`BenchScore.vs_origin`): what ranks and separates outer cells. ``None`` on a floored cell.
     held_out_lift: Estimate | None
 
     @model_validator(mode="after")
@@ -45,7 +44,7 @@ OUTER_PROXY_KEYS: tuple[str, ...] = tuple(OuterSampleProxies.model_fields)
 INNER_RESULT_KEY = "final_ranking"
 # The facts no term names (the θ series and its reason): columns a reader shows, never a ranked term.
 INNER_FACTS_KEY = "inner"
-# The per-row matrix the held-out area reads (`BenchCurve.rows`), banked whole on the cell's row.
+# By held-out row, the origin's grade and that of the prompt the run ended on, banked whole on the cell's row.
 BENCH_ROWS_KEY = "bench_rows"
 # The content id of the campaign the cell ran (`inner/spawn.py::inner_campaign_id`): what it is and the edits laid
 # on it, never where it ran, which its reader finds by the cycle that bought the answer.
@@ -61,23 +60,21 @@ def _term(
 # The `promptpotter` connector's cell bindings (`Connector.cell_bindings`): its ranked terms, then what it reports.
 INNER_CELL_BINDINGS: tuple[CellBinding, ...] = (
     _term("floored", "1 where the optimizer prompt spoiled the inner campaign, else 0."),
-    _term("held_out_lift", "The inner campaign's mean lift over its origin on its held-out rows."),
+    _term("held_out_lift", "The lift over its origin the inner campaign ended on, on its held-out rows."),
     _term("held_out_origin", "The inner origin's headline on the held-out rows."),
-    _term("held_out_final_lift", "The held-out lift the inner campaign ended on."),
     _term("final_lift", "The paired fitness lift over its origin the inner campaign ended on."),
     _term("peak_lift", "The best paired fitness lift over its origin the inner campaign reached."),
     _term("rounds", "Rounds the inner campaign ran.", unit="rounds", factor=at_origin("rounds")),
     _term("round_budget", "Rounds the inner campaign was allowed.", unit="rounds"),
     _term("search_usd_at_most", "What the inner campaign's search incurred, at most.", unit="usd"),
     _term(INNER_FACTS_KEY, "The inner campaign's facts no ranked term names: its θ series and its reason.", "many"),
-    _term(BENCH_ROWS_KEY, "The per-row matrix the held-out area reads, banked whole.", "many"),
+    _term(BENCH_ROWS_KEY, "Per held-out row, the origin's grade and the last prompt's, banked whole.", "many"),
     _term(INNER_CAMPAIGN_KEY, "The content id of the campaign the cell ran.", "text"),
 )
 
 # Each reported key's `InnerCellFacts` field: the fact rides ONCE, under the key, never in `inner`.
 _FACT_OF_KEY: dict[str, str] = {
     "held_out_origin": "bench_origin_level",
-    "held_out_final_lift": "bench_final_lift",
     "final_lift": "final_lift",
     "peak_lift": "peak_lift",
     "rounds": "rounds_ran",
@@ -204,9 +201,6 @@ def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
     origin = None if held is None else held[0]
     levels = [] if held is None else held[1]
     padded = _held_forward(levels, result)
-    curve = result.final.curve
-    bench_origin = None if curve is None else curve.origin
-    bench_last = curve.levels[-1] if curve is not None and curve.levels else None
     lifts = _ladder_lifts(result)
     return InnerCellFacts(
         final_lift=None if lifts is None else lifts[0],
@@ -215,10 +209,7 @@ def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
         series_reason=series_reason(result),
         rounds_ran=result.n_rounds_after_origin,
         round_budget=result.final.round_budget,
-        bench_origin_level=bench_origin,
-        bench_final_lift=None
-        if bench_origin is None or bench_last is None
-        else _unspread(bench_last.value - bench_origin.value, bench_last.unit),
+        bench_origin_level=None if result.bench.origin is None else result.bench.origin.level,
         search_usd_at_most=result.spend.searched.at_bound.usd,
         nodes_called=sorted({key.node for key in result.spend.own}),
     )
@@ -294,8 +285,8 @@ def floor_words(stop: StopReason, spent: int) -> str:
 
 def compute_outer_proxies(result: CycleResult, rounds: Sequence[Round]) -> OuterSampleProxies:
     """A floor is scored by the formula reading `floored`, never by a lift nobody measured. Past
-    it, a SUCCESS ``StopOutcome`` or an upstream-owned abort is a measurement, its area read over
-    the rounds it ran: any other cut-short run reads flawless to every aggregate."""
+    it, a SUCCESS ``StopOutcome`` or an upstream-owned abort is a measurement, of the prompt it ended
+    on: any other cut-short run reads flawless to every aggregate."""
     if floor_reason(result, rounds) is not None:
         return OuterSampleProxies(floored=1, held_out_lift=None)
     outcome = stop_reason_outcome(result.end.reason)
@@ -306,11 +297,14 @@ def compute_outer_proxies(result: CycleResult, rounds: Sequence[Round]) -> Outer
             "its trajectory was cut short by something the optimizer prompt does not own",
             spent={},
         )
-    curve = result.final.curve
-    state = result.bench.state if curve is None else curve.state
-    if curve is None or curve.area is None:
-        raise CellUnscoreableError(f"its held-out area reads {state}: {READING_STATE_INFO[state].sentence}", spent={})
-    return OuterSampleProxies(floored=0, held_out_lift=curve.area.estimate)
+    pair, own = result.bench.vs_origin, result.bench.origin
+    if isinstance(pair, ReadPair):
+        return OuterSampleProxies(floored=0, held_out_lift=pair.headline.estimate)
+    if pair.state is ReadingState.SAME_INDIVIDUAL and own is not None and own.level is not None:
+        # It ended on its origin: one pass is both sides, so the lift is 0 as measured.
+        return OuterSampleProxies(floored=0, held_out_lift=_unspread(0.0, own.level.unit))
+    said = f"its held-out lift reads {pair.state}: {READING_STATE_INFO[pair.state].sentence}"
+    raise CellUnscoreableError(said, spent={})
 
 
 class PanelPrecision(FrozenModel):

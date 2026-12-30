@@ -9,8 +9,8 @@ two samples, two outer rounds of two variants.
 `dataset.yaml::campaign` and `dataset.yaml::panel` beside this file carry those numbers; the real
 start's are `research/datasets/promptpotter-self/family.yaml::panel`'s and, for every size it leaves out, potter's own defaults.
 
-At one cell PoBB can never reach its elimination floor of four, so nothing is ever eliminated
-and the outer δ ruler never warms. At two inner rounds `held_out_lift` averages one adoption. At
+At one cell PoBB can never reach its elimination floor, so nothing is ever eliminated
+and the outer δ ruler never warms. At
 two samples the inner θ is noise, at two held-out rows the scored lift is a coin, and one held-out
 seat grades the outer crown on one cell. **Every number this emits is an artefact of that geometry.**
 
