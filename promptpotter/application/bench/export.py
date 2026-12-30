@@ -45,7 +45,7 @@ def _request(stores: Stores, connector: Connector, point: JobSearchPoint) -> Sen
     row = Sample(id=0, query="ROW TEXT", ground_truth=None)
     provider, request = one_call(connector.wire_adapter(row, point.pipeline_params))
     ceiling = remembered_ceiling(stores.root.home, request.model, provider, tuple(request.route_order or ()) or None)
-    return sent_request(spec, provider, request, ceiling) if (spec := openai_compat_spec(provider)) else None
+    return sent_request(openai_compat_spec(provider), request, ceiling)
 
 
 def best_prompt(stores: Stores, at: CampaignCycle, *, alone: bool = False) -> str | None:

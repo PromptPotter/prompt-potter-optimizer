@@ -31,7 +31,10 @@ class _DeclaredLaunch(NamedTuple):
 
 
 _DECL: dict[str, Any] = {
-    "pipeline": {"connector": "termnorm", "nodes": {"llm_only": {"config": {"model": "openai/gpt-oss-20b:nitro"}}}},
+    "pipeline": {
+        "connector": "termnorm",
+        "nodes": {"llm_only": {"config": {"provider": "openrouter", "model": _MODELS[0]}}},
+    },
     "campaign": {"optimization": {"degradation_threshold": 0.4}},
 }
 

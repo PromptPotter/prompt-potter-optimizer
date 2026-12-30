@@ -50,7 +50,7 @@ from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import send_pacing
 from promptpotter.infrastructure.llm.openai_compat import PROVIDER_REQUEST_PARAMS
 from promptpotter.infrastructure.llm.pricing import BUNDLED_PATH, UPSTREAM_URL, RatesFile, compute_usd
-from promptpotter.infrastructure.llm.registry import default_routes, keyed_specs, openai_compat_spec, providers
+from promptpotter.infrastructure.llm.registry import client_providers, default_routes, keyed_specs, openai_compat_spec
 from promptpotter.infrastructure.llm.spend_book import SpendBook, bound_book
 from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.infrastructure.llm.wallet import account_stores
@@ -237,14 +237,7 @@ def _priced(request: httpx.Request, model: str, body: dict[str, Any], *, reports
     """What `USAGE` costs on *model* on the provider whose wire *request* is: production's rate
     table, or on OpenRouter, where it *reports* a cost, the world's own bill for *body*."""
     host = urlsplit(str(request.url)).netloc
-    provider = next(
-        (
-            p
-            for p in providers()
-            if (spec := openai_compat_spec(p)) is not None and urlsplit(spec.base_url).netloc == host
-        ),
-        None,
-    )
+    provider = next((p for p in client_providers() if urlsplit(openai_compat_spec(p).base_url).netloc == host), None)
     if provider == "openrouter":
         listing = openrouter_endpoints(model)
         return _openrouter_bill(body, listing) if reports else None

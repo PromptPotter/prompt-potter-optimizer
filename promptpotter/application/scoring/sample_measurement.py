@@ -453,8 +453,7 @@ async def point_bound(session: Launch, point: JobSearchPoint, samples: Sequence[
         return await cell_bound(session, params)
     home, laid = session.store.root.home, [interpolate_pipeline_params(params, s.model_dump()) for s in samples]
     asked = [one_call(connector.wire_adapter(sample, sent)) for sample, sent in zip(samples, laid, strict=True)]
-    specs = [(spec, provider, request) for provider, request in asked if (spec := openai_compat_spec(provider))]
-    bound = SendBound.dearest([await request_bound(home, *call) for call in specs])
+    bound = SendBound.dearest([await request_bound(home, openai_compat_spec(at), at, request) for at, request in asked])
     return None if bound is None else bound.times(MAX_ROUND_TRIPS)
 
 
