@@ -18,10 +18,10 @@ from promptpotter.application.scoring.replies import ask
 from promptpotter.application.scoring.sample_measurement import emit_replayed_step_tokens, measure_sample
 from promptpotter.application.session import Session
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
-from promptpotter.domain.arms import degradation_reading
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.evaluator import Evaluator, GraderAsk
+from promptpotter.domain.failures import NurseOwner, RunHealthStop
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.measurement_provenance import grade_answer
 from promptpotter.domain.paired_reading import MeasuredPass, PassArm
@@ -40,7 +40,7 @@ from promptpotter.domain.records.provider import Flight
 from promptpotter.domain.scoring import CellSheet, GradedCell, MeasuredCell
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
-from promptpotter.domain.validators import BrokenSignal, StopRule, StopSignal
+from promptpotter.domain.validators import StopRule, StopSignal
 from promptpotter.infrastructure.heartbeat import CellBeat, heartbeat
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import HeldOut, bound_book
@@ -56,8 +56,6 @@ from promptpotter.shared.measurement_context import MeasurementRole
 
 MAX_CONSECUTIVE_ERRORS: int = 3
 
-SCORING_ERROR_ABORT = "scoring_error_abort"
-
 _ABORTS_AT_ONCE: dict[ErrorCategory, WalkEnd] = {
     ErrorCategory.CLIENT: WalkEnd.CLIENT_ERROR,
     ErrorCategory.PARAMETER_REFUSED: WalkEnd.PARAMETER_REFUSED,
@@ -72,7 +70,7 @@ class WalkOutcome:
     """A decided walk: ``ended_on`` is ``None`` once it took every cell."""
 
     ended_on: WalkEnd | None = None
-    stop_signal: StopSignal | None = None
+    stop_signal: StopSignal | RunHealthStop | None = None
 
 
 @dataclass
@@ -304,7 +302,7 @@ class Walk:
         return self.sheet.fault(self.results[-1])
 
     @property
-    def signal(self) -> StopSignal | None:
+    def signal(self) -> StopSignal | RunHealthStop | None:
         """An end in ``_BREAKS`` is a CANDIDATE-scoped signal, never the round's."""
         outcome = self.outcome
         if outcome is None:
@@ -313,16 +311,13 @@ class Walk:
             return outcome.stop_signal
         # An abort pads no synthetic tail, so the row that aborted the walk is the last error.
         real_errors = [cell.facts for cell in self.results if cell.facts.charged]
-        return BrokenSignal(
-            check_name=SCORING_ERROR_ABORT,
-            outcome="broken",
-            check_result=degradation_reading(
-                source=SCORING_ERROR_ABORT,
-                degraded_count=len(real_errors),
-                total_scored=len(self.results),
-                warning_types=Counter(str(facts.error_category) for facts in real_errors),
-                dominant_warning=str(real_errors[-1].error),
-            ),
+        most = Counter(facts.error_category for facts in real_errors).most_common(1)[0][0]
+        return RunHealthStop(
+            source="scoring_error_abort",
+            dominant_warning=str(real_errors[-1].error),
+            degraded_count=len(real_errors),
+            total_scored=len(self.results),
+            owner=NurseOwner.OPERATOR if most in (ErrorCategory.CLIENT, ErrorCategory.PIPELINE) else NurseOwner.L1,
         )
 
     def view(self) -> WalkView:

@@ -8,7 +8,7 @@ from promptpotter.domain.arms import ARM_END_INFO, Broken, Concluded, Cut, Measu
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.change import ChangedFrom, change_text
 from promptpotter.domain.connector import MeasuredUnit, unit_count
-from promptpotter.domain.failures import failure_text
+from promptpotter.domain.failures import NurseOwner, failure_text
 from promptpotter.domain.fitness_fold import ArmFold, FoldBasis
 from promptpotter.domain.paired_reading import level_said
 from promptpotter.domain.scoring import GradedCell
@@ -95,11 +95,12 @@ def individual_summary(
         said = wrap(f"{mark} {elimination.reason}", _REASON_WIDTH, subsequent_indent="  ")
         detail_lines += [f"{ink}{line}{RESET}" for line in said]
     elif isinstance(cut, Broken):
-        degrad = cut.degradation
-        tag = "fatal" if degrad["fatal"] else f"{degrad['degraded_rate']:.0%} degraded"
+        read = cut.failure
+        fatal = read.owner is NurseOwner.OPERATOR and not read.aborted
+        tag = "fatal" if fatal else f"{read.degraded_rate:.0%} degraded"
         detail_lines.append(
-            f"{YELLOW}✂ broken ({degrad['source']}) q{degrad['degraded_count']}/{degrad['total_scored']}{RESET}  {tag} "
-            f" ({degrad['dominant_warning']})"
+            f"{YELLOW}✂ broken ({read.source}) q{read.degraded_count}/{read.total_scored}{RESET}  {tag} "
+            f" ({read.dominant_warning})"
         )
     elif isinstance(cut, Refused):
         detail_lines.append(f"{YELLOW}✂ refused: {cut.parameter}{RESET}")

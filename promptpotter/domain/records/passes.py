@@ -8,7 +8,7 @@ from pydantic import AfterValidator, Field, model_validator
 from promptpotter.domain.bench import BenchReading, BenchScore, BenchSubject
 from promptpotter.domain.cycle_paths import ArmKey, CycleHop
 from promptpotter.domain.fitness_fold import FoldBasis
-from promptpotter.domain.paired_reading import PairedReading, ReadingState
+from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.scoring import LedgerCell
@@ -115,18 +115,6 @@ class BenchScoredRecord(CycleRecord):
 
     record_type: Literal["bench_scored"] = "bench_scored"
     bench: BenchScore
-
-
-class OriginBenchPairedRecord(CycleRecord):
-    """A line's origin bench pass read over another campaign's (`other`) on the one bench set, under this line's
-    evaluator: filed as the later of the two banks, so no read pairs the two passes again. Two lines that
-    never filed one never had their origins paired: unread, never alike."""
-
-    record_type: Literal["origin_bench_paired"] = "origin_bench_paired"
-    other: str
-    part: str = Field(description="The part the reading's headline reads: this line's `fitness` role's.")
-    part_id: str = Field(description="That part's closure id: another id re-reads.")
-    reading: PairedReading
 
 
 class FoldBasisRecord(CycleRecord):
