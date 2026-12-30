@@ -73,6 +73,8 @@ class CommandCall[P: CommandPayload]:
     idempotency_key: str = field(default_factory=lambda: uuid.uuid4().hex)
     command_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     door: Door = field(kw_only=True)
+    # A host program's own name (`CommandRecord.client`).
+    client: str | None = field(default=None, kw_only=True)
     here: bool = field(default=False, kw_only=True)
     slot: Literal["machine", "host"] = field(default="machine", kw_only=True)
     no_wait: bool = field(default=False, kw_only=True)
@@ -460,6 +462,8 @@ class CommandDispatcher:
                 act_digest=act_digest,
                 issued_by=acting_principal(self.stores.identity),
                 token_id=self.stores.identity.token_id,
+                door=call.door,
+                client=call.client,
                 subject=subject,
                 filer=filer,
             )

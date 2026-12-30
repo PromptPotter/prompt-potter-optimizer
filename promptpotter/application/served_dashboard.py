@@ -665,7 +665,7 @@ def served_dashboard(
         check = checked.get((MeasurementRole.VERIFY, arm.key))
         acts = [verify(row, spent, acting.get(arm.key))]
         if skipped is not None and arm.key == skipped.key:
-            says = "Accept the partial score, keep running; marks it babysat"
+            says = "Accept the partial score, keep running; marks it hands-on"
             acts.append(
                 Act(kind=CommandKind.SKIP_SEARCHPOINT, sends=acts[0].sends, label=f"Skip {arm.label}", says=says)
             )

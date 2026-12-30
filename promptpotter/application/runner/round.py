@@ -47,7 +47,7 @@ from promptpotter.domain.phase_acts import CountFact, MeasureOpened, ProposeClos
 from promptpotter.domain.phases import CampaignPhase, StopReason
 from promptpotter.domain.pipeline_schema import INITIAL_POPULATION
 from promptpotter.domain.records.decision import PanelCoverage, PanelGatePass, decision
-from promptpotter.domain.records.lineage import ArmAct, GeneSourcesRecord
+from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, GeneSourcesRecord
 from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord
 from promptpotter.domain.records.run_phase import ArmsGate, PhaseRecord, Running, RunPhaseRecord
 from promptpotter.domain.refusal import Refusal
@@ -146,7 +146,8 @@ async def operator_arms(ctx: RoundContext, drafts: list[Proposal]) -> list[Propo
         arms = [*(drafts[idx] for idx in asked.keep), *authored]
         # Recorded and banked BEFORE the ack: a producer lost between them re-reads the answer, and the run
         # boundary files the press the bank names applied.
-        session.act(ArmAct.SUBMIT_ARMS)
+        if len(asked.keep) < len(arms) or len(arms) < len(drafts):
+            append_record(ArmActRecord(act=ArmAct.SUBMIT_ARMS, round=ctx.round_num, command_id=command_id))
         bank_proposals(ctx, arms, command_id=command_id)
         run_control().take_submission(command_id)
         return arms

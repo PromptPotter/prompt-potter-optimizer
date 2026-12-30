@@ -44,7 +44,6 @@ from promptpotter.domain.arms import Elimination
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.cycle_paths import ArmKey
-from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.evaluator import ROW_SELECTIONS, PartReading, PartText
 from promptpotter.domain.optimizer_state import StatePart
 from promptpotter.domain.phase_acts import Coupling, RowsRan
@@ -91,9 +90,6 @@ class Race(Eliminator):
 
     kind: ClassVar[NodeKind] = NodeKind.ELIMINATOR
 
-    def limits(self, selected: SelectedOptimizer) -> tuple[OptimizerLimit, ...]:
-        return self.test.limits(self.name, selected)
-
     def round_facts(self, selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
         return self.test.round_facts(self.name, selected, closing)
 
@@ -121,10 +117,6 @@ class Test:
         self.node, self.block_size, self.n_cells = ctx.node, panel.block_size, len(panel.order)
         # The walks the last decision left racing.
         self.racing = 0
-
-    @classmethod
-    def limits(cls, _node: str, _selected: SelectedOptimizer) -> tuple[OptimizerLimit, ...]:
-        return ()
 
     @classmethod
     def round_facts(cls, _node: str, _selected: SelectedOptimizer, _closing: ClosingRound) -> list[OptimizerFact]:
@@ -899,16 +891,6 @@ class PBestTest(Test):
         self._round_theta = None if seated is None else seated[0]
         # The field borrows none of those rows: the adopted walks the round's own beside the arms, which the round
         # banks as its reading, so a replay re-reads the field the live check read.
-
-    @classmethod
-    def limits(cls, node: str, selected: SelectedOptimizer) -> tuple[OptimizerLimit, ...]:
-        """ε binds only the P(best) stop; the crown's bound is the selector's admission, served as its own."""
-        knobs = selected.knobs_of(node, PoBBKnobs)
-        if knobs.stops_on != "p_best":
-            return ()
-        return (
-            OptimizerLimit(node=node, knob="epsilon", label="PoBB ε on P(best)", value=knobs.epsilon, integer=False),
-        )
 
     @classmethod
     def round_facts(cls, node: str, selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:

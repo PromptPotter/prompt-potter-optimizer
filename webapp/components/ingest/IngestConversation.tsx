@@ -202,7 +202,8 @@ export function IngestComposer() {
       attachLabel="Attach files: your rows, and anything that says how the task is done"
       attachDisabled={flow.busy}
       tools={<ComposerTools />}
-      under={onRun ? null : <GoalLine />}
+      // An open setup says it in its Scoring step.
+      under={onRun || flow.served ? null : <GoalLine />}
     />
   );
 }
