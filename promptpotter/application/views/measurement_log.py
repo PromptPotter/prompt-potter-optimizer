@@ -251,7 +251,7 @@ def cycle_hard_samples(stores: Stores, hop: CycleHop, rounds: list[Round], confi
     """A cycle's scale, folded off its ledger: its closed rounds read on the scale its last close's level series was
     read on, re-fit. It resolves nothing: the caller hands the closed rounds and config it already holds."""
     if not cycle_dir_for(stores.base_dir, hop).exists():
-        raise NotFoundError(f"Cycle '{hop.campaign_id}/{hop.cycle_id}' not found")
+        raise NotFoundError(f"Cycle '{hop.address}' not found")
     knobs = config.optimization
     bank = cycle_bank(stores, hop) if rounds else Bank.of(())
     series = stores.campaigns.standing_rounds(hop, moment=None).level_series

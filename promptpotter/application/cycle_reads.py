@@ -69,7 +69,7 @@ class ViewedCycle:
 
 
 def _not_found(hop: CycleHop) -> NotFoundError:
-    return NotFoundError(f"Cycle '{hop.campaign_id}/{hop.cycle_id}' not found")
+    return NotFoundError(f"Cycle '{hop.address}' not found")
 
 
 def view_cycle(stores: Stores, path: CyclePath) -> ViewedCycle:

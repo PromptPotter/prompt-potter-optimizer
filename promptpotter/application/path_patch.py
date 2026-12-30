@@ -1,29 +1,60 @@
 """The dotted-path grammar a door spells a patch in: each ``PATH`` walks a model's own fields, so every bound is the
-model's. The CLI's ``--set`` and ``--root`` lay their pairs through it."""
+model's. The CLI's ``--set`` and ``--root`` and a host's settings lay their pairs through it."""
 
 import contextlib
+import heapq
 import json
 import re
 import shlex
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Iterator, Sequence
+from difflib import SequenceMatcher
 from enum import StrEnum
 from types import UnionType
 from typing import Annotated, Any, Literal, Union, get_args, get_origin
 
 from pydantic import BaseModel
 
+from promptpotter.domain.campaign_config import ConfigPatch
 from promptpotter.domain.command_payloads import ROOT_GRAMMAR, SET_GRAMMAR
-from promptpotter.domain.draft_edit import RootStart
+from promptpotter.domain.draft_edit import EditDraftPatch, RootStart
 from promptpotter.domain.layer_fold import wire_value
+from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.shared.errors import OperatorInputError
 
+# The models a host writes as one map, each setting's path to its value.
+SETTINGS: tuple[type[BaseModel], ...] = (EditDraftPatch, ConfigPatch, CycleStart, RootStart)
 
-def path_patch(model: type[BaseModel], sets: Iterable[tuple[str, str]]) -> dict[str, Any]:
+
+class Typed(str):
+    """A value typed at a terminal, read by the field it is laid at; any other is laid as it is."""
+
+
+def path_patch(model: type[BaseModel], sets: Iterable[tuple[str, Any]]) -> dict[str, Any]:
     """Each ``(PATH, VALUE)`` laid by *model*'s own dotted paths."""
     body: dict[str, Any] = {}
     for path, raw in sets:
         _lay(body, model, path.split("."), raw, path)
     return body
+
+
+def opened(annotation: object, value: Any) -> Any:
+    """A host's *value* for a field typed *annotation*, each of `SETTINGS` in it laid from its paths."""
+    for member in _members(annotation):
+        if member in SETTINGS and isinstance(value, dict):
+            return path_patch(member, value.items())
+        if get_origin(member) is list and isinstance(value, list):
+            return [opened(get_args(member)[0], item) for item in value]
+    return value
+
+
+def _nested(annotation: object) -> list[type[BaseModel]]:
+    return [m for m in _members(annotation) if isinstance(m, type) and issubclass(m, BaseModel)]
+
+
+def _paths(model: type[BaseModel]) -> Iterator[str]:
+    for name, info in model.model_fields.items():
+        nested = _nested(info.annotation)
+        yield from (f"{name}.{path}" for inner in nested for path in _paths(inner)) if nested else (name,)
 
 
 def _words(member: object) -> tuple[object, ...]:
@@ -40,12 +71,16 @@ def _members(annotation: object) -> list[object]:
     return [] if annotation is type(None) else [annotation]
 
 
-def _laid(into: object, annotation: object, rest: list[str], raw: str, path: str) -> Any:
+def _laid(into: object, annotation: object, rest: list[str], raw: Any, path: str) -> Any:
     """*raw* laid at *rest* under a field typed *annotation*: a model by its fields, a mapping by
-    any key, ``Any`` as it comes; at the leaf ``null`` clears, text keeps *raw*, or what it holds where it is one JSON
-    string whole, a closed set naming the word keeps it, and ``Any`` keeps a word that is no JSON for its
-    own model to judge."""
+    any key, ``Any`` as it comes; at the leaf of a `Typed` one ``null`` clears, text keeps *raw*, or what it holds
+    where it is one JSON string whole, a closed set naming the word keeps it, and ``Any`` keeps a word that is no JSON
+    for its own model to judge."""
     members = _members(annotation)
+    if not rest and not isinstance(raw, Typed):
+        if isinstance(raw, dict) and (nested := _nested(annotation)):
+            raise OperatorInputError(f"{path!r} is set by the paths under it: {', '.join(_paths(nested[0]))}.")
+        return opened(annotation, raw)
     if not rest:
         if raw == "null":
             return None
@@ -61,7 +96,7 @@ def _laid(into: object, annotation: object, rest: list[str], raw: str, path: str
             said = f"{raw!r} is none of {', '.join(map(str, words))}" if words else exc
             raise OperatorInputError(f"{path}: {said}") from None
     for member in members:
-        if isinstance(member, type) and issubclass(member, BaseModel):
+        if member in _nested(annotation):
             return _lay(into if isinstance(into, dict) else {}, member, rest, raw, path)
         if get_origin(member) is dict or member is Any:
             value_type = get_args(member)[1] if member is not Any else Any
@@ -72,27 +107,31 @@ def _laid(into: object, annotation: object, rest: list[str], raw: str, path: str
     raise OperatorInputError(f"{path!r} reaches past a field that takes a value.")
 
 
-def _lay(body: dict[str, Any], model: type[BaseModel], path: list[str], raw: str, whole: str) -> Any:
+def _lay(body: dict[str, Any], model: type[BaseModel], path: list[str], raw: Any, whole: str) -> Any:
     head, *rest = path
     info = model.model_fields.get(head)
     if info is None:
+        asked = ".".join(path)
         if model.model_config.get("extra") != "allow":
+            under = [(p.split(".")[-1] == path[-1], SequenceMatcher(None, asked, p).ratio(), p) for p in _paths(model)]
+            near = (whole.removesuffix(asked) + p for *_, p in heapq.nlargest(3, under))
             raise OperatorInputError(
-                f"{whole!r} names no field of {model.__name__}: {head!r} is not one of {', '.join(model.model_fields)}."
+                f"{whole!r} names no field of {model.__name__}: {head!r} is not one of {', '.join(model.model_fields)}. "
+                f"Nearest: {', '.join(near)}. A `draft`'s `setup` rows and a campaign's `config-map` say what each takes."
             )
         # A node's own key, its dots included.
-        head, rest = ".".join(path), []
+        head, rest = asked, []
     body[head] = _laid(body.get(head), Any if info is None else info.annotation, rest, raw, whole)
     return body
 
 
-def set_pairs(sets: Sequence[str]) -> list[tuple[str, str]]:
+def set_pairs(sets: Sequence[str]) -> list[tuple[str, Typed]]:
     pairs = []
     for item in sets:
         path, sep, raw = item.partition("=")
         if not sep:
             raise OperatorInputError(f"expected {SET_GRAMMAR}, got {item!r}.")
-        pairs.append((path.strip(), raw.strip()))
+        pairs.append((path.strip(), Typed(raw.strip())))
     return pairs
 
 

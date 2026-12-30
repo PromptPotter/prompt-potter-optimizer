@@ -374,10 +374,10 @@ class BenchOffer(FrozenModel):
 
     def commands(self, campaign_id: str) -> str:
         """The three answers, each as a terminal types it."""
-        potter, on = "python -m promptpotter", f"--campaign {campaign_id}"
+        potter = "python -m promptpotter"
         return (
-            f"Run the test: `{potter} held-out {on}`. Raise the limit and search on: "
-            f"`{potter} resume {on} {RAISED_LIMIT_INFO[self.raises].flag}`. Skip the test: `{potter} held-out {on} --skip`."
+            f"Run the test: `{potter} held-out {campaign_id}`. Raise the limit and search on: `{potter} resume "
+            f"{campaign_id} {RAISED_LIMIT_INFO[self.raises].flag}`. Skip the test: `{potter} held-out {campaign_id} --skip`."
         )
 
 
@@ -448,7 +448,7 @@ def bench_said(bench: BenchScore, campaign_id: str) -> Said:
             detail=f"lift {' · '.join(lifts) or '—'}; origin → {pick.graded_text}, {pick.n} of {bench.bench_size} rows",
         )
     refused = "" if bench.refusal is None else PASS_REFUSAL_INFO[bench.refusal]
-    ask = f"`python -m promptpotter held-out --campaign {campaign_id}`"
+    ask = f"`python -m promptpotter held-out {campaign_id}`"
     if bench.refusal is PassRefusal.IN_FLIGHT:
         value, detail = "running", refused
     elif bench.state is ReadingState.PENDING:

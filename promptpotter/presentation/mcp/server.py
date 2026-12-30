@@ -161,8 +161,8 @@ async def _update(session: HostSession, _ctx: Ctx, params: UpdateTaskParams) -> 
     return types.EmptyResult()
 
 
-def _answered(name: str, answer: HostAnswer) -> types.CallToolResult:
-    structured = host_surface.host_tool(name).structured(answer.value)
+def _answered(answer: HostAnswer) -> types.CallToolResult:
+    structured = answer.value if isinstance(answer.value, dict) else {"result": answer.value}
     return types.CallToolResult(content=_text(answer.value), structured_content=structured)
 
 
@@ -206,7 +206,6 @@ def host_server(session: HostSession) -> Server[Any]:
                     name=tool.name,
                     description=tool.description,
                     input_schema=tool.input_schema(),
-                    output_schema=None if tool.as_task else tool.output_schema(),
                     # Optional: a call accepting no task gets the handle as its answer.
                     execution=types.ToolExecution(task_support="optional") if tool.as_task else None,
                     # A command may touch the world past this box (a provider's key): the default.
@@ -226,7 +225,7 @@ def host_server(session: HostSession) -> Server[Any]:
             # The tool's answer, so the model reading it can correct its call.
             return types.CallToolResult(content=_text(Refusal.of(exc).model_dump(mode="json")), is_error=True)
         if answer.task is None:
-            return _answered(params.name, answer)
+            return _answered(answer)
         task = _task_json(answer.task)
         if _claims_task(ctx):
             return {"resultType": "task", "task": task}
@@ -246,7 +245,7 @@ def host_server(session: HostSession) -> Server[Any]:
             asked.add(outcome.key)
             if asks and (answer := await _asked(ctx, outcome)) is not None:
                 await _rpc_answer(session, answer)
-        return _answered(*outcome)
+        return _answered(outcome)
 
     async def cancel_task(_ctx: Ctx, params: types.CancelTaskRequestParams) -> types.CancelTaskResult:
         task = await _rpc_answer(session, host_surface.CancelTask(params.task_id))

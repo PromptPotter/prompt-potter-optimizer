@@ -247,13 +247,15 @@ def lookahead_from_args(args: argparse.Namespace) -> LookaheadPress | None:
     return OperatorInputError.validating(LookaheadPress, press if abreast is None else {**press, "abreast": abreast})
 
 
-# A cycle's address, the active one's where a terminal names none (`cycle_target`).
-ACTIVE_CAMPAIGN = Arg(
-    CycleAddressed.cli_spelling("campaign_id"),
+# What a terminal names a run by (`cycle_target`).
+ADDRESS = Arg(
+    CycleAddressed.cli_spelling("address"),
+    nargs="?",
     default="",
-    help="Campaign id, 6-hex suffix, or unambiguous prefix (default: the active one).",
+    help="The run, as its page shows it: `campaign::cycle`, or a campaign alone for the cycle its line stands on; an L4 "
+    "inner run's follows its owner's address and a `~`. Each id may be a prefix, or a campaign's 6-hex suffix "
+    "(default: the latest launch).",
 )
-ACTIVE_CYCLE = Arg(CycleAddressed.cli_spelling("cycle_id"), default="", help="Cycle id (default: the active one).")
 
 
 def _declare(parser: argparse.ArgumentParser, args: Iterable[Arg]) -> None:
@@ -347,6 +349,8 @@ def _field_args(model: type[CliSpelled], name: str, field: FieldInfo) -> tuple[A
     if spelled.startswith("-"):
         held = {"required": True} if field.is_required() else {"default": argparse.SUPPRESS}
         return (Arg(spelled, dest=name, **held, **spec),)
+    if not field.is_required():
+        return (Arg(spelled, nargs="?", default=argparse.SUPPRESS, **spec),)
     if annotation is str and not any(getattr(m, "min_length", 0) for m in field.metadata):
         # `''` is a value here, and PowerShell drops an empty argument before argparse sees it.
         return (Arg(spelled, nargs="?", default="", **spec),)
@@ -361,12 +365,10 @@ def _model_args(model: type[CliSpelled], *skip: str) -> tuple[Arg, ...]:
 
 
 def _addressed(model: type[CliSpelled], *, implied: bool = True) -> tuple[Arg, ...]:
-    """*model*'s arguments, a cycle's address as the terminal names one: the active cycle's
-    unless not *implied*."""
-    if not issubclass(model, CycleAddressed):
+    """*model*'s arguments, a cycle's address the latest launch's where it is *implied* and left unsaid."""
+    if not implied or not issubclass(model, CycleAddressed):
         return _model_args(model)
-    cycle = ACTIVE_CYCLE if implied else Arg(*ACTIVE_CYCLE.flags, required=True)
-    return (ACTIVE_CAMPAIGN, cycle, *_model_args(model, *CycleAddressed.model_fields))
+    return (ADDRESS, *_model_args(model, *CycleAddressed.model_fields))
 
 
 _WRITTEN_VERBS: tuple[Verb, ...] = (
@@ -472,8 +474,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         help="Continue the active campaign. Bare `resume` picks up where it "
         "left off; flags handle rewind and divergence.",
         args=(
-            ACTIVE_CAMPAIGN,
-            ACTIVE_CYCLE,
+            ADDRESS,
             Arg(
                 StartRunPayload.cli_spelling("mode.from_round"),
                 dest="resume_from_round",
@@ -543,11 +544,11 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         terminal_only="no read: the session it replays in files the dataset's bank and may claim the machine",
         welcome=True,
         help="Re-derive a campaign's decisions under the current engine. A deterministic A/B "
-        "replay of the active campaign, or --campaign: re-derive every recorded decision (winner / eliminations / L2-L3 triggers) under "
+        "replay of the active campaign, or the one named: re-derive every recorded decision (winner / eliminations / L2-L3 triggers) under "
         "the CURRENT engine + evaluator, and report where the change stops carrying over — "
         "which branches survive it and where a fork is needed. Zero LLM calls — run a "
         "cycle under one engine/evaluator, then `ab` under another to diff.",
-        args=(ACTIVE_CAMPAIGN, ACTIVE_CYCLE),
+        args=(ADDRESS,),
     ),
     Verb(
         "verify",
@@ -581,7 +582,10 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "headline. A run sends it only when asked, by default, and says its price as it ends, each root of a "
         "comparison its own. Reuses a pass the line already holds; refuses a line with a run in flight, a split holding nothing out and a selection already graded — the served status's own answer "
         "(the cycle's `facts.bench`). Spends: two passes over the bench rows, none with `--skip`.",
-        args=(ACTIVE_CAMPAIGN, *_model_args(HeldOutPayload, "campaign_id")),
+        args=(
+            Arg("campaign_id", nargs="?", default="", help="The campaign (default: the latest launch's)."),
+            *_model_args(HeldOutPayload, "campaign_id"),
+        ),
     ),
     Verb(
         "send-traces",
@@ -590,7 +594,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         entry=Entry.READS,
         help="Send finished runs to each viewer `TRACE_VIEWERS` names (langfuse, mlflow), as a run in flight sends itself: "
         "one campaign, or every campaign of the host account. What a viewer already holds is not sent again. Zero spend.",
-        args=(Arg("--campaign", default=None, help="One campaign's id (default: every campaign)."),),
+        args=(Arg("campaign_id", nargs="?", default=None, help="One campaign (default: every campaign)."),),
     ),
     Verb(
         "deploy-wait",

@@ -20,10 +20,11 @@ from abc import ABC, abstractmethod
 from collections.abc import AsyncIterator, Coroutine, Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal, cast, get_args, get_origin
+from typing import Any, Literal, get_args, get_origin
 
-from pydantic import Field, JsonValue, TypeAdapter, ValidationError
-from pydantic_core import from_json
+from pydantic import Field, JsonValue, ValidationError
+from pydantic.json_schema import GenerateJsonSchema
+from pydantic_core import core_schema, from_json
 
 from promptpotter.application.caller import Caller
 from promptpotter.application.command_reading import (
@@ -49,6 +50,7 @@ from promptpotter.application.cycle_reads import view_cycle
 from promptpotter.application.exhibit import read_stores
 from promptpotter.application.jobs.quota import refuse_request_rate
 from promptpotter.application.optimizer_manifest import checkin_template
+from promptpotter.application.path_patch import SETTINGS, opened
 from promptpotter.application.read_params import PARAMS_FOR_READ, CommandParams, ReadEnvelope, ReadParams, read_at
 from promptpotter.application.read_workers import off_loop
 from promptpotter.config.paths import webapp_static_root
@@ -75,21 +77,31 @@ _KEY_SCHEMA = {
     "type": "string",
     "minLength": 1,
     "maxLength": MAX_IDEMPOTENCY_KEY_CHARS,
-    "description": "Chosen by the caller and sent again on a retry, which then answers the first "
-    "call's outcome instead of acting twice.",
+    "description": "Yours; sent again, a retry answers the first call's outcome, never acting twice.",
 }
 
 
-def _base64_bounded(schema: object) -> object:
-    """A bytes field's bound is on its decoded bytes; its base64 argument is bounded as encoded."""
-    if isinstance(schema, list):
-        return [_base64_bounded(s) for s in schema]
-    if not isinstance(schema, dict):
-        return schema
-    bounded = {k: _base64_bounded(v) for k, v in schema.items()}
-    if bounded.get("format") == "base64url" and isinstance(cap := bounded.get("maxLength"), int):
-        bounded["maxLength"] = 4 * -(-cap // 3)
-    return bounded
+class _HostSchema(GenerateJsonSchema):
+    """What a tool takes, less what its model reads in no word: a settings model is its paths, said in the served
+    rows alone, and no title repeats a name."""
+
+    def field_title_should_be_set(self, _schema: object) -> bool:
+        return False
+
+    def bytes_schema(self, schema: core_schema.BytesSchema) -> dict[str, Any]:
+        """The bound is on the decoded bytes; the base64 argument is bounded as encoded."""
+        said = super().bytes_schema(schema)
+        return {**said, "maxLength": 4 * -(-said["maxLength"] // 3)} if "maxLength" in said else said
+
+    def model_schema(self, schema: core_schema.ModelSchema) -> dict[str, Any]:
+        model = schema["cls"]
+        if model not in SETTINGS:
+            return {k: v for k, v in super().model_schema(schema).items() if k != "title"}
+        says = (
+            '`{"path.to.one": value}`, `null` clearing one: a `draft`\'s `setup` rows, each `path` joined by dots, and '
+            f"a `config-map`'s say what each takes. A path opens with {', '.join(model.model_fields)}."
+        )
+        return {"type": "object", "description": says}
 
 
 @dataclass(frozen=True, slots=True)
@@ -130,7 +142,8 @@ class HostTool:
         return isinstance(self.kind, CommandKind) and self.kind.answering == "task"
 
     def input_schema(self) -> dict[str, Any]:
-        schema = cast(dict[str, Any], _base64_bounded(self.model.model_json_schema()))
+        schema = self.model.model_json_schema(schema_generator=_HostSchema)
+        schema.pop("description", None)  # the tool's own
         if self.read_only:
             return schema
         return {
@@ -139,28 +152,11 @@ class HostTool:
             "required": [*schema.get("required", []), IDEMPOTENCY_KEY],
         }
 
-    def answers(self) -> object | None:
-        """A read's answer, or a command's modelled applied answer (`command_answer`); ``None``
-        where the command answers its record."""
-        if isinstance(self.kind, CommandKind):
-            return command_answer(self.kind)
-        return returned(PARAMS_FOR_READ[self.kind].answer)
-
-    def output_schema(self) -> dict[str, Any] | None:
-        """The answer's JSON Schema, an object at its root as MCP requires: a non-object answer is
-        carried under ``result`` (`structured`)."""
-        return _output(self)[0]
-
-    def structured(self, value: JsonValue) -> dict[str, JsonValue]:
-        """The call's value as its `output_schema` declares it."""
-        carried = _output(self)[1] or not isinstance(value, dict)
-        return {"result": value} if carried else value  # type: ignore[return-value]
-
     def arguments(self, sent: Mapping[str, Any]) -> CommandCall[CommandPayload] | ReadParams:
-        """Validated as JSON, the wire a host speaks: an upload's bytes arrive base64, decoded here,
-        so a call runs this off the event loop. A command's call carries the key its caller sent
-        (`CommandCall` refuses none)."""
-        fields = dict(sent)
+        """Its settings laid from their paths, validated as JSON, the wire a host speaks: an upload's bytes arrive
+        base64, decoded here, so a call runs this off the event loop. `CommandCall` refuses a command sent no key."""
+        takes = self.model.model_fields
+        fields = {name: opened(takes[name].annotation if name in takes else None, v) for name, v in sent.items()}
         key = "" if self.read_only else str(fields.pop(IDEMPOTENCY_KEY, "") or "")
         try:
             validated = self.model.model_validate_json(json.dumps(fields))
@@ -169,19 +165,6 @@ class HostTool:
         if isinstance(validated, ReadParams):
             return validated
         return CommandCall(validated, key, door=Door.HOST)
-
-
-@functools.cache
-def _output(tool: HostTool) -> tuple[dict[str, Any] | None, bool]:
-    """A tool's output schema and whether its answer rides under ``result``, built once."""
-    if (answers := tool.answers()) is None:
-        return None, False
-    schema = TypeAdapter(answers).json_schema(mode="serialization", by_alias=True)
-    if schema.get("type") == "object":
-        return schema, False
-    defs = schema.pop("$defs", None)
-    carried = {"type": "object", "properties": {"result": schema}, "required": ["result"]}
-    return (carried if defs is None else {**carried, "$defs": defs}), True
 
 
 def _answers_once(read: ReadKind) -> bool:
@@ -306,7 +289,13 @@ class CallTool(HostRequest[HostAnswer]):
         return (tool := HOST_TOOLS.get(self.name)) is None or tool.read_only
 
     async def answered_by(self, session: HostSession) -> HostAnswer:
-        return await session._call_tool(host_tool(self.name), self.arguments)
+        tool = host_tool(self.name)
+        sent = await off_loop(tool.arguments, self.arguments)
+        if isinstance(sent, ReadParams):
+            return HostAnswer(_jsonable(await sent.answered(session.caller)))
+        if tool.as_task:
+            return HostAnswer(task=HostTask.of(await session._open(sent)))
+        return HostAnswer(_jsonable((await session._dispatcher().dispatch(sent)).answer))
 
 
 @dataclass(frozen=True, slots=True)
@@ -318,18 +307,46 @@ class TaskStatusOf(HostRequest[HostTask]):
 
 
 @dataclass(frozen=True, slots=True)
-class TaskResultOf(HostRequest[tuple[str, HostAnswer] | HostHold]):
-    """Once the task is terminal, its tool's name and answer, read from what its command's end
-    kept and never acted again: a launch answers its record, any other kind the answer that end
-    keeps (`keeps_answer`), a refusal the one its door served. A gate's hold is no end: one not
-    yet *asked* (by its `HostHold.key`) is answered as its input request, and the result waits
-    past one asked."""
+class TaskResultOf(HostRequest[HostAnswer | HostHold]):
+    """Once the task is terminal, its answer, read from what its command's end kept and never acted again: a launch
+    answers its record, any other kind the answer that end keeps (`keeps_answer`), a refusal the one its door served.
+    A gate's hold is no end: one not yet *asked* (by its `HostHold.key`) is answered as its input request, and the
+    result waits past one asked. Woken by each write its reading folds (`CommandParams.folds`), wherever its act or
+    its jobs run; a run held at one round's gate holds afresh at the next."""
 
     task_id: str
     asked: frozenset[str] = frozenset()
 
-    async def answered_by(self, session: HostSession) -> tuple[str, HostAnswer] | HostHold:
-        return await session._task_result(self.task_id, self.asked)
+    async def answered_by(self, session: HostSession) -> HostAnswer | HostHold:
+        stores, jobs, task_id = session.caller.stores, session.caller.jobs, self.task_id
+        read = await session._read(task_id)
+        async with filer_outlived(stores, task_id):
+            while read.status not in TERMINAL:
+                for held in HostTask.of(read).holds:
+                    if held.key not in self.asked:
+                        return held
+                folded, _ = await off_loop(CommandParams(command_id=task_id).folds, session.caller)
+
+                def moved(standing: CommandReading = read) -> CommandReading | None:
+                    fresh = read_command(stores, jobs, task_id)
+                    return None if fresh == standing else fresh
+
+                read = await Listening().until(moved, *folded.logs)
+        kind = host_tool(read.kind).kind
+        assert isinstance(kind, CommandKind), "a task is a command's"
+        if (refusal := await off_loop(ended_refusal, stores, jobs, task_id)) is not None:
+            raise refusal
+        if command_answer(kind) is None:
+            return HostAnswer(_jsonable(CommandAcceptedBody(command_id=task_id, subject=read.subject)))
+        if read.launches is not None:
+            refused = [standing.refusal for standing in read.standings if standing.refusal is not None]
+            if read.status == "failed" and len(refused) == len(read.standings):
+                # No job of it ran: its result is the refusal its END line filed, as a rejected command's is.
+                raise RefusalError(refused[0])
+            return HostAnswer(_jsonable(LaunchAnswer(command_id=task_id, launches=read.launches)))
+        owned = await off_loop(owned_command, stores, task_id)
+        assert owned.end is not None, "a terminal command has ended"
+        return HostAnswer(_jsonable(kept_answer(kind, owned.end)))
 
 
 @dataclass(frozen=True, slots=True)
@@ -351,7 +368,7 @@ class AnswerHold(HostRequest[None]):
 
 @dataclass(frozen=True, slots=True)
 class CancelTask(HostRequest[HostTask]):
-    """What every other door stops it by: its command's `cancel`."""
+    """What every other door stops it by: its command's one `cancel`, keyed by it so a retried cancel acts once."""
 
     task_id: str
 
@@ -360,7 +377,9 @@ class CancelTask(HostRequest[HostTask]):
         return False
 
     async def answered_by(self, session: HostSession) -> HostTask:
-        return HostTask.of(await session._cancel(self.task_id))
+        cancel = CommandCall(CancelPayload(command_id=self.task_id), f"cancel:{self.task_id}", door=Door.HOST)
+        await session._dispatcher().dispatch(cancel)
+        return HostTask.of(await session._read(self.task_id))
 
 
 @dataclass(frozen=True, slots=True)
@@ -380,7 +399,13 @@ class RenderPrompt(HostRequest[str]):
     arguments: Mapping[str, str]
 
     async def answered_by(self, session: HostSession) -> str:
-        return await session._render_prompt(self.name, self.arguments)
+        if (prompt := HOST_PROMPTS.get(self.name)) is None:
+            raise NotFoundError(f"no prompt {self.name!r}")
+        if missing := [a for a in prompt.arguments if not self.arguments.get(a)]:
+            raise OperatorInputError(f"prompt {self.name!r} needs {', '.join(missing)}")
+        instruction = _TO_THE_GATE.format(draft_id=self.arguments["draft_id"])
+        template = await off_loop(checkin_template, session.caller.stores.root)
+        return template.compile_prompt(consultation_instruction=instruction)
 
 
 # The webapp's views a host's page may draw, by `webapp/lib/address.ts::FAMILY_IDS`' names.
@@ -479,15 +504,6 @@ class HostSession:
     def _dispatcher(self) -> CommandDispatcher:
         return CommandDispatcher(self.caller.stores, job_registry=self.caller.jobs)
 
-    async def _call_tool(self, tool: HostTool, arguments: Mapping[str, Any]) -> HostAnswer:
-        sent = await off_loop(tool.arguments, arguments)
-        if isinstance(sent, ReadParams):
-            return HostAnswer(_jsonable(await sent.answered(self.caller)))
-        if tool.as_task:
-            return HostAnswer(task=HostTask.of(await self._open(sent)))
-        outcome = await self._dispatcher().dispatch(sent)
-        return HostAnswer(_jsonable(outcome.answer))
-
     async def _open(self, sent: CommandCall[CommandPayload]) -> CommandReading:
         """Its act runs on past the answer; the task answered is the command it filed, or the
         first act's where the call was a retry. A refusal before its filing (what the kind's row and
@@ -512,59 +528,7 @@ class HostSession:
             acting.exception()
 
     async def _read(self, command_id: str) -> CommandReading:
-        stores, jobs = self.caller.stores, self.caller.jobs
-        return await off_loop(read_command, stores, jobs, command_id)
-
-    async def _task_result(self, task_id: str, asked: frozenset[str]) -> tuple[str, HostAnswer] | HostHold:
-        """Woken by each write its reading folds (`CommandParams.folds`), wherever its act or its jobs run; a run held
-        at one round's gate holds afresh at the next."""
-        stores, jobs = self.caller.stores, self.caller.jobs
-        read = await self._read(task_id)
-        async with filer_outlived(stores, task_id):
-            while read.status not in TERMINAL:
-                for held in HostTask.of(read).holds:
-                    if held.key not in asked:
-                        return held
-                folded, _ = await off_loop(CommandParams(command_id=task_id).folds, self.caller)
-
-                def moved(standing: CommandReading = read) -> CommandReading | None:
-                    fresh = read_command(stores, jobs, task_id)
-                    return None if fresh == standing else fresh
-
-                read = await Listening().until(moved, *folded.logs)
-        tool = host_tool(read.kind)
-        if (refusal := await off_loop(ended_refusal, stores, jobs, task_id)) is not None:
-            raise refusal
-        if tool.answers() is None:
-            accepted = CommandAcceptedBody(command_id=task_id, subject=read.subject)
-            return tool.name, HostAnswer(_jsonable(accepted))
-        if read.launches is not None:
-            refused = [standing.refusal for standing in read.standings if standing.refusal is not None]
-            if read.status == "failed" and len(refused) == len(read.standings):
-                # No job of it ran: its result is the refusal its END line filed, as a rejected command's is.
-                raise RefusalError(refused[0])
-            answer = LaunchAnswer(command_id=task_id, launches=read.launches)
-            return tool.name, HostAnswer(_jsonable(answer))
-        owned = await off_loop(owned_command, stores, task_id)
-        assert owned.end is not None, "a terminal command has ended"
-        assert isinstance(tool.kind, CommandKind), "a task is a command's"
-        return tool.name, HostAnswer(_jsonable(kept_answer(tool.kind, owned.end)))
-
-    async def _cancel(self, command_id: str) -> CommandReading:
-        """Its one `cancel`, keyed by it so a retried cancel acts once."""
-        cancel = CommandCall(CancelPayload(command_id=command_id), f"cancel:{command_id}", door=Door.HOST)
-        await self._dispatcher().dispatch(cancel)
-        return await self._read(command_id)
-
-    async def _render_prompt(self, name: str, arguments: Mapping[str, str]) -> str:
-        prompt = HOST_PROMPTS.get(name)
-        if prompt is None:
-            raise NotFoundError(f"no prompt {name!r}")
-        if missing := [a for a in prompt.arguments if not arguments.get(a)]:
-            raise OperatorInputError(f"prompt {name!r} needs {', '.join(missing)}")
-        instruction = _TO_THE_GATE.format(draft_id=arguments["draft_id"])
-        template = await off_loop(checkin_template, self.caller.stores.root)
-        return template.compile_prompt(consultation_instruction=instruction)
+        return await off_loop(read_command, self.caller.stores, self.caller.jobs, command_id)
 
 
 def _asking(read: CommandReading) -> str:
@@ -581,10 +545,8 @@ class HostPrompt:
     arguments: tuple[str, ...]
 
 
-REACH_THE_ORIGIN_GATE = HostPrompt(
-    "reach-the-origin-gate", "Carry an open check-in to its run's round-0 origin gate.", ("draft_id",)
-)
-HOST_PROMPTS = {REACH_THE_ORIGIN_GATE.name: REACH_THE_ORIGIN_GATE}
+_ONE = HostPrompt("reach-the-origin-gate", "Carry an open check-in to its run's round-0 origin gate.", ("draft_id",))
+HOST_PROMPTS = {_ONE.name: _ONE}
 
 # Filled into the check-in's own `{{consultation_instruction}}`: the resolver turn's text, driven by tools.
 _TO_THE_GATE = (
