@@ -81,12 +81,7 @@ from promptpotter.application.jobs.launcher.admission import account_wallet
 from promptpotter.application.jobs.machine_status import MachineStatusResponse, machine_status
 from promptpotter.application.jobs.quota import QuotaStatus, quota_status
 from promptpotter.application.maintenance.archive_maintenance import ArchiveDatasets, archive_datasets
-from promptpotter.application.maintenance.storage_report import (
-    LeafBytes,
-    WorkspaceStorageResponse,
-    campaign_storage,
-    workspace_storage,
-)
+from promptpotter.application.maintenance.storage_report import WorkspaceStorageResponse, workspace_storage
 from promptpotter.application.origin_listing import (
     DatasetIndexResponse,
     OriginListResponse,
@@ -911,23 +906,6 @@ class ConfigMapParams(
 
     def answer(self, caller: Caller) -> ConfigMapResponse:
         return campaign_config_map(caller.stores, self.campaign_id)
-
-
-class CampaignStorageParams(
-    CampaignAddressed,
-    ReadParams,
-    read=ReadKind.CAMPAIGN_STORAGE,
-    route="/campaigns/{campaign_id}/storage",
-    framing="hashed",
-):
-    """On-disk size of the campaign tree, split into its MECE leaves. Not found on a
-    cross-user read."""
-
-    def folds(self, caller: Caller) -> Folds:
-        return store_logs(caller.stores, self.campaign_id), lambda: self.answer(caller)
-
-    def answer(self, caller: Caller) -> LeafBytes:
-        return campaign_storage(caller.stores, self.campaign_id)
 
 
 class WorkspaceStorageParams(
