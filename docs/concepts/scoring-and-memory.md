@@ -52,7 +52,7 @@ line that ended without failing and closed no round declared its origin, read as
 **The graded result is the CAMPAIGN's, never a cycle's**: the fold of its line's ledgers. **When passes are
 sent is the campaign's `bench_trigger`; the default (`manual`) sends none**, and a Compare run's `manual` reads `at_end`
 (`initialization/mint.py::run_spec`), over as many held-out rows as a quarter of the budget pays for in every pass
-(`initialization/mint.py::CyclePlan.held_out_within`). Where the bench stands is ONE served status every door reads.
+(`initialization/mint.py::CyclePlan.under`). Where the bench stands is ONE served status every door reads.
 
 ## Rescore-on-load
 

@@ -1,5 +1,5 @@
 import type { DraftPatch, SetupGroup, SetupRow } from "@/lib/api/types";
-import { capText, settingRefusal, settingText, settingValue } from "@/lib/setting";
+import { capText, settingText, settingValue } from "@/lib/setting";
 import { SettingRow, type SettingLook } from "@/components/setting/SettingRow";
 import { Select } from "@/components/ui";
 
@@ -63,7 +63,6 @@ function SetupField({ row, wide, onCommit }: { row: SetupRow; wide: boolean; onC
         text={text}
         required={row.required}
         maxLength={row.max_length ?? undefined}
-        refusal={unit ? settingRefusal(row) : undefined}
         rows={wide ? Math.max(1, Math.ceil(text.length / 60)) : undefined}
         // One line of text, however many it is drawn on.
         onCommit={(typed) => set(settingValue(row, typed.trim().replace(/\s*\n\s*/g, " ")) ?? blank)}

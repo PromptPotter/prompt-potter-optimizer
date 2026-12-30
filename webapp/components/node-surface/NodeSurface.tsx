@@ -1,5 +1,6 @@
 import {
   type DraftPatch,
+  type NodeConfigParam,
   type NodeOutputSchema,
   type NodePrompt,
   type NodeReach,
@@ -81,17 +82,15 @@ export function NodeSurface(props: NodeSurfaceProps) {
           onApply(nodeLockPatch(pipeline?.node_config_schema ?? null, nodeId, keys, locked))
       : undefined;
   const ofKind = (kind: string) => (rows ?? []).filter((p) => p.kind === kind);
-  const locksOf = (kind: string, prefix = "") =>
-    Object.fromEntries(
-      ofKind(kind).map((p) => [p.key.slice(prefix.length), p.movable_by.length === 0]),
-    );
+  const locksOf = (of: NodeConfigParam[], prefix = "") =>
+    Object.fromEntries(of.filter((p) => p.lockable).map((p) => [p.key.slice(prefix.length), p.movable_by.length === 0]));
   const described = ofKind("description").map((p) => p.key);
   const tree: ContractTree = {
     tuning: nodeId ? pipeline?.reach[nodeId] : undefined,
     types: ownOutput?.editable_types ?? [],
     authored,
     answers: nodeId ? authoredAnswerFields(overlay, nodeId) : undefined,
-    locks: lockKeys ? locksOf("description", SCHEMA_DESCRIPTION_PREFIX) : undefined,
+    locks: lockKeys ? locksOf(ofKind("description"), SCHEMA_DESCRIPTION_PREFIX) : undefined,
     onLock: lockKeys
       ? (path: string, locked: boolean) => lockKeys(descriptionSubtree(described, path), locked)
       : undefined,
@@ -120,7 +119,7 @@ export function NodeSurface(props: NodeSurfaceProps) {
           fields={params.map((p) => p.key)}
           compact={compact}
           onEdit={onPrompt && ((field, text) => onPrompt(name, field, text))}
-          locks={Object.fromEntries(params.map((p) => [p.key, p.movable_by.length === 0]))}
+          locks={locksOf(params)}
           onLock={lockKeys ? (field, locked) => lockKeys([field], locked) : undefined}
         />
       ))}
