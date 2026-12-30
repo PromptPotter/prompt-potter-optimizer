@@ -97,8 +97,6 @@ def cycles(params: HierarchyParams, listing: HierarchyResponse, caller: Caller) 
             lines.append(_cycle_line(cycle, active=cycle.address == active))
             if (refused := cycle.state.admission.refused_with) is not None:
                 lines += [f"    {_LAST_LAUNCH}: {refused.message}", *(f"    {a}" for a in acts_line(refused.next_acts))]
-            if (climb := cycle.climb) is not None:
-                lines.append(f"    {said_text(climb)}")
             lines.append("    " + " · ".join(said_text(r) for r in cycle.figures))
             lines.extend(f"    {said_text(r)}" for r in (*cycle.lines, *cycle.state.by_hand))
             if (said := cycle.said) is not None:

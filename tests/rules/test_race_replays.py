@@ -34,8 +34,6 @@ from promptpotter.application.optimizers.race import (
 from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.evaluator import PartReading
-from promptpotter.domain.origin_panel import OverlapReading
-from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.records.decision import ReplayContext, Replayed, decision
 from promptpotter.domain.round import Round, RoundRows
 from promptpotter.domain.round_ending import RoundEnding, RunGoal, Taken
@@ -51,7 +49,6 @@ def _round(cells: Mapping[ArmKey, CellSheet]) -> Round:
         folds={},
         caught={},
         election=election(),
-        origin_panel=OverlapReading.unpaired(ReadingState.NOT_HELD),
         health=degradation_health(),
         start=None,
         optimizer_state=optimizer_state(),
