@@ -517,9 +517,7 @@ def _synced(f: IO[Any]) -> None:
 
 def write_bytes(path: Path, data: bytes) -> None:
     """A durable row's write (`_durable`) fsyncs the file before the replace and its directory
-    after, so a power loss never brings it back empty; run data stays fast. The
-    temporary's lock holds from its creation to the replace on POSIX, so a wipe reads it as a write in
-    flight; on Windows it lapses at the close, and a reset in that gap unlinks the temporary."""
+    after, so a power loss never brings it back empty; run data stays fast."""
     # Dot-named, which the cycle file listing skips.
     temp = partial(tempfile.mkstemp, dir=long_form(path.parent), prefix=".", suffix=".tmp")
     durable = _durable(path)

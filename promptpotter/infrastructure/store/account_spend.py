@@ -81,7 +81,7 @@ def account_usage(charges: ChargeBook, *, since: float, until: float) -> list[Bi
 
 def account_bill(charges: ChargeBook) -> dict[KeySource, Bills]:
     """By whose key paid, every send since the book's first line, a deleted campaign's and an L4 inner tree's included:
-    no campaign delete or wipe reaches a charge, and a filed refund (`Refund`) is a line of its own, less. The coupon's
+    no campaign delete reaches a charge, and a filed refund (`Refund`) is a line of its own, less. The coupon's
     draw: `Money.coupon_spent`."""
     spent = money_on(charges.path).spent
     return {payer: spent.of(payer).less(NO_BILLS) for payer in get_args(KeySource)}

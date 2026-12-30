@@ -154,6 +154,7 @@ from promptpotter.infrastructure.store.dataset_access import (
     resolve_dataset,
 )
 from promptpotter.infrastructure.store.io import (
+    STAMP_FILE,
     await_lock,
     iter_files,
     make_workspace,
@@ -233,8 +234,8 @@ L4_SMOKE = "smoke"
 L4_BENCHMARKS = (DATASET, "justlogic/d234-held")
 L4_FORKED_IN_WALK = f"{L4}-forked-in-walk"
 L4_FORKED_ROUNDS = 2
-# A home the last released engine wrote, landed by this tree (`run_upgraded`): the commit v0.9.2 tags.
-UPGRADED, RELEASED = "upgraded", "906c28cbb09af9a2dafdd52112efaa02bf6130d6"
+# A home the last released engine wrote, landed by this tree (`run_upgraded`): the commit v0.9.3 tags.
+UPGRADED, RELEASED = "upgraded", "48980260dcc98e6c277a5652f2cc57c6af8971a0"
 # How long a terminal leg's verb may run: a rail far past its wall (a verb ran 3 to 7 s cold), so one
 # whose pause never stands fails by name instead of parking its build until the runner's kill.
 TERMINAL_WAIT_S = 300.0
@@ -1109,11 +1110,11 @@ asyncio.run(offline_run.run_one(optimizer, here, rounds=1, rows=int(rows), knobs
 stores, _ = billed.stores(here)
 account = stores.campaigns.workspace
 UserStore(account).save(User(user_id=account.name, tenant_id=account.name, created_at="2026-12-01T00:00:00Z"))
-stores.charges.grant(Budget(usd=5.0), afresh=True, opened_at="2026-12-01T00:00:00Z")
+stores.charges.grant(Budget(usd=5.0), afresh=True)
 upload = stores.tenant_datasets.keep_upload(b"query,truth\\nq,t\\n", "csv")
 source = {"recipe": "table", "upload": upload.name, "query": "query", "truth": "truth"}
 own = DefinitionDocuments("kept", source, {"connector": "termnorm"}, {}, "Sort the row.", TaskDecomposition(), {})
-write_own_definition(stores, own)
+write_own_definition(stores.dataset_roots, own)
 """
 
 
@@ -1144,53 +1145,51 @@ def released_home(optimizer: str, workspace: Path, *, rows: int) -> None:
     rmtree_robust(released)
 
 
-def reset_released(root: Root, account: str) -> None:
-    """This tree's entry over a released home, a dry reset, then the reset. Refuses a reset unasked, a refusal or a dry
-    run that wrote (the way back from a refused upgrade is the root as it stands), and a survivor moved by a byte."""
+def land_released(root: Root, account: str) -> None:
+    """This tree's landing over a released home: a dry one, then the act, then an entry. Refuses a landing that refuses, a
+    dry run that wrote, a released run not set aside whole, listed, every kept file byte for byte, a survivor moved by a
+    byte, and an entry that moves what stands landed."""
 
     def held() -> dict[str, str]:
-        files = (path for path, _ in iter_files(root.home) if path.suffix != ".lock")
+        files = (path for path, _ in iter_files(root.home) if path.suffix != ".lock" and path.name != STAMP_FILE)
         return {path.relative_to(root.home).as_posix(): hashlib.sha256(path.read_bytes()).hexdigest() for path in files}
 
-    before = held()
-    runs = {name for name in before if f"/{account}/campaigns/" in name and name.endswith("cycle_events.jsonl")}
+    before, laid = held(), f"projects/{account}/campaigns/"
+    ran = {name.removeprefix(laid): digest for name, digest in before.items() if name.startswith(laid)}
+    runs = {name.partition("/")[0] for name in ran if name.endswith("cycle_events.jsonl")}
     own = [f"projects/{account}/{kept}" for kept in ("money_book.jsonl", "grant.json", "user.json")]
-    laid = tuple(f"projects/{account}/{kept}/" for kept in ("uploads", "datasets"))
-    own += [name for name in before if name.startswith(laid) and "/." not in name]
+    authored = tuple(f"projects/{account}/{kept}/" for kept in ("uploads", "datasets"))
+    own += [name for name in before if name.startswith(authored) and "/." not in name]
     if not runs or len(own) < 6 or not set(own) <= set(before):
         raise SystemExit(f"offline run: the released home holds {len(runs)} runs and of its account {own}")
-    try:
-        land_at_entry(root, every_treatment=False)
-    except PotterError as refused:
-        if "land-data --reset" not in str(refused):
-            raise
-        print(f"the entry refused: {refused}")
-    else:
-        raise SystemExit("offline run: an entry landed run data of the released engine's unasked")
-    if (planned := land(root, reset=True, writes=False)).refused is not None or held() != before:
-        raise SystemExit(
-            f"offline run: a refused entry or a dry reset wrote the root, or it refuses: {planned.refusal}"
-        )
-    landed = land(root, reset=True, writes=True)
+    if (planned := land(root, writes=False)).refused is not None or held() != before:
+        raise SystemExit(f"offline run: a dry landing wrote the root, or it refuses: {planned.refusal}")
+    if (landed := land(root, writes=True)).refused is not None:
+        raise SystemExit(f"offline run: the landing refused the released home: {landed.refusal}")
     after = held()
-    if landed.refused is not None or runs & set(after):
-        raise SystemExit(f"offline run: the reset kept the released runs: {landed.refusal}")
+    walk = build_stores(default_identity(tenant_id=account), root=root).campaigns.walk_campaigns(lifecycle="all")
+    if walk.readable or runs != (listed := {entry.campaign_id for entry in walk.entries()}):
+        raise SystemExit(f"offline run: of the released runs {runs} it lists {listed} set aside")
+    if lost := [n for n, was in ran.items() if [d for at, d in after.items() if at.endswith(f"/{n}")] != [was]]:
+        raise SystemExit(f"offline run: the landing kept not byte for byte {lost}")
     if moved := [name for name in own if after.get(name) != before[name]]:
-        raise SystemExit(f"offline run: the reset moved {moved}")
+        raise SystemExit(f"offline run: the landing moved {moved}")
     land_at_entry(root, every_treatment=False)
+    if held().items() ^ after.items():
+        raise SystemExit("offline run: an entry moved a landed root")
 
 
 async def run_upgraded(optimizer: str, workspace: Path, *, rows: int) -> None:
     """`UPGRADED`: *optimizer*'s billed round and an account's user, coupon, upload and own dataset, all written by the
-    released engine (`released_home`), landed and reset by this one (`reset_released`), then a campaign of its own."""
+    released engine (`released_home`), landed by this one (`land_released`), then a campaign of its own."""
     root, account = Root.from_env(), default_identity().tenant_id
     await asyncio.to_thread(released_home, optimizer, workspace, rows=rows)
-    await asyncio.to_thread(reset_released, root, account)
+    await asyncio.to_thread(land_released, root, account)
     book = root.projects_root / account / "money_book.jsonl"
     released_bills = book.read_bytes()
     await run_one(optimizer, workspace, rounds=1, rows=rows, knobs=Knobs(cell_usd=CELL_USD))
     if not book.read_bytes().startswith(released_bills):
-        raise SystemExit("offline run: a campaign past the reset rewrote the released engine's bills")
+        raise SystemExit("offline run: a campaign past the landing rewrote the released engine's bills")
 
 
 def mixed_panel(stores: Stores, dataset: str, benchmarks: tuple[str, ...]) -> None:
@@ -2338,7 +2337,7 @@ def beside(names: Sequence[str]) -> list[Leg]:
         # Only potter's L2 proposes a fork; its sixth round is the first whose fork is declined.
         act(REBASED, run_rebasing, "a line forking at every L2", rounds=6),
         act(GATE_LOST, run_gate_lost, "a first launch lost at its arms gate"),
-        act(UPGRADED, functools.partial(run_upgraded, "potter"), "a home the released engine wrote, landed and reset"),
+        act(UPGRADED, functools.partial(run_upgraded, "potter"), "a home the released engine wrote, landed"),
         knobbed("potter", CAPPED, "a cap lowered under calls out", **capped, read_aside=True),
         knobbed(
             "potter", CAPPED_UNMEASURED, "that cap under cells that report no cost", **capped, unmeasured_cost=True

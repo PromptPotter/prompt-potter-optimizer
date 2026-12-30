@@ -22,13 +22,21 @@ from promptpotter.shared.errors import (
     DatasetAccessError,
     FileUnreadableError,
     NotFoundError,
+    OlderReleaseError,
     PayloadInvalidError,
 )
 from promptpotter.shared.worded import Worded
 
-# What one campaign's own data refuses its read with: a file or a definition unread, an evaluator that no longer
-# compiles, an optimizer this install no longer holds. Any other exception is a defect and propagates.
-CAMPAIGN_UNREAD = (DatasetAccessError, FileUnreadableError, PayloadInvalidError, ScoringFormulaError, NotFoundError)
+# What one campaign's own data refuses its read with: a run set aside, a file or a definition unread, an evaluator that
+# no longer compiles, an optimizer this install no longer holds. Any other exception is a defect and propagates.
+CAMPAIGN_UNREAD = (
+    OlderReleaseError,
+    DatasetAccessError,
+    FileUnreadableError,
+    PayloadInvalidError,
+    ScoringFormulaError,
+    NotFoundError,
+)
 
 
 class BenchSet(FrozenModel):

@@ -25,8 +25,6 @@ def render_landing(landing: Landing, *, written: bool, last: LandedStamp | None)
         # `deploy-linux/update.sh` reads the last off a dry run, and then neither copies the root nor lands it.
         outcome = "landed" if written else "would land" if landing.changes else "nothing to land"
         lines.append(f"{outcome}: proven {landing.proven:,} file(s)")
-        if landing.held_by is not None:
-            lines.append(f"the landing itself would refuse now: {landing.held_by}")
     else:
         lines.append(f"refused, nothing written: {landing.refusal}")
     return "\n".join(lines)
