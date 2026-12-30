@@ -15,7 +15,7 @@ from promptpotter.shared.measurement_context import MeasurementRole
 
 _ARM = ArmKey("a")
 _OWN: LaunchedCell = (1, _ARM, MeasurementRole.PANEL, 3)
-_VERIFY: LaunchedCell = (4, _ARM, MeasurementRole.VERIFY, 3)
+_VERIFY: LaunchedCell = (1, _ARM, MeasurementRole.VERIFY, 3)
 # A launch line as the dashboard's fold reads it: its cell launched, its row scored (read cached or not), or the
 # next launch wired.
 type _Line = tuple[str, LaunchedCell | None, bool]
@@ -75,7 +75,7 @@ def test_an_arm_sent_nothing_only_on_its_whole_known_walk_every_cell_replayed_an
         ("a call out at the stop", whole, [_started(), _WIRED], False, False),
         ("a replayed row after the next launch wired", whole, [_started(), _WIRED, _scored(True)], False, False),
         ("launched again before its answer", whole, [_started(), *replayed], False, False),
-        ("a verify pass in flight, any round", whole, [_started(_VERIFY)], False, False),
+        ("a verify pass in flight", whole, [_started(_VERIFY)], False, False),
         ("a verify pass that filed its fresh cell", whole, [_started(_VERIFY), _scored(False, _VERIFY)], False, False),
         ("a pass that launched nothing (refused)", whole, [], False, True),
         ("an overlap pass, billed to the arm", whole, [_started((1, _ARM, MeasurementRole.OVERLAP, 3))], False, False),

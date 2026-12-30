@@ -11,7 +11,7 @@ from promptpotter.application.bench.fork import binding_run_limits
 from promptpotter.application.bench.line import cycle_bench
 from promptpotter.application.datasets.draft_campaign import owned_drafts
 from promptpotter.application.initialization.roots import root_name, row_name, stands_in
-from promptpotter.application.jobs.launcher.admission import admissions, open_jobs, run_marks
+from promptpotter.application.jobs.launcher.admission import admissions, launch_ask, open_jobs
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import manifest_files
 from promptpotter.application.pipeline_responses import Unread, cycle_runs_with, line_config
@@ -32,8 +32,8 @@ from promptpotter.domain.campaign import (
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import DraftFile, ForkBasis
 from promptpotter.domain.command_kinds import CommandKind, filable
-from promptpotter.domain.command_payloads import Act, Asked, DeleteCampaignPayload
-from promptpotter.domain.cycle_index import CycleIndex, RunStatus, SupersedeLine, supersede_walk
+from promptpotter.domain.command_payloads import Act, Asked, DeleteCampaignPayload, HeldOutPayload
+from promptpotter.domain.cycle_index import CycleIndex, RunStatus, supersede_walk
 from promptpotter.domain.cycle_line import CYCLE, last
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject, encode_cycle_path
 from promptpotter.domain.cycle_state import CycleState
@@ -67,7 +67,7 @@ from promptpotter.domain.paired_reading import (
     lift_versus,
 )
 from promptpotter.domain.phases import RUN_PHASE_INFO, RunState
-from promptpotter.domain.records.lineage import SpawnedBy
+from promptpotter.domain.records.lineage import CycleMintedRecord, SpawnedBy
 from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.run_standing import LivesReading
 from promptpotter.domain.said import Said
@@ -85,7 +85,7 @@ from promptpotter.infrastructure.store.layout import (
     campaigns_root_dir_for,
     dataset_of_campaign_id,
 )
-from promptpotter.infrastructure.store.read_model import derived_rows
+from promptpotter.infrastructure.store.read_model import derived
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import BadRequestError, DatasetAccessError
 
@@ -179,6 +179,15 @@ def _unresolved_lines(ran: Unread[CampaignRunsWith]) -> list[Said]:
     return [] if ran.unread is None else [caveat_row("unresolved", ran.unread)]
 
 
+def _start_lines(minted: CycleMintedRecord | None) -> list[Said]:
+    """Where a root's start was laid from (`CycleStart.came_from`), by id: a name may move, and its source may go."""
+    if minted is None or minted.start is None or (address := minted.start.came_from) is None:
+        return []
+    source = Subject.parse_address(address)
+    where = source.campaign_id if source.round is None else f"{source.campaign_id}, round {source.round}"
+    return [Said(key="came_from", tone="quiet", label=f"Started from {where}", detail=address)]
+
+
 def _cycle_said_lines(ran: Unread[CampaignRunsWith], line: Unread[CampaignConfig]) -> list[Said]:
     if ran.unread is None and line.unread is not None:
         return [caveat_row("unscored", _UNSCORED, detail=line.unread)]
@@ -257,26 +266,22 @@ def cycle_shape(stores: Stores, inside: CyclePath, campaign: Campaign, hop: Cycl
     return CycleShape(mint, task, label, spawn)
 
 
-class CycleGiven(NamedTuple):
-    """What a cycle's entry is handed, so it stands on it, beside its mark (`admission.py::run_marks`)."""
-
-    cycle: CycleIndex
-    supersede: SupersedeLine
-    # The parent a superseding fork has yet to take (`CycleIndex.taken_forks`).
-    untaken: str | None
-    ran: Unread[CampaignRunsWith]
-    # Its campaign's line and that line's bench; ``None`` for a cycle beside it, whose config is its own.
-    line: tuple[Unread[CampaignConfig], BenchScore | None] | None
-    spent: Spend[BookKey]
-    run: RunState
-    state: HierarchyState
-
-
 def cycle_entry(
-    stores: Stores, inside: CyclePath, campaign: Campaign, given: Mapping[CycleHop, CycleGiven], hop: CycleHop
+    stores: Stores,
+    inside: CyclePath,
+    campaign: Campaign,
+    indexes: Mapping[str, CycleIndex],
+    hop: CycleHop,
+    *,
+    ran: Unread[CampaignRunsWith],
+    held_line: tuple[Unread[CampaignConfig], BenchScore | None] | None,
+    run: RunState,
+    state: HierarchyState,
 ) -> HierarchyCycle:
-    index, supersede, untaken, ran, held_line, spent, run, state = given[hop]
-    at, runs_with = CampaignCycle(campaign, hop.cycle_id), ran.value
+    """*held_line* is its campaign's line and that line's bench; ``None`` for a cycle beside it, whose config is its
+    own."""
+    at, runs_with, index = CampaignCycle(campaign, hop.cycle_id), ran.value, indexes[hop.cycle_id]
+    supersede = supersede_walk(hop.cycle_id, indexes.get)
     line, bench = (line_config(stores, at), None) if held_line is None else held_line
     limits = binding_run_limits(stores, at, line.value, run)
     # Before its first launch a cycle declares no wiring, so its declared cap binds.
@@ -290,9 +295,12 @@ def cycle_entry(
         # Only a fork's take files a supersede: its successor is a fork.
         by = Subject(hop.campaign_id, supersede.ahead[0], inside=inside).address
         tags.append(superseded_tag(by, "fork"))
-    if untaken is not None:
-        parent = Subject(hop.campaign_id, untaken, inside=inside).address
+    if (left := indexes.get(index.supersedes or "")) is not None and hop.cycle_id not in left.taken_forks:
+        parent = Subject(hop.campaign_id, left.cycle_id, inside=inside).address
         tags.append(HierarchyTag(kind="untaken", value=parent, label="minted, never taken: its parent runs on"))
+    read, charges = stores.campaigns.state(hop, CycleState.facts), stores.charges
+    # The account's charge book files a send's bill before its line lands, so it is never behind the ledger.
+    spent = charges.folded.filed_under(charges.held_on(stores.campaigns.ledger(hop)))
     facts = CycleEntryFacts(
         mint=mint,
         spawn=spawn,
@@ -326,14 +334,12 @@ def cycle_entry(
             else stores.campaigns.standing_rounds(hop, moment=None).lives(lives),
         ),
         climb=_cycle_climb(facts),
-        lines=_cycle_said_lines(ran, line),
-        acts=_cycle_acts(hop, bench),
+        lines=[*_start_lines(read.minted), *_cycle_said_lines(ran, line)],
+        acts=_cycle_acts(stores, hop, bench),
         state=state,
         span=HierarchySpan(opened_at=index.created_at, last_at=index.updated_at),
         facts=facts,
-        said=run_said(
-            stores.campaigns.state(hop, CycleState.facts).error, run, index.rounds[-1].health if index.rounds else None
-        ),
+        said=run_said(read.error, run, index.rounds[-1].health if index.rounds else None),
         children=[],
     )
 
@@ -386,15 +392,12 @@ def campaign_status(stores: Stores, campaign: Campaign) -> RunStatus:
 def campaign_entry(
     stores: Stores, inside: CyclePath, campaign: Campaign, held: CycleReads, *, depth: int
 ) -> HierarchyCampaign:
-    """Each cycle's entry is kept while its mark and what it is given stand, so a write in one words that one alone
-    anew."""
     kept = campaign.lifecycle_status != "deleted"
     indexes = {hop.cycle_id: index for hop, index in held}
     live_at = CampaignCycle(campaign, supersede_walk(campaign.root_cycle_id, indexes.get).live)
     holder = live_at.hop
     hops = dict.fromkeys((holder, *(hop for hop, _ in held)))
-    marks = run_marks(stores, campaign, {hop: supersede_walk(hop.cycle_id, indexes.get).live for hop in hops})
-    runs = admissions(stores, campaign, marks)
+    runs = admissions(stores, campaign, {hop: launch_ask(stores, campaign, hop) for hop in hops})
     states = {
         hop: HierarchyState.of(run, indexes.get(hop.cycle_id), lifecycle=campaign.lifecycle_status, admission=admission)
         for hop, (run, admission) in runs.items()
@@ -413,28 +416,18 @@ def campaign_entry(
             bench = cycle_bench(stores, live_at)
         except CAMPAIGN_UNREAD as exc:
             held_line = Unread(None, str(exc))
-    # The account's charge book files a send's bill before its line lands, so it is never behind the ledger.
-    charged = stores.charges.folded
-    given = {
-        hop: CycleGiven(
-            cycle=index,
-            supersede=supersede_walk(hop.cycle_id, indexes.get),
-            untaken=None
-            if (left := indexes.get(index.supersedes or "")) is None or hop.cycle_id in left.taken_forks
-            else left.cycle_id,
+    entry = partial(cycle_entry, stores, inside, campaign, indexes)
+    cycles = {
+        hop: entry(
+            hop,
             ran=ran[hop],
-            line=(held_line, bench) if hop == holder else None,
-            spent=charged.filed_under(stores.charges.held_on(stores.campaigns.ledger(hop))),
+            held_line=(held_line, bench) if hop == holder else None,
             run=runs[hop][0],
             state=states[hop],
         )
-        for hop, index in held
-        if depth > 0 or hop == holder
+        for hop, _ in held
+        if hop in ran
     }
-
-    entry = partial(cycle_entry, stores, inside, campaign, given)
-    key = ("cycle entries", stores.base_dir, campaign.campaign_id, filable(stores.identity))
-    cycles = derived_rows(key, {hop: (marks[hop], given[hop]) for hop in given}, entry, lambda _: ())
     live, state = cycles.get(holder), states[holder]
     spent = campaign_spend(stores.base_dir, stores.charges, campaign.campaign_id)
     lifetime = _spend_figure(stores, "spend_lifetime", "Spent", spent)
@@ -496,11 +489,14 @@ def unstarted_entry(stores: Stores, draft: DraftFile) -> UnstartedCampaign:
     )
 
 
-def _cycle_acts(hop: CycleHop, bench: BenchScore | None) -> list[Act]:
-    """Its bench's pass: offered where it is admitted, or where its reading is waited on."""
+def _cycle_acts(stores: Stores, hop: CycleHop, bench: BenchScore | None) -> list[Act]:
+    """Its bench's pass: offered where it is admitted, while it runs, and where its reading is waited on."""
     if bench is None or bench.refusal in (PassRefusal.INNER, PassRefusal.READ_ONLY):
         return []
-    if bench.refusal is not None and bench.state.kind is not ReadingStateKind.WAITING:
+    acting = stores.commands.book().acting(stores.campaigns.subject(hop), HeldOutPayload)
+    # Read under a pass's hold alone.
+    by = acting[0][0] if acting and bench.refusal is PassRefusal.IN_FLIGHT else None
+    if by is None and bench.refusal is not None and bench.state.kind is not ReadingStateKind.WAITING:
         return []
     return [
         Act(
@@ -508,9 +504,9 @@ def _cycle_acts(hop: CycleHop, bench: BenchScore | None) -> list[Act]:
             sends={"campaign_id": hop.campaign_id},
             label="Grade held-out",
             doing="Grading…",
-            running=bench.refusal is PassRefusal.IN_FLIGHT,
+            running=by is not None,
             refusal=None if bench.refusal is None else PASS_REFUSAL_INFO[bench.refusal],
-            stops="",
+            stops=None if by is None else Act.cancels(by),
         )
     ]
 
@@ -540,7 +536,6 @@ def _campaign_acts(entry: HierarchyCampaign, files: Collection[CommandKind]) -> 
         label="Campaign",
         value=joined.value if joined else "",
         placeholder="letters, digits, - and _",
-        note=entry.address,
         required=True,
     )
     acts.append(edit(sends=here, label="Move to campaign…", title=f'Move "{label}" to a campaign', asks=[into]))
@@ -551,7 +546,6 @@ def _campaign_acts(entry: HierarchyCampaign, files: Collection[CommandKind]) -> 
         label="Name",
         value=label if joined else entry.facts.label or "",
         placeholder=dataset.value if dataset else "",
-        note=entry.address,
     )
     acts.append(edit(sends=here, label="Rename", title=f'Rename "{label}"', asks=[name]))
     if entry.facts.lifecycle == "archived":
@@ -566,6 +560,7 @@ def _campaign_acts(entry: HierarchyCampaign, files: Collection[CommandKind]) -> 
 
 ACCOUNT_SUBJECT = "account"
 MACHINE_SUBJECT = "machine"
+MONEY_SUBJECT = "money"
 
 
 @dataclass(frozen=True, slots=True)
@@ -573,8 +568,8 @@ class FoldedLogs:
     """What a read folds, named once: its version is computed from it, a wait on the read listens to its `logs`, and a
     feed frame naming one of its `subjects` re-asks it."""
 
-    # The feed's name of each subject it folds (`cycle_reads.py::feed_versions`).
-    subjects: tuple[str, ...]
+    # Each subject it folds, whose text is its name on the feed (`cycle_reads.py::feed_versions`).
+    subjects: tuple[StoreSubject | str, ...]
     # Read by their stats: a subject's stamp (`io.py::stamp`), a ledger, or a file a hand may edit.
     files: tuple[Path, ...] = ()
     # Each fact read off no log's stats, computed at the ask, and the files a write of one lands in, which move for
@@ -606,35 +601,43 @@ class FoldedLogs:
         return tuple(dict.fromkeys((*self.files, *self.marks)))
 
 
-def store_subject(stores: Stores) -> str:
-    """The store's name on the feed: the hops above it, under `store:exhibit` where it reaches one campaign, so a
-    follower's exhibit is never named as a store of its own."""
-    hops = encode_cycle_path(stores.campaigns.inside)
-    if stores.account.reaches is None:
-        return f"store:{hops}"
-    return f"store:exhibit:{hops}" if hops else "store:exhibit"
+class StoreSubject(NamedTuple):
+    """A store on the feed, or one campaign of it; a follower's exhibit is that campaign, never a store of its own."""
+
+    exhibit: bool
+    inside: CyclePath
+    campaign_id: str | None
+
+    def __str__(self) -> str:
+        said = "store", "exhibit" * self.exhibit, encode_cycle_path(self.inside), self.campaign_id
+        return ":".join(filter(None, said))
 
 
-def store_logs(stores: Stores, campaign_ids: Collection[str] | None = None) -> FoldedLogs:
-    """What the store's writers stamp: its campaigns (where named, *campaign_ids*' alone, each by its stamp and its
-    cycles' `io.py::GROWN_FILES`), and the account's ruler, datasets and charges and the archive home it reads. A store
-    reaching one campaign reads it and the archive home alone."""
-    if (reaches := stores.account.reaches) is not None and not stores.account.inside:
-        campaign_ids = (reaches,)
-    named = [campaign_root_dir_for(stores.base_dir, c) for c in sorted(set(campaign_ids or ()))]
-    stamped = [campaigns_root_dir_for(stores.base_dir)] if campaign_ids is None else named
-    own = (stores.base_dir, stores.account_dir) if stores.holds_account else ()
-    stamps = (root / STAMP_FILE for root in dict.fromkeys((*stamped, *own, stores.archive_home.root)))
-    grown = (cycle / name for root in named for cycle in campaign_cycle_dirs(root) for name in GROWN_FILES)
-    return FoldedLogs((store_subject(stores),), (*stamps, *grown))
+def store_subject(stores: Stores, campaign_id: str | None = None) -> StoreSubject:
+    exhibit, inside = stores.account.reaches is not None, stores.campaigns.inside
+    return StoreSubject(exhibit, inside, None if exhibit and not inside else campaign_id)
+
+
+def store_logs(stores: Stores, campaign_id: str | None = None) -> FoldedLogs:
+    """What the store's writers stamp: *campaign_id* alone, or the one a follower's store reaches, by its stamp and its
+    cycles' `io.py::GROWN_FILES`; else every campaign, the workspace's files and the archive home it reads."""
+    subject = store_subject(stores, campaign_id)
+    if one := campaign_id or (None if subject.inside else stores.account.reaches):
+        root = campaign_root_dir_for(stores.base_dir, one)
+        grown = (cycle / name for cycle in campaign_cycle_dirs(root) for name in GROWN_FILES)
+        return FoldedLogs((subject,), (root / STAMP_FILE, *grown))
+    roots = (campaigns_root_dir_for(stores.base_dir), stores.base_dir)
+    shared = () if subject.inside else (stores.archive_home.root,)
+    return FoldedLogs((subject,), tuple(root / STAMP_FILE for root in dict.fromkeys((*roots, *shared))))
 
 
 def spend_logs(stores: Stores, campaign_ids: Collection[str] | None = None) -> FoldedLogs:
     """What a read of its campaigns' spend folds (`CampaignStore.spend`): its logs, and each inner tree's at any depth
     under a cycle of theirs, whose own ledgers its sends are filed on."""
-    held = stores.campaigns.list_campaign_ids() if campaign_ids is None else campaign_ids
+    held = stores.campaigns.list_campaign_ids() if campaign_ids is None else sorted(campaign_ids)
     trees = (inner_tree(stores, (hop,)) for cid in held for hop in stores.campaigns.campaign_cycle_hops(cid))
-    return FoldedLogs.of((store_logs(stores, campaign_ids), *(spend_logs(t) for t in trees if t.base_dir.is_dir())))
+    own = (store_logs(stores, cid) for cid in ((None,) if campaign_ids is None else held))
+    return FoldedLogs.of((*own, *(spend_logs(t) for t in trees if t.base_dir.is_dir())))
 
 
 def definition_logs(stores: Stores, names: Iterable[str]) -> FoldedLogs:
@@ -660,28 +663,52 @@ def producer_of(stores: Stores, hop: CycleHop) -> FoldedLogs:
     return FoldedLogs((), unmarked=(held, edge is not None), marks=(jobs_dir / BOX_LOG_FILE,), until=edge)
 
 
-def store_version(stores: Stores, campaign_ids: Collection[str] | None = None) -> FoldedLogs:
-    """The `store:` subject's, or its *campaign_ids*' alone: what its writers stamp (`store_logs`), each definition
-    its campaigns name, which no writer stamps, and each job open on it (`admission.py::open_jobs`) with its producer
-    (`producer_of`). An inner tree is opened before its run's job is asked, so the box log marks one appearing too."""
-    held = stores.campaigns.list_campaign_ids() if campaign_ids is None else campaign_ids
+def store_version(stores: Stores, campaign_id: str | None = None) -> FoldedLogs:
+    """The store's subject's, or *campaign_id*'s alone: what its writers stamp, each definition its campaigns name, which
+    no writer stamps, each job open on it with its producer, and what it shows of the charge book (`_charged`). An inner
+    tree is opened before its run's job is asked, so the box log marks one appearing too."""
+    held = stores.campaigns.list_campaign_ids() if campaign_id is None else [campaign_id]
     opened = [
         (hop, job, flying)
         for job, flying in open_jobs(stores).values()
-        if (hop := job.hop) is not None and (campaign_ids is None or hop.campaign_id in campaign_ids)
+        if (hop := job.hop) is not None and campaign_id in (None, hop.campaign_id)
     ]
-    jobs = FoldedLogs((), unmarked=tuple(opened), marks=(stores.jobs_dir / BOX_LOG_FILE,))
     producers = (producer_of(stores, hop) for hop, _, flying in opened if flying)
     named = definition_logs(stores, {dataset_of_campaign_id(cid) for cid in held})
-    return FoldedLogs.of((store_logs(stores, campaign_ids), jobs, *producers, named))
+    own = FoldedLogs.of((store_logs(stores, campaign_id), FoldedLogs((), unmarked=(*opened,)), *producers, named))
+    marks = stores.jobs_dir / BOX_LOG_FILE, stores.charges.path
+    sig = own.version, FoldedLogs((), (stores.account_state_dir / STAMP_FILE, stores.api_keys.path)).version
+    key = "charged", stores.base_dir, campaign_id, filable(stores.identity)
+    charged = derived(key, partial(_charged, stores, campaign_id, sig), of=marks, sig=sig)
+    return FoldedLogs.of((own, FoldedLogs((), unmarked=(charged,), marks=marks)))
+
+
+def _charged(stores: Stores, campaign_id: str | None, own: object) -> object:
+    """What a campaign's reads show that other campaigns move, by value: what is filed on it, what the account's money
+    refuses its launches (each asks what its *own* files say) and which root of it stands in. No inner run launches."""
+    campaigns = stores.campaigns
+    if campaigns.inner:
+        root = stores.base_dir if campaign_id is None else campaign_root_dir_for(stores.base_dir, campaign_id)
+        return spent_under(stores.charges, root)
+    if (one := campaign_id or stores.account.reaches) is None:
+        return None
+    try:
+        campaign, hops = campaigns.campaign(one), campaigns.campaign_cycle_hops(one)
+        key = "asks", stores.base_dir, one
+        asks = derived(key, lambda: {hop: launch_ask(stores, campaign, hop) for hop in hops}, sig=own)
+        launches = [admission for _, admission in admissions(stores, campaign, asks).values()]
+        placed = None if (line := campaigns.standing(campaign)) is None else stands_in(stores, line.campaign_name)
+        return campaign_spend(stores.base_dir, stores.charges, one), launches, placed
+    except CAMPAIGN_UNREAD as fault:
+        return str(fault)
 
 
 def account_version(stores: Stores) -> FoldedLogs:
     """The `account` subject's: what the account filed (its command log and workspace state), its drafts, the files a
     sign-in or the host writes for it, the host's bulletins and the install's price and model lists; each definition it
-    is offered, its own and the install's, and the host's catalogue and manifests, which a hand edits. Its charges are its
-    store's, so a run moves none. A store reaching one campaign holds none of it (`Stores.holds_account`): it names its
-    reader's, whose switch decides that it is read at all."""
+    is offered, its own and the install's, and the host's catalogue and manifests, which a hand edits. Its charges are
+    `money_version`'s, so a run moves none. A store reaching one campaign holds none of it (`Stores.holds_account`): it
+    names its reader's, whose switch decides that it is read at all."""
     if not stores.holds_account:
         return FoldedLogs((ACCOUNT_SUBJECT,))
     install = stores.root.install_datasets_root
@@ -694,18 +721,23 @@ def account_version(stores: Stores) -> FoldedLogs:
     return FoldedLogs.of((own, definition_logs(stores, offered)))
 
 
-def machine_version(jobs: JobRegistry) -> FoldedLogs:
+def money_version(stores: Stores) -> FoldedLogs:
+    """The `money` subject's: the account's charge book, which every bill and hold of a run moves."""
+    return FoldedLogs((MONEY_SUBJECT,), (stores.charges.path,))
+
+
+def machine_version(stores: Stores) -> FoldedLogs:
     """The `machine` subject's, the same for every reader of it: the jobs dir's stamp, which marks what is read beside
     it: its live jobs (a box log line) and why admission is closed (a landing's stamp; a deploy's hold, stamped as it
     is taken by `interlock.py::stamp_deploy_hold` and as it ends by `reaper.py::sweep_deaths`)."""
+    jobs = JobRegistry.attach(stores.jobs_dir)
     held = (*(job.job_id for job in jobs.list_in_flight()), jobs.admission_closed())
     return FoldedLogs((MACHINE_SUBJECT,), (jobs.jobs_dir / STAMP_FILE,), unmarked=held)
 
 
-def entry_logs(stores: Stores, campaign_ids: Collection[str] | None = None) -> FoldedLogs:
-    """What an entry of the store folds: its campaigns, or the *campaign_ids* the entry reads alone, so another
-    campaign's write leaves it standing, and its account."""
-    return FoldedLogs.of((store_version(stores, campaign_ids), account_version(stores)))
+def entry_logs(stores: Stores, campaign_id: str | None = None) -> FoldedLogs:
+    """What an entry of the store folds: its campaigns, or *campaign_id* alone, and its account."""
+    return FoldedLogs.of((store_version(stores, campaign_id), account_version(stores)))
 
 
 def list_hierarchy(
@@ -725,15 +757,17 @@ def list_hierarchy(
     stored: LifecycleFilter | None = None if lifecycle == "unstarted" else lifecycle
     walk = CampaignWalk([], {}) if stored is None else leaf.campaigns.walk_campaigns(dataset, lifecycle=stored)
     built: list[tuple[str, HierarchyCampaign]] = []
+    own = account_version(leaf).version
+
+    def entered(campaign: Campaign) -> HierarchyCampaign:
+        return campaign_entry(leaf, inside, campaign, campaign_cycle_reads(leaf, campaign), depth=depth)
+
     for campaign in walk.readable:
-        if campaign_id not in (None, campaign.campaign_id):
+        if campaign_id not in (None, one := campaign.campaign_id):
             continue
-
-        def entered(campaign: Campaign = campaign) -> HierarchyCampaign:
-            held = campaign_cycle_reads(leaf, campaign)
-            return campaign_entry(leaf, inside, campaign, held, depth=depth)
-
-        if (listed := walk.read(campaign.campaign_id, entered)) is not None:
+        sig = campaign, store_version(leaf, one).version, own
+        row = partial(derived, ("listed", leaf.base_dir, one, depth, files), partial(entered, campaign), sig=sig)
+        if (listed := walk.read(one, row)) is not None:
             built.append((campaign.root_cycle_id, listed))
     rooted: dict[str, list[HierarchyCampaign]] = {}
     for root, entry in sorted(built, key=lambda pair: pair[1].span.last_at, reverse=True):
@@ -752,24 +786,12 @@ def list_hierarchy(
     attached = [c for entry in started for c in entry.children if c.state.attached]
     attached.sort(key=lambda c: RUN_PHASE_INFO[c.state.status.run_phase].dock_priority)
     delete, goes = CommandKind.DELETE_CAMPAIGN, "Its folder goes for good. What it spent stays on your account."
-    unread = [
-        entry
-        if not entry.older or delete not in files
-        else entry.model_copy(
-            update={
-                "acts": [
-                    Act.deletes(
-                        delete,
-                        entry.campaign_id,
-                        {"campaign_id": entry.campaign_id, "keep_results": False},
-                        says=f"{entry.fault}\n\n{goes}",
-                    )
-                ]
-            }
-        )
-        for entry in walk.entries()
-        if campaign_id in (None, entry.campaign_id)
-    ]
+    unread = [one for one in walk.entries() if campaign_id in (None, one.campaign_id)]
+    for at, old in enumerate(unread):
+        if old.older and delete in files:
+            sends: dict[str, JsonValue] = {"campaign_id": old.campaign_id, "keep_results": False}
+            act = Act.deletes(delete, old.campaign_id, sends, says=f"{old.fault}\n\n{goes}")
+            unread[at] = old.model_copy(update={"acts": [act]})
     return HierarchyResponse(
         entries=[*unstarted, *(StartedCampaign(**dict(entry), acts=_campaign_acts(entry, files)) for entry in started)],
         docked=[cycle.address for cycle in attached],

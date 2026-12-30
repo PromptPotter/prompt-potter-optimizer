@@ -58,7 +58,8 @@ const FLOOR_H = 2 * NODE_ROW_Y;
 export interface PairedRow {
   key: string;
   label: string;
-  address: string;
+  // Null on a round that ran no arm, which draws no dot.
+  address: string | null;
   is_selected: boolean;
   // served: its `verdict` tag's label; null on a run bar.
   verdict: string | null;
@@ -66,20 +67,16 @@ export interface PairedRow {
   descent: Descent;
 }
 
-export function barRound(bar: CandidateBar): number | null {
-  return bar.reading?.arm.round ?? null;
-}
-
 // served: `facts.selected`, a retired arm's already cleared; a run drawn as a bar wears none.
 export function pairedRow(bar: CandidateBar): PairedRow {
   return {
     key: bar.key,
     label: bar.label,
-    address: bar.node.address,
+    address: bar.node?.address ?? null,
     is_selected: bar.reading !== null && bar.node.facts.selected,
     verdict: bar.reading === null ? null : tagLabel(bar.node, "verdict"),
     retiredBy: bar.reading === null ? null : retiredBy(bar.node),
-    descent: bar.node.entry_kind === "candidate" ? bar.node.facts : null,
+    descent: bar.node?.entry_kind === "candidate" ? bar.node.facts : null,
   };
 }
 
@@ -118,7 +115,7 @@ export function paired(rows: readonly PairedRow[], centers: readonly number[]): 
   rows.forEach((r, i) => nodes.push({ ...r, xf: centers[i]!, y: NODE_ROW_Y }));
 
   // A repair re-measures without re-minting, so an address may repeat: the first bar draws it.
-  const byAddress = new Map<string, PairedNode>();
+  const byAddress = new Map<string | null, PairedNode>();
   for (const n of nodes) if (!byAddress.has(n.address)) byAddress.set(n.address, n);
 
   // The first row of its pool clear of the beam. Strict `<`: a beam touching the row's right edge

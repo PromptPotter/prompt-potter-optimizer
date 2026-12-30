@@ -4,6 +4,7 @@ import logging
 import os
 import pickle
 import threading
+import time
 import weakref
 from bisect import bisect_right
 from collections import OrderedDict, deque
@@ -213,6 +214,8 @@ _KEPT_LOCK = threading.RLock()
 _TAILS: OrderedDict[Hashable, tuple[_LineTail, int]] = OrderedDict()
 _ANSWERS: OrderedDict[Hashable, _Answer] = OrderedDict()
 _TAILS_BYTES = _ANSWERS_BYTES = 0
+# Each `asked_at_once` answer's turn, while anyone waits on it.
+_TURNS: weakref.WeakValueDictionary[Hashable, threading.RLock] = weakref.WeakValueDictionary()
 # Every tail any holder still has, kept or not: a key has one tail while one lives, so what a holder joins to its tail
 # (a projection) is on the tail the next append is given.
 _LIVING: weakref.WeakValueDictionary[Hashable, _LineTail] = weakref.WeakValueDictionary()
@@ -983,9 +986,9 @@ def _widest_walks(campaign_root: Path) -> list[LedgerSpan]:
 
 
 def supersede_line(cycle_dir: Path) -> list[Path]:
-    """*cycle_dir*, then each fork its line moved to (`cycle_index.py::supersede_walk`)."""
+    """The line *cycle_dir* stands on, oldest first: the campaign's, or an offshoot's own (`supersede_walk`)."""
     walk = supersede_walk(cycle_dir.name, lambda at: read_index(cycle_dir.parent / at))
-    return [cycle_dir.parent / cycle_id for cycle_id in (cycle_dir.name, *walk.ahead)]
+    return [cycle_dir.parent / cycle_id for cycle_id in (*walk.behind, cycle_dir.name, *walk.ahead)]
 
 
 # Each scope's resolver, by the name a line carries.
@@ -1115,6 +1118,17 @@ def derived[T](
     signed = (*((path, file_sig(path)) for path in of), sig)
     if (held := _answered(at := ("derived", key))) is None or not held.stands(signed):
         _leave(at, held := _answer(signed, compute, awaits))
+    return cast("T", held.value)
+
+
+def asked_at_once[T](key: tuple[Hashable, ...], make: Callable[[T | None], T]) -> T:
+    """One answer for all who ask at once, the first begun after they asked, made off the last."""
+    asked, at = time.monotonic(), ("asked", key)
+    with _KEPT_LOCK:
+        turn = _TURNS.setdefault(at, threading.RLock())
+    with turn:
+        if (held := _answered(at)) is None or cast("float", held.sig) <= asked:
+            _leave(at, held := _answer(time.monotonic(), partial(make, held and held.value), lambda _: ()))
     return cast("T", held.value)
 
 

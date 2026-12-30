@@ -762,7 +762,7 @@ class Act(FrozenModel):
     running: bool = Field(False, description="Whether it runs now, whoever pressed it.")
     refusal: str | None = Field(None, description="Why it cannot be pressed now; null where it can.")
     costs: str = Field("", description="What a press costs, where that is known before it.")
-    stops: str | None = Field(None, description="What a `cancel` of it does while it runs; null where none stops it.")
+    stops: Act | None = Field(None, description="The `cancel` of the command doing it now; null while none does.")
     title: str | None = Field(None, description="Its dialog's; null sends at the press.")
     says: str = Field("", description="What it does; where a button holds its questions, what they set.")
     asks: list[Asked] = Field([], description="What its presser may answer first; none sends `sends` as it is.")
@@ -786,6 +786,10 @@ class Act(FrozenModel):
             button="Delete",
             removes=True,
         )
+
+    @classmethod
+    def cancels(cls, command_id: str, says: str = "") -> Act:
+        return cls(kind=CommandKind.CANCEL, sends={"command_id": command_id}, label="Stop", says=says)
 
 
 class CommandAcceptedBody(StrictModel):

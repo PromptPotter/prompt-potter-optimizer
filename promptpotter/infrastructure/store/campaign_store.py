@@ -24,7 +24,6 @@ from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_line import CHAIN, CYCLE, Line, each_last, last
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop, CyclePath, Subject, WorkspaceDir, sibling_cycle_id
 from promptpotter.domain.cycle_state import (
-    LINE_OWN_SPEND,
     RESOLVED_RUN,
     CycleState,
     LedgerSpend,
@@ -382,15 +381,6 @@ class CampaignStore:
             spans = line.then(spans, own, span.named)
         return spans_spend(spans, money_on(self._charges.path))
 
-    def search_incurred_usd(self, hop: CycleHop) -> float | None:
-        """What the search on *hop*'s line has incurred, an L4 inner run's off the account's book, so no close folds an
-        inner ledger; ``None`` where a part's price is unknown."""
-        spent, book = self.spend(hop, LINE_OWN_SPEND).spend.metered("search_incurred"), money_on(self._charges.path)
-        for on in self.line(hop):
-            nested = book.filed_under(self._charges.held_on(self.ledger(on))).where(lambda key: key.nested)
-            spent = spent.plus(nested.metered("search_incurred"))
-        return None if spent.floor else spent.usd
-
     def create_campaign(self, campaign: Campaign) -> Path:
         """Never over one it holds: a second root would orphan every line banked under the first."""
         path = self._manifest_path(campaign.campaign_id)
@@ -578,7 +568,7 @@ class CampaignStore:
         return read_file(self.layout(hop).export, lambda raw: parse_prompt_export(raw.decode()), FileKind.EXPORT)
 
     def line(self, hop: CycleHop) -> list[CycleHop]:
-        """The supersede chain from *hop*."""
+        """The line *hop* stands on (`supersede_line`)."""
         return [CycleHop(campaign_id=hop.campaign_id, cycle_id=d.name) for d in supersede_line(self.cycle_dir(hop))]
 
     def labels_held(self, hop: CycleHop, round_num: int) -> int:

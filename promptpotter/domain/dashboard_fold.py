@@ -194,10 +194,6 @@ class LiveDashboard(DashboardFacts):
         current = self.current_round.round
         return None if any(r.round == current for r in self.rounds) else current
 
-    def round_closed(self) -> bool:
-        """`current_round` lingers after its close: closed once `rounds` holds it with rows."""
-        return self.unfiled() is None and any(r.reading.arm.round == self.current_round.round for r in self.line)
-
 
 _MEASURING_PHASES = frozenset({CampaignPhase.ORIGIN, CampaignPhase.MEASURE, CampaignPhase.BENCH, CampaignPhase.VERIFY})
 
@@ -294,7 +290,8 @@ class DashboardFold:
             case ArmRecord():
                 self._arm(record, live)
             case SampleStartedRecord():
-                self._sends_moved(self._sends.started(_launched(record)), record, live)
+                self._sends.started(_launched(record))
+                self._sends_moved(True, record, live)
                 self._open_samples[record.individual_id, record.position] = (
                     record.query_preview,
                     record.arm,
