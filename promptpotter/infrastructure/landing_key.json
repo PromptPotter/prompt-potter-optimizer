@@ -26,7 +26,7 @@
     "pause": "0f374c4d4d8b846e",
     "post-bulletin": "f645fa726f32e7ea",
     "remove-api-key": "95ceecb8c0662e3b",
-    "resolve-origin": "7236fdea938f6648",
+    "resolve-origin": "ce038604a446ee4f",
     "revoke-api-token": "0e1d25425e89c86f",
     "revoke-delegation": "de843e8409b23074",
     "set-api-key": "77306d78ae347a5f",
@@ -45,7 +45,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_landing_key.py`.",
-  "key": "58c50f5bd62fca9e",
+  "key": "283eaabd58927fd9",
   "kinds": {
     "account opening lock": "7389225e5e11d2f3",
     "admission lock": "18e16ac73a615ae6",
@@ -71,7 +71,7 @@
     "cycle dashboard": "d03963a52e724ff2",
     "cycle export": "ba1a1ddf2fe6330f",
     "cycle job log": "af0f44e9f58a4a27",
-    "cycle ledger": "23638a71d88b858e",
+    "cycle ledger": "12fa8329a88912ac",
     "cycle manifest": "b17d40a10f2c6bd4",
     "cycle optimized": "0ad2e05836508d82",
     "cycle readout": "6100fa96ddabdb8d",
@@ -84,12 +84,12 @@
     "dataset origin": "7570a737292c6bc1",
     "deleted account": "2183eabe03e2fcb2",
     "deploy lock": "b38a5dc8c88f207b",
-    "draft": "aff23bddee571a2a",
+    "draft": "866c6f37ecb08ea0",
     "draft claim": "f6057f7cd9dccc8f",
     "draft dashboard": "b4a28a872ab5ee55",
     "draft export": "8da989a0dbb5fb79",
     "draft job log": "a00e2087b991bba6",
-    "draft ledger": "354125772324f403",
+    "draft ledger": "ce664aebb9a5faf6",
     "draft manifest": "ead9bf6b61f71840",
     "draft optimized": "5501239a79c064ba",
     "draft readout": "9a6e8d6bc8389107",
@@ -129,7 +129,7 @@
     "unread cache": "430e8e5f281934ff",
     "upload": "332d4b274086e276",
     "user": "89d8d2672098dd76",
-    "workspace ledger": "bf3e8f417219d6e3"
+    "workspace ledger": "754dd2607c96e469"
   },
   "members": {
     "adaptive_queue": "4d7566e680d94ad5",
@@ -149,7 +149,7 @@
     "levi_seed": "5a8bfca77e0e6f66",
     "locus_crossover": "67ce93543cdd98fb",
     "map_elites": "6ffe5ca7d2765a71",
-    "mating": "256749695346a369",
+    "mating": "1b8a2a4f24363849",
     "minibatch": "06ba32640cde2ada",
     "minibatch_gate": "30401a6031460ebe",
     "paired_election": "58d6144d7d200a63",
@@ -172,8 +172,8 @@
     "promptpotter": "f9a46da766a91fa2"
   },
   "tables": {
-    "record": "326302ec77033504",
+    "record": "66441e0104732261",
     "reply": "a37850b3ae5d2d5b",
-    "state": "e68750ed2d5cd393"
+    "state": "7521e5152a43166b"
   }
 }

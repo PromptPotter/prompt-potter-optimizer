@@ -4,6 +4,7 @@ Each pool is a ``StateSlice`` of one kind from one ``PoolSource``, banking what 
 """
 
 import enum
+import json
 from collections.abc import Collection, Iterable, Mapping
 from typing import ClassVar, NamedTuple
 
@@ -11,13 +12,16 @@ from pydantic import Field
 
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.optimizer_state import StateSlice
+from promptpotter.domain.optimizer_template import PROMPT_FIELDS
+from promptpotter.domain.round import Round
 from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.shared.bounded_parse import parse_bounded
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.worded import Worded
 
 
 class PoolSource(enum.StrEnum):
-    # The blocks runs earned: they move under a running campaign, so the pool banks its entries whole.
+    # The blocks runs earned, which move under a running campaign, and those handed in: the pool banks its entries whole.
     EARNED = "earned"
     # The cycle's demo split, pinned by its bank's hash: the pool banks sample keys.
     PARTITION = "partition"
@@ -48,6 +52,52 @@ class PoolEntry(FrozenModel):
     # A block's leads with its field (`entry_id`); a shot's is its sample key.
     id: str
     text: str
+    # The answers a block had in the campaigns `block_pool.active` names as `<campaign>/asked`, as the start was laid.
+    answers: int = 0
+
+    @property
+    def field(self) -> str:
+        """The prompt field a block is written in."""
+        return self.id.partition(".")[0]
+
+
+def read_blocks(text: str) -> tuple[PoolEntry, ...]:
+    """The blocks a file lists, a line a block: a JSON object of its prompt ``field`` and its ``text``, whatever else it
+    says unread. None where no line is one; where one is, the file is a set, and a line that is none is refused."""
+    blocks, refused = dict[str, PoolEntry](), list[str]()
+    for number, line in enumerate(text.split("\n"), 1):
+        if not line.strip():
+            continue
+        try:
+            said = parse_bounded(json.loads, line)
+        except ValueError:
+            said = None
+        field, block = (said.get("field"), said.get("text")) if isinstance(said, dict) else (None, None)
+        if field not in PROMPT_FIELDS:
+            refused.append(f"line {number} names no prompt field: its `field` is one of {', '.join(PROMPT_FIELDS)}")
+        elif not isinstance(block, str) or not block.strip():
+            refused.append(f"line {number} holds no `text`")
+        elif (at := entry_id(field, block)) in blocks:
+            refused.append(f"line {number} holds a block the set already lists")
+        else:
+            blocks[at] = PoolEntry(id=at, text=block)
+    if blocks and refused:
+        raise ValueError(refused[0])
+    return tuple(blocks.values())
+
+
+def asked(blocks: Iterable[PoolEntry], rounds: Iterable[Round]) -> tuple[PoolEntry, ...]:
+    """*blocks*, each one's answers raised by those *rounds* got of a prompt holding it, never by how one came out. An
+    arm a fork's chain carries again counts once."""
+    arms = {
+        (rr.round, key, arm.individual.id): (arm, rr.folds.get(key)) for rr in rounds for key, arm in rr.arms.items()
+    }
+    held = [(arm.individual.prompts.values(), fold.walked) for arm, fold in arms.values() if fold is not None]
+
+    def had(block: PoolEntry) -> int:
+        return sum(n for prompts, n in held if any(block.text in p.fields.get(block.field, "") for p in prompts))
+
+    return tuple(block.model_copy(update={"answers": block.answers + had(block)}) for block in blocks)
 
 
 class PoolOffer(FrozenModel):
