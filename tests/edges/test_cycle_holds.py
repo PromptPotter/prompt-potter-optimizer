@@ -56,7 +56,7 @@ async def test_a_taken_cycle_refuses_every_door_that_would_take_or_destroy_it(
 
     async def paid() -> None:
         at = built_stores.campaigns.campaign_cycle(hop)
-        async with paid_pass(stores=built_stores, pass_kind=MeasurementRole.BENCH, at=at, declared=Budget(), sends=()):
+        async with paid_pass(stores=built_stores, pass_kind=MeasurementRole.BENCH, at=at, acting="paid"):
             pass
 
     async def deleted(on: CycleHop) -> object:

@@ -26,6 +26,7 @@ from promptpotter.domain.spend import (
     KindKey,
     LineKey,
     MeterAmount,
+    MoneyAxis,
     PrefixReading,
     Spend,
     SpendCount,
@@ -181,15 +182,15 @@ class StopSpend(FrozenModel):
     cycle: SpendCount
     campaign: SpendCount
     cap: Budget
-    # What its run joined its campaign with, none where it drew on the caps.
+    # What its run joined its campaign with; on any other axis it drew on the caps.
     purse: Budget
     # What a resume holds before its first cell (`bench/cycle.py::Cycle.resume_holds`); null where that is not known.
     resume_holds: MeterAmount | None = None
 
-    def counted_words(self, kept: MeterAmount) -> str:
-        """A spent purse's stop, in the count it files, by part, on every axis it bounds, and what of it the bench *kept*
-        from the search."""
-        own, meter = bool(self.purse.named), CEILING_METER_LABELS[self.meter]
+    def counted_words(self, axis: MoneyAxis, kept: MeterAmount) -> str:
+        """The stop of a purse spent on *axis*, in the count it files, by part, on every axis it bounds, and what of it the
+        bench *kept* from the search."""
+        own, meter = axis in self.purse.named, CEILING_METER_LABELS[self.meter]
         on, count = (self.purse, self.cycle) if own else (self.cap, self.campaign)
         said = count_text(count, meter, on=on)
         aside = budget_text(Budget(**dict(kept)), on=on)

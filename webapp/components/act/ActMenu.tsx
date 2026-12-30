@@ -283,7 +283,7 @@ function ActDialog({ act, onClose, onSend }: { act: Act; onClose: () => void; on
         id={form}
         onSubmit={(e) => {
           e.preventDefault();
-          onSend(body);
+          onSend((readyData(price)?.press as Body | undefined) ?? body);
         }}
       >
         {asked.map(({ field, label, value, set, required, placeholder }) => {

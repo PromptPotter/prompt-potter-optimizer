@@ -74,7 +74,7 @@ async def ingest_draft(
     if files:
         draft = draft.patch(files=await asyncio.to_thread(with_files, stores, draft, files), unread=True)
     served = await source_served(stores, draft_source(stores, draft))
-    return await kept_draft_wire(stores, await asyncio.to_thread(drafted_split, stores, draft), served)
+    return await kept_draft_wire(stores, await asyncio.to_thread(drafted_split, stores, draft, served), served)
 
 
 async def draft_from_dataset(
@@ -112,7 +112,7 @@ async def draft_from_dataset(
         origin_prompts={node: dict(prompt.fields) for node, prompt in prompts.items()},
         answer_terms=dataset.answer_terms,
     )
-    return await kept_draft_wire(stores, await asyncio.to_thread(drafted_split, stores, draft), served)
+    return await kept_draft_wire(stores, await asyncio.to_thread(drafted_split, stores, draft, served), served)
 
 
 def _open_checkin_of(stores: Stores, dataset_name: str) -> DraftFile | None:

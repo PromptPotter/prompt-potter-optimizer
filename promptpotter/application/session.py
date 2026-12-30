@@ -35,12 +35,14 @@ from promptpotter.domain.records.run_wiring import BackendRevision, EvaluatorBou
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.scoring import MAX_PASS_ROWS, MAX_SEAT_BENCH_ROWS
 from promptpotter.domain.search_point import TaskDecomposition
-from promptpotter.domain.spend import MONEY_AXES, NOTHING_METERED, Budget, HeldBudget, MeterAmount
+from promptpotter.domain.spend import NOTHING_METERED, Budget, HeldBudget, KeySource, MeterAmount, MoneyAxis
 from promptpotter.domain.spend_rows import StopSpend
 from promptpotter.domain.stop import RunEnd
 from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.llm.spend_book import spend_counts
+from promptpotter.infrastructure.llm.wallet import cells_paid_by
+from promptpotter.infrastructure.run_scope import run_scope
 from promptpotter.infrastructure.store.read_model import Projection
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError, OperatorInputError
@@ -142,6 +144,10 @@ class Launch:
     def optimizer(self) -> ManifestSelection:
         """What its resolution selected: a manifest edit lands at the next launch."""
         return self.bound_resolution.optimizer
+
+    def cells_paid_by(self, *params: PipelineParams) -> KeySource:
+        """Who pays the cells *params* send, on the keys the launch pays on (`RunScope.keys`)."""
+        return cells_paid_by(self.store, run_scope().keys, self.bound_resolution.cell_places(*params))
 
     @property
     def measured_dataset(self) -> str:
@@ -264,12 +270,13 @@ def run_stop_record(
         cycle=cycle,
         campaign=campaign,
         cap=Budget(usd=budget.usd, tokens=budget.tokens),
-        purse=Budget() if held is None else held.bound.only(MONEY_AXES),
+        purse=Budget() if held is None else held.bound.capping,
         resume_holds=resume_holds,
     )
     cause, detail = end.cause, end.detail
     if end.reason in (StopReason.SPEND_BUDGET, StopReason.TOKEN_BUDGET):
-        detail = f"{detail or spend.counted_words(kept)}; {spend.raise_words()}"
+        axis: MoneyAxis = "usd" if end.reason is StopReason.SPEND_BUDGET else "tokens"
+        detail = f"{detail or spend.counted_words(axis, kept)}; {spend.raise_words()}"
     if stop_reason_outcome(end.reason) is StopOutcome.PAUSED:
         asked = run_control().take_pause()
         if asked is None:

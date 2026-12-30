@@ -236,7 +236,7 @@ def inner_step_tokens(result: CycleResult) -> dict[str, StepUsage]:
         steps[node] = StepUsage(
             tokens=incurred.account,
             cost_usd=None if unpriced else incurred.usd,
-            at_most_usd=usd_sum(incurred.usd if unpriced else 0.0, incurred.held_usd) if incurred.floor else None,
+            at_most_usd=usd_sum(incurred.usd if unpriced else 0.0, incurred.unreported.usd) if incurred.floor else None,
             unreported_attempts=0 if unpriced else incurred.unread_parts,
         )
     return steps

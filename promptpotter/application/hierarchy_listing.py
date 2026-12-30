@@ -115,7 +115,7 @@ def _state_row(status: RunStatus) -> Figure:
     return Figure(key="state", tone=status.tone, label="State", value=status.label)
 
 
-def _spend_figure(key: FigureKey, label: str, spend: Spend[BookKey]) -> Figure:
+def _spend_figure(stores: Stores, key: FigureKey, label: str, spend: Spend[BookKey]) -> Figure:
     spent = spend.sent
     unsure = (
         f"up to {usd_text(float(spent.held))} more unreported"
@@ -123,7 +123,8 @@ def _spend_figure(key: FigureKey, label: str, spend: Spend[BookKey]) -> Figure:
         else rate_priced_text(spent.rate_priced_usd)
     )
     payers = dict.fromkeys(f"on {key_said(key.payer)}" for key, _ in spend.items() if key.payer is not None)
-    return _figure(key, label, LifetimeSpend.of(spent).bill, " · ".join(filter(None, (*payers, unsure))) or None)
+    paid = _figure(key, label, LifetimeSpend.of(spent).bill, " · ".join(filter(None, (*payers, unsure))) or None)
+    return stores.campaigns.keys_said(paid)
 
 
 def _lift_row(pair: PairedReading, versus: str) -> Figure:
@@ -150,7 +151,7 @@ def _cycle_figures(
     *,
     campaign_id: str,
     on_live_cycle: bool,
-    spent: Spend[BookKey],
+    spent: Figure,
     lives: LivesReading | None,
 ) -> list[Figure]:
     bench = facts.bench
@@ -158,7 +159,7 @@ def _cycle_figures(
     if runs_with is not None:
         models = [model for vendor in runs_with.vendors for model in vendor.models]
         rows.append(_figure("optimizer", "Optimizer", runs_with.optimizer, " · ".join(models) or None))
-    rows.append(_spend_figure("spend", "Spend", spent))
+    rows.append(spent)
     if not on_live_cycle or bench is not None:
         said = unread_bench(ReadingState.HELD_ELSEWHERE) if bench is None else bench_said(bench, campaign_id)
         rows.append(Figure(**dict(said)))
@@ -319,7 +320,7 @@ def cycle_entry(
             runs_with,
             campaign_id=hop.campaign_id,
             on_live_cycle=held_line is not None,
-            spent=spent,
+            spent=_spend_figure(stores, "spend", "Spend", spent),
             lives=None
             if (lives := None if line.value is None else line.value.optimization.lives) is None
             else stores.campaigns.standing_rounds(hop, moment=None).lives(lives),
@@ -436,7 +437,7 @@ def campaign_entry(
     cycles = derived_rows(key, {hop: (marks[hop], given[hop]) for hop in given}, entry, lambda _: ())
     live, state = cycles.get(holder), states[holder]
     spent = campaign_spend(stores.base_dir, stores.charges, campaign.campaign_id)
-    lifetime = _spend_figure("spend_lifetime", "Spent", spent)
+    lifetime = _spend_figure(stores, "spend_lifetime", "Spent", spent)
     # Its state is its line's alone, so each run going beside the line is said among its lines.
     beside = [
         Said(
@@ -486,7 +487,7 @@ def unstarted_entry(stores: Stores, draft: DraftFile) -> UnstartedCampaign:
             HierarchyTag(kind="dataset", value=dataset, label=dataset),
             HierarchyTag(kind="lifecycle", value="unstarted", label=said),
         ],
-        figures=[_spend_figure("spend_lifetime", "Spent", spent)],
+        figures=[_spend_figure(stores, "spend_lifetime", "Spent", spent)],
         lines=[],
         span=HierarchySpan(opened_at=draft.created_at, last_at=draft.updated_at),
         acts=[Act.deletes(discard, draft.slug, {"draft_id": draft.draft_id})]

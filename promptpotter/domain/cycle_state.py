@@ -92,6 +92,7 @@ from promptpotter.domain.records.run_phase import ArmsGate, Ended, ErrorRecord, 
 from promptpotter.domain.records.run_wiring import (
     BenchOpenFold,
     EvaluatorBoundRecord,
+    PayersRecord,
     ResolvedRunRecord,
     RunWiringRecord,
 )
@@ -109,7 +110,7 @@ from promptpotter.shared.measurement_context import MeasurementRole
 
 class _RunLimitsFold:
     """The limits patched in order of arrival, ``None`` before the first wiring; the campaign's
-    ceiling is on the account's book (`CampaignStore.read_ceiling`). ``standing`` is the patches
+    ceiling is on the account's book (`CampaignStore.read_campaign_ceiling`). ``standing`` is the patches
     alone, which no wiring resets: no record stands no axis, which the empty record says."""
 
     def __init__(self) -> None:
@@ -1369,6 +1370,7 @@ CYCLE_FOLDS = (
     LastOf(RunPhaseRecord),
     LastOf(RunWiringRecord),
     LastOf(EvaluatorBoundRecord),
+    LastOf(PayersRecord),
     LastOf(ResolvedRunRecord),
     LedgerClock,
     EachOf(ArmActRecord),

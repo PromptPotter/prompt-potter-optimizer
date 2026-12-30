@@ -17,6 +17,7 @@ from promptpotter.application.datasets.authored import (
     dataset_experiment,
 )
 from promptpotter.application.datasets.loaders import build_panel, opened_bank, samples_from_dicts
+from promptpotter.application.inner.tasks import ResolvedInnerPanel
 from promptpotter.application.pipeline_resolve import (
     Resolution,
     ServedPipeline,
@@ -184,10 +185,12 @@ async def init_services(
         bank, answer_terms = await session_bank(stores, dataset, bank, connector=connector, experiment=experiment)
         # By hash, never a label: every answer this session files names a bank the store holds.
         stores.tenant_datasets.put_bank(bank)
+        # Known once its bank is built, each seat planned.
+        inner = experiment.inner_places if isinstance(experiment, ResolvedInnerPanel) else ()
         yield Launch(
             store=stores,
             backend_client=client,
-            pipeline_read=pipeline_read(declaration, dataset.pipeline, endpoint=dataset.endpoint),
+            pipeline_read=pipeline_read(declaration, dataset.pipeline, endpoint=dataset.endpoint, inner_places=inner),
             backend_revision=backend_revision,
             bank=bank,
             bank_facts=bank.facts(served.two_valued_observations),

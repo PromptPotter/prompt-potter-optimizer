@@ -219,7 +219,7 @@ async def resolve_origin(dispatched: Dispatched[ResolveOriginPayload]) -> Resolv
         raise refused
     try:
         with checkin_readout(stores, draft.draft_id):
-            turned = await resolve_origin_turn(stores=stores, draft=draft, pipeline=pipeline)
+            turned = await resolve_origin_turn(stores=stores, draft=draft, served=served, pipeline=pipeline)
     except PotterError:
         raise
     except Exception as exc:
