@@ -531,7 +531,7 @@ class Narration:
             return None
         # The arms gate's row, said while it holds; its drafts are served beside it (`change.py::Draft`).
         held = "The round" if live is None else f"Round {live}"
-        drafts = f"{len(gate.drafts)} draft(s) to keep, arms of your own to add, or both"
+        drafts = f"{len(gate.drafts)} draft(s) to keep or change, arms of your own to add, or both"
         detail = drafts if gate.drafts else "no proposer ran: every arm this round measures is yours"
         return _Line("warn", f"{held} holds for your arms", detail, round=live)
 
