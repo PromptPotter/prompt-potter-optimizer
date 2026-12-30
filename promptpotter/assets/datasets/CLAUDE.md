@@ -15,8 +15,7 @@ Rows are a recipe (`loaders.py::BANK_RECIPES`, or a panel recipe: core's `loader
 - `fixed_answers: true`, beside `source:`: every answer is one of the labels the rows hold, so the solver is shown them
   and its reply is read by them (`bank.py::Bank.closed_labels`). Unstated, the answers are open and nothing is listed:
   no reader guesses it, a check-in on the dataset asks, and a start by name says so in its header. A cycle keeps what stood at its draw (`PartitionRecord.closed_labels`).
-- `dataset_split: {bench: N, demo: M, validation: V}` holds out the only rows a node's `shots` may name (`demo`), and
-  `validation` rows no optimizer ever draws, cut after the bench and the demo pool so neither moves.
+- `dataset_split: {bench: N, demo: M}` holds out the bench and the only rows a node's `shots` may name (`demo`).
 - **Unframed is a declaration, never an absence**: `task_framing: off` is the ablation arm. Absent front matter, the first framed mint decomposes `task.md`'s body into the tenant's task-context tree (keyed by `dataset_id_prefix`), never back here. A launch's own `task_text` frames its campaign alone (`MintLaid.framing`), never the dataset.
 
 ## Sole route for backend tunable changes

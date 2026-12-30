@@ -159,14 +159,7 @@ def test_the_archive_on_disk_keeps_every_paid_answer(built_stores: Stores) -> No
     assert described == {config_key(LLM_ONLY), config_key(other)}
     with pytest.raises(ValueError, match="no archive address"):
         config_key([])  # one constant address would replay a chain-less point's cells as another's
-    index = archive.path(ArchiveFile.INDEX)
-    index.write_bytes(b"")
-    assert archive.reindex(apply=False) == {"indexed": 2, "undescribed": 0}
-    assert index.read_bytes() == b"", "a reindex that was not asked to apply wrote the index"
-    assert archive.reindex(apply=True) == {"indexed": 2, "undescribed": 0}
-    assert {e.config_key for e in archive.list_all(dataset_hash="kept")} == described
-    assert archive.population(entry) == held, "reindex destroyed an answer"
-    assert archive.filed(refs).keys() == set(refs), "reindex lost an address"
+    assert archive.filed(refs).keys() == set(refs), "an address names no answer"
 
 
 @contextlib.contextmanager

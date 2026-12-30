@@ -8,14 +8,12 @@ import pytest
 from factories import bill_of
 
 from promptpotter.domain import money_admit
-from promptpotter.domain.job import CampaignLaunch, Job
 from promptpotter.domain.money_admit import CouponTerms, LaunchAsk, Launching, OnCampaign, Spawned, job_hold
 from promptpotter.domain.money_fold import Money, MoneyFold, MoneyRecord
-from promptpotter.domain.phases import RunPhase
 from promptpotter.domain.records.money import Granted, Hold, Release
 from promptpotter.domain.spend import Budget, KeySource, TokenUsageKind
 from promptpotter.shared.errors import HostAllowanceExhaustedError, PotterError
-from rules.spend_values import _CELLS, _OPENED
+from rules.spend_values import _CELLS, _OPENED, _job
 
 
 def _fed(*lines: MoneyRecord) -> Money:
@@ -39,17 +37,12 @@ def _nested(hold_id: str, parent: str | None, kind: TokenUsageKind | None, node:
     return Hold.account(hold_id, Budget(usd=1.0), parent=parent, resource=kind, node=node, ledger=ledger)
 
 
-def _job(job_id: str, created_at: str) -> Job:
-    holder = CampaignLaunch(dataset_name="d", slot="machine")
-    return Job(job_id, "u", "u", "w", None, holder, None, RunPhase.QUEUED, created_at, None, None)
-
-
 def test_a_launch_is_admitted_on_its_books_lines_and_its_ask_alone() -> None:
     # No store is read: the coupon's face and every hold are book lines, the box's terms and jobs the ask's.
     fold = MoneyFold()
     for line in (Granted(face=Budget(usd=1.0), since=_OPENED), job_hold("other", Budget(usd=0.6), None)):
         fold.feed(line)
-    mine = _job("mine", "2026-01-02T00:00:00Z")
+    mine = _job("mine")
     # The box's face, $0.3, is not the granted $1.0 the book names: a launch declaring $0.3 fits only the grant's.
     terms = CouponTerms(Budget(usd=0.3), host=False, grace_usd=0.0)
     for declared, refused in ((0.5, HostAllowanceExhaustedError), (0.3, None)):

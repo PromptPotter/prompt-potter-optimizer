@@ -190,7 +190,7 @@ One rule reads two campaigns apart (`evidence/head_to_head.py::pair_guard`), and
   declared (`pipeline_resolve.py::Resolution.grading_id`): one weighing the objective by each origin's own rows is one
   evaluator over two origins, whose objectives then stand on two scales and are never read against each other.
 - **What searched** (`uncontrolled_on`): one quantity, so the verdict is served, labelled `not controlled` with its first
-  fact: origin and optimizer both apart, a search not fenced, the ruler version, the budget with its stopping and
+  fact: origin and optimizer both apart, a search not fenced, the ruler version, the budget with its
   clamps, `bench_trigger`, `halt_at_fitness`, the defaults, the optimizer models, a human's steer or act, draws unpaired.
 
 A contrast is `controlled` only where nothing is in either and exactly one of origin and optimizer differs. Two campaigns

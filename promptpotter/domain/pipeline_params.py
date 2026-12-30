@@ -64,8 +64,6 @@ class _Roster(Enum):
     FORBIDDEN = "forbidden"
     # A sampling scope the provider request carries.
     SCOPE = "scope"
-    # A number that shapes the draw, never its length: a model's row may state its range.
-    SAMPLING = "sampling"
 
 
 class _LaidOrder(tuple[str, ...]):
@@ -98,10 +96,10 @@ class NodeCall(FrozenModel):
     provider: Annotated[str | None, _Roster.WHO_ANSWERS, _Roster.FORBIDDEN] = None
     model: Annotated[str | None, _Roster.WHO_ANSWERS] = None
     route_order: Annotated[list[str] | None, _Roster.WHO_ANSWERS, _Roster.FORBIDDEN] = None
-    temperature: Annotated[int | float | None, _Roster.SCOPE, _Roster.SAMPLING] = None
+    temperature: Annotated[int | float | None, _Roster.SCOPE] = None
     max_tokens: Annotated[int | None, _Roster.SCOPE] = None
     reasoning_effort: Annotated[str | None, _Roster.SCOPE] = None
-    top_p: Annotated[int | float | None, _Roster.SCOPE, _Roster.SAMPLING] = None
+    top_p: Annotated[int | float | None, _Roster.SCOPE] = None
     seed: int | None = None
     prompt_family: str | None = None
     prompt_version: int | None = None
@@ -161,7 +159,7 @@ class CallPatch(NodeCall):
 
     keeps_nulls = True
     model: Annotated[str | None, _Roster.WHO_ANSWERS, NEEDED] = None
-    # What any provider takes; a model's narrower range is its catalogue row's.
+    # What any provider takes.
     temperature: Annotated[int, Field(ge=0, le=2)] | Annotated[float, Field(ge=0, le=2)] | None = None
     top_p: Annotated[int, Field(ge=0, le=1)] | Annotated[float, Field(ge=0, le=1)] | None = None
     max_tokens: Annotated[int, Field(ge=1)] | None = None
@@ -206,9 +204,6 @@ PARAM_FORBIDDEN_KEYS: frozenset[str] = _call_keys_in(_Roster.FORBIDDEN)
 # A forbidden key changes who answers: else a steer of one inherits a C0 measured by another host.
 assert PARAM_FORBIDDEN_KEYS <= WHO_ANSWERS_KEYS, PARAM_FORBIDDEN_KEYS - WHO_ANSWERS_KEYS
 PARAM_SCOPE_KEYS: frozenset[str] = _call_keys_in(_Roster.SCOPE)
-# The keys a model's catalogue row may state a range for (`model_catalogue.py::Accepts.ranges`).
-SAMPLING_KEYS: frozenset[str] = _call_keys_in(_Roster.SAMPLING)
-assert SAMPLING_KEYS <= PARAM_SCOPE_KEYS, SAMPLING_KEYS - PARAM_SCOPE_KEYS
 # Every key an llm node's config may set beside its knobs and prompt fields.
 CALL_CONFIG_KEYS: frozenset[str] = frozenset(NodeCall.model_fields)
 

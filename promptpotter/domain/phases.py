@@ -38,7 +38,6 @@ class StopReason(enum.StrEnum):
     """Why a cycle's run ended or paused."""
 
     ROUNDS_BUDGET = "rounds_budget"
-    LIVES_EXHAUSTED = "lives_exhausted"
     PAUSED = "paused"
     # The panel gate's, on a round whose panel holds an errored cell, whatever its category.
     PANEL_HOLE = "panel_hole"
@@ -516,9 +515,6 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
         ),
         StopReason.TARGET_HIT: StopReasonInfo(
             "Target reached", StopOutcome.SUCCESS, StopCategory.SEARCH, False, "", True, ()
-        ),
-        StopReason.LIVES_EXHAUSTED: StopReasonInfo(
-            "Out of lives", StopOutcome.SUCCESS, StopCategory.SEARCH, False, "", True, ()
         ),
         StopReason.HARD_CAP: StopReasonInfo("Arm cap", StopOutcome.SUCCESS, StopCategory.LIMIT, False, "", True, ()),
         StopReason.OPTIMIZER_EXHAUSTED: StopReasonInfo(

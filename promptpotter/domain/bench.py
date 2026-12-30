@@ -52,12 +52,6 @@ class DatasetSplit(StrictModel):
         description="Distinct samples reserved as the demo pool — the rows an individual's `shots` name by "
         "`Sample.key`, rendered into its prompt as query and ground truth, never scored.",
     )
-    validation: int = Field(
-        ge=0,
-        description="Distinct samples ranked away from the search after the bench set and the demo pool, so "
-        "neither moves: a gate's held-out set no optimizer node ever reads or draws from. Nothing reads "
-        "them until a gate names them.",
-    )
     tolerance: int = Field(
         ge=0,
         description="Bench rows a pass may end with no verdict on — a provider fault, or a cell "
@@ -87,7 +81,6 @@ class BankPartition:
     search: tuple[Sample, ...]
     bench: tuple[Sample, ...]
     demo: tuple[Sample, ...]
-    validation: tuple[Sample, ...]
 
     @property
     def admitted_ids(self) -> frozenset[int]:
@@ -100,7 +93,7 @@ class BankPartition:
 
     @property
     def bank(self) -> tuple[Sample, ...]:
-        return (*self.search, *self.bench, *self.demo, *self.validation)
+        return (*self.search, *self.bench, *self.demo)
 
     def asking(self, rows: int, *, seed: int) -> BankPartition:
         """Its bench at *rows* samples *seed* ranks, a smaller one inside each larger; what it drops no pass asks."""
@@ -127,18 +120,14 @@ def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) ->
         )
     keys = sorted({s.key for s in bank} - declared, key=rank.__getitem__)
     held = split.demo + split.bench
-    unsearched = held + split.validation
-    if unsearched >= len(keys):
+    if held >= len(keys):
         raise OperatorInputError(
-            f"dataset_split holds out {unsearched} of the {len(keys)} distinct samples it ranks in a {len(bank)}-row "
-            f"bank (bench {split.bench}, demo {split.demo}, validation {split.validation}), which leaves the search "
-            "none to draw.",
+            f"dataset_split holds out {held} of the {len(keys)} distinct samples it ranks in a {len(bank)}-row "
+            f"bank (bench {split.bench}, demo {split.demo}), which leaves the search none to draw.",
             code="pipeline_config_invalid",
         )
     demo_keys = set(keys[: split.demo])
     bench_keys = set(keys[split.demo : held]) | declared
-    validation_keys = set(keys[held:unsearched])
-    unsearched_keys = bench_keys | demo_keys | validation_keys
     if unlabelled := sorted(s.id for s in bank if s.key in demo_keys and s.ground_truth is None):
         raise OperatorInputError(
             f"demo rows {unlabelled} carry no ground truth, so they cannot render as a shot: a "
@@ -147,10 +136,9 @@ def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) ->
         )
     return BankPartition(
         split=split,
-        search=ordered(s for s in bank if s.key not in unsearched_keys),
+        search=ordered(s for s in bank if s.key not in bench_keys | demo_keys),
         bench=tuple(s for s in bank if s.key in bench_keys),
         demo=tuple(s for s in bank if s.key in demo_keys),
-        validation=tuple(s for s in bank if s.key in validation_keys),
     )
 
 
