@@ -9,8 +9,8 @@ from promptpotter.application.cycle_addressing import cycle_target, launched
 from promptpotter.application.cycle_reads import view_cycle
 from promptpotter.application.evidence.ab_replay import ab_replay_cycle
 from promptpotter.application.initialization.scoring_scope import open_diagnostic
+from promptpotter.application.views.render.phase import final_result
 from promptpotter.config.logging import setup_logging
-from promptpotter.domain.bench import bench_said
 from promptpotter.domain.command_effects import VerifySaturated
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import HeldOutPayload, VerifyCandidatePayload
@@ -72,10 +72,10 @@ async def cmd_held_out(args: argparse.Namespace) -> CommandResult:
         sent = await dispatcher.answer(measuring.held_out, call)
     score, graded = sent.result, sent.payload.campaign_id
     logger.info("held-out: %s -> %s", graded, score.state)
-    said = said_text(bench_said(score, graded))
+    said = said_text(final_result(score, graded))
     # A pass that broke is refused above; one a pause cut answers, and exits as a paused run does.
     code = 0 if score.stop is None else StopOutcome.PAUSED.exit_code
-    return CommandResult(data=score.model_dump(mode="json"), human=f"{graded} -> held-out: {said}", exit_code=code)
+    return CommandResult(data=score.model_dump(mode="json"), human=f"{graded}: {said}", exit_code=code)
 
 
 async def cmd_verify(args: argparse.Namespace) -> CommandResult:

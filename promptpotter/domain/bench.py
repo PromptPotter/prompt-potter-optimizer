@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Literal, NamedTuple, Self, get_args
 from pydantic import Field, computed_field, model_validator
 
 from promptpotter.domain.bank import Sample, sample_key
-from promptpotter.domain.money_text import usd_text
+from promptpotter.domain.money_text import usd_said
 from promptpotter.domain.paired_reading import (
     READING_STATE_INFO,
     ArmName,
@@ -324,21 +324,15 @@ class BenchOffer(FrozenModel):
     usd: float | None = Field(description="Expected, at what the run measured a cell cost; null where nothing says.")
     compared: bool = Field(description="A comparison's root, whose price is its own alone.")
     raises: RaisedLimit = Field(description="The limit the run ended on, dollars where it ended on none.")
+    unspent: bool = Field(description="The run stopped before its money limit: its next call did not fit in the rest.")
 
     @property
     def said(self) -> str:
         """The offer in one line, every surface's."""
-        test = "The final test of this root" if self.compared else "The final test"
-        costs = "has no known price" if self.usd is None else f"costs about {usd_text(self.usd)}"
-        return f"{test} {costs} and is sent only if you ask."
-
-    def commands(self, campaign_id: str) -> str:
-        """The three answers, each as a terminal types it."""
-        potter = "python -m promptpotter"
-        return (
-            f"Run the test: `{potter} held-out {campaign_id}`. Raise the limit and search on: `{potter} resume "
-            f"{campaign_id} {RAISED_LIMIT_INFO[self.raises].flag}`. Skip the test: `{potter} held-out {campaign_id} --skip`."
-        )
+        test = "The run stopped before its limit, and the final test" if self.unspent else "The final test"
+        of = " of this root" if self.compared else ""
+        costs = "has no known price" if self.usd is None else f"costs about {usd_said(self.usd)}"
+        return f"{test}{of} {costs} and is sent only if you ask."
 
 
 class BenchScore(FrozenModel):
@@ -383,10 +377,9 @@ class BenchScore(FrozenModel):
         return self
 
 
-def bench_said(bench: BenchScore, campaign_id: str) -> Said:
-    """*campaign_id*'s bench in words, every surface's. One waited on says who sends its pass: one runs now, the run's
-    end does, or nobody until it is asked for by its command, named wherever its reader may type it. An origin no other
-    prompt stands beside says it stands alone."""
+def bench_said(bench: BenchScore) -> Said:
+    """A campaign's bench in words, every surface's. One waited on says who sends its pass: one runs now, the run's end
+    does, or nobody until it is asked for. An origin no other prompt stands beside says it stands alone."""
     own, pick = bench.origin, bench.selected
     alone = bench.state is ReadingState.NO_SELECTION or pick == own
     if alone and own is not None and own.fitness is not None:
@@ -405,17 +398,14 @@ def bench_said(bench: BenchScore, campaign_id: str) -> Said:
             detail=f"lift {said}; origin → {pick.graded_text}, {pick.n} of {bench.bench_size} rows",
         )
     refused = "" if bench.refusal is None else PASS_REFUSAL_INFO[bench.refusal]
-    ask = f"`python -m promptpotter held-out {campaign_id}`"
     if bench.refusal is PassRefusal.IN_FLIGHT:
         value, detail = "running", refused
     elif bench.state is ReadingState.PENDING:
         value, detail = "comes at the end", "The run grades it when it ends."
-        detail += f" To have it now: {ask}." if bench.refusal is None else ""
     elif bench.state in (ReadingState.NOT_ASKED, ReadingState.SKIPPED):
-        never = bench.refusal in (PassRefusal.INNER, PassRefusal.READ_ONLY)
-        value, detail = "not tested on unseen rows", f"{'' if never else f'Ask for it: {ask}. '}{refused}".strip()
+        value, detail = "not tested on unseen rows", refused
         if bench.offer is not None and bench.waits:
-            detail = f"{bench.offer.said} {bench.offer.commands(campaign_id)}"
+            detail = bench.offer.said
     else:
         return unread_bench(bench.state)
     return Said(key="bench", tone="quiet", label="bench", value=value, detail=detail)

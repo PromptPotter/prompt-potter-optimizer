@@ -167,6 +167,7 @@ class StopReading(FrozenModel):
     stop_reason: StopReason | None = Field(description="Null on an accepted pause the loop has yet to reach.")
     cause: PauseCause | None = Field(description="What paused it; null on a run that ended.")
     detail: str = Field(description="Its command's reason, or what its raiser said, in its own words.")
+    next_step: str = Field("", description="SERVED: what to do next; empty where nothing is known to help.")
     site: str | None = Field(
         description="Where a failed run raised, off the traceback its error filed; null where it filed none."
     )
@@ -499,26 +500,25 @@ class StopReasonInfo(NamedTuple):
     next_acts: tuple[NextAct, ...]
 
 
-# `next_step` states the fact past
-# the stop in every surface's words, naming no verb or file; `next_acts` are the acts it names.
+_CONCLUDED = "Nothing in the run's records stands out: read the review, then use the prompt it kept."
+_REVIEW = (NextAct(reads="readout.log"), NextAct(kind=CommandKind.MINT_CAMPAIGN))
+_MORE_ROUNDS = (NextAct(kind=CommandKind.SET_LIMITS, field="budget.rounds", value="more"), *_REVIEW)
+
+# `next_step` states the fact past the stop in every surface's words, naming no verb or file, where the run's own
+# rounds say no more (`run_stop.py::kept_end`); `next_acts` are the acts it names.
 STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
     {
         StopReason.ROUNDS_BUDGET: StopReasonInfo(
-            "Rounds budget reached",
-            StopOutcome.SUCCESS,
-            StopCategory.LIMIT,
-            False,
-            "Every allowed round ran. If the curve was still moving, raise the rounds cap and resume; "
-            "else read the review.",
-            True,
-            (NextAct(kind=CommandKind.SET_LIMITS, field="budget.rounds", value="more"), NextAct(reads="readout.log")),
+            "Rounds budget reached", StopOutcome.SUCCESS, StopCategory.LIMIT, False, _CONCLUDED, True, _MORE_ROUNDS
         ),
         StopReason.TARGET_HIT: StopReasonInfo(
-            "Target reached", StopOutcome.SUCCESS, StopCategory.SEARCH, False, "", True, ()
+            "Target reached", StopOutcome.SUCCESS, StopCategory.SEARCH, False, _CONCLUDED, True, _REVIEW
         ),
-        StopReason.HARD_CAP: StopReasonInfo("Arm cap", StopOutcome.SUCCESS, StopCategory.LIMIT, False, "", True, ()),
+        StopReason.HARD_CAP: StopReasonInfo(
+            "Arm cap", StopOutcome.SUCCESS, StopCategory.LIMIT, False, _CONCLUDED, True, _REVIEW
+        ),
         StopReason.OPTIMIZER_EXHAUSTED: StopReasonInfo(
-            "Optimizer out of moves", StopOutcome.SUCCESS, StopCategory.SEARCH, False, "", True, ()
+            "Optimizer out of moves", StopOutcome.SUCCESS, StopCategory.SEARCH, False, _CONCLUDED, True, _REVIEW
         ),
         # SUCCESS read as "concluded on its own terms": an L4 cell measures a run that kept nothing.
         StopReason.NOTHING_KEPT: StopReasonInfo(
@@ -583,9 +583,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.HALTED,
             StopCategory.BUDGET,
             False,
-            "The spend cap counts every launch so far, and a resume holds the bench's set-aside again: the stop "
-            "names the cap that runs another cell, or says that it is not known. A resume beside a run in flight "
-            "brings a budget of its own, or waits until that run ends.",
+            "Raise the limit to go on: it counts every launch of the campaign so far.",
             True,
             (NextAct(kind=CommandKind.START_RUN, field="budget.usd", value="the cap the stop names, or more"),),
         ),
@@ -594,9 +592,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.HALTED,
             StopCategory.BUDGET,
             False,
-            "The token cap counts every launch so far, and a resume holds the bench's set-aside again: the stop "
-            "names the cap that runs another cell, or says that it is not known. A resume beside a run in flight "
-            "brings a budget of its own, or waits until that run ends.",
+            "Raise the limit to go on: it counts every launch of the campaign so far.",
             True,
             (NextAct(kind=CommandKind.START_RUN, field="budget.tokens", value="the cap the stop names, or more"),),
         ),
@@ -825,8 +821,11 @@ _OUTCOME_MARKS: dict[StopOutcome, tuple[str, Tone]] = {
 
 def stop_mark(reason: StopReason) -> tuple[str, Tone]:
     """The glyph and tone a run *reason* ended is drawn with: its outcome's (a pause's is its
-    phase's), a run that concluded keeping nothing in the warning's tone."""
+    phase's), a run that concluded keeping nothing in the warning's tone, one that held a limit its
+    person set in no warning's."""
     glyph, tone = _OUTCOME_MARKS[STOP_REASON_INFO[reason].outcome]
+    if reason in (StopReason.SPEND_BUDGET, StopReason.TOKEN_BUDGET, StopReason.WALL_CLOCK):
+        return glyph, "attention"
     return glyph, "warn" if reason is StopReason.NOTHING_KEPT else tone
 
 

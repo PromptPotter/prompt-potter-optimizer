@@ -148,6 +148,7 @@ function RunFacts({ viewed, campaign }: { viewed: ViewedCycle; campaign: Hierarc
   // What the masthead adds to a served figure's Term, by its key.
   const details: Partial<Record<FigureKey, ReactNode>> = {
     lift: TERMS.masthead_best,
+    state: dash?.stop?.said,
     spend: dash && <SpendBuckets metered={dash.spend_metered} meterLines={dash} />,
   };
   // The masthead draws no sub line, so a figure's sub leads its Term.
