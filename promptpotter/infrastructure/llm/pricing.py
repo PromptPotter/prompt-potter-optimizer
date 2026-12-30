@@ -286,7 +286,7 @@ class ListedHost:
     max_output: int | None
     takes: frozenset[str]
 
-    def serves(self, pinned: tuple[str, ...]) -> bool:
+    def serves(self, pinned: Sequence[str]) -> bool:
         """OpenRouter's own matching: a bare slug admits each of its endpoints, a tagged one only
         itself."""
         return any(self.tag == host or self.tag.startswith(f"{host}/") for host in pinned)
@@ -477,6 +477,18 @@ def listed_price(
         return None
     tiers = [(h, _host_at(h.tiers or (), input_tokens)) for h in rows]
     return max((h.per_request + tier.usd(input_tokens, output_tokens), h.tag) for h, tier in tiers)
+
+
+def cheapest_usd(
+    home: Path, model: str | None, provider: str | None, hosts: Sequence[str], sent: int, reply: int
+) -> float | None:
+    """What a send should cost at the cheapest of *hosts* (empty: any) on its route's last fetched listing, else by the
+    rate table; *sent* and *reply* in tokens. Never a hold, never a fetch."""
+    if model is None or (provider or "").lower() != "openrouter":
+        return compute_usd(home, model, sent, reply, provider=provider)
+    answer = None if (key := _route_model(model)) is None else _route_answer(home, key)
+    listed = [h for h in (answer and answer.listed) or () if not hosts or h.serves(hosts)]
+    return min((h.per_request + _host_at(h.tiers, sent).usd(sent, reply) for h in listed if h.tiers), default=None)
 
 
 def _either(own: float | None, base: float | None) -> float | None:

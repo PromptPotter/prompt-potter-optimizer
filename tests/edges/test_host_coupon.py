@@ -175,12 +175,12 @@ def _doors() -> tuple[_Door, ...]:
     face_usd = _FACE.usd_amount
     return (
         # A hand-set grant of the default face: off the free tier, whose ceiling binds below.
-        _Door(_UNBOUNDED, (0.30, _FACE.tokens), _WEB, full),
+        _Door(_UNBOUNDED, (face_usd, _FACE.tokens), _WEB, full),
         # A USD ceiling holds no tokens: every send under it is priced, so the dollars bound it.
         _Door((0.15, None), (0.15, None), _WEB, full, declared=0.15),
         _Door(HostAllowanceExhaustedError, issuer=_WEB, face=full, declared=10.0),
         # The free tier's ceiling bounds what a launch holds, a lift's included (bl2.B5).
-        _Door((0.03, None), (0.03, None), _WEB),
+        _Door((0.05, None), (0.05, None), _WEB),
         # A run none of whose sends the box's keys pay is refused nothing and reserves nothing.
         _Door((10.0, None), (0.0, 0), _WEB, sends=_OWN_ONLY, declared=10.0),
         _Door(HostAllowanceExhaustedError, issuer=_WEB, running=full),

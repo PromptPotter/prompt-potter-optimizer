@@ -26,6 +26,7 @@ from promptpotter.application.views.render.candidate import fmt_individual_heade
 from promptpotter.application.views.render.heatmap import render_hard_sample_heatmap
 from promptpotter.application.views.render.phase import (
     acts_line,
+    final_result,
     render_advance_status,
     render_cycle_final,
     render_holds,
@@ -54,7 +55,6 @@ from promptpotter.application.views.render.repairs import render_cycle_repairs, 
 from promptpotter.application.views.render.sample import fmt_query_result
 from promptpotter.config.paths import short_form
 from promptpotter.domain.arms import Concluded, Cut, Measured, Measuring, Proposed, arm_elimination
-from promptpotter.domain.bench import bench_said
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.change import changed_from
 from promptpotter.domain.cycle_line import RecordClasses
@@ -318,8 +318,9 @@ class ReadoutProjection(CheckinReadout):
         head, *rest = stop_lines(
             state.stop_reason,
             detail=state.detail,
+            found=state.next_step if isinstance(state, Ended) else "",
             cause=None if paused is None else paused.cause,
-            bench=None if facts.bench is None else bench_said(facts.bench, self._hop.campaign_id),
+            bench=None if facts.bench is None else final_result(facts.bench, self._hop.campaign_id),
             error=facts.error,
         )
         ink = DIM if stop_reason_outcome(state.stop_reason) is StopOutcome.SUCCESS else YELLOW
@@ -379,7 +380,7 @@ class ReadoutProjection(CheckinReadout):
             self._write(line)
 
     def _handle_bench_scored(self, record: BenchScoredRecord) -> None:
-        self._write(said_line(bench_said(record.bench, self._hop.campaign_id)))
+        self._write(said_line(final_result(record.bench, self._hop.campaign_id)))
 
     def _handle_run_wiring(self, record: RunWiringRecord) -> None:
         if (drift := record.defaults_drift) is not None:

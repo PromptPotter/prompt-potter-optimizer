@@ -14,7 +14,7 @@ from promptpotter.application.jobs.launcher.opening import Opening, open_spend_b
 from promptpotter.application.jobs.quota import check_daily_quota, refused_place, slot_rate
 from promptpotter.application.jobs.reaper import deaths_swept
 from promptpotter.application.jobs.registry import JobRegistry, launch_interrupted
-from promptpotter.application.pipeline_resolve import Resolution, cycle_config, resolved
+from promptpotter.application.pipeline_resolve import cycle_config, resolved, sends_on
 from promptpotter.application.preflight import misplaced_key_refusal, refuse_off_tier
 from promptpotter.application.run_phase_control import RunBoundary, close_dead_bench, run_control
 from promptpotter.config.paths import BOX_LOG_FILE
@@ -26,7 +26,6 @@ from promptpotter.domain.job import CampaignLaunch, Job, JobAsked, JobHolder, La
 from promptpotter.domain.layer_fold import Layer
 from promptpotter.domain.money_admit import (
     AccountWallet,
-    BackendCells,
     CallAsk,
     LaunchAsk,
     Launching,
@@ -47,7 +46,7 @@ from promptpotter.domain.run_handles import Spawner
 from promptpotter.domain.spend import CYCLE_AXES, HOST, MONEY_AXES, Budget, HeldBudget, key_provider
 from promptpotter.infrastructure.holders import in_flight, read_box
 from promptpotter.infrastructure.llm.spend_book import SpendBook, draws_on
-from promptpotter.infrastructure.llm.wallet import cells_paid_by, coupon_terms, provider_send, start_keys
+from promptpotter.infrastructure.llm.wallet import coupon_terms, provider_send, start_keys
 from promptpotter.infrastructure.run_scope import held, scoped
 from promptpotter.infrastructure.store.cycle_log import append
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERRORS, definition_places, resolve_dataset
@@ -580,15 +579,6 @@ def account_wallet(stores: Stores) -> AccountWallet:
     ``/auth/coupon`` serves, so neither can say other than `money_admit.py::admit`."""
     money = stores.charges.money()
     return wallet_on(money, coupon_terms(host=stores.identity.host))
-
-
-def sends_on(stores: Stores, res: Resolution) -> tuple[Send, ...]:
-    """What a run of *res* sends, and who pays each: what its cells send at each place, the cells as one
-    (`cells_paid_by`), then its optimizer's and graders' calls."""
-    keys, connector, places = res.cycle.config.keys, res.connector, res.cell_places(res.params)
-    cells = BackendCells(connector.name, cells_paid_by(stores, keys, places), connector.cells_priced)
-    keyed, called = ([provider_send(stores, keys, at, on) for at, on in at if on] for at in (places, res.called_places))
-    return tuple(dict.fromkeys((*keyed, cells, *called)))
 
 
 def campaign_sends(stores: Stores, at: CampaignCycle) -> tuple[Send, ...]:
