@@ -41,6 +41,7 @@ class RunEnd:
 
     reason: StopReason
     detail: str = ""
+    next_step: str = ""  # Off its closed rounds (`run_stop.py::kept_end`); empty, its reason's own words stand.
     error: ErrorRecord | None = None
     fork: RebaseRequest | None = None
     cause: PauseCause = PauseCause.INTERRUPT

@@ -57,11 +57,11 @@ def _ended(what: str, ending: StopReason, stop: StopReading) -> tuple[TaskStatus
     """*stop* in the words every door says it (`StopReading.said`), its raiser's own included."""
     info = STOP_REASON_INFO[ending]
     if stop.cause is PauseCause.STEP:
-        return "completed", f"{what}: stepped its rounds. {info.next_step}", info.next_acts
+        return "completed", f"{what}: stepped its rounds. {stop.next_step}", info.next_acts
     status = _ENDED[info.outcome]
     if info.outcome is StopOutcome.PAUSED and info.category is StopCategory.OPERATOR:
         status = "cancelled"
-    return status, f"{what}: {stop.said}. {info.next_step}", info.next_acts
+    return status, f"{what}: {stop.said}. {stop.next_step}", info.next_acts
 
 
 def hands_read(stores: Stores, *hops: CycleHop, named: bool = True) -> Iterator[list[tuple[Hand, Said]]]:

@@ -10,12 +10,14 @@ from promptpotter.application.datasets.authored import DatasetDefinition
 from promptpotter.application.datasets.draft_campaign import draft_modes, mode_exclusions
 from promptpotter.application.datasets.origin_readiness import CHECKLIST_FIELDS, FieldGap, OriginReadiness, column_gaps
 from promptpotter.application.datasets.startability import draft_bank
+from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.optimizer_manifest import checkin_manifest, seat_place
 from promptpotter.application.pipeline_resolve import (
     Resolution,
     ServedPipeline,
     draft_pipeline,
     draft_source,
+    sends_on,
     unrunnable_refusal,
 )
 from promptpotter.application.pipeline_responses import CampaignPipelineResponse, resolve_pipeline_for_draft
@@ -35,6 +37,7 @@ from promptpotter.domain.checkin_draft import (
 )
 from promptpotter.domain.draft_edit import EditDraftPatch
 from promptpotter.domain.layer_fold import Layer
+from promptpotter.domain.money_admit import sends_draw_coupon
 from promptpotter.domain.money_text import budget_text
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
@@ -44,7 +47,7 @@ from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.round_ending import RunGoal
 from promptpotter.domain.scoring import RoleWord, ScoringFormulaError
 from promptpotter.domain.search_point import TaskDecomposition
-from promptpotter.domain.spend import CAP_AXIS_INFO, HOST, SPEND_KIND_LABELS, Budget, key_provider, key_said
+from promptpotter.domain.spend import CAP_AXIS_INFO, HOST, MONEY_AXES, SPEND_KIND_LABELS, Budget, key_provider, key_said
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.infrastructure.llm.wallet import key_ring, provider_send
 from promptpotter.infrastructure.store.stores import Stores
@@ -95,6 +98,7 @@ class SetupRow(Setting):
     unit: str = Field(default="", description="What it is typed in; the wire carries `scale` times it.")
     scale: float = 1
     blank: str | None = Field(default=None, description="What an emptied box states; null drops the value.")
+    stands: str = Field(default="", description="SERVED: what applies while it holds no value, greyed in its box.")
     clears: str | None = Field(default=None, description="An enum's pick that drops its value; null offers none.")
     required: bool = False
     max_length: int | None = None
@@ -143,6 +147,7 @@ class DraftCampaignWire(StrictModel):
     dependencies: list[DraftDependency]
     readiness: OriginReadiness = Field(description="The server's mint gate, recomputed per read.")
     recap: str = Field(description="One plain sentence restating what this draft would run.")
+    bounds: str = Field(description="SERVED: its Start's limit, rounds and payer in one line.")
     setup: dict[SetupStep, list[SetupRow | SetupGroup]] = Field(description="The settings of each step that has some.")
     graders: list[str] = Field(description="The texts its rows may be graded by, the `fitness` part's pick list.")
 
@@ -302,12 +307,14 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         for name, steps in draft_modes(served.over({})).items()
     ]
     sources = ", ".join(sorted(n.name for n in pipeline.chain.running_nodes if n.role == NodeRole.CANDIDATE_SOURCE))
+    paid, bound = paying(stores, pipeline), binding(stores, draft, pipeline)
     setup = setup_rows(
         draft,
         config,
         below=source.layers._replace(campaign={}).folded().document.get("evaluator") or {},
         stated=None if source.dataset is None else source.dataset.fixed_answers,
-        paid_by=paying(stores, pipeline),
+        paid_by=paid,
+        bound=bound,
     )
     fields, graded = draft.reply_shape(pipeline.chain)
     if len(fields) > 1:
@@ -340,6 +347,7 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         readiness=origin_readiness(draft, pipeline),
         proposals=row_proposals(draft, pipeline),
         recap=_recap(draft, served.connector.name, config),
+        bounds=bounds_text(draft, bound, paid),
         setup=setup,
         graders=fitting_texts(pipeline.bank),
     )
@@ -365,6 +373,22 @@ def paying(stores: Stores, pipeline: Resolution) -> SetupGroup:
     own = "" if "backend" in on else f"{pipeline.connector.name} answers on its own key."
     folded = "; ".join(key if len(said) == 1 else f"{', '.join(parts)}: {key}" for key, parts in said.items())
     return SetupGroup(title="Paid by", folded=folded, description=own, rows=rows)
+
+
+def binding(stores: Stores, draft: DraftFile, pipeline: Resolution) -> Budget:
+    """What binds each run of *draft*'s start: its own caps over the declared ones, the free tier's at most."""
+    bound, tier = pipeline.cycle.config.optimization.budget.over(draft.start.budget), tier_ceiling(stores)
+    if tier is None or not sends_draw_coupon(sends_on(stores, pipeline)):
+        return bound
+    return bound.over(Budget(usd=tier if bound.usd is None else min(bound.usd, tier)))
+
+
+def bounds_text(draft: DraftFile, bound: Budget, paid_by: SetupGroup) -> str:
+    each = " a root" if len(draft.start.roots) > 1 else ""
+    limit = "No spending limit" if bound.capping.named.isdisjoint(MONEY_AXES) else f"At most {budget_text(bound)}{each}"
+    n = bound.rounds
+    rounds = "no rounds limit" if n is None else "1 round" if n == 1 else f"up to {n} rounds"
+    return " · ".join(filter(None, (limit, rounds, paid_by.folded or paid_by.description)))
 
 
 def _recap(draft: DraftFile, connector: str, config: CampaignConfig) -> str:
@@ -396,24 +420,24 @@ def _row(at: str, title: str, value: object, *, off: type[BaseModel] | None = No
 
 
 def setup_rows(
-    draft: DraftFile, config: CampaignConfig, *, below: Container[str], stated: bool | None, paid_by: SetupGroup
+    draft: DraftFile,
+    config: CampaignConfig,
+    *,
+    below: Container[str],
+    stated: bool | None,
+    paid_by: SetupGroup,
+    bound: Budget,
 ) -> dict[SetupStep, list[SetupRow | SetupGroup]]:
-    """*config*: what the draft resolves to; its budget is the declared ceiling this launch's own caps lie over.
-    *below*: the evaluator parts a layer under the draft writes, which show through where the draft's own text drops.
-    *stated*: what a saved dataset's definition says of its answers, which a blank leaves standing."""
-    declared, launch = config.optimization.budget, draft.start.budget.model_dump(mode="json")
+    """*config*: what the draft resolves to. *below*: the evaluator parts a layer under the draft writes, which show
+    through where the draft's own text drops. *stated*: what a saved dataset's definition says of its answers, which a
+    blank leaves standing. *bound*: `binding`'s."""
+    launch = draft.start.budget.model_dump(mode="json")
 
     def column(key: str, title: str, value: str | None) -> SetupRow:
         said = draft.field_provenance.get(f"column.{key}", Provenance.UNSET)
         unsaid = "" if said is Provenance.CONFIRMED else said.value
         return _row(f"column_{key}", title, value, options=list(draft.headers), description=unsaid)
 
-    # What a blank launch cap leaves binding: the declared ceiling, else the account's allowance.
-    bound, money = declared.over(draft.start.budget), "your account's allowance"
-    if declared.usd is not None or declared.tokens is not None:
-        money = f"the campaign's {budget_text(declared)} ceiling"
-    rounds = bound.rounds
-    over = "with no rounds cap" if rounds is None else f"over {'1 round' if rounds == 1 else f'up to {rounds} rounds'}"
     longest = EditDraftPatch.model_json_schema()["properties"]["slug"]["anyOf"][0]["maxLength"]
     fixed, said = draft.fixed_answers, "" if stated is None else f"{str(stated).lower()} in the dataset"
     asked = "Every answer is one of a fixed set"
@@ -429,13 +453,11 @@ def setup_rows(
         at, split = "config.dataset_split.bench", config.dataset_split
         title = "Rows kept for the final check"
         campaign.append(_row(at, title, split.bench, off=type(split), required=True, description=said))
-    caps: list[SetupRow | SetupGroup] = [
-        _row(f"start.budget.{axis}", cap.title, launch.get(axis), off=Budget, unit=cap.unit, scale=cap.scale)
-        for axis, cap in CAP_AXIS_INFO.items()
-    ]
-    typed = draft.start.budget.usd is not None or draft.start.budget.tokens is not None
-    each = "Each root" if len(draft.start.roots) > 1 else "This launch"
-    said = f"{each} is capped at {budget_text(bound)}" if typed else f"Left blank, {money} binds this launch"
+    caps: list[SetupRow | SetupGroup] = []
+    for axis, cap in CAP_AXIS_INFO.items():
+        stands = "none" if (held := getattr(bound, axis)) is None else f"{held / cap.scale:.10g}"
+        facts = {"unit": cap.unit, "scale": cap.scale, "stands": stands}
+        caps.append(_row(f"start.budget.{axis}", cap.title, launch.get(axis), off=Budget, **facts))
     # One text field per part the knob names and each the draft lays beside them; adding a part or moving the knob is
     # `--set`'s and REST's (B18).
     roles: dict[str, list[str]] = {}
@@ -454,7 +476,7 @@ def setup_rows(
         SetupStep.SCORING: [SetupGroup(title="This campaign", rows=parts)],
         SetupStep.RUN: [
             SetupGroup(title="This campaign", rows=campaign),
-            SetupGroup(title="This launch only", description=f"{said}, {over}.", rows=caps),
+            SetupGroup(title="This launch only", rows=caps),
         ],
     }
 

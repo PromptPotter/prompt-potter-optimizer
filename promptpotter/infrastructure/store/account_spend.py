@@ -14,7 +14,7 @@ from promptpotter.domain.records.workspace import TombstoneRecord
 from promptpotter.domain.spend import HOST, NO_BILLS, Bills, BookKey, KeySource, Spend
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.layout import campaign_root_dir_for
-from promptpotter.infrastructure.store.read_model import LedgerIndex, money_on
+from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 
 
@@ -63,7 +63,7 @@ LedgerIndex.readers(_Tombstones, _Bills)
 def spent_under(charges: ChargeBook, root: Path) -> Spend[BookKey]:
     """What is filed under *root* (a ledger, a cycle's or a campaign's directory), its L4 inner runs' by their
     spawner (`Money.filed_under`)."""
-    return money_on(charges.path).filed_under(charges.held_on(root))
+    return charges.money().filed_under(charges.held_on(root))
 
 
 def campaign_spend(workspace: WorkspaceDir, charges: ChargeBook, campaign_id: str) -> Spend[BookKey]:
@@ -75,7 +75,7 @@ def campaign_spend(workspace: WorkspaceDir, charges: ChargeBook, campaign_id: st
 def spent_off_line(charges: ChargeBook, campaign_root: Path, line: Iterable[Path]) -> Spend[BookKey]:
     """What the campaign's other branches cost, deleted ones included: all but the cycles of *line*."""
     under, kept = f"{charges.held_on(campaign_root)}/", tuple(f"{charges.held_on(cycle)}/" for cycle in line)
-    filed = money_on(charges.path).filed.items()
+    filed = charges.money().filed.items()
     return Spend.sum(bills for at, bills in filed if at.startswith(under) and not at.startswith(kept))
 
 
@@ -102,5 +102,5 @@ def account_bill(charges: ChargeBook) -> dict[KeySource, Bills]:
     """By whose key paid, every send since the book's first line, a deleted campaign's and an L4 inner tree's included:
     no campaign delete reaches a charge, and a filed refund (`Refund`) is a line of its own, less. The coupon's
     draw: `Money.coupon_spent`."""
-    spent = money_on(charges.path).spent
+    spent = charges.money().spent
     return {payer: spent.of(payer).less(NO_BILLS) for payer in (HOST, *spent.by(lambda key: key.payer or HOST))}
