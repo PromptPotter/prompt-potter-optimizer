@@ -1,12 +1,13 @@
+import math
 import time
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Literal, NamedTuple
 
 from pydantic import Field
 
 from promptpotter.domain.money_text import sends_text
 from promptpotter.domain.records.money import Bill
-from promptpotter.domain.spend import NO_BILLS, Bills, key_said
+from promptpotter.domain.spend import Bills, key_said
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.account_spend import account_usage
 from promptpotter.infrastructure.store.stores import Stores
@@ -39,12 +40,17 @@ ACTIVITY_WINDOW_INFO: Worded[ActivityWindow, ActivityWindowInfo] = Worded(
 _N_BUCKETS = 30
 
 
-class ActivityBucket(StrictModel):
-    """One time bucket of the Activity pane's three stacked bar charts."""
+class ActivitySeries(StrictModel):
+    """What one series sent in one time bucket."""
 
-    series_spend: dict[str, float] = Field(description="Billed USD per `series_labels` entry; an unbilled call adds 0.")
-    series_tokens: dict[str, int]
-    series_requests: dict[str, int]
+    spend: float = Field(description="Billed USD; an unbilled call adds 0.")
+    requests: int
+    tokens: int
+
+
+class ActivityBucket(StrictModel):
+    starts_at: str = Field(description="ISO time")
+    series: dict[str, ActivitySeries]
 
 
 class ActivityResponse(StrictModel):
@@ -52,13 +58,9 @@ class ActivityResponse(StrictModel):
 
     window: ActivityWindow
     buckets: list[ActivityBucket]
-    series_labels: list[str] = Field(description="Every series in the window, in first-seen order.")
     bill: str = Field(description="What providers billed in the window, then our rate's price of the unbilled calls.")
     total_tokens: int
     total_requests: int
-    peak_spend_usd: float | None = Field(description="The tallest bucket's billed USD; null where none was billed.")
-    peak_tokens: int | None = Field(description="`peak_spend_usd`'s twin over a bucket's tokens.")
-    peak_requests: int | None = Field(description="`peak_spend_usd`'s twin over a bucket's requests.")
 
 
 def _series_label(bill: Bill, group_by: ActivityGroupBy) -> str:
@@ -71,44 +73,35 @@ def _series_label(bill: Bill, group_by: ActivityGroupBy) -> str:
     return base if price.kind == "optimizer" else f"{base} ({price.kind})"
 
 
-def _peak[N: (int, float)](totals: list[N]) -> N | None:
-    top = max(totals)
-    return top if top > 0 else None
-
-
 def account_activity(stores: Stores, *, window: ActivityWindow, group_by: ActivityGroupBy) -> ActivityResponse:
     span_s = ACTIVITY_WINDOW_INFO[window].seconds
-    until = time.time()
-    since = until - span_s
     width = span_s / _N_BUCKETS
-    paid: list[dict[str, Bills]] = [{} for _ in range(_N_BUCKETS)]
-    requests: list[dict[str, int]] = [{} for _ in range(_N_BUCKETS)]
-    labels: dict[str, None] = {}
+    # On whole buckets, so an answer stands still between two calls.
+    until = math.ceil(time.time() / width) * width
+    since = until - span_s
+    sent: list[dict[str, list[Bills]]] = [{} for _ in range(_N_BUCKETS)]
     bills, prices = account_usage(stores.charges, since=since, until=until), stores.charges.folded.prices
     for bill in bills:
         at = datetime.fromisoformat(bill.timestamp).timestamp()
-        i = min(_N_BUCKETS - 1, int((at - since) / width))
-        label = _series_label(bill, group_by)
-        labels[label] = None
         part = bill.price.bills(bill.tokens, prices[bill.hold_id, bill.part].bound)
-        paid[i][label] = paid[i].get(label, NO_BILLS).plus(part)
-        requests[i][label] = requests[i].get(label, 0) + 1
-    totals = [Bills.sum(series.values()) for series in paid]
+        bucket = sent[min(_N_BUCKETS - 1, int((at - since) / width))]
+        bucket.setdefault(_series_label(bill, group_by), []).append(part)
+    billed = Bills.sum(part for bucket in sent for parts in bucket.values() for part in parts)
     return ActivityResponse(
         window=window,
         buckets=[
             ActivityBucket(
-                series_spend={label: spent.reported_usd for label, spent in series.items()},
-                series_tokens={label: spent.tokens for label, spent in series.items()},
-                series_requests=sent,
+                starts_at=datetime.fromtimestamp(since + i * width, UTC).isoformat(),
+                series={
+                    label: ActivitySeries(
+                        spend=(paid := Bills.sum(parts)).reported_usd, requests=len(parts), tokens=paid.tokens
+                    )
+                    for label, parts in bucket.items()
+                },
             )
-            for series, sent in zip(paid, requests, strict=True)
+            for i, bucket in enumerate(sent)
         ],
-        series_labels=list(labels),
-        bill=sends_text(billed := Bills.sum(totals)),
+        bill=sends_text(billed),
         total_tokens=billed.tokens,
         total_requests=len(bills),
-        peak_spend_usd=_peak([total.reported_usd for total in totals]),
-        peak_tokens=_peak([total.tokens for total in totals]),
-        peak_requests=_peak([sum(sent.values()) for sent in requests]),
     )

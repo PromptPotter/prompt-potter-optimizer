@@ -1,5 +1,5 @@
 import { Fragment, useState, type ReactNode } from "react";
-import { CopyButton, HoverCard, ReadState } from "@/components/ui";
+import { CopyButton, HoverCard } from "@/components/ui";
 import { readyData, useRead } from "@/lib/hooks/useRead";
 import { read } from "@/lib/api";
 import {
@@ -9,10 +9,9 @@ import {
   type NodeConfigParam,
   type UnstartedCampaign,
 } from "@/lib/api/types";
-import { LeafSplit } from "@/components/account/LeafSplit";
 import { SummaryBlock } from "@/components/chat/SummaryBlock";
 import { entryAlone } from "@/lib/derivations";
-import { fmtAgo, fmtBytes, fmtDateTime, fmtValue, PLACEHOLDER } from "@/lib/format";
+import { fmtAgo, fmtDateTime, fmtValue } from "@/lib/format";
 
 // A knob moving several estimands is listed under each, so the path dedupes it.
 function declaredKnobs(map: ConfigMapResponse): NodeConfigParam[] {
@@ -59,10 +58,8 @@ function Facts({ facts }: { facts: [label: ReactNode, value: ReactNode][] }) {
 
 function EntryBody({ entry }: { entry: HierarchyRow | UnstartedCampaign }) {
   const campaign = entry.entry_kind === "campaign" ? entry : null;
-  // Storage and config are routed by a top-level campaign id; an inner run's inner tree has neither.
+  // Config is routed by a top-level campaign id, which an inner run has not.
   const campaignId = campaign && campaign.parent === null ? campaign.address : null;
-  const served = useRead(campaignId != null ? read("campaign-storage", { campaign_id: campaignId }) : null);
-  const data = readyData(served);
   // Waits for the fold; latches true so closing it again keeps the answer.
   const [configAsked, setConfigAsked] = useState(false);
   const configMap = readyData(
@@ -120,20 +117,6 @@ function EntryBody({ entry }: { entry: HierarchyRow | UnstartedCampaign }) {
           {knobs?.length === 0 && (
             <p className="rowhover-note">Every knob is at its default — nothing was declared.</p>
           )}
-        </details>
-      )}
-
-      {campaignId && (
-        <details className="fold rowhover-fold">
-          <summary>
-            <span>On disk</span>
-            <span className="rowhover-fold-total">
-              {data ? fmtBytes(data.total) : PLACEHOLDER}
-            </span>
-          </summary>
-          <ReadState read={served} subject="its size on disk">
-            {(bytes) => <LeafSplit bytes={bytes} />}
-          </ReadState>
         </details>
       )}
     </div>

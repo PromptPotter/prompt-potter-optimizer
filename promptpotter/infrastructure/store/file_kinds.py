@@ -152,18 +152,16 @@ class Leaf(Enum):
 class LeafInfo(NamedTuple):
     label: str
     description: str
-    # In the loop's subtotal: what the loop itself wrote.
-    loop: bool
 
 
 LEAF_INFO: Worded[Leaf, LeafInfo] = Worded(
     {
-        Leaf.STATE: LeafInfo("State", "Round checkouts.", True),
-        Leaf.TRACE: LeafInfo("Trace", "Loop telemetry: locks, a detached launch's log.", True),
-        Leaf.HISTORY: LeafInfo("History", "The loop's event spine: its ledger.", True),
-        Leaf.REPORTS: LeafInfo("Reports", "Readable output: manifest, reports, hard samples.", True),
+        Leaf.STATE: LeafInfo("State", "Round checkouts."),
+        Leaf.TRACE: LeafInfo("Trace", "Loop telemetry: locks, a detached launch's log."),
+        Leaf.HISTORY: LeafInfo("History", "The loop's event spine: its ledger."),
+        Leaf.REPORTS: LeafInfo("Reports", "Readable output: manifest, reports, hard samples."),
         Leaf.UNCLASSIFIED: LeafInfo(
-            "Unclassified", "A file no data-root row names: no leaf claims it, and a landing refuses it.", False
+            "Unclassified", "A file no data-root row names: no leaf claims it, and a landing refuses it."
         ),
     }
 )

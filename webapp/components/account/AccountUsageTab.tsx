@@ -1,4 +1,4 @@
-import { AccountSection } from "./AccountSection";
+import { AccountSection, Meter } from "./AccountSection";
 import { ActButton } from "@/components/act/ActMenu";
 import {
   Button,
@@ -16,7 +16,7 @@ import {
   type MachineStatusResponse,
   type QuotaStatus,
 } from "@/lib/api/types";
-import { cssPct, filled, fmtAgo } from "@/lib/format";
+import { filled, fmtAgo } from "@/lib/format";
 import { readyData, useRead } from "@/lib/hooks/useRead";
 import { openView } from "@/lib/state/workspace";
 import { read } from "@/lib/api";
@@ -47,14 +47,6 @@ export function AccountUsageTab() {
         )}
       </ReadState>
     </>
-  );
-}
-
-function Meter({ share, warn = false }: { share: number; warn?: boolean }) {
-  return (
-    <div className={cx("account-meter", warn && "warn")} aria-hidden="true">
-      <div className="account-meter-fill" style={{ width: cssPct(share) }} />
-    </div>
   );
 }
 
