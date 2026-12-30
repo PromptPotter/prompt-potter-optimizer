@@ -95,12 +95,12 @@ class RewriteData(StrictModel):
 
 def task_description(ctx: NodeContext, node: PipelineNode) -> str:
     """Ends on the reply form *node*'s origin asks: the extraction contract a paper's task
-    descriptions state (CAPO App. D.1)."""
+    descriptions state (CAPO App. D.1), and the names a prompt there may hold (`Target.names_said`)."""
     parts = [v for v in ctx.read(Target).framing.to_dict().values() if v]
     if form := ctx.read(Lineage).origin.reply_asked(node):
         parts.append(form)
     assert parts, "a start that says no task is refused (`mint.py::refuse_unstartable`)"
-    return "\n".join(parts)
+    return "\n".join(filter(None, (*parts, ctx.read(Target).names_said(node))))
 
 
 def shown(ctx: NodeContext, individual: OptSearchPoint, node: PipelineNode) -> str:

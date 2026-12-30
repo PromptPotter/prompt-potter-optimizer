@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from promptpotter.application.datasets.authored import DatasetDefinition
 from promptpotter.application.datasets.draft_campaign import draft_modes, mode_exclusions
 from promptpotter.application.datasets.origin_readiness import CHECKLIST_FIELDS, FieldGap, OriginReadiness, column_gaps
+from promptpotter.application.datasets.startability import draft_bank
 from promptpotter.application.optimizer_manifest import checkin_manifest, seat_place
 from promptpotter.application.pipeline_resolve import (
     Resolution,
@@ -78,10 +79,11 @@ class HeldFile(StrictModel):
     """A file beside the rows (`checkin_draft.py::DroppedFile`) less its text."""
 
     filename: str
-    rows_left_out: int = Field(description="How many inputs of the rows it quoted, which no model reads there.")
-    block_set: str | None = Field(
-        description="What `block_pool.active` names it by, where it is a set of prompt blocks; the model reads none of it."
+    rows_left_out: int = Field(description="How many rows it quoted the input of, which no model reads there.")
+    kept: str = Field(
+        description="The name it is kept under, by which `block_pool.active` takes a set of prompt blocks."
     )
+    block_set: bool = Field(description="Whether it is such a set; the model reads none of it.")
 
 
 class SetupRow(Setting):
@@ -244,7 +246,10 @@ def part_refusal(pipeline: Resolution, patch: EditDraftPatch) -> PotterError | N
 def origin_readiness(draft: DraftFile, pipeline: Resolution) -> OriginReadiness:
     """Over the *pipeline* the draft's declaration resolves to. Ready is not mintable: a node's
     required ``{{template vars}}`` are checked only at mint."""
-    gaps = column_gaps(draft)
+    gaps, (fields, graded) = column_gaps(draft), draft.reply_shape(pipeline.chain)
+    if fields and not (gaps or graded):
+        hint = f"Say which field of the answer holds “{draft.column_ground_truth}”: {', '.join(fields)}."
+        gaps.append(FieldGap.of("answer_field", "unset", hint))
     if (labels := proposed_labels(pipeline)) is not None:
         hint = (
             f"Say whether every answer is one of these {len(labels)}, which the solver is then shown (true), "
@@ -268,11 +273,17 @@ def origin_readiness(draft: DraftFile, pipeline: Resolution) -> OriginReadiness:
 def turn_refusal(
     stores: Stores, draft: DraftFile, pipeline: Resolution, dataset: DatasetDefinition | None
 ) -> PotterError | None:
-    """THE refusal a check-in turn on *draft* meets before its paid call, answered, never raised: what run init
-    refuses (a turn's prompt slots are the chain's), then its provider's unpaid key. `resolve-origin` raises it, a
-    reopened draft serves it; a route stands, since a turn may set the model that clears it."""
+    """THE refusal a check-in turn on *draft* meets before its paid call, answered, never raised: what run init refuses (a
+    turn's prompt slots are the chain's), a file naming what no start prompt may, then its provider's unpaid key.
+    `resolve-origin` raises it, a reopened draft serves it; a route stands: a turn may set the model that clears it."""
     if (refused := unrunnable_refusal(pipeline, draft.dataset_name, dataset)) is not None:
         return refused
+    for file in [] if draft.own_prompt or pipeline.bank is None else draft.files:
+        laid = draft.patch({"origin_prompts": Provenance.CONFIRMED}, origin_prompts={"": {"": file.text}})
+        try:
+            draft_bank(stores, laid, dataset)
+        except OperatorInputError as kept:
+            return OperatorInputError(f"{file.filename}: {kept}. Take it out of the file and hand the file in again.")
     provider = checkin_manifest(stores.root).config.answered_by()[0]
     send = provider_send(stores, pipeline.cycle.config.keys, seat_place(CHECKIN_NODE), provider)
     return send.unpaid() if send.payer is None else None
@@ -288,6 +299,16 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         for name, steps in draft_modes(served.over({})).items()
     ]
     sources = ", ".join(sorted(n.name for n in pipeline.chain.running_nodes if n.role == NodeRole.CANDIDATE_SOURCE))
+    setup = setup_rows(
+        draft,
+        config,
+        below=source.layers._replace(campaign={}).folded().document.get("evaluator") or {},
+        stated=None if source.dataset is None else source.dataset.fixed_answers,
+        paid_by=paying(stores, pipeline),
+    )
+    fields, graded = draft.reply_shape(pipeline.chain)
+    if len(fields) > 1:
+        setup[SetupStep.DATA].append(_row("answer_field", "Graded field", ", ".join(graded) or None, options=[*fields]))
     return DraftCampaignWire(
         draft_id=draft.draft_id,
         held=draft,
@@ -295,7 +316,7 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         goal=None if source.connector.self_optimization else config.goal,
         pipeline=resolve_pipeline_for_draft(stores, draft, pipeline),
         answer_terms_size=len(draft.answer_terms),
-        files=[HeldFile(**file.model_dump(exclude={"text"})) for file in draft.files],
+        files=[HeldFile(**file.model_dump(include=set(HeldFile.model_fields))) for file in draft.files],
         active_steps=active,
         connectors=[ConnectorChoice(name=n, says=c.says) for n, c in upload_choices().items()] if upload else [],
         modes=modes,
@@ -316,13 +337,7 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         readiness=origin_readiness(draft, pipeline),
         proposals=row_proposals(draft, pipeline),
         recap=_recap(draft, served.connector.name, config),
-        setup=setup_rows(
-            draft,
-            config,
-            below=source.layers._replace(campaign={}).folded().document.get("evaluator") or {},
-            stated=None if source.dataset is None else source.dataset.fixed_answers,
-            paid_by=paying(stores, pipeline),
-        ),
+        setup=setup,
         graders=fitting_texts(pipeline.bank),
     )
 
@@ -363,7 +378,8 @@ def _recap(draft: DraftFile, connector: str, config: CampaignConfig) -> str:
     part = config.graded_parts.fitness
     fitness = config.evaluator.get(part)
     scored = f"scoring by {fitness}" if fitness is not None else f"with no {part!r} part to score by"
-    return f"PromptPotter will {lead} — running {connector}, {scored}."
+    quoted = f" It asks none of the {n} rows the starting prompt quotes." if (n := len(draft.given_away)) else ""
+    return f"PromptPotter will {lead} — running {connector}, {scored}.{quoted}"
 
 
 def _row(at: str, title: str, value: object, *, off: type[BaseModel] | None = None, **facts: Any) -> SetupRow:
