@@ -22,6 +22,7 @@ from promptpotter.domain.campaign_config import CAMPAIGN_RULE
 from promptpotter.domain.checkin_draft import DraftFile, OriginResolution, UploadBasis
 from promptpotter.domain.draft_edit import START_RULE, EditDraftPatch, NodeOutputEdit, StartAsked, StartPatch
 from promptpotter.domain.layer_fold import Layer, fold_layers
+from promptpotter.domain.opt_search_point import Author
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.pipeline_params import PipelineParams, laid_calls
 from promptpotter.domain.pipeline_schema import (
@@ -39,9 +40,11 @@ from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError
 
 
-async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch) -> tuple[DraftFile, ServedPipeline]:
-    """*draft* with *patch* applied, refused whole where any part is, and what its connector
-    serves after it, read once for the edit and the wire built over it."""
+async def patched_draft(
+    stores: Stores, draft: DraftFile, patch: EditDraftPatch, press: str
+) -> tuple[DraftFile, ServedPipeline]:
+    """*draft* with the *patch* of the command *press* applied, refused whole where any part is, and what its
+    connector serves after it, read once for the edit and the wire built over it."""
     changes: dict[str, Any] = {}
     provenance: dict[str, Provenance] = {}
     if patch.slug is not None and patch.slug != draft.slug:
@@ -65,8 +68,8 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
     if (library := await _answer_terms(stores, draft, patch)) is not None:
         changes["answer_terms"] = library
     if patch.files is not None:
-        files, new = await asyncio.to_thread(with_files, stores, draft, patch.files), {f.filename for f in patch.files}
-        told = any(not file.block_set for file in files if file.filename in new)
+        files = await asyncio.to_thread(with_files, stores, draft, patch.files, press)
+        told = any(not file.block_set for file in files if file.press == press)
         changes |= {"files": files, "unread": draft.unread or told}
 
     _columns(draft, patch, changes, provenance)
@@ -127,7 +130,7 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         for key in ("column_query", "column_ground_truth")
     )
     changes["resolution"] = OriginResolution() if retold else draft.resolution.past(settled, patch.answers or ())
-    edited = draft.patch(provenance, **changes)
+    edited = draft.patch(provenance, **changes).credited(Author(kind="person", name=press), draft, was.chain)
     recut = changes.keys() & {"column_query", "column_ground_truth"} or edited.keeps != draft.keeps
     if recut or output is not None or edited.sends != draft.sends or sent.keys() & {"dataset_split", "run_seed"}:
         edited = await asyncio.to_thread(drafted_split, stores, edited, served)

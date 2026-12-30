@@ -23,6 +23,9 @@
 .gone { background:color-mix(in srgb,var(--color-danger) 28%,transparent); }
 .new { background:var(--change-new-bg); }
 
+.signed { display:flex; justify-content:space-between; gap:var(--space-10); }
+.signed > :last-child { flex:none; text-indent:0; }
+
 .value { font-family:var(--font-mono); font-size:var(--text-sm); overflow-wrap:anywhere; }
 .value del, .unset { color:var(--color-text-secondary); }
 .value ins { color:var(--change-new-text); text-decoration:none; }

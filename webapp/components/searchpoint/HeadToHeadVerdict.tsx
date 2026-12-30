@@ -14,6 +14,7 @@ import {
 } from "@/lib/format";
 
 import { readPaired } from "@/lib/derivations";
+import { AuthorMark } from "@/components/setting/AuthorMark";
 import { Badge, DataTable, EstimateText, Said, type Column } from "@/components/ui";
 
 export function HeadToHeadVerdict({ h2h, evaluatorId }: { h2h: HeadToHead; evaluatorId: string }) {
@@ -65,7 +66,7 @@ function BenchLevel({ row }: { row: HeadToHeadRow }) {
       {s.level?.point ?? PLACEHOLDER}{" "}
       <span className="text-dim">
         {s.arm.label}
-        {s.reelection === null ? "" : ` ↺ ${s.reelection.by.display}`} · {s.level?.band ?? PLACEHOLDER} · {s.n}/
+        {s.reelection && <> ↺ <AuthorMark by={{ kind: "step", said: `re-elected by ${s.reelection.by.display}` }} /></>} ·{s.level?.band ?? PLACEHOLDER} · {s.n}/
         {bench.bench_size} rows
       </span>
     </span>
