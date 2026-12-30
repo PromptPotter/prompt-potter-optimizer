@@ -5,14 +5,14 @@ import { ACCOUNT, commands, read } from "@/lib/api";
 import type { AccountTokens, MintedToken, TokenEntry } from "@/lib/api/types";
 import { fmtAgo } from "@/lib/format";
 import { useCommand } from "@/lib/hooks/useCommand";
-import { useFiles } from "@/lib/hooks/useFiles";
+import { useAccountFiles } from "@/lib/hooks/useAccountFiles";
 import { useRead } from "@/lib/hooks/useRead";
 
 type TokenVerb = "mint" | "revoke";
 
 // The listing is a read its reader's rung answers: a reader who may not list is answered gone and draws nothing.
 export function ApiTokens() {
-  const files = useFiles("account");
+  const files = useAccountFiles();
   const cmd = useCommand<TokenVerb>("account-tokens", ACCOUNT);
   const [minted, setMinted] = useState<MintedToken | null>(null);
   const [scopes, setScopes] = useState<ReadonlySet<string> | null>(null);

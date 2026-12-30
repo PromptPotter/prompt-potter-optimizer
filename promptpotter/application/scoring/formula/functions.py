@@ -11,8 +11,8 @@ from statistics import median
 from typing import NamedTuple, NoReturn, cast
 
 from promptpotter.application.intelligence.rasch import p_best_shares
-from promptpotter.domain.paired_reading import MeasurandUnit
 from promptpotter.domain.scoring import BindingAbsentError, MeasuredCell, NonFiniteError, ScoringFormulaError
+from promptpotter.domain.units import MeasurandUnit
 from promptpotter.shared.answer_text import AnswerSpan
 from promptpotter.shared.statistics import (
     TWO_VALUES,

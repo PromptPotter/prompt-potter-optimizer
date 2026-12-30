@@ -5,9 +5,10 @@ from typing import TYPE_CHECKING, Annotated, Any, Literal, NamedTuple, Self, Typ
 
 from pydantic import ConfigDict, Field, model_validator
 
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.failures import RuntimeFailure, ValidationFailure, fatal_validation_failures
 from promptpotter.domain.opt_search_point import CandidateDelta, OptSearchPoint, candidate_delta
-from promptpotter.domain.paired_reading import ArmKey, ArmName, RoundArm
+from promptpotter.domain.paired_reading import ArmName, RoundArm
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.said import Tone
 from promptpotter.domain.scoring import CellSheet, GradedCell, is_answer_collapsed

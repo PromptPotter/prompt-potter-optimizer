@@ -14,7 +14,7 @@ from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.store.dataset_access import definition_names
 from promptpotter.infrastructure.store.io import parse_yaml, write_bytes, write_json, write_text, write_yaml
 from promptpotter.infrastructure.store.layout import dataset_id_prefix
-from promptpotter.infrastructure.store.read_model import Log, derived, model_line, read_file, read_rows
+from promptpotter.infrastructure.store.lines import Log, derived, model_line, read_file, read_rows
 from promptpotter.shared.errors import FileKind, FileUnreadableError
 
 logger = logging.getLogger(__name__)

@@ -1,11 +1,11 @@
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import { cx } from "@/lib/cx";
 import { read } from "@/lib/api";
 import type { FileEntry, FilesResponse } from "@/lib/api/types";
 import { useRegistry } from "@/lib/hooks/useRegistry";
 import { failureOf, useRead } from "@/lib/hooks/useRead";
 import { fmtAgo, fmtBytes } from "@/lib/format";
-import { setViewState, useViewState } from "@/lib/state/view-state";
+import { flipRow, setViewState, useViewState } from "@/lib/state/view-state";
 import { useViewed } from "@/lib/state/workspace";
 import { Empty, FailureLine, ReadState, Tree, TreeRow, Unasked, type TreeNode, type TreeRowAt } from "@/components/ui";
 
@@ -22,19 +22,19 @@ type FileNode = TreeNode<FileNode> & { label: string } & ({ kind: "dir" } | { ki
 
 // *entries* all lie under *under*, a scope and a folder's path. The served order, grouped: a folder's directories
 // before its files is the tree's layout; a Map, since a record lists an integer-like name first.
-function nodesUnder(entries: FileEntry[], under: string, subject: string): FileNode[] {
+function nodesUnder(entries: FileEntry[], under: string): FileNode[] {
   const dirs = new Map<string, FileEntry[]>();
   const files: FileNode[] = [];
   for (const file of entries) {
     const key = `${file.scope}:${file.path}`;
     const label = key.slice(under.length);
     const dir = label.slice(0, label.indexOf("/") + 1);
-    if (dir === "") files.push({ kind: "file", label, file, key, subject });
+    if (dir === "") files.push({ kind: "file", label, file, key });
     else if (!dirs.get(dir)?.push(file)) dirs.set(dir, [file]);
   }
   const folders = [...dirs].map(([label, held]): FileNode => {
     const key = `${under}${label}`;
-    return { kind: "dir", label, key, subject, starts: "open", branch: nodesUnder(held, key, subject) };
+    return { kind: "dir", label, key, starts: "open", branch: nodesUnder(held, key) };
   });
   return [...folders, ...files];
 }
@@ -71,12 +71,13 @@ function FileScopes({ listing, subject }: { listing: FilesResponse; subject: str
   const nodes = useMemo(() => {
     const scoped = (scope: FileEntry["scope"], label: string): FileNode[] => {
       const key = `${scope}:`;
-      const branch = nodesUnder(listing.entries.filter((e) => e.scope === scope), key, subject);
-      return branch.length === 0 ? [] : [{ kind: "dir", label, key, subject, starts: "open", branch }];
+      const branch = nodesUnder(listing.entries.filter((e) => e.scope === scope), key);
+      return branch.length === 0 ? [] : [{ kind: "dir", label, key, starts: "open", branch }];
     };
     return [...scoped("cycle", `cycle ${listing.cycle_id}`), ...scoped("campaign", "campaign (telemetry)")];
-  }, [listing, subject]);
-  return <Tree ariaLabel="Files" nodes={nodes} Row={FileRow} />;
+  }, [listing]);
+  const flip = useCallback((node: FileNode) => flipRow(subject, node.key), [subject]);
+  return <Tree ariaLabel="Files" nodes={nodes} Row={FileRow} flipped={useViewState(subject, "flipped")} flip={flip} />;
 }
 
 function FileRow({ node, row }: { node: FileNode; row: TreeRowAt }) {

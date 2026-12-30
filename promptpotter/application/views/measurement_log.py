@@ -39,7 +39,6 @@ from promptpotter.domain.cycle_paths import CycleHop, Subject, decode_cycle_path
 from promptpotter.domain.cycle_state import BOUGHT_ANSWERS, CycleState
 from promptpotter.domain.evaluator import Evaluator, role_ids
 from promptpotter.domain.fitness_fold import role_level
-from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import DeltaRuler, RulerLack, RulerReach, RulerScope
@@ -55,11 +54,13 @@ from promptpotter.domain.scoring import (
     sample_status,
 )
 from promptpotter.domain.search_point import split_rendered_prompt
+from promptpotter.domain.units import level_text
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.archive_queries import OpenAt, buying_cycle, list_populations, load_population
 from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.layout import cycle_dir_for
-from promptpotter.infrastructure.store.read_model import derived, line_walks, read_state
+from promptpotter.infrastructure.store.lines import derived
+from promptpotter.infrastructure.store.read_model import line_walks, read_state
 from promptpotter.infrastructure.store.stores import Stores, inner_tree, resolve_cycle_path
 from promptpotter.shared.errors import BadRequestError, ConflictError, NotFoundError, OperatorInputError
 

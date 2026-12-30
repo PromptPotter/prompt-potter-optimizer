@@ -10,8 +10,8 @@ from promptpotter.config.paths import jobs_dir
 from promptpotter.domain.cycle_state import WALKED_ANSWERS
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.archive_queries import CampaignWalks
-from promptpotter.infrastructure.store.layout import inner_parts
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
+from promptpotter.infrastructure.store.root import inner_parts
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.shared.errors import ConflictError, NotFoundError, OperatorInputError
 from promptpotter.shared.identity import default_identity
@@ -203,7 +203,7 @@ def _refuse_stood_on(stores: Stores, gone: set[str]) -> None:
     accounts = [stores]
     if stores.archive_home.owner == "install":
         accounts = [build_stores(default_identity(home.name), root=stores.root) for home in tenants(stores.root)]
-    held = [cid if one is stores else f"{one.tenant_id}/{cid}" for one in accounts for cid in _standing_on(one, gone)]
+    held = [cid if s is stores else f"{s.base_dir.name}/{cid}" for s in accounts for cid in _standing_on(s, gone)]
     if held:
         said = f"{len(held)} campaign(s) stand on these answers or cannot be read. Delete them first: "
         raise ConflictError(f"{said}{', '.join(held)}.", code="answers_stood_on")

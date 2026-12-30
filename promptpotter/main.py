@@ -23,7 +23,8 @@ from starlette.routing import Mount
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from promptpotter.application import health, notices, webapp_bundle
-from promptpotter.application.account import record_refusal
+from promptpotter.application.account import AccountsOpen, accounts_open
+from promptpotter.application.account_holdings import record_refusal
 from promptpotter.application.commands.dispatcher import command_answer
 from promptpotter.application.datasets.startability import offer_faults
 from promptpotter.application.jobs.reaper import deaths_swept
@@ -44,9 +45,9 @@ from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.producer_lock import this_producer
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores
-from promptpotter.presentation.api.deps import asks_read, mounted_caller, open_caller, resolve_identity, served_root
+from promptpotter.presentation.api.deps import asks_read, mounted_caller, open_caller, resolve_identity
 from promptpotter.presentation.api.middleware.headers import ResponseHeadersMiddleware
-from promptpotter.presentation.api.middleware.oidc import install_oidc_middleware
+from promptpotter.presentation.api.middleware.oidc import install_oidc_middleware, served_root
 from promptpotter.presentation.api.middleware.visits import OutsideVisitsMiddleware
 from promptpotter.presentation.api.routers.auth import auth_flow_router
 from promptpotter.presentation.api.routers.commands import commands_router, refused_payload
@@ -254,13 +255,17 @@ class HealthResponse(StrictModel):
     webapp: Said | None = Field(
         default=None, description="The page's own build, said where the checkout's moved past it."
     )
+    accounts: AccountsOpen | None = Field(description="Null where no stranger may open an account.")
 
 
 @_health.get("/health")
-async def health_check(request: Request) -> HealthResponse:
+async def health_check(request: Request, response: Response) -> HealthResponse:
+    # Any site may read this one route, never with a cookie: a browser refuses `*` to a credentialed call.
+    response.headers["access-control-allow-origin"] = "*"
+    spots = await asyncio.to_thread(accounts_open, getattr(request.app.state, "identity_bundle", None))
     stands = await asyncio.to_thread(health.verdict, request.app.state.root)
     page = await asyncio.to_thread(webapp_bundle.stale_page, request.app.state.served_contract)
-    return HealthResponse(status=stands.state, timestamp=utcnow_iso(), version=APP_VERSION, webapp=page)
+    return HealthResponse(status=stands.state, timestamp=utcnow_iso(), version=APP_VERSION, webapp=page, accounts=spots)
 
 
 class RouterMount(NamedTuple):

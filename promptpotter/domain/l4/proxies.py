@@ -9,7 +9,7 @@ from pydantic.fields import FieldInfo
 
 from promptpotter.domain.cell_bindings import CellBinding, at_origin
 from promptpotter.domain.l4.inner_facts import InnerCellFacts, SeriesGap
-from promptpotter.domain.paired_reading import READING_STATE_INFO, Estimate, MeasurandUnit
+from promptpotter.domain.paired_reading import READING_STATE_INFO, Estimate
 from promptpotter.domain.phases import StopOutcome, StopReason, stop_reason_outcome
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import ThetaCaveat, withheld
@@ -17,6 +17,7 @@ from promptpotter.domain.scoring import GradedCell, PipelineData
 from promptpotter.domain.spend import StepUsage, usd_sum
 from promptpotter.domain.stop import CycleResult
 from promptpotter.domain.strict_model import FrozenModel, filed_dump
+from promptpotter.domain.units import MeasurandUnit
 from promptpotter.shared.errors import CellUnscoreableError
 from promptpotter.shared.statistics import sample_sd
 

@@ -30,7 +30,8 @@ from promptpotter.domain.ruler import (
 )
 from promptpotter.domain.scoring import CellSheet, MeasuredCell
 from promptpotter.infrastructure.store.archive_queries import ArmOf, OpenAt, every_campaign_now, memory_scope
-from promptpotter.infrastructure.store.read_model import LedgerIndex, derived
+from promptpotter.infrastructure.store.lines import derived
+from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.ruler_store import RulerStore
 from promptpotter.shared.measurement_context import MeasurementRole
 

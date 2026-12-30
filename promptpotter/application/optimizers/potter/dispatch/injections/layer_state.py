@@ -13,9 +13,10 @@ from promptpotter.domain.arm_reading import ArmSamples
 from promptpotter.domain.arms import Measured, arm_name
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.connector import unit_plural
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.opt_search_point import Locus
 from promptpotter.domain.optimizer_state import CritiqueReadout
-from promptpotter.domain.paired_reading import ArmKey, PairedReading, ReadingState, ReadPair, level_said
+from promptpotter.domain.paired_reading import PairedReading, ReadingState, ReadPair, level_said
 from promptpotter.domain.pipeline_schema import REPLY_FORM_FIELD, SCHEMA_RENAME_PARAM, PipelineNode
 from promptpotter.domain.round import Round
 from promptpotter.domain.search_point import SHOTS_KEY

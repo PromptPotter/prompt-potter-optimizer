@@ -1,8 +1,10 @@
 import hashlib
+import threading
+from functools import lru_cache
 from pathlib import Path
 
 from promptpotter.config.settings import settings
-from promptpotter.domain.spend import HOST
+from promptpotter.domain.spend import HOST, KeySource
 from promptpotter.infrastructure.llm.base import ProviderKey
 from promptpotter.infrastructure.llm.model_catalogue import MenuSeat, catalogue
 from promptpotter.infrastructure.llm.openai_compat import OpenAICompatibleClient, ProviderSpec
@@ -85,12 +87,25 @@ def default_routes(home: Path) -> dict[str, dict[str, list[str]]]:
     return {name: pins for name, spec in _OPENAI_COMPAT_SPECS.items() if spec.gateway and pins}
 
 
+_BRAKING = threading.Lock()
+
+
+# Bounded: under open signup each account's own key is one more account paced.
+@lru_cache(maxsize=256)
+def _brakes(_account: tuple[Path, str, str, KeySource]) -> dict[str, Backpressure]:
+    """What one process's sends share per provider ACCOUNT, `(home, provider, key digest, payer)`, by model: the
+    digest only keys what is held, so no secret outlives a send."""
+    return {}
+
+
 def get_llm_client(provider: str, key: ProviderKey, root: Root) -> OpenAICompatibleClient:
-    """A client for one resolution, sharing its ACCOUNT's brakes across clients and cycles, in the
-    book *root* holds, and pricing off its home's lists.
+    """A client for one resolution, sharing its ACCOUNT's brakes across clients and cycles, and pricing off its
+    home's lists.
 
     The key is the caller's resolution (`wallet.py::paying_key`), never
     read here: which wallet a send draws is an account's question, not a provider's."""
-    account = (provider, hashlib.sha256(key.secret.get_secret_value().encode()).hexdigest(), key.paid_by)
-    brakes = root.pacings.of(account, dict[str, Backpressure])
+    digest = hashlib.sha256(key.secret.get_secret_value().encode()).hexdigest()
+    # One at a time, or two first resolutions would each brake alone.
+    with _BRAKING:
+        brakes = _brakes((root.home, provider, digest, key.paid_by))
     return OpenAICompatibleClient(key, brakes, provider=provider, spec=openai_compat_spec(provider), home=root.home)

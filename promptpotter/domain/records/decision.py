@@ -5,8 +5,8 @@ from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 from pydantic import SerializeAsAny, model_validator
 
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.optimizer_state import STATE_KINDS, StatePart
-from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.records import CycleRecord
 
 if TYPE_CHECKING:

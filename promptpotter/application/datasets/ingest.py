@@ -2,7 +2,7 @@ import asyncio
 from collections.abc import Sequence
 from typing import Any
 
-from promptpotter.application.account import record_upload
+from promptpotter.application.account_holdings import record_upload
 from promptpotter.application.datasets.checkin_files import with_files
 from promptpotter.application.datasets.draft_build import DraftCampaignWire, kept_draft_wire
 from promptpotter.application.datasets.draft_campaign import default_slug_from_filename, new_draft, owned_drafts

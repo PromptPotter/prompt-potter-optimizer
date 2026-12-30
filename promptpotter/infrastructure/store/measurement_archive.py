@@ -27,7 +27,7 @@ from promptpotter.infrastructure.store.io import (
     rewrite_lines,
     write_json,
 )
-from promptpotter.infrastructure.store.read_model import KeptRows, Log, RowTail, read_file
+from promptpotter.infrastructure.store.lines import KeptRows, Log, RowTail, read_file
 from promptpotter.shared.hashing import ADDRESS_HEX, CANONICAL_PIN, stable_hash
 from promptpotter.shared.measurement_context import MeasurementRole
 

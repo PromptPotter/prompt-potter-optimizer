@@ -8,10 +8,10 @@ from typing import Annotated, Any, Literal, NamedTuple, TypedDict, cast, get_arg
 from pydantic import Field, GetCoreSchemaHandler, PlainSerializer, PlainValidator, WithJsonSchema
 from pydantic_core import core_schema
 
-from promptpotter.domain.paired_reading import MeasurandUnit
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO
 from promptpotter.domain.spend import StepUsage, TokenAccount
 from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.units import MeasurandUnit
 from promptpotter.domain.wire_record import ALWAYS, BY_HAND, REST, WireRecord, always_as, real, text
 from promptpotter.shared.answer_text import AnswerForm, AnswerSpan
 from promptpotter.shared.errors import BadRequestError, ErrorCategory, is_error_result

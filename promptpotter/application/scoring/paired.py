@@ -6,11 +6,10 @@ from statistics import fmean
 from typing import NamedTuple, cast, get_args
 
 from promptpotter.application.scoring.formula.compiler import compile_expression
-from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.cycle_paths import ArmKey, CycleHop
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.paired_reading import (
     ROUND_LIFT_SPEC,
-    ArmKey,
     ArmName,
     CellSet,
     CellSetBasis,

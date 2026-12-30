@@ -185,7 +185,7 @@ def shared_run[T](factory: pytest.TempPathFactory, act: Callable[[World], Corout
 
 @contextmanager
 def offline_network(monkeypatch: pytest.MonkeyPatch) -> Iterator[Router]:
-    """The account it sends on is the one its caller bound, its pacing its own `Root`'s."""
+    """The account it sends on is the one its caller bound, its pacing its own home's."""
     for key in PROVIDER_KEYS:
         monkeypatch.setattr(settings, key, SecretStr(NOT_A_KEY))
     world = Router.idle()

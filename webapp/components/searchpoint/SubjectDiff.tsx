@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { ChangeList, SegmentedControl } from "@/components/ui";
+import { ChangeList } from "@/components/setting/Changed";
+import { SegmentedControl } from "@/components/ui";
 import { NodeSurface } from "@/components/node-surface/NodeSurface";
 import type { ServedArm } from "@/lib/api/types";
 

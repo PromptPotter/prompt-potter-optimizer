@@ -14,8 +14,8 @@ from datetime import datetime
 from typing import Any, NamedTuple
 
 from promptpotter.config.settings import settings
+from promptpotter.infrastructure.identity.visit_records import VisitRecord, visit_record_store
 from promptpotter.infrastructure.store.root import Root
-from promptpotter.infrastructure.store.visit_records import VisitRecord, visit_record_store
 from promptpotter.shared.clock import duration_words, epoch_seconds, utcnow_iso
 
 OUTSIDE_REQUESTS = "requests"

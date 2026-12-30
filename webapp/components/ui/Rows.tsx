@@ -1,8 +1,6 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { cx } from "@/lib/cx";
-import { useFlipped } from "@/lib/state/view-state";
-import { useViewed } from "@/lib/state/workspace";
 import { ownPress } from "./press";
 import s from "./Rows.module.css";
 
@@ -20,12 +18,6 @@ export interface RowItem {
 const WINDOW_FROM_PX = 4000;
 // `Rows.module.css`'s `--rows-row`, as the window estimates a row before it is measured.
 const rowEstimate = () => (typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches ? 44 : 30);
-
-// Where a list keeps its flipped rows: the subject its host names, else the viewed unit.
-export function useRowFlips(subject: string | null | undefined) {
-  const viewed = useViewed()?.address ?? null;
-  return useFlipped(subject === undefined ? viewed : subject);
-}
 
 // What a skin spreads on a row's own element, whatever it draws there.
 export interface RowAt {

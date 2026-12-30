@@ -13,7 +13,7 @@ from gatehouse.selection import Selection
 # `return`) and neither raises nor reads its fault is a swallow, declared here with its reason.
 _FAULT_LAYERS = ("application", "domain")
 _DECLARED_SWALLOWS: dict[str, str] = {
-    "application/account.py::_dataset_of::FileUnreadableError": (
+    "application/account_holdings.py::_dataset_of::FileUnreadableError": (
         "a trail line names its campaign's dataset; an unreadable manifest refuses its own reads"
     ),
     "application/evidence/read.py::_at::(BadRequestError, NotFoundError, ValueError)": (

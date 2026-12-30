@@ -38,6 +38,18 @@ const titleIsALabel = {
   }),
 };
 
+// Siblings INSIDE a barrel dir use relative imports, which these patterns do not match.
+const BARRELS = [
+  { group: ["@/lib/derivations/*"], message: "Import from the @/lib/derivations barrel, not a deep path." },
+  { group: ["@/lib/types/*"], message: "Import from the @/lib/types barrel, not a deep path." },
+  { group: ["@/components/ui/*", "!@/components/ui/*.css"], message: "Import from the @/components/ui barrel, not a deep path (CSS modules excepted)." },
+];
+// What knows a campaign, by the name of its module or folder.
+const CAMPAIGN = {
+  group: ["act", "address", "campaign-reads", "candidates", "dashboard", "derivations", "lineage", "searchpoint", "setting/Changed", "useFiles", "useRegistry", "workspace"],
+  message: "This side knows no campaign: the campaign's side hands in the word, the unit or the row.",
+};
+
 const eslintConfig = defineConfig([
   {
     files: ["**/*.{js,jsx,mjs,ts,tsx,mts}"],
@@ -112,21 +124,12 @@ const eslintConfig = defineConfig([
   globalIgnores([
     "out/**",
   ]),
-  // Siblings INSIDE a barrel dir use relative imports, which these patterns do not match.
+  { rules: { "no-restricted-imports": ["error", { patterns: BARRELS }] } },
+  // The shared parts, the account, the sign-in and the bulletins know no campaign; the Usage tab alone links to them.
   {
-    rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          patterns: [
-            { group: ["@/lib/derivations/*"], message: "Import from the @/lib/derivations barrel, not a deep path." },
-            { group: ["@/lib/types/*"], message: "Import from the @/lib/types barrel, not a deep path." },
-            { group: ["@/components/ui/*", "!@/components/ui/*.css"], message: "Import from the @/components/ui barrel, not a deep path (CSS modules excepted)." },
-            { group: ["@/components/workflow/*"], message: "Import from the @/components/workflow barrel, not a deep path." },
-          ],
-        },
-      ],
-    },
+    files: ["components/{ui,account,login,onboarding}/**", "components/shell/Bulletins.tsx", "lib/api/{errors,reads}.ts", "lib/plot-axis.ts", "lib/state/auth.tsx"],
+    ignores: ["components/account/AccountUsageTab.tsx"],
+    rules: { "no-restricted-imports": ["error", { patterns: [...BARRELS, CAMPAIGN] }] },
   },
 ]);
 

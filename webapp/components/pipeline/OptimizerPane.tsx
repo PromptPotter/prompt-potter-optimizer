@@ -3,7 +3,7 @@ import { cx } from "@/lib/cx";
 import { figureOf } from "@/lib/derivations";
 import { useViewedCycle } from "@/lib/state/lineage";
 import { useViewedDashboard } from "@/lib/state/dashboard";
-import { navigate } from "@/lib/state/workspace";
+import { navigate, NONE_VIEWED } from "@/lib/state/workspace";
 import { useConnector } from "@/lib/hooks/useConnector";
 import { shownData } from "@/lib/hooks/useRead";
 import { useRoundNodes } from "@/lib/hooks/useRoundNodes";
@@ -93,7 +93,7 @@ export function OptimizerPane() {
   );
 
   return (
-    <Pane toolbar={toolbar} className="optimizer-pane" read={read} subject="this run’s optimizer">
+    <Pane toolbar={toolbar} className="optimizer-pane" read={read} subject="this run’s optimizer" unasked={NONE_VIEWED}>
       <BackendRevisionDrift />
       <BackendRetries />
       <div className="workflow-graph box-full">

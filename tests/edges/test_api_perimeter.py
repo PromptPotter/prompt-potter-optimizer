@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 
 from promptpotter.application.maintenance.landing import entry_root, land_at_entry
 from promptpotter.config import settings as settings_mod
-from promptpotter.infrastructure.store.private_root import DataRootExposedError, hold_private
+from promptpotter.infrastructure.identity.private_root import DataRootExposedError, hold_private
 from promptpotter.main import API_ROUTERS, app
 
 

@@ -2,8 +2,9 @@ import { memo, useMemo } from "react";
 import type { Estimate, Evidence, SubjectReading, WinnerChainPoint } from "@/lib/api/types";
 import { Empty, Matrix, Plot, PlotRows, type PlotRow, type PlotSeries } from "@/components/ui";
 import { cx } from "@/lib/cx";
-import { paddedDomain, plotAxis, roundLabel } from "@/lib/derivations";
+import { roundLabel } from "@/lib/derivations";
 import { fmtCells, fmtPlotted, PLACEHOLDER } from "@/lib/format";
+import { paddedDomain, plotAxis } from "@/lib/plot-axis";
 
 export type EvidenceView = "grouped" | "lines" | "merged";
 
@@ -27,7 +28,7 @@ export const EvidenceCharts = memo(function EvidenceCharts({
   const { spec } = evidence.metric;
   // A cell is keyed by its whole query, which no part of names alone: the axis counts cells in
   // served order, and the reading line names the one at the cursor.
-  const axis = useMemo(() => plotAxis(cells.map((cell, i) => ({ key: cell, round: null, label: `#${i + 1}` }))), [cells]);
+  const axis = useMemo(() => plotAxis(cells.map((cell, i) => ({ key: cell, label: `#${i + 1}` }))), [cells]);
 
   // Merged before the empty guard: it needs no shared cell.
   if (view === "merged") {

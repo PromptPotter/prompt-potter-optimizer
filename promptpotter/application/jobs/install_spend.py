@@ -7,13 +7,13 @@ from promptpotter.domain.money_admit import Coupon
 from promptpotter.domain.money_text import budget_text, sends_text, unpriced_parts_text, usd_text
 from promptpotter.domain.spend import HOST, NO_BILLS, Bills, Budget, usd_sum
 from promptpotter.infrastructure.identity.accounts import is_host_account
+from promptpotter.infrastructure.identity.user_store import Torn, User, read_accounts
 from promptpotter.infrastructure.llm.wallet import coupon_terms
 from promptpotter.infrastructure.store.account_spend import account_bill
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.layout import cycle_ledgers
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores
-from promptpotter.infrastructure.store.user_store import Torn, User, read_accounts
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.errors import FileUnreadableError
 from promptpotter.shared.identity import default_identity

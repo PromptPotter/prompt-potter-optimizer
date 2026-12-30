@@ -44,7 +44,7 @@ def withdraw(path: Path, *, bulletin_id: str) -> bool:
 
 def rekey(path: Path, *, old_id: str, new_id: str | None) -> None:
     """An account's dismissals follow its id (`accounts.py::claim_default`), or go with the
-    account (``None``, `account.py::delete_account`)."""
+    account (``None``, `account_holdings.py::delete_account`)."""
     doc = Doc(path, BulletinBoard)
     with doc.editing() as held:
         board = held or _EMPTY

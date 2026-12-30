@@ -67,6 +67,7 @@ from promptpotter.infrastructure.data_root import (
     stated_bills,
     unloadable_why,
 )
+from promptpotter.infrastructure.identity.private_root import hold_private
 from promptpotter.infrastructure.landed import landed_as_stamped, landed_stamp, landing_key
 from promptpotter.infrastructure.projections.trace_sender import viewer_projections
 from promptpotter.infrastructure.store.campaign_store import CycleIndexProjection
@@ -92,11 +93,11 @@ from promptpotter.infrastructure.store.io import (
     write_lock_name,
     write_text,
 )
-from promptpotter.infrastructure.store.layout import OLDER_RUNS_DIR, CampaignLayout, in_inner_tree, inner_parts
+from promptpotter.infrastructure.store.layout import OLDER_RUNS_DIR, CampaignLayout
+from promptpotter.infrastructure.store.lines import read_fault, read_rows
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile, MeasurementArchive
-from promptpotter.infrastructure.store.private_root import hold_private
-from promptpotter.infrastructure.store.read_model import LedgerIndex, read_fault, read_rows
-from promptpotter.infrastructure.store.root import Root
+from promptpotter.infrastructure.store.read_model import LedgerIndex
+from promptpotter.infrastructure.store.root import Root, in_inner_tree, inner_parts
 from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import PotterError, UnavailableError

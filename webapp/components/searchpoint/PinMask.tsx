@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { Pin } from "@/lib/address";
 import { LensEditor } from "@/components/criterion/Criterion";
 import { Button } from "@/components/ui";
-import { servedSubject } from "@/lib/api/reads";
+import { servedSubject } from "@/lib/api/campaign-reads";
 import { useEntry } from "@/lib/hooks/useRegistry";
 import type { ReadFailure } from "@/lib/read-cache";
 import { useCycleAt } from "@/lib/state/lineage";

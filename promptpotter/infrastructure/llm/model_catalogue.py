@@ -14,7 +14,7 @@ from promptpotter.domain.pipeline_overlay import normalize_model_id
 from promptpotter.domain.pipeline_params import SAMPLING_KEYS
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.store.io import read_yaml_optional
-from promptpotter.infrastructure.store.read_model import derived
+from promptpotter.infrastructure.store.lines import derived
 from promptpotter.shared.errors import FileKind, FileUnreadableError, validation_reason
 
 CATALOGUE_FILE = "model_catalogue.yaml"

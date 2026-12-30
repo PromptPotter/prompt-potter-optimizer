@@ -9,7 +9,8 @@ from factories import fact_root, priced, workspace
 from pydantic import SecretStr
 
 from edges.security_world import _command, _HostTenant, _tree, _uploader, _who
-from promptpotter.application.account import blocked_emails, delete_account, sign_in
+from promptpotter.application.account import blocked_emails
+from promptpotter.application.account_holdings import delete_account, sign_in
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.embedded_run import host_dispatcher

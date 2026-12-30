@@ -9,7 +9,6 @@ export * from "./node-config";
 export * from "./paired-reading";
 export * from "./pipeline-layout";
 export * from "./pipeline-nodes";
-export * from "./plot-axis";
 export * from "./prompt-fields";
 export * from "./run-phase";
 export * from "./sample-set";

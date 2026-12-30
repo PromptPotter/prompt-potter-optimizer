@@ -3,7 +3,7 @@ import { AccountSection } from "./AccountSection";
 import { PROVIDER_LABEL, ProviderIcon } from "./providers";
 import { Badge, Button, CopyButton, Empty, FailureLine, ReadState } from "@/components/ui";
 import { useCommand } from "@/lib/hooks/useCommand";
-import { useFiles } from "@/lib/hooks/useFiles";
+import { useAccountFiles } from "@/lib/hooks/useAccountFiles";
 import { useRead } from "@/lib/hooks/useRead";
 import { ACCOUNT, commands, postLogout, read } from "@/lib/api";
 import type { MeResponse } from "@/lib/api/types";
@@ -171,7 +171,7 @@ function SessionSection({ me }: { me: MeResponse }) {
 // Erasure on request: the account's own act, behind its address typed out; the host deletes any
 // but its own.
 function DeletionSection({ me }: { me: MeResponse }) {
-  const deletes = useFiles("account")("delete-account");
+  const deletes = useAccountFiles()("delete-account");
   const cmd = useCommand<"delete">("account-deletion", ACCOUNT);
   const [typed, setTyped] = useState("");
   if (!me.provider || !me.deletable || !deletes) return null;
