@@ -14,9 +14,10 @@ from promptpotter.domain.strict_model import StrictModel
 
 class BlockPoolKnobs(StrictModel):
     active: Annotated[list[str], Knob(Estimand.SEARCH)] = Field(
-        description="What of the phrasings earlier runs measured as a lift on this answer space L1 is shown, as paths: "
-        "`*` for every campaign of the account, a campaign's id or name, `<campaign>/<field>`, or one phrasing's id. "
-        "None opens no other campaign and shows nothing. Read once, where a start or a fork names it; a path keeping "
+        description="The prompt blocks L1 is shown and `mating` may draw a donor of, as paths. Of the phrasings earlier "
+        "runs measured as a lift on this answer space: `*` for every campaign of the account, a campaign's id or name, "
+        "`<campaign>/<field>`, or one phrasing's id. Of a set of blocks handed to a check-in: the name its file is kept "
+        "under (its SHA-256 and extension), `<file>/<field>`, or `<file>/<block id>`. None opens no other campaign and shows nothing. Read once, where a start or a fork names it; a path keeping "
         "nothing, or a campaign that cannot be read, is refused before anything is made."
     )
 
@@ -44,7 +45,7 @@ class BlockPoolInitializer(_PoolInitializer):
         return selected.knobs_of(self.name, BlockPoolKnobs).active
 
     def initialize(self, ctx: NodeContext) -> None:
-        ctx.put(BlockPool(entries=ctx.read(Target).earned_blocks))
+        ctx.put(BlockPool(entries=ctx.read(Target).pool_blocks))
 
 
 class DemoPoolInitializer(_PoolInitializer):
