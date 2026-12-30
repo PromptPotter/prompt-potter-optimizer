@@ -4,8 +4,6 @@ from promptpotter.application.scoring.paired import origin_floor
 from promptpotter.domain.arms import ArmState, Concluded
 from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.fitness_fold import ArmFold
-from promptpotter.domain.origin_panel import OverlapReading
-from promptpotter.domain.paired_reading import UnreadState
 from promptpotter.domain.results_health import compute_round_health
 from promptpotter.domain.round import Election, Round, RoundRows
 from promptpotter.domain.round_diagnostics import RoundDiagnostics
@@ -24,10 +22,9 @@ def ended_on(
     caught: dict[ArmKey, list[str]],
     rows: RoundRows,
     priors: Sequence[Round],
-    panel: UnreadState,
     permanent: bool,
 ) -> Round:
-    """A round ending on *election* (its health and panel read off that arm, *permanent* its plan's
+    """A round ending on *election* (its health read off that arm,*permanent* its plan's
     `ReferenceRead`), stated once for its selector's close and a layer re-electing it
     (`node_context.py::BenchLineage.reelected`)."""
     head = arms[election.ended_on]
@@ -41,15 +38,7 @@ def ended_on(
         constant_floor=origin_floor(sheet) if permanent else None,
     )
     return Round(
-        round=round,
-        arms=arms,
-        folds=folds,
-        caught=caught,
-        sheets=rows,
-        election=election,
-        health=health,
-        start=start,
-        origin_panel=OverlapReading.unpaired(panel),
+        round=round, arms=arms, folds=folds, caught=caught, sheets=rows, election=election, health=health, start=start
     )
 
 

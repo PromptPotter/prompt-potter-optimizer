@@ -85,7 +85,8 @@ the average edit loses, and that a winner loses some samples, is the price of se
 (`runner/measure.py::measure_targets`): each arm no cut kept from leading answers two of the rows its
 edit was written for (`TARGETS_ASKED`), beside those the draw held. Its parent missed those rows, so
 they flatter every edit: no race, election, level or stop reads the answers; the layers that judge the
-edits do.
+edits do. A round no other follows by its cap or its step asks none (`runner/round.py::rounds_end`): the
+round a raised cap opens asks them first.
 
 #### Three identities — what was measured, what ran, what graded it
 

@@ -12,14 +12,13 @@ import { PinMask } from "./PinMask";
 type Row = RosterEntry & { reading: SubjectReading | null; lead: string };
 
 // The subjects Leader reads, in roster order: the origin, the point, then the pins, each in its ink,
-// under its own mask, its lift over the origin read on the cells they share.
+// under its own mask.
 // `onRead` opens a pin's Document in Leader's one detail.
 export function LeaderRoster({ leader, onRead }: { leader: LeaderEvidence; onRead: (subject: string) => void }) {
   const evidence = readyData(leader.read);
   // The pin the mask form edits, by its own text (re-masked, `pin` moves with it), and the form's
   // key, fixed while it stays open so an applied mask never remounts what is being typed.
   const [masking, setMasking] = useState<{ pin: string; form: string } | null>(null);
-  const originKey = leader.roster[0]?.subject ?? null;
   const rows: Row[] = leader.roster.map((r, i) => {
     const reading = evidence?.subjects.find((s) => s.key === r.subject) ?? null;
     return {
@@ -29,8 +28,6 @@ export function LeaderRoster({ leader, onRead }: { leader: LeaderEvidence; onRea
     };
   });
   if (rows.length === 0) return null;
-  const vsOrigin = (key: string | null) =>
-    evidence?.metric.pairwise.find((p) => p.subject_a === originKey && p.subject_b === key)?.reading ?? null;
   const target = masking && (rows.find((r) => r.pinned && pinText(r.pin) === masking.pin) ?? null);
   if (masking !== null && !target) setMasking(null);
   const toggleMask = (text: string) => setMasking((m) => (m?.pin === text ? null : { pin: text, form: text }));
@@ -60,7 +57,6 @@ export function LeaderRoster({ leader, onRead }: { leader: LeaderEvidence; onRea
       ),
     },
     measured("fitness", (r) => ({ estimate: r.reading?.estimate ?? null }), evidence?.metric.spec.label ?? PLACEHOLDER),
-    measured("lift", (r) => ({ reading: r.subject === originKey ? null : vsOrigin(r.subject), reference: null }), "Lift over origin"),
     measured("cells", (r) => r.reading?.n_cells ?? null, "All cells held"),
     // Its own cycle's facts: what that branch billed up to the round it reads at, how many rounds
     // it scored, and how many of its cells replayed an archived answer.

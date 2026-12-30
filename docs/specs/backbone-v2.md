@@ -43,8 +43,8 @@ Under law 1 alone each door, screen and stage grows its own form of the same thi
 | A **held-out grade** | about 14 types | one reading, with its pair or the reason there is none |
 | A **tunable** | five maps in the file, three row types, six derived maps | one row, from the file to the page |
 
-What must not be merged: a candidate's own level, its lift over the reference, its held-out grade, its re-check, the
-origin panel and the difficulty scale are different measurements. Unknown, no cap and unbounded are different facts.
+What must not be merged: a candidate's own level, its lift over the reference, its held-out grade, its re-check
+and the difficulty scale are different measurements. Unknown, no cap and unbounded are different facts.
 One shape means one place to stand, never one number for two things.
 
 ## Law 3: the old way goes when the new one lands

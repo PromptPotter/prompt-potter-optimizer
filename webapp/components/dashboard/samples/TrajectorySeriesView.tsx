@@ -34,7 +34,7 @@ export function SeriesView({
     cell: (c) => {
       const sid = columns[c]!;
       const on = picked?.includes(sid) === true;
-      return <PlotCell tone={on ? "attention" : undefined} bare={!on || dash?.compared.left_out.includes(sid) === true}>{sid}</PlotCell>;
+      return <PlotCell tone={on ? "attention" : undefined} bare={!on || dash?.compared?.left_out.includes(sid) === true}>{sid}</PlotCell>;
     },
     current: null,
     said: () => "",

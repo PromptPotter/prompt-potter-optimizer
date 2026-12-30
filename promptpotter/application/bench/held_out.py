@@ -8,11 +8,10 @@ from typing import TYPE_CHECKING
 
 from promptpotter.application.bench.difficulty import judging_ruler, ruler_clock, session_ruler_scope
 from promptpotter.application.bench.line import file_graded, one_pass, own_level, pass_stop
-from promptpotter.application.pipeline_resolve import drawn_partition
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import budget_stop
 from promptpotter.application.scoring.closed_rounds import LineCells, walked_rows
-from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands
+from promptpotter.application.scoring.paired import grade_measurands
 from promptpotter.application.scoring.walk import filed_entry
 from promptpotter.domain.arms import BankedSearchPointError, Concluded, arm_name
 from promptpotter.domain.bank import Sample
@@ -21,7 +20,7 @@ from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.cycle_paths import ArmKey, CycleHop
 from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.evaluator import Evaluator
-from promptpotter.domain.paired_reading import ArmName, CellSetName, Estimate, ReadingState
+from promptpotter.domain.paired_reading import ArmName, Estimate, ReadingState
 from promptpotter.domain.phases import stop_refused
 from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.scoring import MAX_PASS_ROWS, CellSheet, WalkedCell
@@ -83,76 +82,33 @@ def _held(strategy: VerifyStrategy, difference: Estimate | None) -> bool | None:
     return difference.ci_hi >= 0.0
 
 
-def verify_reading(
-    banked: VerifyPass,
-    *,
-    pairs: RoundPairs,
-    fresh: CellSheet,
-    recorded: CellSheet,
-    measured: MemberRows,
-    origin: MemberRows,
-) -> VerifyReading:
-    """Fresh beside recorded, never pooled: a pooled rate moves with how many cells each holds.
-    *pairs* reads under the verify's evaluator, *fresh*'s."""
-    evaluator_id = fresh.evaluator.id
-    fresh_level, recorded_level = own_level(fresh), own_level(recorded)
-    difference = _difference(fresh, recorded, pairs.measurands[0].unit)
-    strategy = banked.strategy
+def verify_reading(banked: VerifyPass, *, fresh: CellSheet, recorded: CellSheet) -> VerifyReading:
+    """Fresh beside recorded, never pooled: a pooled rate moves with how many cells each holds."""
+    difference = _difference(fresh, recorded, grade_measurands(fresh.evaluator)[0].unit)
     return VerifyReading(
         label=banked.arm.label,
-        evaluator_id=evaluator_id,
-        strategy=strategy,
-        fresh=fresh_level,
-        recorded=recorded_level,
+        evaluator_id=fresh.evaluator.id,
+        strategy=banked.strategy,
+        fresh=own_level(fresh),
+        recorded=own_level(recorded),
         fitness_difference=difference,
-        vs_origin=pairs.read(
-            origin, measured, cell_set=CellSetName.MEASURED_BY_BOTH, cells=None, measurands=pairs.measurands
-        ),
-        held=_held(strategy, difference),
+        held=_held(banked.strategy, difference),
     )
 
 
 def read_verify(stores: Stores, hop: CycleHop, banked: VerifyPass, evaluator: Evaluator) -> VerifyReading | None:
     """``None`` where its fresh cells read no scoreable sample: nothing to read beside the recorded measurement."""
-    # A pass is read before it is banked, so it joins the walks whether or not the ledger holds it.
-    walks = line_walks(stores.campaigns.cycle_dir(hop))
-    walks.setdefault(banked.arm.key, []).append(banked.walk())
-
-    folded = LineCells(stores, walks, evaluator).sheet
     fresh = walked_rows(stores, list(banked.walk().cells), evaluator)
     if not fresh:
         return None
-    standing = stores.campaigns.standing_rounds(hop, moment=None).rounds
-    drawn = drawn_partition(stores.campaigns, hop)
-    pairs = RoundPairs(
-        path=(hop,),
-        instrument_id=drawn.instrument_id,
-        dataset_hash=drawn.dataset_hash,
-        measurands=tuple(grade_measurands(evaluator)),
-    )
-    c0 = standing[0].origin
-    origin = ArmName(key=ArmKey(c0.individual.id), round=0, label=c0.label)
-    measured = banked.arm if origin.key != banked.arm.key else origin
-    bought = sum(not at.replayed for at in banked.cells)
-    reading = verify_reading(
-        banked,
-        pairs=pairs,
-        fresh=fresh,
-        recorded=folded(measured.key, RoleScope.DECISION),
-        # A fold over every pass report scope may see, so no one pass names it.
-        measured=pairs.member(measured.key, folded(measured.key), name=measured, role=None, cut=False, report=bought),
-        origin=pairs.member(origin.key, folded(origin.key), name=origin, role=None, cut=False, report=0),
-    )
+    line = LineCells(stores, line_walks(stores.campaigns.cycle_dir(hop)), evaluator)
+    reading = verify_reading(banked, fresh=fresh, recorded=line.sheet(banked.arm.key, RoleScope.DECISION))
     return None if reading.fresh.fitness is None else reading
 
 
 def _scored_candidate(stores: Stores, hop: CycleHop, candidate_id: str) -> tuple[int, Concluded]:
-    """Asked before a cell is bought: the round that scored *candidate_id*, over a closed round 0 to read it over."""
+    """Asked before a cell is bought: the round that scored *candidate_id*."""
     standing = stores.campaigns.standing_rounds(hop, moment=None).rounds
-    if 0 not in standing:
-        raise DiagnosticError(
-            f"{hop.address} holds no closed round 0, so {candidate_id!r} has no origin to be read over."
-        )
     # Newest first: a repair re-measures an arm in place without re-proposing it.
     for round_num, held in reversed(standing.items()):
         arm = held.arms.get(ArmKey(candidate_id))

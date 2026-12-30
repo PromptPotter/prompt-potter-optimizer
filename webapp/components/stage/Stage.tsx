@@ -10,8 +10,8 @@ import { LINEAGE_WARMING, useViewedCycle, useViewedLineage } from "@/lib/state/l
 const SHOWN: readonly FigureKey[] = ["state", "rounds", "lift"];
 
 // The stage, read across a room from a phone up to a TV: the run the server says to follow
-// (`cycle_addressing.py::followed_cycle`) under its served name, its served climb leading, then its
-// served figures; the served line says whose run it is, or why there is none.
+// (`cycle_addressing.py::followed_cycle`) under its served name, then its served
+// figures; the served line says whose run it is, or why there is none.
 // It holds no control.
 export function Stage() {
   const served = useRead(read("active-session"));
@@ -55,15 +55,9 @@ function StageFigures({ name, cycle }: { name: string; cycle: HierarchyCycle }) 
   const figures = SHOWN.map((key) => figureOf(cycle, key)).filter(
     (row) => row !== null,
   );
-  const climb = cycle.climb;
   return (
     <div className="stage">
       <h1 className="stage-name">{name}</h1>
-      {climb !== null && (
-        <div className="stage-climb">
-          <Said tone={climb.tone} label={climb.label} detail={climb.detail} />
-        </div>
-      )}
       {figures.length > 0 && (
         <FigureRow>
           {figures.map((row) => (

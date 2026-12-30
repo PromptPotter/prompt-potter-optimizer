@@ -25,8 +25,7 @@ has a door in the masthead before it is opened.
 **Where a field lives:**
 - **The address** holds what is shareable: the subjects, `at`, the views with their arrangements, the view keys and
   the lens (`;lens=`).
-  - The arrangement includes the paired or freed tree (`;tree=freed`), the shown metrics (`;metrics=`) and a hidden
-    overlap reading (`;overlap=off`).
+  - The arrangement includes the paired or freed tree (`;tree=freed`) and the shown metrics (`;metrics=`).
   - The lens survives a move within its campaign.
 - **The keyed view store** holds what this device remembers about a subject: expansion (the Forest's expanded lanes
   among it), paging, scroll and whether the mask panel is open.

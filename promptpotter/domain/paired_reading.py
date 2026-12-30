@@ -51,8 +51,6 @@ class ReadingState(StrEnum):
     # The bench's own: its pass was offered, and declined for good.
     SKIPPED = "skipped", ReadingStateKind.UNPAIRED
     NOT_HELD = "not_held", ReadingStateKind.UNPAIRED
-    # The origin panel's own: `CampaignConfig.origin_panel_cells` is 0.
-    NOT_TURNED_ON = "not_turned_on", ReadingStateKind.UNPAIRED
     # The bench's own: the campaign's split holds no rows out to grade on.
     NO_HOLDOUT = "no_holdout", ReadingStateKind.UNPAIRED
     HELD_ELSEWHERE = "held_elsewhere", ReadingStateKind.UNPAIRED
@@ -93,9 +91,6 @@ READING_STATE_INFO: Worded[ReadingState, ReadingStateInfo] = Worded(
         ),
         ReadingState.NOT_HELD: ReadingStateInfo(
             "no cells held", "The cell set this reading is taken on holds no cell.", False
-        ),
-        ReadingState.NOT_TURNED_ON: ReadingStateInfo(
-            "not measured", "Asking winners the origin's questions was off at start (`origin_panel_cells` 0).", False
         ),
         ReadingState.NO_HOLDOUT: ReadingStateInfo(
             "no rows held out", "The campaign's dataset_split holds no rows out, so the bench has none to grade.", False
@@ -225,7 +220,6 @@ class PairMember(FrozenModel):
 
 
 class CellSetName(StrEnum):
-    ORIGIN_PANEL = "origin_panel"
     REFERENCE_CELLS = "reference_cells"
     BENCH_SPLIT = "bench_split"
     MEASURED_BY_BOTH = "measured_by_both"
@@ -235,7 +229,6 @@ class CellSetName(StrEnum):
 # never one name (`lift_versus`).
 CELL_SET_NAME_WORDS: Worded[CellSetName, str] = Worded(
     {
-        CellSetName.ORIGIN_PANEL: "on the origin panel",
         CellSetName.REFERENCE_CELLS: "on the round's cells",
         CellSetName.BENCH_SPLIT: "on the bench",
         CellSetName.MEASURED_BY_BOTH: "on the cells both measured",
@@ -570,7 +563,6 @@ UnreadState = Literal[
     ReadingState.PENDING,
     ReadingState.SKIPPED,
     ReadingState.NOT_HELD,
-    ReadingState.NOT_TURNED_ON,
     ReadingState.NO_HOLDOUT,
     ReadingState.HELD_ELSEWHERE,
     ReadingState.PASS_STOPPED,

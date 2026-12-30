@@ -1,9 +1,9 @@
 import { useState } from "react";
-import type { MeasuredUnit, OverlapReading, ServedRound } from "@/lib/api/types";
+import type { MeasuredUnit, ServedRound } from "@/lib/api/types";
 import { fmtSampleTag, unitCount } from "@/lib/format";
 import { cx } from "@/lib/cx";
 import { setViewKeys, useKeys } from "@/lib/state/workspace";
-import { overlapReads, roundLabel, sameSampleSet, toggleInSet } from "@/lib/derivations";
+import { roundLabel, toggleInSet } from "@/lib/derivations";
 import { Button, Chip, ChipGroup, HoverCard, SegmentedControl, type Segment } from "@/components/ui";
 import { SampleTrajectorySeries } from "@/components/dashboard/samples/SampleTrajectory";
 import type { LoadMode } from "@/components/dashboard/samples/TrajectorySeriesView";
@@ -17,13 +17,11 @@ export function SampleSetControl({
   rounds,
   universe,
   leftOut,
-  overlap,
   unit,
 }: {
   rounds: ServedRound[];
   universe: number[];
   leftOut: number[];
-  overlap: OverlapReading | null;
   unit: MeasuredUnit;
 }) {
   const sampleSet = useKeys().samples;
@@ -32,7 +30,6 @@ export function SampleSetControl({
 
   if (sampleSet == null) return null;
 
-  const read = overlapReads(overlap) ? overlap : null;
   const draws = rounds
     .filter((r) => r.measured.length > 0)
     .map(({ round, measured }) => ({ round, measured, on: measured.every((id) => sampleSet.includes(id)) }));
@@ -69,18 +66,6 @@ export function SampleSetControl({
             Off
           </Button>
         </HoverCard>
-        {read != null && (
-          <HoverCard
-            content={`The ${unitCount(read.positions.length, unit)} C0 and each new best since have all answered — the one basis they can be differenced on, and what the overlap bars sit on until you replace it.`}
-          >
-            <Chip
-              on={sameSampleSet(sampleSet, read.positions)}
-              onClick={() => setViewKeys({ samples: read.positions })}
-            >
-              overlap · {read.positions.length}
-            </Chip>
-          </HoverCard>
-        )}
         <ChipGroup label="round" showLabel>
           {draws.map(({ round, measured, on }) => (
             <Chip
@@ -89,11 +74,8 @@ export function SampleSetControl({
               ariaLabel={`Round ${round} — ${unitCount(measured.length, unit)}`}
               title={`${unitCount(measured.length, unit)} measured in round ${round}`}
               onClick={() => {
-                // A round picks its draw and the origin's panel, which every winner answers, and leaves with both.
-                const picks = (draw: number[]) => [...draw, ...(overlap?.positions ?? [])];
-                const others = draws.flatMap((d) => (d.on && d.round !== round ? picks(d.measured) : []));
-                const ids = picks(measured).filter((id) => !on || sampleSet.includes(id));
-                setViewKeys({ samples: toggleInSet(sampleSet, ids, others) });
+                const others = draws.flatMap((d) => (d.on && d.round !== round ? d.measured : []));
+                setViewKeys({ samples: toggleInSet(sampleSet, measured, others) });
               }}
             >
               {roundLabel(round)}

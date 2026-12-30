@@ -22,8 +22,6 @@ export function useCandidateBars(index: LineageIndex) {
 
   const history: ServedRound[] = useMemo(() => dash?.rounds ?? [], [dash?.rounds]);
 
-  const overlap = history.at(-1)?.origin_panel ?? null;
-
   const sampleUniverse = useMemo(() => sampleSet(history.flatMap((r) => r.measured)), [history]);
 
   // A pick holding inner cycles is drilled into: its bars are those cycles.
@@ -46,7 +44,6 @@ export function useCandidateBars(index: LineageIndex) {
 
   return {
     history,
-    overlap,
     sampleUniverse,
     viewedNode,
     areCycles,

@@ -7,7 +7,7 @@ from promptpotter.domain.arms import ArmPosition
 from promptpotter.domain.bench import BenchReading, OwnLevel
 from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.dashboard_rows import ArmSends, Check, DashboardCandidate, LaunchedCell
-from promptpotter.domain.paired_reading import ArmName, ReadingState, UnreadPair
+from promptpotter.domain.paired_reading import ArmName
 from promptpotter.domain.round import Round
 from promptpotter.domain.spend import Bills, LineKey, Spend
 from promptpotter.domain.verification import VerifyReading
@@ -48,7 +48,7 @@ def test_an_arm_sent_nothing_only_on_its_whole_known_walk_every_cell_replayed_an
     level = OwnLevel(graded_parts=LABEL_PARTS, fitness=None, composite=None, n=0)
     verify = VerifyReading(
         label="v", evaluator_id="s", strategy="random", fresh=level, recorded=level, fitness_difference=None,
-        vs_origin=UnreadPair(state=ReadingState.NOT_HELD), held=None,
+        held=None,
     )  # fmt: skip
     bench = BenchReading(**dict(level), arm=name, reelection=None, sp_hash="a")
 
@@ -76,7 +76,7 @@ def test_an_arm_sent_nothing_only_on_its_whole_known_walk_every_cell_replayed_an
         ("a verify pass in flight", whole, [_started(_VERIFY)], False, False),
         ("a verify pass that filed its fresh cell", whole, [_started(_VERIFY), _scored(False, _VERIFY)], False, False),
         ("a pass that launched nothing (refused)", whole, [], False, True),
-        ("an overlap pass, billed to the arm", whole, [_started((1, _ARM, MeasurementRole.OVERLAP, 3))], False, False),
+        ("a targets pass, billed to the arm", whole, [_started((1, _ARM, MeasurementRole.TARGETS, 3))], False, False),
         ("another round's line", whole, [_started((2, _ARM, MeasurementRole.PANEL, 3))], False, True),
     ]  # fmt: skip
     for case, samples, lines, graded, expected in table:

@@ -166,7 +166,6 @@ class ExportProjection(Projection):
                 formula=index.composite_formula,
                 own=own_level(winner.results),
                 vs_reference=None if selected is None else winner.vs_reference(selected),
-                vs_origin=winner.origin_panel.lead,
                 ability=series.levels[winner.round],
             ),
             bench=bench,
