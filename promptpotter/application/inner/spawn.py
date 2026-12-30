@@ -10,6 +10,7 @@ from typing import Any, NamedTuple
 
 from promptpotter.application.bench.line import bench_rows, line_passes, line_rounds, line_spans
 from promptpotter.application.datasets.authored import ConfigLayers, OuterArm
+from promptpotter.application.datasets.loaders import own_bank
 from promptpotter.application.initialization.mint import (
     ConfigDriftError,
     CyclePlan,
@@ -49,7 +50,6 @@ from promptpotter.domain.connector import InProcessWorkload
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.l4.cells import InnerCells, Seat, cell_key
-from promptpotter.domain.l4.inner_origin import INNER_ORIGIN_KEY
 from promptpotter.domain.l4.proxies import (
     BENCH_ROWS_KEY,
     INNER_CAMPAIGN_KEY,
@@ -214,7 +214,7 @@ def _continue_inner_campaign(session: Launch, campaign: Campaign) -> CyclePlan:
         raise CellFaultError("producer_elsewhere", facts)
     bound = session.bound(CampaignCycle(campaign, hop.cycle_id))
     try:
-        return resolve_resume(bound, campaign, session.bank.samples)
+        return resolve_resume(bound, campaign)
     except ConfigDriftError as refused:
         raise CellFaultError(refused.code, refused.details) from refused
 
@@ -242,7 +242,7 @@ def _laid_seat(session: Launch, cells: InnerCells, cell: Seat, arm: OuterArm | N
 
 def _keyed_plan(session: Launch, config: CampaignConfig) -> CyclePlan:
     """A seat's plan as keyed: under `Optimize` whether its outer optimizes or compares, so the two run one cell."""
-    plan = resolve_cycle_plan(session, config, Optimize(), session.bank.samples)
+    plan = resolve_cycle_plan(session, config, Optimize())
     refuse_unstartable(plan, owed=None)
     return plan
 
@@ -251,7 +251,8 @@ async def seat_plans(stores: Stores, panel: ResolvedInnerPanel) -> AsyncGenerato
     """Each seat's plan with no arm laid, on its dataset's one open session: closed with the walk (`aclosing`)."""
     cells, definitions = panel.resolved(stores)
     for name in sorted(cells.by_dataset):
-        async with init_services(definitions[name], stores=stores) as session:
+        bank = own_bank(stores, definitions[name])
+        async with init_services(definitions[name], stores=stores, bank=bank) as session:
             for seat in (s for s in cells.cells if cells.dataset(s) == name):
                 yield seat, _keyed_plan(*_laid_seat(session, cells, seat, None))
 
@@ -290,7 +291,7 @@ async def _open_seat(cell: _InnerCell, store: Stores, spawner: Spawner) -> Async
         # The operator archived it or moved its definition, and they alone lift it: their refusal, the run's stop.
         raise OperatorInputError(str(refused), details={"code": refused.code, **refused.details}) from refused
     dataset = ctx.definitions[cell.dataset]
-    async with init_services(dataset, stores=store) as session:
+    async with init_services(dataset, stores=store, bank=own_bank(store, dataset)) as session:
         # The arm its door judged, laid as the same author: neither layer here moves what the selection reads.
         laid = _laid_seat(session, _cells(ctx), cell.cell, cell.arm)
         if campaign is None:
@@ -418,7 +419,7 @@ def _identity_config(
 ) -> dict[str, dict[str, Any]]:
     """What reads every cell's number alike; what measures ONE cell is in its pin (`cell_key`)."""
     cells = _inner_cells(stores, experiment)
-    return {cells.chain[0]: {INNER_ORIGIN_KEY: cells.estimator}}
+    return {cells.chain[0]: {"inner_origin": cells.estimator}}
 
 
 def _laid_overrides(pipeline_params: PipelineParams) -> Overrides:
