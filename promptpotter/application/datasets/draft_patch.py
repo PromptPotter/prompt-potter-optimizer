@@ -66,7 +66,9 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
     if (library := await _answer_terms(stores, draft, patch)) is not None:
         changes["answer_terms"] = library
     if patch.files is not None:
-        changes |= {"files": await asyncio.to_thread(with_files, stores, draft, patch.files), "unread": True}
+        files, new = await asyncio.to_thread(with_files, stores, draft, patch.files), {f.filename for f in patch.files}
+        told = any(file.block_set is None for file in files if file.filename in new)
+        changes |= {"files": files, "unread": draft.unread or told}
 
     _columns(draft, patch, changes, provenance)
     if patch.fixed_answers is not None:

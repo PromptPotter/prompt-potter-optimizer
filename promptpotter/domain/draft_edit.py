@@ -215,5 +215,6 @@ class EditDraftPatch(StrictModel):
         min_length=1,
         description="More files for the check-in's model to read beside the rows (notes, what each label means, a "
         "prompt in use): any text or table. They join those the draft holds, one of a held name in its place, "
-        "and owe it a turn.",
+        "and owe it a turn. A set of prompt blocks, a JSON object of `field` and `text` a line, is kept for "
+        "`block_pool.active` to name, never read by that model.",
     )
