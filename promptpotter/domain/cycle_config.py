@@ -49,14 +49,14 @@ class LaidSpan(FrozenModel):
         return [*ran, self.edit]
 
     def layers(self) -> list[Layer[str]]:
-        """What it lays of the config, its node values apart (`nodes`); a rounds axis the ask names
-        wins over what its cut left, ``0`` and a lift included."""
+        """What it lays of the config, its node values apart (`nodes`); an axis the ask names
+        wins over what its cut passed on, ``0`` and a lift included."""
         paid = [] if self.payers is None else [Layer("start", {"keys": self.payers.keys})]
         if self.start is None:
             return paid
-        left = {} if self.cut is None or self.cut.rounds is None else {"budget": {"rounds": self.cut.rounds}}
+        passed = {} if self.cut is None else self.cut.budget.model_dump()
         own = {key: value for key, value in self.start.config.stated.items() if key != "pipeline_overlay"}
-        return [Layer("start", {"optimization": left}), Layer("start", own), *paid]
+        return [Layer("start", {"optimization": {"budget": passed} if passed else {}}), Layer("start", own), *paid]
 
 
 def is_node_knob(path: tuple[str, ...]) -> bool:

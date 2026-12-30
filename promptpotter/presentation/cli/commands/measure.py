@@ -66,7 +66,8 @@ logger = logging.getLogger("promptpotter.presentation.cli.held_out")
 async def cmd_held_out(args: argparse.Namespace) -> CommandResult:
     store = args.stores
     campaign_id = args.campaign_id or launched(store).campaign_id
-    call = CommandCall(HeldOutPayload(campaign_id=campaign_id, skip=args.skip), door=Door.TERMINAL)
+    payload = OperatorInputError.validating(HeldOutPayload, {"campaign_id": campaign_id, "skip": args.skip})
+    call = CommandCall(payload, door=Door.TERMINAL)
     dispatcher = CommandDispatcher(store)
     with ctrl_c_cancels(dispatcher, call.command_id):
         sent = await dispatcher.answer(measuring.held_out, call)

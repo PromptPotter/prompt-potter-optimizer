@@ -7,7 +7,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any, NamedTuple
 from uuid import uuid4
 
-from promptpotter.application.bench.fork import cut_operator_fork
+from promptpotter.application.bench.fork import carried, cut_operator_fork
 from promptpotter.application.bench.task_context import Consultation, checkin_ask, checkin_output, run_checkin
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, Dispatched
 from promptpotter.application.cycle_addressing import resolve_cycle, resolve_subject
@@ -230,8 +230,9 @@ class _Fork(_Start[StartForkPayload]):
     def laid(self) -> tuple[CampaignCycle, CycleConfig, LaunchAsk]:
         """Its parent, the cycle its cut will mint and what that asks of money, off disk alone."""
         parent = self.stores.campaigns.campaign_cycle(self.cut.hop)
-        forked = fork_lay(self.stores, parent, self.cut)
-        return parent, forked.cycle, fork_ask(self.stores, parent, forked, self.cut)
+        forked, step = fork_lay(self.stores, parent, self.cut), self.payload.step_rounds
+        pause = None if step is None else step + (max(self.cut.round - 1, 0) if self.cut.keep_rounds else 0)
+        return parent, forked.cycle, fork_ask(self.stores, parent, forked, self.cut)._replace(pause_at_round=pause)
 
     @asynccontextmanager
     async def planned(self) -> AsyncIterator[list[Planned]]:
@@ -311,6 +312,9 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
             plans[-1] = replace(plans[-1], adopting=drafted)
             # A fenced root's plan declares the act's budget; any other's keeps its own, and this launch asks the act's.
             requested = Budget() if asked is not None and asked.fenced else self.asks.budget
+            # A copy keeps its source's; a draft of one shows them, so holds what is left of them.
+            if (source := plans[0].copied) is not None and self.payload is self.asks:
+                requested = carried(self.stores, source.root_hop, copied=True).over(requested)
             steps = payload.step_rounds if isinstance(payload, MintCampaignPayload) else None
             planned: list[Planned] = []
             for plan in plans:

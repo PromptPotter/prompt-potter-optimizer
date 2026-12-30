@@ -1,6 +1,7 @@
 import asyncio
 
 from promptpotter.application.account_holdings import record_upload
+from promptpotter.application.bench.fork import carried
 from promptpotter.application.cycle_addressing import resolve_subject
 from promptpotter.application.datasets.draft_build import DraftCampaignWire, kept_draft_wire
 from promptpotter.application.datasets.draft_campaign import default_slug_from_filename, new_draft, owned_drafts
@@ -105,7 +106,8 @@ async def draft_from_dataset(stores: Stores, asked: OpenDatasetDraftPayload, com
         prompts, written = copied.origin_prompts, copied.written
         label = f"{(spelled(root_name(stores, source)) or spelled(bare_name(source)))[:62]}-2"
         into = campaign_asked(stores, None, command_id, source)
-        asks = StartAsked(roots=[RootStart(label=label)], into=into)
+        budget = carried(stores, source.root_hop, copied=True)
+        asks = StartAsked(roots=[RootStart(label=label)], into=into, budget=budget)
         draft = draft.patch(start=asks, resolver_ran=True)
     task = dataset.framing.description or None
     draft = draft.patch(

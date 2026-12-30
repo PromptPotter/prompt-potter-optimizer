@@ -65,7 +65,7 @@ def _ended(what: str, ending: StopReason, stop: StopReading) -> tuple[TaskStatus
 
 
 def hands_read(stores: Stores, *hops: CycleHop, named: bool = True) -> Iterator[list[tuple[Hand, Said]]]:
-    """What people did by hand to each run of *hops*, one campaign's, oldest first: its chain's own acts, and each limit
+    """What people did by hand to each run of *hops*, one campaign's, oldest first: its chain's own acts, and each money cap
     moved on the campaign, who and by which door off the press's filing (`stores.py::pressed`)."""
     campaigns = stores.campaigns
     limits = campaigns.read(hops[0], MOVED_LIMITS) if hops else []

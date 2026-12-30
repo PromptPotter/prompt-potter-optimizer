@@ -122,7 +122,8 @@ class StartAsked(StrictModel):
     )
     budget: Budget = Field(
         default=Budget(),
-        description="Each root's own: it spends up to it on its own book. An axis left out is the dataset's.",
+        description="Each root's own: it spends up to it on its own book. An axis left out is the dataset's, a copy's "
+        "its source's.",
     )
 
     @property

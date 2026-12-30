@@ -3,7 +3,7 @@
 from dataclasses import replace
 from typing import Any
 
-from promptpotter.application.bench.fork import fork_config, fork_edge, fork_remainder, named_candidate
+from promptpotter.application.bench.fork import carried, fork_config, fork_edge, named_candidate
 from promptpotter.application.datasets.draft_build import (
     DraftCampaignWire,
     DraftReopenResponse,
@@ -58,11 +58,11 @@ def _beneath(
     stores: Stores, at: CampaignCycle, payload: OpenForkDraftPayload
 ) -> tuple[CutRead, CycleConfig, dict[str, Any]]:
     """What a fork of *at* lays its start over: what its cut reads that no ledger of its line holds (its candidate, refused
-    where none is, the rounds *at*'s cap has left, which an offshoot takes), the cycle that lays, its config's document."""
+    where none is, the limits it keeps, `bench/fork.py::carried`), the cycle that lays, its config's document."""
     if (named := named_candidate(payload)) is not None:
         fork_edge(stores.campaigns.standing_rounds(at.hop, moment=None), payload.round, named)
-    rounds = None if payload.keep_rounds else fork_remainder(stores, at.hop).rounds
-    cut, read = CutRead(candidate=named, rounds=rounds), resolved(stores, at).read
+    budget = carried(stores, at.hop, lifts=None if payload.keep_rounds else 0)
+    cut, read = CutRead(candidate=named, budget=budget), resolved(stores, at).read
     stood = fork_config(stores, at, stores.campaigns.cut_span(at.hop, CycleStart(), cut, moment=None))
     held = stood.config.model_dump(mode="json", exclude_unset=True)
     calls, tier = laid_calls(read.dataset_overlay), laid_calls(read.laid.free_tier_overlay)

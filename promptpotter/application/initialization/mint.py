@@ -491,7 +491,7 @@ def _candidate_laid(stores: Stores, at: CampaignCycle, named: RoundArm) -> tuple
     """A candidate of *at* as an origin, laid as a fork that names it and edits nothing (`bench/fork.py::fork_config`),
     and the start that states it whole, so the new root reads nothing of its source's."""
     arm = fork_edge(standing := stores.campaigns.standing_rounds(at.hop, moment=None), named.round, named)
-    cut = CutRead(candidate=arm, rounds=None)
+    cut = CutRead(candidate=arm, budget=Budget())
     laid = fork_config(stores, at, stores.campaigns.cut_span(at.hop, CycleStart(), cut, moment=None))
     prompts = {node.name: NodePrompt() for node in resolved(stores, at).chain.prompt_nodes()} | laid.origin_over({})
     return laid, CycleStart(origin_prompts=prompts, written=taken_arm(standing, at.hop, arm))
