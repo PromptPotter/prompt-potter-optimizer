@@ -1,30 +1,20 @@
-# rt-press: the other presses are served acts too (the first landing decides)
+# rt-press: a run goes one call at a time until a person asks for more, and an unnamed host is the cheap one
 
-Base: `d02108e222` on `origin/base/roots44`. Read `briefs/common.md`, `briefs/roots_common.md`, `webapp/CLAUDE.md`, `docs/specs/webapp-v2.md`, `docs/specs/backbone-v2.md`, `domain/command_payloads.py` (`Act`, `Asked`), `application/hierarchy_listing.py::_campaign_acts`, `webapp/components/act/ActMenu.tsx`.
+Base: `21425750eb` on `origin/base/roots72`. Read `briefs/common.md`, `briefs/roots_common.md`, root `CLAUDE.md`, `docs/architecture.md` §0 and §0.5, `docs/decisions.md` § 0005, `docs/operations/access-model.md`, `docs/developer/offline-run.md`. Work on `arc/rt-press`, two commits, one a root.
 
-**What stands.** A listed campaign serves its acts, and one part draws them as a menu: 266 lines of page became 23. One more act costs a line at the server and none in the page. Beside it the page still has its own state, sender, price line and refusal line for every other press.
+**Root 1: the speed is the person's.** The operator's rule, a safety precaution: whoever clones the program and starts a run sends ONE call at a time, everywhere, until they themselves ask for more. The base's `6b7a194abe` broke it: it lets every decided call out up to the backend's ceiling with nothing pressed. Before that commit it was not kept either: the final test and the check of a winner always ran at Max.
+- **The press bounds everything a run has out**: samples per candidate times candidates at once, never past the backend's ceiling, the machine's room and the money left; Max is the ceiling. Nothing pressed is one call: the start, a round, catch-ups, an edit's own rows, the check of a winner, the final test, optimizer calls, an outer run's seats. No pass and no dataset has a speed of its own. Two runs side by side are one call each.
+- **Keep what that commit did well**: ONE bound asked in one place (`turns.py::may_send`), decided calls first in the order they are read and only then those past them, no call past a cut that is already sure, the room split evenly. Only the bound gains the press.
+- **The words say it as it is**, on page, terminal, chat, docs and field texts: "One at a time" and "One after another" come back as they stood before `6b7a194abe`, and the gauge under it reads one out, one allowed while nothing is pressed. The words of a press are true again: 5 is at most 5 out per candidate.
+- **An assistant asks first.** Where the program tells an assistant how to run it (`.claude/skills/potter-run`, the chat's and MCP's tool descriptions of the press, `docs/operations/access-model.md`) one sentence, once each: turn the speed up only when the person said so for this run, or told their assistant to do it always. A start that carries a press in its own command (`--lookahead`) is such an ask and stays.
+- **Show it**: a made-up backend that counts the calls in the air, every kind of pass and every optimizer, nothing pressed: never two at once; the same with a press of 3 by 2 and with Max. Seconds beside `1718b93780` and the base. Decisions, digests and the rows measured do not move.
 
-**After.** Every press that sends one command with at most two questions is an `Act`, drawn by the one part, as a menu line or as a button. The operator's rule: the page looks the same.
+**Root 2: the host nobody named.** `assets/model_catalogue.yaml` pins `openai/gpt-oss-120b` to Cerebras. Measured on the same 480 questions: CoreWeave costs a seventh, answers in 1.9 s against 3.1 s, and is right on 2.7 points fewer (error 1.3). The operator's word: the cheap host is the default, and a campaign that declared that TIME counts (`Wish.counts`) gets the fast one.
+- To reach: the catalogue's row names both, and the ONE place that lays a default host (`domain/pipeline_overlay.py::pin_default_routes`, and `pinned_route` for an optimizer's own calls) picks by the campaign's declared wish; nobody else asks. A host a person or a dataset names still stands. The host stays part of what an answer is filed under, so nothing bought on one host is read as the other's.
+- Look at every other row of the catalogue: where a pinned host is not the cheap one, list it in the report with both prices, change nothing.
+- The row's comment says why in one line with the figures above.
 
-**What `Act` lacks, by the first step's count:** `refusal` (why it cannot be pressed now, in a sentence) and `costs` (a price already known), then the button form of the part. Add a field only where two forms need it.
-
-**The presses, in the order that removes most first; you may reorder after counting:**
-1. A run's own passes: verify (`VerifyOffer`), the held-out pass (`PassAdmission`, the pass half of `BenchScore`), skip (`skip_refusal`).
-2. Deleting a cycle and clearing empty ones in the freed forest; an old run's Delete (`OlderRunRow.tsx`); discarding a draft and deleting a dataset in the pick list; cancelling a waiting run.
-3. The proposal in the chat (`RaisedCommand`) and the decision in `LiveSegment`, if the same part draws them without a look of its own.
-4. The stops, where an act that is running offers its own cancel (`useStoppable`).
-
-**Not yours:** Start, fork, the run limits and the steps of the setup (their rows stand in your base), the keys page, the timeline (both landed). Sign-in, consent and bulletins only if they fall in for nothing.
-
-**First landing, alone:** `refusal`, `costs` and the button form, with the whole of group 1. It dies if a press needs a test on its name in the part, or if package and page together do not end smaller. Push what you found at once if it dies, and stop.
-
-**What must fall, by name:** `PassAdmission`, `VerifyOffer`, `skip_refusal`, `refused_inside`, `turn_refusal` as fields of their own, and each surface's own sender. Say which stayed, and why.
-
-**Look out for:** an act that is refused must say why where the person looks, not vanish, wherever it says so today; the terminal's and `/potter-run`'s words for the same refusal come from the same place; an act served to a visitor or a read-only role; a press whose price is worked out only when asked (`priced_by`); a poll that lands while a question is open must not empty the box; on a phone a row's hover card opens over the menu it was opened from and takes the taps (`ForestRows.tsx`, `RowHoverCard`): fix it where it is made.
-
-**Numbers.** `scripts/complexity_ledger.py` at your base and your tip. Package and page together end at least 250 lines smaller over the chain, and in forms; every landing is smaller than what stood before it. Count, never estimate.
-
-**Proof.** The same presses on both versions send the same commands: compare the bodies. Pictures before and after of every surface touched, desk and phone, light and dark, compared by pixel where the scene is still. No optimizer's request, decision or key moves.
-
-**Rules.** No line in `CHANGELOG.md`; a sentence in `webapp-v2.md` this replaces is rewritten in the same commit. A size count that rises is stated in the commit's body as the check prints it. You write no judge: name lines that must change as a patch file beside the report. Edit no file with a script to get round a hook that refused you. The repository is public: a weakness somebody could use that `v0.9.3` also has is written nowhere, say only "one finding held back, ask me".
-**Report:** at most 60 lines, the decision first.
+**Size.** Root 1 is at or below the base; root 2 under 25 lines of package.
+**The page.** Pictures at desk and phone size of the speed control: nothing pressed, 3 by 2, Max; beside `1718b93780`.
+**Rules.** No line in `CHANGELOG.md`. `tests/journeys/` and `scripts/offline_run.py` hold your judge: name in the report each line that would have to change and why, and change none but what restates a name you moved. At most one test fact: that nothing pressed never has two calls out, as an invariant built into the walk if you can, else one test over all passes. The repository is public: a weakness somebody could use against others that `v0.9.3` also has is written nowhere, say only "one finding held back, ask me".
+**Report** (at most 45 lines): who could send more than one unasked before and now, the table of seconds, the words before and after, the catalogue's other rows, lines + and −.
