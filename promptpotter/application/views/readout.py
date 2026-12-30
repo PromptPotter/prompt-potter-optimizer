@@ -380,7 +380,7 @@ class ReadoutProjection(CheckinReadout):
         if rounds is None or not (len(held) == len(stood) and all(map(operator.is_, held, stood, strict=True))):
             # Off the records, where a closed selection filed the values its evaluator binds.
             evaluator = resolved(self._stores, self._bound.at).evaluator
-            rounds = closed_rounds(self._stores, self._bound.hop, evaluator, moment=None)
+            rounds = closed_rounds(self._stores, self._bound.hop, evaluator)
             self._folded = (stood, rounds)
         return rounds
 

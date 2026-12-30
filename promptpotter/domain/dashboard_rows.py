@@ -25,7 +25,6 @@ from promptpotter.domain.round_ending import RoundAdvance, RoundEnding
 from promptpotter.domain.round_health import HEALTH_GRADE_INFO, HealthGrade, HealthReading
 from promptpotter.domain.ruler import ThetaCaveat
 from promptpotter.domain.said import Said, Tone, pinned
-from promptpotter.domain.scoring import GradedCell, GradedParts, SampleStatus
 from promptpotter.domain.spend import (
     CAP_AXIS_INFO,
     CAP_BOOK_WORDS,
@@ -71,16 +70,6 @@ assert SAMPLE_MOVEMENT_LABELS.keys() == set(get_args(SampleMovement))
 SAMPLE_MOVEMENT_TONE: Worded[SampleMovement, Tone] = Worded(
     {"new": "attention", "readded": "attention", "gained": "success", "lost": "warn", "kept": "quiet"}
 )
-
-
-def sample_status(cell: GradedCell, graded_parts: GradedParts) -> SampleStatus:
-    """`ERR` and `UNSC` are asked BEFORE the grade: a charged errored row holds its role parts' bottoms, which read
-    as a MISS; the `hit` role's part reads the rest."""
-    if cell.facts.errored:
-        return "ERR"
-    if not cell.scored(graded_parts.hit):
-        return "UNSC"
-    return "HIT" if cell.value(graded_parts.hit) else "MISS"
 
 
 class DashboardCandidate(FrozenModel):
@@ -158,7 +147,7 @@ class Candidate(DashboardCandidate):
     address: str = Field(description="The candidate's address on the cycle that ran it.")
     in_flight: bool = Field(description="Whether a cell of it is out now; false on a closed round.")
     verify: Check | None = Field(description="Its latest verify pass, on search cells its rounds never bought.")
-    verify_offer: VerifyOffer | None = Field(description="What a verify of it buys now; null under a moment.")
+    verify_offer: VerifyOffer = Field(description="What a verify of it buys now.")
     bench: Check | None = Field(description="Its latest held-out bench pass.")
     spend: BilledSpend | None = Field(
         description="Its own calls' bill: every pass on it filed in its round, so far on the live round, a shared call "
@@ -175,9 +164,6 @@ class ArmAt(ArmName):
     """An arm a dashboard names, and where it ran."""
 
     address: str = Field(description="As its `Candidate`'s.")
-
-
-AHEAD_LABELS: Worded[Literal["ahead"], str] = Worded({"ahead": "not yet measured at this moment"})
 
 
 # A series the Candidates chart draws beside a metric's own bar, each named by its legend.
@@ -246,7 +232,7 @@ class CapReading(FrozenModel):
         description="What the axis's book has used; null where nothing reads it, or it is unknown."
     )
     meter: CeilingMeter | None = Field(description="What a money axis's book counts; null on rounds and the clock.")
-    count: SpendCount | None = Field(description="A money axis's book by part; null on rounds, the clock and a replay.")
+    count: SpendCount | None = Field(description="A money axis's book by part; null on rounds and the clock.")
     fill: float | None = Field(description="`used` over `armed`, where both stand: the one meter a surface draws.")
 
     @classmethod
