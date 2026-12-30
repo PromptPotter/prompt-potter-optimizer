@@ -90,6 +90,7 @@ from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.run_scope import held, run_scope
 from promptpotter.infrastructure.store.archive_queries import bench_reads
+from promptpotter.infrastructure.store.cycle_log import append
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import utcnow_iso
@@ -936,5 +937,5 @@ def skip_line_bench(stores: Stores, at: CampaignCycle) -> BenchScore:
         raise ConflictError("No final test waits for an answer on this run, so there is none to skip.")
     unread = score.vs_origin.model_copy(update={"state": ReadingState.SKIPPED})
     skipped = score.model_copy(update={"state": ReadingState.SKIPPED, "offer": None, "vs_origin": unread})
-    stores.campaigns.append(at.hop, BenchScoredRecord(bench=skipped))
+    append(stores, at.hop, BenchScoredRecord(bench=skipped))
     return skipped

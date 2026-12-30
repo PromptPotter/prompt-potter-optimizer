@@ -1,3 +1,4 @@
+import copy
 import json
 import os
 import threading
@@ -57,12 +58,11 @@ from promptpotter.infrastructure.store.lines import (
     Log,
     Maker,
     fold_lines,
-    fresh,
     line_refusal,
     read_fault,
     tail_at,
 )
-from promptpotter.shared.errors import FileUnreadableError, NotFoundError, fault_said
+from promptpotter.shared.errors import NotFoundError, PotterError, fault_said
 from promptpotter.shared.measurement_context import MeasurementRole
 
 
@@ -102,9 +102,9 @@ def ledger_log(path: Path) -> Log[CycleRecord]:
 def folded[F: LedgerFold[Any, Any]](
     ledger: Path, fold: Callable[[], F], *, start: F | None, until: int | None, since: int = 0
 ) -> F:
-    """No index holds it, so nothing feeds it after: its caller alone owns what it folds on to. *start* is the fold
-    at line *since*: a fork's parent at its cut stands at line 0."""
-    made = fresh(fold, start)
+    """No index holds it, so nothing feeds it after: its caller alone owns what it folds on to. *start* is the
+    caller's own, folded to line *since*: a fork's parent at its cut stands at line 0."""
+    made = fold() if start is None else start
     feeder = Feeder(ledger, {fold: made})
     fold_lines(ledger, feeder, until, since)
     feeder.vouch(fold)
@@ -147,6 +147,9 @@ class Projection:
         if handler is not None:
             handler(self, record)
 
+    def opened(self, said: Sequence[str], sink: Callable[[str], None] | None, parent: Projection | None) -> None:
+        """A run opened on its ledger: what it runs on, where a person watches, and the *parent*'s a fork goes on from."""
+
     def drain(self) -> None:
         """Settle buffered state on teardown; a no-op where every event already flushes."""
 
@@ -155,17 +158,15 @@ class Projecting:
     """A drainer's hold on projections of one ledger: the last holder of a projection to close drains it."""
 
     def __init__(self, index: LedgerIndex) -> None:
-        self._index = index
-        self.kinds: list[type[Any]] | None = []
+        self._index, self._closed = index, False
+        self.held: dict[type[Projection], Projection] = {}
 
-    def add[P: Projection](self, projection: P) -> P:
-        assert self.kinds is not None, "a closed Projecting holds nothing more"
-        held = self._index._join(projection)
-        self.kinds.append(type(projection))
-        return held
+    def add(self, projection: Projection) -> None:
+        assert not self._closed, "a closed Projecting holds nothing more"
+        self.held[type(projection)] = self._index._join(projection)
 
     def close(self, *, drain: bool = True) -> None:
-        kinds, self.kinds = self.kinds or [], None
+        kinds, self._closed = () if self._closed else self.held, True
         for projection in [self._index._leave(kind) for kind in kinds]:
             if projection is not None and drain:
                 self._index.shielded(projection, projection.drain)
@@ -218,15 +219,18 @@ class LedgerIndex(LineTail):
     def projecting(self) -> Projecting:
         return Projecting(self)
 
-    def _join[P: Projection](self, projection: P) -> P:
-        """A type held already is the held instance; a new one is fed from the line the index stands at."""
+    def _join(self, projection: Projection) -> Projection:
+        """A type held already is the held instance; a new one is fed from the line the index stands at, `CycleState`
+        held before it, which tells each line."""
         with self._lock:
             held, holders = self._held.get(type(projection), (projection, 0))
             if not holders:
+                if CycleState not in self._feeder.folds:
+                    self._join_fold(CycleState)
                 self._refresh()
                 self._stale.discard(type(projection))
             self._held[type(projection)] = (held, holders + 1)
-            return cast("P", held)
+            return held
 
     def _leave(self, kind: type[Any]) -> Projection | None:
         """The projection its last holder left, to drain: no line feeds it again."""
@@ -245,7 +249,7 @@ class LedgerIndex(LineTail):
             call()
         except TimeoutError:
             raise
-        except (OSError, NotFoundError, FileUnreadableError) as fault:
+        except (OSError, PotterError) as fault:
             with self._lock:
                 if type(projection) in self._stale:
                     return
@@ -314,7 +318,6 @@ class LedgerIndex(LineTail):
         return tail_at(path, lambda: cls(path))
 
     def _reset(self) -> None:
-        self._chain: dict[Maker, LedgerFold[Any, Any] | None] = {}
         # What each fold was read from but this ledger: a fork's chain, the book that priced it; and the byte each fold
         # and answer was last kept at, by its cut.
         self._seeds: dict[Maker, Marks] = {}
@@ -323,13 +326,11 @@ class LedgerIndex(LineTail):
         self._prefixes: OrderedDict[tuple[Maker, int], LedgerFold[Any, Any]] = OrderedDict()
 
     def _started(self, make: Maker) -> Any:
-        return fresh(make, self._start(make))
-
-    def _start(self, fold: Maker) -> LedgerFold[Any, Any] | None:
         """The start of a fold a fork carries on (`forked`), its parent's at the cut; every other starts empty."""
-        if hasattr(fold, "forked") and fold not in self._chain:
-            self._chain[fold], self._seeds[fold] = _parent_fold(self._path, fold)
-        return self._chain.get(fold)
+        start = None
+        if hasattr(make, "forked"):
+            start, self._seeds[make] = _parent_fold(self._path, make)
+        return make() if start is None else start
 
     @overload
     def view[V](self, fold: Callable[[], LedgerFold[Any, V]], until: int | None = None) -> V: ...
@@ -392,7 +393,7 @@ class LedgerIndex(LineTail):
     def _join_fold(self, fold: Maker) -> None:
         """*fold* from where it is kept, then the lines this tail read past there; a tail that feeds none stands there too."""
         kept = take(self._path, fold)
-        if self._feeder.folds or self._held:
+        if kept is None or self._feeder.folds or self._held:
             self._refresh()
             if kept is not None and kept.lines > self._lines:
                 kept = None
@@ -418,7 +419,7 @@ class LedgerIndex(LineTail):
         if held is None:
             # The nearest prefix kept below *until* starts it: a cut folds only the lines past that one.
             since = max((at for make, at in self._prefixes if make is fold and at < until), default=0)
-            start = self._prefixes[fold, since] if since else self._start(fold)
+            start = copy.deepcopy(self._prefixes[fold, since]) if since else self._started(fold)
             held = folded(self._path, fold, start=start, until=until, since=since)
         self._prefixes[(fold, until)] = held
         while len(self._prefixes) > PREFIXES_MAX:

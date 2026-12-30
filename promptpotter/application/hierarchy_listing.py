@@ -62,6 +62,7 @@ from promptpotter.domain.hierarchy import (
     HierarchySpan,
     HierarchyState,
     HierarchyTag,
+    RunAdmission,
     StartedCampaign,
     UnstartedCampaign,
 )
@@ -94,7 +95,7 @@ from promptpotter.infrastructure.store.layout import (
     dataset_of_campaign_id,
     drafts_root_dir_for,
 )
-from promptpotter.infrastructure.store.lines import derived
+from promptpotter.infrastructure.store.lines import derived, derived_rows
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import BadRequestError, DatasetAccessError
 
@@ -311,6 +312,7 @@ def cycle_entry(
     # The account's charge book files a send's bill before its line lands, so it is never behind the ledger.
     spent = charges.folded.filed_under(charges.held_on(stores.campaigns.ledger(hop)))
     facts = CycleEntryFacts(
+        connector=campaign.connector,
         mint=mint,
         spawn=spawn,
         task=task,
@@ -407,7 +409,7 @@ def campaign_entry(
     live_at = CampaignCycle(campaign, supersede_walk(campaign.root_cycle_id, indexes.get).live)
     holder = live_at.hop
     hops = dict.fromkeys((holder, *(hop for hop, _ in held)))
-    runs = admissions(stores, campaign, {hop: launch_ask(stores, campaign, hop) for hop in hops})
+    runs = _runs(stores, campaign, hops)
     states = {
         hop: HierarchyState.of(run, indexes.get(hop.cycle_id), lifecycle=campaign.lifecycle_status, admission=admission)
         for hop, (run, admission) in runs.items()
@@ -708,6 +710,14 @@ def store_version(stores: Stores, campaign_id: str | None = None) -> FoldedLogs:
     """The store's subject's, or *campaign_id*'s alone: what its writers stamp, each definition its campaigns name, which
     no writer stamps, each job open on it with its producer, and what it shows of the charge book (`_charged`). An inner
     tree is opened before its run's job is asked, so the box log marks one appearing too."""
+    (own, sig), marks = _own_logs(stores, campaign_id), (stores.jobs_dir / BOX_LOG_FILE, stores.charges.path)
+    key = "charged", stores.base_dir, campaign_id, filable(stores.identity)
+    charged = derived(key, partial(_charged, stores, campaign_id), of=marks, sig=sig)
+    return FoldedLogs.of((own, FoldedLogs((), unmarked=(charged,), marks=marks)))
+
+
+def _own_logs(stores: Stores, campaign_id: str | None) -> tuple[FoldedLogs, object]:
+    """`store_version` but for the charge book, and what a launch asks stands on: that and its account's files."""
     held = stores.campaigns.list_campaign_ids() if campaign_id is None else [campaign_id]
     opened = [
         (hop, job, flying)
@@ -717,17 +727,23 @@ def store_version(stores: Stores, campaign_id: str | None = None) -> FoldedLogs:
     producers = (producer_of(stores, hop) for hop, _, flying in opened if flying)
     named = definition_logs(stores, {dataset_of_campaign_id(cid) for cid in held})
     own = FoldedLogs.of((store_logs(stores, campaign_id), FoldedLogs((), unmarked=(*opened,)), *producers, named))
-    marks = stores.jobs_dir / BOX_LOG_FILE, stores.charges.path
     filed = stores.account_dir / WORKSPACE_STATE_DIR / STAMP_FILE
-    sig = own.version, FoldedLogs((), (filed, stores.api_keys.path)).version
-    key = "charged", stores.base_dir, campaign_id, filable(stores.identity)
-    charged = derived(key, partial(_charged, stores, campaign_id, sig), of=marks, sig=sig)
-    return FoldedLogs.of((own, FoldedLogs((), unmarked=(charged,), marks=marks)))
+    return own, (own.version, FoldedLogs((), (filed, stores.api_keys.path)).version)
 
 
-def _charged(stores: Stores, campaign_id: str | None, own: object) -> object:
+def _runs(
+    stores: Stores, campaign: Campaign, hops: Iterable[CycleHop]
+) -> dict[CycleHop, tuple[RunState, RunAdmission]]:
+    """`admissions` of *hops*, each asking once what its campaign's own files say, for the version and for the row."""
+    key = "asks", stores.base_dir, campaign.campaign_id, filable(stores.identity)
+    signed = dict.fromkeys(hops, _own_logs(stores, campaign.campaign_id)[1])
+    asks = derived_rows(key, signed, partial(launch_ask, stores, campaign), lambda _: ())
+    return admissions(stores, campaign, asks)
+
+
+def _charged(stores: Stores, campaign_id: str | None) -> object:
     """What a campaign's reads show that other campaigns move, by value: what is filed on it, what the account's money
-    refuses its launches (each asks what its *own* files say) and which root of it stands in. No inner run launches."""
+    refuses its launches and which root of it stands in. No inner run launches."""
     campaigns = stores.campaigns
     if campaigns.inner:
         root = stores.base_dir if campaign_id is None else campaign_root_dir_for(stores.base_dir, campaign_id)
@@ -736,9 +752,7 @@ def _charged(stores: Stores, campaign_id: str | None, own: object) -> object:
         return None
     try:
         campaign, hops = campaigns.campaign(one), campaigns.campaign_cycle_hops(one)
-        key = "asks", stores.base_dir, one
-        asks = derived(key, lambda: {hop: launch_ask(stores, campaign, hop) for hop in hops}, sig=own)
-        launches = [admission for _, admission in admissions(stores, campaign, asks).values()]
+        launches = [admission for _, admission in _runs(stores, campaign, hops).values()]
         placed = None if (line := campaigns.standing(campaign)) is None else stands_in(stores, line.campaign_name)
         return campaign_spend(stores.base_dir, stores.charges, one), launches, placed
     except CAMPAIGN_UNREAD as fault:

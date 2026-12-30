@@ -26,9 +26,8 @@ that root's evidence. A line goes when its owed reading is taken and acted on.
 - **Both SIGINT legs' `resume` once exited 1 with no output** (12-09): three reruns did not reproduce it.
   **Re-test:** the legs' exits are logged with their stderr.
 - **A cold dashboard read races its facts' first write** (11-29; R25): `served_dashboard.py`'s `ServedDashboard`
-  raised 34 `extra_forbidden` errors on a launch's read while starting up; green on rerun. r25 replayed 7,651 reads
-  and none raised; a read files nothing now, so no half-written file is a read's. Left: a model built before its class
-  completes. **Re-test:** a dashboard read during a launch's first write answers the starting state, never a 500.
+  raised 34 `extra_forbidden` errors on a launch's read while starting up; r25 replayed 7,651 reads and none raised.
+  **Re-test:** a dashboard read during a launch's first write answers the starting state, never a 500.
 - **A re-score under the served formula disagrees with the served tree** (12-04, PLAUSIBLE; R25): that lens
   flipped one candidate's divergent mark in the same measurement. Owner: `mask/tree_lens.py::lensed`. **Re-test:**
   under `lens=evaluator:<part>=<its served text>`, every candidate's value and mark equal the unlensed read's.
