@@ -51,13 +51,14 @@ def carried_writes(
             continue
         node = schema.get_node(locus.node)
         assert node is not None
+        takes = node.authored_prompt_fields if writer == "operator" else node.open_prompt_fields
         match schema.locus_kind(*locus):
-            case "prompt" if writer != "operator" and locus.key in node.params and node.params[locus.key].held:
+            case "prompt" if locus.key not in takes:
                 failures.append(
                     ValidationFailure(
                         axis=locus.name,
                         value=str(value)[:300],
-                        allowed=node.open_prompt_fields,
+                        allowed=list(takes),
                         reason=ValidationReason.FORBIDDEN_AXIS,
                     )
                 )
