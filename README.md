@@ -44,7 +44,7 @@
 └──────────────────────┘                       └──────────────────────┘
 ```
 
-LangGraph, CrewAI, n8n, Dify or plain FastAPI: put it behind these two endpoints and it can be tuned ([how](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/operations/backend-integration.md)). In the browser app there is nothing to set up. You get back one file, `export.json`, with the winning settings.
+LangGraph, CrewAI, n8n, Dify or plain FastAPI: put it behind these two endpoints and it can be tuned ([how](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/operations/backend-integration.md)). A plain prompt needs neither: PromptPotter calls the model itself. You get back one file, `export.json`, with the winning settings.
 
 <p align="center">
   <picture>
@@ -81,9 +81,9 @@ LangGraph, CrewAI, n8n, Dify or plain FastAPI: put it behind these two endpoints
 | 🤖 **Your AI runs it** | Claude Code launches and supervises the run; the browser app stays live. | `/potter-run` |
 | 👥 **Your team runs it** | Self-hosted, multi-user. We never see your data. | [`deploy-linux/`](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/deploy-linux/README.md) |
 
-**From Python** you need Python 3.14+ and an [OpenRouter key](https://openrouter.ai/keys) in `OPENROUTER_API_KEY` for the optimizer's own calls ([other providers](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/manual/02-install.md)).
+**From Python** you need Python 3.14+ and an [OpenRouter key](https://openrouter.ai/keys) in `OPENROUTER_API_KEY`, for your prompt's calls and the optimizer's own ([other providers](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/manual/02-install.md)).
 
-**Against your own pipeline**, from the terminal. Start the backend from the diagram above before `new`; without one, use the browser.
+**On your own table**, from the terminal:
 
 ```bash
 pip install "promptpotter[all]"
@@ -91,7 +91,7 @@ python -m promptpotter new tickets.csv --set raw_task_description="classify supp
 python -m promptpotter resume        # Ctrl+C pauses; resume picks up where it stopped
 ```
 
-The shipped example datasets run against [TermNorm](https://github.com/runfish5/TermNorm-excel) on `:8000`; in [Claude Code](https://claude.com/claude-code), `/potter-run` starts it for you. To watch locally: `python -X utf8 -m uvicorn promptpotter.main:app --port 8001`, then open `http://localhost:8001/`.
+To watch locally: `python -X utf8 -m uvicorn promptpotter.main:app --port 8001`, then open `http://localhost:8001/`.
 
 <details>
 <summary><b>In DSPy</b>: a drop-in optimizer, no backend needed</summary>

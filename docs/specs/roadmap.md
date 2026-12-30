@@ -92,23 +92,15 @@ names the five entry points. `→` chains, `·` runs abreast.
      ([`../research/external-constraints.md`](../research/external-constraints.md) § Ranked, item 2), and **the
      early-winner stop** on the same bound (§ The right winner — redundant mechanisms) · `bbeh` with a wider bench
      partition. Then a second round and § L4 closure.
-2. **The spine, by root move.** What is left of it, and in which order: [`backbone-v2.md`](backbone-v2.md) § What is left, in order.
-   The moves below were reopened 2026-12-09; a move whose root reads DONE in the ledger has landed:
-   - *First, each alone:* the gate keyed by worktree and blob · one wake behind every poll · the deletions with no
-     precondition.
-   - *The chain:* L4 as the same run (one store walk; the `.inner/` tree named `inner tree`, its dir by owner
-     path) → every holder a job (the inner run a slot kind, the cycle and pass locks and the admission shell gone,
-     a group hold on the book, the box log bounded) → a launch is its job's lines (`LaunchSpan` on the fold, the
-     carriers gone, a fork as two records, the landing proof on box facts, notices and bulletins as box lines),
-     the node document typed in both halves, the stop owning its cut → commands decided by their handlers, one
-     served offer shape, the browser map generated, a run reacting to events instead of building commands → `Stores`
-     is the opened account. Each link reports `piece_edges` (`scripts/gatehouse/layering.py::_PIECES`) by pair and raises none: no
-     job holder reads `.campaigns` once the bag goes, and the handlers link cuts Runs' imports of the command kinds.
-   - *Beside it:* the records (facts filed once, the answer→filer record, the send door, then **honest**) · the run-data logs and
-     consent onto `Log` · the environment read at the edge, the Docker door denying by default · views that decide
-     nothing · TermNorm serving `/version`, then the probe that reads it.
-   - *The box landing*, after the account and identity logs, so the box is reset once: its run data
-     goes, its accounts stay.
+2. **The spine, by root** ([`backbone-v2.md`](backbone-v2.md)). Each ends smaller than it began, or is not built:
+   - *Money:* a run spends out of one purse, taken whole; nothing divides a ceiling.
+   - *Keys:* one ring for an account, its campaigns and each part of them; which key pays is one more setting of a call.
+   - *A setup lives on the server:* its roots and limits do; the steered fork and the conversation follow, and
+     `fork-cycle` goes with them.
+   - *One row a setting,* from the file to one editor · *one served act,* pressed by one part · *one entry an address,*
+     the server saying what it shows.
+   - *Plain prompts* are PromptPotter's own call, another backend a check-in's assignment.
+   - *Beside it:* TermNorm serving `/version`, then the probe that reads it.
 3. **Condensing, by what goes:** the webapp's steps 2–5 ([`webapp-v2.md`](webapp-v2.md)) · the route
    roster on `Resolution` · one wire model per subject · a cheaper gate and suite.
 4. **Features, each after the backbone it needs.**

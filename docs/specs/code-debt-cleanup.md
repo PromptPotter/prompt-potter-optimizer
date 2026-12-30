@@ -27,6 +27,17 @@ With the next box update, which shows the standing files · keys: L · files: `a
   `grant.json` is known to have its `Granted` line. **Re-test:** `git grep -c "stores.grant" --
   promptpotter/application/free_tier.py` 1 → 0.
 
+## R44 · A cycle's files follow its log, whoever writes the line
+
+After the money root, which owns the same files · keys: L · files: `store/campaign_store.py`, `application/session.py`,
+`application/bench/export.py`, `application/views/readout.py`.
+
+- **A stop filed from outside a run reaches no text file** (rt-pane, 12-28; read in the code): a crash
+  (`jobs/launcher/opening.py`) or a cancel of a paused run files its stop through `CampaignStore.append`, which holds
+  `index.json` and `dashboard.json` alone. So a reader of the folder sees `BEST PROMPT SO FAR` on a run that ended and a
+  `readout.log` without its end. Root: a writer picks the projections by hand, where the run's own come from a registry
+  that takes a `Session`. **Re-test:** cancel a paused run, then `tail readout.log` names the stop.
+
 ## Struck, and what brings one back
 
 A re-test of every row (12-28) struck these: nobody meets them, or nobody has seen them. None is filed again without its event.
@@ -58,12 +69,6 @@ Not this tree's shape; each belongs to the list named.
 
 Belongs to the TermNorm repo's own list:
 
-- **TermNorm serves no rewrite field**: TermNorm's `GET /pipeline` `llm_only.prompt_info` lacks
-  `rewrite_field`. Action (TermNorm repo): serve `rewrite_field: instruction`, then
-  `connectors/termnorm.py`'s `prompt_info` template line goes. **Re-test:**
-  `git grep -n "rewrite_field" -- promptpotter/connectors/termnorm.py` is empty.
-- **TermNorm ships no schema**, so our check opens nine of its definitions to their config alone; a start reads the live one.
-  **Re-test:** `definitions_open.py`'s probe, run in an empty home, prints no `short` line.
 - **PromptPotter does not read TermNorm's served wire contract**: the probe reads `/status` while
   TermNorm's `xconn` branch serves `GET /version` (`{revision, contract}`); `connectors/termnorm.py`
   probes `/status` and states no `expected_revision`, so a co-owned backend fix replays stale results;
