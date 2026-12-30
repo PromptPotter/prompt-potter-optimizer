@@ -4,7 +4,7 @@ import re
 from collections.abc import Collection, Iterable, Mapping
 from typing import Annotated, Any, Literal, NamedTuple, Self, get_args
 
-from pydantic import ConfigDict, Field, computed_field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validator, model_validator
 
 from promptpotter.domain.layer_fold import Folded, Lay
 from promptpotter.domain.optimizer_template import EDITABLE_TYPES
@@ -12,6 +12,7 @@ from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.pipeline_params import (
     PARAM_FORBIDDEN_KEYS,
     RESERVED_NODE_NAMES,
+    CallPatch,
     NodeCall,
     NodeChain,
     PipelineParams,
@@ -760,12 +761,11 @@ class AxisValue(FrozenModel):
     user_added: bool = Field(description="Neither the declaration nor the node's model offers it")
 
 
-class NodeConfigParam(FrozenModel):
-    """One param a node carries, in the complete per-node list a reader sums `movable_by` over."""
+class Setting(FrozenModel):
+    """One value a person can change: what stands, its kind and what it takes. Every surface draws it by one row."""
 
     key: str
     value: Any = None
-    declared: Any = Field(default=None, description="The value the manifest declares — a campaign's floor")
     kind: ParamKind
     integer: bool = Field(default=False, description="A `number` row takes whole numbers only")
     nullable: bool = Field(default=False, description="Whether null is a legal value (an opt-in knob, off)")
@@ -775,6 +775,12 @@ class NodeConfigParam(FrozenModel):
     exclusive_maximum: float | None = Field(default=None, description="A bound every legal value lies below")
     options: list[str] = Field(default_factory=list, description="The declaration's menu; `permitted` is what is laid")
     description: str = ""
+
+
+class NodeConfigParam(Setting):
+    """One param a node carries, in the complete per-node list a reader sums `movable_by` over."""
+
+    declared: Any = Field(default=None, description="The value the manifest declares — a campaign's floor")
     summary: str = Field(default="", description="The description's first sentence, cut at a clause where long")
     never_axis: NeverAxis = ""
     movable_by: list[MovableAgent] = Field(default_factory=list)
@@ -794,7 +800,7 @@ class NodeConfigParam(FrozenModel):
     )
     @property
     def lockable(self) -> bool:
-        return self.kind != "prompt" and self.role != "answer_format" and bool(self.movable_by or self.held)
+        return self.role != "answer_format" and bool(self.movable_by or self.held)
 
 
 def _row_text(row: NodeConfigParam | None) -> str:
@@ -823,7 +829,8 @@ def _with_axis(params: list[NodeConfigParam], menu: CapabilityMenu, models: list
 _RST_LITERAL = re.compile(r"``(.+?)``", re.DOTALL)
 # Read on the marked text: a stop before a capital, a literal or the end ends a sentence; "e.g. x" and "0.15" end none.
 _SENTENCE_END = re.compile(r"(?<=[.!?])(?=\s+[A-Z(`]|\s*$)")
-_CLAUSE_END = re.compile(r"[:;](?=\s)|\s—\s")
+# Never inside a literal: what follows it holds whole ones.
+_CLAUSE_END = re.compile(r"(?:[:;](?=\s)|\s—\s)(?=(?:[^`]|(`+)[^`]+\1)*$)")
 _SUMMARY_CHARS = 120
 # A clause shorter than this is a symbol being named (`T: …`, `b: …`), no summary.
 _CLAUSE_MIN_CHARS = 24
@@ -834,11 +841,9 @@ def _plain(text: str) -> str:
 
 
 def _summary(marked: str) -> str:
-    first = _plain(_SENTENCE_END.split(marked.strip(), maxsplit=1)[0].strip())
-    if len(first) <= _SUMMARY_CHARS:
-        return first
-    clause = _CLAUSE_END.search(first, _CLAUSE_MIN_CHARS)
-    return first[: clause.start()].rstrip() if clause else first
+    first = _SENTENCE_END.split(marked.strip(), maxsplit=1)[0].strip()
+    clause = _CLAUSE_END.search(first, _CLAUSE_MIN_CHARS) if len(_plain(first)) > _SUMMARY_CHARS else None
+    return _plain(first[: clause.start()].rstrip() if clause else first)
 
 
 class TypedArm(NamedTuple):
@@ -889,6 +894,15 @@ def knob_row(prop: Mapping[str, Any], defs: Mapping[str, Any]) -> dict[str, Any]
     }
 
 
+def number_row(form: type[BaseModel], key: str) -> dict[str, Any]:
+    """What the number *form* holds at *key* may be, as its row states it."""
+    row = knob_row(form.model_json_schema()["properties"][key], {})
+    return {k: v for k, v in row.items() if k in ("kind", "integer") or k.endswith("imum")}
+
+
+_CALL_NUMBERS = {key: number_row(CallPatch, key) for key in ("temperature", "top_p", "max_tokens")}
+
+
 class NodeReach(FrozenModel):
     """How far the search reaches on one node: an unmoved param is SHUT, an absent node unknown."""
 
@@ -906,7 +920,7 @@ class NodeReach(FrozenModel):
 def node_reach(params: list[NodeConfigParam]) -> NodeReach:
     openable = [p for p in params if not p.never_axis]
     opened = [p for p in openable if p.movable_by]
-    lockable = [p for p in params if p.lockable and p.kind not in ("description", "model", "enum")]
+    lockable = [p for p in params if p.lockable and p.kind not in ("prompt", "description", "model", "enum")]
     described = [p for p in params if p.kind == "description"]
     agents = sorted({a for p in opened for a in p.movable_by}, key=MOVABLE_AGENTS.index)
     state: Literal["open", "partial", "locked", "nothing"] = (
@@ -1276,6 +1290,7 @@ class PipelineSchema(FrozenModel):
                             "options": options,
                             "permitted": permitted,
                             "description": row.description,
+                            **_CALL_NUMBERS.get(key, {}),
                             **row.knob,
                         },
                         key=key,

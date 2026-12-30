@@ -39,7 +39,7 @@ type DraftBasis = Annotated[UploadBasis | DatasetBasis, Field(discriminator="kin
 
 
 class SetupStep(StrEnum):
-    """The check-in's steps in the order a check-in shows them, keyed as `setup_schema` keys them."""
+    """The check-in's steps in the order a check-in shows them."""
 
     OPTIMIZER = "optimizer"
     DATA = "data"

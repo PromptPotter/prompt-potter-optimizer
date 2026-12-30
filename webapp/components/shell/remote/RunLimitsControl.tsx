@@ -9,9 +9,10 @@ import {
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useFiles } from "@/lib/hooks/useFiles";
 import { armedText, type CapDrafts } from "@/lib/hooks/useCapDrafts";
-import { numberInput } from "@/lib/run-limits";
+import { capSetting } from "@/lib/setting";
 import { useViewedCycle } from "@/lib/state/lineage";
 import { useViewed } from "@/lib/state/workspace";
+import { SettingRow, type SettingLook } from "@/components/setting/SettingRow";
 import { Button, Dialog, FailureLine } from "@/components/ui";
 
 // A lift names its one axis by key: a computed literal would widen to any string's.
@@ -20,6 +21,8 @@ function lifted(axis: CapAxis): Budget {
   budget[axis] = "unbounded";
   return budget;
 }
+
+const LOOK: SettingLook = { as: "div", row: "run-limits-row", label: "lbl", box: "run-limits-input" };
 
 interface Props {
   caps: CapReading[];
@@ -86,30 +89,26 @@ export function RunLimitsControl({ caps, boxes }: Props) {
         const label = info.short;
         const standing = armedText(cap) || "no cap";
         return (
-          <div key={cap.axis} className="run-limits-row">
-            <span className="lbl">{label}</span>
-            <span className="run-limits-input">
-              {drawn ? (
-                <input
-                  {...numberInput(info)}
-                  value={boxes.text(cap)}
-                  aria-invalid={refused.includes(cap.axis) || undefined}
-                  disabled={disabled || pending}
-                  // A cleared field sends nothing, so it shows the cap that still stands; Uncap lifts it.
-                  placeholder={standing}
-                  onChange={(e) => {
-                    const value = e.target.value;
-                    boxes.setTyped((d) => ({ ...d, [cap.axis]: value }));
-                    setNote(null);
-                    cmd.clear();
-                  }}
-                  aria-label={`${info.title} in ${info.unit}`}
-                />
-              ) : (
-                <span className="val">{standing}</span>
-              )}
-              <span className="text-dim-xs">{info.unit}</span>
-            </span>
+          <SettingRow
+            key={cap.axis}
+            look={LOOK}
+            type={capSetting(cap.axis)}
+            label={label}
+            unit={info.unit}
+            name={`${info.title} in ${info.unit}`}
+            text={boxes.text(cap)}
+            instead={drawn ? null : <span className="val">{standing}</span>}
+            // A cleared field sends nothing, so it shows the cap that still stands; Uncap lifts it.
+            blank={standing}
+            invalid={refused.includes(cap.axis)}
+            disabled={disabled || pending}
+            asTyped
+            onCommit={(text) => {
+              boxes.setTyped((d) => ({ ...d, [cap.axis]: text }));
+              setNote(null);
+              cmd.clear();
+            }}
+          >
             <span className="run-limits-used">
               {row("used")}
               {cap.fill != null ? (
@@ -136,7 +135,7 @@ export function RunLimitsControl({ caps, boxes }: Props) {
               </Button>
             ) : null}
             {clamp != null ? <small className="run-limits-clamp">{clamp}</small> : null}
-          </div>
+          </SettingRow>
         );
       })}
       {files ? (
