@@ -7,7 +7,7 @@ import asyncio
 import time
 import uuid
 from collections.abc import Callable, Mapping, Sequence
-from contextlib import suppress
+from contextlib import AbstractAsyncContextManager, suppress
 
 from promptpotter.domain.evaluator import GraderAsk
 from promptpotter.domain.spend import NOTHING_METERED, MeterAmount
@@ -117,13 +117,13 @@ async def ask_amount(one: GraderAsk) -> MeterAmount:
     return MeterAmount(usd=bound.usd, tokens=bound.tokens)
 
 
-async def _asked(one: GraderAsk, entry: asyncio.Lock) -> str | None:
+async def _asked(one: GraderAsk, entry: Callable[[], AbstractAsyncContextManager[None]]) -> str | None:
     """*one* sent or replayed as soon as its hold is taken under *entry*, and the hold released as it ends: its
     provider's failure, else none. Nothing waits for room on a hold whose send is not out."""
     request, hold = one.request, None
     assert isinstance(request, ChatRequest)
     try:
-        async with entry:
+        async with entry():
             hold = await _held(one)
         with scoped(reservation=hold):
             return await answered(request, provider=one.provider, node=one.part)
@@ -136,10 +136,10 @@ async def _asked(one: GraderAsk, entry: asyncio.Lock) -> str | None:
 type Owed = Callable[[Mapping[str, str] | None], Sequence[GraderAsk]]
 
 
-async def ask(owed: Owed, entry: asyncio.Lock) -> Mapping[str, str]:
+async def ask(owed: Owed, entry: Callable[[], AbstractAsyncContextManager[None]]) -> Mapping[str, str]:
     """What a row's graders ask, then what the replies let them ask, until nothing is *owed*: each held under *entry*
-    in the order its phase entered the row, and sent then, none waiting for a reply it does not read. Answers what
-    each provider failed with, by request; a refusal raises."""
+    in the order its phase entered the row, and sent then. Answers what each provider failed with, by request; a
+    refusal raises."""
     failed: dict[str, str] = {}
     asked: set[str] = set()
     asks = owed(None)

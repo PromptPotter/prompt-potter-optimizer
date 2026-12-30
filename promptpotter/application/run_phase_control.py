@@ -7,7 +7,6 @@ from promptpotter.domain.command_payloads import SkipSearchpointPayload, SubmitA
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.draft_edit import UNARMED, LookaheadPress
 from promptpotter.domain.phases import CampaignPhase, PauseCause
-from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.provider import NO_FLIGHT, Flight, FlightRecord
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.records.run_wiring import BenchOpenFold
@@ -22,8 +21,8 @@ from promptpotter.infrastructure.store.stores import Stores
 
 
 class FlightGauge:
-    """Filed at the act it reports, a phase's take or landing (`_ScoringPhase.take_head` / `land`), and
-    only where the reading moved: its place on the ledger is the run's order, never a clock's."""
+    """Filed as a phase waits on the calls it has out (`_ScoringPhase.wait` / `land`), and only where the reading
+    moved."""
 
     def __init__(self) -> None:
         self._reader: Callable[[], Flight] | None = None
@@ -33,22 +32,16 @@ class FlightGauge:
         if self._reader is not None:
             raise RuntimeError("a scoring phase is already publishing on this gauge")
         self._reader = reader
-        self.touch()
 
     def close(self) -> None:
         self._reader = None
         self.touch()
 
     def touch(self) -> None:
-        append_record(*self.moved())
-
-    def moved(self) -> list[CycleRecord]:
-        """The reading's line where it moved, its caller's to file with the act that moved it."""
         reading = self._reader() if self._reader is not None else NO_FLIGHT
-        if reading == self._published:
-            return []
-        self._published = reading
-        return [FlightRecord(round=bound_round(), **dict(reading))]
+        if reading != self._published:
+            self._published = reading
+            append_record(FlightRecord(round=bound_round(), **dict(reading)))
 
 
 def close_dead_bench(stores: Stores, hop: CycleHop) -> None:

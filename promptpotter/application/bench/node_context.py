@@ -42,6 +42,7 @@ from promptpotter.application.scoring.formula.compiler import CompiledExpression
 from promptpotter.application.scoring.paired import MemberRows
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.application.scoring.search_point_scorer import drive_pass
+from promptpotter.application.scoring.turns import armed_window
 from promptpotter.application.scoring.walk import WalkOpening, filed_entry
 from promptpotter.domain.arms import (
     ArmRole,
@@ -535,9 +536,13 @@ class BenchCalls(_BenchRead, Calls):
         return bound
 
     async def ask_each(self, prompts: Mapping[int, str]) -> list[Replied[str]]:
-        landed = await asyncio.gather(
-            *(self.ask(prompt, idx) for idx, prompt in prompts.items()), return_exceptions=True
-        )
+        places = asyncio.Semaphore(armed_window(self._cycle.session).most(len(prompts)))
+
+        async def placed(prompt: str, idx: int) -> Replied[str]:
+            async with places:
+                return await self.ask(prompt, idx)
+
+        landed = await asyncio.gather(*(placed(p, idx) for idx, p in prompts.items()), return_exceptions=True)
         replies: list[Replied[str]] = []
         for (idx, prompt), reply in zip(prompts.items(), landed, strict=True):
             if isinstance(reply, SendRefusedError):

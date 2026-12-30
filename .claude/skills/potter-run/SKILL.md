@@ -53,7 +53,8 @@ are one comparison, graded on rows held out by `--set config.dataset_split.bench
 what a start may cost, an L4 panel's inner runs priced beside its cap, and each root's measured price, or its refusal, at $0. **`edit-campaign <root> --into NAME`** joins a root that already
 ran to a campaign at $0 (`null` takes it out, `--label` renames it); `evidence`, a
 `--subject` per root, reads the campaign's verdict, or says what it is missing. `pause` is the HALT; a queued launch takes
-`cancel-queued <job_id>` (`machine-status` names it).
+`cancel-queued <job_id>` (`machine-status` names it). A run sends one call at a time: turn the speed up
+(`--lookahead`, `set-sample-lookahead`) only when the person said so for this run, or told you to do it always.
 
 **Every ending states its next verb** (the readout's `cli:` line). **The final test on held-out rows is never
 sent unasked**: the ending's `Bench` line says its price, kept aside under the cap, and the command for each answer. Put

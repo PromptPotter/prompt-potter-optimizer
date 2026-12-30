@@ -237,8 +237,8 @@ class DashboardFold:
         self._launch()
 
     def _launch(self) -> None:
-        # By (individual, position): each open cell's query, arm, and whether it went out armed.
-        self._open_samples: dict[tuple[str, int], tuple[str, ArmKey | None, bool]] = {}
+        # By (individual, position): each open cell's query and arm.
+        self._open_samples: dict[tuple[str, int], tuple[str, ArmKey | None]] = {}
         # The launch declared its end: no phase it enters past that moves the loop.
         self._ended = False
         # The open bench or verify bracket's rows so far.
@@ -286,11 +286,7 @@ class DashboardFold:
                 self._arm(record, live)
             case SampleStartedRecord():
                 self._sends.started(_launched(record))
-                self._open_samples[record.individual_id, record.position] = (
-                    record.query_preview,
-                    record.arm,
-                    record.sample_lookahead > 1 or record.sample_abreast != 1,
-                )
+                self._open_samples[record.individual_id, record.position] = record.query_preview, record.arm
             case SampleScoredRecord():
                 self._sample_scored(record, basis)
             case FlightRecord():
@@ -359,11 +355,11 @@ class DashboardFold:
     def _arm(self, record: ArmRecord, live: int) -> None:
         if record.round != live:
             return
-        # A walk ending: its sample launched INTO an armed window is a discard; one left open
-        # unarmed failed on its own. Another walk's open cells are still its own to take.
+        # A walk ending: each cell it sent and never took is a discard; another walk's are still its own to take.
         if isinstance(record.state, Concluded):
-            ended = [k for k, (_, arm, _) in self._open_samples.items() if arm == record.arm]
-            self.state.sample_lookahead_discards += sum(1 for k in ended if self._open_samples.pop(k)[2])
+            left = {k: cell for k, cell in self._open_samples.items() if cell[1] != record.arm}
+            self.state.sample_lookahead_discards += len(self._open_samples) - len(left)
+            self._open_samples = left
 
     def _check(
         self,
@@ -451,7 +447,7 @@ class DashboardFold:
         # Every node on this ledger is the optimizer's: a target's calls land on its own ledger.
         active = [*self._open_calls.values()] or [*self._open_phases.values()]
         open_cells: dict[ArmKey, list[int]] = {}
-        for (_, position), (_, arm, _) in self._open_samples.items():
+        for (_, position), (_, arm) in self._open_samples.items():
             if arm is not None:
                 open_cells.setdefault(arm, []).append(position)
         current = CurrentRound(round=live, measurement_node=s.wiring.measurement_node, inner=self._inner, nodes=nodes)
