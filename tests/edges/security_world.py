@@ -18,7 +18,7 @@ from promptpotter.application.host_surface import CallTool, HostSession
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.paths import jobs_dir
 from promptpotter.domain.command_events import CommandRecord
-from promptpotter.domain.command_kinds import CommandKind
+from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import CommandPayload
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import CampaignLaunch, Job
@@ -120,6 +120,7 @@ def _command(payload: CommandPayload, at: str, subject: str) -> CommandRecord:
         issued_by=Principal("system", "system"),
         subject=subject,
         filer=_GONE_FILER,
+        door=Door.API,
         timestamp=at,
     )
 

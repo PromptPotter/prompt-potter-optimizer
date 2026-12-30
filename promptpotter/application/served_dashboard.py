@@ -19,15 +19,7 @@ from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import LEDGER_SPEND, CycleState
 from promptpotter.domain.dashboard_fold import ActiveNode, DashboardFacts, LiveDashboard, WaitingOn
-from promptpotter.domain.dashboard_rows import (
-    ArmAt,
-    ArmedCaps,
-    Candidate,
-    CapReading,
-    DashboardCandidate,
-    RunLimits,
-    run_said,
-)
+from promptpotter.domain.dashboard_rows import ArmAt, ArmedCaps, Candidate, CapReading, DashboardCandidate, run_said
 from promptpotter.domain.draft_edit import LookaheadAbreast, LookaheadCells
 from promptpotter.domain.fitness_fold import role_level
 from promptpotter.domain.fork import ForkRemainder
@@ -250,7 +242,6 @@ class ServedDashboard(DashboardFacts):
         description="What this launch read of the backend's revision beside the one its connector "
         "expects; `None` where the connector checks none. A drift is served, never refused."
     )
-    run_limits: RunLimits = Field(description="What binds the cycle (`CampaignStore.run_limits`).")
     campaign_id: str
     cycle_id: str
     # The served hold reads the banked one's clocks at the response; nothing assigns through it.
@@ -273,7 +264,7 @@ class ServedDashboard(DashboardFacts):
     cap_lines: list[str] = Field(
         description="The money caps' rows of `caps`, laid as the terminal lays them; empty where none binds."
     )
-    caps: ArmedCaps = Field(description="Every cap of `run_limits.budget` read against its own book.")
+    caps: ArmedCaps = Field(description="Every cap that binds the cycle, read against its own book.")
     fork_remainder: ForkRemainder = Field(description="What an offshoot of this cycle starts under.")
     live: bool = Field(description="Whether a producer is appending now: the one liveness the others follow.")
     active: ActiveNode | None = Field(description="The node running now; null unless the cycle is appending.")
@@ -366,7 +357,7 @@ def _purse(stores: Stores, hop: CycleHop, run: RunState) -> Budget | None:
 
 
 def armed_caps(
-    stores: Stores, at: CampaignCycle, *, limits: RunLimits, run: RunState, rounds_closed: int
+    stores: Stores, at: CampaignCycle, *, limits: Budget, run: RunState, rounds_closed: int
 ) -> tuple[ArmedCaps, SpendCount]:
     """THE caps as they bind now, each against its own book: the campaign's spend count, this cycle's rounds closed
     after the origin, the clock of the launch in flight; and this cycle's spend count, its metered line's."""
@@ -376,10 +367,10 @@ def armed_caps(
     job = None if held is None else held.run
     started = None if job is None else epoch_seconds(job.started_at)
     cycle, count = spend_counts(stores.campaigns, stores.charges, hop, meter)
-    given, armed = stores.campaigns.given_ceiling(campaign.campaign_id), limits.budget.as_amount
+    given, armed = stores.campaigns.given_ceiling(campaign.campaign_id), limits.as_amount
     asked = Budget() if given is None else given.asked
     # The allowance's clamp of it, until what a run brought lifts the cap past it.
-    asked = limits.budget.over(asked.only(axis for axis in asked.named if getattr(asked, axis) > getattr(armed, axis)))
+    asked = limits.over(asked.only(axis for axis in asked.named if getattr(asked, axis) > getattr(armed, axis)))
     used: dict[CapAxis, float | None] = {
         "rounds": rounds_closed,
         "wall_clock_s": None if started is None else max(0.0, time.time() - started),
@@ -388,7 +379,7 @@ def armed_caps(
         CapReading.of(
             axis,
             asked=getattr(asked, axis),
-            armed=getattr(limits.budget, axis),
+            armed=getattr(limits, axis),
             used=used.get(axis),
             meter=meter if axis in MONEY_AXES else None,
             count=count if axis in MONEY_AXES else None,
@@ -404,7 +395,7 @@ def current_caps(stores: Stores, hop: CycleHop) -> ArmedCaps:
     run = stores.campaigns.run_state(hop)
     config = cycle_config(stores, at).config
     # Unwired yet, it stands under what its operator armed, as its first launch will.
-    wired = stores.campaigns.run_limits(at) or RunLimits(budget=stores.campaigns.armed_budget(at))
+    wired = stores.campaigns.run_limits(at) or stores.campaigns.armed_budget(at)
     limits = next_launch_limits(stores, at, config, run, wired)
     caps, _ = armed_caps(
         stores, at, limits=limits, run=run, rounds_closed=rounds_remainder(stores, hop, limits).rounds_closed
@@ -649,7 +640,7 @@ def served_dashboard(
         check = checked.get((MeasurementRole.VERIFY, arm.key))
         acts = [verify(row, spent, acting.get(arm.key))]
         if skipped is not None and arm.key == skipped.key:
-            says = "Accept the partial score, keep running; marks it babysat"
+            says = "Accept the partial score, keep running; marks it hands-on"
             acts.append(
                 Act(kind=CommandKind.SKIP_SEARCHPOINT, sends=acts[0].sends, label=f"Skip {arm.label}", says=says)
             )
@@ -686,7 +677,6 @@ def served_dashboard(
         measured_unit=wiring.measured_unit,
         defaults_drift=wiring.defaults_drift,
         backend_revision=wiring.backend_revision,
-        run_limits=limits,
         campaign_id=hop.campaign_id,
         cycle_id=hop.cycle_id,
         run_phase=run.run_phase,
@@ -698,9 +688,7 @@ def served_dashboard(
         lookahead=_lookahead(state, flight, book.lookahead(subject), run=run),
         spend_metered=MeteredSpend.of(spend.spend, meter),
         spend_by_round=SpendByRound.of(spend.by_round),
-        metered_line=metered_line(
-            meter, count=spent_count, cap=limits.budget, purse=_purse(stores, hop, run) or Budget()
-        ),
+        metered_line=metered_line(meter, count=spent_count, cap=limits, purse=_purse(stores, hop, run) or Budget()),
         cap_lines=[
             line
             for cap in caps.caps

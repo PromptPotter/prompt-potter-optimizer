@@ -58,6 +58,7 @@ from promptpotter.application.pipeline_resolve import cycle_config, draft_pipeli
 from promptpotter.application.preflight import refuse_unreachable
 from promptpotter.application.runner.entry import JobAct
 from promptpotter.application.scoring.sample_measurement import point_bound
+from promptpotter.application.served_dashboard import current_caps
 from promptpotter.application.session import Launch, Session
 from promptpotter.application.views.readout import checkin_readout
 from promptpotter.connectors import CONNECTORS
@@ -79,9 +80,7 @@ from promptpotter.domain.command_payloads import (
 )
 from promptpotter.domain.cycle_config import CycleConfig
 from promptpotter.domain.cycle_paths import CycleHop, Subject
-from promptpotter.domain.cycle_state import ARM_ACTS
 from promptpotter.domain.draft_edit import LookaheadPress, RootStart, StartAsked
-from promptpotter.domain.fork import ForkTrigger
 from promptpotter.domain.job import CampaignLaunch, Job, LaunchCommand, Slot
 from promptpotter.domain.money_admit import LaunchAsk, ProviderSend
 from promptpotter.domain.records.lineage import ArmAct, ArmActRecord
@@ -201,11 +200,15 @@ class _Resume(_Start[StartRunPayload]):
 
     @contextmanager
     def making(self, planned: Sequence[Planned]) -> Iterator[Sequence[LaunchAsk]]:
-        """The keys it names are its cycle's from here, where its job and every later read of it finds them."""
+        """The keys it names are its cycle's from here, for every later read; a limit it moves is `set-limits`' act."""
+        stores, hop = self.stores, self.payload.hop
         if named := self.payload.keys:
-            filed = cycle_config(self.stores, self.stores.campaigns.campaign_cycle(self.payload.hop)).config.keys
-            append(self.stores, self.payload.hop, PayersRecord(keys=filed | named))
+            filed = cycle_config(stores, stores.campaigns.campaign_cycle(hop)).config.keys
+            append(stores, hop, PayersRecord(keys=filed | named))
+        was = current_caps(stores, hop).armed
         yield [each.ask for each in planned]
+        if (now := current_caps(stores, hop).armed) != was:
+            append(stores, hop, ArmActRecord(act=ArmAct.SET_LIMITS, command_id=self.command_id, was=was, now=now))
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -229,7 +232,7 @@ class _Fork(_Start[StartForkPayload]):
     def making(self, planned: Sequence[Planned]) -> Iterator[Sequence[LaunchAsk]]:
         stores = self.stores
         parent = stores.campaigns.campaign_cycle(self.cut.hop)
-        fork = cut_operator_fork(stores, self.cut, planned[0].plan.cycle.spans[-1])
+        fork = cut_operator_fork(stores, self.cut, planned[0].plan.cycle.spans[-1], self.command_id)
         try:
             yield [each.ask._replace(at=parent._replace(cycle_id=fork.cycle_id)) for each in planned]
         except BaseException:
@@ -637,15 +640,6 @@ def job_act(program: object | None = None) -> JobAct:
             # One whose place went meanwhile leaves it, its job in line again.
             if not (job.admitted or await asyncio.to_thread(claim_place, at, opening)):
                 raise asyncio.CancelledError
-            if (
-                (cut := stores.campaigns.load(hop)) is not None
-                and (arm := cut.parent_cycle_id) is not None
-                and cut.fork is not None
-                and cut.fork.trigger in (ForkTrigger.OPERATOR_REWIND, ForkTrigger.OPERATOR_STEERED)
-                and ArmAct.FORK not in stores.campaigns.read(hop, ARM_ACTS)
-            ):
-                # Whichever launch first runs it spends the arm's ceiling, so the campaign leaves its comparison.
-                append(stores, hop.model_copy(update={"cycle_id": arm}), ArmActRecord(act=ArmAct.FORK))
             if (parent := await asyncio.to_thread(untaken_parent, stores, hop)) is not None:
                 await _taken(dispatcher, parent, hop, command.door)
             yield session

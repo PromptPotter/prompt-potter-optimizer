@@ -227,7 +227,6 @@ def declare_run_wiring(session: Session, budget: Budget) -> None:
             measured_unit=session.backend_client.connector.measured_unit,
             measurement_node=selected.plan.measurement,
             budget=budget,
-            optimizer_limits=list(selected.limits),
             treatment=treatment,
             manifest_laid=manifest,
             defaults_drift=defaults_drift(before, treatment, manifest),

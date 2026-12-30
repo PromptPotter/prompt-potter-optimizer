@@ -10,7 +10,7 @@ from typing import Any, Self
 
 from promptpotter.application.datasets.authored import RunnableDefinition
 from promptpotter.application.optimizer_manifest import ManifestSelection
-from promptpotter.application.pipeline_resolve import Resolution, drawn_partition
+from promptpotter.application.pipeline_resolve import Resolution, drawn_partition, permitted_models
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.arms import PointContext
@@ -26,8 +26,8 @@ from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.l4.cells import InnerCells, Seat
 from promptpotter.domain.paired_reading import instrument_of
 from promptpotter.domain.phases import SELF_PAUSE_CAUSE, StopOutcome, StopReason, stop_reason_outcome
+from promptpotter.domain.pipeline_overlay import steers_disallowed_model
 from promptpotter.domain.pipeline_params import PipelineParams
-from promptpotter.domain.records.lineage import ArmAct, ArmActRecord
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.passes import FoldBasisRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
@@ -205,9 +205,12 @@ class Session(Launch):
             model_floors=self.bound_resolution.model_floors,
         )
 
-    def act(self, act: ArmAct) -> None:
-        """decisions.md § 0005: the act is banked on the cycle, and every run it scores after is capped at B."""
-        append(self.store, self.hop, ArmActRecord(act=act))
+    @functools.cached_property
+    def locked_out(self) -> bool:
+        """A fork of its line steers outside what its campaign permits (decisions.md § 0005)."""
+        edits = [span.edit for span in self.bound_resolution.cycle.spans[1:] if span.edit]
+        permitted = permitted_models(self.store, self.campaign) if edits else {}
+        return any(steers_disallowed_model(permitted, edit) for edit in edits)
 
     @property
     def campaign_id(self) -> str:
@@ -236,7 +239,7 @@ class Session(Launch):
         wired = self.store.campaigns.state(self.hop, CycleState.limits)
         if wired is None:
             raise RuntimeError(f"a run's budget is read only past the wiring {self.hop} declares")
-        return wired.budget.over(self.store.campaigns.read_standing_budget(self.hop).budget)
+        return wired.over(self.store.campaigns.read_standing_budget(self.hop).budget)
 
     def run_grant(self) -> HeldBudget:
         """What admission granted the run's job (`Job.granted`), its cycle's holder from its START
@@ -254,9 +257,8 @@ def run_stop_record(
     cause and words; else a self-pause's row (`SELF_PAUSE_CAUSE`), else the end's, a ceiling's beside the cap that
     runs another cell and what the bench *kept* from the search. *job_id* is the run's job, named by its caller: a cut
     files its parent's stop once the job moved onto the fork."""
-    limits = session.store.campaigns.run_limits(session.at)
-    assert limits is not None, "a run stops on the wiring it declared"
-    meter, budget = ceiling_meter(session.purpose), limits.budget
+    budget, meter = session.store.campaigns.run_limits(session.at), ceiling_meter(session.purpose)
+    assert budget is not None, "a run stops on the wiring it declared"
     # Its job's claim of the cycle at its purse, which its book reads live; none lands before admission's.
     held = None if job_id is None else session.store.campaigns.claim(session.hop, job_id)
     store = session.store

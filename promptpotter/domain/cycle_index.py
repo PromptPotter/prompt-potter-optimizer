@@ -60,9 +60,6 @@ class CycleIndex(FrozenModel):
     spawned_by: SpawnedBy | None = None
     # The text of the part `graded_parts.fitness` names.
     fitness_formula: str | None = None
-    # The round of the line's first human act, a parent's below the fork's cut included: a cell the
-    # line measures at or past it grades B at most (`measurement_provenance.py::grade_answer`).
-    intervened_at: int | None = None
     superseded_by: str | None = None
     taken_forks: list[str] = Field(default_factory=list)
     rounds: list[IndexRound] = Field(default_factory=list)
@@ -82,10 +79,6 @@ class CycleIndex(FrozenModel):
     def minted_as(self) -> Literal["root", "fork"]:
         """A fork's mint carries its `ForkSpec`, a root's none."""
         return "root" if self.fork is None else "fork"
-
-    @property
-    def human_intervened(self) -> bool:
-        return self.intervened_at is not None
 
     @property
     def rounds_closed(self) -> int:

@@ -26,7 +26,7 @@
     "pause": "0f374c4d4d8b846e",
     "post-bulletin": "f645fa726f32e7ea",
     "remove-api-key": "95ceecb8c0662e3b",
-    "resolve-origin": "3a42414d572692b5",
+    "resolve-origin": "7236fdea938f6648",
     "revoke-api-token": "0e1d25425e89c86f",
     "revoke-delegation": "de843e8409b23074",
     "set-api-key": "77306d78ae347a5f",
@@ -45,7 +45,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_landing_key.py`.",
-  "key": "9beba2ed524f13ec",
+  "key": "58c50f5bd62fca9e",
   "kinds": {
     "account opening lock": "7389225e5e11d2f3",
     "admission lock": "18e16ac73a615ae6",
@@ -66,12 +66,12 @@
     "campaign manifest": "ad98b291611e12a6",
     "charges": "634ec0d79dab106e",
     "check-in manifest": "f374f1150608eab8",
-    "command log": "2f306b0841c9b60d",
+    "command log": "b656ed9621a71161",
     "consent trail": "583865f3ddf6bc26",
     "cycle dashboard": "d03963a52e724ff2",
     "cycle export": "ba1a1ddf2fe6330f",
     "cycle job log": "af0f44e9f58a4a27",
-    "cycle ledger": "4c84b4015170e56f",
+    "cycle ledger": "23638a71d88b858e",
     "cycle manifest": "b17d40a10f2c6bd4",
     "cycle optimized": "0ad2e05836508d82",
     "cycle readout": "6100fa96ddabdb8d",
@@ -89,7 +89,7 @@
     "draft dashboard": "b4a28a872ab5ee55",
     "draft export": "8da989a0dbb5fb79",
     "draft job log": "a00e2087b991bba6",
-    "draft ledger": "2b72599fc52e8827",
+    "draft ledger": "354125772324f403",
     "draft manifest": "ead9bf6b61f71840",
     "draft optimized": "5501239a79c064ba",
     "draft readout": "9a6e8d6bc8389107",
@@ -129,7 +129,7 @@
     "unread cache": "430e8e5f281934ff",
     "upload": "332d4b274086e276",
     "user": "89d8d2672098dd76",
-    "workspace ledger": "15b31e7da0eba208"
+    "workspace ledger": "bf3e8f417219d6e3"
   },
   "members": {
     "adaptive_queue": "4d7566e680d94ad5",
@@ -172,7 +172,7 @@
     "promptpotter": "f9a46da766a91fa2"
   },
   "tables": {
-    "record": "64c33fc8fd7aa38c",
+    "record": "326302ec77033504",
     "reply": "a37850b3ae5d2d5b",
     "state": "e68750ed2d5cd393"
   }

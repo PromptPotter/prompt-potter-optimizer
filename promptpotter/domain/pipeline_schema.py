@@ -741,7 +741,7 @@ Pickable = Literal["any", "permitted", "none"]
 
 
 def pickable(key: str, *, steer_bound: bool) -> Pickable:
-    """What a steer *steer_bound* may move *key* to without the babysit act (decisions.md § 0005):
+    """What a steer *steer_bound* may move *key* to without the hands-on act (decisions.md § 0005):
     a cost lever nothing, a model what its node permits."""
     if not steer_bound or key not in PARAM_FORBIDDEN_KEYS | {"model"}:
         return "any"
@@ -791,7 +791,7 @@ class NodeConfigParam(Setting):
     # The ticks an axis draws; `[]` on one is "nothing may be picked", never "not stated".
     permitted: list[str] = Field(default_factory=list)
     role: ParamRole = Field(default="", description="The call fact a surface keys this row's control on")
-    pickable: Pickable = Field(description="What its reader may steer it to without the babysit act")
+    pickable: Pickable = Field(description="What its reader may steer it to without the hands-on act")
     axis: list[AxisValue] = Field(
         default_factory=list, description="A `model`/`enum` row's values in drawing order, the running one first"
     )
@@ -1247,7 +1247,7 @@ class PipelineSchema(FrozenModel):
         """COMPLETE by contract — filter downstream. *laid* is the param fold a node runs (empty on
         a declared read: each node its own config); *declared* is the schema BEFORE narrowing;
         *steer_bound* whether a steer binds its reader to what `pickable` leaves it: a
-        campaign read by an account without `campaign.babysit`."""
+        campaign read by an account without `campaign.hands_on`."""
         # A model row joins the carrier only when no node OWNS a model: an outer L4 search evolves
         # one model fanned across every node, so the carrier is the chain's first that tunes an llm.
         model_declared = any("model" in n.param_keys or n.current_config.model is not None for n in self.declared_nodes)
