@@ -347,6 +347,9 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
         # below with --set instructions.
         opened = await reopen_draft(dispatcher.stores, draft_id)
         draft = opened.draft
+        for file in draft.files:
+            if file.sheet:
+                logger.info("%s: %s", file.filename, file.sheet)
         if opened.turn_owed:
             resolve = CommandCall(ResolveOriginPayload(draft_id=draft_id), door=Door.TERMINAL)
             with checkin_readout(dispatcher.stores, draft_id, _SINK):
@@ -384,7 +387,10 @@ async def _ingested(args: argparse.Namespace, dispatcher: CommandDispatcher) -> 
     path = Path(args.dataset)
     payload = campaign_acts.upload_payload([(path.name, await asyncio.to_thread(bounded_read, path))], args.slug)
     call = CommandCall(payload, door=Door.TERMINAL)
-    return (await dispatcher.answer(campaign_acts.ingest_upload, call)).result.draft_id
+    draft = (await dispatcher.answer(campaign_acts.ingest_upload, call)).result
+    if draft.held.sheet:
+        logger.info("%s: %s", path.name, draft.held.sheet)
+    return draft.draft_id
 
 
 def _named_mint(args: argparse.Namespace, dispatcher: CommandDispatcher) -> MintCampaignPayload:
