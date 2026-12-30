@@ -9,15 +9,7 @@ from pydantic import BaseModel
 from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.fitness_fold import ArmFold, FoldBasis
 from promptpotter.domain.money_text import usd_text
-from promptpotter.domain.origin_panel import LineRate, OverlapReading, overlap_line
-from promptpotter.domain.paired_reading import (
-    READING_STATE_INFO,
-    Coverage,
-    Estimate,
-    PairedReading,
-    ReadPair,
-    level_said,
-)
+from promptpotter.domain.paired_reading import Coverage, Estimate, PairedReading, ReadPair, level_said
 from promptpotter.domain.phase_acts import CellFormula
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
@@ -39,23 +31,6 @@ def fmt_coverage(coverage: Coverage) -> str:
         if n
     )
     return f"{coverage.scored} shared" + (f" ({dropped} dropped)" if dropped else "")
-
-
-def overlap_series(overlap: OverlapReading) -> str:
-    line = overlap_line(overlap)
-    if not line:
-        return f"origin panel: {READING_STATE_INFO[overlap.lead.state].label}"
-
-    def rate(m: LineRate) -> str:
-        return level_said(m.arm.label, m.level)
-
-    lead = overlap.lead
-    readings = (*overlap.earlier, lead, *(t.reading for t in overlap.triggered))
-    bought = sum(member.bought for member in (lead.a, *(reading.b for reading in readings)) if member is not None)
-    paid = f", +{bought} measured" if bought else ""
-    arms = "  →  ".join(map(rate, line))
-    side = f"  ·  triggered: {', '.join(map(rate, overlap.triggered_rates))}" if overlap.triggered_rates else ""
-    return f"origin panel of {len(overlap.positions)}{paid}: {arms}{side}"
 
 
 def composite_lines(fold: ArmFold | None, formula: CellFormula | None, over: PairedReading | None) -> list[str]:

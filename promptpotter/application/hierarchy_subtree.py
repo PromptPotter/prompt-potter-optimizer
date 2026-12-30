@@ -521,12 +521,7 @@ class _Build:
             address=cycle.address,
             parent=Subject(cycle.hop.campaign_id, inside=cycle.subject.inside).address,
             label=shape.label,
-            facts=InnerCycleFacts(
-                standing=cycle.index.standing,
-                spawn=shape.spawn,
-                rounds_closed=cycle.index.rounds_closed,
-                deep=self._deep(cycle),
-            ),
+            facts=InnerCycleFacts(spawn=shape.spawn, rounds_closed=cycle.index.rounds_closed, deep=self._deep(cycle)),
             children=list(cycle.unplaced),
         )
 

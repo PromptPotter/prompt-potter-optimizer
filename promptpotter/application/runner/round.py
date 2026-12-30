@@ -32,32 +32,32 @@ from promptpotter.application.optimizer_contract import (
 from promptpotter.application.origin import checkin_plan, noise_floor, origin_gate
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import panel_gate_tripped, standing_tripped
-from promptpotter.application.runner.measure import measure_overlap, measure_population, measure_targets
+from promptpotter.application.runner.measure import measure_population, measure_targets
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.application.session import Session
 from promptpotter.domain.arms import ArmState, Measured, Proposal, gene_sources, joined_items, leaves_reading
-from promptpotter.domain.bank import Sample
 from promptpotter.domain.command_payloads import SubmittedArm
 from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.failures import ValidationFailure, ValidationReason, failure_text, fatal_validation_failures
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, loci_of
-from promptpotter.domain.paired_reading import ReadingState, RoundArm
+from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.phase_acts import CountFact, MeasureOpened, ProposeClosed, ProposeOpened, TextFact
-from promptpotter.domain.phases import CampaignPhase, StopReason
+from promptpotter.domain.phases import CampaignPhase, PauseCause, StopReason
 from promptpotter.domain.pipeline_schema import INITIAL_POPULATION
 from promptpotter.domain.records.decision import PanelCoverage, PanelGatePass, decision
 from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, GeneSourcesRecord
-from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord
+from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord, RoundTargetsRecord
 from promptpotter.domain.records.run_phase import ArmsGate, PhaseRecord, Running, RunPhaseRecord
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.round import Election, Round, RoundRows
 from promptpotter.domain.run_standing import rounds_without_advance
 from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.search_point import SHOTS_KEY
-from promptpotter.domain.stop import StopLoop
+from promptpotter.domain.stop import RunEnd, StopLoop
 from promptpotter.infrastructure.heartbeat import CallBeat, heartbeat
 from promptpotter.infrastructure.ledger import append_record
+from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.io import Listening
 from promptpotter.infrastructure.store.read_model import closing_audit, round_audits
 from promptpotter.shared.errors import SendRefusedError, fault_said
@@ -260,7 +260,6 @@ def _round_result(ctx: RoundContext, measured: MeasuredRound, selection: Selecti
             crowned_at=selection.crowned_at,
         ),
         priors=cycle.rounds,
-        panel=ReadingState.PENDING,
         permanent=ctx.plan.reference.permanent,
         round=ctx.round_num,
         arms={key: read.state for key, read in measured.filed.items()},
@@ -505,7 +504,7 @@ async def _crowned(ctx: RoundContext, measured: MeasuredRound, selection: Select
     return result
 
 
-async def walk_round(cycle: Cycle, round_num: int) -> tuple[RoundContext, list[Sample], Proposals]:
+async def walk_round(cycle: Cycle, round_num: int) -> tuple[RoundContext, Proposals]:
     """A round's open through its banked walk: a measured round's prefix."""
     # The search split alone: a bench or demo row a round could draw would elect on held-out rows.
     pool = list(cycle.session.drawn.search)
@@ -519,12 +518,26 @@ async def walk_round(cycle: Cycle, round_num: int) -> tuple[RoundContext, list[S
     cycle.difficulty.open_round(cycle.rounds, reach)
     sampler = ctx.plan.sampler
     ctx.drew = sampler.draw(BenchContext(ctx, sampler), pool)
-    return ctx, pool, await _proposed(ctx)
+    return ctx, await _proposed(ctx)
+
+
+def rounds_end(cycle: Cycle, closed: int) -> RunEnd | None:
+    """What ends the run once *closed* rounds stand after the origin, ``None`` where another is to come: its round cap,
+    or the round it was told to step to. Money, tokens and the clock end a run too, and nothing knows before where, so
+    this reads none of them. Read live: a set-limits moves it mid-run."""
+    session = cycle.session
+    pause_at = session.store.campaigns.read_standing_budget(session.hop).pause_at_round
+    cap = session.run_budget().rounds
+    if cap is not None and closed >= cap:
+        return RunEnd(StopReason.ROUNDS_BUDGET, detail=f"{closed} of {cap} rounds, its admitted cap")
+    if pause_at is not None and closed >= pause_at:
+        return RunEnd(StopReason.PAUSED, cause=PauseCause.STEP)
+    return None
 
 
 async def execute_round(cycle: Cycle, round_num: int) -> RoundWalked:
     """One round, each role handed what the ones before it left, closed at its election."""
-    ctx, pool, population = await walk_round(cycle, round_num)
+    ctx, population = await walk_round(cycle, round_num)
     plan = ctx.plan
     measured = await _measured(ctx, population)
     append_record(PhaseRecord(phase=CampaignPhase.SELECT, step="enter", round=round_num))
@@ -533,14 +546,15 @@ async def execute_round(cycle: Cycle, round_num: int) -> RoundWalked:
     result = await _crowned(ctx, measured, selection)
     # δ folds after the election, which read the race's ruler: the round's cells reach the next draw.
     cycle.difficulty.fold(result)
-    on_targets, targets_cut = await measure_targets(ctx, measured, pool)
-    overlap, overlap_cut = await measure_overlap(ctx, pool)
-    result = cycle.lay(result.model_copy(update={"on_targets": on_targets, "origin_panel": overlap}))
+    targets_cut = None
+    if rounds_end(cycle, round_num) is None:
+        on_targets, targets_cut = await measure_targets(cycle, result)
+        result = cycle.lay(result.model_copy(update={"on_targets": on_targets}))
     if (controller := plan.controller) is not None:
         rule = controller.bank_round(BenchContext(ctx, controller), result)
         result = result.model_copy(update={"controller_rule": rule})
     closed = await close_round(cycle, result, round_num, cycle.session)
-    return RoundWalked(ctx, closed, measured.cut or targets_cut or overlap_cut)
+    return RoundWalked(ctx, closed, measured.cut or targets_cut)
 
 
 async def _verify_saturation(cycle: Cycle, closed: Round) -> None:
@@ -567,15 +581,13 @@ def flush_pending_decisions(cycle: Cycle) -> None:
 
 def closing_round(cycle: Cycle, stood: Round) -> ClosingRound:
     """The closing round beside its line's audits, a fork's below its cut included, and the campaign's framing."""
-    before = [rr for rr in cycle.rounds if rr.round < stood.round]
+    line = [*(rr for rr in cycle.rounds if rr.round < stood.round), stood]
     cycle_dir = cycle.session.store.campaigns.cycle_dir(cycle.session.hop)
-    audits = [*round_audits(cycle_dir, [rr.round for rr in before]), closing_audit(cycle_dir, stood.round)]
+    audits = round_audits(cycle_dir, [rr.round for rr in line])
+    if stood.at_offset is None:
+        audits[-1] = closing_audit(cycle_dir, stood.round)
     return ClosingRound(
-        round=stood,
-        line=[*before, stood],
-        audits=audits,
-        line_reads=line_reads(cycle.session),
-        framing=cycle.session.framing,
+        round=stood, line=line, audits=audits, line_reads=line_reads(cycle.session), framing=cycle.session.framing
     )
 
 
@@ -592,9 +604,28 @@ async def close_round(cycle: Cycle, round_result: Round, round_num: int, session
     return cycle.lay(closing.model_copy(update={"at_offset": at}))
 
 
+async def ask_left_targets(cycle: Cycle) -> StopLoop | None:
+    """The targets the line's last round left unasked, as no round was to come (`rounds_end`): asked once one opens
+    after all, whose critique reads them, and stated in the round they are of. Its budget's cut, where that ends it."""
+    held = cycle.rounds[-1]
+    if held.at_offset is None:
+        return None
+    with scoped(round=held.round):
+        on_targets, cut = await measure_targets(cycle, held)
+        if on_targets:
+            asked = held.model_copy(update={"on_targets": held.on_targets | on_targets})
+            facts = cycle.session.optimizer.round_facts(closing_round(cycle, asked))
+            read = RoundTargetsRecord(round=held.round, on_targets=asked.on_targets, optimizer_facts=facts)
+            cycle.lay(asked.model_copy(update={"optimizer_facts": facts, "at_offset": append_record(read)}))
+    return cut
+
+
 async def post_round(cycle: Cycle, walked: RoundWalked) -> None:
-    # Before the stop below, so a perfect round that also ends the campaign still gets its check.
-    await _POST_CLOSE[walked.ctx.plan.verify](cycle, walked.result)
+    # Before the stop below, so a perfect round that also ends the campaign still gets its check. The final test asks
+    # the same better, so a pick no round follows is left to it.
+    verify = walked.ctx.plan.verify
+    if verify != "saturation" or rounds_end(cycle, walked.result.round) is None:
+        await _POST_CLOSE[verify](cycle, walked.result)
     reserve_selection_pass(cycle)
 
     if (stop := standing_tripped(cycle.rounds, cycle.config)) is not None:

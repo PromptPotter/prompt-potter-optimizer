@@ -321,7 +321,7 @@ def _answered(record: RoundProposedRecord) -> _Line | None:
 def _lead(closes: Closes) -> str | None:
     """The standing's lead line; ``None`` before its line's origin closes."""
     standing = line_standing(closes) if 0 in closes else None
-    return None if standing is None else standing.lead_line
+    return None if standing is None else standing.selection_name
 
 
 def row_basis(basis: FoldBasis | None, record: SampleScoredRecord) -> FoldBasis:

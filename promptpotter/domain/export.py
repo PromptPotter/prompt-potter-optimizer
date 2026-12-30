@@ -19,7 +19,7 @@ from promptpotter.domain.strict_model import FrozenModel, filed_json
 from promptpotter.domain.treatment import Treatment
 from promptpotter.shared.worded import Worded
 
-EXPORT_ARTIFACT_VERSION = 13
+EXPORT_ARTIFACT_VERSION = 14
 """Bumped only when a reader of the old shape would MISREAD the new one, never for an added field."""
 
 type ExportTier = Literal["prompt", "chat", "report", "curl", "preset", "deploy"]
@@ -99,10 +99,6 @@ class ExportMeasurement(FrozenModel):
     vs_reference: PairedReading | None = Field(
         description="The winner over its reference, paired per cell both scored: fitness as "
         "the headline, the composite beside it."
-    )
-    vs_origin: PairedReading = Field(
-        description="The winner over the origin on the origin panel (the round's overlap lead), "
-        "or the state that says why it was not read. The origin's level is its `rate_a`."
     )
     # The absence where the series' warm scale carries none of its scored cells; ``None`` where none is scored.
     ability: AbilityReading | UnreadAbility | None

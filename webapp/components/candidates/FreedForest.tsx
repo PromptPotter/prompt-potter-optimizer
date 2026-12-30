@@ -39,7 +39,7 @@ export function FreedForest({ dash }: { dash: ServedDashboard }) {
 
   const pins = usePinMarks();
   const ctx = useMemo<CladogramCtx>(() => {
-    const compared = new Map(dash.line.map((c) => [c.address, c.overlap?.level.point]));
+    const compared = new Map(dash.line.map((c) => [c.address, c.overlap?.point]));
     return {
       viewedKey: address,
       // The pins, in the ink Leader reads each in.

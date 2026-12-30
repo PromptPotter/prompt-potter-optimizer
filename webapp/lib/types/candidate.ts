@@ -14,8 +14,7 @@ export interface ArmBar extends BarBase, Candidate {
   node: HierarchyCandidate;
 }
 
-// No arm, so no reading: an inner run, its level its outline's served `facts.standing`, or the empty place of a closed
-// round that ran none.
+// No arm, so no reading: an inner run, or the empty place of a closed round that ran none.
 interface BareBar extends BarBase {
   node: InnerCycleOutline | null;
   reading: null;
