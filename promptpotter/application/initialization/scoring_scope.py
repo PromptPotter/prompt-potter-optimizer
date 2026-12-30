@@ -14,6 +14,7 @@ from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import bound_book
 from promptpotter.infrastructure.run_scope import RunScope, held, run_scope, scoped
 from promptpotter.infrastructure.store.archive_queries import ArmOf, CampaignWalks, MemoryScope, OpenAt
+from promptpotter.infrastructure.store.cycle_log import following
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError
 
@@ -84,5 +85,5 @@ def verb_ledger(stores: Stores, hop: CycleHop) -> Iterator[CycleEventLog]:
     # So what an L4 cell spends beneath the verb lands here, not only on the inner tree's ledger.
     if (book := bound_book()) is not None and book.ledger is None:
         book.ledger = ledger
-    with scoped(ledger=ledger):
+    with scoped(ledger=ledger), following(stores, hop):
         yield ledger

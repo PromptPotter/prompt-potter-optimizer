@@ -2,7 +2,6 @@ import { useContext } from "react";
 import { Icon, SegmentedControl, SideDock } from "@/components/ui";
 import { arrange, useViews } from "@/lib/state/workspace";
 import { laidOut, PRESETS } from "./families";
-import { preloadLazyPanes } from "./lazy-panes";
 
 const SEGMENTS = PRESETS.map((p) => ({
   value: p.label,
@@ -28,12 +27,7 @@ export function ViewTabs() {
   };
 
   return (
-    <nav
-      className="view-tabs"
-      aria-label="Campaign view"
-      onPointerEnter={preloadLazyPanes}
-      onFocus={preloadLazyPanes}
-    >
+    <nav className="view-tabs" aria-label="Campaign view">
       <SegmentedControl
         size="lg"
         options={SEGMENTS}

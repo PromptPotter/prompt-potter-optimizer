@@ -1,6 +1,6 @@
 // The disabled controls are INTENTIONAL placeholders (`docs/specs/roadmap.md` § Host assistant): never hide them.
 import { useLayoutEffect, useState } from "react";
-import { useViewedCycle, useViewedDatasetName } from "@/lib/state/lineage";
+import { useViewedCycle } from "@/lib/state/lineage";
 import { useViewed } from "@/lib/state/workspace";
 import { NEW_CHECKIN } from "@/lib/hooks/useIngestFlow";
 import { useCheckinSubject } from "@/lib/state/ingest-flow";
@@ -25,7 +25,6 @@ import { Pane } from "@/components/ui";
 // The pane renders ONE subject's conversation: the viewed check-in's, or the viewed run's.
 export function ChatPane() {
   const { status } = useAuth();
-  const datasetName = useViewedDatasetName();
   const viewed = useViewed();
   const subject = useCheckinSubject();
   const runKey = viewed ? runThreadKey(viewed.address) : null;
@@ -91,7 +90,7 @@ export function ChatPane() {
       {/* A run's alone: over a check-in its steps draw the draft's pipeline. */}
       {subject === null && viewed && status === "authed" && (
         <div className="wf-hero">
-          <PipelineStack datasetName={datasetName} />
+          <PipelineStack datasetName={viewed.dataset} />
         </div>
       )}
 

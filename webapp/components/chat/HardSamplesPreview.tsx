@@ -2,7 +2,6 @@ import { type CellsResponse, type DatasetItem, HIT_SPREAD_LABELS, WALK_PLACE_LAB
 import { useViewedDashboard } from "@/lib/state/dashboard";
 import { openView } from "@/lib/state/workspace";
 import { measured } from "@/components/measurements/columns";
-import { Roster } from "@/components/measurements/Roster";
 import { DataTable, Said, type Column } from "@/components/ui";
 import { cx } from "@/lib/cx";
 
@@ -13,7 +12,7 @@ type Place = { at: number; id: number; place: WalkPlace | null; item: DatasetIte
 const placeId = (p: Place) => `${p.at}:${p.id}`;
 
 // The roster as the run walks it: the sample being scored stays in view, and a press opens Samples.
-function Walk({ roster }: { roster: CellsResponse }) {
+export function HardSamplesPreview({ roster }: { roster: CellsResponse }) {
   const { dash } = useViewedDashboard();
   const walk = dash?.walk ?? null;
   const cursor = walk?.cursor ?? -1;
@@ -102,11 +101,6 @@ function Walk({ roster }: { roster: CellsResponse }) {
       </button>
     </div>
   );
-}
-
-// A preset of the viewed unit's roster: its states are `Roster`'s, a failed re-read said above the kept rows.
-export function HardSamplesPreview() {
-  return <Roster>{(roster) => <Walk roster={roster} />}</Roster>;
 }
 
 // Each served place's mark: layout, never a word.

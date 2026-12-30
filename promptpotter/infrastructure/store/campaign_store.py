@@ -22,36 +22,22 @@ from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.cycle_config import LaidSpan
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_line import CHAIN, CYCLE, Line, each_last, last
-from promptpotter.domain.cycle_paths import CycleDir, CycleHop, CyclePath, Subject, WorkspaceDir, sibling_cycle_id
-from promptpotter.domain.cycle_state import (
-    RESOLVED_RUN,
-    CycleState,
-    LedgerSpend,
-    SpentSpan,
-    StandingRounds,
-    moves_index,
-    spans_spend,
-)
+from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject, WorkspaceDir, sibling_cycle_id
+from promptpotter.domain.cycle_state import CycleState, LedgerSpend, SpentSpan, StandingRounds, moves_index, spans_spend
 from promptpotter.domain.dashboard_rows import RunLimits
 from promptpotter.domain.export import PromptExport, parse_prompt_export
 from promptpotter.domain.hierarchy import UnreadableEntry
 from promptpotter.domain.money_admit import OnCampaign
 from promptpotter.domain.money_fold import Money
-from promptpotter.domain.phases import ProducerState, RunState, StopReason
-from promptpotter.domain.pipeline_params import NodeCall
+from promptpotter.domain.phases import RunState
 from promptpotter.domain.records import CycleRecord
-from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CutRead, CycleMintedRecord, CycleStart
+from promptpotter.domain.records.lineage import CutRead, CycleMintedRecord, CycleStart
 from promptpotter.domain.records.money import Hold, StandingBudgetRecord
-from promptpotter.domain.records.rounds import RoundEnteredRecord
-from promptpotter.domain.records.run_phase import ErrorRecord, RunPhaseRecord
-from promptpotter.domain.records.run_wiring import EvaluatorBoundRecord, PayersRecord, PipelineRead, ResolvedRunRecord
-from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.records.run_wiring import EvaluatorBoundRecord, PayersRecord
 from promptpotter.domain.run_standing import LiftLevels, lift_levels
 from promptpotter.domain.spend import Budget, keys_unnamed
 from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.holders import CycleHolder, holder_of, read_box
-from promptpotter.infrastructure.ledger import append_record
-from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
 from promptpotter.infrastructure.run_state import derive_run_state
 from promptpotter.infrastructure.store.account_spend import workspace_bank
 from promptpotter.infrastructure.store.account_trail import bank_before_removal
@@ -160,9 +146,10 @@ class CycleIndexProjection(Projection):
         self._store, self._hop = store, hop
 
     def feed(self, record: CycleRecord) -> None:
-        index = self._store.load(self._hop) if moves_index(record) else None
-        if index is not None:
-            write_json(self._store.layout(self._hop).manifest, filed_dump(index))
+        if moves_index(record):
+            with write_lock((at := self._store.layout(self._hop)).ledger):
+                if (index := self._store.load(self._hop)) is not None:
+                    write_json(at.manifest, filed_dump(index))
 
 
 class CampaignStore:
@@ -244,23 +231,6 @@ class CampaignStore:
             self._commands.ack(command_id, "applied", "its arms were banked before its run ended")
         self._commands.void([c for c in untaken if c not in banked], f"{detail} of {hop.cycle_id}")
 
-    def declare_stop(self, hop: CycleHop, stop: RunPhaseRecord, *, error: ErrorRecord | None = None) -> None:
-        """THE stop of a cycle, its run's own included: its ending, then its run boundary."""
-        # Error first, so no reader finds the ending without it.
-        self.append(hop, *([] if error is None else [error]), stop)
-        self.settle_inbox(hop)
-
-    def declare_ended(self, hop: CycleHop, reason: StopReason) -> bool:
-        """Ends a minted cycle on *reason*, where it has not ended; a vanished producer's only where its run is still
-        owed (a pause since stands). Its caller asks first that no producer holds it (`holders.py::holder_of`)."""
-        facts = self.state(hop, CycleState.facts)
-        if facts.minted is None or facts.ended is not None:
-            return False
-        if reason is StopReason.PRODUCER_VANISHED and self.run_state(hop).producer.state is not ProducerState.SILENT:
-            return False
-        self.declare_stop(hop, RunPhaseRecord.stop(reason))
-        return True
-
     def campaign_root_dir(self, campaign_id: str) -> Path:
         return campaign_root_dir_for(self._base_dir, campaign_id)
 
@@ -302,18 +272,6 @@ class CampaignStore:
 
     def _line_at(self, hop: CycleHop, line: Line[Any, Any]) -> Path:
         return self.campaign_root_dir(hop.campaign_id) if line.over.of_campaign else self.cycle_dir(hop)
-
-    def append(self, hop: CycleHop, *records: CycleRecord) -> None:
-        """*hop*'s, a run's own declarations included, through `ledger.py::append_record`: each
-        record lands under a one-shot hold of the cycle's `index.json` (and, for a run phase, its
-        `dashboard.json`), joining a run's in this process."""
-        cycle_dir = CycleDir(self.cycle_dir(hop))
-        phase = any(isinstance(record, RunPhaseRecord) for record in records)
-        append_record(
-            *records,
-            on=cycle_dir,
-            projecting=(CycleIndexProjection(self, hop), *((DashboardCheckout(cycle_dir),) if phase else ())),
-        )
 
     def load_campaign(self, campaign_id: str) -> Campaign | None:
         """Its tombstone IS the delete: a delete torn after it reads deleted, whatever the manifest says."""
@@ -519,28 +477,6 @@ class CampaignStore:
         closes = self.standing_rounds(hop, moment=None).rounds
         return lift_levels(closes[n] for n in sorted(closes))
 
-    def mint_cycle(self, hop: CycleHop, minted: CycleMintedRecord | None = None) -> None:
-        """THE mint, idempotent by content: a re-mint of what stands is a no-op, another refuses.
-        *minted* defaults to a root's, with no seed, which makes its campaign; a fork's answers its
-        campaign's delete."""
-        minted = minted or CycleMintedRecord()
-        if minted.parent is None:
-            make_dirs(self.campaign_root_dir(hop.campaign_id))
-        make_dirs(self.cycle_dir(hop))
-        held = self.state(hop, CycleState.facts).minted
-        if held is None:
-            self.append(hop, minted)
-        elif held != minted.model_copy(update={"timestamp": held.timestamp}):
-            raise ConflictError(
-                f"cycle {hop.cycle_id} is minted already, on another seed or cut",
-                code="cycle_minted_otherwise",
-                next_acts=(NextAct(kind=CommandKind.OPEN_FORK_DRAFT),),
-            )
-
-    def act(self, hop: CycleHop, act: ArmAct) -> None:
-        """decisions.md § 0009: every act on an arm is admitted; *hop* is the arm's own line."""
-        self.append(hop, ArmActRecord(act=act))
-
     def standing_rounds(self, hop: CycleHop, *, moment: Moment | None) -> StandingRounds:
         return self.state(hop, CycleState.value, moment=moment)
 
@@ -555,10 +491,6 @@ class CampaignStore:
                 next_acts=(NextAct(kind=CommandKind.START_RUN),),
             )
         return after_round + 1
-
-    def rewind_to_round(self, hop: CycleHop, after_round: int) -> None:
-        entered = self.rewind_enters(hop, after_round)
-        self.append(hop, RoundEnteredRecord(round=entered, rewound=True))
 
     def read_export(self, hop: CycleHop) -> PromptExport | None:
         """An export this build does not read is refused as one, by its path."""
@@ -718,27 +650,3 @@ class CampaignStore:
         if folded is None:
             return None
         return folded.model_copy(update={"budget": folded.budget.over(self.read_campaign_ceiling(at.campaign))})
-
-    def write_resolved_run(
-        self,
-        hop: CycleHop,
-        read: PipelineRead,
-        *,
-        experiment: dict[str, Any] | None,
-        panel_moved: bool,
-        standing_refusal: Refusal | None,
-        model_floors: dict[str, NodeCall],
-    ) -> None:
-        """Appended whenever this launch resolves other than the chain holds: its own roster, whether it moved off
-        the standing one, or what the standing roster refused (`Session.record_resolved_run`); the chain's first
-        roster stands (`STANDING_ROSTER`; the readout says either at INIT's exit)."""
-        last = self.read(hop, RESOLVED_RUN)
-        record = ResolvedRunRecord(
-            read=read,
-            experiment=experiment,
-            model_floors=model_floors,
-            panel_moved=panel_moved,
-            standing_refusal=standing_refusal,
-        )
-        if last is None or last.model_dump(exclude={"timestamp"}) != record.model_dump(exclude={"timestamp"}):
-            self.append(hop, record)

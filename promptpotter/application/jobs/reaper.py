@@ -14,7 +14,7 @@ from promptpotter.domain.phases import StopReason
 from promptpotter.infrastructure.docker_host import reap_dead_producers
 from promptpotter.infrastructure.holders import read_box
 from promptpotter.infrastructure.producer_lock import producer_path, this_producer
-from promptpotter.infrastructure.store.campaign_store import CampaignStore
+from promptpotter.infrastructure.store.cycle_log import declare_ended
 from promptpotter.infrastructure.store.io import (
     STAMP_FILE,
     Listening,
@@ -26,7 +26,7 @@ from promptpotter.infrastructure.store.io import (
 )
 from promptpotter.infrastructure.store.layout import campaigns_root_dir_for
 from promptpotter.infrastructure.store.root import Root, in_inner_tree, inner_tree_owner, inner_trees
-from promptpotter.infrastructure.store.stores import build_stores
+from promptpotter.infrastructure.store.stores import Stores, build_stores, inner_tree
 from promptpotter.shared.errors import FileUnreadableError, NotFoundError, fault_said, graceful
 from promptpotter.shared.identity import default_identity
 
@@ -60,15 +60,15 @@ def reclaim_orphan_inner_trees(root: Root) -> list[str]:
     return undeleted
 
 
-def _campaigns_of(job: Job, root: Root) -> CampaignStore:
-    """The store *job*'s hop names a cycle in: its account's, or the inner tree its workspace is the account's part of."""
+def _stores_of(job: Job, root: Root) -> Stores:
+    """The stores *job*'s hop names a cycle in: its account's, or the inner tree its workspace is the account's part of."""
     workspace = job.runs_under(root.home)
-    account = build_stores(default_identity(workspace.name), root=root).campaigns
+    account = build_stores(default_identity(workspace.name), root=root)
     if not in_inner_tree(workspace):
         return account
     if (owner := inner_tree_owner(workspace.parent)) is None:
         raise NotFoundError(f"{workspace.parent} names no cycle that owns it")
-    return account.in_inner_tree(owner)
+    return inner_tree(account, owner)
 
 
 def _end_orphans(root: Root) -> list[str]:
@@ -82,8 +82,8 @@ def _end_orphans(root: Root) -> list[str]:
             if (job := jobs.orphans().get(job_id)) is None:
                 continue
             try:
-                if job.hop is not None and (campaigns := _campaigns_of(job, root)).holder(job.hop) is None:
-                    campaigns.declare_ended(job.hop, StopReason.PRODUCER_VANISHED)
+                if job.hop is not None and (stores := _stores_of(job, root)).campaigns.holder(job.hop) is None:
+                    declare_ended(stores, job.hop, StopReason.PRODUCER_VANISHED)
             except FileUnreadableError as refusal:
                 unread.append(fault_said(refusal)[0])
                 continue

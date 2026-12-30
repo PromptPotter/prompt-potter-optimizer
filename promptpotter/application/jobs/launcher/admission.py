@@ -49,6 +49,7 @@ from promptpotter.infrastructure.holders import in_flight, read_box
 from promptpotter.infrastructure.llm.spend_book import SpendBook, draws_on
 from promptpotter.infrastructure.llm.wallet import cells_paid_by, coupon_terms, provider_send, start_keys
 from promptpotter.infrastructure.run_scope import held, scoped
+from promptpotter.infrastructure.store.cycle_log import append
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERRORS, definition_places, resolve_dataset
 from promptpotter.infrastructure.store.io import Listening
 from promptpotter.infrastructure.store.lines import derived
@@ -396,7 +397,7 @@ def _limited(stores: Stores, ask: LaunchAsk) -> None:
     assert ask.at is not None, "a launch is asked on its run"
     hop, cycle = ask.at.hop, ask.requested.only(CYCLE_AXES)
     if cycle.named or stores.campaigns.read_standing_budget(hop).pause_at_round != ask.pause_at_round:
-        stores.campaigns.append(hop, StandingBudgetRecord(budget=cycle, pause_at_round=ask.pause_at_round))
+        append(stores, hop, StandingBudgetRecord(budget=cycle, pause_at_round=ask.pause_at_round))
 
 
 def claim_place(at: CampaignCycle, opening: Opening) -> bool:
@@ -571,9 +572,9 @@ def change_budget(
         if overshoot == campaigns.read_standing_budget(hop).overshoot:
             overshoot = None
         if overshoot is not None:
-            campaigns.append(hop, StandingBudgetRecord(budget=cycle, overshoot=overshoot))
+            append(stores, hop, StandingBudgetRecord(budget=cycle, overshoot=overshoot))
         elif cycle.named:
-            campaigns.append(hop, StandingBudgetRecord(budget=cycle))
+            append(stores, hop, StandingBudgetRecord(budget=cycle))
     return overshoot is not None or campaigns.armed_budget(at) != armed
 
 
