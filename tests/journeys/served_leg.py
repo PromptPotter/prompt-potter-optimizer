@@ -58,7 +58,7 @@ from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO, StopReason, stop_reason_outcome
 from promptpotter.domain.spend import SPEND_KIND_LABELS
 from promptpotter.domain.spend_rows import BilledSpend
-from promptpotter.infrastructure.store.layout import CycleLayout, inner_cycle_ledgers
+from promptpotter.infrastructure.store.layout import OLDER_RUNS_DIR, CycleLayout, inner_cycle_ledgers
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, build_stores, inner_tree
@@ -287,7 +287,9 @@ class ServedLeg:
                     paused.append(ServedCycle(entry, moment, upto, before, [], [], book, []))
                 cycles.append(ServedCycle(entry, dashboard, own, chain, nested, own_nested, book, paused))
         home = stores.root.projects_root.parent
-        on_disk = list(home.glob("**/cycles/*/.runtime/cycle_events.jsonl"))
+        # A run set aside is kept and read by nothing (`layout.py::OLDER_RUNS_DIR`).
+        filed = home.glob("**/cycles/*/.runtime/cycle_events.jsonl")
+        on_disk = [ledger for ledger in filed if OLDER_RUNS_DIR not in ledger.parts]
         assert 0 < len(cycles) == len(on_disk), "a cycle the leg ran, the tree does not serve"
         answers = home.glob(f"**/{MEASUREMENTS_DIR}/{ArchiveFile.CELLS.folder}/*")
         verdicts = {

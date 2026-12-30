@@ -1,4 +1,4 @@
-"""Every file under the data root, by the one row that names it: what a reset does to it and the shape a landing proves."""
+"""Every file under the data root, by the one row that names it: its fate where it does not load, and its shape."""
 
 import json
 from collections.abc import Iterable
@@ -30,7 +30,7 @@ from promptpotter.domain.bank import Bank
 from promptpotter.domain.bulletin import BulletinBoard
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_events import COMMAND_LOG_ADAPTER
-from promptpotter.domain.cycle_paths import PROJECTS_DIR
+from promptpotter.domain.cycle_paths import INNER_TREES_DIR, PROJECTS_DIR
 from promptpotter.domain.free_tier_file import FREE_TIER_ADAPTER
 from promptpotter.domain.pipeline_manifest import AUTHORED_MANIFEST, CHECKIN_MANIFEST
 from promptpotter.domain.records.box import BOX_LINE
@@ -86,11 +86,16 @@ from promptpotter.infrastructure.store.io import (
     parse_yaml,
     prune_empty_dirs,
     read_bytes_optional,
-    read_lines,
     rewrite_lines,
     unlink_robust,
 )
-from promptpotter.infrastructure.store.layout import CampaignLayout, CycleLayout, campaign_cycles_dir, in_inner_tree
+from promptpotter.infrastructure.store.layout import (
+    OLDER_RUNS_DIR,
+    CampaignLayout,
+    CycleLayout,
+    campaign_cycles_dir,
+    inner_tree_owner,
+)
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile, answer_of, index_row
 from promptpotter.infrastructure.store.read_model import charge_book_fold, read_fault
 from promptpotter.infrastructure.store.ruler_store import RULER_FILE
@@ -117,6 +122,11 @@ from promptpotter.infrastructure.store.wallet_store import (
     SpentCoupons,
 )
 
+
+def _no_reader(_raw: bytes) -> None:
+    raise ValueError("a cache no code reads")
+
+
 _AUDIT = Opaque("an audit trail its writer appends and no reader parses")
 _TREE = Opaque("a file of a tree another tool owns, read by that tool alone")
 
@@ -129,9 +139,14 @@ _LANDED_STAMP = Opaque("the landing's own stamp: one this build cannot read land
 OPTIMIZER_SHADOW = Kind("optimizer manifest", _INSTALL, "optimizers/*/pipeline.yaml", _SURVIVOR, AUTHORED_MANIFEST)
 CHECKIN_SHADOW = Kind("check-in manifest", _INSTALL, "checkin/pipeline.yaml", _SURVIVOR, CHECKIN_MANIFEST)
 
+# Under an account, or at the root's top where no account holds it (`landing.py::_aside`).
+SET_ASIDE_DIR = ".unnamed"
+_SET_ASIDE = ("set aside", f"{SET_ASIDE_DIR}/**", _SURVIVOR, Opaque("what a landing did not read, but a run"))
+
 INSTALL_KINDS: tuple[Kind, ...] = (
     *rows(
         _INSTALL,
+        _SET_ASIDE,
         ("sign-in providers", _IDENTITY.provider_config.as_posix(), _SURVIVOR, TypeAdapter(ProviderConfigBundle)),
         ("blocklist", _IDENTITY.blocklist.as_posix(), _SURVIVOR, TypeAdapter(Blocklist)),
         ("blocklist audit", _IDENTITY.blocklist_audit.as_posix(), _SURVIVOR, _AUDIT),
@@ -139,13 +154,13 @@ INSTALL_KINDS: tuple[Kind, ...] = (
         ("grants audit", _IDENTITY.grants_audit.as_posix(), _SURVIVOR, _AUDIT),
         # Who an account is: its API tokens survive as its keys do.
         ("api tokens", _IDENTITY.tokens.as_posix(), _SURVIVOR, TypeAdapter(TokensFile)),
-        # What the host told every account, and what each dismissed: a wipe it warns of must not take it.
+        # What the host told every account, and what each dismissed.
         ("bulletins", _IDENTITY.bulletins.as_posix(), _SURVIVOR, TypeAdapter(BulletinBoard)),
         ("spent coupons", _IDENTITY.spent_coupons.as_posix(), _SURVIVOR, TypeAdapter(SpentCoupons)),
         ("session", (_IDENTITY.sessions_dir / "*.json").as_posix(), _CACHE, TypeAdapter(SessionData)),
-        # The app's perimeter log, 90 days deep: no account is in it, so a reset takes it.
+        # The app's perimeter log, 90 days deep: no account is in it.
         ("app visits", f"{VISIT_RECORDS_DIR}/*.jsonl", _RUN, Parsed(visit_record, VisitRecord)),
-        # Every operator notice and its outcome (`outbound.py::notify_operator`): run data, a reset takes it.
+        # Every operator notice and its outcome (`outbound.py::notify_operator`).
         ("operator notices", NOTICES_FILE, _RUN, Parsed(filed_notice, FiledNotice)),
         ("environment", ".env", _SURVIVOR, Opaque("dotenv lines the settings read")),
         ("free tier", "free_tier.yaml", _SURVIVOR, FREE_TIER_ADAPTER),
@@ -160,9 +175,10 @@ INSTALL_KINDS: tuple[Kind, ...] = (
         ("route ceilings", f"{ROUTE_ANSWERS_DIR}/*.json", _CACHE, ROUTE_ANSWER),
         # `HF_HOME`, set by `deploy-linux/install-service.sh`: the only path its unit may write.
         ("dataset fetch cache", f"{INSTALL_CACHE_DIR}/huggingface/**", _CACHE, _TREE),
+        # What an older release cached beside it, free to make again.
+        ("unread cache", f"{INSTALL_CACHE_DIR}/**", _CACHE, Parsed(_no_reader, None)),
         # Every launch's history and each step's last pass (`records/box.py`), their shapes the runs' own. No account and
-        # no money rests on it (a hold whose job it lacks is released, `holders.py::hold_released`), so a reset takes it,
-        # today's launch counts with it.
+        # no money rests on it (a hold whose job it lacks is released, `holders.py::hold_released`).
         ("box log", f"{JOBS_DIR}/{BOX_LOG_FILE}", _RUN, BOX_LINE),
         ("landed schema", f"{JOBS_DIR}/{LANDED_SCHEMA_FILE}", _MACHINE, _LANDED_STAMP),
         ("admission lock", f"{JOBS_DIR}/{ADMISSION_LOCK}", _MACHINE, HELD),
@@ -179,8 +195,6 @@ INSTALL_KINDS: tuple[Kind, ...] = (
 
 
 _DATASETS = "datasets"
-# Under an account; what belongs to none stands beside the data root, under its name and this (`landing.py::_aside`).
-SET_ASIDE_DIR = ".unnamed"
 _WS = Scope.WORKSPACE
 # The account's charge book, a survivor (a billed number is never erased unasked), its coupon's fate (a `Granted` line
 # is the face `grant.json` keeps).
@@ -209,7 +223,8 @@ ACCOUNT_KINDS: tuple[Kind, ...] = (
         ("consent trail", CONSENT_FILE, _SURVIVOR, TypeAdapter(ConsentLine)),
         ("grant", GRANT_FILE, _SURVIVOR, TypeAdapter(CouponGrant)),
         ("api keys", API_KEYS_FILE, _SURVIVOR, TypeAdapter(SealedKeys)),
-        ("set aside", f"{SET_ASIDE_DIR}/**", _SURVIVOR, Opaque("what no row named as a reset landed")),
+        _SET_ASIDE,
+        ("older run", f"{OLDER_RUNS_DIR}/**", _RUN, Opaque("what an older release made, set aside whole")),
     ),
     CHARGES,
     *rows(
@@ -289,7 +304,6 @@ WORKSPACE_KINDS: tuple[Kind, ...] = (
     *rows(
         _WS,
         ("draft", f"{_DRAFT}/{DRAFT_FILE}", _RUN, _DRAFT_SHAPE),
-        # Retired by the hold a reset takes on it, with the draft it claims.
         ("draft claim", f"{DRAFTS_DIR}/.*.claim", _RUN, HELD),
         ("workspace ledger", f"{_STATE}/events.jsonl", _RUN, LEDGER),
         # What was asked, of every subject: a loop's inbox and the trail read it, no survivor fact.
@@ -305,10 +319,6 @@ WORKSPACE_KINDS: tuple[Kind, ...] = (
 # holds an OS lock on it until the write lands (Windows: until its close): first in `KINDS`, so a
 # crashed write under a survivor's tree is never read as the survivor.
 ATOMIC_WRITE = Kind("atomic write", _INSTALL, "**/.*.tmp", Fate.RUN, Opaque("a write a crash cut short"))
-
-# What a wipe guards a file by: a live writer holds an OS lock on it (a write in flight); a run's hold
-# is its job's claim (`reset.py::holder_in_reach`), never a file under its cycle.
-LIVE_LOCKS = frozenset({ATOMIC_WRITE})
 
 _ARCHIVE_SHAPES: dict[ArchiveFile, Shape] = {
     ArchiveFile.INDEX: Parsed(index_row, tuple[str, ArchiveEntry]),
@@ -350,16 +360,20 @@ KINDS: tuple[Kind, ...] = (
 
 
 def run_owner(rel: PurePath) -> PurePath | None:
-    """The campaign or draft directory a file under a workspace lies in, an inner tree's too."""
-    owner = 3 if in_inner_tree(rel) else 2
-    if len(rel.parts) <= owner + 2 or rel.parts[owner] not in (CAMPAIGNS_DIR, DRAFTS_DIR):
+    """The account's campaign or draft directory a file lies in, a file of an inner tree in the campaign that spawned it."""
+    if len(rel.parts) < 4:
         return None
-    return PurePath(*rel.parts[: owner + 2])
+    if rel.parts[0] == INNER_TREES_DIR:
+        owner = inner_tree_owner(Path(rel.parts[1]))
+        return None if owner is None else PurePath(PROJECTS_DIR, rel.parts[2], CAMPAIGNS_DIR, owner[0].campaign_id)
+    if len(rel.parts) == 4 or rel.parts[2] not in (CAMPAIGNS_DIR, DRAFTS_DIR):
+        return None
+    return PurePath(*rel.parts[:4])
 
 
 def beside_survivors(rel: PurePath) -> bool:
     """Whether a file no row names lies where a survivor does, at an account's top or in the box's identity directory: it
-    may be one under a name an older release gave it, an account's bills among them, so no reset moves it."""
+    may be one under a name an older release gave it, an account's bills among them, so no landing moves it."""
     return rel.parent == PurePath(_IDENTITY.grants.parent) or (len(rel.parts) == 3 and rel.parts[0] == PROJECTS_DIR)
 
 
@@ -460,7 +474,8 @@ class DroppedRow(NamedTuple):
     line: str
 
 
-def _kept_rows(kind: Kind, lines: Iterable[str]) -> tuple[list[str], list[DroppedRow]]:
+def kept_rows(kind: Kind, lines: Iterable[str]) -> tuple[list[str], list[DroppedRow]]:
+    """A `Kind.drops_rows` file's rows its reader takes, and those it refuses."""
     shape = kind.shape
     assert isinstance(shape, TypeAdapter | Parsed), f"{kind.name} drops no rows: it parses none"
     kept: list[str] = []
@@ -476,16 +491,11 @@ def _kept_rows(kind: Kind, lines: Iterable[str]) -> tuple[list[str], list[Droppe
     return kept, dropped
 
 
-def unloadable_rows(path: Path, found: Found) -> list[DroppedRow]:
-    """A `Kind.drops_rows` file's rows its reader refuses: what `drop_unloadable_rows` drops."""
-    return _kept_rows(found.kind, read_lines(path))[1]
-
-
 def drop_unloadable_rows(path: Path, kind: Kind) -> list[DroppedRow]:
     """Asked again at the act, under the file's write lock, carrying what an append landed since."""
 
     def keep(lines: list[str]) -> tuple[list[str] | None, list[DroppedRow]]:
-        kept, dropped = _kept_rows(kind, lines)
+        kept, dropped = kept_rows(kind, lines)
         return (kept if dropped else None), dropped
 
     return rewrite_lines(path, keep)

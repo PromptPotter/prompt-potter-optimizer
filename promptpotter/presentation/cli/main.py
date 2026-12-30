@@ -621,16 +621,12 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "of `infrastructure/data_root.py` shapes it, and only if nothing refuses drop each cached reply and banked "
         "answer that does not, counted with the dollars it states: paid for, so no process's start drops one, and "
         "each is bought again when next needed. A dataset that does not load stays as it is and starts nothing until "
-        "it is edited. A file no row names, or any other survivor or a run file that does not load, refuses: exit 3, "
-        "nothing written. Zero spend.",
+        "it is edited. A run or an open check-in one file of which does not load is set aside whole, in its account's `older_runs/`: listed, "
+        "deletable, read by nothing. Any other run file that does not load, and any file no row names, moves into the "
+        "account's `.unnamed/`, or the root's own where it has none. A file no row names beside an account's own "
+        "files or the box's grants, any other survivor that does not load, and a live process with something to move "
+        "refuse: exit 3, nothing written. Zero spend.",
         args=(
-            Arg(
-                "--reset",
-                action="store_true",
-                help="Also drop every account's run data, whether it loads or not, and set each file no row names "
-                "aside, in its account's `.unnamed/` or in `<data root>.unnamed/` where it has none; every survivor and each cache that loads stays. One beside an "
-                "account's own files or the box's grants still refuses; so does a live run or a held draft.",
-            ),
             Arg(
                 "--dry-run",
                 dest="dry_run",
