@@ -6,25 +6,18 @@
 #
 #   update.sh                    # the tracked branch's tip
 #   update.sh v0.8.17            # a tag, branch or commit on origin — a release deploy names its tag
-#   update.sh v0.8.17 --reset    # and drop ALL run data: every campaign, cycle and draft of every
-#                                # account, the queue and today's launch counts, and set aside each file
-#                                # no data-root row names (`maintenance/landing.py::_aside`)
 #
-# With or without --reset, a landing drops each cached reply and banked answer the new code cannot read (paid
-# for, and bought again when next needed): `land-data --dry-run` counts them, with their dollars, first.
-# Accounts, terms, API keys, tokens, grants, coupons, bills, uploads and own datasets stay, byte for byte; a
-# dataset the new code cannot read stays too, and starts nothing until it is edited.
+# A landing drops each cached reply and banked answer the new code cannot read (paid for, and bought again when
+# next needed): `land-data --dry-run` counts them, with their dollars, first. A run it cannot read is set aside
+# whole, listed and unread. Accounts, terms, API keys, tokens, grants, coupons, bills, uploads and own datasets
+# stay, byte for byte; a dataset the new code cannot read stays too, and starts nothing until it is edited.
 #
 # Two roles, one file: the ENTRY (this copy) takes the target's own scripts into the new release dir and hands off
 # to them; the HANDED copy builds, then holds the deploy lock for the landing alone.
 # Exits 0 landed and healthy; 1 not landed (nothing changed, or the old release runs again) or a red health line
 # after a landing; 3 the services are stopped. Wherever they are down it prints the way back.
 set -euo pipefail
-REF=""
-RESET=""
-for arg in "$@"; do
-  if [[ "$arg" == --reset ]]; then RESET=1; else REF="$arg"; fi
-done
+REF="${1:-}"
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # deploy.config, the unit's names, checkout, data root and box key, and `as_unit`: every verb's door.
@@ -285,7 +278,7 @@ take_lock 5 || refuse "another deploy holds $deploy_lock"
 may_land
 sudo rm -rf "$COPY.new"
 # 4. The new code says, writing nothing, whether it can land the data root: every file proven to load.
-if ! dry_out="$(RELEASE="$release" as_unit land-data --dry-run ${RESET:+--reset})"; then
+if ! dry_out="$(RELEASE="$release" as_unit land-data --dry-run)"; then
   printf '%s\n' "$dry_out"
   # A box holds no CHANGELOG.md; origin serves this commit's.
   page="$(git -C "$INSTALL_DIR" remote get-url origin | sed -E 's#^([a-z]+://)?([^@/]*@)?([^:/]+)[:/]#https://\3/#; s#\.git$##')"
@@ -311,7 +304,7 @@ read_root
 if [[ -n "$changes" ]]; then
   [[ -n "$again" ]] || copy_root || refuse "the data root could not be copied to $COPY.new"
   land_rc=0
-  land_out="$(RELEASE="$release" as_unit land-data ${RESET:+--reset})" || land_rc=$?
+  land_out="$(RELEASE="$release" as_unit land-data)" || land_rc=$?
   printf '%s\n' "$land_out"
   if (( land_rc == 3 )) && [[ -z "$again" ]]; then drop_copy "-$owner" || true; fi
   (( land_rc == 0 )) || refuse "land-data exited $land_rc"

@@ -390,7 +390,9 @@ class CommandDispatcher:
     async def _on_campaign(
         self, call: CommandCall[CampaignPayload], recorded: _Recorded
     ) -> Opened[object, CampaignPayload]:
-        self.stores.campaigns.kept_campaign(call.payload.campaign_id)
+        # A run set aside is there to delete; each other act on it reads it, which refuses.
+        if call.payload.campaign_id not in self.stores.campaigns.older():
+            self.stores.campaigns.kept_campaign(call.payload.campaign_id)
         return await self._filed(Dispatched(self, call), recorded)
 
     async def _on_live_cycle(

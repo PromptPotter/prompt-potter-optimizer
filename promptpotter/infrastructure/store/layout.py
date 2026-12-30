@@ -171,6 +171,11 @@ def inner_cycle_ledgers(ledger: Path) -> list[Path]:
     return [path for root in sorted(campaigns.iterdir()) for path in cycle_ledgers(root)]
 
 
+# A run or an open check-in a landing did not read whole (`landing.py::plan_landing`): its directory, by its id, with
+# its part of each inner tree it spawned inside, so it is one directory to weigh and to delete.
+OLDER_RUNS_DIR = "older_runs"
+
+
 ROUND_GLOB = "round_*.json"
 
 

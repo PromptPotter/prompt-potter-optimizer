@@ -291,6 +291,7 @@ class UnreadableEntry(FrozenModel):
 
     campaign_id: str
     fault: str = Field(description="Why its manifest or ledger is unreadable, and its remedy.")
+    older: bool = Field(description="An older release made it: set aside whole, and deletable.")
 
 
 class LensFork(FrozenModel):
