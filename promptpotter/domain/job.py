@@ -131,6 +131,8 @@ class Job:
     granted: HeldBudget | None = None
     # Whether it was asked to open a campaign of its own, as its asked line files it.
     mints: bool = False
+    # The campaign whose runs in flight end before it starts, as its asked line files it.
+    after: str | None = None
     producer_id: str = ""
     # Its own process holds it: no second one takes it.
     taken: bool = False
@@ -153,12 +155,10 @@ class Job:
             case _:
                 assert_never(self.holder)
 
-    def landed_on(self, workspace: WorkspaceDir, campaign_id: str) -> CycleHop | None:
-        """The cycle it holds in *campaign_id*, whose ceiling it holds a share of."""
-        hop = self.hop
-        if hop is None or hop.campaign_id != campaign_id or not self.runs_in(workspace):
-            return None
-        return hop
+    def follows(self, job: Job) -> bool:
+        """Whether it waits for *job* to end, which holds a cycle of the campaign it starts *after*."""
+        on = None if job.hop is None else job.hop.campaign_id
+        return self.after is not None and (self.after, self.workspace) == (on, job.workspace)
 
     def runs_in(self, workspace: WorkspaceDir) -> bool:
         """Whether *workspace*, a directory of the home whose box log holds this job, is the one it runs in."""
@@ -199,7 +199,7 @@ class Job:
 
     @property
     def holds_spend(self) -> bool:
-        """Its reservation and its share bind the account and the campaign while this holds."""
+        """What it took of the coupon and its claim bind the account and the campaign while this holds."""
         return self.admitted and not self.released
 
     @property

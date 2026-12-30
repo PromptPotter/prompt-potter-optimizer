@@ -18,9 +18,10 @@ from promptpotter.application.release_notice import ReleaseNotice, held_release
 from promptpotter.config.paths import ACCOUNTS_LOCK, jobs_dir
 from promptpotter.config.settings import LOCK_TIMEOUT, TERMS_VERSION, settings
 from promptpotter.domain.command_kinds import CommandKind, Door, NextAct, filable
+from promptpotter.domain.money_text import LifetimeSpend
 from promptpotter.domain.records.workspace import AccountEvent, AccountEventRecord
 from promptpotter.domain.said import Tone
-from promptpotter.domain.spend import Budget
+from promptpotter.domain.spend import HOST, NO_BILLS, Budget, key_provider
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.visit_device import Device
 from promptpotter.infrastructure.identity import accounts, bulletin_board, tokens
@@ -35,7 +36,9 @@ from promptpotter.infrastructure.identity.grants import (
 from promptpotter.infrastructure.identity.oidc import OIDCSessionStore
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.registry import providers
+from promptpotter.infrastructure.llm.wallet import key_ring, start_keys
 from promptpotter.infrastructure.outbound import FiledNotice, filed_notices
+from promptpotter.infrastructure.store.account_spend import account_bill
 from promptpotter.infrastructure.store.account_trail import (
     TrailLine,
     command_line,
@@ -621,46 +624,69 @@ def delete_account(root: Root, user_id: str, *, actor: str) -> AccountDeleted:
     return AccountDeleted(user_id=user_id, kept=kept)
 
 
-# An account's own provider keys; who pays a send is `infrastructure/llm/wallet.py::paying_key`'s.
-def check_provider(provider: str) -> str:
-    if provider not in providers():
-        raise OperatorInputError(
-            f"No provider is named {provider!r}. Known: {', '.join(sorted(providers()))}.", code="unknown_provider"
-        )
-    return provider
-
-
 class AccountKey(StrictModel):
+    """One key a call may be paid on (`CampaignConfig.keys`): the account's own, or the box's."""
+
+    key: str = Field(description="`provider` or `provider/name`; the box's is `provider/host`.")
     provider: str
-    last4: str = Field(description="The key's last four characters: all that is ever served back.")
-    added_at: str
+    last4: str | None = Field(description="Its last four characters, all that is ever served back; null: the box's.")
+    added_at: str | None
+    default: bool = Field(description="A new campaign starts on it.")
+    paid: LifetimeSpend | None = Field(description="What it paid; null: the box's, whose count is the allowance's.")
+    last_sent_at: str | None = Field(description="Its latest send's end; null: none yet, or the box's.")
+    refused: bool = Field(description="Its provider turned the latest send's key away.")
 
 
-# Far above any provider's key, far below what a form field should carry.
-_KEY_CHARS = 512
-
-
-def put_account_key(stores: Stores, provider: str, secret: SecretStr) -> AccountKey:
-    """Stored as given: the provider is the one that says whether it is good, at the first send."""
-    raw = secret.get_secret_value()
-    if not raw or raw != raw.strip() or any(c.isspace() for c in raw) or len(raw) > _KEY_CHARS:
-        raise OperatorInputError(
-            f"A {provider} key is one unbroken string of at most {_KEY_CHARS} characters.", code="api_key_malformed"
+def account_keys(stores: Stores) -> list[AccountKey]:
+    """Every key a campaign of the account may name, by provider."""
+    held, start, paid = stores.api_keys.load(), start_keys(stores), account_bill(stores.charges)
+    answered, rows = stores.charges.money().answered, []
+    for key in key_ring(stores):
+        own, (at, refused), provider = held.get(key), answered.get(key, (None, False)), key_provider(key)
+        rows.append(
+            AccountKey(
+                key=key,
+                provider=provider,
+                last4=None if own is None else own.last4,
+                added_at=None if own is None else own.added_at,
+                default=key == start.get(provider, f"{provider}/{HOST}"),
+                paid=None if own is None else LifetimeSpend.of(paid.get(key, NO_BILLS)),
+                last_sent_at=at,
+                # A key replaced since is not the one refused.
+                refused=refused and own is not None and at is not None and at > own.added_at,
+            )
         )
-    held = stores.api_keys.put(check_provider(provider), secret)
-    return AccountKey(provider=provider, last4=held.last4, added_at=held.added_at)
+    return rows
+
+
+def set_account_key(stores: Stores, key: str, secret: SecretStr | None, *, default: bool) -> AccountKey:
+    """Stored as given: the provider is the one that says whether it is good, at the first send."""
+    provider = key_provider(key)
+    if secret is not None:
+        if provider not in providers() or key == f"{provider}/{HOST}":
+            said = f"No key of yours is {key!r}: name one of {', '.join(sorted(providers()))}, or `provider/name`."
+            raise OperatorInputError(said, code="unknown_provider")
+        if secret.get_secret_value().split() != [secret.get_secret_value()]:
+            raise OperatorInputError(f"A {provider} key is one unbroken string.", code="api_key_malformed")
+        stores.api_keys.put(key, secret)
+    if key not in key_ring(stores):
+        raise NotFoundError(f"Your account holds no key {key}.", code="api_key_not_held")
+    if default:
+        account_of(stores)
+        stores.users.update(lambda user: user.model_copy(update={"keys": {**user.keys, provider: key}}))
+    return next(row for row in account_keys(stores) if row.key == key)
 
 
 class RemovedKey(StrictModel):
-    """What a removal answers, its retry too: the slot it emptied, whose key is gone for good."""
+    """What a removal answers, its retry too: the id it emptied, whose key is gone for good."""
 
-    provider: str
+    key: str
 
 
-def remove_account_key(stores: Stores, provider: str) -> RemovedKey:
-    if not stores.api_keys.remove(check_provider(provider)):
-        raise NotFoundError(f"Your account holds no {provider} key.", code="api_key_not_held")
-    return RemovedKey(provider=provider)
+def remove_account_key(stores: Stores, key: str) -> RemovedKey:
+    if not stores.api_keys.remove(key):
+        raise NotFoundError(f"Your account holds no key {key}.", code="api_key_not_held")
+    return RemovedKey(key=key)
 
 
 class TokenEntry(StrictModel):

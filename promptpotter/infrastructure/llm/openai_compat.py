@@ -15,7 +15,7 @@ from promptpotter.domain.failures import MIN_CONTENT_CHARS, RETRY_CLEAN_REASK, R
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
 from promptpotter.domain.pipeline_schema import sent_effort
 from promptpotter.domain.round_audit import RepairAttempt
-from promptpotter.domain.spend import KEY_SOURCE_LABELS, TokenAccount
+from promptpotter.domain.spend import TokenAccount, key_said
 from promptpotter.infrastructure.llm import send_pacing
 from promptpotter.infrastructure.llm.base import (
     WIRE_TIMEOUT_S,
@@ -435,7 +435,7 @@ class OpenAICompatibleClient:
                             booked = booked.plus(admission.booked)
                             refused = {
                                 ErrorCategory.PROVIDER_CREDIT: "refused the call for lack of credit",
-                                ErrorCategory.KEY_REJECTED: f"rejected the {KEY_SOURCE_LABELS[ask.paid_by]}",
+                                ErrorCategory.KEY_REJECTED: f"rejected the {key_said(ask.paid_by)}",
                             }
                             if outcome.failure in refused:
                                 raise SendRefusedError(

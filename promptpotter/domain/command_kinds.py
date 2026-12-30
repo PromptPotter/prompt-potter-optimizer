@@ -270,7 +270,7 @@ class CommandKind(StrEnum):
         CAMPAIGN_BUDGET_CAP,
         anyone("set-limits"),
         True,
-        follow_up="A raised ceiling goes to the campaign's live cycles, else to its next resume; a compared root "
+        follow_up="The run it is pressed on, or its next resume, draws on the raised ceiling; a compared root "
         "leaves its comparison only when a ceiling moved. Armed now:\n{said}",
         on_inner=INNER_LIMITS_REFUSAL,
         act="change the run's limits",

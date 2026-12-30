@@ -255,7 +255,7 @@ def run_stop_record(
     limits = session.store.campaigns.run_limits(session.at)
     assert limits is not None, "a run stops on the wiring it declared"
     meter, budget = ceiling_meter(session.purpose), limits.budget
-    # Its job's claim of the cycle at its share, which its book reads live; none lands before admission's.
+    # Its job's claim of the cycle at its purse, which its book reads live; none lands before admission's.
     held = None if job_id is None else session.store.campaigns.claim(session.hop, job_id)
     store = session.store
     cycle, campaign = spend_counts(store.campaigns, store.charges, session.hop, meter)
@@ -264,7 +264,7 @@ def run_stop_record(
         cycle=cycle,
         campaign=campaign,
         cap=Budget(usd=budget.usd, tokens=budget.tokens),
-        share=Budget() if held is None else held.bound.only(MONEY_AXES),
+        purse=Budget() if held is None else held.bound.only(MONEY_AXES),
         resume_holds=resume_holds,
     )
     cause, detail = end.cause, end.detail

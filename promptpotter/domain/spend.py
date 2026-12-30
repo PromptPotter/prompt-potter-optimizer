@@ -190,14 +190,38 @@ SPEND_KIND_LABELS: Worded[TokenUsageKind, str] = Worded(
 if set(SPEND_KIND_LABELS) != set(get_args(TokenUsageKind.__value__)):
     raise RuntimeError("SPEND_KIND_LABELS is out of step with TokenUsageKind (domain/spend.py)")
 
-# Whose wallet a send drew: the box's key under the account's coupon, or the account's own key.
-KeySource = Literal["host", "user"]
-KEY_SOURCE_LABELS: Worded[KeySource, str] = Worded({"host": "host key", "user": "own key"})
+# The key a send drew: `HOST`, the box's under the account's coupon, else the id of the account's own (`key_id`).
+KeySource = str
+HOST: KeySource = "host"
 
 
 def draws_coupon(paid_by: KeySource | None) -> bool:
     """THE test of whether a send counts against the host's coupon; ``None`` is a replay no key paid."""
-    return paid_by == "host"
+    return paid_by == HOST
+
+
+def key_said(paid_by: KeySource) -> str:
+    return "host key" if draws_coupon(paid_by) else f"own key {paid_by}"
+
+
+def key_provider(key: str) -> str:
+    """The provider of the key *key* names: `provider`, `provider/name`, or the box's own, `provider/host`."""
+    return key.partition("/")[0]
+
+
+def seat_keys(laid: Mapping[str, str]) -> dict[str, str]:
+    """What an L4 cell's inner campaign pays on where it names none: its outer's providers, under the key the outer
+    lays on the cells (`backend`), a node's on that optimizer node."""
+    on_cells = {key_provider(key): key for place, key in laid.items() if place == "backend"}
+    nodes = {place.replace("backend/", "optimizer/", 1): key for place, key in laid.items() if "backend/" in place}
+    return {place: key for place, key in laid.items() if place == key_provider(key)} | on_cells | nodes
+
+
+def key_named(laid: Mapping[str, str], place: str, provider: str) -> str | None:
+    """THE key *laid* (`CampaignConfig.keys`) names for a call at *place* (`CallLabel.place`): its node's, its part's,
+    then its provider's, each paying only its own provider's sends."""
+    at = (laid.get(where, "") for where in (place, place.partition("/")[0], provider))
+    return next((key for key in at if key_provider(key) == provider), None)
 
 
 # `search_incurred` is a controlled arm's budget: no sibling's cache or bench pass moves it.
@@ -230,12 +254,12 @@ class Budget(FrozenModel):
     seconds are what each root's money bought, and differ by root."""
 
     usd: Annotated[NonNegativeWireFloat | None, LIFTED] = Field(
-        default=None, description="The campaign's USD, in its ceiling meter: one book its live cycles share."
+        default=None, description="The campaign's USD, in its ceiling meter: one book its runs draw on."
     )
     tokens: Annotated[WireInt | None, LIFTED] = Field(
         default=None,
         ge=0,
-        description="The campaign's billed tokens, shared like `usd`; the axis that still binds "
+        description="The campaign's billed tokens, drawn on like `usd`; the axis that still binds "
         "where a model has no rate on file.",
     )
     rounds: Annotated[WireInt | None, LIFTED] = Field(
@@ -435,7 +459,7 @@ class SpendCount(FrozenModel):
         return SpendCount(**{part: mine.plus(getattr(other, part)) for part, mine in self})
 
 
-#: The book a cap reads its used figure off: the campaign's ceiling its live cycles share, this
+#: The book a cap reads its used figure off: the campaign's ceiling its runs draw on, this
 #: cycle's closed rounds, or this launch's clock, afresh at every launch.
 CapBook = Literal["campaign", "cycle", "launch"]
 
@@ -501,13 +525,10 @@ class CellPrice(FrozenModel):
     cells: int = Field(description="Archive rows the means are over.")
 
 
-# The campaign's: one book its live cycles share. The rest bind one cycle (`rounds`) or launch.
+# The campaign's: one book its runs draw on. The rest bind one cycle (`rounds`) or launch.
 MoneyAxis = Literal["usd", "tokens"]
 MONEY_AXES = frozenset(get_args(MoneyAxis))
 CYCLE_AXES = frozenset({"rounds", "wall_clock_s"})
-# What the coupon reserves of a run per axis its ceiling caps, at most the coupon's room: a run past
-# a reserve this sized is past its own ceiling (`SpendBook.reserve_is_own`), not the allowance.
-RESERVE_PER_CEILING = 2
 
 
 def cycle_axes_only(budget: Budget) -> Budget:
@@ -532,8 +553,8 @@ class HeldBudget(FrozenModel):
     admitted: Budget
     # The registry job holding its reservation.
     job_id: str
-    # Its share of the campaign's ceiling as admitted.
-    share: Budget
+    # The campaign's ceiling as composed at its admission, which one filed on the book since lies over.
+    ceiling: Budget
 
 
 class Bills(NamedTuple):
@@ -698,7 +719,6 @@ class Spend[K: BookKey | LineKey | KindKey](dict[K, Bills]):
         return self.where(lambda key: not key.nested)
 
     def of(self: Spend[BookKey], payer: KeySource) -> Bills:
-        """The host's key draws the coupon, the account's own never."""
         return self.where(lambda key: key.payer == payer).incurred
 
     def priced(self, meter: CeilingMeter) -> Bills:

@@ -2,9 +2,8 @@
 under its sends out, and a metered account whose sends report no cost."""
 
 import re
-from collections import defaultdict
 from pathlib import Path
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 from offline_run import CAPPED, UNPRICED, _jsonl, data_root, leg_ledger
 
@@ -17,97 +16,63 @@ from promptpotter.infrastructure.store.wallet_store import CHARGES_FILE
 
 
 class _Capped(NamedTuple):
-    """A capped leg's book walked as its cap counts it: the cap, what it counted at the set-aside's last release,
-    the dearest bill, each send's hold by key, the sends out at the last admission and as the cap moved (with what
-    it counted then), and the stop: its reason, its round and whether it lay inside it."""
+    """A capped leg's book walked as its cap counts it: the cap, the most it took once lowered (what settled, what is set
+    aside and each send out at its hold), what it had counted at the set-aside's last release, the dearest hold, how many
+    sends were out as the cap moved, and the stop: its reason, its round and whether it lay inside it."""
 
     cap: float
+    most: float
     counted: float
     dearest: float
-    sends: dict[str, dict[str, Any]]
-    last: list[str]
-    owed: dict[tuple[str, str], float]
-    under: list[str]
-    then: float
+    under: int
     reason: str
     at: int
     inside: bool
 
-    def said(self, who: str = "potter") -> str:
-        holding = sum(self.sends[h]["bound"]["usd"] for h in self.under)
-        last = self.sends[self.last[-1]]["resource"]
-        return (
-            f"{who}: a cap lowered to ${self.cap:.4f} as {len(self.under)} sends out held ${holding:.4f} over "
-            f"${self.cap - self.then:.4f} of room, {self.reason} {'inside' if self.inside else 'after'} round "
-            f"{self.at} as its search counted ${self.counted:.4f} with the bench's set-aside, "
-            f"{self.counted - self.cap:+.4f} on the cap (its dearest bill ${self.dearest:.4f}); the {len(self.last)} "
-            f"sends out at its last admission, the last a {last} send, counted "
-            f"{', '.join(f'{p}/{k} ${usd:.4f}' for (p, k), usd in self.owed.items())}"
-        )
-
 
 def _capped(workspace: Path) -> _Capped:
-    """A send counts its bill, or the bound it holds where nothing priced it; one its job closed unbilled, nothing."""
+    """A send counts its hold while it is out, then its bill, or that hold where nothing priced it."""
     ledger = leg_ledger(workspace)
     ended = [r for r in ledger if r.get("record_type") == "run_phase"][-1]
     reason = ended["state"].get("stop_reason")
     at, inside = stopped_at(ledger, StopReason.SPEND_BUDGET) if reason == StopReason.SPEND_BUDGET else (0, False)
     jobs: set[str] = set()
-    sends: dict[str, dict[str, Any]] = {}
-    counts: dict[str, float] = {}
-    billed: list[float] = []  # what each bill states in dollars: one no price states, nothing
+    holds: dict[str, float] = {}
+    counts: dict[str, float] = {}  # each send as it counts now
     aside: dict[str, float] = {}
-    out: list[str] = []
-    admitted: list[list[str]] = []  # the sends out once each admission is, in order
-    moved: tuple[list[str], float] | None = None  # as the cap moved: the sends out, and what it counted
-    stop: tuple[float, int] = (0.0, 0)  # at the set-aside's last release: what the cap counted, the admissions
+    out: set[str] = set()
+    under, most, counted = 0, 0.0, 0.0
     (book,) = (data_root(workspace) / PROJECTS_DIR).glob(f"*/{CHARGES_FILE}")
     for record in _jsonl(book):
         key = record["hold_id"]
         match record["record_type"]:
             case "hold" if record["resource"] is None and key in jobs:
-                moved = (list(out), sum(counts.values()) + sum(aside.values()))
+                under = len(out)
             case "hold" if record["resource"] is None:
                 jobs.add(key)
             case "hold" if record["node"] is None:
                 aside[key] = record["bound"]["usd"]
             case "hold":
-                sends[key] = record
-                out.append(key)
-                admitted.append(list(out))
-            case "bill" if key in sends:
-                usd = record["price"]["usd"]
-                counts[key] = sends[key]["bound"]["usd"] if usd is None else usd
-                billed.append(0.0 if usd is None else usd)
-                out.remove(key)
+                holds[key] = counts[key] = record["bound"]["usd"]
+                out.add(key)
+                if under:
+                    most = max(most, sum(counts.values()) + sum(aside.values()))
+            case "bill" if key in holds:
+                if (usd := record["price"]["usd"]) is not None:
+                    counts[key] = usd
+                out.discard(key)
             case "release" if key in aside:
-                stop = (sum(counts.values()) + aside.pop(key), len(admitted))
-            case "release":
-                out = [h for h in out if sends[h]["parent"] != key]
-    counted, searched = stop
-    last = admitted[searched - 1]
-    owed: defaultdict[tuple[str, str], float] = defaultdict(float)
-    for h in last:
-        owed[sends[h]["key_source"], sends[h]["resource"]] += counts.get(h, 0.0)
-    under, then = moved or ([], 0.0)
-    cap = ended["spend"]["cap"]["usd"]
-    return _Capped(cap, counted, max(billed), sends, last, owed, under, then, reason, at, inside)
+                counted = sum(counts.values()) + aside.pop(key)
+    return _Capped(ended["spend"]["cap"]["usd"], most, counted, max(holds.values()), under, reason, at, inside)
 
 
-def test_a_cap_lowered_under_calls_out_stops_past_it_by_at_most_its_last_admission(legs: Legs) -> None:
-    """The search stops `spend_budget` inside a round once what settled, with the bench pass's
-    set-aside, reaches the cap, short of it by less than its dearest bill, past it by at most what
-    the sends out at its last admission count. No proof unless a stop on what a call
-    out may cost could have tripped: the cap moved with two or more sends out, holding more than the
-    room on what settled (`offline_run.py::capping`)."""
+def test_a_cap_lowered_under_calls_out_is_never_passed(legs: Legs) -> None:
+    """The search stops `spend_budget` inside a round, short of the lowered cap by less than one call may cost, and no
+    send went out past it. No proof unless the cap moved with two or more sends out (`offline_run.py::capping`)."""
     run = _capped(legs("potter", CAPPED))
-    assert run.reason == StopReason.SPEND_BUDGET, f"potter: a cap lowered under calls out ended {run.reason}"
-    said, past = run.said(), run.counted - run.cap
-    holding = sum(run.sends[h]["bound"]["usd"] for h in run.under)
-    assert len(run.under) > 1 and holding > run.cap - run.then, (
-        f"{said} -- NO stop on what a call out may cost could trip"
-    )
-    assert run.inside and -past < run.dearest and past <= sum(run.owed.values()) + 1e-9, f"{said} -- NOT AS CAPPED"
+    assert run.reason == StopReason.SPEND_BUDGET and run.under > 1, f"potter: NOT CAPPED UNDER CALLS OUT, {run}"
+    assert run.inside and run.most <= run.cap + 1e-9, f"potter: PAST ITS CAP, {run}"
+    assert 0 <= run.cap - run.counted + 1e-9 < run.dearest, f"potter: STOPPED WITH ROOM FOR A CALL, {run}"
 
 
 def test_a_metered_accounts_sends_are_priced_off_their_hosts_listed_row_never_billed(legs: Legs) -> None:

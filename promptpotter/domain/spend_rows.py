@@ -14,7 +14,6 @@ from promptpotter.domain.money_text import (
     metered_line,
     rate_priced_text,
     replay_text,
-    usd_above,
     usd_text,
 )
 from promptpotter.domain.spend import (
@@ -182,44 +181,46 @@ class StopSpend(FrozenModel):
     cycle: SpendCount
     campaign: SpendCount
     cap: Budget
-    # This cycle's part of the caps, what its run's book bound at the stop.
-    share: Budget
+    # What its run joined its campaign with, none where it drew on the caps.
+    purse: Budget
     # What a resume holds before its first cell (`bench/cycle.py::Cycle.resume_holds`); null where that is not known.
     resume_holds: MeterAmount | None = None
 
     def counted_words(self, kept: MeterAmount) -> str:
-        """A spent share's stop, in the count it files, by part, on every axis the share bounds, and what of it the
-        bench *kept* from the search."""
-        said = count_text(self.cycle, CEILING_METER_LABELS[self.meter], on=self.share)
-        aside = budget_text(Budget(**dict(kept)), on=self.share)
+        """A spent purse's stop, in the count it files, by part, on every axis it bounds, and what of it the bench *kept*
+        from the search."""
+        own, meter = bool(self.purse.named), CEILING_METER_LABELS[self.meter]
+        on, count = (self.purse, self.cycle) if own else (self.cap, self.campaign)
+        said = count_text(count, meter, on=on)
+        aside = budget_text(Budget(**dict(kept)), on=on)
         kept_said = "" if kept == NOTHING_METERED else f"; the search left {aside} of it to the winner's held-out rows"
-        return f"the cycle's {budget_text(self.share)} share counted {said}{kept_said}"
+        return (
+            f"the {'budget its run brought' if own else 'campaign cap'} of {budget_text(on)} counted {said}{kept_said}"
+        )
 
     def raise_words(self) -> str:
-        """The cap a resume runs another cell under, on each axis used up once it holds what it holds before one: the
-        share admits a send of any bound while any of it is left. Not known where a count is, or where no cap is
-        used up, so another bound stopped it."""
+        """The cap a resume runs another cell under, on each axis it bounds: past what the campaign counts and what a
+        resume holds before a cell, its next call must fit whole. Not known where a count is."""
         cap, holds = self.cap, self.resume_holds or MeterAmount()
         taken = self.campaign.billed.plus(self.campaign.unreported).plus(holds)
-        if (left := cap.less(taken)) is None or not left.run_out:
+        if (left := cap.less(taken)) is None:
             return "the cap a resume needs to run another cell is not known"
-        named = Budget(
-            usd=usd_above(taken.usd_amount) if "usd" in left.run_out else None,
-            tokens=taken.token_amount + 1 if "tokens" in left.run_out else None,
-        )
+        if self.purse.named and not left.run_out:
+            return f"a resume draws on the {budget_text(left, on=cap)} the campaign's cap has left"
         again = (
             ""
             if holds == NOTHING_METERED
-            else f", {budget_text(Budget(**dict(holds)), on=named)} of it set aside for the bench again,"
+            else f", {budget_text(Budget(**dict(holds)), on=cap)} of it set aside for the bench again,"
         )
-        return f"a cap of {budget_text(named)} or more{again} lets a resume run another cell"
+        need = budget_text(Budget(**dict(taken)), on=cap)
+        return f"a cap past {need}{again} by the most its next call may cost lets a resume run another cell"
 
     def meter_lines(self) -> list[str]:
         """The metered line, the cycle's count, then a line per cap the CAMPAIGN's count (every
         cycle's book) is set against."""
         meter, cap = self.meter, self.cap
         counted = self.campaign.counted
-        lines = [metered_line(meter, count=self.cycle, cap=cap, share=self.share)]
+        lines = [metered_line(meter, count=self.cycle, cap=cap, purse=self.purse)]
         if cap.usd is not None:
             said = meter_text(meter, self.campaign)
             lines.append(f"campaign cap {counted_usd_text(counted.usd)} of {usd_text(cap.usd)} ({said})")

@@ -76,7 +76,7 @@ from promptpotter.application.session import Launch, Session
 from promptpotter.application.views.readout import checkin_readout
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.campaign import CampaignCycle, Optimize
+from promptpotter.domain.campaign import CampaignCycle, Optimize, ceiling_meter
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, ConfigPatch
 from promptpotter.domain.command_effects import LaunchAnswer, LaunchedJob
 from promptpotter.domain.command_kinds import Door
@@ -275,7 +275,8 @@ class _Fork(_Start[ForkCyclePayload]):
         laid = fork_lay(stores, parent, payload)
         sends = sends_on(stores, laid.config, CONNECTORS.get(parent.campaign.connector))
         armed, declared = stores.campaigns.read_campaign_ceiling(parent.campaign), laid.config.optimization.budget
-        return parent, laid, LaunchAsk(None, parent.campaign, declared, sends, armed, payload.budget)
+        ask = LaunchAsk(None, parent.campaign, declared, sends, armed, payload.budget, supersedes=payload.keep_rounds)
+        return parent, laid, ask
 
     @asynccontextmanager
     async def planned(self) -> AsyncIterator[list[Planned]]:
@@ -357,13 +358,13 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
             for plan in plans:
                 refuse_untasked(plan, owed=(owed := description_owed(plan, self.task_text)))
                 config = effective_config(plan.spec, self.stores.root)
+                declared, meter = config.optimization.budget, ceiling_meter(plan.purpose)
                 sends = sends_on(self.stores, config, plan.session.backend_client.connector)
-                ask = LaunchAsk(
-                    None, None, config.optimization.budget, sends, requested=requested, pause_at_round=steps
-                )
+                ask = LaunchAsk(None, None, declared, sends, requested=requested, pause_at_round=steps, meter=meter)
                 # One call frames each root that owes it.
                 if owed is not None and drafted is None and all(each.ask.call is None for each in planned):
-                    ask = ask._replace(call=await checkin_ask(_framing_asked(plan.session, owed), self.stores))
+                    framing = _framing_asked(plan.session, owed)
+                    ask = ask._replace(call=await checkin_ask(framing, plan.session.store, config.keys))
                 planned.append(Planned(plan, ask, opened))
             yield planned
 
@@ -376,7 +377,7 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
         if (payer := next((each for each in planned if each.ask.call is not None), None)) is None:
             yield planned
             return
-        stores, session, task_text = self.stores, payer.plan.session, self.task_text
+        stores, session, task_text = payer.plan.session.store, payer.plan.session, self.task_text
         dataset, draft_id = session.measured_dataset, None
         call, description = payer.ask.call, description_owed(payer.plan, task_text)
         assert call is not None and description is not None, "a root asks the call its description owes"
@@ -386,7 +387,7 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
                 if not framing:
                     paid.enter_context(stores.drafts.discarding(draft_id := mint_draft_id()))
                     make_dirs(stores.drafts.draft_dir(draft_id))
-                    async with paid_call(stores, call):
+                    async with paid_call(stores, call, keys=payer.plan.cycle.config.keys):
                         framing = await _decomposed(session, draft_id, description)
                     framing.check_budget(source=f"the framing of {'its task text' if task_text else dataset}")
                     if not task_text:
