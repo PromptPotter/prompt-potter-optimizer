@@ -132,7 +132,8 @@ A new field goes to one of these three, by that rule.
      Steer & fork draft edited.
    - The prefs go in its device scope.
    - It never holds a measurement, a mask or a lens.
-4. **Local state**, for an uncommitted form draft only.
+4. **Local state**, for a field's text until it commits. A check-in is its server draft, the roots and limits of its
+   start included.
 
 Around these four:
 - **The mask is derived**: the address's lens, else the served mask.

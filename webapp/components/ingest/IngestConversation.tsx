@@ -8,7 +8,7 @@ import {
 import { read } from "@/lib/api/reads";
 import { wordKeys } from "@/lib/api/words";
 import { ELAPSED_TICK_MS } from "@/lib/cadence";
-import { startAsk, stepAnswer, type FieldSchema } from "@/lib/derivations";
+import { stepAnswer, type FieldSchema } from "@/lib/derivations";
 import { useConnector } from "@/lib/hooks/useConnector";
 import { readyData, shownData, useRead } from "@/lib/hooks/useRead";
 import { useRegistry } from "@/lib/hooks/useRegistry";
@@ -27,7 +27,7 @@ import {
   usePress,
 } from "@/components/ui";
 import { DatasetPreview } from "./DatasetPreview";
-import { SchemaFields, patchAt, setIn, type Commit } from "./SchemaFields";
+import { SchemaFields, patchAt, type Commit } from "./SchemaFields";
 import { ComposerTools } from "./ComposerTools";
 import { SetupStep } from "./SetupStep";
 import { PipelineSetupSection, pipelineLabel } from "./PipelineSetupSection";
@@ -223,24 +223,19 @@ function ReadyBlock() {
   const health = readyData(
     useRead(draft ? read("backend-health", { backend_id: draft.pipeline.connector }) : null),
   );
-  const form = draft ? flow.startForm(draft) : null;
-  // What Start posts: the press served for the form as it stands, none until that answer lands. An origin with
-  // gaps mints nothing, so none is asked for.
+  // An origin with gaps mints nothing, so no preview of its Start is asked for.
   const previewed = useRead(
-    draft?.readiness.complete && form ? read("draft-start-preview", { draft_id: draft.draft_id }, startAsk(form)) : null,
+    draft?.readiness.complete ? read("draft-start-preview", { draft_id: draft.draft_id }) : null,
   );
   const start = readyData(previewed);
-  const press = start?.press ?? null;
   // Start sits right below the refusal, so scrolling to it shows both.
   const startRef = useRef<HTMLButtonElement>(null);
   const failure = flow.failure;
-  const starting = usePress(() => {
-    if (press !== null) flow.startFromReady(press);
-  });
+  const starting = usePress(flow.startFromReady);
   useEffect(() => {
     if (failure) startRef.current?.scrollIntoView({ block: "nearest" });
   }, [failure]);
-  if (served === null || draft === null || form === null) return null;
+  if (served === null || draft === null) return null;
   const turn = served.resolution;
   // `blocked` mirrors the two served gates, the origin's and the allowance's at the declared budget.
   const { complete: ready, gaps } = draft.readiness;
@@ -253,12 +248,9 @@ function ReadyBlock() {
   // A gap a proposal above answers is settled there, by its Apply: its step stays closed.
   const gapped = new Set<Step | null>(gaps.filter((g) => !offered.some((o) => o.field === g.field)).map((g) => g.step));
   const steps = (draft.setup_schema as FieldSchema).properties ?? {};
-  const { roots } = form.compared;
-  const runValues = { ...draft, ...form.launch };
-  const commit: Commit = (path, value, writeOnly) => {
-    if (writeOnly) flow.editStartForm(draft, (f) => ({ ...f, launch: setIn(f.launch, path, value) }));
-    else flow.applyPatch(patchAt(path, value));
-  };
+  const { roots } = draft.held.start;
+  const runValues = { config: draft.config, start: draft.held.start };
+  const commit: Commit = (path, value) => flow.applyPatch(patchAt(path, value));
 
   return (
     <div className="chat-msg ai">
@@ -286,8 +278,8 @@ function ReadyBlock() {
         <OptimizerSetupSection />
         {pipeline && (
           <RootsEditor
-            value={form.compared}
-            onChange={(compared) => flow.editStartForm(draft, (f) => ({ ...f, compared }))}
+            held={draft.held}
+            onEdit={flow.applyPatch}
             base={pipeline.optimizer}
             setup={pipeline.optimizer_setup}
             previewed={previewed}
@@ -352,7 +344,7 @@ function ReadyBlock() {
         ref={startRef}
         type="button"
         className="chat-cta-btn"
-        disabled={blocked || flow.busy || press === null}
+        disabled={blocked || flow.busy || !start?.press}
         aria-describedby={blocked ? blockersId : undefined}
         {...starting}
       >

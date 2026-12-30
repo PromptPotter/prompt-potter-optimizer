@@ -207,7 +207,7 @@ _ROOT_COLUMNS = (
 
 def start_costs(read: StartPreview) -> str:
     """What the press costs, and each of its named roots priced."""
-    lines = [read.costs or "", *(f"Left out: {said_text(field)}" for field in read.unsent)]
+    lines = [read.costs or ""]
     if read.unpriced is not None:
         lines.append(f"No measured price: {read.unpriced.message}")
     if read.price is not None:

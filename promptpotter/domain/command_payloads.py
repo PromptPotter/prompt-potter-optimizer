@@ -6,11 +6,9 @@ import json
 import re
 from collections import ChainMap
 from collections.abc import Mapping
-from functools import partial
-from typing import Annotated, Any, ClassVar, Literal, Self, get_args
+from typing import Annotated, Any, ClassVar, get_args
 
 from pydantic import (
-    AfterValidator,
     ConfigDict,
     Field,
     JsonValue,
@@ -25,10 +23,9 @@ from promptpotter.domain.bulletin import BULLETIN_TEXT_CHARS
 from promptpotter.domain.campaign import RootName
 from promptpotter.domain.campaign_config import ConfigPatch, refuse_past
 from promptpotter.domain.command_kinds import CommandKind
-from promptpotter.domain.cycle_paths import CycleAddress, CycleHop, CyclePath, RootAddress, Subject
+from promptpotter.domain.cycle_paths import CYCLE_ADDRESS_CHARS, CycleAddress, CycleHop, CyclePath, Subject
 from promptpotter.domain.dataset_name import DatasetName
-from promptpotter.domain.draft_edit import EditDraftPatch, UploadedFile
-from promptpotter.domain.opt_search_point import NodePrompt
+from promptpotter.domain.draft_edit import EditDraftPatch, LookaheadPress, RootStart, StartAsked, UploadedFile
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.scoring import MAX_PASS_ROWS
@@ -41,7 +38,6 @@ from promptpotter.shared.named_rows import require_own_docstring
 PayloadDatasetName = Annotated[DatasetName, Field(min_length=1, max_length=64)]
 
 # The longest cycle address: a chain of `store/lineage_queries.py::MAX_CYCLE_DEPTH` hops, each of two ids.
-CYCLE_ADDRESS_CHARS = 1024
 
 # The longest command id a door sends or names; `CommandCall` mints a uuid's 36.
 COMMAND_ID_CHARS = 64
@@ -184,41 +180,6 @@ class SkipSearchpointPayload(LoopPayload, kind=CommandKind.SKIP_SEARCHPOINT):
 
 class PauseCyclePayload(ReasonedPayload, LoopPayload, kind=CommandKind.PAUSE):
     """Ask a running cycle to stop at its next checkpoint; it resumes from there."""
-
-
-# `max` names the backend's ceiling, resolved at each cell, so it moves with the ceiling.
-type LookaheadCells = Annotated[WireInt, Field(ge=1)] | Literal["max"]
-# `all` names every candidate still walking, however many the round has left.
-type LookaheadAbreast = Annotated[WireInt, Field(ge=1)] | Literal["all"]
-
-
-class LookaheadPress(StrictModel):
-    """How many cells ahead each candidate sends, how many candidates send at once, and whether
-    that stands every round."""
-
-    cells: LookaheadCells = Field(
-        description="Samples per candidate: 1 is one at a time; `max` holds as many as the backend "
-        "admits, wherever its ceiling moves."
-    )
-    abreast: LookaheadAbreast = Field(
-        default=1,
-        description="Candidates at once, counted from the one deciding in walk order: 1 sends "
-        "ahead for that one alone; `all` for every candidate still walking.",
-    )
-    auto: bool = Field(default=False, description="This press stands every round, until pressed off.")
-
-    @property
-    def armed(self) -> bool:
-        """False on a disarm: one at a time on both axes, this round only."""
-        return self.auto or self.cells != 1 or self.abreast != 1
-
-    @property
-    def max_speed(self) -> bool:
-        return self.cells == "max" and self.abreast == "all"
-
-
-UNARMED = LookaheadPress(cells=1)
-MAX_SPEED = LookaheadPress(cells="max", abreast="all")
 
 
 class SetSampleLookaheadPayload(LookaheadPress, LoopPayload, kind=CommandKind.SET_SAMPLE_LOOKAHEAD):
@@ -542,82 +503,17 @@ SET_GRAMMAR = "PATH=VALUE"
 ROOT_GRAMMAR = f"LABEL[:from=ADDRESS][,{SET_GRAMMAR}…]"
 
 
-class RootStart(StrictModel):
-    """One root a start mints: what its campaign calls it, what it starts from, and what it lays over that, last. The
-    split, the seed, the budget, the stopping rule and the evaluator are the act's, so no root holds one."""
-
-    label: RootName
-    from_: RootAddress | None = Field(
-        default=None,
-        max_length=CYCLE_ADDRESS_CHARS,
-        description="Null starts from the dataset. A campaign's address brings that root's origin and treatment; a "
-        "candidate's brings its prompts and pipeline values, laid as a fork lays them.",
-    )
-    origin_prompts: dict[str, NodePrompt] = Field(
-        default_factory=dict, description="Its origin's prompts, each prompt node it names whole."
-    )
-    config: Annotated[ConfigPatch, AfterValidator(partial(refuse_past, "root"))] = Field(
-        default=ConfigPatch(),
-        description="Its `optimization`'s `optimizer`, `nodes` and `arm_gate`; any other path is refused.",
-    )
-
-    @property
-    def lays(self) -> bool:
-        return bool(self.origin_prompts or self.config.stated)
-
-
-class RootsPayload(LaunchPayload):
-    """A launch that mints the roots of a campaign, all admitted or none."""
-
-    cli_spellings: ClassVar[Mapping[str, str]] = {"roots": "--root", "into": "--into"}
-    roots: list[RootStart] = Field(
-        default_factory=list,
-        max_length=16,
-        description="Two or more are one comparison, each on the act's budget and graded on one bench set. One from a "
-        "root with nothing laid over it is a copy: that root's own declaration and start, on the next draw.",
-    )
-    into: RootName | None = Field(
-        default=None,
-        description="The campaign its roots join, by name; it needs a named root. Null: a copy joins its source's, any "
-        "other named root a campaign named for this act.",
-    )
-    budget: Budget = Field(
-        default=Budget(),
-        description="Each root's own: it spends up to it on its own book. An axis left out is the dataset's.",
-    )
-
-    @property
-    def copies(self) -> bool:
-        """One root from another with nothing laid over it: its source's declaration, whole."""
-        return False
-
-    @model_validator(mode="after")
-    def _roots_are_one_act(self) -> Self:
-        labels = [root.label for root in self.roots]
-        if len(set(labels)) != len(labels):
-            raise ValueError("a label names one root")
-        if len(self.roots) > 1 and self.lookahead is not None:
-            raise ValueError("the roots of one act start one at a time; press each root's own look-ahead")
-        return self
-
-    @model_validator(mode="after")
-    def _joins_by_a_named_root(self) -> Self:
-        if self.into is not None and not self.roots:
-            raise ValueError("`into` names the campaign its roots join: name a root")
-        return self
-
-
-class StartCheckinPayload(RootsPayload, DraftPayload, kind=CommandKind.START_CHECKIN):
-    """The draft says what the campaign IS, and each root starts from its origin; ``budget`` bounds what THIS launch
-    spends, and no draft field holds it. Acked at admission, so it lands with the draft on the root cycle."""
+class StartCheckinPayload(DraftPayload, kind=CommandKind.START_CHECKIN):
+    """Start a check-in as its draft holds it, `DraftFile.start` its roots and limits. Acked at admission, so it lands
+    with the draft on the root cycle."""
 
     cli_spellings: ClassVar[Mapping[str, str]] = {"draft_id": "--draft"}
 
 
-class MintCampaignPayload(RootsPayload, kind=CommandKind.MINT_CAMPAIGN):
+class MintCampaignPayload(StartAsked, LaunchPayload, kind=CommandKind.MINT_CAMPAIGN):
     """Mint the roots of a campaign on an authored dataset and launch each; none named is one root from the dataset."""
 
-    cli_spellings: ClassVar[Mapping[str, str]] = {"dataset_name": "dataset"}
+    cli_spellings: ClassVar[Mapping[str, str]] = {"dataset_name": "dataset", "roots": "--root"}
     dataset_name: PayloadDatasetName
     step_rounds: StepRounds = None
     config: ConfigPatch | None = Field(
