@@ -517,9 +517,9 @@ class Unread[T](NamedTuple):
     unread: str | None
 
 
-def campaign_runs_with(stores: Stores, campaign: Campaign) -> Unread[CampaignRunsWith]:
+def cycle_runs_with(stores: Stores, at: CampaignCycle) -> Unread[CampaignRunsWith]:
     try:
-        return Unread(resolved(stores, campaign.root_cycle).runs_with, None)
+        return Unread(resolved(stores, at).runs_with, None)
     except CAMPAIGN_UNREAD as exc:
         return Unread(None, str(exc))
 

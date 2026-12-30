@@ -187,10 +187,13 @@ class StopSpend(FrozenModel):
     # What a resume holds before its first cell (`bench/cycle.py::Cycle.resume_holds`); null where that is not known.
     resume_holds: MeterAmount | None = None
 
-    def counted_words(self) -> str:
-        """A spent share's stop, in the count it files, by part, on every axis the share bounds."""
+    def counted_words(self, kept: MeterAmount) -> str:
+        """A spent share's stop, in the count it files, by part, on every axis the share bounds, and what of it the
+        bench *kept* from the search."""
         said = count_text(self.cycle, CEILING_METER_LABELS[self.meter], on=self.share)
-        return f"the cycle's {budget_text(self.share)} share counted {said}"
+        aside = budget_text(Budget(**dict(kept)), on=self.share)
+        kept_said = "" if kept == NOTHING_METERED else f"; the search left {aside} of it to the winner's held-out rows"
+        return f"the cycle's {budget_text(self.share)} share counted {said}{kept_said}"
 
     def raise_words(self) -> str:
         """The cap a resume runs another cell under, on each axis used up once it holds what it holds before one: the

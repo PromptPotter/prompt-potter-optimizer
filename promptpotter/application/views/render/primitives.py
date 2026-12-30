@@ -7,7 +7,7 @@ from typing import Any, cast, get_args, get_origin
 from pydantic import BaseModel
 
 from promptpotter.domain.arm_reading import ArmReading
-from promptpotter.domain.fitness_fold import ArmFold
+from promptpotter.domain.fitness_fold import ArmFold, FoldBasis
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.origin_panel import LineRate, OverlapReading, overlap_line
 from promptpotter.domain.paired_reading import (
@@ -68,11 +68,11 @@ def composite_lines(fold: ArmFold | None, formula: CellFormula | None, over: Pai
     return [*said, *([] if formula is None else [f"formula:  {formula.formula}"])]
 
 
-def level_lines(fold: ArmFold) -> list[str]:
+def level_lines(fold: ArmFold, basis: FoldBasis) -> list[str]:
     """Every level of *fold* no role's part holds, its numbers on one line and a map-valued part on its own."""
     said = fold.graded_parts.model_dump().values()
     numbers = [level_said(n, held) for n, held in fold.levels.items() if isinstance(held, Estimate) and n not in said]
-    return [*(["  ".join(numbers)] if numbers else []), *(level_said(n, held) for n, held in fold.keyed.items())]
+    return [*(["  ".join(numbers)] if numbers else []), *(level_said(n, held) for n, held in basis.keyed(fold).items())]
 
 
 _UNKNOWN = "unknown"

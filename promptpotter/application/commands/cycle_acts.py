@@ -30,14 +30,7 @@ from promptpotter.domain.command_payloads import (
     SubmitArmsPayload,
 )
 from promptpotter.domain.dashboard_rows import ArmedCaps
-from promptpotter.domain.phases import (
-    ARMS_NO_GATE,
-    LOOKAHEAD_NO_RUN,
-    PAUSE_NO_RUN,
-    SKIP_NO_WALK,
-    RunPhase,
-    skip_unwalked,
-)
+from promptpotter.domain.phases import ARMS_NO_GATE, LOOKAHEAD_NO_RUN, PAUSE_NO_RUN, SKIP_NO_WALK, RunPhase
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.spend import MONEY_AXES
@@ -91,7 +84,7 @@ def cancel_queued_run(dispatched: Dispatched[CancelQueuedRunPayload]) -> None:
     # Its own launch only: a job's principal never changes, so it is asked outside the gate.
     job = registry.get(job_id)
     if job is None or job.principal_id != acting_principal(stores.identity).id or not registry.cancel_queued(job_id):
-        raise NotFoundError("Not found", code="not_found")
+        raise NotFoundError(f"No launch of yours waits in line as {job_id}: it started, was withdrawn or never was.")
 
 
 def read_payload_file(path: Path) -> Any:
@@ -149,10 +142,8 @@ async def arms_word(dispatcher: CommandDispatcher, payload: SubmitArmsPayload, c
 
 def skip_searchpoint(dispatched: DispatchedToLoop[SkipSearchpointPayload]) -> StandingEffect:
     campaigns, hop = dispatched.dispatcher.stores.campaigns, dispatched.at.hop
-    named = dispatched.payload.candidate_id
-    refusal = campaigns.run_state(hop).skip_refusal
-    if refusal is None and not campaigns.standing_rounds(hop, moment=None).walks_on(named):
-        refusal = skip_unwalked(named)
+    walks = campaigns.standing_rounds(hop, moment=None).walks_on(dispatched.payload.candidate_id)
+    refusal = campaigns.run_state(hop).skip_refusal(walks=walks)
     return accepted_standing(dispatched.hold, refusal, SKIP_NO_WALK)
 
 

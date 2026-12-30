@@ -12,6 +12,7 @@ from promptpotter.application.datasets.draft_campaign import owned_draft, owned_
 from promptpotter.application.datasets.draft_patch import patched_draft
 from promptpotter.application.datasets.ingest import draft_from_dataset, draft_from_origin, ingest_draft
 from promptpotter.application.datasets.origin_resolve import resolve_origin_turn
+from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.initialization.mint import file_root, refuse_root_named
 from promptpotter.application.initialization.roots import bare_name
 from promptpotter.application.jobs.launcher.opening import destroying, refuse_taken_campaign
@@ -38,7 +39,7 @@ from promptpotter.domain.draft_edit import UploadedFile
 from promptpotter.domain.failures import OptimizerPromptParseError
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.data_root import strip_to_keepsake
-from promptpotter.infrastructure.store.dataset_access import delete_own_definition
+from promptpotter.infrastructure.store.dataset_access import delete_own_definition, own_definition
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import (
     ConflictError,
@@ -149,6 +150,9 @@ def delete_dataset(dispatched: Dispatched[DeleteDatasetPayload]) -> None:
             raise ConflictError(f"An open check-in uses {name}. Start it or discard it first.", code="draft_held")
         for campaign in stores.campaigns.list_campaigns(name, lifecycle="all"):
             refuse_taken_campaign(stores, campaign.campaign_id)
+        if own_definition(stores.dataset_roots, name) is None:
+            offered_dataset(stores, name)
+            raise OperatorInputError(f"{name} comes with this install: only a dataset of your own can be deleted.")
         delete_own_definition(stores.dataset_roots, name)
 
 

@@ -1,8 +1,8 @@
 import { AccountSection } from "./AccountSection";
+import { CancelLaunch } from "@/components/launch/CancelLaunch";
 import {
   Button,
   DataTable,
-  FailureLine,
   ReadState,
   type Column,
 } from "@/components/ui";
@@ -18,10 +18,8 @@ import {
 } from "@/lib/api/types";
 import { cssPct, filled, fmtAgo } from "@/lib/format";
 import { readyData, useRead } from "@/lib/hooks/useRead";
-import { useCommand } from "@/lib/hooks/useCommand";
-import { useFiles } from "@/lib/hooks/useFiles";
 import { openView } from "@/lib/state/workspace";
-import { ACCOUNT, commands, read } from "@/lib/api";
+import { read } from "@/lib/api";
 
 export function AccountUsageTab() {
   const served = useRead(read("quota-status"));
@@ -187,7 +185,14 @@ function RunsSection({
             ariaLabel="Each job in flight on this machine, and whose slot it runs on"
           />
         ) : null}
-        {machine !== null && machine.queue.length > 0 ? <QueueTable queue={machine.queue} /> : null}
+        {machine !== null && machine.queue.length > 0 ? (
+          <DataTable
+            columns={QUEUE_COLUMNS}
+            rows={machine.queue}
+            getRowId={slotId}
+            ariaLabel="Launches waiting for a slot"
+          />
+        ) : null}
         <div className="account-legend" aria-hidden="true">
           <span>
             <span className="account-slot running" /> running
@@ -221,49 +226,22 @@ const SLOT_COLUMNS: readonly Column<MachineJob>[] = [
   },
 ];
 
-function slotId(s: MachineJob): string {
-  return s.job_id;
-}
+// The waiting launches the caller may see.
+const QUEUE_COLUMNS: readonly Column<MachineQueueEntry>[] = [
+  { id: "position", label: "Place", width: "4rem", cell: (q) => q.position },
+  { id: "what", label: "Waiting", width: "minmax(0,1fr)", cell: (q) => q.what },
+  { id: "since", label: "Since", width: "8rem", align: "end", cell: (q) => fmtAgo(q.created_at) },
+  {
+    id: "cancel",
+    label: "",
+    width: "6rem",
+    align: "end",
+    cell: (q) => (q.mine ? <CancelLaunch jobId={q.job_id} /> : null),
+  },
+];
 
-// The waiting launches the caller may see; its own each withdrawn by its job id: nothing ran, nothing was spent.
-function QueueTable({ queue }: { queue: MachineQueueEntry[] }) {
-  const cmd = useCommand<string>("account-queue", ACCOUNT);
-  const cancels = useFiles("account")("cancel-queued");
-  const columns: Column<MachineQueueEntry>[] = [
-    { id: "position", label: "Place", width: "4rem", cell: (q) => q.position },
-    { id: "what", label: "Waiting", width: "minmax(0,1fr)", cell: (q) => q.what },
-    { id: "since", label: "Since", width: "8rem", align: "end", cell: (q) => fmtAgo(q.created_at) },
-  ];
-  if (cancels) {
-    columns.push({
-      id: "cancel",
-      label: "",
-      width: "6rem",
-      align: "end",
-      cell: (q) =>
-        q.mine ? (
-          <Button
-            disabled={cmd.pending !== null}
-            onClick={() =>
-              void cmd.run(q.job_id, () => commands["cancel-queued"]({ job_id: q.job_id }))
-            }
-          >
-            {cmd.pending === q.job_id ? "Cancelling…" : "Cancel"}
-          </Button>
-        ) : null,
-    });
-  }
-  return (
-    <>
-      <DataTable
-        columns={columns}
-        rows={queue}
-        getRowId={(q) => q.job_id}
-        ariaLabel="Launches waiting for a slot"
-      />
-      <FailureLine failure={cmd.failure} />
-    </>
-  );
+function slotId(s: MachineJob | MachineQueueEntry): string {
+  return s.job_id;
 }
 
 function LimitControl({ quota }: { quota: QuotaStatus }) {
