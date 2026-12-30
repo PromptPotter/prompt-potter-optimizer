@@ -54,7 +54,6 @@ from promptpotter.application.jobs.launcher.admission import (
 from promptpotter.application.jobs.launcher.opening import Opening, supersede_parent, untaken_parent
 from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.pipeline_resolve import (
-    copied_start,
     cycle_config,
     draft_pipeline,
     draft_source,
@@ -85,7 +84,6 @@ from promptpotter.domain.command_payloads import (
     StartForkPayload,
     StartRunPayload,
 )
-from promptpotter.domain.cycle_config import CycleConfig
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.draft_edit import LookaheadPress, RootStart, StartAsked
 from promptpotter.domain.job import CampaignLaunch, Job, LaunchCommand, Slot
@@ -228,17 +226,14 @@ class _Fork(_Start[StartForkPayload]):
     # What its draft holds, less what moves nothing off what it is cut from (`fork_draft.py::fork_press`).
     cut: OpenForkDraftPayload
 
-    def laid(self) -> tuple[CampaignCycle, CycleConfig, LaunchAsk]:
-        """Its parent, the cycle its cut will mint and what that asks of money, off disk alone."""
-        parent = self.stores.campaigns.campaign_cycle(self.cut.hop)
-        forked = fork_lay(self.stores, parent, self.cut)
-        return parent, forked.cycle, fork_ask(self.stores, parent, forked, self.cut)
-
     @asynccontextmanager
     async def planned(self) -> AsyncIterator[list[Planned]]:
-        parent, laid, ask = self.laid()
+        parent, step = self.stores.campaigns.campaign_cycle(self.cut.hop), self.payload.step_rounds
+        begun = fork_lay(self.stores, parent, self.cut)
+        pause = None if step is None else step + (max(self.cut.round - 1, 0) if self.cut.keep_rounds else 0)
+        ask = fork_ask(self.stores, parent, begun.runs, self.cut)._replace(pause_at_round=pause)
         async with _bound(self.stores, parent, self.program) as session:
-            forking = laid, self.command_id
+            forking = begun, self.command_id
             yield [Planned(resolve_resume(session, parent.campaign, forking=forking), ask)]
 
     @contextmanager
@@ -303,14 +298,18 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
                     compared=asked.compared,
                     copies=asked.copies,
                     start=opened.start,
+                    stood=opened.stood,
                     press=self.command_id,
                 )
             else:
                 laid, config = laid_session(session, opened.layers)
-                plans = [resolve_cycle_plan(laid, config, Optimize(), start=opened.start)]
+                plans = [resolve_cycle_plan(laid, config, Optimize(), opened.start, opened.stood)]
             plans[-1] = replace(plans[-1], adopting=drafted)
             # A fenced root's plan declares the act's budget; any other's keeps its own, and this launch asks the act's.
             requested = Budget() if asked is not None and asked.fenced else self.asks.budget
+            # A copy keeps its source's; a draft of one shows them, so holds what is left of them.
+            if (copied := plans[0].copied) is not None and self.payload is self.asks:
+                requested = copied.limits.over(requested)
             steps = payload.step_rounds if isinstance(payload, MintCampaignPayload) else None
             planned: list[Planned] = []
             for plan in plans:
@@ -403,13 +402,12 @@ def start_of(
     if isinstance(payload, StartCheckinPayload):
         # Named for its queue by a draft's label alone (`DraftFile.dataset_name`); every decision reads the draft.
         draft = owned_draft(stores, payload.draft_id)
-        source = draft_source(stores, draft)
+        copied = draft_source(stores, draft).copied
         holder, asks = CampaignLaunch(draft.dataset_name, slot), draft.start
-        copied = copied_start(stores, draft, source.dataset)
         edited = draft.config or draft.fixed_answers is not None or len(asks.roots) != 1 or asks.roots[0].lays
-        if copied is not None and not (edited or edited_prompts(draft, copied)):
+        if copied is not None and not (edited or edited_prompts(draft.origin_prompts, copied.whole.origin_prompts)):
             # Nothing it holds was changed: its source again, whole, as a mint that names it asks.
-            roots = [asks.roots[0].model_copy(update={"from_": copied.came_from})]
+            roots = [asks.roots[0].model_copy(update={"from_": copied.whole.came_from})]
             asks = MintCampaignPayload(dataset_name=draft.dataset_name, **{**dict(asks), "roots": roots})
     else:
         name = payload.dataset_name if documents else offered_dataset(stores, payload.dataset_name).name
@@ -607,7 +605,7 @@ def _roots_asked(stores: Stores, dataset_name: str, asks: StartAsked, command_id
                 address = at._replace(round=subject.round, candidate_id=subject.candidate_id).address
             else:
                 address = resolve_subject(stores, subject).address
-            source = root_source(stores, address)[1]
+            source = root_source(stores, address)[0].campaign
             if source.dataset_name != dataset_name:
                 raise OperatorInputError(
                     f"{address} measured {source.dataset_name}, this start {dataset_name}: start it on its own dataset"

@@ -9,6 +9,7 @@ from collections.abc import Mapping
 from typing import Annotated, Any, ClassVar, Literal, get_args
 
 from pydantic import (
+    AfterValidator,
     BeforeValidator,
     ConfigDict,
     Field,
@@ -24,7 +25,7 @@ from promptpotter.domain.bulletin import BULLETIN_TEXT_CHARS
 from promptpotter.domain.campaign import RootName
 from promptpotter.domain.campaign_config import ConfigPatch, refuse_past
 from promptpotter.domain.command_kinds import CommandKind
-from promptpotter.domain.cycle_paths import CYCLE_ADDRESS_CHARS, CycleAddress, CycleHop, CyclePath, Subject
+from promptpotter.domain.cycle_paths import CYCLE_ADDRESS_CHARS, UNIT_SEP, CycleAddress, CycleHop, CyclePath, Subject
 from promptpotter.domain.dataset_name import DatasetName
 from promptpotter.domain.draft_edit import EditDraftPatch, LookaheadPress, RootStart, StartAsked, UploadedFile
 from promptpotter.domain.records.lineage import CycleStart
@@ -69,10 +70,20 @@ class CliSpelled(StrictModel):
         return path if held is not None and held.is_required() else f"--{path.rpartition('.')[2].replace('_', '-')}"
 
 
+def _campaign_alone(address: str) -> str:
+    """Refused where it names a cycle: a delete of one is never read as its campaign's."""
+    if UNIT_SEP in address:
+        raise ValueError(f"{address} is a cycle's address, and this takes its campaign's: {address.split(UNIT_SEP)[0]}")
+    return address
+
+
+CampaignAddress = Annotated[str, AfterValidator(_campaign_alone)]
+
+
 class CampaignAddressed(CliSpelled):
     """A campaign's address, a command's or a read's."""
 
-    campaign_id: str = Field(
+    campaign_id: CampaignAddress = Field(
         min_length=1, max_length=128, description="The campaign, by its id or a prefix naming one."
     )
 
@@ -548,6 +559,7 @@ class StartForkPayload(PaidAsShown, DraftPayload, kind=CommandKind.START_FORK):
     running; an offshoot leaves it running."""
 
     on_divergence: OnDivergence = OnDivergence.HALT
+    step_rounds: StepRounds = None
 
 
 class MintCampaignPayload(PaidAsShown, StartAsked, LaunchPayload, kind=CommandKind.MINT_CAMPAIGN):
@@ -647,7 +659,7 @@ class OpenDatasetDraftPayload(CommandPayload, kind=CommandKind.OPEN_DATASET_DRAF
     cli_spellings: ClassVar[Mapping[str, str]] = {"campaign_id": "campaign_id"}
 
     dataset_name: PayloadDatasetName
-    campaign_id: str | None = Field(
+    campaign_id: CampaignAddress | None = Field(
         default=None,
         min_length=1,
         max_length=128,

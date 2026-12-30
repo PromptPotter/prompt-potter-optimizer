@@ -24,7 +24,7 @@ from promptpotter.application.datasets.authored import (
 )
 from promptpotter.application.datasets.draft_campaign import upload_pipeline_json
 from promptpotter.application.datasets.prompts import declared_origin_prompts, starting_point
-from promptpotter.application.datasets.startability import draft_bank
+from promptpotter.application.datasets.startability import campaign_dataset, draft_bank
 from promptpotter.application.free_tier import FreeFence, declared_call, free_fence, free_tier_layers, free_tier_overlay
 from promptpotter.application.optimizer_manifest import ManifestSelection, manifest_files, seat_place, select_optimizer
 from promptpotter.application.scoring.formula.compiler import (
@@ -39,16 +39,19 @@ from promptpotter.domain.bank import Bank, BankFacts
 from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignRunsWith, RunsWithParam, VendorModels
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig
 from promptpotter.domain.cell_bindings import CellBinding, bound
-from promptpotter.domain.change import moved_value, taken_over
+from promptpotter.domain.change import forebears, moved_value, taken_over
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftBasis, DraftFile, ForkBasis, UploadBasis
+from promptpotter.domain.command_kinds import MINT_FRESH
 from promptpotter.domain.connector import PROBE_WORKLOAD
 from promptpotter.domain.cycle_config import CycleConfig, LaidSpan, is_node_knob
-from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import RESOLVED_RUN
+from promptpotter.domain.cycle_paths import CycleHop, Subject
+from promptpotter.domain.cycle_state import RESOLVED_RUN, StandingRounds
 from promptpotter.domain.evaluator import BoundValue, Evaluator, ReplyRead
+from promptpotter.domain.fork import ForkRemainder
 from promptpotter.domain.layer_fold import Folded, Layer, fold_layers, laid_by
 from promptpotter.domain.money_admit import BackendCells, Send
-from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint, render_prompt
+from promptpotter.domain.opt_search_point import IndividualLineage, NodePrompt, OptSearchPoint, render_prompt
+from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.pipeline_overlay import (
     SteerVerdict,
     node_rule,
@@ -86,17 +89,13 @@ from promptpotter.domain.pipeline_schema import (
     running_only,
     schema_laying,
 )
-from promptpotter.domain.records.lineage import CycleStart
+from promptpotter.domain.records.lineage import CutRead, CycleStart
 from promptpotter.domain.records.partition import PartitionRecord
-from promptpotter.domain.records.run_wiring import (
-    DefaultsDrift,
-    EvaluatorBoundRecord,
-    MintLaid,
-    PipelineRead,
-    RunWiringRecord,
-)
+from promptpotter.domain.records.run_wiring import DefaultsDrift, MintLaid, PipelineRead, RunWiringRecord
+from promptpotter.domain.run_standing import closed_after_origin, line_reference
 from promptpotter.domain.scoring import MeasuredCell, PipelineData, ScoringFormulaError
 from promptpotter.domain.search_point import TaskDecomposition, strip_rendered_prompt
+from promptpotter.domain.spend import Budget
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.llm.capabilities import resolve_menu, resolve_schema_menu, snapshot_path
@@ -110,8 +109,16 @@ from promptpotter.infrastructure.store.layout import CampaignLayout
 from promptpotter.infrastructure.store.lines import derived
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import FileKind, FileUnreadableError, InputAuthor, OperatorInputError, validation_reason
+from promptpotter.shared.errors import (
+    ConflictError,
+    FileKind,
+    FileUnreadableError,
+    InputAuthor,
+    OperatorInputError,
+    validation_reason,
+)
 from promptpotter.shared.identity import CAMPAIGN_BABYSIT_CAP, has_capability
+from promptpotter.shared.measurement_context import MeasurementRole
 
 # The layers a target's params fold, in `ParamLayer`'s order.
 PARAM_LAYERS: tuple[ParamLayer, ...] = get_args(ParamLayer)[1:-1]
@@ -272,7 +279,8 @@ async def served_pipeline(
 @dataclass(frozen=True)
 class DraftSource:
     """The first seam's answer for one request: the dataset a basis names, resolved once (``None`` for an upload), the
-    backend its Start runs, the edit laid over its basis, and an upload's picked chain (`UploadBasis.chain`)."""
+    backend its Start runs, the edit laid over its basis, an upload's picked chain (`UploadBasis.chain`), and what the
+    campaign it copies hands it."""
 
     dataset: RunnableDefinition | None
     connector: Connector
@@ -281,6 +289,7 @@ class DraftSource:
     # The install its edit selects an optimizer under.
     root: Root
     chain: tuple[str, ...] | None = None
+    copied: RunStart | None = None
 
     @property
     def layers(self) -> ConfigLayers:
@@ -305,12 +314,13 @@ def basis_source(stores: Stores, basis: DraftBasis, edit: Mapping[str, Any]) -> 
         case UploadBasis(connector=name, chain=chain):
             return DraftSource(None, connectors.uploading(name), None, edit, stores.root, chain)
         case DatasetBasis(dataset=name, campaign_id=copied):
-            dataset = runnable_definition(resolve_dataset(stores.dataset_roots, name))
+            dataset, start = runnable_definition(resolve_dataset(stores.dataset_roots, name)), None
             if copied is not None:
-                declared = stores.campaigns.campaign(copied).declaration.spec.config.stated
+                start = run_start(stores, (source := stores.campaigns.campaign(copied)).root_cycle, root=True)
+                declared = {**source.declaration.spec.config.stated, "keys": start.stood.cycle.config.keys}
                 layers = ConfigLayers.over_defaults(stores.root, declared).under({})
                 dataset = replace(dataset, campaign_layers=layers.basis)
-            return DraftSource(dataset, dataset.owner, dataset.endpoint, edit, stores.root)
+            return DraftSource(dataset, dataset.owner, dataset.endpoint, edit, stores.root, copied=start)
         case ForkBasis():
             raise OperatorInputError(
                 "this draft is a fork's: it runs its campaign's backend, and `start-fork` starts it."
@@ -635,12 +645,10 @@ class Resolution:
                 raise OperatorInputError(f"optimizer_narrowing {said}", code="pipeline_config_invalid")
 
     def refuse_untaken_start(self) -> None:
-        """C0's prompts as its start states them (`CycleConfig.origin`) on each node the origin reads them on
+        """C0's prompts as its starts state them (`CycleConfig.origin_over`) on each node the origin reads them on
         (`origin.py::resolve_origin_opt_search_point`), each field taken there (`PipelineNode.taking`), as a
         dataset's are in `rendered_origin`."""
-        if (span := self.cycle.origin) is None:
-            return
-        prompts = span.origin_prompts
+        prompts = self.cycle.origin_over({})
         for node in self.schema.prompt_nodes():
             if node.name in prompts:
                 fields = prompts[node.name].fields
@@ -881,12 +889,6 @@ def refuse_origin_as_resolved(stores: Stores, dataset: RunnableDefinition, name:
     return True
 
 
-def declared_config(stores: Stores, campaign: Campaign) -> CycleConfig:
-    """The declaration alone, which no start moved, each ``rows=origin`` value its root bound held beside it."""
-    root_bound = stores.campaigns.last(campaign.root_hop, EvaluatorBoundRecord)
-    return CycleConfig.laid(_declared(stores, campaign), [LaidSpan(start=None, bound=root_bound)])
-
-
 def _declared(stores: Stores, campaign: Campaign) -> CampaignConfig:
     try:
         return effective_config(campaign.declaration.spec, stores.root)
@@ -954,34 +956,134 @@ def draft_pipeline(stores: Stores, draft: DraftFile, served: ServedPipeline) -> 
     source = draft_source(stores, draft)
     bank = draft_bank(stores, draft, source.dataset)
     res = merge_outside_run(stores, source.local, source.layers, served, bank=bank)
-    prompts = {}
-    if (copied := copied_start(stores, draft, source.dataset)) is not None:
-        prompts = copied.origin_prompts | edited_prompts(draft, copied)
+    start = CycleStart() if source.copied is None else source.copied.whole
+    prompts = dict(start.origin_prompts)
     # An upload's origin is its definition's own (`mint.py::upload_documents`): its start says who wrote it alone.
-    elif isinstance(draft.basis, DatasetBasis) and draft.authored_prompts():
-        prompts = {step: NodePrompt(fields=held) for step, held in draft.committed_prompts(res.schema).items()}
-    start = (copied or CycleStart()).model_copy(update={"origin_prompts": prompts, "written": draft.written})
+    if isinstance(draft.basis, DatasetBasis):
+        prompts |= edited_prompts({n: f for n, f in draft.origin_prompts.items() if res.schema.get_node(n)}, prompts)
+    start = start.model_copy(update={"origin_prompts": prompts, "written": draft.written or start.written})
     return replace(res, cycle=CycleConfig.laid(res.cycle.config, [LaidSpan(start=start)]))
 
 
-def copied_start(stores: Stores, draft: DraftFile, dataset: DatasetDefinition | None) -> CycleStart | None:
-    """The own start of the campaign *draft* copies, every prompt its origin ran stated; ``None`` where it copies none."""
-    if not isinstance(draft.basis, DatasetBasis) or draft.basis.campaign_id is None:
-        return None
-    assert dataset is not None, "a reused basis resolves its dataset"
-    source = stores.campaigns.campaign(draft.basis.campaign_id)
-    ran = resolved(stores, source.root_cycle)
-    stood = starting_point(dataset, ran.chain.prompt_nodes(), ran.cycle)
-    taken = taken_over(source.campaign_id, "C0", stood.lineage.variations)
-    laid = {"origin_prompts": stood.prompts, "came_from": source.campaign_id, "written": taken}
-    return (ran.cycle.own_start or CycleStart()).model_copy(update=laid)
+@dataclass(frozen=True, kw_only=True)
+class RunStart:
+    """THE value a run that begins from another begins with, every part of it: `run_start` alone makes one, and each
+    way in takes its parts off it."""
+
+    at: CampaignCycle
+    declared: CampaignConfig
+    # What it begins from, as that runs now.
+    stood: Resolution
+    # What its line runs under its own span (`own`): its edit over what its cut read.
+    cycle: CycleConfig
+    # The prompts it is handed, and who wrote each line of them.
+    ran: OptSearchPoint
+    # The same as another campaign's root files them, every prompt stated.
+    whole: CycleStart
+    limits: Budget
+    drawn: PartitionRecord
+
+    @property
+    def own(self) -> LaidSpan:
+        return self.cycle.spans[-1]
+
+    @property
+    def runs(self) -> Resolution:
+        return replace(self.stood, cycle=self.cycle)
+
+    @property
+    def start(self) -> CycleStart:
+        """`whole` as a root files it that edits nothing: of an origin, the prompts its own start states alone."""
+        if self.own.candidate is not None:
+            return self.whole
+        stated = self.stood.cycle.own_start or CycleStart()
+        written = self.whole.written if stated.written else []
+        return self.whole.model_copy(update={"origin_prompts": stated.origin_prompts, "written": written})
+
+    def laying(self, edit: CycleStart) -> RunStart:
+        """*edit* its own, laid as its mint reads back."""
+        spans = [*self.cycle.spans[:-1], self.own.model_copy(update={"start": edit})]
+        return replace(self, cycle=CycleConfig.laid(self.declared, spans))
 
 
-def edited_prompts(draft: DraftFile, copied: CycleStart) -> dict[str, NodePrompt]:
-    """Each prompt *draft* holds that its *copied* start does not, on that node's own example rows."""
-    ran = {node: copied.origin_prompts.get(node, NodePrompt()) for node in draft.origin_prompts}
-    held = {n: NodePrompt(fields=fields, shots=ran[n].shots) for n, fields in draft.origin_prompts.items()}
-    return {node: prompt for node, prompt in held.items() if prompt != ran[node]}
+def run_start(
+    stores: Stores, at: CampaignCycle, named: RoundArm | None = None, *, lifts: int | None = None, root: bool = False
+) -> RunStart:
+    """What a run from *at*'s origin, or its candidate *named*, begins with, off disk alone. Money and tokens are the
+    campaign's, given anew only to another's *root*; rounds and clock are as they stand on *at*. A fork that asks its
+    rounds afresh (an offshoot, a rebase) has what the cap leaves past those it *lifts*."""
+    campaigns, declared = stores.campaigns, _declared(stores, at.campaign)
+    stood = replace(resolved(stores, at), reads_menu=True)
+    limits = campaigns.read_standing_budget(at.hop).budget
+    if root and (given := campaigns.given_ceiling(at.hop.campaign_id)) is not None:
+        limits = limits.over(given.bound)
+    if lifts is not None:
+        cap = stood.cycle.config.optimization.budget.over(limits).rounds
+        if (left := rounds_remainder(stores, at.hop, cap).rounds) is not None:
+            limits = limits.over(Budget(rounds=max(lifts - 1, 0) + left))
+    nodes, came_from = stood.chain.prompt_nodes(), at.hop.campaign_id
+    if named is None:
+        ran = starting_point(campaign_dataset(stores, at.campaign), nodes, stood.cycle)
+        taken = taken_over(came_from, "C0", ran.lineage.variations)
+    else:
+        edge = fork_edge(standing := campaigns.standing_rounds(at.hop, moment=None), named.round, named)
+        arm, line = standing.at(edge.round).arms[edge.arm].state, Subject.of((at.hop,))
+        came_from = line._replace(round=named.round, candidate_id=named.arm).address
+        by = line._replace(round=edge.round, candidate_id=edge.arm).address
+        taken = taken_over(by, arm.label, forebears(arm.individual, standing.through(edge.round)))
+        ran = arm.individual.model_copy(update={"lineage": IndividualLineage(variations=taken)})
+    prompts = {node.name: NodePrompt() for node in nodes} | ran.prompts
+    span = campaigns.cut_span(at.hop, CycleStart(), CutRead(candidate=named, budget=limits), moment=None)
+    return RunStart(
+        at=at,
+        declared=declared,
+        stood=stood,
+        cycle=CycleConfig.laid(declared, [*stood.cycle.spans, span]),
+        ran=ran,
+        whole=CycleStart(origin_prompts=prompts, came_from=came_from, written=taken),
+        limits=limits,
+        drawn=drawn_partition(campaigns, at.hop),
+    )
+
+
+def rounds_remainder(stores: Stores, hop: CycleHop, cap: int | None) -> ForkRemainder:
+    closed = closed_after_origin(list(stores.campaigns.standing_rounds(hop, moment=None).rounds))
+    return ForkRemainder.of(rounds_closed=closed, rounds=cap)
+
+
+def fork_edge(standing: StandingRounds, cut_round: int, named: RoundArm | None) -> RoundArm:
+    """The parent CANDIDATE a fork branches from: *named* — a round's re-read named as the candidate it re-read — else
+    the pick the parent's line stood on going into *cut_round*: its origin until an election crowned another."""
+    if named is not None:
+        arm = standing.at(named.round).arms.get(named.arm)
+        if arm is None:
+            raise OperatorInputError(f"round {named.round} of the parent holds no arm {named.arm}")
+        if arm.state.invalid:
+            raise OperatorInputError(
+                f"{arm.state.label} of round {named.round} is a refused proposal, keyed by its "
+                "position: it measured no individual to fork from"
+            )
+        if arm.state.role.is_proposal:
+            return named
+        if (position := arm.state.position) is None:
+            raise OperatorInputError(
+                f"round {named.round} re-read {named.arm}, which no round of the parent walked: "
+                "name the candidate itself"
+            )
+        return RoundArm(round=position.round, arm=named.arm)
+    # Off the announced arms: a line whose origin walk never closed still names its origin.
+    walked = standing.at(0).arms.items()
+    origin = next((key for key, arm in walked if arm.state.role is MeasurementRole.ORIGIN), None)
+    if origin is None:
+        raise ConflictError("the parent's line measured no origin to branch from", next_acts=(MINT_FRESH,))
+    below = [close for r, close in sorted(standing.rounds.items()) if r < max(cut_round, 1)]
+    return line_reference(below, origin=origin)
+
+
+def edited_prompts(held: Mapping[str, Mapping[str, str]], ran: Mapping[str, NodePrompt]) -> dict[str, NodePrompt]:
+    """Each prompt a draft *held* off what *ran*, on that node's own example rows, which no draft shows."""
+    prompts = {n: NodePrompt(fields=dict(f), shots=ran.get(n, NodePrompt()).shots) for n, f in held.items()}
+    return {node: prompt for node, prompt in prompts.items() if prompt != ran.get(node)}
 
 
 def unrunnable_refusal(res: Resolution, name: str, dataset: DatasetDefinition | None) -> OperatorInputError | None:

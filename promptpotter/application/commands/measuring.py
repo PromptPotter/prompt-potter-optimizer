@@ -8,6 +8,7 @@ from promptpotter.application.bench.line import (
     bench_selection,
     cycle_bench,
     declare_line_bench,
+    held_out_usd,
     line_passes,
     refuse_verify,
     skip_line_bench,
@@ -21,10 +22,11 @@ from promptpotter.application.scoring.turns import NEXT_CELL
 from promptpotter.domain.bench import PASS_REFUSAL_INFO, BenchScore
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_effects import VerifySaturated
+from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.command_payloads import HeldOutPayload, VerifyCandidatePayload
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.paired_reading import READING_STATE_INFO
-from promptpotter.domain.phases import STOP_REASON_INFO, StopReason, stop_refused
+from promptpotter.domain.phases import StopReason, stop_refused
 from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.verification import BenchPasses
@@ -90,14 +92,15 @@ async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) ->
         standing = stores.campaigns.standing_rounds(at.hop, moment=None).rounds
         rounds = [standing[n] for n in sorted(standing)]
         async with open_diagnostic(stores, at) as session:
-            if asked.offer is not None and asked.offer.usd is not None:
-                whole = SendBound(input_tokens=0, output_tokens=0, usd=asked.offer.usd)
+            passes = line_passes(stores, at.campaign)
+            if (usd := held_out_usd(stores, at, session.evaluator, asked.bench_size, passes)) is not None:
+                whole = SendBound(input_tokens=0, output_tokens=0, usd=usd)
                 payer = session.cells_paid_by(session.pipeline_params)
                 if not book.fits(SendAsk(NEXT_CELL, whole, payer)):
                     raise ConflictError(
-                        f"The final test of {at.hop.campaign_id} costs about {usd_text(asked.offer.usd)}, more than its "
+                        f"The final test of {at.hop.campaign_id} costs about {usd_text(usd)}, more than its "
                         "limit has left, so nothing was sent. Raise the limit, or skip the test.",
-                        next_acts=STOP_REASON_INFO[StopReason.SPEND_BUDGET].next_acts,
+                        next_acts=(NextAct(kind=CommandKind.SET_LIMITS, field="budget.usd", value="a higher cap"),),
                     )
             origin_sp = session.points.measured(rounds[0].origin)
             clock = LaunchClock(started_at=utcnow_iso(), monotonic=time.monotonic())
