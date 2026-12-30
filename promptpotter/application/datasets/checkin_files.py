@@ -37,12 +37,8 @@ def with_files(stores: Stores, draft: DraftFile, sent: Sequence[UploadedFile], p
     """*draft*'s files with *sent* joined by *press*, one of a held name in its place, each kept as uploaded."""
     held = {file.filename: file for file in draft.files}
     rows, sets = checkin_rows(stores, draft), {file.filename for file in sent if _is_set(file)}
-    read = {
-        file.filename: ("", 0)
-        if file.filename in sets
-        else _less_rows(file_text(file.blob, file.filename), draft, rows)
-        for file in sent
-    }
+    whole = {file.filename: file_text(file.blob, file.filename) for file in sent}
+    read = {name: ("", 0) if name in sets else _less_rows(text, draft, rows) for name, (text, _) in whole.items()}
     texts = {name: file.text for name, file in held.items()} | {name: text for name, (text, _) in read.items()}
     if (size := sum(map(len, texts.values()))) > MAX_FILES_CHARS:
         raise IngestError(
@@ -55,7 +51,13 @@ def with_files(stores: Stores, draft: DraftFile, sent: Sequence[UploadedFile], p
         kept = stores.tenant_datasets.keep_upload(file.blob, file_extension(name))
         record_upload(stores, filename=name, kept=kept)
         held[name] = DroppedFile(
-            filename=name, text=text, rows_left_out=left_out, kept=kept.name, block_set=name in sets, press=press
+            filename=name,
+            text=text,
+            sheet=whole[name][1],
+            rows_left_out=left_out,
+            kept=kept.name,
+            block_set=name in sets,
+            press=press,
         )
     return tuple(held.values())
 
@@ -63,22 +65,30 @@ def with_files(stores: Stores, draft: DraftFile, sent: Sequence[UploadedFile], p
 def _is_set(file: UploadedFile) -> bool:
     """Whether it lists prompt blocks, by its form alone; refused where a line of one is none."""
     try:
-        return bool(read_blocks(file_text(file.blob, file.filename)))
+        return bool(read_blocks(file_text(file.blob, file.filename)[0]))
     except ValueError as exc:
         raise IngestError(reason="unreadable", message=f"{file.filename} is a set of prompt blocks: {exc}.") from exc
 
 
 def answer_shape(sent: Sequence[UploadedFile]) -> dict[str, Any] | None:
-    """The JSON schema of an object one of *sent* is, by its form: what the program lays as the answer's."""
-    shapes = {}
+    """The one JSON schema of an object *sent* holds, by its form: what the program lays as the answer's."""
+    shapes: list[tuple[str, dict[str, Any]]] = []
     for file in sent:
         with suppress(ValueError, RecursionError):
-            said = json.loads(file_text(file.blob, file.filename))
-            if isinstance(said, dict) and said.get("type") == "object" and isinstance(said.get("properties"), dict):
-                shapes[file.filename] = said
+            said = json.loads(file_text(file.blob, file.filename)[0])
+            shapes += [(file.filename, shape) for shape in _object_schemas(said)]
     if len(shapes) > 1:
-        raise OperatorInputError(f"{' and '.join(shapes)} are each an answer shape; hand in the one its answers take.")
-    return next(iter(shapes.values()), None)
+        names = " and ".join(dict.fromkeys(name for name, _ in shapes))
+        raise OperatorInputError(f"{len(shapes)} answer shapes stand in {names}; hand in the one its answers take.")
+    return shapes[0][1] if shapes else None
+
+
+def _object_schemas(said: object) -> list[dict[str, Any]]:
+    """Each object schema in *said*, at any depth, less those inside another."""
+    if isinstance(said, dict) and said.get("type") == "object" and isinstance(said.get("properties"), dict):
+        return [said]
+    held = said.values() if isinstance(said, dict) else said if isinstance(said, list) else ()
+    return [shape for part in held for shape in _object_schemas(part)]
 
 
 def _less_rows(text: str, draft: DraftFile, rows: Sequence[dict[str, str]]) -> tuple[str, int]:
