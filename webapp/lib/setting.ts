@@ -51,17 +51,17 @@ export function settingValue({ kind, scale = 1 }: Setting, text: string): unknow
   return kind === "number" && Number.isFinite(Number(t)) ? Number(t) * scale : text;
 }
 
-// A `CommitInput`'s refusal of a number that rides a later press, so no server is asked as it is typed.
+// THE wording of a number its row does not take, in the unit it is typed in; no server is asked.
 export const settingRefusal = (row: Setting) => (text: string): string | null => {
   const n = settingValue(row, text);
-  if (n === null) return null;
-  const { integer, minimum: least, maximum: most, exclusive_minimum: above } = row;
+  if (n === null || row.options?.includes(text.trim())) return null;
+  const { integer, scale = 1, minimum: least, maximum: most, exclusive_minimum: above } = row;
   let should: string;
   if (typeof n !== "number") should = "a number";
   else if (integer && !Number.isInteger(n)) should = "a whole number";
-  else if (least != null && n < least) should = `${least} or more`;
-  else if (most != null && n > most) should = `${most} or less`;
-  else if (above != null && n <= above) should = `more than ${above}`;
+  else if (least != null && n < least) should = `${least / scale} or more`;
+  else if (most != null && n > most) should = `${most / scale} or less`;
+  else if (above != null && n <= above) should = `more than ${above / scale}`;
   else return null;
   return `“${text}” should be ${should}`;
 };

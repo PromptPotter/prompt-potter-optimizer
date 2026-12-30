@@ -20,7 +20,7 @@ export function Composer({
   canSend: boolean;
   // Must fit ONE line beside attach and send at 390px.
   placeholder: string;
-  onFiles: (files: File[]) => void;
+  onFiles: (files: File[], folder?: boolean) => void;
   accept: string;
   attachLabel: string;
   attachDisabled: boolean;
@@ -42,7 +42,8 @@ export function Composer({
         e.preventDefault();
         setDragging(false);
         const files = [...e.dataTransfer.files];
-        if (files.length > 0 && !attachDisabled) onFiles(files);
+        const folder = [...e.dataTransfer.items].some((item) => item.webkitGetAsEntry()?.isDirectory);
+        if (files.length > 0 && !attachDisabled) onFiles(files, folder);
       }}
     >
       <input

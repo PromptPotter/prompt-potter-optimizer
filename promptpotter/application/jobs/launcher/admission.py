@@ -140,30 +140,35 @@ def _on_other_keys(stores: Stores, at: CampaignCycle, ask: LaunchAsk) -> tuple[d
         return None
 
 
-def _money_refusals(
+def _money_offers(
     stores: Stores, campaign: Campaign | None, asks: Iterable[LaunchAsk], *, stacked: bool
-) -> Iterator[PotterError | None]:
-    """What refuses each of *asks* its money on *campaign*, as its admission would now (`admit`), nothing filed and the
-    account's money read once for them all; *stacked*, each on what the ones before it leave."""
+) -> Iterator[PotterError | Budget]:
+    """What each of *asks* would be admitted to run on now on *campaign*, or what refuses it its money (`admit`), nothing
+    filed and the account's money read once for them all; *stacked*, each on what the ones before it leave. One whose
+    press makes its campaign is asked on what its draft billed, which that campaign counts."""
     money = stores.charges.money()
     drawn = Launching(coupon_terms(host=stores.identity.host), tier_ceiling(stores))
     on = None if campaign is None else on_campaign(stores, campaign)
     for ask in asks:
         try:
-            lines, _ = admit(money, ask, job=None, on=on, drawn=drawn)
+            lines, held = admit(money, ask, job=None, on=on or OnCampaign(ask.drafted, ask.meter, None), drawn=drawn)
         except PotterError as refused:
             yield refused
             continue
-        yield None
+        assert held is not None, "an offer is asked as one that starts"
+        yield held.admitted
         money = money.filing(lines) if stacked else money
 
 
-def refuse_money(stores: Stores, asks: Sequence[LaunchAsk]) -> None:
-    """The money refusal of *asks*, each on what the ones before it leave; one on a campaign is asked alone."""
-    on = next((ask.campaign for ask in asks if ask.campaign is not None), None)
-    for refused in _money_refusals(stores, on, asks, stacked=True):
-        if refused is not None:
-            raise refused
+def admitted_budgets(stores: Stores, asks: Sequence[LaunchAsk]) -> list[Budget]:
+    """THE budget each of *asks* would run on, what its press names under what its campaign and its account allow, each on
+    what the ones before it leave; one on a campaign is asked alone. Raises the first one's refusal."""
+    on, budgets = next((ask.campaign for ask in asks if ask.campaign is not None), None), list[Budget]()
+    for answer in _money_offers(stores, on, asks, stacked=True):
+        if isinstance(answer, PotterError):
+            raise answer
+        budgets.append(answer)
+    return budgets
 
 
 def refuse_place(
@@ -275,12 +280,13 @@ def admissions(
     def refused(asks: Mapping[CycleHop, LaunchAsk]) -> dict[CycleHop, PotterError]:
         # Cycles whose asks differ in no more than their cycle are refused alike, so each such ask is made once.
         alike = {ask[2:]: ask for ask in asks.values()}
+        said: dict[tuple[object, ...], PotterError | Budget]
         try:
-            answers = _money_refusals(stores, campaign, alike.values(), stacked=False) if alike else ()
+            answers = _money_offers(stores, campaign, alike.values(), stacked=False) if alike else ()
             said = dict(zip(alike, answers, strict=True))
         except PotterError as unread:
             said = dict.fromkeys(alike, unread)
-        return {hop: why for hop, ask in asks.items() if (why := said[ask[2:]]) is not None}
+        return {hop: why for hop, ask in asks.items() if isinstance(why := said[ask[2:]], PotterError)}
 
     rows = derived_rows(("launch asks", stores.base_dir, campaign.campaign_id), marks, asked, lambda _: ())
     kinds = filable(stores.identity)
@@ -366,7 +372,7 @@ def request_jobs(
         if isinstance(holder, ScoringPass) and not starts:
             return asked
         if launches:
-            refuse_money(stores, asks)
+            admitted_budgets(stores, asks)
         with making or nullcontext(asks) as made:
             for line, ask in zip(lines, made, strict=True):
                 granted = _granted(ask, asked_job(line), stores, starts=starts)

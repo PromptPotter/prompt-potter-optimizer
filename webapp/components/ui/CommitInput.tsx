@@ -59,7 +59,8 @@ function useCommitted<E extends HTMLElement>({ value, onCommit, refusal, require
   if (value !== seen) {
     setSeen(value);
     setSent(null);
-    setDraft(null);
+    // Typed past a send in flight, the text is newer than its answer.
+    if (sent === null || draft === sent) setDraft(null);
   }
   const refuse = (said: string) => {
     refusals += 1;

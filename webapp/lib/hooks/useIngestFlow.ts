@@ -74,7 +74,7 @@ export interface IngestFlow {
   // The held draft's read, failed: a lost one retries on the reconnect beat, a refusal rests here.
   readFailure: ReadFailure | null;
   // Files dropped anywhere: a check-in in review or asking its task reads them beside its rows, else they open one.
-  attachFiles: (files: File[]) => void;
+  attachFiles: (files: File[], folder?: boolean) => void;
   pickDataset: (entry: DatasetIndexEntry) => void;
   openOrigin: (entry: OriginEntry) => void;
   // A `discard-draft` its row sent landed: the flow lets go of that draft and its thread.
@@ -194,6 +194,8 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     // refused turn lands in review on the draft as served, its failure printed beside Start.
     const now = shownData(readResult(read("draft", { draft_id: id })));
     if (!now) return setPhase({ stage: "reopening" });
+    // Served on the draft, where it goes once what it asks for is there.
+    if (now.turn_refusal) resolving.clear();
     const turn = r.ok ? now.resolution : null;
     if (turn?.degraded_cause) say(turn.degraded_cause, "warn");
     say(turn?.last_resolution?.recap || now.draft.recap);
@@ -482,19 +484,21 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     const made = r.value.launches[0]?.hop;
     if (!alive() || !made) return;
     // The campaign stands, in line or running: the view moves onto it.
+    letGo();
+    navigate({ cycle: hopAddress(made) });
+  };
+
+  // The next check-in takes none of this one's lines.
+  const letGo = () => {
+    epoch.current += 1;
     setPhase({ stage: "idle" });
     setDraftId(null);
-    navigate({ cycle: hopAddress(made) });
+    threadKey.current = threads.checkinThreadKey(null);
   };
 
   const discarded = (id: string) => {
     threads.clear(threads.checkinThreadKey(id));
-    if (draftId === id) {
-      epoch.current += 1;
-      setPhase({ stage: "idle" });
-      setDraftId(null);
-      threadKey.current = threads.checkinThreadKey(null);
-    }
+    if (draftId === id) letGo();
     if (subjectRef.current === id) navigate({ draftId: null });
   };
 
@@ -526,7 +530,8 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     // A check-in still asking for its task reads them on that Send; one in review owes a turn now.
     if (!asking) await runCheckin(id);
   };
-  const attachFiles = (files: File[]) => {
+  const attachFiles = (files: File[], folder = false) => {
+    if (folder) return void say("A folder cannot be read here: drop the files in it.", "warn");
     if ((phase.stage === "ready" || phase.stage === "awaiting-context") && draftId !== null) {
       void attachBeside(draftId, files);
       return;

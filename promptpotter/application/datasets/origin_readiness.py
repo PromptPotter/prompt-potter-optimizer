@@ -44,7 +44,6 @@ CHECKLIST_FIELDS: dict[str, ChecklistField] = {
     ),
     "task_description": ChecklistField(("raw_task_description",), None, "Set the task: “{}”"),
 }
-_NODE_MODEL = re.compile(r"node\.(?P<node>.+)\.model")
 _EVALUATOR_PART = re.compile(r"evaluator\.(?P<part>.+)")
 
 
@@ -52,10 +51,6 @@ def checklist_field(field: str) -> ChecklistField | None:
     if part := _EVALUATOR_PART.fullmatch(field):
         return ChecklistField(
             ("config", "evaluator", part["part"]), SetupStep.SCORING, f"Score {part['part']} by “{{}}”"
-        )
-    if node := _NODE_MODEL.fullmatch(field):
-        return ChecklistField(
-            ("config", "pipeline_overlay", node["node"], "model"), SetupStep.PIPELINE, f"Run {node['node']} on “{{}}”"
         )
     return CHECKLIST_FIELDS.get(field)
 
@@ -73,9 +68,12 @@ class FieldGap(StrictModel):
 
     @classmethod
     def of(cls, field: str, reason: GapReason, hint: str) -> FieldGap:
-        if (row := checklist_field(field)) is None:
-            raise ValueError(f"{field!r} is no checklist field (`CHECKLIST_FIELDS`)")
-        return cls(field=field, reason=reason, hint=hint, step=row.step)
+        return cls(field=field, reason=reason, hint=hint, step=CHECKLIST_FIELDS[field].step)
+
+    @property
+    def typed(self) -> str:
+        """The `EditDraftPatch` path that closes it, as a person types it."""
+        return ".".join(CHECKLIST_FIELDS[self.field].patch_path)
 
 
 class OriginReadiness(StrictModel):
@@ -89,12 +87,8 @@ class OriginReadiness(StrictModel):
         return not self.gaps
 
 
-def columns_confirmed(draft: DraftFile) -> bool:
-    """The gate's column clause: only past it may anything cut the upload's rows."""
-    return not column_gaps(draft)
-
-
 def column_gaps(draft: DraftFile) -> list[FieldGap]:
+    """The gate's column clause: only past it may anything cut the upload's rows."""
     gaps: list[FieldGap] = []
     for key, column, label in (
         ("column.query", draft.column_query, "input"),
@@ -108,12 +102,11 @@ def column_gaps(draft: DraftFile) -> list[FieldGap]:
                     "Pick another column, or fill the cell and upload the file again."
                 )
                 gaps.append(FieldGap.of(key, "conflict", hint))
-        elif said is Provenance.PROPOSED:
-            hint = f"Confirm the {label} column (proposed {column!r})."
-            gaps.append(FieldGap.of(key, "proposed_unconfirmed", hint))
         else:
-            hint = f"Pick which uploaded column is the {label}. Available: {', '.join(draft.headers) or '<none>'}."
-            gaps.append(FieldGap.of(key, "unset", hint))
+            proposed = said is Provenance.PROPOSED
+            asks = f"Confirm the {label} column (proposed {column!r})" if proposed else f"Pick the {label} column"
+            hint = f"{asks}. The file has: {', '.join(draft.headers) or '<none>'}."
+            gaps.append(FieldGap.of(key, "proposed_unconfirmed" if proposed else "unset", hint))
     if draft.column_query is not None and draft.column_query == draft.column_ground_truth:
         hint = "Input and target are the same column, so every answer trivially matches. Pick two different columns."
         gaps.append(FieldGap.of("column.ground_truth", "conflict", hint))

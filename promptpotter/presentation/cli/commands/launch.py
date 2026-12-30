@@ -24,7 +24,7 @@ from promptpotter.application.commands.dispatcher import CommandCall, CommandDis
 from promptpotter.application.commands.launching import job_act, start_preview
 from promptpotter.application.cycle_addressing import cycle_target
 from promptpotter.application.datasets.fork_draft import reopen_draft
-from promptpotter.application.datasets.origin_readiness import FieldGap, checklist_field
+from promptpotter.application.datasets.origin_readiness import FieldGap
 from promptpotter.application.head_to_head_price import StartPreview
 from promptpotter.application.hierarchy_listing import unstarted_entry
 from promptpotter.application.initialization.mint import ConfigDriftError, OriginIncompleteError
@@ -57,6 +57,7 @@ from promptpotter.domain.command_payloads import (
     StartRunPayload,
 )
 from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.dataset_name import validate_dataset_name
 from promptpotter.domain.draft_edit import EditDraftPatch
 from promptpotter.domain.job import Job
 from promptpotter.domain.layer_fold import Layer, fold_layers
@@ -247,11 +248,7 @@ def _draft_kept(args: argparse.Namespace, draft_id: str, gaps: Sequence[FieldGap
         *here,
         *map(shlex.quote, args.unlaid),
     ]
-    for gap in gaps:
-        # A gap names a checklist row (`FieldGap.of`), which `--set` confirms by its patch path.
-        row = checklist_field(gap.field)
-        assert row is not None, gap.field
-        line.append(f"--set {'.'.join(row.patch_path)}=<value>")
+    line += [f"--set {gap.typed}=<value>" for gap in gaps]
     return [
         f"Check-in {draft_id} is kept. It has cost {', '.join(filter(None, [spent.value, spent.sub]))}.\n"
         f"Go on in the browser, or by:\n  {' '.join(line)}\nDrop it by:\n  {potter} discard-draft {draft_id}"
@@ -276,7 +273,7 @@ def interrupted_lines(args: argparse.Namespace) -> list[str]:
 
 
 def _still_open(gaps: Sequence[FieldGap], turn: OriginResolution | None) -> str:
-    lines = ["Open fields:", *(f"  - {g.field}: {g.hint}" for g in gaps)]
+    lines = ["Open fields:", *(f"  - {g.typed}: {g.hint}" for g in gaps)]
     if turn is not None and turn.degraded_cause:
         lines += ["", f"The resolver turn came back thin: {turn.degraded_cause}."]
     questions = turn.last_resolution.questions if turn and turn.last_resolution else []
@@ -396,6 +393,11 @@ def _named_mint(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Mint
         refused = OperatorInputError("`new` requires a dataset name (`new justlogic/d234`).")
         refused.add_note(no_dataset_hint(dispatcher.stores))
         raise refused
+    try:
+        validate_dataset_name(args.dataset)
+    except ValueError:
+        here = "a folder, not the file with the rows" if Path(args.dataset).is_dir() else "no file here"
+        raise OperatorInputError(f"{args.dataset} is {here}, and no dataset has such a name.") from None
     if args.slug:
         raise OperatorInputError("--slug names the dataset a FILE becomes; a dataset name has its own.")
     if args.files:
