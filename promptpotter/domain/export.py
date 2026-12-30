@@ -14,7 +14,6 @@ from promptpotter.domain.paired_reading import PairedReading
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import AbilityReading, UnreadAbility
-from promptpotter.domain.search_point import strip_rendered_prompt
 from promptpotter.domain.spend_rows import MeteredSpend
 from promptpotter.domain.strict_model import FrozenModel, filed_json
 from promptpotter.domain.treatment import Treatment
@@ -164,52 +163,6 @@ def parse_prompt_export(text: str) -> PromptExport:
     if found != EXPORT_ARTIFACT_VERSION:
         raise ExportVersionError(f"export artifact_version {found!r}, this build reads {EXPORT_ARTIFACT_VERSION}")
     return PromptExport.model_validate(raw)
-
-
-def build_prompt_export(
-    winner: Round,
-    rounds: Sequence[Round],
-    *,
-    tool_version: str,
-    campaign_id: str,
-    cycle_id: str,
-    dataset_name: str,
-    dataset_hash: str,
-    treatment: Treatment | None,
-    stop_reason: StopReason,
-    finished_at: str,
-    formula: str | None,
-    own: OwnLevel,
-    level: AbilityReading | UnreadAbility | None,
-    prompts: dict[str, dict[str, str]],
-    request: SentRequest | None,
-    bench: BenchScore,
-    spend: MeteredSpend,
-    who: Who,
-) -> PromptExport:
-    """*winner* may be the origin round: a campaign that never selected past it exports round 0."""
-    election, head = winner.election, winner.head
-    selected = None if election.selected is None else winner.vs_reference(election.selected)
-    return PromptExport(
-        artifact_version=EXPORT_ARTIFACT_VERSION,
-        tool_version=tool_version,
-        campaign_id=campaign_id,
-        cycle_id=cycle_id,
-        dataset_name=dataset_name,
-        dataset_hash=dataset_hash,
-        treatment=treatment,
-        stop_reason=stop_reason,
-        finished_at=finished_at,
-        prompts=prompts,
-        tuned_params=strip_rendered_prompt(head.individual.pipeline_params).laid_nodes,
-        request=request,
-        measurement=ExportMeasurement(
-            round=winner.round, formula=formula, own=own, vs_reference=selected, ability=level
-        ),
-        bench=bench,
-        spend=spend,
-        lineage=export_lineage(rounds, who),
-    )
 
 
 def export_lineage(rounds: Sequence[Round], who: Who) -> list[LineageEntity]:

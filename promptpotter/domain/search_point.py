@@ -111,22 +111,6 @@ class TaskDecomposition(CheckinTaskContext, FrozenModel):
     def to_dict(self) -> dict[str, str]:
         return self.model_dump()
 
-    @classmethod
-    def from_dict(cls, d: dict[str, Any] | None) -> TaskDecomposition:
-        if not d:
-            return cls()
-        coerced: dict[str, str] = {}
-        for k, v in d.items():
-            if k not in cls.model_fields:
-                continue
-            if isinstance(v, list):
-                coerced[k] = ", ".join(str(item) for item in v)
-            elif v is None:
-                coerced[k] = ""
-            else:
-                coerced[k] = str(v)
-        return cls(**coerced)
-
     def check_budget(self, *, source: str) -> None:
         unbounded = {"upstream_context", "downstream_context", "raw_description"}
         sizes = {k: len(v) for k, v in self if k not in unbounded}
