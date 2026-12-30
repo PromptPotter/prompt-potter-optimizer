@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import time
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -458,12 +459,23 @@ class OpenAICompatibleClient:
     async def _post(self, sent: SentRequest) -> httpx.Response:
         http = wire_client(self._spec.base_url, timeout_s=self._spec.timeout)
         key = {"Authorization": f"Bearer {self._key.secret.get_secret_value()}"}
+        left = at = time.monotonic()
+
+        async def moved(event: str, _: object) -> None:
+            nonlocal left, at
+            at = time.monotonic()
+            # The pool, the connection and a proxy's own request come before it leaves.
+            if not event.startswith("http") or event.endswith("send_request_headers.started"):
+                left = at
+
         try:
             # httpx bounds each read's gap alone, which a provider trickling its reply never trips.
             async with asyncio.timeout(self._spec.timeout):
-                reply = await http.post(sent.address, json=sent.body, headers=key)
+                reply = await http.post(sent.address, json=sent.body, headers=key, extensions={"trace": moved})
         except TimeoutError as exc:
             raise httpx.ReadTimeout(f"no whole reply within {self._spec.timeout:.0f}s") from exc
+        finally:
+            drawn_budget().wire_s += at - left
         if not reply.is_success:
             # httpx's own message names the status alone; the provider's words are the diagnosis.
             said = provider_words(reply.text, self._key.secret)

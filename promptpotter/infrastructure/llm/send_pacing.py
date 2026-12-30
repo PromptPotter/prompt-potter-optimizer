@@ -37,6 +37,8 @@ class SendBudget:
         self.clock = asyncio.Timeout(None if deadline_s is None else asyncio.get_running_loop().time() + deadline_s)
         self.resent = 0
         self.given_back = 0.0
+        # What its sends of our own client spent from the request leaving to the reply's last byte.
+        self.wire_s = 0.0
 
     @property
     def attempt(self) -> int:

@@ -2,8 +2,8 @@ import asyncio
 import contextlib
 import logging
 import time
-from collections.abc import AsyncIterator, Callable
-from typing import NamedTuple
+from collections.abc import AsyncIterator, Callable, Coroutine
+from typing import Any, NamedTuple
 
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.pass_kinds import PASSES
@@ -11,7 +11,7 @@ from promptpotter.domain.records.llm_calls import LLMCallProgressRecord
 from promptpotter.domain.records.passes import CellBeatRecord
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.run_scope import run_scope
-from promptpotter.infrastructure.store.io import cancelled_out
+from promptpotter.infrastructure.store.io import KeyHold, cancelled_out, handed_unless
 from promptpotter.shared.clock import SUSPEND_GRACE_S, sleep_measuring_suspend
 from promptpotter.shared.errors import FileUnreadableError
 
@@ -94,6 +94,18 @@ async def heartbeat(
         raise
     if (fault := await cancelled_out(task)) is not None:
         raise fault
+
+
+async def once_claimed(handed: Coroutine[Any, Any, KeyHold], beat: CallBeat | CellBeat, waiting: str) -> KeyHold:
+    """A claim another walk or program holds, waited for in *beat*'s words until its holder lets go or dies, or a pause
+    aborts the wait."""
+    scope = run_scope()
+    async with heartbeat(beat, round_num=scope.round, detail_fn=lambda: waiting):
+        pause = scope.pause
+        claim = await (handed if pause is None else handed_unless(handed, pause.pause_requested, *pause.rung_by))
+    if claim is None:
+        raise asyncio.CancelledError("claim wait aborted by a pause")
+    return claim
 
 
 def _safe_read[T](read: Callable[[], T | None] | None) -> T | None:

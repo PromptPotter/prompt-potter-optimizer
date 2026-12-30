@@ -114,8 +114,10 @@ round reading (`optimizer_contract.py::Selector.adopted_cells`); the next round'
 samples it is shown), so a round whose arms were all cut, or that walked none, still hands its
 proposer fresh evidence.
 
-**The press sends ahead of the decision** (`walk.py::Walk.unsent`): a call past the decided ones lands on rows the
-next decision may still take, so a cut wastes at most the press.
+**The press bounds every call a run has out** (`turns.py::_ScoringPhase.may_send`), one while nothing is pressed, inside
+the connector's ceiling, the machine's room and the money left. Calls a decision sent go first, in read order; **past
+them the press sends ahead of the decision** (`walk.py::Walk.sendable`), on rows the next decision may still take, so a
+race's cut wastes at most the press.
 
 ## What a race in step is worth
 
@@ -151,7 +153,7 @@ Four mechanisms, fixed order, each owning its memory field and display annotatio
 
 The first signal ends the candidate: fatal beats rate beats PoBB.
 
-**Each rule answers how EARLY it could fire** — early, never late — so a look-ahead walk launches a cell only if no rule can fire before it, and a rule's cut discards at most one call. The race's decision bounds no launch: a walk has at most the press's cells out past the rows it sent, on the order the last decision ranked, each re-seated by its sample where the next decision moves its row, so a cut there discards at most the press. A pause, skip or budget stop keeps what is paid for and starts nothing; an in-flight call is cancelled only where that stops its bill; no cell starts that the spend book cannot hold at its bound.
+**`DegradationCheck` answers the row it is SURE to cut at** (`StopRule.earliest_stop`), read off the answers back, one out of order included; a walk launches nothing past it, so a backend breaking mid-pass costs the calls then out, at most the press. The race's decision bounds no launch: a walk has at most the press's cells out, on the order the last decision ranked, each re-seated by its sample where the next decision moves its row, so a cut there discards at most the press. A pause, skip or budget stop keeps what is paid for and starts nothing; an in-flight call is cancelled only where that stops its bill; no cell starts that the spend book cannot hold at its bound.
 
 **One comparator, one stop rule — do not add a fifth.** No unpaired answer-collapse cut: one label on an `n_min` prefix is no reading against the parent, which the posterior already takes; one answer where the parent answered apart on the same cells is refused at the election instead (`domain/arms.py::is_electable`). No paired-margin futility gate: discordant binary wins are a second comparator beside the θ ruler, re-encode the election's bar, and go inert on a graded backend. Futility, if bought, is one gate **on the θ ruler**.
 
