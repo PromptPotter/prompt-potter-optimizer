@@ -35,8 +35,7 @@ from promptpotter.domain.fork import ForkRemainder
 from promptpotter.domain.hierarchy import Figure, RunAdmission
 from promptpotter.domain.money_text import bill_text, metered_line, usd_text
 from promptpotter.domain.narration import LOOKAHEAD_WORDS, lookahead_axes
-from promptpotter.domain.origin_panel import LineRate, line_by_individual
-from promptpotter.domain.paired_reading import ArmName
+from promptpotter.domain.paired_reading import ArmName, Estimate
 from promptpotter.domain.phases import (
     PRODUCER_STATE_INFO,
     RUN_PHASE_INFO,
@@ -230,11 +229,11 @@ def sample_walk(taken: list[int], out: list[int]) -> SampleWalk:
 
 
 class Compared(StrictModel):
-    """The samples every overlap rate is read on: the origin panel, or of a pick those the origin and the winner of
-    each round whose draw it touches all answered."""
+    """The samples every overlap level is read on: of the picked ones, those the origin and the winner of each round
+    whose draw they touch all answered."""
 
     positions: list[int]
-    left_out: list[int] = Field(description="The picked samples one of them did not answer; empty with none picked.")
+    left_out: list[int] = Field(description="The picked samples one of them did not answer.")
     said: Said | None = Field(description="That a pick leaves nothing to compare on; null otherwise.")
 
 
@@ -265,7 +264,7 @@ class ServedDashboard(DashboardFacts):
     stop: StopReading | None = Field(
         description="Why the cycle reads `pausing`, `paused` or `terminal`; null otherwise."
     )
-    compared: Compared
+    compared: Compared | None = Field(description="Null with no sample picked.")
     bench_line_n: int | None = Field(description="The rows every bench pass sends; null where none ran or they differ.")
     lookahead: SampleLookahead
     spend_metered: MeteredSpend = Field(
@@ -332,16 +331,9 @@ def arms_at(stores: Stores, hop: CycleHop) -> Callable[[ArmName], ArmAt]:
     return at
 
 
-def _on_panel(state: LiveDashboard) -> tuple[Compared, Callable[[ArmName], LineRate | None]]:
-    panel = state.rounds[-1].origin_panel if state.rounds else None
-    rates = line_by_individual(panel)
-    positions = [] if panel is None else [*panel.positions]
-    return Compared(positions=positions, left_out=[], said=None), lambda arm: rates.get(arm.key)
-
-
 def _on_pick(
     stores: Stores, seat: CampaignCycle, state: LiveDashboard, picked: frozenset[int]
-) -> tuple[Compared, Callable[[ArmName], LineRate | None]]:
+) -> tuple[Compared, Callable[[ArmName], Estimate | None]]:
     """What *picked* compares on, and an arm's rate there, over every pass its line files on it."""
     walks = line_walks(stores.campaigns.cycle_dir(seat.hop))
     cells = LineCells(stores, walks, resolved(stores, seat).evaluator)
@@ -359,12 +351,9 @@ def _on_pick(
         label="The origin and these rounds' winners share none of the picked samples.",
     )
 
-    def rate(arm: ArmName) -> LineRate | None:
+    def rate(arm: ArmName) -> Estimate | None:
         sheet = cells.sheet(arm.key).where(lambda cell: cell.key in shared)
-        level = role_level("fitness", sheet, banded=False)
-        if level is None or len(sheet.scoreable) != len(shared):
-            return None
-        return LineRate(arm=arm, level=level)
+        return role_level("fitness", sheet, banded=False) if len(sheet.scoreable) == len(shared) else None
 
     left_out = sorted(picked.difference(positions))
     return Compared(positions=positions, left_out=left_out, said=None if shared else said), rate
@@ -600,7 +589,7 @@ def served_dashboard(
         )
     folded = stores.campaigns.run_limits(seat)
     assert folded is not None, "a folded state stands on its wiring"
-    compared, rate_of = _on_pick(stores, seat, state, samples) if samples else _on_panel(state)
+    compared, rate_of = _on_pick(stores, seat, state, samples) if samples else (None, lambda _: None)
     # The cycle's money lines, its L4 inner runs' included.
     spend = stores.campaigns.spend(hop, LEDGER_SPEND)
     limits = next_launch_limits(stores, seat, cycle_config(stores, seat).config, run, folded)
@@ -640,7 +629,7 @@ def served_dashboard(
             [row.unreplayed for row in state.line if row.reading.arm.round != unfiled],
             [filed_dump(check) for check in checks],
             [None if (bill := spend.by_round.get(r.round)) is None else str(bill.by_kind) for r in state.rounds],
-            compared.positions,
+            None if compared is None else compared.positions,
             shut,
             left,
             sorted(acting.items()),

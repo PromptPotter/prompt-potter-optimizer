@@ -321,7 +321,7 @@ def _answered(record: RoundProposedRecord) -> _Line | None:
 def _lead(closes: Closes) -> str | None:
     """The standing's lead line; ``None`` before its line's origin closes."""
     standing = line_standing(closes) if 0 in closes else None
-    return None if standing is None else standing.lead_line
+    return None if standing is None else standing.selection_name
 
 
 def row_basis(basis: FoldBasis | None, record: SampleScoredRecord) -> FoldBasis:
@@ -738,7 +738,7 @@ class Narration:
                 self._bench = None
             return None
         candidate = view.arm.label or None
-        who = "origin" if view.subject == "origin" else f"R{view.arm.round} selection"
+        who = "start" if view.subject == "origin" else f"R{view.arm.round} selection"
         self._bench = _BenchPass(view.arm.key, candidate, who, view.rows, [])
         label = f"{candidate} · bench pass" if candidate else "bench pass"
         return _Line("quiet", label, f"{who} · {view.rows} held-out rows", arm=view.arm.key)

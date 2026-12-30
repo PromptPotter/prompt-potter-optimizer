@@ -124,7 +124,7 @@ const ARM_COLUMNS: readonly Column<HeadToHeadRow>[] = [
     ),
   },
   { id: "bench", label: "bench level", width: "minmax(12rem, 2fr)", wrap: true, cell: (r) => <BenchLevel row={r} /> },
-  { id: "lift", label: "lift over origin", width: "minmax(8rem, 1fr)", cell: (r) => <BenchLift row={r} /> },
+  { id: "lift", label: "lift vs start", width: "minmax(8rem, 1fr)", cell: (r) => <BenchLift row={r} /> },
   {
     id: "elects",
     label: "elected on",

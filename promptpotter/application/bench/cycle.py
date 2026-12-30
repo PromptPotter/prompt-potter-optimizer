@@ -19,7 +19,7 @@ from promptpotter.domain.failures import RuntimeFailure, rf_dedup_key
 from promptpotter.domain.fitness_fold import arm_folds
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.optimizer_state import OptimizerState, RoundOutput, StateSlice
-from promptpotter.domain.paired_reading import ReadingState, RoundArm
+from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.phases import StopOutcome, stop_reason_outcome
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.decision import DecisionRecord
@@ -123,7 +123,6 @@ class Cycle:
             caught={},
             rows=RoundRows(cells={key: rows}),
             priors=(),
-            panel=ReadingState.SAME_INDIVIDUAL,
             permanent=True,
         )
         cycle = cls(
