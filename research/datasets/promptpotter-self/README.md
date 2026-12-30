@@ -9,7 +9,8 @@ python -m promptpotter new promptpotter-self/run --preview   # what it may cost;
 python -m promptpotter new promptpotter-self/run
 ```
 
-An outer potter run rewrites the prompts potter itself works with. To score a rewrite it runs potter with it, whole, on
+An outer potter run rewrites the prompts potter itself works with, and may choose the model each step runs on; a
+candidate whose inner runs cost more than usual loses up to a fifth of its score. To score a rewrite it runs potter with it, whole, on
 public datasets, and reads how much each of those inner runs gained on rows it never searched
 ([`l4.md`](../../../docs/concepts/l4.md) § The measurand).
 
