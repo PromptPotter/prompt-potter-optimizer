@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { read, refusalText, withActs } from "@/lib/api";
 import type { CommandReading } from "@/lib/api/types";
 import { useCommand, type CommandFailure } from "./useCommand";
@@ -37,25 +37,15 @@ export function launchRead(reading: CommandReading | null): FollowedLaunch {
 }
 
 /** THE send of a launch: its POST rides `useCommand`'s slot, and past its ack its command is
- * followed until a job of it STARTs (*onStarted*, on that job's cycle: a fork's child, a mint's
- * campaign) or every job ends before one. Either refusal, the POST's or a job's END line's, is the
- * one `failure` its pane renders. *scope* is the subject it was sent on: another subject's surface
- * follows nothing of it. */
-export function useLaunch<V extends string>(
-  surface: string,
-  scope: string | null,
-  onStarted?: (address: string) => void,
-) {
+ * followed until a job of it STARTs or every job ends before one. Either refusal, the POST's or a job's
+ * END line's, is the one `failure` its pane renders. *scope* is the subject it was sent on: another subject's
+ * surface follows nothing of it. */
+export function useLaunch<V extends string>(surface: string, scope: string | null) {
   const cmd = useCommand<V>(surface, scope);
   const [sent, setSent] = useState<{ scope: string | null; commandId: string } | null>(null);
   const following = sent !== null && sent.scope === scope ? sent.commandId : null;
   const reading = readyData(useRead(following !== null ? read("command", { command_id: following }) : null));
   const launch = useMemo(() => (following === null ? WAITING : launchRead(reading)), [following, reading]);
-  const started = launch.stage === "started" ? launch.address : null;
-  useEffect(() => {
-    if (started) onStarted?.(started);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [started]);
   return {
     /** Every job of it has ended, one that STARTed included. */
     ended: reading !== null && ENDED.has(reading.status),

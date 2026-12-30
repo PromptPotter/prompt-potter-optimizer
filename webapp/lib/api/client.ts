@@ -107,9 +107,8 @@ export type Conditional<T> =
 // How this page reaches the server, by address: a served route with its slots filled (`reads.ts::readUrl`),
 // a command's or the logout's. A refusal is thrown as an `ApiError`.
 export interface Door {
-  // *held* is the validator of the body the caller keeps; *body* a read's whose subject will not fit in an
-  // address: posted, it mints no `Idempotency-Key`.
-  ask<T>(address: string, held: string | null, signal: AbortSignal, body?: unknown): Promise<Conditional<T>>;
+  // *held* is the validator of the body the caller keeps.
+  ask<T>(address: string, held: string | null, signal: AbortSignal): Promise<Conditional<T>>;
   // What is no conditional read: a command, an export's text.
   send(address: string, init?: RequestInit): Promise<{ text: string; stood?: FeedVersions }>;
   // The URL a link may open, null where no link can leave the page.
@@ -128,12 +127,8 @@ function stoodOn(r: Response): { stood?: FeedVersions } {
 }
 
 const httpDoor: Door = {
-  async ask<T>(address: string, held: string | null, signal: AbortSignal, body?: unknown): Promise<Conditional<T>> {
-    const headers: Record<string, string> = {};
-    if (held) headers["If-None-Match"] = held;
-    if (body !== undefined) headers["Content-Type"] = "application/json";
-    const posted = body === undefined ? {} : { method: "POST", body: JSON.stringify(body) };
-    const r = await send(API + address, { ...posted, headers, signal });
+  async ask<T>(address: string, held: string | null, signal: AbortSignal): Promise<Conditional<T>> {
+    const r = await send(API + address, { headers: held ? { "If-None-Match": held } : {}, signal });
     if (r.status === 304) return { kind: "not_modified", ...stoodOn(r) };
     if (!r.ok) throw await refused(r);
     return { kind: "ok", data: (await r.json()) as T, validator: r.headers.get("ETag"), ...stoodOn(r) };

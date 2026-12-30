@@ -8,7 +8,7 @@ from promptpotter.application.datasets.draft_patch import patched_draft
 from promptpotter.application.datasets.fork_draft import fork_lay, fork_press
 from promptpotter.application.datasets.ingest import draft_from_dataset
 from promptpotter.application.pipeline_resolve import draft_pipeline
-from promptpotter.domain.command_payloads import OpenForkDraftPayload
+from promptpotter.domain.command_payloads import OpenDatasetDraftPayload, OpenForkDraftPayload
 from promptpotter.domain.draft_edit import EditDraftPatch
 from promptpotter.shared.errors import PotterError
 
@@ -16,7 +16,8 @@ from promptpotter.shared.errors import PotterError
 async def test_a_clear_changes_what_runs_or_is_refused(world: World) -> None:
     stores, hop = world.stores, await world.minted()
     stand_in_fetch(stores, synthetic_rows(100))  # the declared split is larger than the world's bank
-    draft = owned_draft(stores, (await draft_from_dataset(stores=stores, dataset_name=DATASET)).draft_id)
+    opening = draft_from_dataset(stores, OpenDatasetDraftPayload(dataset_name=DATASET), "opening")
+    draft = owned_draft(stores, (await opening).draft_id)
     at, fork = stores.campaigns.campaign_cycle(hop), {"address": hop.address, "round": 0}
     for door, key in [(d, k) for d in ("check-in", "fork") for k in ("temperature", "top_p", "model")]:
         clear = {"config": {"pipeline_overlay": {"llm_only": {key: None}}}}

@@ -17,7 +17,6 @@ export function CampaignMenu({ campaign: { address, acts } }: { campaign: Listed
         discarded(address);
         if (viewed === address) navigate(null);
       }}
-      onStarted={(cycle) => navigate({ cycle }, { resume: true })}
     />
   );
 }

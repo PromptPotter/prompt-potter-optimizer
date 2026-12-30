@@ -18,20 +18,20 @@ python -m promptpotter new <file.csv> --file guide.md --file prompt-in-use.txt
 
 `--file` takes any text or table, again on the kept draft (`new --draft <draft_id> --file more.md`), and each buys
 a turn that reads them all. A row one of them quotes is left out of what the model reads. A saved dataset takes the
-same steps from `open-dataset-draft <name>`.
+same steps from `open-dataset-draft <name>`, and one of its campaigns' own start from `--campaign-id <id>` beside it.
 
 Omit `--set` to let the resolver propose the framing and ask; `--set` takes `EditDraftPatch`'s own
 dotted paths: `--set config.optimization.optimizer=capo` and
 `--set config.optimization.nodes.<node>.config.<knob>=V` are the picker's answers. A run stopping short
 of a complete origin keeps its check-in: `new --draft <draft_id> --set …` edits, resolves and starts it
-(an `open-dataset-draft` / `open-origin-draft` one too); Discard is `discard-draft <draft_id>`.
+(an `open-dataset-draft` one too); Discard is `discard-draft <draft_id>`.
 
 ## Fast path — Claude-simulated check-in
 
 When the operator says the data is ready **and it loads cleanly**, author the origin yourself:
 
 1. **Test the load first**: raw file → `POST /commands/ingest-upload` (a form); a registered dataset →
-   `POST /commands/open-dataset-draft`; a prior origin → `POST /commands/open-origin-draft`.
+   `POST /commands/open-dataset-draft`, with a `campaign_id` for that campaign's own start.
    **If the load fails, do NOT simulate.**
 2. **Author the origin** via `POST /commands/edit-draft-campaign`: prompt fields, `task_context`, the
    column map, a plain `task_description`, and `fixed_answers` where the draft's `proposals` offer it; its `start` holds the roots, budget and look-ahead its Start runs under. Where the gold is an object of fields the check-in

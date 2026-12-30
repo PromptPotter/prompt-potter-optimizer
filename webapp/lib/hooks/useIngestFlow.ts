@@ -5,7 +5,6 @@ import type {
   DraftCampaignWire,
   DraftPatch,
   DraftReopenResponse,
-  OriginEntry,
   Tone,
 } from "@/lib/api/types";
 import { read } from "@/lib/api/reads";
@@ -76,7 +75,6 @@ export interface IngestFlow {
   // Files dropped anywhere: a check-in in review or asking its task reads them beside its rows, else they open one.
   attachFiles: (files: File[], folder?: boolean) => void;
   pickDataset: (entry: DatasetIndexEntry) => void;
-  openOrigin: (entry: OriginEntry) => void;
   // A `discard-draft` its row sent landed: the flow lets go of that draft and its thread.
   discarded: (draftId: string) => void;
   submitContext: () => void;
@@ -106,7 +104,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
   const [inputText, setInputText] = useState("");
   const [minting, setMinting] = useState(false);
   // Every write rides a slot; a draft's edits are a queue on one, so overlapping blurs land in order.
-  const opening = useCommand<"upload" | "dataset" | "origin">("checkin-open", subject);
+  const opening = useCommand<"upload" | "dataset">("checkin-open", subject);
   const resolving = useCommand<"resolve">("checkin-resolve", draftId);
   const writing = useCommand<"edit" | "library">("checkin-edit", draftId);
   const starting = useCommand<"start">("checkin-start", draftId);
@@ -282,26 +280,6 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
 
   const pickDataset = (entry: DatasetIndexEntry) =>
     void draftFrom(entry.name, `Use dataset “${entry.title || entry.name}”`);
-
-  const openOrigin = async (entry: OriginEntry) => {
-    if (busy) return;
-    const alive = begin();
-    echo(`Reuse origin “${entry.label || entry.dataset_name}”`);
-    setPhase({ stage: "uploading" });
-    // Unlike a dataset's draft, reproduces the origin's prompt verbatim.
-    const r = await opening.run("origin", () =>
-      commands["open-origin-draft"]({ origin_id: entry.origin_id }),
-    );
-    if (!alive()) return;
-    if (!r.ok) {
-      setPhase({ stage: "idle" });
-      return;
-    }
-    // Landed as a fresh draft is, by its read.
-    hold(r.value.draft_id);
-    say("Opened the origin — edit anything below, then Start.");
-    setPhase({ stage: "reopening" });
-  };
 
   // A reload's thread, told from what the draft serves: each line is its state, never a memory.
   const retell = ({ draft, resolution }: DraftReopenResponse) => {
@@ -565,7 +543,6 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     readFailure: draftNow.status === "failed" ? draftNow.failure : null,
     attachFiles,
     pickDataset,
-    openOrigin: (entry) => void openOrigin(entry),
     discarded,
     submitContext: () => void submitContext(),
     answerQuestions: (answers) => void answerQuestions(answers),
