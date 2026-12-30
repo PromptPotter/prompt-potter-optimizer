@@ -656,17 +656,19 @@ class DeleteAccountPayload(CommandPayload, kind=CommandKind.DELETE_ACCOUNT):
 
 
 class SetApiKeyPayload(CommandPayload, kind=CommandKind.SET_API_KEY):
-    """Hold the caller's own key for a provider: its sends there go out on it, past the coupon.
-    Never served back, and recorded masked."""
+    """Hold the caller's own key, replace it, or make a key the one new campaigns start on. Its sends go out past the
+    coupon. Never served back, and recorded masked."""
 
-    provider: str = Field(min_length=1, max_length=64)
-    secret: SecretStr
+    # `provider` or `provider/name`; `provider/host` is the box's.
+    key: str = Field(pattern=r"^[a-z]+(/[A-Za-z0-9._-]{1,40})?$")
+    secret: SecretStr | None = Field(default=None, max_length=512, description="Blank keeps the one held.")
+    default: bool = Field(default=False, description="New campaigns start on it; none already made moves.")
 
 
 class RemoveApiKeyPayload(CommandPayload, kind=CommandKind.REMOVE_API_KEY):
-    """Drop the caller's key for a provider; its next send there draws the coupon again."""
+    """Drop one of the caller's keys: a campaign that names it sends nothing more on its provider."""
 
-    provider: str = Field(min_length=1, max_length=64)
+    key: str = Field(min_length=1, max_length=64)
 
 
 class MintApiTokenPayload(CommandPayload, kind=CommandKind.MINT_API_TOKEN):

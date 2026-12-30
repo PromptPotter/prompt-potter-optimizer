@@ -4,31 +4,24 @@ import asyncio
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
-from typing import Any, override
+from typing import override
 
 import pytest
 from factories import fact_root, samples
 from fastapi import BackgroundTasks, Request
 from fastapi.testclient import TestClient
 from offline_world import Router
-from rules.spend_values import _CELLS
 from world import Shared, World, minted_now
 
 from edges.factories import declaration_of
 from edges.identity_world import _account_dataset, _DeclaredLaunch, _MintedRoot, _opened
 from edges.security_world import _attached_alike, _HeldCycle, _host_tenant, _HostTenant, _SignUp, _TokenBox, _writer
-from edges.spend_world import _at, _sent_on, _share_of, _SharedCeiling
 from promptpotter.application.initialization.wiring import bind_resolution
 from promptpotter.application.jobs import quota
-from promptpotter.application.jobs.launcher.admission import request_jobs
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.config import settings as settings_mod
 from promptpotter.domain.campaign import Optimize
-from promptpotter.domain.cycle_paths import CycleDir, CycleHop
-from promptpotter.domain.job import CampaignLaunch
-from promptpotter.domain.money_admit import LaunchAsk
-from promptpotter.domain.spend import Budget, HeldBudget
 from promptpotter.infrastructure.identity.accounts import IdentityBundle
 from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.identity.oidc import (
@@ -58,29 +51,6 @@ def edge(refused_network: None, own_home: None) -> None:
 def run_bound(tmp_path: Path) -> Iterator[None]:
     with scoped(ledger=CycleEventLog(tmp_path / "bound.jsonl")), scoped(round=1):
         yield
-
-
-@pytest.fixture
-def shared_ceiling(built_stores: Stores) -> _SharedCeiling:
-    """The jobs dir every reader attaches to, with room for every fork, and launches on it."""
-    shared = JobRegistry(fact_root().jobs_dir, capacity=4)
-
-    def bill(at: CycleHop, usd: float) -> None:
-        _sent_on(built_stores, CycleEventLog.open(CycleDir(built_stores.campaigns.cycle_dir(at))), usd)
-
-    def launch(fork: CycleHop, usd: float | None) -> tuple[Any, HeldBudget]:
-        at = _at(built_stores, fork)
-        ask = LaunchAsk(at, at.campaign, Budget(usd=usd), _CELLS, requested=Budget(usd=usd))
-        holder = CampaignLaunch("ds1", slot="machine")
-        (opening,) = request_jobs(stores=built_stores, job_registry=shared, holder=holder, asks=(ask,))
-        return shared.known(opening.job_id), opening.granted
-
-    def share(minted_root: HeldBudget) -> float | None:
-        job = shared.get(minted_root.job_id)
-        assert job is not None
-        return _share_of(built_stores, job).usd
-
-    return _SharedCeiling(shared, launch, share, bill)
 
 
 @pytest.fixture

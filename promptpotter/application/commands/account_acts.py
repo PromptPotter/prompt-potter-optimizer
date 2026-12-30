@@ -42,11 +42,11 @@ def accept_terms(dispatched: Dispatched[AcceptTermsPayload]) -> account.TermsCon
 def set_api_key(dispatched: Dispatched[SetApiKeyPayload]) -> AccountKey:
     """Its row is not `retry_keyed`: its secret joins no id, so no retry is answered as it."""
     payload = dispatched.payload
-    return account.put_account_key(dispatched.dispatcher.stores, payload.provider, payload.secret)
+    return account.set_account_key(dispatched.dispatcher.stores, payload.key, payload.secret, default=payload.default)
 
 
 def remove_api_key(dispatched: Dispatched[RemoveApiKeyPayload]) -> RemovedKey:
-    return account.remove_account_key(dispatched.dispatcher.stores, dispatched.payload.provider)
+    return account.remove_account_key(dispatched.dispatcher.stores, dispatched.payload.key)
 
 
 def mint_api_token(dispatched: Dispatched[MintApiTokenPayload]) -> MintedToken:

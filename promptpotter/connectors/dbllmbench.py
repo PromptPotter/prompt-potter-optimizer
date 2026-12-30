@@ -417,7 +417,7 @@ async def _in_process_run(
     prompt = str(payload.get("prompt") or "")
     image = _backend(cfg)["runner_image"]
     # The container sends on the wallet's key, the coupon's refusal included, before any machine.
-    paying = sending_key(provider)
+    paying = sending_key(_CELL_SEND, provider)
     config, env = harness_config(cfg, prompt, paying.secret)
     db = next(iter(config["dbs"][0]))
     template = _asset(cfg, "template")

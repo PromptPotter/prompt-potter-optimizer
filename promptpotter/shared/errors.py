@@ -144,7 +144,7 @@ type Served404 = Literal["api_key_not_held", "bulletin_unknown", "command_kind_u
 type Served405 = Literal["method_not_allowed"]
 type Served406 = Literal["not_acceptable"]
 type Served409 = Literal["account_running", "answers_stood_on", "archive_writers", "arm_halt_refused",
-    "bank_unreadable", "banked_searchpoint_moved", "box_log_unreadable", "campaign_ceiling_held", "campaign_ceiling_unshared", "campaign_exists",
+    "bank_unreadable", "banked_searchpoint_moved", "box_log_unreadable", "campaign_ceiling_held", "campaign_exists",
     "campaign_name_taken", "campaign_not_active", "campaign_roster_unreadable", "command_cancelled", "command_id_reused",
     "command_log_unreadable", "command_rejected", "command_voided", "config_drift", "connector_moved", "cycle_busy",
     "cycle_minted_otherwise", "definition_unread", "diagnostic_refused", "draft_held", "export_unreadable",
@@ -387,18 +387,20 @@ class CycleBusyError(ConflictError):
 
 
 class NoApiKeyError(SendRefusedError):
-    """Refused before the wire, so nothing is billed: neither the account nor the box holds a key."""
+    """Refused before the wire, so nothing is billed: no key pays it (`wallet.py::paying_key`)."""
 
     code = "no_api_key"
 
-    def __init__(self, *, provider: str, key: str) -> None:
+    def __init__(self, *, provider: str, key: str, named: str | None) -> None:
         message = (
-            f"No {provider} key is held by this account or this box. Add your own {provider} key to this account, or "
-            f"the box's operator sets {key} and restarts the app."
+            f"No key pays a send on {provider}. Add your own {provider} key to this account, or the box's operator may "
+            f"set {key} and restart the app."
+            if named is None
+            else f"This campaign pays on the key {named}, which this account does not hold. Add it, or pick another."
         )
         super().__init__(
             message,
-            category=ErrorCategory.CLIENT,
+            category=ErrorCategory.KEY_REJECTED,
             details={"provider": provider, "key": key, "reason": LaunchRefusalReason.NO_KEY},
         )
         self.tab = "keys"

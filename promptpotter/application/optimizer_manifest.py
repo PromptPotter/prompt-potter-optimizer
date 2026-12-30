@@ -342,6 +342,11 @@ class KnobText(NamedTuple):
 JUDGE_SEAT = "judge"
 
 
+def seat_place(seat: str) -> str:
+    """Where a key is laid for a seat of `ManifestSelection.model_calls` (`CampaignConfig.keys`)."""
+    return seat if seat == JUDGE_SEAT else f"optimizer/{seat}"
+
+
 @dataclass(frozen=True)
 class ManifestSelection:
     """``manifest`` is as resolved, a switch laid onto what it extends; ``schema`` is it parsed with the overlay applied."""

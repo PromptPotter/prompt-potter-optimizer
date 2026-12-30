@@ -5,9 +5,8 @@ import asyncio
 import contextlib
 import dataclasses
 import random
-import time
 import uuid
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -19,11 +18,10 @@ from rules.spend_values import _CELLS
 from world import Shared, World, minted_now
 
 from edges import identity_world
-from edges.factories import backend_client, booked, claimed, launched_bank, sent_call, spend_book
+from edges.factories import backend_client, booked, launched_bank, sent_call, spend_book
 from promptpotter.application.bench.fork import cut_operator_fork
 from promptpotter.application.commands.launching import fork_lay
 from promptpotter.application.free_tier import tier_ceiling
-from promptpotter.application.jobs.launcher.opening import open_spend_book
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.scoring.sample_measurement import CellBill, CellEnvelope
 from promptpotter.application.session import Launch, Session
@@ -34,12 +32,13 @@ from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_payloads import ForkCyclePayload
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.job import Job
+from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.layer_fold import Layer
-from promptpotter.domain.money_admit import BackendCells, LaunchAsk, ProviderSend, Send, launch_admitted, wallet_on
+from promptpotter.domain.money_admit import BackendCells, LaunchAsk, Launching, ProviderSend, Send, admit
 from promptpotter.domain.pipeline_params import PipelineParams
+from promptpotter.domain.records.box import asked_job
 from promptpotter.domain.records.money import Bill, CallPrice, Hold, PriceRead, RootFiling, TokenUsageRecord
-from promptpotter.domain.spend import Amount, Budget, HeldBudget, KeySource, TokenAccount
+from promptpotter.domain.spend import Amount, Budget, KeySource, TokenAccount
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import pricing
 from promptpotter.infrastructure.llm.base import ChatRequest
@@ -66,22 +65,7 @@ from promptpotter.shared.identity import IdentityContext, TenantId, UserId
 
 def _room(book: SpendBook) -> Amount:
     count = book.count(book.charges.money())
-    return held(book.allotment.less(count.counted, count.out), Amount)
-
-
-def _share_of(stores: Stores, job: Job) -> Budget:
-    """*job*'s claim of the cycle it landed on, at its latest bound."""
-    claim = None if job.hop is None else stores.campaigns.claim(job.hop, job.job_id)
-    assert claim is not None, f"job {job.job_id} claimed no cycle"
-    return claim.bound
-
-
-def _armed(stores: Stores, hop: CycleHop | None, held: HeldBudget) -> SpendBook:
-    """A run's book, live on its job and its cycle's records where it has one; its share lands
-    there first, as admission lands it, unless one already stands."""
-    if hop is not None and stores.campaigns.claimer(hop) is None:
-        claimed(stores, hop, held.job_id, held.share)
-    return open_spend_book(held, stores=stores, hop=hop, meters="bill", opened=time.monotonic(), live=hop is not None)
+    return held(book.purse.less(count.counted, count.out), Amount)
 
 
 def _budgeted(budget: Budget) -> CampaignConfig:
@@ -180,10 +164,9 @@ def _priced_wire(offline: Router) -> _Provider:
 async def _owned_chat(node: str, content: str = "x", *, max_tokens: int = 10) -> Any:
     """One optimizer send through the registry's client, owned as an entry owns it."""
     with scoped(send_budget=SendBudget(None, attempts=SEND_ATTEMPTS)):
-        return await keyed_client("openai").chat(
-            ChatRequest([{"role": "user", "content": content}], "gpt-x", max_tokens=max_tokens),
-            label=CallLabel(node, "optimizer"),
-        )
+        label = CallLabel(node, "optimizer")
+        request = ChatRequest([{"role": "user", "content": content}], "gpt-x", max_tokens=max_tokens)
+        return await keyed_client(label, "openai").chat(request, label=label)
 
 
 @contextlib.contextmanager
@@ -247,13 +230,6 @@ def _drawn(book: SpendBook, usd: float, *, key_source: KeySource = "host", price
     booked(book.charges, call, _bill(call.hold_id, usd if priced else None, key_source=key_source))
 
 
-class _SharedCeiling(NamedTuple):
-    shared: JobRegistry
-    launch: Callable[[CycleHop, float | None], tuple[Any, HeldBudget]]
-    share: Callable[[HeldBudget], float | None]
-    bill: Callable[[CycleHop, float], None]
-
-
 _CELL_USD = 0.01
 
 
@@ -285,7 +261,7 @@ _WEB = "https://accounts.google.com"
 _UNPRICED_CELLS = (BackendCells("n8n", "host", priced=False),)
 
 
-_OWN_ONLY = (ProviderSend("openrouter", "user", "OPENROUTER_API_KEY"),)
+_OWN_ONLY = (ProviderSend("openrouter", "openrouter", "OPENROUTER_API_KEY", None),)
 
 
 def _other(user: User, tenant: str) -> User:
@@ -332,27 +308,15 @@ def _account_stores(
 
 
 def _launch_admitted(
-    stores: Stores,
-    registry: JobRegistry,
-    job_id: str,
-    declared: Budget,
-    *,
-    campaign_id: str | None = None,
-    sends: tuple[Send, ...] = _CELLS,
+    stores: Stores, registry: JobRegistry, declared: Budget, *, sends: tuple[Send, ...] = _CELLS
 ) -> tuple[Budget, Budget]:
-    """*job_id*'s launch admitted against its account's wallet, as `admit` admits it: the budget,
-    then what the coupon reserves for it."""
-    wallet = wallet_on(
-        stores.charges.money(),
-        coupon_terms(host=stores.identity.host),
-        excluding=job_id,
-        campaign=None
-        if campaign_id is None
-        else stores.charges.held_on(stores.campaigns.campaign_root_dir(campaign_id)),
-    )
-    refusing = registry.get(job_id)
+    """A launch as `admit` admits it: the budget, then what it takes of the coupon."""
+    drawn = Launching(coupon_terms(host=stores.identity.host), tier_ceiling(stores))
+    user, holder = str(stores.identity.user_id), CampaignLaunch(dataset_name="d", slot="machine")
+    asked = registry.asking(user_id=user, principal_id=user, workspace=stores.campaigns.workspace, holder=holder)
     ask = LaunchAsk(None, None, declared, sends)
-    return launch_admitted(wallet, declared, ask, tier=tier_ceiling(stores), refusing=refusing)
+    (hold,), held = admit(stores.charges.money(), ask, job=asked_job(asked), on=None, drawn=drawn)
+    return held.admitted, hold.bound
 
 
 # 3. Spend outlives what spent it

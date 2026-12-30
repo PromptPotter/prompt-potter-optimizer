@@ -76,6 +76,17 @@ function SchemaField({
 
   if (field.type === "object") {
     const inner = <SchemaFields schema={field} values={value} wide={wide} onCommit={onCommit} />;
+    if (field.folded !== undefined) {
+      return (
+        <details>
+          <summary>
+            {field.title}: {field.folded}
+          </summary>
+          {inner}
+          {note ? <p>{note}</p> : null}
+        </details>
+      );
+    }
     // An untitled object only nests the patch; it draws no box of its own.
     return field.title ? (
       <fieldset>
@@ -97,9 +108,12 @@ function SchemaField({
           {note}{" "}
           <Select
             value={text}
-            placeholder="— pick —"
-            options={field.enum.map((v) => ({ value: v, label: v }))}
-            onChange={(v) => onCommit([], v)}
+            {...(field.clears === undefined ? { placeholder: "— pick —" } : {})}
+            options={[
+              ...(field.clears === undefined ? [] : [{ value: "", label: field.clears }]),
+              ...field.enum.map((v) => ({ value: v, label: v })),
+            ]}
+            onChange={(v) => onCommit([], v === "" ? null : v)}
           />
         </label>
       </p>

@@ -282,7 +282,7 @@ def optimizer_setup(
     laid: dict[tuple[str, ...], ParamLayer] = {(p[2], p[4]): layer for p, layer in stamps.items() if is_node_knob(p)}
     # An optimizer node's config is no steer: nothing binds its rows.
     menu = resolve_schema_menu(selected.root.home, schema)
-    fenced = fence is not None and any(n.provider in fence.providers for n in schema.declared_llm_nodes)
+    fenced = fence is not None and any(fence.draws(n.name, n.provider or "") for n in schema.declared_llm_nodes)
     models = list(fence.optimizer_models) if fence is not None and fenced else None
     rows = schema.node_config_schema(
         selected.steered_axes, steer_bound=False, laid=Folded(stamps=laid), model_menu=models

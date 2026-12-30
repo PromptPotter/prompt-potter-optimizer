@@ -60,7 +60,7 @@ from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.run_standing import LivesReading
 from promptpotter.domain.said import Said
-from promptpotter.domain.spend import Bills
+from promptpotter.domain.spend import BookKey, Spend, key_said
 from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.llm.model_catalogue import host_catalogue
 from promptpotter.infrastructure.run_state import producer_stamps
@@ -104,15 +104,15 @@ def _state_row(status: RunStatus) -> Figure:
     return Figure(key="state", tone=status.tone, label="State", value=status.label)
 
 
-def _spend_figure(key: FigureKey, label: str, spent: Bills) -> Figure:
-    return _figure(
-        key,
-        label,
-        LifetimeSpend.of(spent).bill,
+def _spend_figure(key: FigureKey, label: str, spend: Spend[BookKey]) -> Figure:
+    spent = spend.sent
+    unsure = (
         f"up to {usd_text(float(spent.held))} more unreported"
         if spent.held > 0
-        else rate_priced_text(spent.rate_priced_usd),
+        else rate_priced_text(spent.rate_priced_usd)
     )
+    payers = dict.fromkeys(f"on {key_said(key.payer)}" for key, _ in spend.items() if key.payer is not None)
+    return _figure(key, label, LifetimeSpend.of(spent).bill, " · ".join(filter(None, (*payers, unsure))) or None)
 
 
 def _lift_row(pair: PairedReading, versus: str) -> Figure:
@@ -139,7 +139,7 @@ def _cycle_figures(
     *,
     campaign_id: str,
     on_live_cycle: bool,
-    spent: Bills | None,
+    spent: Spend[BookKey] | None,
     lives: LivesReading | None,
 ) -> list[Figure]:
     bench = facts.bench
@@ -262,7 +262,7 @@ class CycleGiven(NamedTuple):
     ran: Unread[CampaignRunsWith]
     # Its campaign's line and that line's bench; ``None`` for a cycle beside it, whose config is its own.
     line: tuple[Unread[CampaignConfig], BenchScore | None] | None
-    spent: Bills | None
+    spent: Spend[BookKey] | None
     # The head's under any moment: a moment replays the record, never a process, and a replayed stop beside a live
     # phase is no state.
     run: RunState
@@ -437,7 +437,7 @@ def campaign_entry(
             line=(held_line, bench) if hop == holder else None,
             spent=None
             if moment is not None
-            else charged.filed_under(stores.charges.held_on(stores.campaigns.ledger(hop))).sent,
+            else charged.filed_under(stores.charges.held_on(stores.campaigns.ledger(hop))),
             run=runs[hop][0],
             state=states[hop],
         )
@@ -452,7 +452,7 @@ def campaign_entry(
     else:
         cycles = {hop: entry(hop) for hop in given}
     live, state = cycles.get(holder), states[holder]
-    spent = campaign_spend(stores.base_dir, stores.charges, campaign.campaign_id).sent
+    spent = campaign_spend(stores.base_dir, stores.charges, campaign.campaign_id)
     lifetime = _spend_figure("spend_lifetime", "Spent", spent)
     # Its state is its line's alone, so each run going beside the line is said among its lines.
     beside = [
@@ -492,7 +492,7 @@ def campaign_entry(
 
 def unstarted_entry(stores: Stores, draft: DraftFile) -> UnstartedCampaign:
     """An open check-in as a campaign: its spend is what the check-in cost."""
-    spent = spent_under(stores.charges, stores.drafts.ledger(draft.draft_id)).sent
+    spent = spent_under(stores.charges, stores.drafts.ledger(draft.draft_id))
     dataset = draft.dataset_name
     return UnstartedCampaign(
         address=draft.draft_id,

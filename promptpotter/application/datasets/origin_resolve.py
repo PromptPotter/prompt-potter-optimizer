@@ -113,9 +113,10 @@ def _files_block(draft: DraftFile) -> str:
 async def resolve_origin_turn(*, stores: Stores, draft: DraftFile, pipeline: Resolution) -> DraftFile:
     """Keeps no draft: its caller keeps the turn's once the answer is built."""
     consultation = build_origin_consultation(draft, pipeline)
+    keys = pipeline.cycle.config.keys
     # No launch admitted this call and no run's book watches it; a check-in has no producer.
     with scoped(ledger=draft_ledger(stores, draft.draft_id)):
-        async with paid_call(stores, await checkin_ask(consultation, stores)):
+        async with paid_call(stores, await checkin_ask(consultation, stores, keys), keys=keys):
             raw, repair_attempts = await run_checkin(consultation, stores)
     raised, refused = raised_commands(draft, raw, pipeline)
     updated = _apply_findings(draft, raw, raised, pipeline)

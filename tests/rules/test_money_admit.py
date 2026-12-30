@@ -1,7 +1,6 @@
 """Rules of money admission (`domain/money_admit.py`) on the account's book (`domain/money_fold.py`): what a
 launch is admitted on, and what the book still holds and draws as its lines stand."""
 
-import random
 from collections.abc import Callable
 from functools import partial
 
@@ -9,9 +8,8 @@ import pytest
 from factories import bill_of
 
 from promptpotter.domain import money_admit
-from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import CampaignLaunch, Job
-from promptpotter.domain.money_admit import CampaignShare, CouponTerms, Landed, LaunchAsk, Launching, Spawned, job_hold
+from promptpotter.domain.money_admit import CouponTerms, LaunchAsk, Launching, OnCampaign, Spawned, job_hold
 from promptpotter.domain.money_fold import Money, MoneyFold, MoneyRecord
 from promptpotter.domain.phases import RunPhase
 from promptpotter.domain.records.money import Granted, Hold, Release
@@ -53,7 +51,7 @@ def test_a_launch_is_admitted_on_its_books_lines_and_its_ask_alone() -> None:
     terms = CouponTerms(Budget(usd=0.3), host=False, grace_usd=0.0)
     for declared, refused in ((0.5, HostAllowanceExhaustedError), (0.3, None)):
         ask = LaunchAsk(None, None, Budget(usd=declared), _CELLS)
-        decide = partial(money_admit.admit, fold.value(), ask, job=mine, campaign=None, on=None)
+        decide = partial(money_admit.admit, fold.value(), ask, job=mine, on=None)
         if refused is not None:
             with pytest.raises(refused):
                 decide(drawn=Launching(terms, None))
@@ -66,12 +64,11 @@ def test_a_launch_is_admitted_on_its_books_lines_and_its_ask_alone() -> None:
     # A spawn draws on its spawner's job, refused where the book let that job go; a resume's campaign
     # spend widens its ceiling's room, never the coupon's. Read: the refusal, else what its hold draws on and reserves.
     def launched(
-        lines: tuple[MoneyRecord, ...], drawn: Launching | Spawned, campaign: CampaignShare | None
+        lines: tuple[MoneyRecord, ...], drawn: Launching | Spawned, on: OnCampaign | None
     ) -> str | tuple[str | None, float | None]:
+        ask = LaunchAsk(None, None, Budget(), _CELLS)
         try:
-            [hold, *_], _ = money_admit.admit(
-                _fed(*lines), LaunchAsk(None, None, Budget(), _CELLS), job=mine, campaign=campaign, on=None, drawn=drawn
-            )
+            [hold, *_], _ = money_admit.admit(_fed(*lines), ask, job=mine, on=on, drawn=drawn)
         except PotterError as refusal:
             return refusal.code
         return hold.parent, hold.bound.usd
@@ -84,14 +81,14 @@ def test_a_launch_is_admitted_on_its_books_lines_and_its_ask_alone() -> None:
         Hold.account("paid", Budget(usd=1.0), parent=None, ledger="c/cycles/a/ledger.jsonl"),
         bill_of("paid", 0.6),
     )
-    resumed = CampaignShare("c", "bill", ())
-    books: tuple[tuple[tuple[MoneyRecord, ...], Launching | Spawned, CampaignShare | None, object, str], ...] = (
+    resumed = OnCampaign("c", "bill", None)
+    books: tuple[tuple[tuple[MoneyRecord, ...], Launching | Spawned, OnCampaign | None, object, str], ...] = (
         ((*spawner, Release(hold_id="job")), spawned, None, "spawner_ended", "a spawn drew on a job its book let go"),
         (spawner, spawned, None, ("job", None), "a spawn under a live job drew on another hold"),
         (paid, Launching(terms, None), resumed, (None, pytest.approx(0.4)), "a resume reserved past the coupon"),
     )
-    for book, drawn, campaign, made, why in books:
-        assert launched(book, drawn, campaign) == made, why
+    for book, drawn, on, made, why in books:
+        assert launched(book, drawn, on) == made, why
 
 
 def test_the_book_holds_and_draws_as_its_lines_stand() -> None:
@@ -203,111 +200,3 @@ def test_the_book_holds_and_draws_as_its_lines_stand() -> None:
     )
     for lines, read, expected, why in rows:
         assert read(_fed(*lines)) == pytest.approx(expected), why
-
-
-class _Ceiling:
-    """A campaign's ceiling on one *axis*, moved through the money doors alone; *cuts*: its forks are cut."""
-
-    def __init__(self, axis: str, *, cuts: bool) -> None:
-        self.axis, self.cuts, self.fold = axis, cuts, MoneyFold()
-        self.landed: dict[str, Landed] = {}
-        self.cap: int | None = None
-        self.filed = 0
-
-    def file(self, *lines: MoneyRecord) -> None:
-        for line in lines:
-            self.fold.feed(line)
-
-    def on(self) -> tuple[Money, CampaignShare]:
-        return self.fold.value(), CampaignShare("c", "bill", tuple(self.landed.values()))
-
-    def ledger(self) -> str:
-        self.filed += 1
-        return f"c/cycles/{self.filed}/ledger.jsonl"
-
-    def admit(self, name: str) -> None:
-        (money, share), named = self.on(), Budget() if self.cap is None else Budget(**{self.axis: self.cap})
-        on = Landed(_job(name, _OPENED), CycleHop(campaign_id="c", cycle_id=name), self.ledger())
-        drawn = Launching(CouponTerms(Budget(), host=True, grace_usd=0.0), None)
-        ask = LaunchAsk(None, None, Budget(), _CELLS, armed=named)
-        cut = None if self.cuts else on
-        lines, held = money_admit.admit(money, ask, job=on.job, campaign=share, on=cut, drawn=drawn)
-        self.file(*lines)
-        if self.cuts:
-            claim, (money, share) = Hold.claim(name, on.ledger, held.share), self.on()
-            self.file(*money_admit.reshare(money, share, named, asked=named, pending=(claim, on)))
-        self.landed[name] = on
-
-    def move(self, cap: int) -> None:
-        (money, share), moved, self.cap = self.on(), Budget(**{self.axis: cap}), cap
-        self.file(*money_admit.reshare(money, share, moved, asked=moved))
-
-    def spend(self, name: str, part: float) -> None:
-        room, self.filed = self.rooms()[name], self.filed + 1
-        billed = part * (room if self.cap is not None else 1_000)
-        ledger = self.landed[name].ledger
-        call = Hold.account(f"call{self.filed}", Budget(), parent=name, resource="optimizer", ledger=ledger)
-        usd, tokens = (billed, 0) if self.axis == "usd" else (0.0, int(billed))
-        self.file(call, bill_of(call.hold_id, usd).model_copy(update={"tokens": tokens}))
-
-    def fork(self, name: str) -> None:
-        if self.cuts:
-            (money, share), on = self.on(), self.landed[name]
-            claim = money.of_subject("cycle", on.ledger, name)
-            assert claim is not None
-            left, kept = money_admit.forked(claim, share.metered(money, on))
-            onto = self.landed[name] = on._replace(ledger=self.ledger())
-            self.file(money.refiling(Hold.claim(name, onto.ledger, left)).restated(left, claim.part), kept)
-
-    def close(self, name: str) -> None:
-        self.file(Release(hold_id=name))
-        del self.landed[name]
-
-    def rooms(self) -> dict[str, float]:
-        money, share = self.on()
-        claims = {name: money.of_subject("cycle", on.ledger, name) for name, on in self.landed.items()}
-        return {
-            name: getattr(claim.bound.as_amount.less(share.metered(money, self.landed[name])), self.axis)
-            for name, claim in claims.items()
-            if claim is not None
-        }
-
-    def spent(self) -> float:
-        money, share = self.on()
-        return float(getattr(share.spent(money).at_bound, self.axis))
-
-
-def test_a_share_is_a_function_of_the_ceiling_and_the_parts() -> None:
-    # Money passed or withheld in silence: over random histories of the doors, a run that forked itself beside its twin.
-    for seed in range(60):
-        axis = ("usd", "tokens")[seed % 2]
-        rng, whole, cut = random.Random(seed), _Ceiling(axis, cuts=False), _Ceiling(axis, cuts=True)
-        for step in range(14):
-            acts = ["admit"] if not whole.landed else ["admit", "spend", "spend", "fork", "fork", "move", "close"]
-            act, scale, part = rng.choice(acts), rng.uniform(0.3, 3.0), rng.random()
-            name = f"r{step}" if act == "admit" else rng.choice(sorted(whole.landed))
-            was, before = whole.cap, whole.rooms()
-            cap = int(scale * (10_000 if was is None else was))
-            for run in (whole, cut):
-                if act == "admit":
-                    # A launch names more than the campaign holds, which admits none.
-                    run.cap = None if was is None else int(max(was, whole.spent() + sum(before.values()))) + 100
-                    run.admit(name)
-                elif act == "spend":
-                    run.spend(name, part)
-                elif act == "move":
-                    run.move(cap)
-                    there = run.rooms()
-                    for back in (cap // 2, cap):
-                        run.move(back)
-                    assert run.rooms() == pytest.approx(there), f"{axis} {seed}: there and back ended elsewhere"
-                else:
-                    getattr(run, act)(name)
-            rooms, told = whole.rooms(), f"{axis}, history {seed}, step {step}: {act}"
-            assert cut.rooms() == pytest.approx(rooms, abs=1e-6), f"{told}: a run's own fork moved a share"
-            assert min(rooms.values(), default=0.0) >= -1e-6, f"{told}: a share lies below its spend"
-            if whole.cap is not None and act != "close":
-                out = whole.spent() + sum(rooms.values())
-                assert out <= max(whole.cap, whole.spent()) + 1e-6, f"{told}: the shares pass the ceiling"
-            if act == "move" and was is not None and cap >= was:
-                assert all(rooms[n] >= before[n] - 1e-6 for n in rooms), f"{told}: a raise lowered a share"
