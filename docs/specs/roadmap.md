@@ -93,10 +93,7 @@ names the five entry points. `→` chains, `·` runs abreast.
      early-winner stop** on the same bound (§ The right winner — redundant mechanisms) · `bbeh` with a wider bench
      partition. Then a second round and § L4 closure.
 2. **The spine, by root** ([`backbone-v2.md`](backbone-v2.md)). Each ends smaller than it began, or is not built:
-   - *A setup lives on the server:* its roots and limits do; the steered fork and the conversation follow, and
-     `fork-cycle` goes with them.
-   - *One row a setting,* from the file to one editor · *one served act,* pressed by one part · *one entry an address,*
-     the server saying what it shows.
+   - *A setup lives on the server:* its roots, its limits and a steered fork do; the conversation follows.
    - *Beside it:* TermNorm serving `/version`, then the probe that reads it.
 3. **Condensing, by what goes:** the webapp's steps 2–5 ([`webapp-v2.md`](webapp-v2.md)) · the route
    roster on `Resolution` · one wire model per subject · a cheaper gate and suite.
@@ -131,7 +128,6 @@ KEY: it moves an optimizer's key, so all of these land together, before the next
 | Old way | What replaced it | Root |
 |---|---|---|
 | two counts of "has this moved" beside a log's own version | `FoldedLogs.version` | R25 |
-| the raw button classes beside `ui/Button` | `ui/Button`; what looks different waits for the design session | one wire model per subject; a surface words nothing |
 
 **When a comparison is read, or the operator picks.** The landing that files the answer deletes the loser.
 
@@ -563,7 +559,7 @@ its model; which writes skip the click (proposed: none at first); where threads 
 ## Origin-resolution check-in
 
 It reuses the `checkin/2` node. **Run mode:** the node raises `pause-cycle` / `change-run-limits` /
-`fork-cycle` (lands with L4). **The whole setup proposed from the operator's text**, priced against the
+`open-fork-draft` (lands with L4). **The whole setup proposed from the operator's text**, priced against the
 served menu and `application/jobs/launcher/admission.py::account_wallet`, the host's bound outranking his words.
 
 **Several target columns** (after main). A check-in picks one target column; a multi-field gold is one JSON

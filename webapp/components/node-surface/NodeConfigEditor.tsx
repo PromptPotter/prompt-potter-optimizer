@@ -13,10 +13,8 @@ import { PLACEHOLDER } from "@/lib/format";
 import {
   configRows,
   flatConfigKey,
-  movedLocks,
   nodeOverlayPatch,
   pickedRoute,
-  seedOverlayFromRows,
   type ConfigRow,
 } from "@/lib/derivations";
 import { useStableContent } from "@/lib/stable";
@@ -44,23 +42,17 @@ export function NodeConfigEditor({
   pipeline: PipelineGraph | null;
   keysAskedElsewhere: readonly string[] | undefined;
 }) {
-  const { overlay, compact = false, onApply, onNarrowing, onConfigChange } = surface;
+  const { overlay, compact = false, onApply } = surface;
   const node = surface.node?.id;
   const declared = pipeline?.node_config_schema ?? null;
   const seed = onApply ? NO_SEED : overlay;
   // Keyed on its content: an answer whose base holds the same values keeps an edit in flight.
   const base = useStableContent(useMemo(() => configRows(declared, seed, node), [declared, seed, node]));
   const [rows, setRows] = useState<ConfigRow[]>(base);
-  const [touched, setTouched] = useState<ReadonlySet<string>>(() => new Set());
-  // A press on the params lock a host files nowhere it re-reads (a fork's narrowing) shows till it lands.
-  const [lockPressed, setLockPressed] = useState(false);
-  // The steer fork's seed lands async (`useRound`); an earlier edit must not mask it.
   const [prevBase, setPrevBase] = useState(base);
   if (base !== prevBase) {
     setPrevBase(base);
     setRows(base);
-    setTouched(new Set());
-    setLockPressed(false);
   }
 
   const drawn = (r: ConfigRow) => r.kind !== "prompt" && !keysAskedElsewhere?.includes(r.key);
@@ -91,48 +83,29 @@ export function NodeConfigEditor({
   const leads = new Set(spans ? shown.filter((r, j) => shown[j - 1]?.node !== r.node) : []);
   const named = (r: ConfigRow) => (spans ? flatConfigKey(r.node, r.key) : r.key);
 
-  const persist = (next: ConfigRow[], marks: ReadonlySet<string>) => {
+  const persist = (next: ConfigRow[]) => {
+    setRows(next);
     // Refused, the rows are laid from what runs again.
     const relaid = () => {
       setPrevBase([]);
       return false;
     };
     askedBy(relaid, () => onApply?.(nodeOverlayPatch(node ?? "", next)));
-    onNarrowing?.(movedLocks(next));
-    const edits = Object.fromEntries(
-      next
-        .filter((r) => marks.has(flatConfigKey(r.node, r.key)))
-        .map((r) => [flatConfigKey(r.node, r.key), r.text]),
-    );
-    onConfigChange?.(seedOverlayFromRows(base, edits));
   };
-  const update = (i: number, patch: Partial<ConfigRow>) => {
-    const next = rows.map((r, j) => (j === i ? { ...r, ...patch } : r));
-    const marks =
-      patch.text === undefined
-        ? touched
-        : new Set([...touched, flatConfigKey(next[i]!.node, next[i]!.key)]);
-    setRows(next);
-    setTouched(marks);
-    persist(next, marks);
-  };
+  const update = (i: number, patch: Partial<ConfigRow>) =>
+    persist(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
-  const narrowChannel = onApply !== undefined || onNarrowing !== undefined;
-  const readOnly = onApply === undefined && onConfigChange === undefined;
+  const readOnly = onApply === undefined;
 
   // Served (`NodeReach`): the node's one params lock, never a fold of the rows' ticks.
   const tuning = node !== undefined ? pipeline?.reach[node] : undefined;
-  const paramsLocked = (tuning?.params_locked ?? false) !== lockPressed;
-  const toggleParamsLock = () => {
-    const next = rows.map((r) =>
+  const paramsLocked = tuning?.params_locked ?? false;
+  const toggleParamsLock = () =>
+    persist(rows.map((r) =>
       r.lockable && !["description", "model", "enum"].includes(r.kind)
         ? { ...r, locked: !paramsLocked }
         : r,
-    );
-    setRows(next);
-    setLockPressed(!lockPressed);
-    persist(next, touched);
-  };
+    ));
 
   const toggle = (i: number, value: string) => {
     const r = rows[i];
@@ -152,29 +125,29 @@ export function NodeConfigEditor({
   // A route is one node's: an editor over the whole pipeline names none.
   const { model: pickedModel, caps } = pickedRoute(rows, node === undefined ? null : (pipeline?.model_capabilities ?? null));
   const toggleLock = (i: number, r: ConfigRow) =>
-    narrowChannel && r.lockable ? () => update(i, { locked: !r.locked }) : undefined;
+    !readOnly && r.lockable ? () => update(i, { locked: !r.locked }) : undefined;
   const axis = (r: ConfigRow, i: number) => {
     // Served (`AxisValue`), the node's text first; a value this editor added is the campaign's own.
     const served = r.axis.filter((a) => a.value !== r.text);
     const added = r.allowed.filter((v) => v !== r.text && !r.axis.some((a) => a.value === v));
     const values = [...(r.text ? [r.text] : []), ...served.map((a) => a.value), ...added];
     const inert = r.axis.filter((a) => a.inert).map((a) => a.value);
-    // Only what the editor may OFFER; the verdict and the press are `POST …/cycles/{id}/fork-preview`'s.
+    // Only what the editor may OFFER.
     const pickable = { any: values, permitted: r.permitted, none: [r.text] }[r.pickable];
     return (
       <>
         <ValueList
           name={named(r)}
           values={values}
-          checked={narrowChannel ? r.allowed : undefined}
+          checked={readOnly ? undefined : r.allowed}
           inert={[...inert, ...values.filter((v) => !pickable.includes(v))]}
           userAdded={[...r.axis.filter((a) => a.user_added).map((a) => a.value), ...added]}
           note={axisNote(r, caps, pickedModel)}
           readOnly={readOnly}
           addPlaceholder={r.kind === "model" ? "another model id…" : "another value…"}
           onPick={readOnly ? undefined : (v) => update(i, { text: v })}
-          onToggle={narrowChannel ? (v) => toggle(i, v) : undefined}
-          onAdd={narrowChannel ? (v) => add(i, v) : undefined}
+          onToggle={readOnly ? undefined : (v) => toggle(i, v)}
+          onAdd={readOnly ? undefined : (v) => add(i, v)}
         />
         {r.kind === "model" && caps ? <ModelCard caps={caps} /> : null}
       </>
@@ -230,7 +203,7 @@ export function NodeConfigEditor({
         );
       })}
 
-      {!pipeline?.is_single_node && narrowChannel && tuning && tuning.lockable > 0 ? (
+      {!pipeline?.is_single_node && !readOnly && tuning && tuning.lockable > 0 ? (
         <div className="config-row config-node-row">
           <span className="config-label">Tuning</span>
           <HoverCard
@@ -244,7 +217,6 @@ export function NodeConfigEditor({
               type="button"
               className={cx("config-lock", paramsLocked && "is-locked")}
               onClick={toggleParamsLock}
-              disabled={readOnly}
               aria-pressed={paramsLocked}
             >
               {paramsLocked ? "🔒 Params locked" : "🔓 Params open"}
@@ -252,7 +224,7 @@ export function NodeConfigEditor({
           </HoverCard>
         </div>
       ) : null}
-      {narrowChannel ? (
+      {!readOnly ? (
         <details className="config-hint">
           <summary>How axes work</summary>
           Click an axis to drop its list. The first value is where this point starts — click

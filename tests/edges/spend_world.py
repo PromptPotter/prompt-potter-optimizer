@@ -20,7 +20,7 @@ from world import Shared, World, minted_now
 from edges import identity_world
 from edges.factories import backend_client, booked, launched_bank, sent_call, spend_book
 from promptpotter.application.bench.fork import cut_operator_fork
-from promptpotter.application.commands.launching import fork_lay
+from promptpotter.application.datasets.fork_draft import fork_lay
 from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.scoring.sample_measurement import CellBill, CellEnvelope
@@ -30,7 +30,7 @@ from promptpotter.connectors.termnorm import TermNormSession
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CampaignConfig
-from promptpotter.domain.command_payloads import ForkCyclePayload
+from promptpotter.domain.command_payloads import OpenForkDraftPayload
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.layer_fold import Layer
@@ -98,8 +98,8 @@ def _minted(stores: Stores, net: Router, layer: dict[str, Any] | None = None) ->
 def _line(world: World, forks: int, ran: Shared) -> list[CycleHop]:
     """A campaign's root and *forks* beside it: *ran*'s copy, each cut off its origin by the operator's fork door."""
     root, world = ran.made, world.adopt(ran)
-    asked = ForkCyclePayload(address=root.address)
-    laid = fork_lay(world.stores, world.stores.campaigns.campaign_cycle(root), asked).spans[-1]
+    asked = OpenForkDraftPayload(address=root.address)
+    laid = fork_lay(world.stores, world.stores.campaigns.campaign_cycle(root), asked).cycle.spans[-1]
     # Offshoots: each mint is its whole fork.
     return [root, *(cut_operator_fork(world.stores, asked, laid) for _ in range(forks))]
 

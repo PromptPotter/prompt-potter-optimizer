@@ -7,11 +7,11 @@ import {
   type PipelineViewNode,
 } from "@/lib/api/types";
 import { useScopedPipeline } from "@/lib/hooks/useConnector";
+import { useCheckinDraft } from "@/lib/state/ingest-flow";
 import {
   authoredAnswerFields,
   authoredOutputSchema,
   descriptionSubtree,
-  type movedLocks,
   nodeLockPatch,
 } from "@/lib/derivations";
 import { Button } from "@/components/ui";
@@ -37,13 +37,10 @@ export interface NodeSurfaceProps {
   onApply?: ((patch: DraftPatch) => void) | undefined;
   // One field of one node's prompt, as typed; absent, the prompts are read-only.
   onPrompt?: ((node: string, field: string, text: string) => void) | undefined;
-  asTyped?: boolean | undefined;
-  onConfigChange?: ((overlay: Record<string, Record<string, unknown>>) => void) | undefined;
-  onNarrowing?: ((locks: ReturnType<typeof movedLocks>) => void) | undefined;
 }
 
 export function NodeSurface(props: NodeSurfaceProps) {
-  const { node, prompts, overlay, label, compact, scope = "target", edited, onApply, onPrompt, asTyped } = props;
+  const { node, prompts, overlay, label, compact, scope = "target", edited, onApply, onPrompt } = props;
   const { read, pipeline } = useScopedPipeline(scope, props.address);
   // A node shows its own prompt; the whole pipeline shows each prompt node's, by its served `prompt` rows.
   const promptNodes = Object.entries(pipeline?.node_config_schema ?? {})
@@ -65,8 +62,10 @@ export function NodeSurface(props: NodeSurfaceProps) {
   const rows = nodeId ? pipeline?.node_config_schema[nodeId] : undefined;
   const toggle = rows?.find((p) => p.role === "answer_format");
   const asksForSchema = toggle?.permitted.includes("json") === true;
+  const forks = useCheckinDraft()?.fork != null;
   const onAuthor =
     onApply &&
+    !forks &&
     nodeId &&
     node.kind === "llm" &&
     rows?.some((p) => p.role === "schema_family") !== true &&
@@ -121,7 +120,6 @@ export function NodeSurface(props: NodeSurfaceProps) {
           fields={params.map((p) => p.key)}
           compact={compact}
           onEdit={onPrompt && ((field, text) => onPrompt(name, field, text))}
-          asTyped={asTyped}
           locks={Object.fromEntries(params.map((p) => [p.key, p.movable_by.length === 0]))}
           onLock={lockKeys ? (field, locked) => lockKeys([field], locked) : undefined}
         />

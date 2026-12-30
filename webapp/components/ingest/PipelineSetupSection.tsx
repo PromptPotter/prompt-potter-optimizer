@@ -27,6 +27,8 @@ export function PipelineSetupSection({
   const { applyPatch } = useIngest();
   const read = useConnector();
   const single = draft.active_steps.length === 1;
+  // The rounds a rewind keeps carry their own node settings and prompts.
+  const steers = !draft.fork?.keep_rounds;
 
   return (
     <ReadState read={read} subject="this check-in's pipeline" className="mech-empty">
@@ -80,8 +82,8 @@ export function PipelineSetupSection({
                   node={llmNode}
                   prompts={draftPrompts(draft.held.origin_prompts)}
                   overlay={overlay}
-                  onApply={applyPatch}
-                  onPrompt={(...edit) => applyPatch(promptEdit(...edit))}
+                  onApply={steers ? applyPatch : undefined}
+                  onPrompt={steers ? (...edit) => applyPatch(promptEdit(...edit)) : undefined}
                 />
               ) : (
                 <small className="config-hint">This pipeline serves no LLM node.</small>

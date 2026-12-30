@@ -74,7 +74,9 @@ function NodeDetail({ node: selected }: { node: SelectedNode }) {
   const isOptimizer = scope === "optimizer";
   const flow = useIngest();
   const draft = useCheckinDraft();
-  const onApply = draft ? flow.applyPatch : undefined;
+  // The rounds a rewind keeps carry their own node settings and prompts.
+  const steers = isOptimizer || !draft?.fork?.keep_rounds;
+  const onApply = draft && steers ? flow.applyPatch : undefined;
   const { read, pipeline } = useScopedPipeline(scope);
   const served = shownData(read);
   // A check-in's draft is the connector read's transport, so its params are the read's.
