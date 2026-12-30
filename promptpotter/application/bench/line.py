@@ -1,6 +1,6 @@
 """Only the cycle holding the campaign's LINE banks or grades; one beside it does neither."""
 
-from collections.abc import Collection, Container, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from functools import partial
 from statistics import fmean
@@ -41,7 +41,6 @@ from promptpotter.domain.cycle_state import (
     BENCH_PASSES,
     LAUNCH_CLOCKS,
     LINE_SPEND,
-    ORIGIN_PAIRINGS,
     TIMELINES,
     CycleState,
     wall_clock_of,
@@ -53,6 +52,7 @@ from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.paired_reading import (
     ArmName,
     CellSetName,
+    MemberAddress,
     PairedReading,
     PassArm,
     ReadingState,
@@ -64,8 +64,7 @@ from promptpotter.domain.phase_acts import PassOpened
 from promptpotter.domain.phases import STOP_REASON_INFO, StopOutcome, StopReason, stop_reason_outcome
 from promptpotter.domain.records.lineage import LaunchClockRecord
 from promptpotter.domain.records.partition import PartitionRecord
-from promptpotter.domain.records.passes import BenchScoredRecord, OriginBenchPairedRecord, PassGradedRecord
-from promptpotter.domain.records.rounds import RoundWarningRecord
+from promptpotter.domain.records.passes import BenchScoredRecord, PassGradedRecord
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.records.run_wiring import BenchOpenFold
 from promptpotter.domain.round import Round
@@ -292,23 +291,19 @@ def _stood_on(spans: Sequence[LineSpan]) -> list[_Adopted | None]:
     return stood
 
 
-def _bench_pairs(hop: CycleHop, on: PartitionRecord, evaluator: Evaluator) -> RoundPairs:
-    grades = tuple(grade_measurands(evaluator))
-    return RoundPairs(path=(hop,), instrument_id=on.instrument_id, dataset_hash=on.dataset_hash, measurands=grades)
-
-
-def _bench_member(pairs: RoundPairs, held: _GradedPass | None, bank: str) -> MemberRows | None:
+def _bench_member(hop: CycleHop, on: PartitionRecord, held: _GradedPass | None) -> MemberRows | None:
     if held is None or held.reading is None:
         return None
-    bench_pass = held.bench_pass
-    return pairs.member(
-        bench_pass.arm.key,
-        held.sheet,
-        name=None,
-        role=MeasurementRole.BENCH,
+    taken = held.bench_pass
+    return MemberRows(
+        address=MemberAddress(path=(hop,), individual_id=taken.arm.key, arm=None, pass_role=MeasurementRole.BENCH),
+        sheet=held.sheet,
+        bought=sum(1 for *_, replayed in taken.cells if not replayed),
         cut=False,
-        report=sum(1 for *_, replayed in bench_pass.cells if not replayed),
-        cell_set_id=bench_split(bench_pass.sample_keys, bank).id,
+        scope=RoleScope.BENCH,
+        instrument_id=on.instrument_id,
+        dataset_hash=on.dataset_hash,
+        cell_set_id=bench_split(taken.sample_keys, on.dataset_hash).id,
     )
 
 
@@ -319,13 +314,17 @@ def bench_rows(
     if (taken := passes.pass_of(key)) is None:
         return None
     read = _read_pass(stores, taken, evaluator, reelection=None, tolerance=passes.tolerance, refused=passes.refused)
-    return _bench_member(_bench_pairs(hop, on, evaluator), read, on.dataset_hash)
+    return _bench_member(hop, on, read)
 
 
-def pair_on_bench(pairs: RoundPairs, a: MemberRows, b: MemberRows, *, sample_keys: Sequence[str]) -> PairedReading:
-    """*b* over *a* on the bench split, under *pairs*' grades: a member graded under another
+def pair_on_bench(a: MemberRows, b: MemberRows, evaluator: Evaluator, *, sample_keys: Sequence[str]) -> PairedReading:
+    """*b* over *a* on the bench split *a* was drawn on, under *evaluator*'s grades: a member graded under another
     formula is refused."""
-    return pairs.read(a, b, cell_set=CellSetName.BENCH_SPLIT, cells=sample_keys, measurands=pairs.measurands)
+    grades = tuple(grade_measurands(evaluator))
+    pairs = RoundPairs(
+        path=a.address.path, instrument_id=a.instrument_id, dataset_hash=a.dataset_hash, measurands=grades
+    )
+    return pairs.read(a, b, cell_set=CellSetName.BENCH_SPLIT, cells=sample_keys, measurands=grades)
 
 
 def own_level(sheet: CellSheet) -> OwnLevel:
@@ -385,11 +384,10 @@ def _read_bench(
             graded = origin is not None and origin.reading is not None
             offer = _offer(stores, at, evaluator, bench_size, ending=run.ending, graded=graded)
 
-    pairs = _bench_pairs(at.hop, drawn, evaluator)
-    reference, member = (_bench_member(pairs, held, drawn.dataset_hash) for held in (origin, selected))
+    reference, member = (_bench_member(at.hop, drawn, held) for held in (origin, selected))
     vs_origin: PairedReading
     if rows is not None and reference is not None and member is not None:
-        vs_origin = pair_on_bench(pairs, reference, member, sample_keys=rows)
+        vs_origin = pair_on_bench(reference, member, evaluator, sample_keys=rows)
     else:
         assert state is not ReadingState.READ, "a bench reads only as a pair of passes that both read"
         cell_set = None if rows is None else bench_split(rows, drawn.dataset_hash)
@@ -768,45 +766,7 @@ async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin: O
         reelection=None,
         reserve=MeterAmount(usd=passes.reserve_usd, tokens=passes.reserve_tokens),
     )
-    filed = session.store.campaigns.read(session.hop, ORIGIN_PAIRINGS)
-    _pair_origins(session, passes, filed=filed if passes is held else ())
     return passes
-
-
-def _pair_origins(session: Session, passes: BenchPasses, *, filed: Container[tuple[str, str]]) -> None:
-    """As the line's origin bench pass banks, after its own line: its rows over each other campaign's origin pass
-    on the same drawn bench rows and instrument, under this line's evaluator, filed once (`OriginBenchPairedRecord`):
-    a later launch on the same pass leaves those *filed* as they stand.
-    Of two lines, the one banking second reads the first's pass, so a comparison pairs no bench itself. An L4 seat
-    files none: its siblings on its rows and instrument ran its own origin."""
-    stores, evaluator = session.store, session.evaluator
-    if stores.campaigns.inner:
-        return
-    drawn = drawn_partition(stores.campaigns, session.hop)
-    if (own := bench_rows(stores, session.hop, drawn, passes, passes.origin.arm.key, evaluator)) is None:
-        return
-    pairs, part_id = _bench_pairs(session.hop, drawn, evaluator), evaluator.role("fitness").id
-    walk = stores.campaigns.walk_campaigns(lifecycle="all")
-    for campaign in walk.foldable:
-        if campaign.campaign_id == session.hop.campaign_id or (campaign.campaign_id, part_id) in filed:
-            continue
-        theirs = walk.read(campaign.campaign_id, partial(drawn_partition, stores.campaigns, campaign.root_hop))
-        if theirs is None:
-            continue
-        if (theirs.instrument_id, theirs.bench_rows) != (drawn.instrument_id, drawn.bench_rows):
-            continue
-        if (held := walk.read(campaign.campaign_id, partial(line_passes, stores, campaign))) is None:
-            continue
-        if (other := bench_rows(stores, campaign.root_hop, theirs, held, held.origin.arm.key, evaluator)) is not None:
-            reading = pair_on_bench(pairs, other, own, sample_keys=passes.origin.sample_keys)
-            append_record(
-                OriginBenchPairedRecord(
-                    other=campaign.campaign_id, part=evaluator.part("fitness"), part_id=part_id, reading=reading
-                )
-            )
-    for campaign_id, fault in walk.unreadable.items():
-        said = f"no origin was paired with {campaign_id}'s, which could not be read"
-        append_record(RoundWarningRecord.handled("origin_unpaired", fault, said=said, round=None))
 
 
 def live_cycle_run(stores: Stores, hop: CycleHop, *, ending: StopReason | None = None) -> LiveCycleRun:
