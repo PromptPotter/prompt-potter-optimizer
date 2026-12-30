@@ -14,7 +14,7 @@ from promptpotter.application.bench.task_context import (
 from promptpotter.application.datasets.draft_build import origin_readiness, part_refusal, proposed_labels
 from promptpotter.application.datasets.draft_campaign import PREVIEW_ROWS, draft_ledger
 from promptpotter.application.datasets.draft_patch import drafted_split
-from promptpotter.application.datasets.origin_readiness import checklist_field
+from promptpotter.application.datasets.origin_readiness import CHECKLIST_FIELDS, checklist_field
 from promptpotter.application.datasets.startability import draft_bank
 from promptpotter.application.jobs.launcher.admission import paid_call
 from promptpotter.application.pipeline_resolve import Resolution, ServedPipeline, draft_source
@@ -59,7 +59,7 @@ def build_origin_consultation(draft: DraftFile, pipeline: Resolution) -> Consult
         "open_gaps": [
             gap.model_dump(exclude={"step"})
             for gap in origin_readiness(draft, pipeline).gaps
-            if (row := checklist_field(gap.field)) is not None and not row.by_rows
+            if not CHECKLIST_FIELDS[gap.field].by_rows
         ],
     }
     if (labels := pipeline.labels or proposed_labels(pipeline)) is not None:
@@ -219,7 +219,7 @@ def _apply_findings(
     provenance: dict[str, Provenance] = {}
     for proposal in raised:
         # A node's model moves spend and a part moves the score: each lands only as its raised edit, a model's
-        # route refusal served by the draft (`draft_build.py::draft_wire`'s `launch_refusal`).
+        # route refusal served by its start's preview (`head_to_head_price.py::StartPreview`).
         if proposal.patch.config is None:
             values.update(proposal.patch.model_dump(exclude_unset=True))
             provenance[proposal.field] = Provenance.CONFIRMED if proposal.confident else Provenance.PROPOSED

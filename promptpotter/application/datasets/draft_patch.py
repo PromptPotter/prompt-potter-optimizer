@@ -105,9 +105,6 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
     if patch.answers:
         changes["unread"] = True
     settled = {*provenance, *(() if patch.fixed_answers is None else ("fixed_answers",))}
-    settled |= {
-        f"node.{node}.model" for node, laid in _block(sent.get("pipeline_overlay")).items() if "model" in _block(laid)
-    }
     raised = [command.payload.patch for command in draft.resolution.raised]
     # A column the turn did not propose makes another task of the rows: nothing it said stands.
     retold = any(
