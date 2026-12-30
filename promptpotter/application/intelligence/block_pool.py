@@ -11,7 +11,7 @@ from promptpotter.domain.cycle_state import StandingCloses
 from promptpotter.domain.opt_search_point import Locus
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.paired_reading import MemberAddress, ReadingState, ReadPair
-from promptpotter.domain.pool import PoolEntry, entry_id, read_blocks
+from promptpotter.domain.pool import PoolEntry, asked, entry_id, read_blocks
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.infrastructure.store.campaign_store import CampaignWalk
 from promptpotter.infrastructure.store.read_model import LedgerSpan, read_fold
@@ -152,11 +152,12 @@ def _of_set(stores: Stores, path: str) -> list[PoolEntry]:
 def pool_entries(stores: Stores, paths: Sequence[str], answer_space: str) -> tuple[PoolEntry, ...]:
     """What `block_pool.active` keeps: of a set the account was handed, what `_of_set` reads; of the blocks other runs
     measured as a lift on *answer_space*, a path is ``*``, a campaign by id or name, one ``/field`` of it, or an entry's
-    id. Refused where a campaign it reaches does not read, or it keeps none; no path opens no campaign."""
+    id. ``<campaign>/asked`` keeps none: it adds to each block the answers that campaign had of it, on any dataset.
+    Refused where a campaign it reaches does not read, or it keeps none; no path opens no campaign."""
     if not paths:
         return ()
     walk = stores.campaigns.walk_campaigns(lifecycle="all")
-    names, pool = stores.campaigns.filed_under(walk), dict[str, PoolEntry]()
+    names, pool, counted = stores.campaigns.filed_under(walk), dict[str, PoolEntry](), set[str]()
     for path in paths:
         if names_set(path):
             kept = _of_set(stores, path)
@@ -165,6 +166,9 @@ def pool_entries(stores: Stores, paths: Sequence[str], answer_space: str) -> tup
         by_id = path.partition(".")[0] in _REUSABLE_FIELDS
         named, _, field = ("*", "", "") if by_id else path.partition("/")
         reached = {at for at in names if named in ("*", at)} or {at for at, name in names.items() if name == named}
+        if field == "asked" and reached and not reached & walk.unreadable.keys():
+            counted |= reached
+            continue
         mined = _mined(stores, walk, reached, answer_space)
         by_field: dict[str, list[PoolEntry]] = defaultdict(list)
         for block in mined:
@@ -178,4 +182,11 @@ def pool_entries(stores: Stores, paths: Sequence[str], answer_space: str) -> tup
             raise _refused(path, said)
         source = "earlier runs" if named == "*" else named
         pool |= {block.id: block.model_copy(update={"source": source}) for block in kept}
-    return tuple(pool.values())
+    if not pool:
+        raise _refused(path, "keeps no block, only the answers counted for one: name beside it what to keep")
+    blocks = tuple(pool.values())
+    for campaign_id in counted:
+        ledgers = [stores.campaigns.ledger(hop) for hop in stores.campaigns.campaign_cycle_hops(campaign_id)]
+        folds = [read_fold(LedgerSpan(ledger), StandingCloses, StandingCloses.value) for ledger in ledgers]
+        blocks = asked(blocks, [closed for rounds in folds for closed in rounds.values()])
+    return blocks
