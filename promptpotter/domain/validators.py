@@ -4,7 +4,6 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal, Protocol, runtime_checkable
 
-from promptpotter.domain.bank import Sample
 from promptpotter.domain.failures import RunHealthStop
 from promptpotter.domain.scoring import GradedCell, MeasuredCell
 
@@ -34,8 +33,6 @@ class StopSignal:
 class StopRule(Protocol):
     def check(self, results: Sequence[GradedCell]) -> RunHealthStop | None: ...
 
-    def earliest_stop(
-        self, results: Sequence[GradedCell], upcoming: Sequence[tuple[Sample, MeasuredCell | None]]
-    ) -> int | None:
-        """May answer EARLY but never late: the walk launches one cell past it, so a late answer is paid in discarded calls."""
+    def earliest_stop(self, results: Sequence[GradedCell], upcoming: Sequence[MeasuredCell | None]) -> int | None:
+        """The row it is sure to cut at off *upcoming*'s answers back, whatever those still out (``None``) say."""
         ...

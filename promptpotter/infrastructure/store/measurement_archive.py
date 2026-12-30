@@ -49,8 +49,8 @@ class ArchiveFile(Enum):
 
     INDEX = ("", "index.jsonl", False)
     CELLS = ("cells", ".jsonl", True)
-    # Every walk's claims, one per cell, held until its holder filed the cell's answer or gave it up, and every archive
-    # file's write lock (`io.py::write_lock`): one byte per key.
+    # Every claim, one per cell and one per request a reuse cache keeps, held until its holder filed the answer or gave
+    # it up, and every archive file's write lock (`io.py::write_lock`): one byte per key.
     LOCKS = ("", ARCHIVE_LOCKS_FILE, False)
 
     def __init__(self, folder: str, suffix: str, keyed: bool) -> None:
@@ -209,6 +209,9 @@ class MeasurementArchive:
     def keys(self, kind: ArchiveFile) -> list[str]:
         return sorted(key for key, _ in self._named(kind))
 
+    def claims(self) -> KeyedLocks:
+        return archive_locks(self.path(ArchiveFile.LOCKS).parent)
+
     def _index_path(self) -> Path:
         return self.path(ArchiveFile.INDEX)
 
@@ -361,14 +364,11 @@ class ReplayFeed:
         """An OS lock the kernel drops with its holder, so none can time a live holder out; its
         holder files the cell's answer before it releases the lock, which a waiter then replays,
         handed the claim by `claim_once_free`."""
-        return self._claims().take(self.cell_key(sample_key))
+        return self._archive.claims().take(self.cell_key(sample_key))
 
     async def claim_once_free(self, sample_key: str) -> KeyHold:
         """The claim, handed over as its holder lets go or dies (`KeyedLocks.once_free`)."""
-        return await self._claims().once_free(self.cell_key(sample_key))
-
-    def _claims(self) -> KeyedLocks:
-        return archive_locks(self._archive.path(ArchiveFile.LOCKS).parent)
+        return await self._archive.claims().once_free(self.cell_key(sample_key))
 
     def cell_key(self, sample_key: str) -> str:
         return stable_hash([laid_chain(self._node_configs), sample_key], length=ADDRESS_HEX)
