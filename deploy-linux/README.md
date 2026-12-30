@@ -219,29 +219,25 @@ plus the backend when `BACKEND_DIR` is set. Re-runnable. Worth knowing:
   `land-data` it runs. Before the stop the old API still stands on the old release, untouched; a deploy
   killed after the stop leaves the services stopped, and re-running `update.sh` lands and starts.
 - **A refusal changes nothing; what is left is stop → copy → land → switch → start.** The new release's
-  `land-data --dry-run` loads every file under the data root, writing nothing; the API still serving is named, not refused,
-  but a job still running or queued refuses a `--reset`. On an `unloadable` line, a file no
-  row names, a failed build or a held lock, the script removes the release and exits 1: the old release
-  never stopped serving. No data is ever migrated: where run data does not load under the release, or a file
-  no row names is in the way, it lands with `--reset` (`update.sh v0.8.19 --reset`), which is refused while a
-  run is live.
+  `land-data --dry-run` loads every file under the data root, writing nothing. On an `unloadable` line, a file no
+  row names beside an account's own files, a failed build or a held lock, the script removes the release and
+  exits 1: the old release never stopped serving.
   - **Every landing drops** each cached reply and banked answer the release cannot read. They were paid for,
     and are bought again when next needed. The dry run's first lines count them with the dollars they state, and
     the script goes on: the copy below is what still holds them.
-  - **`--reset` also drops** every account's campaigns, cycles, drafts and command log, and the box log
-    (`jobs/box.jsonl`: every job, the queue and today's launch counts, so each account's daily quota starts
-    again), and **moves** each file no row names, never deleting one: an account's into its own
-    `projects/<account>/.unnamed/<time>/`, any other (`site_records/` among them: hand it to the website's own
-    service, `promptpotter-web`, `records/`) into `$DATA_DIR.unnamed/<time>/`. One inside a campaign's folder
-    is that campaign's, and goes with its run.
+  - **It sets aside, moved and never rewritten**, what else it cannot read: a run whole, its L4 inner runs with it, or an open check-in, into
+    `projects/<account>/older_runs/<id>/`, where it stays listed, says it was made with an older release, and can be
+    deleted; a log and each file no row names into `projects/<account>/.unnamed/<time>/`, and what no
+    account holds (`site_records/` among them: hand it to the website's own service, `promptpotter-web`,
+    `records/`) into `$DATA_DIR/.unnamed/<time>/`. The dry run names each, and what a new log begins without.
   - **It keeps**, byte for byte, each account's user, terms, API keys, coupon, bills, uploads and own
     datasets, and the box's tokens, grants, blocklist, bulletins and deleted accounts' spent coupons. A dataset
     the release cannot read is named, and starts nothing until it is edited; any other of these that does not
-    load refuses, `--reset` or not. The hand edits are under `Upgrading` in the release's own changelog,
+    load refuses. The hand edits are under `Upgrading` in the release's own changelog,
     `https://github.com/PromptPotter/prompt-potter-optimizer/blob/<tag or commit>/CHANGELOG.md`: a box holds no
     copy, and the refusal prints the address.
   - From v0.9.1, update to v0.9.2 first: its bills lie in a file only v0.9.2 carries over, so a later release
-    refuses it, `--reset` or not. Never move `charges.jsonl` out to pass.
+    refuses it. Never move `charges.jsonl` out to pass.
 
   Last, with the API and the admin bot stopped, the script copies the data root aside where the landing changes
   it, then `land-data` plans again and writes (exit 3: nothing written, the old services start again, exit 1).

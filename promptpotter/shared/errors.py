@@ -4,6 +4,7 @@ import logging
 import re
 from collections.abc import Iterable, Iterator, Mapping
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Annotated, Any, ClassVar, Literal, NamedTuple, get_args
 
 from pydantic import BaseModel, ConfigDict, GetPydanticSchema, ValidationError
@@ -147,7 +148,7 @@ type Served409 = Literal["account_running", "answers_stood_on", "archive_writers
     "cycle_minted_otherwise", "definition_unread", "diagnostic_refused", "draft_held", "export_unreadable",
     "file_unreadable", "graded", "held_elsewhere", "host_undeletable", "idempotency_key_acting",
     "idempotency_key_reused", "in_flight", "inner", "ledger_unreadable", "log_criteria_differ", "machine_busy",
-    "manifest_unreadable", "no_holdout", "no_selection", "origin_unscored", "pass_stopped", "queue_expired", "quota_exceeded",
+    "manifest_unreadable", "no_holdout", "no_selection", "older_release", "origin_unscored", "pass_stopped", "queue_expired", "quota_exceeded",
     "resolver_not_owed", "resume_diverged", "root_label_taken", "root_off_bench_set", "roster_unpinned", "ruler_unreadable", "run_declined",
     "run_ending", "run_held", "run_queued", "run_starting", "run_stopping", "selecting", "slug_collision",
     "spawner_ended", "task_uncancellable", "terms_version_stale", "tokens_full", "version_conflict"]
@@ -256,6 +257,17 @@ class NotFoundError(PotterError[Served404]):
 
 class ConflictError(PotterError[Served409]):
     code: Served409 = "version_conflict"
+
+
+class OlderReleaseError(ConflictError):
+    """A run a landing set aside, one it could not read whole (`landing.py::plan_landing`)."""
+
+    code: Served409 = "older_release"
+
+    def __init__(self, campaign_id: str, folder: Path) -> None:
+        super().__init__(
+            f"{campaign_id} was made with an older release, and this one does not read it. Its folder is {folder}."
+        )
 
 
 class TooLargeError(PotterError[Served413]):

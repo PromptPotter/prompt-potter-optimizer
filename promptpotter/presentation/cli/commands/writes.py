@@ -83,7 +83,7 @@ async def cmd_land_data(args: argparse.Namespace) -> CommandResult:
 
     def landing_once() -> Landing:
         with holding_landing(root.projects_root):
-            return land(root, reset=args.reset, writes=not args.dry_run)
+            return land(root, writes=not args.dry_run)
 
     # Off the loop: the hold waits on a landing another entry has in flight.
     landing = await asyncio.to_thread(landing_once)
