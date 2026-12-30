@@ -409,8 +409,8 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 StartCheckinPayload.cli_spelling("draft_id"),
                 default=None,
                 metavar="ID",
-                help="A kept check-in (`open-dataset-draft`, `open-origin-draft`, a FILE form's) "
-                "to edit by `--set`, resolve and start, in place of a NAME or FILE.",
+                help="A kept check-in (`open-dataset-draft`, a FILE form's) to edit by `--set`, resolve and start, "
+                "in place of a NAME or FILE.",
             ),
             Arg("--task-file", default=None, help="The task, in place of the dataset's task.md or a check-in's guess."),
             Arg("--task-text", default=None, help="The task, inline."),

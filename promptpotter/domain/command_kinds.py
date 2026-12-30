@@ -338,20 +338,13 @@ class CommandKind(Row, ReprEnum):
     EDIT_ROWS = Row(
         "edit-rows", "campaign_acts:edit_rows", CAMPAIGN_LIFECYCLE_CAP, anyone("edit-rows"), True, follow_up="{said}"
     )
-    # The three doors a check-in draft opens by; each is filed on the workspace, as no draft is open yet.
+    # The two doors a check-in draft opens by; each is filed on the workspace, as no draft is open yet.
     INGEST_UPLOAD = Row("ingest-upload", "campaign_acts:ingest_upload", CAMPAIGN_CREATE_CAP, anyone("new"))
     OPEN_DATASET_DRAFT = Row(
         "open-dataset-draft",
         "campaign_acts:open_dataset_draft",
         CAMPAIGN_CREATE_CAP,
         anyone("open-dataset-draft"),
-        follow_up=_DRAFT_OPENED,
-    )
-    OPEN_ORIGIN_DRAFT = Row(
-        "open-origin-draft",
-        "campaign_acts:open_origin_draft",
-        CAMPAIGN_CREATE_CAP,
-        anyone("open-origin-draft"),
         follow_up=_DRAFT_OPENED,
     )
     SET_USER_SETTINGS = Row(
@@ -499,5 +492,4 @@ class ReadKind(StrEnum):
     DATASET_PIPELINE = "dataset-pipeline"
     DATASET_CELLS = "dataset-cells"
     ANSWER = "answer"
-    ORIGINS = "origins"
     FEED = "feed"

@@ -134,7 +134,7 @@ KEY: it moves an optimizer's key, so all of these land together, before the next
 |---|---|
 | the rehearsal of a landing from the last release (`potter/upgraded`) | the last release's homes; it is pointed at the newest one at each release, so it is never more than one release old |
 | the word to a box older than the last release (`update.sh`, `install-service.sh`) | a box that skipped a release |
-| `Refund` lines in an account's book, and `grant.json` | files a reset keeps: each standing book and grant is looked at once, then the reader goes |
+| `Refund` lines in an account's book, and `grant.json` | files a landing keeps: each standing book and grant is looked at once, then the reader goes |
 
 **When another program has changed.**
 
@@ -657,6 +657,8 @@ routing before the library grows.
   **Decided 2026-12-04:** built as [`webapp-v2.md`](webapp-v2.md)'s view model, its first closure.
   **Closes when** an arrangement survives a reload on a phone and a desktop.
 - **Run card:** the chat's sample walk alone. Owed: the round that changed each key ("changed in C7.3").
+- **Stage page:** `/stage/`, linked in Preferences, shows the followed run's name and three figures in large
+  type; meant as the demo view, and unfinished.
 - **Lineage strip at hundreds of rounds:** the plot reads one point per round by default ("Every
   candidate" in the card's menu reverses it) and drops its per-point marks below a dot's width, but the
   paired dendrogram still draws a dot per point, so 300 rounds pile into one bar under the axis.

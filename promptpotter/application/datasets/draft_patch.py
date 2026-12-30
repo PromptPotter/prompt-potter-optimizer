@@ -20,7 +20,7 @@ from promptpotter.application.scoring.sample_measurement import newest_channels
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.bench import partition_bank, upload_bench
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE
-from promptpotter.domain.checkin_draft import DraftFile, OriginResolution, UploadBasis
+from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, OriginResolution, UploadBasis
 from promptpotter.domain.draft_edit import START_RULE, EditDraftPatch, NodeOutputEdit, StartAsked, StartPatch
 from promptpotter.domain.layer_fold import Layer, fold_layers
 from promptpotter.domain.opt_search_point import Author
@@ -94,7 +94,7 @@ async def patched_draft(
     if patch.mode is not None:
         config = _picked_mode(changes, draft, config, patch.mode, served, was.declared)
     if patch.origin_prompts is not None:
-        changes["origin_prompts"] = patch.origin_prompts
+        changes["origin_prompts"] = {**draft.origin_prompts, **patch.origin_prompts}
         provenance["origin_prompts"] = Provenance.CONFIRMED
     output = patch.node_output
     if output is None and (shape := answer_shape(patch.files or ())) and (scored := was.chain.scored_node):
@@ -231,8 +231,8 @@ def drafted_split(stores: Stores, draft: DraftFile, served: ServedPipeline) -> D
         searched = {s.query for s in part.search} - {s.query for s in bank.samples if s.key not in keys}
         rows = [row for row in checkin_rows(stores, draft) if row.get(draft.column_query or "") in searched]
     else:
-        rows = labelled_rows(part.search)
-        draft = draft.patch(n_samples=len(labelled_rows(bank.samples)))
+        rows, copies = labelled_rows(part.search), isinstance(draft.basis, DatasetBasis) and draft.basis.campaign_id
+        draft = draft.patch(n_samples=len(bank.asked if copies else labelled_rows(bank.samples)))
     return draft.patch(sample_preview=tuple(rows[:PREVIEW_ROWS]))
 
 

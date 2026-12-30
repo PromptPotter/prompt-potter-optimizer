@@ -65,28 +65,6 @@ FORK_DIRECTION: dict[ForkTrigger, ForkDirection] = {
 assert FORK_DIRECTION.keys() == set(ForkTrigger)
 
 
-class ForkRemainder(FrozenModel):
-    """What a cycle's rounds cap has left, which an offshoot takes as its own."""
-
-    rounds_closed: int = Field(description="Rounds closed AFTER the origin — what `budget.rounds` counts")
-    parent_rounds: int | None = Field(description="The cycle's rounds cap; null where it has none")
-    rounds: int | None = Field(description="`parent_rounds` less `rounds_closed`, never under 1")
-
-    @classmethod
-    def of(cls, *, rounds_closed: int, rounds: int | None) -> ForkRemainder:
-        return cls(
-            rounds_closed=rounds_closed,
-            parent_rounds=rounds,
-            rounds=None if rounds is None else max(1, rounds - rounds_closed),
-        )
-
-    def past_cut(self, cut_round: int) -> ForkRemainder:
-        """A superseding fork's cap re-counts the rounds it lifts below *cut_round*."""
-        if self.rounds is None:
-            return self
-        return self.model_copy(update={"rounds": max(cut_round - 1, 0) + self.rounds})
-
-
 class ForkSpec(FrozenModel):
     """A cut's ask: which act and why, filed on the fork's mint as its asker gave it. Who asked an operator's is its
     command's alone (`command_events.py::CommandRecord`): whoever reads a campaign reads this."""
