@@ -143,9 +143,9 @@ BANK_SEED: int = 42
 
 
 def row_value(row: Mapping[str, object], path: str) -> object:
-    """The value at a dotted *path* into *row*: ``metadata.source_dataset``; a row without it refuses."""
+    """The value *row* holds under *path*, else at it, dotted: ``metadata.source_dataset``; a row without it refuses."""
     value: object = row
-    for key in path.split("."):
+    for key in (path,) if path in row else path.split("."):
         if not isinstance(value, Mapping) or key not in value:
             raise OperatorInputError(
                 f"a source row holds no `{path}` (no `{key}` there): {str(row)[:200]}",

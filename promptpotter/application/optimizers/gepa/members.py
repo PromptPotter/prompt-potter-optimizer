@@ -166,9 +166,10 @@ class GepaReflect(Rewrite):
         examples = "\n\n".join(_example(n, row, rows.evaluator) for n, row in enumerate(rows, start=1))
         calls = ctx.read(Calls)
         instruction, form = shown(ctx, parent, node), parent.reply_asked(node)
+        names = ctx.read(Target).names_said(node)
         prompt = calls.prompt().compile_prompt(
             current_instruction=instruction,
-            reply_form="" if not form or form in instruction else _reply_form(form),
+            reply_form=("" if not form or form in instruction else _reply_form(form)) + (names and f"\n\n{names}"),
             examples=fence_untrusted(UntrustedText(examples)),
         )
         label = walked_labels(lineage.rounds)[parent.id]

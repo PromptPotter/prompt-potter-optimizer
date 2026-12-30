@@ -169,8 +169,6 @@ def _closed_contract(call: NodeCall) -> NodeCall:
     """*call* with the output contract it lays closed as an authored one is (`authored_output_schema`)."""
     if (schema := (call.model_extra or {}).get("output_schema")) is None:
         return call
-    if not isinstance(schema, dict):
-        raise ValueError(f"an output_schema is a JSON schema object, not {type(schema).__name__}")
     return type(call).model_validate({**call.laid_keys(), "output_schema": authored_output_schema(schema)})
 
 

@@ -3,6 +3,7 @@ from typing import Any, NamedTuple, NoReturn
 
 from pydantic import BaseModel, TypeAdapter, ValidationError
 
+from promptpotter.domain.bank import Bank
 from promptpotter.domain.layer_fold import Laid, Lay, Layer, fold_layers
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS, OptimizerPromptTemplate
 from promptpotter.domain.pipeline_manifest import NodeOptimizerBlock, PipelineManifest
@@ -32,7 +33,7 @@ from promptpotter.domain.pipeline_schema import (
     param_arm,
     typed_arm,
 )
-from promptpotter.domain.search_point import missing_template_vars
+from promptpotter.domain.search_point import braced, missing_template_vars, unfilled
 from promptpotter.shared.errors import REFUSED_BY, InputAuthor, PlainAct
 
 # Typed, not inferred from a value: the call keys, the prompt fields and the output contract, which
@@ -576,16 +577,22 @@ def refuse_unreached_prompts(schema: PipelineSchema, *, ships_prompts: bool, dat
     )
 
 
-def refuse_unplaced_variables(node: PipelineNode, rendered: str, *, dataset: str) -> None:
-    """A starting prompt holds a `{{name}}` for each variable its node declares."""
+def refuse_unplaced_variables(node: PipelineNode, rendered: str, *, whose: str, bank: Bank | None) -> None:
+    """A starting prompt holds each `{{name}}` its node declares, and none that nothing fills (`Bank.names_on`)."""
     assert node.prompt_info is not None
     declared = node.prompt_info.template_variables
     if missing := missing_template_vars(rendered, declared, fields=node.prompt_fields):
         _refuse(
-            f"Dataset {dataset!r} prompt for node {node.name!r} is missing required template variables {missing} — the "
-            "backend injects these by literal {{name}} substitution, so without them the query / research / output "
-            f"schema never reach the model. Add the placeholders to {dataset}'s origin.yaml under `{node.name}` (node "
-            f"declares: {declared}).",
+            f"{whose} prompt for node {node.name!r} is missing required template variables {missing} — the backend "
+            "injects these by literal {{name}} substitution, so without them the query / research / output schema never "
+            f"reach the model. Add the placeholders to its `{node.name}` (node declares: {declared}).",
+            author=InputAuthor.OPERATOR,
+        )
+    if bank is not None and (unknown := unfilled(rendered, bank.names_on(declared))):
+        _refuse(
+            f"{whose} prompt for node {node.name!r} names {braced(unknown)}, which nothing fills. It may name "
+            f"{braced(bank.names_on(declared))}, and a column once its dataset keeps it, never the right answer's. Braces "
+            "meant as text take a space between them: { {name} }.",
             author=InputAuthor.OPERATOR,
         )
 

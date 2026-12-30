@@ -4,7 +4,7 @@ from collections import Counter
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 from functools import partial
-from typing import Any, NamedTuple
+from typing import NamedTuple
 
 from promptpotter.application.bench.difficulty import judging_ruler, restamped
 from promptpotter.application.datasets.authored import RunnableDefinition, runnable_definition
@@ -14,7 +14,6 @@ from promptpotter.application.intelligence.hard_sample_sorter import build_hard_
 from promptpotter.application.intelligence.rasch import Observation, build_observations
 from promptpotter.application.pipeline_resolve import drawn_partition, resolved
 from promptpotter.application.scoring.closed_rounds import LineCells, closed_rounds, cycle_bank, walked_rows
-from promptpotter.application.scoring.sample_measurement import interpolate_prompt
 from promptpotter.application.session import drawn_bank
 from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.arms import Measuring, Proposed, arm_name
@@ -53,7 +52,7 @@ from promptpotter.domain.scoring import (
     is_verifier_graded,
     sample_status,
 )
-from promptpotter.domain.search_point import split_rendered_prompt
+from promptpotter.domain.search_point import filled, split_rendered_prompt
 from promptpotter.domain.units import level_text
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.archive_queries import OpenAt, buying_cycle, list_populations, load_population
@@ -109,7 +108,7 @@ def _span(
     call: NodeCall,
     pd: PipelineData,
     recorded: Mapping[str, object],
-    variables: dict[str, Any],
+    fills: Mapping[str, str],
     output_keys: list[str],
 ) -> CellSpan:
     usage = pd.step_tokens.get(node)
@@ -119,7 +118,7 @@ def _span(
         node=node,
         model=(usage.model if usage else None) or call.model,
         provider=(usage.provider if usage else None) or call.provider,
-        input=interpolate_prompt(prompt, variables) if isinstance(prompt, str) else None,
+        input=filled(prompt, fills) if isinstance(prompt, str) else None,
         config=config,
         outputs={k: recorded[k] for k in output_keys if k in recorded},
         seconds=pd.step_timings.get(node),
@@ -132,7 +131,7 @@ def _span(
 
 
 def _assemble(
-    described: ArchiveEntry, filed: FiledAnswer, sid: int, graded: tuple[GradedCell, EvaluatorFacts] | str
+    described: ArchiveEntry, filed: FiledAnswer, bank: Bank, graded: tuple[GradedCell, EvaluatorFacts] | str
 ) -> Cell:
     """Spans are READ-TIME assembly: outputs attribute through the outputs filed with the answer. *graded* is the
     cell under its buyer's evaluator, or why none reads it."""
@@ -141,9 +140,10 @@ def _assemble(
     fitness = None if cell is None or under is None else _fitness(cell, under)
     pd = facts.pipeline
     recorded = pd.wire()
-    variables = {"id": sid, "query": facts.query, "ground_truth": facts.ground_truth or None, "question": pd.question}
+    sid = bank.position_of[facts.sample_key]
+    fills = bank.fills(bank.samples[sid])
     spans = [
-        _span(node, call, pd, recorded, variables, list(filed.output_keys.get(node, ())))
+        _span(node, call, pd, recorded, fills, list(filed.output_keys.get(node, ())))
         for node, call in described.node_configs
     ]
     attributed = {k for s in spans for k in s.outputs} | _SPAN_KEYS
@@ -183,7 +183,6 @@ def open_cell(stores: Stores, answer: str, *, graded_at: str | None = None) -> C
     bank = stores.tenant_datasets.bank(filed.dataset_hash)
     if bank is None:
         raise NotFoundError(f"Answer '{answer}' is filed under a bank no longer held")
-    position = bank.position_of[filed.cell.sample_key]
     if graded_at is not None:
         leaf, hop = resolve_cycle_path(stores, decode_cycle_path(graded_at))
     elif (buyer := buying_cycle(stores, walk := stores.campaigns.walk_campaigns(lifecycle="all"), answer)) is not None:
@@ -192,13 +191,14 @@ def open_cell(stores: Stores, answer: str, *, graded_at: str | None = None) -> C
         why = "it was opened with no run named, and no campaign of this account's own list bought it"
         if walk.unreadable:
             why += f", {', '.join(walk.unreadable)} aside, which could not be read"
-        return _assemble(described, filed, position, why)
+        return _assemble(described, filed, bank, why)
     at = leaf.campaigns.campaign_cycle(hop)
     try:
-        evaluator = resolved(leaf, at).evaluator
+        evaluator = (run := resolved(leaf, at)).evaluator
     except CAMPAIGN_UNREAD as unread:
-        return _assemble(described, filed, position, f"the evaluator of {hop.campaign_id} is unread: {unread}")
-    return _assemble(described, filed, position, (evaluator.grade(filed.cell), evaluator.facts))
+        return _assemble(described, filed, bank, f"the evaluator of {hop.campaign_id} is unread: {unread}")
+    asked = bank.stating(run.bank_facts.closed_labels is not None)
+    return _assemble(described, filed, asked, (evaluator.grade(filed.cell), evaluator.facts))
 
 
 def _dataset_bank(stores: Stores, dataset: RunnableDefinition) -> Bank:

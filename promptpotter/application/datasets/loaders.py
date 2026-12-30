@@ -16,7 +16,15 @@ from promptpotter.application.datasets.tabular_ingest import materialize_samples
 from promptpotter.connectors.protocol import PanelRecipe
 from promptpotter.domain.archive_row import ArchiveEntry
 from promptpotter.domain.bank import Bank, Sample
-from promptpotter.domain.dataset_source import BANK_SEED, PANEL_RECIPES, Recipe, Source, SourceKind, stratified
+from promptpotter.domain.dataset_source import (
+    BANK_SEED,
+    PANEL_RECIPES,
+    Recipe,
+    Source,
+    SourceKind,
+    row_value,
+    stratified,
+)
 from promptpotter.domain.dataset_start import StartBlock, unstartable
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.search_point import JobSearchPoint
@@ -66,19 +74,23 @@ class BankLoader:
     draw: Callable[[Row], Drawn] = _query_and_truth
     cap: int | None = None
     bench_tail: BankLoader | None = None
+    # The columns of a row its question keeps (`source.keeps`).
+    keeps: tuple[str, ...] = ()
 
     def load(self) -> list[Sample]:
         rows = self.rows()
         if self.shuffled:
             random.Random(BANK_SEED).shuffle(rows)
         # A sample is its content, so a source repeating a row would bank one sample twice.
-        drawn: dict[str, str] = {}
-        for query, truth in map(self.draw, rows):
-            if drawn.setdefault(query, truth) != truth:
+        drawn: dict[tuple[Any, ...], str] = {}
+        for row in rows:
+            query, truth = self.draw(row)
+            kept = ((name, "" if (at := row_value(row, name)) is None else _cell(at)) for name in self.keeps)
+            if drawn.setdefault((query, *kept), truth) != truth:
                 raise OperatorInputError(f"the source answers one query two ways: {query[:80]!r}")
         samples = [
-            Sample(id=i, query=query, ground_truth=truth)
-            for i, (query, truth) in enumerate(list(drawn.items())[: self.cap])
+            Sample(id=i, query=query, ground_truth=truth, kept_columns=dict(kept) or None)
+            for i, ((query, *kept), truth) in enumerate(list(drawn.items())[: self.cap])
         ]
         if self.bench_tail is None:
             return samples
@@ -88,7 +100,7 @@ class BankLoader:
 
 
 def _bank(src: Source, rows: Callable[[], list[Row]], draw: Callable[[Row], Drawn] = _query_and_truth) -> BankLoader:
-    return BankLoader(rows, bool(src["shuffled"]), draw, cap=src.get("cap"))
+    return BankLoader(rows, bool(src["shuffled"]), draw, cap=src.get("cap"), keeps=tuple(src.get("keeps", ())))
 
 
 def _plain_number(value: float) -> str:
@@ -111,7 +123,7 @@ def _columns(src: Source) -> BankLoader:
     where, paragraphs = src.get("where"), src.get("paragraphs")
 
     def rows() -> list[Row]:
-        return [row for row in source_rows(src, names=(truth,)) if where is None or row[where]]
+        return [row for row in source_rows(src, names=(truth, *src.get("keeps", ()))) if where is None or row[where]]
 
     def query_of(row: Row) -> str:
         if paragraphs is not None:
@@ -128,23 +140,26 @@ def _columns(src: Source) -> BankLoader:
 
     if "stratum" not in src.params:
         return _bank(src, rows, draw)
+    cut = _bank(src, lambda: stratified(rows(), src, held=False, seed=BANK_SEED), draw)
     tail = (
-        BankLoader(lambda: stratified(rows(), src, held=True, seed=BANK_SEED), bool(src["shuffled"]), draw)
+        replace(cut, rows=lambda: stratified(rows(), src, held=True, seed=BANK_SEED), cap=None)
         if "held_per_stratum" in src.params
         else None
     )
-    cut = _bank(src, lambda: stratified(rows(), src, held=False, seed=BANK_SEED), draw)
     return replace(cut, bench_tail=tail)
 
 
 def _table(src: Source) -> BankLoader:
-    path = Path(src.repo)
+    """An upload's `query` and `truth` columns, less the rows `leaves_out` numbers from 1."""
+    path, left_out = Path(src.repo), frozenset(src.get("leaves_out", ()))
 
     def rows() -> list[Row]:
-        samples = materialize_samples(read_kept_table(path), query_col=src["query"], ground_truth_col=src["truth"])
-        return [{"query": s.query, "ground_truth": s.ground_truth} for s in samples]
+        table = read_kept_table(path)
+        materialize_samples(table, query_col=src["query"], ground_truth_col=src["truth"])
+        return [row for number, row in enumerate(table.rows, start=1) if number not in left_out]
 
-    return BankLoader(rows, False)
+    keeps = tuple(src.get("keeps", ()))
+    return BankLoader(rows, False, lambda row: (row[src["query"]], row[src["truth"]]), keeps=keeps)
 
 
 def _rows(src: Source) -> BankLoader:
