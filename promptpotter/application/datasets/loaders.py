@@ -163,10 +163,10 @@ def _table(src: Source) -> BankLoader:
     return BankLoader(rows, False, lambda row: (row[src["query"]], row[src["truth"]]), keeps=keeps)
 
 
-def quoted_rows(stores: Stores, dataset: DatasetDefinition) -> list[Sample]:
-    """The rows an upload leaves out, which its starting prompt quotes, each as a question alone."""
-    src = dataset.source
-    if src is None or not (numbers := src.get("leaves_out", ())):
+def numbered_rows(stores: Stores, src: Source | None, named: str) -> list[Sample]:
+    """The rows of an upload its key *named* numbers, each as a question alone: `leaves_out`, which its starting prompt
+    quotes, or `shown`, which its check-in's model read."""
+    if src is None or not (numbers := src.get(named, ())):
         return []
     rows, keeps = read_kept_table(stores.tenant_datasets.upload_path(src.repo)).rows, src.get("keeps", ())
     left = [(rows[number - 1][src["query"]], {name: rows[number - 1][name] for name in keeps}) for number in numbers]
@@ -270,11 +270,14 @@ def _reached(
     return reached.union(*(_reached(part, seen, held, package) for part in parts))
 
 
-def _loader(stores: Stores, src: Source) -> BankLoader:
+def _load(stores: Stores, src: Source) -> list[Sample]:
+    """What *src* cuts, each question `shown` to a check-in's model kept off the bench."""
+    shown = {row.question_key for row in numbered_rows(stores, src, "shown")}
     if src.kind is SourceKind.UPLOAD:
         # The definition names the kept file; where this tenant keeps it is the store's.
         src = replace(src, repo=str(stores.tenant_datasets.upload_path(src.repo)))
-    return BANK_RECIPES[src.recipe](src)
+    rows = BANK_RECIPES[src.recipe](src).load()
+    return [row.model_copy(update={"held_out": False}) if row.question_key in shown else row for row in rows]
 
 
 def cut_bank(stores: Stores, section: Mapping[str, Any]) -> list[Sample]:
@@ -282,7 +285,7 @@ def cut_bank(stores: Stores, section: Mapping[str, Any]) -> list[Sample]:
     src = Source.of(section)
     if src is None or src.recipe not in BANK_RECIPES:
         raise ValueError(f"`source:` names no bank recipe: {dict(section)}")
-    return _loader(stores, src).load()
+    return _load(stores, src)
 
 
 def builds_bank(dataset: DatasetDefinition) -> bool:
@@ -319,8 +322,8 @@ def _source_unreachable(dataset: DatasetDefinition, src: Source, fault: OSError)
     return unstartable(dataset.name, StartBlock.SOURCE_UNREACHABLE, source=asked)
 
 
-def _cut(loader: BankLoader) -> Bank:
-    return Bank.of(kept_rows(loader.load()))
+def _cut(stores: Stores, src: Source) -> Bank:
+    return Bank.of(kept_rows(_load(stores, src)))
 
 
 def takes_rows(dataset: DatasetDefinition) -> bool:
@@ -398,7 +401,7 @@ def _fetched_rows(stores: Stores, dataset: DatasetDefinition) -> Bank:
     if src is None or src.recipe not in BANK_RECIPES:
         return Bank.of(())
     try:
-        bank = _cut(_loader(stores, src))
+        bank = _cut(stores, src)
     except OSError as fault:
         raise _source_unreachable(dataset, src, fault) from fault
     stores.tenant_datasets.record_cut(cut_identity(src), bank)
@@ -423,7 +426,7 @@ def _held_rows(stores: Stores, dataset: DatasetDefinition) -> Bank | None:
     if src.kind.local:
         kept = [stores.tenant_datasets.upload_path(src.repo)] if src.kind is SourceKind.UPLOAD else []
         try:
-            return derived(("cut", *kept, cut_identity(src)), of=kept, compute=lambda: _cut(_loader(stores, src)))
+            return derived(("cut", *kept, cut_identity(src)), of=kept, compute=lambda: _cut(stores, src))
         except FileNotFoundError as gone:
             # A kept upload is a survivor: one gone was removed by hand, and its definition says which.
             raise unstartable(dataset.name, StartBlock.UNREADABLE, source=f"upload {src.repo}") from gone
