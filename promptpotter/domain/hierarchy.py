@@ -497,6 +497,13 @@ class _RunEntry(_HierarchyEntry):
     span: HierarchySpan
 
 
+class FinalTestOffer(FrozenModel):
+    """The held-out test an ended run was not sent, as its reader answers it."""
+
+    said: Said
+    acts: list[Act] = Field(description="Run it, raise the limit and search on, or skip it: those its reader may file.")
+
+
 class HierarchyCycle(_RunEntry):
     entry_kind: Literal["cycle"] = "cycle"
     owner: str = Field(description="The address of the top-level cycle it ran under: its own where it is one.")
@@ -504,6 +511,7 @@ class HierarchyCycle(_RunEntry):
     climb: Said | None = Field(description="`RunStanding.climb`; null until lift vs origin reads.")
     said: Said | None = Field(description="The run's pinned line; null where nothing needs one.")
     acts: list[Act] = Field(description="What its reader may do to it.")
+    offer: FinalTestOffer | None = Field(description="Null while it runs, and once its test is run or skipped.")
     children: list[Annotated[HierarchyRound | InnerCampaignOutline, Field(discriminator="entry_kind")]] = Field(
         description="Its rounds, then any unplaced inner campaign; empty in the listing."
     )

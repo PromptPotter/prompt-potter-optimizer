@@ -135,7 +135,6 @@
 .spend-buckets dt{color:var(--color-text-secondary)}
 .spend-buckets dd{font-variant-numeric:tabular-nums}
 .spend-buckets-total{margin:0 0 var(--space-4);border-top:0.5px solid var(--color-border);padding-top:var(--space-4);font-weight:600;overflow-wrap:anywhere}
-.spend-buckets .spend-buckets-beside dt,.spend-buckets .spend-buckets-beside dd{color:var(--color-text-secondary)}
 .rowhover-heading{margin-bottom:var(--space-4)}
 .rowhover-source{margin-left:var(--space-6);color:var(--color-text-secondary)}
 .rowhover-facts{display:grid;grid-template-columns:auto 1fr;column-gap:var(--space-12);row-gap:var(--space-4);align-items:baseline}

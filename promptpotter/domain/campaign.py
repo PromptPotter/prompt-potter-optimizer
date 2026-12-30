@@ -162,7 +162,7 @@ def ceiling_meter(purpose: Purpose) -> CeilingMeter:
         case Optimize():
             return "bill"
         case Compare():
-            return "search_incurred"
+            return "incurred"
         case _:
             assert_never(purpose)
 

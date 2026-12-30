@@ -386,7 +386,13 @@ class LiveCyclePayload(CampaignPayload):
 
 
 class HeldOutPayload(LiveCyclePayload, kind=CommandKind.HELD_OUT):
-    """Grade the campaign's origin and its selection on the held-out bench rows."""
+    """Grade the campaign's origin and its selection on the held-out bench rows, or skip that final test."""
+
+    skip: bool = Field(
+        default=False,
+        description="Send nothing and drop the offer: the result stays not tested on unseen rows, and a later "
+        "press without it still runs the test.",
+    )
 
 
 class ArchiveCampaignPayload(ReasonedPayload, CampaignPayload, kind=CommandKind.ARCHIVE_CAMPAIGN):

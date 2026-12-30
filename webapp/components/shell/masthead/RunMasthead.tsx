@@ -9,6 +9,7 @@ import {
   ToolbarFold,
   VendorLogo,
 } from "@/components/ui";
+import { ActButton } from "@/components/act/ActMenu";
 import { DOORS, FAMILIES, familyOfGlance } from "@/components/shell/families";
 import { Figure, FigureRow, ViewDoor } from "@/components/shell/FigureRow";
 import type { FamilyId } from "@/lib/address";
@@ -208,6 +209,16 @@ function RunFacts({ viewed, campaign }: { viewed: ViewedCycle; campaign: Hierarc
           <ViewDoor key={family} family={family} />
         ))}
       </FigureRow>
+      {cycle?.offer && (
+        <div className="run-offer" role="group" aria-label="The final test">
+          <Said {...cycle.offer.said} />
+          <span className="run-offer-acts">
+            {cycle.offer.acts.map((act) => (
+              <ActButton key={act.label} act={act} subject={viewed.address} />
+            ))}
+          </span>
+        </div>
+      )}
     </>
   );
 }
