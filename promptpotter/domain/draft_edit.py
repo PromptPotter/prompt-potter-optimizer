@@ -188,6 +188,7 @@ class EditDraftPatch(StrictModel):
         "absent key leaves its value and `null` clears it.",
     )
     node_output: NodeOutputEdit | None = None
+    answer_field: str | None = Field(default=None, max_length=256, description="The answer's field the run grades.")
     column_query: str | None = Field(default=None, max_length=256)
     column_ground_truth: str | None = Field(default=None, max_length=256)
     fixed_answers: bool | None = Field(
@@ -195,9 +196,11 @@ class EditDraftPatch(StrictModel):
         description="Whether every answer is one of a fixed set, whose labels the solver is then shown; over what the dataset states. "
         "Another target column asks it again.",
     )
-    # Per step, its fields by name; replaces the draft's whole map. A field is at most a task's
-    # length (the shipped longest is 320).
-    origin_prompts: dict[str, dict[str, Annotated[str, Field(max_length=16384)]]] | None = None
+    kept_columns: list[str] | None = Field(
+        default=None, max_length=64, description="An upload's columns a prompt may name, beside those its own names."
+    )
+    # Per step, its fields by name; replaces the draft's whole map. A field holds any prompt a file may bring.
+    origin_prompts: dict[str, dict[str, Annotated[str, Field(max_length=100_000)]]] | None = None
     # The library's three sources; one patch sends at most one (`draft_patch.py`).
     answer_terms: list[Annotated[str, Field(max_length=1024)]] | None = Field(default=None, min_length=1)
     answer_terms_column: str | None = Field(
@@ -213,8 +216,8 @@ class EditDraftPatch(StrictModel):
     files: list[UploadedFile] | None = Field(
         default=None,
         min_length=1,
-        description="More files for the check-in's model to read beside the rows (notes, what each label means, a "
-        "prompt in use): any text or table. They join those the draft holds, one of a held name in its place, "
-        "and owe it a turn. A set of prompt blocks, a JSON object of `field` and `text` a line, is kept for "
-        "`block_pool.active` to name, never read by that model.",
+        description="More files for the check-in's model to read beside the rows (notes, what each label means): any "
+        "text or table. They join those the draft holds, one of a held name in its place, and owe it a turn. A prompt "
+        "in use, and an answer's JSON schema, are laid as they stand. A set of prompt blocks, a JSON object of `field` "
+        "and `text` a line, is kept for `block_pool.active` to name, never read by that model.",
     )

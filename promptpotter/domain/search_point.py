@@ -1,4 +1,5 @@
-from collections.abc import Collection, Mapping
+import re
+from collections.abc import Collection, Iterable, Mapping
 from typing import Any
 
 from pydantic import Field
@@ -13,9 +14,36 @@ from promptpotter.shared.hashing import content_hash
 SHOTS_KEY: str = "shots"
 
 
+# A `{{name}}` of a TARGET prompt, spaces inside allowed; the OPTIMIZER's slots are `optimizer_template.py`'s.
+_NAME_RE = re.compile(r"\{\{([^{}]*)\}\}")
+# What only JSON, code or a template language writes between braces: no name, so sent as it stands.
+_CODE_RE = re.compile(r"""["'|\[\]:;=<>$\\]|\w\(|^#\w|^[/!^]|^$""")
+
+
 def missing_template_vars(rendered: str, declared: list[str], *, fields: Collection[str]) -> list[str]:
     """*fields* are excluded: the render assembles them, nothing substitutes them."""
     return [v for v in declared if v not in fields and "{{" + v + "}}" not in rendered]
+
+
+def named(text: str) -> list[str]:
+    """What stands between each pair of braces in *text*: a name where something fills it, in any signs."""
+    return list(dict.fromkeys(map(str.strip, _NAME_RE.findall(text))))
+
+
+def unfilled(text: str, known: Collection[str] = ()) -> list[str]:
+    """Each name *text* holds that is none of *known* (`Bank.names_on`)."""
+    return [name for name in named(text) if name not in known and not _CODE_RE.search(name)]
+
+
+def braced(names: Iterable[str]) -> str:
+    return ", ".join(f"{{{{{name}}}}}" for name in names)
+
+
+def filled(prompt: Any, values: Mapping[str, str]) -> Any:
+    """*prompt*, a text or a node's field map, filled in one pass: a value's own braces, and any other name, stay."""
+    if isinstance(prompt, Mapping):
+        return {field: filled(text, values) for field, text in prompt.items()}
+    return _NAME_RE.sub(lambda m: values.get(m[1].strip(), m[0]), prompt) if isinstance(prompt, str) else prompt
 
 
 def split_rendered_prompt(cfg: Mapping[str, object]) -> tuple[object, dict[str, object]]:
@@ -71,12 +99,13 @@ class CheckinTaskContext(OptimizerResponseModel):
         description="One sentence (<=40 words): the 1-2 dominant failure patterns to defend "
         "against THIS round — a single current challenge, never a growing list.",
     )
-    upstream_context: str = Field("", description="Short framing prepended around problem_description, or empty.")
-    downstream_context: str = Field("", description="Short framing appended around problem_description, or empty.")
 
 
 # Operator-authored, never measured, frozen for the run: `application/optimizers/potter/CLAUDE.md` § L2 — what.
 class TaskDecomposition(CheckinTaskContext, FrozenModel):
+    # No model writes these: a dataset's own words sent around `problem_description`, and the text the fields came from.
+    upstream_context: str = ""
+    downstream_context: str = ""
     raw_description: str = ""
 
     def to_dict(self) -> dict[str, str]:

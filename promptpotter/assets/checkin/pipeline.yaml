@@ -45,9 +45,7 @@ resolved_prompts:
       - thinking_style: How to reason (e.g., 'Think step by step')
       - answer_format: Expected output format, where offered (scoring lays its own form otherwise)
 
-      Domain context fields (task_context, for optimization guidance): each field's scope and length is stated in its schema description. Two of them also reach the target prompt:
-      - upstream_context: What happens BEFORE this step — what data/processing feeds into it (e.g., 'Web search retrieves raw content from 7 pages'). Gets injected into the target prompt.
-      - downstream_context: What happens AFTER this step — how the output is consumed (e.g., 'Output fields are tokenized into words and matched against a database index by shared token count'). Gets injected into the target prompt.
+      Domain context fields (task_context, for optimization guidance): each field's scope and length is stated in its schema description. None of them reaches the target prompt: what the model must know of the steps before and after its own belongs in problem_description.
 
       In either mode the Layer 1 fields seed the campaign's starting prompt: task_intent and an offered answer_format are never empty, thinking_style carries the brevity ORIGIN INVARIANT 1 asks for, persona, problem_description and instruction stay empty unless the task needs them, and the ORIGIN INVARIANTS below govern every field.
 

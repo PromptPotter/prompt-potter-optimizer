@@ -408,7 +408,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 default=[],
                 metavar="PATH",
                 help="Repeatable, on a check-in: another file its model reads beside the rows (notes, what each label "
-                "means, a prompt in use), any text or table.",
+                "means), any text or table. A prompt in use, and an answer's JSON schema, are taken as they stand.",
             ),
             Arg(
                 "--slug",

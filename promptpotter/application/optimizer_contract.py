@@ -342,9 +342,11 @@ class Target(CycleRead, Protocol):
     @property
     def contract_rows(self) -> tuple[str, ...]: ...
     def runtime_failures(self) -> list[RuntimeFailure]: ...
-    @property
-    def pool_blocks(self) -> tuple[PoolEntry, ...]:
-        """What `block_pool.active` keeps, as the start that named it kept it."""
+    def pool_blocks(self, node: PipelineNode) -> tuple[PoolEntry, ...]:
+        """What `block_pool.active` keeps, as the start that named it kept it, that *node* fills every name of."""
+
+    def names_said(self, node: PipelineNode) -> str:
+        """Those names as a writer is told them; empty where nothing but the question is kept or placed."""
 
     @property
     def nodes_ran(self) -> frozenset[str] | None:

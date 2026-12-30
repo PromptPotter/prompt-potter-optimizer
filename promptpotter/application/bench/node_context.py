@@ -94,7 +94,7 @@ from promptpotter.domain.round_ending import Reelection, RoundEnding, RunGoal
 from promptpotter.domain.ruler import AbilityReading, DeltaRuler, UnreadAbility
 from promptpotter.domain.run_standing import walked_position
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell
-from promptpotter.domain.search_point import SHOTS_KEY, JobSearchPoint, TaskDecomposition
+from promptpotter.domain.search_point import SHOTS_KEY, JobSearchPoint, TaskDecomposition, braced, unfilled
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.value_tree import Delivery
 from promptpotter.infrastructure.ledger import append_record
@@ -483,9 +483,18 @@ class BenchTarget(_BenchRead, Target):
     def runtime_failures(self) -> list[RuntimeFailure]:
         return self._cycle.runtime_failures()
 
-    @property
-    def pool_blocks(self) -> tuple[PoolEntry, ...]:
-        return self._cycle.session.bound_resolution.cycle.blocks
+    def pool_blocks(self, node: PipelineNode) -> tuple[PoolEntry, ...]:
+        assert node.prompt_info is not None
+        session = self._cycle.session
+        names = session.bank.names_on(node.prompt_info.template_variables)
+        return tuple(block for block in session.bound_resolution.cycle.blocks if not unfilled(block.text, names))
+
+    def names_said(self, node: PipelineNode) -> str:
+        assert node.prompt_info is not None
+        bank, theirs = self._cycle.session.bank, node.prompt_info.template_variables
+        if bank.samples[0].kept_columns or unfilled(self._cycle.origin.render(node), ("query", "question", *theirs)):
+            return f"A prompt here may hold {braced(bank.names_on(theirs))}, filled as it is sent, and no other name."
+        return ""
 
     @property
     def nodes_ran(self) -> frozenset[str] | None:
@@ -584,8 +593,9 @@ class BenchChildren(_BenchRead, Children):
             targets_rows=targets_rows,
         )
         individual = configured(self._cycle.session.store.root.home, derived, schema)
+        home, bank = self._cycle.session.store.root.home, self._cycle.session.bank
         admitted = [
-            *admission_failures(individual, config, schema, carried=carried, home=self._cycle.session.store.root.home),
+            *admission_failures(individual, config, schema, carried=carried, home=home, bank=bank),
             *self._body_failures(individual, schema),
         ]
         convicted = {vf.axis for vf in (*failures, *admitted)}
@@ -641,12 +651,12 @@ class BenchChildren(_BenchRead, Children):
         ]
         if individual.prompts != proposal.individual.prompts:
             # The verdicts its prompts were read for are replaced, never stacked.
-            body = self._body_failures(proposal.individual, schema)
-            failures = [
-                *(f for f in failures if f.reason != ValidationReason.DROPPED_MANDATORY_PLACEHOLDER and f not in body),
-                *placeholder_failures(individual, schema),
-                *self._body_failures(individual, schema),
-            ]
+            bank = self._cycle.session.bank
+            was, now = (
+                [*placeholder_failures(point, schema, bank), *self._body_failures(point, schema)]
+                for point in (proposal.individual, individual)
+            )
+            failures = [*(f for f in failures if f not in was), *now]
             if (budget := self._round.optimizer.length_budget) is not None:
                 # The verdict its mint booked is replaced, never stacked.
                 main = _parents(self._cycle, proposal.individual)[0]

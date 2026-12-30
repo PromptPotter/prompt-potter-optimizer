@@ -1,3 +1,4 @@
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, replace
 from typing import Any
@@ -6,6 +7,7 @@ from pydantic import ConfigDict, JsonValue, PrivateAttr
 
 from promptpotter.domain.scoring import all_verifier_graded
 from promptpotter.domain.strict_model import FrozenModel, StrictModel, filed_dump
+from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.hashing import dataset_hash, stable_hash
 
 
@@ -24,6 +26,9 @@ class Sample(StrictModel):
     # Part of the SAMPLE's content address, never the instrument's: there, a growing panel re-keys every shared cell.
     source_pin: dict[str, JsonValue] | None = None
 
+    # The columns its dataset keeps for a prompt to name (`Bank.fills`), never its answer.
+    kept_columns: dict[str, str] | None = None
+
     # Where the row sits, never what it is: out of `key`, so its cells replay under any membership.
     held_out: bool = False
 
@@ -37,6 +42,8 @@ class Sample(StrictModel):
         self._key = sample_key(
             query=self.query, ground_truth=self.ground_truth, question=self.question, source_pin=self.source_pin
         )
+        if self.kept_columns:
+            self._key = stable_hash([self._key, self.kept_columns])
 
     @property
     def key(self) -> str:
@@ -81,6 +88,7 @@ class Bank:
     @classmethod
     def of(cls, rows: Iterable[Sample]) -> Bank:
         samples = tuple(row if row.id == slot else row.model_copy(update={"id": slot}) for slot, row in enumerate(rows))
+        _refuse_kept(samples)
         return cls(samples, dataset_hash(samples), {s.key: s.id for s in samples})
 
     @classmethod
@@ -121,6 +129,25 @@ class Bank:
     @property
     def distinct_truths(self) -> tuple[str, ...]:
         return tuple(sorted({truth for s in self.samples if (truth := (s.ground_truth or "").strip())}))
+
+    def fills(self, row: Sample) -> dict[str, str]:
+        """What *row* fills in a prompt, by name: the question, the closed answers, its kept columns, which win a name."""
+        labels = {"labels": "\n".join(self.closed_labels)} if self.closed_labels else {}
+        return {"query": row.query, "question": row.question or row.query, **labels, **(row.kept_columns or {})}
+
+    def names_on(self, declared: Iterable[str]) -> tuple[str, ...]:
+        """THE names a prompt may hold on a node whose backend fills *declared*, those first."""
+        return tuple(dict.fromkeys((*declared, *(name for row in self.samples[:1] for name in self.fills(row)))))
+
+
+def _refuse_kept(samples: tuple[Sample, ...]) -> None:
+    """A column no `{{name}}` spells, and the answer's under any header: it differs, and ends every row's truth."""
+    for name in (samples and samples[0].kept_columns) or ():
+        rows = [((s.kept_columns or {})[name].strip().casefold(), (s.ground_truth or "").casefold()) for s in samples]
+        told = len({value for value, _ in rows}) > 1 and all(value and truth.endswith(value) for value, truth in rows)
+        if told or re.search(r"[{}]", name):
+            why = "it holds the right answer" if told else "a kept name holds no brace"
+            raise OperatorInputError(f"column {name!r} cannot be kept: {why}", code="source_incomplete")
 
 
 def banked_row(slot: int, row: Mapping[str, object]) -> Sample:

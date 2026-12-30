@@ -2,10 +2,10 @@ import asyncio
 from typing import Any, Literal
 
 from promptpotter import connectors
-from promptpotter.application.datasets.checkin_files import with_files
+from promptpotter.application.datasets.checkin_files import answer_shape, with_files
 from promptpotter.application.datasets.draft_build import drafted_parts
 from promptpotter.application.datasets.draft_campaign import PREVIEW_ROWS, draft_modes, mode_exclusions
-from promptpotter.application.datasets.startability import checkin_rows, draft_bank, labelled_rows
+from promptpotter.application.datasets.startability import checkin_rows, draft_bank, labelled_rows, quoted
 from promptpotter.application.datasets.tabular_ingest import answer_terms_from_rows, parse_answer_terms
 from promptpotter.application.pipeline_resolve import (
     Resolution,
@@ -16,6 +16,7 @@ from promptpotter.application.pipeline_resolve import (
     source_served,
 )
 from promptpotter.application.scoring.sample_measurement import never_reported
+from promptpotter.domain.bank import Bank
 from promptpotter.domain.bench import partition_bank, upload_bench
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE
 from promptpotter.domain.checkin_draft import DraftFile, OriginResolution, UploadBasis
@@ -59,22 +60,20 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         if "basis" in changes
         else held
     )
-    if patch.origin_prompts is not None:
-        changes["origin_prompts"] = patch.origin_prompts
     if patch.start is not None:
         changes["start"] = laid_start(draft.start, patch.start)
     if (library := await _answer_terms(stores, draft, patch)) is not None:
         changes["answer_terms"] = library
     if patch.files is not None:
         files, new = await asyncio.to_thread(with_files, stores, draft, patch.files), {f.filename for f in patch.files}
-        told = any(file.block_set is None for file in files if file.filename in new)
+        told = any(not file.block_set for file in files if file.filename in new)
         changes |= {"files": files, "unread": draft.unread or told}
 
     _columns(draft, patch, changes, provenance)
     if patch.fixed_answers is not None:
         changes["fixed_answers"] = patch.fixed_answers
     was = draft_pipeline(stores, draft, held)
-    config = draft.config
+    config = draft.patch(**changes).config
     sent = {} if patch.config is None else dict(patch.config.stated)
     if sent or patch.config is not None:
         provenance |= _operator_laid(sent)
@@ -90,10 +89,18 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         config = source.layers._replace(campaign=config).addressed()
     if patch.mode is not None:
         config = _picked_mode(changes, draft, config, patch.mode, served, was.declared)
-    if patch.node_output is not None:
-        if (declared := was.chain.get_node(patch.node_output.node)) is None:
-            raise OperatorInputError(f"patch.node_output.node {patch.node_output.node!r} is no node of the pipeline.")
-        config = _authored_contract(config, was.params, patch.node_output, declared)
+    if patch.origin_prompts is not None:
+        changes["origin_prompts"] = patch.origin_prompts
+        provenance["origin_prompts"] = Provenance.CONFIRMED
+    output = patch.node_output
+    if output is None and (shape := answer_shape(patch.files or ())) and (scored := was.chain.scored_node):
+        said = {"node": scored.name, "output_schema": shape}
+        output = OperatorInputError.validating(NodeOutputEdit, said, under=("files",))
+    if output is not None:
+        if (declared := was.chain.get_node(output.node)) is None:
+            raise OperatorInputError(f"patch.node_output.node {output.node!r} is no node of the pipeline.")
+        config = _authored_contract(config, was.params, output, declared, scored=declared is was.chain.scored_node)
+    config = draft.patch(config=config).grading(was.chain, [patch.answer_field] if patch.answer_field else [])
     if isinstance(draft.basis, UploadBasis) and changes.keys() & {"column_query", "column_ground_truth"}:
         config = _drafted_evaluator(stores, draft.patch(provenance, **changes), config, was)
     if config != draft.config:
@@ -112,7 +119,7 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         provenance["task_description"] = Provenance.CONFIRMED
     if patch.answers:
         changes["unread"] = True
-    settled = {*provenance, *(() if patch.fixed_answers is None else ("fixed_answers",))}
+    settled = {*provenance, *(patch.model_dump(exclude_none=True).keys() & {"fixed_answers", "answer_field"})}
     raised = [command.payload.patch for command in draft.resolution.raised]
     # A column the turn did not propose makes another task of the rows: nothing it said stands.
     retold = any(
@@ -121,7 +128,8 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
     )
     changes["resolution"] = OriginResolution() if retold else draft.resolution.past(settled, patch.answers or ())
     edited = draft.patch(provenance, **changes)
-    if changes.keys() & {"column_query", "column_ground_truth"} or sent.keys() & {"dataset_split", "run_seed"}:
+    recut = changes.keys() & {"column_query", "column_ground_truth"} or edited.keeps != draft.keeps
+    if recut or output is not None or edited.sends != draft.sends or sent.keys() & {"dataset_split", "run_seed"}:
         edited = await asyncio.to_thread(drafted_split, stores, edited, served)
     return edited, served
 
@@ -168,6 +176,13 @@ def _columns(
             )
         changes[name] = column
         provenance[key] = Provenance.CONFIRMED
+    if patch.kept_columns is not None:
+        truth = changes.get("column_ground_truth", draft.column_ground_truth)
+        offered = [h for h in draft.headers if h != truth] if isinstance(draft.basis, UploadBasis) else []
+        if strays := [name for name in patch.kept_columns if name not in offered]:
+            why = "a saved dataset's definition states its own, and the right answer's column is never kept"
+            raise OperatorInputError(f"patch.kept_columns {strays}: this check-in can keep {offered}; {why}.")
+        changes["kept_columns"] = tuple(patch.kept_columns)
 
 
 def _operator_laid(sent: dict[str, Any]) -> dict[str, Provenance]:
@@ -180,10 +195,18 @@ def _operator_laid(sent: dict[str, Any]) -> dict[str, Provenance]:
 
 
 def drafted_split(stores: Stores, draft: DraftFile, served: ServedPipeline) -> DraftFile:
-    """*draft* with the bench its upload's columns draft (`bench.py::upload_bench`), never over a number the operator
-    set, and the preview of its search side alone: the check-in's model reads it, so no held-out row may reach it."""
-    upload = isinstance(draft.basis, UploadBasis)
+    """*draft* less the upload's rows its start prompt quotes, with the bench its columns draft (`bench.py::upload_bench`),
+    never over a number the operator set, the field of its reply a run grades, and the preview of its search side alone:
+    the check-in's model reads it, so no held-out row may reach it."""
+    if upload := isinstance(draft.basis, UploadBasis):
+        inputs = [row.get(draft.column_query or "", "") for row in checkin_rows(stores, draft)]
+        draft = draft.patch(given_away=quoted(draft.sends, inputs)[1])
+        if len(draft.given_away) == draft.n_samples:
+            raise OperatorInputError("The starting prompt quotes every row and leaves none to ask: take some out.")
     bank = draft_bank(stores, draft, draft_source(stores, draft).dataset)
+    fields, graded = draft.reply_shape(chain := draft_pipeline(stores, draft, served).chain)
+    if bank and not graded:
+        draft = draft.patch(config=draft.grading(chain, _graded(fields, draft.column_ground_truth, bank)))
     if upload and draft.field_provenance.get("dataset_split.bench") is not Provenance.CONFIRMED:
         bench = upload_bench(0 if bank is None else len({s.key for s in bank.samples}))
         split = {**_block(draft.config.get("dataset_split")), "bench": bench}
@@ -193,11 +216,29 @@ def drafted_split(stores: Stores, draft: DraftFile, served: ServedPipeline) -> D
     config = draft_pipeline(stores, draft, served).cycle.config
     part = partition_bank(bank.samples, config.dataset_split, seed=config.run_seed)
     if upload:
-        searched = {s.query for s in part.search}
+        keys = {s.key for s in part.search}
+        # One question may stand on both sides, its columns apart.
+        searched = {s.query for s in part.search} - {s.query for s in bank.samples if s.key not in keys}
         rows = [row for row in checkin_rows(stores, draft) if row.get(draft.column_query or "") in searched]
     else:
         rows = labelled_rows(part.search)
     return draft.patch(sample_preview=tuple(rows[:PREVIEW_ROWS]))
+
+
+def _graded(fields: dict[str, dict[str, Any]], column: str | None, bank: Bank) -> list[str]:
+    """The fields of an answer's shape that hold *bank*'s truths: each one an object truth names, the one called as the
+    target *column* in any case, the one whose allowed values hold every truth, `answer`, a lone one. None is asked."""
+    told = {truth.casefold() for truth in bank.distinct_truths}
+    if all(truth.startswith("{") for truth in told):
+        return [name for name in fields if any(f'"{name.casefold()}"' in truth for truth in told)]
+    allowed = {n: said.get("enum") or [True, False] * (said.get("type") == "boolean") for n, said in fields.items()}
+    tiers = (
+        [name for name in fields if name.casefold() == (column or "").casefold()],
+        [name for name, values in allowed.items() if told <= {str(value).strip().casefold() for value in values}],
+        [name for name in fields if name.casefold() == "answer"],
+        [*fields],
+    )
+    return next((tier for tier in tiers if len(tier) == 1), [])
 
 
 def _drafted_evaluator(stores: Stores, columned: DraftFile, config: dict[str, Any], was: Resolution) -> dict[str, Any]:
@@ -237,7 +278,7 @@ def _block(value: object) -> dict[str, Any]:
 
 
 def _authored_contract(
-    config: dict[str, Any], params: PipelineParams, edit: NodeOutputEdit, declared: PipelineNode
+    config: dict[str, Any], params: PipelineParams, edit: NodeOutputEdit, declared: PipelineNode, *, scored: bool
 ) -> dict[str, Any]:
     """*params*, what the node runs before this edit, says whether it already declares a contract:
     a reused dataset's own counts. A key *declared*'s door does not read is laid only where the
@@ -248,8 +289,8 @@ def _authored_contract(
     fields = list(_block(edit.output_schema.get("properties")))
     authored = [f for f in edit.answer_fields or () if f in fields]
     kept = [f for f in running.get(ANSWER_FIELDS_KEY) or () if f in fields]
-    # The LAST field: fields generate in order, reasoning first.
-    inferred = ["answer"] if "answer" in fields else fields[-1:]
+    # The LAST field where no score reads it: reasoning generates first. The scored one's is `drafted_split`'s, or asked.
+    inferred = [] if scored else ["answer"] if "answer" in fields else fields[-1:]
     node[OUTPUT_SCHEMA_KEY] = edit.output_schema
     node.pop(ANSWER_FIELDS_KEY, None)
     if answers := authored or (kept or inferred if declared.reads(ANSWER_FIELDS_KEY) else None):
