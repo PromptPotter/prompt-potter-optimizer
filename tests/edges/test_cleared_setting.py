@@ -24,7 +24,7 @@ async def test_a_clear_changes_what_runs_or_is_refused(world: World) -> None:
         try:
             if door == "fork":
                 asked = OpenForkDraftPayload.model_validate({**fork, "reason": "x", "start": clear})
-                runs = fork_lay(stores, at, fork_press(stores, at, asked))
+                runs = fork_lay(stores, at, fork_press(stores, at, asked)).runs
             else:
                 sent = EditDraftPatch.model_validate(clear)
                 runs = draft_pipeline(stores, *await patched_draft(stores, draft, sent, "press"))

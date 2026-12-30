@@ -735,9 +735,10 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.FAILED,
             StopCategory.FAILURE,
             False,
-            "The run declined a value the operator wrote, as its words name it: fix it there, then resume.",
+            "The run declined a value the operator wrote, as its words name it. Where the campaign was started "
+            "with it, start a new campaign without it; where a file holds it, fix it there, then resume.",
             False,
-            (NextAct(kind=CommandKind.START_RUN),),
+            (NextAct(kind=CommandKind.MINT_CAMPAIGN), NextAct(kind=CommandKind.START_RUN)),
         ),
         StopReason.OPTIMIZER_OUTPUT_REFUSED: StopReasonInfo(
             "Optimizer output refused",
