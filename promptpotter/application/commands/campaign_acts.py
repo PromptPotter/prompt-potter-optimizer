@@ -6,6 +6,7 @@ from collections.abc import Sequence
 from typing import Self
 
 from promptpotter.application.commands.dispatcher import Dispatched
+from promptpotter.application.datasets.added_rows import RowsEdited, edit_dataset_rows
 from promptpotter.application.datasets.checkin_files import rows_first
 from promptpotter.application.datasets.draft_build import DraftCampaignWire, kept_draft_wire, turn_refusal
 from promptpotter.application.datasets.draft_campaign import owned_draft, owned_drafts
@@ -29,6 +30,7 @@ from promptpotter.domain.command_payloads import (
     DiscardDraftPayload,
     EditCampaignPayload,
     EditDraftCampaignPayload,
+    EditRowsPayload,
     IngestUploadPayload,
     LifecyclePayload,
     OpenDatasetDraftPayload,
@@ -164,6 +166,10 @@ def delete_dataset(dispatched: Dispatched[DeleteDatasetPayload]) -> None:
             offered_dataset(stores, name)
             raise OperatorInputError(f"{name} comes with this install: only a dataset of your own can be deleted.")
         delete_own_definition(stores.dataset_roots, name)
+
+
+def edit_rows(dispatched: Dispatched[EditRowsPayload]) -> RowsEdited:
+    return edit_dataset_rows(dispatched.dispatcher.stores, dispatched.payload, dispatched.command_id)
 
 
 class TurnFailure(enum.StrEnum):

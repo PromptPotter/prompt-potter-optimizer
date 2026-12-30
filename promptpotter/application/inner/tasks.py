@@ -244,7 +244,7 @@ class ResolvedInnerPanel(FrozenModel):
                 "query": self.inner_panel.query_of(t),
                 "ground_truth": None,
                 "source_pin": PinnedCell(cell=t, instrument=keys[t.id]).pin(),
-                "held_out": t.held_out,
+                "held_out": t.held_out or None,
                 "measured_dataset": self.inner_panel.dataset_for(t),
             }
             for t in self.inner_panel.tasks

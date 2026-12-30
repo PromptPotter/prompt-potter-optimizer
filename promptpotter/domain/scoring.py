@@ -586,11 +586,6 @@ def sample_status(cell: GradedCell, graded_parts: GradedParts) -> SampleStatus:
     return "HIT" if cell.value(graded_parts.hit) else "MISS"
 
 
-def measured_cells(rows: Iterable[GradedCell], part: str) -> set[str]:
-    """The keys of the cells in *rows* that hold *part*."""
-    return {cell.key for cell in rows if cell.scored(part)}
-
-
 def _ledger_cell(cell: GradedCell | Mapping[str, object]) -> GradedCell:
     return GradedCell.from_wire(cell.ledger_wire() if isinstance(cell, GradedCell) else cell)
 

@@ -6,7 +6,7 @@ import json
 import re
 from collections import ChainMap
 from collections.abc import Mapping
-from typing import Annotated, Any, ClassVar, get_args
+from typing import Annotated, Any, ClassVar, Literal, get_args
 
 from pydantic import (
     ConfigDict,
@@ -578,6 +578,40 @@ class DeleteDatasetPayload(CommandPayload, kind=CommandKind.DELETE_DATASET):
     none resumes until a dataset of that name is added; refused while a run or an open check-in uses it."""
 
     dataset_name: PayloadDatasetName
+
+
+class EditRowsPayload(CommandPayload, kind=CommandKind.EDIT_ROWS):
+    """Add rows to a dataset or take rows out of it, for each campaign started after; one started before keeps the rows
+    it drew, and every stored answer stands. The person says which set new rows join, the training set or the test set:
+    an assistant asks them and never picks. A question a search has read never joins the test set. A row taken out is put
+    back by adding it again."""
+
+    cli_spellings: ClassVar[Mapping[str, str]] = {"file": "file"}
+    model_config = ConfigDict(val_json_bytes="base64", ser_json_bytes="base64")
+
+    dataset_name: PayloadDatasetName
+    # The bytes ride the act, never its record: each row they add stands on its own line.
+    file: UploadBytes | None = Field(
+        default=None,
+        exclude=True,
+        repr=False,
+        description="The file of rows to add, base64 over JSON: any an upload takes, under the upload's own columns, or "
+        "`query` and `ground_truth` for a dataset no upload made.",
+    )
+    joins: Literal["training", "test"] | None = Field(
+        default=None,
+        description="The set every row joins, as the person said: `training`, which a run searches and writes its "
+        "prompts from, or `test`, which the final test asks. A file needs this or `joins_column`.",
+    )
+    joins_column: str | None = Field(
+        default=None, max_length=256, description="The file's column saying `training` or `test` for each row."
+    )
+    take_out: list[Annotated[WireInt, Field(ge=0)]] = Field(
+        default_factory=list,
+        max_length=MAX_PASS_ROWS,
+        description="Rows to take out, by the number a run shows (`#007`).",
+    )
+    force: bool = Field(default=False, description="Go on where the dataset is measured again from nothing.")
 
 
 class IngestUploadPayload(CommandPayload, kind=CommandKind.INGEST_UPLOAD):
