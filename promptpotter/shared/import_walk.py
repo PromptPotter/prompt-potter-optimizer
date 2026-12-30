@@ -17,7 +17,7 @@ def _tree(path: Path) -> Path:
     return next(p.parent for p in path.resolve().parents if not (p.parent / "__init__.py").exists())
 
 
-def _module_name(rel: str) -> str:
+def module_name(rel: str) -> str:
     parts = Path(rel).with_suffix("").parts
     return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
 
@@ -26,18 +26,24 @@ def _module_name(rel: str) -> str:
 def package_modules(tree: Path) -> dict[str, str]:
     """Each module of the package in *tree*: its dotted name, to its file."""
     rels = (p.relative_to(tree).as_posix() for p in (tree / _PACKAGE.name).rglob("*.py"))
-    return {_module_name(rel): rel for rel in rels}
+    return {module_name(rel): rel for rel in rels}
 
 
 def package_imports(path: Path) -> set[str]:
     """The package modules a file outside the package (a plugin's) imports by name, function
     bodies and `TYPE_CHECKING` included."""
-    return _named(path, path.read_text(encoding="utf-8")) & package_modules(_PACKAGE.parent).keys()
+    return _named_in(path) & package_modules(_PACKAGE.parent).keys()
 
 
-def _named(path: Path, text: str) -> set[str]:
-    """The dotted names the import statements of *path*'s *text* spell, a relative one read from its package."""
-    home = path.resolve().relative_to(_tree(path)).parent.parts  # its package, `__init__` or not
+def _named_in(path: Path) -> set[str]:
+    return imported_names(path.resolve().relative_to(_tree(path)).as_posix(), path.read_text(encoding="utf-8"))
+
+
+@cache
+def imported_names(rel: str, text: str) -> set[str]:
+    """The dotted names the import statements of *text*, the file *rel* of its tree, spell, a relative one read from
+    its package."""
+    home = Path(rel).parent.parts  # its package, `__init__` or not
     names: set[str] = set()
     # An import is a statement, so no expression is walked; a function body is.
     todo: list[ast.AST] = [ast.parse(text)]
@@ -61,7 +67,7 @@ def imported_files(path: Path) -> set[str]:
     """The package's files *path* imports, function bodies and `TYPE_CHECKING` included: a layer a
     type crosses is crossed."""
     modules = package_modules(_tree(path))
-    return {modules[n] for n in _named(path, path.read_text(encoding="utf-8")) if n in modules}
+    return {modules[n] for n in _named_in(path) if n in modules}
 
 
 def import_closure(modules: Iterable[str]) -> dict[str, str]:
@@ -80,7 +86,7 @@ def import_closure(modules: Iterable[str]) -> dict[str, str]:
         text = (root / rel).read_text(encoding="utf-8")
         name = names[rel]
         parents = (name.rpartition(".")[0],) if "." in name else ()
-        imported = {files[n] for n in _named(root / rel, text) if n in files}
+        imported = {files[n] for n in imported_names(rel, text) if n in files}
         seen[rel] = normalized_module(text)
         todo.extend({*imported, *(files[p] for p in parents)} - seen.keys())
     return {names[rel]: seen[rel] for rel in sorted(seen)}

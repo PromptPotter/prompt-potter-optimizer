@@ -38,7 +38,7 @@ Each layer's `CLAUDE.md` auto-loads by directory, and the skills (`/potter-run`,
 - **A slow or costly LLM call is fixed by a tighter prompt**, not a timeout, cap or provider (rails, not the fix); length is a quality tax; attribute one real payload by block first.
 - **Supervise every run actively, never fire-and-wait** (3-minute checks first). The file tree is the dashboard; the read verbs whose answer is in no file are `evidence`, `cycles`, `machine-status`, `trail`. **Print every `python -m promptpotter …` command you invoke, verbatim, beside its result.**
 - **An arc owns its files**: arcs that run together touch disjoint files or name the one they share; overlapping arcs run as a chain ([`refactor-arcs.md`](docs/developer/refactor-arcs.md)).
-- A landing says in its commit body why a count of `scripts/complexity_ledger.py` rose (hand-written lines, functions, types, wrong-way imports), and raises its `BASELINE` row; a "refactor" raises none.
+- A count of `scripts/complexity_ledger.py` (hand-written lines, functions, types, wrong-way imports) rises past the tree the work left main at only by a line of a commit's body, `Size: package_lines +240, because …`; a "refactor" raises none.
 - Fewest dependencies: stdlib or a small helper first; core is the engine, a surface is an extra ([`docs/decisions.md`](docs/decisions.md) § 0006).
 
 ## Commands

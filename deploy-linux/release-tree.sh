@@ -64,8 +64,12 @@ _build_release_in() {
   # (`[tool.uv] constraint-dependencies`, unpinned) are refused by `--require-hashes`.
   "$UV" pip install --no-config --quiet --python "$python" --require-hashes --no-deps -r "$scratch/pins.txt" || return 1
   say "release: webapp"
+  # The build's first step imports this release's own code (`scripts/build_ts_types.py`): in its venv, which the wheel
+  # below replaces it in, and over an empty data root, never the live one.
+  "$UV" pip install --no-config --quiet --python "$python" --no-deps --editable "$scratch" || return 1
   # Brand rides every build: Vite inlines VITE_* (`webapp/lib/brand.ts`), so the dashboard is this box's.
-  ( cd "$scratch/${WEBAPP_DIR:-webapp}" && brand_export_webapp && npm ci --silent && npm run build ) || return 1
+  ( cd "$scratch/${WEBAPP_DIR:-webapp}" && brand_export_webapp && npm ci --silent && PATH="$rel/venv/bin:$PATH" \
+    PROMPTPOTTER_HOME="$scratch/home" PROMPTPOTTER_ENV_FILE="$scratch/.env" npm run build ) || return 1
   say "release: wheel"
   ( cd "$scratch" && PATH="$(dirname "$UV"):$PATH" "$python" scripts/build_release.py ) || return 1
   # Compiled here: the hardened unit cannot write a `__pycache__`.

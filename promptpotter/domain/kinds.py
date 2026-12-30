@@ -12,7 +12,7 @@ class KindTable[M: BaseModel]:
     and every read by kind goes through ``parse``. A table whose package walks its modules at import
     completes there; one without completes at its declared step. ``every`` is each table built: a load
     dispatches by name through these alone, so the landing key hashes every one's shapes
-    (`scripts/build_specs.py::kind_tables`)."""
+    (`scripts/build_landing_key.py::kind_tables`)."""
 
     every: ClassVar[list[KindTable[Any]]] = []
     # What this table's reads tell a model's validators, pydantic's validation context.

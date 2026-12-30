@@ -881,18 +881,6 @@ def _inner_scored(leg: ServedLeg, outer: CycleHop) -> Iterator[tuple[str, str | 
         yield campaign_id, stops[-1] if stops else None, scored
 
 
-def _offered(schema: Any, *keys: str) -> Any:
-    """The JSON Schema *schema* offers down *keys* (`items` steps into an array), through each nullable `anyOf`."""
-    for key in keys:
-        held = [schema, *(schema.get("anyOf") or ())] if isinstance(schema, dict) else []
-        found = [s.get(key) if key == "items" else s.get("properties", {}).get(key) for s in held]
-        found = [s for s in found if s is not None]
-        if not found:
-            return None
-        schema = found[0]
-    return schema
-
-
 def an_edit_reaches_the_seat_it_names(leg: ServedLeg) -> Iterator[str]:
     """The loss: an outer edit of an inner optimizer's prompt that its panel's other seats do not run is measured on
     the parent, or one dropping a port its seat reads is paid for. On `L4_MIXED`: each of `SEVERED`'s arms is refused
