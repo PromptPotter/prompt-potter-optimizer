@@ -99,7 +99,7 @@ def task_description(ctx: NodeContext, node: PipelineNode) -> str:
     parts = [v for v in ctx.read(Target).framing.to_dict().values() if v]
     if form := ctx.read(Lineage).origin.reply_asked(node):
         parts.append(form)
-    assert parts, "a start that says no task is refused (`mint.py::refuse_untasked`)"
+    assert parts, "a start that says no task is refused (`mint.py::refuse_unstartable`)"
     return "\n".join(parts)
 
 

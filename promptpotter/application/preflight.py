@@ -37,7 +37,7 @@ from promptpotter.infrastructure.backend import first_answer
 from promptpotter.infrastructure.llm.capabilities import call_refusals, unlisted_model
 from promptpotter.infrastructure.llm.model_catalogue import CATALOGUE_FILE
 from promptpotter.infrastructure.llm.pricing import misnamed_hosts, route_priced
-from promptpotter.infrastructure.llm.registry import providers
+from promptpotter.infrastructure.llm.registry import client_providers, is_gateway, providers
 from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError, PlainAct
@@ -216,10 +216,29 @@ def call_refusal(home: Path, calls: Iterable[tuple[str, NodeCall]]) -> OperatorI
     return OperatorInputError("; ".join(refused), code="pipeline_config_invalid") if refused else None
 
 
-def _unpriced_refusal(res: Resolution) -> PayloadInvalidError | None:
-    """Every route of the run's roster (`Resolution.routes`) that no rate prices — under the dollar
-    ceiling it declares only. An unreachable price list refuses nothing here."""
-    if res.cycle.config.optimization.budget.usd is None:
+def _unsendable_refusal(res: Resolution, seats: Iterable[tuple[str, NodeCall]]) -> PayloadInvalidError | None:
+    """THE question whether a call can go out at all: a model of a priced cell or of *seats*, the bench's own calls,
+    on no provider, on one its sender does not know, or on a host of one that is no gateway."""
+    backend, ours = res.connector, client_providers()
+    takes = ours | backend.harness_providers if backend.holds_own_sends else providers()
+    cells = res.params.nodes.items() if backend.cells_priced else ()
+    asked = [(at, backend.priced_as(call, res.root.home), call, takes) for at, call in cells]
+    asked += [(at, (call.model, call.provider), call, ours) for at, call in seats]
+    refused: dict[str, list[str]] = {}
+    for at, (model, provider), call, sent_on in asked:
+        if model and provider not in sent_on:
+            named = f"no call goes out on provider {provider!r}" if provider else "no provider is named"
+            refused.setdefault(f"{named} for {model}, name one of {', '.join(sorted(sent_on))}", []).append(at)
+        elif call.route_order and not is_gateway(provider):
+            refused.setdefault(f"`route_order` names a host of {provider!r}, which is no gateway", []).append(at)
+    said = "; ".join(f"{', '.join(places)}: {why}" for why, places in refused.items())
+    return OperatorInputError(f"{said}.", code="unknown_provider") if refused else None
+
+
+def unpriced_refusal(res: Resolution, budget: Budget) -> PayloadInvalidError | None:
+    """Every route of the run's roster (`Resolution.routes`) that no rate prices, under a dollar ceiling only: the one
+    *res* declares, *budget*, its start's, over it. An unreachable price list refuses nothing here."""
+    if res.cycle.config.optimization.budget.over(budget).usd is None:
         return None
     if unpriced := [
         f"{model} ({provider}{', on ' + ' or '.join(hosts) if hosts else ''})"
@@ -228,8 +247,8 @@ def _unpriced_refusal(res: Resolution) -> PayloadInvalidError | None:
     ]:
         return OperatorInputError(
             f"no rate prices {', '.join(unpriced)}, so a dollar ceiling cannot bound what it "
-            "sends. Pick a model the rate table prices, or drop the dollar cap and bound the run "
-            "in tokens (`budget: {usd: unbounded, tokens: N}`).",
+            "sends. Pick a model the rate table prices, or drop the dollar cap and bound the start "
+            "in tokens (its `budget: {usd: unbounded, tokens: N}`).",
             code="model_unpriced",
         )
     return None
@@ -281,18 +300,17 @@ def misplaced_key_refusal(res: Resolution) -> PayloadInvalidError | None:
 
 
 def route_refusal(res: Resolution) -> PayloadInvalidError | None:
-    """What a run's calls refuse, a key its model does not take, a model no list holds, a host spelled another way
-    than its list's, then one no rate prices: the mint raises it, and a check-in's draft serves it
-    (`draft_build.py::draft_wire`)."""
+    """What a run's calls refuse, whatever its budget: a provider nothing sends on, a key its model does not take, a
+    model no list holds, a host spelled another way than its list's. The mint raises it, and a check-in's draft serves
+    it (`draft_build.py::draft_wire`), before a price is asked."""
     calls = res.optimizer.model_calls(res.cycle.config.evaluator)
-    judges = [call for call in calls if call[0] == JUDGE_SEAT]
-    seats = [*res.params.nodes.items(), *res.optimizer.declared_node_configs(), *judges]
+    seats = [*res.optimizer.declared_node_configs(), *(call for call in calls if call[0] == JUDGE_SEAT)]
     return (
-        call_refusal(res.root.home, seats)
+        _unsendable_refusal(res, seats)
+        or call_refusal(res.root.home, [*res.params.nodes.items(), *seats])
         or misplaced_key_refusal(res)
         or _unlisted_refusal(res)
         or _misnamed_host_refusal(res)
-        or _unpriced_refusal(res)
     )
 
 
