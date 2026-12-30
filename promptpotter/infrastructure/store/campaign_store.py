@@ -1,5 +1,4 @@
 import logging
-import os
 import secrets
 from collections.abc import Callable, Mapping
 from functools import partial
@@ -150,6 +149,11 @@ class CycleIndexProjection(Projection):
             with write_lock((at := self._store.layout(self._hop)).ledger):
                 if (index := self._store.load(self._hop)) is not None:
                     write_json(at.manifest, filed_dump(index))
+
+
+def _own_closed(state: CycleState) -> int:
+    """A read kept for its count alone, no round's arms with it."""
+    return len(state.own_rounds().rounds)
 
 
 class CampaignStore:
@@ -519,38 +523,32 @@ class CampaignStore:
         rows = derived_rows(key, signed, self.load, lambda _: ())
         return [(hop, index) for hop, index in rows.items() if index is not None]
 
-    def _stub_deletion_blocked(self, hop: CycleHop) -> str | None:
-        """What makes *hop* no stub; whether a run or a pass holds it is asked of each delete under
-        the admission gate (`opening.py::destroying`)."""
-        cycle_dir = self.cycle_dir(hop)
-        index = self.load(hop)
-        if index is None:
+    def _stub_deletion_blocked(self, hop: CycleHop, cycles: Mapping[CycleHop, CycleIndex]) -> str | None:
+        """What makes *hop* no stub among its campaign's *cycles*; whether a run or a pass holds it is asked of each
+        delete under the admission gate (`opening.py::destroying`)."""
+        if (index := cycles.get(hop)) is None:
             return "not on disk"
         if index.minted_as == "root":
             return "family root — deletion is for sibling stubs only"
-        own = self.state(hop, CycleState.own_rounds).rounds
-        if own:
-            return f"closed {len(own)} round(s) of its own — cycle ran real work"
-        here = Path(os.path.normpath(cycle_dir))
-        for other in self.campaign_cycle_dirs(hop.campaign_id):
-            minted = read_state(other, CycleState.facts).minted
-            if minted is not None and minted.parent_cycle_dir(other) == here:
-                return f"has descendant {other.name}"
-        return None
+        if own := self.state(hop, _own_closed):
+            return f"closed {own} round(s) of its own — cycle ran real work"
+        below = (other.cycle_id for other, at in cycles.items() if at.parent_cycle_id == hop.cycle_id)
+        return None if (other := next(below, None)) is None else f"has descendant {other}"
 
     def stub_forks(self, hop: CycleHop) -> list[CycleHop]:
         """*hop*'s root's stub forks, never the latest launch's cycle (`records/box.py::Box.latest_launch`); which of
         them a run or a pass holds is the application's to ask (`opening.py::deletable_stubs`)."""
         root_id = self.kept_campaign(hop.campaign_id).root_cycle_id
         latest = read_box(self._jobs_dir).latest_launch(self.workspace)
+        cycles = dict(self.campaign_cycles(hop.campaign_id))
         return [
             fork
-            for fork, index in self.campaign_cycles(hop.campaign_id)
-            if index.parent_cycle_id == root_id and fork != latest and self._stub_deletion_blocked(fork) is None
+            for fork, index in cycles.items()
+            if index.parent_cycle_id == root_id and fork != latest and self._stub_deletion_blocked(fork, cycles) is None
         ]
 
     def try_delete_stub_cycle(self, hop: CycleHop) -> tuple[bool, str]:
-        blocked = self._stub_deletion_blocked(hop)
+        blocked = self._stub_deletion_blocked(hop, dict(self.campaign_cycles(hop.campaign_id)))
         if blocked is not None:
             return False, blocked
         cycle_dir = self.cycle_dir(hop)

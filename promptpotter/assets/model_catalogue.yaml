@@ -33,8 +33,8 @@ menu:
 models:
   deepseek/deepseek-v4-flash:
     profile: {min_max_tokens: 8000}
-  # Thinks at `high` unless told not to. DekaLLM and Pareto Inference, no hosts of it here, write
-  # `l1_generate`'s list to the token cap and never close it.
+  # Thinks at `high` unless told not to. DekaLLM, Pareto Inference and Baidu, no hosts of it here, write
+  # `l1_generate`'s list to the token cap and never close it (Baidu 16 of 90 replies, PrimaLabs 0 of 1,204).
   deepseek/deepseek-v4.1-flash-1214:
     profile: {default_route: [primalabs, modelrun]}
     accepts: {reasoning_efforts: [none, low, high]}
