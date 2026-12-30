@@ -3,7 +3,7 @@
 from dataclasses import replace
 from typing import Any
 
-from promptpotter.application.bench.fork import fork_config, fork_remainder, named_candidate
+from promptpotter.application.bench.fork import carried, fork_config, fork_edge, named_candidate
 from promptpotter.application.datasets.draft_build import (
     DraftCampaignWire,
     DraftReopenResponse,
@@ -16,6 +16,8 @@ from promptpotter.application.datasets.draft_build import (
 from promptpotter.application.datasets.draft_campaign import new_draft, owned_draft
 from promptpotter.application.datasets.draft_patch import laid_start
 from promptpotter.application.datasets.origin_readiness import OriginReadiness
+from promptpotter.application.datasets.prompts import starting_point
+from promptpotter.application.datasets.startability import campaign_dataset
 from promptpotter.application.intelligence.block_pool import pool_entries
 from promptpotter.application.jobs.launcher.admission import sends_on
 from promptpotter.application.pipeline_resolve import (
@@ -23,6 +25,7 @@ from promptpotter.application.pipeline_resolve import (
     cycle_config,
     draft_source,
     drawn_partition,
+    edited_prompts,
     permitted_models,
     resolved,
     source_served,
@@ -43,6 +46,7 @@ from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.draft_edit import EditDraftPatch, StartAsked
 from promptpotter.domain.layer_fold import Folded, Layer, fold_layers
 from promptpotter.domain.money_admit import LaunchAsk
+from promptpotter.domain.opt_search_point import NodePrompt
 from promptpotter.domain.pipeline_params import NODES_PATH, laid_calls, lay_nodes
 from promptpotter.domain.pool import BlockPool
 from promptpotter.domain.records.lineage import CutRead, CycleStart
@@ -53,10 +57,12 @@ from promptpotter.shared.errors import NotFoundError, OperatorInputError
 def _beneath(
     stores: Stores, at: CampaignCycle, payload: OpenForkDraftPayload
 ) -> tuple[CutRead, CycleConfig, dict[str, Any]]:
-    """What a fork of *at* lays its start over: what its cut reads that no ledger of its line holds (the candidate it
-    names, the rounds *at*'s cap has left, which an offshoot takes), the cycle that lays, and its config's document."""
-    rounds = None if payload.keep_rounds else fork_remainder(stores, at.hop).rounds
-    cut, read = CutRead(candidate=named_candidate(payload), rounds=rounds), resolved(stores, at).read
+    """What a fork of *at* lays its start over: what its cut reads that no ledger of its line holds (its candidate, refused
+    where none is, the limits it keeps, `bench/fork.py::carried`), the cycle that lays, its config's document."""
+    if (named := named_candidate(payload)) is not None:
+        fork_edge(stores.campaigns.standing_rounds(at.hop, moment=None), payload.round, named)
+    budget = carried(stores, at.hop, lifts=None if payload.keep_rounds else 0)
+    cut, read = CutRead(candidate=named, budget=budget), resolved(stores, at).read
     stood = fork_config(stores, at, stores.campaigns.cut_span(at.hop, CycleStart(), cut, moment=None))
     held = stood.config.model_dump(mode="json", exclude_unset=True)
     calls, tier = laid_calls(read.dataset_overlay), laid_calls(read.laid.free_tier_overlay)
@@ -108,19 +114,21 @@ def fork_lay(stores: Stores, at: CampaignCycle, payload: OpenForkDraftPayload) -
     return replace(forked, cycle=laid.drawing(entries))
 
 
+def _starts_from(stores: Stores, at: CampaignCycle, laid: CycleConfig) -> dict[str, NodePrompt]:
+    """The prompts a cycle *laid* over *at*'s line runs (`starting_point`)."""
+    nodes = resolved(stores, at).chain.prompt_nodes()
+    return starting_point(campaign_dataset(stores, at.campaign), nodes, laid).prompts
+
+
 def fork_press(stores: Stores, at: CampaignCycle, payload: OpenForkDraftPayload) -> OpenForkDraftPayload:
-    """*payload* as held, its start cut to what moved off what the fork of *at* starts from: the named candidate's
-    own start (its prompts, and each row its pipeline read serves at it), or with none named *at*'s. A prompt node
-    rides where its fields differ, an overlay key where its value differs or its node's `model` moves, which drops what
-    the old one was sent with, all else as asked."""
-    start, named = payload.start, named_candidate(payload)
-    subject, stood = Subject.of((at.hop,)), cycle_config(stores, at).origin
-    own = {} if stood is None else stood.origin_prompts
-    if named is not None:
+    """*payload* as held, its start cut to what moved off what the fork of *at* starts from (`_beneath`): a prompt node
+    rides where its fields differ, an overlay key where its value differs from the row the pipeline read serves there or
+    its node's `model` moves, which drops what the old one was sent with, all else as asked."""
+    start, subject = payload.start, Subject.of((at.hop,))
+    if (named := named_candidate(payload)) is not None:
         subject = subject._replace(candidate_id=named.arm, round=named.round)
-        arm = stores.campaigns.standing_rounds(at.hop, moment=None).at(named.round).arms.get(named.arm)
-        own = {} if arm is None else arm.state.individual.prompts
-    prompts = {n: p for n, p in start.origin_prompts.items() if n not in own or p.fields != own[n].fields}
+    held = {node: prompt.fields for node, prompt in start.origin_prompts.items()}
+    prompts = edited_prompts(held, _starts_from(stores, at, _beneath(stores, at, payload)[1]))
     config = start.config.stated
     if typed := config.pop("pipeline_overlay", None):
         rows, overlay = resolve_pipeline_for_campaign(stores, at.campaign, at=subject).node_config_schema, {}
@@ -151,8 +159,8 @@ def held_cut(draft: DraftFile) -> OpenForkDraftPayload:
 def open_fork(stores: Stores, payload: OpenForkDraftPayload) -> DraftCampaignWire:
     at = stores.campaigns.campaign_cycle(payload.hop)
     # A rewind's origin is its parent's, whose round 0 it lifts.
-    stood = (cycle_config(stores, at) if payload.keep_rounds else fork_lay(stores, at, payload).cycle).origin
-    prompts = {} if stood is None else stood.origin_prompts
+    laid = cycle_config(stores, at) if payload.keep_rounds else fork_lay(stores, at, payload).cycle
+    prompts = _starts_from(stores, at, laid)
     basis = ForkBasis(**{name: getattr(payload, name) for name in ForkBasis.model_fields if name != "kind"})
     draft = new_draft(slug=at.campaign.dataset_name, basis=basis, n_samples=0, sample_preview=[], headers=[])
     return _kept(
@@ -177,7 +185,7 @@ def edit_fork(stores: Stores, draft: DraftFile, patch: EditDraftPatch) -> DraftC
         layers = [Layer("draft", config), Layer("edit", patch.config.stated, pressed=True)]
         onto = _beneath(stores, stores.campaigns.campaign_cycle(cut.hop), cut)[2]
         config = fold_layers(CAMPAIGN_RULE, layers, onto=onto).document
-    prompts = draft.origin_prompts if patch.origin_prompts is None else patch.origin_prompts
+    prompts = {**draft.origin_prompts, **(patch.origin_prompts or {})}
     start = draft.start if patch.start is None else laid_start(draft.start, patch.start)
     return _kept(stores, draft.patch(config=config, origin_prompts=prompts, start=start))
 

@@ -1,4 +1,4 @@
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any, NamedTuple
 
 from promptpotter.application.datasets.authored import DatasetDefinition, load_dataset_campaign_config
@@ -18,18 +18,12 @@ from promptpotter.infrastructure.store.dataset_access import ORIGIN_FILE, declar
 from promptpotter.shared.errors import InputAuthor
 
 
-def origin_prompts(dataset: DatasetDefinition, steps: Collection[str]) -> dict[str, NodePrompt]:
-    origin = dataset.origin
-    return {node: NodePrompt(fields=dict(origin[node])) for node in steps if node in origin}
-
-
 def declared_origin_prompts(dataset: DatasetDefinition, nodes: Sequence[PipelineNode]) -> dict[str, NodePrompt]:
     """Each a node takes (`PipelineNode.taking`)."""
-    authored = origin_prompts(dataset, [node.name for node in nodes])
+    origin = dataset.origin
     for node in nodes:
-        prompt = authored.get(node.name, NodePrompt())
-        node.taking(prompt.fields, by=_by(dataset), author=InputAuthor.OPERATOR)
-    return authored
+        node.taking(origin.get(node.name, {}), by=_by(dataset), author=InputAuthor.OPERATOR)
+    return {node.name: NodePrompt(fields=dict(origin[node.name])) for node in nodes if node.name in origin}
 
 
 def _by(dataset: DatasetDefinition) -> str:
@@ -84,16 +78,14 @@ def proven_origin(dataset: DatasetDefinition) -> bool:
 
 
 def starting_point(dataset: DatasetDefinition, nodes: Sequence[PipelineNode], cycle: CycleConfig) -> OptSearchPoint:
-    """C0's prompts, their writers its lineage: as the line's last start that stated them (`CycleConfig.origin`), else
-    each node's served start (`NodePromptInfo.start`), the dataset's ``origin.yaml`` laid over it, field by field."""
-    written = next((s.start.written for s in reversed(cycle.spans) if s.start and s.start.written), [])
-    if cycle.origin is not None:
-        laid = cycle.origin.origin_prompts
-    else:
-        served = {n.name: NodePrompt(fields=info.start) for n in nodes if (info := n.prompt_info) and info.start}
-        own = declared_origin_prompts(dataset, nodes)
-        laid = served | {n: NodePrompt(fields={**served.get(n, p).fields, **p.fields}) for n, p in own.items()}
-        # An upload's origin is its definition's own, and its start says who wrote that (`draft_pipeline`).
-        over = written or wrote(Author(kind="dataset", name=dataset.name), served, laid)
-        written = [*wrote(Author(kind="backend", name=dataset.connector), {}, served), *over]
-    return OptSearchPoint(prompts=laid, lineage=IndividualLineage(variations=written))
+    """C0's prompts, their writers its lineage: each node's served start (`NodePromptInfo.start`), the dataset's
+    ``origin.yaml`` laid over it field by field, then the line's starts node by node (`CycleConfig.origin_over`). An
+    upload's origin is its definition's own, and its start says who wrote that (`draft_pipeline`)."""
+    served = {n.name: NodePrompt(fields=info.start) for n in nodes if (info := n.prompt_info) and info.start}
+    own = declared_origin_prompts(dataset, nodes)
+    under = served | {n: NodePrompt(fields={**served.get(n, p).fields, **p.fields}) for n, p in own.items()}
+    written = next((s.start.written for s in reversed(cycle.spans) if s.start and s.start.written), None) or [
+        *wrote(Author(kind="backend", name=dataset.connector), {}, served),
+        *wrote(Author(kind="dataset", name=dataset.name), served, under),
+    ]
+    return OptSearchPoint(prompts=cycle.origin_over(under), lineage=IndividualLineage(variations=written))

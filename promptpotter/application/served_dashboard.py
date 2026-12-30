@@ -422,10 +422,8 @@ def current_caps(stores: Stores, hop: CycleHop) -> ArmedCaps:
     # Unwired yet, it stands under what its operator armed, as its first launch will.
     wired = stores.campaigns.run_limits(at) or RunLimits(budget=stores.campaigns.armed_budget(at))
     limits = next_launch_limits(stores, at, config, run, wired)
-    caps, _ = armed_caps(
-        stores, at, limits=limits, run=run, rounds_closed=rounds_remainder(stores, hop, limits).rounds_closed
-    )
-    return caps
+    closed = rounds_remainder(stores, hop, limits.budget.rounds).rounds_closed
+    return armed_caps(stores, at, limits=limits, run=run, rounds_closed=closed)[0]
 
 
 def _abreast_step(abreast: LookaheadAbreast, *, pickable: bool) -> LookaheadAbreastStep:
@@ -607,7 +605,7 @@ def served_dashboard(
     # The cycle's money lines, its L4 inner runs' included.
     spend = stores.campaigns.spend(hop, LEDGER_SPEND)
     limits = next_launch_limits(stores, seat, cycle_config(stores, seat).config, run, folded)
-    offshoot = rounds_remainder(stores, hop, limits)
+    offshoot = rounds_remainder(stores, hop, limits.budget.rounds)
     caps, spent_count = armed_caps(stores, seat, limits=limits, run=run, rounds_closed=offshoot.rounds_closed)
     files, shut, left = filable(stores.identity), None, None
     try:

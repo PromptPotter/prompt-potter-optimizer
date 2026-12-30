@@ -636,12 +636,10 @@ class Resolution:
                 raise OperatorInputError(f"optimizer_narrowing {said}", code="pipeline_config_invalid")
 
     def refuse_untaken_start(self) -> None:
-        """C0's prompts as its start states them (`CycleConfig.origin`) on each node the origin reads them on
+        """C0's prompts as its starts state them (`CycleConfig.origin_over`) on each node the origin reads them on
         (`origin.py::resolve_origin_opt_search_point`), each field taken there (`PipelineNode.taking`), as a
         dataset's are in `rendered_origin`."""
-        if (span := self.cycle.origin) is None:
-            return
-        prompts = span.origin_prompts
+        prompts = self.cycle.origin_over({})
         for node in self.schema.prompt_nodes():
             if node.name in prompts:
                 fields = prompts[node.name].fields
@@ -947,13 +945,12 @@ def draft_pipeline(stores: Stores, draft: DraftFile, served: ServedPipeline) -> 
     source = draft_source(stores, draft)
     bank = draft_bank(stores, draft, source.dataset)
     res = merge_outside_run(stores, source.local, source.layers, served, bank=bank)
-    prompts = {}
-    if (copied := copied_start(stores, draft, source.dataset)) is not None:
-        prompts = copied.origin_prompts | edited_prompts(draft, copied)
+    start = copied_start(stores, draft, source.dataset) or CycleStart()
+    prompts = dict(start.origin_prompts)
     # An upload's origin is its definition's own (`mint.py::upload_documents`): its start says who wrote it alone.
-    elif isinstance(draft.basis, DatasetBasis) and draft.authored_prompts():
-        prompts = {step: NodePrompt(fields=held) for step, held in draft.committed_prompts(res.schema).items()}
-    start = (copied or CycleStart()).model_copy(update={"origin_prompts": prompts, "written": draft.written})
+    if isinstance(draft.basis, DatasetBasis):
+        prompts |= edited_prompts({n: f for n, f in draft.origin_prompts.items() if res.schema.get_node(n)}, prompts)
+    start = start.model_copy(update={"origin_prompts": prompts, "written": draft.written})
     return replace(res, cycle=CycleConfig.laid(res.cycle.config, [LaidSpan(start=start)]))
 
 
@@ -964,17 +961,17 @@ def copied_start(stores: Stores, draft: DraftFile, dataset: DatasetDefinition | 
     assert dataset is not None, "a reused basis resolves its dataset"
     source = stores.campaigns.campaign(draft.basis.campaign_id)
     ran = resolved(stores, source.root_cycle)
-    stood = starting_point(dataset, ran.chain.prompt_nodes(), ran.cycle)
+    stood = starting_point(dataset, nodes := ran.chain.prompt_nodes(), ran.cycle)
     taken = taken_over(source.campaign_id, "C0", stood.lineage.variations)
-    laid = {"origin_prompts": stood.prompts, "came_from": source.campaign_id, "written": taken}
+    prompts = {node.name: stood.prompt(node.name) for node in nodes}
+    laid = {"origin_prompts": prompts, "came_from": source.campaign_id, "written": taken}
     return (ran.cycle.own_start or CycleStart()).model_copy(update=laid)
 
 
-def edited_prompts(draft: DraftFile, copied: CycleStart) -> dict[str, NodePrompt]:
-    """Each prompt *draft* holds that its *copied* start does not, on that node's own example rows."""
-    ran = {node: copied.origin_prompts.get(node, NodePrompt()) for node in draft.origin_prompts}
-    held = {n: NodePrompt(fields=fields, shots=ran[n].shots) for n, fields in draft.origin_prompts.items()}
-    return {node: prompt for node, prompt in held.items() if prompt != ran[node]}
+def edited_prompts(held: Mapping[str, Mapping[str, str]], ran: Mapping[str, NodePrompt]) -> dict[str, NodePrompt]:
+    """Each prompt a draft *held* off what *ran*, on that node's own example rows, which no draft shows."""
+    prompts = {n: NodePrompt(fields=dict(f), shots=ran.get(n, NodePrompt()).shots) for n, f in held.items()}
+    return {node: prompt for node, prompt in prompts.items() if prompt != ran.get(node)}
 
 
 def unrunnable_refusal(res: Resolution, name: str, dataset: DatasetDefinition | None) -> OperatorInputError | None:

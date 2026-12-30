@@ -10,7 +10,7 @@ from promptpotter.application.pipeline_resolve import cycle_config, declared_con
 from promptpotter.application.session import run_stop_record
 from promptpotter.domain.arms import arm_name
 from promptpotter.domain.campaign import CampaignCycle
-from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig, ConfigPatch
+from promptpotter.domain.campaign_config import CampaignConfig, ConfigPatch
 from promptpotter.domain.change import forebears, taken_over
 from promptpotter.domain.command_kinds import MINT_FRESH
 from promptpotter.domain.command_payloads import OpenForkDraftPayload
@@ -19,14 +19,13 @@ from promptpotter.domain.cycle_paths import ArmKey, CycleDir, CycleHop, Subject,
 from promptpotter.domain.cycle_state import StandingRounds
 from promptpotter.domain.dashboard_rows import RunLimits
 from promptpotter.domain.fork import ForkDirection, ForkRemainder, ForkSpec, ForkTrigger
-from promptpotter.domain.layer_fold import Layer, fold_layers
 from promptpotter.domain.opt_search_point import Variation
 from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.phases import RunState, StopReason
-from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CycleMintedRecord, CycleStart
+from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CutRead, CycleMintedRecord, CycleStart
 from promptpotter.domain.records.money import StandingBudgetRecord
 from promptpotter.domain.run_standing import closed_after_origin, line_reference
-from promptpotter.domain.spend import CYCLE_AXES, Budget
+from promptpotter.domain.spend import Budget
 from promptpotter.domain.stop import RunEnd
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.cycle_log import append, declare_stop, mint_cycle
@@ -43,6 +42,21 @@ def fork_config(stores: Stores, parent: CampaignCycle, own: LaidSpan) -> CycleCo
     """What a fork of *parent* runs, laid before its cut as its mint will read back: the declaration under its parent's
     line and its *own* span, an operator's over what its cut read (`campaign_store.py::CampaignStore.cut_span`)."""
     return CycleConfig.laid(declared_config(stores, parent.campaign).config, [*cycle_config(stores, parent).spans, own])
+
+
+def carried(stores: Stores, parent: CycleHop, *, lifts: int | None = None, copied: bool = False) -> Budget:
+    """THE limits a cycle begun from *parent* keeps past what its line declares, axis by axis: money and tokens are the
+    campaign's, given anew only to a *copied* one; rounds and clock are the cycle's own, as they stand on it. Where it
+    asks afresh (an offshoot, a rebase), its rounds are what the cap has left past those it *lifts*."""
+    campaigns, at = stores.campaigns, stores.campaigns.campaign_cycle(parent)
+    stands = campaigns.read_standing_budget(parent).budget
+    if copied:
+        given = campaigns.given_ceiling(parent.campaign_id)
+        return stands if given is None else stands.over(given.bound)
+    cap = cycle_config(stores, at).config.optimization.budget.over(stands).rounds
+    if lifts is None or (left := rounds_remainder(stores, parent, cap).rounds) is None:
+        return stands
+    return stands.over(Budget(rounds=max(lifts - 1, 0) + left))
 
 
 def _sibling_id(root_cycle_id: str, parent: CycleHop, ask: ForkSpec) -> str:
@@ -169,7 +183,7 @@ def cut_run_fork(
     acts: Sequence[ArmActRecord] = (),
 ) -> CycleHop:
     """THE in-run cut, a rebase's and a divergence's, under the run's admission gate with its job landed on the child
-    and the parent's REBASED stop filed: no sweep or launch reads the parent unheld and unended. Its purse is its run's, so no money moves. A rebase's start is what the line has left under what it *rebased*;
+    and the parent's REBASED stop filed: no sweep or launch reads the parent unheld and unended. Its purse is its run's, so no money moves. A rebase's start is what it *rebased*, under the rounds the line has left;
     it names no `origin_prompts`, since it replays its origin from the parent's round."""
     held = session.run_grant()
     stores, parent = session.store, session.hop
@@ -178,27 +192,21 @@ def cut_run_fork(
         job = job_registry.get(held.job_id)
         if job is None:
             raise RuntimeError(f"a run forks only on its own job, and {held.job_id} is gone")
-        start = None
-        if rebased is not None:
-            left = Budget(rounds=fork_remainder(stores, parent).past_cut(fork_from_round).rounds).model_dump()
-            asked = [Layer("left", {"optimization": {"budget": left}}), Layer("rebased", rebased.stated)]
-            laid_as_one = fold_layers(CAMPAIGN_RULE, asked, as_patch=True).document
-            start = CycleStart(config=ConfigPatch.model_validate(laid_as_one))
-        fork = cut_fork(stores, parent, fork_from_round, ask, named=named, own=LaidSpan(start=start), acts=acts)
+        keeps = carried(stores, parent, lifts=None if rebased is None else fork_from_round)
+        start = CycleStart(config=rebased or ConfigPatch())
+        own = LaidSpan(start=start, cut=CutRead(candidate=None, budget=keeps))
+        fork = cut_fork(stores, parent, fork_from_round, ask, named=named, own=own, acts=acts)
         claim = stores.campaigns.claim(parent, job.job_id)
         if claim is None:
             raise RuntimeError(f"job {job.job_id} runs on {parent} with no claim of it filed")
-        # What stands on the line now, a set-limits past the launch's admission included, less an axis its start names,
-        # and what its step has left, past the rounds the fork lifts.
+        # The run goes on under its overshoot rule and what its step has left, past the rounds the fork lifts.
         standing = stores.campaigns.read_standing_budget(parent)
-        laid = frozenset[str]() if start is None else start.config.budget.named
-        cycle, overshoot, step = standing.budget.only(CYCLE_AXES - laid), standing.overshoot, standing.pause_at_round
+        overshoot, step = standing.overshoot, standing.pause_at_round
         if step is not None:
             closed = stores.campaigns.standing_rounds(parent, moment=None).last_closed or 0
             step += max(fork_from_round - 1, 0) - closed
-        if cycle.named or overshoot or step is not None:
-            stands = StandingBudgetRecord(budget=cycle, overshoot=overshoot, pause_at_round=step)
-            append(stores, fork, stands)
+        if overshoot or step is not None:
+            append(stores, fork, StandingBudgetRecord(overshoot=overshoot, pause_at_round=step))
         land_job(stores, job_registry, job.job_id, fork, claim.bound)
         end = RunEnd(StopReason.REBASED, detail=rebased_detail(stores, parent, fork))
         declare_stop(stores, parent, run_stop_record(session, end, job_id=job.job_id))
@@ -246,14 +254,6 @@ def next_launch_limits(
     return limits
 
 
-def rounds_remainder(stores: Stores, hop: CycleHop, limits: RunLimits | None) -> ForkRemainder:
-    return ForkRemainder.of(
-        rounds_closed=closed_after_origin(list(stores.campaigns.standing_rounds(hop, moment=None).rounds)),
-        rounds=None if limits is None else limits.budget.rounds,
-    )
-
-
-def fork_remainder(stores: Stores, hop: CycleHop) -> ForkRemainder:
-    at = stores.campaigns.campaign_cycle(hop)
-    config = cycle_config(stores, at).config
-    return rounds_remainder(stores, hop, binding_run_limits(stores, at, config, stores.campaigns.run_state(hop)))
+def rounds_remainder(stores: Stores, hop: CycleHop, cap: int | None) -> ForkRemainder:
+    closed = closed_after_origin(list(stores.campaigns.standing_rounds(hop, moment=None).rounds))
+    return ForkRemainder.of(rounds_closed=closed, rounds=cap)

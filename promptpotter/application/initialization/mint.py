@@ -75,7 +75,7 @@ from promptpotter.domain.cycle_paths import ArmKey, CycleHop, Subject, validate_
 from promptpotter.domain.cycle_state import LAUNCH_WIRING, RESOLVED_RUN
 from promptpotter.domain.draft_edit import RootStart
 from promptpotter.domain.layer_fold import Layer, patch_between
-from promptpotter.domain.opt_search_point import Author, IndividualLineage, OptSearchPoint, wrote
+from promptpotter.domain.opt_search_point import Author, IndividualLineage, NodePrompt, OptSearchPoint, wrote
 from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.pipeline_params import CellIdentity, laid_calls, moved_leaves
 from promptpotter.domain.pipeline_schema import KeyLock, closing
@@ -263,7 +263,8 @@ def resolve_cycle_plan(
     if typed is not None and (prompts := typed[0].origin_prompts):
         nodes = bind_resolution(session, cycle).bound_resolution.declared.prompt_nodes()
         handed = starting_point(session.dataset, nodes, cycle)
-        start = (start or CycleStart()).model_copy(update={"origin_prompts": {**handed.prompts, **prompts}})
+        start = start or CycleStart()
+        start = start.model_copy(update={"origin_prompts": {**start.origin_prompts, **prompts}})
         cycle = _credited(cycle.model_copy(update={"spans": (LaidSpan(start=start),)}), handed, typed[1])
     plan = _pool_kept(_planned(session, spec, purpose, dataset, cycle))
     refuse_off_tier(plan.session.bound_resolution, stood, session.store)
@@ -274,9 +275,9 @@ def _credited(cycle: CycleConfig, ran: OptSearchPoint, press: str) -> CycleConfi
     """THE credit of a start's text, a root's or a fork's: *cycle*'s own start by whoever wrote *ran*, the text that would
     have run without *press*, and by *press* what it made of that; as it is where it states none."""
     *above, own = cycle.spans
-    if own.start is None or not own.origin_prompts:
+    if own.start is None or not (own.start.origin_prompts or own.candidate):
         return cycle
-    pressed = wrote(Author(kind="person", name=press), ran.prompts, own.origin_prompts)
+    pressed = wrote(Author(kind="person", name=press), ran.prompts, ran.prompts | own.start.origin_prompts)
     start = own.start.model_copy(update={"written": [*ran.lineage.variations, *pressed]})
     return cycle.model_copy(update={"spans": (*above, own.model_copy(update={"start": start}))})
 
@@ -490,9 +491,9 @@ def _candidate_laid(stores: Stores, at: CampaignCycle, named: RoundArm) -> tuple
     """A candidate of *at* as an origin, laid as a fork that names it and edits nothing (`bench/fork.py::fork_config`),
     and the start that states it whole, so the new root reads nothing of its source's."""
     arm = fork_edge(standing := stores.campaigns.standing_rounds(at.hop, moment=None), named.round, named)
-    cut = CutRead(candidate=arm, rounds=None)
+    cut = CutRead(candidate=arm, budget=Budget())
     laid = fork_config(stores, at, stores.campaigns.cut_span(at.hop, CycleStart(), cut, moment=None))
-    prompts = {} if laid.origin is None else laid.origin.origin_prompts
+    prompts = {node.name: NodePrompt() for node in resolved(stores, at).chain.prompt_nodes()} | laid.origin_over({})
     return laid, CycleStart(origin_prompts=prompts, written=taken_arm(standing, at.hop, arm))
 
 
