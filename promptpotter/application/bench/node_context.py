@@ -58,7 +58,7 @@ from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.cycle_state import StandingRounds
 from promptpotter.domain.evaluator import PartReading
-from promptpotter.domain.failures import RuntimeFailure, ValidationFailure, ValidationReason
+from promptpotter.domain.failures import COLLAPSE_WORDS, RuntimeFailure, ValidationFailure, ValidationReason
 from promptpotter.domain.fork import ForkDecline
 from promptpotter.domain.l4.proxies import nodes_banked
 from promptpotter.domain.opt_search_point import (
@@ -641,8 +641,10 @@ class BenchChildren(_BenchRead, Children):
             changes_description=changes_description,
         )
         individual = configured(self._cycle.session.store.root.home, edited, schema)
+        # A verdict on what this edit writes, or on the individual whole, was read for what it replaces.
+        written = {at.name for at in (*loci_of(config), *prompts)}
         failures = [
-            *proposal.validation_failures,
+            *(f for f in proposal.validation_failures if f.axis not in written and f.reason not in COLLAPSE_WORDS),
             *carried,
             *overlay_failures(
                 config, schema, running=individual.pipeline_params, home=self._cycle.session.store.root.home
