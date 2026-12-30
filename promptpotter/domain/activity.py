@@ -1,10 +1,11 @@
-from collections.abc import Callable, Collection
-from typing import Literal, NamedTuple, Self
+from collections.abc import Callable, Collection, Sequence
+from typing import NamedTuple, Self
 
 from pydantic import Field
 
-from promptpotter.domain.arms import draft_rows
+from promptpotter.domain.change import Draft
 from promptpotter.domain.command_kinds import CommandKind
+from promptpotter.domain.command_payloads import Act
 from promptpotter.domain.narration import Narrated, Narration
 from promptpotter.domain.said import Said
 from promptpotter.domain.strict_model import FrozenModel
@@ -26,11 +27,11 @@ class ActivityState(FrozenModel):
         return self.model_copy(update={"status": status, "notices": list(map(said, self.notices))})
 
 
-class _ArmsHeld(NamedTuple):
-    """A gate holding for a round's arms: the round and its drafts, worded per reader."""
+class ArmsHeld(NamedTuple):
+    """A gate holding for a round's arms: the round and its drafts."""
 
     round_num: int | None
-    drafts: list[Said]
+    drafts: Sequence[Draft]
 
 
 class ActivityAt(NamedTuple):
@@ -39,69 +40,56 @@ class ActivityAt(NamedTuple):
     at_offset: int
     status: Said | None
     notices: list[Said]
-    held: _ArmsHeld | None
+    held: ArmsHeld | None
 
     @classmethod
     def of(
-        cls, at_offset: int, narration: Narration, live: int | None, status: Narrated | None, notices: list[Narrated]
+        cls,
+        at_offset: int,
+        narration: Narration,
+        status: Narrated | None,
+        notices: list[Narrated],
+        held: ArmsHeld | None,
     ) -> ActivityAt:
         """The narration's latest status row and every other row still alive (`CycleState.chat`),
-        while its *live* round holds."""
-        gate = narration.gate
+        while its live round holds."""
         # A holding gate's row is its decision, so the chat says it once.
-        if gate is not None or (status is not None and not narration.lives(status)):
+        if held is not None or (status is not None and not narration.lives(status)):
             status = None
         return cls(
-            at_offset,
-            None if status is None else status.said,
-            [n.said for n in notices if narration.lives(n)],
-            None if gate is None else _ArmsHeld(live, list(draft_rows(gate.drafts, gate.ran_at))),
+            at_offset, None if status is None else status.said, [n.said for n in notices if narration.lives(n)], held
         )
 
-    def read_by(self, kinds: Collection[CommandKind]) -> ActivityState:
-        """The chat as a reader filing *kinds* (`command_kinds.py::filable`) reads it: a hold it
-        may not answer offers it no act and asks it nothing."""
+    def read_by(self, kinds: Collection[CommandKind], address: str) -> ActivityState:
+        """The chat of the cycle at *address* as a reader filing *kinds* (`command_kinds.py::filable`)
+        reads it: a hold it may not answer offers it no act and asks it nothing."""
         held = self.held
         return ActivityState(
             status=self.status,
             notices=self.notices,
-            decision=None if held is None else _arms_gate(*held, answers=CommandKind.SUBMIT_ARMS in kinds),
+            decision=None if held is None else _arms_gate(*held, address, answers=CommandKind.SUBMIT_ARMS in kinds),
         )
 
 
-class KeepDraftsAction(FrozenModel):
-    """One button: a press sends `payload` as `kind` to the cycle holding for its round's arms."""
-
-    label: str
-    variant: Literal["primary", "ghost", "danger"]
-    kind: Literal[CommandKind.SUBMIT_ARMS]
-    payload: dict[str, list[int]] = Field(
-        description="What the press sends beside the cycle's address, as served: the drafts it "
-        "keeps, by index at the hold."
-    )
-
-
 class ActivityDecision(FrozenModel):
-    """A choice the run is holding for: what to say about it, and the commands that answer it."""
+    """A choice the run is holding for: what to say about it, and the act that answers it."""
 
     title: str
     lead: str = Field(description="The paragraph under the title.")
-    facts: list[Said] = Field(description="The evidence, in reading order.")
-    reasons: list[str] = Field(description="Why the run is holding, one fragment each.")
-    actions: list[KeepDraftsAction]
+    drafts: Sequence[Draft]
+    acts: list[Act]
 
 
-def _arms_gate(round_num: int | None, drafts: list[Said], *, answers: bool) -> ActivityDecision:
-    """One button keeps every draft; an arm of the operator's own is written text. A reader who
+def _arms_gate(round_num: int | None, drafts: Sequence[Draft], address: str, *, answers: bool) -> ActivityDecision:
+    """One act keeps every draft of the cycle at *address*; an arm of the operator's own is written text. A reader who
     may not answer reads the hold in the run's voice, with no act."""
     held = "The round" if round_num is None else f"Round {round_num}"
     if not answers:
         return ActivityDecision(
             title=f"{held} holds for its arms",
             lead=f"{held} measures nothing until it is answered with its arms.",
-            facts=drafts,
-            reasons=[],
-            actions=[],
+            drafts=drafts,
+            acts=[],
         )
     drafted = (
         "Keep a draft below, add arms of your own, or both."
@@ -111,14 +99,13 @@ def _arms_gate(round_num: int | None, drafts: list[Said], *, answers: bool) -> A
     return ActivityDecision(
         title=f"{held} holds for your arms",
         lead=f"{held} measures nothing until you answer it with its arms. {drafted}",
-        facts=drafts,
-        reasons=[],
-        actions=[
-            KeepDraftsAction(
-                label="Measure the drafts",
-                variant="primary",
+        drafts=drafts,
+        acts=[
+            Act(
                 kind=CommandKind.SUBMIT_ARMS,
-                payload={"keep": list(range(len(drafts)))},
+                sends={"address": address, "keep": list(range(len(drafts)))},
+                label="Measure the drafts",
+                doing="…",
             )
         ]
         if drafts

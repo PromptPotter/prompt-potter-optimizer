@@ -4,6 +4,8 @@ from pydantic import Field
 
 from promptpotter.application.datasets.startability import dataset_reading, offered
 from promptpotter.domain.campaign import Campaign
+from promptpotter.domain.command_kinds import CommandKind, filable
+from promptpotter.domain.command_payloads import Act
 from promptpotter.domain.dataset_start import StartBlock
 from promptpotter.domain.hierarchy import UnreadableEntry
 from promptpotter.domain.paired_reading import Estimate
@@ -23,9 +25,17 @@ class DatasetIndexEntry(StrictModel):
     n_samples: int | None = Field(default=None, description="Rows held without a fetch; null when none are.")
     start_block: StartBlock | None = Field(description="Why a check-in cannot open it here; null where one can.")
     refusal: Refusal | None = Field(description="What refused its rows, naming its definition's field; null otherwise.")
+    acts: list[Act] = Field(description="What its reader may do to it.")
 
 
 def list_datasets(stores: Stores) -> list[DatasetIndexEntry]:
+    delete = CommandKind.DELETE_DATASET
+    files, stays = (
+        delete in filable(stores.identity),
+        (
+            "Its campaigns and their results stay, but none can go on until you add the same dataset under this name again."
+        ),
+    )
     return [
         DatasetIndexEntry(
             name=ref.dataset.name,
@@ -35,6 +45,9 @@ def list_datasets(stores: Stores) -> list[DatasetIndexEntry]:
             n_samples=reading.n_held,
             start_block=reading.block,
             refusal=None if reading.refused is None else Refusal.of(reading.refused),
+            acts=[Act.deletes(delete, ref.dataset.name, {"dataset_name": ref.dataset.name}, says=stays)]
+            if files and ref.dataset.tier == "yours"
+            else [],
         )
         for ref in list_readable_datasets(stores.dataset_roots)
         if offered(stores, ref.dataset.name)

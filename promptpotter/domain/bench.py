@@ -301,38 +301,6 @@ PASS_REFUSAL_INFO: Worded[PassRefusal, str] = Worded(
 assert PASS_REFUSAL_INFO.keys() == set(PassRefusal)
 
 
-class PassAdmission(FrozenModel):
-    """Whether asking for a pass on the cycle would be admitted now: a verify's answer whole."""
-
-    can_run: bool = Field(description="Whether the pass is admitted now. Every entry point reads this one answer.")
-    refusal: PassRefusal | None = Field(description="Why not, exactly where `can_run` is false.")
-
-    @model_validator(mode="after")
-    def _refusal_fits(self) -> Self:
-        if self.can_run is (self.refusal is not None):
-            raise ValueError("a refusal is given exactly where the pass cannot be asked for")
-        return self
-
-
-def verify_admission(*, inner: bool, refused: PassRefusal | None, run: LiveCycleRun, files: bool) -> PassAdmission:
-    """Read before the verify's own pass holds the cycle, so any pass's lock is one in flight;
-    *files* is whether its reader may file a verify (`command_kinds.py::filable`)."""
-    refusal = (
-        PassRefusal.READ_ONLY
-        if not files
-        else PassRefusal.INNER
-        if inner
-        else refused
-        if refused is not None
-        else PassRefusal.IN_FLIGHT
-        if run.passing
-        else PassRefusal.SELECTING
-        if run.selecting
-        else None
-    )
-    return PassAdmission(can_run=refusal is None, refusal=refusal)
-
-
 class CostAbsence(StrEnum):
     """Why a bench lift carries no price."""
 
@@ -386,13 +354,13 @@ def held_out_command(campaign_id: str) -> str:
     return f"held-out --campaign {campaign_id}"
 
 
-class BenchScore(PassAdmission):
+class BenchScore(FrozenModel):
     """The headline: the selection and the origin, scored on a bench set no optimizer node read; where the
     campaign's bench stands, and whether asking for its pass would be admitted."""
 
+    refusal: PassRefusal | None = Field(description="Why its pass cannot be asked for now; null where it can.")
     bench_size: int
     evaluator_id: str = Field(description="The grader every number here was read under; another grader re-reads.")
-    offered: bool = Field(description="Whether the grade control shows: admitted, or a pass waited on; never inner.")
     subject: BenchSubject | None = Field(description="Whose pass `state` names, where one pass decides it.")
     held_by: str | None = Field(description="The cycle holding the campaign's line, where that is another one.")
     stop: PassStop | None
@@ -452,9 +420,10 @@ def bench_said(bench: BenchScore, campaign_id: str) -> Said:
         value, detail = "running", refused
     elif bench.state is ReadingState.PENDING:
         value, detail = "comes at the end", "The run grades it when it ends."
-        detail += f" To have it now: {ask}." if bench.can_run else ""
+        detail += f" To have it now: {ask}." if bench.refusal is None else ""
     elif bench.state is ReadingState.NOT_ASKED:
-        value, detail = "not asked for", f"{f'Ask for it: {ask}. ' if bench.offered else ''}{refused}".strip()
+        never = bench.refusal in (PassRefusal.INNER, PassRefusal.READ_ONLY)
+        value, detail = "not asked for", f"{'' if never else f'Ask for it: {ask}. '}{refused}".strip()
     else:
         return unread_bench(bench.state)
     return Said(key="bench", tone="quiet", label="bench", value=value, detail=detail)

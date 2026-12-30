@@ -1,5 +1,3 @@
-import { useState } from "react";
-import { ACCOUNT, commands } from "@/lib/api";
 import {
   type DatasetIndexResponse,
   type OriginEntry,
@@ -9,11 +7,11 @@ import {
 } from "@/lib/api/types";
 import { refusalText } from "@/lib/derivations";
 import { fmtAgo, PLACEHOLDER } from "@/lib/format";
-import { useCommand } from "@/lib/hooks/useCommand";
 import type { ReadResult } from "@/lib/read-cache";
 import { useIngest } from "@/lib/state/ingest-flow";
 import { navigate } from "@/lib/state/workspace";
-import { Button, Dialog, FailureLine, ReadState } from "@/components/ui";
+import { ActButton } from "@/components/act/ActMenu";
+import { Button, FailureLine, ReadState } from "@/components/ui";
 
 export function DatasetPickList({
   drafts,
@@ -27,20 +25,6 @@ export function DatasetPickList({
   origins: ReadResult<OriginListResponse>;
 }) {
   const { busy, discarded, openOrigin, pickDataset } = useIngest();
-  // Its spend stays banked to the account: a discard deletes the draft, never what it cost.
-  const discard = useCommand<"discard">("checkin-picklist", ACCOUNT);
-  const discardDraft = (draftId: string) =>
-    void discard.run(
-      "discard",
-      () => commands["discard-draft"]({ draft_id: draftId }),
-      () => discarded(draftId),
-    );
-  const removal = useCommand<"delete">("dataset-delete", ACCOUNT);
-  const [leaving, setLeaving] = useState<string | null>(null);
-  const deleteDataset = (name: string) => {
-    setLeaving(null);
-    void removal.run("delete", () => commands["delete-dataset"]({ dataset_name: name }));
-  };
   const originMeta = (o: OriginEntry): string => {
     const acc = o.origin_fitness == null ? "" : ` · ${o.origin_fitness.point}`;
     return `${o.n_campaigns} campaign${o.n_campaigns === 1 ? "" : "s"}${acc}`;
@@ -64,18 +48,24 @@ export function DatasetPickList({
                   <span>{d.label}</span>
                   <span className="ingest-pick-meta">{fmtAgo(d.span.last_at)}</span>
                 </button>
-                <Button
-                  variant="ghost"
-                  disabled={busy || discard.pending !== null}
-                  aria-label={`Discard the ${d.label} check-in edited ${fmtAgo(d.span.last_at)}`}
-                  onClick={() => discardDraft(d.address)}
-                >
-                  Discard
-                </Button>
+                <ActButton
+                  act={d.acts[0]}
+                  subject={d.address}
+                  onRemoved={() => discarded(d.address)}
+                  look={({ onClick, disabled }) => (
+                    <Button
+                      variant="ghost"
+                      disabled={busy || disabled}
+                      aria-label={`Discard the ${d.label} check-in edited ${fmtAgo(d.span.last_at)}`}
+                      onClick={onClick}
+                    >
+                      Discard
+                    </Button>
+                  )}
+                />
               </li>
             ))}
           </ul>
-          <FailureLine failure={discard.failure} />
         </div>
       ) : null}
 
@@ -121,25 +111,6 @@ export function DatasetPickList({
 
       {datasets.length > 0 ? (
         <div className="stack-6">
-          <Dialog
-            open={leaving !== null}
-            title={`Delete “${leaving ?? ""}”?`}
-            onClose={() => setLeaving(null)}
-            footer={
-              <>
-                <Button onClick={() => setLeaving(null)}>Cancel</Button>
-                <Button variant="danger" onClick={() => leaving !== null && deleteDataset(leaving)}>
-                  Delete
-                </Button>
-              </>
-            }
-          >
-            <p>
-              Its campaigns and their results stay, but none can go on until you add the same dataset under this name
-              again.
-            </p>
-          </Dialog>
-          <FailureLine failure={removal.failure} />
           <span className="ingest-picklist-head">Datasets</span>
           <ul className="ingest-picklist-items ingest-picklist-scroll">
             {datasets.map((d) => (
@@ -156,16 +127,20 @@ export function DatasetPickList({
                   </span>
                   <span className="ingest-pick-meta">{d.n_samples ?? PLACEHOLDER}</span>
                 </button>
-                {d.tier === "yours" ? (
-                  <Button
-                    variant="ghost"
-                    disabled={busy || removal.pending !== null}
-                    aria-label={`Delete the dataset ${d.name}`}
-                    onClick={() => setLeaving(d.name)}
-                  >
-                    Delete
-                  </Button>
-                ) : null}
+                <ActButton
+                  act={d.acts[0]}
+                  subject={d.name}
+                  look={({ onClick, disabled }, text) => (
+                    <Button
+                      variant="ghost"
+                      disabled={busy || disabled}
+                      aria-label={`${text} the dataset ${d.name}`}
+                      onClick={onClick}
+                    >
+                      {text}
+                    </Button>
+                  )}
+                />
                 {d.start_block ? (
                   <p className="ingest-pick-why">
                     {d.summary ? `${d.summary} ` : ""}

@@ -5,11 +5,11 @@ from typing import Annotated, Literal, NamedTuple
 from pydantic import Field
 
 from promptpotter.domain.arm_reading import ArmReading, Crown
-from promptpotter.domain.bench import BenchScore, PassAdmission
+from promptpotter.domain.bench import BenchScore
 from promptpotter.domain.campaign import CampaignRunsWith, LifecycleStatus
 from promptpotter.domain.campaign_config import ConfigPatch
 from promptpotter.domain.command_kinds import INNER_LAUNCH_REFUSAL, CommandKind, NextAct, RunAction, acts_filed
-from promptpotter.domain.command_payloads import PAYLOAD_MODELS, ForkCyclePayload
+from promptpotter.domain.command_payloads import Act, ForkCyclePayload
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus
 from promptpotter.domain.cycle_paths import CyclePath
 from promptpotter.domain.fork import ForkDirection, ForkSpec, ForkTrigger
@@ -66,7 +66,6 @@ RANK_MOVE_INFO: Worded[RankMove, RankMoveInfo] = Worded(
         "unchanged": RankMoveInfo("·", "unchanged", "quiet"),
     }
 )
-DeleteKind = Literal[CommandKind.DELETE_CAMPAIGN, CommandKind.DISCARD_DRAFT]
 
 
 class CandidateStanding(StrEnum):
@@ -221,7 +220,7 @@ class CampaignFacts(FrozenModel):
 
 
 class CampaignDeep(FrozenModel):
-    deletable_stubs: int = Field(description="What `cleanup-empty-cycles` deletes now; 0 where its reader may not.")
+    acts: list[Act] = Field(description="What its reader may do to its empty forks.")
     filable: list[CommandKind] = Field(description="The kinds this read's reader may file.")
     refused_inside: dict[CommandKind, str] = Field(description="What an inner run says of each kind it alone refuses.")
     candidates: int = Field(ge=0, description="Its own cycles' candidates; a nested campaign's are its own.")
@@ -267,7 +266,6 @@ class CycleEntryFacts(FrozenModel):
         description="The text of the part `graded_parts.composite` names, as the cycle scores it; null before it scores."
     )
     bench: BenchScore | None = Field(description="The bench, on the cycle holding the line; null elsewhere.")
-    verify: PassAdmission = Field(description="Whether `verify-candidate` is admitted now.")
     deep: CycleDeep | None = Field(description="The subtree read's facts; null in the listing.")
 
 
@@ -299,6 +297,7 @@ class UnreadableEntry(FrozenModel):
     campaign_id: str
     fault: str = Field(description="Why its manifest or ledger is unreadable, and its remedy.")
     older: bool = Field(description="An older release made it: set aside whole, and deletable.")
+    acts: list[Act] = Field([], description="What the listing's reader may do to it.")
 
 
 class LensFork(FrozenModel):
@@ -503,18 +502,6 @@ class _HierarchyEntry(_HierarchyNode):
         return next((t for t in self.tags if t.kind == kind), None)
 
 
-class DeleteAct(FrozenModel):
-    kind: DeleteKind
-    says: str = Field(description="The payload's own sentence: what the act removes and keeps.")
-    keep_results: str | None = Field(description="What `keep_results` spares; null without it.")
-
-    @classmethod
-    def of(cls, kind: DeleteKind) -> DeleteAct:
-        payload = PAYLOAD_MODELS[kind]
-        keep = payload.model_fields.get("keep_results")
-        return cls(kind=kind, says=str(payload.__doc__), keep_results=keep and keep.description)
-
-
 class _RunEntry(_HierarchyEntry):
     state: HierarchyState
     span: HierarchySpan
@@ -526,6 +513,7 @@ class HierarchyCycle(_RunEntry):
     facts: CycleEntryFacts
     climb: Said | None = Field(description="`RunStanding.climb`; null until lift vs origin reads.")
     said: Said | None = Field(description="The run's pinned line; null where nothing needs one.")
+    acts: list[Act] = Field(description="What its reader may do to it.")
     children: list[Annotated[HierarchyRound | InnerCampaignOutline, Field(discriminator="entry_kind")]] = Field(
         description="Its rounds, then any unplaced inner campaign; empty in the listing."
     )
@@ -637,7 +625,7 @@ def map_entries(entry: HierarchyEntry, fields: Callable[[HierarchyEntry], Mappin
 
 
 class StartedCampaign(HierarchyCampaign):
-    delete: DeleteAct = Field(DeleteAct.of(CommandKind.DELETE_CAMPAIGN), description="The Delete a listed row offers.")
+    acts: list[Act] = Field(description="What its reader may do to it, in menu order.")
 
 
 class UnstartedCampaign(_HierarchyEntry):
@@ -645,7 +633,7 @@ class UnstartedCampaign(_HierarchyEntry):
 
     entry_kind: Literal["unstarted"] = "unstarted"
     span: HierarchySpan
-    delete: DeleteAct = DeleteAct.of(CommandKind.DISCARD_DRAFT)
+    acts: list[Act] = Field(description="What its reader may do to it, in menu order.")
 
 
 ListedCampaign = Annotated[StartedCampaign | UnstartedCampaign, Field(discriminator="entry_kind")]
