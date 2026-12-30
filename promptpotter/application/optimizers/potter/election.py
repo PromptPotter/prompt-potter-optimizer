@@ -40,7 +40,6 @@ class RoundWinner(Replayed, kind="round_winner"):
         pairs = RoundPairs(
             path=filed.path,
             instrument_id=filed.instrument_id,
-            dataset_hash=filed.dataset_hash,
             measurands=tuple(m for m in grade_measurands(adopted.evaluator) if m.key in roles)
             if adopted
             else filed.measurands,

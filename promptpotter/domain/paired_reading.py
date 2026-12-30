@@ -10,8 +10,7 @@ from typing import Annotated, Literal, NamedTuple, Self, get_args
 from pydantic import Field, computed_field, model_validator
 
 from promptpotter.domain.cycle_paths import ArmKey, CycleHop
-from promptpotter.domain.l4.inner_origin import inner_origin_of
-from promptpotter.domain.pipeline_params import PipelineParams
+from promptpotter.domain.pipeline_params import CellIdentity
 from promptpotter.domain.said import Tone
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.units import NBSP, MeasurandUnit, level_text, lift_number, lift_text
@@ -66,7 +65,6 @@ class ReadingState(StrEnum):
     RUN_FAILED = "run_failed", ReadingStateKind.ABSENT
     SCOPE_DIFFERS = "scope_differs", ReadingStateKind.REFUSED
     MEASURAND_DIFFERS = "measurand_differs", ReadingStateKind.REFUSED
-    DATASET_DIFFERS = "dataset_differs", ReadingStateKind.REFUSED
     CELL_SET_DIFFERS = "cell_set_differs", ReadingStateKind.REFUSED
     INSTRUMENT_DIFFERS = "instrument_differs", ReadingStateKind.REFUSED
 
@@ -129,9 +127,6 @@ READING_STATE_INFO: Worded[ReadingState, ReadingStateInfo] = Worded(
         ReadingState.MEASURAND_DIFFERS: ReadingStateInfo(
             "evaluators differ", "The members were graded by different evaluators.", False
         ),
-        ReadingState.DATASET_DIFFERS: ReadingStateInfo(
-            "datasets differ", "The members were measured on different datasets.", False
-        ),
         ReadingState.CELL_SET_DIFFERS: ReadingStateInfo(
             "cell sets differ", "The members were sent on different declared cell sets.", False
         ),
@@ -150,10 +145,9 @@ LiftSide = Literal["above", "below", "spans"]
 LIFT_SIDE_TONE: Worded[LiftSide, Tone] = Worded({"above": "success", "below": "danger", "spans": "quiet"})
 
 
-def instrument_of(dataset_hash: str, pipeline_params: PipelineParams | None) -> str:
-    """*pipeline_params* is any searchpoint of the cycle: the stamp is the cycle's."""
-    inner = inner_origin_of(pipeline_params)
-    return dataset_hash if inner is None else f"{dataset_hash}@{inner}"
+def instrument_of(cell_identity: CellIdentity) -> str:
+    """What measured a cycle's cells, whichever rows it asked them of."""
+    return stable_hash(cell_identity)
 
 
 def interval_side(value: float, p_value: float, alpha: float) -> LiftSide:
@@ -256,7 +250,6 @@ class CellSet(FrozenModel):
     name: CellSetName
     basis: CellSetBasis
     id: str = Field(description="Digest of the sorted sample keys the set names.")
-    dataset_hash: str | None
     size: int = Field(description="How many cells the set names — the N of `n of N`.")
 
     @model_validator(mode="after")
@@ -269,10 +262,10 @@ class CellSet(FrozenModel):
         return self
 
     @classmethod
-    def of(cls, name: CellSetName, basis: CellSetBasis, keys: Collection[str], *, dataset_hash: str | None) -> CellSet:
+    def of(cls, name: CellSetName, basis: CellSetBasis, keys: Collection[str]) -> CellSet:
         """*keys* are ``Sample.key`` content addresses, so a set re-cut or re-numbered elsewhere keeps its id."""
         members = sorted(set(keys))
-        return cls(name=name, basis=basis, id=stable_hash(members), dataset_hash=dataset_hash, size=len(members))
+        return cls(name=name, basis=basis, id=stable_hash(members), size=len(members))
 
 
 class MeasurandKind(StrEnum):
@@ -508,9 +501,6 @@ class ReadPair(_Paired):
     a: PairMember
     b: PairMember
     cell_set: CellSet
-    instrument_id: str = Field(
-        description="What measured both members' cells: their dataset, and on the recursion the inner origin."
-    )
     coverage: Coverage
     headline: MeasuredLift
     beside: tuple[MeasuredLift, ...] = Field(
@@ -575,7 +565,6 @@ UnreadState = Literal[
     ReadingState.RUN_FAILED,
     ReadingState.SCOPE_DIFFERS,
     ReadingState.MEASURAND_DIFFERS,
-    ReadingState.DATASET_DIFFERS,
     ReadingState.CELL_SET_DIFFERS,
     ReadingState.INSTRUMENT_DIFFERS,
 ]
@@ -589,7 +578,6 @@ class UnreadPair(_Paired):
     a: PairMember | None = None
     b: PairMember | None = None
     cell_set: CellSet | None = None
-    instrument_id: str | None = None
     ranked_by: str | None = Field(
         default=None, description="The selector whose rule ranked the round's arms, where `state` is `ranked`."
     )

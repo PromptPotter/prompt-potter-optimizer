@@ -4,14 +4,14 @@ import json
 import random
 import sys
 import typing
-from collections.abc import Callable, Container, Mapping
+from collections.abc import Callable, Container, Iterable, Mapping
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path
 from types import CodeType, FunctionType
 from typing import Any
 
-from promptpotter.application.datasets.authored import DatasetDefinition, dataset_experiment
+from promptpotter.application.datasets.authored import DatasetDefinition, dataset_experiment, read_dataset_definition
 from promptpotter.application.datasets.tabular_ingest import materialize_samples, read_kept_table
 from promptpotter.connectors.protocol import PanelRecipe
 from promptpotter.domain.archive_row import ArchiveEntry
@@ -29,11 +29,12 @@ from promptpotter.domain.dataset_start import StartBlock, unstartable
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.infrastructure.dataset_hub import source_file, source_rows
-from promptpotter.infrastructure.store.dataset_access import MATERIALIZED_PANEL_FILE, PANEL_STAMP_FILE
+from promptpotter.infrastructure.store.dataset_access import MATERIALIZED_PANEL_FILE, PANEL_STAMP_FILE, resolve_dataset
 from promptpotter.infrastructure.store.io import unlink_robust, write_bytes
-from promptpotter.infrastructure.store.lines import derived
+from promptpotter.infrastructure.store.lines import derived, read_rows
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import OperatorInputError
+from promptpotter.infrastructure.store.tenant_dataset_store import AddedRow
+from promptpotter.shared.errors import DatasetAccessError, OperatorInputError, PotterError
 from promptpotter.shared.hashing import ADDRESS_HEX, normalized_tree, stable_hash, top_level_defs
 
 Row = dict[str, Any]
@@ -160,6 +161,16 @@ def _table(src: Source) -> BankLoader:
 
     keeps = tuple(src.get("keeps", ()))
     return BankLoader(rows, False, lambda row: (row[src["query"]], row[src["truth"]]), keeps=keeps)
+
+
+def quoted_rows(stores: Stores, dataset: DatasetDefinition) -> list[Sample]:
+    """The rows an upload leaves out, which its starting prompt quotes, each as a question alone."""
+    src = dataset.source
+    if src is None or not (numbers := src.get("leaves_out", ())):
+        return []
+    rows, keeps = read_kept_table(stores.tenant_datasets.upload_path(src.repo)).rows, src.get("keeps", ())
+    left = [(rows[number - 1][src["query"]], {name: rows[number - 1][name] for name in keeps}) for number in numbers]
+    return [Sample(id=0, query=query, ground_truth=None, kept_columns=kept or None) for query, kept in left]
 
 
 def _rows(src: Source) -> BankLoader:
@@ -312,7 +323,75 @@ def _cut(loader: BankLoader) -> Bank:
     return Bank.of(kept_rows(loader.load()))
 
 
-def fetch_bank(stores: Stores, dataset: DatasetDefinition) -> Bank:
+def takes_rows(dataset: DatasetDefinition) -> bool:
+    """Whether a person may add rows to it: a recipe cuts its own, and no connector owns them."""
+    src, owner = dataset.source, dataset.owner
+    return src is not None and src.recipe in BANK_RECIPES and not (owner is not None and owner.owns_panel)
+
+
+def laid_rows(own: Bank, lines: Iterable[AddedRow]) -> Bank:
+    """*own* under a person's *lines*, a row's last one standing: each of its rows in its own slot, the added after."""
+    stated = {line.row.key: line.row for line in lines}
+    later = [row for key, row in stated.items() if key not in own.position_of]
+    return Bank.of([*(stated.get(s.key, s) for s in own.samples), *later]) if stated else own
+
+
+def _laid(stores: Stores, dataset: DatasetDefinition, own: Bank) -> Bank:
+    """THE join of a dataset's own rows and the ones a person added or took out, its answers stated."""
+    if takes_rows(dataset):
+        path = stores.tenant_datasets.added(dataset.name).path
+        read = functools.partial(read_rows, path, AddedRow.model_validate_json)
+        own = derived(("laid", path, own.dataset_hash), of=[path], compute=lambda: laid_rows(own, read()))
+    return own.stating(dataset.fixed_answers)
+
+
+def _edited(stores: Stores, name: str) -> tuple[str, ...]:
+    """The `dataset_hash` of *name*'s own rows, then of what each edit of them left; none where nobody edited it, or it
+    is gone."""
+    if not (path := stores.tenant_datasets.added(name).path).is_file():
+        return ()
+    try:
+        dataset = read_dataset_definition(resolve_dataset(stores.dataset_roots, name))
+    except DatasetAccessError:
+        return ()
+    if dataset is None or not takes_rows(dataset) or (own := _held_rows(stores, dataset)) is None:
+        return ()
+
+    def left() -> tuple[str, ...]:
+        lines = read_rows(path, AddedRow.model_validate_json)
+        ends = {line.batch: end for end, line in enumerate(lines, start=1)}.values()
+        return own.dataset_hash, *(laid_rows(own, lines[:end]).dataset_hash for end in ends)
+
+    return derived(("sets", path, own.dataset_hash), of=[path], compute=left)
+
+
+def sets_had(stores: Stores, name: str, digest: str) -> frozenset[str]:
+    """THE answer to which sets of rows are one dataset's, each by its `dataset_hash`: every version *name* has had, where
+    *digest* is one of these; else *digest* alone, as of a dataset gone or cut anew since."""
+    had = _edited(stores, name)
+    return frozenset(had if digest in had else {digest})
+
+
+def version_of(stores: Stores, name: str, digest: str | None = None) -> int | None:
+    """Which version of *name* holds the rows *digest* names, its newest where none is given: each set of rows it has
+    had, counted from 1 in the order they came, so rows edited back are the version they were. ``None`` where it has had
+    one alone, *digest* is none of its, or its edits do not read, which its own listing says."""
+    try:
+        had = _edited(stores, name)
+    except PotterError:
+        return None
+    versions = [*dict.fromkeys(had)]
+    at = digest or (had[-1] if had else None)
+    return versions.index(at) + 1 if at in versions and len(versions) > 1 else None
+
+
+def versioned(stores: Stores, name: str, digest: str | None = None) -> str:
+    """*name* as a person reads it, with its version (`version_of`) once there are two."""
+    version = version_of(stores, name, digest)
+    return name if version is None else f"{name}, version {version}"
+
+
+def _fetched_rows(stores: Stores, dataset: DatasetDefinition) -> Bank:
     """The ladder's last rung: it records the bank its recipe cut, and moves no label. A panel's
     bank is built at run init alone (`wiring.py::session_bank`)."""
     src = dataset.source
@@ -323,15 +402,15 @@ def fetch_bank(stores: Stores, dataset: DatasetDefinition) -> Bank:
     except OSError as fault:
         raise _source_unreachable(dataset, src, fault) from fault
     stores.tenant_datasets.record_cut(cut_identity(src), bank)
-    return bank.stating(dataset.fixed_answers)
+    return bank
 
 
 def held_bank(stores: Stores, dataset: DatasetDefinition) -> Bank | None:
     """No fetch, no write; a connector owning a panel answers with the bank its newest mint
     labelled ALONE (its build is run init's), since a same-named cut is another instrument; a panel
-    it cannot read raises as it would at that build. ``None`` is a bank `fetch_bank` cuts."""
+    it cannot read raises as it would at that build. ``None`` is a bank `opened_bank` cuts."""
     held = _held_rows(stores, dataset)
-    return None if held is None else held.stating(dataset.fixed_answers)
+    return None if held is None else _laid(stores, dataset, held)
 
 
 def _held_rows(stores: Stores, dataset: DatasetDefinition) -> Bank | None:
@@ -353,8 +432,14 @@ def _held_rows(stores: Stores, dataset: DatasetDefinition) -> Bank | None:
 
 def opened_bank(stores: Stores, dataset: DatasetDefinition) -> Bank:
     """The bank a run on *dataset* opens on: the one held, else the one its recipe cuts now."""
-    held = held_bank(stores, dataset)
-    return fetch_bank(stores, dataset) if held is None else held
+    return _laid(stores, dataset, own_bank(stores, dataset))
+
+
+def own_bank(stores: Stores, dataset: DatasetDefinition) -> Bank:
+    """The dataset's own rows alone, which an L4 seat is an instrument on: its cell's key (`l4/cells.py::cell_key`)
+    names no bank, so rows added under it would read as the same cell."""
+    held = _held_rows(stores, dataset)
+    return (_fetched_rows(stores, dataset) if held is None else held).stating(dataset.fixed_answers)
 
 
 def archive_entry(
