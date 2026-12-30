@@ -302,9 +302,8 @@ def _r_sample_transcripts(b: PotterView) -> list[Item]:
     if not (shown := _transcripts(b)):
         return []
     header = (
-        f"SAMPLE TRANSCRIPTS ({unit_plural(b.target.measured_unit)} {_parent_name(b)} still misses, each marked where "
-        "edits keep missing it or the run is an earlier candidate's — each trace is the LAST run to miss that "
-        "row, so read it as a live failure mode rather than this round's score. Quote the broken "
+        f"SAMPLE TRANSCRIPTS ({unit_plural(b.target.measured_unit)} {_parent_name(b)} still misses, and those marked as "
+        "missed by an edit or an earlier candidate — each trace is a run that missed its row. Quote the broken "
         "reasoning step, not just the label):"
     )
     return [*trusted(header), *_opening_said(b, (item.text for _, item in shown)), *(item for _, item in shown)]
@@ -381,10 +380,10 @@ def _r_answer_distribution(b: PotterView) -> list[Item]:
     truth = Counter(c.facts.ground_truth for c in rows)
     top_label, constant = constant_answer(truth)
     tally = (
-        f"  you answer : {_tally(said, n, rows=ANSWER_TALLY_ROWS) if said else '(nothing parsed)'}\n"
+        f"  it answers : {_tally(said, n, rows=ANSWER_TALLY_ROWS) if said else '(nothing parsed)'}\n"
         f"  the truth  : {_tally(truth, n)}\n"
         f'  Answering "{top_label}" to EVERY {b.target.measured_unit} would score {rows.part("fitness")} '
-        f"{level_text(constant, scored.unit)}. You score {scored.point}."
+        f"{level_text(constant, scored.unit)}. It scores {scored.point}."
     )
     return [
         *trusted(f"ANSWER DISTRIBUTION (over the parent's {unit_count(n, b.target.measured_unit)}):"),
@@ -734,7 +733,7 @@ def _moved(cand: Concluded, held: Mapping[str, OptSearchPoint]) -> str:
 
 
 @view_fact
-def _edits(b: PotterView) -> list[_Edit]:
+def tried_edits(b: PotterView) -> list[_Edit]:
     """Windowed on rounds that EDITED, those a rebase dropped where they were run, before the line's own past its cut: an
     arm refused before a cell tested no idea, and its refusal is `l1_failures`' to tell."""
     rounds, dropped = b.lineage.rounds, b.dropped
@@ -774,7 +773,7 @@ def _repeatedly_lost(b: PotterView) -> list[tuple[str, _Loss]]:
     one the parent misses is a miss, never a hit to keep."""
     missed = {r.key for r in _misses(b)}
     cells: dict[str, _Loss] = {}
-    for edit in (e for e in _edits(b) if not e.dropped):
+    for edit in (e for e in tried_edits(b) if not e.dropped):
         delta = edit.flipped()
         for key in (*delta.kept, *delta.lost):
             cells.setdefault(key, _Loss()).tried += 1
@@ -798,10 +797,10 @@ def _r_mutation_memory(b: PotterView) -> list[Item]:
             by_hit.setdefault(c.hit, []).append(f"{sample_tag(b.ruler.position_of[key])} in {c.lost} of {c.tried}")
         cells = "; ".join(f"{hit} hit {' · '.join(rows)}" for hit, rows in by_hit.items())
         items += trusted(f"CELLS EDITS KEEP MISSING: {cells} edits")
-    if edits := _edits(b)[::-1]:
+    if edits := tried_edits(b)[::-1]:
         fork = "; an arm off the line ran on a branch a fork left, and its reading stands" if b.dropped else ""
         items += trusted(
-            "ALREADY TRIED (this cycle, newest round first — every edit by the arm it was made from, what its "
+            f"ALREADY TRIED (the last {MEMORY_ROUND_CAP} rounds that ran one, newest first — each edit by the arm it was made from, what its "
             "round's election did with it, its score against the arm that round read it against, what it "
             f"moved and the mechanism it tested, the arm that led with the cells it gained and lost{fork}. Its targets are the rows "
             "it was written for, its parent's misses: some come right by chance):"
@@ -866,9 +865,9 @@ def _r_measurand(b: PotterView) -> list[Item]:
 
 
 def detectable_rows(b: PotterView) -> int | None:
-    """How many more of the round's rows than the parent an edit must win to separate from it at
-    the selector's admission and 80% power; ``None`` with no parent θ (`confounds` says why), no informative row or
-    no admission."""
+    """How many more of the next round's rows than the parent an edit must win to separate from it at
+    the selector's admission and 80% power, the next draw taken as hard as the last; ``None`` with no parent θ
+    (`confounds` says why), no informative row or no admission."""
     a = read if isinstance(read := b.parent_ability, AbilityReading) else None
     keys = b.latest_sample_keys
     admission = b.bounds.admission
@@ -876,18 +875,18 @@ def detectable_rows(b: PotterView) -> int | None:
     info = 0.0 if a is None else expected_information(a.theta, keys, ruler)
     if a is None or info <= 0.0 or admission is None:
         return None
+    drawn = b.bounds.round_cells / len(keys)
     # Each side answers the round's rows once: the contrast carries both arms' error.
-    move = detectable(math.sqrt(2.0 / info), admission)
-    return max(1, round(expected_score_gain(a.theta, move, keys, ruler)))
+    move = detectable(math.sqrt(2.0 / (info * drawn)), admission)
+    return max(1, round(expected_score_gain(a.theta, move, keys, ruler) * drawn))
 
 
 def _r_detectable_move(b: PotterView) -> list[Item]:
     if (rows := detectable_rows(b)) is None:
         return []
-    n = len(b.latest_sample_keys)
     return trusted(
-        f"DETECTABLE MOVE — an edit must win ≈{rows} more of this round's {n} "
-        f"{unit_plural(b.target.measured_unit)} than the parent to separate from it "
+        f"DETECTABLE MOVE — an edit must win ≈{rows} more of the next round's "
+        f"{unit_count(b.bounds.round_cells, b.target.measured_unit)} than the parent to separate from it "
         f"(P > {b.bounds.admission:.0%}, 80% power); "
         "smaller is noise, so prefer one large-effect edit to several small ones."
     )
@@ -901,11 +900,11 @@ def _caveat_measure(a: AbilityReading | UnreadAbility, units: str) -> str:
         case ThetaCaveat.FLAT_RULER | ThetaCaveat.COLLAPSED_BAND if (
             a.round_span is not None and a.ruler_span is not None
         ):
-            return f" This round's {units} span {a.round_span:.2f} logits on a ruler spanning {a.ruler_span:.2f}."
+            return f" The parent's {units} span {a.round_span:.2f} logits on a ruler spanning {a.ruler_span:.2f}."
         case ThetaCaveat.UNMEASURED_DELTA:
-            return f" {a.unlinked} of this round's {units} carry no difficulty."
+            return f" {a.unlinked} of the parent's {units} carry no difficulty."
         case ThetaCaveat.PRIOR_PINNED if a.pinned_share is not None:
-            return f" {a.pinned_share:.0%} of this round's {units} got the default."
+            return f" {a.pinned_share:.0%} of the parent's {units} got the default."
         case _:
             return ""
 
@@ -918,7 +917,7 @@ def _r_confounds(b: PotterView) -> list[Item]:
         rows.append(f"{info.label} — {info.detail}{measure}")
     if b.prev_sample_keys and not (b.latest_sample_keys & b.prev_sample_keys):
         rows.append(
-            f"SUBSET MOVED WHOLE — this round shares no {b.target.measured_unit} with the one before it, "
+            f"SUBSET MOVED WHOLE — the last round shares no {b.target.measured_unit} with the one before it, "
             "so the two rounds' raw rates are two different exams."
         )
     if not rows:

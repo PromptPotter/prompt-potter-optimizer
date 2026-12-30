@@ -42,7 +42,12 @@ from promptpotter.application.optimizers.potter.dispatch.facade import (
     l1_overrides,
     renderers,
 )
+from promptpotter.application.optimizers.potter.dispatch.injections.panels import tried_edits
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
+    L2_NOTE_LENGTH,
+    L3_NOTE_LENGTH,
+    L3_PLAN_LENGTH,
+    L3_RATIONALE_LENGTH,
     L1CritiqueOutput,
     L1GenerateOutput,
     L1Variant,
@@ -50,6 +55,7 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
     L2RecombiningOutput,
     L3PlanOutput,
     LayerControls,
+    Length,
     build_l2_response_model,
     build_l3_response_model,
     control_alone,
@@ -212,7 +218,7 @@ class L1Generate(PanelNode, optimizer_contract.Proposer):
         {DemoPool: optimizer_contract.CountKnob(L1GenerateKnobs, "k_max")}
     )
     response_model: ClassVar[type[BaseModel] | None] = L1GenerateOutput
-    slots: ClassVar[frozenset[str]] = frozenset({"n_variants"})
+    slots: ClassVar[frozenset[str]] = frozenset({"n_variants", "length_budget"})
 
     @property
     def consults(self) -> frozenset[type]:
@@ -357,7 +363,9 @@ class L1Critique(PanelNode, optimizer_contract.Adapter):
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({Critique})
     sees: ClassVar[frozenset[type[CycleRead]]] = VIEW_SEES | {Calls}
     response_model: ClassVar[type[BaseModel] | None] = L1CritiqueOutput
-    slots: ClassVar[frozenset[str]] = frozenset({"critique_axes", "critique_notes", "critique_notes_key"})
+    slots: ClassVar[frozenset[str]] = frozenset(
+        {"critique_axes", "critique_notes", "critique_notes_key", "sentence_words"}
+    )
 
     @property
     def consults(self) -> frozenset[type]:
@@ -378,6 +386,9 @@ class L2Context(PanelNode):
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({L2Memory, Steer})
     sees: ClassVar[frozenset[type[CycleRead]]] = VIEW_SEES | {Calls, Progress}
     response_model: ClassVar[type[BaseModel] | None] = L2ContextOutput
+    # Each slot saying how long a text may be.
+    lengths: ClassVar[Mapping[str, Length]] = MappingProxyType({"note_words": L2_NOTE_LENGTH})
+    slots: ClassVar[frozenset[str]] = frozenset({"cause", *lengths})
     phase: ClassVar[OptimizerPhase] = OptimizerPhase(phase=PotterPhase.REFINE_STRATEGY, activity="refining strategy")
     steers: ClassVar[Mapping[type, frozenset[str]]] = {L1Generate: frozenset({"temperature", "n_variants", "panels"})}
 
@@ -391,6 +402,7 @@ class L2Context(PanelNode):
             terminating=view.terminate_offer is not None,
             forking=view.rebase_offered,
             stand_on=tuple(view.reelect_offer),
+            tried=bool(tried_edits(view)),
         )
 
     def parse(self, ctx: NodeContext, replied: Replied[L2ContextOutput]) -> TransitionResult:
@@ -432,7 +444,7 @@ class L2Context(PanelNode):
             activity=self.phase.activity,
             facts={
                 "fire": CountFact(value=ctx.slice(Ladder).l2.fires + 1),
-                "rule": TextFact(value=fire.cause),
+                "rule": TextFact(value=fire.causes[0]),
                 "L1 stalled rounds": CountFact(value=stalled),
                 "parent fitness": ctx.read(Parent).fitness,
                 "l1_overrides": SettingsFact(value=steered) if steered else None,
@@ -458,6 +470,10 @@ class L3Plan(PanelNode):
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({L3Memory})
     sees: ClassVar[frozenset[type[CycleRead]]] = VIEW_SEES | {Calls, Progress}
     response_model: ClassVar[type[BaseModel] | None] = L3PlanOutput
+    lengths: ClassVar[Mapping[str, Length]] = MappingProxyType(
+        {"plan_words": L3_PLAN_LENGTH, "note_words": L3_NOTE_LENGTH, "rationale_words": L3_RATIONALE_LENGTH}
+    )
+    slots: ClassVar[frozenset[str]] = frozenset({"cause", *lengths})
     phase: ClassVar[OptimizerPhase] = OptimizerPhase(phase=PotterPhase.MODIFY_PLAN, activity="replanning")
 
     @property
@@ -495,7 +511,7 @@ class L3Plan(PanelNode):
             activity=self.phase.activity,
             facts={
                 "fire": CountFact(value=ctx.slice(Ladder).l3.fires + 1),
-                "rule": TextFact(value=fire.cause),
+                "rule": TextFact(value=fire.causes[0]),
                 "L2 stalled rounds": CountFact(value=fire.ask.l2.stall_count),
                 "plan": TextFact(value=ctx.slice(L3Memory).plan),
             },
@@ -521,7 +537,9 @@ async def _run_transition[L: (L2Context, L3Plan)](
     generate = ctx.row(L1Generate)
     view = PotterView(ctx, as_read_by(ctx.slice(Ladder), fire.ask), generate)
     try:
-        result = layer.parse(ctx, await ctx.read(Calls).answer(layer.reply_model(view), DispatchHub.fill(view)))
+        words = {slot: str(length.words) for slot, length in layer.lengths.items()}
+        filled = DispatchHub.fill(view, cause=fire.said, **words)
+        result = layer.parse(ctx, await ctx.read(Calls).answer(layer.reply_model(view), filled))
     except ReplyParseError as parse_err:
         # Unhandled it kills the cycle, and under L4 that voids a whole outer sample.
         ctx.record(
@@ -624,14 +642,14 @@ class Escalation(optimizer_contract.Controller):
         )
 
         if ask.next_action == NextAction.FIRE_L2:
-            await _fire_layer(ctx, L2Context, Fire(cause, ask))
+            await _fire_layer(ctx, L2Context, Fire((EscalationRule(cause),), ask))
             return
         spent = EscalationRule.L2_PATIENCE_SPENT
         fires = ask.next_action == NextAction.FIRE_L3
         reading = EscalationReading.read(ask.l3, patience=opt.l3_patience, rule=spent)
         replay.decide(L3EscalationTrigger(reading=reading), fires)
         if fires:
-            await _fire_layer(ctx, L3Plan, Fire(spent, ask))
+            await _fire_layer(ctx, L3Plan, Fire((spent, EscalationRule(cause)), ask))
         elif stop := ask.stop_reason:
             raise StopLoop(stop)
 

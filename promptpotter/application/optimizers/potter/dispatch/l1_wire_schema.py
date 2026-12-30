@@ -5,7 +5,6 @@ from collections.abc import Collection, Mapping
 from typing import Any, NamedTuple, cast
 
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
-    LENGTH_BUDGET_TEXT,
     SCHEMA_DESCRIPTION_MAX_CHARS,
     SCHEMA_DESCRIPTIONS_INSTRUCTION,
     RecombinationOffer,
@@ -126,7 +125,6 @@ def build_l1_response_schema(
     n_variants: int | None = None,
     recombination: RecombinationOffer | None = None,
     field_names: Mapping[str, str],
-    length_budget: int,
     marked: int,
     k_max: int,
 ) -> dict[str, Any]:
@@ -170,9 +168,7 @@ def build_l1_response_schema(
     loci = [Locus(n.name, f).name for n in prompt_nodes for f in n.open_prompt_fields]
     # STRICTER than the parse twin on purpose: tolerated missing at the parse boundary, never OFFERED as `null`.
     if loci:
-        # Stated, never a `maxLength`: `children.py::length_failures` refuses past it at the mint.
-        stated = LENGTH_BUDGET_TEXT.format(length_budget)
-        edits = variant_props["edits"] = {**_said(variant_props["edits"]), "minItems": 1, "description": stated}
+        edits = variant_props["edits"] = {**_said(variant_props["edits"]), "minItems": 1}
         edits["items"]["properties"]["at"]["enum"] = loci
     else:
         del variant_props["edits"]
@@ -209,7 +205,6 @@ _smallest = build_l1_response_schema(
     n_variants=1,
     recombination=RecombinationOffer(children=1, mains=("a",), labels=("b",), loci=("f",)),
     field_names={},
-    length_budget=1,
     marked=2,
     k_max=1,
 )

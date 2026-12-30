@@ -34,6 +34,7 @@ from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import (
 )
 from promptpotter.application.optimizers.potter.dispatch.library import PANELS
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
+    CRITIQUE_LENGTH,
     L1Edit,
     build_l1_response_model,
     critique_response_model,
@@ -82,12 +83,20 @@ from promptpotter.domain.round import OptimizerFact, Round, walked_labels
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.run_standing import rounds_without_advance
 from promptpotter.domain.search_point import SHOTS_KEY
+from promptpotter.shared.errors import validation_reason
+
+# Of English prose, its space counted: the words a length budget's characters are said in too.
+CHARS_PER_WORD = 6
+# Of a reply that failed its form, the faults the next prompts are told.
+PARSE_FAULTS_SAID = 3
 
 
 @dataclass(frozen=True)
 class L1Generation:
     proposals: list[Proposal]
     parse_failure: ValidationReason | None
+    # What was wrong with a reply that came and did not parse, in words.
+    parse_fault: str = ""
 
 
 def citable_fields(view: PotterView, rendered: Mapping[str, str]) -> tuple[str, ...]:
@@ -107,7 +116,9 @@ async def l1_generate(view: PotterView) -> L1Generation:
         raise ValueError(f"n_variants must be >0, got {n_variants}")
     opt_sp = view.lineage.parent
     pipeline_schema = view.pipeline_schema
-    filled = DispatchHub.fill(view, n_variants=str(n_variants))
+    chars = knobs.length_budget
+    budget = f"{chars} characters (about {chars // CHARS_PER_WORD} words)"
+    filled = DispatchHub.fill(view, n_variants=str(n_variants), length_budget=budget)
     citable = citable_fields(view, filled.rendered)
     schema_field_rename = knobs.schema_field_rename
     field_names = effective_l1_field_names(calls.levers())
@@ -120,7 +131,6 @@ async def l1_generate(view: PotterView) -> L1Generation:
         n_variants=n_variants,
         recombination=recombination,
         field_names=field_names,
-        length_budget=knobs.length_budget,
         marked=len(marked),
         k_max=knobs.k_max,
     )
@@ -138,8 +148,12 @@ async def l1_generate(view: PotterView) -> L1Generation:
     except ReplyParseError as parse_err:
         # TOOLING is never charged, a truncation always: a prompt that outgrew max_tokens owns its failure.
         # Either way an L4 cell whose every round yields nothing FLOORS (`l4/proxies.py::floor_reason`).
-        reason = PARSE_FAILURE_TOOLING if parse_err.is_empty else PARSE_FAILURE_MALFORMED
-        return L1Generation([], reason)
+        if parse_err.is_empty:
+            return L1Generation([], PARSE_FAILURE_TOOLING, "it came back all but empty")
+        if parse_err.finish_reason == "length":
+            return L1Generation([], PARSE_FAILURE_MALFORMED, "it ran past the most a reply may hold and was cut off")
+        fault = f"it does not fit the reply form ({validation_reason(parse_err.error, shown=PARSE_FAULTS_SAID)})"
+        return L1Generation([], PARSE_FAILURE_MALFORMED, fault)
 
     children = ctx.read(Children)
     offers = param_offers(pipeline_schema, schema_field_rename=schema_field_rename)
@@ -246,7 +260,8 @@ async def distil_critique(ctx: NodeContext, generate_row: str) -> Critique:
     """Of the round *ctx* stands on, whether the round adapts or a later walk re-runs it; the readout a dict so persistence does not drag Pydantic into the domain serialization path, the notes left on the call that wrote them."""
     view = PotterView(ctx, ctx.slice(Ladder), generate_row)
     notes_chars, asks = critique_working(view)
-    filled = DispatchHub.fill(view, critique_axes=", ".join(critique_axes(view)), **asks)
+    axes, words = ", ".join(critique_axes(view)), str(CRITIQUE_LENGTH.words)
+    filled = DispatchHub.fill(view, critique_axes=axes, sentence_words=words, **asks)
     reply = critique_response_model(frozenset(clustered_sample_ids(view)), notes_chars=notes_chars)
     result = await ctx.read(Calls).answer(reply, filled)
     return Critique(readout=cast(CritiqueReadout, result.said.model_dump(exclude={"notes"})))
@@ -323,6 +338,7 @@ def l1_readout(generation: L1Generation) -> L1Readout:
         l1_proposed=proposed,
         l1_rejected=dict(rejected),
         l1_parse_failure=generation.parse_failure,
+        l1_parse_fault=generation.parse_fault,
     )
 
 

@@ -44,7 +44,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_landing_key.py`.",
-  "key": "f1031f00e4f3c30b",
+  "key": "236b1ad28901430c",
   "kinds": {
     "account opening lock": "7389225e5e11d2f3",
     "admission lock": "18e16ac73a615ae6",
@@ -173,6 +173,6 @@
   "tables": {
     "record": "f2412ebe5964240a",
     "reply": "8d1eabd9025a1c88",
-    "state": "69240c532061139d"
+    "state": "d9dc9c34871bc085"
   }
 }

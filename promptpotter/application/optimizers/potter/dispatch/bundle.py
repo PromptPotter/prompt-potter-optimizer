@@ -31,8 +31,6 @@ MARKUP = re.compile(
 SCHEMA_DESCRIPTION_MAX_CHARS = 400
 
 
-L3_PLAN_MAX_CHARS = 800
-L3_NOTE_MAX_CHARS = 150
 SCHEMA_DESCRIPTIONS_INSTRUCTION = (
     "Each `output_schema_descriptions.<path>` key rewrites the JSON-Schema "
     "`description` of that field on this node's OWN output schema. This prose sits "
@@ -88,10 +86,6 @@ ANSWER_LABEL_STEM = 40
 ANSWER_TALLY_ROWS = 5
 DEMO_QUERY_STEM = 80
 RECOMBINATION_VALUE_STEM = 160
-LENGTH_BUDGET_TEXT = (
-    "Together a variant's edits may lengthen or shorten CURRENT PROMPTS by at most {} characters; "
-    "past it, either way, the variant is refused."
-)
 # The evaluator parses these, so an edit to one scores near 0 however good its reasoning.
 L1_HELD_PROMPT_FIELDS: tuple[str, ...] = ("answer_format",)
 # The ELECTIONS panel's reach: its latest rounds, and per round the challengers its pick beat.

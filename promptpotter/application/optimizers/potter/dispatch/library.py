@@ -58,12 +58,12 @@ PANELS: dict[str, Panel] = {
     "l3_to_l2_note": Panel("L3's note to L2", bought_for=("l2_context",)),
     "answer_distribution": Panel("the parent's answers against the true ones, by class", citable=True),
     "evidence_health": Panel("how far the round's cells answered at all", citable=True),
-    "diagnostics": Panel("the round's result, arm by arm", citable=True),
+    "diagnostics": Panel("the last elections, the backend's health and the layers' fires", citable=True),
     "critique": Panel(
         "l1_critique's clusters of the parent's misses, and its fix", citable=True, bought_for=("l1_generate",)
     ),
     "failing_samples": Panel("the rows the parent misses, each with its answer", citable=True, shows=Shown.ROWS),
-    "mutation_memory": Panel("every edit tried, with what it won and lost", citable=True, shows=Shown.EDITS),
+    "mutation_memory": Panel("the last rounds' edits, with what each won and lost", citable=True, shows=Shown.EDITS),
     "parent_rows": Panel("every row of the parent, hit or missed, one line each", citable=True, shows=Shown.ROWS),
     "l1_failures": Panel("L1's refused variants and the backend's failures", citable=True),
     "guard_breaches": Panel("what the checks caught in L3's last plan", citable=True),
