@@ -131,7 +131,7 @@ class LookaheadAbreastStep(StrictModel):
 
 
 class SampleLookahead(StrictModel):
-    """The sample look-ahead in force, its gauge of calls held ahead, and what its control offers."""
+    """The sample look-ahead in force, the gauge of calls out, and what its control offers."""
 
     pressed: LookaheadCells = Field(description="The depth shown pressed, bounded by `ceiling`.")
     abreast: LookaheadAbreast = Field(description="How many candidates send ahead at once: a count, or `all`.")
@@ -417,14 +417,11 @@ def _abreast_step(abreast: LookaheadAbreast, *, pickable: bool) -> LookaheadAbre
 
 def _lookahead(state: LiveDashboard, flight: Flight, held: HeldLookahead, *, run: RunState) -> SampleLookahead:
     ceiling, in_flight, allowed = state.wiring.max_cells_in_flight, flight.out, flight.allowed
-    depth, asked_abreast, _ = effective_lookahead(held.press, ceiling)
+    depth, asked_abreast, *_ = effective_lookahead(held.press, ceiling)
     pressed: LookaheadCells = "max" if ceiling > 1 and held.press.cells == "max" else depth
     abreast: LookaheadAbreast = asked_abreast if ceiling > 1 else 1
-    # The most calls both axes together hold out, the ceiling bounding them.
-    window = min(ceiling, depth * (ceiling if abreast == "all" else abreast))
     affordable, most = flight.affordable, flight.most
-    # Both verdicts read the depth and the gauge as just corrected.
-    held_by_money = affordable if affordable is not None and in_flight + affordable < min(window, allowed) else None
+    held_by_money = affordable if affordable is not None and in_flight + affordable < allowed else None
     pick_max = max(1, min(ceiling, most)) if most > 0 else ceiling
     auto = held.press.auto
     auto_refusal: LookaheadShut | None = (

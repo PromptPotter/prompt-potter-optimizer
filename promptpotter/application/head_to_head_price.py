@@ -59,7 +59,7 @@ class RootPrice(StrictModel):
     )
     left_out: list[str] = Field(description="What nothing prices before it runs, so `usd` is a floor where any is.")
     wall_clock_s: float | None = Field(
-        description="At `cells_in_flight`; null where unmeasured or no priced cell carried a timing."
+        description="One call at a time; null where unmeasured or no priced cell carried a timing."
     )
 
 
@@ -70,7 +70,6 @@ class RootsPrice(StrictModel):
     search_rows: int
     bench_rows: int
     optimizers: dict[str, OptimizerRoundPrice | None] = Field(description="By `Treatment.digest`; null: unpriced.")
-    cells_in_flight: int = Field(description="`Connector.max_cells_in_flight`, which `wall_clock_s` is read at.")
     roots: list[RootPrice]
     unread: list[str] = Field(
         description="The rounds of each campaign that could not be read, which no figure is over."
@@ -319,7 +318,6 @@ def price_roots(plans: Sequence[CyclePlan], *, on: str | None) -> RootsPrice:
     first, stores = plans[0], plans[0].session.store
     walk, treatments = stores.campaigns.walk_campaigns(lifecycle="all"), sorted({p.treatment.digest for p in plans})
     optimizers = {held: optimizer_round_price(stores, walk, held) for held in treatments}
-    in_flight = first.session.backend_client.connector.max_cells_in_flight
     roots = []
     for plan in plans:
         assert plan.label is not None, "a named root is planned under its label"
@@ -359,7 +357,7 @@ def price_roots(plans: Sequence[CyclePlan], *, on: str | None) -> RootsPrice:
             calls_usd, calls_s = (0.0, 0.0) if held is None else (opened * held.usd, opened * held.seconds)
             usd = cells * cell.usd + calls_usd
             if cell.seconds is not None:
-                wall_clock_s = cells * cell.seconds / in_flight + calls_s
+                wall_clock_s = cells * cell.seconds + calls_s
         roots.append(
             RootPrice(
                 label=plan.label,
@@ -379,7 +377,6 @@ def price_roots(plans: Sequence[CyclePlan], *, on: str | None) -> RootsPrice:
         search_rows=len(first.partition.search),
         bench_rows=len(first.partition.bench),
         optimizers=optimizers,
-        cells_in_flight=in_flight,
         roots=roots,
         unread=_unread_rounds(walk),
         usd=_in_turn(root.usd for root in roots),
