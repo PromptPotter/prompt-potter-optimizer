@@ -612,7 +612,7 @@ def cycle_result(
         bench_levels = [bench_origin if bench_origin is not None else 0.5] * len(levels)
     curve = bench_curve(bench_origin, bench_levels)
     bench = BenchScore(
-        can_run=False, refusal=PassRefusal.NO_HOLDOUT, bench_size=0, evaluator_id="", offered=False,
+        refusal=PassRefusal.NO_HOLDOUT, bench_size=0, evaluator_id="",
         subject=None, held_by=None, stop=None, scored=None, expected=None, reads_before=None,
         vs_origin=UnreadPair(state=ReadingState.NO_HOLDOUT), cost=LiftCost.of(None, None),
         state=ReadingState.NO_HOLDOUT, origin=None, selected=None,

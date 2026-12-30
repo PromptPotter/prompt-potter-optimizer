@@ -3,7 +3,6 @@ import {
   type ArmReading,
   type Candidate,
   type Check,
-  type Evidence,
   type PairwiseComparison,
   type SubjectReading,
   LIFT_SIDE_INFO,
@@ -14,30 +13,24 @@ import {
 import { candidateOn, COPY_WITHOUT_CELLS, liftOf, searchpointCopyChoices, servedArm } from "@/lib/derivations";
 import { PLACEHOLDER, sideTone } from "@/lib/format";
 import { useCells } from "@/lib/hooks/useCells";
-import type { OriginChanges } from "@/lib/hooks/useLeaderEvidence";
 import { failureOf, shownData } from "@/lib/hooks/useRead";
 import { useRound } from "@/lib/hooks/useRound";
-import type { ReadResult } from "@/lib/read-cache";
 import { useCycleAt } from "@/lib/state/lineage";
 import { useDashboard } from "@/lib/state/dashboard";
 import { Button, CopyButton, Empty, EstimateText, FailureLine, ReadState, Said, Term } from "@/components/ui";
+import { ActButton } from "@/components/act/ActMenu";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
-import { NodeSurface } from "@/components/node-surface/NodeSurface";
 import { SteerForkAction } from "./SteerForkAction";
 import { SubjectDiff } from "./SubjectDiff";
 import { SubjectFlips } from "./SubjectFlips";
 import { SubjectHeadline } from "./SubjectHeadline";
 import { SubjectSignals } from "./SubjectSignals";
-import { VerifyAction } from "./VerifyAction";
 
-// What the searchpoint is read beside: the origin, its own evidence row, their pairing on shared cells,
-// and the config diff where the roster's keys are this pair's (absent for a pin: its values draw whole).
+// What the searchpoint is read beside: the origin, its own evidence row and their pairing on shared cells.
 export interface BesideOrigin {
   origin: SubjectReading | null;
   shown: SubjectReading | null;
   vsOrigin: PairwiseComparison | null;
-  changes?: OriginChanges;
-  read: ReadResult<Evidence>;
 }
 
 // No searchpoint to read and a read with no config are one state: nothing measured.
@@ -88,27 +81,6 @@ export function SearchpointDocument({
         <CopyButton choices={copies} title={`Copy ${label}`} />
       </div>
       {reading?.why && <p className="text-dim-sm">{reading.why}</p>}
-      <ReadState
-        read={round.read}
-        subject="the searchpoint"
-        idle={nothing}
-        empty={() => (arm ? null : <p className="detail-note">{pending}</p>)}
-      >
-        {() =>
-          arm &&
-          (beside?.changes !== undefined ? (
-            <SubjectDiff label={label} arm={arm} changes={beside.changes} read={beside.read} />
-          ) : (
-            <NodeSurface
-              node={null}
-              prompts={arm.prompts ?? {}}
-              overlay={arm.resolved_params ?? {}}
-              address={cycle}
-              compact
-            />
-          ))
-        }
-      </ReadState>
       <ArmFacts address={cycle} reading={reading} line={line} />
       {beside && (
         <SubjectFlips
@@ -126,7 +98,7 @@ export function SearchpointDocument({
         <Button variant="ghost" aria-expanded={cells} onClick={() => setCells((c) => !c)}>
           Cells
         </Button>
-        <VerifyAction cycle={cycle} candidate={line} label={label} />
+        <ActButton act={line.acts.find((act) => act.kind === "verify-candidate")} subject={cycle} of={label} noted />
         <SteerForkAction cycle={cycle} candidate={line} label={label} />
       </div>
       {cells && (
@@ -134,6 +106,18 @@ export function SearchpointDocument({
           <MeasurementsPane preset={{ ...preset, groupBy: "none" }} />
         </div>
       )}
+      <ReadState
+        read={round.read}
+        subject="the searchpoint"
+        idle={nothing}
+        empty={() => (arm ? null : <p className="detail-note">{pending}</p>)}
+      >
+        {() =>
+          arm &&
+          // Leader reads the start; a pick of the chart, the step its parent took.
+          <SubjectDiff key={arm.address} arm={arm} first={beside ? "start" : "parent"} address={cycle} />
+        }
+      </ReadState>
     </div>
   );
 }

@@ -11,10 +11,11 @@ from itertools import pairwise
 from operator import methodcaller
 from typing import Any, ClassVar, NamedTuple, assert_never, cast, get_args
 
-from promptpotter.domain.activity import ActivityAt
-from promptpotter.domain.arms import Cut, GeneMatch, Measured, Measuring, Proposed, Skipped
+from promptpotter.domain.activity import ActivityAt, ArmsHeld
+from promptpotter.domain.arms import ArmState, Cut, GeneMatch, Measured, Measuring, Proposed, Skipped
 from promptpotter.domain.bench import BenchScore
 from promptpotter.domain.campaign_config import LivesConfig
+from promptpotter.domain.change import drafts_of
 from promptpotter.domain.cycle_index import CycleIndex, IndexRound
 from promptpotter.domain.cycle_line import (
     CAMPAIGN,
@@ -282,6 +283,15 @@ class StandingRounds(NamedTuple):
 
     def at(self, rnd: int) -> StandingRound:
         return self.held.get(rnd) or StandingRound(rnd)
+
+    def through(self, rnd: int) -> dict[str, ArmState]:
+        """Every arm of the rounds up to *rnd* by its individual's id, each at its first walk: a round breeds from its
+        own arms too."""
+        found: dict[str, ArmState] = {}
+        for n in sorted(n for n in self.held if n <= rnd):
+            for arm in self.held[n].arms.values():
+                found.setdefault(arm.state.individual.id, arm.state)
+        return found
 
     def reopened(self, rnd: int, *, rewound: bool) -> StandingRounds:
         """As an entry into *rnd* leaves them: the rounds before it keep all but their arms' rows."""
@@ -572,7 +582,9 @@ class CycleState:
         if isinstance(record, Narration.records):
             arms = self._round(rnd).arms if isinstance(record, _ARMED) and (rnd := record.round) is not None else {}
             narrated, moved = cast("NarratedRecord", record), self._moved(record, arms)
-            said = self.narration.read(self.at_offset, narrated, arms, moved, closes, live, self.filed_basis)
+            said = self.narration.read(
+                self.at_offset, narrated, arms, moved, closes, live, self.filed_basis, self.standing.through
+            )
             arms.update(moved)
         self.told = LineSaid(said, restated)
         if closed is not None and not restated:
@@ -673,7 +685,12 @@ class CycleState:
 
     def chat(self) -> ActivityAt:
         """The chat as of the line last fed: what a live frame carries."""
-        return ActivityAt.of(self.at_offset, self.narration, self.live, self._status, self._notices)
+        return ActivityAt.of(self.at_offset, self.narration, self._status, self._notices, self.arms_held())
+
+    def arms_held(self) -> ArmsHeld | None:
+        """The arms gate standing now, what its drafts changed read off the rounds."""
+        gate, live = self.narration.gate, self.live
+        return None if gate is None else ArmsHeld(live, drafts_of(gate.drafts, self.standing.through(live or 0)))
 
     def _step(self, record: _RoundStep) -> None:
         if isinstance(record, CycleMintedRecord):

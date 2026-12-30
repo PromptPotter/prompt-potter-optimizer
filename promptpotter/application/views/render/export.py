@@ -16,7 +16,7 @@ from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.dashboard_rows import Candidate
 from promptpotter.domain.export import ExportTier, PromptExport, SentRequest
 from promptpotter.domain.hierarchy import HierarchyCandidate, HierarchyCycle, HierarchyRound
-from promptpotter.domain.paired_reading import ReadPair, level_said
+from promptpotter.domain.paired_reading import ArmKey, ReadPair, level_said
 from promptpotter.domain.treatment import Treatment
 from promptpotter.domain.verification import VERIFY_STRATEGY_LABELS, VerifyReading
 from promptpotter.shared.errors import ConflictError
@@ -88,6 +88,7 @@ def export_files(
     prompt: str | None,
     candidate: str,  # The exported prompt's label.
     answered: str,  # How the run answered a row, in words.
+    changed: Mapping[ArmKey, str | None],  # What each arm changed of its parent, in words.
 ) -> ExportFiles:
     def required_export() -> PromptExport:
         if export is None:
@@ -112,9 +113,9 @@ def export_files(
                 raise ConflictError("The prompt tier has no prompt yet: this cycle's start prompt has not been sent")
             return ExportFiles(f"{base}-prompt", {"prompt.txt": prompt})
         case "chat":
-            return ExportFiles(f"{base}-chat", {"candidates.txt": chat_text(cycle, line, unit)})
+            return ExportFiles(f"{base}-chat", {"candidates.txt": chat_text(cycle, line, unit, changed)})
         case "report":
-            text = "\n".join([*provenance_lines(provenance, "report"), "", chat_text(cycle, line, unit)])
+            text = "\n".join([*provenance_lines(provenance, "report"), "", chat_text(cycle, line, unit, changed)])
             return ExportFiles(f"{base}-report", {"report.txt": text})
         case "curl":
             return ExportFiles(f"{base}-curl", {"request.txt": curl_text(required_request())})
@@ -180,7 +181,7 @@ def _live(cycle: HierarchyCycle, line: ServedLine) -> list[tuple[HierarchyCandid
     ]
 
 
-def chat_text(cycle: HierarchyCycle, line: ServedLine, unit: MeasuredUnit) -> str:
+def chat_text(cycle: HierarchyCycle, line: ServedLine, unit: MeasuredUnit, changed: Mapping[ArmKey, str | None]) -> str:
     """One block per candidate in round order, every number a served one under its served name."""
     arms = _live(cycle, line)
     label_of = {c.address: c.label for c, _ in arms}
@@ -188,11 +189,13 @@ def chat_text(cycle: HierarchyCycle, line: ServedLine, unit: MeasuredUnit) -> st
         f"candidates of {cycle.label} · {len(arms)} rows · elected on {cycle.facts.elects_on or '—'} · in round order"
     ]
     for c, served in arms:
-        lines += ["", *_arm_lines(c, served, label_of, unit)]
+        lines += ["", *_arm_lines(c, served, label_of, unit, changed.get(c.facts.reading.arm.key))]
     return "\n".join(lines) + "\n"
 
 
-def _arm_lines(c: HierarchyCandidate, served: Candidate, label_of: dict[str, str], unit: MeasuredUnit) -> list[str]:
+def _arm_lines(
+    c: HierarchyCandidate, served: Candidate, label_of: dict[str, str], unit: MeasuredUnit, changed: str | None
+) -> list[str]:
     r = c.facts.reading
     # The served descent, by address: a parent off this cycle is named by its address.
     parents = [label_of.get(a, a) for a in (c.facts.descends_from, c.facts.donor) if a is not None]
@@ -222,11 +225,9 @@ def _arm_lines(c: HierarchyCandidate, served: Candidate, label_of: dict[str, str
     if isinstance(pair := r.vs_reference, ReadPair):
         out.append(f"  {r.vs_reference_name}: lift {pair.headline.estimate.text}")
 
-    loci = list(dict.fromkeys(locus for v in c.facts.variations for locus in v.loci))
     description = " ".join(r.changes_description.split())
-    if loci or description:
-        changed = f"changed {', '.join(loci)}" if loci else ""
-        out.append(f"  {' — '.join(part for part in (changed, description) if part)}")
+    if said := [part for part in (changed and f"changed {changed}", description) if part]:
+        out.append(f"  {' — '.join(said)}")
 
     extras: list[str] = []
     if isinstance(bench := served.bench and served.bench.read_on(r.arm), BenchReading):

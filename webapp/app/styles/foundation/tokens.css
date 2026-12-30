@@ -79,6 +79,8 @@
   --color-danger:#C53030;
   --color-warn:var(--color-accent);
   --color-new:#3b82f6;
+  /* What a change brought in (`ui/Changed`): gold in both themes, the one gold on the light surface (operator, 2026-12-28). */
+  --change-new-bg:color-mix(in srgb,var(--color-accent) 22%,transparent); --change-new-text:var(--color-accent);
   /* Browser-blue: the dark accent is orange, and an orange link reads as a button. */
   --color-link:var(--color-new); --color-link-hover:#60a5fa;
   --color-success-bg:color-mix(in srgb,var(--color-success) var(--status-tint),transparent);
