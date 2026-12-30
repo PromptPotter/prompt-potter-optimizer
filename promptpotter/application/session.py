@@ -10,7 +10,7 @@ from typing import Any, Self
 
 from promptpotter.application.datasets.authored import RunnableDefinition
 from promptpotter.application.optimizer_manifest import ManifestSelection
-from promptpotter.application.pipeline_resolve import Resolution, drawn_partition
+from promptpotter.application.pipeline_resolve import Resolution, drawn_partition, permitted_models
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.arms import PointContext
@@ -26,8 +26,8 @@ from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.l4.cells import InnerCells, Seat
 from promptpotter.domain.paired_reading import instrument_of
 from promptpotter.domain.phases import SELF_PAUSE_CAUSE, StopOutcome, StopReason, stop_reason_outcome
+from promptpotter.domain.pipeline_overlay import steers_disallowed_model
 from promptpotter.domain.pipeline_params import PipelineParams
-from promptpotter.domain.records.lineage import ArmAct, ArmActRecord
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.records.passes import FoldBasisRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
@@ -205,9 +205,12 @@ class Session(Launch):
             model_floors=self.bound_resolution.model_floors,
         )
 
-    def act(self, act: ArmAct) -> None:
-        """decisions.md § 0005: the act is banked on the cycle, and every run it scores after is capped at B."""
-        append(self.store, self.hop, ArmActRecord(act=act))
+    @functools.cached_property
+    def locked_out(self) -> bool:
+        """A fork of its line steers outside what its campaign permits (decisions.md § 0005)."""
+        edits = [span.edit for span in self.bound_resolution.cycle.spans[1:] if span.edit]
+        permitted = permitted_models(self.store, self.campaign) if edits else {}
+        return any(steers_disallowed_model(permitted, edit) for edit in edits)
 
     @property
     def campaign_id(self) -> str:

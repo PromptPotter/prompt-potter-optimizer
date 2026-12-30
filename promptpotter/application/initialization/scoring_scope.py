@@ -34,7 +34,7 @@ def run_memory(session: Session) -> MemoryScope:
                     "start a fresh one",
                     code="ruler_unreadable",
                 )
-            return ArmOf(walks, version)
+            return ArmOf(walks._replace(cycle_id=session.cycle_id), version)
         case _:
             assert_never(purpose)
 

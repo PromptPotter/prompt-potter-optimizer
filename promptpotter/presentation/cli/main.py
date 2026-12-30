@@ -524,7 +524,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 "`--set config.pipeline_overlay.llm_only.model=gpt-5`, `--set "
                 "config.pipeline_overlay.llm_only.temperature=0.2`, `--set "
                 "config.optimizer_narrowing.llm_only.model.open=false`. A number, bool or object is spelled as JSON, "
-                "and `null` clears a value, whichever layer set it. Steering a node to a gateway or to a model it does not permit is a babysit act: "
+                "and `null` clears a value, whichever layer set it. Steering a node to a gateway or to a model it does not permit is a hands-on act: "
                 "it requires the `campaign.babysit` capability and caps the fork's cells at grade B.",
             ),
             Arg(

@@ -1,6 +1,6 @@
 pipeline:
   connector: promptpotter
-  # What an operator may steer the inner optimizer TO on a babysat fork. It must name the model
+  # What an operator may steer the inner optimizer TO on a hands-on fork. It must name the model
   # `assets/datasets/defaults.yaml::call_target` lays on every node, or every run
   # silently sits in the taints-the-branch case the gate exists to mark; the others are this
   # search's own space, beside the one menu (`assets/model_catalogue.yaml`), and lag behind it silently.

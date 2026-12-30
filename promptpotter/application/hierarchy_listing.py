@@ -8,6 +8,7 @@ from pydantic import JsonValue
 
 from promptpotter.application.bench.fork import binding_run_limits
 from promptpotter.application.bench.line import cycle_bench
+from promptpotter.application.command_reading import by_hand
 from promptpotter.application.datasets.draft_campaign import owned_drafts
 from promptpotter.application.initialization.roots import root_name, row_name, stands_in
 from promptpotter.application.jobs.launcher.admission import admissions, launch_ask, open_jobs
@@ -403,7 +404,12 @@ def campaign_entry(
     hops = dict.fromkeys((holder, *(hop for hop, _ in held)))
     runs = _runs(stores, campaign, hops)
     states = {
-        hop: HierarchyState.of(run, indexes.get(hop.cycle_id), lifecycle=campaign.lifecycle_status, admission=admission)
+        hop: HierarchyState.of(
+            run,
+            by_hand(stores, hop) if hop.cycle_id in indexes else [],
+            lifecycle=campaign.lifecycle_status,
+            admission=admission,
+        )
         for hop, (run, admission) in runs.items()
     }
     # What a delete removed is read by nothing, and missed by no caveat: the row says it is deleted.

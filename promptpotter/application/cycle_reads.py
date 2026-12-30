@@ -13,6 +13,7 @@ from pydantic_core import to_json
 
 from promptpotter.application.bench.export import best_prompt
 from promptpotter.application.caller import Caller
+from promptpotter.application.command_reading import by_hand
 from promptpotter.application.exhibit import exhibit_marks, exhibit_stores, read_stores
 from promptpotter.application.hierarchy_listing import (
     FoldedLogs,
@@ -153,6 +154,7 @@ def export_cycle(stores: Stores, path: CyclePath, tier: ExportTier) -> ExportFil
             treatment=rounds.treatment,
             models={} if crowned is None else rounds.rounds[crowned].head.individual.pipeline_params.models,
             ledger_offset=offset,
+            by_hand=by_hand(cycle.stores, hop, named=False),
         ),
         unit=unit,
         export=export,

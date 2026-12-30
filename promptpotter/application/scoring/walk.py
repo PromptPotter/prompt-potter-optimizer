@@ -129,14 +129,7 @@ class WalkState:
         if cell.answer is not None:
             return cell
         session = self.session
-        provenance = grade_answer(
-            self.kind,
-            cell,
-            session.bound_resolution.chain,
-            # Measured at the line's live round, at or past the act it holds: a fork's cut drops a
-            # later one, and a rewind in place keeps the cycle's own.
-            human_intervened=self.line.intervened_at is not None,
-        )
+        provenance = grade_answer(self.kind, cell, session.bound_resolution.chain, locked_out=session.locked_out)
         (answer,) = session.store.archive.file_answers(
             self.entry,
             [(cell, provenance)],

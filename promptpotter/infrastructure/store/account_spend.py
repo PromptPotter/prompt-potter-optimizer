@@ -1,6 +1,7 @@
 """A campaign's spend is the bills the account's charges filed under it, never `dashboard.json`,
 whose spend is cumulative-from-seed and double-counts a fork; the account's is its charges'."""
 
+from collections.abc import Iterable
 from datetime import datetime
 from math import inf
 from pathlib import Path
@@ -69,6 +70,13 @@ def campaign_spend(workspace: WorkspaceDir, charges: ChargeBook, campaign_id: st
     """What the campaign cost, its cycles' L4 inner runs and its deleted cycles included; the
     account's bill is :func:`account_bill`'s."""
     return spent_under(charges, campaign_root_dir_for(workspace, campaign_id))
+
+
+def spent_off_line(charges: ChargeBook, campaign_root: Path, line: Iterable[Path]) -> Spend[BookKey]:
+    """What the campaign's other branches cost, deleted ones included: all but the cycles of *line*."""
+    under, kept = f"{charges.held_on(campaign_root)}/", tuple(f"{charges.held_on(cycle)}/" for cycle in line)
+    filed = money_on(charges.path).filed.items()
+    return Spend.sum(bills for at, bills in filed if at.startswith(under) and not at.startswith(kept))
 
 
 def workspace_bank(workspace: WorkspaceDir) -> WorkspaceBank:
