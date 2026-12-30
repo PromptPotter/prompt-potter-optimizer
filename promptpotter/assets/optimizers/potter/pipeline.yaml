@@ -52,7 +52,8 @@ nodes:
       schema_version: 1
       # A truncated answer is a zero-candidate round, and 12000 was measured truncating.
       max_tokens: 20000
-      n_variants: 5
+      # With the critique's `notes_chars` 0: as good as five with notes over 39 pairs of runs on 17 tasks, a seventh cheaper.
+      n_variants: 3
       # Room for a whole method written out, which 800 characters cannot hold; 9,000 gained no more on the same runs.
       length_budget: 4000
       # No shots unless a dataset holds out a demo pool and names its `k_max` (justlogic does).
@@ -138,8 +139,8 @@ nodes:
       transcripts: 3
       transcript_chars: 2200
       transcript_rounds: 0
-      # Without a bound one reply in 36 worked on to `max_tokens` and named no cluster.
-      notes_chars: 8000
+      # The room to work in before the clusters: 0 has none. With room, 8000 is the bound that let every reply name one.
+      notes_chars: 0
       panels: [task_context, rendered_prompt, detectable_move, confounds, budget_state, evidence_health, diagnostics,
         parent_rows, mutation_memory, l1_failures]
     description: >-
