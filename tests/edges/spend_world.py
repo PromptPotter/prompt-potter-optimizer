@@ -38,7 +38,7 @@ from promptpotter.domain.money_admit import BackendCells, LaunchAsk, Launching, 
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.box import asked_job
 from promptpotter.domain.records.money import Bill, CallPrice, Hold, PriceRead, RootFiling, TokenUsageRecord
-from promptpotter.domain.spend import Amount, Budget, KeySource, TokenAccount
+from promptpotter.domain.spend import HOST, Amount, Budget, KeySource, TokenAccount
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import pricing
 from promptpotter.infrastructure.llm.base import ChatRequest
@@ -54,7 +54,7 @@ from promptpotter.infrastructure.llm.spend_book import (
     SpendBook,
     admitted,
 )
-from promptpotter.infrastructure.llm.wallet import account_stores, coupon_terms, keyed_client
+from promptpotter.infrastructure.llm.wallet import account_stores, coupon_terms, keyed_client, start_keys
 from promptpotter.infrastructure.run_scope import held, scoped
 from promptpotter.infrastructure.store.read_model import money_on
 from promptpotter.infrastructure.store.stores import Stores
@@ -171,7 +171,8 @@ async def _owned_chat(node: str, content: str = "x", *, max_tokens: int = 10) ->
 
 @contextlib.contextmanager
 def _billing_on(ledger: CycleEventLog, book: Any) -> Iterator[None]:
-    with scoped(ledger=ledger), scoped(book=book):
+    """A run's sends on *ledger* and *book*, on the keys a start of the bound account files now."""
+    with scoped(ledger=ledger), scoped(book=book, keys=start_keys(account_stores("a run"))):
         yield
 
 
@@ -246,6 +247,7 @@ async def _remote_cell(jobs: Path) -> Any:
             Sample(id=0, query="q", ground_truth=None),
             PipelineParams(),
             bound=_WHOLE_CELL,
+            paid_by=HOST,
             pairs={},
             billed=CellBill(pipeline_schema([]), {}, {}),
         )
@@ -316,6 +318,7 @@ def _launch_admitted(
     asked = registry.asking(user_id=user, principal_id=user, workspace=stores.campaigns.workspace, holder=holder)
     ask = LaunchAsk(None, None, declared, sends)
     (hold,), held = admit(stores.charges.money(), ask, job=asked_job(asked), on=None, drawn=drawn)
+    assert held is not None, "a run that starts is admitted"
     return held.admitted, hold.bound
 
 

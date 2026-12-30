@@ -14,17 +14,7 @@ from rules.spend_values import _CELLS, _OPENED
 from edges.factories import jumping_clock, spend_book
 from edges.spend_world import _billing_on, _owned_chat, _priced_wire, _token_bills
 from promptpotter.domain.job import CampaignLaunch, Job
-from promptpotter.domain.money_admit import (
-    CouponTerms,
-    LaunchAsk,
-    Launching,
-    OnCampaign,
-    admit,
-    clamped,
-    moved_cap,
-    retaken,
-    wallet_on,
-)
+from promptpotter.domain.money_admit import CouponTerms, LaunchAsk, Launching, OnCampaign, admit, moved_limits
 from promptpotter.domain.money_text import CEILING_METER_LABELS
 from promptpotter.domain.phases import RunPhase
 from promptpotter.domain.records.money import CallPrice, PriceRead
@@ -81,39 +71,34 @@ def test_no_burst_of_sends_records_spend_past_its_ceiling(tmp_path: Path, offlin
 
 
 class _Purses:
-    """One account's book: two campaigns *on* it under a cap each, their runs in flight and their calls out, moved
-    through the money doors alone, each act a line or a write a run may die after."""
+    """One account's book: two campaigns *on* it under a cap each, their runs waiting and in flight and their calls out,
+    moved through the money doors alone, each act a line or a write a run may die after."""
 
     def __init__(self, account_dir: Path, rng: random.Random) -> None:
         self.rng, self.book, self.face = rng, ChargeBook(account_dir), Budget(usd=rng.uniform(2, 12))
         account_dir.mkdir(parents=True)
         self.book.grant(self.face, afresh=False)
-        self.terms = CouponTerms(Budget(), host=False, grace_usd=self.face.usd_amount)
+        self.terms = Launching(CouponTerms(Budget(), host=False, grace_usd=self.face.usd_amount), None)
         meters = [rng.choice(list(CEILING_METER_LABELS)) for _ in "cd"]
         self.on = {c: OnCampaign(c, meter, None) for c, meter in zip("cd", meters, strict=True)}
-        self.out: list[tuple[str, str, KeySource, float]] = []
+        self.out: list[tuple[str, SendAsk]] = []
         for on in self.on.values():
-            self.move(on, "", "", Budget(usd=rng.uniform(1, 8)))
+            self.move(on, "", "", self.named(1, 8))
 
-    def cap(self, on: OnCampaign) -> Budget:
-        filed = self.book.folded.of_subject("campaign", on.directory)
-        return Budget() if filed is None else filed.bound
+    def named(self, least: float, most: float) -> Budget:
+        return Budget(usd=(usd := self.rng.uniform(least, most)), tokens=int(usd * self.rng.uniform(500, 2000)))
 
-    def start(self, on: OnCampaign, _run: str, at: str, usd: Budget) -> None:
-        purse = usd if self.book.folded.runs(on.directory) and self.rng.random() < 0.8 else Budget()
-        ask = LaunchAsk(None, None, Budget(), _CELLS, armed=self.cap(on), requested=purse)
-        job = Job(at, "u", "u", "w", None, CampaignLaunch("d", "machine"), None, RunPhase.QUEUED, _OPENED, None, None)
-        drawn, claims = Launching(self.terms, None), on._replace(ledger=at)
-        self.book.file(*admit(self.book.folded, ask, job=job, on=claims, drawn=drawn)[0])
+    def start(self, on: OnCampaign, run: str, at: str, usd: Budget) -> None:
+        """A new run at the cycle *at*, now or in line; or *run*'s turn, where it waits for one."""
+        waiting = run and run not in self.book.folded.open
+        run, on = (run, on) if waiting else (at, on._replace(ledger=at))
+        ask = LaunchAsk(None, None, Budget(), _CELLS, self.rng.choice((usd, Budget())))
+        job = Job(run, "u", "u", "w", None, CampaignLaunch("d", "machine"), None, RunPhase.QUEUED, _OPENED, None, None)
+        starts = waiting or self.rng.random() < 0.7
+        self.book.take(lambda: admit(self.book.folded, ask, job=job, on=on, drawn=self.terms, starts=bool(starts)))
 
     def move(self, on: OnCampaign, run: str, _at: str, usd: Budget) -> None:
-        money, runs = self.book.folded, self.book.folded.runs(on.directory)
-        beside = money._replace(open={h: hold for h, hold in money.open.items() if h not in runs})
-        wallet = wallet_on(beside, self.terms, excluding=None, on=on)
-        change = clamped(usd, wallet, _CELLS, tier=None)
-        lines = moved_cap(money, on, change, asked=usd, pressed=run)
-        after = money._replace(open=money.open | {line.hold_id: line for line in lines})
-        self.book.file(*lines, *(retaken(after, on, self.cap(on).over(change), wallet) if lines else ()))
+        self.book.take(lambda: (moved_limits(self.book.folded, on, usd, _CELLS, self.terms, pressed=run), None))
 
     def send(self, on: OnCampaign, run: str, _at: str, usd: Budget) -> None:
         book = SpendBook(
@@ -121,21 +106,26 @@ class _Purses:
             hold_id=run,
             metered_on=None,
             meters=on.meter,
-            ceiling=self.cap(on),
+            ceiling=on.given(self.book.folded),
             campaign=on.directory,
         )
         label, payer = CallLabel("n", self.rng.choice(("optimizer", "backend", "bench"))), self.rng.choice(_PAYERS)
-        most = usd.usd_amount / 4  # Under what a purse brings, so several are out at once.
-        ask, ledger = SendAsk(label, SendBound(1, 1, most), payer), self.book.folded.runs(on.directory)[run].ledger
-        self.out.append((run, book.hold(ask, ledger=ledger), payer, most))
+        # Under what a purse brings, so several are out at once.
+        bound = SendBound(1, int((usd.tokens or 0) / 4), usd.usd_amount / 4)
+        ask, ledger = SendAsk(label, bound, payer), self.book.folded.runs(on.directory)[run].ledger
+        self.out.append((book.hold(ask, ledger=ledger), ask))
 
     def settle(self, *_: object) -> None:
-        run, call, payer, most = self.out.pop(self.rng.randrange(len(self.out)))
-        if self.book.folded.holding(run):  # A dead run's calls out are billed by no one.
-            paid = self.rng.choice((None, 0.0, most, most * self.rng.random()))
-            read: PriceRead = "unread" if paid is None else "reported"
-            price = CallPrice(kind="optimizer", model=None, provider=None, read=read, usd=paid)
-            self.book.settle(call, payer, [(price, 9)])
+        """One call's answer, its run alive or ended: its bill, one nobody read, or none for one that never left."""
+        call, ask = self.out.pop(self.rng.randrange(len(self.out)))
+        most = ask.bound.budget
+        if self.rng.random() < 0.2:
+            self.book.release(call)
+            return
+        paid = self.rng.choice((None, 0.0, most.usd_amount, most.usd_amount * self.rng.random()))
+        read: PriceRead = "unread" if paid is None else "reported"
+        price = CallPrice(kind=ask.label.kind, model=None, provider=None, read=read, usd=paid)
+        self.book.settle(call, ask.paid_by, [(price, 0 if paid is None else self.rng.randint(0, most.tokens or 0))])
 
     def fork(self, on: OnCampaign, run: str, at: str, _usd: Budget) -> None:
         self.book.file_claim(run, self.book.account_dir / at, self.book.folded.runs(on.directory)[run].bound)
@@ -148,29 +138,40 @@ def test_billed_plus_held_passes_no_ceiling_and_no_allowance_whatever_runs_besid
     # Money spent past what an operator named, in silence and for good: over random histories, read after every write.
     for seed in range(40):
         purses = _Purses(tmp_path / str(seed), rng := random.Random(seed))
+        # What each bound lacks: nothing, or what a set-limits named below what was spent.
+        lacks = dict.fromkeys(("the allowance", *purses.on), NOTHING)
         for step in range(40):
             on, money = purses.on[rng.choice("cd")], purses.book.folded
-            live, usd = sorted(money.runs(on.directory)), Budget(usd=rng.uniform(0.02, 4))
+            runs = sorted(money.runs(on.directory))
+            live = [run for run in runs if run in money.open]
             acts = [
-                "start",
+                *(["start"] * 2),
                 "move",
                 *(["settle"] * 2 if purses.out else ()),
-                *(["send"] * 4 + ["fork", "die"] if live else ()),
+                *(["send"] * 5 + ["fork"] if live else ()),
+                *(["die"] if runs else ()),
             ]
             act, at = rng.choice(acts), f"{on.directory}/cycles/r{step}/ledger.jsonl"
             with contextlib.suppress(PotterError, HeldOut):
-                getattr(purses, act)(on, rng.choice(live or [""]), at, usd)
+                run = rng.choice((live if act in ("send", "fork") else runs) or [""])
+                getattr(purses, act)(on, run, at, purses.named(0.02, 4))
             money, told = purses.book.folded, f"history {seed}, step {step}: {act}"
-            spent, face = money.coupon_spent.at_bound.usd, purses.face.usd_amount
-            bounds = [("the allowance", spent, spent + money.held_back(()).usd, face)]
-            for each in purses.on.values():
-                filed = money.filed_under(each.directory).metered(each.meter).at_bound.usd
-                bounds.append(("a ceiling", filed, each.counted(money).usd, purses.cap(each).usd_amount))
-            for what, billed, counted, bound in bounds:
-                assert counted <= max(billed, bound) + 1e-6, f"{told}: billed plus held passes {what}"
+            drawn = money.coupon_spent.at_bound.plus(money.held_back(()))
+            past = {"the allowance": drawn.less(purses.face.as_amount)}
+            past |= {c: each.counted(money).less(each.ceiling(money).as_amount) for c, each in purses.on.items()}
+            for bound, over in past.items():
+                if act != "move" or bound != on.directory:
+                    kept = all(now <= was + 1e-6 for now, was in zip(over, lacks[bound], strict=True))
+                    assert kept, f"{told}: billed plus held passes {bound} by {over}, {lacks[bound]} before"
+                lacks[bound] = over.floored(NOTHING)
             under = sum(money.filed_under(c).sent.at_bound.usd for c in purses.on)
             assert under == pytest.approx(money.spent.sent.at_bound.usd), (
                 f"{told}: a bill lies under no campaign, or two"
             )
+            for c, each in purses.on.items():
+                if not money.runs(c):
+                    brought = each.ceiling(money).as_amount.less(each.given(money).as_amount)
+                    drew = money.filed_under(c).metered(each.meter).at_bound
+                    assert brought.usd <= drew.usd + 1e-6, f"{told}: an ended run left its campaign what it never drew"
             if not any(money.runs(c) for c in purses.on):
                 assert money.held_back(()) == NOTHING, f"{told}: money stays held once nothing runs"

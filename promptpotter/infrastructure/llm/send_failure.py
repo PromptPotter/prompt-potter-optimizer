@@ -3,6 +3,9 @@
 import ssl
 from collections.abc import Mapping
 
+from pydantic import SecretStr
+
+from promptpotter.infrastructure.llm.send_pacing import provider_words
 from promptpotter.infrastructure.llm.spend_book import SendOutcome, replied
 from promptpotter.shared.errors import ErrorCategory, SendRefusedError, UngeneratedRequestError
 
@@ -30,7 +33,7 @@ class FailedSendError(Exception):
         self.outcome = outcome
 
 
-def failed_send(exc: BaseException) -> SendOutcome:
+def failed_send(exc: BaseException, sent_on: SecretStr | None = None) -> SendOutcome:
     if isinstance(exc, FailedSendError):
         return exc.outcome
     if isinstance(exc, SendRefusedError):
@@ -41,13 +44,9 @@ def failed_send(exc: BaseException) -> SendOutcome:
     if (carried := _failed_status(exc)) is not None:
         status, carrier = carried
         resp = getattr(carrier, "response", None)
-        body = getattr(resp, "text", None)
-        return replied(
-            status,
-            headers=getattr(resp, "headers", None),
-            said=body if isinstance(body, str) else str(exc),
-            reported=None,
-        )
+        body = said if isinstance(said := getattr(resp, "text", None), str) else str(exc)
+        refused = replied(status, headers=getattr(resp, "headers", None), said=body)
+        return refused._replace(detail=provider_words(body, sent_on))
     left = not _never_sent(exc)
     broke = _connection_broke(exc)
     transport = not left or broke or _names_no_reply(exc)

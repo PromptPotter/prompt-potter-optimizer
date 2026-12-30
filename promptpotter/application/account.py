@@ -21,7 +21,7 @@ from promptpotter.domain.command_kinds import CommandKind, Door, NextAct, filabl
 from promptpotter.domain.money_text import LifetimeSpend
 from promptpotter.domain.records.workspace import AccountEvent, AccountEventRecord
 from promptpotter.domain.said import Tone
-from promptpotter.domain.spend import HOST, NO_BILLS, Budget, key_provider
+from promptpotter.domain.spend import HOST, Budget, key_provider
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.visit_device import Device
 from promptpotter.infrastructure.identity import accounts, bulletin_board, tokens
@@ -38,7 +38,7 @@ from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.registry import providers
 from promptpotter.infrastructure.llm.wallet import key_ring, start_keys
 from promptpotter.infrastructure.outbound import FiledNotice, filed_notices
-from promptpotter.infrastructure.store.account_spend import account_bill
+from promptpotter.infrastructure.store.account_spend import key_bills
 from promptpotter.infrastructure.store.account_trail import (
     TrailLine,
     command_line,
@@ -575,7 +575,7 @@ def _keep_spent(account_dir: Path, user_id: str) -> str:
     deletion, and the host's log alone names it."""
     kept, limit = "nothing new: this server could not make the fingerprint.", ""
     with graceful(f"what account {user_id} used of the free allowance is not kept"):
-        money = ChargeBook(account_dir).folded
+        money = ChargeBook(account_dir).money()
         if money.granted is not None:
             limit = " The limit the host set goes with it: a new account has this server's standard allowance."
         SpentCouponStore(account_dir.parent).keep(user_id, money.coupon_spent)
@@ -632,14 +632,16 @@ class AccountKey(StrictModel):
     last4: str | None = Field(description="Its last four characters, all that is ever served back; null: the box's.")
     added_at: str | None
     default: bool = Field(description="A new campaign starts on it.")
-    paid: LifetimeSpend | None = Field(description="What it paid; null: the box's, whose count is the allowance's.")
+    paid: LifetimeSpend | None = Field(
+        description="What it paid since it was added; null: the box's, whose count is the allowance's."
+    )
     last_sent_at: str | None = Field(description="Its latest send's end; null: none yet, or the box's.")
     refused: bool = Field(description="Its provider turned the latest send's key away.")
 
 
 def account_keys(stores: Stores) -> list[AccountKey]:
     """Every key a campaign of the account may name, by provider."""
-    held, start, paid = stores.api_keys.load(), start_keys(stores), account_bill(stores.charges)
+    held, start = stores.api_keys.load(), start_keys(stores)
     answered, rows = stores.charges.money().answered, []
     for key in key_ring(stores):
         own, (at, refused), provider = held.get(key), answered.get(key, (None, False)), key_provider(key)
@@ -649,8 +651,8 @@ def account_keys(stores: Stores) -> list[AccountKey]:
                 provider=provider,
                 last4=None if own is None else own.last4,
                 added_at=None if own is None else own.added_at,
-                default=key == start.get(provider, f"{provider}/{HOST}"),
-                paid=None if own is None else LifetimeSpend.of(paid.get(key, NO_BILLS)),
+                default=key == start.get(provider),
+                paid=None if own is None else LifetimeSpend.of(key_bills(stores.charges, key, since=own.added_at)),
                 last_sent_at=at,
                 # A key replaced since is not the one refused.
                 refused=refused and own is not None and at is not None and at > own.added_at,

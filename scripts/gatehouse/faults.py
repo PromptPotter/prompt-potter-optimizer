@@ -19,6 +19,9 @@ _DECLARED_SWALLOWS: dict[str, str] = {
     "application/evidence/read.py::_at::(BadRequestError, NotFoundError, ValueError)": (
         "an address that names nothing answers None, by contract"
     ),
+    "application/jobs/launcher/admission.py::_on_other_keys::PotterError": (
+        "keys its launch refuses are not offered: the refusal it stood under is served"
+    ),
     "application/jobs/launcher/opening.py::deletable_stubs::CycleBusyError": ("a held stub is no deletable one"),
     "application/jobs/reaper.py::_reap::NotFoundError": (
         "a cycle deleted under the sweep has no producer to declare ended; its inner tree is an orphan's"
