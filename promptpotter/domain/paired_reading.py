@@ -40,6 +40,8 @@ class ReadingState(StrEnum):
     READ = "read"
     NOT_ASKED = "not_asked"
     PENDING = "pending"
+    # The bench's own: its pass was offered, and declined for good.
+    SKIPPED = "skipped"
     NOT_HELD = "not_held"
     # The origin panel's own: `CampaignConfig.origin_panel_cells` is 0.
     NOT_TURNED_ON = "not_turned_on"
@@ -70,7 +72,8 @@ class ReadingState(StrEnum):
             case ReadingState.NOT_ASKED | ReadingState.PENDING:
                 return ReadingStateKind.WAITING
             case (
-                ReadingState.NOT_HELD
+                ReadingState.SKIPPED
+                | ReadingState.NOT_HELD
                 | ReadingState.NOT_TURNED_ON
                 | ReadingState.NO_HOLDOUT
                 | ReadingState.HELD_ELSEWHERE
@@ -114,6 +117,9 @@ READING_STATE_INFO: Worded[ReadingState, ReadingStateInfo] = Worded(
             "not asked", "Nobody has asked for the pass this reading is taken on yet.", False
         ),
         ReadingState.PENDING: ReadingStateInfo("pending", "The pass this reading waits on has not finished.", False),
+        ReadingState.SKIPPED: ReadingStateInfo(
+            "not tested on unseen rows", "The final test on rows the search never saw was skipped.", False
+        ),
         ReadingState.NOT_HELD: ReadingStateInfo(
             "no cells held", "The cell set this reading is taken on holds no cell.", False
         ),
@@ -676,6 +682,7 @@ class ReadPair(_Paired):
 UnreadState = Literal[
     ReadingState.NOT_ASKED,
     ReadingState.PENDING,
+    ReadingState.SKIPPED,
     ReadingState.NOT_HELD,
     ReadingState.NOT_TURNED_ON,
     ReadingState.NO_HOLDOUT,

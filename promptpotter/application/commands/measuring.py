@@ -11,23 +11,27 @@ from promptpotter.application.bench.line import (
     declare_line_bench,
     line_passes,
     refuse_verify,
+    skip_line_bench,
 )
 from promptpotter.application.commands.dispatcher import DispatchedToCycle
 from promptpotter.application.initialization.scoring_scope import open_diagnostic, verb_ledger
 from promptpotter.application.jobs.launcher.admission import paid_pass
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import RUN_STOPS, run_end
+from promptpotter.application.scoring.turns import NEXT_CELL
 from promptpotter.application.views.readout import ReadoutProjection
 from promptpotter.domain.bench import PASS_REFUSAL_INFO, BenchScore
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_effects import VerifySaturated
 from promptpotter.domain.command_payloads import HeldOutPayload, VerifyCandidatePayload
 from promptpotter.domain.cycle_paths import CycleDir
+from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.paired_reading import READING_STATE_INFO
-from promptpotter.domain.phases import StopReason, stop_refused
+from promptpotter.domain.phases import STOP_REASON_INFO, StopReason, stop_refused
 from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.verification import BenchPasses
+from promptpotter.infrastructure.llm.spend_book import SendAsk, SendBound
 from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.read_model import LedgerIndex
@@ -74,12 +78,16 @@ async def verify_candidate(dispatched: DispatchedToCycle[VerifyCandidatePayload]
 
 async def held_out(dispatched: DispatchedToCycle[HeldOutPayload]) -> BenchScore:
     """Answers the line's headline, which its end keeps."""
-    return await grade_line_bench(stores=dispatched.dispatcher.stores, at=dispatched.at, acting=dispatched.command_id)
+    stores, at = dispatched.dispatcher.stores, dispatched.at
+    if dispatched.payload.skip:
+        return skip_line_bench(stores, at)
+    return await grade_line_bench(stores=stores, at=at, acting=dispatched.command_id)
 
 
 async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) -> BenchScore:
-    """Admitted exactly where the served status says so (``BenchScore.refusal``)."""
-    async with paid_pass(stores=stores, pass_kind=MeasurementRole.BENCH, at=at, acting=acting):
+    """Admitted exactly where the served status says so (``BenchScore.refusal``), and where what is left to spend covers
+    what the run's own cells say it costs."""
+    async with paid_pass(stores=stores, pass_kind=MeasurementRole.BENCH, at=at, acting=acting) as book:
         asked = cycle_bench(stores, at)
         if asked.refusal is not None:
             held = "" if asked.held_by is None else f" Holder: {asked.held_by}."
@@ -87,6 +95,15 @@ async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) ->
         standing = stores.campaigns.standing_rounds(at.hop, moment=None).rounds
         rounds = [standing[n] for n in sorted(standing)]
         async with open_diagnostic(stores, at) as session:
+            if asked.offer is not None and asked.offer.usd is not None:
+                whole = SendBound(input_tokens=0, output_tokens=0, usd=asked.offer.usd)
+                payer = session.cells_paid_by(session.pipeline_params)
+                if not book.fits(SendAsk(NEXT_CELL, whole, payer)):
+                    raise ConflictError(
+                        f"The final test of {at.hop.campaign_id} costs about {usd_text(asked.offer.usd)}, more than its "
+                        "limit has left, so nothing was sent. Raise the limit, or skip the test.",
+                        next_acts=STOP_REASON_INFO[StopReason.SPEND_BUDGET].next_acts,
+                    )
             origin_sp = session.points.measured(rounds[0].origin)
             clock = LaunchClock(started_at=utcnow_iso(), monotonic=time.monotonic())
             readout = ReadoutProjection(session, sink=None)

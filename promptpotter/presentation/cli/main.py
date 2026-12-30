@@ -31,6 +31,7 @@ from promptpotter.domain.command_payloads import (
     CommandPayload,
     CycleAddressed,
     DeleteAnswersPayload,
+    HeldOutPayload,
     IngestUploadPayload,
     LaunchPayload,
     MintCampaignPayload,
@@ -588,12 +589,11 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         "held-out",
         "cli.commands.measure:cmd_held_out",
         welcome=True,
-        help="Grade the campaign's origin and its selection on the held-out bench rows and bank the headline. It is "
-        "the pass a `bench_trigger: manual` campaign (the default) sends only when asked, on the cycle holding its "
-        "line. Reuses a pass the line already holds; refuses a line with a run in flight, a split holding nothing out "
-        "and a selection already graded — the served status's own answer (the cycle's `facts.bench`). Spends: "
-        "two passes over the bench rows.",
-        args=(ACTIVE_CAMPAIGN,),
+        help="Run the final test: grade the campaign's origin and its selection on the held-out bench rows and bank the "
+        "headline. A run sends it only when asked, by default, and says its price as it ends, each root of a "
+        "comparison its own. Reuses a pass the line already holds; refuses a line with a run in flight, a split holding nothing out and a selection already graded — the served status's own answer "
+        "(the cycle's `facts.bench`). Spends: two passes over the bench rows, none with `--skip`.",
+        args=(ACTIVE_CAMPAIGN, *_model_args(HeldOutPayload, "campaign_id")),
     ),
     Verb(
         "send-traces",

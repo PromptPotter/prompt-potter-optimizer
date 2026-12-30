@@ -151,7 +151,7 @@ def _money_offers(
     on = None if campaign is None else on_campaign(stores, campaign)
     for ask in asks:
         try:
-            lines, held = admit(money, ask, job=None, on=on or OnCampaign(ask.drafted, ask.meter, None), drawn=drawn)
+            lines, held = admit(money, ask, job=None, on=on or OnCampaign(ask.drafted, "bill", None), drawn=drawn)
         except PotterError as refused:
             yield refused
             continue

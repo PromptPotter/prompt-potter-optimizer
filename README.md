@@ -58,7 +58,7 @@ LangGraph, CrewAI, n8n, Dify or plain FastAPI: put it behind these two endpoints
 
 ## Why PromptPotter
 
-- 🎯 **Won't let you fool yourself.** Each round says whether its gain is noise; one command grades the winner on held-out examples.
+- 🎯 **Won't let you fool yourself.** Each round says whether its gain is noise; when the run ends, it offers to grade its winner on held-out examples, at a price you see first.
 - 💸 **Stops paying for losers.** A version that looks lost is cut after a handful of examples.
 - 🔍 **Every number opens down to the call.** The exact input, the answer, the expected answer, paid or replayed.
 - 🔭 **Shows up where you already look.** Name Langfuse or MLflow in `TRACE_VIEWERS` and every round, call, cost and score lands there ([how](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/operations/observability.md)).
@@ -189,7 +189,7 @@ GEPA is ahead on reach: it ships inside DSPy's ecosystem. PromptPotter is also a
 
 - **Parameters only.** Prompts, thresholds, model settings; never model weights or architectures.
 - **It needs a known answer or a checker.** Each example's expected output, or the backend's own grader (Harbor).
-- **In-run scores are not held-out scores.** The number to quote is the winner's score on held-out examples no optimizer saw. A file you upload sets a fifth aside, from 100 rows up; for any other dataset set some aside at the start (`new … --set config.dataset_split.bench=50`). Then ask `python -m promptpotter held-out`.
+- **In-run scores are not held-out scores.** The number to quote is the winner's score on held-out examples no optimizer saw. A file you upload sets a fifth aside, from 100 rows up; for any other dataset set some aside at the start (`new … --set config.dataset_split.bench=50`). The run keeps the money for this test aside, inside your limit, and sends it only when you say so at the end.
 
 </details>
 

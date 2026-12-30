@@ -401,7 +401,7 @@ def setup_rows(
         paid_by,
     ]
     if isinstance(draft.basis, UploadBasis):
-        said = "The search never reads them. Grading on them is a press of its own, so a start costs nothing more."
+        said = "The search never reads them. The run asks them of its start prompt and its winner, out of its budget."
         at, split = "config.dataset_split.bench", config.dataset_split
         title = "Rows kept for the final check"
         campaign.append(_row(at, title, split.bench, off=type(split), required=True, description=said))

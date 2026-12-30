@@ -50,9 +50,12 @@ rows ([`../research/benchmarks.md`](../research/benchmarks.md) § The winner's o
 line that ended without failing and closed no round declared its origin, read as a search that adopted nothing.
 
 **The graded result is the CAMPAIGN's, never a cycle's**: the fold of its line's ledgers. **When passes are
-sent is the campaign's `bench_trigger`; the default (`manual`) sends none**, and a Compare run's `manual` reads `at_end`
-(`initialization/mint.py::run_spec`), over as many held-out rows as a quarter of the budget pays for in every pass
-(`initialization/mint.py::CyclePlan.under`). Where the bench stands is ONE served status every door reads.
+sent is the campaign's `bench_trigger`**: by default (`manual`) only when asked. The run keeps the price of both from
+its search, at what its own cells cost once the origin is measured, over as many held-out rows as a quarter of the
+budget pays for in every pass (`initialization/mint.py::plans_under`). As it ends it says that price and waits for one
+of three answers: run the test (`held-out`), raise the limit and search on, or skip it (`held-out --skip`). Until then
+its result is said as not tested on unseen rows. `at_end` sends the origin's pass at the start and the selection's at
+the end unasked. Where the bench stands is ONE served status every door reads.
 
 ## Rescore-on-load
 
@@ -79,8 +82,9 @@ formula — fork, never swap.
   may replay each other's cells, so a ceiling on the bill would hand whichever arrived second a larger search.
 
 **Either cost lands in a bucket named for who spent it** (`optimizer` / `backend` / `judge` / `diagnostic` /
-`bench`). A bucket is never an exemption: a `bill` ceiling
-counts all five, a `search_incurred` one counts the search kinds alone.
+`bench`). A bucket is never an exemption: every ceiling
+counts all five, the held-out passes included. What compared roots are held equal on is the search's share alone
+(`domain/spend.py::Spend.searched`), read beside the ceiling.
 
 **Two caches, and the word only belongs to one.** A **replay** — our archive answered, nothing billed — is a
 boolean. A **prefix-cache read** — a provider discounted part of the input — is a token count, a SUBSET of the

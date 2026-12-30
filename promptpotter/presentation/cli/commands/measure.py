@@ -65,12 +65,12 @@ logger = logging.getLogger("promptpotter.presentation.cli.held_out")
 async def cmd_held_out(args: argparse.Namespace) -> CommandResult:
     store = args.stores
     campaign_id = args.campaign or launched(store).campaign_id
-    call = CommandCall(HeldOutPayload(campaign_id=campaign_id), door=Door.TERMINAL)
+    call = CommandCall(HeldOutPayload(campaign_id=campaign_id, skip=args.skip), door=Door.TERMINAL)
     dispatcher = CommandDispatcher(store)
     with ctrl_c_cancels(dispatcher, call.command_id):
         sent = await dispatcher.answer(measuring.held_out, call)
     score, graded = sent.result, sent.payload.campaign_id
-    logger.info("held-out: %s -> graded", graded)
+    logger.info("held-out: %s -> %s", graded, score.state)
     said = said_text(bench_said(score, graded))
     # A pass that broke is refused above; one a pause cut answers, and exits as a paused run does.
     code = 0 if score.stop is None else StopOutcome.PAUSED.exit_code
