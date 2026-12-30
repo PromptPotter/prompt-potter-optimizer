@@ -86,6 +86,7 @@ from promptpotter.domain.records.rounds import (
     RoundClosedRecord,
     RoundEnteredRecord,
     RoundProposedRecord,
+    RoundTargetsRecord,
     RoundWarningRecord,
     line_standing,
 )
@@ -246,7 +247,7 @@ class StandingRound:
     labels: int = 0
     # Every arm that walked it, an individual walked in two rounds one of each.
     arms: dict[ArmKey, StandingArm] = field(default_factory=dict)
-    # Every pass no arm walks (a bench pass, an overlap top-up), its rows by the walk fill as an arm's.
+    # Every pass no arm walks (a bench pass, a targets pass), its rows by the walk fill as an arm's.
     passes: dict[tuple[str, MeasurementRole], CellSheet] = field(default_factory=dict)
     # Each proposed arm's gene sources as its proposal filed them; no entry = none filed (unread).
     sources: dict[ArmKey, list[GeneMatch]] = field(default_factory=dict)
@@ -387,6 +388,7 @@ _RoundStep = (
     | LevelSeriesRecord
     | DecisionRecord
     | RoundClosedRecord
+    | RoundTargetsRecord
     | RoundProposedRecord
     | ArmRecord
     | GeneSourcesRecord
@@ -764,6 +766,11 @@ class CycleState:
                 held.treatment = held.treatment or self._ran_under
                 if self.filed_basis is not None and not self.told.restated:
                     held.graded_under = role_ids(self.filed_basis.evaluator)
+            case RoundTargetsRecord(on_targets=on_targets, optimizer_facts=facts):
+                if held.close is None:
+                    raise LookupError(f"round {rnd}'s targets are read on a round that never closed")
+                read = {"on_targets": on_targets, "optimizer_facts": facts}
+                held.close = held.close.model_copy(update=read).landed(self.at_offset)
             case RoundProposedRecord(submitted=True):
                 held.submitted = record
             case RoundProposedRecord():
@@ -897,7 +904,7 @@ class CycleState:
 
 
 # The lines that move which rounds stand: a view of them re-reads the fold at each.
-MOVES_ROUNDS = (RoundEnteredRecord, RoundClosedRecord)
+MOVES_ROUNDS = (RoundEnteredRecord, RoundClosedRecord, RoundTargetsRecord)
 
 
 def moves_index(record: CycleRecord) -> bool:
@@ -911,7 +918,7 @@ class StandingCloses:
     """The rounds a cycle's chain stands, by their closes alone: what a pool drawn on another campaign reads, whose
     cells it never folds."""
 
-    records: ClassVar[RecordClasses] = (CycleMintedRecord, *MOVES_ROUNDS)
+    records: ClassVar[RecordClasses] = (CycleMintedRecord, RoundEnteredRecord, RoundClosedRecord)
 
     def __init__(self) -> None:
         self._standing = StandingRounds({})

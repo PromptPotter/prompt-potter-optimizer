@@ -52,9 +52,6 @@ campaign:
       clamp(0.0 if floored else max(0.0, min(1.0, held_out_lift + 0.5))
       * keep(search_usd_at_most, 0.2, median(search_usd_at_most, rows=origin)))
   display_metric: fitness
-  # Off here and in each seat (`inner_campaign` below): the pass buys winners the origin's questions, and no
-  # election, crown, stop or score reads the answers. The held-out rows say what a winner is worth.
-  origin_panel_cells: 0
   # The bench is the seats a panel declares `held_out` (`defaults.yaml`'s zero split), which the
   # outer search never draws; the origin and each outer adoption are graded on them once.
   bench_trigger: every_adoption
@@ -125,7 +122,6 @@ panel:
     # `demo: 0` is load-bearing: justlogic's own `demo: 50` would open shots. `tolerance` is one
     # tenth of the bench: a lost row or two voids no seat.
     dataset_split: {bench: 100, demo: 0, tolerance: 10}
-    origin_panel_cells: 0
     # The origin's pass and that of the prompt the run ended on, the two `held_out_lift` reads.
     bench_trigger: at_end
     optimization:

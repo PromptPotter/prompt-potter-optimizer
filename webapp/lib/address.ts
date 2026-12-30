@@ -88,8 +88,6 @@ export interface ViewKeys {
   treeFreed: boolean;
   // The bars shown, in served order; `null` is fitness and the elected metric.
   metrics: BenchColumn[] | null;
-  // The overlap reading hidden where a round serves one (`;overlap=off`).
-  overlapHidden: boolean;
   // The cost lane's grain: a round's bill across its band, or each candidate's own (`;cost=candidate`).
   costPerCandidate: boolean;
   // The cost lane docked under the candidates' bars, on their axis (`;spend=docked`).
@@ -103,14 +101,13 @@ export const NO_KEYS: ViewKeys = {
   lens: null,
   treeFreed: false,
   metrics: null,
-  overlapHidden: false,
   costPerCandidate: false,
   costDocked: false,
 };
 
 // The keys a move within the root campaign keeps: the lens and the arrangement.
-export function campaignKeys({ lens, treeFreed, metrics, overlapHidden, costPerCandidate, costDocked }: ViewKeys): ViewKeys {
-  return { ...NO_KEYS, lens, treeFreed, metrics, overlapHidden, costPerCandidate, costDocked };
+export function campaignKeys({ lens, treeFreed, metrics, costPerCandidate, costDocked }: ViewKeys): ViewKeys {
+  return { ...NO_KEYS, lens, treeFreed, metrics,costPerCandidate, costDocked };
 }
 
 // The keys a move from the viewed cycle *here* to *to* keeps: another cycle keeps the campaign's keys,
@@ -217,7 +214,6 @@ export function formatAddress({ subject, views, keys, pins }: Address): string {
   if (keys.lens !== null) named.push(`lens=${encodeURIComponent(keys.lens)}`);
   if (keys.treeFreed) named.push("tree=freed");
   if (keys.metrics !== null) named.push(`metrics=${keys.metrics.join(",")}`);
-  if (keys.overlapHidden) named.push("overlap=off");
   if (keys.costPerCandidate) named.push("cost=candidate");
   if (keys.costDocked) named.push("spend=docked");
   for (const pin of pins) named.push(`pin=${encodeURIComponent(pinText(pin))}`);
@@ -317,7 +313,6 @@ export function parseAddress(hash: string): Address | RefusedAddress {
       if (lens === null) return MALFORMED;
       keys.lens = lens;
     } else if (name === "tree" && value === "freed") keys.treeFreed = true;
-    else if (name === "overlap" && value === "off") keys.overlapHidden = true;
     else if (name === "cost" && value === "candidate") keys.costPerCandidate = true;
     else if (name === "spend" && value === "docked") keys.costDocked = true;
     else if (name === "metrics") {

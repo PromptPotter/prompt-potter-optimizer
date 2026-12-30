@@ -278,29 +278,14 @@ def _verify_rig() -> _VerifyRig:
 
     recorded = keyed(measurements([1.0] * 20))
     fresh = keyed(measurements([1.0, 0.0] * 5, range(100, 110)))
-    # The origin: half the round's cells, none of the fresh ones.
-    c0_rows = keyed([*measurements([0.0, 1.0] * 10), *measurements([0.0] * 10, range(100, 110))])
-    hop = CycleHop(campaign_id="camp", cycle_id="cyc")
-    c0 = ArmName(key=ArmKey("c0"), round=0, label="C0")
 
-    def verified(pass_: VerifyPass, fresh_rows: CellSheet = fresh, recorded: CellSheet = recorded) -> Any:
-        arm = c0 if pass_.arm.round == 0 else pass_.arm
-        pairs = RoundPairs(
-            path=(hop,), instrument_id="bank", dataset_hash=None, measurands=tuple(grade_measurands(_READER))
-        )
-        return verify_reading(
-            pass_,
-            pairs=pairs,
-            fresh=fresh_rows,
-            recorded=recorded,
-            measured=pairs.member(arm.key, recorded.merged(fresh_rows), name=arm, role=None, cut=False, report=10),
-            origin=pairs.member(c0.key, c0_rows, name=c0, role=None, cut=False, report=0),
-        )
+    def verified(pass_: VerifyPass, fresh_rows: CellSheet = fresh) -> Any:
+        return verify_reading(pass_, fresh=fresh_rows, recorded=recorded)
 
     return _VerifyRig(keyed, verified)
 
 
-def test_a_verify_reads_its_fresh_cells_alone_and_pairs_its_lift_over_the_origin() -> None:
+def test_a_verify_reads_its_fresh_cells_alone() -> None:
     rig = _verify_rig()
     verify = rig.verified(_banked())
     assert verify.fresh.fitness is not None and verify.recorded.fitness is not None
@@ -308,25 +293,19 @@ def test_a_verify_reads_its_fresh_cells_alone_and_pairs_its_lift_over_the_origin
     assert verify.recorded.fitness.value == pytest.approx(1.0)
     assert verify.fitness_difference is not None
     assert verify.fitness_difference.value == pytest.approx(-0.5)
-    pair = verify.vs_origin
-    assert pair.state is ReadingState.READ
-    assert (verify.fresh.n, verify.recorded.n, pair.coverage.scored) == (10, 20, 30)
-    assert pair.headline.estimate.value == pytest.approx(0.5), (
-        "paired per cell both scored, never the difference of two rates over different cells"
-    )
-    # Rows: the pass, its fresh hits of n (else the rig's 5/10) → held, and its pair over the origin.
-    for banked, fresh, held, vs_origin, why in (
-        (_banked(), None, False, ReadingState.READ, "the recorded level sits above the fresh band: the claim fell"),
-        (_banked(), (10, 10), True, ReadingState.READ, "a fresh band reaching the recorded level holds"),
-        (_banked(), (14, 20), False, ReadingState.READ, "14/20 against 20/20 is Fisher's p 0.020, overlapping bands"),
-        (_banked(), (19, 20), True, ReadingState.READ, "19/20 fresh against 20/20 recorded holds"),
-        (_banked("hard"), None, None, ReadingState.READ, "hard picks sit below the level: no verdict from the level"),
-        (_banked(round_num=0), None, False, ReadingState.SAME_INDIVIDUAL, "the origin has nothing to be lifted over"),
+    assert (verify.fresh.n, verify.recorded.n) == (10, 20)
+    # Rows: the pass, its fresh hits of n (else the rig's 5/10) → held.
+    for banked, fresh, held, why in (
+        (_banked(), None, False, "the recorded level sits above the fresh band: the claim fell"),
+        (_banked(), (10, 10), True, "a fresh band reaching the recorded level holds"),
+        (_banked(), (14, 20), False, "14/20 against 20/20 is Fisher's p 0.020, overlapping bands"),
+        (_banked(), (19, 20), True, "19/20 fresh against 20/20 recorded holds"),
+        (_banked("hard"), None, None, "hard picks sit below the level: no verdict from the level"),
     ):
         hits, n = fresh or (0, 0)
         fell = rig.keyed(measurements([1.0] * hits + [0.0] * (n - hits), range(100, 100 + n)))
         verify = rig.verified(banked) if fresh is None else rig.verified(banked, fell)
-        assert (verify.held, verify.vs_origin.state) == (held, vs_origin), why
+        assert verify.held == held, why
 
 
 def test_an_individuals_cells_are_one_set_its_later_reading_standing() -> None:

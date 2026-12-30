@@ -1224,7 +1224,7 @@ async def run_upgraded(optimizer: str, workspace: Path, *, rows: int) -> None:
 def mixed_panel(stores: Stores, dataset: str, benchmarks: tuple[str, ...]) -> None:
     """The fixture's panel as a source recipe would materialize it into the tenant tier, two search
     seats on each of *benchmarks*: a round's draw spreads over them, its walk interleaves them
-    (`members.py::AdaptiveQueue.draw`) and the origin panel seats each, as no one-benchmark panel can."""
+    (`members.py::AdaptiveQueue.draw`), as no one-benchmark panel can."""
     definition = read_dataset_definition(resolve_dataset(stores.dataset_roots, dataset))
     if definition is None or definition.panel is None:
         raise KeyError(f"{dataset} owns no panel")
@@ -1956,12 +1956,6 @@ ROUND: Pick = {
     "round": "round",
     "election": One("election", ELECTION),
     "health": {"grade": "health.grade", "cause": "health.cause"},
-    "origin_panel": One("origin_panel", {
-        "positions": "positions",
-        "lead": One("lead", PAIR),
-        "earlier": Each("earlier", PAIR),
-        "triggered": Each("triggered", {"trigger": "trigger", "reading": One("reading", PAIR)}),
-    }),
     "arms": Each("arms", {
         "state": "state", "role": "role", "reason": "reason.kind",
         "eliminated": "reason.elimination.reason", "eliminated_at": "reason.elimination.context.gate",

@@ -1,26 +1,15 @@
 from collections.abc import Callable, Iterable, Sequence
-from typing import Literal, NamedTuple
+from typing import NamedTuple
 
 from pydantic import Field, computed_field
 
 from promptpotter.domain.arms import ArmPosition, Concluded, arm_name
-from promptpotter.domain.bench import COST_ABSENCE_WORDS, LiftCost
 from promptpotter.domain.cycle_paths import ArmKey
-from promptpotter.domain.money_text import METERED_FIGURE_WORDS, usd_text
-from promptpotter.domain.opt_search_point import OptSearchPoint
-from promptpotter.domain.paired_reading import (
-    READING_STATE_INFO,
-    ArmName,
-    PairedReading,
-    ReadingState,
-    RoundArm,
-    lift_versus,
-)
+from promptpotter.domain.money_text import usd_text
+from promptpotter.domain.paired_reading import ArmName, RoundArm
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import Reelection, RoundAdvance, RoundEnding, StallEffect
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.domain.units import UNIT_FORMATS, lift_text
-from promptpotter.shared.clock import duration_words
 
 
 def closed_after_origin(rounds: Sequence[int]) -> int:
@@ -38,19 +27,6 @@ def rounds_without_advance(rounds: Sequence[Round]) -> int:
             case StallEffect.SKIPS:
                 pass
     return depth
-
-
-class LineStep(NamedTuple):
-    """``opt_sp`` re-measures the member: another arm's prompt would read under this one's label."""
-
-    arm: ArmName
-    opt_sp: OptSearchPoint
-
-
-def best_line(rounds: Sequence[Round]) -> list[LineStep]:
-    """The declared picks, never a high-water of each round's composite: those sat different rows."""
-    individuals = {head.individual.id: head.individual for rr in rounds for head in (rr.head,)}
-    return [LineStep(arm=arm, opt_sp=individuals[arm.key]) for arm in pick_line(rounds)]
 
 
 def pick_line(rounds: Sequence[Round]) -> list[ArmName]:
@@ -134,96 +110,14 @@ def lift_levels(rounds: Iterable[Round]) -> LiftLevels:
 
 
 class LineOutlay(FrozenModel):
-    """What the line had paid when a round closed, stamped by its close: the denominators of its climb."""
+    """What the line had paid when a round closed, stamped by its close."""
 
     search_usd: float | None
     worked_s: float | None
 
 
-type ClimbKey = Literal["lift_per_usd", "lift_per_candidate", "time_per_lift"]
-
-
-class ClimbRate(NamedTuple):
-    """``value`` is ``None`` where its denominator is absent or zero; ``sub`` says which."""
-
-    key: ClimbKey
-    label: str
-    per: str
-    value: str | None
-    sub: str
-
-
-class Climb(NamedTuple):
-    """The selection's measured lift over C0 (`vs_origin`), priced by what the line paid. Its lift over the pick it displaced is its
-    crowning round's `Election.crown`."""
-
-    candidate: str
-    lift: str
-    over_origin: str
-    measurand: str
-    rates: list[ClimbRate]
-
-    @property
-    def line(self) -> str:
-        """The lead line: who, the lift as named, every rate (an absent one as `—` with its reason)."""
-        return f"{self.candidate}: {self.lift} {self.over_origin} · " + " · ".join(
-            f"— {rate.per} ({rate.sub})" if rate.value is None else f"{rate.value} {rate.per}" for rate in self.rates
-        )
-
-
-def _climb(standing: RunStanding) -> Climb | None:
-    tested = standing.candidates_tested
-    pair = standing.vs_origin
-    if pair.state is not ReadingState.READ:
-        return None
-    lift, measurand = pair.headline.estimate.value, pair.headline.measurand
-    unit = measurand.unit
-    fmt = UNIT_FORMATS[unit]
-    gained = fmt.scale * lift
-    usd, worked = standing.search_usd, standing.worked_s
-    cost = LiftCost.of(lift, usd)
-    if cost.absent is not None:
-        searched = COST_ABSENCE_WORDS[cost.absent]
-    else:
-        assert usd is not None, "a lift priced per dollar names what the search incurred"
-        searched = f"{usd_text(usd)} {METERED_FIGURE_WORDS['searched']}"
-    return Climb(
-        candidate=standing.selection_name,
-        lift=lift_text(lift, unit),
-        over_origin=lift_versus("origin", pair.cell_set),
-        measurand=measurand.name,
-        rates=[
-            ClimbRate(
-                "lift_per_usd",
-                "Lift per search $",
-                "per $",
-                None if cost.lift_per_usd is None else lift_text(cost.lift_per_usd, unit),
-                searched,
-            ),
-            ClimbRate(
-                "lift_per_candidate",
-                "Lift per candidate",
-                "per candidate",
-                lift_text(lift / tested, unit) if tested else None,
-                f"{tested} tested",
-            ),
-            ClimbRate(
-                "time_per_lift",
-                f"Time per {fmt.lift_name}",
-                f"per {fmt.lift_name}",
-                duration_words(worked / gained) if worked and gained > 0 else None,
-                "no lift to time"
-                if gained <= 0
-                else "no launch's clock parsed"
-                if worked is None
-                else f"{duration_words(worked)} worked",
-            ),
-        ],
-    )
-
-
 class RunStanding(FrozenModel):
-    """Where the run stands after a round: its selection and how it reads against C0, off the line's closes alone."""
+    """Where the run stands after a round, off the line's closes alone."""
 
     rounds_without_advance: int
     selection: ArmName | None = Field(description="The declared pick, as first measured; null before round 0 closes.")
@@ -231,7 +125,7 @@ class RunStanding(FrozenModel):
         description="How a layer re-elected `selection`; null where its selector did."
     )
     changes: str = Field(description="What `selection` changed, in its proposer's words; empty on the origin.")
-    vs_origin: PairedReading = Field(description="`selection` (`b`) over C0 (`a`): the newest origin-panel reading.")
+    full_marks: int | None = Field(description="The rows `selection` got all right as it was elected, else null.")
     rounds_closed: int = Field(description="Rounds closed AFTER the origin — the unit a rounds cap counts.")
     improved: int = Field(description="Of those, how many PROMOTED an arm: a bare point estimate, never a result.")
     advanced: int = Field(description="Of those, how many crowns cleared the adopted on their draw; never summed.")
@@ -246,33 +140,8 @@ class RunStanding(FrozenModel):
 
     @property
     def selection_name(self) -> str:
-        """Who the selection is, without its rates: a figure beside the lift that carries them."""
         pick = self.selection
         return "nothing selected" if pick is None else f"{pick.label} (round {pick.round})"
-
-    @property
-    def score_line(self) -> str:
-        """Both rates on the origin panel, or why there is no pair: the line beneath the climb."""
-        pair = self.vs_origin
-        if pair.state is not ReadingState.READ:
-            return READING_STATE_INFO[pair.state].sentence
-        return f"{pair.headline.against(pair.a.label)} on {pair.coverage.scored} origin-panel cells"
-
-    @property
-    def lead(self) -> str:
-        """The climb, else who alone: `score_line` beside it says why no lift was read."""
-        return self.selection_name if (climb := self.climb) is None else climb.line
-
-    @property
-    def lead_line(self) -> str:
-        """The ONE text reading of the standing: `lead`, then `score_line`."""
-        return self.lead if self.selection is None else f"{self.lead} — {self.score_line}"
-
-    @property
-    def climb(self) -> Climb | None:
-        """The selection's lift over C0 per search dollar, per candidate and per worked time; ``None`` with no pair:
-        `score_line` says why."""
-        return _climb(self)
 
     @classmethod
     def after(cls, rounds: Sequence[Round], *, outlay: LineOutlay) -> RunStanding:
@@ -280,25 +149,14 @@ class RunStanding(FrozenModel):
         picked = [key for rr in rounds if (key := rr.election.selected) is not None]
         chosen = picked[-1]
         arms: dict[str, ArmName] = {arm.key: arm for arm in pick_line(rounds)}
-        vs_origin = next(
-            (
-                reading
-                for rr in reversed(rounds)
-                if rr.round >= declared.round
-                for reading in (rr.origin_panel.lead, *rr.origin_panel.earlier)
-                if reading.state is ReadingState.READ and reading.b.address.individual_id == chosen
-            ),
-            declared.origin_panel.lead,
-        )
         after_origin = [rr for rr in rounds if rr.round > 0]
+        level = None if declared.fold is None else declared.fold.role("fitness")
         return cls(
+            full_marks=level.n if level is not None and level.value >= 1.0 else None,
             rounds_without_advance=rounds_without_advance(rounds),
             selection=arms[chosen],
             reelection=next(rr.election.reelection for rr in reversed(rounds) if rr.election.selected == chosen),
-            changes=""
-            if vs_origin.state is ReadingState.SAME_INDIVIDUAL
-            else declared.arms[chosen].changes_description,
-            vs_origin=vs_origin,
+            changes="" if arms[chosen].round == 0 else declared.arms[chosen].changes_description,
             rounds_closed=closed_after_origin([rr.round for rr in rounds]),
             improved=sum(1 for rr in after_origin if rr.improved),
             advanced=sum(1 for rr in after_origin if rr.election.advance is RoundAdvance.ADVANCED),

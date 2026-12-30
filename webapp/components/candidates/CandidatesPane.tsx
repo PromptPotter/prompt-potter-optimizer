@@ -7,7 +7,7 @@ import { CandidatesToolbar } from "./CandidatesToolbar";
 import { FreedForest } from "./FreedForest";
 import { useCandidateBars } from "./useCandidateBars";
 import { Empty, Loading, Pane, Plot, ReadState, Said, SideDock } from "@/components/ui";
-import { barLevel, candidatesAt, CROWN, cycleAt, electedColumns, overlapRung, primaryMetric, roundLabel, shownMetrics } from "@/lib/derivations";
+import { barLevel, candidatesAt, CROWN, cycleAt, electedColumns, primaryMetric, roundLabel, shownMetrics } from "@/lib/derivations";
 import { PLACEHOLDER } from "@/lib/format";
 import { plotAxis } from "@/lib/plot-axis";
 import { LensEditor } from "@/components/criterion/Criterion";
@@ -21,7 +21,6 @@ import type { CandidateBar } from "@/lib/types";
 import type { HierarchyCycle, LensFork, LensShift } from "@/lib/api/types";
 import { failureOf } from "@/lib/hooks/useRead";
 import { FitnessRankSummary } from "./FitnessRankSummary";
-import { OverlapTriggers } from "./OverlapTriggers";
 import { SampleSetControl } from "./SampleSetControl";
 import { cx } from "@/lib/cx";
 import { LINEAGE_WARMING, useViewedCycle, useViewedLineage } from "@/lib/state/lineage";
@@ -118,7 +117,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   const keys = useKeys();
   const overlay = useViewedLineage();
   const bars = useCandidateBars(overlay.index);
-  const { views, areCycles, viewedNode, overlap, picked } = bars;
+  const { views, areCycles, viewedNode, picked } = bars;
   // The drawn campaign's own (`campaignOf`), as its lanes are: an inner run's panel is not its outer's.
   const maskOpen = useViewState(overlay.tree?.address ?? null, "maskOpen");
   const showCache = useDevice("showCache");
@@ -165,17 +164,15 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   }, [lensFork, views]);
   // Each arm with a cell out, as its own line row says: arms racing abreast pulse together.
   const inFlight = useMemo(() => views.flatMap((v, i) => (v.reading && v.open_cells.length > 0 ? [i] : [])), [views]);
-  const rung = overlapRung(keys, bars);
   const { compared } = dash;
-  const shared = compared.positions.length;
-  const overlapBasis = compared.left_out.length ? `${shared} of ${shared + compared.left_out.length}` : `${shared}`;
+  const shared = compared && [compared.positions.length, compared.positions.length + compared.left_out.length];
+  const overlapBasis = shared && [...new Set(shared)].join(" of ");
   const seriesCtx = useMemo(
     () => ({
       metrics,
       // `lens_value` is served under a lens alone.
       showMask: maskOpen && keys.lens !== null && answered,
       showCache,
-      showOverlap: rung > 0,
       picked,
       views,
       overlapBasis,
@@ -183,7 +180,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
       elected,
       parts,
     }),
-    [metrics, maskOpen, keys.lens, answered, showCache, rung, picked, views, overlapBasis, dash.bench_line_n, elected, parts],
+    [metrics, maskOpen, keys.lens, answered, showCache, picked, views, overlapBasis, dash.bench_line_n, elected, parts],
   );
   // The one x-axis, a slot a bar: the cycle's line, then the inner runs it holds, which hold no round,
   // so a round's band stays one.
@@ -244,10 +241,9 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
       {/* Freed, the tree leaves the bars a row of their own: they take the row's width. */}
       <div className={cx("fitness-body", (treeFreed || maskOpen) && "box-full", maskOpen && "mask-open")}>
         {keys.samples != null && !areCycles && (
-          <SampleSetControl rounds={bars.history} universe={bars.sampleUniverse} leftOut={compared.left_out} overlap={overlap} unit={dash.measured_unit} />
+          <SampleSetControl rounds={bars.history} universe={bars.sampleUniverse} leftOut={compared?.left_out ?? []} unit={dash.measured_unit} />
         )}
-        {overlap != null && !areCycles && !picked && <OverlapTriggers overlap={overlap} />}
-        {picked && compared.said && <Said {...compared.said} />}
+        {picked && compared?.said && <Said {...compared.said} />}
         <div className="fitness-chart-wrap">
           {/* Lanes with no reading to draw say so, never stand blank (I1). */}
           {views.every((v) => v.reading === null) && (

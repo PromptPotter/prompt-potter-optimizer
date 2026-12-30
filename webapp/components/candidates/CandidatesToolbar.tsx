@@ -21,12 +21,11 @@ import { exportText, exportUrl } from "@/lib/api/campaign-reads";
 import {
   BENCH_COLUMN_INFO,
   EXPORT_TIER_INFO,
-  READING_STATE_INFO,
   type ServedDashboard,
 } from "@/lib/api/types";
 import { wordRows } from "@/lib/api/words";
 import { samePin } from "@/lib/address";
-import { electedColumns, overlapReads, overlapRung, shownMetrics, toggledMetrics } from "@/lib/derivations";
+import { electedColumns, shownMetrics, toggledMetrics } from "@/lib/derivations";
 import { useServedCriterion } from "@/lib/hooks/useServedCriterion";
 import { fitnessLens, lensOf, type ServedScoring } from "@/lib/state/scoring-mask";
 import { useViewedCycle, useViewedLineage } from "@/lib/state/lineage";
@@ -53,7 +52,7 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
   const keys = useKeys();
   const { lens } = keys;
   const { tree, readUnder } = useViewedLineage();
-  const { overlap, areCycles, picked, sampleUniverse, viewedNode } = bars;
+  const { areCycles, picked, sampleUniverse, viewedNode } = bars;
   const pick = usePick();
   const pins = usePins();
   const served = useServedCriterion();
@@ -64,26 +63,11 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
   const metrics = shownMetrics(keys.metrics, dash.display_metric);
   const elected = electedColumns(useViewedCycle()?.facts);
   const replayed = dash.line_replayed;
-  const rung = overlapRung(keys, bars);
-  // Off the served reading, not the views, which null `overlap` for everyone off the set.
-  const hasOverlap = overlapReads(overlap) && !areCycles;
-  const stepOverlap = () => {
-    if (rung === 2) setViewKeys({ samples: null, overlapHidden: true });
-    else if (rung === 1 || !hasOverlap)
-      setViewKeys({ samples: overlap?.positions.length ? overlap.positions : sampleUniverse, overlapHidden: false });
-    else setViewKeys({ overlapHidden: false });
-  };
+  const picking = keys.samples != null && !areCycles;
   // The pick under the viewed samples is the pin this toggle writes; a candidate takes no lens
   // (`cycle_paths.py::Subject.parse` refuses one off a cycle).
   const pickPin = pick && { address: pick, lens: null, samples: keys.samples?.length ? keys.samples : null };
   const pinned = !!pickPin && pins.some((p) => samePin(p, pickPin));
-  const overlapNext = [
-    hasOverlap
-      ? "Read C0 and each new best since on the one set of cells all of them answered. The bars beside it stay on each candidate's own cells."
-      : `Pick a set of cells and read every candidate that answered all of it on that one basis.${overlap == null ? "" : ` On the origin panel: ${READING_STATE_INFO[overlap.lead.state].label}. ${READING_STATE_INFO[overlap.lead.state].sentence}`}`,
-    "Choose which cells the overlap bars are read on — any round's set, or your own pick.",
-    "Hide the overlap bars and drop the picked set.",
-  ];
 
   return (
     <>
@@ -120,24 +104,20 @@ export function CandidatesToolbar({ dash, bars, drilled }: { dash: ServedDashboa
         ))}
         <HoverCard
           content={
-            areCycles ? "Bars are runs: open one to compare its candidates" : overlapNext[rung]
+            areCycles
+              ? "Bars are runs: open one to compare its candidates"
+              : picking
+                ? "Drop the picked set."
+                : "Pick a set of cells and read every candidate that answered all of it on that one basis."
           }
         >
           <Chip
             icon
-            on={rung > 0}
-            ink={rung === 2 ? "var(--color-new)" : "var(--color-overlap)"}
-            disabled={areCycles || (!hasOverlap && sampleUniverse.length === 0)}
-            ariaLabel={
-              rung === 2
-                ? "Choosing which cells the overlap bars are read on; press to turn them off"
-                : rung === 1
-                  ? "Overlap shown — press to choose its cells"
-                  : hasOverlap
-                    ? "Show the overlap reading — the adopted line on one shared set of cells"
-                    : "Pick a set of cells to read the candidates on"
-            }
-            onClick={stepOverlap}
+            on={picking}
+            ink="var(--color-new)"
+            disabled={areCycles || sampleUniverse.length === 0}
+            ariaLabel="Read the candidates on a picked set of cells"
+            onClick={() => setViewKeys({ samples: picking ? null : sampleUniverse })}
           >
             ∩
           </Chip>

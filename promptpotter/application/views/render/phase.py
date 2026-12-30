@@ -15,7 +15,6 @@ from promptpotter.application.views.render.primitives import (
     _table,
     fmt_coverage,
     level_lines,
-    overlap_series,
     part_column,
     render_pipeline_overlay,
 )
@@ -141,9 +140,6 @@ def round_verdict_basis(round_result: Round) -> list[str]:
             + (", stopped before covering the adopted's cells" if stop else "")
             + f"  |  {verdict}"
         )
-
-    # The ONLY line two rounds can be differenced on: every other number is read on the subset this round bought.
-    lines.append(f"overlap ({overlap_series(round_result.origin_panel)})")
     return lines
 
 
