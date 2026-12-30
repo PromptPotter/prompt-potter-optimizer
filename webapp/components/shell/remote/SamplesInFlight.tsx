@@ -61,7 +61,7 @@ export function SamplesInFlight({ cmd }: { cmd: RemoteCommand }) {
             className="val remote-spend-warn"
             content={`Each call out holds part of the ceiling${
               la.cell_reserve_usd_text != null ? `, ${la.cell_reserve_usd_text} here` : ""
-            }, so once the ceiling cannot hold another the walk runs one at a time — whatever depth is armed. Raise the budget below to widen it.`}
+            }, so once the ceiling cannot hold another, none goes out until one is back, whatever is pressed. Raise the budget below to widen it.`}
           >
             {la.affordable}
           </Term>
