@@ -3,7 +3,6 @@ import type { ReadDescriptor } from "../read-cache";
 import {
   type HealthResponse,
   READ_ROUTES,
-  type CommandPayloads,
   type ReadAnswers,
   type ReadKind,
   type ReadQueries,
@@ -23,16 +22,7 @@ export type ReadInputs<K extends ReadKind> = Record<SlotsOf<(typeof READ_ROUTES)
   [F in keyof QueryOf<K>]: QueryOf<K>[F] | (object extends Pick<QueryOf<K>, F> ? null | undefined : never);
 };
 
-// The body of each read whose subject exists nowhere on disk yet: a press asked as its form holds it, nothing started.
-interface ReadAsks {
-  "start-preview": CommandPayloads["mint-campaign"];
-}
-
-type ReadArgs<K extends ReadKind> = K extends keyof ReadAsks
-  ? [inputs: ReadInputs<K>, ask: ReadAsks[K]]
-  : object extends ReadInputs<K>
-    ? [inputs?: ReadInputs<K>]
-    : [inputs: ReadInputs<K>];
+type ReadArgs<K extends ReadKind> = object extends ReadInputs<K> ? [inputs?: ReadInputs<K>] : [inputs: ReadInputs<K>];
 
 // A read's address: its served route with each slot percent-encoded whole, then its query sorted by name, a
 // list repeated in the order given.
@@ -73,15 +63,15 @@ type AnswerOf<K extends keyof ReadAnswers> =
   | (K extends keyof typeof KINDS ? ((typeof KINDS)[K] extends typeof gone ? null : never) : never);
 
 // A served read by its kind: revalidated by the ETag its last answer carried, and standing on what that answer
-// said it folded, which no line here names. A `POST` row's body is a part of its id.
+// said it folded, which no line here names.
 export function read<K extends keyof ReadAnswers>(kind: K, ...args: ReadArgs<K>): ReadDescriptor<AnswerOf<K>> {
-  const [inputs = {} as ReadInputs<K>, ask] = args as [ReadInputs<K>?, object?];
-  const url = readUrl(kind, inputs);
+  const [inputs = {} as ReadInputs<K>] = args;
+  const id = readUrl(kind, inputs);
   const own: Partial<Record<ReadKind, object>> = KINDS;
   return {
-    id: ask === undefined ? url : `${url}\x1f${JSON.stringify(ask)}`,
+    id,
     kind,
-    load: (signal, etag) => door.ask(url, etag, signal, ask),
+    load: (signal, etag) => door.ask(id, etag, signal),
     ...own[kind],
   };
 }

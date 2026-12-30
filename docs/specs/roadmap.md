@@ -659,6 +659,8 @@ routing before the library grows.
   **Decided 2026-12-04:** built as [`webapp-v2.md`](webapp-v2.md)'s view model, its first closure.
   **Closes when** an arrangement survives a reload on a phone and a desktop.
 - **Run card:** the chat's sample walk alone. Owed: the round that changed each key ("changed in C7.3").
+- **Stage page:** `/stage/`, linked in Preferences, shows the followed run's name, climb and three figures in large
+  type; meant as the demo view, and unfinished.
 - **Lineage strip at hundreds of rounds:** the plot reads one point per round by default ("Every
   candidate" in the card's menu reverses it) and drops its per-point marks below a dot's width, but the
   paired dendrogram still draws a dot per point, so 300 rounds pile into one bar under the axis.

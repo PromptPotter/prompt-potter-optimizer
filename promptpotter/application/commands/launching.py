@@ -54,7 +54,14 @@ from promptpotter.application.jobs.launcher.admission import (
 )
 from promptpotter.application.jobs.launcher.opening import Opening, supersede_parent, untaken_parent
 from promptpotter.application.jobs.reaper import sweep
-from promptpotter.application.pipeline_resolve import cycle_config, draft_pipeline, draft_source, source_served
+from promptpotter.application.pipeline_resolve import (
+    copied_start,
+    cycle_config,
+    draft_pipeline,
+    draft_source,
+    edited_prompts,
+    source_served,
+)
 from promptpotter.application.preflight import refuse_unreachable
 from promptpotter.application.runner.entry import JobAct
 from promptpotter.application.scoring.sample_measurement import point_bound
@@ -386,8 +393,14 @@ def start_of(
     if isinstance(payload, StartCheckinPayload):
         # Named for its queue by a draft's label alone (`DraftFile.dataset_name`); every decision reads the draft.
         draft = owned_draft(stores, payload.draft_id)
-        draft_source(stores, draft)
+        source = draft_source(stores, draft)
         holder, asks = CampaignLaunch(draft.dataset_name, slot), draft.start
+        copied = copied_start(stores, draft, source.dataset)
+        edited = draft.config or draft.fixed_answers is not None or len(asks.roots) != 1 or asks.roots[0].lays
+        if copied is not None and not (edited or edited_prompts(draft, copied)):
+            # Nothing it holds was changed: its source again, whole, as a mint that names it asks.
+            roots = [asks.roots[0].model_copy(update={"from_": copied.came_from})]
+            asks = MintCampaignPayload(dataset_name=draft.dataset_name, **{**dict(asks), "roots": roots})
     else:
         name = payload.dataset_name if documents else offered_dataset(stores, payload.dataset_name).name
         holder, asks = CampaignLaunch(name, slot), payload
