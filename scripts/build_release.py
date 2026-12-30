@@ -40,7 +40,6 @@ def main() -> int:
         action="store_true",
         help="ship without the dashboard (headless install); otherwise a missing webapp/out is an error",
     )
-    parser.add_argument("--stage-only", action="store_true", help="stage the asset trees but do not invoke `uv build`")
     args = parser.parse_args()
 
     if args.no_webapp:
@@ -57,8 +56,6 @@ def main() -> int:
     else:
         print(f"webapp    : {stage_webapp()} files -> {_WEBAPP_DST.relative_to(_REPO)}")
 
-    if args.stage_only:
-        return 0
     _clear_build_state()
     code = subprocess.run(["uv", "build", "--wheel"], cwd=_REPO, check=False).returncode
     return code or _verify_wheel(expect_webapp=not args.no_webapp)

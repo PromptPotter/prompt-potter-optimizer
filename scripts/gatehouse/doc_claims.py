@@ -1,12 +1,9 @@
 """The `doc-claims` check: every `path::symbol`, `§ Heading`, link and probe a doc states, against the tree."""
 
 import ast
-import fnmatch
 import os
 import posixpath
 import re
-import tomllib
-import urllib.parse
 from collections.abc import Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from functools import cache
@@ -18,7 +15,6 @@ from processes import REPO, Outcome, git, replace_changed
 
 from gatehouse.prose import BACKTICKED, FENCE, working_files
 from gatehouse.selection import Selection
-from promptpotter.domain.campaign_config import CampaignConfig
 
 # A paper, a peer's write-up or released history cites code that is not ours to keep.
 _CLAIM_DOCS = ("*.md", ":!paper/", ":!docs/research/", ":!CHANGELOG.md")
@@ -30,7 +26,7 @@ _SYMBOL_CLAIM = re.compile(
     r"::((?:--)?[A-Za-z_][\w.*-]*[\w*])(?![\w.*-]*\{)"
 )
 _PROBE_OPENS = re.compile(r"<!--\s*probe:")
-_PROBE = re.compile(r'<!--\s*probe:\s*(git grep -cE "([^"]+)" -- (\S+) (==|<=|>=) (\d+))\s*-->')
+_PROBE = re.compile(r'<!--\s*probe:\s*(git grep -cE "([^"]+)" -- (\S+) (==|<=) (\d+))\s*-->')
 # Git's ERE runs in bounded time except through a back-reference.
 _BACKREFERENCE = re.compile(r"\\[1-9]")
 # Past four counts at once the probes finish no sooner and the job's peak doubles.
@@ -39,28 +35,15 @@ _PROBE_WIDTH = 4
 
 @cache
 def _defined(path: Path) -> frozenset[str]:
-    """Dotted names a module binds: its defs, classes and assignments, a class's own `self.x`.
-
-    A class also binds what its in-file bases bind, and a union alias what its members bind.
-    """
+    """Dotted names a module binds: its defs, classes and assignments."""
     names: set[str] = set()
-    heirs: dict[str, set[str]] = {}  # an in-file class or union alias → the names it inherits from
 
     def scope(body: list[ast.stmt], prefix: str) -> None:
         for node in body:
             if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
                 names.add(prefix + node.name)
                 if isinstance(node, ast.ClassDef):
-                    heirs[prefix + node.name] = {b.id for b in node.bases if isinstance(b, ast.Name)}
                     scope(node.body, f"{prefix}{node.name}.")
-                    names.update(
-                        f"{prefix}{node.name}.{sub.attr}"
-                        for sub in ast.walk(node)
-                        if isinstance(sub, ast.Attribute)
-                        and isinstance(sub.ctx, ast.Store)
-                        and isinstance(sub.value, ast.Name)
-                        and sub.value.id == "self"
-                    )
             elif isinstance(node, ast.Assign | ast.AnnAssign | ast.TypeAlias):
                 targets = (
                     node.targets
@@ -68,23 +51,10 @@ def _defined(path: Path) -> frozenset[str]:
                     else [node.target if isinstance(node, ast.AnnAssign) else node.name]
                 )
                 names.update(prefix + n.id for t in targets for n in ast.walk(t) if isinstance(n, ast.Name))
-                if not prefix and isinstance(node.value, ast.BinOp) and len(targets) == 1:
-                    members = {n.id for n in ast.walk(node.value) if isinstance(n, ast.Name)}
-                    heirs.update((n.id, members) for n in ast.walk(targets[0]) if isinstance(n, ast.Name))
             elif isinstance(node, ast.If | ast.Try):
                 scope(node.body, prefix)
 
     scope(ast.parse(path.read_text(encoding="utf-8")).body, "")
-    grew = True
-    while grew:
-        inherited = {
-            f"{heir}.{name.partition('.')[2]}"
-            for heir, bases in heirs.items()
-            for name in names
-            if name.partition(".")[0] in bases and "." in name
-        }
-        grew = not inherited <= names
-        names |= inherited
     return frozenset(names)
 
 
@@ -96,117 +66,34 @@ def _key_path(node: object, keys: Sequence[str]) -> bool:
     return True
 
 
-def _schema_admits(node: dict[str, Any], keys: Sequence[str], schemas: dict[str, Any]) -> bool:
-    """An open mapping, or a value of no declared type, admits every path below it."""
-    if "$ref" in node:
-        return _schema_admits(schemas[node["$ref"].rpartition("/")[2]], keys, schemas)
-    if "anyOf" in node:
-        return any(_schema_admits(branch, keys, schemas) for branch in node["anyOf"])
-    if not keys or not node:
-        return True
-    if keys[0] in node.get("properties", {}):
-        return _schema_admits(node["properties"][keys[0]], keys[1:], schemas)
-    extra = node.get("additionalProperties", False)
-    return extra is True or (isinstance(extra, dict) and _schema_admits(extra, keys[1:], schemas))
-
-
 def _in_any_dataset(symbol: str) -> bool:
-    """The `pipeline` section, a key the definition every `dataset.yaml` is laid over holds, or
-    `campaign`'s model declares; a node template is its connector's, not this file's."""
-    keys = symbol.split(".")
-    campaign = CampaignConfig.model_json_schema()
-    return (
-        keys == ["pipeline"]
-        or _key_path(_document(REPO / "promptpotter/assets/datasets/defaults.yaml"), keys)
-        or (keys[0] == "campaign" and _schema_admits(campaign, keys[1:], campaign["$defs"]))
-    )
+    """The `pipeline` section, or a key the definition every `dataset.yaml` is laid over holds."""
+    defaults = _document(REPO / "promptpotter/assets/datasets/defaults.yaml")
+    return symbol == "pipeline" or _key_path(defaults, symbol.split("."))
 
 
-def _word(segment: str) -> str:
-    stem = re.escape(segment.rstrip("*"))
-    return rf"(?P<name>{stem}[\w-]*)" if segment.endswith("*") else rf"(?P<name>{stem})(?![\w-])"
-
-
-_TS_MODIFIERS = r"(?m)^[ \t]*(?:(?:export|default|declare|abstract|async)[ \t]+)*"
-_TS_DECLARES = _TS_MODIFIERS + r"(?:function\*?|const|let|class|interface|type|enum)[ \t]+"
-_TS_TYPES = re.compile(_TS_MODIFIERS + r"(?:class|interface)[ \t]+\w+")
-_TS_MEMBER = (
-    r"(?m)^[ \t]*(?:(?:public|private|protected|readonly|static|abstract|override|async|get|set)"
-    r"[ \t]+)*{}[ \t]*[?!]?[ \t]*(?:[:(<=,;]|$)"
+_TS_DECLARES = (
+    r"(?m)^[ \t]*(?:(?:export|default|declare|abstract|async)[ \t]+)*"
+    r"(?:function\*?|const|let|class|interface|type|enum)[ \t]+"
 )
-
-
-def _ts_block(text: str, at: int, stops: str) -> tuple[int, int] | None:
-    """The brace block opening past *at* before any of *stops*, as the span inside its braces."""
-    opened = re.compile(rf"[^{{{stops}]*\{{").match(text, at)
-    if opened is None:
-        return None
-    depth = 1
-    for end in range(opened.end(), len(text)):
-        depth += {"{": 1, "}": -1}.get(text[end], 0)
-        if depth == 0:
-            return opened.end(), end
-    return None
-
-
-def _ts_members(text: str, block: tuple[int, int] | None, word: str) -> list[int]:
-    if block is None:
-        return []
-    start, end = block
-    inside = text[start:end]
-    return [
-        start + m.end("name")
-        for m in re.finditer(_TS_MEMBER.format(word), inside)
-        if inside.count("{", 0, m.start()) == inside.count("}", 0, m.start())
-    ]
-
-
-def _ts_holds(text: str, symbol: str) -> bool:
-    """A declaration, an `import { x as name }` alias or a class or interface member; each further
-    segment of a dotted symbol a member of the block the one before it opens."""
-    head, *rest = (_word(segment) for segment in symbol.split("."))
-    held = [m.end("name") for m in re.finditer(_TS_DECLARES + head, text)]
-    if not rest:
-        types = (_ts_block(text, m.end(), ";") for m in _TS_TYPES.finditer(text))
-        return bool(
-            held
-            or re.search(rf"\bimport[ \t]+(?:type[ \t]+)?\{{[^}}]*\bas\s+{head}", text)
-            or any(_ts_members(text, block, head) for block in types)
-        )
-    stops = ";"
-    for word in rest:
-        blocks = [_ts_block(text, opened, stops) for opened in held]
-        held = [at for block in blocks for at in _ts_members(text, block, word)]
-        stops = ";,\n"
-    return bool(held)
 
 
 @cache
 def _document(path: Path) -> Any:
-    text = path.read_text(encoding="utf-8")
-    return tomllib.loads(text) if path.suffix == ".toml" else yaml.safe_load(text)
+    return yaml.safe_load(path.read_text(encoding="utf-8"))
 
 
 def _symbol_in(path: Path, symbol: str) -> bool:
-    """Python: a name the module binds, a method also bare (`ledger.py::iter`). YAML and TOML: a key
-    path from the document root. Markdown: a heading. CSS: a selector or a custom property.
-    """
+    """Python: a name the module binds. YAML: a key path from the document root. TypeScript: a declaration.
+    A file of another kind holds no symbol a doc may name."""
     if path.suffix == ".py":
-        names = _defined(path)
-        tails = {name.rpartition(".")[2] for name in names}
-        return any(fnmatch.fnmatchcase(n, symbol) for n in names) or symbol in tails
-    if path.suffix in (".yaml", ".yml", ".toml"):
+        return symbol in _defined(path)
+    if path.suffix == ".yaml":
         return _key_path(_document(path), symbol.split("."))
-    word = _word(symbol)
-    if path.suffix == ".md":
-        return bool(re.search(rf"(?m)^#{{1,6}}[ \t].*(?<![\w-]){word}", _unfenced(path)))
-    text = path.read_text(encoding="utf-8")
     if path.suffix in (".ts", ".tsx"):
-        return _ts_holds(text, symbol)
-    rules = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
-    if symbol.startswith("--"):
-        return bool(re.search(rf"(?<![\w-]){word}[ \t]*:", rules))
-    return bool(re.search(rf"(?<![\w-])[.#]?{word}[^{{;}}]*\{{", rules))
+        declared = rf"{_TS_DECLARES}{re.escape(symbol)}(?![\w-])"
+        return re.search(declared, path.read_text(encoding="utf-8")) is not None
+    return False
 
 
 def _probe_count(pattern: str, where: str) -> int | str:
@@ -245,9 +132,7 @@ def _headings(path: Path) -> tuple[str, ...]:
 def _link_target(rel: str, target: str) -> str:
     """Where *target*, a link written in the doc *rel*, lands: a repo-relative POSIX path, or
     `../…` when it leaves the repo. No filesystem is read, so a checkout's name and OS never vote."""
-    cited = urllib.parse.unquote(target.partition("#")[0].partition("?")[0])
-    if cited.startswith("/"):
-        return posixpath.normpath(cited.lstrip("/") or ".")
+    cited = target.partition("#")[0]
     return posixpath.normpath(posixpath.join(posixpath.dirname(rel), cited)) if cited else rel
 
 
@@ -307,16 +192,9 @@ _SIBLING_CHECKOUTS = ("promptpotter-web", "TermNorm-excel")
 
 @cache
 def _anchors(path: Path) -> frozenset[str]:
-    """GitHub's heading ids: lower-cased, punctuation dropped, spaces dashed, a repeat suffixed `-N`.
-    Not modelled: emphasis or inline HTML inside a heading, setext headings, a `-N` id colliding."""
-    anchors = set(re.findall(r"<a\s+(?:id|name)=\"([^\"]+)\"", _unfenced(path)))
-    seen: dict[str, int] = {}
-    for heading in _headings(path):
-        words = re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", heading).lower()
-        slug = re.sub(r"[^\w\- ]", "", words).replace(" ", "-")
-        anchors.add(f"{slug}-{seen[slug]}" if slug in seen else slug)
-        seen[slug] = seen.get(slug, 0) + 1
-    return frozenset(anchors)
+    """GitHub's heading ids: lower-cased, punctuation dropped, spaces dashed.
+    Not modelled: a link, emphasis or inline HTML inside a heading, setext headings, a repeated heading's `-N`."""
+    return frozenset(re.sub(r"[^\w\- ]", "", h.lower()).replace(" ", "-") for h in _headings(path))
 
 
 def _link_claims(rel: str, prose: str, tree: frozenset[str]) -> list[str]:
@@ -388,7 +266,7 @@ def doc_claims(_: Selection) -> Outcome:
                 claim = f"  {rel}: `{cited}::{symbol}`"
                 if cited == _DATASET_TEMPLATE:
                     if not _in_any_dataset(symbol):
-                        failures.append(f"{claim} names neither a defaults.yaml nor a model key")
+                        failures.append(f"{claim} names no defaults.yaml key")
                     continue
                 beside = Path(os.path.normpath(here / cited))
                 found = [beside] if beside.is_file() else tails.get(cited.lstrip("/"), [])
@@ -398,7 +276,7 @@ def doc_claims(_: Selection) -> Outcome:
                 try:
                     if found and _symbol_in(found[0], symbol):
                         continue
-                except (yaml.YAMLError, tomllib.TOMLDecodeError) as exc:
+                except yaml.YAMLError as exc:
                     failures.append(f"{claim}: unparsable: {' '.join(str(exc).split())}")
                     continue
                 if moved := _moved(cited, symbol, listed, tails):
@@ -430,8 +308,7 @@ def doc_claims(_: Selection) -> Outcome:
             failures.append(f"  {rel}: `{probe}` cannot run: {count}")
             continue
         limit = int(bound)
-        holds = {"==": count == limit, "<=": count <= limit, ">=": count >= limit}[op]
-        if not holds:
+        if count > limit or (op == "==" and count < limit):
             failures.append(f"  {rel}: `{probe}` counts {count}, so the sentence beside it is false")
     if failures:
         return 1, "a doc claim the tree does not keep:\n" + "\n".join(failures)

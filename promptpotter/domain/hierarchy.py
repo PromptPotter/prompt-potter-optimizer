@@ -11,7 +11,7 @@ from promptpotter.domain.campaign_config import ConfigPatch
 from promptpotter.domain.command_kinds import INNER_LAUNCH_REFUSAL, CommandKind, NextAct, RunAction, acts_filed
 from promptpotter.domain.command_payloads import Act, OpenForkDraftPayload
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus
-from promptpotter.domain.cycle_paths import ArmKey, CyclePath
+from promptpotter.domain.cycle_paths import ArmKey, CyclePath, Lens
 from promptpotter.domain.fork import ForkDirection, ForkSpec, ForkTrigger
 from promptpotter.domain.narration import ScoredRow
 from promptpotter.domain.opt_search_point import Variation
@@ -308,14 +308,12 @@ class LensFork(FrozenModel):
     )
 
     @classmethod
-    def at(
-        cls, round_: int, *, parts: bool, path: CyclePath, lensed: tuple[str, str] | None, replays: bool
-    ) -> LensFork:
-        """The cut at *round_* of the cycle at *path*, its press laying the *lensed* evaluator part from it, unless no
+    def at(cls, round_: int, *, parts: bool, path: CyclePath, lens: Lens, replays: bool) -> LensFork:
+        """The cut at *round_* of the cycle at *path*, its press laying *lens*'s evaluator part from it, unless no
         round is kept (its optimizer was edited since round 0) or a `LensForkBar` stands, which the lede then says.
         *replays*: the rounds were sent under the reply form the part asks (`fork_draft.py::fork_lay`)."""
         way: LensForkWay = "held" if not parts else "parts" if round_ else "none_kept"
-        bars: dict[LensForkBar, bool] = {"inner": len(path) > 1, "no_part": lensed is None, "other_reply": not replays}
+        bars: dict[LensForkBar, bool] = {"inner": len(path) > 1, "other_reply": not replays}
         bar = next((why for why, stands in bars.items() if stands), None)
         *lead, applied = LENS_FORK_WORDS[way]
         kept = f"{round_} measured round" + ("" if round_ == 1 else "s")
@@ -323,8 +321,7 @@ class LensFork(FrozenModel):
         label, value, sub = (w.format(at=round_, last=round_ - 1, applied=applied) for w in lead)
         press = None
         if bar is None and way != "none_kept":
-            assert lensed is not None, "a lens laying no part is barred"
-            start = CycleStart(config=ConfigPatch(evaluator=dict([lensed])))
+            start = CycleStart(config=ConfigPatch(evaluator=dict([lens.laid])))
             press = OpenForkDraftPayload(address=path[0].address, round=round_, start=start, keep_rounds=True)
         lede = Said(key=f"lens_fork_{way}", tone="quiet", label=label, value=value, sub=sub)
         return cls(round=round_, parts=parts, lede=lede, press=press)
@@ -356,11 +353,10 @@ LENS_FORK_WORDS: Worded[LensForkWay, tuple[str, str, str, str]] = Worded(
     }
 )
 # Why no fork applies the lens, whatever round it parts at.
-type LensForkBar = Literal["inner", "no_part", "other_reply"]
+type LensForkBar = Literal["inner", "other_reply"]
 LENS_FORK_BAR_WORDS: Worded[LensForkBar, str] = Worded(
     {
         "inner": INNER_LAUNCH_REFUSAL,
-        "no_part": "No fork applies it: it lays no part of the evaluator.",
         "other_reply": "No fork applies it and keeps these rounds: it asks another reply form than they were sent under, "
         "so none would replay.",
     }
@@ -471,7 +467,6 @@ type FigureKey = Literal[
     "lift_per_usd",
     "lift_per_candidate",
     "time_per_lift",
-    "lives",
     "fitness",
     "criterion_reads",
 ]

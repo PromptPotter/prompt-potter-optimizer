@@ -3,7 +3,7 @@
 import os
 import re
 from pathlib import Path, PurePosixPath
-from typing import Annotated, Literal, NamedTuple, NewType, get_args
+from typing import Annotated, Literal, NamedTuple, NewType
 
 from pydantic import AfterValidator, Field
 from pydantic.fields import FieldInfo
@@ -81,40 +81,28 @@ def decode_cycle_path(encoded: str | None) -> CyclePath:
     return tuple(hops)
 
 
-# A subject's mask: the lens it is graded under and the samples it is restricted to.
-LensKind = Literal["evaluator", "abort"]
-_LENS_KINDS: dict[str, LensKind] = {kind: kind for kind in get_args(LensKind)}
-
-
 class Lens(NamedTuple):
-    kind: LensKind
-    body: str
+    """The evaluator part a subject is graded under, as it was typed."""
+
+    part: str
+    expression: str
 
     @property
     def spelling(self) -> str:
-        return f"{self.kind}:{self.body}"
+        return f"evaluator:{self.part}={self.expression}"
+
+    @property
+    def laid(self) -> tuple[str, str]:
+        return self.part.strip(), self.expression.strip()
 
 
-def parse_lens(value: str, *, allow_abort: bool) -> Lens:
-    """A comparable LEVEL refuses ``abort:``: a gate switched off changes which candidates ran, not a score."""
-    name, sep, body = value.partition(":")
-    kind = _LENS_KINDS.get(name) if sep else None
-    if kind is None or (kind == "abort" and not allow_abort):
-        expected = (
-            "'evaluator:<part>=<expression>' or 'abort:<variant>'"
-            if allow_abort
-            else "'evaluator:<part>=<expression>'; an abort lens is a lineage-tree question, not a comparable level"
-        )
-        raise BadRequestError(f"Unknown lens: {value!r} (expected {expected})")
-    if kind == "evaluator" and not all(lens_part(body)):
-        raise BadRequestError(f"Lens {value!r} names no part: expected 'evaluator:<part>=<expression>'")
-    return Lens(kind, body)
-
-
-def lens_part(body: str) -> tuple[str, str]:
-    """An ``evaluator:`` lens body as the part it names and the expression it lays there."""
-    name, _, expression = body.partition("=")
-    return name.strip(), expression.strip()
+def parse_lens(value: str) -> Lens:
+    kind, _, body = value.partition(":")
+    part, _, expression = body.partition("=")
+    lens = Lens(part, expression)
+    if kind != "evaluator" or not all(lens.laid):
+        raise BadRequestError(f"Unknown lens: {value!r} (expected 'evaluator:<part>=<expression>')")
+    return lens
 
 
 def parse_sample_ids(text: str | None) -> frozenset[int] | None:
@@ -191,7 +179,7 @@ class Subject(NamedTuple):
         for segment in segments:
             name, _, value = segment.partition("=")
             if name == "lens":
-                subject = subject._replace(lens=parse_lens(value, allow_abort=False))
+                subject = subject._replace(lens=parse_lens(value))
             elif name == "samples":
                 subject = subject._replace(samples=parse_sample_ids(value))
             else:

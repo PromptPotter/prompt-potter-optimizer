@@ -408,18 +408,15 @@ def _atomic_replace(tmp: str, path: Path) -> None:
 CAMPAIGNS_DIR = "campaigns"
 CYCLES_DIR = "cycles"
 DRAFTS_DIR = "drafts"
-# Beside `projects/`, never in it: no tenant walk can take an install's home for an account.
-ARCHIVE_HOMES_DIR = ".archives"
 # Under a workspace: its own ledger, its command log.
 WORKSPACE_STATE_DIR = ".workspace"
 # A workspace, from the data root: an account's, or an inner tree's (`.inner/<owner path>/<tenant>`).
 WORKSPACE_SHAPES = (f"{PROJECTS_DIR}/*", f"{INNER_TREES_DIR}/*/*")
 # Every subject a write stamps (`stamp`), from the data root, the nearest first: an account's
-# filings and drafts, a workspace, an install's archive home (a tenant's is its account), the jobs.
+# filings and drafts, a workspace, the jobs.
 _SUBJECT = re.compile(
     rf"(?:{PROJECTS_DIR}/[^/]+(?:/(?:{re.escape(WORKSPACE_STATE_DIR)}|{DRAFTS_DIR}))?"
-    rf"|{re.escape(INNER_TREES_DIR)}/[^/]+/[^/]+|{re.escape(ARCHIVE_HOMES_DIR)}/[^/]+"
-    rf"|{JOBS_DIR})(?=/|$)"
+    rf"|{re.escape(INNER_TREES_DIR)}/[^/]+/[^/]+|{JOBS_DIR})(?=/|$)"
 )
 _CAMPAIGN = re.compile(
     rf"(?:{PROJECTS_DIR}/[^/]+|{re.escape(INNER_TREES_DIR)}/[^/]+/[^/]+)/{CAMPAIGNS_DIR}/[^/]+(?=/|$)"
@@ -1371,7 +1368,7 @@ def write_lock_name(name: str) -> str:
 # An archive's every key, one byte each: its walks' claims and its files' write locks, so no lock file piles up per
 # archive file (thousands on a desk) and none is ever retired under a second writer.
 ARCHIVE_LOCKS_FILE = "keys.lock"
-_ARCHIVE_FILE = re.compile(rf"((?:{PROJECTS_DIR}|{re.escape(ARCHIVE_HOMES_DIR)})/[^/]+/{MEASUREMENTS_DIR})/(.+)")
+_ARCHIVE_FILE = re.compile(rf"({PROJECTS_DIR}/[^/]+/{MEASUREMENTS_DIR})/(.+)")
 
 
 def archive_locks(measurements: Path) -> KeyedLocks:
@@ -1584,47 +1581,20 @@ def _swap(path: Path, mark: FileMark, lines: Iterable[str]) -> bool:
 
 
 _REWRITE_ATTEMPTS = 3
-# What one rewrite attempt read and would write; ``None`` lines write nothing.
-type _Attempt[T] = tuple[FileMark, Iterable[str] | None, T]
 
 
-def _rewritten[T](path: Path, attempt: Callable[[], _Attempt[T]]) -> T:
+def rewrite_lines[T](path: Path, transform: Callable[[list[str]], tuple[Iterable[str] | None, T]]) -> T:
+    """*transform* reruns on a lost race, so it returns its result and never accumulates one;
+    ``None`` lines write nothing."""
     for _ in range(_REWRITE_ATTEMPTS):
-        mark, lines, result = attempt()
+        held, mark = _read_marked(path)
+        lines, result = transform(held)
         if lines is None or _swap(path, mark, lines):
             return result
     raise ConflictError(
         f"{path.name} was rewritten by another writer during each of {_REWRITE_ATTEMPTS} "
         "attempts, so this rewrite was not applied. Try again."
     )
-
-
-def rewrite_lines[T](path: Path, transform: Callable[[list[str]], tuple[Iterable[str] | None, T]]) -> T:
-    """*transform* reruns on a lost race, so it returns its result and never accumulates one;
-    ``None`` lines write nothing."""
-
-    def attempt() -> _Attempt[T]:
-        held, mark = _read_marked(path)
-        lines, result = transform(held)
-        return mark, lines, result
-
-    return _rewritten(path, attempt)
-
-
-def replace_lines[T](path: Path, build: Callable[[], tuple[Iterable[str], T]]) -> T:
-    """`rewrite_lines` for lines built elsewhere: only what lands past the end mark is read, and carried."""
-
-    def attempt() -> _Attempt[T]:
-        # Locked, so no append is in flight: a torn fragment a crashed append left is counted in
-        # the mark, so it drops, and only what lands past the mark is carried.
-        mark = ABSENT
-        with write_lock(path), contextlib.suppress(FileNotFoundError), open_bytes_robust(path) as f:
-            st = os.fstat(f.fileno())
-            mark = FileMark.at(st.st_size, st.st_ino, _last_line(f, st.st_size))
-        lines, result = build()
-        return mark, lines, result
-
-    return _rewritten(path, attempt)
 
 
 def write_jsonl(path: Path, rows: Iterable[dict[str, Any]]) -> None:

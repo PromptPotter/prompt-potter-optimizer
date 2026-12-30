@@ -12,32 +12,11 @@ from promptpotter.domain.money_admit import CallAsk
 from promptpotter.domain.optimizer_template import FILED, PROMPT_FIELDS, FilledPrompt, OptimizerResponseModel
 from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
 from promptpotter.domain.records.llm_calls import REPLY_KINDS
+from promptpotter.domain.search_point import CheckinTaskContext
 from promptpotter.infrastructure.llm.wallet import provider_send
 from promptpotter.infrastructure.store.stores import Stores
 
 ORIGIN_FIELD_MAX = 600
-
-
-class CheckinTaskContext(OptimizerResponseModel):
-    """Every field renders VERBATIM into every optimizer prompt, frozen for the run: over budget is REFUSED at mint."""
-
-    domain: str = Field("", description="One noun phrase — the task family, e.g. 'competition mathematics'.")
-    pipeline_purpose: str = Field("", description="One sentence: what this campaign produces, for an outside reader.")
-    data_characteristics: str = Field(
-        "",
-        description="One sentence (<=40 words): the sample properties L1 must account for — "
-        "length, modality, distribution skew, known bias.",
-    )
-    optimization_goals: str = Field(
-        "", description="One sentence (<=40 words): what we optimise for, in operator vocabulary."
-    )
-    key_challenges: str = Field(
-        "",
-        description="One sentence (<=40 words): the 1-2 dominant failure patterns to defend "
-        "against THIS round — a single current challenge, never a growing list.",
-    )
-    upstream_context: str = Field("", description="Short framing prepended around problem_description, or empty.")
-    downstream_context: str = Field("", description="Short framing appended around problem_description, or empty.")
 
 
 class OriginFinding(OptimizerResponseModel):
