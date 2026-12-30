@@ -19,20 +19,20 @@ from pydantic.fields import FieldInfo
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
-from promptpotter.domain.bench import BenchColumn, BenchTrigger, DatasetSplit
+from promptpotter.domain.bench import BenchTrigger, DatasetSplit
 from promptpotter.domain.cell_rows import HardSampleOrder
 from promptpotter.domain.layer_fold import Folded, Layer, ScopedBy, Unbounded, fold_layers, is_block, rules_of, value_at
 from promptpotter.domain.pipeline_params import NEEDED, CallPatch, OperatorPatch
 from promptpotter.domain.pipeline_schema import LOCKED_AT_START, KeyLock, ManifestNodeOverlay, PipelineSchema, closing
+from promptpotter.domain.round_ending import RunGoal
 from promptpotter.domain.scoring import MAX_PASS_ROWS, GradedParts
-from promptpotter.domain.spend import LIFTABLE, LIFTED, Budget
+from promptpotter.domain.spend import LIFTED, Budget
 from promptpotter.domain.strict_model import FrozenModel, StrictModel, as_read
 
 GateMode = Literal["strict", "off"]
 ArmGateMode = Literal["off", "review", "author"]
 # A scoring formula: the shipped datasets' longest is 59 characters.
 FormulaText = Annotated[str, Field(max_length=16384)]
-_Level = Annotated[float, Field(ge=0.0, le=1.0)]
 
 
 class Estimand(StrEnum):
@@ -142,14 +142,6 @@ class OptimizationConfig(StrictModel):
             "bills but reports no cost (``unpriced_tokens`` on the dashboard is the tell)."
         )
     )
-    halt_at_fitness: Annotated[_Level | None, LIFTABLE, Knob(Estimand.STOPPING)] = Field(
-        None,
-        description=(
-            "Stop ``target_hit`` once the adopted prompt's own fitness reaches this at its lower bound, read on "
-            "the rounds that measured it again after it won; before one did, no stop. A layer's ``unbounded`` states no such stop, "
-            "over one a layer below declares. Refused on a root of a comparison, which stops only on its record's rule."
-        ),
-    )
     degradation_threshold: Annotated[float, Knob(Estimand.STOPPING)] = Field(
         ge=0.0,
         le=1.0,
@@ -214,7 +206,7 @@ class CampaignConfig(StrictModel):
         None,
         ge=2,
         description="The noise floor: once round 0 closes, the origin is re-scored this many "
-        "times fresh on the rows it recorded, and the spread of those composites is served "
+        "times fresh on the rows it recorded, and the spread of those levels is served "
         "beside the recorded level as the run's own run-to-run noise. Each replicate pays a "
         "call per row; the loop decides nothing on it. Unset sends no replicate.",
     )
@@ -243,15 +235,13 @@ class CampaignConfig(StrictModel):
         "the parts it names, compiled once per run. `graded_parts` names which part plays each role."
     )
     graded_parts: Annotated[GradedParts, Knob(Estimand.GATE)] = Field(
-        description="Which evaluator part each role reads: `fitness` (a cell's score, a number per cell), "
-        "`composite` (what selection ranks) and `hit` (a cell's 0/1 hit)."
+        description="Which evaluator part each role reads: `fitness` (a cell's score, a number per cell) and `hit` (a "
+        "cell's 0/1 hit)."
     )
-    display_metric: Annotated[BenchColumn, Knob(Estimand.DISPLAY)] = Field(
-        description="Which fitness number the operator's round and candidate views display first (lineage node value, "
-        "Best tile, sidebar). DISPLAY config, not search state — the optimizer's selector decides on the part its "
-        "`elects_on` names, and the campaign's headline is the bench score; this only picks the column the human "
-        "READS, client-overridable per session. Rides the `composite_formula` serve path to "
-        "`ServedDashboard.display_metric`; never on `OptSearchPoint`."
+    goal: Annotated[RunGoal, Knob(Estimand.SELECTION, Estimand.STOPPING)] = Field(
+        description="What the run is for: the share right it aims for and stops at, the seconds and the dollars an "
+        "answer may take, and what counts beside right answers, and how much. One rule reads it wherever a winner is picked "
+        "(`round_ending.py::chosen`); an L4 outer run reads its `right` alone, since its score holds the price."
     )
     hard_sample_order: Annotated[HardSampleOrder, Knob(Estimand.DISPLAY)] = Field(
         description="Which key ranks the hard-sample leaderboard — the heatmap, the table and the `readout.log` "
@@ -260,7 +250,7 @@ class CampaignConfig(StrictModel):
         "stamped ability, contested-at-the-frontier samples first; `difficulty` sorts by the ruler's δ_s alone, "
         "hardest first, and is what a scope with no stamped ability (dataset scope) is served whatever this says. "
         "DISPLAY config: it picks the order the human READS and never what the engine scores, which is "
-        "the round's draw (`AdaptiveQueue.draw`). Client-overridable per session, like `display_metric`."
+        "the round's draw (`AdaptiveQueue.draw`). Client-overridable per session."
     )
     dataset_split: Annotated[DatasetSplit, Knob(Estimand.SELECTION)] = Field(
         description="How run init partitions the bank into the search split every optimizer draw "
@@ -300,6 +290,11 @@ class CampaignConfig(StrictModel):
         `PipelineSchema.narrow`)."""
         start = schema.narrow({n.name: closing(LOCKED_AT_START) for n in schema.declared_nodes})
         return start.narrow(self.optimizer_narrowing, runs=runs)
+
+    @property
+    def lead(self) -> str:
+        """The text an arm's lead in right answers reads (`RunGoal.lead`)."""
+        return self.goal.lead(self.graded_parts.fitness)
 
     @model_validator(mode="after")
     def _excluded_nodes_unconfigured(self) -> CampaignConfig:
@@ -362,11 +357,11 @@ class _Patch(FrozenModel):
 @cache
 def patch_of(model: type[BaseModel]) -> Any:
     """*model*'s fields, each left out at will, so only the fold is read whole: a ``null`` clears one *model* can be
-    without, and no other takes it, so a knob's "none" (`LIFTABLE`, a budget axis's `LIFTED`) is a word here."""
+    without, and no other takes it, so a budget axis's "none" (`LIFTED`) is a word here."""
     fields: dict[str, Any] = {}
     for name, info in model.model_fields.items():
-        lifts = [m for m in info.metadata if m in (LIFTABLE, LIFTED)]
-        bounds = [m for m in info.metadata if m not in lifts and not isinstance(m, Knob)]
+        lifts = LIFTED in info.metadata
+        bounds = [m for m in info.metadata if m != LIFTED and not isinstance(m, Knob)]
         annotation: Any = Annotated[_partial_of(info.annotation), *bounds, FieldInfo()]
         said = FieldInfo(description=info.description)
         needs = [] if type(None) in get_args(info.annotation) else [NEEDED]
@@ -424,7 +419,7 @@ MAY_SET: dict[Literal["check-in", "root", "fork", "rebase"], _Door] = {
     "check-in": _Door(
         (
             *(name for name in CampaignConfig.model_fields if name != "optimization"),
-            *(f"optimization.{name}" for name in ("optimizer", "nodes", "call_target", "arm_gate", "halt_at_fitness")),
+            *(f"optimization.{name}" for name in ("optimizer", "nodes", "call_target", "arm_gate")),
         ),
         "a budget is the start's own `budget`, any other loop knob the `campaign` block of the dataset's file",
     ),

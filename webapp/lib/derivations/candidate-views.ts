@@ -1,7 +1,6 @@
 import {
   type Candidate,
   type LineageNode,
-  type BenchColumn,
   type Estimate,
   type ServedArm,
   type ServedRound,
@@ -17,10 +16,6 @@ export function roundLabel(round: number): string {
 }
 
 export type BarLevel = Pick<Estimate, "value" | "point"> & Partial<Pick<Estimate, "ci_lo" | "ci_hi">>;
-
-export function barLevel(metric: BenchColumn, bar: CandidateBar): BarLevel | null {
-  return bar.reading?.own?.[metric] ?? null;
-}
 
 // The round's arms one optimizer call built, each beside the reply item that wrote it, a lookup on two served
 // keys (`ServedArm.built_from`, `NodeBlock.call_id`).

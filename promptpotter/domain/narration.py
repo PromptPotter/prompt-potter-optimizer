@@ -618,21 +618,15 @@ class Narration:
         return _joined(said)
 
     def _decided(self, record: DecisionRecord, arms: StandingArms) -> _Line | None:
-        """A round's election past a holed panel, *without* the cells that lack the part it is won on, else on them all;
-        every other decision is its step's own line's to say."""
+        """A round's election past a holed panel; every other decision is its step's own line's to say."""
         if not isinstance(passed := record.inputs, PanelGatePass) or record.round is None:
             return None
-        lacked = {part for cells in passed.ungraded.values() for part in cells.values()}
-        without = passed.elects_on in lacked
-        holed: list[str] = []
-        for arm, cells in passed.ungraded.items():
-            slots = arms[arm].slots
-            if keys := [key for key, part in cells.items() if not without or part == passed.elects_on]:
-                holed.append(f"{self._labels[arm]} {', '.join(sample_tag(slots[key]) for key in keys)}")
-        reads = "without the cells nobody can grade"
-        if not without:
-            reads = f"on {passed.elects_on}, which every cell holds; {', '.join(sorted(lacked))} is missing on some"
-        label = f"{_round_lead(record.round)} elects {reads}"
+        holed = [
+            f"{self._labels[arm]} {', '.join(f'{sample_tag(arms[arm].slots[key])} ({part})' for key, part in cells.items())}"
+            for arm, cells in passed.ungraded.items()
+            if cells
+        ]
+        label = f"{_round_lead(record.round)} elects past cells nobody can grade"
         return _Line("warn", label, f"{'; '.join(holed)}: {passed.said}", lifetime="run", round=record.round)
 
     def _race_standing(self, record: RaceStandingRecord, held: StandingArm | None) -> _Line | None:
@@ -669,8 +663,8 @@ class Narration:
             case Proposed():
                 detail = change_text(changed_from(arm, through(record.round)))
             case Cut() | Measured():
-                composite = None if held.fold is None else held.fold.role("composite")
-                detail = None if composite is None else composite.point
+                fitness = None if held.fold is None else held.fold.role("fitness")
+                detail = None if fitness is None else fitness.point
         tone: Tone = "success" if isinstance(arm, Cut | Measured) else "quiet"
         return _Line(tone, arm.label, detail or None, round=record.round, arm=record.arm)
 
@@ -682,8 +676,8 @@ class Narration:
         # A pass no arm walks (a bench pass, a verify) is no candidate of the round.
         if (arm := record.arm) is not None and walking is not None:
             label = f"{self._labels[arm]} · scoring"
-            composite = role_level("composite", walking.rows, banded=False)
-            said = None if composite is None else composite.point
+            level = role_level("fitness", walking.rows, banded=False)
+            said = None if level is None else level.point
             return _Line("quiet", f"{label} {count}" if count else label, said, round=at, arm=arm)
         if self._bench is None:
             return _Line("quiet", f"scoring {count}" if count else "scoring", round=at)

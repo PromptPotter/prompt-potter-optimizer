@@ -12,7 +12,7 @@ from promptpotter.application.hierarchy_listing import campaign_status
 from promptpotter.application.initialization.roots import root_name, stands_in
 from promptpotter.application.pipeline_resolve import drawn_partition
 from promptpotter.application.scoring.paired import MemberRows, grade_measurands, in_family, read_arms
-from promptpotter.domain.bench import BENCH_HEADLINE, BenchScore, BenchTrigger, bench_said
+from promptpotter.domain.bench import BenchScore, BenchTrigger, bench_said
 from promptpotter.domain.campaign import (
     BenchSet,
     Campaign,
@@ -34,6 +34,7 @@ from promptpotter.domain.paired_reading import Measurand, MeasuredLift, PairedRe
 from promptpotter.domain.pipeline_params import CellIdentity
 from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.records.partition import PartitionRecord
+from promptpotter.domain.round_ending import RunGoal
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.spend_rows import MeteredSpend
@@ -91,7 +92,7 @@ class GuardDifference(StrEnum):
     RULER_VERSION = "ruler_version"
     BUDGET = "budget"
     BENCH_TRIGGER = "bench_trigger"
-    HALT_AT_FITNESS = "halt_at_fitness"
+    GOAL = "goal"
     DEFAULTS = "defaults"
     OPTIMIZER_MODELS = "optimizer_models"
     HUMAN_INTERVENED = "human_intervened"
@@ -120,7 +121,7 @@ GUARD_DIFFERENCE_INFO: Worded[GuardDifference, str] = Worded(
         GuardDifference.RULER_VERSION: "the searches read different ruler versions, or one no record names",
         GuardDifference.BUDGET: "the campaigns ran under different budgets or determinism clamps",
         GuardDifference.BENCH_TRIGGER: "the campaigns graded their held-out rows at different moments",
-        GuardDifference.HALT_AT_FITNESS: "the campaigns halt at different fitnesses",
+        GuardDifference.GOAL: "the campaigns ran for different goals, so they stopped or picked by different rules",
         GuardDifference.DEFAULTS: (
             "the campaigns were declared over different code defaults, so a key neither set ran at different values"
         ),
@@ -211,7 +212,7 @@ class GuardMember(FrozenModel):
     run_seed: int | None
     draw: int | None
     bench_trigger: BenchTrigger
-    halt_at_fitness: float | None
+    goal: RunGoal
     # The two factors a comparison varies: the origin and treatment it reads as, its own or the root's it reads in
     # place of, whose seed and draw it holds.
     side: tuple[str, str]
@@ -255,7 +256,7 @@ def _searched_apart(members: Sequence[GuardMember], record: ReadCampaign | None)
         GuardDifference.RULER_VERSION: None in versions or _apart(versions),
         GuardDifference.BUDGET: _apart(budgets) or _apart([m.determinism for m in members]),
         GuardDifference.BENCH_TRIGGER: _apart([m.bench_trigger for m in members]),
-        GuardDifference.HALT_AT_FITNESS: _apart([m.halt_at_fitness for m in members]),
+        GuardDifference.GOAL: _apart([m.goal for m in members]),
         GuardDifference.DEFAULTS: _apart(defaults),
         GuardDifference.OPTIMIZER_MODELS: _apart([m.optimizer_models for m in members]),
         GuardDifference.HUMAN_INTERVENED: any(m.human_intervened or m.left_comparison for m in members),
@@ -333,9 +334,6 @@ class HeadToHeadRow(StrictModel):
     guard: PairGuard
     spend_metered: MeteredSpend | None
     status: RunStatus
-    elects_on: str | None = Field(
-        description="The campaign part its electing round chose on, by name; null before one."
-    )
     bench: BenchScore
     bench_said: Said = Field(description="SERVED: `bench` in words, read or why not.")
     calls: int | None
@@ -397,8 +395,7 @@ class Grader(NamedTuple):
 
     def regrades(self, runs: Sequence[str]) -> Said:
         """*runs*, by label, that a rewind under another formula left behind: this read's and their own page's part."""
-        parts = dict.fromkeys((self.evaluator.part("fitness"), self.evaluator.part("composite")))
-        reads = ", ".join(f"{part} = {self.evaluator.texts[part]}" for part in parts)
+        reads = f"{self.evaluator.part('fitness')} = {self.evaluator.text('fitness')}"
         return Said(
             key="regraded",
             tone="attention",
@@ -416,8 +413,6 @@ class _Entry(NamedTuple):
     # What its lines filed of its origin's bench pass over another campaign's, by that campaign and the evaluator.
     origin_pairings: dict[tuple[str, str], PairedReading]
     windows: list[tuple[float, float]]
-    # The part its campaign's `graded_parts` gives the `fitness` role: the headline's.
-    fitness_part: str
     # The roots it reads in place of: the one it started from a candidate of, and that one's own.
     sources: tuple[str, ...]
 
@@ -543,7 +538,7 @@ def head_to_head(
             for g in read
         ],
         guard=guard,
-        headline=evaluator.graded_parts.part(BENCH_HEADLINE),
+        headline=evaluator.part("fitness"),
         contrasts=contrasts,
         # An unknown verdict warns like a refused one.
         verdict_line=Said(
@@ -556,7 +551,6 @@ def head_to_head(
             verdict,
             guard,
             read,
-            graded,
             doubled,
             sum(g.row.bench.state is not ReadingState.READ and _called(g) not in waited for g in read),
         ),
@@ -665,8 +659,6 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
     rounds, standing = walked.rounds, walked.standing
     origin_round = rounds.get(0)
     pick = None if standing is None else standing.selection
-    electing = None if pick is None else rounds.get(pick.round)
-    election = None if electing is None else electing.election
     # Live off the line's ledgers once a launch has ended: before one, nothing is banked to read.
     launches = stores.campaigns.read(campaign.root_hop, LAUNCH_CLOCKS)
     cost = stores.campaigns.spend(campaign.root_hop, LINE_SPEND) if launches else None
@@ -706,8 +698,9 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
         run_seed=place.declaration.spec.config.run_seed,
         draw=place.draw,
         bench_trigger=config.bench_trigger,
-        halt_at_fitness=config.optimization.halt_at_fitness,
-        side=(place.root_content_hash, place.treatment.digest),
+        goal=config.goal,
+        # The goal is the campaign's own, so no treatment digest holds it.
+        side=(place.root_content_hash, f"{place.treatment.digest} {place.declaration.spec.config.goal}"),
         seen=tuple(seen for source in sources if (seen := _seen(stores, drawn, source)) is not None),
         target_models=frozenset() if stands_on is None else frozenset(stands_on.pipeline_params.models.values()),
     )
@@ -725,7 +718,6 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
             if cost is None
             else MeteredSpend.of(cost.spend, ceiling_meter(campaign.declaration.purpose)),
             status=campaign_status(stores, campaign),
-            elects_on=None if election is None else election.elects_on,
             bench=bench,
             bench_said=bench_said(bench, campaign_id),
             calls=None if cost is None else cost.calls,
@@ -739,7 +731,6 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
         sample_keys=[] if passes is None else passes.origin.sample_keys,
         origin_pairings=stores.campaigns.read(hop, ORIGIN_PAIRINGS),
         windows=windows,
-        fitness_part=config.graded_parts.fitness,
         sources=tuple(source.campaign_id for source in sources),
     )
 
@@ -751,7 +742,7 @@ def _contrasts(
     for g in graded:
         if g.selected is not None:
             arms.setdefault(g.member.side, []).append(g)
-    headline = next(m for m in grade_measurands(evaluator) if m.key == BENCH_HEADLINE)
+    headline = next(m for m in grade_measurands(evaluator) if m.key == "fitness")
     read = [_contrast(a, b, headline, _guard([*a, *b], record, origins)) for a, b in _pairs(list(arms.values()))]
     if record is None:
         return read
@@ -796,12 +787,10 @@ def _notes(
     verdict: bool | None,
     guard: PairGuard,
     read: Sequence[_Entry],
-    graded: Sequence[_Entry],
     doubled: Sequence[tuple[_Entry, _Entry]],
     n_outside: int,
 ) -> list[str]:
     uncontrolled = [_called(g) for g in read if g.row.guard.state is GuardState.UNCONTROLLED]
-    elected_apart = [_called(g) for g in graded if g.row.elects_on not in (None, g.fitness_part)]
     concurrent = [_called(g) for g in read if any(_overlapped(g, o) for o in read if o is not g)]
     notes = []
     if guard.campaign_name is not None:
@@ -819,11 +808,6 @@ def _notes(
             "is read and labelled, outside the correction."
         )
     notes += [f"{_called(g)}: same draw as {_called(older)}: no second measurement." for g, older in doubled]
-    if elected_apart:
-        notes.append(
-            f"{', '.join(elected_apart)} elected its pick on another column than the bench's {BENCH_HEADLINE}: quote "
-            f"each election on its own column, every contrast on {BENCH_HEADLINE}."
-        )
     notes += [f"`{d.value}`: {GUARD_DIFFERENCE_INFO[d]}" for d in (*guard.differs_on, *guard.uncontrolled_on)]
     if n_outside > 0:
         notes.append(

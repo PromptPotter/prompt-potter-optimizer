@@ -178,6 +178,8 @@ class Function:
     at_admission: bool = False
     # It reads its argument as a place on the argument's range (`Range.span`), so a knob's text states one that has it.
     on_span: bool = False
+    # Its call and what that answers, to an author who reads no code; a contract states its own.
+    said: str = ""
 
 
 class _Absent:
@@ -260,14 +262,17 @@ def _keep(value: object, weight: object, anchor: object) -> float:
 
 _PLAIN: dict[str, Callable[..., float]] = {"float": float, "int": int, "round": round, "log": math.log, "pow": _pow}
 _FROM_ZERO: dict[str, Callable[..., float]] = {"abs": abs, "sqrt": math.sqrt, "exp": math.exp}
+_KEEP_SAID = (
+    "keep(x, w, median(x, rows=origin)): 1 up to the x usual at the start, then falling towards 1 - w as x grows"
+)
 ARITHMETIC: tuple[Function, ...] = (
     Function(name="min", call=min, series=True, answers=_least_or_most(min), revision=1),
     Function(name="max", call=max, series=True, answers=_least_or_most(max), revision=1),
     Function(name="bool", call=bool, answers=two_valued, revision=1),
     *(Function(name=name, call=call, revision=1) for name, call in _PLAIN.items()),
     *(Function(name=name, call=call, answers=_from_zero, revision=1) for name, call in _FROM_ZERO.items()),
-    Function(name="clamp", call=_clamp, answers=_clamped, revision=1),
-    Function(name="keep", call=_keep, answers=unit_interval, revision=1),
+    Function(name="clamp", call=_clamp, answers=_clamped, revision=1, said="clamp(x): x cut into 0..1"),
+    Function(name="keep", call=_keep, answers=unit_interval, revision=1, said=_KEEP_SAID),
 )
 _SLOT_RE = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
 

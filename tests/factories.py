@@ -98,22 +98,10 @@ def pipeline_schema(nodes: Sequence[PipelineNode], **fields: Any) -> PipelineSch
     return PipelineSchema(declared_nodes=list(nodes), pipelines={"default": [n.name for n in nodes]}, **fields)
 
 
-def measurement(
-    sample_id: int, fitness: float | None = 1.0, *, objective: float | None = None, **wire: Any
-) -> GradedCell:
+def measurement(sample_id: int, fitness: float | None = 1.0, **wire: Any) -> GradedCell:
     """``wire`` bends any key of the cell's record; an ungraded cell is ``fitness=None``. Its
     ``sample_key`` is the slot spelled as a string unless *wire* names one."""
-    grade = (
-        {}
-        if fitness is None
-        else {
-            "parts": {
-                "fitness": fitness,
-                "objective": round(fitness * 0.6, 6) if objective is None else objective,
-                "hit": float(fitness >= 1),
-            }
-        }
-    )
+    grade = {} if fitness is None else {"parts": {"fitness": fitness, "hit": float(fitness >= 1)}}
     return GradedCell.from_wire({"sample_key": str(sample_id), **grade, **wire})
 
 
@@ -136,10 +124,10 @@ def parts_under(role: RoleWord, evaluator_id: str = "test") -> dict[str, str]:
 
 
 def arm_fold_of(*, fitness: float = 0.5, total: int = 4, walked: int | None = None) -> ArmFold:
-    """An arm's fold under the defaults' map, its composite its fitness."""
+    """An arm's fold under the defaults' map."""
     level = Estimate(value=fitness, ci_lo=None, ci_hi=None, n=total, se=None, unit="rate", form="level")
     return ArmFold(
-        levels={"fitness": level, "objective": Estimate.unbanded(fitness, n=None, unit="rate")},
+        levels={"fitness": level},
         graded_parts=LABEL_PARTS,
         criterion_reads=[],
         total=total,
@@ -269,8 +257,8 @@ def filed_under(configs: NodeChain = LLM_ONLY, dataset_hash: str = "ds") -> Arch
     )
 
 
-LABEL_MATCH = {"fitness": "clamp(label_match(predicted, ground_truth))", "objective": "fitness", "hit": "fitness >= 1"}
-LABEL_PARTS = GradedParts(fitness="fitness", composite="objective", hit="hit")
+LABEL_MATCH = {"fitness": "clamp(label_match(predicted, ground_truth))", "hit": "fitness >= 1"}
+LABEL_PARTS = GradedParts(fitness="fitness", hit="hit")
 
 
 def evaluator_over(*, verifier_graded: bool = False, **texts: str) -> Evaluator:
@@ -436,7 +424,6 @@ def election(
         else RoundEnding.HELD,
         "adopted": RoundArm(round=adopted_round, arm=ArmKey(adopted)),
         "electable": [] if pick is None else [pick],
-        "elects_on": "fitness",
         "crowned_at": None,
         "vs_reference": {} if pick is None else {pick: UnreadPair(state=ReadingState.NOT_HELD)},
     } | overrides
@@ -496,7 +483,6 @@ def round_result(
             adopted=None,
             electable=[],
             vs_reference=vote.vs_reference,
-            elects_on=vote.elects_on,
             crowned_at=None,
         )
     # Merged rather than splatted after the literals, so ``overrides`` reaches EVERY field.
@@ -626,7 +612,6 @@ def cycle_result(
             else OwnLevel(
                 graded_parts=LABEL_PARTS,
                 fitness=Estimate(value=origin, ci_lo=None, ci_hi=None, n=1, se=None, unit="rate", form="level"),
-                composite=None,
                 n=1,
             ),
             curve=curve,

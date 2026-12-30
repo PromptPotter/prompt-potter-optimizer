@@ -15,7 +15,6 @@ from promptpotter.application.optimizer_contract import (
     Children,
     ClosingRound,
     CycleRead,
-    ElectsOnKnobs,
     Lineage,
     MeasuredRound,
     NodeContext,
@@ -44,7 +43,7 @@ from promptpotter.domain.paired_reading import Estimate, level_said
 from promptpotter.domain.pipeline_schema import INITIAL_POPULATION, NodeKind
 from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.round import OptimizerFact, walked_labels
-from promptpotter.domain.scoring import CellSheet, GradedCell, GradedParts
+from promptpotter.domain.scoring import CellSheet, GradedCell
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.statistics import greedy_column_subset
 
@@ -89,10 +88,9 @@ def _prompt(ctx: NodeContext, individual: OptSearchPoint) -> str:
 
 
 def _score(ctx: NodeContext, score: float) -> str:
-    """An elite's level, on the part the archive ranks by."""
-    part = ctx.knobs(MapElitesKnobs).elects_on
-    unit = ctx.read(Target).graded(()).evaluator.parts[part].unit
-    return level_said(part, Estimate.unbanded(score, n=None, unit=unit))
+    """An elite's level, on the run's lead in right answers: the archive ranks by it."""
+    evaluator = ctx.read(Target).graded(()).evaluator
+    return level_said(evaluator.part("fitness"), Estimate.unbanded(score, n=None, unit=evaluator.role("fitness").unit))
 
 
 PARADIGM_SHIFT_FILLS = frozenset({"problem_description", "representatives"})
@@ -180,7 +178,7 @@ class ProxyCssKnobs(StrictModel):
 def choose_proxy(
     knobs: ProxyCssKnobs, rows_by_arm: Mapping[ArmKey, CellSheet], order: list[str], elects_on: str
 ) -> list[str]:
-    part = compile_expression(elects_on, source="map_elites.elects_on")
+    part = compile_expression(elects_on, source="elects_on")
     graded = [part.cells(rows) for rows in rows_by_arm.values()]
     cells = [key for key in order if all(key in g for g in graded)]
     if not cells:
@@ -200,7 +198,7 @@ class ProxySelected(Replayed, ProxyCssKnobs, kind="proxy_selected"):
 
     calibration_ids: list[ArmKey]
     order: list[str]
-    # The campaign part each calibration prompt's cells are read on (`map_elites.elects_on`).
+    # The text each calibration prompt's cells are read on (`MeasuredRound.elects_on`).
     elects_on: str
 
     def choose(self, rows_by_arm: Mapping[ArmKey, CellSheet]) -> list[str]:
@@ -285,7 +283,7 @@ def _nearest(centroids: Sequence[Sequence[float]], x: Sequence[float]) -> int:
     return int(((np.asarray(centroids) - np.asarray(x)) ** 2).sum(axis=1).argmin())
 
 
-class MapElitesKnobs(ElectsOnKnobs):
+class MapElitesKnobs(StrictModel):
     centroids: Annotated[int, Knob(Estimand.SEARCH)] = Field(
         ge=1,
         description="The Voronoi cells the archive partitions descriptor space into; each keeps "
@@ -302,7 +300,7 @@ class MapElitesKnobs(ElectsOnKnobs):
         min_length=1,
         description="Texts of the campaign's evaluator that place an arm in the archive: a text over the arm's rows "
         "gives one coordinate (`average(target_prompt_chars)`, its scored prompt's length), a text of one number per "
-        "cell one per proxy cell (`objective`, its score profile). An arm any coordinate is absent for is not placed.",
+        "cell one per proxy cell (`fitness`, its score profile). An arm any coordinate is absent for is not placed.",
     )
     lloyd_iterations: Annotated[int, Knob(Estimand.SEARCH)] = Field(
         ge=1,
@@ -337,16 +335,13 @@ def _coordinates(rows: CellSheet, proxy: Sequence[str], descriptors: Sequence[st
 
 
 def _calibrate(
-    ctx: NodeContext, offered: list[tuple[ArmKey, OptSearchPoint, CellSheet]], order: list[str]
+    ctx: NodeContext, offered: list[tuple[ArmKey, OptSearchPoint, CellSheet]], order: list[str], elects_on: str
 ) -> LeviCalibration:
     """Alg. 1 lines 8-14."""
     knobs = ctx.knobs(MapElitesKnobs)
     rows_by_arm = {key: rows for key, _, rows in offered}
     inputs = ProxySelected(
-        calibration_ids=list(rows_by_arm),
-        order=order,
-        elects_on=knobs.elects_on,
-        **ctx.knobs(ProxyCssKnobs).model_dump(),
+        calibration_ids=list(rows_by_arm), order=order, elects_on=elects_on, **ctx.knobs(ProxyCssKnobs).model_dump()
     )
     proxy = ctx.read(Replay).decide(inputs, inputs.choose(rows_by_arm))
     placed = [d for _, _, rows in offered if (d := _coordinates(rows, proxy, knobs.descriptors)) is not None]
@@ -376,9 +371,6 @@ class MapElites(optimizer_contract.RankingSelector):
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({DescriptorCalibration, EliteArchive, RankedCells})
     consults: ClassVar[frozenset[type]] = frozenset({ProxyCss})
 
-    def elects_on(self, selected: SelectedOptimizer, _graded: GradedParts) -> str:
-        return selected.knobs_of(self.name, MapElitesKnobs).elects_on
-
     def round_facts(self, _selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
         state = closing.round.closed_state
         if (calibration := state.slice(DescriptorCalibration).calibration) is None:
@@ -398,13 +390,13 @@ class MapElites(optimizer_contract.RankingSelector):
             parent = measured.adopted
             offered.insert(0, (parent.key, parent.individual, parent.rows))
             order = [cell.key for cell in measured.adopted.rows]
-            calibration = _calibrate(ctx, offered, order)
+            calibration = _calibrate(ctx, offered, order, measured.elects_on)
         stats, proxy = calibration.stats, ctx.slice(RankedCells).keys
         elites = {e.cell: e for e in ctx.slice(EliteArchive).elites}
         placed: list[ArmKey] = []
         # Alg. 2's TRYINSERT, in walk order.
         for key, ind, rows in offered:
-            score = ranked_level(knobs.elects_on, rows, proxy)
+            score = ranked_level(measured.elects_on, rows, proxy)
             x = _coordinates(rows, proxy, knobs.descriptors)
             if x is None or score is None:
                 continue
@@ -421,7 +413,7 @@ class MapElites(optimizer_contract.RankingSelector):
         ctx.put(DescriptorCalibration(calibration=calibration))
         ctx.put(EliteArchive(elites=archive))
         ranked = [held[cid] for cid in dict.fromkeys(e.individual_id for e in archive)]
-        return Ranking(elects_on=knobs.elects_on, arms=placed, ranked=ranked)
+        return Ranking(arms=placed, ranked=ranked)
 
 
 class LeviParadigmShiftKnobs(RewriteKnobs):

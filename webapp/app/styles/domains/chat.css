@@ -10,7 +10,8 @@
 .chat-msg.user{align-self:flex-end;background:var(--color-background-hover);color:var(--color-text-primary)}
 .chat-msg.ai{align-self:stretch;max-width:100%;padding:0;color:var(--color-text-primary)}
 /* The remote sits on the tab bar on every view; the composer rides above it, over the pane's spacer. */
-.chat-input-row{position:sticky;bottom:var(--pane-foot);z-index:3;background:var(--color-background-tertiary);padding:var(--space-14) var(--space-18);display:flex;gap:var(--space-8);align-items:flex-end}
+.chat-input-row{position:sticky;bottom:var(--pane-foot);z-index:3;background:var(--color-background-tertiary);padding:var(--space-14) var(--space-18);display:flex;flex-wrap:wrap;gap:var(--space-8);align-items:flex-end}
+.chat-goal{flex-basis:100%;color:var(--color-text-secondary);font-size:var(--text-xs)}
 .chat-attach{background:transparent;border:1px solid var(--color-border);color:var(--color-text-secondary);width:40px;height:40px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;border-radius:8px;transition:background .15s,color .15s,border-color .15s;flex-shrink:0}
 .chat-attach:hover:not(:disabled){background:var(--color-background-hover);color:var(--color-accent);border-color:var(--color-accent)}
 .chat-field{flex:1;min-width:0;display:flex;align-items:flex-end;transition:border-color .15s}

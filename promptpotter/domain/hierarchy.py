@@ -255,16 +255,12 @@ class CycleEntryFacts(FrozenModel):
     line_live: str = Field(description="The cycle holding its supersede line now: itself until a fork takes its line.")
     standing: RunStanding | None = Field(description="Null before round 0 closes.")
     rounds_closed: int = Field(description="Rounds closed AFTER the origin.")
-    elects_on: str | None = Field(
-        description="The campaign part its newest election elected on, by name; null before one."
-    )
     runs_with: CampaignRunsWith | None = Field(description="What it runs with, its own; null where unresolved.")
     graded_parts: GradedParts | None = Field(
-        description="Each role's part, as the campaign's knob names it: a column is the elected one where its role's "
-        "part is `elects_on`, and none is where no role's is. Null where the campaign's config is unread."
+        description="Each role's part, as the campaign's knob names it. Null where the campaign's config is unread."
     )
-    composite_formula: str | None = Field(
-        description="The text of the part `graded_parts.composite` names, as the cycle scores it; null before it scores."
+    fitness_formula: str | None = Field(
+        description="The text of the part `graded_parts.fitness` names, as the cycle scores it; null before it scores."
     )
     bench: BenchScore | None = Field(description="The bench, on the cycle holding the line; null elsewhere.")
     deep: CycleDeep | None = Field(description="The subtree read's facts; null in the listing.")
@@ -377,13 +373,13 @@ CANDIDATES_EMPTY_WORDS: Worded[CandidatesEmpty, str] = Worded(
 
 
 class LensShift(FrozenModel):
-    top: Said = Field(description="The first by composite and by `lens_value`, worded.")
+    top: Said = Field(description="The first by fitness and by `lens_value`, worded.")
     moves: list[Said] = Field(description="Per rank move, keyed by it: its glyph and count, then its word.")
 
 
-def lens_top(composite: str | None, lens: str | None, *, changed: bool) -> Said:
+def lens_top(fitness: str | None, lens: str | None, *, changed: bool) -> Said:
     """`LensShift.top`, off the labels of the firsts that stand: null where none does."""
-    first, then = (NO_FIRST if c is None else c for c in (composite, lens))
+    first, then = (NO_FIRST if c is None else c for c in (fitness, lens))
     label = f"top fitness flips {first} → {then}" if changed else f"top fitness unchanged ({first})"
     return Said(key="lens_top", tone="attention" if changed else "quiet", label=label)
 
@@ -407,9 +403,6 @@ class MainLineStep(FrozenModel):
 
 class RoundFacts(FrozenModel):
     round: int
-    elects_on: str | None = Field(
-        description="The campaign part its election elected on, by name; null if never elected."
-    )
 
 
 class GeneSource(FrozenModel):
@@ -442,8 +435,8 @@ class CandidateFacts(FrozenModel):
     gene_sources: list[GeneSource] | None = Field(
         description="Per other moved locus, the earlier candidate closest to it, as its proposal filed; null where it filed none."
     )
-    lens_value: Estimate | None = Field(description="Its composite under the lens; null without one or verdict.")
-    lens_rank_move: RankMove | None = Field(description="Its rank by `lens_value` vs composite; null where either is.")
+    lens_value: Estimate | None = Field(description="Its fitness under the lens; null without one or verdict.")
+    lens_rank_move: RankMove | None = Field(description="Its rank by `lens_value` vs fitness; null where either is.")
     divergence: LineageDivergence | None = Field(description="On a crowned candidate the request's lens would replace.")
     divergent: bool = Field(description="Inside the counterfactual below a divergence.")
 
