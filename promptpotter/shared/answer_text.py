@@ -94,16 +94,30 @@ def _label_heads(span: str) -> list[str]:
     return heads
 
 
+# What stands between two digits, a number's sign or point, and any one space or punctuation mark: only the last is
+# spelling (`<`, `>`, `=` and `+` are no punctuation).
+_SPELLING_RE = re.compile(r"((?<=\d)[\W_]+(?=\d)|(?<![^\W_])[-.](?=\.?\d))|[^\w<>=+]|_")
+
+
+def _unspelled(label: str) -> str:
+    """*label* less what two spellings of it may differ in: case, spaces and punctuation."""
+    return _SPELLING_RE.sub(lambda m: "".join(m[1].split()) or " " if m[1] else "", label.casefold())
+
+
 def committed_label(span: AnswerSpan, labels: Sequence[str], equates: Callable[[str, str], bool]) -> AnswerSpan:
     """The one of a closed set's *labels* that *span* commits, in form bold or not: the label it equals whole
-    (*equates*), else the one standing first in it and closed by ``)``, ``.``, ``:`` or a bracket pair, past a list
-    mark. A span opening on two labels, or on none, commits ``no_label``: prose is never searched."""
+    (*equates*, else less its spelling where that is one label's alone), else the one standing first in it and closed
+    by ``)``, ``.``, ``:`` or a bracket pair, past a list mark. A span opening on two labels, or on none, commits
+    ``no_label``: prose is never searched."""
     if span.form == "none":
         return span
 
     def named(text: str) -> str | None:
         # Labels *equates* cannot tell apart are one: the longest is the one it finds every such gold in.
-        return max((label for label in labels if equates(text, label)), key=len, default=None)
+        if same := [label for label in labels if equates(text, label)]:
+            return max(same, key=len)
+        alike = [label for label in labels if _unspelled(label) == said] if (said := _unspelled(text)) else []
+        return alike[0] if len(alike) == 1 else None
 
     if (whole := named(span.line) or named(span.text)) is not None:
         return AnswerSpan(whole, "in_form")

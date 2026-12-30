@@ -439,7 +439,8 @@ def _object_of(*keys: str) -> Callable[[str], bool]:
 _CLOSED_FORM = "Commit the final answer on its own last line wrapped in double asterisks."
 _CLOSED_READS = (
     "Scoring reads the LAST bolded span, else the last line, and takes the one label it commits: the label alone, or "
-    "standing first and closed by ')', '.' or ':' before other text; a span committing no label scores as a miss."
+    "standing first and closed by ')', '.' or ':' before other text. Case, spaces and punctuation inside it do not "
+    "count unless they tell two labels apart; a span committing no label scores as a miss."
 )
 ENTRY_POINT_GROUP = "promptpotter.functions"
 """Published: renaming it un-registers every third-party function at once."""
@@ -448,7 +449,7 @@ ENTRY_POINT_GROUP = "promptpotter.functions"
 _BUILTIN: tuple[Function, ...] = (
     Function(
         name="label_match",
-        revision=3,
+        revision=4,
         call=_span_match(_bbeh_equates),
         answers=two_valued,
         contract=AnswerContract(
@@ -461,12 +462,12 @@ _BUILTIN: tuple[Function, ...] = (
             equates=_bbeh_equates,
             ports="google-deepmind/bbeh evaluate.py (preprocess_sample, fuzzy_match) on the last bold span; "
             "departs: an unbolded reply falls back to its last line, less the markup around it; over a bank's closed "
-            "label set, the label the span commits",
+            "label set, the label the span commits, its case, spaces and punctuation aside",
         ),
     ),
     Function(
         name="em_match",
-        revision=4,
+        revision=5,
         call=_span_match(_squad_equates),
         answers=two_valued,
         contract=AnswerContract(
@@ -482,7 +483,7 @@ _BUILTIN: tuple[Function, ...] = (
             equates=_squad_equates,
             ports="SQuAD normalize_answer exact match; departs: a number keeps its point and sign, read off "
             "the last bold span, else the last line less the markup around it; over a bank's closed label set, the "
-            "label the span commits; a gold SQuAD normalization empties is not graded",
+            "label the span commits, its case, spaces and punctuation aside; a gold SQuAD normalization empties is not graded",
         ),
     ),
     Function(
