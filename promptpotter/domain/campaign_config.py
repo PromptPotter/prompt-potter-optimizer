@@ -123,9 +123,9 @@ class OptimizationConfig(StrictModel):
         description=(
             "Hold every round, before any arm is measured, until the operator answers with the arms it measures "
             "(`submit-arms`). ``off`` (default) never holds. ``review``: the proposers run, their proposals are "
-            "drafts, and the operator keeps any of them by index, adds arms of their own, or both. ``author``: no "
-            "proposer runs and every arm is the operator's. An arm of theirs is an edit of the round's parent — prompt "
-            "fields, a pipeline overlay — and is measured and elected like any other. The hold has no deadline; a "
+            "drafts, and the operator keeps or changes any of them by index, adds arms of their own, or both. ``author``: no "
+            "proposer runs and every arm is the operator's. An arm of theirs is an edit of the round's parent, or of a "
+            "draft — prompt fields, a pipeline overlay — and is measured and elected like any other. The hold has no deadline; a "
             "pause ends it resumably, and a resume holds again unless an answer was already banked."
         )
     )

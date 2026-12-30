@@ -241,6 +241,10 @@ class Draft(FrozenModel):
 
     said: Said = Field(description="Its title and, where keeping it would measure nothing, why.")
     changed_from: list[ChangedFrom] = Field(description="As `ServedArm.changed_from`.")
+    prompt_fields: dict[str, dict[str, str]] = Field(
+        description="Whole, each field it changed, `{node: {field: text}}`, as an arm changing it (`SubmittedArm.draft`) "
+        "sends it back."
+    )
 
 
 def drafts_of(proposals: Iterable[Proposal], held: Mapping[str, ArmState]) -> tuple[Draft, ...]:
@@ -253,7 +257,12 @@ def drafts_of(proposals: Iterable[Proposal], held: Mapping[str, ArmState]) -> tu
                 value=draft.individual.lineage.changes_description or "—",
                 detail="invalid, never measured: " + "; ".join(map(failure_text, refused)) if refused else None,
             ),
-            changed_from=changed_from(draft, held),
+            changed_from=(states := changed_from(draft, held)),
+            prompt_fields={
+                node: {field: text for field, text in prompt.fields.items() if Locus(node, field).name in moved}
+                for moved in [{change.at for state in states[:1] for change in state.changes or ()}]
+                for node, prompt in draft.individual.prompts.items()
+            },
         )
         for idx, draft in enumerate(proposals)
     )

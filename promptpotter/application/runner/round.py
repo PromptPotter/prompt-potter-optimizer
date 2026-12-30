@@ -1,11 +1,11 @@
 """A round's sequence over the bench's phases (`domain/phases.py::CampaignPhase`): its opening (ADAPT off the round
 before, then the controller's act), PROPOSE (the operator's arms among them), MEASURE (`runner/measure.py`), SELECT, and
 its close at the election. The round's arms are the operator's answer: a kept draft passes untouched, an arm of theirs
-edits the parent. The gate's wait (`hold_for_operator`) writes nothing of its own, so it rides the shared heartbeat."""
+edits the parent, or a draft. The gate's wait (`hold_for_operator`) writes nothing of its own, so it rides the shared heartbeat."""
 
 import asyncio
 import json
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -40,7 +40,7 @@ from promptpotter.domain.bank import Sample
 from promptpotter.domain.command_payloads import SubmittedArm
 from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.cycle_state import CycleState
-from promptpotter.domain.failures import ValidationFailure, ValidationReason, failure_text
+from promptpotter.domain.failures import ValidationFailure, ValidationReason, failure_text, fatal_validation_failures
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, loci_of
 from promptpotter.domain.paired_reading import ReadingState, RoundArm
 from promptpotter.domain.phase_acts import CountFact, MeasureOpened, ProposeClosed, ProposeOpened, TextFact
@@ -83,9 +83,9 @@ async def hold_for_operator[T](
         return (await Listening().until(answered, *control.rung_by))[0]
 
 
-def author_arm(ctx: RoundContext, parent: OptSearchPoint, arm: SubmittedArm, command_id: str) -> Proposal:
-    """*arm* as the press *command_id* wrote it. An undeclared node or field, or a shot no proposer of the round could draw, fails at ``Children.child``."""
-    cap = ctx.optimizer.shot_cap
+def author_arm(ctx: RoundContext, start: OptSearchPoint | Proposal, arm: SubmittedArm, command_id: str) -> Proposal:
+    """*arm* as the press *command_id* wrote it over *start*, the round's parent or a draft. An undeclared node or field, or a shot no proposer of the round could draw, fails at ``Children``."""
+    writer, cap = BenchChildren(ctx, OPERATOR_SEAT, command_id), ctx.optimizer.shot_cap
     shots = {Locus(node, SHOTS_KEY): keys for node, keys in arm.shots.items()}
     over = [
         ValidationFailure(
@@ -94,17 +94,32 @@ def author_arm(ctx: RoundContext, parent: OptSearchPoint, arm: SubmittedArm, com
         for locus, keys in shots.items()
         if len(keys) > cap
     ]
-    return BenchChildren(ctx, OPERATOR_SEAT, command_id).child(
-        [parent],
-        overlay=arm.pipeline_overlay,
-        failures=over,
-        prompt_loci={**loci_of(arm.prompt_fields), **shots},
-        changes_description=arm.changes_description,
-    )
+    prompts = {**loci_of(arm.prompt_fields), **shots}
+    said = arm.changes_description or ""
+    if isinstance(start, OptSearchPoint):
+        return writer.child(
+            [start], overlay=arm.pipeline_overlay, failures=over, prompt_loci=prompts, changes_description=said
+        )
+    # The next prompts read a title as what the arm did, so the draft's alone would claim what was taken out of it.
+    drafted = start.individual.lineage.changes_description.rstrip(".")
+    said = said or ", then ".join(filter(None, [drafted, "changed by hand"]))
+    made = writer.edit(start, overlay=arm.pipeline_overlay, prompt_loci=prompts, changes_description=said)
+    return made.model_copy(update={"validation_failures": [*made.validation_failures, *over]})
 
 
-def _arms_refusal(asked: Sequence[SubmittedArm], authored: Sequence[Proposal]) -> Refusal | None:
-    """Every edit of the operator's own arms the round cannot run as written, one it would strip included."""
+def _arms_refusal(
+    asked: Sequence[SubmittedArm], authored: Sequence[Proposal], drafts: Sequence[Proposal]
+) -> Refusal | None:
+    """Every edit of the operator's own arms the round cannot run as written, one it would strip included; what was
+    stripped of a draft before they changed it is the draft's."""
+
+    def unrun(arm: SubmittedArm, made: Proposal) -> Iterator[str]:
+        start = None if arm.draft is None else drafts[arm.draft]
+        held = [] if start is None else start.validation_failures
+        failed = [f for f in made.validation_failures if f not in held or fatal_validation_failures([f])]
+        yield from (f"{failure_text(failure)}{lifted(arm, failure)}" for failure in failed)
+        if not failed and start is not None and made.individual.id == start.individual.id:
+            yield f"it changes nothing of draft {arm.draft}"
 
     def lifted(arm: SubmittedArm, failure: ValidationFailure) -> str:
         """The edit spelled one level up, where what was laid at the failed key is a mapping of keys allowed there."""
@@ -115,9 +130,9 @@ def _arms_refusal(asked: Sequence[SubmittedArm], authored: Sequence[Proposal]) -
         return ""
 
     said = [
-        f"arm {idx} ({arm.changes_description}): {failure_text(failure)}{lifted(arm, failure)}"
+        f"arm {idx} ({made.individual.lineage.changes_description}): {why}"
         for idx, (arm, made) in enumerate(zip(asked, authored, strict=True))
-        for failure in made.validation_failures
+        for why in unrun(arm, made)
     ]
     if not said:
         return None
@@ -137,8 +152,9 @@ async def operator_arms(ctx: RoundContext, drafts: list[Proposal]) -> list[Propo
     def _take() -> list[Proposal] | None:
         while (standing := run_control().standing_submission(gate.timestamp)) is not None:
             command_id, asked = standing
-            authored = [author_arm(ctx, ctx.cycle.parent, arm, command_id) for arm in asked.arms]
-            if (refusal := _arms_refusal(asked.arms, authored)) is None:
+            starts = [ctx.cycle.parent if arm.draft is None else drafts[arm.draft] for arm in asked.arms]
+            authored = [author_arm(ctx, start, arm, command_id) for start, arm in zip(starts, asked.arms, strict=True)]
+            if (refusal := _arms_refusal(asked.arms, authored, drafts)) is None:
                 break
             run_control().refuse_submission(command_id, refusal)
         else:
@@ -147,7 +163,10 @@ async def operator_arms(ctx: RoundContext, drafts: list[Proposal]) -> list[Propo
         # Recorded and banked BEFORE the ack: a producer lost between them re-reads the answer, and the run
         # boundary files the press the bank names applied.
         if len(asked.keep) < len(arms) or len(arms) < len(drafts):
-            append_record(ArmActRecord(act=ArmAct.SUBMIT_ARMS, round=ctx.round_num, command_id=command_id))
+            named = [arm.draft for arm in asked.arms]
+            changed, wrote = len({*named} - {None}), named.count(None)
+            did, rnd = ArmAct.SUBMIT_ARMS, ctx.round_num
+            append_record(ArmActRecord(act=did, round=rnd, command_id=command_id, changed=changed, wrote=wrote))
         bank_proposals(ctx, arms, command_id=command_id)
         run_control().take_submission(command_id)
         return arms

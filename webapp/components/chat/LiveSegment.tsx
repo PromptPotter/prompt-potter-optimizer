@@ -1,9 +1,11 @@
+import { useState } from "react";
 import { useViewed } from "@/lib/state/workspace";
 import { cx } from "@/lib/cx";
 import { ActButton } from "@/components/act/ActMenu";
-import { ChangeList } from "@/components/setting/Changed";
-import { Said } from "@/components/ui";
+import { ChangeList, typedChange } from "@/components/setting/Changed";
+import { Button, CommitInput, Said } from "@/components/ui";
 import type { ActivityDecision, Said as SaidRow } from "@/lib/api/types";
+import { promptFieldLabel } from "@/lib/derivations";
 
 export function LiveSegment({
   notices,
@@ -40,33 +42,70 @@ export function LiveSegment({
         </div>
       ) : null}
 
-      {decision ? (
-        <div className="chat-msg ai chat-decision" role="group" aria-label={decision.title}>
-          <div className="chat-decision-title">{decision.title}</div>
-          <p className="chat-decision-lead">{decision.lead}</p>
-          <div className="chat-decision-actions">
-            <ActButton
-              act={decision.acts[0]}
-              subject={address}
-              look={(press, text) => (
-                <button type="button" className="chat-decision-btn" {...press}>
-                  {text}
-                </button>
-              )}
-            />
-          </div>
-          {decision.drafts.length > 0 ? (
-            <ul className="chat-decision-verdict">
-              {decision.drafts.map(({ said, changed_from }) => (
-                <li key={said.key} className="stack-4">
-                  <Said tone={said.tone} label={said.label} value={said.value} detail={said.detail} />
-                  <ChangeList changes={changed_from[0]?.changes ?? []} written={changed_from[0]?.written} />
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
+      {decision ? <Decision key={`${address} ${decision.title}`} decision={decision} address={address} /> : null}
+    </div>
+  );
+}
+
+function Decision({ decision, address }: { decision: ActivityDecision; address: string | null }) {
+  // What is typed over each draft opened to be changed, by its index: the fields that differ alone.
+  const [typed, setTyped] = useState<Record<number, Texts | undefined>>({});
+  const arms = decision.drafts.flatMap((_, draft) => {
+    const moved = Object.entries(typed[draft] ?? {}).filter(([, fields]) => Object.keys(fields).length > 0);
+    return moved.length > 0 ? [{ draft, prompt_fields: Object.fromEntries(moved) }] : [];
+  });
+  const act = decision.acts[0];
+  const keep = [...decision.drafts.keys()].filter((i) => arms.every((arm) => arm.draft !== i));
+  return (
+    <div className="chat-msg ai chat-decision" role="group" aria-label={decision.title}>
+      <div className="chat-decision-title">{decision.title}</div>
+      <p className="chat-decision-lead">{decision.lead}</p>
+      <div className="chat-decision-actions">
+        <ActButton
+          act={act && arms.length > 0 ? { ...act, sends: { ...act.sends, keep, arms } } : act}
+          subject={address}
+          look={(press, text) => (
+            <button type="button" className="chat-decision-btn" {...press}>
+              {text}
+            </button>
+          )}
+        />
+      </div>
+      {decision.drafts.length > 0 ? (
+        <ul className="chat-decision-verdict">
+          {decision.drafts.map(({ said, changed_from, prompt_fields }, i) => {
+            const mine = typed[i];
+            const put = (texts: Texts | undefined) => setTyped((all) => ({ ...all, [i]: texts }));
+            return (
+              <li key={said.key} className="stack-4">
+                <Said tone={said.tone} label={said.label} value={said.value} detail={said.detail} />
+                <ChangeList changes={changed_from[0]?.changes ?? []} written={changed_from[0]?.written} />
+                {mine && <DraftText was={prompt_fields} now={mine} onType={put} />}
+                {act && Object.values(prompt_fields).some((fields) => Object.keys(fields).length > 0) && (
+                  <div><Button onClick={() => put(mine ? undefined : {})}>{mine ? "Leave it as proposed" : "Change it"}</Button></div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       ) : null}
     </div>
+  );
+}
+
+type Texts = ActivityDecision["drafts"][number]["prompt_fields"];
+
+function DraftText({ was, now, onType }: { was: Texts; now: Texts; onType: (texts: Texts) => void }) {
+  return Object.entries(was).flatMap(([node, fields]) =>
+    Object.entries(fields).map(([field, text]) => {
+      const { [field]: mine = text, ...others } = now[node] ?? {};
+      const put = (next: string) => onType({ ...now, [node]: next === text ? others : { ...others, [field]: next } });
+      return (
+        <div key={`${node}.${field}`} className="stack-4">
+          <CommitInput rows={5} asTyped className="chat-input" aria-label={promptFieldLabel(field)} value={mine} onCommit={put} />
+          <ChangeList changes={mine === text ? [] : [typedChange(`${node}.${field}`, text, mine)]} />
+        </div>
+      );
+    }),
   );
 }
