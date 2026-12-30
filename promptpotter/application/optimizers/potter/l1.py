@@ -131,7 +131,7 @@ async def l1_generate(view: PotterView) -> L1Generation:
     hosted = l2.recombinations if l2.for_round == view.round_num else []
     try:
         generated = await calls.answer(
-            build_l1_response_model(field_names, marked=len(marked), recombination=recombination, moved=moved),
+            build_l1_response_model(field_names, marked=len(marked), recombination=recombination),
             filled,
             response_schema=output_schema,
         )

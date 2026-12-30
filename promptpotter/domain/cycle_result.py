@@ -1,6 +1,6 @@
 from pydantic import Field
 
-from promptpotter.domain.bench import BenchCurve, OwnLevel
+from promptpotter.domain.bench import OwnLevel
 from promptpotter.domain.paired_reading import Estimate
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
@@ -46,5 +46,3 @@ class CycleFinal(StrictModel):
     evaluator_id: str
     cycle_id: str | None = None
     resumed_from_round: int = 1
-    # ``None`` where the line banked no origin pass: `bench.state` says why.
-    curve: BenchCurve | None

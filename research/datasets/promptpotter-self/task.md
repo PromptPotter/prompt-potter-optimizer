@@ -9,9 +9,8 @@ data_characteristics: >-
   crowned, and what it did when nothing won. A claim it quotes about the task model is the
   optimizer's output, never the cell's failure. The score is a noisy lift on few held-out rows.
 optimization_goals: >-
-  Maximize held_out_lift: the mean, over the round budget, of the held-out fitness of the prompt
-  adopted by each round, minus the origin's. A crown in round 1 counts in every later round; one
-  that won only on its own search rows earns nothing. A spoiled run scores 0.
+  Maximize held_out_lift: the held-out fitness of the prompt the run ended on, minus the origin's.
+  A crown that won only on its own search rows earns nothing. A spoiled run scores 0.
 key_challenges: >-
   Cells on one benchmark share its vocabulary, so its difficulty is the easiest thing to name and
   the wrong one: advice on answering it raises that benchmark alone, and an optimizer is used on

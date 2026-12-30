@@ -52,10 +52,10 @@ SCHEMA_RENAME_INSTRUCTION = (
 )
 
 AXES_ENUM_PREVIEW = 4
-TRANSCRIPT_QUERY_CAP = 1200
+# Of a row's question, its answer, its truth, or a field of either.
+ROW_TEXT_CAP = 1200
 SHARED_OPENING_MARK = "[…the shared opening]"
-# Of an answer, a truth, or a field of either; and the fields of an object a row says.
-ANSWER_CAP = 60
+# The fields of an object a row says.
 ANSWER_FIELDS_SHOWN = 12
 JUDGE_REASON_CAP = 200
 # Compressed bytes per char a trace's second half adds to its first; below it the trace loops.
@@ -63,21 +63,22 @@ LOOP_NOVELTY = 0.05
 DEGENERATE_TRACE_CAP = 600
 MISS_NOTE_CAP = 120
 MISS_STEP_CAP = 160
-# Each bounds a panel, so its node's prompt, on a dataset of any size: a row's query takes
-# `TRANSCRIPT_QUERY_CAP` of it at most, and as many rows show as it holds. `failing_samples` on `l1_generate`:
+# Each bounds a panel, so its node's prompt, on a dataset of any size: each text of a row takes
+# `ROW_TEXT_CAP` of it at most, and as many rows show as it holds. `failing_samples` on `l1_generate`:
 MISS_PANEL_CHARS = 8000
-# `parent_rows` on the critique, whose largest measured one ran 32,523, and the least it cuts a question to:
+# `parent_rows` on the critique, whose largest measured one ran 32,523, and the least it cuts a row's text to:
 PARENT_ROWS_CHARS = 40000
-ROW_QUERY_MIN = 300
+ROW_TEXT_MIN = 300
 # `sample_transcripts`, and in it one row's run and each of its other texts where `transcript_chars` is unbounded,
 # so the first row always fits:
 TRANSCRIPTS_CHARS = 120000
 TRANSCRIPT_RUN_MAX = 60000
 TRANSCRIPT_TEXT_MAX = 10000
 BLOCK_POOL_CHARS = 8000
-# These two bound `mutation_memory`: its rounds, and an edit's mechanism before the newest of them.
+# These bound `mutation_memory`: its rounds, an edit's mechanism before the newest of them, and one thing it moved.
 MEMORY_ROUND_CAP = 4
 OLDER_MECHANISM_CAP = 160
+MOVE_CAP = 160
 # One loss is a noisy cell's chance flip; from here it is evidence about EDITING.
 LOST_CELL_MIN = 2
 NODE_FAILURE_RENDER_CAP = 3

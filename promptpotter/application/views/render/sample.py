@@ -81,7 +81,7 @@ def fmt_query_result(
         fitness, unit = evaluator.part("fitness"), evaluator.role("fitness").unit
         fit_col = f" fit {level_text(cell.value(fitness), unit)}" if cell.scored(fitness) else ""
         delta_col = f" θ Δ {'—' if inner.mean_round_delta is None else inner.mean_round_delta.point}"
-        lift_col = "floored" if scored.held_out_lift is None else f"held-out lift {scored.held_out_lift.text}"
+        lift_col = "floored" if scored.held_out_lift is None else f"ended on {scored.held_out_lift.text} held out"
         line = f"{indent}{time_col} {sid_col} {lift_col}{delta_col}{fit_col}{step_block}{tok_col} q:{q!r}"
         if inner.series_reason is None:
             return line

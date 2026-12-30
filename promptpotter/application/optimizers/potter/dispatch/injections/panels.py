@@ -12,7 +12,6 @@ from promptpotter.application.intelligence.rasch import expected_information, ex
 from promptpotter.application.optimizer_contract import Transcript
 from promptpotter.application.optimizers.fence import UntrustedText
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
-    ANSWER_CAP,
     ANSWER_FIELDS_SHOWN,
     ANSWER_LABEL_STEM,
     ANSWER_TALLY_ROWS,
@@ -24,12 +23,13 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     MISS_NOTE_CAP,
     MISS_PANEL_CHARS,
     MISS_STEP_CAP,
+    MOVE_CAP,
     NODE_FAILURE_RENDER_CAP,
     OLDER_MECHANISM_CAP,
     PARENT_ROWS_CHARS,
-    ROW_QUERY_MIN,
+    ROW_TEXT_CAP,
+    ROW_TEXT_MIN,
     SHARED_OPENING_MARK,
-    TRANSCRIPT_QUERY_CAP,
     TRANSCRIPT_RUN_MAX,
     TRANSCRIPT_TEXT_MAX,
     TRANSCRIPTS_CHARS,
@@ -45,11 +45,13 @@ from promptpotter.application.scoring.paired import FlippedCells, flipped_keys
 from promptpotter.application.scoring.row_diagnostics import grader_readings, truth_ranks
 from promptpotter.domain.arms import Concluded, Cut, Measured
 from promptpotter.domain.bank import sample_tag
+from promptpotter.domain.change import changes, moved_text
 from promptpotter.domain.connector import unit_count, unit_plural
 from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.fitness_fold import role_level
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.money_text import usd_text
+from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.paired_reading import LiftSide, PairedReading, ReadingState, ReadPair, level_said
 from promptpotter.domain.results_health import evidence_starved_node, ran_to_output_ceiling
 from promptpotter.domain.round import Round, walked_labels
@@ -173,7 +175,7 @@ def _shared_opening(b: PotterView) -> str:
 def _opening_said(b: PotterView, rows: Iterable[str]) -> list[Item]:
     if not any(SHARED_OPENING_MARK in row for row in rows):
         return []
-    said = _edges_at_line(_shared_opening(b), TRANSCRIPT_QUERY_CAP)
+    said = _edges_at_line(_shared_opening(b), ROW_TEXT_CAP)
     return [Item(UntrustedText(f"EVERY QUERY OPENS THE SAME, where {SHARED_OPENING_MARK} stands:\n{said}"))]
 
 
@@ -280,19 +282,19 @@ def _transcripts(b: PotterView) -> list[tuple[GradedCell, Item]]:
         return []
     chars = b.ctx.knobs(TranscriptKnobs).transcript_chars
     whole = (TRANSCRIPT_TEXT_MAX, TRANSCRIPT_RUN_MAX, TRANSCRIPT_TEXT_MAX)
-    cuts = whole if chars == UNBOUNDED else (TRANSCRIPT_QUERY_CAP, chars, ANSWER_CAP)
+    cuts = whole if chars == UNBOUNDED else (ROW_TEXT_CAP, chars, JUDGE_REASON_CAP)
     return _held(TRANSCRIPTS_CHARS, ((r, _transcript(b, r, plan, *cuts)) for r in plan.shown))
 
 
-def _transcript(b: PotterView, r: GradedCell, plan: _TranscriptPlan, query: int, run: int, answer: int) -> Item:
-    parts = [f"[{sample_tag(b.ruler.position_of[r.key])}] QUERY:\n{_query_excerpt(b, r, query)}"]
+def _transcript(b: PotterView, r: GradedCell, plan: _TranscriptPlan, text: int, run: int, reason: int) -> Item:
+    parts = [f"[{sample_tag(b.ruler.position_of[r.key])}] QUERY:\n{_query_excerpt(b, r, text)}"]
     if (loss := plan.losses.get(r.key)) is not None:
         parts.append(f"{loss.hit} HIT THIS — {loss.lost} of {loss.tried} edits missed it; this is {loss.by}'s run.")
     if (by := plan.earlier.get(r.key)) is not None:
         parts.append(f"AN EARLIER CANDIDATE'S RUN — {by}'s, not {_parent_name(b)}'s.")
     if (said := _run_said(b, r)) is not None:
         parts.append(f"{said.heading}:\n{_trace_excerpt(said.text, run)}")
-    parts.append(" | ".join(_outcome(b, r, answer)))
+    parts.append(" | ".join(_outcome(b, r, text, reason)))
     return Item(UntrustedText("\n".join(parts)), row=b.ruler.position_of[r.key], whole=True)
 
 
@@ -420,8 +422,9 @@ def _lost_fields(b: PotterView) -> list[str]:
     return [k for k, _ in lost.most_common(ANSWER_FIELDS_SHOWN)]
 
 
-def _outcome(b: PotterView, r: GradedCell, cap: int = ANSWER_CAP) -> list[str]:
-    """What decides a row beside its question; a verifier's row has no true answer."""
+def _outcome(b: PotterView, r: GradedCell, cap: int, reason: int = JUDGE_REASON_CAP) -> list[str]:
+    """What decides a row beside its question, an answer and its truth *cap* characters each, which the fields of an
+    object share; a verifier's row has no true answer."""
     facts, missed = r.facts, not b.parent_rows.hit(r)
     if facts.verifier_graded:
         pd = facts.pipeline
@@ -430,8 +433,10 @@ def _outcome(b: PotterView, r: GradedCell, cap: int = ANSWER_CAP) -> list[str]:
         account = [truncate(pd.outcome_note or "", MISS_NOTE_CAP), ", ".join(spent)]
         out = [f"score {r.grade.parts.get(b.parent_rows.part('fitness'))}", *_keys_missed(b, r), *filter(None, account)]
     else:
+        fields = _lost_fields(b)
+        each = cap // max(1, len(fields))
         said, true = (
-            ", ".join(f"{k}={truncate(v, cap)}" for k, v in spelled_fields(text, _lost_fields(b)).items())
+            ", ".join(f"{k}={truncate(v, each)}" for k, v in spelled_fields(text, fields).items())
             for text in (facts.predicted, facts.ground_truth)
         )
         out = [f"answered: {said or _answer_read(r, cap)}"] if missed else []
@@ -439,7 +444,7 @@ def _outcome(b: PotterView, r: GradedCell, cap: int = ANSWER_CAP) -> list[str]:
         out += truth_ranks(facts, b.pipeline_schema) if missed else []
     if missed and (readings := grader_readings(r)):
         name, label, why = readings[0]
-        out.append(f"JUDGE ({name}): {label} — {truncate(why, max(cap, JUDGE_REASON_CAP))}")
+        out.append(f"JUDGE ({name}): {label} — {truncate(why, reason)}")
     if missed and ran_to_output_ceiling(facts):
         out.append("RAN TO THE OUTPUT CEILING: the reply hit its token limit before it finished")
     return out
@@ -517,15 +522,15 @@ def _held(chars: int, rows: Iterable[tuple[GradedCell, Item]]) -> list[tuple[Gra
     return shown
 
 
-def _row_line(b: PotterView, r: GradedCell, cap: int = TRANSCRIPT_QUERY_CAP) -> str:
-    return " | ".join([" ".join(_query_excerpt(b, r, cap).split()), *_outcome(b, r)])
+def _row_line(b: PotterView, r: GradedCell, cap: int = ROW_TEXT_CAP) -> str:
+    return " | ".join([" ".join(_query_excerpt(b, r, cap).split()), *_outcome(b, r, cap)])
 
 
 @view_fact
 def _row_lines(b: PotterView) -> list[tuple[GradedCell, Item]]:
-    """Misses first, each question cut to what the rows leave it of `PARENT_ROWS_CHARS`; at `ROW_QUERY_MIN` the
-    missed and the right rows share the room."""
-    at, cap = b.ruler.position_of, TRANSCRIPT_QUERY_CAP
+    """Misses first, each question and answer cut to what the rows leave it of `PARENT_ROWS_CHARS`; at `ROW_TEXT_MIN`
+    the missed and the right rows share the room."""
+    at, cap = b.ruler.position_of, ROW_TEXT_CAP
     sides = (_misses(b), [r for r in b.parent_rows if b.parent_rows.hit(r)])
     while True:
         missed, right = (
@@ -536,9 +541,9 @@ def _row_lines(b: PotterView) -> list[tuple[GradedCell, Item]]:
             for side in sides
         )
         most = [sum(len(item.text) for _, item in side) for side in (missed, right)]
-        if sum(most) <= PARENT_ROWS_CHARS or cap == ROW_QUERY_MIN:
+        if sum(most) <= PARENT_ROWS_CHARS or cap == ROW_TEXT_MIN:
             break
-        cap = max(ROW_QUERY_MIN, cap * 4 // 5)
+        cap = max(ROW_TEXT_MIN, cap * 4 // 5)
     for_missed, for_right = (PARENT_ROWS_CHARS - min(other, PARENT_ROWS_CHARS // 2) for other in reversed(most))
     return [*_held(for_missed, missed), *_held(for_right, right)]
 
@@ -645,7 +650,7 @@ def _r_failing_samples(b: PotterView) -> list[Item]:
             "where the reply form puts it, so it read a fallback, no label or nothing. A format failure, "
             "not a reasoning one."
         )
-    out += _opening_said(b, (_query_excerpt(b, r, TRANSCRIPT_QUERY_CAP) for r in rows))
+    out += _opening_said(b, (_query_excerpt(b, r, ROW_TEXT_CAP) for r in rows))
     # One row per miss, never a tally by label: a cluster is a MECHANISM, and only a row whole can show one.
     return [*out, *(item for _, item in shown), *_errored_note(b)]
 
@@ -665,6 +670,8 @@ class _Edit:
     key: ArmKey
     candidate: Concluded
     made_from: str
+    # Each locus it holds otherwise than its parent, as `node.key`, a setting with both its values.
+    moved: str
     # Its round is one of `PotterView.dropped`.
     dropped: bool
 
@@ -720,6 +727,12 @@ def _made_from(cand: Concluded, labels: Mapping[str, str]) -> str:
     return " + ".join(labels[i] for i in cand.individual.lineage.parent_ids if i in labels)
 
 
+def _moved(cand: Concluded, held: Mapping[str, OptSearchPoint]) -> str:
+    if not (parents := cand.individual.lineage.parent_ids) or (parent := held.get(parents[0])) is None:
+        return ""
+    return ", ".join(truncate(moved_text(c), MOVE_CAP) for c in changes(cand.individual, parent))
+
+
 @view_fact
 def _edits(b: PotterView) -> list[_Edit]:
     """Windowed on rounds that EDITED, those a rebase dropped where they were run, before the line's own past its cut: an
@@ -732,9 +745,10 @@ def _edits(b: PotterView) -> list[_Edit]:
         *((rr, False) for rr in rounds if rr.round >= cut),
     ]
     named = {False: walked_labels(rounds), True: walked_labels([*rounds, *dropped])}
+    held = {arm.individual.id: arm.individual for rr in (*rounds, *dropped) for arm in rr.arms.values()}
     by_round = [
         [
-            _Edit(rr, key, cand, _made_from(cand, named[off]), off)
+            _Edit(rr, key, cand, _made_from(cand, named[off]), _moved(cand, held), off)
             for key, cand in rr.proposed.items()
             if isinstance(cand, Cut | Measured)
             and not cand.invalid
@@ -788,14 +802,15 @@ def _r_mutation_memory(b: PotterView) -> list[Item]:
         fork = "; an arm off the line ran on a branch a fork left, and its reading stands" if b.dropped else ""
         items += trusted(
             "ALREADY TRIED (this cycle, newest round first — every edit by the arm it was made from, what its "
-            "round's election did with it, its score against the arm that round read it against, and the "
-            f"mechanism it tested, the arm that led with the cells it gained and lost{fork}. Its targets are the rows "
+            "round's election did with it, its score against the arm that round read it against, what it "
+            f"moved and the mechanism it tested, the arm that led with the cells it gained and lost{fork}. Its targets are the rows "
             "it was written for, its parent's misses: some come right by chance):"
         )
     for edit in edits:
         # A mechanism opens on its change, so an older round's keeps that.
         older = edit.round is not edits[0].round
         mechanism = truncate(edit.mechanism, OLDER_MECHANISM_CAP) if older else edit.mechanism
+        mechanism = f"moved {edit.moved} · {mechanism}" if edit.moved else mechanism
         items.append(Item(UntrustedText(f"  r{edit.round.round} {edit.name} {_edit_outcome(b, edit, mechanism)}")))
     return items
 

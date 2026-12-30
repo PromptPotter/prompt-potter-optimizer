@@ -17,7 +17,6 @@ from promptpotter.application.bench.line import (
     line_rounds,
     line_spans,
     own_level,
-    read_curve,
 )
 from promptpotter.application.initialization.open_cycle import (
     close_init,
@@ -37,7 +36,6 @@ from promptpotter.application.runner.round import flush_pending_decisions
 from promptpotter.application.session import Session, run_stop_record
 from promptpotter.config.paths import READOUT_POINTER
 from promptpotter.domain.arms import Concluded
-from promptpotter.domain.bench import BenchCurve
 from promptpotter.domain.command_payloads import StartForkPayload, StartRunPayload
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_result import CycleFinal
@@ -81,12 +79,10 @@ def close_cycle(
         picked = None if cycle is None else cycle.selection
         picked_sp = None if cycle is None else cycle.adopted_point
         spent = round_budget = 0
-        curve: BenchCurve | None = None
         if cycle is not None:
             spans = line_spans(session.store, evaluator, session.hop)
             spent = len(line_rounds(spans))
             round_budget = line_round_budget(spans, session.run_budget().rounds)
-            curve = read_curve(session.store, cycle.bench_passes, evaluator, spans, budget=round_budget)
         clock = held(run_scope().launch_clock, LaunchClock)
         final = CycleFinal(
             result_fitness=None if picked is None or picked.fold is None else picked.fold.role("fitness"),
@@ -105,7 +101,6 @@ def close_cycle(
             evaluator_id=evaluator.id,
             cycle_id=session.cycle_id,
             resumed_from_round=store.state(session.hop, CycleState.resumed_from_round),
-            curve=curve,
         )
         standing = None if cycle is None else store.standing_rounds(session.hop, moment=None)
         result = CycleResult(

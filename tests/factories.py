@@ -7,7 +7,6 @@ import uuid
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
-from statistics import fmean
 from typing import Any, cast
 
 from offline_world import FakeBackend
@@ -18,7 +17,6 @@ from promptpotter.application.optimizer_manifest import bench_choice, select_opt
 from promptpotter.application.optimizers.potter.records import L1Readout, L2Memory, L3Memory, Ladder
 from promptpotter.application.optimizers.race import PoBBKnobs
 from promptpotter.application.scoring.formula.compiler import compile_evaluator
-from promptpotter.application.scoring.paired import grade_measurands, mean_lift
 from promptpotter.config.paths import install_datasets_root
 from promptpotter.config.settings import EnvBlock
 from promptpotter.connectors.protocol import Connector, Endpoint, cell_envelope_of
@@ -39,7 +37,7 @@ from promptpotter.domain.arms import (
     degradation_reading,
 )
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.bench import BenchCurve, BenchScore, LiftCost, OwnLevel, PassRefusal
+from promptpotter.domain.bench import BenchReading, BenchScore, LiftCost, OwnLevel, PassRefusal
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.cell_bindings import CELL_BINDINGS, one_table
 from promptpotter.domain.cycle_paths import ArmKey
@@ -51,7 +49,7 @@ from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
 from promptpotter.domain.optimizer_state import Critique, OptimizerState
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.origin_panel import OverlapReading
-from promptpotter.domain.paired_reading import Estimate, ReadingState, RoundArm, UnreadPair
+from promptpotter.domain.paired_reading import ArmName, Estimate, PairedReading, ReadingState, RoundArm, UnreadPair
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain, PipelineParams
 from promptpotter.domain.pipeline_schema import NodePromptInfo, PipelineNode, PipelineSchema
@@ -575,28 +573,13 @@ def level_series(
     )
 
 
-def bench_curve(origin: float | None, levels: list[float | None]) -> BenchCurve:
-    """Two bench rows reading *levels* alike, so the area is their mean less *origin*; an unread
-    level reads `PAST_TOLERANCE`, a line that spent no round `NO_SELECTION`."""
-    origin_level, *said = (v if v is None else Estimate.unbanded(v, n=2, unit="rate") for v in (origin, *levels))
-    if origin is None or None in levels or not levels:
-        state = ReadingState.NO_SELECTION if not levels else ReadingState.PAST_TOLERANCE
-        return BenchCurve(state=state, origin=origin_level, levels=said, area=None, rows={})
-    read = [level for level in levels if level is not None]
-    # Its rows carry LEVELS (each a mean over a pass's cells), never a cell's 0/1.
-    area = mean_lift(grade_measurands(evaluator_over())[0], [origin] * 2, [fmean(read)] * 2, pooled=True)
-    rows = {key: [origin, *levels] for key in ("a", "b")}
-    return BenchCurve(state=ReadingState.READ, origin=origin_level, levels=said, area=area, rows=rows)
-
-
 def cycle_result(
     levels: list[float | None],
     origin: float | None,
     rounds: list[Round],
     *,
     stop_reason: StopReason = StopReason.ROUNDS_BUDGET,
-    bench_origin: float | None = 0.5,
-    bench_levels: list[float | None] | None = None,
+    vs_origin: PairedReading | None = None,
     origin_se: float = 0.2,
     ses: list[float] | None = None,
     cold: bool = False,
@@ -606,17 +589,22 @@ def cycle_result(
 ) -> CycleResult:
     """L1 rounds only in `rounds`/`levels`; `picks` each round's level on the paired-lift ladder (none: no ladder read).
 
-    The held-out curve defaults FLAT at the bench origin, one entry per level, so a test bending
-    only the θ side still scores; `bench_origin=None` is an origin pass that read nothing.
+    The held-out pair defaults to the origin over itself, so a test bending only the θ side still
+    scores; an unread *vs_origin* is a bench that read nothing.
     """
-    if bench_levels is None:
-        bench_levels = [bench_origin if bench_origin is not None else 0.5] * len(levels)
-    curve = bench_curve(bench_origin, bench_levels)
+    pair = UnreadPair(state=ReadingState.SAME_INDIVIDUAL) if vs_origin is None else vs_origin
+    level = Estimate.unbanded(0.5, n=2, unit="rate")
+    own = BenchReading(
+        arm=ArmName(key=ArmKey("c0"), round=0, label="C0"), reelection=None, sp_hash="",
+        graded_parts=LABEL_PARTS, fitness=level, composite=None, n=2,
+    )  # fmt: skip
+    reads = pair.state in (ReadingState.READ, ReadingState.SAME_INDIVIDUAL)
     bench = BenchScore(
         refusal=PassRefusal.NO_HOLDOUT, offer=None, bench_size=0, evaluator_id="",
         subject=None, held_by=None, stop=None, scored=None, expected=None, reads_before=None,
-        vs_origin=UnreadPair(state=ReadingState.NO_HOLDOUT), cost=LiftCost.of(None, None),
-        state=ReadingState.NO_HOLDOUT, origin=None, selected=None,
+        vs_origin=pair, cost=LiftCost.of(None, None),
+        state=ReadingState.READ if reads else pair.state,
+        origin=own if reads else None, selected=own if reads else None,
     )  # fmt: skip
     return CycleResult(
         end=RunEnd(stop_reason),
@@ -631,7 +619,6 @@ def cycle_result(
                 composite=None,
                 n=1,
             ),
-            curve=curve,
             round_budget=len(levels) if round_budget is None else round_budget,
             result_prompt_fields={},
             wall_clock=WallClock(elapsed_s=None),
