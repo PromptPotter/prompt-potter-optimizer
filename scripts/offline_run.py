@@ -17,6 +17,7 @@ import gc
 import hashlib
 import io
 import json
+import math
 import multiprocessing
 import os
 import random
@@ -118,6 +119,7 @@ from promptpotter.domain.command_kinds import CommandKind, Door, ReadKind
 from promptpotter.domain.command_payloads import (
     ChangeRunLimitsPayload,
     CommandPayload,
+    HeldOutPayload,
     MintCampaignPayload,
     OpenForkDraftPayload,
     PauseCyclePayload,
@@ -131,11 +133,12 @@ from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_paths import CycleHop, Subject, sibling_cycle_id
 from promptpotter.domain.cycle_state import LEDGER_SPEND, WALKED_ANSWERS, CycleState
 from promptpotter.domain.draft_edit import LookaheadPress, RootStart
+from promptpotter.domain.export import parse_prompt_export
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.phases import StopReason, stop_reason_outcome
 from promptpotter.domain.pipeline_manifest import prompt_key
 from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM
-from promptpotter.domain.records.lineage import ArmAct
+from promptpotter.domain.records.lineage import ArmAct, ArmActRecord
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import RulerOwn
 from promptpotter.domain.run_mode import OnDivergence, RunMode
@@ -146,6 +149,7 @@ from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.llm.telemetry import current_round
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.archive_queries import ArmOf, CampaignWalks, list_populations, load_population
+from promptpotter.infrastructure.store.cycle_log import append
 from promptpotter.infrastructure.store.dataset_access import (
     DEFAULTS_FILE,
     DEFINITION_FILE,
@@ -474,6 +478,8 @@ class Knobs:
     """Cells report costs that are no measurement, a web search's among them, so its graph and its definition name the
     search node."""
     run_seed: int | None = None
+    manual: bool = False
+    """The shipped `bench_trigger`: its run ends on the final test's offer, which `offer_pressed` takes."""
 
     @property
     def pauses(self) -> bool:
@@ -481,7 +487,11 @@ class Knobs:
         return self.pause_in_walk is not None or self.skip_resumed
 
     def config(self, optimizer: str, rounds: int) -> CampaignConfig:
-        laid = {"task_framing": None if self.framing else "off", "run_seed": self.run_seed}
+        laid = {
+            "task_framing": None if self.framing else "off",
+            "run_seed": self.run_seed,
+            "bench_trigger": "manual" if self.manual else None,
+        }
         return campaign_config(optimizer, rounds).model_copy(update={k: v for k, v in laid.items() if v is not None})
 
     def world(self, out: Path, config: CampaignConfig, samples: list[Sample]) -> Harness:
@@ -604,8 +614,21 @@ async def run_one(
         # The resume reads its rounds off the ledger and the archive: their checkouts are gone.
         shutil.rmtree(stores.campaigns.layout(session.hop).rounds)
         session, result = await launched(stores, session.hop)
+    if knobs.manual:
+        await offer_pressed(stores, session.hop, harness.backend)
     cycle = await banked(stores, session, result, harness, out)
     return cycle, session.campaign_id
+
+
+async def offer_pressed(stores: Stores, hop: CycleHop, backend: FakeBackend) -> None:
+    """The final test *hop*'s ending offered in its `export.json`, pressed: refused where none is offered at a price, or
+    its press billed another."""
+    export = parse_prompt_export(stores.campaigns.layout(hop).export.read_text(encoding="utf-8"))
+    offer, sent = export.bench.offer, backend.measured_usd
+    await _pressed(stores, HeldOutPayload(campaign_id=hop.campaign_id))
+    billed = backend.measured_usd - sent
+    if offer is None or offer.usd is None or not billed or not math.isclose(offer.usd, billed):
+        raise SystemExit(f"offline run: the ending offered {offer}, its press billed ${billed}")
 
 
 def _run_hop(stores: Stores) -> CycleHop:
@@ -1705,7 +1728,7 @@ def head_to_head_read(stores: Stores, roots: list[str], lone: str, beside: HeadT
     for cid, act in zip(roots[1:], (ArmAct.REWIND, ArmAct.SKIP), strict=True):
         campaign = stores.campaigns.load_campaign(cid)
         assert campaign is not None
-        stores.campaigns.act(stores.campaigns.live_cycle(campaign.root_hop), act)
+        append(stores, stores.campaigns.live_cycle(campaign.root_hop), ArmActRecord(act=act))
     after = subject_evidence(stores, [Subject(c) for c in roots]).head_to_head
     assert after is not None
     guards = {r.campaign_id: r.guard for r in after.rows}
@@ -2350,7 +2373,7 @@ def beside(names: Sequence[str]) -> list[Leg]:
         knobbed(
             "potter", CAPPED_UNMEASURED, "that cap under cells that report no cost", **capped, unmeasured_cost=True
         ),
-        knobbed("potter", UNPRICED, "a metered account", **metered, read_aside=True),
+        knobbed("potter", UNPRICED, "a metered account, its final test pressed past its end", **metered, manual=True),
         act(L4_FORKED_IN_WALK, run_l4_forked, "an L4 outer paused inside a round, its fork resumed"),
         act(L4_MIXED, run_l4_mixed, "an L4 outer over two optimizers, pressed past its cells and cut"),
     ]

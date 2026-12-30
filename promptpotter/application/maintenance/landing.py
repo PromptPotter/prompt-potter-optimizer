@@ -34,12 +34,12 @@ from promptpotter.application.optimizers import builtin_members, rewrite
 from promptpotter.application.pipeline_resolve import refuse_origin_as_resolved
 from promptpotter.application.scoring.closed_rounds import RoundFileProjection
 from promptpotter.application.scoring.formula.compiler import campaign_bindings
-from promptpotter.application.session import project_every_cycle
 from promptpotter.application.views.readout import ReadoutProjection
 from promptpotter.config.paths import ACCOUNTS_LOCK, BOX_LOG_FILE, LANDED_SCHEMA_FILE, jobs_dir, long_form
 from promptpotter.config.settings import APP_VERSION, release_order
 from promptpotter.domain.archive_row import ArchiveConfig
 from promptpotter.domain.command_kinds import CommandKind, NextAct
+from promptpotter.domain.cycle_paths import CycleDir
 from promptpotter.domain.dataset_source import PANEL_RECIPES
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.optimizer_state import STATE_KINDS
@@ -69,8 +69,9 @@ from promptpotter.infrastructure.data_root import (
 )
 from promptpotter.infrastructure.identity.private_root import hold_private
 from promptpotter.infrastructure.landed import landed_as_stamped, landed_stamp, landing_key
-from promptpotter.infrastructure.projections.trace_sender import viewer_projections
+from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
 from promptpotter.infrastructure.store.campaign_store import CycleIndexProjection
+from promptpotter.infrastructure.store.cycle_log import CYCLE_FILES
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_SWAP_DIR,
     check_shipped_framings,
@@ -133,12 +134,12 @@ def complete_registries() -> None:
         member.complete()
     STATE_KINDS.complete()
     REPLY_KINDS.complete()
-    project_every_cycle(
-        ReadoutProjection.on_cycle,
-        lambda s: CycleIndexProjection(s.store.campaigns, s.hop),
-        lambda s: RoundFileProjection(s.store, s.at),
-        lambda s: ExportProjection(s.store, s.at),
-        *viewer_projections(),
+    CYCLE_FILES[:] = (
+        lambda stores, hop: DashboardCheckout(CycleDir(stores.campaigns.cycle_dir(hop))),
+        ReadoutProjection,
+        lambda stores, hop: CycleIndexProjection(stores.campaigns, hop),
+        RoundFileProjection,
+        ExportProjection,
     )
     complete_durable(tuple(p for kind in KINDS if kind.durable for p in kind.patterns))
     walked(projections)

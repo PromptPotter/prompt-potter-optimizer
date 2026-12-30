@@ -59,7 +59,8 @@ export function useWeighables(address: string | null = null): readonly Weighable
 }
 
 export function useBackend(): BackendReading {
-  const connector = shownData(useConnector())?.connector ?? null;
+  const viewed = useViewed();
+  const connector = useCheckinDraft()?.pipeline.connector ?? viewed?.connector ?? null;
   // Gated on the session: an anon preview must never fire the protected read (I5).
   const active = shownData(useRead(read("backends")))?.find((b) => b.id === connector) ?? null;
   // Our own API down is the dashboard banner's to say: a failed read is unknown, not offline.

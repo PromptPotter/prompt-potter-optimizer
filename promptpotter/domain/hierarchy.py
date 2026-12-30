@@ -248,6 +248,7 @@ class CycleSpawn(FrozenModel):
 
 
 class CycleEntryFacts(FrozenModel):
+    connector: str = Field(description="The id of the backend its cells run on.")
     mint: CycleMint = Field(description="How the cycle was minted; the `mint` tag renders it.")
     spawn: CycleSpawn | None = Field(description="Null on a root, and on a cut from another tree.")
     task: str | None = Field(description="The outer panel cell an L4 inner cycle measures.")

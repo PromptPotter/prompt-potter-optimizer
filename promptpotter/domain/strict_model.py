@@ -6,7 +6,7 @@ from collections.abc import Mapping
 from typing import Annotated, Any, Literal, Self, cast
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, JsonValue
-from pydantic_core import CoreSchema
+from pydantic_core import CoreSchema, to_json
 
 _BUILDING = threading.RLock()
 
@@ -70,6 +70,15 @@ def filed_dump(model: BaseModel, *, mode: Literal["json", "python"] = "json", **
 def filed_json(model: BaseModel, **narrowing: Any) -> str:
     """`filed_dump`'s rule in pydantic's own JSON, for the doors that file that form."""
     return model.model_dump_json(**narrowing, exclude_computed_fields=True)
+
+
+def served_json(answer: object) -> bytes:
+    """Each model dumps itself: `to_json` cannot take one whose class another thread is still building."""
+    if isinstance(answer, list):
+        return b"[" + b",".join(map(served_json, answer)) + b"]"
+    if isinstance(answer, BaseModel):
+        return answer.model_dump_json(by_alias=True).encode()
+    return to_json(answer, by_alias=True, inf_nan_mode="null")
 
 
 def _reject_bool(v: object) -> object:
