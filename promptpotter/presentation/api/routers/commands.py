@@ -56,7 +56,7 @@ async def ingest_upload(
         list[UploadFile],
         File(
             description="Any tabular file (delimited text in any encoding, JSON, JSONL, "
-            "XLSX, XLS, ODS), read off its bytes, any columns; and the text or table files its check-in reads beside it."
+            "XLSX), read off its bytes, any columns; and the text or table files its check-in reads beside it."
         ),
     ],
     slug: Annotated[str | None, Form(description="Optional slug override.")] = None,
