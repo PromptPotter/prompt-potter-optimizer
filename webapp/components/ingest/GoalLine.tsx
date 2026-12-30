@@ -8,8 +8,9 @@ const MEANT = `The run stops once the winning prompt, measured again on fresh ro
 lower end of what those rows allow, so near it a few more rows are asked. At 100 % it uses its whole budget. Within the
 seconds you give, an answer keeps its full score, at twice them three quarters, and the winner is picked by that score. A
 reused answer keeps the time it was measured with, and one prompt can take half or twice as long at another hour. The last
-part speaks after right answers: between prompts equally right the cheaper wins, or the faster. With a number, a prompt
-that takes twice as much wins only with that many more right in 100. One that gets fewer right never wins.`;
+part speaks after right answers: between new prompts equally right the cheaper wins, or the faster. With a number, a
+prompt that takes twice as much wins only with that many more right in 100. One that gets no more right than the winner
+so far never replaces it, however cheap or fast.`;
 
 // The number a press on the last part lays.
 const OPENS_AT = 20;
