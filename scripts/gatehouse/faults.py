@@ -23,7 +23,7 @@ _DECLARED_SWALLOWS: dict[str, str] = {
         "keys its launch refuses are not offered: the refusal it stood under is served"
     ),
     "application/jobs/launcher/opening.py::deletable_stubs::CycleBusyError": ("a held stub is no deletable one"),
-    "application/jobs/reaper.py::_reap::NotFoundError": (
+    "application/jobs/reaper.py::_end_orphans::NotFoundError": (
         "a cycle deleted under the sweep has no producer to declare ended; its inner tree is an orphan's"
     ),
     "application/optimizers/rewrite.py::listed::ValueError": (

@@ -37,7 +37,6 @@ from promptpotter.domain.hierarchy import (
     CandidateFacts,
     CandidateStanding,
     CycleDeep,
-    CycleMint,
     GeneSource,
     HierarchyCampaign,
     HierarchyCandidate,
@@ -61,7 +60,7 @@ from promptpotter.domain.records.lineage import SpawnedBy
 from promptpotter.domain.round import Election
 from promptpotter.domain.said import Said
 from promptpotter.infrastructure.store.lineage_queries import MAX_CYCLE_DEPTH, CycleArm, CycleRoundsRead, read_cycle
-from promptpotter.infrastructure.store.read_model import Moment
+from promptpotter.infrastructure.store.read_model import Moment, derived
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import NotFoundError
 
@@ -438,8 +437,6 @@ class _Build:
     def __init__(self) -> None:
         # Each listed cycle's entry, by address: what its card names.
         self.entries: dict[str, HierarchyCycle] = {}
-        # Each placed cycle's mint, outlined or whole: what a retirement's tag names.
-        self.mints: dict[str, CycleMint] = {}
 
     def holding(self, stores: Stores, address: str) -> HierarchyCampaign:
         """The campaign *address* sits in, built whole and hung as the whole tree hangs it: each campaign above it is
@@ -481,7 +478,6 @@ class _Build:
     ) -> HierarchyCampaign:
         entry = campaign_entry(stores, inside, campaign, held, depth=1)
         self.entries |= {listed.address: listed for listed in entry.children}
-        self.mints |= {listed.address: listed.facts.mint for listed in entry.children}
         cycles, found = self._placed(stores, inside, held, hang)
         _descents(list(found.values()))
         self._inners(stores, inside, cycles, depth=depth)
@@ -523,11 +519,12 @@ class _Build:
     def _outline(
         self, stores: Stores, inside: CyclePath, campaign: Campaign, hang: _Hang, *, depth: int
     ) -> InnerCampaignOutline:
-        """No campaign entry is built: each field is the index's or its lines', and the rest its own address serves."""
-        cycles, _ = self._placed(stores, inside, hang.held, hang)
-        shapes = {c.address: cycle_shape(stores, inside, campaign, c.hop, c.index) for c in cycles}
-        self.mints |= {address: shape.mint for address, shape in shapes.items()}
-        self._inners(stores, inside, cycles, depth=depth)
+        """No campaign entry is built: each field is the index's or its lines', and the rest its own address serves. Its
+        cycles are kept while their ledgers and where it hangs stand, so a write in one inner run reads that run alone."""
+        ledgers = [stores.campaigns.ledger(hop) for hop, _ in hang.held]
+        # An inner tree under it moves by logs of its own, so what holds one is not kept.
+        nests = depth > 0 and any(inner_tree(stores, (hop,)).base_dir.is_dir() for hop, _ in hang.held)
+        read = partial(self._outline_cycles, stores, inside, campaign, hang, depth=depth)
         return InnerCampaignOutline(
             address=Subject(campaign.campaign_id, inside=inside).address,
             parent=hang.parent,
@@ -535,8 +532,17 @@ class _Build:
             status=campaign_status(stores, campaign),
             span=campaign_span(campaign, hang.held),
             note=hang.note,
-            children=[self._outline_cycle(c, shapes[c.address]) for c in cycles],
+            children=read()
+            if nests
+            else derived(("outline", stores.base_dir, campaign.campaign_id), read, of=ledgers, sig=hang.parent),
         )
+
+    def _outline_cycles(
+        self, stores: Stores, inside: CyclePath, campaign: Campaign, hang: _Hang, *, depth: int
+    ) -> list[InnerCycleOutline]:
+        cycles, _ = self._placed(stores, inside, hang.held, hang)
+        self._inners(stores, inside, cycles, depth=depth)
+        return [self._outline_cycle(c, cycle_shape(stores, inside, campaign, c.hop, c.index)) for c in cycles]
 
     def _outline_cycle(self, cycle: _ListedCycle, shape: CycleShape) -> InnerCycleOutline:
         return InnerCycleOutline(
@@ -607,7 +613,7 @@ class _Build:
         tags = [HierarchyTag(kind="verdict", value=verdict, label=ARM_VERDICT_LABELS[verdict])]
         if retired:
             by = c.status.by if isinstance(c.status, _Retired) else cycle
-            tags.append(superseded_tag(by.address, self.mints[by.address]))
+            tags.append(superseded_tag(by.address, self.entries[by.address].facts.mint))
         lineage = c.arm.state.individual.lineage
         standing = _standing(c, stood_on=stood_on)
         facts = CandidateFacts(

@@ -19,7 +19,7 @@ class _Named(Protocol):
 
 
 @functools.cache
-def _installed_entry_points() -> EntryPoints:
+def installed_entry_points() -> EntryPoints:
     return entry_points()
 
 
@@ -36,7 +36,7 @@ _MOVED = {
 
 def refuse_unread_groups() -> None:
     """Every registry stands: a plugin on a ``promptpotter.*`` group none reads would be skipped in silence."""
-    for ep in _installed_entry_points():
+    for ep in installed_entry_points():
         if ep.group.startswith("promptpotter.") and ep.group not in Registry.groups:
             moved = _MOVED.get(ep.group, f"the groups read are {', '.join(sorted(Registry.groups))}")
             raise RuntimeError(
@@ -46,7 +46,7 @@ def refuse_unread_groups() -> None:
 
 
 def load_plugins(group: str) -> Iterator[tuple[str, str, object]]:
-    for ep in _installed_entry_points().select(group=group):
+    for ep in installed_entry_points().select(group=group):
         origin = _origin(ep)
         try:
             obj = ep.load()
