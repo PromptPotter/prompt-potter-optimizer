@@ -70,12 +70,12 @@ def origin_cells(stores: Stores, campaign: Campaign) -> list[MeasuredCell]:
 
 
 def closed_rounds(
-    stores: Stores, hop: CycleHop, evaluator: Evaluator, *, before_round: int | None = None, moment: Moment | None
+    stores: Stores, hop: CycleHop, evaluator: Evaluator, *, before_round: int | None = None
 ) -> list[Round]:
     """What a round IS to a resume, a fork and a served read; ``rounds/round_NNNN.json`` is a checkout of it."""
     return [
         _with_rows(stores, hop, close, evaluator)
-        for n, close in stores.campaigns.standing_rounds(hop, moment=moment).rounds.items()
+        for n, close in stores.campaigns.standing_rounds(hop, moment=None).rounds.items()
         if before_round is None or n < before_round
     ]
 

@@ -152,7 +152,7 @@ def edge_cells(session: Session, origin: OptSearchPoint) -> frozenset[str] | Non
     if cycle.spans and (steered := cycle.spans[-1].edit) and not overlay_is_locked_axis_only(steered):
         return None
     store = session.store.campaigns
-    index = store.load(session.hop, moment=None)
+    index = store.load(session.hop)
     if (
         index is None
         or (named := index.from_candidate) is None

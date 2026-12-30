@@ -1,32 +1,9 @@
 @media (max-width:640px){
   .auth-chip{height:32px;padding:0 var(--space-12);font-size:var(--text-sm)}
-
-  .wf-hero-flow{padding:var(--space-4) 0;max-width:100%;min-width:0}
-  .wf-hero-end{
-    flex:0 0 auto;min-width:0;
-    padding:0 var(--space-4);gap:0;justify-content:center;
-    background:none;border:0;box-shadow:none
-  }
-  .wf-hero-end .ico svg{width:22px;height:22px}
-  .wf-hero-end .text-col{display:none}
-  .wf-hero-node.llm{
-    flex:1 1 auto;min-width:0;max-width:min(238px,100%);
-    padding:var(--space-4) var(--space-10);gap:var(--space-4);
-  }
-  .wf-hero-node.llm.wf-hero-node-multi{min-width:0;max-width:100%}
-  .wf-hero-node.llm .lbl{font-size:var(--text-md)}
-  .wf-hero-node.llm .head{gap:var(--space-6)}
-  .wf-hero-node.llm .ico svg{width:18px;height:18px}
-  /* The model wraps at its own width under the node's name, so the hero never outgrows the phone. */
-  .wf-hero-sole{flex-flow:row wrap;align-items:baseline;justify-content:center;gap:0 var(--space-6);width:auto}
-  .wf-hero-node.llm .val{max-width:100%;white-space:normal;overflow-wrap:anywhere}
-  .wf-hero-multi-tag{padding-bottom:0}
-  .pipeline-stack{padding:0}
   .round-axis-label{display:none}
   .round-tab{min-width:30px;height:30px;min-height:30px;font-size:var(--text-xs)}
   .run-card{font-size:var(--text-sm)}
   .hsp-spread{flex-direction:row;align-items:baseline;gap:var(--space-8);width:100%;justify-content:space-between;border-left:0;border-top:1px solid var(--color-border);padding:var(--space-4) 0 0}
-  .wf-hero-arrow{flex:0 1 auto;min-width:14px;max-width:32px}
 
   /* `both-edges` centres a desktop column; on a phone it is 2× a scrollbar width of dead margin. */
   .content{scrollbar-gutter:auto}

@@ -78,6 +78,7 @@ def _step(cycle: FamilyCycle, key: str, row: RayRow, gap_before_s: float) -> Hie
             host=None
             if host is None
             else Subject.of(path[:-1])._replace(round=host.round, candidate_id=host.arm).address,
+            scored=row.row.scored,
         ),
     )
 

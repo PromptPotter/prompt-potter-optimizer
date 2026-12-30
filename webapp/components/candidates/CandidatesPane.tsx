@@ -7,7 +7,7 @@ import { CandidatesToolbar } from "./CandidatesToolbar";
 import { FreedForest } from "./FreedForest";
 import { useCandidateBars } from "./useCandidateBars";
 import { Empty, Loading, Pane, Plot, ReadState, Said, SideDock } from "@/components/ui";
-import { barLevel,candidatesAt, cycleAt, electedColumns, overlapRung, plotAxis, primaryMetric, shownMetrics, type AxisSlot } from "@/lib/derivations";
+import { barLevel,candidatesAt, cycleAt, electedColumns, overlapRung, plotAxis, primaryMetric, shownMetrics } from "@/lib/derivations";
 import { PLACEHOLDER } from "@/lib/format";
 import { LensEditor } from "@/components/criterion/Criterion";
 import { ApplyScenarioPanel } from "@/components/candidates/ApplyScenarioPanel";
@@ -112,22 +112,6 @@ export function CandidatesPane() {
 }
 
 const CANDIDATES = "this run’s candidates";
-const NONE_AHEAD: ServedDashboard["ahead"] = [];
-
-// Where the slots ahead sit among the bars: after the line's arms, before the first bar holding no
-// reading (an inner run). `spliced` lays them in, `gapped` holds an empty place for each, and a bar's
-// index and its slot's convert both ways.
-function slotLayout(views: readonly { reading: unknown }[], n: number) {
-  const found = views.findIndex((v) => v.reading === null);
-  const cut = found < 0 ? views.length : found;
-  const spliced = <T,>(xs: readonly T[], mid: readonly T[]): T[] => [...xs.slice(0, cut), ...mid, ...xs.slice(cut)];
-  return {
-    spliced,
-    gapped: <T,>(xs: readonly T[], gap: T): T[] => spliced(xs, Array.from({ length: n }, () => gap)),
-    slotOf: (v: number) => (v < cut ? v : v + n),
-    viewOf: (i: number) => (i < cut ? i : i < cut + n ? -1 : i - n),
-  };
-}
 
 function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   const { isLive } = useViewedDashboard();
@@ -206,48 +190,25 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
     }),
     [metrics, maskOpen, keys.lens, answered, showCache, rung, picked, views, overlapBasis, dash.bench_line_n, elected, parts],
   );
-  // The one x-axis, the whole run's: the cycle's line, then a slot per candidate the viewed moment is
-  // behind (`dash.ahead`, which holds no value), then the inner runs it holds, which hold no round, so
-  // a round's band stays one. Only a cycle is behind a head.
-  const ahead = viewedNode?.entry_kind === "cycle" ? dash.ahead : NONE_AHEAD;
-  const lay = useMemo(() => slotLayout(views, ahead.length), [views, ahead.length]);
+  // The one x-axis, a slot a bar: the cycle's line, then the inner runs it holds, which hold no round,
+  // so a round's band stays one.
   const axis = useMemo(
-    () =>
-      plotAxis(
-        lay.spliced<AxisSlot>(
-          views.map((v) => ({ key: v.key, round: barRound(v), arm: v.reading?.arm.key ?? null, label: v.label, ahead: false })),
-          ahead.map(({ address, round, key, label }) => ({ key: address, round, arm: key, label, ahead: true })),
-        ),
-      ),
-    [lay, views, ahead],
+    () => plotAxis(views.map((v) => ({ key: v.key, round: barRound(v), arm: v.reading?.arm.key ?? null, label: v.label }))),
+    [views],
   );
   const lane = useTimeLane(axis);
-  // The paired tree is the bars' rows: each at its own slot's centre.
-  const treeAxis = useMemo(() => ({ ...axis, centers: views.map((_, v) => axis.centers[lay.slotOf(v)]!) }), [axis, views, lay]);
-  const tree = usePairedTree(views, treeAxis);
+  const tree = usePairedTree(views, axis);
   const pinMarks = usePinMarks();
   const series = useMemo(() => {
     const drawn = plotSeries(seriesCtx);
     const fitness = drawn[0];
     return [
-      ...drawn.map((sr) =>
-        sr.grain === "round"
-          ? sr
-          : {
-              ...sr,
-              values: lay.gapped(sr.values, null),
-              lo: sr.lo && lay.gapped(sr.lo, null),
-              hi: sr.hi && lay.gapped(sr.hi, null),
-              points: lay.gapped(sr.points, null),
-              hollow: sr.hollow && lay.gapped(sr.hollow, false),
-              unknown: sr.unknown && lay.gapped(sr.unknown, false),
-            },
-      ),
+      ...drawn,
       // Each pin a point in its Leader ink, on its bar's own fitness: a mark, never a second value.
       ...pinMarks.flatMap(({ address, ink }) => {
         const at = views.findIndex((v) => v.key === address);
         if (at < 0 || !fitness) return [];
-        const own = <T,>(xs: readonly (T | null)[]) => lay.gapped(xs.map((x, i) => (i === at ? x : null)), null);
+        const own = <T,>(xs: readonly (T | null)[]) => xs.map((x, i) => (i === at ? x : null));
         return [
           {
             key: `pin:${address}`,
@@ -262,20 +223,19 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
         ];
       }),
     ];
-  }, [seriesCtx, lay, pinMarks, views]);
+  }, [seriesCtx, pinMarks, views]);
   // Docked, the cost lane reads on the bars' own axis.
   const cost = useMemo(() => (keys.costDocked && !areCycles ? [costLane(dash, axis, keys)] : []), [dash, axis, keys, areCycles]);
   const detail = usePickedDetail();
   const shellDraws = useContext(SideDock) !== undefined;
-  const pickedSlot = lay.slotOf(views.findIndex((v) => v.key === selectedKey));
-  const standing = lay.slotOf(views.findIndex((v) => v.reading !== null && v.node.facts.stands));
-  const viewAt = (i: number) => views[lay.viewOf(i)];
+  const pickedSlot = views.findIndex((v) => v.key === selectedKey);
+  const standing = views.findIndex((v) => v.reading !== null && v.node.facts.stands);
   // One pick for the bars and the tree under them, by the lane's one hit test.
   const pick = {
     current: pickedSlot < 0 ? null : pickedSlot,
-    onPick: (i: number) => onSelect(i === pickedSlot ? null : (viewAt(i) ?? null)),
+    onPick: (i: number) => onSelect(i === pickedSlot ? null : (views[i] ?? null)),
     said: (i: number) => {
-      const v = viewAt(i);
+      const v = views[i];
       return v ? `${v.label} — ${(picked ? overlapOf(v) : barLevel(metric, v))?.point ?? PLACEHOLDER}` : "";
     },
   };
@@ -312,16 +272,13 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
                 series,
                 axisLabels: true,
                 // served: each arm's `samples.count` caption; a run's bar holds none.
-                captions: lay.gapped(
-                  views.map((v) => (picked ? null : (v.reading?.samples.count?.value ?? null))),
-                  null,
-                ),
+                captions: views.map((v) => (picked ? null : (v.reading?.samples.count?.value ?? null))),
                 crown: standing < 0 ? null : standing,
-                pulse: inFlight.map(lay.slotOf),
-                rule: divergenceBoundary === null ? null : lay.slotOf(divergenceBoundary),
+                pulse: inFlight,
+                rule: divergenceBoundary,
                 ...pick,
                 reading: (i) =>
-                  [viewAt(i)?.label, ...series.flatMap((sr) => (sr.points[i] == null ? [] : [`${sr.label} ${sr.points[i]}`]))].join(" · "),
+                  [views[i]?.label, ...series.flatMap((sr) => (sr.points[i] == null ? [] : [`${sr.label} ${sr.points[i]}`]))].join(" · "),
               },
               ...cost,
               {
@@ -335,7 +292,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
                   : {
                       ...pick,
                       reading: (i: number) => {
-                        const n = tree.nodes[lay.viewOf(i)];
+                        const n = tree.nodes[i];
                         return n?.retiredBy ?? n?.verdict;
                       },
                       body: (
