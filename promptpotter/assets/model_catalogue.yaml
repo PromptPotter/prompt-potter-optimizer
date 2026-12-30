@@ -49,13 +49,14 @@ models:
       min_max_tokens: 8000
       refuses_efforts: [none]
       indistinct_efforts: []
-      default_route: [groq]
+      default_route: [coreweave]
+  # On the same 480 questions CoreWeave costs a seventh of Cerebras, 1.9 s an answer against 3.1 s, right on 2.7 points fewer (error 1.3).
   openai/gpt-oss-120b:
     profile:
       min_max_tokens: 8000
       refuses_efforts: [none]
       indistinct_efforts: []
-      default_route: [cerebras]
+      default_route: [coreweave]
   # HTTP 400 at `none`.
   z-ai/glm-5.3-flash:
     profile: {refuses_efforts: [none]}

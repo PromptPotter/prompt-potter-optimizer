@@ -155,7 +155,7 @@ class PressBill:
             walk = (record["round"], record.get("role"), record["individual_id"])
             (started if kind == "sample_started" else scored)[walk].add(record["position"])
             # The origin's walks and a pass sent at full speed (a bench or verify pass) race nothing.
-            raced = record["round"] > 0 and not PASSES[record["role"]].max_speed
+            raced = record["round"] > 0 and PASSES[record["role"]].phase is None
             if kind == "sample_started" and raced:
                 depth = max(depth, record["sample_lookahead"])
         wasted = [len(sent - scored[walk]) for walk, sent in started.items()]

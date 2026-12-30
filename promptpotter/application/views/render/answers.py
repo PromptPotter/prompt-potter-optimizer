@@ -208,7 +208,7 @@ def start_costs(read: StartPreview) -> str:
 def _roots_price(price: RootsPrice) -> list[str]:
     head = (
         f"bank {price.dataset_hash[:12]} · {price.search_rows} search rows, {price.bench_rows} "
-        f"held out · {price.cells_in_flight} cells in flight"
+        "held out · one call at a time"
     )
     carried = {d: {r.label: r.optimizer for r in price.roots if r.treatment == d} for d in price.optimizers}
     optimizers = [

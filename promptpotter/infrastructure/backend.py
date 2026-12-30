@@ -148,7 +148,8 @@ def _reply_data(resp: httpx.Response, read: ReplyReader) -> dict[str, Any] | Non
 
 
 def stopwatch() -> Callable[[], float]:
-    """A cell's seconds so far: the one read of the wall a cell's `step_timings` and `total_time` come from."""
+    """A cell's seconds so far by the wall, which its `step_timings` and `total_time` read but where it is one call of our
+    own client, whose wire they read (`SendBudget.wire_s`)."""
     started = time.monotonic()
     return lambda: time.monotonic() - started
 
@@ -238,6 +239,10 @@ class MachineSlots:
 
 
 class CellsOut(Protocol):
+    # It would send, and found no room; and when it last sent, by the monotonic clock.
+    short: bool
+    sent_at: float
+
     def out(self) -> int: ...
 
 
@@ -308,10 +313,13 @@ class BackendClient[C: CellConnector]:
         return sum(phase.out() for phase in self._phases)
 
     def room(self, phase: CellsOut) -> int:
-        """The cells *phase* may still send: the ceiling past every phase's calls out, less one for
-        each other phase holding none while *phase* holds some, or the first to send starves it."""
-        waiting = sum(1 for other in self._phases if other is not phase and not other.out())
-        return self._connector.max_cells_in_flight - self.cells_out() - (waiting if phase.out() else 0)
+        """The cells *phase* may still send: the ceiling past every phase's calls out, less what each other phase
+        short of room lacks of an even share, where *phase* holds its own or sent the later: none starves another."""
+        ceiling = self._connector.max_cells_in_flight
+        share = max(1, ceiling // len(self._phases))
+        short = [other for other in self._phases if other is not phase and other.short]
+        owed = [other for other in short if phase.out() >= share or other.sent_at < phase.sent_at]
+        return ceiling - self.cells_out() - sum(max(0, share - other.out()) for other in owed)
 
     def node_spend_bound(self, node: PipelineNode, cfg: NodeCall) -> NodeSpendBound | None:
         if (sent := self._connector.sent_spend_bound) is not None:
@@ -518,7 +526,12 @@ class BackendClient[C: CellConnector]:
                 hold.enter_context(reserved(ask))
             elif ask is not None:
                 admission = hold.enter_context(admitted(ask))
-            lap = stopwatch()
+            wall, wired = stopwatch(), self._connector.one_call is not None
+
+            def lap() -> float:
+                # A cell that is one call of our own client reads its wire: the wall holds our price reads and waits.
+                return (drawn_budget().wire_s if wired else 0.0) or wall()
+
             try:
                 result = await run(self.workload, sample, payload, pairs)
             except (CellUnscoreableError, FailedSendError, UngeneratedRequestError) as exc:
