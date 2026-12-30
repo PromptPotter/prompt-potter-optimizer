@@ -1,3 +1,4 @@
+import math
 from collections.abc import Iterator
 from functools import partial
 from typing import NamedTuple
@@ -11,6 +12,7 @@ from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.round import Election, Round
 from promptpotter.infrastructure.store.read_model import Moment
 from promptpotter.infrastructure.store.stores import Stores, inner_tree, resolve_cycle_path
+from promptpotter.shared.clock import epoch_seconds
 
 # A cost bound, never a caller's dial: inner trees nest re-entrantly, so an unbounded walk is unbounded on disk.
 MAX_CYCLE_DEPTH = 3
@@ -20,6 +22,9 @@ class FamilyCycle(NamedTuple):
     store: Stores
     path: CyclePath
     depth: int = 0
+    # When its first and its last line were filed, as its index says; unknown, it may hold any row.
+    first_at: float = -math.inf
+    last_at: float = math.inf
 
 
 class Family(NamedTuple):
@@ -40,7 +45,10 @@ def iter_family_cycles(stores: Stores, path: CyclePath) -> Family:
         walk = tree.campaigns.walk_campaigns(None, lifecycle="all")
         for inner in walk.readable:
             held = walk.read(inner.campaign_id, partial(tree.campaigns.campaign_cycles, inner.campaign_id))
-            family.cycles.extend(FamilyCycle(tree, (*cycle.path, hop), cycle.depth + 1) for hop, _ in held or ())
+            for hop, index in held or ():
+                first, last = epoch_seconds(index.created_at), epoch_seconds(index.updated_at)
+                at = (-math.inf if first is None else first, math.inf if last is None else last)
+                family.cycles.append(FamilyCycle(tree, (*cycle.path, hop), cycle.depth + 1, *at))
         family.unreadable.extend(walk.entries())
     return family
 
@@ -80,7 +88,11 @@ class CycleRoundsRead(NamedTuple):
 
 def read_cycle(stores: Stores, hop: CycleHop, *, moment: Moment | None) -> CycleRoundsRead:
     """One cycle's own record: its arms in round and position order, read, and each round's election."""
-    standing = stores.campaigns.state(hop, CycleState.record_rounds, moment=moment)
+    return stores.campaigns.state(hop, _rounds_read, moment=moment)
+
+
+def _rounds_read(state: CycleState) -> CycleRoundsRead:
+    standing = state.record_rounds()
 
     def election_of(rnd: int) -> Election | None:
         if (election := standing.elections.get(rnd)) is not None:

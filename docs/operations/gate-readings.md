@@ -64,8 +64,9 @@ that root's evidence. A line goes when its owed reading is taken and acted on.
   `commands/measuring.py::verify_candidate` opens the session, scans the archive (`measurements_for_config`) and fits
   the ruler (`judging_ruler`). **Owed:** time the three on a cold verify, `command` → the `verify` phase's `enter`,
   then cut the one that holds it.
-- **A cold process folds each log it reads again** (12-27, a desk home of 18 runs, medians of 3): the first dashboard
-  of its largest run (16 MB, 7,609 lines) is 2.3 s, the campaign list 5.9 s, a `resume` to its first send 12.1 s.
+- **A cold process reads each log on from where its folds are kept** (`kept_folds.py`; 12-28, an offline L4 home of 200
+  inner logs, 380 MB, and a 95 MB charge book): the tree is 1.1 s and the book 0.5 s, against 21 s and 6.5 s where nothing
+  is kept, as after each release and for a log no process has read since its run ended.
 
 ## Trials and decided leads
 

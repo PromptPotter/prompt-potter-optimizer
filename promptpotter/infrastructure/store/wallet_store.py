@@ -265,7 +265,7 @@ class ChargeBook:
         return answers[0]
 
     def close_ended(self) -> None:
-        """Files the end of each job the box log alone ended (`JobRegistry.reap_orphans`, `cancel_queued`), under the
+        """Files the end of each job the box log alone ended (`JobRegistry.end_orphan`, `cancel_queued`), under the
         admission gate its caller holds, since a job's hold is filed before its first line."""
         jobs = jobs_dir(self.account_dir.parent)
         for job_id in self.folded.jobs:

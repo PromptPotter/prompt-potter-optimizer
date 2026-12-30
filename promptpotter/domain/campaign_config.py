@@ -467,6 +467,10 @@ class ConfigPatch(patch_of(CampaignConfig)):  # type: ignore[misc]
         """The layer it is."""
         return dict(self.model_dump(mode="json"))
 
+    def __reduce__(self) -> tuple[Any, ...]:
+        """By what it states: `patch_of`'s classes go by no name a pickle finds."""
+        return type(self).model_validate, (self.stated,)
+
     def block(self, *at: str) -> dict[str, Any]:
         """What it states under *at*; empty where it says nothing there."""
         return value_at(self.stated, at) or {}
