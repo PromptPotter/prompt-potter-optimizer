@@ -24,6 +24,7 @@ from promptpotter.connectors import upload_choices
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign_config import CampaignConfig, OptimizationConfig
 from promptpotter.domain.checkin_draft import (
+    DatasetBasis,
     DraftFile,
     HeldDraft,
     OriginResolution,
@@ -234,7 +235,9 @@ def part_refusal(pipeline: Resolution, patch: EditDraftPatch) -> PotterError | N
 
 def origin_readiness(draft: DraftFile, pipeline: Resolution) -> OriginReadiness:
     """Over the *pipeline* the draft's declaration resolves to. Ready is not mintable: a node's
-    required ``{{template vars}}`` are checked only at mint."""
+    required ``{{template vars}}`` are checked only at mint. A copy owes none: the campaign it copies started."""
+    if isinstance(draft.basis, DatasetBasis) and draft.basis.campaign_id is not None:
+        return OriginReadiness(gaps=())
     gaps = column_gaps(draft)
     if (labels := proposed_labels(pipeline)) is not None:
         hint = (

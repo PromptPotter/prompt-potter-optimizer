@@ -247,6 +247,13 @@ def resolve_cycle_plan(
     start: CycleStart | None = None,
     stood: Resolution | None = None,
 ) -> CyclePlan:
+    if start is not None and start.came_from is not None:
+        source = root_source(session.store, start.came_from)[1]
+        stood = stood or replace(resolved(session.store, source.root_cycle), reads_menu=True)
+        ran = session.store.campaigns.read(source.root_hop, RESOLVED_RUN)
+        # The origin it starts from is sent under its campaign's framing, not its dataset's.
+        if ran is not None and ran.read.laid.framing and config.task_framing != "off":
+            session = session.framed(ran.read.laid.framing)
     spec = run_spec(session, config, purpose)
     # The one span the mint writes, so the cycle is what it reads back as.
     cycle = CycleConfig.laid(effective_config(spec, session.store.root), [LaidSpan(start=start)])
@@ -662,10 +669,6 @@ def root_plans(
         else:
             own, started, stood = laid[root.label]
             armed, config = laid_session(session, own)
-            ran = None if source is None else stores.campaigns.read(source.root_hop, RESOLVED_RUN)
-            # The origin it starts from is sent under its campaign's framing, not its dataset's.
-            if ran is not None and ran.read.laid.framing and config.task_framing != "off":
-                armed = armed.framed(ran.read.laid.framing)
             held = Optimize() if source is None else source.declaration.purpose
             purpose = root_purpose(stores, campaign_name, held, compared=compared)
             if isinstance(purpose, Compare) and config.optimization.halt_at_fitness is not None:

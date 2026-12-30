@@ -1,34 +1,30 @@
 import asyncio
 from collections.abc import Sequence
-from typing import Any
 
 from promptpotter.application.account_holdings import record_upload
+from promptpotter.application.cycle_addressing import resolve_subject
 from promptpotter.application.datasets.checkin_files import with_files
 from promptpotter.application.datasets.draft_build import DraftCampaignWire, kept_draft_wire
 from promptpotter.application.datasets.draft_campaign import default_slug_from_filename, new_draft, owned_drafts
 from promptpotter.application.datasets.draft_patch import drafted_split
+from promptpotter.application.datasets.loaders import opened_bank
 from promptpotter.application.datasets.prompts import origin_prompts
 from promptpotter.application.datasets.startability import checkin_bank, labelled_rows, offered_dataset
 from promptpotter.application.datasets.tabular_ingest import IngestError, file_extension, read_tabular
-from promptpotter.application.origin_listing import canonical_origin_campaign
-from promptpotter.application.pipeline_resolve import (
-    cycle_config,
-    declared_config,
-    draft_pipeline,
-    draft_source,
-    source_served,
-)
+from promptpotter.application.initialization.roots import bare_name, campaign_asked, root_name, spelled
+from promptpotter.application.pipeline_resolve import copied_start, draft_pipeline, draft_source, source_served
 from promptpotter.connectors import uploading
-from promptpotter.domain.campaign import Campaign
-from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
+from promptpotter.domain.checkin_draft import DatasetBasis, UploadBasis
+from promptpotter.domain.command_payloads import OpenDatasetDraftPayload
 from promptpotter.domain.connector import ConnectorName
+from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.dataset_name import validate_dataset_name
-from promptpotter.domain.draft_edit import UploadedFile
+from promptpotter.domain.draft_edit import RootStart, StartAsked, UploadedFile
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.infrastructure.llm.capabilities import refresh_model_capabilities
 from promptpotter.infrastructure.store.dataset_access import claim_own_definition, shipped_defaults
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import NotFoundError
+from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.identity import CAMPAIGN_CREATE_CAP, require_capability
 
 
@@ -77,59 +73,47 @@ async def ingest_draft(
     return await kept_draft_wire(stores, await asyncio.to_thread(drafted_split, stores, draft, served), served)
 
 
-async def draft_from_dataset(
-    *, stores: Stores, dataset_name: str, origin_campaign: Campaign | None = None
-) -> DraftCampaignWire:
+async def draft_from_dataset(stores: Stores, asked: OpenDatasetDraftPayload, command_id: str) -> DraftCampaignWire:
+    """The dataset's start as a draft, or its named campaign's own, whose root joins that one's campaign."""
     await _open_checkin(stores)
+    dataset_name, campaign_id, source = asked.dataset_name, asked.campaign_id, None
     dataset = offered_dataset(stores, dataset_name)
-    if origin_campaign is None and (reopened := _open_checkin_of(stores, dataset_name)):
+    if campaign_id is not None:
+        campaign_id = resolve_subject(stores, Subject(campaign_id)).campaign_id
+        source = stores.campaigns.campaign(campaign_id)
+        if source.dataset_name != dataset_name:
+            raise OperatorInputError(f"{campaign_id} measured {source.dataset_name}, not {dataset_name}")
+    basis = DatasetBasis(dataset=dataset_name, campaign_id=campaign_id)
+    # A second pick reopens the newest, never a twin no row tells apart.
+    held = [draft for draft in owned_drafts(stores) if draft.basis == basis]
+    if reopened := max(held, key=lambda draft: draft.created_at, default=None):
         return await kept_draft_wire(stores, reopened, await source_served(stores, draft_source(stores, reopened)))
-    task = dataset.framing.description or None
-    # The dataset's block is the draft's basis: the draft sets only what the origin's declaration laid on its nodes.
-    config: dict[str, Any] = {}
-    if origin_campaign is not None:
-        declared = declared_config(stores, origin_campaign).config
-        config = declared.model_dump(
-            mode="json", exclude_unset=True, include={"pipeline_overlay", "optimizer_narrowing"}
-        )
+    # A campaign's own start ran on its rows already, labelled or not.
+    n_samples = len(
+        labelled_rows(checkin_bank(stores, dataset).samples) if source is None else opened_bank(stores, dataset).samples
+    )
     draft = new_draft(
         slug=dataset_name.lower(),
-        basis=DatasetBasis(
-            dataset=dataset_name, opened_from_origin=None if origin_campaign is None else origin_campaign.origin_id
-        ),
-        n_samples=len(labelled_rows(checkin_bank(stores, dataset).samples)),
+        basis=basis,
+        n_samples=n_samples,
         sample_preview=[],
         headers=["query", "ground_truth"],
     )
     served = await source_served(stores, draft_source(stores, draft))
-    prompts = origin_prompts(dataset, draft_pipeline(stores, draft, served).chain.running)
-    if origin_campaign is not None and (start := cycle_config(stores, origin_campaign.root_cycle).origin) is not None:
-        prompts = start.origin_prompts
+    if source is None:
+        prompts = origin_prompts(dataset, draft_pipeline(stores, draft, served).chain.running)
+    else:
+        copied = copied_start(stores, draft, dataset)
+        assert copied is not None, "its basis names the campaign it copies"
+        prompts = copied.origin_prompts
+        label = f"{(spelled(root_name(stores, source)) or spelled(bare_name(source)))[:62]}-2"
+        into = campaign_asked(stores, None, command_id, source)
+        draft = draft.patch(start=StartAsked(roots=[RootStart(label=label)], into=into), resolver_ran=True)
+    task = dataset.framing.description or None
     draft = draft.patch(
         {} if task is None else {"task_description": Provenance.CONFIRMED},
         raw_task_description=task,
-        config=config,
         origin_prompts={node: dict(prompt.fields) for node, prompt in prompts.items()},
         answer_terms=dataset.answer_terms,
     )
     return await kept_draft_wire(stores, await asyncio.to_thread(drafted_split, stores, draft, served), served)
-
-
-def _open_checkin_of(stores: Stores, dataset_name: str) -> DraftFile | None:
-    """The newest check-in of *dataset_name*: a second pick reopens it, never a twin no row tells apart."""
-    return max(
-        (
-            draft
-            for draft in owned_drafts(stores)
-            if isinstance(b := draft.basis, DatasetBasis) and (b.dataset, b.opened_from_origin) == (dataset_name, None)
-        ),
-        key=lambda draft: draft.created_at,
-        default=None,
-    )
-
-
-async def draft_from_origin(*, stores: Stores, origin_id: str) -> DraftCampaignWire:
-    campaign = canonical_origin_campaign(stores, origin_id)
-    if campaign is None:
-        raise NotFoundError(f"Origin '{origin_id}' not found", code="command_target_not_found")
-    return await draft_from_dataset(stores=stores, dataset_name=campaign.dataset_name, origin_campaign=campaign)
