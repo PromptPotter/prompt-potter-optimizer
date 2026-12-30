@@ -340,7 +340,7 @@ class _Page:
                 self.since = None
             return [
                 CycleFrame(
-                    **dict(line),
+                    **dict(line) | {"activity": line.activity.worded(cycle.stores.campaigns.keys_said)},
                     address=Subject.of(cycle.path).address,
                     payload=served_dashboard(cycle.stores, cycle.hop) if line.kind == "stream_snapshot" else None,
                 )

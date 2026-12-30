@@ -265,36 +265,34 @@ class CleanupEmptyCyclesPayload(CyclePayload, kind=CommandKind.CLEANUP_EMPTY_CYC
 
 
 class ChangeRunLimitsPayload(CyclePayload, kind=CommandKind.SET_LIMITS):
-    """Raise or lower an existing cycle's spend, token, round or wall-clock bound, or switch its
-    overshoot; a budget- or round-halted cycle continues by a higher ceiling, then a `start-run`,
+    """Raise or lower an existing cycle's spend, token, round or wall-clock bound; a budget- or round-halted cycle continues by a higher ceiling, then a `start-run`,
     but beside a live cycle, which a raise goes to, by a `start-run` naming the higher ceiling.
+    The spend and token caps are the campaign's as its page states them: beside other runs a move
+    is this one's budget alone, and one that would leave a run less than it holds is refused.
     Spend is clamped against the account allowance. On a root of a comparison it moves that root
-    alone, and leaves the comparison only when a ceiling or the switch moved."""
+    alone, and leaves the comparison only when a ceiling moved."""
 
     # An axis it does not name stays as it stands; ``unbounded`` lifts it.
     budget: Budget = Budget()
-    overshoot: bool | None = Field(
-        default=None,
-        description="on: a call holds its node's mean billed cost in this run once one has "
-        "billed, a bill past it drawn on the run's hold and reported; off (the default): every "
-        "call holds its worst case, so no ceiling is ever passed. Omit to leave it as it stands.",
-    )
 
     @model_validator(mode="after")
     def _names_an_axis(self) -> ChangeRunLimitsPayload:
-        if not self.budget.named and self.overshoot is None:
-            raise ValueError(
-                "a budget naming at least one of usd / tokens / rounds / wall_clock_s, or `overshoot`, is required"
-            )
+        if not self.budget.named:
+            raise ValueError("a budget naming at least one of usd / tokens / rounds / wall_clock_s is required")
         return self
 
 
 class StartRunPayload(LaunchPayload, CyclePayload, kind=CommandKind.START_RUN):
-    """A run of an existing cycle: what bounds it (``budget``, ``step_rounds``) and the shape it
-    takes (``mode``)."""
+    """A run of an existing cycle: what bounds it (``budget``, ``step_rounds``), what pays it from here (``keys``) and
+    the shape it takes (``mode``)."""
 
     cli_spellings: ClassVar[Mapping[str, str]] = {"mode.from_round": "--from"}
 
+    keys: dict[str, str] = Field(
+        default_factory=dict,
+        description="The keys it pays on from this launch, by place, laid over those its campaign filed (the config's "
+        "`keys`). Empty: it pays on those.",
+    )
     budget: Budget = Budget()
     step_rounds: StepRounds = None
     mode: RunMode = RunMode()
@@ -503,14 +501,24 @@ SET_GRAMMAR = "PATH=VALUE"
 ROOT_GRAMMAR = f"LABEL[:from=ADDRESS][,{SET_GRAMMAR}…]"
 
 
-class StartCheckinPayload(DraftPayload, kind=CommandKind.START_CHECKIN):
+class PaidAsShown(CommandPayload):
+    """A start whose page said which keys pay it."""
+
+    payers: list[str] | None = Field(
+        default=None,
+        description="The keys its page showed paying it, as served; it is refused where others would pay it now. Null: "
+        "none was shown.",
+    )
+
+
+class StartCheckinPayload(PaidAsShown, DraftPayload, kind=CommandKind.START_CHECKIN):
     """Start a check-in as its draft holds it, `DraftFile.start` its roots and limits. Acked at admission, so it lands
     with the draft on the root cycle."""
 
     cli_spellings: ClassVar[Mapping[str, str]] = {"draft_id": "--draft"}
 
 
-class MintCampaignPayload(StartAsked, LaunchPayload, kind=CommandKind.MINT_CAMPAIGN):
+class MintCampaignPayload(PaidAsShown, StartAsked, LaunchPayload, kind=CommandKind.MINT_CAMPAIGN):
     """Mint the roots of a campaign on an authored dataset and launch each; none named is one root from the dataset."""
 
     cli_spellings: ClassVar[Mapping[str, str]] = {"dataset_name": "dataset", "roots": "--root"}
@@ -656,17 +664,19 @@ class DeleteAccountPayload(CommandPayload, kind=CommandKind.DELETE_ACCOUNT):
 
 
 class SetApiKeyPayload(CommandPayload, kind=CommandKind.SET_API_KEY):
-    """Hold the caller's own key for a provider: its sends there go out on it, past the coupon.
-    Never served back, and recorded masked."""
+    """Hold the caller's own key, replace it, or make a key the one new campaigns start on. Its sends go out past the
+    coupon. Never served back, and recorded masked."""
 
-    provider: str = Field(min_length=1, max_length=64)
-    secret: SecretStr
+    # `provider` or `provider/name`; `provider/host` is the box's.
+    key: str = Field(pattern=r"^[a-z]+(/[A-Za-z0-9._-]{1,40})?$")
+    secret: SecretStr | None = Field(default=None, max_length=512, description="Blank keeps the one held.")
+    default: bool = Field(default=False, description="New campaigns start on it; none already made moves.")
 
 
 class RemoveApiKeyPayload(CommandPayload, kind=CommandKind.REMOVE_API_KEY):
-    """Drop the caller's key for a provider; its next send there draws the coupon again."""
+    """Drop one of the caller's keys: a campaign that names it sends nothing more on its provider."""
 
-    provider: str = Field(min_length=1, max_length=64)
+    key: str = Field(min_length=1, max_length=64)
 
 
 class MintApiTokenPayload(CommandPayload, kind=CommandKind.MINT_API_TOKEN):

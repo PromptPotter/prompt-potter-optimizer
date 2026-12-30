@@ -13,7 +13,6 @@ from promptpotter.application.pipeline_resolve import (
     draft_pipeline,
     draft_source,
     resolved_output_schemas,
-    source_config,
     source_served,
 )
 from promptpotter.domain.bench import partition_bank, upload_bench
@@ -81,7 +80,8 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         source = draft_source(stores, draft)
         # An upload's definition is written off the draft itself, so it sets no call beneath it.
         nodes = {} if source.dataset is None else laid_calls(was.read.dataset_overlay)
-        onto = {**source.layers._replace(campaign={}).folded().document, "pipeline_overlay": nodes}
+        shown = {"keys": was.cycle.config.keys, "pipeline_overlay": nodes}
+        onto = source.layers._replace(campaign={}).folded().document | shown
         config = fold_layers(
             CAMPAIGN_RULE, [Layer("draft", config), Layer("edit", sent, pressed=True)], onto=onto
         ).document
@@ -119,7 +119,7 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
     changes["resolution"] = OriginResolution() if retold else draft.resolution.past(settled, patch.answers or ())
     edited = draft.patch(provenance, **changes)
     if changes.keys() & {"column_query", "column_ground_truth"} or sent.keys() & {"dataset_split", "run_seed"}:
-        edited = await asyncio.to_thread(drafted_split, stores, edited)
+        edited = await asyncio.to_thread(drafted_split, stores, edited, served)
     return edited, served
 
 
@@ -161,7 +161,7 @@ def _operator_laid(sent: dict[str, Any]) -> dict[str, Provenance]:
     return dict.fromkeys(laid, Provenance.CONFIRMED)
 
 
-def drafted_split(stores: Stores, draft: DraftFile) -> DraftFile:
+def drafted_split(stores: Stores, draft: DraftFile, served: ServedPipeline) -> DraftFile:
     """*draft* with the bench its upload's columns draft (`bench.py::upload_bench`), never over a number the operator
     set, and the preview of its search side alone: the check-in's model reads it, so no held-out row may reach it."""
     upload = isinstance(draft.basis, UploadBasis)
@@ -172,7 +172,7 @@ def drafted_split(stores: Stores, draft: DraftFile) -> DraftFile:
         draft = draft.patch(config={**draft.config, "dataset_split": split})
     if bank is None:
         return draft
-    config = source_config(stores, draft_source(stores, draft))
+    config = draft_pipeline(stores, draft, served).cycle.config
     part = partition_bank(bank.samples, config.dataset_split, seed=config.run_seed)
     if upload:
         searched = {s.query for s in part.search}

@@ -178,7 +178,7 @@ class OptimizationConfig(StrictModel):
     budget: Annotated[Budget, Knob(Estimand.SPEND)] = Field(
         description=(
             "The campaign's own layer of the run's budget. ``usd`` / ``tokens`` bound the CAMPAIGN's cumulative spend "
-            "(optimizer + backend), shared by its live cycles and asked before every call; ``rounds`` caps one "
+            "(optimizer + backend), asked before every call;``rounds`` caps one "
             "cycle's closed rounds after the origin (0 measures the origin and stops; ``unbounded`` leaves only "
             "``HARD_CAP_ARMS``); ``wall_clock_s`` bounds one launch, cutting a remote cell still open at its edge. A "
             "fork start, a standing ``set-limits`` and a launch flag each lay over it axis by axis, and the account "
@@ -341,13 +341,22 @@ class CampaignConfig(StrictModel):
     )
     bench_trigger: Annotated[BenchTrigger, Knob(Estimand.SPEND)] = Field(
         description="When the line's bench passes are sent — each a cell per bench row, the ranked "
-        "`dataset_split.bench` and every bench-only row the bank declares. `manual` (default): a launch sends none and "
-        "sets nothing aside for one; the operator asks for the headline (`held-out`), which grades the origin and the "
-        "selection as they then stand. `at_end`: the origin's pass at launch, its price set aside under the ceiling, "
-        "and the selection's once the run ends. `every_adoption`: as `at_end`, and the end grades every selection the "
-        "line adopted, one pass each, so the line's held-out curve reads. No round is graded on the bench, so no "
-        "selection reads the test set. A root of a comparison is minted `at_end` where this says `manual`: its "
-        "comparison is the bench score."
+        "`dataset_split.bench` and every bench-only row the bank declares. `manual` (default): a launch sends none "
+        "and sets nothing aside for one; the operator asks for the headline (`held-out`), which grades the origin and "
+        "the selection as they then stand. `at_end`: the origin's pass at launch, its price set aside under the "
+        "ceiling, and the selection's once the run ends, over as many of those rows as a quarter of the USD cap pays "
+        "for in every pass. `every_adoption`: as `at_end`, and the end grades every selection the line adopted, one "
+        "pass each, so the line's held-out curve reads. No round is graded on the bench, so no selection reads the "
+        "test set. A root of a comparison is minted `at_end` where this says `manual`: its comparison is the bench "
+        "score."
+    )
+    keys: Annotated[dict[str, str], Knob(Estimand.SPEND)] = Field(
+        default_factory=dict,
+        description="Which key pays, by place: a provider (`openrouter`), a part of the campaign (`optimizer`, "
+        "`backend` its answers, `judge` its graders), or one node (`optimizer/l1_generate`, `backend/solve`); the "
+        "nearest naming a key of the call's provider pays. A key is `provider` or `provider/name` as the account "
+        "holds it, `provider/host` the box's; one not held refuses the start and the send. An L4's `backend` pays its "
+        "inner campaigns. A start files one for each provider: the account's default, else its first, else the box's.",
     )
 
     optimization: OptimizationConfig
@@ -488,7 +497,7 @@ MAY_SET: dict[Literal["check-in", "root", "fork", "rebase"], _Door] = {
         "every root runs its act's budget to its end, on its act's config: set it there",
     ),
     "fork": _Door(
-        ("pipeline_overlay", "optimizer_narrowing", "evaluator", "optimization.nodes"),
+        ("pipeline_overlay", "optimizer_narrowing", "evaluator", "optimization.nodes", "keys"),
         "a fork's budget is its own `budget`, and any other knob a new campaign's",
     ),
     "rebase": _Door(

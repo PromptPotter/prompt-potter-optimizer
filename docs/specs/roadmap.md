@@ -93,13 +93,10 @@ names the five entry points. `→` chains, `·` runs abreast.
      early-winner stop** on the same bound (§ The right winner — redundant mechanisms) · `bbeh` with a wider bench
      partition. Then a second round and § L4 closure.
 2. **The spine, by root** ([`backbone-v2.md`](backbone-v2.md)). Each ends smaller than it began, or is not built:
-   - *Money:* a run spends out of one purse, taken whole; nothing divides a ceiling.
-   - *Keys:* one ring for an account, its campaigns and each part of them; which key pays is one more setting of a call.
    - *A setup lives on the server:* its roots and limits do; the steered fork and the conversation follow, and
      `fork-cycle` goes with them.
    - *One row a setting,* from the file to one editor · *one served act,* pressed by one part · *one entry an address,*
      the server saying what it shows.
-   - *Plain prompts* are PromptPotter's own call, another backend a check-in's assignment.
    - *Beside it:* TermNorm serving `/version`, then the probe that reads it.
 3. **Condensing, by what goes:** the webapp's steps 2–5 ([`webapp-v2.md`](webapp-v2.md)) · the route
    roster on `Resolution` · one wire model per subject · a cheaper gate and suite.

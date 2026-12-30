@@ -144,13 +144,13 @@ type Served404 = Literal["api_key_not_held", "bulletin_unknown", "command_kind_u
 type Served405 = Literal["method_not_allowed"]
 type Served406 = Literal["not_acceptable"]
 type Served409 = Literal["account_running", "answers_stood_on", "archive_writers", "arm_halt_refused",
-    "bank_unreadable", "banked_searchpoint_moved", "box_log_unreadable", "campaign_ceiling_held", "campaign_ceiling_unshared", "campaign_exists",
+    "bank_unreadable", "banked_searchpoint_moved", "box_log_unreadable", "campaign_ceiling_held", "campaign_exists",
     "campaign_name_taken", "campaign_not_active", "campaign_roster_unreadable", "command_cancelled", "command_id_reused",
     "command_log_unreadable", "command_rejected", "command_voided", "config_drift", "connector_moved", "cycle_busy",
     "cycle_minted_otherwise", "definition_unread", "diagnostic_refused", "draft_held", "export_unreadable",
     "file_unreadable", "graded", "held_elsewhere", "host_undeletable", "idempotency_key_acting",
     "idempotency_key_reused", "in_flight", "inner", "ledger_unreadable", "log_criteria_differ", "machine_busy",
-    "manifest_unreadable", "no_holdout", "no_selection", "older_release", "origin_unscored", "pass_stopped", "queue_expired", "quota_exceeded",
+    "manifest_unreadable", "no_holdout", "no_selection", "older_release", "origin_unscored", "pass_stopped", "payers_moved", "queue_expired", "quota_exceeded",
     "resolver_not_owed", "resume_diverged", "root_label_taken", "root_off_bench_set", "roster_unpinned", "ruler_unreadable", "run_declined",
     "run_ending", "run_held", "run_queued", "run_starting", "run_stopping", "selecting", "slug_collision",
     "spawner_ended", "task_uncancellable", "terms_version_stale", "tokens_full", "version_conflict"]
@@ -387,18 +387,22 @@ class CycleBusyError(ConflictError):
 
 
 class NoApiKeyError(SendRefusedError):
-    """Refused before the wire, so nothing is billed: neither the account nor the box holds a key."""
+    """Refused before the wire, so nothing is billed: no key pays it (`wallet.py::paying_key`)."""
 
     code = "no_api_key"
 
-    def __init__(self, *, provider: str, key: str) -> None:
-        message = (
-            f"No {provider} key is held by this account or this box. Add your own {provider} key to this account, or "
-            f"the box's operator sets {key} and restarts the app."
-        )
+    def __init__(self, *, provider: str, key: str, named: str | None) -> None:
+        own, box = f"your own {provider} key", f"the box's operator may set {key} and restart the app"
+        if named is None:
+            said = f"No key is named to pay a send on {provider}. Add {own} to this account, or {box}"
+        elif named.endswith("/host"):
+            said = f"This campaign pays on the box's {provider} key, and it holds none. Add {own} to this account, or {box}"
+        else:
+            said = f"This campaign pays on own key {named}, which this account does not hold. Save it again, or add another"
         super().__init__(
-            message,
-            category=ErrorCategory.CLIENT,
+            f"{said}: a setup picks one under Paid by, a started run's Resume offers it (in a terminal, "
+            f"`resume --keys {provider}=NAME`).",
+            category=ErrorCategory.KEY_REJECTED,
             details={"provider": provider, "key": key, "reason": LaunchRefusalReason.NO_KEY},
         )
         self.tab = "keys"

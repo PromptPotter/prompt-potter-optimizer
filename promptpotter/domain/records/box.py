@@ -31,6 +31,8 @@ class JobAsked(FrozenModel):
     created_at: str
     producer_id: str
     mints: bool
+    # The jobs that end before it starts (`admission.py::waits_after`).
+    after: tuple[str, ...]
     granted: HeldBudget | None
 
 

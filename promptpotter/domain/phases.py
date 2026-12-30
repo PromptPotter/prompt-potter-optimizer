@@ -397,7 +397,7 @@ class RunPhaseInfo(NamedTuple):
     refusal: Refusal | None
 
 
-QUEUE_STARTS_ITSELF = "it starts by itself when a slot frees"
+QUEUE_STARTS_ITSELF = "it starts by itself at its turn"
 
 
 RUN_PHASE_INFO: Worded[RunPhase, RunPhaseInfo] = Worded(
@@ -592,24 +592,24 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             (NextAct(kind=CommandKind.START_RUN), NextAct(kind=CommandKind.MINT_CAMPAIGN)),
         ),
         StopReason.SPEND_BUDGET: StopReasonInfo(
-            "Spend budget reached",
+            "Stopped before its limit",
             StopOutcome.HALTED,
             StopCategory.BUDGET,
             False,
             "The spend cap counts every launch so far, and a resume holds the bench's set-aside again: the stop "
-            "names the cap that runs another cell, or says that it is not known. A cap raised by itself goes to the "
-            "campaign's running cycles: name it as the run starts, or pause them, then raise it and resume.",
+            "names the cap that runs another cell, or says that it is not known. A resume beside a run in flight "
+            "brings a budget of its own, or waits until that run ends.",
             True,
             (NextAct(kind=CommandKind.START_RUN, field="budget.usd", value="the cap the stop names, or more"),),
         ),
         StopReason.TOKEN_BUDGET: StopReasonInfo(
-            "Token budget reached",
+            "Stopped before its token limit",
             StopOutcome.HALTED,
             StopCategory.BUDGET,
             False,
             "The token cap counts every launch so far, and a resume holds the bench's set-aside again: the stop "
-            "names the cap that runs another cell, or says that it is not known. A cap raised by itself goes to the "
-            "campaign's running cycles: name it as the run starts, or pause them, then raise it and resume.",
+            "names the cap that runs another cell, or says that it is not known. A resume beside a run in flight "
+            "brings a budget of its own, or waits until that run ends.",
             True,
             (NextAct(kind=CommandKind.START_RUN, field="budget.tokens", value="the cap the stop names, or more"),),
         ),
@@ -619,8 +619,8 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.HALTED,
             StopCategory.BUDGET,
             False,
-            "The box's allowance for this account is spent: a resume sends on the account's own key, "
-            "and a backend's sends still run on the box's key.",
+            "The box's allowance for this account is spent: add a key of your own and Resume offers to pay on it. A "
+            "backend that answers on its own key still draws the allowance.",
             True,
             (NextAct(kind=CommandKind.START_RUN),),
         ),
@@ -679,8 +679,8 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.HALTED,
             StopCategory.EXTERNAL,
             False,
-            "Raise the provider key's limit or top up its credit, then resume; a refused cell is a "
-            "hole it re-measures.",
+            "Raise the provider key's limit or top up its credit, then resume; a refused cell is a hole it re-measures. "
+            "To pay on another, remove this one from the account: Resume then offers your default.",
             True,
             (NextAct(kind=CommandKind.START_RUN),),
         ),
@@ -700,7 +700,8 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.HALTED,
             StopCategory.EXTERNAL,
             False,
-            "Replace the key or token the detail names, then resume; a refused cell is a hole it re-measures.",
+            "Replace the key or token the detail names, then resume; a refused cell is a hole it re-measures. To pay on "
+            "another key, remove this one from the account: Resume then offers your default.",
             True,
             (NextAct(kind=CommandKind.START_RUN),),
         ),

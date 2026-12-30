@@ -1,15 +1,16 @@
 """Money on the account's book: a hold (a run's or a call's, a campaign's ceiling, a job's claim of
-a cycle at its share of it, which names the cycle's holder) and the book's other lines; on a
+a cycle at the purse it joined with, which names the cycle's holder) and the book's other lines; on a
 ledger, one answered send and a cycle's standing budget."""
 
 import uuid
 from fractions import Fraction
-from typing import Annotated, ClassVar, Literal, Self
+from typing import Annotated, ClassVar, Literal, Self, get_args
 
 from pydantic import (
     Field,
     GetJsonSchemaHandler,
     SerializerFunctionWrapHandler,
+    SkipValidation,
     field_validator,
     model_serializer,
     model_validator,
@@ -74,16 +75,17 @@ class CallPrice(FrozenModel):
     def rate_priced_usd(self) -> float | None:
         return self.usd if self.read == "rate_priced" else None
 
-    def bills(self, tokens: int, bound_usd: float | None) -> Bills:
-        """THE reading of one part of a call, a bill's or a replay's: *bound_usd* is the most an unread one may have
-        cost, ``None`` where nothing says."""
-        if self.usd is None:
-            held, unbounded = Fraction(bound_usd or 0), int(bound_usd is None)
-            return Bills(Fraction(), Fraction(), tokens, 1, tokens, held, unbounded, split=None)
-        return Bills(Fraction(self.cost_usd or 0), Fraction(self.rate_priced_usd or 0), tokens, split=None)
+    def bills(self, tokens: int, bound: Budget) -> Bills:
+        """THE reading of one part of a call, a bill's or a replay's: *bound* is the most an unread one may have cost,
+        and have sent where it reported no tokens, ``None`` where nothing says."""
+        if self.usd is not None:
+            return Bills(Fraction(self.cost_usd or 0), Fraction(self.rate_priced_usd or 0), tokens, split=None)
+        held, sent = Fraction(bound.usd or 0), 0 if tokens else bound.tokens
+        unbounded = int(bound.usd is None), int(sent is None)
+        return Bills(Fraction(), Fraction(), tokens, 1, tokens, held, sent or 0, *unbounded, split=None)
 
 
-# What a hold is on: the account's money (a run's, a call's, a cell's), a campaign (its ceiling)
+# What a hold is filed on: the account's money (a run's, a call's, a cell's), a campaign (its ceiling)
 # or a cycle (a job's claim of it, which holds while that job's money does).
 HeldOn = Literal["account", "campaign", "cycle"]
 
@@ -91,19 +93,20 @@ HeldOn = Literal["account", "campaign", "cycle"]
 class Hold(FrozenModel):
     """A hold, filed on the account's charge book (a later hold of the same id restates it): a run's or a call's money,
     open until a bill or a release closes it; a campaign's ceiling, which stands until its delete releases it; a job's
-    claim of a cycle at its share of that ceiling, held while its job's money is (`Money.leased`), whose last filed
-    names the cycle's holder while that job is in flight (`holders.py::holder_of`)."""
+    claim of a cycle at its own purse, none where it draws on that ceiling, held while its job's money is
+    (`Money.leased`), whose last filed names the cycle's holder while that job is in flight (`holders.py::holder_of`)."""
 
     record_type: Literal["hold"] = "hold"
     hold_id: str
-    on: HeldOn
+    # Read by what the hold does (`_of_what_it_is_on`), closed for whatever files one.
+    on: SkipValidation[HeldOn]
     # The hold it draws on: a call's its run's, an inner run's its enclosing run's; ``None`` draws
     # on the account alone, as a ceiling and a claim do.
     parent: str | None
     key_source: KeySource
     # The most it and every hold under it may draw; ``None`` on an axis nothing bounds.
     bound: Budget
-    # The kind a call's or a cell's hold binds, as its run's share files it, and a spawned run's
+    # The kind a call's or a cell's hold binds, and a spawned run's
     # job's the kind its spawning pass files the run's sends as; ``None`` on any other job's.
     resource: TokenUsageKind | None
     # The node a call or a cell sends for; ``None`` on a job's (a spawned run's too).
@@ -115,11 +118,10 @@ class Hold(FrozenModel):
     spawned: bool = False
     # The job claiming a cycle, on a hold on one alone.
     job: str | None = None
-    # On a ceiling: what the operator asked of each money axis it names, above it only where the
-    # account's allowance clamped it (`money_admit.py::clamped`).
+    # On a ceiling: what the operator asked of each money axis the account's allowance clamped
+    # (`money_admit.py::moved_cap`).
     asked: Budget = Budget()
-    # On a claim an admission shared: the part of the ceiling its run's whole line holds, as the last admission on the
-    # campaign left it, which every move derives its share from (`money_admit.py::reshare`); a run's fork keeps it.
+    # On a released book's claims, which are never rewritten; nothing files or reads it.
     part: Budget | None = None
     timestamp: str = Field(default_factory=utcnow_iso)
 
@@ -127,14 +129,17 @@ class Hold(FrozenModel):
 
     @model_validator(mode="after")
     def _of_what_it_is_on(self) -> Self:
+        if self.on not in get_args(HeldOn):
+            # A job's hold that bounds nothing holds no money, whatever it is on; any other might.
+            if self.job is None or self.bound.named or not isinstance(self.on, str):
+                raise ValueError(f"a hold on {self.on!r}, which nothing reads, may hold money")
+            return self
         if (self.job is not None) != (self.on == "cycle"):
             raise ValueError(f"a hold on a {self.on} names job {self.job!r}")
         if self.on == "cycle" and self.ledger is None:
             raise ValueError(f"job {self.job}'s claim names no cycle")
         if self.asked.named and self.on != "campaign":
             raise ValueError(f"a hold on a {self.on} asks {self.asked}")
-        if self.part is not None and self.on != "cycle":
-            raise ValueError(f"a hold on a {self.on} is no part of a ceiling")
         if self.spawned and None in (self.parent, self.ledger, self.resource):
             raise ValueError("a spawned job's hold names its spawner's hold, ledger and kind")
         return self
@@ -172,7 +177,7 @@ class Hold(FrozenModel):
 
     @classmethod
     def claim(cls, job_id: str, ledger: str, bound: Budget) -> Hold:
-        """*job_id*'s claim of the cycle whose ledger is *ledger*, at its share."""
+        """*job_id*'s claim of the cycle whose ledger is *ledger*, at the purse it joined with, none naming none."""
         return cls._drawing_none("cycle", bound, ledger, job_id, Budget())
 
     @classmethod
@@ -191,9 +196,19 @@ class Hold(FrozenModel):
             asked=asked,
         )
 
-    def restated(self, bound: Budget, part: Budget | None = None) -> Hold:
-        """This hold at *bound*, a claim's *part* beside it, every other field its own: a set-limits' move of it."""
-        return self.model_copy(update={"bound": bound, "part": part, "timestamp": utcnow_iso()})
+    @property
+    def of_call(self) -> bool:
+        """A call's, never a cell's or a job's: past their end its provider may bill it all the same."""
+        return self.node is not None and self.ledger is not None
+
+    @property
+    def over(self) -> str | None:
+        """The hold whose draw it reads: the one it draws on; on a claim at a purse, its job's, for good."""
+        return self.job if self.job is not None and self.bound.named else self.parent
+
+    def restated(self, bound: Budget) -> Hold:
+        """This hold at *bound*, every other field its own: a set-limits' move of it."""
+        return self.model_copy(update={"bound": bound, "timestamp": utcnow_iso()})
 
 
 class Bill(FrozenModel):
@@ -212,10 +227,12 @@ class Bill(FrozenModel):
 
 class Release(FrozenModel):
     """A hold closed with nothing more billed on it, at no cost: a send never made, or one that
-    cannot have billed, a run ended, a campaign name's hold at its act's end, a deleted campaign's ceiling."""
+    cannot have billed, a run ended, a deleted campaign's ceiling."""
 
     record_type: Literal["release"] = "release"
     hold_id: str
+    # The key its provider turned away, where that is why nothing billed.
+    refused: KeySource | None = None
     timestamp: str = Field(default_factory=utcnow_iso)
 
 
@@ -231,6 +248,7 @@ class BankedSpend(FrozenModel):
     unpriced_parts: int = Field(ge=0)
     # What its unpriced bills held of their bound, which a refund never gives back.
     unreported_usd: NonNegativeWireFloat = 0.0
+    unreported_tokens: int = Field(default=0, ge=0)
 
     @classmethod
     def of(cls, spent: Bills) -> Self:
@@ -241,6 +259,7 @@ class BankedSpend(FrozenModel):
             unpriced_tokens=spent.unread_tokens,
             unpriced_parts=spent.unread_parts,
             unreported_usd=float(spent.held),
+            unreported_tokens=spent.held_tokens,
         )
 
     @property
@@ -252,6 +271,7 @@ class BankedSpend(FrozenModel):
             self.unpriced_parts,
             self.unpriced_tokens,
             Fraction(self.unreported_usd),
+            self.unreported_tokens,
             split=None,
         )
 
@@ -478,8 +498,6 @@ class StandingBudgetRecord(CycleRecord):
     budget: Budget = Budget()
     # RUN-scoped: the closed-round count at which the launch in flight pauses (``start-run {step_rounds}``).
     pause_at_round: int | None = None
-    # On: a call holds its node's mean billed cost in the run, never its worst case (`SpendBook.expected`).
-    overshoot: bool = False
     timestamp: str = Field(default_factory=utcnow_iso)
 
     _cycle_axes = field_validator("budget")(cycle_axes_only)
@@ -488,7 +506,7 @@ class StandingBudgetRecord(CycleRecord):
     def _named_only(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
         """An unnamed field written out would read back as a change nobody asked for."""
         data: dict[str, object] = handler(self)
-        return {k: v for k, v in data.items() if k not in _PATCHED or k in self.model_fields_set}
+        return {k: v for k, v in data.items() if k != "pause_at_round" or k in self.model_fields_set}
 
     @classmethod
     def __get_pydantic_json_schema__(cls, core: CoreSchema, handler: GetJsonSchemaHandler) -> JsonSchemaValue:
@@ -496,9 +514,6 @@ class StandingBudgetRecord(CycleRecord):
         return handler({key: value for key, value in core.items() if key != "serialization"})
 
     def over(self, patch: StandingBudgetRecord) -> StandingBudgetRecord:
-        """*patch* laid on this fold: its named fields win, its budget's named axes over this one's."""
-        named = {field: getattr(layer, field) for layer in (self, patch) for field in _PATCHED & layer.model_fields_set}
-        return StandingBudgetRecord(budget=self.budget.over(patch.budget), **named)
-
-
-_PATCHED = frozenset({"pause_at_round", "overshoot"})
+        """*patch* laid on this fold: its budget's named axes over this one's, and its pause where it names one."""
+        pause = (patch if "pause_at_round" in patch.model_fields_set else self).pause_at_round
+        return StandingBudgetRecord(budget=self.budget.over(patch.budget), pause_at_round=pause)

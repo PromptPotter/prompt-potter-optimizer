@@ -105,10 +105,10 @@ class InnerTasks(FrozenModel):
 
     def resolve_cells(self, stores: Stores) -> tuple[InnerCells, dict[str, RunnableDefinition]]:
         """Each cell runs its own optimizer: the treatment is the cell's."""
-        if named := sorted({"evaluator", "graded_parts"} & self.inner_campaign.keys()):
+        if named := sorted({"evaluator", "graded_parts", "keys"} & self.inner_campaign.keys()):
             raise OperatorInputError(
                 f"the panel's `inner_campaign` names `{'`, `'.join(named)}`: a seat is graded by its own dataset's, "
-                "declared in that dataset's `campaign:` block",
+                "declared in that dataset's `campaign:` block, and paid on this campaign's `keys`",
                 code="pipeline_config_invalid",
             )
         by_dataset: dict[str, InnerCell] = {}
@@ -194,10 +194,16 @@ class ResolvedInnerPanel(FrozenModel):
     _resolved: tuple[InnerCells, dict[str, RunnableDefinition]] | None = PrivateAttr(None)
     # By seat id, the rows its plan's search split holds: laid as the bank is built, before any arm is.
     _search_rows: dict[str, int] = PrivateAttr(default_factory=dict)
+    # What its seats' plans send on (`PipelineRead.inner_places`), laid with them.
+    _inner_places: dict[tuple[str, str], None] = PrivateAttr(default_factory=dict)
 
     @property
     def search_rows(self) -> dict[str, int]:
         return self._search_rows
+
+    @property
+    def inner_places(self) -> dict[tuple[str, str], None]:
+        return self._inner_places
 
     @classmethod
     def read(cls, stores: Stores, panel: Mapping[str, Any]) -> ResolvedInnerPanel:
