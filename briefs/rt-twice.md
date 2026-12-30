@@ -1,18 +1,15 @@
-# rt-twice: one pane whose facts are worded once, for the page and the terminal
+# rt-twice: what is still written down twice, and one word for one thing
 
-Base: `7d9f4d1363` on `origin/base/roots65`. Read `briefs/common.md`, `briefs/roots_common.md`, root `CLAUDE.md`, `docs/specs/backbone-v2.md`, `webapp/CLAUDE.md`, `promptpotter/presentation/CLAUDE.md`, `promptpotter/application/evidence/CLAUDE.md`. Work on `arc/rt-twice`. Nobody works beside you; the round gate's page (`webapp/`'s draft view, `cycle_acts.py`, `domain/change.py`) has a landing waiting, so leave those files alone.
+Base: `origin/base/roots75`. Read `briefs/common.md`, `briefs/roots_common.md`, root `CLAUDE.md`, `docs/architecture.md` §0, `docs/specs/backbone-v2.md` (its three laws), `docs/decisions.md` § 0005. Work on `arc/rt-twice`. Beside you `rt-said` works in `application/datasets/`, `application/commands/launching.py`, `application/bench/node_context.py`, `application/variation/`, `infrastructure/` and the CLI's `ab` and `edit-rows`: leave those files alone, and leave `assets/optimizers/` and `application/optimizers/potter/` alone, a paid test reads them.
 
-**Why.** The server already words many facts once and hands them out as rows (`Said`: key, tone, label, detail); the chat, the terminal and the page show the same row. Some panes of the page still take raw values and lay each fact out by hand, with its own words, order, tones and empty cases, while the terminal and a chat word the same facts again in Python. A fact worded twice drifts. About eighteen panes do it. Nobody knows yet whether ending it makes the whole smaller, so **this chain is the test, on one pane: the comparison's verdict** (`HeadToHeadVerdict` on the page, its words in the terminal and in a chat).
+**Root 1: a fact has one home.** Known doubles, each to be read first and closed at its root, or shown in the report to be no double:
+- `domain/command_kinds.py`: `CommandKind` spells again what its `Row` columns say.
+- `domain/pipeline_schema.py`: `ParamFacts` and `NodeConfigParam` carry the same facts of a setting.
+- Then look yourself, `domain/`, `presentation/` and `webapp/lib/` first, for two tables, two unions or two functions that must be edited together whenever one changes: the largest first, at most five more, none that needs a new layer to join them. A served type the page also declares by hand counts.
 
-**1. Count first, before you write a line.** Every fact the pane shows; for each, where the page words it, where Python words it, and whether the words agree today. Then the lines, both sides together, that would go and that would come. If the honest count saves fewer than 100 lines, **stop there and report the count**: that is a full result, and the answer for the other seventeen panes.
+**Root 2: "hands-on" is the word.** The operator chose it for what the code and docs call babysat, babysit, a babysit act or edit: a person's own hand in a run that would otherwise go by itself; the opposite is "hands-off". Change every sentence, docstring, comment, name of a value (`SteerOutside`'s `"babysat"`) and word on the page and in the terminal. NOT the right `campaign.babysit` itself, its constant or anything an account's file holds: accounts survive every upgrade and hold it. Where a sentence names the right, it stays spelled as filed. Say in the report the one line that would rename the right too, and what it breaks.
 
-**2. If it holds, build it.** The facts are worded once, where the server words the others, in the shape that is there (no new kind of row unless a fact truly needs one; say which and why). The page draws rows and keeps what only a page can do: a chart, a hover, a link, a choice. The terminal and the chat read the same rows. What each side worded by hand goes in the same commit.
-
-**3. The page looks as it did.** Same facts, same order, same places, same colours, desk and phone, dark and light: the operator does not want a changed page. Prove it with pictures of base and tip side by side for at least five states: two starts apart, two alike, unread, one side still running, three or more starts. Where the words of the two sides differed, take the page's, and list each such place.
-
-**4. The rest, by the same measure.** Off what you learnt, a table of the other panes that word facts by hand: lines out, lines in, what a page would lose, in the order you would take them. Read off the code; mark what you did not count.
-
-**Must hold.** What any optimizer step is sent and what the loop decides, equal byte for byte; `behaviour_keys.json` unmoved.
-**Size.** `package_lines` + `browser_lines` together at least 100 fewer than the base, else nothing is built.
-**Rules.** One commit. No line in `CHANGELOG.md`. No new test. The repository is public: a weakness somebody could use that `v0.9.3` also has is written nowhere, say only "one finding held back, ask me".
-**Report** (at most 60 lines).
+**Must hold.** `offline_run.py` on base and tip identical, digests and requests; the served contract moves only where root 2 renames a value, and the page moves with it. Every door still says the same thing.
+**Size.** `package_lines` ends at least 60 below the base, or say in the report which double you expected and did not find.
+**Rules.** At most two commits, one a root. No line in `CHANGELOG.md`. `tests/journeys/` and `scripts/offline_run.py` hold your judge: do not touch them. No new test. The repository is public: a weakness somebody could use against others that `v0.9.3` also has is written nowhere, say only "one finding held back, ask me".
+**Report** (at most 40 lines): each double, its one home now, lines saved; the words a person now reads, before and after; what you looked at and left, and why.
