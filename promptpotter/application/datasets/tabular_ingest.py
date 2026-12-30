@@ -2,7 +2,7 @@
 
 The format is read off the BYTES, never trusted from the extension: a first-time user's file is an
 Excel CSV in their locale's code page and separator, a JSONL saved as ``.json``.
-The extension only breaks a tie the content cannot (``.tsv`` with one column).
+The extension only names the sign tried first (``.tsv``).
 """
 
 import asyncio
@@ -11,8 +11,9 @@ import csv
 import io
 import json
 import zipfile
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterable, Iterator, Sequence
 from dataclasses import dataclass
+from datetime import datetime, time
 from pathlib import Path
 from typing import Any, Literal
 
@@ -131,14 +132,9 @@ def reads_as_table(blob: bytes, filename: str) -> bool:
     """Whether a file holds rows rather than prose: two columns or more, each delimited line as wide as its header."""
     try:
         if not _is_workbook(blob) and not (text := decode_text(blob)).lstrip().startswith(("{", "[")):
-            lines = [
-                line
-                for line in csv.reader(io.StringIO(text), delimiter=_delimiter(text, file_extension(filename)))
-                if line
-            ]
-            return len(lines) > 1 and len(lines[0]) > 1 and all(len(line) == len(lines[0]) for line in lines)
+            return any(_split_by(sign, text)[0] for sign in _DELIMITERS)
         return len(_parse_table(blob, filename).headers) > 1
-    except IngestError, csv.Error:
+    except IngestError:
         return False
 
 
@@ -177,7 +173,44 @@ def _read_text(text: str, extension: str) -> Table:
         if stripped.startswith("{") and "\n" in stripped.strip() and _is_json_object(first_line):
             return _records_to_table(_jsonl_records(stripped))
         return _records_to_table(_json_records(stripped))
-    return _read_delimited(text, _delimiter(text, extension))
+    named = "\t" if extension in ("tsv", "tab") else ""
+    split = {sign: _split_by(sign, text) for sign in _DELIMITERS}
+    # A sign that makes a table, the extension's first; else the widest header, and of one column the sign in no cell.
+    sign = max(split, key=lambda s: (split[s][0], s == named, *split[s][1:]))
+    rows = _numbered(text, sign)
+    try:
+        _, header = next(rows, (0, []))
+        if not any(cell.strip() for cell in header):
+            raise IngestError(reason="unreadable", message="File has no header row.")
+        headers = _unique_headers(header)
+        return _records_to_table(_record(headers, cells, f"Line {line}") for line, cells in rows)
+    except csv.Error as exc:
+        raise IngestError(reason="unreadable", message=f"Parse failed: {exc}") from None
+
+
+def _numbered(text: str, sign: str) -> Iterator[tuple[int, list[str]]]:
+    """Each record beside the line it starts on; one of several lines must close its quotes, or it swallowed them."""
+    lines, start = list(io.StringIO(text)), 0
+    reader = csv.reader(lines, delimiter=sign)
+    for cells in reader:
+        if reader.line_num - start > 1:
+            try:
+                list(csv.reader(lines[start : reader.line_num], delimiter=sign, strict=True))
+            except csv.Error:
+                said = f'line {start + 1} opens a double quote (") that nothing closes, so it holds the lines after it.'
+                raise csv.Error(f'{said} Close it, or write one that is text as "" in a quoted cell.') from None
+        yield start + 1, cells
+        start = reader.line_num
+
+
+def _record(headers: list[str], cells: Sequence[Any], at: str) -> dict[str, Any]:
+    past = cells[len(headers) :]
+    # A sheet pads each row with a thousand blanks, counted first.
+    if past.count(None) < len(past) and any(map(_stringify_cell, past)):
+        said = f"{at} holds more cells than its header of {len(headers)} ({', '.join(headers)})."
+        do = "Name every column there, delete a title above it, and double-quote a cell that holds the separator."
+        raise IngestError(reason="unreadable", message=f"{said} {do}")
+    return dict(zip(headers, cells, strict=False))
 
 
 def _is_json_object(line: str) -> bool:
@@ -187,24 +220,14 @@ def _is_json_object(line: str) -> bool:
         return False
 
 
-def _delimiter(text: str, extension: str) -> str:
+def _split_by(sign: str, text: str) -> tuple[bool, int, bool]:
+    """Whether *sign* makes a table of *text*, the width of its header, and whether each record is as wide."""
     try:
-        return csv.Sniffer().sniff(text[:_SNIFF_CHARS], delimiters=_DELIMITERS).delimiter
+        widths = [len(record) for record in csv.reader(io.StringIO(text), delimiter=sign) if record]
     except csv.Error:
-        # One column: no separator to find.
-        return "\t" if extension in ("tsv", "tab") else ","
-
-
-def _read_delimited(text: str, delimiter: str) -> Table:
-    reader = csv.reader(io.StringIO(text), delimiter=delimiter)
-    try:
-        header = next(reader, None)
-        if not header or not any(cell.strip() for cell in header):
-            raise IngestError(reason="unreadable", message="File has no header row.")
-        headers = _unique_headers(header)
-        return _records_to_table(dict(zip(headers, cells, strict=False)) for cells in reader)
-    except csv.Error as exc:
-        raise IngestError(reason="unreadable", message=f"Parse failed: {exc}") from None
+        widths = []
+    agree = len(set(widths)) == 1
+    return agree and len(widths) > 1 and widths[0] > 1, widths[0] if widths else 0, agree
 
 
 def _json_records(text: str) -> list[dict[str, Any]]:
@@ -239,8 +262,8 @@ def _list_records(doc: list[Any]) -> list[dict[str, Any]]:
     if all(isinstance(r, dict) for r in doc):
         return doc
     if doc and all(isinstance(r, list) for r in doc):
-        header, *body = doc
-        return [dict(zip((str(h) for h in header), row, strict=False)) for row in body]
+        headers = _unique_headers(doc[0])
+        return [_record(headers, row, f"Row {number}") for number, row in enumerate(doc[1:], start=2)]
     if all(not isinstance(r, (dict, list)) for r in doc):
         return [{"value": r} for r in doc]
     raise IngestError(reason="bad_json", message="A JSON list must hold rows of one kind.")
@@ -248,7 +271,7 @@ def _list_records(doc: list[Any]) -> list[dict[str, Any]]:
 
 def _jsonl_records(text: str) -> list[dict[str, Any]]:
     records: list[dict[str, Any]] = []
-    for ordinal, line in enumerate(text.splitlines(), start=1):
+    for ordinal, line in enumerate(text.split("\n"), start=1):
         stripped = line.strip()
         if not stripped:
             continue
@@ -271,31 +294,21 @@ def _unique_headers(raw: Iterable[Any]) -> list[str]:
     """A blank header is named by position, a repeated one numbered: a column is never dropped."""
     cells = list(raw)
     _check_width(len(cells))
-    headers: list[str] = []
-    taken: set[str] = set()
-    # Per name, the next number to try: every lower one is taken, so no repeat rescans from 2.
-    next_n: dict[str, int] = {}
+    headers: dict[str, None] = {}
     for i, cell in enumerate(cells, start=1):
         base = name = _stringify_cell(cell) or f"column_{i}"
-        if name in taken:
-            n = next_n.get(base, 2)
-            while (name := f"{base}_{n}") in taken:
-                n += 1
-            next_n[base] = n + 1
-        taken.add(name)
-        headers.append(name)
-    return headers
+        n = 2
+        while name in headers:
+            name, n = f"{base}_{n}", n + 1
+        headers[name] = None
+    return list(headers)
 
 
 def _records_to_table(records: Iterable[dict[Any, Any]]) -> Table:
-    keys: list[Any] = []
-    seen: set[Any] = set()
+    keys: dict[Any, None] = {}
     raw_rows: list[dict[Any, str]] = []
     for rec in records:
-        for key in rec:
-            if key not in seen:
-                seen.add(key)
-                keys.append(key)
+        keys |= dict.fromkeys(rec)
         _check_width(len(keys))
         cells = {key: _stringify_cell(value) for key, value in rec.items()}
         if not any(cells.values()):
@@ -321,7 +334,8 @@ def _stringify_cell(value: Any) -> str:
 
 
 def _sheet_cell(value: Any) -> Any:
-    # A spreadsheet stores every number as a float; `3.0` is the label `3`.
+    # A spreadsheet stores every number as a float, `3.0` for the label `3`, and every day as its midnight.
+    value = value.date() if isinstance(value, datetime) and value.time() == time.min else value
     return int(value) if isinstance(value, float) and value.is_integer() else value
 
 
@@ -349,7 +363,7 @@ def _xlsx_records(blob: bytes) -> Iterator[dict[str, Any]]:
                     message=f"Upload exceeds the per-file cap of {_MAX_SCANNED_ROWS} rows, blank ones included.",
                 )
             if headers:
-                yield {h: _sheet_cell(c) for h, c in zip(headers, cells, strict=False)}
+                yield {h: _sheet_cell(c) for h, c in _record(headers, cells, f"Row {scanned}").items()}
             elif filled := [i for i, cell in enumerate(cells, start=1) if _stringify_cell(cell)]:
                 headers = _unique_headers(cells[: filled[-1]])
         if not headers:

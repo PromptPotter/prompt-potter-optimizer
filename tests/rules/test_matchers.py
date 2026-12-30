@@ -96,6 +96,10 @@ def test_each_matcher_reads_its_known_answers() -> None:
         ("label_match", ("1", "2"), "1. 2", "2", 0),
         ("label_match", ("1", "1.5"), "1.5) the oval", "1", 0),
         ("em_match", ("joins", "single join"), "single join: one key", "single join", 1),
+        # An unbolded line is read less its markup, unless a label is spelled with it.
+        *(("label_match", ("x", "y"), line, "x", 1) for line in ("*x*", "_x_", "`x`", '"x"', "- x", "# x", "- *x*")),
+        ("label_match", ("x", "`x`"), "`x`", "`x`", 1),
+        ("label_match", ("x", "y"), '"x" or "y"', "x", 0),
     ):
         assert closed_calls(labels)[name](reply, gold) == verdict, (name, labels, reply, gold)
 
