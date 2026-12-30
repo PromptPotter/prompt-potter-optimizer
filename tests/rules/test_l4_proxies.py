@@ -1,22 +1,23 @@
 """Rules of the L4 outer proxy (`domain/l4/proxies.py`): what one finished inner cycle scores, floors or
 excludes, and which hole's stop ends it."""
 
-from dataclasses import replace
 from typing import Any
 
 import pytest
-from factories import cycle_result, evaluator_over, measurement, round_result, sheet
+from factories import cycle_result, evaluator_over, measurement, measurements, round_result, samples, sheet
 
 from promptpotter.application.bench.line import LineSpan
 from promptpotter.application.run_stop import panel_gate_tripped
 from promptpotter.domain.failures import ValidationReason
 from promptpotter.domain.l4.proxies import OuterSampleProxies, compute_outer_proxies, inner_cell_facts
 from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, PARSE_FAILURE_TOOLING
+from promptpotter.domain.paired_reading import ReadingState, UnreadPair
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.round import Round
 from promptpotter.domain.ruler import ThetaCaveat
 from promptpotter.domain.stop import CycleResult
 from promptpotter.shared.errors import CellUnscoreableError
+from rules.scoring_values import _read_pair, member_rows
 
 
 def cyc(
@@ -27,23 +28,24 @@ def cyc(
     return cycle_result(levels, origin, ran, **kw), ran
 
 
-def test_an_inner_cell_scores_its_held_out_curve_and_excludes_what_it_cannot_read() -> None:
-    # The scored term is the held-out curve's area (`bench/line.py::read_curve`): churn on the
-    # search split's θ scores ZERO.
-    churned = cyc([0.55, 0.55], bench_origin=0.40, bench_levels=[0.40, 0.40])
+def test_an_inner_cell_scores_the_lift_it_ended_on_and_excludes_what_it_cannot_read() -> None:
+    # The scored term is the run's own held-out pair (`BenchScore.vs_origin`): churn on the search
+    # split's θ, its origin standing at the end, scores ZERO.
+    churned = cyc([0.55, 0.55])
     churn = (inner_cell_facts(churned[0]).mean_round_delta, compute_outer_proxies(*churned).held_out_lift)
     assert [read and read.value for read in churn] == pytest.approx([0.25, 0.0])
-    lifted = cyc([0.55, 0.55], bench_origin=0.40, bench_levels=[0.50, 0.50])
-    assert (held := compute_outer_proxies(*lifted).held_out_lift) and held.value == pytest.approx(0.10)
+    bank = samples(4)
+    before, after = (measurements(grades) for grades in ([1.0, 0.0, 1.0, 0.0], [1.0, 1.0, 1.0, 0.0]))
+    pair = _read_pair(member_rows("a", before, bank), member_rows("b", after, bank), bank)
+    lifted = cyc([0.55, 0.55], vs_origin=pair)
+    assert (held := compute_outer_proxies(*lifted).held_out_lift) and held.value == pytest.approx(0.25)
 
     # EXCLUDED, never floored: the -1 floor would punish the optimizer prompt for a slow provider.
     tooling = [round_result(1, parse_failure=PARSE_FAILURE_TOOLING)]
     for unscoreable in (
         cyc([0.40, 0.55], stop_reason=StopReason.TOKEN_BUDGET),
         cyc([0.40], rounds=tooling, stop_reason=StopReason.TOKEN_BUDGET),
-        cyc([0.55, 0.55], bench_origin=0.40, bench_levels=[0.50, None]),
-        cyc([0.55], bench_origin=None),
-        (replace(r := cyc([0.55])[0], final=r.final.model_copy(update={"curve": None})), []),
+        cyc([0.55], vs_origin=UnreadPair(state=ReadingState.PAST_TOLERANCE)),
     ):
         with pytest.raises(CellUnscoreableError):
             compute_outer_proxies(*unscoreable)
@@ -68,13 +70,7 @@ def test_an_inner_cell_scores_its_held_out_curve_and_excludes_what_it_cannot_rea
 
     def aborted(*cells: Any) -> tuple[CycleResult, list[Round]]:
         rounds = [round_result(1), round_result(2, cells={"x": evaluator_over().sheet([cell.facts for cell in cells])})]
-        return cyc(
-            [0.40, 0.55],
-            rounds=rounds,
-            stop_reason=StopReason.OPTIMIZER_ABORT,
-            bench_origin=0.40,
-            bench_levels=[0.45, 0.50],
-        )
+        return cyc([0.40, 0.55], rounds=rounds, stop_reason=StopReason.OPTIMIZER_ABORT)
 
     floor = OuterSampleProxies(floored=1, held_out_lift=None)
     for ended, floored, why in (
