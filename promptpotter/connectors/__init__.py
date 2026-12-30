@@ -6,7 +6,7 @@ from collections.abc import Iterator
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.connector import ConnectorExecution
 from promptpotter.shared.errors import OperatorInputError
-from promptpotter.shared.plugin_registry import BUILT_IN, Registry, built_in_origin
+from promptpotter.shared.plugin_registry import Registry, built_in_origin
 
 ENTRY_POINT_GROUP = "promptpotter.connectors"
 """Published: renaming it un-registers every third-party plugin at once."""
@@ -41,6 +41,8 @@ def _validate(c: object, origin: str) -> Connector:
             f"{where}: execution={c.execution!r} requires endpoint "
             f"{'set' if c.execution == 'remote_http' else 'unset'}."
         )
+    if (c.upload_chain is not None) != bool(c.says):
+        raise RuntimeError(f"{where}: a connector serving uploads, and only one, states what it `says`.")
     if c.cells_hold_the_machine and c.execution != "in_process":
         raise RuntimeError(f"{where}: cells_hold_the_machine needs execution='in_process'.")
     if c.compose_overlay is not None and not c.cells_hold_the_machine:
@@ -64,19 +66,14 @@ def _builtins() -> Iterator[tuple[str, object]]:
 CONNECTORS = Registry(ENTRY_POINT_GROUP, _builtins, _validate)
 
 
-def upload_connector() -> Connector:
-    """What a fresh upload drafts against: the one built-in serving uploads; a check-in edit may name a plugin's."""
-    found = [c for n, c in CONNECTORS.table.items() if c.serves_uploads and CONNECTORS.origins[n] == BUILT_IN]
-    if len(found) != 1:
-        raise RuntimeError(f"one built-in connector serves uploads, and {[c.name for c in found]} do.")
-    return found[0]
+def upload_choices() -> dict[str, Connector]:
+    """Every connector an uploaded table may run on, by its name."""
+    return {name: c for name, c in sorted(CONNECTORS.table.items()) if c.upload_chain is not None}
 
 
 def uploading(name: str) -> Connector:
-    """The connector an uploaded table runs on, by its name: one that serves uploads, or refused."""
-    if (chosen := CONNECTORS.table.get(name)) is None or not chosen.serves_uploads:
-        raise OperatorInputError(
-            f"connector {name!r} does not serve an uploaded table; one of "
-            f"{sorted(n for n, c in CONNECTORS.table.items() if c.serves_uploads)}."
-        )
+    """The connector an uploaded table runs on, by its name: one of `upload_choices`, or refused."""
+    if (chosen := (choices := upload_choices()).get(name)) is None:
+        offered = "; ".join(f"{n} ({c.says})" for n, c in choices.items())
+        raise OperatorInputError(f"connector {name!r} does not serve an uploaded table; one of: {offered}.")
     return chosen

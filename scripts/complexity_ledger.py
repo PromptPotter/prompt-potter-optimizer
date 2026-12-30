@@ -14,7 +14,7 @@ from collections import Counter
 from collections.abc import Mapping
 
 from gatehouse.kit import COUNTED_ROOTS, COUNTED_SUFFIXES, tree_files
-from gatehouse.layering import ladder, ladder_knots, piece_pairs, pieces, walked
+from gatehouse.layering import ladder, ladder_knots, walked
 from processes import REPO, git
 
 # Matched by line, a child program's in a quoted string among them.
@@ -51,17 +51,14 @@ def _counts(files: Mapping[str, str]) -> dict[str, int]:
     # The webapp's TypeScript and styles, vitest's files among them.
     browser = (t for p, t in files.items() if p.startswith("webapp/") and ".generated." not in p)
     counted["browser_lines"] = sum(len(text.splitlines()) for text in browser)
-    # Imports against `gatehouse/layering.py`'s two orders, as this tree states them: `_LADDER` (a member's past its
-    # fence too) and `_PIECES`.
-    walk = walked(files)
-    return counted | {"ladder_edges": len(ladder(walk)[2]), "piece_edges": len(pieces(walk)[1])}
+    # Imports against `gatehouse/layering.py::_LADDER` as this tree states it, a member's past its fence too.
+    return counted | {"ladder_edges": len(ladder(walked(files))[2])}
 
 
 def main(args: list[str]) -> int:
     files = tree_files()
     if "--edges" in args:
-        walk = walked(files)
-        for held, edges in (*ladder_knots(ladder(walk)[2]).items(), *piece_pairs(pieces(walk)[1]).items()):
+        for held, edges in ladder_knots(ladder(walked(files))[2]).items():
             print(f"{held} ({len(edges)})", *(f"  {edge}" for edge in edges), sep="\n")
         return 0
     code, base = git("merge-base", "HEAD", "origin/main")

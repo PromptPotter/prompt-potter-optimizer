@@ -98,7 +98,7 @@ from promptpotter.application.optimizers.round_values import round_samples, stat
 from promptpotter.domain.arms import Replied
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.dashboard_rows import OptimizerLimit
-from promptpotter.domain.failures import OptimizerPromptParseError, ValidationReason
+from promptpotter.domain.failures import ReplyParseError, ValidationReason
 from promptpotter.domain.fork import Declined, RebaseRequest
 from promptpotter.domain.opt_search_point import VariationMode
 from promptpotter.domain.optimizer_state import Critique, StatePart
@@ -534,7 +534,7 @@ async def _run_transition[L: (L2Context, L3Plan)](
     view = PotterView(ctx, as_read_by(ctx.slice(Ladder), fire.ask), generate)
     try:
         result = layer.parse(ctx, await ctx.read(Calls).answer(layer.reply_model(view), DispatchHub.fill(view)))
-    except OptimizerPromptParseError as parse_err:
+    except ReplyParseError as parse_err:
         # Unhandled it kills the cycle, and under L4 that voids a whole outer sample.
         ctx.record(
             RoundWarningRecord(

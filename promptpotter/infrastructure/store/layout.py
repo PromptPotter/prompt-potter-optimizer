@@ -198,7 +198,7 @@ class CycleLayout:
     export = LayoutFile(
         "export.json", Leaf.REPORTS, Parsed(lambda raw: parse_prompt_export(raw.decode()), PromptExport), keepsake=True
     )
-    optimized_surface = LayoutFile("optimized.txt", Leaf.REPORTS, keepsake=True)
+    optimized = LayoutFile("optimized.txt", Leaf.REPORTS, keepsake=True)
     readout = LayoutFile(READOUT_FILE, Leaf.REPORTS, keepsake=True)
     rounds = LayoutFile("rounds", Leaf.STATE, under=ROUND_GLOB)
     ledger = LayoutFile(LEDGER_FILE, Leaf.HISTORY, LEDGER)

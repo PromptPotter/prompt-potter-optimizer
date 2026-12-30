@@ -50,6 +50,7 @@ from last_green import CONTROLLED, NESTED, OFFLINE_RUN
 from offline_world import (
     L2_STEER,
     LABELS,
+    LLM_WIRE,
     NOT_A_KEY,
     PROVIDER_KEYS,
     RENAMING_NODE,
@@ -809,6 +810,11 @@ def owned_install_tier(workspace: Path) -> Path:
     family = DATASET.split("/")[0]
     tier = shutil.copytree(install_datasets_root() / family, workspace / "datasets" / family).parent
     shutil.copyfile(install_datasets_root() / DEFAULTS_FILE, tier / DEFAULTS_FILE)
+    # Its legs lay the graph a remote backend serves.
+    held = read_yaml(tier / family / FAMILY_FILE)
+    held["pipeline"]["connector"] = "termnorm"
+    held["pipeline"]["nodes"]["llm_only"]["config"] |= {"provider": "openrouter", "temperature": 0.0}
+    write_yaml(tier / family / FAMILY_FILE, held)
     return tier
 
 
@@ -1451,11 +1457,11 @@ async def run_dropped_replayed(optimizer: str, workspace: Path, *, rows: int) ->
     dropped: list[dict[str, Any]] = []
     harness.router.llm.says = dropped_once(harness.router.llm.says, dropped)
     cuts = [httpx.RemoteProtocolError("offline: the connection dropped before the reply")]
-    harness.backend.faults["/matches"] = list(cuts)
+    harness.backend.faults[LLM_WIRE] = list(cuts)
     session, result = await launched(stores, DATASET, config)
     await banked(stores, session, result, harness, workspace)
-    if len(dropped) != 1 or harness.backend.faults["/matches"]:
-        unfired = len(harness.backend.faults["/matches"])
+    if len(dropped) != 1 or harness.backend.faults[LLM_WIRE]:
+        unfired = len(harness.backend.faults[LLM_WIRE])
         raise SystemExit(f"offline run: {len(dropped)} optimizer sends dropped, {unfired} cell drops unfired")
     sent = len(harness.router.llm.sent)
     await launched(stores, DATASET, config)

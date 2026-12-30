@@ -369,12 +369,14 @@ def compute_round_health(
     # Where no part a role reads takes the answer, NO_RESULT is the backend's SHAPE and every row would count.
     reads_answer = any(_OF_ANSWER & sheet.evaluator.role(role).reads for role in get_args(RoleWord))
     # Each cell holding no measurement or no grade: which, and its words.
-    faults = [(_absence(sheet, r), said) for r in results if (said := sheet.fault(r)) is not None]
+    faults = [
+        (_absence(sheet, r), said) for r in results if not r.facts.too_long and (said := sheet.fault(r)) is not None
+    ]
     structural = transient = no_result = cut = holes = 0
     structural_nodes: dict[str, int] = {}
     failed_rows: dict[str, int] = {}
     warned: dict[str, dict[str, str]] = {}
-    for r in results:
+    for r in (r for r in results if not r.facts.too_long):
         diagnostics = r.facts.pipeline.diagnostics
         statuses = diagnostics.step_statuses
         failed = {n for n, st in statuses.items() if st == "failed"}

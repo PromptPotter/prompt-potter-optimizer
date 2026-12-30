@@ -63,6 +63,8 @@ class RateCeiling:
     tiers: tuple[PriceTier, ...]
     per_request: float = 0.0
     max_output: int | None = None
+    # The settings each host that may answer takes, as the gateway lists them.
+    takes: tuple[frozenset[str], ...] = ()
 
     def at(self, input_tokens: int) -> PriceTier:
         return PriceTier.dearest(input_tokens, (t for t in self.tiers if t.from_input_tokens <= input_tokens))
@@ -282,6 +284,7 @@ class ListedHost:
     tiers: tuple[PriceTier, ...] | None
     per_request: float
     max_output: int | None
+    takes: frozenset[str]
 
     def serves(self, pinned: tuple[str, ...]) -> bool:
         """OpenRouter's own matching: a bare slug admits each of its endpoints, a tagged one only
@@ -344,6 +347,14 @@ def route_ceiling(
     written = rate.cache_creation_input_token_cost or 0.0
     tier = PriceTier(0, rate.input_cost_per_token, rate.output_cost_per_token, written, 0.0)
     return RateCeiling(tiers=(tier,), max_output=rate.max_output_tokens)
+
+
+def remembered_ceiling(home: Path, model: str, provider: str, hosts: tuple[str, ...] | None) -> RateCeiling | None:
+    """`route_ceiling` off the last answer any process's fetch gave, however old, never a fetch."""
+    if provider.lower() != "openrouter":
+        return route_ceiling(home, model, provider, hosts=hosts)
+    answer = None if (key := _route_model(model)) is None else _route_answer(home, key)
+    return None if answer is None else answer.ceiling(hosts)
 
 
 def route_priced(home: Path, model: str, provider: str, *, hosts: tuple[str, ...] | None = None) -> bool | None:
@@ -504,16 +515,20 @@ class _Endpoint(StrictModel):
     pricing: _Pricing = _Pricing()
     max_completion_tokens: int | None = None
     context_length: int | None = None
+    supported_parameters: frozenset[str] = frozenset()
 
     def row(self) -> ListedHost:
         reply, fee = self.max_completion_tokens or self.context_length, self.pricing.request
+        row = functools.partial(
+            ListedHost, self.tag, self.provider_name, max_output=reply, takes=self.supported_parameters
+        )
         try:
             tiers = tuple(row.tier(self.pricing) for row in (self.pricing, *self.pricing.overrides))
         except ValueError:
-            return ListedHost(self.tag, self.provider_name, None, 0.0, reply)
+            return row(tiers=None, per_request=0.0)
         # A negative figure is OpenRouter's "decided per request" — a router, which no list bounds.
         listed = [fee, *(v for t in tiers for v in (t.input, t.output, t.cache_write, t.reasoning))]
-        return ListedHost(self.tag, self.provider_name, tiers if min(listed) >= 0 else None, fee, reply)
+        return row(tiers=tiers if min(listed) >= 0 else None, per_request=fee)
 
 
 class _Hosts(StrictModel):
@@ -577,6 +592,7 @@ def _ceiling_of(
         tiers=tuple(PriceTier.dearest(start, (_host_at(tiers, start) for tiers, _ in hosts)) for start in starts),
         per_request=max(h.per_request for _, h in hosts),
         max_output=None if None in replies else max(r for r in replies if r is not None),
+        takes=tuple(h.takes for _, h in hosts),
     )
 
 
