@@ -36,9 +36,10 @@ nodes:
     member: l1_generate
     makes: rewrites
     # `param_keys`: the levers an outer run may write here beside the prompt; L2's reach is its own
-    # member's `steers`. The rest are menus the operator picks from; `model`'s is the catalogue's.
+    # member's `steers`. The rest are menus the operator picks from; `model`'s is the catalogue's,
+    # an outer run's the list its campaign permits.
     optimizer:
-      param_keys: [output_schema_field_names, panels, transcript_rounds, transcript_chars]
+      param_keys: [model, output_schema_field_names, panels, transcript_rounds, transcript_chars]
       param_allowed_values: &node_menus
         reasoning_effort: [none, default, low, medium, high]
         provider: [openrouter, groq, openai]
@@ -121,7 +122,7 @@ nodes:
   l1_critique:
     member: l1_critique
     optimizer:
-      param_keys: [notes_chars, panels]
+      param_keys: [model, notes_chars, panels]
       param_allowed_values: *node_menus
     config:
       temperature: 0.3
@@ -145,7 +146,7 @@ nodes:
   l2_context:
     member: l2_context
     optimizer: &panel_lever
-      param_keys: [panels]
+      param_keys: [model, panels]
       param_allowed_values: *node_menus
     config:
       temperature: 0.3

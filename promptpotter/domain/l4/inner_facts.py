@@ -50,9 +50,6 @@ class InnerCellFacts(FrozenModel):
     rounds_ran: int = Field(description="The rounds the inner cycle closed past its origin")
     round_budget: int = Field(description="The round budget, never below the rounds it ran")
     bench_origin_level: Estimate | None = Field(description="The origin's headline on the held-out rows")
-    bench_final_lift: Estimate | None = Field(
-        description="The last standing selection's held-out headline less the origin's"
-    )
     search_usd_at_most: float = Field(
         description="What its search incurred, a replayed call at its first bill and no held-out pass in it; a call whose "
         "bill was never read at the most it may have cost"

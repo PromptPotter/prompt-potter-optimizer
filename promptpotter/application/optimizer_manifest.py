@@ -564,10 +564,11 @@ class ManifestSelection:
     def lever_schemas(self, node: str) -> dict[str, dict[str, Any]]:
         """Each lever *node*'s row declares, what an outer run may write there beyond its prompt, by its wire schema:
         a knob's its model's field under its row's menu (`_on_menu`), the `default` what this selection runs, any other
-        key's its member's. The one read: what is served is what `refuse_off_lever` holds an arm to."""
+        key's its member's or its call's (`_stated_levers`). The one read: what is served is what `refuse_off_lever`
+        holds an arm to."""
         if not (keys := _lever_keys(self.manifest, node)):
             return {}
-        stated, knobs = self.member(node).lever_schemas, self.knobs(node)
+        stated, knobs = _stated_levers(self, node), self.knobs(node)
         fields, menus = _knob_fields(self.member(node)), _menus(self.manifest, node)
         runs = knobs.model_dump(mode="json")
         return {
@@ -596,6 +597,8 @@ class ManifestSelection:
         if not (keys := _lever_keys(self.manifest, node)):
             return {}
         runs = self.knobs(node).model_dump(mode="json") | self.levers(node)
+        if (call := self.node_configs.get(node)) is not None:
+            runs["model"] = call.model
         return {k: runs[k] for k in keys if k in runs}
 
     def levers(self, node: str) -> dict[str, Any]:
@@ -757,6 +760,15 @@ def _knob_fields(member: NodeMember) -> dict[str, dict[str, Any]]:
     }
 
 
+def _stated_levers(selected: ManifestSelection, node: str) -> dict[str, dict[str, Any]]:
+    """Each key of *node* that can be a lever and is no knob: what its member renders, and the model an llm row calls,
+    whose menu is the outer campaign's."""
+    if (call := selected.node_configs.get(node)) is None:
+        return dict(selected.member(node).lever_schemas)
+    said = {"type": "string", "description": "The model this step of the optimizer runs on.", "default": call.model}
+    return {**selected.member(node).lever_schemas, "model": said}
+
+
 def running_prompt(node: str, config: NodeCall, manifest: PipelineManifest) -> OptimizerPromptTemplate:
     """The one text *node* runs, its prompt hash's read: the template under its config's field edits (an L4 cell's last)."""
     key = prompt_key(config)
@@ -785,12 +797,12 @@ def _refuse_unknown_main(selected: ManifestSelection) -> None:
 
 
 def _refuse_undeclarable_levers(selected: ManifestSelection) -> None:
-    """A lever is a knob of its row's member or a key it renders: never the measurement's, nor what a pool holds; a
+    """A lever is a knob of its row's member, a key it renders or its model: never the measurement's, nor a pool's; a
     menu narrows a knob, so it is read here once (`lever_schemas`), an unusable value refused at load."""
     pools = {initializer.name for initializer in selected.plan.initializers}
     for node in selected.manifest.nodes:
         member = selected.node_members.get(node)
-        held = {} if member is None or node in pools else {**_knob_fields(member), **member.lever_schemas}
+        held = {} if member is None or node in pools else {**_knob_fields(member), **_stated_levers(selected, node)}
         if strays := [key for key in _lever_keys(selected.manifest, node) if key not in held]:
             raise ValueError(
                 f"optimizer {selected.name!r} declares {strays} levers of row {node!r}, which holds {sorted(held)}."

@@ -252,13 +252,12 @@ class ResolvedInnerPanel(FrozenModel):
 
 
 def _unreadable_geometry(laid: CampaignConfig) -> str | None:
-    rounds = laid.optimization.budget.rounds
-    if rounds is None or rounds < 2:
-        return f"lays `optimization.budget.rounds: {rounds}`: the area reads two rounds or more"
+    if not (rounds := laid.optimization.budget.rounds):
+        return f"lays `optimization.budget.rounds: {rounds}`: a seat searches a bounded round or more"
     if not laid.dataset_split.bench:
-        return "lays no `dataset_split.bench`: the area is read on held-out rows alone"
-    if laid.bench_trigger != "every_adoption":
-        return f"lays `bench_trigger: {laid.bench_trigger}`, which grades no adoption but the last"
+        return "lays no `dataset_split.bench`: its lift is read on held-out rows alone"
+    if laid.bench_trigger == "manual":
+        return "lays `bench_trigger: manual`, which reads no held-out row"
     return None
 
 
