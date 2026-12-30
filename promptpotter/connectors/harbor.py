@@ -61,7 +61,7 @@ from promptpotter.infrastructure.docker_host import (
 )
 from promptpotter.infrastructure.llm.base import ChatMessage, ChatRequest, send_bound
 from promptpotter.infrastructure.llm.capabilities import context_window, sent_llm_bound
-from promptpotter.infrastructure.llm.registry import host_key_attr, openai_compat_spec
+from promptpotter.infrastructure.llm.registry import host_key_attr
 from promptpotter.infrastructure.llm.send_failure import NOT_THE_PROMPT, FailedSendError
 from promptpotter.infrastructure.llm.send_pacing import SEND_ATTEMPTS, drawn_budget
 from promptpotter.infrastructure.llm.spend_book import Booked, CallLabel
@@ -405,42 +405,19 @@ def harbor_wire_adapter(sample: Sample, pipeline_params: PipelineParams) -> dict
     return {"query": sample.query, "config": pipeline_params.node(AGENT_NODE).laid_keys()}
 
 
-def _refuse_send_faults(agent_name: str, cfg: NodeCall) -> None:
-    """What `_AgentModel` would otherwise meet mid-episode, refused before a cell is bought."""
-    _refuse_discarded(f"`nodes.{AGENT_NODE}.config`", cfg.model_extra or {})
-    model, provider = cfg.model, cfg.provider
-    where = f"harbor connector: `nodes.{AGENT_NODE}.config`"
-    if not model and not provider:
-        if _AGENTS.get(agent_name, _UNDECLARED).model_seam:
-            raise OperatorInputError(
-                f"{where} names no model and no provider, so its {agent_name} agent has nothing to send on."
-            )
-        return
-    if not model or not provider:
-        raise OperatorInputError(
-            f"{where} names a {'provider' if provider else 'model'} and no "
-            f"{'model' if provider else 'provider'}, so its agent has nothing to send on."
-        )
-    # Its agent sends through an OpenAI-compatible client (`keyed_client`), never `anthropic`'s.
-    if (spec := openai_compat_spec(provider)) is None:
-        raise OperatorInputError(f"{where}: {provider!r} is no OpenAI-compatible provider.")
-    if cfg.route_order and not spec.gateway:
-        raise OperatorInputError(
-            f"{where} sets `route_order` on {provider!r}, which is no gateway: it has no host behind it to route to."
-        )
-
-
 def _sent_spend_bound(
     node: str, cfg: NodeCall, pair: PricedPair, home: Path, experiment: HarborPanel
 ) -> LLMSpendBound | None:
     if node != AGENT_NODE:
         return None
     # What the adapter SENDS, retries excluded: each of those is admitted at its own bound.
-    backend = cfg.model_extra or {}
-    _refuse_send_faults(experiment.agent["name"], cfg)
-    if not cfg.model:  # an agent with no model seam sends nothing of ours
-        return None
+    backend, agent_name = cfg.model_extra or {}, experiment.agent["name"]
+    _refuse_discarded(f"`nodes.{AGENT_NODE}.config`", backend)
     where = f"harbor connector: `nodes.{AGENT_NODE}.config`"
+    if not cfg.model:  # an agent with no model seam sends nothing of ours
+        if cfg.provider or _AGENTS.get(agent_name, _UNDECLARED).model_seam:
+            raise OperatorInputError(f"{where} names no model, so its {agent_name} agent has nothing to send on.")
+        return None
     if (turns := backend.get("max_turns")) is None:
         raise OperatorInputError(f"{where} declares no `max_turns`, so its sends have no bound")
     summarized = _TERMINUS_SUMMARY_CALLS if backend.get("enable_summarize", True) else 0

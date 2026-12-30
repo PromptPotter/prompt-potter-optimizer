@@ -182,18 +182,13 @@ def _model_entry(cfg: NodeCall, key: SecretStr) -> tuple[dict[str, Any], dict[st
     model, provider, reply = cfg.model, cfg.provider, cfg.max_tokens
     assert model and provider and reply, "`_sent_spend_bound` refuses a call naming none"
     effort = sent_effort(cfg.reasoning_effort)
-    spec = openai_compat_spec(provider)
-    body = gateway_body(spec, provider, route_order=cfg.route_order, reasoning_effort=effort, max_price=None)
     if provider == _ANTHROPIC:
         claude: dict[str, Any] = {"model": model, "max_tokens": reply}
         if effort is not None:
             claude["effort"] = effort
         return {"claude": claude}, {"ANTHROPIC_API_KEY": key.get_secret_value()}
-    if spec is None:
-        raise RuntimeError(
-            f"dbllmbench connector: provider {provider!r} is neither {_ANTHROPIC!r} nor an "
-            "OpenAI-compatible gateway this install knows."
-        )
+    spec = openai_compat_spec(provider)
+    body = gateway_body(spec, route_order=cfg.route_order, reasoning_effort=effort, max_price=None)
     extra: dict[str, Any] = {}
     if cfg.temperature is not None:
         extra["temperature"] = cfg.temperature
@@ -499,4 +494,5 @@ CONNECTOR = Connector(
     required_observation_keys=(accuracy_key(0),),
     answer_key=ANSWER_KEY,
     holds_own_sends=True,
+    harness_providers=frozenset({_ANTHROPIC}),
 )
