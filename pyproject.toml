@@ -171,7 +171,7 @@ promptpotter = "promptpotter.presentation.cli.main:main"
 [tool.uv]
 required-version = "==0.11.21"
 # Security floors for packages only other dependencies pull in (GHSA advisories, Dependabot).
-constraint-dependencies = ["filelock>=4.3.0", "litellm>=1.100.4", "opentelemetry-api>=1.45.2"]
+constraint-dependencies = ["filelock>=4.3.0", "litellm>=1.100.4", "opentelemetry-api>=1.45.2", "pyarrow>=26.0.1"]
 
 [tool.setuptools.packages.find]
 include = ["promptpotter*"]
