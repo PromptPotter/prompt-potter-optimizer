@@ -62,7 +62,7 @@ from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.value_tree import LeafKind
 from promptpotter.infrastructure.llm.capabilities import resolve_schema_menu
 from promptpotter.infrastructure.llm.pricing import remembered_priced
-from promptpotter.infrastructure.store.dataset_access import campaign_defaults
+from promptpotter.infrastructure.store.dataset_access import shipped_defaults
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.answer_text import truncate
@@ -309,7 +309,7 @@ def optimizer_setup(
 
 
 def optimizer_roster(root: Root) -> OptimizerRoster:
-    default = campaign_defaults(root)["optimization"]["optimizer"]
+    default = shipped_defaults(root, "campaign")["optimization"]["optimizer"]
     entries = []
     for name in sorted(optimizer_names(root), key=lambda n: (n != default, n)):
         selected = select_optimizer(bench_choice(root, name), root)

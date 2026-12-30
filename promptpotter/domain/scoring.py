@@ -280,6 +280,12 @@ class MeasuredCell:
         return self.errored and not self.charged
 
     @property
+    def too_long(self) -> bool:
+        """A row longer than the model reads: a miss that speaks of itself alone, so it breaks no arm and leaves no
+        origin short."""
+        return self.error_category is ErrorCategory.INPUT_TOO_LONG
+
+    @property
     def cut_off(self) -> bool:
         step = self.pipeline.step_tokens.get(self.pipeline.terminal_node or "")
         return not self.errored and step is not None and step.finish_reason == "length"

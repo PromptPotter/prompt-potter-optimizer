@@ -1,4 +1,4 @@
-import { HoverCard, ReadState, Term } from "@/components/ui";
+import { HoverCard, ReadState } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import { PLACEHOLDER } from "@/lib/format";
 import { connectorReachability, interiorNodes } from "@/lib/derivations";
@@ -14,7 +14,7 @@ export function ConnectorInspector() {
   const served = shownData(read);
   const connector = served?.connector ?? null;
   const selfOpt = served?.self_optimization ?? false;
-  const { health, others } = backend;
+  const { health } = backend;
   // Only a remote wire has a connection to secure.
   const remote = backend.active?.execution === "remote_http";
   const unset = remote && !backend.active?.configured;
@@ -37,7 +37,6 @@ export function ConnectorInspector() {
           : health.detail;
   const interior = interiorNodes(served?.view ?? null);
 
-  // The card's state line is its pipeline read's; the backends below are their own read, listed whatever it says.
   const pop = (
     <div role="group" aria-label="Connector state">
       <ReadState read={read} subject="this campaign's connector" idle={null}>
@@ -94,27 +93,6 @@ export function ConnectorInspector() {
             ? "optimizer prompt nodes — inspect them in the inner run"
             : "no nodes loaded"}
         </p>
-      )}
-      {others.length > 0 && (
-        <div className="connector-pop-switch">
-          <div className="text-caps-xs head">
-            Other backends ·{" "}
-            <Term content="Switching is read-only today — see the connection-security docs.">read-only</Term>
-          </div>
-          <ul className="stack-3">
-            {others.map((b) => (
-              <li key={b.id}>
-                <button
-                  type="button"
-                  className="alt"
-                  disabled
-                >
-                  <span className="alt-name">{b.id}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
       )}
       {footText ? <div className="connector-pop-foot">{footText}</div> : null}
     </div>

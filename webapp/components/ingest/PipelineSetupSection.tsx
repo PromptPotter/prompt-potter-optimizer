@@ -38,6 +38,16 @@ export function PipelineSetupSection({
         return (
           <>
             <p>
+              {draft.connectors.length > 1 ? (
+                <label>
+                  Answered by{" "}
+                  <Select
+                    value={pipeline.connector}
+                    options={draft.connectors.map((c) => ({ value: c.name, label: `${c.name} · ${c.says}` }))}
+                    onChange={(name) => applyPatch({ connector: name })}
+                  />
+                </label>
+              ) : null}{" "}
               {draft.modes.length > 0 ? (
                 <label>
                   Mode{" "}

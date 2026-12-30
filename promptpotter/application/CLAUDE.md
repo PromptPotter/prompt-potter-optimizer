@@ -21,8 +21,6 @@ shared < domain < config < infrastructure/ (store) < llm/ < projections/, backen
   < presentation/
 ```
 
-The seven pieces cut across the ladder (`scripts/gatehouse/layering.py::_PIECES`, [`decisions.md`](../../docs/decisions.md) § 0013): a new module joins its piece's row or fails `layering`, and an import against the piece order is counted in its `piece_edges`, which only falls.
-
 A member (`optimizers/**`, the example plugin) imports only `shared`, `domain`, `config`'s types, grading, the contract, the toolkit (`optimizers/`' top-level modules, `variation/`) and its own package (`scripts/gatehouse/layering.py::_MEMBER_FENCE`); a setting reaches it through the face.
 
 - **`intelligence/` imports neither `bench/` nor an optimizer**; both import it at module level. A back-import moved into a function hides the cycle, it does not fix it. Nothing outside `optimizers/` imports an optimizer package (`scripts/gatehouse/layering.py::_IMPORTS_OPTIMIZER`).

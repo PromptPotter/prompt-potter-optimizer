@@ -11,13 +11,12 @@ from typing import Any, assert_never
 
 from pydantic import BaseModel
 
-from promptpotter.domain.bench import BenchReading, bench_said
+from promptpotter.domain.bench import BenchReading
 from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.dashboard_rows import Candidate
-from promptpotter.domain.export import ExportTier, PromptExport
+from promptpotter.domain.export import ExportTier, PromptExport, SentRequest
 from promptpotter.domain.hierarchy import HierarchyCandidate, HierarchyCycle, HierarchyRound
 from promptpotter.domain.paired_reading import ReadPair, level_said
-from promptpotter.domain.said import said_text
 from promptpotter.domain.treatment import Treatment
 from promptpotter.domain.verification import VERIFY_STRATEGY_LABELS, VerifyReading
 from promptpotter.shared.errors import ConflictError
@@ -41,9 +40,12 @@ class ExportProvenance:
 
     @property
     def base(self) -> str:
-        """An Agent Skills name: lowercase, digits and hyphens, at most 64."""
-        slug = re.sub(r"[^a-z0-9]+", "-", f"{self.dataset_name}-{self.cycle_id}".lower())
-        return slug.strip("-")[:64].rstrip("-")
+        return _slug(self.dataset_name, self.cycle_id)[:64].rstrip("-")
+
+
+def _slug(*names: str) -> str:
+    """A name on any system: lowercase, digits and hyphens."""
+    return re.sub(r"[^a-z0-9]+", "-", "-".join(names).lower()).strip("-")
 
 
 @dataclass(frozen=True)
@@ -83,6 +85,9 @@ def export_files(
     *,
     unit: MeasuredUnit,
     export: PromptExport | None,
+    prompt: str | None,
+    candidate: str,  # The exported prompt's label.
+    answered: str,  # How the run answered a row, in words.
 ) -> ExportFiles:
     def required_export() -> PromptExport:
         if export is None:
@@ -92,13 +97,30 @@ def export_files(
             )
         return export
 
+    def required_request() -> SentRequest:
+        if (request := required_export().request) is not None:
+            return request
+        raise ConflictError(
+            f"This run answered each row {answered}. One call would answer differently. Take the prompts "
+            "(`--tier prompt`) and the settings (`--tier deploy`) into that program."
+        )
+
     base = provenance.base
     match tier:
+        case "prompt":
+            if prompt is None:
+                raise ConflictError("The prompt tier has no prompt yet: this cycle's start prompt has not been sent")
+            return ExportFiles(f"{base}-prompt", {"prompt.txt": prompt})
         case "chat":
             return ExportFiles(f"{base}-chat", {"candidates.txt": chat_text(cycle, line, unit)})
         case "report":
             text = "\n".join([*provenance_lines(provenance, "report"), "", chat_text(cycle, line, unit)])
             return ExportFiles(f"{base}-report", {"report.txt": text})
+        case "curl":
+            return ExportFiles(f"{base}-curl", {"request.txt": curl_text(required_request())})
+        case "preset":
+            text = preset_text(required_request(), _slug(provenance.campaign_id, candidate))
+            return ExportFiles(f"{base}-preset", {"preset.txt": text})
         case "notebook":
             return ExportFiles(
                 f"{base}-notebook",
@@ -109,19 +131,25 @@ def export_files(
             )
         case "deploy":
             return ExportFiles(f"{base}-export", {"export.json": required_export().to_json()})
-        case "package":
-            winner = required_export()
-            return ExportFiles(
-                base,
-                {
-                    "SKILL.md": skill_md(winner, provenance),
-                    **{f"prompts/{node}.md": winner.render(node) + "\n" for node in winner.prompts},
-                    "export.json": winner.to_json(),
-                    "evidence/candidates.jsonl": candidates_jsonl(cycle, line),
-                },
-            )
         case _:
             assert_never(tier)
+
+
+def curl_text(sent: SentRequest) -> str:
+    """One command a POSIX shell and an "import cURL" read alike. The body is plain ASCII and holds no single quote and no
+    doubled backslash, which a Windows curl, a parser or the fish shell each reads as something else."""
+    body = json.dumps(sent.body).replace("\\\\", "\\u005c").replace("'", "\\u0027")
+    key = f'-H "Authorization: Bearer ${sent.key_variable}"'
+    return f"curl -X POST {sent.address} {key} -H 'Content-Type: application/json' -d '{body}'\n"
+
+
+def preset_text(sent: SentRequest, name: str) -> str:
+    gateway = "https://openrouter.ai/api/v1"
+    if not sent.address.startswith(gateway):
+        raise ConflictError(f"OpenRouter alone keeps a preset, and this run asked {sent.address}: take `--tier curl`")
+    stored = {"address": f"{gateway}/presets/{name}/chat/completions", "key_variable": "OPENROUTER_MANAGEMENT_KEY"}
+    said = f"You run this, with your own management key; @preset/{name}, typed as the model, is then the whole setup."
+    return f"{curl_text(sent.model_copy(update=stored))}# {said}\n"
 
 
 def provenance_lines(p: ExportProvenance, kind: str) -> list[str]:
@@ -295,64 +323,6 @@ def dataset_card(p: ExportProvenance, data_file: str) -> str:
             "```",
             *provenance_lines(p, "notebook"),
             "```",
-            "",
-        ]
-    )
-
-
-def skill_md(export: PromptExport, p: ExportProvenance) -> str:
-    """Agent Skills' envelope: ``name`` and ``description`` required, the binding in ``metadata``."""
-    models = ", ".join(f"{node}={model}" for node, model in p.models.items()) or "—"
-    bench = said_text(bench_said(export.bench, export.campaign_id))
-    m = export.measurement
-    description = (
-        f"Run the prompt PromptPotter selected for {export.dataset_name} on {models}. "
-        "Use it on that model only: an optimized prompt does not carry across models."
-    )
-    metadata = {
-        "model": models,
-        "dataset": export.dataset_name,
-        "dataset_hash": export.dataset_hash,
-        "evaluator": export.bench.evaluator_id,
-        "bench": bench,
-        "campaign_id": export.campaign_id,
-        "cycle_id": export.cycle_id,
-        "tool_version": export.tool_version,
-    }
-
-    run = [
-        f"- `{node}`: send `prompts/{node}.md` as its prompt, on "
-        f"`{export.tuned_params.get(node, {}).get('model', '—')}`; the rest of its params are "
-        f"`export.json` → `tuned_params.{node}`."
-        for node in export.prompts
-    ]
-    return "\n".join(
-        [
-            "---",
-            f"name: {p.base}",
-            f"description: {_yaml_str(description)}",
-            "metadata:",
-            *(f"  {key}: {_yaml_str(value)}" for key, value in metadata.items()),
-            "---",
-            "",
-            f"# {export.dataset_name} — the selected prompt",
-            "",
-            "## Run it",
-            "",
-            *run,
-            "",
-            "## How good it is",
-            "",
-            f"- its own level, round {m.round}, under `{m.formula or '—'}`: "
-            f"{level_said(m.own.graded_parts.fitness, m.own.fitness)}, on the rows that chose it — not an estimate",
-            f"- held out: {bench}",
-            "",
-            "## Files",
-            "",
-            "- `export.json` — the machine record: the prompt by field name, its provenance, and `lineage`, every "
-            "candidate as a delta over its parent (PROV-O keys, JSON-LD `@context`).",
-            "- `evidence/candidates.jsonl` — every candidate's served reading, one record each, all "
-            "of this `campaign_id` and `cycle_id` (arm keys only, no address).",
             "",
         ]
     )

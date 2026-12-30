@@ -866,6 +866,7 @@ ERROR_CATEGORY_INFO: dict[ErrorCategory, ErrorCategoryInfo] = {
     ErrorCategory.NO_RATE: ErrorCategoryInfo(False, StopReason.NO_RATE, None),
     ErrorCategory.PIPELINE: ErrorCategoryInfo(True, None, None),
     ErrorCategory.REPLY_UNPARSED: ErrorCategoryInfo(True, None, None),
+    ErrorCategory.INPUT_TOO_LONG: ErrorCategoryInfo(True, None, None),
     ErrorCategory.HALTED: ErrorCategoryInfo(True, None, None),
     ErrorCategory.UNSCOREABLE: ErrorCategoryInfo(False, None, None),
     ErrorCategory.UNKNOWN: ErrorCategoryInfo(False, None, None),
