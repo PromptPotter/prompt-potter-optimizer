@@ -17,16 +17,6 @@ roots, never rows. The roots stand in the order they are built.
 Keys a landing moves: **P** potter's behaviour key · **B** every built-in's key or `WORLD` · **L** the landing key (runs
 are set aside only where they no longer load) · **T** a treatment digest, cell address or bank cut.
 
-## R07 · Who an account is, is a log; `user.json`, grants and tokens are folds
-
-With the next box update, which shows the standing files · keys: L · files: `application/free_tier.py`, `store/user_store.py`.
-
-- **`grant.json` is a second holder of the coupon** (ac1, 12-24): `free_tier.py::on_free_tier` asks whether the file
-  exists, while admission reads the face off the book, so a first grant cut between the two raises the face and leaves
-  the account fenced to the free tier. Root: the tier reads `Money.granted`, and the file goes, once every standing
-  `grant.json` is known to have its `Granted` line. **Re-test:** `git grep -c "stores.grant" --
-  promptpotter/application/free_tier.py` 1 → 0.
-
 ## R44 · A cycle's files follow its log, whoever writes the line
 
 After the money root, which owns the same files · keys: L · files: `store/campaign_store.py`, `application/session.py`,
@@ -94,5 +84,5 @@ Belongs to micro-services' own list:
 
 - **The live Signup Intake stores `account_count` as text** (11-28): the live n8n workflow `G766da6yCLuQS50T` writes
   `$json.body.account_count || ''`, where the repo copy (`micro-services/shared/signup-intake.n8n.json`) writes
-  `Number(...) || 0` and `infrastructure/outbound.py::forward_new_account_to_crm` sends an int. **Re-test:** both nodes of the
+  `Number(...) || 0` and `identity/outbound.py::forward_new_account_to_crm` sends an int. **Re-test:** both nodes of the
   live workflow read as the repo copy's.

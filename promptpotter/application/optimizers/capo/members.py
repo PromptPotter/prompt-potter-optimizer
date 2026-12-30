@@ -33,8 +33,8 @@ from promptpotter.application.optimizers.variation.members import Survival, Surv
 from promptpotter.domain.arms import Proposal, arm_end, is_leader_eligible
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import Estimand, Knob
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.opt_search_point import Locus, VariationMode
-from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
 from promptpotter.domain.pool import DemoPool, Pool
 from promptpotter.domain.round import OptimizerFact

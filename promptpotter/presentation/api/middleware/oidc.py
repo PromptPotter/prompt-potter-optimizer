@@ -5,7 +5,8 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.infrastructure.identity.accounts import IdentityBundle, identity_of_carrier
-from promptpotter.shared.errors import PotterError, UnauthorizedError
+from promptpotter.infrastructure.store.root import Root
+from promptpotter.shared.errors import PotterError, UnauthorizedError, UnavailableError
 from promptpotter.shared.identity import Carrier, IdentityContext
 
 SESSION_COOKIE_NAME = "promptpotter_session"
@@ -15,6 +16,22 @@ OWNER_DEVICE_COOKIE_NAME = "pp-self"
 _BEARER_SCHEME = "bearer "
 
 type Resolved = IdentityContext | PotterError | None
+
+
+def served_root(request: Request) -> Root:
+    """The home the server landed at its start (`main.py::lifespan`); refused until it has."""
+    root: Root | None = getattr(request.app.state, "root", None)
+    if root is None:
+        raise UnavailableError("data root not landed", code="data_root_unlanded")
+    return root
+
+
+def require_identity_bundle(request: Request) -> IdentityBundle:
+    """The install's sign-in configuration, set at startup; refused until it is."""
+    bundle: IdentityBundle | None = getattr(request.app.state, "identity_bundle", None)
+    if bundle is None:
+        raise UnavailableError("identity backend not initialised", code="identity_not_initialised")
+    return bundle
 
 
 def _carrier(request: Request) -> Carrier | None:

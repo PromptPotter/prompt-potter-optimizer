@@ -19,7 +19,8 @@ import {
   type ViewKeys,
   type ViewedSubject,
 } from "@/lib/address";
-import { dashboardRead, entryRead, read } from "@/lib/api/reads";
+import { dashboardRead, entryRead } from "@/lib/api/campaign-reads";
+import { read } from "@/lib/api/reads";
 import type { HierarchyCycle, ListedCampaign, RunEntry } from "@/lib/api/types";
 import { GONE_NOTICE_MS } from "@/lib/cadence";
 import { LISTING, registryOf, useRegistry } from "@/lib/hooks/useRegistry";
@@ -444,6 +445,7 @@ export function WorkspaceListener(): null {
 
 // Null while a check-in is viewed: an unstarted campaign has no cycle, so nothing of a run shows.
 export const useViewed = (): ViewedCycle | null => store.useStore((s) => s.viewed);
+export const NONE_VIEWED = "No run is viewed yet.";
 
 // The one candidate pick, on the viewed cycle: its hierarchy address, as the hash holds it.
 export const usePick = (): string | null =>

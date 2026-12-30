@@ -14,8 +14,9 @@ from promptpotter.application.optimizers.potter.knobs import ElectionKnobs
 from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.application.scoring.paired import MemberRows
 from promptpotter.domain.arms import ArmPosition
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.fork import Declined, ForkDecline
-from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReading, ReadPair, RoundArm
+from promptpotter.domain.paired_reading import CellSetName, PairedReading, ReadPair, RoundArm
 from promptpotter.domain.round import InRunCells
 from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.run_standing import declared_selection, line_reference

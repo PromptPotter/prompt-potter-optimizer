@@ -73,8 +73,8 @@ def capabilities_from_names(names: Iterable[str]) -> frozenset[str]:
     return frozenset(caps)
 
 
-# Also the tenant dir the terminal writes (`projects/default/`) until a browser claim renames it.
-TERMINAL_IDENTITY_ID = "default"
+# Whoever runs the server: the terminal's account and the declared host's sign-in's, its tree `projects/default/`.
+HOST_ACCOUNT_ID = "default"
 
 # A blocked account is authenticated with an EMPTY capability set; only the dispatcher's gate acts.
 AccessState = Literal["active", "blocked"]
@@ -112,11 +112,12 @@ class IdentityContext:
     token_id: str | None = None
 
 
-def default_identity(tenant_id: str = TERMINAL_IDENTITY_ID) -> IdentityContext:
-    """The tenant directory is the owner, so the terminal acts as the account it names."""
+def default_identity(tenant_id: str | None = None) -> IdentityContext:
+    """The tenant directory is the owner, so the terminal acts as the account it names, its own where it names none."""
+    account = safe_name(tenant_id or HOST_ACCOUNT_ID)
     return IdentityContext(
-        user_id=UserId(safe_name(tenant_id)),
-        tenant_id=TenantId(safe_name(tenant_id)),
+        user_id=UserId(account),
+        tenant_id=TenantId(account),
         capabilities=OWNER_COMMAND_CAPABILITIES,
         # The terminal is the box's own.
         host=True,

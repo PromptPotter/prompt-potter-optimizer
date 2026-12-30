@@ -34,6 +34,7 @@ from promptpotter.domain.cycle_line import (
     line_concat,
     line_union,
 )
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.cycle_result import WallClock
 from promptpotter.domain.dashboard_fold import DashboardFold, LiveDashboard
 from promptpotter.domain.dashboard_rows import RoundHealth, RunLimits
@@ -49,7 +50,7 @@ from promptpotter.domain.narration import (
     on_enclosing_ray,
     row_basis,
 )
-from promptpotter.domain.paired_reading import ArmKey, PairedReading, RoundArm
+from promptpotter.domain.paired_reading import PairedReading, RoundArm
 from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened, MeasureOpened, RowsRan
 from promptpotter.domain.phases import CampaignPhase, StopReason
 from promptpotter.domain.record_kinds import RECORDS

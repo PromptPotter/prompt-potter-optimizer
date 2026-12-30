@@ -19,7 +19,7 @@ from pydantic import Field, TypeAdapter, ValidationError
 from promptpotter.domain.strict_model import FrozenModel, StrictModel, filed_json
 from promptpotter.infrastructure.llm.model_catalogue import catalogue, catalogue_files
 from promptpotter.infrastructure.store.io import read_bytes_optional, unlink_robust, write_bytes, write_text
-from promptpotter.infrastructure.store.read_model import derived
+from promptpotter.infrastructure.store.lines import derived
 from promptpotter.shared.errors import ErrorCategory, SendRefusedError, fault_said
 from promptpotter.shared.hashing import stable_hash
 

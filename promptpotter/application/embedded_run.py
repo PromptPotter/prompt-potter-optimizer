@@ -5,7 +5,6 @@ import asyncio
 from collections.abc import Sequence
 from contextlib import AsyncExitStack
 
-from promptpotter.application.account import registered_or_default_identity
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.commands.launching import begin, job_act
@@ -31,6 +30,7 @@ from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.shared.errors import NotFoundError, OperatorInputError
+from promptpotter.shared.identity import default_identity
 
 # This module IS the embedded surface: a capability it does not name is one a host cannot find.
 # Every verb but the run is a command the host files through `host_dispatcher`, and every read a
@@ -56,7 +56,7 @@ async def _opened() -> Root:
 
 
 def _account(root: Root, stores: Stores | None) -> Stores:
-    return build_stores(registered_or_default_identity(root), root=root) if stores is None else stores
+    return build_stores(default_identity(), root=root) if stores is None else stores
 
 
 async def enter(stores: Stores | None = None) -> Stores:

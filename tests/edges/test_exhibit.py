@@ -1,4 +1,4 @@
-"""A follower reads the host's exhibit and acts on none of it (`promptpotter/application/account.py`)."""
+"""A follower reads the host's exhibit and acts on none of it (`promptpotter/application/exhibit.py`)."""
 
 import asyncio
 import dataclasses
@@ -22,7 +22,6 @@ from promptpotter.domain.checkin_draft import DatasetBasis
 from promptpotter.domain.cycle_paths import CycleHop, encode_cycle_path
 from promptpotter.domain.records.money import PricedKeyRecord
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
-from promptpotter.infrastructure.store.user_store import User, UserStore
 from promptpotter.shared.errors import NotFoundError
 from promptpotter.shared.identity import OWNER_COMMAND_CAPABILITIES, default_identity
 
@@ -34,12 +33,8 @@ class _Exhibit(NamedTuple):
 
 @pytest.fixture
 def exhibit(monkeypatch: pytest.MonkeyPatch, offline: Router, tmp_path: Path) -> _Exhibit:
-    """A campaign in the declared host's account, named the exhibit, and a stranger's empty account."""
-    monkeypatch.setattr(settings_mod.settings, "HOST_ADMIN_EMAIL", "host@x.com")
-    host = workspace(default_identity(tenant_id="host-1"))
-    UserStore(host.base_dir).save(
-        User(user_id="host-1", tenant_id="host-1", email="host@x.com", created_at="2026-01-01")
-    )
+    """A campaign in the host's account, named the exhibit, and a stranger's empty account."""
+    host = workspace(default_identity())
     hop = asyncio.run(World(host, offline, tmp_path).minted())
     monkeypatch.setattr(settings_mod.settings, "EXHIBIT_CAMPAIGN", hop.campaign_id)
     stranger = dataclasses.replace(_who("guest-1"), capabilities=OWNER_COMMAND_CAPABILITIES)
@@ -55,7 +50,7 @@ def test_a_followers_exhibit_reads_the_exhibit_and_nothing_else_of_the_host(
     # The host's drafts, its other campaigns and their appends are not the exhibit's: a follower
     # neither lists nor loads them, and none moves what its reads stand on.
     hop, follower = exhibit
-    host = workspace(default_identity(tenant_id="host-1"))
+    host = workspace(default_identity())
     other = asyncio.run(World(host, offline, tmp_path / "other").minted())
     shown = exhibit_stores(follower)
     assert shown is not None

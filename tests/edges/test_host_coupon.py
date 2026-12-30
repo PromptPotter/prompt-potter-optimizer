@@ -1,4 +1,4 @@
-"""The host coupon (`domain/money_admit.py`, `store/user_store.py`): a remote backend's cells on the
+"""The host coupon (`domain/money_admit.py`, `identity/user_store.py`): a remote backend's cells on the
 box's keys."""
 
 import asyncio
@@ -30,7 +30,7 @@ from edges.spend_world import (
     _other,
 )
 from promptpotter import connectors
-from promptpotter.application.account import set_coupon
+from promptpotter.application.account_holdings import set_coupon
 from promptpotter.application.commands.measuring import grade_line_bench
 from promptpotter.application.jobs.launcher.admission import account_wallet, paid_call
 from promptpotter.application.jobs.registry import JobRegistry
@@ -43,6 +43,7 @@ from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.records.box import JobStarted
 from promptpotter.domain.records.money import Bill, CallPrice, Hold
 from promptpotter.domain.spend import Budget
+from promptpotter.infrastructure.identity.user_store import User
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import CallLabel, SendAsk, SendBound
 from promptpotter.infrastructure.llm.wallet import (
@@ -54,7 +55,6 @@ from promptpotter.infrastructure.llm.wallet import (
     start_keys,
 )
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.infrastructure.store.user_store import User
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import (
     BudgetUnenforceableError,

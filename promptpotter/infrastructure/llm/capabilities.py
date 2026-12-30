@@ -23,7 +23,7 @@ from promptpotter.infrastructure.llm.openai_compat import PROVIDER_REQUEST_PARAM
 from promptpotter.infrastructure.llm.pricing import lookup_rate
 from promptpotter.infrastructure.llm.registry import is_gateway
 from promptpotter.infrastructure.store.io import read_json_tolerant, write_bytes
-from promptpotter.infrastructure.store.read_model import derived
+from promptpotter.infrastructure.store.lines import derived
 from promptpotter.shared.tls import tls_context
 
 logger = logging.getLogger(__name__)

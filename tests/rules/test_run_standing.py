@@ -12,9 +12,10 @@ from factories import PARENT, arm_key, arm_state, measurements, parts_under, pro
 from promptpotter.application.scoring.paired import MemberRows
 from promptpotter.domain.arms import ArmPosition
 from promptpotter.domain.bench import COST_ABSENCE_WORDS, CostAbsence
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.origin_panel import OverlapReading
-from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReading, ReadingState, RoundArm, UnreadPair
+from promptpotter.domain.paired_reading import CellSetName, PairedReading, ReadingState, RoundArm, UnreadPair
 from promptpotter.domain.round import Election, Round
 from promptpotter.domain.round_ending import RoundAdvance, RoundEnding
 from promptpotter.domain.run_standing import LineOutlay, RunStanding, lift_levels

@@ -11,7 +11,6 @@ from typing import ClassVar, NamedTuple
 import httpx
 
 from promptpotter import connectors
-from promptpotter.application.account import registered_or_default_identity
 from promptpotter.application.datasets.startability import offer_connectors
 from promptpotter.application.jobs.reaper import WARM_STEP
 from promptpotter.application.preflight import probe_backend
@@ -32,6 +31,7 @@ from promptpotter.infrastructure.llm.registry import keyed_specs
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, build_stores
+from promptpotter.shared.identity import default_identity
 from promptpotter.shared.tls import tls_context
 
 
@@ -227,7 +227,7 @@ LEDGER_FOLDS = (_LastProbes,)
 
 def box_stores(root: Root) -> Stores:
     """The box's own tenant: what fails for every account is kept where its host reads."""
-    return build_stores(registered_or_default_identity(root), root=root)
+    return build_stores(default_identity(), root=root)
 
 
 def standing(root: Root) -> dict[str, HealthRecord]:

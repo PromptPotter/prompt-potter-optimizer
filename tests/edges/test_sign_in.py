@@ -1,8 +1,6 @@
-"""A sign-in is honoured only where it started and only where the account's trail records it, its notice is filed
-without its address, and the host's first takes the terminal's account
-(`promptpotter/presentation/api/routers/auth.py`, `promptpotter/infrastructure/identity/oidc.py`)."""
+"""A sign-in is honoured only where it started (`promptpotter/presentation/api/routers/auth.py`,
+`promptpotter/infrastructure/identity/oidc.py`)."""
 
-import asyncio
 import base64
 import json
 import time
@@ -13,21 +11,11 @@ from typing import Any, NamedTuple, override
 import pytest
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import padding, rsa
-from factories import fact_root, workspace
+from factories import fact_root
 from fastapi import BackgroundTasks, FastAPI, Request
 from offline_world import Router
-from world import World
 
-from edges.factories import run_holding
-from promptpotter.application.browser_sign_in import claim_box
-from promptpotter.application.jobs.launcher.admission import request_jobs
-from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.config import settings as settings_mod
-from promptpotter.domain.campaign import Campaign
-from promptpotter.domain.job import ScoringPass
-from promptpotter.domain.money_admit import LaunchAsk
-from promptpotter.domain.spend import Budget
-from promptpotter.infrastructure.identity.accounts import IdentityBundle, host_user_id
+from promptpotter.infrastructure.identity.accounts import IdentityBundle
 from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.identity.oidc import (
     GOOGLE_ISSUER,
@@ -38,59 +26,9 @@ from promptpotter.infrastructure.identity.oidc import (
     ProviderConfigBundle,
     ProviderIdentity,
 )
-from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE
-from promptpotter.infrastructure.store.io import write_json, write_yaml
-from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.infrastructure.store.user_store import User, UserStore
+from promptpotter.infrastructure.store.io import write_json
 from promptpotter.presentation.api.middleware.oidc import SESSION_COOKIE_NAME
 from promptpotter.presentation.api.routers import auth
-from promptpotter.shared.measurement_context import MeasurementRole
-
-
-def minted_dataset(stores: Stores, campaign: Campaign) -> None:
-    """The definition *campaign* was minted from, naming the connector it froze: every run and
-    pass on it reads it first (`admission.py::refuse_on`)."""
-    write_yaml(
-        stores.tenant_datasets.dataset_dir(campaign.dataset_name) / DEFINITION_FILE,
-        {"pipeline": {"connector": campaign.connector}},
-    )
-
-
-@pytest.mark.usefixtures("offline")
-def test_the_hosts_first_sign_in_takes_the_terminals_account_in_one_act_or_asks_again(
-    monkeypatch: pytest.MonkeyPatch, offline: Router, tmp_path: Path
-) -> None:
-    # Refused while both directories stand, a run holds a cycle there or a pass is registered on one (bl4.B4).
-    monkeypatch.setattr(settings_mod.settings, "HOST_ADMIN_EMAIL", "owner-9@x.com")
-    projects = fact_root().projects_root
-    terminal = workspace()
-    UserStore(terminal.campaigns.workspace).save(
-        User(user_id="default", tenant_id="default", created_at="2026-01-01T00:00:00Z")
-    )
-    live = asyncio.run(World(terminal, offline, tmp_path).minted())
-    producer = run_holding(terminal, live)
-    (projects / "owner-9").mkdir(parents=True)
-
-    def claim() -> str | None:
-        with claim_box(fact_root(), user_id="owner-9", email="owner-9@x.com") as refused:
-            return refused
-
-    assert claim() is not None and (projects / "default").is_dir(), "a claim merged two accounts"
-    (projects / "owner-9").rmdir()
-    assert claim() is not None and (projects / "default").is_dir(), "a claim moved a live run"
-    JobRegistry.attach(terminal.jobs_dir).release(producer)
-    minted_dataset(terminal, terminal.campaigns.campaign(live.campaign_id))
-    scoring = request_jobs(
-        stores=terminal,
-        job_registry=JobRegistry(terminal.jobs_dir, capacity=1),
-        holder=ScoringPass(MeasurementRole.BENCH),
-        asks=(LaunchAsk(at := terminal.campaigns.campaign_cycle(live), at.campaign, Budget(), ()),),
-    )
-    assert claim() is not None and (projects / "default").is_dir(), "a claim moved a tree a pass scores"
-    JobRegistry.attach(terminal.jobs_dir).release(scoring.jobs[0].job_id)
-    assert host_user_id(projects) is None, "a refused claim named a host"
-    assert claim() is None and (projects / "owner-9" / "campaigns" / live.campaign_id).is_dir()
-    assert host_user_id(projects) == "owner-9", "the claimed account is not the declared host"
 
 
 def _cookies(response: Any) -> dict[str, str]:

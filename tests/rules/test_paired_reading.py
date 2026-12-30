@@ -34,11 +34,10 @@ from promptpotter.domain.arms import ArmPosition, CutKind, walked_short
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.campaign import BenchSet, Optimize
 from promptpotter.domain.campaign_config import StoppingRule
-from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.cycle_paths import ArmKey, CycleHop
 from promptpotter.domain.fitness_fold import role_level
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.paired_reading import (
-    ArmKey,
     ArmName,
     CellSet,
     CellSetBasis,
