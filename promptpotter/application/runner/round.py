@@ -126,7 +126,7 @@ def _arms_refusal(asked: Sequence[SubmittedArm], authored: Sequence[Proposal]) -
 
 async def operator_arms(ctx: RoundContext, drafts: list[Proposal]) -> list[Proposal]:
     """Holds once per round: an answer standing for the round IS the round's arms. One holding an arm of the
-    operator's own that cannot run is refused whole, which its door waits for (`cycle_acts.py::_arms_word`)."""
+    operator's own that cannot run is refused whole, which its door waits for (`cycle_acts.py::arms_word`)."""
     session = ctx.cycle.session
     standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
     if (answered := standing.at(ctx.round_num).submitted) is not None:
