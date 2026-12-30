@@ -68,8 +68,9 @@ def _r_rendered_prompt(b: PotterView) -> list[Item]:
     if not fields:
         return []
     # Label and text are one item, ending on the blank line an anchor is copied up to, the last field's too.
+    names = dict.fromkeys(b.target.names_said(node) for node in b.pipeline_schema.prompt_nodes())
     return [
-        *trusted(_TARGET_PROMPT_HEADER),
+        *trusted("\n".join([_TARGET_PROMPT_HEADER, *filter(None, names)])),
         *(Item(UntrustedText(f"[{locus}{mark}]\n{text}\n")) for locus, text, mark in fields),
     ]
 

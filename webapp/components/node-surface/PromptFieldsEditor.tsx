@@ -10,6 +10,7 @@ export function PromptFieldsEditor({
   scope,
   node,
   prompts,
+  yours,
   fields: keys,
   edited,
   onEdit,
@@ -20,6 +21,8 @@ export function PromptFieldsEditor({
   scope: NodeScope;
   node: string;
   prompts: Record<string, NodePrompt>;
+  // A check-in's prompt a person typed or brought.
+  yours: boolean;
   fields: readonly string[];
   // The fields this config sets over the optimizer's template; absent for a target prompt.
   edited?: readonly string[] | undefined;
@@ -39,7 +42,7 @@ export function PromptFieldsEditor({
   return (
     <section className={cx("prompt-editor", compact && "is-compact")}>
       <span className="prompt-editor-title">
-        {readOnly ? "Prompt, as banked" : scope === "optimizer" ? "Optimizer prompt" : "Starting prompt"}
+        {readOnly ? "Prompt, as banked" : scope === "optimizer" ? "Optimizer prompt" : yours ? "Your prompt, as it stands" : "Starting prompt"}
         {Object.keys(prompts).length > 1 ? <code className="opt-detail-id">{node}</code> : null}
       </span>
       <div className="prompt-editor-grid">
