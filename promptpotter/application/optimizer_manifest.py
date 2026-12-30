@@ -63,14 +63,7 @@ from promptpotter.domain.pipeline_manifest import (
     prompt_key,
 )
 from promptpotter.domain.pipeline_overlay import pinned_route
-from promptpotter.domain.pipeline_params import (
-    CALL_CONFIG_KEYS,
-    SAMPLING_KEYS,
-    NodeCall,
-    lay_nodes,
-    node_config_path,
-    resolved_key,
-)
+from promptpotter.domain.pipeline_params import CALL_CONFIG_KEYS, NodeCall, lay_nodes, node_config_path, resolved_key
 from promptpotter.domain.pipeline_parsing import parse_manifest
 from promptpotter.domain.pipeline_schema import (
     DEFAULT_PIPELINE,
@@ -91,7 +84,7 @@ from promptpotter.domain.round import OptimizerFact
 from promptpotter.domain.scoring import GradedParts, ScoringFormulaError
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.treatment import Treatment
-from promptpotter.infrastructure.llm.capabilities import call_refusals, resolve_menu
+from promptpotter.infrastructure.llm.capabilities import resolve_menu
 from promptpotter.infrastructure.llm.registry import default_routes, menu
 from promptpotter.infrastructure.store.dataset_access import shipped_defaults
 from promptpotter.infrastructure.store.io import Signature, file_sig, read_yaml
@@ -1207,17 +1200,8 @@ def _chosen(choice: OptimizationConfig, root: Root) -> ManifestSelection:
     laid = _select(root, name, stamped, choice.call_target, overlay, choice.arm_gate, offered)
     floors, clamp = _effort_floors(root.home, laid.schema), choice.determinism
     calls = {n: finished_call(root.home, c, floor=floors.get(n), clamp=clamp) for n, c in laid.node_configs.items()}
-    # A level or a limit is the mint's to ask (`preflight.py::call_refusal`): a card that moved closes no campaign to
-    # its readers. An arm or a steer may lay a number, so it is refused here, the clamp's the operator's.
-    refused = [(n, r) for n, c in calls.items() for r in call_refusals(root.home, c) if r.key in SAMPLING_KEYS]
-    for node, r in refused:
-        if clamp is not None and r.key == "temperature" and clamp.temperature is not None:
-            said = f"{node}: {r.why}"
-            raise OperatorInputError(
-                f"the determinism clamp's {said}", code="optimizer_overlay", details={"refused": said}
-            )
-    if refused:
-        raise ValueError("; ".join(f"{node}: {r.why}" for node, r in refused))
+    # What a model refuses of a call is the mint's to ask (`preflight.py::call_refusal`): a card that moved closes no
+    # campaign to its readers.
     return replace(laid, node_configs=calls)
 
 
@@ -1238,12 +1222,9 @@ def finished_call(
 
 
 def steered_selection(base: ManifestSelection, choice: OptimizationConfig, steer: Steer) -> ManifestSelection:
-    """*base*, *choice*'s selection, *steer* laid last as each target bounds it: a round's, selected
-    through the typed door as the optimizer's, so a steer its selection refuses stops the run
-    `optimizer_output_refused`."""
-    stated = _llm_members(base.node_members)
-    bounded = {n: stated[n].bounded_steer(base.knobs(n), o.config) for n, o in steer.nodes.items()}
-    laid = lay_nodes({n: o.config for n, o in choice.nodes.items()}, bounded)
+    """*base*, *choice*'s selection, *steer* laid last: a round's, selected through the typed door as the
+    optimizer's, so a steer its selection refuses stops the run `optimizer_output_refused`."""
+    laid = lay_nodes({n: o.config for n, o in choice.nodes.items()}, {n: o.config for n, o in steer.nodes.items()})
     nodes = {n: ManifestNodeOverlay(config=config) for n, config in laid.items()}
     return select_optimizer(choice.model_copy(update={"nodes": nodes}), base.root, author=InputAuthor.OPTIMIZER)
 

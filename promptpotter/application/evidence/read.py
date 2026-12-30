@@ -651,7 +651,7 @@ def _scenario(stores: Stores, spec: Subject, cycle: _Cycle) -> tuple[Said, list[
     stands on a parent nothing measured. An optimizer edited since the run is no part of what a lens asks."""
     assert spec.lens is not None, "a scenario is a lensed subject's"
     record = load_mask_record(stores, spec.campaign_id, lens=spec.lens)
-    if (recorded := next((c for c in record.cycles if c.cycle_id == spec.cycle_id), None)) is None:
+    if (recorded := next((c for c in record if c.cycle_id == spec.cycle_id), None)) is None:
         return None
     crowns, stood = cycle.walked.crowns, ""
     steps: list[tuple[int, str]] = []

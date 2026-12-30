@@ -3,7 +3,7 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from functools import cache
-from typing import Annotated, Any, ClassVar, Literal, NamedTuple, Union, get_args, get_origin
+from typing import Annotated, Any, Literal, NamedTuple, Union, get_args, get_origin
 
 from pydantic import (
     BaseModel,
@@ -22,7 +22,6 @@ from pydantic_core import CoreSchema
 from promptpotter.domain.bench import BenchColumn, BenchTrigger, DatasetSplit
 from promptpotter.domain.cell_rows import HardSampleOrder
 from promptpotter.domain.layer_fold import Folded, Layer, ScopedBy, Unbounded, fold_layers, is_block, rules_of, value_at
-from promptpotter.domain.phase_acts import Coupling
 from promptpotter.domain.pipeline_params import NEEDED, CallPatch, OperatorPatch
 from promptpotter.domain.pipeline_schema import LOCKED_AT_START, KeyLock, ManifestNodeOverlay, PipelineSchema, closing
 from promptpotter.domain.scoring import MAX_PASS_ROWS, GradedParts
@@ -61,34 +60,11 @@ class Knob:
         object.__setattr__(self, "estimands", estimands)
 
 
-class LivesConfig(StrictModel):
-    """Improvement-banked round budget: banks a life each round that promotes an arm, loses one
-    each round that does not. ``budget.rounds`` and spend stay the ceilings."""
-
-    start: Annotated[int, Knob(Estimand.STOPPING, Estimand.SPEND)] = Field(
-        ge=1, description="Lives a run starts with (a fully-stalling run does exactly this many rounds)."
-    )
-    cap: Annotated[int, Knob(Estimand.STOPPING, Estimand.SPEND)] = Field(
-        ge=1, description="Bank ceiling — lives never exceed this no matter how long the improving streak runs."
-    )
-
-    @property
-    def bank(self) -> tuple[int, int]:
-        """``(start, cap)``, as ``domain/run_standing.py::stalls_left`` folds it."""
-        return (self.start, self.cap)
-
-
 class CallTarget(FrozenModel):
     """Where an optimizer's llm calls go: the provider and the model it serves."""
 
     provider: str = Field(min_length=1)
     model: str = Field(min_length=1)
-
-
-class StoppingRule(FrozenModel):
-    """What stops a run short of its budget, so no arm outlasts another on a stall."""
-
-    lives: dict[str, int] | None
 
 
 class DeterminismClamp(StrictModel):
@@ -143,27 +119,6 @@ class OptimizationConfig(StrictModel):
         )
     )
 
-    # Bound to the run: ``lives_no_headroom`` reads the budget it runs under, a run's own
-    # (`Session.run_budget`), else the one it declares.
-    couplings: ClassVar[tuple[Coupling, ...]] = (
-        Coupling(
-            name="lives_no_headroom",
-            knobs=("lives.start", "budget"),
-            relation="lives stops a stalling run early, but only when the bank can empty before the calendar cap does.",
-            consequence=(
-                "lives.start ≥ budget.rounds, so hearts can never run out first: the run stops on the calendar. Lower "
-                "lives.start to brake a stalling run early, or raise budget.rounds to give it room."
-            ),
-            severity="inert",
-            predicate=lambda o, f: (
-                o.lives is not None
-                and f.budget is not None
-                and f.budget.rounds is not None
-                and 0 < f.budget.rounds <= o.lives.start
-            ),
-        ),
-    )
-
     arm_gate: Annotated[ArmGateMode, Knob(Estimand.GATE)] = Field(
         description=(
             "Hold every round, before any arm is measured, until the operator answers with the arms it measures "
@@ -186,16 +141,6 @@ class OptimizationConfig(StrictModel):
             "is unset by default: a token is worth a different amount on every route, so set it only where a backend "
             "bills but reports no cost (``unpriced_tokens`` on the dashboard is the tell)."
         )
-    )
-    lives: LivesConfig | None = Field(
-        None,
-        description=(
-            "Opt-in improvement-banked round budget ('hearts'), under any optimizer: +1 life per round whose stall "
-            "`resets` (`Election.stall`), -1 per round it `counts`, banked up to ``cap``, and the run stops "
-            "``lives_exhausted`` at 0. A round no arm of which reached the election banks nothing. ``None`` → "
-            "``budget.rounds`` governs. It still caps from above, so a lives run wanting the full bank sets ``budget: "
-            "{rounds: unbounded}``."
-        ),
     )
     halt_at_fitness: Annotated[_Level | None, LIFTABLE, Knob(Estimand.STOPPING)] = Field(
         None,
@@ -251,10 +196,6 @@ class OptimizationConfig(StrictModel):
             "it as any campaign block does."
         ),
     )
-
-    @property
-    def stopping(self) -> StoppingRule:
-        return StoppingRule(lives=None if self.lives is None else self.lives.model_dump(mode="json"))
 
 
 class CampaignConfig(StrictModel):
@@ -330,8 +271,7 @@ class CampaignConfig(StrictModel):
     )
     dataset_split: Annotated[DatasetSplit, Knob(Estimand.SELECTION)] = Field(
         description="How run init partitions the bank into the search split every optimizer draw "
-        "reads, the held-out bench set the headline is scored on, a demo pool, and a validation set no "
-        "optimizer draws from. The zero split holds out only the rows the bank declares `held_out`."
+        "reads, the held-out bench set the headline is scored on and a demo pool. The zero split holds out only the rows the bank declares `held_out`."
     )
     run_seed: Annotated[int, Knob(Estimand.SELECTION)] = Field(
         description="The run's one seed. It seeds which rows fall where and the order the search pool reads in: each "

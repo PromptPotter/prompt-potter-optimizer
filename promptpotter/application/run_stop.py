@@ -32,9 +32,8 @@ from promptpotter.shared.errors import (
 from promptpotter.shared.statistics import anytime_level_lower
 
 if TYPE_CHECKING:
-    from promptpotter.domain.campaign_config import GateMode, OptimizationConfig
+    from promptpotter.domain.campaign_config import CampaignConfig, GateMode
     from promptpotter.domain.round import Round
-    from promptpotter.domain.run_standing import LivesReading
     from promptpotter.domain.scoring import CellSheet
 
 
@@ -165,15 +164,10 @@ def ceiling_floor(rounds: Sequence[Round]) -> tuple[float | None, int]:
     return anytime_level_lower(sum(reread), len(reread), _CEILING_ALPHA), len(reread)
 
 
-def standing_tripped(
-    rounds: Sequence[Round], lives: LivesReading | None, optimization: OptimizationConfig
-) -> StopReason | None:
-    """The ONE reading of whether the last of *rounds*, leaving *lives*, is the last: the close's
-    stop, the adapter's skip and the controller's act all read it. The ceiling stop reads the
-    `ceiling_floor`, valid at whichever round it is looked at; no re-read, no stop."""
-    if lives is not None and lives.spent:
-        return StopReason.LIVES_EXHAUSTED
-    if (target := optimization.halt_at_fitness) is None:
+def standing_tripped(rounds: Sequence[Round], config: CampaignConfig) -> StopReason | None:
+    """Whether the last of *rounds* is the last, by the `ceiling_floor`, valid at whichever round it is looked at; no
+    re-read, no stop."""
+    if (target := config.optimization.halt_at_fitness) is None:
         return None
     floor, _ = ceiling_floor(rounds)
     return StopReason.TARGET_HIT if floor is not None and floor >= target else None

@@ -33,7 +33,6 @@ from promptpotter.application.scoring.paired import MemberRows, RoundPairs, as_f
 from promptpotter.domain.arms import ArmPosition, CutKind, walked_short
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.campaign import BenchSet, Optimize
-from promptpotter.domain.campaign_config import StoppingRule
 from promptpotter.domain.cycle_paths import ArmKey, CycleHop
 from promptpotter.domain.fitness_fold import role_level
 from promptpotter.domain.opt_search_point import OptSearchPoint
@@ -383,7 +382,6 @@ def test_a_pair_differs_on_exactly_what_its_members_ran_apart_on() -> None:
         purpose=Optimize(),
         bench_set=bench,
         budget=defaults_config(fact_root()).optimization.budget,
-        stopping=StoppingRule(lives=None),
         determinism=None,
         bench_defaults={"run_seed": 0},
         optimizer_models=("m",),

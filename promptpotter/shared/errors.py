@@ -156,7 +156,7 @@ type Served409 = Literal["account_running", "answers_stood_on", "archive_writers
     "spawner_ended", "task_uncancellable", "terms_version_stale", "tokens_full", "version_conflict"]
 type Served413 = Literal["too_large"]
 type Served415 = Literal["unsupported_media_type"]
-type Served422 = Literal["administered_by_host", "api_key_malformed", "archive_home_owned_by_install",
+type Served422 = Literal["administered_by_host", "api_key_malformed",
     "budget_unbounded", "budget_unenforceable", "budget_unpriced",
     "bulletin_posted_by_host", "campaign_config_invalid", "cell_unpriced","dataset_not_found", "dataset_panel_invalid", "dataset_unstartable",
     "extra_missing", "fold_unexpressible", "framing_over_budget", "gold_outside_contract", "host_allowance_exhausted", "host_unlisted", "host_unsigned", "ingest_failed",

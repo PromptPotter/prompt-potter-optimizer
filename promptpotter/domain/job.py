@@ -12,6 +12,7 @@ from promptpotter.domain.cycle_paths import INNER_TREES_DIR, PROJECTS_DIR, Cycle
 from promptpotter.domain.phases import LaunchStage, RunPhase
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import HeldBudget
+from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.identity import Asker
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -98,14 +99,11 @@ def under_home(workspace: WorkspaceDir) -> str:
     return "/".join(parts[-3:] if parts[-3:-2] == (INNER_TREES_DIR,) else parts[-2:])
 
 
-@dataclass(frozen=False)
-class Job:
-    """The fold of its lines in the box log (`records/box.py::BoxFold`), which keeps it past its release: the daily
-    launch quota counts it. It holds what the quota, a landing and the live listings read, and how its release ended
-    it (`released_at`, `refusal`, `undone`); a run's own declared stop is its cycle's."""
+class JobAsked(FrozenModel):
+    """A launch asked: with its slot and what it is *granted*, or waiting for both, its asker free to go: from here a
+    freed slot promotes it."""
 
-    __pydantic_config__: ClassVar[ConfigDict] = ConfigDict(extra="forbid")
-
+    event: Literal["asked"] = "asked"
     job_id: str
     user_id: str
     # WHO launched it, never the account: a delegate shares its owner's `user_id`.
@@ -118,22 +116,29 @@ class Job:
     holder: JobHolder
     # The command a launch acts for; ``None`` for a pass, a paid call, an inner or an embedded run.
     command: LaunchCommand | None
-    stage: LaunchStage | Literal[RunPhase.RUNNING]
     created_at: str
-    started_at: str | None
+    producer_id: str
+    # Whether it was asked to open a campaign of its own.
+    mints: bool
+    # The jobs that end before it starts (`admission.py::waits_after`).
+    after: tuple[str, ...]
+    # What it was granted with its place, here or by its CLAIM line; ``None`` while it waits for both.
+    granted: HeldBudget | None
+
+
+class Job(JobAsked):
+    """The fold of its lines in the box log (`records/box.py::BoxFold`), which keeps it past its release: the daily
+    launch quota counts it. It holds what was asked, as its later lines moved it, and how its release ended it
+    (`released_at`, `refusal`, `undone`); a run's own declared stop is its cycle's."""
+
+    stage: LaunchStage | Literal[RunPhase.RUNNING]
+    started_at: str | None = None
     # A release is its own act, never a fourth stage: `stage` stays where the launch got to.
-    released_at: str | None
+    released_at: str | None = None
     # The ending no run of it declared, as its END line filed it.
     refusal: Refusal | None = None
     # What its exit could not do, as its END line filed it.
     undone: str | None = None
-    # What it was granted with its place, as its asked or its CLAIM line filed it; ``None`` while it waits for both.
-    granted: HeldBudget | None = None
-    # Whether it was asked to open a campaign of its own, as its asked line files it.
-    mints: bool = False
-    # The jobs that end before it starts, as its asked line files them (`admission.py::waits_after`).
-    after: tuple[str, ...] = ()
-    producer_id: str = ""
     # Its own process holds it: no second one takes it.
     taken: bool = False
 

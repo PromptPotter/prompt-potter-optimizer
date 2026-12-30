@@ -7,15 +7,13 @@ from pathlib import Path
 
 from factories import fact_root
 
-from promptpotter.domain.job import CampaignLaunch, Job
 from promptpotter.domain.money_admit import CouponTerms, LaunchAsk, Launching, OnCampaign, admit, moved_limits
-from promptpotter.domain.phases import RunPhase
 from promptpotter.domain.records.money import CallPrice
 from promptpotter.domain.spend import HOST, NOTHING, Amount, Budget
 from promptpotter.infrastructure.llm.spend_book import CallLabel, HeldOut, SendAsk, SendBound, SpendBook
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.errors import PotterError
-from rules.spend_values import _CELLS, _OPENED
+from rules.spend_values import _CELLS, _job
 
 _ON, _TERMS = OnCampaign("c", "bill", None), Launching(CouponTerms(Budget(usd=1000.0), host=False, grace_usd=0.0), None)
 _ACTS = ["start"] * 2 + ["cap", "fork", "die"] + ["send"] * 4 + ["answer"] * 2
@@ -34,8 +32,7 @@ class _Campaign:
         budget = Budget(usd=rng.uniform(0.1, 4), tokens=rng.randint(100, 4000))
         budget = budget.only(rng.choice((("usd",), ("tokens",), ("usd", "tokens"))))
         if act == "start":
-            seat = CampaignLaunch("d", "machine")
-            job = Job(f"r{step}", "u", "u", "w", None, seat, None, RunPhase.QUEUED, _OPENED, None, None)
+            job = _job(f"r{step}")
             ask, on = LaunchAsk(None, None, Budget(), _CELLS, rng.choice((budget, Budget()))), _ON._replace(ledger=at)
             book.take(lambda: admit(book.folded, ask, job=job, on=on, drawn=_TERMS))
             self.runs[at] = SpendBook(charges=book, hold_id=job.job_id, metered_on=None, meters="bill", campaign="c")

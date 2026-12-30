@@ -21,7 +21,7 @@ campaign:
   graded_parts: {fitness: fitness, composite: objective, hit: hit}
   display_metric: fitness
   hard_sample_order: info_gain
-  dataset_split: {bench: 0, demo: 0, validation: 0, tolerance: 0}
+  dataset_split: {bench: 0, demo: 0, tolerance: 0}
   run_seed: 0
   bench_trigger: manual
   optimization:

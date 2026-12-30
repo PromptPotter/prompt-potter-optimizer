@@ -144,7 +144,7 @@ def run_preflight_checks(
         _check_task_context_present(config, session.framing),
         OriginAlreadyRun(campaigns=tuple(origin_campaigns)) if origin_campaigns else None,
         _check_labels_have_ranker(session.bound_resolution.chain, session.bank, session.backend_client.connector),
-        *check_couplings(selected, config, budget),
+        *check_couplings(selected, config),
     ]
     return tuple(note for note in found if note is not None)
 

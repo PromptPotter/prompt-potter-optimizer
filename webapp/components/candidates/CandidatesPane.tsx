@@ -12,7 +12,6 @@ import { PLACEHOLDER } from "@/lib/format";
 import { plotAxis } from "@/lib/plot-axis";
 import { LensEditor } from "@/components/criterion/Criterion";
 import { ApplyScenarioPanel } from "@/components/candidates/ApplyScenarioPanel";
-import { TopStrip } from "@/components/dashboard/layout/TopStrip";
 import { usePickedDetail } from "@/components/dashboard/scoring/ScoringInspector";
 import { lensOf } from "@/lib/state/scoring-mask";
 import { useDevice, useViewState } from "@/lib/state/view-state";
@@ -81,7 +80,6 @@ const RegradedRounds = memo(function RegradedRounds({ dash }: { dash: ServedDash
 function Health({ dash, children }: { dash: ServedDashboard | null; children: ReactNode }) {
   return (
     <>
-      <TopStrip />
       {children}
       {dash && <RegradedRounds dash={dash} />}
       {dash && <OriginStart dash={dash} />}
@@ -385,7 +383,7 @@ function LensCriterion({
         note="Read this branch under a criterion it was not scored on. Every cell the run recorded is re-graded and folded, as a run under it would — the elections are re-decided, never re-run."
         summary={
           answers ? (
-            <FitnessRankSummary part={served.composite} views={views} shift={lensShift} laid={lens !== null} criterion={lensCriterion} />
+            <FitnessRankSummary part={served.composite} views={views} shift={lensShift} criterion={lensCriterion} />
           ) : failure === null ? (
             <Loading>Reading this criterion…</Loading>
           ) : null

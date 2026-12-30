@@ -123,17 +123,10 @@ An old way that stands beside its replacement leaves with the event named here, 
 ([`backbone-v2.md`](backbone-v2.md) § Law 3). A landing that brings a new way deletes the old one, or adds its line here.
 KEY: it moves an optimizer's key, so all of these land together, before the next paid round.
 
-**At once: nothing holds it.**
-
-| Old way | What replaced it | Root |
-|---|---|---|
-| two counts of "has this moved" beside a log's own version | `FoldedLogs.version` | R25 |
-
 **When a comparison is read, or the operator picks.** The landing that files the answer deletes the loser.
 
 | Old way | Against | What is owed |
 |---|---|---|
-| two ways to say when a race stops (`stops_on` beside the texts `cuts_on` and `bound_on`) | each other | the operator picks one |
 | `--campaign` with `--cycle` in the terminal | one address, as on every route and page | the operator's word: [`stable-api.md`](../developer/stable-api.md) promises both flags |
 | a reply refused unless its prose names every setting it moved (KEY) | the edits, filed as data | `mutation_memory` shows L1 an earlier arm by its sentence alone (`panels.py::_Edit.mechanism`): the memory prints what each arm moved, then the refusal goes |
 | a fitness written by hand as `:.4f`, and `composite {...}`, in a model's prompt (KEY) | the one reader of a level, the part's own name | one paid read of potter with both |
@@ -421,7 +414,10 @@ cells, with a fresh individual as donor separating recombination from macro-muta
 `mix` as a lever (`application/optimizer_contract.py::NodeMember.lever_schemas`, declared by a
 manifest row's `optimizer.param_keys`), the instrument never; (3) a pool fed while a campaign runs, its writers declared, a write a record at a round boundary,
 a controlled arm taking none; (4) parent and survivor rules past `tournament`, ranked on θ alone, and the
-paper compositions (EvoPrompt, PhaseEvo, GEPA's merge). Never a shipped block library.
+paper compositions (EvoPrompt, PhaseEvo, GEPA's merge). **A block set is a
+plugin** (operator, 2026-12-29): mostly private, written by its user or fetched from anywhere, never required to sit in
+this repository; a start names the sets it draws on. Owed before (1): the door for one, as `block_pool` takes only
+phrasings earlier runs earned, and a block as a donor of a recombination.
 
 ## Survey round
 
@@ -447,14 +443,6 @@ the hypothesis. `L2ContextOutput` carries no `action` field for it yet. It choos
 measures, so it is built with the loop's row choice (one hook choosing rows at each block close), which
 answers three things with the offline replay: an L2 reply field or a verdict the loop imposes; whether the
 widening ends with the round (a landed L2 steer persists today); and which rows are relevant.
-
-## Turns — the unsupervised limit
-
-**A turn is what the system may spend on its own between two human Plays** (operator, 2026-11-02). Play
-buys one turn from the allowance, admitted whole or refused (§ 0003); a spent turn PAUSES the run; the
-campaign ceiling is off by default; the turn count is a ledger record served with the next turn's cost;
-a Play the next turn cannot use is refused before a job launches. **Closes when** a run paused at its
-turn's end resumes on one Play and a Play the allowance cannot cover is refused naming it.
 
 ## The right winner — redundant mechanisms
 

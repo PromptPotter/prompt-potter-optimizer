@@ -51,7 +51,6 @@ nodes:
       # A truncated answer is a zero-candidate round, and 12000 was measured truncating.
       max_tokens: 20000
       n_variants: 5
-      n_variants_steer_cap: 3
       # Above the largest of 199 measured L1 proposals (+785 chars on the `run` C0's inner runs,
       # every one of them a growth).
       length_budget: 800
@@ -102,8 +101,6 @@ nodes:
       epsilon: 0.05
       epsilon_floor: 0.05
       stops_on: p_best
-      cuts_on: "p_best(objective, over=entrants)"
-      bound_on: "e_process(fitness, over=racing)"
       row_choice: informative
   # The next parent: the arm ranked first on `elects_on` of those `crown` reads true for
   # (`election.py::RoundWinner.decide`), else the round's leader where the adopted did not beat it.
@@ -184,9 +181,6 @@ nodes:
       l2_patience: 2
       l3_patience: 1
       escalation_ladder: full
-      rebase_capability: true
-      reelect_capability: true
-      terminate_capability: true
 pipelines:
   run_init:
     - block_pool

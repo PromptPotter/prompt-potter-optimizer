@@ -96,12 +96,9 @@ class Cycle:
     bench_passes: BenchPasses | None = None
     # What its caps keep from the search for its held-out passes, as this launch opened it (`origin.py::origin_gate`).
     aside: MeterAmount = NOTHING_METERED
-    # Bumped by every write to `_rounds`: the memos below key on it, never on a round's address.
-    _rounds_version: int = 0
-    # `measured_pool`'s fold at a version.
-    _pool: tuple[int, dict[str, tuple[OptSearchPoint, CellSheet]]] | None = None
-    # `sealed_rounds`' copies at a version.
-    _sealed: tuple[int, tuple[Round, ...]] | None = None
+    # `measured_pool`'s fold and `sealed_rounds`' copies of `_rounds`, whose one writer drops both.
+    _pool: dict[str, tuple[OptSearchPoint, CellSheet]] | None = None
+    _sealed: tuple[Round, ...] | None = None
     # Every round's walks, re-folded only for a round the last restatement replaced.
     in_run_cells: InRunCells = field(default_factory=lambda: InRunCells(()))
 
@@ -197,8 +194,8 @@ class Cycle:
 
     def measured_pool(self) -> dict[str, tuple[OptSearchPoint, CellSheet]]:
         """Every individual a CLOSED round concluded but one refused before a cell, by id in the order first measured, with its cells merged."""
-        if self._pool is not None and self._pool[0] == self._rounds_version:
-            return self._pool[1]
+        if self._pool is not None:
+            return self._pool
         closed = self.closed_rounds
         held: dict[str, tuple[OptSearchPoint, CellSheet]] = {}
         for rr in closed:
@@ -208,7 +205,7 @@ class Cycle:
                     individual = arm.individual
                     _, rows = held.get(individual.id, (individual, NO_CELLS))
                     held[individual.id] = (individual, rows.merged(rr.rows(key)))
-        self._pool = (self._rounds_version, held)
+        self._pool = held
         return held
 
     def replay_priors(self, priors: list[Round]) -> None:
@@ -232,11 +229,11 @@ class Cycle:
         return self.session.store.campaigns.standing_rounds(self.session.hop, moment=None)
 
     def restate_rounds(self, rounds: list[Round]) -> None:
-        """The rounds' ONE writer, laid over the seat, so a version-keyed memo reads none stale."""
+        """The rounds' ONE writer, laid over the seat, so neither memo of them reads one stale."""
         if not rounds or rounds[0].round:
             rounds = [self._seated, *rounds]
         self._rounds = rounds
-        self._rounds_version += 1
+        self._pool = self._sealed = None
         self.in_run_cells = InRunCells(rounds)
 
     def lay(self, rr: Round) -> Round:
@@ -246,10 +243,10 @@ class Cycle:
 
     @property
     def sealed_rounds(self) -> tuple[Round, ...]:
-        """Every round less its optimizer state, copied once per version of the rounds."""
-        if self._sealed is None or self._sealed[0] != self._rounds_version:
-            self._sealed = (self._rounds_version, sealed(self._rounds))
-        return self._sealed[1]
+        """Every round less its optimizer state, copied once per restatement of the rounds."""
+        if self._sealed is None:
+            self._sealed = sealed(self._rounds)
+        return self._sealed
 
     @property
     def closed_rounds(self) -> list[Round]:

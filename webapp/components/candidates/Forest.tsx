@@ -370,27 +370,19 @@ export function Forest({
               />
             ))}
 
-          {ends.map(({ lane: { cycle }, x, y, name, hearts }) => {
-            // Inside an <svg>, so no drawn heart (`TopStrip`) can mount; the served figure is the same pips as text.
-            return (
-              <text
-                key={`elabel-${cycle.address}`}
-                x={x}
-                y={y + 3}
-                className={cx("family-cladogram-cyclelabel", cycle.address === viewedKey && "selected")}
-              >
-                <tspan className="family-cladogram-glyph">
-                  <SpawnGlyph kind={cycle.facts.mint} spawn={cycle.facts.spawn} />
-                </tspan>
-                <tspan dx="4">{name}</tspan>
-                {hearts && (
-                  <tspan dx="6" className="family-cladogram-hearts">
-                    {hearts}
-                  </tspan>
-                )}
-              </text>
-            );
-          })}
+          {ends.map(({ lane: { cycle }, x, y, name }) => (
+            <text
+              key={`elabel-${cycle.address}`}
+              x={x}
+              y={y + 3}
+              className={cx("family-cladogram-cyclelabel", cycle.address === viewedKey && "selected")}
+            >
+              <tspan className="family-cladogram-glyph">
+                <SpawnGlyph kind={cycle.facts.mint} spawn={cycle.facts.spawn} />
+              </tspan>
+              <tspan dx="4">{name}</tspan>
+            </text>
+          ))}
 
         </svg>
     </div>

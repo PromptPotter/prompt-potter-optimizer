@@ -1,44 +1,23 @@
 """Every byte lands in exactly one leaf; a cross-cutting subset is a note, never a summed figure."""
 
-import functools
-import json
 from pathlib import Path
-from typing import Any
 
 from pydantic import Field
 
 from promptpotter.config.paths import SHARED_CACHE_DIRS
 from promptpotter.domain.campaign import LifecycleStatus
-from promptpotter.domain.round import Round
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.data_root import campaign_row
 from promptpotter.infrastructure.store.file_kinds import LEAF_INFO, Leaf
-from promptpotter.infrastructure.store.io import CAMPAIGNS_DIR, iter_files, read_json_tolerant
-from promptpotter.infrastructure.store.layout import ArchiveHomeOwner
+from promptpotter.infrastructure.store.io import CAMPAIGNS_DIR, iter_files
 from promptpotter.infrastructure.store.root import inner_parts, inner_trees
 from promptpotter.infrastructure.store.stores import Stores
-
-_SAMPLE_ROWS = list[dict[str, Any]]
-
-# Read off the round file's own model, so a row field declared there is counted here.
-_CONNECTOR_ROUND_KEYS = tuple(
-    name for name, field in Round.model_fields.items() if field.annotation in (_SAMPLE_ROWS, dict[str, _SAMPLE_ROWS])
-)
 
 
 def _leaf_of(path: Path, campaign_dir: Path) -> Leaf:
     """A file no campaign row names is unclassified."""
     row = campaign_row(path.relative_to(campaign_dir))
     return Leaf.UNCLASSIFIED if row is None else row.leaf
-
-
-@functools.lru_cache(maxsize=2048)
-def _connector_bytes_of(_path: str, _mtime_ns: int, _size: int) -> int:
-    """Keyed on ``(path, mtime, size)`` so a rewritten round is re-read, never served stale."""
-    doc = read_json_tolerant(Path(_path), json.loads)
-    if not isinstance(doc, dict):
-        return 0
-    return sum(len(json.dumps(doc[k])) for k in _CONNECTOR_ROUND_KEYS if k in doc)
 
 
 class LeafShare(StrictModel):
@@ -68,12 +47,7 @@ def _campaign_split(root: Path, parts: list[Path]) -> LeafBytes:
                 leaf = _leaf_of(path, root if base == root else base / CAMPAIGNS_DIR / rel[1])
             else:
                 leaf = Leaf.UNCLASSIFIED
-            if leaf is Leaf.STATE:
-                conn = min(_connector_bytes_of(str(path), st.st_mtime_ns, st.st_size), st.st_size)
-                acc[Leaf.CONNECTOR] += conn
-                acc[Leaf.STATE] += st.st_size - conn
-            else:
-                acc[leaf] += st.st_size
+            acc[leaf] += st.st_size
     return LeafBytes(
         total=sum(acc.values()),
         loop=sum(n for leaf, n in acc.items() if LEAF_INFO[leaf].loop),
@@ -116,21 +90,12 @@ class UnownedInnerTree(StrictModel):
 
 class WorkspaceStorageResponse(StrictModel):
     total_bytes: int = Field(
-        description="What this account holds on disk — campaigns (each with the inner trees it owns) + other, + the "
-        "archive home when the account owns it"
+        description="What this account holds on disk — campaigns (each with the inner trees it owns) + archive + other"
     )
-    archive_home_id: str = Field(
-        description="The archive home this account files into and replays from: its own tenant "
-        "id, or the install's shared archive"
-    )
-    archive_home_owner: ArchiveHomeOwner = Field(
-        description="`tenant`: the account's own home, counted in `total_bytes`; `install`: one "
-        "every account on the install shares, counted in no account's total"
-    )
-    archive_home_bytes: int = Field(
-        description="The home's cross-campaign reuse caches ("
+    archive_bytes: int = Field(
+        description="The account's cross-campaign reuse caches ("
         + ", ".join(f"{d}/" for d in SHARED_CACHE_DIRS)
-        + ") — survive delete; under an install-owned home, every account's"
+        + ") — survive delete"
     )
     other_bytes: int = Field(
         description="Everything else under the tenant: runs set aside, workspace ledger, dataset/backend stores, and its "
@@ -158,19 +123,14 @@ def workspace_storage(stores: Stores) -> WorkspaceStorageResponse:
     ]
     entries.sort(key=lambda e: e.on_disk.total, reverse=True)
     campaigns_total = sum(e.on_disk.total for e in entries)
-    home = stores.archive_home
-    home_bytes = sum(_dir_size(home.root / name) for name in SHARED_CACHE_DIRS)
-    # Both halves read the ONE declaration: a tenant's own home is its workspace, so a cache in the
-    # sum but not the skip set counts twice.
+    archive_bytes = sum(_dir_size(stores.account_dir / name) for name in SHARED_CACHE_DIRS)
+    # Both halves read the ONE declaration: a cache in the sum but not the skip set counts twice.
     other = _dir_size(stores.base_dir, skip=frozenset({CAMPAIGNS_DIR, *SHARED_CACHE_DIRS}))
     # An orphan part (its root campaign unlisted, the sweep not yet past it): `jobs/reaper.py::reclaim_orphan_inner_trees`.
     other += sum(_dir_size(part) for parts in by_root.values() for part in parts)
-    owned = home_bytes if home.owner == "tenant" else 0
     return WorkspaceStorageResponse(
-        total_bytes=campaigns_total + owned + other,
-        archive_home_id=home.id,
-        archive_home_owner=home.owner,
-        archive_home_bytes=home_bytes,
+        total_bytes=campaigns_total + archive_bytes + other,
+        archive_bytes=archive_bytes,
         other_bytes=other,
         campaigns=entries,
         unowned_inner_trees=(

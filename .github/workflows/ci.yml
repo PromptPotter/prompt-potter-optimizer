@@ -69,8 +69,6 @@ jobs:
       # dashboard must serve as the published wheel's does.
       - name: Install it elsewhere and run it
         run: uv run --frozen --no-sync python scripts/smoke_wheel.py dist/*.whl
-        env:
-          PROMPTPOTTER_SMOKE_EXPECT_WEBAPP: "1"
 
   # The checks whose verdict is the platform's (`Check.platform_bound`), on Windows, the
   # desk's platform: a push to main reads this run's word on its tip and runs nothing itself.

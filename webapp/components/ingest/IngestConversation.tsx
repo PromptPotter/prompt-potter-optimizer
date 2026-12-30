@@ -203,7 +203,7 @@ export function IngestComposer() {
       canSend={onRun || asking}
       placeholder={onRun ? "View name or file…" : asking ? "Describe the task…" : "Drop your files…"}
       onFiles={flow.attachFiles}
-      accept=".md,text/*,.csv,.tsv,.tab,.txt,.json,.jsonl,.ndjson,.xlsx,.xlsm,.xls,.ods,text/csv,application/json"
+      accept=".md,text/*,.csv,.tsv,.tab,.txt,.json,.jsonl,.ndjson,.xlsx,.xlsm,text/csv,application/json"
       attachLabel="Attach files: your rows, and anything that says how the task is done"
       attachDisabled={flow.busy}
       tools={<ComposerTools />}

@@ -123,22 +123,21 @@ def main() -> int:
     assert "/api/v1/hierarchy" in served, f"API did not mount its routes: {sorted(served)[:8]}"
 
     # `main.py` mounts behind a bare `.exists()`: a wheel serving a naked API reads as `--no-webapp`.
-    if os.environ.get("PROMPTPOTTER_SMOKE_EXPECT_WEBAPP") == "1":
-        from promptpotter.main import WEBAPP_DIR
+    from promptpotter.main import WEBAPP_DIR
 
-        assert WEBAPP_DIR.is_relative_to(paths.PACKAGE_ROOT), (
-            f"dashboard resolved outside the installed package: {WEBAPP_DIR}"
-        )
-        assert (WEBAPP_DIR / "index.html").is_file(), (
-            f"no index.html under {WEBAPP_DIR} — the API mounts, the dashboard 404s"
-        )
-        from fastapi.staticfiles import StaticFiles
-        from starlette.routing import Mount
+    assert WEBAPP_DIR.is_relative_to(paths.PACKAGE_ROOT), (
+        f"dashboard resolved outside the installed package: {WEBAPP_DIR}"
+    )
+    assert (WEBAPP_DIR / "index.html").is_file(), (
+        f"no index.html under {WEBAPP_DIR} — the API mounts, the dashboard 404s"
+    )
+    from fastapi.staticfiles import StaticFiles
+    from starlette.routing import Mount
 
-        # The mount itself, never a name: `main.py`'s mounts carry none.
-        assert any(isinstance(r, Mount) and r.path == "" and isinstance(r.app, StaticFiles) for r in app.routes), (
-            "index.html is present but nothing mounted it at /"
-        )
+    # The mount itself, never a name: `main.py`'s mounts carry none.
+    assert any(isinstance(r, Mount) and r.path == "" and isinstance(r.app, StaticFiles) for r in app.routes), (
+        "index.html is present but nothing mounted it at /"
+    )
 
     # The uvicorn a deploy runs, never an in-process ASGI client: the lifespan runs too.
     port = _free_port()
@@ -180,11 +179,10 @@ def main() -> int:
         listing = json.loads(body)
         assert "entries" in listing, f"hierarchy listing off-contract: {body[:300]!r}"
 
-        if os.environ.get("PROMPTPOTTER_SMOKE_EXPECT_WEBAPP") == "1":
-            status, body, content_type = _get(f"{base}/")
-            assert status == 200, f"dashboard root answered {status}: {body[:300]!r}"
-            assert "text/html" in content_type, f"dashboard root served {content_type!r}"
-            assert b"<html" in body.lower(), f"dashboard root body: {body[:300]!r}"
+        status, body, content_type = _get(f"{base}/")
+        assert status == 200, f"dashboard root answered {status}: {body[:300]!r}"
+        assert "text/html" in content_type, f"dashboard root served {content_type!r}"
+        assert b"<html" in body.lower(), f"dashboard root body: {body[:300]!r}"
     finally:
         server.terminate()
         try:
