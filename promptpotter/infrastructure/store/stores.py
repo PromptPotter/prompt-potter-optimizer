@@ -68,6 +68,7 @@ def build_stores(
     commands = CommandLog(owner_dir, root.jobs_dir)
     # The account's, never an inner tree's: an L4 inner run spends from the wallet of its owner.
     charges = ChargeBook(owner_dir)
+    archive = MeasurementArchive(owner_dir)
     return Stores(
         identity=identity,
         root=root,
@@ -82,9 +83,9 @@ def build_stores(
         campaigns=CampaignStore(tenant_dir, root.jobs_dir, commands, charges, inside, reaches),
         # An inner run writes no draft: they are the account's.
         drafts=DraftStore(owner_dir),
-        archive=MeasurementArchive(owner_dir),
-        optimizer_reuse=LLMReuseCache(owner_dir, paths.OPTIMIZER_REUSE_DIR),
-        evaluator_reuse=LLMReuseCache(owner_dir, paths.EVALUATOR_REUSE_DIR),
+        archive=archive,
+        optimizer_reuse=LLMReuseCache(owner_dir, paths.OPTIMIZER_REUSE_DIR, archive.claims()),
+        evaluator_reuse=LLMReuseCache(owner_dir, paths.EVALUATOR_REUSE_DIR, archive.claims()),
         grant=GrantStore(owner_dir),
         api_keys=TenantApiKeyStore(owner_dir),
         charges=charges,

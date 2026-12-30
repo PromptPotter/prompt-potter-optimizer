@@ -128,14 +128,19 @@ class LookaheadWindow(NamedTuple):
     cells: int
     abreast: LookaheadAbreast
     expires: bool
+    ceiling: int
+
+    def most(self, sending: int) -> int:
+        """The calls it lets out at once while *sending* candidates have some to send."""
+        return min(self.cells * (max(sending, 1) if self.abreast == "all" else self.abreast), self.ceiling)
 
 
-def effective_lookahead(press: LookaheadPress, ceiling: int, *, fixed: bool = False) -> LookaheadWindow:
+def effective_lookahead(press: LookaheadPress, ceiling: int) -> LookaheadWindow:
     """The one clamp: the command records the request UNCLAMPED, the ceiling being the backend's. A
-    press expires with its round unless it stands every round or its pass is *fixed* at Max speed."""
+    press expires with its round unless it stands every round."""
     cells = press.cells
     clamped = max(1, ceiling if cells == "max" else min(cells, ceiling))
-    return LookaheadWindow(clamped, press.abreast, expires=press.armed and not (fixed or press.auto))
+    return LookaheadWindow(clamped, press.abreast, press.armed and not press.auto, max(1, ceiling))
 
 
 _Event = CommandRecord | CommandAckRecord

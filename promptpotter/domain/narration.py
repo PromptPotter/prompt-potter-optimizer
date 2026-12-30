@@ -13,7 +13,6 @@ from promptpotter.domain.failures import failure_text, fatal_validation_failures
 from promptpotter.domain.fitness_fold import ArmFold, FoldBasis, role_level
 from promptpotter.domain.l4.proxies import outer_cells
 from promptpotter.domain.money_text import budget_text
-from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phase_acts import InitOpened, PassOpened
 from promptpotter.domain.phases import (
     LOOKAHEAD_NO_RUN,
@@ -91,10 +90,10 @@ LOOKAHEAD_WORDS: Worded[str, str] = Worded(
         "no_further_cell": "holds no further cell",
         "more_affordable": "more affordable",
         "holds_every_round": "Every round's scoring runs with these calls in flight, up to "
-        "{pick_max} per candidate, until switched off. A cut discards at most one call. The "
+        "{pick_max} per candidate, until switched off. A cut discards at most these calls. The "
         "measurements stay the same, and the run still counts as a controlled one.",
         "holds_this_round": "Runs this round's scoring with these calls in flight, up to "
-        "{pick_max} per candidate, then resets to one at a time. A cut discards at most one call. "
+        "{pick_max} per candidate, then resets to one at a time. A cut discards at most these calls. "
         "The measurements stay the same, and the run still counts as a controlled one.",
         "depth_one": "One at a time",
         "depth_many": "Hold {cells} in flight per candidate",
@@ -708,9 +707,7 @@ class Narration:
         opening, self._window = self._window is None, held
         armed = window != (1, 1)
         detail = (
-            f"a {record.role.value} pass runs at Max speed; no press reaches it"
-            if armed and PASSES[record.role].max_speed
-            else (
+            (
                 f"{total} samples run one at a time; `set-sample-lookahead N|max --abreast N|all` overlaps them"
                 if total > 1
                 else None
