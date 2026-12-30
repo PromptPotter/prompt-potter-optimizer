@@ -17,7 +17,7 @@ from promptpotter.domain.opt_search_point import EvidenceGrounding, NodePrompt
 from promptpotter.domain.origin_panel import LineRate, OverlapReading
 from promptpotter.domain.paired_reading import ArmName, Estimate, PairedReading, ReadingState
 from promptpotter.domain.phase_acts import RowsRan
-from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, stop_mark
+from promptpotter.domain.phases import RUN_PHASE_INFO, RunState, stop_mark
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.records.run_phase import ErrorRecord
@@ -471,9 +471,7 @@ def run_said(error: ErrorRecord | None, run: RunState, health: RoundHealth | Non
     # The run's stop, a pause's included, inked by its outcome: its words and the step past it,
     # ahead of its fault, whose message a failed stop's words carry.
     if (stop := run.stop) is not None and stop.stop_reason is not None:
-        info = STOP_REASON_INFO[stop.stop_reason]
-        tone = stop_mark(stop.stop_reason)[1]
-        rows.append(Said(key="run_stop", tone=tone, label=stop.said, detail=info.next_step))
+        rows.append(Said(key="run_stop", tone=stop_mark(stop.stop_reason)[1], label=stop.said, detail=stop.next_step))
     if error is not None:
         rows.append(Said(key="run_fault", tone="danger", label=error.message, detail=error.detail))
     # A run holding for the operator says why on its own card.

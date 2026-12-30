@@ -78,7 +78,7 @@ You don't need to do anything — the optimizer has already handled it. These li
 
 ## Where the final results land
 
-Each run is a cycle under `.promptpotter/`. When it finishes:
+Each run is a folder under your user data ([where that is](../developer/stable-api.md#4b-roots--where-the-package-reads-and-writes)). When it finishes, its last lines say what to try next, and the folder holds:
 
 - `export.json` — the winning prompt and configuration, with its provenance
 - `optimized.txt` — the best prompt so far, how good it is and what it runs on; it is there from the start of the run and rewritten as better prompts win. `python -m promptpotter export --tier prompt` prints the prompt alone
