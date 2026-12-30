@@ -23,7 +23,8 @@ interface RunControl {
   // How the run this control last launched ended, said beside it: one at its cap ends as it opens.
   endedNote: string | null;
   toggle: () => void;
-  // Launch the cycle for *rounds* closed rounds, then pause it as `stepped`; null while it runs.
+  // Launch the cycle for *rounds* closed rounds, then pause it as `stepped`; null while it runs, and at a rounds cap
+  // no typed one moves.
   step: ((rounds: number) => void) | null;
 }
 
@@ -37,6 +38,8 @@ export function useRunControl(budget: Budget = {}): RunControl | null {
   const admission = dash?.admission;
   const action = admission?.offers ?? null;
   const stop = dash?.stop ?? null;
+  const fill = dash?.caps.caps.find((cap) => cap.axis === "rounds")?.fill ?? null;
+  const full = fill !== null && fill >= 1 && budget.rounds === undefined;
 
   if (!address) return null;
 
@@ -74,6 +77,6 @@ export function useRunControl(budget: Budget = {}): RunControl | null {
     refusedNote,
     endedNote: launch.ended && launch.failure === null && action !== "pause" ? stopSaid : null,
     toggle,
-    step: action === null || action === "pause" ? null : start,
+    step: action === null || action === "pause" || full ? null : start,
   };
 }

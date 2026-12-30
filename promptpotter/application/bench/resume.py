@@ -66,7 +66,7 @@ async def resume_with_divergence_check(cycle: Cycle, mode: RunMode) -> CycleHop 
         else campaign_store.rewind_enters(hop, rewind)
     )
     evaluator = session.evaluator
-    prior = closed_rounds(session.store, hop, evaluator, before_round=resumed_from_round, moment=None)
+    prior = closed_rounds(session.store, hop, evaluator, before_round=resumed_from_round)
     cycle.replay_priors(prior)
 
     standing = campaign_store.standing_rounds(hop, moment=None)

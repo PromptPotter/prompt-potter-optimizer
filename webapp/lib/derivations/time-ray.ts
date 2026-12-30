@@ -6,7 +6,7 @@ export interface RayStep {
   // Its address keys the stop, never a window index, which shifts when a new cycle is discovered.
   first: HierarchyStep;
   // What the stop says and where a press goes. Its `offset` is in its `parent`'s OWN ledger: below
-  // the viewed cycle that is an address to navigate to, never a moment to fold to.
+  // the viewed cycle that is an address to navigate to, never this lane's playhead.
   last: HierarchyStep;
   cluster: number;
 }

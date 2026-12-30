@@ -163,11 +163,9 @@ class CycleDashboardInput(CycleAddressed, ReadInput):
     """Live telemetry for the viewed cycle: the fold of its own ledger chain.
 
     A cycle with no declared wiring answers ``warming_up``, an absent one is not found; over HTTP
-    it honours ``If-None-Match`` with a 304. ``at`` is an offset in the addressed cycle's own
-    ledger, the moment a hierarchy step's ``facts.offset`` carries: the state as of that line.
+    it honours ``If-None-Match`` with a 304.
     """
 
-    at: int | None = Field(default=None, ge=0, description="A line of the leaf cycle's own ledger")
     series: str | None = Field(
         default=None,
         max_length=64,
@@ -226,10 +224,3 @@ class DatasetCellsInput(ReadInput):
         description="Keep only this round's cells. A dataset-scope column carries no round, so there it keeps nothing.",
     )
     status: SampleStatus | None = Field(default=None, description="Keep only cells with this mark.")
-    at: int | None = Field(
-        default=None,
-        ge=0,
-        description="Replay scope=cycle to this line of the cycle's own ledger — the dashboard "
-        "route's `at`: the candidates named and the cells walked by then. Refused on any other "
-        "scope, which no single ledger offset addresses.",
-    )

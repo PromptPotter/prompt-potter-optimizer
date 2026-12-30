@@ -22,7 +22,7 @@ from promptpotter.application.views.render.primitives import _table, served_line
 from promptpotter.domain.cell_rows import HIT_SPREAD_LABELS, CellsResponse
 from promptpotter.domain.command_kinds import CommandKind, RunAction
 from promptpotter.domain.cycle_paths import Subject
-from promptpotter.domain.dashboard_rows import AHEAD_LABELS, arm_spend_lines, round_spend_lines
+from promptpotter.domain.dashboard_rows import arm_spend_lines, round_spend_lines
 from promptpotter.domain.hierarchy import REFUSED_WITH_WORDS, HierarchyCampaign, HierarchyCycle, HierarchyResponse
 from promptpotter.domain.money_text import UNPRICED_WORD, bill_text, usd_text
 from promptpotter.domain.phase_acts import ROWS_RAN_LABELS
@@ -153,11 +153,6 @@ def dashboard(
             lines.append(f"round {dash.rounds[-1].round} rows {ROWS_RAN_LABELS[ran]}")
         if (live := dash.round_axis.live) is not None:
             lines += [f"round {live} in flight", *arm_spend_lines(live, dash.line, "no bill read")]
-        if dash.ahead:
-            rounds = [arm.round for arm in dash.ahead]
-            first, last = min(rounds), max(rounds)
-            spans = f"round {first}" if first == last else f"rounds {first}-{last}"
-            lines.append(f"{len(dash.ahead)} {AHEAD_LABELS['ahead']} ({spans})")
     if dash.stop is not None:
         lines.append(dash.stop.said)
     if (refused := admission.refused_with) is not None:

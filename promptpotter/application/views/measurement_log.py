@@ -37,7 +37,6 @@ from promptpotter.domain.cell_rows import (
 )
 from promptpotter.domain.cycle_paths import CycleHop, Subject, decode_cycle_path, encode_cycle_path
 from promptpotter.domain.cycle_state import BOUGHT_ANSWERS, CycleState
-from promptpotter.domain.dashboard_rows import sample_status
 from promptpotter.domain.evaluator import Evaluator, role_ids
 from promptpotter.domain.fitness_fold import role_level
 from promptpotter.domain.paired_reading import level_text
@@ -53,13 +52,14 @@ from promptpotter.domain.scoring import (
     SampleStatus,
     ground_truth_text,
     is_verifier_graded,
+    sample_status,
 )
 from promptpotter.domain.search_point import split_rendered_prompt
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.archive_queries import OpenAt, buying_cycle, list_populations, load_population
 from promptpotter.infrastructure.store.dataset_access import resolve_dataset
-from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
-from promptpotter.infrastructure.store.read_model import Moment, derived, line_walks, read_state
+from promptpotter.infrastructure.store.layout import cycle_dir_for
+from promptpotter.infrastructure.store.read_model import derived, line_walks, read_state
 from promptpotter.infrastructure.store.stores import Stores, inner_tree, resolve_cycle_path
 from promptpotter.shared.errors import BadRequestError, ConflictError, NotFoundError, OperatorInputError
 
@@ -222,7 +222,6 @@ class CellsScope:
     name: str
     scope: HeatmapScope
     hop: CycleHop | None
-    at: int | None
 
     @property
     def folds(self) -> FoldedLogs:
@@ -231,9 +230,7 @@ class CellsScope:
         return FoldedLogs.of((filed, definition_logs(self.stores, [self.name])))
 
 
-def cells_scope(stores: Stores, name: str, *, scope: HeatmapScope, address: str | None, at: int | None) -> CellsScope:
-    if at is not None and scope != "cycle":
-        raise BadRequestError("at replays one cycle's ledger: it needs scope=cycle and its address")
+def cells_scope(stores: Stores, name: str, *, scope: HeatmapScope, address: str | None) -> CellsScope:
     subject = None if address is None else Subject.parse_address(address)
     art_store = stores if subject is None else inner_tree(stores, subject.inside)
     hop = None
@@ -246,7 +243,7 @@ def cells_scope(stores: Stores, name: str, *, scope: HeatmapScope, address: str 
             raise BadRequestError("scope=campaign requires a campaign's own address; a cycle's reads as scope=cycle")
         # The line's holder: a ruler is a cycle's, so a sibling's cell lies on no scale this read holds.
         hop = art_store.campaigns.live_cycle(art_store.campaigns.campaign(subject.campaign_id).root_hop)
-    return CellsScope(stores, art_store, name, scope, hop, at)
+    return CellsScope(stores, art_store, name, scope, hop)
 
 
 def cycle_hard_samples(stores: Stores, hop: CycleHop, rounds: list[Round], config: CampaignConfig) -> HardSamples:
@@ -417,17 +414,14 @@ def _scope_read(cells: CellsScope, *, order: HardSampleOrder | None, round: int 
         # A scope with no stamped ability is ranked by difficulty, whatever any campaign's display config says.
         order = order or "difficulty"
     else:
-        moment = (
-            None if cells.at is None else Moment(CycleLayout(cycle_dir_for(art_store.base_dir, hop)).ledger, cells.at)
-        )
         resolution = resolved(art_store, art_store.campaigns.campaign_cycle(hop))
         config = resolution.cycle.config
         grader = _Grader(resolution.evaluator, hop, art_store.campaigns.subject(hop).address)
         drawn = drawn_partition(art_store.campaigns, hop)
         bank = drawn_bank(cells.stores, drawn)
         positions = {bank.samples[slot].key: slot for slot in drawn.bank_ids}
-        view = cycle_hard_samples(art_store, hop, closed_rounds(art_store, hop, grader.evaluator, moment=None), config)
-        columns, held, rows = _cycle_cells(art_store, grader, positions, moment, round)
+        view = cycle_hard_samples(art_store, hop, closed_rounds(art_store, hop, grader.evaluator), config)
+        columns, held, rows = _cycle_cells(art_store, grader, positions, round)
         unclaimed, unreadable = 0, {}
         order = order or config.hard_sample_order
     return _ScopeRead(
@@ -445,13 +439,13 @@ def _scope_read(cells: CellsScope, *, order: HardSampleOrder | None, round: int 
 
 
 def _cycle_cells(
-    stores: Stores, grader: _Grader, wanted: Mapping[str, int], moment: Moment | None, round: int | None
+    stores: Stores, grader: _Grader, wanted: Mapping[str, int], round: int | None
 ) -> tuple[dict[str, CellCandidate], list[ScopeCell], list[ScopeCell]]:
     """A column is an INDIVIDUAL, named by the arm it first was, so one a later round carried is served once; its
     cells over the line, then those *round* (else the line) filed."""
     cycle_dir, evaluator = cycle_dir_for(stores.base_dir, grader.at), grader.evaluator
-    line = LineCells(stores, line_walks(cycle_dir, moment=moment), evaluator)
-    standing = read_state(cycle_dir, CycleState.value, moment=moment)
+    line = LineCells(stores, line_walks(cycle_dir), evaluator)
+    standing = read_state(cycle_dir, CycleState.value)
     columns: dict[str, CellCandidate] = {}
     cells: list[ScopeCell] = []
     own: list[ScopeCell] = []
@@ -530,8 +524,7 @@ def measurement_log(
     round: int | None,
     status: SampleStatus | None,
 ) -> CellsResponse:
-    """A cycle scope's ``at`` replays its ledger to that line, under the ranking as it stands NOW. Counts and means are
-    of all that was asked for, whatever samples the page holds."""
+    """Counts and means are of all that was asked for, whatever samples the page holds."""
     scope = _scope_read(cells, order=order, round=round)
     slot = {key: i for i, key in enumerate(scope.columns)}
     kept = [
