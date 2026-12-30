@@ -501,7 +501,6 @@ class HierarchyCycle(_RunEntry):
     entry_kind: Literal["cycle"] = "cycle"
     owner: str = Field(description="The address of the top-level cycle it ran under: its own where it is one.")
     facts: CycleEntryFacts
-    climb: Said | None = Field(description="`RunStanding.climb`; null until lift vs origin reads.")
     said: Said | None = Field(description="The run's pinned line; null where nothing needs one.")
     acts: list[Act] = Field(description="What its reader may do to it.")
     offer: FinalTestOffer | None = Field(description="Null while it runs, and once its test is run or skipped.")
@@ -527,7 +526,6 @@ class HierarchyCandidate(_HierarchyEntry):
 
 
 class InnerCycleFacts(FrozenModel):
-    standing: RunStanding | None = Field(description="Null before round 0 closes.")
     spawn: CycleSpawn | None = Field(description="Null on a root, and on a cut from another tree.")
     rounds_closed: int = Field(description="Rounds closed AFTER the origin.")
     deep: CycleDeep = Field(description="The subtree read's facts, the lens's among them.")

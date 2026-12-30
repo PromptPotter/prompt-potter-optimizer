@@ -145,11 +145,18 @@ def _lift_row(pair: PairedReading, versus: str) -> Figure:
     return _figure("lift", label, lift.estimate.text, f"{band} · {lift.against(pair.a.label)}")
 
 
-def _cycle_climb(facts: CycleEntryFacts) -> Said | None:
-    climb = None if facts.standing is None else facts.standing.climb
-    if climb is None:
-        return None
-    return Said(key="climb", tone="quiet", label=climb.line, detail=f"lift in {climb.measurand}")
+def _lift_over_start(bench: BenchScore | None, unchecked: int | None) -> Figure:
+    """The one lift over the origin a run is given, its final test's, or why it is unknown: with no rows for one, that
+    its leader's full marks on *unchecked* rows no fresh row was asked about."""
+    pair = UnreadPair(state=ReadingState.HELD_ELSEWHERE) if bench is None else bench.vs_origin
+    versus = lift_versus("start", pair.cell_set)
+    if pair.state is ReadingState.NO_HOLDOUT and unchecked is not None:
+        said = f"at full marks on {unchecked} questions, not checked on fresh ones"
+        return _figure("lift", f"Lift {versus}", said, READING_STATE_INFO[pair.state].sentence)
+    if pair.state in (ReadingState.PENDING, ReadingState.NOT_ASKED, ReadingState.SKIPPED):
+        said = "It asks the start prompt and the winner the held-out rows, which the search never saw."
+        return _figure("lift", f"Lift {versus}", "unknown until the final test", said)
+    return _lift_row(pair, versus)
 
 
 def _cycle_figures(
@@ -161,6 +168,7 @@ def _cycle_figures(
     campaign_id: str,
     on_live_cycle: bool,
     spent: Figure,
+    verifies: frozenset[int],
 ) -> list[Figure]:
     bench = facts.bench
     rows = [_state_row(status)]
@@ -172,11 +180,12 @@ def _cycle_figures(
         said = unread_bench(ReadingState.HELD_ELSEWHERE) if bench is None else bench_said(bench, campaign_id)
         rows.append(Figure(**dict(said)))
     rows.append(_rounds_row(facts.rounds_closed, cap))
-    if (standing := facts.standing) is None:
-        unread = UnreadPair(state=ReadingState.PENDING)
-        return [*rows, _lift_row(unread, lift_versus("origin", unread.cell_set))]
-    rows.append(_figure("selection", "Leader", standing.selection_name))
-    rows.append(_lift_row(standing.vs_origin, lift_versus("origin", standing.vs_origin.cell_set)))
+    if (standing := facts.standing) is not None:
+        rows.append(_figure("selection", "Leader", standing.selection_name))
+    if not on_live_cycle or bench is not None:
+        pick = None if standing is None or standing.selection is None else standing.selection.round
+        full = None if standing is None or pick in verifies else standing.full_marks
+        rows.append(_lift_over_start(bench, full))
     return rows
 
 
@@ -336,8 +345,8 @@ def cycle_entry(
             campaign_id=hop.campaign_id,
             on_live_cycle=held_line is not None,
             spent=_spend_figure(stores, "spend", "Spend", spent),
+            verifies=read.verifies,
         ),
-        climb=_cycle_climb(facts),
         lines=[*_start_lines(read.minted), *_cycle_said_lines(ran, line)],
         acts=_cycle_acts(stores, hop, bench),
         offer=_final_test(stores, hop, bench),

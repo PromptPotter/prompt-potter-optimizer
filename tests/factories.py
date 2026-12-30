@@ -50,7 +50,6 @@ from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
 from promptpotter.domain.optimizer_state import Critique, OptimizerState
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
-from promptpotter.domain.origin_panel import OverlapReading
 from promptpotter.domain.paired_reading import Estimate, ReadingState, RoundArm, UnreadPair
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain, PipelineParams
@@ -510,7 +509,6 @@ def round_result(
             if isinstance(arm, Cut | Measured) and arm_end(arm) != "invalid"
         },
         "election": vote,
-        "origin_panel": OverlapReading.unpaired(ReadingState.NOT_HELD if rnd else ReadingState.SAME_INDIVIDUAL),
         "sheets": RoundRows(
             cells={
                 ArmKey(arm.individual.id): sheet(

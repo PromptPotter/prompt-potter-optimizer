@@ -8,7 +8,6 @@ from promptpotter.domain.pipeline_schema import config_key
 from promptpotter.domain.scoring import CELL_ROW, MeasuredCell
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.wire_record import typed_record
-from promptpotter.shared.measurement_context import MeasurementRole
 
 
 class ArchiveEntry(FrozenModel):
@@ -60,7 +59,8 @@ class FiledAnswer:
     cell: MeasuredCell
     config_key: str
     dataset_hash: str
-    role: MeasurementRole
+    # The `MeasurementRole` that asked, as filed: a paid answer outlives the kind of pass that bought it.
+    role: str
     provenance: str
     created_at: str
     output_keys: Mapping[str, tuple[str, ...]]
@@ -74,7 +74,7 @@ class FiledAnswer:
             MeasuredCell.from_wire(row),
             config_key=_stated(row, "config_key"),
             dataset_hash=_stated(row, "dataset_hash"),
-            role=MeasurementRole(_stated(row, "role")),
+            role=_stated(row, "role"),
             provenance=_stated(row, "provenance"),
             created_at=_stated(row, "created_at"),
             output_keys=_output_keys(row),
@@ -85,7 +85,7 @@ class FiledAnswer:
             **self.cell.wire(),
             "config_key": self.config_key,
             "dataset_hash": self.dataset_hash,
-            "role": self.role.value,
+            "role": self.role,
             "provenance": self.provenance,
             "created_at": self.created_at,
             "output_keys": {node: list(keys) for node, keys in self.output_keys.items()},

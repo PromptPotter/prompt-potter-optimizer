@@ -101,7 +101,7 @@ pick's own level pooled over the rounds that re-read it past its crowning (draws
 read, so no selection rode them; `application/run_stop.py::ceiling_floor`), read at its one-sided
 anytime-valid lower bound (`shared/statistics.py::anytime_level_lower` at `application/run_stop.py::_CEILING_ALPHA`), so a level
 looked at every round spends no α it was not given; never a point estimate of a truncated draw, the
-crowning round's own selected reading, the origin panel, or each round's composite high-water.
+crowning round's own selected reading, or each round's composite high-water.
 `halt_at_fitness` is its target; 9 of 9 bounds at 0.56, 20 of 20 at 0.77. A target set with no
 re-read yet stands unarmed, and each round's readout says so. Potter's L2 and L3 patience count the round's stall as L1's does
 (`escalation.py::_read_layer`), no high-water.
@@ -115,8 +115,8 @@ carry a pinned arm. In severity order:
   scored cells, so `fit_theta` reads nothing, and no prior stops a θ that was never read. It withholds
   as every state below but the footnote does; the reading is a `domain/ruler.py::UnreadAbility` (the
   caveat and its scored `cells`), never an `AbilityReading`. A second campaign over one dataset and
-  config meets it at its origin: the parent line's rows leave the fit (`judging_ruler`), and the
-  origin panel's cells had no other answerer.
+  config meets it at its origin: the parent line's rows leave the fit (`judging_ruler`), and its
+  cells had no other answerer.
 - **Prior-dominated** (`prior_dominated`, per arm). An all-miss or all-hit arm has no edge to fit:
   its θ is where the prior stopped it, so a lift from it reads the prior. Not answer-collapse (one
   answer everywhere, which the election refuses): an arm can answer differently every time and be
@@ -147,16 +147,8 @@ carry a pinned arm. In severity order:
   carries.
 
 **"Is the round-N winner better than C0?" is answered by the held-out grade**, both prompts on rows the
-search never read, and never by θ. A second reading exists unless a campaign sets `origin_panel_cells` to 0,
-and there too where a pick's own walks held every cell the origin's round scored: the overlap reading
-reads C0 and each declared pick on the ORIGIN PANEL — per dataset the origin's round sat, cells the origin
-answered, cut and filed once — every member of the line bought the cells of it its walks
-lack, once, in an `overlap` pass after the election (`runner/measure.py::measure_overlap`), so
-every winner reads 1-to-1 on the same cells; a budget cut leaves it `pass_stopped`. No election, crown or
-stop reads it: it is a monitor. It is a rate, needing no ruler —
-readable when θ's scale has collapsed. The line read the panel's rows while it was selected, so the
-reading is optimistic for every pick. Where it was not taken, the Lift figure, the round summary and the
-readout say it was not measured.
+search never read, and never by θ. It is the one lift over the start any surface shows: before the final test the
+Lift figure reads unknown and names the test, and a run without held-out rows says it has none.
 
 ## What an arm's lift is read against
 

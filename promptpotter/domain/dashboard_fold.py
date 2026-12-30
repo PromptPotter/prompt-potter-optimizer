@@ -93,7 +93,6 @@ def served_rounds(
                 crown=election.crown,
                 selection=selection,
                 health=RoundHealth.of(close),
-                origin_panel=close.origin_panel,
                 panel_precision=precision,
                 optimizer_facts=close.optimizer_facts,
                 panel_precision_verdict=None if precision is None else precision_verdict(precision),

@@ -123,11 +123,9 @@ class RoundPairs(FrozenModel):
         cell_set: CellSetName,
         cells: Collection[str] | None,
         measurands: Sequence[Measurand],
-        unread: UnreadState | None = None,
         masked: bool = False,
     ) -> PairedReading:
-        """Every pair is read under one estimator (`ROUND_LIFT_SPEC`); *unread* is a state only its caller knows,
-        which names the members and set as a tried read does."""
+        """Every pair is read under one estimator (`ROUND_LIFT_SPEC`)."""
         scope = a.scope
         if not measurands:
             raise ValueError("a pair is read on one measurand or more")
@@ -151,8 +149,6 @@ class RoundPairs(FrozenModel):
             )
 
         members = (a, b)
-        if unread is not None:
-            return absent(unread)
         if any(m.scope is not scope for m in members):
             return absent(ReadingState.SCOPE_DIFFERS)
         if any(m.instrument_id != self.instrument_id for m in members):

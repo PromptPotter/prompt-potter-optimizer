@@ -143,9 +143,13 @@ class CycleFacts(NamedTuple):
     spawned_by: SpawnedBy | None = None
     # The last bench a run or a held-out pass declared; none while a bench pass graded since has declared none.
     bench: BenchScore | None = None
-    # The newest round a verify of its own graded: a fork stands on its parent's measurements, not its assurance.
-    verified: int | None = None
+    # The standing rounds a verify of its own graded: a fork stands on its parent's measurements, not its assurance.
+    verifies: frozenset[int] = frozenset()
     updated_at: str = ""
+
+    @property
+    def verified(self) -> int | None:
+        return max(self.verifies, default=None)
 
     @property
     def stop_reason(self) -> StopReason | None:
@@ -211,7 +215,7 @@ def _fact(held: CycleFacts, record: _CycleFact) -> CycleFacts:
         case BenchScoredRecord():
             held = held._replace(bench=record.bench)
         case PassGradedRecord(reading=VerifyReading(), verification=taken):
-            held = held._replace(verified=max(taken.arm.round, held.verified or 0))
+            held = held._replace(verifies=held.verifies | {taken.arm.round})
         case PassGradedRecord(verification=BenchPass()):
             held = held._replace(bench=None)
         case ArmActRecord() | PhaseRecord() | RoundClosedRecord() | PassGradedRecord():
@@ -238,7 +242,7 @@ class StandingRound:
     labels: int = 0
     # Every arm that walked it, an individual walked in two rounds one of each.
     arms: dict[ArmKey, StandingArm] = field(default_factory=dict)
-    # Every pass no arm walks (a bench pass, an overlap top-up), its rows by the walk fill as an arm's.
+    # Every pass no arm walks (a bench pass, a targets pass), its rows by the walk fill as an arm's.
     passes: dict[tuple[str, MeasurementRole], CellSheet] = field(default_factory=dict)
     # Each proposed arm's gene sources as its proposal filed them; no entry = none filed (unread).
     sources: dict[ArmKey, list[GeneMatch]] = field(default_factory=dict)
@@ -753,6 +757,7 @@ class CycleState:
                 for n in [n for n in audited if n >= rnd]:
                     del audited[n]
             self._answers = {n for n in self._answers if n < rnd}
+            self._facts = self._facts._replace(verifies=frozenset(n for n in self._facts.verifies if n < rnd))
         self._closed.pop(rnd, None)
         # A round re-entered past its answer keeps when it was first entered.
         if rnd not in self._answers or rnd not in self._opened:
