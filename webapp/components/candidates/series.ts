@@ -21,11 +21,10 @@ export interface SeriesCtx {
   metrics: ReadonlySet<BenchColumn>;
   showMask: boolean;
   showCache: boolean;
-  showOverlap: boolean;
   // Samples are picked: only the overlap bars stand on them.
   picked: boolean;
   views: readonly CandidateBar[];
-  overlapBasis: string;
+  overlapBasis: string | null;
   // served: `bench_line_n`, the rows the line's bench passes send.
   benchBasis: number | null;
   // `headline-stats.ts::electedColumns`: empty where no column holds the elected part.
@@ -63,7 +62,7 @@ const metricInk =
 // A cycle bar carries no arm, so no pass of this cycle reads it.
 const verifyOf = (v: CandidateBar) => (v.reading && v.verify?.level) ?? null;
 const benchOf = (v: CandidateBar) => (v.reading && v.bench?.level) ?? null;
-export const overlapOf = (v: CandidateBar) => (v.reading && v.overlap?.level) ?? null;
+export const overlapOf = (v: CandidateBar) => (v.reading && v.overlap) ?? null;
 
 // Array order is draw order.
 export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
@@ -102,7 +101,7 @@ export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
     grain: "slot",
     mark: "bar",
     levelOf: overlapOf,
-    applies: (c) => c.showOverlap && c.views.some(overlapOf),
+    applies: (c) => c.picked && c.views.some(overlapOf),
   },
   {
     key: "verify",

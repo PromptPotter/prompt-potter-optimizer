@@ -6,9 +6,16 @@ from promptpotter.application.bench.cycle import Cycle
 from promptpotter.application.origin import origin_gate
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import RUN_ENDS, budget_stop, kept_end, run_end
-from promptpotter.application.runner.round import execute_round, post_round, round_context, run_init
+from promptpotter.application.runner.round import (
+    ask_left_targets,
+    execute_round,
+    post_round,
+    round_context,
+    rounds_end,
+    run_init,
+)
 from promptpotter.domain.cycle_state import CycleState
-from promptpotter.domain.phases import PauseCause, StopReason
+from promptpotter.domain.phases import StopReason
 from promptpotter.domain.records.rounds import RoundEnteredRecord
 from promptpotter.domain.stop import RunEnd
 from promptpotter.infrastructure.ledger import append_record
@@ -23,6 +30,8 @@ async def enter_round(cycle: Cycle, round_num: int) -> RunEnd | None:
     """One round entered, walked and closed: its cut, ceiling or raise read in its own scope."""
     with scoped(round=round_num):
         try:
+            if (cut := await ask_left_targets(cycle)) is not None:
+                return run_end(cut)
             append_record(RoundEnteredRecord(round=round_num))
             walked = await execute_round(cycle, round_num)
             await post_round(cycle, walked)
@@ -51,19 +60,13 @@ async def _rounds(cycle: Cycle) -> RunEnd:
         if cycle.closed_rounds:
             await origin_gate(round_context(cycle, 0), cycle.rounds[0], None)
         while True:
-            # Read live: a set-limits moves it mid-run.
-            pause_at = cycle.session.store.campaigns.read_standing_budget(cycle.session.hop).pause_at_round
-            cap = cycle.session.run_budget().rounds
-            if cap is not None and clean_rounds >= cap:
-                return RunEnd(StopReason.ROUNDS_BUDGET, detail=f"{clean_rounds} of {cap} rounds, its admitted cap")
+            if (end := rounds_end(cycle, clean_rounds)) is not None:
+                return end
             # Off the rounds on record, so a resume counts the arms its priors raced.
             if sum(len(rr.proposed) for rr in cycle.rounds) >= HARD_CAP_ARMS:
                 return RunEnd(StopReason.HARD_CAP)
             if run_control().pause_requested():
                 return RunEnd(StopReason.PAUSED)
-
-            if pause_at is not None and clean_rounds >= pause_at:
-                return RunEnd(StopReason.PAUSED, cause=PauseCause.STEP)
 
             ended = await enter_round(cycle, round_num)
             clean_rounds += 1

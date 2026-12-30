@@ -468,10 +468,6 @@ each moving what the loop decides ([`../developer/offline-run.md`](../developer/
   race buys its evidence up to the round's cap, and a leader short of the bar there is never crowned;
   the line moves on to it uncrowned only where its parent did not beat it (`next_parent: not_lost`),
   its evidence left behind (operator 2026-11-19; the keep in `potter/election.py` goes in W1).
-- **The origin panel trains and measures at once.** Under `vote: overlap` the crown is read on the
-  same fixed cells the advance and the life bank read, so a line selected on them overstates its
-  separation; only the held-out bench reads it honestly. Owed: the advance read on cells the crown
-  never chose (a split panel, or the bench's rows), priced in every axis before it is proposed.
 
 **Closes when** an offline replay elects no pick its later reads as parent contradict, and the pilot's
 equal-arms simulation shows false locks at the stated level. **Open:**
@@ -661,7 +657,7 @@ routing before the library grows.
   **Decided 2026-12-04:** built as [`webapp-v2.md`](webapp-v2.md)'s view model, its first closure.
   **Closes when** an arrangement survives a reload on a phone and a desktop.
 - **Run card:** the chat's sample walk alone. Owed: the round that changed each key ("changed in C7.3").
-- **Stage page:** `/stage/`, linked in Preferences, shows the followed run's name, climb and three figures in large
+- **Stage page:** `/stage/`, linked in Preferences, shows the followed run's name and three figures in large
   type; meant as the demo view, and unfinished.
 - **Lineage strip at hundreds of rounds:** the plot reads one point per round by default ("Every
   candidate" in the card's menu reverses it) and drops its per-point marks below a dot's width, but the
