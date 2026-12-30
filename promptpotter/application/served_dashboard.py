@@ -1,6 +1,6 @@
 import time
 from collections.abc import Callable, Mapping
-from typing import Any, Literal, NamedTuple
+from typing import Any, Literal
 
 from pydantic import Field, computed_field
 
@@ -16,7 +16,7 @@ from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import LEDGER_SPEND, CycleState, LedgerSpend
+from promptpotter.domain.cycle_state import LEDGER_SPEND, CycleState
 from promptpotter.domain.dashboard_fold import ActiveNode, DashboardFacts, LiveDashboard, WaitingOn
 from promptpotter.domain.dashboard_rows import (
     ArmAt,
@@ -28,7 +28,7 @@ from promptpotter.domain.dashboard_rows import (
     ServedOvershoot,
     run_said,
 )
-from promptpotter.domain.draft_edit import UNARMED, LookaheadAbreast, LookaheadCells
+from promptpotter.domain.draft_edit import LookaheadAbreast, LookaheadCells
 from promptpotter.domain.fitness_fold import role_level
 from promptpotter.domain.fork import ForkRemainder
 from promptpotter.domain.hierarchy import READ_ONLY, Figure, RunAdmission
@@ -56,9 +56,7 @@ from promptpotter.domain.spend import (
     SPEND_KIND_LABELS,
     Budget,
     CapAxis,
-    CeilingMeter,
     LineKey,
-    Overshoot,
     Spend,
     SpendCount,
 )
@@ -67,8 +65,7 @@ from promptpotter.domain.strict_model import StrictModel, filed_dump
 from promptpotter.domain.verification import VerifyOffer
 from promptpotter.infrastructure.llm.spend_book import spend_counts
 from promptpotter.infrastructure.store.command_log import HeldLookahead, effective_lookahead
-from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
-from promptpotter.infrastructure.store.read_model import Moment, fork_line_owners, line_walks, money_on
+from promptpotter.infrastructure.store.read_model import fork_line_owners, line_walks, money_on
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import duration_words, epoch_seconds
 from promptpotter.shared.errors import OperatorInputError
@@ -299,20 +296,15 @@ class ServedDashboard(DashboardFacts):
     spend_by_round: SpendByRound
     metered_line: str = Field(description="This cycle's spend in the campaign's meter, the CLI's stop line.")
     cap_lines: list[str] = Field(
-        description="The money caps' rows of `caps`, laid as the terminal lays them; empty where none binds or on a replay."
+        description="The money caps' rows of `caps`, laid as the terminal lays them; empty where none binds."
     )
     caps: ArmedCaps = Field(description="Every cap of `run_limits.budget` read against its own book.")
-    overshot: ServedOvershoot | None = Field(
-        description="The cycle's calls and its inner runs' calls billed past their hold; null on a replay."
-    )
-    fork_remainder: ForkRemainder | None = Field(description="What an offshoot of this cycle starts under.")
+    overshot: ServedOvershoot = Field(description="The cycle's calls and its inner runs' calls billed past their hold.")
+    fork_remainder: ForkRemainder = Field(description="What an offshoot of this cycle starts under.")
     live: bool = Field(description="Whether a producer is appending now: the one liveness the others follow.")
     active: ActiveNode | None = Field(description="The node running now; null unless the cycle is appending.")
     successor: Said | None = Field(description="The fork a supersede moved this line to; null where it is its own.")
     line: list[Candidate] = Field(description="The cycle's candidate line, read across its fork chain.")
-    ahead: list[ArmAt] = Field(
-        description="At a moment, the head's candidates it does not yet hold; empty at the head."
-    )
     line_count: Figure = Field(description="The masthead's CANDIDATES figure: the proposals the whole line scored.")
     line_replayed: Figure = Field(description="The arms of `line` carrying a replayed cell, as N of its M.")
     series_version: str = Field(description="The closed series' version, never the rates read on it.")
@@ -361,16 +353,6 @@ def arms_at(stores: Stores, hop: CycleHop) -> Callable[[ArmName], ArmAt]:
     return at
 
 
-def _ahead(stores: Stores, hop: CycleHop, state: LiveDashboard) -> list[ArmAt]:
-    """The head's arms the moment *state* holds none of, in the head's order: its closed rounds, then its round in
-    flight. Off the fold, never the served line, which a held series empties."""
-    head = stores.campaigns.state(hop, CycleState.dashboard)
-    assert head is not None, "a moment folds off a head"
-    at = arms_at(stores, hop)
-    held = {at(row.reading.arm).address for row in state.line}
-    return [arm for row in head.line if (arm := at(row.reading.arm)).address not in held]
-
-
 def _on_panel(state: LiveDashboard) -> tuple[Compared, Callable[[ArmName], LineRate | None]]:
     panel = state.rounds[-1].origin_panel if state.rounds else None
     rates = line_by_individual(panel)
@@ -379,10 +361,10 @@ def _on_panel(state: LiveDashboard) -> tuple[Compared, Callable[[ArmName], LineR
 
 
 def _on_pick(
-    stores: Stores, seat: CampaignCycle, state: LiveDashboard, picked: frozenset[int], moment: Moment | None
+    stores: Stores, seat: CampaignCycle, state: LiveDashboard, picked: frozenset[int]
 ) -> tuple[Compared, Callable[[ArmName], LineRate | None]]:
     """What *picked* compares on, and an arm's rate there, over every pass its line files on it."""
-    walks = line_walks(stores.campaigns.cycle_dir(seat.hop), moment=moment)
+    walks = line_walks(stores.campaigns.cycle_dir(seat.hop))
     cells = LineCells(stores, walks, resolved(stores, seat).evaluator)
     touched = {0, *(r.round for r in state.rounds if picked.intersection(r.measured))}
     winners = {c.reading.arm.key for c in state.line if c.reading.election.selected and c.reading.arm.round in touched}
@@ -409,51 +391,12 @@ def _on_pick(
     return Compared(positions=positions, left_out=left_out, said=None if shared else said), rate
 
 
-class _Present(NamedTuple):
-    """Only the PRESENT holds these; a replay takes none — a past moment never had them."""
-
-    purse: Budget | None
-    lookahead: HeldLookahead
-    # A pass still running on the ledger that no attached run and no paid pass's job scores.
-    orphaned: bool
-    fork_remainder: ForkRemainder
-    caps: ArmedCaps
-    # This cycle's spend book by part, its metered line's count.
-    spent: SpendCount
-    overshot: Overshoot
-    verify_offer: Callable[[DashboardCandidate, Spend[LineKey] | None], VerifyOffer]
-    at: float
-
-
 def _purse(stores: Stores, hop: CycleHop, run: RunState) -> Budget | None:
     # What the run on *hop* joined its campaign with, as a set-limits last moved it; none where it drew on the cap.
     held = stores.campaigns.holder(hop) if run.producer.appending else None
     job = None if held is None else held.run
     claim = None if job is None else stores.campaigns.claim(hop, job.job_id)
     return None if claim is None else claim.bound
-
-
-def _caps(
-    limits: RunLimits,
-    meter: CeilingMeter,
-    *,
-    asked: Budget,
-    used: Mapping[CapAxis, float | None],
-    count: SpendCount | None,
-) -> ArmedCaps:
-    return ArmedCaps.of(
-        [
-            CapReading.of(
-                axis,
-                asked=getattr(limits.budget.over(asked), axis),
-                armed=getattr(limits.budget, axis),
-                used=used.get(axis),
-                meter=meter if axis in MONEY_AXES else None,
-                count=count if axis in MONEY_AXES else None,
-            )
-            for axis in CAP_AXIS_INFO
-        ]
-    )
 
 
 def armed_caps(
@@ -468,14 +411,23 @@ def armed_caps(
     started = None if job is None else epoch_seconds(job.started_at)
     cycle, count = spend_counts(stores.campaigns, stores.charges, hop, meter)
     ceiling = stores.campaigns.read_ceiling(campaign.campaign_id)
-    caps = _caps(
-        limits,
-        meter,
-        asked=Budget() if ceiling is None else ceiling.asked,
-        used={"rounds": rounds_closed, "wall_clock_s": None if started is None else max(0.0, time.time() - started)},
-        count=count,
-    )
-    return caps, cycle
+    asked = limits.budget.over(Budget() if ceiling is None else ceiling.asked)
+    used: dict[CapAxis, float | None] = {
+        "rounds": rounds_closed,
+        "wall_clock_s": None if started is None else max(0.0, time.time() - started),
+    }
+    caps = [
+        CapReading.of(
+            axis,
+            asked=getattr(asked, axis),
+            armed=getattr(limits.budget, axis),
+            used=used.get(axis),
+            meter=meter if axis in MONEY_AXES else None,
+            count=count if axis in MONEY_AXES else None,
+        )
+        for axis in CAP_AXIS_INFO
+    ]
+    return ArmedCaps.of(caps), cycle
 
 
 def current_caps(stores: Stores, hop: CycleHop) -> ArmedCaps:
@@ -504,9 +456,8 @@ def _abreast_step(abreast: LookaheadAbreast, *, pickable: bool) -> LookaheadAbre
     return LookaheadAbreastStep(abreast=abreast, pickable=pickable, label=label, hint=hint)
 
 
-def _lookahead(state: LiveDashboard, flight: Flight, *, run: RunState, standing: _Present | None) -> SampleLookahead:
+def _lookahead(state: LiveDashboard, flight: Flight, held: HeldLookahead, *, run: RunState) -> SampleLookahead:
     ceiling, in_flight, allowed = state.wiring.max_cells_in_flight, flight.out, flight.allowed
-    held = HeldLookahead(UNARMED) if standing is None else standing.lookahead
     depth, asked_abreast, _ = effective_lookahead(held.press, ceiling)
     pressed: LookaheadCells = "max" if ceiling > 1 and held.press.cells == "max" else depth
     abreast: LookaheadAbreast = asked_abreast if ceiling > 1 else 1
@@ -514,11 +465,7 @@ def _lookahead(state: LiveDashboard, flight: Flight, *, run: RunState, standing:
     window = min(ceiling, depth * (ceiling if abreast == "all" else abreast))
     affordable, most = flight.affordable, flight.most
     # Both verdicts read the depth and the gauge as just corrected.
-    held_by_money = (
-        affordable
-        if standing is not None and affordable is not None and in_flight + affordable < min(window, allowed)
-        else None
-    )
+    held_by_money = affordable if affordable is not None and in_flight + affordable < min(window, allowed) else None
     pick_max = max(1, min(ceiling, most)) if most > 0 else ceiling
     auto = held.press.auto
     auto_refusal: LookaheadShut | None = (
@@ -628,38 +575,49 @@ def _verify_offers(
     return offer
 
 
-def _serve(
-    state: LiveDashboard,
-    *,
-    hop: CycleHop,
-    run: RunState,
-    admission: RunAdmission,
-    meter: CeilingMeter,
-    run_limits: RunLimits,
-    standing: _Present | None,
-    stores: Stores,
-    held_series: str | None,
-    on: tuple[Compared, Callable[[ArmName], LineRate | None]],
-    spend: LedgerSpend,
-    ahead: list[ArmAt],
-) -> ServedDashboard:
-    """*standing* is ``None`` for a replay: the moment it folded, and nothing armed since;
-    *held_series* is the closed series' version its asker holds, which is not re-sent; *on* is what the line compares
-    on and an arm's rate there; *spend* is the cycle's money lines at that moment, its L4 inner runs' included."""
-    compared, rate_of = on
+def served_dashboard(
+    stores: Stores, hop: CycleHop, *, series: str | None = None, samples: frozenset[int] | None = None
+) -> ServedDashboard | WarmingDashboard:
+    """``series`` is the closed series' version the asker holds (`ServedDashboard.series_held`), which is not re-sent;
+    ``samples`` are the picked ones the line is compared on (`Compared`)."""
+    seat = stores.campaigns.campaign_cycle(hop)
+    campaign = seat.campaign
+    # The read's own join, never the checkout's: the campaign's refusal moves no ledger.
+    marks = run_marks(stores, campaign, {hop: stores.campaigns.live_cycle(hop).cycle_id})
+    run, admission = admissions(stores, campaign, marks)[hop]
+    state = stores.campaigns.state(hop, CycleState.dashboard)
+    if state is None:
+        return WarmingDashboard(
+            campaign_id=hop.campaign_id,
+            cycle_id=hop.cycle_id,
+            run_phase=run.run_phase,
+            producer=run.producer,
+            admission=admission,
+            stop=run.stop,
+        )
+    folded = stores.campaigns.run_limits(seat)
+    assert folded is not None, "a folded state stands on its wiring"
+    compared, rate_of = _on_pick(stores, seat, state, samples) if samples else _on_panel(state)
+    # The cycle's money lines, its L4 inner runs' included.
+    spend = stores.campaigns.spend(hop, LEDGER_SPEND)
+    limits = next_launch_limits(stores, seat, cycle_config(stores, seat).config, run, folded)
+    offshoot = rounds_remainder(stores, hop, limits)
+    caps, spent_count = armed_caps(stores, seat, limits=limits, run=run, rounds_closed=offshoot.rounds_closed)
+    verify_offer = _verify_offers(stores, seat)
     banked: dict[str, Any] = {name: getattr(state, name) for name in DashboardFacts.model_fields}
-    wiring, flight = state.wiring, state.flight
-    # A hold is read against the clock: a past moment has none, and a dead producer holds nothing.
+    wiring, flight, meter = state.wiring, state.flight, ceiling_meter(campaign.declaration.purpose)
+    live = run.producer.appending
+    if not live:
+        # A killed run never publishes its closing zero, so it would go on reporting calls out.
+        flight = flight.model_copy(update={"out": 0, "allowed": 0})
+    # A hold is read against the clock, and a dead producer holds nothing.
     banked["backpressure"] = None
     checks = state.checks
-    if standing is not None:
-        if not run.producer.appending:
-            # A killed run never publishes its closing zero, so it would go on reporting calls out.
-            flight = flight.model_copy(update={"out": 0, "allowed": 0})
-        if standing.orphaned:
-            checks = [check.orphaned() for check in checks]
-        elif (held := state.backpressure) is not None:
-            banked["backpressure"] = ServedBackpressure.at(held, standing.at)
+    # A pass still running on the ledger that no attached run and no paid pass's job scores.
+    if any(check.state == "running" for check in checks) and stores.campaigns.holder(hop) is None:
+        checks = [check.orphaned() for check in checks]
+    elif (held := state.backpressure) is not None:
+        banked["backpressure"] = ServedBackpressure.at(held, time.time())
     # The closed series' version, each part the version of an aggregate held, none a copy of a closed round: the
     # fold's count of closes and lines moving a closed arm's sends, the checks a closed arm carries (an orphaned one
     # among them), each closed round's bill, which a late bill on the account's book and an inner run's ledger move,
@@ -672,9 +630,7 @@ def _serve(
             compared.positions,
         ]
     )
-    elided = stamp == held_series
-    live = standing is not None and run.producer.appending
-    axis = _round_axis(state, live=live)
+    elided = stamp == series
     checked = {(check.kind, check.arm.key): check for check in checks}
     benched = {check.rows for check in checks if check.kind is MeasurementRole.BENCH}
     at = arms_at(stores, hop)
@@ -688,10 +644,9 @@ def _serve(
             address=arm.address,
             in_flight=not filed and arm.key in measuring,
             verify=checked.get((MeasurementRole.VERIFY, arm.key)),
-            verify_offer=None if standing is None else standing.verify_offer(row, spent),
+            verify_offer=verify_offer(row, spent),
             bench=checked.get((MeasurementRole.BENCH, arm.key)),
             spend=row.bill(spent, checks),
-            # A round in flight at the moment read has no file to fold, though it may hold one now.
             overlap=rate_of(arm) if filed else None,
         )
 
@@ -723,7 +678,7 @@ def _serve(
         measured_unit=wiring.measured_unit,
         defaults_drift=wiring.defaults_drift,
         backend_revision=wiring.backend_revision,
-        run_limits=run_limits,
+        run_limits=limits,
         campaign_id=hop.campaign_id,
         cycle_id=hop.cycle_id,
         run_phase=run.run_phase,
@@ -733,34 +688,31 @@ def _serve(
         stop=run.stop,
         compared=compared,
         bench_line_n=benched.pop() if len(benched) == 1 else None,
-        lookahead=_lookahead(state, flight, run=run, standing=standing),
+        lookahead=_lookahead(state, flight, stores.commands.book().lookahead(stores.campaigns.subject(hop)), run=run),
         spend_metered=MeteredSpend.of(spend.spend, meter),
         spend_by_round=SpendByRound.of(spend.by_round),
         metered_line=metered_line(
-            meter,
-            # A replay holds nothing: the bills it folded are its whole count.
-            count=SpendCount.of(spend.spend.metered(meter)) if standing is None else standing.spent,
-            cap=Budget() if standing is None else run_limits.budget,
-            purse=Budget() if standing is None else standing.purse or Budget(),
+            meter, count=spent_count, cap=limits.budget, purse=_purse(stores, hop, run) or Budget()
         ),
-        cap_lines=[]
-        if standing is None
-        else [
+        cap_lines=[
             line
-            for cap in standing.caps.caps
+            for cap in caps.caps
             if cap.count is not None and cap.armed is not None
             for line in cap.terminal_lines()
         ],
-        caps=_caps(run_limits, meter, asked=Budget(), used={}, count=None) if standing is None else standing.caps,
-        overshot=None if standing is None else ServedOvershoot.of(standing.overshot),
-        fork_remainder=None if standing is None else standing.fork_remainder,
+        caps=caps,
+        overshot=ServedOvershoot.of(
+            money_on(stores.charges.path).overshot.get(
+                stores.charges.held_on(stores.campaigns.ledger(hop)), NO_OVERSHOOT
+            )
+        ),
+        fork_remainder=offshoot,
         live=live,
         active=state.active if live else None,
         successor=run.successor,
         series_version=stamp,
         series_held=elided,
         line=line,
-        ahead=ahead,
         line_count=Figure(key="candidates", tone="quiet", label="Candidates", value=str(scored)),
         line_replayed=Figure(
             key="replayed",
@@ -773,88 +725,7 @@ def _serve(
         observed=None if observed is None else at(observed),
         selected=None if selected is None else at(selected),
         walk=_walk(state, live=live),
-        round_axis=axis,
+        round_axis=_round_axis(state, live=live),
         held_call=held_call(run.producer, state.waiting_on if live else None),
         said=run_said(state.error, run, state.rounds[-1].health if state.rounds else None, producer_row(run.producer)),
-    )
-
-
-def served_dashboard(
-    stores: Stores,
-    hop: CycleHop,
-    *,
-    at: int | None = None,
-    series: str | None = None,
-    samples: frozenset[int] | None = None,
-) -> ServedDashboard | WarmingDashboard:
-    """``at`` replays to that ledger offset: live ``run_phase`` and ``producer``, nothing armed;
-    ``series`` is the closed series' version the asker holds (`ServedDashboard.series_held`);
-    ``samples`` are the picked ones the line is compared on (`Compared`)."""
-    cycle_path = cycle_dir_for(stores.base_dir, hop)
-    seat = stores.campaigns.campaign_cycle(hop)
-    campaign = seat.campaign
-    # The read's own join, never the checkout's: the campaign's refusal moves no ledger.
-    marks = run_marks(stores, campaign, {hop: stores.campaigns.live_cycle(hop).cycle_id})
-    run, admission = admissions(stores, campaign, marks)[hop]
-    meter = ceiling_meter(campaign.declaration.purpose)
-
-    moment = None if at is None else Moment(CycleLayout(cycle_path).ledger, at)
-    state = stores.campaigns.state(hop, CycleState.dashboard, moment=moment)
-    if state is None:
-        return WarmingDashboard(
-            campaign_id=hop.campaign_id,
-            cycle_id=hop.cycle_id,
-            run_phase=run.run_phase,
-            producer=run.producer,
-            admission=admission,
-            stop=run.stop,
-        )
-    folded = stores.campaigns.run_limits(seat, offset=at)
-    assert folded is not None, "a folded state stands on its wiring"
-    on = _on_pick(stores, seat, state, samples, moment) if samples else _on_panel(state)
-    spend = stores.campaigns.spend(hop, LEDGER_SPEND, moment=moment)
-    if at is not None:
-        return _serve(
-            state,
-            hop=hop,
-            run=run,
-            admission=admission,
-            meter=meter,
-            run_limits=folded,
-            standing=None,
-            stores=stores,
-            held_series=series,
-            on=on,
-            spend=spend,
-            ahead=_ahead(stores, hop, state),
-        )
-    config = cycle_config(stores, seat).config
-    limits = next_launch_limits(stores, seat, config, run, folded)
-    remainder = rounds_remainder(stores, hop, limits)
-    caps, spent = armed_caps(stores, seat, limits=limits, run=run, rounds_closed=remainder.rounds_closed)
-    return _serve(
-        state,
-        hop=hop,
-        run=run,
-        admission=admission,
-        meter=meter,
-        run_limits=limits,
-        standing=_Present(
-            purse=_purse(stores, hop, run),
-            lookahead=stores.commands.book().lookahead(stores.campaigns.subject(hop)),
-            orphaned=any(check.state == "running" for check in state.checks) and stores.campaigns.holder(hop) is None,
-            fork_remainder=remainder,
-            caps=caps,
-            spent=spent,
-            overshot=money_on(stores.charges.path).overshot.get(
-                stores.charges.held_on(CycleLayout(cycle_path).ledger), NO_OVERSHOOT
-            ),
-            verify_offer=_verify_offers(stores, seat),
-            at=time.time(),
-        ),
-        stores=stores,
-        held_series=series,
-        on=on,
-        spend=spend,
-        ahead=[],
     )

@@ -43,7 +43,7 @@ from promptpotter.infrastructure.store.family_ray_queries import RayCursor, buil
 from promptpotter.infrastructure.store.io import Listening, make_dirs
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
 from promptpotter.infrastructure.store.lineage_queries import Family, iter_family_cycles
-from promptpotter.infrastructure.store.read_model import Moment, round_audits
+from promptpotter.infrastructure.store.read_model import round_audits
 from promptpotter.infrastructure.store.stores import Stores, inner_tree, resolve_cycle_path
 from promptpotter.shared.errors import BadRequestError, FileUnreadableError, NotFoundError
 
@@ -63,9 +63,6 @@ class ViewedCycle:
     @property
     def hop(self) -> CycleHop:
         return self.path[-1]
-
-    def moment(self, at: int | None) -> Moment | None:
-        return None if at is None else Moment(CycleLayout(self.dir).ledger, at)
 
 
 def _not_found(hop: CycleHop) -> NotFoundError:
@@ -97,16 +94,16 @@ class RoundView(StrictModel):
     unfiled: bool = Field(description="No file holds it yet: its arms stream in, with no election or headline.")
 
 
-def served_round(stores: Stores, hop: CycleHop, round_num: int, *, moment: Moment | None) -> RoundView | None:
+def served_round(stores: Stores, hop: CycleHop, round_num: int) -> RoundView | None:
     # One series: a round no file holds yet (the dashboard's `unfiled`) is the fold's, merged here.
-    state, held = stores.campaigns.state(hop, lambda s: (s.dashboard(), s.value().at(round_num).arms), moment=moment)
+    state, held = stores.campaigns.state(hop, lambda s: (s.dashboard(), s.value().at(round_num).arms))
     at = arms_at(stores, hop)
     if state is not None and state.unfiled() == round_num:
         live = [c.reading for c in state.current_round.candidates]
         candidates = [ServedArm.of(at(r.arm).address, r, held[r.arm.key].state, None) for r in live]
         return RoundView(round=round_num, election=None, candidates=candidates, headline=None, unfiled=True)
     evaluator = resolved(stores, stores.campaigns.campaign_cycle(hop)).evaluator
-    closed = closed_round(stores, hop, round_num, evaluator, moment=moment)
+    closed = closed_round(stores, hop, round_num, evaluator, moment=None)
     if closed is None:
         return None
     return RoundView(

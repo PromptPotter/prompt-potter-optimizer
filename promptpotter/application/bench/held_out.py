@@ -116,7 +116,7 @@ def verify_reading(
 def read_verify(stores: Stores, hop: CycleHop, banked: VerifyPass, evaluator: Evaluator) -> VerifyReading | None:
     """``None`` where its fresh cells read no scoreable sample: nothing to read beside the recorded measurement."""
     # A pass is read before it is banked, so it joins the walks whether or not the ledger holds it.
-    walks = line_walks(stores.campaigns.cycle_dir(hop), moment=None)
+    walks = line_walks(stores.campaigns.cycle_dir(hop))
     walks.setdefault(banked.arm.key, []).append(banked.walk())
 
     folded = LineCells(stores, walks, evaluator).sheet
