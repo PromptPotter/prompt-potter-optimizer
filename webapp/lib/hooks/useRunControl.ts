@@ -14,10 +14,12 @@ interface RunControl {
   pending: boolean;
   failure: CommandFailure | null;
   label: string;
+  // The press pays on another key than the campaign filed: its label says which, and is shown.
+  movesKey: boolean;
   noneReason: string | null;
   // The cycle's launch still in line; undefined where none is.
   waiting: MachineQueueEntry | undefined;
-  // served: `dash.stop`, and how the cycle's last claim ended (`refused_with`); null where none.
+  // served: `dash.stop`, and how a last launch that never started ended (`refused_with`); null where none.
   stopNote: string | null;
   refusedNote: string | null;
   // How the run this control last launched ended, said beside it: one at its cap ends as it opens.
@@ -55,7 +57,7 @@ export function useRunControl(budget: Budget = {}): RunControl | null {
   };
 
   // A resume's job claims its cycle at its ask, so a refusal on its END line is the cycle's last
-  // claim's, served to every tab and past a reload: as `refused_with`, history beside the offer it
+  // launch's, served to every tab and past a reload: as `refused_with`, history beside the offer it
   // never withholds, or, where the offer's own refusal says the same, by that refusal alone.
   const refused = admission?.refused_with ?? null;
   const refusedNote =
@@ -70,6 +72,7 @@ export function useRunControl(budget: Budget = {}): RunControl | null {
     pending: cmd.pending !== null || launch.sending !== null,
     failure: cmd.failure ?? launchFailure,
     label: admission?.label ?? "",
+    movesKey: admission?.payload.keys !== undefined,
     // No dashboard yet: a warming cycle's launch is already in flight.
     noneReason: admission === undefined ? "Starting up…" : refusalText(admission.refusal),
     waiting: queue?.find((q) => q.cycle && hopAddress(q.cycle) === address),

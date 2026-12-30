@@ -40,8 +40,8 @@ export function useCandidateBars(index: LineageIndex) {
 
   const every = useDevice("everyCandidate");
   const views = useMemo<CandidateBar[]>(
-    () => candidateBars({ index, viewedNode, line, every }),
-    [index, viewedNode, line, every],
+    () => candidateBars({ index, viewedNode, line, closed: history, every }),
+    [index, viewedNode, line, history, every],
   );
 
   return {

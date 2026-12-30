@@ -174,19 +174,8 @@ assert READING_STATE_INFO.keys() == set(ReadingState)
 LiftSide = Literal["above", "below", "spans"]
 
 
-class LiftSideInfo(NamedTuple):
-    tone: Tone
-    verdict: str
-
-
-#: A side's ink and verdict on every surface drawing a lift: one its test sets apart from zero is loud, else quiet.
-LIFT_SIDE_INFO: Worded[LiftSide, LiftSideInfo] = Worded(
-    {
-        "above": LiftSideInfo("success", "clears 0"),
-        "below": LiftSideInfo("danger", "clears 0"),
-        "spans": LiftSideInfo("quiet", "could not separate from its reference"),
-    }
-)
+#: A side's ink on every surface drawing a lift: one its test sets apart from zero is loud, else quiet.
+LIFT_SIDE_TONE: Worded[LiftSide, Tone] = Worded({"above": "success", "below": "danger", "spans": "quiet"})
 
 
 def instrument_of(dataset_hash: str, pipeline_params: PipelineParams | None) -> str:
@@ -579,8 +568,13 @@ class MeasuredLift(FrozenModel):
 
     @property
     def separated(self) -> bool:
-        """The lift's one verdict, never re-spelled by a reader."""
         return self.side != "spans"
+
+    @computed_field(description="SERVED: the one verdict's sentence, naming the test it is off.")  # type: ignore[prop-decorator]
+    @property
+    def verdict(self) -> str:
+        corrected = "" if self.family is None else ", Holm-corrected"
+        return f"{'' if self.separated else 'not '}separated by the {self.test}{corrected}"
 
     @model_validator(mode="after")
     def _one_population(self) -> Self:

@@ -56,7 +56,10 @@ export function useTimeLane(axis: PlotAxis) {
     const step = placed[i]?.step.last;
     if (!step || !viewed) return;
     if (step.parent !== rootKey) return navigate({ cycle: step.parent });
-    if (step.facts.offset === at) return navigate({ cycle: rootKey });
+    if (step.facts.offset === at) {
+      navigate({ cycle: rootKey });
+      return setViewKeys({ round: null, observe: null });
+    }
     const { node, round } = aboutStep(index, axis, step);
     // A step about neither moves the playhead alone: the pick stays.
     const picked = round === null ? candidate : null;

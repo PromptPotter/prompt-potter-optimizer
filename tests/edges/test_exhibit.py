@@ -16,7 +16,6 @@ from promptpotter.application import cycle_reads
 from promptpotter.application.caller import Caller
 from promptpotter.application.datasets.draft_campaign import new_draft
 from promptpotter.application.exhibit import exhibit_stores
-from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.read_params import CycleDashboardParams, CycleFilesParams
 from promptpotter.config import settings as settings_mod
 from promptpotter.domain.checkin_draft import DatasetBasis
@@ -68,14 +67,13 @@ def test_a_followers_exhibit_reads_the_exhibit_and_nothing_else_of_the_host(
     drafted = new_draft(slug="x", basis=DatasetBasis(dataset="x"), n_samples=1, sample_preview=[], headers=[])
     host.drafts.write_draft(drafted)
     assert cycle.folds(Caller(follower))[0].version == validator, "the host's draft moved it"
-    jobs = JobRegistry.attach(follower.jobs_dir)
-    fed = cycle_reads.feed_versions(follower, jobs)["store:exhibit"]
+    fed = cycle_reads.feed_versions(follower)["store:exhibit"]
     host.campaigns.append(other, PricedKeyRecord(priced_key="elsewhere"))
-    assert cycle_reads.feed_versions(follower, jobs)["store:exhibit"] == fed, (
+    assert cycle_reads.feed_versions(follower)["store:exhibit"] == fed, (
         "another host campaign's append moved the exhibit's subject"
     )
     host.campaigns.append(hop, PricedKeyRecord(priced_key="here"))
-    moved = cycle_reads.feed_versions(follower, jobs)["store:exhibit"]
+    moved = cycle_reads.feed_versions(follower)["store:exhibit"]
     assert moved.n > fed.n, "the exhibit's own append left its subject standing"
     # The inner tree key is flat: an address naming a private host cycle under the exhibit splices none of it in.
     inner = CycleHop(campaign_id="innerds__20260101-000000", cycle_id="inner-cycle-0")

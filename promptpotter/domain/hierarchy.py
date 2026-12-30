@@ -114,7 +114,7 @@ READ_ONLY = worded_refusal("read_only", "You read this run; acting on it is not 
 
 RUN_ACTION_WORDS: Worded[RunAction, str] = Worded({"pause": "Pause run", "resume": "Resume run", "start": "Start run"})
 #: How every surface words a cycle's last launch's refusal beside the offer it never withholds.
-REFUSED_WITH_WORDS: Worded[Literal["refused_with"], str] = Worded({"refused_with": "Last launch refused"})
+REFUSED_WITH_WORDS: Worded[Literal["refused_with"], str] = Worded({"refused_with": "Last launch did not run"})
 
 
 def _said(refusal: Refusal) -> dict[str, object]:
@@ -131,7 +131,7 @@ class RunAdmission(FrozenModel):
     payload: dict[str, dict[str, ActValue]] = Field(description="What the offered start or resume sends, as served.")
     stop_acts: tuple[NextAct, ...] = Field(description="Acts past the stop its reader files, `start-run` if admitted.")
     refused_with: Refusal | None = Field(
-        description="Last claim's end before any run, never a bar; null once claimed, or where `refusal` says the same."
+        description="Last launch's end before any run, never a bar; null once claimed, or where `refusal` says the same."
     )
 
     @staticmethod

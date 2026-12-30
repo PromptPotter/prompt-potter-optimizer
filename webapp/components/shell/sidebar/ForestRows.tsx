@@ -250,8 +250,8 @@ function CampaignNameRow({ node, row }: RowProps<"campaign_name">) {
   return (
     <Family row={row} className="origin-row">
       <span className="sidebar-tree-item origin-label">
-        <span className="sidebar-tree-name">
-          {node.campaignName}
+        <span className="sidebar-tree-name sidebar-tree-name-split">
+          <span className="ellipsis">{node.campaignName}</span>
           <span className="tag sidebar-tree-kind">{`${n} root${n === 1 ? "" : "s"}`}</span>
         </span>
       </span>
@@ -268,8 +268,8 @@ function OriginRow({ node, row }: RowProps<"origin">) {
           content={`${campaigns.length} campaigns start from this same specification (${rootCycleId}), so their origin scores pool.`}
           focusable
         >
-          <span className="sidebar-tree-name">
-            spec {label}
+          <span className="sidebar-tree-name sidebar-tree-name-split">
+            <span className="ellipsis">spec {label}</span>
             <span className="tag sidebar-tree-kind">{campaigns.length} runs</span>
           </span>
         </HoverCard>

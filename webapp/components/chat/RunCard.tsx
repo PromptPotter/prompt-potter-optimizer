@@ -13,7 +13,7 @@ export function RunCard() {
   const selfOptimization = shownData(useConnector())?.self_optimization ?? false;
 
   if (selfOptimization || !dash?.cycle_id) return null;
-  if (!isLive && dash.round_axis.completed.length === 0) return null;
+  if (!isLive && dash.rounds.length === 0) return null;
 
   return (
     <section className={cx("run-card", isLive && "is-live")} aria-label="This run">

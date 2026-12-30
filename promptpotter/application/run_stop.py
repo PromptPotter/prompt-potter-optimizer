@@ -103,8 +103,8 @@ def kept_end(rounds: Sequence[Round], end: RunEnd) -> RunEnd:
         return end
     if len(pick_line(rounds)) > 1:
         return end
-    arms = sum(len(rr.proposed) for rr in past)
-    said = f"{arms} arm(s) over {len(past)} closed round(s) past the origin, none elected"
+    tested = sum(rr.candidates_scored for rr in past)
+    said = f"{tested} candidate(s) tested over {len(past)} closed round(s) past the origin, none elected"
     return RunEnd(StopReason.NOTHING_KEPT, detail=f"{said} ({info.label.lower()})")
 
 

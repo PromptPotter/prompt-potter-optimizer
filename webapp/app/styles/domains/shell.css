@@ -71,7 +71,7 @@
 .act-menu-trigger[aria-expanded="true"]{color:var(--color-accent);background:var(--color-background-tint-active)}
 .act-menu-trigger:disabled{cursor:default;opacity:.5}
 .act-removes{color:var(--color-danger)}
-.act-failure{color:var(--color-danger);font-weight:700;font-size:var(--text-xs)}
+.act-failure{flex-basis:100%;color:var(--color-danger);font-weight:700;font-size:var(--text-xs)}
 .act-note{margin:var(--space-8) 0 0;font-family:var(--font-mono);font-size:var(--text-xs);color:var(--color-text-secondary);word-break:break-all}
 .sidebar-tree-filter{display:flex;flex-wrap:wrap;gap:var(--space-4);padding:0 var(--space-8) var(--space-8)}
 .sidebar-tree-filter-chip{padding:1px var(--space-8);background:transparent;border:1px solid var(--color-border);border-radius:var(--border-radius-lg);cursor:pointer;font-family:inherit;font-size:var(--text-xs);color:var(--color-text-secondary);line-height:1.5}
@@ -92,9 +92,9 @@
 /* `font-size` HERE, so `min-inline-size` resolves in the mark's own scale and a one-vendor row reserves exactly one mark. */
 .sidebar-tree-vendors{flex:0 0 auto;display:inline-flex;align-items:center;gap:2px;font-size:var(--text-xs);min-inline-size:1.2em;margin-inline-end:var(--space-6)}
 .sidebar-tree-sub-indent{padding-inline-start:calc(1.2em + var(--space-6))}
-.sidebar-tree-kind{display:inline-block;margin-left:var(--space-6);padding:0 var(--space-4);border-radius:3px;background:var(--color-background-secondary);font-weight:600;text-transform:uppercase;letter-spacing:0.04em;vertical-align:middle}
+.sidebar-tree-kind{display:inline-block;flex:none;margin-left:var(--space-6);padding:0 var(--space-4);border-radius:3px;background:var(--color-background-secondary);font-weight:600;text-transform:uppercase;letter-spacing:0.04em;vertical-align:middle}
 /* `:not(.selected)` on the hover is load-bearing, or hover grey paints over the accent and the row flashes deselected. */
-.sidebar-tree-family{display:flex;align-items:center;gap:2px;padding:0 var(--space-4);border-radius:var(--border-radius-md)}
+.sidebar-tree-family{display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding:0 var(--space-4);border-radius:var(--border-radius-md)}
 .sidebar-tree-family.pressable > .sidebar-tree-item{user-select:none}
 /* On touch a name keeps a finger's width beside its row's pin and menu. */
 @media (pointer:coarse){.sidebar-tree-family.pressable > .sidebar-tree-item{min-width:var(--touch-target-min)}}
