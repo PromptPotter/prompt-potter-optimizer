@@ -194,6 +194,8 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     // refused turn lands in review on the draft as served, its failure printed beside Start.
     const now = shownData(readResult(read("draft", { draft_id: id })));
     if (!now) return setPhase({ stage: "reopening" });
+    // Served on the draft, where it goes once what it asks for is there.
+    if (now.turn_refusal) resolving.clear();
     const turn = r.ok ? now.resolution : null;
     if (turn?.degraded_cause) say(turn.degraded_cause, "warn");
     say(turn?.last_resolution?.recap || now.draft.recap);
@@ -482,19 +484,21 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     const made = r.value.launches[0]?.hop;
     if (!alive() || !made) return;
     // The campaign stands, in line or running: the view moves onto it.
+    letGo();
+    navigate({ cycle: hopAddress(made) });
+  };
+
+  // The next check-in takes none of this one's lines.
+  const letGo = () => {
+    epoch.current += 1;
     setPhase({ stage: "idle" });
     setDraftId(null);
-    navigate({ cycle: hopAddress(made) });
+    threadKey.current = threads.checkinThreadKey(null);
   };
 
   const discarded = (id: string) => {
     threads.clear(threads.checkinThreadKey(id));
-    if (draftId === id) {
-      epoch.current += 1;
-      setPhase({ stage: "idle" });
-      setDraftId(null);
-      threadKey.current = threads.checkinThreadKey(null);
-    }
+    if (draftId === id) letGo();
     if (subjectRef.current === id) navigate({ draftId: null });
   };
 

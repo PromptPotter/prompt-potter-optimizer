@@ -8,14 +8,7 @@ from pydantic import BaseModel, Field
 
 from promptpotter.application.datasets.authored import DatasetDefinition
 from promptpotter.application.datasets.draft_campaign import draft_modes, mode_exclusions
-from promptpotter.application.datasets.origin_readiness import (
-    CHECKLIST_FIELDS,
-    SETUP_STEP_TITLES,
-    FieldGap,
-    OriginReadiness,
-    column_gaps,
-)
-from promptpotter.application.jobs.launcher.admission import refuse_money, sends_on
+from promptpotter.application.datasets.origin_readiness import CHECKLIST_FIELDS, FieldGap, OriginReadiness, column_gaps
 from promptpotter.application.optimizer_manifest import checkin_manifest, seat_place
 from promptpotter.application.pipeline_resolve import (
     Resolution,
@@ -25,7 +18,6 @@ from promptpotter.application.pipeline_resolve import (
     unrunnable_refusal,
 )
 from promptpotter.application.pipeline_responses import CampaignPipelineResponse, resolve_pipeline_for_draft
-from promptpotter.application.preflight import refuse_off_tier, route_refusal, unpriced_refusal
 from promptpotter.application.scoring.formula.compiler import own_parts
 from promptpotter.application.scoring.formula.matchers import FIELD_SHARE, FIELD_VERDICTS, fitting_texts
 from promptpotter.connectors import upload_choices
@@ -41,7 +33,6 @@ from promptpotter.domain.checkin_draft import (
 )
 from promptpotter.domain.draft_edit import EditDraftPatch
 from promptpotter.domain.layer_fold import Layer
-from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.money_text import budget_text
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
@@ -141,7 +132,6 @@ class DraftCampaignWire(StrictModel):
     mode: str | None = Field(description="The mode whose steps are `active_steps`; null where none matches.")
     dependencies: list[DraftDependency]
     readiness: OriginReadiness = Field(description="The server's mint gate, recomputed per read.")
-    launch_refusal: Refusal | None = Field(description="Start's refusal at the declared budget; null if it admits.")
     recap: str = Field(description="One plain sentence restating what this draft would run.")
     setup: dict[SetupStep, list[SetupRow | SetupGroup]] = Field(description="The settings of each step that has some.")
     graders: list[str] = Field(description="The texts its rows may be graded by, the `fitness` part's pick list.")
@@ -263,15 +253,6 @@ def origin_readiness(draft: DraftFile, pipeline: Resolution) -> OriginReadiness:
                 + (" (proposed — confirm or correct)." if proposed else ""),
             )
         )
-    gaps += [
-        FieldGap.of(
-            f"node.{node.name}.model",
-            "unset",
-            f"Set the model for LLM node {node.name!r} in the {SETUP_STEP_TITLES[SetupStep.PIPELINE]} step.",
-        )
-        for node in pipeline.chain.nodes
-        if node.is_llm and not pipeline.params.node(node.name).model
-    ]
     return OriginReadiness(gaps=tuple(gaps))
 
 
@@ -297,17 +278,6 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         PipelineMode(name=name, steps=steps, pickable=upload or mode_exclusions(pipeline.declared, steps) is not None)
         for name, steps in draft_modes(served.over({})).items()
     ]
-    # What its Start is refused for, off the draft alone: run init's, its mint's routes', then its money.
-    unrunnable = unrunnable_refusal(pipeline, draft.dataset_name, source.dataset)
-    refused: PotterError | None = (
-        unrunnable or route_refusal(pipeline) or unpriced_refusal(pipeline, draft.start.budget)
-    )
-    if refused is None:
-        try:
-            refuse_off_tier(pipeline, None, stores)
-            refuse_money(stores, [LaunchAsk(None, None, config.optimization.budget, sends_on(stores, pipeline))])
-        except PotterError as barred:
-            refused = barred
     sources = ", ".join(sorted(n.name for n in pipeline.chain.running_nodes if n.role == NodeRole.CANDIDATE_SOURCE))
     return DraftCampaignWire(
         draft_id=draft.draft_id,
@@ -335,7 +305,6 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         else [],
         readiness=origin_readiness(draft, pipeline),
         proposals=row_proposals(draft, pipeline),
-        launch_refusal=None if refused is None else Refusal.of(refused),
         recap=_recap(draft, served.connector.name, config),
         setup=setup_rows(
             draft,
@@ -400,7 +369,7 @@ def _row(at: str, title: str, value: object, *, off: type[BaseModel] | None = No
 def setup_rows(
     draft: DraftFile, config: CampaignConfig, *, below: Container[str], stated: bool | None, paid_by: SetupGroup
 ) -> dict[SetupStep, list[SetupRow | SetupGroup]]:
-    """*config*: what the draft resolves to; its budget is the declared ceiling a blank launch cap leaves binding.
+    """*config*: what the draft resolves to; its budget is the declared ceiling this launch's own caps lie over.
     *below*: the evaluator parts a layer under the draft writes, which show through where the draft's own text drops.
     *stated*: what a saved dataset's definition says of its answers, which a blank leaves standing."""
     declared, launch = config.optimization.budget, draft.start.budget.model_dump(mode="json")
@@ -411,12 +380,10 @@ def setup_rows(
         return _row(f"column_{key}", title, value, options=list(draft.headers), description=unsaid)
 
     # What a blank launch cap leaves binding: the declared ceiling, else the account's allowance.
-    money = (
-        "your account's allowance"
-        if declared.usd is None and declared.tokens is None
-        else f"the campaign's {budget_text(declared)} ceiling"
-    )
-    rounds = declared.rounds
+    bound, money = declared.over(draft.start.budget), "your account's allowance"
+    if declared.usd is not None or declared.tokens is not None:
+        money = f"the campaign's {budget_text(declared)} ceiling"
+    rounds = bound.rounds
     over = "with no rounds cap" if rounds is None else f"over {'1 round' if rounds == 1 else f'up to {rounds} rounds'}"
     longest = EditDraftPatch.model_json_schema()["properties"]["slug"]["anyOf"][0]["maxLength"]
     fixed, said = draft.fixed_answers, "" if stated is None else f"{str(stated).lower()} in the dataset"
@@ -434,7 +401,7 @@ def setup_rows(
         paid_by,
     ]
     if isinstance(draft.basis, UploadBasis):
-        said = "The search never reads them. Grading on them is a press of its own, so a start costs nothing more."
+        said = "The search never reads them. The run asks them of its start prompt and its winner, out of its budget."
         at, split = "config.dataset_split.bench", config.dataset_split
         title = "Rows kept for the final check"
         campaign.append(_row(at, title, split.bench, off=type(split), required=True, description=said))
@@ -442,7 +409,9 @@ def setup_rows(
         _row(f"start.budget.{axis}", cap.title, launch.get(axis), off=Budget, unit=cap.unit, scale=cap.scale)
         for axis, cap in CAP_AXIS_INFO.items()
     ]
-    said = f"Left blank, {money} binds this launch, {over}."
+    typed = draft.start.budget.usd is not None or draft.start.budget.tokens is not None
+    each = "Each root" if len(draft.start.roots) > 1 else "This launch"
+    said = f"{each} is capped at {budget_text(bound)}" if typed else f"Left blank, {money} binds this launch"
     # One text field per part the knob names and each the draft lays beside them; adding a part or moving the knob is
     # `--set`'s and REST's (B18).
     roles: dict[str, list[str]] = {}
@@ -461,7 +430,7 @@ def setup_rows(
         SetupStep.SCORING: [SetupGroup(title="This campaign", rows=parts)],
         SetupStep.RUN: [
             SetupGroup(title="This campaign", rows=campaign),
-            SetupGroup(title="This launch only", description=said, rows=caps),
+            SetupGroup(title="This launch only", description=f"{said}, {over}.", rows=caps),
         ],
     }
 

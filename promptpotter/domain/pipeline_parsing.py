@@ -33,7 +33,7 @@ from promptpotter.domain.pipeline_schema import (
     typed_arm,
 )
 from promptpotter.domain.search_point import missing_template_vars
-from promptpotter.shared.errors import REFUSED_BY, InputAuthor
+from promptpotter.shared.errors import REFUSED_BY, InputAuthor, PlainAct
 
 # Typed, not inferred from a value: the call keys, the prompt fields and the output contract, which
 # must resolve on a node declaring NO schema.
@@ -79,8 +79,8 @@ def strip_lone_surrogates(obj: Any) -> Any:
     return obj
 
 
-def _refuse(message: str, *, author: InputAuthor, **details: Any) -> NoReturn:
-    raise REFUSED_BY[author](message, code="pipeline_config_invalid", details=details)
+def _refuse(message: str, *, author: InputAuthor, acts: tuple[PlainAct, ...] = (), **details: Any) -> NoReturn:
+    raise REFUSED_BY[author](message, code="pipeline_config_invalid", details=details, next_acts=acts)
 
 
 def _block(value: object, where: str, *, author: InputAuthor) -> Mapping[str, Any]:
@@ -590,13 +590,12 @@ def refuse_unplaced_variables(node: PipelineNode, rendered: str, *, dataset: str
         )
 
 
-def refuse_unowned_models(params: PipelineParams, schema: PipelineSchema, *, dataset: str) -> None:
-    """The dataset owns its task model, never the backend default."""
+def refuse_unowned_models(params: PipelineParams, schema: PipelineSchema) -> None:
+    """A model is named by its dataset or its setup, never the backend's default."""
     for node in schema.running_nodes:
         if node.is_llm and not params.node(node.name).model:
             _refuse(
-                f"dataset {dataset!r}: LLM node {node.name!r} has no owned model. "
-                f"Declare it in the dataset's dataset.yaml::pipeline.nodes.{node.name}.config.model "
-                f"— the dataset owns its task model, never the backend default.",
+                f"LLM node {node.name!r} has no model: one has to be named.",
                 author=InputAuthor.OPERATOR,
+                acts=(PlainAct(field=f"config.pipeline_overlay.{node.name}.model", value="MODEL"),),
             )

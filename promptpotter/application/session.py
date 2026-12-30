@@ -247,12 +247,7 @@ class Session(Launch):
 
 
 def run_stop_record(
-    session: Session,
-    end: RunEnd,
-    *,
-    job_id: str | None,
-    kept: MeterAmount = NOTHING_METERED,
-    resume_holds: MeterAmount | None = None,
+    session: Session, end: RunEnd, *, job_id: str | None, kept: MeterAmount = NOTHING_METERED
 ) -> RunPhaseRecord:
     """A run's stop as *end* words it on *session*'s books: a pause a ledger asked names its own
     cause and words; else a self-pause's row (`SELF_PAUSE_CAUSE`), else the end's, a ceiling's beside the cap that
@@ -271,7 +266,6 @@ def run_stop_record(
         campaign=campaign,
         cap=Budget(usd=budget.usd, tokens=budget.tokens),
         purse=Budget() if held is None else held.bound.capping,
-        resume_holds=resume_holds,
     )
     cause, detail = end.cause, end.detail
     if end.reason in (StopReason.SPEND_BUDGET, StopReason.TOKEN_BUDGET):

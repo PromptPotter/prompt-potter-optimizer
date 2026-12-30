@@ -22,7 +22,6 @@ from promptpotter.domain.records.money import (
     TokenUsageRecord,
 )
 from promptpotter.domain.spend import (
-    METER_KINDS,
     NESTED_NODE_PREFIX,
     NO_BILLS,
     NOTHING,
@@ -169,16 +168,16 @@ class Money(NamedTuple):
     def drew(self, job: str, meter: CeilingMeter) -> Amount:
         return self.drawn.get(job, Spend()).metered(meter).at_bound
 
-    def out(self, job: str, meter: CeilingMeter) -> Amount:
-        """What the calls and cells out under *job* hold of what *meter* counts."""
-        calls = (h for h in self.open.values() if h.parent == job and h.resource in METER_KINDS[meter])
+    def out(self, job: str) -> Amount:
+        """What the calls and cells out under *job* hold."""
+        calls = (h for h in self.open.values() if h.parent == job and h.resource is not None)
         return reduce(Amount.plus, (self.kept(call, host=False) for call in calls), NOTHING)
 
     def promised(self, campaign: str, meter: CeilingMeter, *, but: Collection[str]) -> Amount:
         """What each run on *campaign* but those *but* names still holds of its ceiling: its purse less what it drew,
         never under its calls out, which are all a run with no purse holds."""
         runs = ((job, claim.bound) for job, claim in self.runs(campaign).items() if job not in but)
-        each = (own.as_amount.less(self.drew(job, meter)).floored(self.out(job, meter)) for job, own in runs)
+        each = (own.as_amount.less(self.drew(job, meter)).floored(self.out(job)) for job, own in runs)
         return reduce(Amount.plus, each, NOTHING)
 
     def brought(self, campaign: str, meter: CeilingMeter) -> Amount:
@@ -188,7 +187,7 @@ class Money(NamedTuple):
         added = NOTHING
         for job, purse in self.purses.items():
             if (purse.ledger or "").startswith(f"{campaign}/"):
-                each = zip(purse.bound.as_amount, self.drew(job, meter).plus(self.out(job, meter)), strict=True)
+                each = zip(purse.bound.as_amount, self.drew(job, meter).plus(self.out(job)), strict=True)
                 runs = purse.hold_id in self.open
                 own = (0 if b == math.inf else b if runs else min(b, drew) for b, drew in each)
                 added = added.plus(Amount(*own))

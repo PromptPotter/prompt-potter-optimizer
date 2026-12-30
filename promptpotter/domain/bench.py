@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING, Literal, NamedTuple, Self, get_args
 from pydantic import Field, computed_field, model_validator
 
 from promptpotter.domain.bank import Sample, sample_key
+from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.paired_reading import (
     READING_STATE_INFO,
     ArmName,
@@ -155,8 +156,8 @@ def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) ->
 
 BenchSubject = Literal["origin", "selected"]
 
-# `manual`: only when asked (`held-out`); `at_end`: the origin at launch, the selection at the end;
-# `every_adoption`: as `at_end`, the end grading every selection the line adopted.
+# `manual`: both passes set aside, neither sent until asked (`held-out`); `at_end`: the origin at launch, the
+# selection at the end; `every_adoption`: as `at_end`, the end grading every selection the line adopted.
 BenchTrigger = Literal["manual", "at_end", "every_adoption"]
 
 
@@ -349,9 +350,47 @@ def unread_bench(state: ReadingState) -> Said:
     return Said(key="bench", tone=tone, label="bench", value=info.label, detail=info.sentence)
 
 
-def held_out_command(campaign_id: str) -> str:
-    """The verb that asks for *campaign_id*'s held-out pass, as a terminal types it."""
-    return f"held-out --campaign {campaign_id}"
+type RaisedLimit = Literal["usd", "tokens", "rounds", "wall_clock_s"]
+
+
+class RaisedLimitInfo(NamedTuple):
+    flag: str
+    label: str
+
+
+#: Each limit a run may have ended on, as a terminal and a box ask for a higher one.
+RAISED_LIMIT_INFO: Worded[RaisedLimit, RaisedLimitInfo] = Worded(
+    {
+        "usd": RaisedLimitInfo("--max-usd USD", "New limit in dollars, what it already spent included"),
+        "tokens": RaisedLimitInfo("--max-tokens N", "New limit in tokens, what it already used included"),
+        "rounds": RaisedLimitInfo("--max-rounds N", "New limit in rounds, those it already ran included"),
+        "wall_clock_s": RaisedLimitInfo("--max-wall-clock S", "New limit in seconds, for the next launch"),
+    }
+)
+assert RAISED_LIMIT_INFO.keys() == set(get_args(RaisedLimit.__value__))
+
+
+class BenchOffer(FrozenModel):
+    """A final test an ended line was not sent, waiting for its answer: run it, raise the limit, or skip it."""
+
+    usd: float | None = Field(description="Expected, at what the run measured a cell cost; null where nothing says.")
+    compared: bool = Field(description="A comparison's root, whose price is its own alone.")
+    raises: RaisedLimit = Field(description="The limit the run ended on, dollars where it ended on none.")
+
+    @property
+    def said(self) -> str:
+        """The offer in one line, every surface's."""
+        test = "The final test of this root" if self.compared else "The final test"
+        costs = "has no known price" if self.usd is None else f"costs about {usd_text(self.usd)}"
+        return f"{test} {costs} and is sent only if you ask."
+
+    def commands(self, campaign_id: str) -> str:
+        """The three answers, each as a terminal types it."""
+        potter, on = "python -m promptpotter", f"--campaign {campaign_id}"
+        return (
+            f"Run the test: `{potter} held-out {on}`. Raise the limit and search on: "
+            f"`{potter} resume {on} {RAISED_LIMIT_INFO[self.raises].flag}`. Skip the test: `{potter} held-out {on} --skip`."
+        )
 
 
 class BenchScore(FrozenModel):
@@ -359,6 +398,7 @@ class BenchScore(FrozenModel):
     campaign's bench stands, and whether asking for its pass would be admitted."""
 
     refusal: PassRefusal | None = Field(description="Why its pass cannot be asked for now; null where it can.")
+    offer: BenchOffer | None = Field(description="The test it ended without, unanswered; null once run or skipped.")
     bench_size: int
     evaluator_id: str = Field(description="The grader every number here was read under; another grader re-reads.")
     subject: BenchSubject | None = Field(description="Whose pass `state` names, where one pass decides it.")
@@ -380,6 +420,11 @@ class BenchScore(FrozenModel):
     def lift_per_usd_text(self) -> str | None:
         per, pair = self.cost.lift_per_usd, self.vs_origin
         return None if per is None or not isinstance(pair, ReadPair) else lift_text(per, pair.headline.measurand.unit)
+
+    @property
+    def waits(self) -> bool:
+        """Its final test is offered, to a reader who may answer now."""
+        return self.offer is not None and self.refusal is None
 
     @model_validator(mode="after")
     def _reads_where_both_passes_do(self) -> Self:
@@ -415,15 +460,17 @@ def bench_said(bench: BenchScore, campaign_id: str) -> Said:
             detail=f"lift {' · '.join(lifts) or '—'}; origin → {pick.graded_text}, {pick.n} of {bench.bench_size} rows",
         )
     refused = "" if bench.refusal is None else PASS_REFUSAL_INFO[bench.refusal]
-    ask = f"`python -m promptpotter {held_out_command(campaign_id)}`"
+    ask = f"`python -m promptpotter held-out --campaign {campaign_id}`"
     if bench.refusal is PassRefusal.IN_FLIGHT:
         value, detail = "running", refused
     elif bench.state is ReadingState.PENDING:
         value, detail = "comes at the end", "The run grades it when it ends."
         detail += f" To have it now: {ask}." if bench.refusal is None else ""
-    elif bench.state is ReadingState.NOT_ASKED:
+    elif bench.state in (ReadingState.NOT_ASKED, ReadingState.SKIPPED):
         never = bench.refusal in (PassRefusal.INNER, PassRefusal.READ_ONLY)
-        value, detail = "not asked for", f"{'' if never else f'Ask for it: {ask}. '}{refused}".strip()
+        value, detail = "not tested on unseen rows", f"{'' if never else f'Ask for it: {ask}. '}{refused}".strip()
+        if bench.offer is not None and bench.waits:
+            detail = f"{bench.offer.said} {bench.offer.commands(campaign_id)}"
     else:
         return unread_bench(bench.state)
     return Said(key="bench", tone="quiet", label="bench", value=value, detail=detail)

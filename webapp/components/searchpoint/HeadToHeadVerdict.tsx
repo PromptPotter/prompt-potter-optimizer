@@ -59,7 +59,7 @@ export function HeadToHeadVerdict({ h2h, evaluatorId }: { h2h: HeadToHead; evalu
 function BenchLevel({ row }: { row: HeadToHeadRow }) {
   const { bench } = row;
   const s = bench.selected;
-  if (s === null) return <span title={row.bench_said.detail ?? undefined}>{PLACEHOLDER}</span>;
+  if (s === null) return <span title={row.bench_said.detail ?? undefined}>{row.bench_said.value ?? PLACEHOLDER}</span>;
   return (
     <span>
       {s.level?.point ?? PLACEHOLDER}{" "}
