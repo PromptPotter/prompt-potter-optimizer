@@ -1,7 +1,8 @@
 """Parent choice and recombination, any manifest's to name: what one optimizer built, every other uses."""
 
 import random
-from collections.abc import Callable, Sequence
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
 from typing import Annotated, ClassVar, Literal, NamedTuple
 
 from pydantic import Field
@@ -25,7 +26,7 @@ from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, VariationMode
 from promptpotter.domain.phase_acts import Coupling
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
-from promptpotter.domain.pool import BlockPool, PoolEntry
+from promptpotter.domain.pool import BlockPool, PoolEntry, asked
 from promptpotter.domain.round import OptimizerFact, walked_labels
 from promptpotter.domain.strict_model import StrictModel
 
@@ -52,6 +53,14 @@ class MatingKnobs(StrictModel):
                 k.donor_from == "block_pool" and k.offspring > 0 and not f.selection.in_play(BlockPool)
             ),
         ),
+        Coupling(
+            name="left_empty_without_blocks",
+            knobs=("left_empty", "donor_from"),
+            relation="left_empty weighs the places a donor drawn from `block_pool` fills.",
+            consequence="the donor is an individual, so no place is laid and the setting is inert.",
+            severity="inert",
+            predicate=lambda k, _: k.left_empty < 1 and k.donor_from != "block_pool",
+        ),
     )
 
     offspring: Annotated[int, Knob(Estimand.SEARCH)] = Field(
@@ -73,6 +82,14 @@ class MatingKnobs(StrictModel):
         ge=1,
         description="The most blocks of one field a donor drawn from `block_pool` joins, in the order "
         "the run's seed draws them.",
+    )
+    left_empty: Annotated[float, Knob(Estimand.SEARCH)] = Field(
+        ge=0,
+        le=1,
+        description="Lays a set out instead of improving a prompt, where `donor_from` is `block_pool`: each child is "
+        "the start's prompt, whose every open field has `blocks_per_field` places, each left empty with this "
+        "probability, else given the block with the fewest answers so far, never one block twice in a field; the run's "
+        "seed breaks ties and orders them. How an answer came out is never read. 1 lays nothing out: a donor gives a minority of the fields.",
     )
     tournament: Annotated[int, Knob(Estimand.SEARCH)] = Field(
         ge=1,
@@ -110,7 +127,8 @@ class Mating(optimizer_contract.Proposer):
         if knobs.offspring == 0:
             return proposals
         lineage = ctx.read(Lineage)
-        mains = list(lineage.population)
+        lays = knobs.donor_from == "block_pool" and knobs.left_empty < 1
+        mains = [lineage.origin] if lays else list(lineage.population)
         donors = list(lineage.population if knobs.donor_from == "population" else lineage.measured)
 
         levels = lineage.lift_levels
@@ -125,12 +143,20 @@ class Mating(optimizer_contract.Proposer):
         labels = {seed.id: f"seed {n}" for n, seed in enumerate(mains, 1)} | walked_labels(lineage.rounds)
         children, target = ctx.read(Children), ctx.read(Target)
         out = list(proposals.proposals)
+        answers = Counter[str]()
+        if lays:
+            pool = dict.fromkeys(block for node in target.schema.prompt_nodes() for block in target.pool_blocks(node))
+            answers.update({block.id: block.answers for block in asked(pool, lineage.rounds)})
+        # What a block drawn this round is about to be asked: as many rows as an arm of the last round.
+        due = max((fold.walked for fold in lineage.rounds[-1].folds.values()), default=1)
         for _ in range(knobs.offspring if mains else 0):
             main = _fittest(rng.sample(mains, min(knobs.tournament, len(mains))), by)
             said = f"crossover of {labels[main.id]}, donor "
             if knobs.donor_from == "block_pool":
-                if given := drawn_blocks(main, target, knobs.blocks_per_field, rng):
-                    took = ", ".join(dict.fromkeys(block.id for blocks in given.values() for block in blocks))
+                if given := drawn_blocks(main, target, knobs, rng, answers):
+                    ids = dict.fromkeys(block.id for blocks in given.values() for block in blocks)
+                    answers.update(dict.fromkeys(ids, due))
+                    took = ", ".join(ids)
                     texts = {locus: _joined(blocks) for locus, blocks in given.items()}
                     out.append(children.child([main], prompt_loci=texts, changes_description=said + took))
             elif rivals := [donor for donor in donors if donor.id != main.id]:
@@ -144,16 +170,24 @@ def _joined(blocks: Sequence[PoolEntry]) -> str:
 
 
 def drawn_blocks(
-    main: OptSearchPoint, target: Target, per_field: int, rng: random.Random
+    main: OptSearchPoint, target: Target, knobs: MatingKnobs, rng: random.Random, answers: Mapping[str, int]
 ) -> dict[Locus, list[PoolEntry]]:
-    """What a donor of blocks gives *main*: for each open prompt field 1 to *per_field* of the pool's, any number alike
-    likely, and of the fields that differ `donor_take`'s minority. None that its node would be refused for."""
+    """What a donor of blocks gives *main*: for each open prompt field 1 to `blocks_per_field` of the pool's, any number
+    alike likely, and of the fields that differ `donor_take`'s minority; under `left_empty`, in every field the places
+    it fills, by the fewest *answers*. None that its node would be refused for."""
     drawn, stands = {}, main.loci()
     for node in target.schema.prompt_nodes():
         for locus in (Locus(node.name, field) for field in node.open_prompt_fields):
             fits = [block for block in target.pool_blocks(node) if block.field == locus.key]
-            if held := [b for b in fits if not target.schema.drops_name(node.name, stands.get(locus), b.text)]:
-                drawn[locus] = rng.sample(held, rng.randint(1, min(per_field, len(held))))
+            if not (held := [b for b in fits if not target.schema.drops_name(node.name, stands.get(locus), b.text)]):
+                continue
+            if knobs.left_empty == 1:
+                drawn[locus] = rng.sample(held, rng.randint(1, min(knobs.blocks_per_field, len(held))))
+            elif places := sum(rng.random() >= knobs.left_empty for _ in range(knobs.blocks_per_field)):
+                fewest = sorted(rng.sample(held, len(held)), key=lambda b: answers[b.id])[:places]
+                drawn[locus] = rng.sample(fewest, len(fewest))
+    if knobs.left_empty < 1:
+        return drawn
     differing = [locus for locus, blocks in drawn.items() if stands.get(locus) != _joined(blocks)]
     return {locus: drawn[locus] for locus in donor_take(differing, rng)}
 

@@ -17,7 +17,8 @@ class BlockPoolKnobs(StrictModel):
         description="The prompt blocks L1 is shown and `mating` may draw a donor of, as paths. Of the phrasings earlier "
         "runs measured as a lift on this answer space: `*` for every campaign of the account, a campaign's id or name, "
         "`<campaign>/<field>`, or one phrasing's id. Of a set of blocks handed to a check-in: the name its file is kept "
-        "under (its SHA-256 and extension), `<file>/<field>`, or `<file>/<block id>`. None opens no other campaign and shows nothing. Read once, where a start or a fork names it; a path keeping "
+        "under (its SHA-256 and extension), `<file>/<field>`, or `<file>/<block id>`; `<campaign>/asked` "
+        "counts what that campaign asked of them, on any dataset, for `mating.left_empty`. None opens no other campaign and shows nothing. Read once, where a start or a fork names it; a path keeping "
         "nothing, or a campaign that cannot be read, is refused before anything is made."
     )
 
