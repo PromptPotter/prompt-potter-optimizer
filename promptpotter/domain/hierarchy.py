@@ -9,7 +9,7 @@ from promptpotter.domain.bench import BenchScore
 from promptpotter.domain.campaign import CampaignRunsWith, LifecycleStatus
 from promptpotter.domain.campaign_config import ConfigPatch
 from promptpotter.domain.command_kinds import INNER_LAUNCH_REFUSAL, CommandKind, NextAct, RunAction, acts_filed
-from promptpotter.domain.command_payloads import Act, ForkCyclePayload
+from promptpotter.domain.command_payloads import Act, OpenForkDraftPayload
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus
 from promptpotter.domain.cycle_paths import CyclePath
 from promptpotter.domain.fork import ForkDirection, ForkSpec, ForkTrigger
@@ -274,11 +274,6 @@ class CycleDeep(FrozenModel):
     )
     origin: str | None = Field(description="The round-0 arm its standing pairs against; null on a branch cut before.")
     from_candidate: str | None = Field(description="The candidate a fork hangs from, if its line ran it, or null.")
-    rests_on: list[str] | None = Field(
-        description="The closure, by address, of the candidate the run hangs from (a fork's from-candidate, an inner "
-        "run's host): an edit to any of them leaves its numbers describing a setup nothing would run. Empty on a "
-        "root no candidate produced; null where its record names a producer this read does not hold: unknown."
-    )
     unreadable_inner: list[UnreadableEntry] = Field(
         description="Inner campaigns under it whose manifest or ledger is unreadable."
     )
@@ -300,8 +295,8 @@ class LensFork(FrozenModel):
     round: int = Field(description="The first round the re-reading decides otherwise, or dims, else the next round.")
     parts: bool = Field(description="The re-reading parts from the record at `round`.")
     lede: Said = Field(description="Where they part, then what applying the lens keeps, or why no fork applies it.")
-    press: ForkCyclePayload | None = Field(
-        description="The `fork-cycle` press laying the lens's evaluator part from `round` on the full bank, "
+    press: OpenForkDraftPayload | None = Field(
+        description="The `open-fork-draft` press laying the lens's evaluator part from `round` on the full bank, "
         "posted as served; null where no fork carries this read, for the reason `lede` gives."
     )
 
@@ -311,7 +306,7 @@ class LensFork(FrozenModel):
     ) -> LensFork:
         """The cut at *round_* of the cycle at *path*, its press laying the *lensed* evaluator part from it, unless no
         round is kept (its optimizer was edited since round 0) or a `LensForkBar` stands, which the lede then says.
-        *replays*: the rounds were sent under the reply form the part asks (`launching.py::fork_lay`)."""
+        *replays*: the rounds were sent under the reply form the part asks (`fork_draft.py::fork_lay`)."""
         way: LensForkWay = "held" if not parts else "parts" if round_ else "none_kept"
         bars: dict[LensForkBar, bool] = {"inner": len(path) > 1, "no_part": lensed is None, "other_reply": not replays}
         bar = next((why for why, stands in bars.items() if stands), None)
@@ -323,7 +318,7 @@ class LensFork(FrozenModel):
         if bar is None and way != "none_kept":
             assert lensed is not None, "a lens laying no part is barred"
             start = CycleStart(config=ConfigPatch(evaluator=dict([lensed])))
-            press = ForkCyclePayload(address=path[0].address, round=round_, start=start, keep_rounds=True)
+            press = OpenForkDraftPayload(address=path[0].address, round=round_, start=start, keep_rounds=True)
         lede = Said(key=f"lens_fork_{way}", tone="quiet", label=label, value=value, sub=sub)
         return cls(round=round_, parts=parts, lede=lede, press=press)
 
@@ -438,11 +433,6 @@ class CandidateFacts(FrozenModel):
     main_line: list[MainLineStep] = Field(description="The line to it, origin first, read off crowns.")
     descends_from: str | None = Field(description="Its main parent, last measured before it; null at an origin.")
     donor: str | None = Field(description="Its crossover donor, last measured before it; null without one.")
-    rests_on: list[str] | None = Field(
-        description="Every candidate its numbers rest on, by address: itself, then its main parent's closure, its "
-        "donor's and its cycle's. An edit to any of them leaves its numbers describing a setup nothing would run; "
-        "null is unknown (a producer this read does not hold)."
-    )
     donor_note: str | None = Field(
         description="SERVED: the loci the donor gave and none later rewrote, worded; null without a donor."
     )

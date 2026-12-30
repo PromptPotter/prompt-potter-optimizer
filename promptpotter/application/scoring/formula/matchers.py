@@ -649,9 +649,10 @@ FUNCTIONS = Registry(
 )
 
 
-def fitting_texts(truths: Sequence[str]) -> list[str]:
-    """The `fitness` texts a bank of *truths* may be scored by, in declaration order: each row whose gold every truth is,
-    or that reads no gold text (`AnswerContract.grades`), under the `FIELD_SHARE` where none grades object golds."""
+def fitting_texts(bank: Bank | None) -> list[str]:
+    """The `fitness` texts *bank* may be scored by, in declaration order: each row whose gold its every truth is, or
+    that reads no gold text (`AnswerContract.grades`), under the `FIELD_SHARE` where none grades object golds."""
+    truths = [] if bank is None else [s.ground_truth or "" for s in bank.samples]
     stated = [(name, f.contract) for name, f in FUNCTIONS.table.items() if f.contract is not None and not f.many]
     fit = [(name, c) for name, c in stated if c.grades is None or all(map(c.grades, truths))]
     shared = all(c.grades is None for _, c in fit) and all(map(is_object_gold, truths))

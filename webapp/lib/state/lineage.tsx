@@ -11,7 +11,6 @@ import {
 import { shownData, useRead } from "@/lib/hooks/useRead";
 import type { ReadResult } from "@/lib/read-cache";
 import { useEntry } from "@/lib/hooks/useRegistry";
-import { useViewState } from "@/lib/state/view-state";
 import { useKeys, useViewed } from "@/lib/state/workspace";
 
 type CampaignTree = ReadResult<HierarchyCampaign>;
@@ -73,30 +72,6 @@ export function useViewedLineage(): ViewedLineage {
     }),
     [tree, treeRead, index, cycle],
   );
-}
-
-const NOBODY: ReadonlySet<string> = new Set();
-
-// The entries an open Steer & fork draft withdrew from the viewed tree, by address: nothing ran at the
-// setup it edited, so every number resting on that point (`rests_on`, served) reads `?` until the fork
-// runs it; an unknown producer (`null`) reads `?` under any draft.
-export function useWithdrawn(): ReadonlySet<string> {
-  const { index } = useViewedLineage();
-  const edited = useViewState(useViewed()?.rootCampaign ?? null, "steerEdited")?.candidate ?? null;
-  return useMemo(() => {
-    if (edited === null) return NOBODY;
-    const rests = (on: string[] | null) => on === null || on.includes(edited);
-    const out = new Set<string>();
-    for (const [address, e] of index.byAddress) {
-      if (e.entry_kind === "candidate") {
-        if (rests(e.facts.rests_on)) out.add(address);
-      } else if (e.entry_kind === "cycle" || e.entry_kind === "inner_cycle") {
-        // A cycle whose deep facts are unread rests on an unknown producer.
-        if (rests(e.facts.deep?.rests_on ?? null)) out.add(address);
-      }
-    }
-    return out;
-  }, [index, edited]);
 }
 
 // The viewed leaf's cycle entry: its `state` is the one word and next step every surface reads.

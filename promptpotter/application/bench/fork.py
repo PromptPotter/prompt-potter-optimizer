@@ -11,7 +11,7 @@ from promptpotter.domain.arms import arm_name
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig, ConfigPatch
 from promptpotter.domain.command_kinds import MINT_FRESH
-from promptpotter.domain.command_payloads import ForkCyclePayload
+from promptpotter.domain.command_payloads import OpenForkDraftPayload
 from promptpotter.domain.cycle_config import CycleConfig, LaidSpan
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop, parent_address
 from promptpotter.domain.cycle_state import StandingRounds
@@ -20,7 +20,6 @@ from promptpotter.domain.fork import ForkDirection, ForkRemainder, ForkSpec, For
 from promptpotter.domain.layer_fold import Layer, fold_layers
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.phases import RunState, StopReason
-from promptpotter.domain.pipeline_overlay import steers_disallowed_model
 from promptpotter.domain.records.lineage import CycleMintedRecord, CycleStart
 from promptpotter.domain.records.money import StandingBudgetRecord
 from promptpotter.domain.run_standing import closed_after_origin, line_reference
@@ -124,12 +123,9 @@ def cut_fork(
     campaign = campaign_store.campaign(parent.campaign_id)
     child = parent.model_copy(update={"cycle_id": _sibling_id(campaign.root_cycle_id, parent, ask)})
     # Decided before anything is written: a refusal here leaves no minted, unstamped child.
-    # The babysit act its launch's verdict judged (outside what *parent*'s line permits), or a line
-    # steered outside what its campaign's root permits, which every fork of it carries.
-    at = CampaignCycle(campaign, parent.cycle_id)
-    laid = fork_config(stores, at, own)
-    steered = steers_disallowed_model(permitted_models(stores, at), laid.spans[-1].edit)
-    babysat = steered or laid.steers_outside(permitted_models(stores, campaign.root_cycle))
+    # A line steered outside what its campaign permits, which every fork of it carries.
+    laid = fork_config(stores, CampaignCycle(campaign, parent.cycle_id), own)
+    babysat = laid.steers_outside(permitted_models(stores, campaign))
     parent_dir = campaign_store.cycle_dir(parent)
     new_dir = campaign_store.cycle_dir(child)
     if new_dir.exists():
@@ -198,8 +194,8 @@ def cut_run_fork(
     return fork
 
 
-def cut_operator_fork(stores: Stores, payload: ForkCyclePayload, own: LaidSpan) -> CycleHop:
-    """The operator's cut, on its *own* span as `launching.py::fork_lay` laid it."""
+def cut_operator_fork(stores: Stores, payload: OpenForkDraftPayload, own: LaidSpan) -> CycleHop:
+    """The operator's cut, on its *own* span as `fork_draft.py::fork_lay` laid it."""
     hop = payload.hop
     keep, at = payload.keep_rounds, payload.round
     ask = ForkSpec(
@@ -214,7 +210,7 @@ def cut_operator_fork(stores: Stores, payload: ForkCyclePayload, own: LaidSpan) 
     return cut_fork(stores, hop, at if keep else 0, ask, named=named_candidate(payload), own=own)
 
 
-def named_candidate(payload: ForkCyclePayload) -> RoundArm | None:
+def named_candidate(payload: OpenForkDraftPayload) -> RoundArm | None:
     if not payload.candidate_id:
         return None
     return RoundArm(round=payload.round, arm=ArmKey(payload.candidate_id))

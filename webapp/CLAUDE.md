@@ -6,7 +6,7 @@ A React app built by Vite into `out/`, mounted at `/` by FastAPI beside `/api/v1
 
 - **No local re-sort, no recomputed mask.** An ordering is a score; masked values, the criterion's text, the knob's parts and the lens vocabulary are served. `lib/derivations/*` group, lay out and format, and introduce no number.
 - **A criterion is ONE rendering** (`components/criterion/Criterion`); `lensOf` alone mints `?lens=` / `;lens=`, an `evaluator:<name>=<expression>` laying one part. A slider is one factor in the text of the composite part (`graded_parts.composite`), the pick list the matcher `fitness` names: `lib/derivations/criterion-text.ts` writes and reads them both ways on the served templates (`CellBinding.factor`, `MATCHER_INFO`), and a text it did not write is shown as text. Say **mask** and **lens**.
-- **No number kept alive under a changed setup: render `?`**: an edited node parameter, model or prompt field invalidates every measurement at that searchpoint and every number resting on that point (`rests_on`, `lib/state/lineage.tsx::useWithdrawn`, by address). **invalidated** ≠ **divergent** (server counterfactual) ≠ **retired** (what ran). `NodeSurface` emits the WHOLE running config: diff against the seed first.
+- **No number kept alive under a changed setup**: an edited node parameter, model or prompt field is a draft's, on the setup page, never laid over a point that was measured. **divergent** (server counterfactual) ≠ **retired** (what ran).
 - **A new served field lands on the record that owns it**: what an arm measured `domain/arm_reading.py::ArmReading`, what else is known of it `domain/dashboard_rows.py::Candidate`, per round `domain/dashboard_rows.py::ServedRound`. **A display field is not done until you have SEEN it render**: a field nothing writes passes every check.
 - **Never `?? <default>` on an index miss** (`noUncheckedIndexedAccess` does not enforce it): handle the miss.
 
@@ -30,7 +30,7 @@ A data-backed surface is `anon` (public preview, demo content), `auth_empty` (no
 - **One tag exception, `mint`**, served typed as `facts.mint`. <!-- probe: git grep -cE "tagValue\(.*mint" -- webapp == 0 -->
 - **One run-state derivation**: a campaign's `state` IS its line cycle's, and a run going beside the line is one of its `lines`. <!-- probe: git grep -cE "HierarchyState\.of\(" -- promptpotter == 1 --> <!-- probe: git grep -cE "RunStatus\.of\(" -- promptpotter == 2 --> The listing serves `attached` and no clock, so it answers 304 between writes.
 - **One listing read** over every lifecycle; the sidebar filter is layout over `facts.lifecycle`. <!-- probe: git grep -cE "read\(.hierarchy.," -- webapp/*.ts* == 1 -->
-- **The genealogy is the same entry, read deep** (`GET /hierarchy/{address}`), no second route and no client fold of genealogy: a spine is the served `main_line`, a withdrawal the served `rests_on`, each keyed by address. <!-- probe: git grep -cE "\}/tree" -- promptpotter/presentation == 0 --> A cycle's chronology is its STEPS (`GET /hierarchy/{cycle}/@`), never `children`.
+- **The genealogy is the same entry, read deep** (`GET /hierarchy/{address}`), no second route and no client fold of genealogy: a spine is the served `main_line`, keyed by address. <!-- probe: git grep -cE "\}/tree" -- promptpotter/presentation == 0 --> A cycle's chronology is its STEPS (`GET /hierarchy/{cycle}/@`), never `children`.
 
 ## The chat thread — rendered, never authored
 

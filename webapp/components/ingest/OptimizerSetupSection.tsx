@@ -10,13 +10,38 @@ import { PipelineFlow } from "@/components/pipeline/PipelineFlow";
 import { NodeKnobsPanel } from "@/components/pipeline/NodeKnobsPanel";
 
 // Reads the connector read its knobs panel and graph read: a check-in's draft is its transport.
-export function OptimizerSetupSection() {
+// A fork keeps its campaign's optimizer, so only that one's knobs are offered.
+export function OptimizerSetupSection({ picks }: { picks: boolean }) {
   const { applyPatch } = useIngest();
   const pipeline = shownData(useConnector());
   const optimizer = pipeline?.optimizer ?? null;
   const setup = pipeline?.optimizer_setup ?? null;
-  const rosterRead = useRead(read("optimizers"));
 
+  return (
+    <>
+      {picks && <OptimizerPick optimizer={optimizer} />}
+
+      <NodeKnobsPanel onApply={applyPatch} />
+
+      {setup && (
+        <PipelineFlow
+          layer={{
+            pipeline: setup,
+            read: heldRead(setup),
+            connector: BRAND.provider.name,
+            scope: "optimizer",
+            nestsNode: setup.measurement_node,
+          }}
+          tone="neutral"
+        />
+      )}
+    </>
+  );
+}
+
+function OptimizerPick({ optimizer }: { optimizer: string | null }) {
+  const { applyPatch } = useIngest();
+  const rosterRead = useRead(read("optimizers"));
   return (
     <>
       <p className="bnode-role">
@@ -55,21 +80,6 @@ export function OptimizerSetupSection() {
           );
         }}
       </ReadState>
-
-      <NodeKnobsPanel onApply={applyPatch} />
-
-      {setup && (
-        <PipelineFlow
-          layer={{
-            pipeline: setup,
-            read: heldRead(setup),
-            connector: BRAND.provider.name,
-            scope: "optimizer",
-            nestsNode: setup.measurement_node,
-          }}
-          tone="neutral"
-        />
-      )}
     </>
   );
 }

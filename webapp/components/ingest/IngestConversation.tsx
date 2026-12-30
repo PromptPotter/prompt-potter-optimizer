@@ -4,6 +4,7 @@ import {
   type SetupStep as Step,
   BACKEND_REACHABILITY_INFO,
   LAUNCH_REFUSAL_LABELS,
+  STEER_OUTSIDE_INFO,
 } from "@/lib/api/types";
 import { read } from "@/lib/api/reads";
 import { wordKeys } from "@/lib/api/words";
@@ -246,7 +247,9 @@ function ReadyBlock() {
   const offered = [...draft.proposals, ...turn.raised];
   // A gap a proposal above answers is settled there, by its Apply: its step stays closed.
   const gapped = new Set<Step | null>(gaps.filter((g) => !offered.some((o) => o.field === g.field)).map((g) => g.step));
-  const { data = [], run = [] } = draft.setup;
+  const { data, run = [] } = draft.setup;
+  const { fork } = draft;
+  const steer = fork === null || fork.steer === "clean" ? null : STEER_OUTSIDE_INFO[fork.steer];
   const { roots } = draft.held.start;
   const commit: Commit = (path, value) => flow.applyPatch(patchAt(path, value));
 
@@ -273,8 +276,8 @@ function ReadyBlock() {
         answer={roots.length > 0 ? roots.map((r) => r.label).join(" vs ") : (pipeline?.optimizer ?? null)}
         gapped={gapped}
       >
-        <OptimizerSetupSection />
-        {pipeline && (
+        <OptimizerSetupSection picks={fork === null} />
+        {pipeline && fork === null && (
           <RootsEditor
             held={draft.held}
             onEdit={flow.applyPatch}
@@ -285,11 +288,13 @@ function ReadyBlock() {
         )}
       </SetupStep>
 
-      <SetupStep step="data" answer={stepAnswer(data)} gapped={gapped}>
-        <SetupFields rows={data} onCommit={commit} />
-        {start?.refusal?.code === "roots_hold_out_none" ? <Said tone="warn" label={start.refusal.message} /> : null}
-        <DatasetPreview held={draft.held} />
-      </SetupStep>
+      {data && (
+        <SetupStep step="data" answer={stepAnswer(data)} gapped={gapped}>
+          <SetupFields rows={data} onCommit={commit} />
+          {start?.refusal?.code === "roots_hold_out_none" ? <Said tone="warn" label={start.refusal.message} /> : null}
+          <DatasetPreview held={draft.held} />
+        </SetupStep>
+      )}
 
       <SetupStep step="scoring" answer={scoringAnswer(draft)} gapped={gapped}>
         <ScoringSection draft={draft} onCommit={commit} />
@@ -324,6 +329,13 @@ function ReadyBlock() {
         </ul>
       ) : null}
 
+      {fork && steer ? (
+        <Said
+          tone={steer.tone}
+          label={steer.title}
+          detail={`${steer.detail} Permitted — ${Object.entries(fork.permitted).map(([node, models]) => `${node}: ${models.join(", ")}`).join(" · ") || "no model on any node"}.`}
+        />
+      ) : null}
       {notice ? <Said tone={notice.tone} label={notice.label} detail={notice.detail} /> : null}
       {backend ? <Said tone={backend.tone} label={backend.label} /> : null}
       {!blocked && start?.refusal ? <Said tone="warn" label={start.refusal.message} /> : null}
@@ -346,7 +358,7 @@ function ReadyBlock() {
             ? "Saving…"
             : roots.length > 1
               ? `Start ${roots.length} roots`
-              : "Start campaign"}
+              : fork ? "Start the fork" : "Start campaign"}
       </button>
     </div>
   );

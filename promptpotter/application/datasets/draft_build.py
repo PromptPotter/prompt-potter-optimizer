@@ -7,7 +7,7 @@ from typing import Any, get_args
 from pydantic import BaseModel, Field
 
 from promptpotter.application.datasets.authored import DatasetDefinition
-from promptpotter.application.datasets.draft_campaign import draft_modes, mode_exclusions, owned_draft
+from promptpotter.application.datasets.draft_campaign import draft_modes, mode_exclusions
 from promptpotter.application.datasets.origin_readiness import (
     CHECKLIST_FIELDS,
     SETUP_STEP_TITLES,
@@ -23,12 +23,10 @@ from promptpotter.application.pipeline_resolve import (
     draft_pipeline,
     draft_source,
     source_config,
-    source_served,
     unrunnable_refusal,
 )
 from promptpotter.application.pipeline_responses import CampaignPipelineResponse, resolve_pipeline_for_draft
 from promptpotter.application.preflight import refuse_off_tier, route_refusal, unpriced_refusal
-from promptpotter.application.read_workers import off_loop
 from promptpotter.application.scoring.formula.compiler import own_parts
 from promptpotter.application.scoring.formula.matchers import FIELD_SHARE, FIELD_VERDICTS, fitting_texts
 from promptpotter.connectors import upload_choices
@@ -48,6 +46,7 @@ from promptpotter.domain.money_admit import LaunchAsk, Send
 from promptpotter.domain.money_text import budget_text
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
+from promptpotter.domain.pipeline_overlay import SteerVerdict
 from promptpotter.domain.pipeline_schema import NodeRole, Setting, knob_row
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.scoring import RoleWord, ScoringFormulaError
@@ -111,11 +110,23 @@ class SetupGroup(StrictModel):
     rows: list[SetupRow | SetupGroup]
 
 
+class ForkCut(StrictModel):
+    """Where a fork's draft is cut, and what its steer meets."""
+
+    address: str = Field(description="The cycle it is cut from")
+    round: int
+    candidate_id: str = Field(description="The candidate it starts from; empty for its cycle's own line")
+    keep_rounds: bool = Field(description="It lifts the rounds below `round`, whose settings and prompts stand")
+    steer: SteerVerdict = Field(description="`clean` inside what each node permits; `babysat` outside it")
+    permitted: dict[str, list[str]] = Field(description="Each node's permitted models")
+
+
 class DraftCampaignWire(StrictModel):
     """A check-in's draft as every check-in route answers it; Start mints its campaign."""
 
     draft_id: str
     held: HeldDraft
+    fork: ForkCut | None = Field(default=None, description="Null on a check-in, whose Start mints a campaign.")
     config: CampaignConfig = Field(description="What Start declares: the draft's partial config laid over its basis.")
     pipeline: CampaignPipelineResponse = Field(description="`GET /campaigns/{id}/pipeline`'s answer, off the draft.")
     proposals: list[RaisedCommand] = Field(description="What the upload's own rows propose, recomputed per read.")
@@ -135,11 +146,6 @@ class DraftCampaignWire(StrictModel):
     recap: str = Field(description="One plain sentence restating what this draft would run.")
     setup: dict[SetupStep, list[SetupRow | SetupGroup]] = Field(description="The settings of each step that has some.")
     graders: list[str] = Field(description="The texts its rows may be graded by, the `fitness` part's pick list.")
-
-
-async def read_draft_wire(stores: Stores, draft: DraftFile) -> DraftCampaignWire:
-    served = await source_served(stores, draft_source(stores, draft))
-    return await off_loop(draft_wire, stores, draft, served)
 
 
 async def kept_draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> DraftCampaignWire:
@@ -165,14 +171,7 @@ class DraftReopenResponse(StrictModel):
     turn_refusal: Refusal | None = Field(description="What refuses a check-in turn now; null where one may be bought.")
 
 
-async def reopen_draft(stores: Stores, draft_id: str) -> DraftReopenResponse:
-    """404 once started or discarded."""
-    draft = await off_loop(owned_draft, stores, draft_id)
-    served = await source_served(stores, draft_source(stores, draft))
-    return await off_loop(_reopened, stores, draft, served)
-
-
-def _reopened(stores: Stores, draft: DraftFile, served: ServedPipeline) -> DraftReopenResponse:
+def reopened(stores: Stores, draft: DraftFile, served: ServedPipeline) -> DraftReopenResponse:
     pipeline = draft_pipeline(stores, draft, served)
     refused = turn_refusal(stores, draft, pipeline, draft_source(stores, draft).dataset)
     return DraftReopenResponse(
@@ -200,7 +199,7 @@ def drafted_parts(draft: DraftFile, config: CampaignConfig, bank: Bank | None) -
     if bank is None or not isinstance(draft.basis, UploadBasis):
         return {}
     fitness, laid = config.graded_parts.fitness, config.evaluator
-    fit = [text for text in fitting_texts([s.ground_truth or "" for s in bank.samples]) if "predicted" in text]
+    fit = [text for text in fitting_texts(bank) if "predicted" in text]
     theirs = {n for n in (fitness, "fields") if draft.field_provenance.get(f"evaluator.{n}") is Provenance.CONFIRMED}
     if not fit or (fitness in theirs and laid.get(fitness) != FIELD_SHARE):
         return {}
@@ -345,13 +344,13 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
             config,
             below=source.layers._replace(campaign={}).folded().document.get("evaluator") or {},
             stated=None if source.dataset is None else source.dataset.fixed_answers,
-            paid_by=_paid_by(stores, pipeline, sends),
+            paid_by=paying(stores, pipeline, sends),
         ),
-        graders=fitting_texts([] if (bank := pipeline.bank) is None else [s.ground_truth or "" for s in bank.samples]),
+        graders=fitting_texts(pipeline.bank),
     )
 
 
-def _paid_by(stores: Stores, pipeline: Resolution, sends: tuple[Send, ...]) -> SetupGroup:
+def paying(stores: Stores, pipeline: Resolution, sends: tuple[Send, ...]) -> SetupGroup:
     """Which key pays (`CampaignConfig.keys`), said in a line by who pays now, and opened a pick per provider and per
     part. A backend that answers on its own key offers none."""
     said: dict[str, dict[str, None]] = {}

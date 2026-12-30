@@ -35,14 +35,13 @@ from promptpotter.domain.campaign import CAMPAIGN_UNREAD, Campaign, CampaignCycl
 from promptpotter.domain.campaign_config import CampaignConfig, Estimand
 from promptpotter.domain.cell_bindings import CellBinding
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
-from promptpotter.domain.command_payloads import ForkCyclePayload
 from promptpotter.domain.cycle_config import is_node_knob
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.layer_fold import Folded, value_at
 from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.phase_acts import Coupling, CouplingSeverity
 from promptpotter.domain.pipeline_manifest import prompt_edits, prompt_key
-from promptpotter.domain.pipeline_overlay import SteerOutside, SteerVerdict
+from promptpotter.domain.pipeline_overlay import SteerOutside
 from promptpotter.domain.pipeline_params import NODES_PATH, laid_calls
 from promptpotter.domain.pipeline_schema import (
     NestedPipelineRef,
@@ -55,7 +54,6 @@ from promptpotter.domain.pipeline_schema import (
 )
 from promptpotter.domain.pool import DemoPool, Pool, PoolOffer, PoolSource, kept
 from promptpotter.domain.records.partition import answer_space_of
-from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.said import Tone
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.strict_model import StrictModel
@@ -166,20 +164,6 @@ STEER_OUTSIDE_INFO: Worded[SteerOutside, SteerOutsideInfo] = Worded(
         ),
     }
 )
-
-
-class ForkPreviewResponse(StrictModel):
-    """What `POST /commands/fork-cycle` would decide about this ask, asked without forking."""
-
-    steer: SteerVerdict = Field(description="`clean` inside what each node permits; `babysat` or `refused` outside it")
-    permitted: dict[str, list[str]] = Field(description="Each node's permitted models")
-    refusal: Refusal | None = Field(
-        description="What the fork is refused with, its steer's or its launch's money, or null"
-    )
-    press: ForkCyclePayload | None = Field(
-        description="The `fork-cycle` press of this ask, posted as served: every field as asked, its `start` cut to "
-        "what moved off what the fork starts from; null where `steer` is `refused`."
-    )
 
 
 class DatasetPipelineResponse(PipelineGraph):
@@ -430,6 +414,21 @@ def resolve_pipeline_for_draft(stores: Stores, draft: DraftFile, pipeline: Resol
         dataset_name=draft.slug,
         demo=None if drawn is None else drawn.demo,
         campaigns=[] if drawn is None else pool_offers(stores, answer_space_of(drawn.search, draft.slug)),
+    )
+
+
+def resolve_pipeline_for_fork(
+    stores: Stores, at: CampaignCycle, draft_id: str, forked: Resolution
+) -> CampaignPipelineResponse:
+    """*forked* is what a fork's draft lays over *at* (`fork_draft.py::fork_lay`)."""
+    return _response(
+        stores,
+        forked,
+        steer_bound=not has_capability(stores.identity, CAMPAIGN_BABYSIT_CAP),
+        campaign_id=draft_id,
+        cycle_id="",
+        dataset_name=at.campaign.dataset_name,
+        demo=_cycle_demo(stores, at.hop),
     )
 
 
