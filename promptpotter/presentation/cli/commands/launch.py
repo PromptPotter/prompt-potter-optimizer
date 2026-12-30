@@ -23,6 +23,7 @@ from promptpotter.application.commands.cycle_acts import read_payload_file
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher, launches
 from promptpotter.application.commands.launching import job_act, start_preview
 from promptpotter.application.cycle_addressing import cycle_target
+from promptpotter.application.dataset_listing import no_dataset_hint
 from promptpotter.application.datasets.fork_draft import reopen_draft
 from promptpotter.application.datasets.origin_readiness import FieldGap, checklist_field
 from promptpotter.application.head_to_head_price import StartPreview
@@ -30,7 +31,6 @@ from promptpotter.application.hierarchy_listing import unstarted_entry
 from promptpotter.application.initialization.mint import ConfigDriftError, OriginIncompleteError
 from promptpotter.application.jobs.machine_status import machine_status
 from promptpotter.application.jobs.reaper import deaths_swept
-from promptpotter.application.origin_listing import no_dataset_hint
 from promptpotter.application.path_patch import evidence_command, path_patch, root_request, set_pairs
 from promptpotter.application.pipeline_responses import STEER_OUTSIDE_INFO
 from promptpotter.application.read_params import CommandParams
@@ -509,11 +509,9 @@ async def _watch_all(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> Com
 def _payload(args: argparse.Namespace, address: str) -> StartRunPayload | OpenForkDraftPayload:
     """The whole payload the flags spell, refused as every door refuses one: a `--rewind` or a `--set` cuts a fork."""
     shared = {"address": address, "budget": budget_from_args(args), "lookahead": lookahead_from_args(args)}
-    if args.step_rounds is not None:
-        shared["step_rounds"] = args.step_rounds
     if args.rewind_to_round is None and not args.sets:
         mode = {"from_round": args.resume_from_round, "on_divergence": args.on_divergence}
-        resumed = {**shared, "mode": mode, "keys": dict(set_pairs(args.keys))}
+        resumed = {**shared, "step_rounds": args.step_rounds, "mode": mode, "keys": dict(set_pairs(args.keys))}
         return OperatorInputError.validating(StartRunPayload, resumed)
     if args.resume_from_round is not None:
         raise OperatorInputError("--from rewinds this cycle in place, and --rewind or --set cuts a fork: one of them.")
@@ -545,9 +543,8 @@ async def _fork(
             print(f"\n⚠  {outside.title}\n   Asked: {steered}. Permitted models: {permitted}.\n   {outside.detail}\n")
             if _confirmed("Proceed with the hands-on steer?") is False:
                 raise SystemExit("Cancelled. The active campaign is unchanged.")
-        launched = await _launch(
-            args, dispatcher, StartForkPayload(draft_id=draft_id, on_divergence=args.on_divergence)
-        )
+        started = {"draft_id": draft_id, "on_divergence": args.on_divergence, "step_rounds": args.step_rounds}
+        launched = await _launch(args, dispatcher, OperatorInputError.validating(StartForkPayload, started))
     except BaseException:
         if dispatcher.stores.drafts.read_draft(draft_id) is not None:
             await dispatcher.dispatch(CommandCall(DiscardDraftPayload(draft_id=draft_id), door=Door.TERMINAL))

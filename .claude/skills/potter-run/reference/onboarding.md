@@ -22,7 +22,7 @@ word for word** on the step that answers (the turn names the file, the program l
 is: no turn rewrites either, or lays a later file over it, until it is emptied. A JSON schema of an object is laid as
 that step's answer shape the same way. A backend whose node declares no `rewrite_field` takes no whole prompt, so
 there the turn still writes the fields. A saved dataset takes the
-same steps from `open-dataset-draft <name>`.
+same steps from `open-dataset-draft <name>`, and one of its campaigns' own start from `<campaign>` beside it.
 
 Omit `--set` to let the resolver propose the framing and ask; `--set` takes `EditDraftPatch`'s own
 dotted paths: `--set config.optimization.optimizer=capo` and
@@ -33,14 +33,14 @@ config.goal.then=time` (unset, the price) with `--set config.goal.more_right=20`
 100, half of it for 20 fewer; unset 3, `null` between prompts as right alone); say it back once at the start, as the run's
 `goal` line does. A run stopping short
 of a complete origin keeps its check-in: `new --draft <draft_id> --set …` edits, resolves and starts it
-(an `open-dataset-draft` / `open-origin-draft` one too); Discard is `discard-draft <draft_id>`.
+(an `open-dataset-draft` one too); Discard is `discard-draft <draft_id>`.
 
 ## Fast path — Claude-simulated check-in
 
 When the operator says the data is ready **and it loads cleanly**, author the origin yourself:
 
 1. **Test the load first**: raw file → `POST /commands/ingest-upload` (a form); a registered dataset →
-   `POST /commands/open-dataset-draft`; a prior origin → `POST /commands/open-origin-draft`.
+   `POST /commands/open-dataset-draft`, with a `campaign_id` for that campaign's own start.
    **If the load fails, do NOT simulate.**
 2. **Author the origin** via `POST /commands/edit-draft-campaign`: prompt fields, `task_context`, the
    column map, a plain `task_description`, and `fixed_answers` where the draft's `proposals` offer it; its `start` holds the roots, budget and look-ahead its Start runs under. Where the gold is an object of fields the check-in

@@ -27,6 +27,7 @@ from promptpotter.connectors import upload_choices
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import (
+    DatasetBasis,
     DraftFile,
     HeldDraft,
     OriginResolution,
@@ -251,7 +252,9 @@ def part_refusal(pipeline: Resolution, patch: EditDraftPatch) -> PotterError | N
 
 def origin_readiness(draft: DraftFile, pipeline: Resolution) -> OriginReadiness:
     """Over the *pipeline* the draft's declaration resolves to. Ready is not mintable: a node's
-    required ``{{template vars}}`` are checked only at mint."""
+    required ``{{template vars}}`` are checked only at mint. A copy owes none: the campaign it copies started."""
+    if isinstance(draft.basis, DatasetBasis) and draft.basis.campaign_id is not None:
+        return OriginReadiness(gaps=())
     gaps, (fields, graded) = column_gaps(draft), draft.reply_shape(pipeline.chain)
     if fields and not (gaps or graded):
         hint = f"Say which field of the answer holds “{draft.column_ground_truth}”: {', '.join(fields)}."
@@ -405,7 +408,7 @@ def _recap(draft: DraftFile, connector: str, config: CampaignConfig) -> str:
     fitness = config.evaluator.get(part)
     scored = f"scoring by {fitness}" if fitness is not None else f"with no {part!r} part to score by"
     quoted = f" It asks none of the {n} rows the starting prompt quotes." if (n := len(draft.given_away)) else ""
-    shown = f" The final check asks none of the {n} rows the check-in has read." if (n := len(draft.shown)) else ""
+    shown = f" The test set holds none of the {n} rows the check-in has read." if (n := len(draft.shown)) else ""
     return f"PromptPotter will {lead} — running {connector}, {scored}.{quoted}{shown}"
 
 

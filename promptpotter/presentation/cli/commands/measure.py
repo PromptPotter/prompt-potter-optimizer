@@ -67,7 +67,8 @@ logger = logging.getLogger("promptpotter.presentation.cli.final_test")
 async def cmd_final_test(args: argparse.Namespace) -> CommandResult:
     store = args.stores
     campaign_id = args.campaign_id or launched(store).campaign_id
-    call = CommandCall(FinalTestPayload(campaign_id=campaign_id, skip=args.skip), door=Door.TERMINAL)
+    payload = OperatorInputError.validating(FinalTestPayload, {"campaign_id": campaign_id, "skip": args.skip})
+    call = CommandCall(payload, door=Door.TERMINAL)
     dispatcher = CommandDispatcher(store)
     with ctrl_c_cancels(dispatcher, call.command_id):
         sent = await dispatcher.answer(measuring.final_test, call)

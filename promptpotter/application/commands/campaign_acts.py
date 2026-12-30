@@ -12,7 +12,7 @@ from promptpotter.application.datasets.draft_build import DraftCampaignWire, kep
 from promptpotter.application.datasets.draft_campaign import owned_draft, owned_drafts
 from promptpotter.application.datasets.draft_patch import patched_draft
 from promptpotter.application.datasets.fork_draft import edit_fork, open_fork
-from promptpotter.application.datasets.ingest import draft_from_dataset, draft_from_origin, ingest_draft
+from promptpotter.application.datasets.ingest import draft_from_dataset, ingest_draft
 from promptpotter.application.datasets.origin_resolve import resolve_origin_turn
 from promptpotter.application.datasets.startability import offered_dataset
 from promptpotter.application.initialization.mint import file_root, refuse_root_named
@@ -35,7 +35,6 @@ from promptpotter.domain.command_payloads import (
     LifecyclePayload,
     OpenDatasetDraftPayload,
     OpenForkDraftPayload,
-    OpenOriginDraftPayload,
     ResolveOriginPayload,
     UnarchiveCampaignPayload,
 )
@@ -67,10 +66,11 @@ def campaign_lifecycle(dispatched: Dispatched[LifecyclePayload]) -> None:
             stores.campaigns.move_lifecycle(campaign_id, "archived")
             return
         bases = [draft.basis for draft in owned_drafts(stores)]
-        parents = {Subject.parse_address(b.address).root_campaign_id for b in bases if isinstance(b, ForkBasis)}
-        if campaign_id in parents:
+        held = {Subject.parse_address(b.address).root_campaign_id for b in bases if isinstance(b, ForkBasis)}
+        if campaign_id in held.union(b.campaign_id for b in bases if isinstance(b, DatasetBasis)):
             raise ConflictError(
-                "A fork of it is being set up. Start that fork or discard its setup first.", code="draft_held"
+                "A fork or a duplicate of it is being set up. Start that one or discard its setup first.",
+                code="draft_held",
             )
         stores.campaigns.delete_campaign(campaign_id, keep_results=payload.keep_results)
         if payload.keep_results:
@@ -133,11 +133,7 @@ async def ingest_upload(dispatched: Dispatched[IngestUploadPayload]) -> DraftCam
 
 
 async def open_dataset_draft(dispatched: Dispatched[OpenDatasetDraftPayload]) -> DraftCampaignWire:
-    return await draft_from_dataset(stores=dispatched.dispatcher.stores, dataset_name=dispatched.payload.dataset_name)
-
-
-async def open_origin_draft(dispatched: Dispatched[OpenOriginDraftPayload]) -> DraftCampaignWire:
-    return await draft_from_origin(stores=dispatched.dispatcher.stores, origin_id=dispatched.payload.origin_id)
+    return await draft_from_dataset(dispatched.dispatcher.stores, dispatched.payload, dispatched.command_id)
 
 
 def open_fork_draft(dispatched: Dispatched[OpenForkDraftPayload]) -> DraftCampaignWire:
