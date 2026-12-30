@@ -22,7 +22,7 @@ from promptpotter.application.scoring.formula.compiler import own_parts
 from promptpotter.application.scoring.formula.matchers import FIELD_SHARE, FIELD_VERDICTS, fitting_texts
 from promptpotter.connectors import upload_choices
 from promptpotter.domain.bank import Bank
-from promptpotter.domain.campaign_config import CampaignConfig, OptimizationConfig
+from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import (
     DatasetBasis,
     DraftFile,
@@ -40,6 +40,7 @@ from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
 from promptpotter.domain.pipeline_overlay import SteerVerdict
 from promptpotter.domain.pipeline_schema import NodeRole, Setting, number_row
 from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.round_ending import RunGoal
 from promptpotter.domain.scoring import RoleWord, ScoringFormulaError
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import CAP_AXIS_INFO, HOST, SPEND_KIND_LABELS, Budget, key_provider, key_said
@@ -119,6 +120,9 @@ class DraftCampaignWire(StrictModel):
     held: HeldDraft
     fork: ForkCut | None = Field(default=None, description="Null on a check-in, whose Start mints a campaign.")
     config: CampaignConfig = Field(description="What Start declares: the draft's partial config laid over its basis.")
+    goal: RunGoal | None = Field(
+        description="What the run serves; null on a fork and where it optimizes an optimizer (L4)."
+    )
     pipeline: CampaignPipelineResponse = Field(description="`GET /campaigns/{id}/pipeline`'s answer, off the draft.")
     proposals: list[RaisedCommand] = Field(description="What the upload's own rows propose, recomputed per read.")
     answer_terms_size: int = Field(description="A count: a library runs to tens of thousands.")
@@ -208,15 +212,17 @@ def row_proposals(draft: DraftFile, pipeline: Resolution) -> list[RaisedCommand]
         patch = EditDraftPatch(fixed_answers=True)
         offered.append(RaisedCommand.of(draft.draft_id, patch, field, label, evidence))
     config = pipeline.cycle.config
-    # One proposal: a part over these golds is refused beside a `fitness` that grades none of them.
-    if drafted := drafted_parts(draft, config, pipeline.bank):
+    # One proposal: a part over these golds is refused beside a `fitness` that grades none of them. None beside a turn's
+    # for the same part, which quotes a person.
+    turned = {command.field for command in draft.resolution.raised}
+    drafted = drafted_parts(draft, config, pipeline.bank)
+    if drafted and (field := f"evaluator.{next(iter(drafted))}") not in turned:
         patch = EditDraftPatch.model_validate({"config": {"evaluator": drafted}})
         if part_refusal(pipeline, patch) is None:
             fitness, gold = config.graded_parts.fitness, f"every “{draft.column_ground_truth}”"
             running = f"the running {config.evaluator.get(fitness)!r} does not grade {gold}"
             evidence = running if fitness in drafted else f"{gold} names its fields"
             said = "; ".join(f"Take {n} out" if t is None else f"Score {n} by “{t}”" for n, t in drafted.items())
-            field = f"evaluator.{next(iter(drafted))}"
             offered.append(RaisedCommand.of(draft.draft_id, patch, field, said, evidence))
     return offered
 
@@ -286,6 +292,7 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         draft_id=draft.draft_id,
         held=draft,
         config=config,
+        goal=None if source.connector.self_optimization else config.goal,
         pipeline=resolve_pipeline_for_draft(stores, draft, pipeline),
         answer_terms_size=len(draft.answer_terms),
         files=[HeldFile(**file.model_dump(exclude={"text"})) for file in draft.files],
@@ -397,12 +404,7 @@ def setup_rows(
         column("ground_truth", "Target column", draft.column_ground_truth),
         _row("fixed_answers", asked, fixed, options=["true", "false"], description=said),
     ]
-    said = "Stop once the adopted prompt, measured again, surely reaches this; blank never stops on fitness."
-    at, halt = "config.optimization.halt_at_fitness", config.optimization.halt_at_fitness
-    campaign: list[SetupRow | SetupGroup] = [
-        _row(at, "Halt at fitness", halt, off=OptimizationConfig, description=said),
-        paid_by,
-    ]
+    campaign: list[SetupRow | SetupGroup] = [paid_by]
     if isinstance(draft.basis, UploadBasis):
         said = "The search never reads them. The run asks them of its start prompt and its winner, out of its budget."
         at, split = "config.dataset_split.bench", config.dataset_split

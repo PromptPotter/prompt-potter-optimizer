@@ -6,7 +6,7 @@ from typing import Annotated, ClassVar, Literal
 
 from pydantic import BaseModel, Field, field_validator
 
-from promptpotter.application.optimizer_contract import ElectsOnKnobs, LengthKnobs
+from promptpotter.application.optimizer_contract import LengthKnobs
 from promptpotter.application.optimizers.potter.dispatch.library import PANELS, panel_set
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
     PANEL_MENU,
@@ -31,10 +31,13 @@ CellStrata = Literal["none", "dataset"]
 # whatever it read (``leading``, comma selection). The declared pick is always a crown.
 NextParent = Literal["crowned", "not_lost", "leading"]
 
+#: The `crown` that asks nothing past the rule (`domain/round_ending.py::chosen`).
+ANY_GAIN = "any_gain"
+
 # How each crown potter ships or documents crowns, as the election's prompt line states it (`crown_said`).
 _CROWN_SAID: dict[str, str] = {
-    "lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)": "by the arm "
-    "whose verdicts on the cells it shares with the adopted pick gain the most over the pick's, any net gain crowning",
+    ANY_GAIN: "by the arm whose verdicts on the cells it shares with the adopted pick gain the most over the pick's, "
+    "any net gain crowning",
     "sign_test(fitness, over=rivals)": "by an arm winning more shared cells than it loses past an exact sign test on "
     "them, Holm-corrected across the round's arms",
     "e_process(fitness, over=rivals)": "by an arm winning more shared cells than it loses past an anytime-valid "
@@ -209,7 +212,7 @@ class L1GenerateKnobs(TranscriptKnobs, LengthKnobs):
     )
 
 
-class ElectionKnobs(ElectsOnKnobs):
+class ElectionKnobs(StrictModel):
     admission: Annotated[float, Knob(Estimand.GATE)] = Field(
         ge=sign_posterior(1, 0),
         lt=1.0,
@@ -224,14 +227,18 @@ class ElectionKnobs(ElectsOnKnobs):
     crown: Annotated[
         str,
         Knob(Estimand.SELECTION),
-        PartText(scopes=frozenset({"pair", "field"}), answers="flag", references=frozenset({"adopted", "rivals"})),
+        PartText(
+            scopes=frozenset({"pair", "field"}),
+            answers="flag",
+            references=frozenset({"adopted", "rivals"}),
+            unset=ANY_GAIN,
+        ),
     ] = Field(
         description=(
-            "The flag an arm is crowned on, a text of the evaluator's language over the adopted pick, re-read on the "
-            "round's draw of rows the line never read (`adopted`), or over every arm the election reads at once "
-            "(`rivals`); of the arms it reads true for, the one `elects_on` ranks first is crowned. Shipped: "
-            "``lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)``, any "
-            "net gain, its interval information, which the advance reads. ``sign_test(fitness, over=rivals)``: an "
+            "What a crown asks past a lead over the adopted pick that is worth what it takes. ``any_gain`` (shipped): "
+            "nothing, its interval information, which the advance reads. Else a flag of the evaluator's language over "
+            "the pick, re-read on the round's draw of rows the line never read (`adopted`), or over every arm the "
+            "election reads at once (`rivals`). ``sign_test(fitness, over=rivals)``: an "
             "exact sign test on the discordant cells, Holm-corrected across the round's arms. "
             "``e_process(fitness, over=rivals)``: an anytime-valid e-process on the paired discordance. Both read at "
             "``admission``, and a crown on either is the advance."
@@ -241,17 +248,18 @@ class ElectionKnobs(ElectsOnKnobs):
         description=(
             "What a round that crowns no arm ends on, so what the next round mutates from; the "
             "declared pick is always the last crown. ``not_lost``: its leader where the adopted "
-            "pick did not beat it on ``elects_on`` (a neutral move; the line's own parent "
+            "pick did not beat it (a neutral move; the line's own parent "
             "is unread on the draw, so the line may step onto a child its parent beats). "
             "``leading``: its leader whatever it read (comma selection). ``crowned``: the line's "
-            "parent it held (plus selection)."
+            "parent it held (plus selection). None moves to an arm the run's goal refused."
         )
     )
 
     @property
     def crowned_at(self) -> float | None:
         """The confidence `crown` reads at, so the crown IS the advance; ``None`` where it calls no row read at one."""
-        return self.admission if compile_expression(self.crown, source="crown").at_admission else None
+        reads = self.crown != ANY_GAIN and compile_expression(self.crown, source="crown").at_admission
+        return self.admission if reads else None
 
 
 def _above_the_ladder(knob: str, rung: str) -> Coupling:

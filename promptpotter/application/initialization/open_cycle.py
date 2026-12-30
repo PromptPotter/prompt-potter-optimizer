@@ -84,7 +84,7 @@ def launch_header(session: Session) -> list[str]:
     connector is never dialled, so no URL is claimed for it."""
     connector, steps = session.backend_client.connector, list(session.pipeline_params.steps or [])
     wire = "no wire" if connector.execution == "in_process" else session.backend_client.base_url
-    chain = session.bound_resolution.chain
+    chain, goal = session.bound_resolution.chain, session.bound_resolution.cycle.config.goal
     prompts, params = {n.name: n.open_prompt_fields for n in chain.prompt_nodes()}, chain.node_param_keys()
     moves = {n.name: [*prompts.get(n.name, ()), *sorted(params.get(n.name, ()))] for n in chain.declared_nodes}
     nodes = f"{len(steps)} node{'s' if len(steps) != 1 else ''}" + (f" ({', '.join(steps)})" if steps else "")
@@ -98,6 +98,7 @@ def launch_header(session: Session) -> list[str]:
         f"  backend   {connector.name} ({connector.execution}) · {wire}",
         f"  dataset   {session.measured_dataset} ({len(session.bank.samples)} queries)",
         *([] if answers is None else [f"  answers   {answers}"]),
+        *([] if connector.self_optimization else [f"  goal      {goal.said}"]),
         f"  pipeline  {nodes}",
         f"  may move  {' · '.join(f'{node}: {", ".join(keys)}' for node, keys in moves.items() if keys) or 'nothing'}",
         f"  campaign  {campaign} · {short_form(session.store.campaigns.campaign_root_dir(campaign))}",
