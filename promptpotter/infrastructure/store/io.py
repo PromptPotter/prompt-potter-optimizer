@@ -22,7 +22,7 @@ from typing import IO, Any, ClassVar, NamedTuple, Self, cast
 
 import yaml
 
-from promptpotter.config.paths import JOBS_DIR, MEASUREMENTS_DIR, long_form, short_form
+from promptpotter.config.paths import INSTALL_CACHE_DIR, JOBS_DIR, MEASUREMENTS_DIR, long_form, short_form
 from promptpotter.config.settings import LOCK_TIMEOUT
 from promptpotter.domain.cycle_paths import INNER_TREES_DIR, PROJECTS_DIR
 from promptpotter.shared.bounded_parse import parse_bounded
@@ -283,6 +283,7 @@ def move_tree(src: Path, dst: Path) -> None:
     a handle is open below, and another process's stamp holds one for its write."""
     with _STAMP_LOCK:
         _retried(lambda: os.rename(long_form(src), long_form(dst)))
+    _forget_folds(src)
 
 
 def _retried[T](act: Callable[[], T], on: type[OSError] = PermissionError, mend: str = "") -> T:
@@ -310,6 +311,7 @@ def _unlinked(path: Path) -> bool:
 def unlink_robust(path: Path) -> None:
     if _retried(partial(_unlinked, path), mend=str(path)):
         stamp(path)
+    _forget_folds(path)
 
 
 def open_text_robust(path: Path) -> IO[str]:
@@ -336,6 +338,7 @@ def rmtree_robust(path: Path) -> None:
 
     _retried(partial(shutil.rmtree, long_form(path), onexc=_onexc), on=OSError)
     stamp(path)
+    _forget_folds(path)
 
 
 def iter_files(root: Path, *, skip: frozenset[str] = frozenset()) -> Iterator[tuple[Path, os.stat_result]]:
@@ -434,6 +437,20 @@ _ANCHORS = tuple(
         (f"/{DRAFTS_DIR}/*", "draft"),
     )
 )
+
+
+# What is kept of each log (`kept_folds.py`), at the log's own place from the data root, in no name a log goes by.
+FOLDS_DIR = f"{INSTALL_CACHE_DIR}/folds"
+
+
+def folds_dir(path: Path) -> Path | None:
+    return None if (at := _from_root(path)) is None else Path(at[0], FOLDS_DIR, at[1].replace(".jsonl", ""))
+
+
+def _forget_folds(path: Path) -> None:
+    """What is kept of each log at *path*, for its delete or its move."""
+    if (held := folds_dir(path)) is not None and held.is_dir():
+        rmtree_robust(held)
 
 
 def globbed(patterns: tuple[str, ...]) -> re.Pattern[str]:

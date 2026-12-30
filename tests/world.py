@@ -10,6 +10,7 @@ import asyncio
 import functools
 import os
 import shutil
+import sys
 from collections.abc import Callable, Coroutine, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -38,6 +39,7 @@ from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.run_scope import scoped
+from promptpotter.infrastructure.store import kept_folds
 
 if TYPE_CHECKING:
     from promptpotter.application.session import Launch, Session
@@ -87,6 +89,7 @@ class Shared:
         before = _tree_digest(self.home)
         with pytest.MonkeyPatch.context() as home:
             home.setenv("PROMPTPOTTER_HOME", str(self.home))
+            home.setattr(kept_folds, "WORTH_KEEPING_BYTES", sys.maxsize)
             yield workspace()
         after = _tree_digest(self.home)
         moved = {p for p in before.keys() | after.keys() if before.get(p) != after.get(p)}
