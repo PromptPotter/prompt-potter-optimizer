@@ -6,7 +6,7 @@ from typing import Any, Literal, NamedTuple
 from pydantic import Field
 
 from promptpotter.application.bench.line import bench_rows, cycle_bench, line_passes
-from promptpotter.application.command_reading import CampaignRoots, roots_read
+from promptpotter.application.command_reading import CampaignRoots, hands_read, roots_read
 from promptpotter.application.evidence.subjects import RootRead
 from promptpotter.application.hierarchy_listing import campaign_status
 from promptpotter.application.initialization.roots import root_name, stands_in
@@ -16,6 +16,7 @@ from promptpotter.domain.bench import BENCH_HEADLINE, BenchScore, BenchTrigger, 
 from promptpotter.domain.campaign import (
     BenchSet,
     Campaign,
+    CampaignCycle,
     Compare,
     Purpose,
     RunSpec,
@@ -28,17 +29,17 @@ from promptpotter.domain.campaign import (
 from promptpotter.domain.campaign_config import DeterminismClamp
 from promptpotter.domain.cycle_index import RunStatus
 from promptpotter.domain.cycle_paths import Subject
-from promptpotter.domain.cycle_state import ARM_ACTS, LAUNCH_CLOCKS, LINE_SPEND, ORIGIN_PAIRINGS
+from promptpotter.domain.cycle_state import LAUNCH_CLOCKS, LINE_SPEND, ORIGIN_PAIRINGS
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.paired_reading import Measurand, MeasuredLift, PairedReading, ReadingState, ReadPair
 from promptpotter.domain.pipeline_params import CellIdentity
-from promptpotter.domain.records.lineage import ArmAct
 from promptpotter.domain.records.partition import PartitionRecord
 from promptpotter.domain.round_ending import RunGoal
 from promptpotter.domain.said import Said
-from promptpotter.domain.spend import Budget
+from promptpotter.domain.spend import MONEY_AXES, Budget
 from promptpotter.domain.spend_rows import MeteredSpend
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.infrastructure.store.account_spend import spent_off_line
 from promptpotter.infrastructure.store.campaign_store import CampaignWalk
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import epoch_seconds
@@ -119,7 +120,9 @@ GUARD_DIFFERENCE_INFO: Worded[GuardDifference, str] = Worded(
             "a search not fenced in the campaign read against could read other searches' measurements"
         ),
         GuardDifference.RULER_VERSION: "the searches read different ruler versions, or one no record names",
-        GuardDifference.BUDGET: "the campaigns ran under different budgets or determinism clamps",
+        GuardDifference.BUDGET: (
+            "the campaigns ran under different budgets, each less what its other branches spent, or determinism clamps"
+        ),
         GuardDifference.BENCH_TRIGGER: "the campaigns graded their held-out rows at different moments",
         GuardDifference.GOAL: "the campaigns ran for different goals, so they stopped or picked by different rules",
         GuardDifference.DEFAULTS: (
@@ -129,7 +132,7 @@ GUARD_DIFFERENCE_INFO: Worded[GuardDifference, str] = Worded(
             "the optimizers called different models, so a gap is the model's as much as the method's"
         ),
         GuardDifference.HUMAN_INTERVENED: (
-            "an operator steered, skipped, rewound, forked or model-overrode a cycle on a campaign's line"
+            "a person went back, cut a candidate short or changed something in the middle of a campaign's line"
         ),
         GuardDifference.DRAWS_UNPAIRED: "the sides ran different draws, so a gap carries the noise between draws",
     }
@@ -201,9 +204,8 @@ class GuardMember(FrozenModel):
     # `RunSpec.bench_defaults`; the optimizer's defaults are its treatment, apart by design.
     bench_defaults: dict[str, Any]
     optimizer_models: tuple[str, ...]
-    human_intervened: bool
-    # The root's `ArmActRecord` acts, on any line: one with any is read as a human's.
-    left_comparison: tuple[ArmAct, ...]
+    # Each act that marks its live line hands-on, in words that name it.
+    hands: tuple[str, ...]
     # The campaign its last membership line joined.
     campaign_name: str | None
     # What its cells were graded under beside their bench set, as its mint drew them.
@@ -259,7 +261,7 @@ def _searched_apart(members: Sequence[GuardMember], record: ReadCampaign | None)
         GuardDifference.GOAL: _apart([m.goal for m in members]),
         GuardDifference.DEFAULTS: _apart(defaults),
         GuardDifference.OPTIMIZER_MODELS: _apart([m.optimizer_models for m in members]),
-        GuardDifference.HUMAN_INTERVENED: any(m.human_intervened or m.left_comparison for m in members),
+        GuardDifference.HUMAN_INTERVENED: any(m.hands for m in members),
         GuardDifference.DRAWS_UNPAIRED: _apart(list(draws.values())),
     }
     return [fact for fact, held in apart.items() if held]
@@ -307,8 +309,9 @@ def pair_guard(
     else:
         state = GuardState.UNCONTROLLED
         sentence = f"{GUARD_STATE_INFO[state].label}: {_uncontrolled(members, record, uncontrolled_on)}."
-    if left := sorted({act.value for m in members for act in m.left_comparison}):
-        sentence += f" Left its comparison by: {', '.join(left)}."
+    if hands := "; ".join(dict.fromkeys(hand for m in members for hand in m.hands)):
+        first = not differs_on and uncontrolled_on[0] is GuardDifference.HUMAN_INTERVENED
+        sentence = f"{'' if first else f'{sentence} '}Not a controlled comparison: {hands}."
     if origins is OriginsRead.UNREAD:
         sentence += _ORIGINS_UNREAD
     return PairGuard(
@@ -386,7 +389,6 @@ class HeadToHead(StrictModel):
 class HeadToHeadEntry(NamedTuple):
     # Its evidence subject, by key.
     subject: str
-    human_intervened: bool
     root: RootRead
 
 
@@ -417,8 +419,8 @@ class _Entry(NamedTuple):
     # What its lines filed of its origin's bench pass over another campaign's, by that campaign and the evaluator.
     origin_pairings: dict[tuple[str, str], PairedReading]
     windows: list[tuple[float, float]]
-    # The part its campaign's `graded_parts` gives the `fitness` role: the headline's.
-    fitness_part: str
+    # Its pick was elected on a part a formula of its campaign sets apart from the headline's.
+    elected_apart: bool
     # The roots it reads in place of: the one it started from a candidate of, and that one's own.
     sources: tuple[str, ...]
 
@@ -511,7 +513,7 @@ def head_to_head(
         if g.row.bench.state is not ReadingState.READ
         and record is not None
         and record.fences(g.member)
-        and not g.member.left_comparison
+        and not g.member.hands
     ]
     waited = list(dict.fromkeys([*pending, *_awaited(roots, counted)]))
     alike, absent = guard.state is not GuardState.DIFFERS, None
@@ -565,9 +567,7 @@ def head_to_head(
 
 
 def _root_entry(stores: Stores, root: Campaign) -> HeadToHeadEntry:
-    index = stores.campaigns.load(root.root_hop)
-    intervened = index is not None and index.human_intervened
-    return HeadToHeadEntry(Subject(root.campaign_id).key, intervened, RootRead(stores, root))
+    return HeadToHeadEntry(Subject(root.campaign_id).key, RootRead(stores, root))
 
 
 def _called(entry: _Entry) -> str:
@@ -655,11 +655,21 @@ def _seen(stores: Stores, drawn: PartitionRecord, source: Campaign) -> SeenRows 
     return SeenRows(called, rows, len(drawn.bench_ids)) if rows else None
 
 
+def _line_budget(stores: Stores, at: CampaignCycle, declared: Budget) -> Budget:
+    """The budget *at*'s line ran under: its campaign's, less what the campaign's other branches spent of it."""
+    campaigns, budget = stores.campaigns, declared.over(stores.campaigns.armed_budget(at))
+    line, root = map(campaigns.cycle_dir, campaigns.line(at.hop)), campaigns.campaign_root_dir(at.campaign.campaign_id)
+    spent = spent_off_line(stores.charges, root, line).metered(ceiling_meter(at.campaign.declaration.purpose)).at_bound
+    capped = {axis: (getattr(budget, axis), getattr(spent, axis)) for axis in MONEY_AXES}
+    left = {axis: max(cap - off, 0) for axis, (cap, off) in capped.items() if cap is not None and off}
+    return budget.over(Budget(**left))
+
+
 def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | None) -> _Entry:
-    subject, human_intervened, root = entry
+    subject, root = entry
     stores, campaign, campaign_id = root.stores, root.campaign, root.campaign.campaign_id
     config, selected = root.resolution.cycle.config, root.resolution.optimizer
-    at, hop = root.live, root.live.hop
+    at, hop, parts = root.live, root.live.hop, config.graded_parts
     passes = line_passes(stores, campaign)
     bench, drawn = cycle_bench(stores, at, grader=evaluator), drawn_partition(stores.campaigns, hop)
     walked = stores.campaigns.standing_rounds(hop, moment=None)
@@ -684,10 +694,11 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
         if origin_round is None
         else origin_round.origin.individual
     )
-    left: list[ArmAct] = stores.campaigns.read(hop, ARM_ACTS)
     joined = stores.campaigns.standing(campaign)
+    called = campaign_id if joined is None else joined.name
     sources = _sources(stores, campaign, None if joined is None else joined.campaign_name)
     place = sources[-1] if sources else campaign
+    declared = place.declaration.spec.config
     member = GuardMember(
         purpose=campaign.declaration.purpose,
         bench_set=bench_set_of(
@@ -696,20 +707,19 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
             models={} if origin_round is None else origin_round.origin.individual.pipeline_params.models,
             origin=campaign.root_content_hash,
         ),
-        budget=config.optimization.budget.over(stores.campaigns.armed_budget(at)),
+        budget=_line_budget(stores, at, config.optimization.budget),
         determinism=config.optimization.determinism,
         bench_defaults=campaign.declaration.spec.bench_defaults,
         optimizer_models=tuple(sorted({selected.model(node) for node in selected.llm_nodes})),
-        human_intervened=human_intervened,
-        left_comparison=tuple(left),
+        hands=tuple(f"in {called}, {said.label}" for hand, said in hands_read(stores, hop) if hand.marks),
         campaign_name=None if joined is None else joined.campaign_name,
         cell_identity=drawn.cell_identity,
-        run_seed=place.declaration.spec.config.run_seed,
+        run_seed=declared.run_seed,
         draw=place.draw,
         bench_trigger=config.bench_trigger,
         goal=config.goal,
         # The goal is the campaign's own, so no treatment digest holds it.
-        side=(place.root_content_hash, f"{place.treatment.digest} {place.declaration.spec.config.goal}"),
+        side=(place.root_content_hash, f"{place.treatment.digest} {declared.goal}"),
         seen=tuple(seen for source in sources if (seen := _seen(stores, drawn, source)) is not None),
         target_models=frozenset() if stands_on is None else frozenset(stands_on.pipeline_params.models.values()),
     )
@@ -741,7 +751,10 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
         sample_keys=[] if passes is None else passes.origin.sample_keys,
         origin_pairings=stores.campaigns.read(hop, ORIGIN_PAIRINGS),
         windows=windows,
-        fitness_part=config.graded_parts.fitness,
+        # A composite no formula lays reads `fitness`.
+        elected_apart=election is not None
+        and parts.fitness
+        not in (on := election.elects_on, config.evaluator.get(on, parts.fitness if on == parts.composite else on)),
         sources=tuple(source.campaign_id for source in sources),
     )
 
@@ -803,7 +816,7 @@ def _notes(
     n_outside: int,
 ) -> list[str]:
     uncontrolled = [_called(g) for g in read if g.row.guard.state is GuardState.UNCONTROLLED]
-    elected_apart = [_called(g) for g in graded if g.row.elects_on not in (None, g.fitness_part)]
+    elected_apart = [_called(g) for g in graded if g.elected_apart]
     concurrent = [_called(g) for g in read if any(_overlapped(g, o) for o in read if o is not g)]
     notes = []
     if guard.campaign_name is not None:

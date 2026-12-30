@@ -12,7 +12,6 @@ from promptpotter.domain.command_payloads import Act
 from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.failures import ValidationFailure
 from promptpotter.domain.l4.proxies import PanelPrecision
-from promptpotter.domain.layer_fold import Unbounded
 from promptpotter.domain.money_text import counted_tokens_text, counted_usd_text, meter_text, usd_text
 from promptpotter.domain.opt_search_point import EvidenceGrounding, NodePrompt
 from promptpotter.domain.origin_panel import LineRate, OverlapReading
@@ -201,18 +200,6 @@ CANDIDATE_SERIES_WORDS: Worded[CandidateSeries, Wording] = Worded(
 )
 
 
-class OptimizerLimit(FrozenModel):
-    """One knob an optimizer declares as bounding its run, which a fork may reconcile."""
-
-    node: str
-    knob: str
-    label: str
-    # ``None`` where the knob is declared off; ``unbounded`` where it binds nothing.
-    value: float | Unbounded | None
-    # A whole count; otherwise a fraction in [0, 1].
-    integer: bool
-
-
 class RunLimits(StrictModel):
     """A cycle's limits: its launch's wiring and every standing patch, folded in arrival order."""
 
@@ -221,7 +208,6 @@ class RunLimits(StrictModel):
     overshoot: bool = Field(
         default=False, description="Whether a call holds its node's mean billed cost rather than its worst case."
     )
-    optimizer: list[OptimizerLimit] = Field(default_factory=list)
 
 
 class CapReading(FrozenModel):
@@ -294,6 +280,10 @@ class ArmedCaps(FrozenModel):
     def of(cls, caps: list[CapReading]) -> ArmedCaps:
         return cls(caps=caps, said="\n".join(line for cap in caps for line in cap.terminal_lines()))
 
+    @property
+    def armed(self) -> dict[CapAxis, float | None]:
+        return {cap.axis: cap.armed for cap in self.caps}
+
 
 class ServedOvershoot(Overshoot):
     """`Overshoot` as the dashboard serves it: its numbers, and their sentence beside them."""
@@ -317,6 +307,20 @@ def _cap_words(axis: CapAxis, value: float) -> str:
     if axis == "wall_clock_s":
         return duration_words(value)
     return f"{int(value):,}" if axis == "rounds" else f"{int(value):,} tokens"
+
+
+def moved_words(was: Mapping[CapAxis, float | None], now: Mapping[CapAxis, float | None]) -> str:
+    """Each cap that moved (`ArmedCaps.armed`), with both amounts; where none did, the overshoot rule was what moved."""
+
+    def cap(axis: CapAxis, value: float | None) -> str:
+        return "none" if value is None else _cap_words(axis, value)
+
+    moved = (
+        f"{CAP_AXIS_INFO[axis].title.lower()} from {cap(axis, left)} to {cap(axis, now[axis])}"
+        for axis, left in was.items()
+        if left != now[axis]
+    )
+    return " and the ".join(moved) or "overshoot rule"
 
 
 CheckState = Literal["running", "done", "failed"]

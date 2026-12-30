@@ -12,7 +12,7 @@ from operator import methodcaller
 from typing import Any, ClassVar, NamedTuple, assert_never, cast, get_args
 
 from promptpotter.domain.activity import ActivityAt, ArmsHeld
-from promptpotter.domain.arms import ArmState, Cut, GeneMatch, Measured, Measuring, Proposed, Skipped
+from promptpotter.domain.arms import ArmState, Cut, GeneMatch, Measured, Measuring, Proposed, Skipped, arm_name
 from promptpotter.domain.bench import BenchScore
 from promptpotter.domain.change import drafts_of
 from promptpotter.domain.cycle_index import CycleIndex, IndexRound
@@ -36,9 +36,10 @@ from promptpotter.domain.cycle_line import (
 from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.cycle_result import WallClock
 from promptpotter.domain.dashboard_fold import DashboardFold, LiveDashboard
-from promptpotter.domain.dashboard_rows import RoundHealth, RunLimits
+from promptpotter.domain.dashboard_rows import RoundHealth, RunLimits, moved_words
 from promptpotter.domain.evaluator import role_ids
 from promptpotter.domain.fitness_fold import FoldBasis
+from promptpotter.domain.fork import ForkDirection
 from promptpotter.domain.money_fold import Money, MoneyFold, filed, priced_by_round
 from promptpotter.domain.narration import (
     Narrated,
@@ -56,6 +57,7 @@ from promptpotter.domain.record_kinds import RECORDS
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.decision import DecisionRecord
 from promptpotter.domain.records.lineage import (
+    ARM_ACT_INFO,
     ArmAct,
     ArmActRecord,
     CycleFinalRecord,
@@ -120,14 +122,13 @@ class _RunLimitsFold:
     def feed(self, record: RunWiringRecord | StandingBudgetRecord) -> None:
         held = self._held
         if isinstance(record, RunWiringRecord):
-            limits = record.optimizer_limits
-            self._held = RunLimits(budget=record.budget, overshoot=held.overshoot, optimizer=limits)
+            self._held = RunLimits(budget=record.budget, overshoot=held.overshoot)
             self._wired = True
             return
         self.standing = self.standing.over(record)
         over = record.overshoot if "overshoot" in record.model_fields_set else held.overshoot
         budget = held.budget.over(record.budget)
-        self._held = RunLimits(budget=budget, overshoot=over, optimizer=held.optimizer)
+        self._held = RunLimits(budget=budget, overshoot=over)
 
     def value(self) -> RunLimits | None:
         return self._held if self._wired else None
@@ -395,6 +396,8 @@ _RoundStep = (
 _ROUND_STEPS: RecordClasses = get_args(_RoundStep)
 # The lines that move an arm of their round, or are told off its arms.
 _ARMED = (ArmRecord, SampleScoredRecord, RoundClosedRecord, RaceStandingRecord, DecisionRecord)
+# The acts that made a line go on: what follows one is there because of it, whatever round the line goes back to after.
+_WENT_ON = {ArmAct.REWIND, ArmAct.FORK, ArmAct.FORK_ON_DIVERGENCE, ArmAct.NO_DIVERGENCE_CHECK}
 
 
 class RayRow(NamedTuple):
@@ -504,6 +507,25 @@ class LineSaid(NamedTuple):
     restated: bool = False
 
 
+class Hand(NamedTuple):
+    """One act of a person on a line from its round *since* on, its candidate named as that round stood."""
+
+    act: ArmActRecord
+    # What they did, after their name.
+    said: str
+    since: int
+
+    @classmethod
+    def of(cls, act: ArmActRecord, arm: StandingArm | None = None) -> Hand:
+        cut = "a candidate" if arm is None or act.arm is None else arm_name(act.arm, arm.state, act.round or 0).label
+        said = ARM_ACT_INFO[act.act].said
+        return cls(act, said.format(round=act.round, arm=cut, moved=moved_words(act.was, act.now)), act.round or 0)
+
+    @property
+    def marks(self) -> bool:
+        return ARM_ACT_INFO[self.act.act].marks
+
+
 class CycleState:
     """THE fold of a cycle's ledger, started from its parent's at a fork's cut (`forked`): its own facts, the rounds its
     chain stands, each round's audit, the chat, the ray and the dashboard. `index.json`, the round files,
@@ -523,8 +545,8 @@ class CycleState:
         self._dashboard = DashboardFold()
         # The round last entered (a fork's cut, a re-entry's round), the one cursor every part reads.
         self.live: int | None = None
-        # The round of the line's first human act: a fork keeps its parent's below its cut.
-        self.intervened_at: int | None = None
+        # What people did to the chain by hand, oldest first, less what they did in a round gone since (`_enter`).
+        self.hands: list[Hand] = []
         # The treatment the chain's last launch ran: a close files it for its round, a fork's below its cut.
         self._ran_under: Treatment | None = None
         self._start_own()
@@ -604,8 +626,9 @@ class CycleState:
         self._facts = _fact(facts, cast("_CycleFact", record)) if isinstance(record, _FACTS) else facts
         if isinstance(record, FlightRecord | RunPhaseRecord):
             self._waiting = record.waiting if isinstance(record, FlightRecord) else None
-        if isinstance(record, ArmActRecord) and record.act.babysits:
-            self._intervene()
+        if isinstance(record, ArmActRecord) and record.round is not None:
+            arm = None if record.arm is None else self.standing.at(record.round).arms.get(record.arm)
+            self.hands.append(Hand.of(record, arm))
         if isinstance(record, _LIMITS):
             self._limits.feed(record)
         if isinstance(record, _AUDITED):
@@ -690,14 +713,12 @@ class CycleState:
 
     def _step(self, record: _RoundStep) -> None:
         if isinstance(record, CycleMintedRecord):
-            # A fork's mint is its rewound entry at its cut: the rounds below are its parent line's,
-            # and a parent's act in the cut's round or past it lands in a round the fork re-runs.
+            # A fork's mint is its rewound entry at its cut: the rounds below are its parent line's. An offshoot has none.
             if (cut := record.cut_round) is not None:
                 self._enter(cut, rewound=True, at=record.timestamp)
-                if self.intervened_at is not None and self.intervened_at >= cut:
-                    self.intervened_at = None
-            if record.babysat:
-                self._intervene()
+            if record.fork is not None and record.fork.direction is ForkDirection.OFFSHOOT:
+                self.hands = []
+            self.hands += map(Hand.of, record.acts)
             return
         if isinstance(record, FoldBasisRecord):
             self.filed_basis = record.basis
@@ -757,6 +778,8 @@ class CycleState:
                 for n in [n for n in audited if n >= rnd]:
                     del audited[n]
             self._answers = {n for n in self._answers if n < rnd}
+            stay = [hand for hand in self.hands if hand.since < rnd or hand.act.act in _WENT_ON]
+            self.hands = [hand._replace(since=min(hand.since, rnd)) for hand in stay]
         self._closed.pop(rnd, None)
         # A round re-entered past its answer keeps when it was first entered.
         if rnd not in self._answers or rnd not in self._opened:
@@ -768,10 +791,6 @@ class CycleState:
         if rewound or self._launch_entered is None:
             self._launch_entered = rnd
         self.live = rnd
-
-    def _intervene(self) -> None:
-        """A human act stands at the live round, a babysat mint's at its cut."""
-        self.intervened_at = _earliest(self.intervened_at, self.live or 0)
 
     def _read(self) -> dict[int, StandingRound]:
         """The rounds, each arm with its fold, kept: a reader folds a walking arm once per row it takes."""
@@ -1073,13 +1092,13 @@ class _DeclaredFold:
 DECLARED: Line[Declared, Declared] = Line(
     _DeclaredFold, lambda: Declared(None, None), lambda held, own, _: held if own.last is None else own, CYCLE
 )
-# Every act that ran the campaign's arm off its declared comparison, oldest first.
-ARM_ACTS: Line[list[ArmAct], list[ArmAct]] = Line(
+# Every limit a person moved on any branch: a cap bounds the campaign.
+MOVED_LIMITS: Line[list[Hand], list[Hand]] = Line(
     EachOf(ArmActRecord),
     list,
     lambda held, own, _: [*held, *own],
     CAMPAIGN,
-    read=lambda acts: [record.act for record in acts.value()],
+    read=lambda acts: [Hand.of(record) for record in acts.value() if record.round is None],
 )
 # Each origin bench pairing the campaign's lines filed, by the other campaign and the evaluator it was read under: a later
 # filing of one pair stands over an earlier.
@@ -1159,7 +1178,6 @@ def index_of(own: CycleState) -> Callable[..., CycleIndex] | None:
         fork=minted.fork,
         spawned_by=facts.spawned_by,
         composite_formula=None if formula is None else formula.formula,
-        intervened_at=own.intervened_at,
         superseded_by=facts.superseded_by,
         taken_forks=sorted(facts.taken_forks),
         rounds=[IndexRound(round=n, health=RoundHealth.of(close)) for n, close in standing.rounds.items()],
