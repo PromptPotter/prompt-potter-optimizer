@@ -421,7 +421,7 @@ class MapElites(optimizer_contract.RankingSelector):
         ctx.put(DescriptorCalibration(calibration=calibration))
         ctx.put(EliteArchive(elites=archive))
         ranked = [held[cid] for cid in dict.fromkeys(e.individual_id for e in archive)]
-        return Ranking(elects_on=knobs.elects_on, arms=placed, ranked=ranked)
+        return Ranking(arms=placed, ranked=ranked)
 
 
 class LeviParadigmShiftKnobs(RewriteKnobs):

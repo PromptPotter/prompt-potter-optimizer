@@ -92,8 +92,8 @@ promoting round's `hold_up` is its pick over the adopted pick its round read it 
   on the prefix its race chose, so a cut arm was graded on a slice, never the draw.
 
 So **a winner with lower fitness than a rival or the previous round is normally correct** — the
-election ranks on what potter's crown reads (`election.py::RoundWinner.decide`): the paired
-verdict lift over the adopted on the round's draw. When an operator calls the election wrong off the
+election ranks on the paired verdict lift over the adopted on the round's draw, then on what the run's goal names next
+(`round_ending.py::chosen`). When an operator calls the election wrong off the
 fitness column, say which column it used.
 
 **No harness rule ranks rounds by their own readings.** The run has one ceiling stop: the declared
@@ -102,7 +102,7 @@ read, so no selection rode them; `application/run_stop.py::ceiling_floor`), read
 anytime-valid lower bound (`shared/statistics.py::anytime_level_lower` at `application/run_stop.py::_CEILING_ALPHA`), so a level
 looked at every round spends no α it was not given; never a point estimate of a truncated draw, the
 crowning round's own selected reading, the origin panel, or each round's composite high-water.
-`halt_at_fitness` is its target; 9 of 9 bounds at 0.56, 20 of 20 at 0.77. A target set with no
+The goal's `right` is its target, read right and in time under an answer time (`domain/round_ending.py::RunGoal`); 9 of 9 bounds at 0.56, 20 of 20 at 0.77, and none reaches 1. A target below 1 with no
 re-read yet stands unarmed, and each round's readout says so. Potter's L2 and L3 patience count the round's stall as L1's does
 (`escalation.py::_read_layer`), no high-water.
 
@@ -191,7 +191,7 @@ One rule reads two campaigns apart (`evidence/head_to_head.py::pair_guard`), and
   evaluator over two origins, whose objectives then stand on two scales and are never read against each other.
 - **What searched** (`uncontrolled_on`): one quantity, so the verdict is served, labelled `not controlled` with its first
   fact: origin and optimizer both apart, a search not fenced, the ruler version, the budget with its
-  clamps, `bench_trigger`, `halt_at_fitness`, the defaults, the optimizer models, a human's steer or act, draws unpaired.
+  clamps, `bench_trigger`, the `goal`, the defaults, the optimizer models, a human's steer or act, draws unpaired.
 
 A contrast is `controlled` only where nothing is in either and exactly one of origin and optimizer differs. Two campaigns
 alike in origin, treatment, declared run seed and draw are one measurement: the older counts, the other is named.
@@ -242,7 +242,7 @@ split).
 that crowned it, never a second one. A point crown, and a selector that declares no bar, closes
 `advanced` only where the crown's pairing over the adopted (`Election.vs_reference`) clears zero
 (`lift.side == "above"`: `domain/round_ending.py::round_advance`); one inside
-the noise closes `not_separated`. It is the clock a result quotes (`rounds_to_separable`). A round that crowns no arm
+the noise closes `not_separated`, as does one won as right and cheaper, which gains no right answer. It is the clock a result quotes (`rounds_to_separable`). A round that crowns no arm
 and moves the line on to its leader closes `moved_uncrowned`; a layer's re-election after the round, on
 rows the line already read, closes `reelected`. `Election.stall`
 (`domain/round_ending.py::RoundAdvance.stall`) is its `advance`'s, which L1 patience, `rounds_without_advance` and

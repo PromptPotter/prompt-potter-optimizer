@@ -5,7 +5,7 @@ from typing import ClassVar
 
 from promptpotter.application.bench.line import own_level
 from promptpotter.application.pipeline_resolve import drawn_partition, resolved
-from promptpotter.application.scoring.closed_rounds import closed_rounds
+from promptpotter.application.scoring.closed_rounds import closed_round, closed_rounds
 from promptpotter.application.session import drawn_bank
 from promptpotter.config.settings import APP_VERSION
 from promptpotter.connectors.protocol import Connector
@@ -69,6 +69,10 @@ def best_prompt(stores: Stores, at: CampaignCycle, *, alone: bool = False) -> st
     else:
         of, why = "of" if level.unit == "rate" else "over", "that chose it" if number else "it started on"
         said.append(f"{fold.graded_parts.fitness} {level.point} {of} the {fold.total} rows {why}")
+        if (goal := (res := resolved(stores, at)).cycle.config.goal).within_s is not None:
+            slots = drawn_bank(stores, drawn_partition(stores.campaigns, at.hop)).position_of
+            if (closed := closed_round(stores, at.hop, number, res.evaluator, moment=None)) is not None:
+                said.append(goal.met(closed.rows(close.election.ended_on), slots))
     if close is not None and (bench := facts.bench) is not None:
         # A bench the run crowned past graded another prompt: it is no number of this one.
         read = next((r for r in (bench.selected, bench.origin) if r and r.arm.key == close.election.ended_on), None)
