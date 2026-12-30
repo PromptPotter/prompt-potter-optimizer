@@ -56,7 +56,6 @@ from promptpotter.domain.command_payloads import (
     StartForkPayload,
     StartRunPayload,
 )
-from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.dataset_name import validate_dataset_name
 from promptpotter.domain.draft_edit import EditDraftPatch
 from promptpotter.domain.job import Job
@@ -499,9 +498,9 @@ async def _watch_all(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> Com
     )
 
 
-def _payload(args: argparse.Namespace, hop: CycleHop) -> StartRunPayload | OpenForkDraftPayload:
+def _payload(args: argparse.Namespace, address: str) -> StartRunPayload | OpenForkDraftPayload:
     """The whole payload the flags spell, refused as every door refuses one: a `--rewind` or a `--set` cuts a fork."""
-    shared = {"address": hop.address, "budget": budget_from_args(args), "lookahead": lookahead_from_args(args)}
+    shared = {"address": address, "budget": budget_from_args(args), "lookahead": lookahead_from_args(args)}
     if args.step_rounds is not None:
         shared["step_rounds"] = args.step_rounds
     if args.rewind_to_round is None and not args.sets:
@@ -562,14 +561,14 @@ def _fresh_mint(args: argparse.Namespace, drift: ConfigDriftError) -> MintCampai
 
 @_launch_verb
 async def cmd_resume(args: argparse.Namespace, dispatcher: CommandDispatcher) -> CommandResult:
-    hop = cycle_target(dispatcher.stores, args.campaign, args.cycle)
-    payload = _payload(args, hop)
+    target = cycle_target(dispatcher.stores, args.address)
+    payload = _payload(args, target.address)
     try:
         if isinstance(payload, OpenForkDraftPayload):
             return await _fork(args, dispatcher, payload)
         launched = await _launch(args, dispatcher, payload)
         after = "" if args.resume_from_round is None else f" from after round {args.resume_from_round}"
-        logger.info("Resuming cycle %s%s", hop.cycle_id, after)
+        logger.info("Resuming cycle %s%s", target.cycle_id, after)
         # A halt on divergence is the run's DIVERGED stop: its `next_acts` name the fork.
         return await _watch(dispatcher, launched)
     except ConfigDriftError as drift:

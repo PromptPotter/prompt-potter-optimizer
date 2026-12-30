@@ -19,7 +19,7 @@ Off by default. **`TRACE_VIEWERS` is the one switch** (`langfuse`, `mlflow` or b
 - **Only the host account's runs leave** an install serving several, refused at the one door every trace takes (`infrastructure/projections/trace_sender.py::may_leave`).
 - **A viewer that is down never slows or fails a run.** A round is sent on its own thread as the next one opens; the run's end waits at most 10 s for each viewer. The readout and the check desk say it once, by the client's error class or HTTP status and never its own text, which can hold the address: the server's log and your terminal say that, the address's user part taken out. The next round, the next run of that cycle or `send-traces` sends the rest.
 - **Nothing is lost or doubled.** Each viewer's place in each ledger is kept, and every id is minted from a line's place in it, so a round sent again replaces itself.
-- **A finished run**: `python -m promptpotter send-traces` sends what the viewers lack of every campaign, `--campaign <id>` of one.
+- **A finished run**: `python -m promptpotter send-traces` sends what the viewers lack of every campaign, `send-traces <campaign>` of one.
 - MLflow's client reports its own use to its makers; we turn that off unless you set `MLFLOW_DISABLE_TELEMETRY` yourself. A `file:` store also needs `MLFLOW_ALLOW_FILE_STORE=true` in the environment.
 
 To try both on localhost with a run you already have (the MLflow server takes a terminal of its own; then open `http://localhost:3000`, signing in as `me@localhost.dev` / `local-only`, and `http://localhost:5000`):
