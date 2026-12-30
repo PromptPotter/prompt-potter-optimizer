@@ -64,7 +64,8 @@ export function useLaunch<V extends string>(
     sending: cmd.pending,
     /** Acked, no job of it STARTed or ended yet. */
     waiting: following !== null && launch.stage === "waiting",
-    following,
+    /** Each of its jobs, by id: what `cancel-queued` withdraws while it waits in line. */
+    jobs: reading?.standings.map((job) => job.job_id) ?? [],
     /** How each of its jobs stands, in its command's served words; null until that read answers. */
     said: reading?.said ?? null,
     launch,

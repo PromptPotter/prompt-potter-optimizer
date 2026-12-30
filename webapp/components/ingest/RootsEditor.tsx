@@ -172,7 +172,16 @@ function RootList({
             <SegmentedControl<string>
               options={optimizers.map((o) => ({ value: o, label: o }))}
               value={root.optimizer}
-              onChange={(optimizer) => setRoot(i, { ...root, optimizer, nodes: {} })}
+              onChange={(optimizer) =>
+                setRoot(i, {
+                  // A label no one typed follows its optimizer.
+                  label: new RegExp(`^${root.optimizer}(_\\d+)?$`).test(root.label)
+                    ? nextLabel(optimizer, value.roots.filter((_, j) => j !== i))
+                    : root.label,
+                  optimizer,
+                  nodes: {},
+                })
+              }
               ariaLabel="Optimizer"
             />
             {root.optimizer === base ? (
