@@ -169,7 +169,7 @@ GEPA is ahead on reach: it ships inside DSPy's ecosystem. PromptPotter is also a
 | **LangGraph, CrewAI, the OpenAI Agents SDK, Bedrock Agents, n8n, Dify, plain FastAPI** | Two HTTP endpoints on your backend; the knobs your pipeline declares become what is tuned ([backend integration](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/operations/backend-integration.md)) |
 | **DSPy** | `PromptPotterOpt`, in place of MIPROv2 or GEPA ([DSPy guide](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/developer/dspy-optimizer.md)) |
 | **An agent in a sandbox** | Each version runs as a [Harbor](https://github.com/laude-institute/harbor) trial, graded by the task's own checker |
-| **OpenRouter, OpenAI, Anthropic, Groq** | Any of them, for your pipeline and for the optimizer |
+| **OpenRouter, OpenAI, Groq** | Any of them, for your pipeline and for the optimizer; Anthropic's models through OpenRouter |
 
 **What you get back:** `export.json`, the winning prompt and settings by field name, with the evidence behind them. We never load, host, route or hot-swap anything in your production path.
 

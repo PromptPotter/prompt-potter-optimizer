@@ -242,6 +242,9 @@ class Connector:
     """Each paid send is admitted, billed and keyed where it is made; ``False``: the cell is ONE
     send, on the box's keys (`wallet.py::cells_paid_by`)."""
 
+    harness_providers: frozenset[str] = frozenset()
+    """Each provider the backend's own harness sends on beside this process's (`registry.py::client_providers`)."""
+
     model_names_provider: bool = False
     """Model strings are litellm's ``provider/model``, priced as ``pricing.py::priced_pair`` splits."""
 

@@ -26,7 +26,7 @@ from promptpotter.application.pipeline_resolve import (
     unrunnable_refusal,
 )
 from promptpotter.application.pipeline_responses import CampaignPipelineResponse, resolve_pipeline_for_draft
-from promptpotter.application.preflight import refuse_off_tier, route_refusal
+from promptpotter.application.preflight import refuse_off_tier, route_refusal, unpriced_refusal
 from promptpotter.application.read_workers import off_loop
 from promptpotter.application.scoring.formula.compiler import own_parts
 from promptpotter.application.scoring.formula.matchers import FIELD_SHARE, FIELD_VERDICTS, fitting_texts
@@ -300,7 +300,9 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
     ]
     # What its Start is refused for, off the draft alone: run init's, its mint's routes', then its money.
     unrunnable = unrunnable_refusal(pipeline, draft.dataset_name, source.dataset)
-    refused: PotterError | None = unrunnable or route_refusal(pipeline)
+    refused: PotterError | None = (
+        unrunnable or route_refusal(pipeline) or unpriced_refusal(pipeline, draft.start.budget)
+    )
     if refused is None:
         try:
             refuse_off_tier(pipeline, None, stores)

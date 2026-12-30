@@ -45,6 +45,7 @@ from promptpotter.application.preflight import (
     refuse_search_split_below_round,
     refuse_unfit_pipeline,
     route_refusal,
+    unpriced_refusal,
 )
 from promptpotter.application.scoring.sample_measurement import measured_cell_price, point_bound, refuse_unsendable
 from promptpotter.application.session import Launch, Session
@@ -298,14 +299,15 @@ def _planned(
     return plan
 
 
-def refuse_untasked(plan: CyclePlan, *, owed: str | None, raised: Budget | None = None) -> None:
-    """Refused where a member the rounds walk states the task in its call (`NodeMember.asks_task`) and *plan* holds no
-    word of it: no framing, none *owed* that its launch pays for, no reply form its origin asks. A cycle declared at no
-    round walks once its budget is *raised*."""
-    session, budget = plan.session, plan.spec.whole_budget.over(raised or Budget())
-    res = session.bound_resolution
+def refuse_unstartable(plan: CyclePlan, budget: Budget, *, owed: str | None) -> None:
+    """What *plan* is refused under *budget*, its press's over its own: a route no rate prices under a dollar cap; and
+    a member the rounds walk stating the task in its call (`NodeMember.asks_task`) where *plan* holds no word of it: no
+    framing, none *owed* that its launch pays for, no reply form its origin asks. No round, none walks."""
+    session, res = plan.session, plan.session.bound_resolution
+    if (refused := unpriced_refusal(res, budget)) is not None:
+        raise refused
     asking = [m.name for m in res.optimizer.plan.first_walk if m.asks_task]
-    if owed or session.framing or not asking or budget.rounds == 0:
+    if owed or session.framing or not asking or plan.spec.whole_budget.over(budget).rounds == 0:
         return
     if any(plan.origin.reply_asked(node) for node in res.chain.prompt_nodes()):
         return
@@ -389,10 +391,11 @@ def resolve_resume(
     plan, drift = _resumed(session, campaign, dataset)
     if drift.details["stored_hash"] != drift.details["current_hash"] or drift.moved:
         raise drift
-    standing = Budget() if forking else session.store.campaigns.read_standing_budget(session.hop).budget
+    campaigns, at = session.store.campaigns, CampaignCycle(campaign, session.cycle_id)
+    armed = campaigns.read_campaign_ceiling(campaign) if forking else campaigns.armed_budget(at)
     if forking is not None:
         plan = _planned(session, campaign.declaration.spec, campaign.declaration.purpose, dataset, forking)
-    refuse_untasked(plan, owed=None, raised=standing.over(raised or Budget()))
+    refuse_unstartable(plan, armed.over(raised or Budget()), owed=None)
     return plan
 
 

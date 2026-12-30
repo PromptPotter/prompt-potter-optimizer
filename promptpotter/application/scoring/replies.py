@@ -81,10 +81,12 @@ async def _held(one: GraderAsk) -> str | None:
     reply is held (a replay is metered at its own door). A refusal raises."""
     request = one.request
     assert isinstance(request, ChatRequest)
-    book, spec = bound_book(), openai_compat_spec(one.provider)
-    if book is None or spec is None or account_stores(f"grader {one.part}").evaluator_reuse.held(one.key) is not None:
+    book = bound_book()
+    if book is None or account_stores(f"grader {one.part}").evaluator_reuse.held(one.key) is not None:
         return None
-    bound = await request_bound(account_stores(one.part).root.home, spec, one.provider, request)
+    bound = await request_bound(
+        account_stores(one.part).root.home, openai_compat_spec(one.provider), one.provider, request
+    )
     label = CallLabel(one.part, "judge")
     send = filed(SendAsk(label, bound, sending_key(label, one.provider).paid_by, request.model))
     waited = None
@@ -103,9 +105,7 @@ async def ask_amount(one: GraderAsk) -> MeterAmount:
     if kept is not None and kept.usage is not None:
         spent = recorded_reply(kept, node=one.part, kind="judge", provider=one.provider, model=request.model)
         return NOTHING_METERED.plus(*(spend.amount for spend in spent))
-    if (spec := openai_compat_spec(one.provider)) is None:
-        return MeterAmount()
-    bound = await request_bound(store.root.home, spec, one.provider, request)
+    bound = await request_bound(store.root.home, openai_compat_spec(one.provider), one.provider, request)
     return MeterAmount(usd=bound.usd, tokens=bound.tokens)
 
 
