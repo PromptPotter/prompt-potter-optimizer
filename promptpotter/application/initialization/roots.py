@@ -79,7 +79,8 @@ def stands_in(stores: Stores, campaign_name: str) -> dict[str, str]:
             spec.whole_budget.rounds == 0
             and spec.model_dump() != source.declaration.spec.model_dump()
             and root.treatment.digest == source.treatment.digest
-            and start.model_dump(exclude={"came_from"}) == (own or CycleStart()).model_dump(exclude={"came_from"})
+            and start.model_dump(exclude=(told := {"came_from", "written"}))
+            == (own or CycleStart()).model_dump(exclude=told)
         )
         if subject.candidate_id or (
             regrades and walk.read(source.campaign_id, partial(elected, stores, source)) is False
