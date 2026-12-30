@@ -62,7 +62,7 @@ from promptpotter.domain.failures import RuntimeFailure, ValidationFailure, Vali
 from promptpotter.domain.fork import ForkDecline
 from promptpotter.domain.l4.proxies import nodes_banked
 from promptpotter.domain.opt_search_point import (
-    OPERATOR_SOURCE,
+    Author,
     EvidenceGrounding,
     Locus,
     OptSearchPoint,
@@ -544,7 +544,11 @@ class BenchCalls(_BenchRead, Calls):
 
 
 class BenchChildren(_BenchRead, Children):
-    """The ONE way a child is written, so the bench admits it as it is made."""
+    """The ONE way a child is written, so the bench admits it as it is made; the operator's seat names its *press*."""
+
+    def __init__(self, round_: RoundContext, member: NodeMember, press: str | None = None) -> None:
+        super().__init__(round_, member)
+        self._press = press
 
     def child(
         self,
@@ -560,16 +564,11 @@ class BenchChildren(_BenchRead, Children):
         built_from: Sequence[ReplyItem] = (),
     ) -> Proposal:
         schema = self._cycle.session.bound_resolution.chain
-        hosted = next((item.node for item in built_from if item.node != self._member.name), None)
-        variation = (
-            self._variation
-            if hosted is None
-            else Variation(node=node_source(self._cycle.session.optimizer.name, hosted), mode="llm")
-        )
+        hosted = next((item.node for item in built_from if item.node != self._member.name), self._member.name)
         asked = overlay or {}
         prompts, config, carried = carried_writes(
             schema,
-            writer=variation.mode,
+            writer=cast("Proposer", self._member).variation_mode,
             prompt_loci=prompt_loci or {},
             overlay=asked,
             demo=self._demo_keys(prompt_loci or {}, lambda: parents),
@@ -577,7 +576,7 @@ class BenchChildren(_BenchRead, Children):
         derived = OptSearchPoint.derive(
             parents,
             schema=schema,
-            variation=variation,
+            variation=self._variation(hosted, parents[0], prompts),
             take=take,
             changes={**loci_of(config), **prompts},
             changes_description=changes_description,
@@ -621,13 +620,13 @@ class BenchChildren(_BenchRead, Children):
                 prompt_loci[locus] = value
         prompts, config, carried = carried_writes(
             schema,
-            writer=self._variation.mode,
+            writer=cast("Proposer", self._member).variation_mode,
             prompt_loci=prompt_loci,
             overlay=asked,
             demo=self._demo_keys(prompt_loci, lambda: _parents(self._cycle, proposal.individual)),
         )
         edited = proposal.individual.edited(
-            self._variation,
+            self._variation(self._member.name, proposal.individual, prompts),
             schema=schema,
             changes={**loci_of(config), **prompts},
             donated=take or {},
@@ -682,15 +681,18 @@ class BenchChildren(_BenchRead, Children):
             return frozenset(s.key for s in _drawn(self._round, member, DemoPool))
         return frozenset(k for p in parents() for at in shots for k in p.prompt(at.node).shots)
 
-    @property
-    def _variation(self) -> Variation:
-        mode = cast("Proposer", self._member).variation_mode
-        node = (
-            OPERATOR_SOURCE
-            if mode == "operator"
-            else node_source(self._cycle.session.optimizer.name, self._member.name)
-        )
-        return Variation(node=node, mode=mode)
+    def _variation(self, node: str, base: OptSearchPoint, prompts: Mapping[Locus, Any]) -> Variation:
+        """*prompts* laid on *base* by *node*, or by the press the seat took: what a step that asks no model wrote of
+        the block pool is said so."""
+        if self._press is not None:
+            return Variation(by=Author(kind="person", name=self._press))
+        optimizer, stood, blocks = self._cycle.session.optimizer, base.loci(), dict[str, list[str]]()
+        step = Author(kind="step", name=node_source(optimizer.name, node), model=self._round.optimizer.model(node))
+        for block in self._cycle.session.bound_resolution.cycle.blocks if step.model is None else ():
+            for at, text in prompts.items():
+                if at.key == block.field and block.text in text and block.text not in stood.get(at, ""):
+                    blocks.setdefault(at.name, []).append(f"block {block.id} of {block.source}")
+        return Variation(by=step, blocks=blocks)
 
 
 class BenchReplay(_BenchRead, Replay):
