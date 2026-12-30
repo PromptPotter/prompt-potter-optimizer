@@ -149,16 +149,15 @@ class SteerOutsideInfo(NamedTuple):
 
 STEER_OUTSIDE_INFO: Worded[SteerOutside, SteerOutsideInfo] = Worded(
     {
-        "babysat": SteerOutsideInfo(
-            "This steer leaves what the campaign permits, so the branch is marked babysat.",
-            "Steering to it marks this branch — and every round after it — operator-babysat: a "
-            "head-to-head reads it as not controlled, and no difficulty ruler is fitted on its cells. "
-            "Its cells replay wherever the same configuration is measured. Pick a permitted model to keep it clean.",
+        "hands_on": SteerOutsideInfo(
+            "This steer leaves what the campaign permits, so no difficulty ruler learns from its answers.",
+            "Its cells replay wherever the same configuration is measured. Pick a permitted model to have them teach "
+            "which questions are hard.",
             "warn",
         ),
         "refused": SteerOutsideInfo(
             "This steer leaves what the campaign permits.",
-            "Steering outside it is a babysit act this account may not take. Pick a permitted model.",
+            "Steering outside it is a hands-on act this account may not take. Pick a permitted model.",
             "danger",
         ),
     }

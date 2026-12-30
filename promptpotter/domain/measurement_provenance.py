@@ -7,7 +7,7 @@ MEASUREMENT_GRADES = ("A", "B", "C")
 
 
 REUSABLE_MIN_GRADE = "B"
-"""Floor for serving a banked answer back as a cache hit: a babysat line's answers reach it, never the ruler's
+"""Floor for serving a banked answer back as a cache hit: a locked-out model's answers reach it, never the ruler's
 ``A`` (decisions.md § 0005)."""
 
 _GRADE_RANK = {grade: rank for rank, grade in enumerate(reversed(MEASUREMENT_GRADES), start=1)}
@@ -22,10 +22,10 @@ def _ran_llm_path(measurement: MeasuredCell, schema: PipelineSchema | None) -> b
 
 
 def grade_answer(
-    kind: MeasurementRole, measurement: MeasuredCell, schema: PipelineSchema | None, *, human_intervened: bool
+    kind: MeasurementRole, measurement: MeasuredCell, schema: PipelineSchema | None, *, locked_out: bool
 ) -> str:
     met = int(PASSES[kind].deliberate) + int(_ran_llm_path(measurement, schema))
-    return "CBA"[min(met, 1) if human_intervened else met]
+    return "CBA"[min(met, 1) if locked_out else met]
 
 
 def meets_grade(grade: str, min_grade: str) -> bool:

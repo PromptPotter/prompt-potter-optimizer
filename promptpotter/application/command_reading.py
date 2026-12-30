@@ -3,6 +3,7 @@ status, and for a launch each job it launched (its cycle's stop since the launch
 its job left before any run). The host's task, the `command` read and the `cancel` of a launch read it here."""
 
 from functools import partial
+from operator import attrgetter
 from typing import Literal, NamedTuple
 
 from promptpotter.application.jobs.launcher.admission import PassStoppedError, resume_ask, waits_after
@@ -12,6 +13,7 @@ from promptpotter.domain.command_effects import LaunchedJob
 from promptpotter.domain.command_events import CommandAckRecord, CommandRecord, CommandStatus, subject_of
 from promptpotter.domain.command_kinds import CommandKind, NextAct, acts_filed, filable
 from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.cycle_state import MOVED_LIMITS, Hand
 from promptpotter.domain.job import Job, ScoringPass
 from promptpotter.domain.phases import (
     RUN_PHASE_INFO,
@@ -60,6 +62,30 @@ def _ended(what: str, ending: StopReason, stop: StopReading) -> tuple[TaskStatus
     if info.outcome is StopOutcome.PAUSED and info.category is StopCategory.OPERATOR:
         status = "cancelled"
     return status, f"{what}: {stop.said}. {info.next_step}", info.next_acts
+
+
+def hands_read(stores: Stores, hop: CycleHop, *, named: bool = True) -> list[tuple[Hand, Said]]:
+    """What people did to *hop*'s run by hand, oldest first: its chain's own acts, and each limit moved on its campaign,
+    who and by which door off the press's filing. A name stays inside the account: a file handed out asks for none,
+    and an exhibit's reader is told none."""
+    campaigns = stores.campaigns
+    hands = [*campaigns.state(hop, attrgetter("hands")), *campaigns.read(hop, MOVED_LIMITS)]
+    book, named = stores.commands.book() if hands else None, named and campaigns.reaches is None
+    read: list[tuple[Hand, Said]] = []
+    for hand in sorted(hands, key=lambda one: one.act.timestamp):
+        filed = None if book is None or hand.act.command_id is None else book.filing(hand.act.command_id)
+        who = filed.issued_by.display if filed is not None and named else "a person"
+        through = None if filed is None else f"through {filed.through}"
+        read.append((hand, Said(key=f"by_hand:{len(read)}", tone="quiet", label=f"{who} {hand.said}", sub=through)))
+    return read
+
+
+def by_hand(stores: Stores, hop: CycleHop, *, named: bool = True) -> list[Said]:
+    """`hands_read` as every door lists it, the round the run is hands-on from first."""
+    read = hands_read(stores, hop, named=named)
+    marked = [hand.since for hand, _ in read if hand.marks]
+    since = [Said(key="hands_on", tone="attention", label=f"Hands-on from round {min(marked)}")] if marked else []
+    return [*since, *(said for _, said in read)]
 
 
 class ArmsHold(FrozenModel):

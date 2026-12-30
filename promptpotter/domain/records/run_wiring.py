@@ -8,7 +8,6 @@ from pydantic import Field
 from promptpotter.domain.bench import BenchColumn
 from promptpotter.domain.change import Change, moved_text
 from promptpotter.domain.connector import MeasuredUnit
-from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.evaluator import BoundValue
 from promptpotter.domain.phases import CampaignPhase
 from promptpotter.domain.pipeline_params import NodeCall, OperatorCall, lay_nodes
@@ -78,9 +77,8 @@ class RunWiringRecord(CycleRecord):
     measured_unit: MeasuredUnit
     # The optimizer's gateway node: every scoring pass of the run, the origin's included, runs as it.
     measurement_node: str
-    # The launch's declared budget and its optimizer's own bounds; the standing patches lay over them.
+    # The launch's declared budget; the standing patches lay over it.
     budget: Budget
-    optimizer_limits: list[OptimizerLimit]
     # What the launch ran that its declaration did not state: its treatment, and by dotted path the
     # leaves of its optimizer's manifest (`ManifestSelection.manifest_laid`).
     treatment: Treatment

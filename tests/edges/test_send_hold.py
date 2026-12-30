@@ -15,7 +15,7 @@ from edges.factories import booked, spend_book
 from edges.spend_world import _OPTIMIZER, _bill, _billed, _drawn, _room
 from promptpotter.application.run_stop import run_end
 from promptpotter.domain.command_events import CommandRecord
-from promptpotter.domain.command_kinds import CommandKind
+from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import CancelQueuedRunPayload
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.phases import StopReason
@@ -113,6 +113,7 @@ def test_a_duplicate_key_refuses_inside_the_write_under_two_writers(tmp_path: Pa
             issued_by=Principal("system", "system"),
             subject="c1",
             filer=filer,
+            door=Door.API,
         )
         for command_id in ("c1", "c2")
     }

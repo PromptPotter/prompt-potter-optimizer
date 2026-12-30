@@ -14,6 +14,7 @@ from promptpotter.domain.dashboard_rows import Candidate
 from promptpotter.domain.export import ExportTier, PromptExport, SentRequest
 from promptpotter.domain.hierarchy import HierarchyCandidate, HierarchyCycle, HierarchyRound
 from promptpotter.domain.paired_reading import ReadPair, level_said
+from promptpotter.domain.said import Said, said_text
 from promptpotter.domain.treatment import Treatment
 from promptpotter.domain.verification import VERIFY_STRATEGY_LABELS, VerifyReading
 from promptpotter.shared.errors import ConflictError
@@ -34,6 +35,8 @@ class ExportProvenance:
     models: dict[str, str]
     # The cycle's own ledger line its served state stands at; ``None`` before its wiring.
     ledger_offset: int | None
+    # What people did to the run, naming nobody.
+    by_hand: list[Said]
 
     @property
     def base(self) -> str:
@@ -143,6 +146,7 @@ def provenance_lines(p: ExportProvenance) -> list[str]:
         f"optimizer {ran}",
         f"model {models}",
         f"ledger offset {'—' if p.ledger_offset is None else p.ledger_offset}",
+        *map(said_text, p.by_hand),
     ]
 
 

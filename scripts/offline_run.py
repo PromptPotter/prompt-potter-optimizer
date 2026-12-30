@@ -1728,7 +1728,7 @@ def head_to_head_read(stores: Stores, roots: list[str], lone: str, beside: HeadT
     for cid, act in zip(roots[1:], (ArmAct.REWIND, ArmAct.SKIP), strict=True):
         campaign = stores.campaigns.load_campaign(cid)
         assert campaign is not None
-        append(stores, stores.campaigns.live_cycle(campaign.root_hop), ArmActRecord(act=act))
+        append(stores, stores.campaigns.live_cycle(campaign.root_hop), ArmActRecord(act=act, round=1))
     after = subject_evidence(stores, [Subject(c) for c in roots]).head_to_head
     assert after is not None
     guards = {r.campaign_id: r.guard for r in after.rows}

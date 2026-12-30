@@ -991,14 +991,14 @@ def unrunnable_refusal(res: Resolution, name: str, dataset: DatasetDefinition | 
 
 def permitted_models(stores: Stores, at: CampaignCycle) -> dict[str, list[str]]:
     """The models each node permits *at* a cycle: its line's locks over what its recorded pipeline offers, never
-    the value it runs. A steer launched at *at* outside them is the babysit act (decisions.md § 0005)."""
+    the value it runs. A steer launched at *at* outside them is the hands-on act (decisions.md § 0005)."""
     res = resolved(stores, at)
     nodes = res.cycle.config.searched(res.declared).declared_nodes
     return {n.name: n.param_allowed_values.get("model", []) for n in nodes}
 
 
 def steer_verdict(stores: Stores, permitted: Mapping[str, list[str]], overlay: Mapping[str, Any]) -> SteerVerdict:
-    """The babysit act (decisions.md § 0005): a steer outside what the node permits needs `campaign.babysit`."""
+    """The hands-on act (decisions.md § 0005): a steer outside what the node permits needs `campaign.babysit`."""
     if not steers_disallowed_model(permitted, overlay):
         return "clean"
-    return "babysat" if has_capability(stores.identity, CAMPAIGN_BABYSIT_CAP) else "refused"
+    return "hands_on" if has_capability(stores.identity, CAMPAIGN_BABYSIT_CAP) else "refused"

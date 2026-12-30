@@ -152,7 +152,7 @@ class HostTool:
             "required": [*schema.get("required", []), IDEMPOTENCY_KEY],
         }
 
-    def arguments(self, sent: Mapping[str, Any]) -> CommandCall[CommandPayload] | ReadParams:
+    def arguments(self, sent: Mapping[str, Any], client: str | None) -> CommandCall[CommandPayload] | ReadParams:
         """Its settings laid from their paths, validated as JSON, the wire a host speaks: an upload's bytes arrive
         base64, decoded here, so a call runs this off the event loop. `CommandCall` refuses a command sent no key."""
         takes = self.model.model_fields
@@ -164,7 +164,7 @@ class HostTool:
             raise OperatorInputError.refusing(exc.errors()) from exc
         if isinstance(validated, ReadParams):
             return validated
-        return CommandCall(validated, key, door=Door.HOST)
+        return CommandCall(validated, key, door=Door.HOST, client=client)
 
 
 def _answers_once(read: ReadKind) -> bool:
@@ -282,6 +282,7 @@ class CallTool(HostRequest[HostAnswer]):
 
     name: str
     arguments: Mapping[str, Any]
+    client: str | None = None
 
     @property
     def reads(self) -> bool:
@@ -290,7 +291,7 @@ class CallTool(HostRequest[HostAnswer]):
 
     async def answered_by(self, session: HostSession) -> HostAnswer:
         tool = host_tool(self.name)
-        sent = await off_loop(tool.arguments, self.arguments)
+        sent = await off_loop(tool.arguments, self.arguments, self.client)
         if isinstance(sent, ReadParams):
             return HostAnswer(_jsonable(await sent.answered(session.caller)))
         if tool.as_task:
@@ -356,13 +357,14 @@ class AnswerHold(HostRequest[None]):
 
     held: HostHold
     content: Mapping[str, Any]
+    client: str | None
 
     @property
     def reads(self) -> bool:
         return False
 
     async def answered_by(self, session: HostSession) -> None:
-        answer = CommandCall(self.held.answered(self.content), self.held.key, door=Door.HOST)
+        answer = CommandCall(self.held.answered(self.content), self.held.key, door=Door.HOST, client=self.client)
         await session._dispatcher().dispatch(answer)
 
 

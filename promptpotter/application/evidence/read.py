@@ -304,7 +304,6 @@ class _Head(NamedTuple):
     created_at: str
     point: _ChainPoint
     authorship: str
-    human_intervened: bool
     scenario: Said | None = None
     chain: list[_ChainPoint] | None = None
 
@@ -458,9 +457,7 @@ def subject_evidence(
         units=units,
         graded_by=graded_by and graded_by.key,
     )
-    arms = [
-        HeadToHeadEntry(r.key, r.human_intervened, answering[r.key].root) for r in _campaign_channels(rows, campaign_at)
-    ]
+    arms = [HeadToHeadEntry(r.key, answering[r.key].root) for r in _campaign_channels(rows, campaign_at)]
     answer = Evidence(
         evaluator_id=grader.evaluator.id,
         subjects=rows,
@@ -632,7 +629,6 @@ def _resolve_head(at: _Located, spec: Subject) -> _Head | None:
         created_at=at.root.campaign.created_at if origin else "" if index is None else index.created_at,
         point=masked,
         authorship=masked.arm.state.individual.lineage.source,
-        human_intervened=index is not None and index.human_intervened,
         scenario=scenario,
         chain=chain,
     )
@@ -821,7 +817,6 @@ def _reading_row(
             else None
         ),
         authorship=head.authorship,
-        human_intervened=head.human_intervened,
         status=state.state,
         expected_samples=None if isinstance(state, Proposed) else state.expected_samples,
         cached_samples=None if head.point.concluded is None or (fold := head.point.arm.fold) is None else fold.cached,

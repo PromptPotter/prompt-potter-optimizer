@@ -11,7 +11,6 @@ from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig
 from promptpotter.domain.evaluator import BoundValue
 from promptpotter.domain.layer_fold import Folded, Layer, fold_layers, laid_by
 from promptpotter.domain.opt_search_point import NodePrompt
-from promptpotter.domain.pipeline_overlay import steers_disallowed_model
 from promptpotter.domain.pipeline_params import NODES_PATH, PipelineParams
 from promptpotter.domain.pipeline_schema import ParamLayer
 from promptpotter.domain.pool import PoolEntry
@@ -94,10 +93,6 @@ class CycleConfig(FrozenModel):
             start_nodes=[nodes for span in spans for nodes in span.nodes],
             start_laid=frozenset(p for p, layer in folded.stamps.items() if layer == "start"),
         )
-
-    def steers_outside(self, permitted: Mapping[str, list[str]]) -> bool:
-        """The babysit act (decisions.md § 0005): a start of the line steers outside what the nodes *permitted*."""
-        return any(steers_disallowed_model(permitted, span.edit) for span in self.spans)
 
     def stamps(self, recorded: Mapping[str, ParamLayer]) -> dict[tuple[str, ...], ParamLayer]:
         """The layer that last set each knob, by its config path: a start of the line, else the
