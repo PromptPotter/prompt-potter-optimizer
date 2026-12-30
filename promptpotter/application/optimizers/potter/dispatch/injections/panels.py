@@ -143,10 +143,7 @@ def _evolution(b: PotterView) -> list[Item]:
     if not elected:
         return []
     labels = " · ".join(f"r{rnd} {ROUND_ADVANCE_INFO[election.advance].label}" for rnd, election in elected[-5:])
-    lines = [
-        f"EVOLUTION — L1 stall: {b.l1_stall_depth} rounds since a pick last cleared the adopted on "
-        f"rows the line had not read.\n  {labels}"
-    ]
+    lines = [f"EVOLUTION — L1 stall: {b.l1_stall_depth} rounds since an arm was last crowned.\n  {labels}"]
     crowned = [(rnd, election.crown) for rnd, election in elected if election.ending is RoundEnding.CROWNED]
     if crowned:
         rnd, crown = crowned[-1]

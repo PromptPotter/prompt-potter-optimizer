@@ -188,16 +188,11 @@ class RoundAdvance(StrEnum):
         match self:
             case RoundAdvance.ORIGIN:
                 return StallEffect.STARTS
-            case RoundAdvance.ADVANCED | RoundAdvance.ADVANCED_UNPAIRED:
+            # A crown is no stall, whether its interval clears zero or not.
+            case RoundAdvance.ADVANCED | RoundAdvance.ADVANCED_UNPAIRED | RoundAdvance.NOT_SEPARATED:
                 return StallEffect.RESETS
             # A round held as too dear counts as any held round does, so the layers' patience paces alike.
-            case (
-                RoundAdvance.NOT_SEPARATED
-                | RoundAdvance.MOVED_UNCROWNED
-                | RoundAdvance.REELECTED
-                | RoundAdvance.HELD
-                | RoundAdvance.TOO_DEAR
-            ):
+            case RoundAdvance.MOVED_UNCROWNED | RoundAdvance.REELECTED | RoundAdvance.HELD | RoundAdvance.TOO_DEAR:
                 return StallEffect.COUNTS
             case RoundAdvance.UNREAD:
                 return StallEffect.SKIPS

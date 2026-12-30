@@ -184,7 +184,7 @@ def render_advance_status(election: Election, stall: int) -> str:
     if election.stall is StallEffect.RESETS:
         return _node_line(f"{GREEN}✓ {info.label}, auto-continuing...{RESET}")
     rounds = "round" if stall == 1 else "rounds"
-    return _node_line(f"{YELLOW}⚠ {info.label} — {stall} {rounds} since one separated{RESET}")
+    return _node_line(f"{YELLOW}⚠ {info.label} — {stall} {rounds} since a crown{RESET}")
 
 
 def render_round_block(served: ServedRound) -> list[str]:

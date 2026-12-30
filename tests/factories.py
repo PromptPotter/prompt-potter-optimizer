@@ -411,8 +411,7 @@ def election(
     **overrides: Any,
 ) -> Election:
     """*selected* crowns, its pairing unheld unless *overrides* reads one (so it advances unpaired), else the line
-    moves to *moved_to* uncrowned, else it holds on *adopted*, walked in *adopted_round*; its stall is the advance's,
-    a crown not separated counting."""
+    moves to *moved_to* uncrowned, else it holds on *adopted*, walked in *adopted_round*; its stall is the advance's."""
     pick = None if selected is None else ArmKey(selected)
     moved = None if moved_to is None else ArmKey(moved_to)
     fields: dict[str, Any] = {

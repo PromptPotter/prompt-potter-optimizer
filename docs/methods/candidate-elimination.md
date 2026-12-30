@@ -93,7 +93,7 @@ wherever the race stops.
 `e_process`) advances the line as crowned, and the round files that admission
 (`Election.crowned_at`); under any other, the shipped one included, `round_ending.py::round_advance` reads `Election.crown`, the
 crowned arm's `vs_reference`, separated where its interval clears, on rows no line member read (§ The θ
-rule's unseen draw), so L1's patience paces on the election's own evidence, never a second read; L1's
+rule's unseen draw). L1's patience paces on the crown alone, separated or not; L1's
 EVOLUTION, the advance's words and the served `ServedRound.crown` say the same, never the origin panel.
 
 ## Who answers a block's calls
