@@ -25,7 +25,7 @@ import type { HierarchyCycle, ListedCampaign, RunEntry } from "@/lib/api/types";
 import { GONE_NOTICE_MS } from "@/lib/cadence";
 import { tagValue } from "@/lib/derivations";
 import { LISTING, registryOf, useRegistry } from "@/lib/hooks/useRegistry";
-import { shownData } from "@/lib/hooks/useRead";
+import { failureOf, shownData } from "@/lib/hooks/useRead";
 import { heldRead, readResult, subscribe, type ReadDescriptor, type ReadResult } from "@/lib/read-cache";
 import { useAuth } from "./auth";
 import { createModuleStore } from "./module-store";
@@ -96,7 +96,8 @@ function joinOf({ subject }: Address): Join {
   const line = lineOf(subject);
   const own = line === null ? undefined : byAddress.get(line);
   const read = line === null ? null : own ? heldRead(own) : peek(entryRead(line));
-  const tree = read && shownData(read);
+  // A line answered gone holds nothing, so its own address is asked until the verdict is confirmed.
+  const tree = read && failureOf(read)?.kind !== "gone" ? shownData(read) : null;
   const held = (address: string) =>
     byAddress.get(address) ??
     (tree?.address === address ? tree : null) ??
@@ -257,7 +258,8 @@ function commit(patch: Partial<Pick<Workspace, "screen" | "held" | "reveal">>): 
   let screen = followLine(followPointer(asked, active), joinOf(asked));
   let join = joinOf(screen);
   // An address the server refuses to read opens nothing.
-  const refused = join.line?.status === "failed" && join.line.failure.kind === "invalid" ? lineOf(screen.subject) : null;
+  const named = lineOf(screen.subject) ?? chosenOf(screen.subject)?.cycle ?? null;
+  const refused = named !== null && failureOf(peek(entryRead(named)))?.kind === "invalid" ? named : null;
   if (refused !== null) {
     screen = { ...screen, subject: null, keys: NO_KEYS };
     join = joinOf(screen);
@@ -400,19 +402,12 @@ export function pin(next: Pin, was?: Pin): void {
 // The caller has already confirmed the verdict (`read-cache.ts::GONE_CONFIRM_LIMIT`).
 export function reportAddressGone(address: string): void {
   const { screen } = store.get();
-  if (chosenOf(screen.subject)?.cycle !== address) return;
+  if ((lineOf(screen.subject) ?? chosenOf(screen.subject)?.cycle) !== address) return;
   // A reaped `.inner/` leaf's top-level campaign is still alive.
   forgetViewed(address);
   remembered = null;
   commit({ screen: { ...screen, subject: null, keys: NO_KEYS } });
   sayGone({ address, cause: "gone" });
-}
-
-function reportLineGone(line: string): void {
-  const { screen } = store.get();
-  if (lineOf(screen.subject) !== line) return;
-  commit({ screen: { ...screen, subject: null, keys: NO_KEYS } });
-  sayGone({ address: line, cause: "gone" });
 }
 
 // The one mount: it reads the hash, follows the bar, and reconciles the screen the moment the
@@ -440,7 +435,7 @@ export function WorkspaceListener(): null {
     const { screen, viewed } = store.get();
     const dash = dashId === null ? null : viewedDashRead(screen, viewed);
     // Its own address confirming a line gone leaves it.
-    const entries = unlisted ? unlisted.split("\n").map((a) => ({ ...entryRead(a), onGone: () => reportLineGone(a) })) : [];
+    const entries = unlisted ? unlisted.split("\n").map((a) => ({ ...entryRead(a), onGone: () => reportAddressGone(a) })) : [];
     const reads = signedIn ? [read("active-session"), LISTING, dash, ...entries] : [];
     const offs = reads.flatMap((r) => (r ? [subscribe(() => r as ReadDescriptor<unknown>, () => commit({}))] : []));
     commit({});
