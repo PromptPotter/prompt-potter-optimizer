@@ -413,6 +413,10 @@ class BenchBounds(_BenchRead, Bounds):
     def budget_rounds(self) -> int | None:
         return self._cycle.session.run_budget().rounds
 
+    @property
+    def round_cells(self) -> int:
+        return self._round.optimizer.round_cells(len(self._cycle.session.drawn.search))
+
     def spend_cap_usd(self) -> float | None:
         return require_spend_book("the run's spend cap").purse.usd
 

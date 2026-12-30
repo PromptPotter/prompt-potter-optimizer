@@ -7,7 +7,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import ElectionR
 from promptpotter.application.optimizers.potter.dispatch.facade import PotterView, l1_overrides
 from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import offers_param, param_offers
 from promptpotter.application.optimizers.potter.dispatch.library import Shown, shows
-from promptpotter.application.optimizers.potter.dispatch.schemas import CLUSTERS_MAX
+from promptpotter.application.optimizers.potter.dispatch.schemas import CLUSTERS_MAX, CONTROL_REASON_LENGTH
 from promptpotter.application.optimizers.potter.records import L3Memory
 from promptpotter.domain.arm_reading import ArmSamples
 from promptpotter.domain.arms import Measured, arm_name
@@ -131,7 +131,7 @@ def format_l1_critique_for_prompt(critique: CritiqueReadout | None, axes: Collec
         parts.append(f"Axes: {', '.join(sa)}")
     if fh := critique.get("failure_highlights"):
         parts.append("Clusters, largest first:")
-        for c in fh[:CLUSTERS_MAX]:
+        for c in sorted(fh, key=lambda c: -len(c["sample_ids"]))[:CLUSTERS_MAX]:
             ids = c["sample_ids"]
             # The panels' own mark, so a row this panel names is a row the generator may target.
             shown = " ".join(f"[{sample_tag(i)}]" for i in ids[:CLUSTER_IDS_SHOWN])
@@ -140,7 +140,7 @@ def format_l1_critique_for_prompt(critique: CritiqueReadout | None, axes: Collec
     if not parts:
         return ""
     # `critique` is in the citation enum, and a variant grounding on it cites this heading.
-    return "\n".join(["CRITIQUE (last round's failures, distilled):", *parts])
+    return "\n".join(["CRITIQUE (the parent's misses, distilled):", *parts])
 
 
 def _r_critique(b: PotterView) -> list[Item]:
@@ -164,7 +164,8 @@ def _r_skill_tiers(b: PotterView) -> list[Item]:
 
 
 _REBASE_CAPABILITY_TEXT = (
-    'FORK PROPOSAL — your whole answer is {"reply": {"fork_proposal": {"reason": "<1-2 sentences>"}}}, '
+    'FORK PROPOSAL — your whole answer is {"reply": {"fork_proposal": {"reason": '
+    f'"<at most {CONTROL_REASON_LENGTH.words} words>"}}}}}}, '
     'nothing beside it; else it is {"reply": <the JSON asked for above>}, the default. Fork only when this lineage is '
     "exhausted (stalled, refining cannot recover); you judge WHETHER, the engine picks the "
     "individual it stands on and keeps this layer's memory. A fork changing nothing that only "
@@ -222,7 +223,7 @@ def _stand_on_read(reading: PairedReading) -> str:
 _ELECTIONS_HEADER = (
     "ELECTIONS — each round's pick and how it won (locked in on part of its draw, or on the full "
     "draw), else the leader the line moved on to uncrowned, its reads as the parent in the "
-    "rounds after, and the arms it beat; n the cells read."
+    "rounds after, and the best arms left unelected; n the cells read."
 )
 
 

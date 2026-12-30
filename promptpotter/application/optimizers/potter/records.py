@@ -90,6 +90,8 @@ class L1Readout(RoundOutput, kind="l1_readout"):
     l1_rejected: dict[ValidationReason, int] = Field(default_factory=dict)
     # The round owns it: a parse failure yields no candidate to charge.
     l1_parse_failure: ValidationReason | None = None
+    # What was wrong with that reply, in words; empty beside no failure.
+    l1_parse_fault: str = ""
 
 
 class ExplorationBudget(enum.StrEnum):

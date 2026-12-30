@@ -27,6 +27,7 @@ from promptpotter.domain.round_ending import Reelection, StallEffect
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.validators import ValidatorOutcome
 from promptpotter.shared.identity import Principal
+from promptpotter.shared.worded import Worded
 
 
 class NextAction(enum.StrEnum):
@@ -43,6 +44,22 @@ class EscalationRule(enum.StrEnum):
     L1_EDITS_ALIKE = "l1_edits_alike"
     L1_TO_L2 = "l1_to_l2"
     L2_PATIENCE_SPENT = "l2_patience_spent"
+
+
+#: What each cause tells the layer it fires.
+CAUSE_SAID: Worded[EscalationRule, str] = Worded(
+    {
+        EscalationRule.L1_GENERATE_UNUSABLE: "L1's last reply, or a variant of it, could not be used: L1 VALIDATION "
+        "FAILURES says what was wrong with it.",
+        EscalationRule.L1_EVIDENCE_STARVED: "A pipeline node failed on almost every row of the last round, so its "
+        "scores say little about its edits: see PIPELINE NODE FAILURES.",
+        EscalationRule.L1_EDITS_ALIKE: "Every edit of the last round aimed at one cluster of a critique that named "
+        "others.",
+        EscalationRule.L1_TO_L2: "L1 has gone as many rounds without a crown as its patience allows.",
+        EscalationRule.L2_PATIENCE_SPENT: "L2 has steered L1 as often as its patience allows and no crown came of it.",
+    },
+    covers=EscalationRule,
+)
 
 
 def edits_alike(edits: Iterable[ArmState], clusters: Sequence[Collection[int]]) -> bool:
@@ -182,8 +199,14 @@ class TransitionResult:
 
 @dataclass(frozen=True)
 class Fire:
-    cause: str
+    """The rules a layer fires on, the one that fires it first and, for L3, the one that asked for a layer after it."""
+
+    causes: tuple[EscalationRule, ...]
     ask: LadderAsk
+
+    @property
+    def said(self) -> str:
+        return " ".join(CAUSE_SAID[cause] for cause in self.causes)
 
 
 def stand_decline(arm: ArmState, reading: PairedReading) -> Declined | None:

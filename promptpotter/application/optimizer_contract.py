@@ -284,6 +284,10 @@ class Bounds(CycleRead, Protocol):
 
     @property
     def budget_rounds(self) -> int | None: ...
+    @property
+    def round_cells(self) -> int:
+        """The cells a round draws; round 0's panel is another."""
+
     def spend_cap_usd(self) -> float | None:
         """The run's own purse, else its campaign's ceiling, which ``spend_used_usd`` counts toward."""
 
