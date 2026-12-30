@@ -175,7 +175,8 @@ def _cycle_figures(
         rows.append(Figure(**dict(said)))
     rows.append(_rounds_row(facts.rounds_closed, cap))
     if (standing := facts.standing) is None:
-        unread = UnreadPair(state=ReadingState.PENDING)
+        ended = status.stop_reason is not None
+        unread = UnreadPair(state=ReadingState.NO_SELECTION if ended else ReadingState.PENDING)
         return [*rows, _lift_row(unread, lift_versus("origin", unread.cell_set))]
     rows.append(_figure("selection", "Leader", standing.selection_name))
     rows.append(_lift_row(standing.vs_origin, lift_versus("origin", standing.vs_origin.cell_set)))
@@ -423,7 +424,7 @@ def campaign_entry(
             runs[hop][0],
             states[hop],
             # The account's charge book files a send's bill before its line lands, so it is never behind the ledger.
-            charges.folded.filed_under(charges.held_on(stores.campaigns.ledger(hop))),
+            spent_under(charges, stores.campaigns.ledger(hop)),
         )
         for hop, _ in held
         if depth > 0 or hop == holder
