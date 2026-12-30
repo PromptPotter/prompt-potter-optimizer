@@ -16,12 +16,13 @@ from promptpotter.application.datasets.draft_build import origin_readiness, part
 from promptpotter.application.datasets.draft_campaign import PREVIEW_ROWS, draft_ledger
 from promptpotter.application.datasets.draft_patch import drafted_split
 from promptpotter.application.datasets.origin_readiness import CHECKLIST_FIELDS, checklist_field
-from promptpotter.application.datasets.startability import draft_bank
+from promptpotter.application.datasets.startability import checkin_rows, draft_bank
 from promptpotter.application.datasets.tabular_ingest import file_text
 from promptpotter.application.jobs.launcher.admission import paid_call
 from promptpotter.application.optimizer_manifest import checkin_manifest
 from promptpotter.application.pipeline_resolve import Resolution, ServedPipeline, draft_source
 from promptpotter.application.scoring.formula.matchers import functions_said
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.checkin_draft import (
     CheckinQuestion,
     DraftFile,
@@ -30,6 +31,7 @@ from promptpotter.domain.checkin_draft import (
     OriginResolution,
     RaisedCommand,
     SetupStep,
+    UploadBasis,
 )
 from promptpotter.domain.draft_edit import EditDraftPatch
 from promptpotter.domain.opt_search_point import Author
@@ -154,11 +156,8 @@ async def resolve_origin_turn(
     *, stores: Stores, draft: DraftFile, served: ServedPipeline, pipeline: Resolution
 ) -> DraftFile:
     """Keeps no draft: its caller keeps the turn's once the answer is built."""
-    # Its rows as they stand now, and read from here: what this model writes is what a search starts from.
+    # Its rows as they stand now.
     draft = await asyncio.to_thread(drafted_split, stores, draft, served)
-    shown, rows = {text for row in draft.sample_preview for text in row.values()}, pipeline.bank
-    read = frozenset(row.question_key for row in (rows.samples if rows else ()) if row.query in shown)
-    await asyncio.to_thread(stores.tenant_datasets.file_questions, read)
     consultation = build_origin_consultation(draft, pipeline)
     keys = pipeline.cycle.config.keys
     # No launch admitted this call and no run's book watches it; a check-in has no producer.
@@ -172,10 +171,14 @@ async def resolve_origin_turn(
     if (scored := pipeline.chain.scored_node) and scored.rewrite_field and raw.prompt_file:
         file = next(f for f in draft.files if f.filename == raw.prompt_file)
         blob = await asyncio.to_thread(stores.tenant_datasets.upload_path(file.kept).read_bytes)
-        brought = {**draft.origin_prompts, scored.name: {scored.rewrite_field: file_text(blob, file.filename)}}
+        brought = {**draft.origin_prompts, scored.name: {scored.rewrite_field: file_text(blob, file.filename)[0]}}
         by = Author(kind="person", name=file.press, label=file.filename)
         updated = updated.patch({"origin_prompts": Provenance.CONFIRMED}, origin_prompts=brought)
         updated = updated.credited(by, found, pipeline.chain)
+    if isinstance(draft.basis, UploadBasis):
+        rows = await asyncio.to_thread(checkin_rows, stores, draft)
+        told = {number for number, row in enumerate(rows, start=1) if row in draft.sample_preview}
+        updated = updated.patch(shown=tuple(sorted(told.union(draft.shown))))
     # The columns this turn found cut the bank its split ranks, and its rows bound the labels a turn may lay. Ones that
     # cut none stand proposed, for a person to settle: the turn is paid, so kept.
     try:
@@ -186,10 +189,15 @@ async def resolve_origin_turn(
         updated = updated.patch(dict.fromkeys(updated.field_provenance.keys() - held, Provenance.PROPOSED))
         updated = await asyncio.to_thread(drafted_split, stores, updated, served)
     degraded = _degraded_cause(raw, bool(raw.prompt_file) or found is not draft, repair_attempts, refused)
-    if updated.fixed_answers and draft.fixed_answers is None:
-        bank = draft_bank(stores, updated, draft_source(stores, updated).dataset)
-        if bank is None or not bank.repeats_answers:
-            updated = updated.patch({"fixed_answers": Provenance.UNSET}, fixed_answers=None)
+    bank = await asyncio.to_thread(draft_bank, stores, updated, draft_source(stores, updated).dataset)
+    # The rows it was shown are read from here, its draft kept after: a search starts from what it wrote. A person may
+    # still pick other columns, so each cell shown is a question read.
+    shown = {text for row in draft.sample_preview for text in row.values() if text}
+    read = [Sample(id=0, query=text, ground_truth=None) for text in shown]
+    read += [row for row in (bank.samples if bank else ()) if row.query in shown]
+    await asyncio.to_thread(stores.tenant_datasets.file_questions, frozenset(row.question_key for row in read))
+    if updated.fixed_answers and draft.fixed_answers is None and (bank is None or not bank.repeats_answers):
+        updated = updated.patch({"fixed_answers": Provenance.UNSET}, fixed_answers=None)
     questions = []
     for asked in raw.next_action.questions:
         if (row := checklist_field(asked.field)) is not None:

@@ -27,7 +27,7 @@
     "pause": "0f374c4d4d8b846e",
     "post-bulletin": "f645fa726f32e7ea",
     "remove-api-key": "95ceecb8c0662e3b",
-    "resolve-origin": "03d5afc6c1b712c1",
+    "resolve-origin": "846c17a72e4950ef",
     "revoke-api-token": "0e1d25425e89c86f",
     "revoke-delegation": "de843e8409b23074",
     "set-api-key": "77306d78ae347a5f",
@@ -46,7 +46,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_landing_key.py`.",
-  "key": "ceb880c4cb89d749",
+  "key": "8284348e562a5bbe",
   "kinds": {
     "account opening lock": "7389225e5e11d2f3",
     "added rows": "78a6e6a1eabf4be9",
@@ -86,7 +86,7 @@
     "dataset origin": "7570a737292c6bc1",
     "deleted account": "2183eabe03e2fcb2",
     "deploy lock": "b38a5dc8c88f207b",
-    "draft": "0716877bc46be718",
+    "draft": "6f4dcfe1ce9001c5",
     "draft claim": "f6057f7cd9dccc8f",
     "draft dashboard": "b4a28a872ab5ee55",
     "draft export": "30bf4a82f2923864",

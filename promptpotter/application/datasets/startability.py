@@ -144,7 +144,7 @@ def checkin_bank(stores: Stores, dataset: RunnableDefinition) -> Bank:
 def upload_source(draft: DraftFile, upload: UploadBasis) -> dict[str, Any]:
     """The definition names the kept upload and the cut; the rows stay in the upload alone."""
     cut = {"recipe": "table", "upload": upload.kept, "query": draft.column_query, "truth": draft.column_ground_truth}
-    said = {"keeps": list(draft.keeps), "leaves_out": list(draft.given_away)}
+    said = {"keeps": list(draft.keeps), "leaves_out": list(draft.given_away), "shown": list(draft.shown)}
     return cut | {key: named for key, named in said.items() if named}
 
 
