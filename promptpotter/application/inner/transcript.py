@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from promptpotter.domain.arms import ArmState, Cut, Measured, arm_name
-from promptpotter.domain.bench import BenchCurve
+from promptpotter.domain.bench import BenchScore
 from promptpotter.domain.cycle_paths import ArmKey, CycleHop
 from promptpotter.domain.cycle_state import CycleState, StandingRounds
 from promptpotter.domain.l4.inner_facts import InnerCellFacts, series_reason_head
@@ -168,12 +168,12 @@ def _account(spent: Sequence[RoundClosedRecord], discarded: int, held: Mapping[s
     return f"THE OPTIMIZER'S RUN: {'; '.join(said)}"
 
 
-def _head(hop: CycleHop, stop: StopReason, curve: BenchCurve | None, rounds_ran: int, *, floored: bool) -> str:
+def _head(hop: CycleHop, stop: StopReason, bench: BenchScore | None, rounds_ran: int, *, floored: bool) -> str:
     head = f"inner run {hop.campaign_id}: stopped {stop}"
     if floored:
         return f"{head}, scored at the floor: {floor_words(stop, rounds_ran)}"
-    if curve and curve.origin and curve.levels and (last := curve.levels[-1]):
-        head += f"; its held-out rows from {curve.origin.point} to {last.point}"
+    if bench and (own := bench.origin) and (last := bench.selected) and own.fitness and last.fitness:
+        head += f"; its held-out rows from {own.fitness.point} to {last.fitness.point}"
     return head
 
 
@@ -225,7 +225,7 @@ def inner_transcript(
     stated = campaigns.state(line[-1], CycleState.facts)
     if stated.final is None or stated.stop_reason is None:
         return _unread(TranscriptUnread.UNCLOSED)
-    head = _head(line[-1], stated.stop_reason, stated.final.final.curve, facts.rounds_ran, floored=floored)
+    head = _head(line[-1], stated.stop_reason, stated.bench, facts.rounds_ran, floored=floored)
     spans = [
         _Span(hop, campaigns.standing_rounds(hop, moment=None), campaigns.state(hop, CycleState.facts).minted)
         for hop in line

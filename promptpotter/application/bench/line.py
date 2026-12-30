@@ -11,7 +11,7 @@ from promptpotter.application.jobs.launcher.admission import admitted_budgets, c
 from promptpotter.application.pipeline_resolve import drawn_partition, resolved
 from promptpotter.application.run_stop import run_end
 from promptpotter.application.scoring.closed_rounds import closed_rounds, walked_rows
-from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands, mean_lift
+from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands
 from promptpotter.application.scoring.replies import ask_amount, recorded_ask
 from promptpotter.application.scoring.sample_measurement import measured_cell_price, node_figures, recorded_amount
 from promptpotter.application.scoring.search_point_scorer import DrivenPass, drive_pass, pass_bracket
@@ -22,7 +22,6 @@ from promptpotter.domain.bench import (
     HELD_OUT_SHARE,
     PASS_REFUSAL_INFO,
     RAISED_LIMIT_INFO,
-    BenchCurve,
     BenchOffer,
     BenchReading,
     BenchScore,
@@ -57,7 +56,6 @@ from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.paired_reading import (
     ArmName,
     CellSetName,
-    Estimate,
     PairedReading,
     PassArm,
     ReadingState,
@@ -262,7 +260,7 @@ def line_reads(session: Session) -> dict[str, int]:
 
 
 def line_round_budget(spans: Sequence[LineSpan], cap: int | None) -> int:
-    """The held-out area's width: uncapped, the rounds the line spent."""
+    """Uncapped, the rounds the line spent."""
     spent = len(line_rounds(spans))
     if cap is None:
         return spent
@@ -295,58 +293,6 @@ def _stood_on(spans: Sequence[LineSpan]) -> list[_Adopted | None]:
             if span.spent(rr.round):
                 stood.append(held)
     return stood
-
-
-def read_curve(
-    stores: Stores, passes: BenchPasses | None, evaluator: Evaluator, spans: Sequence[LineSpan], *, budget: int
-) -> BenchCurve | None:
-    """The last standing selection held forward to *budget*; ``None`` where no origin pass banked."""
-    if passes is None:
-        return None
-    origin = passes.origin.arm.key
-    stood = _stood_on(spans)
-    spent = [origin if held is None else held.arm.key for held in stood]
-    standing = [*spent, *[spent[-1] if spent else origin] * (budget - len(spent))]
-    marks = {held.arm.key: held.reelection for held in stood if held is not None}
-    read = partial(_read_pass, stores, evaluator=evaluator, tolerance=passes.tolerance, refused=passes.refused)
-    reads = {
-        key: None if (taken := passes.pass_of(key)) is None else read(taken, reelection=marks.get(key))
-        for key in dict.fromkeys([origin, *standing])
-    }
-    state = next(
-        (
-            ReadingState.NOT_ASKED if held is None else held.state
-            for held in reads.values()
-            if held is None or held.reading is None
-        ),
-        ReadingState.READ,
-    )
-    columns = {key: {} if held is None else held.sheet.column("fitness") for key, held in reads.items()}
-    rows = {row: [columns[key].get(row) for key in (origin, *standing)] for row in passes.origin.sample_keys}
-    paired = [
-        scored
-        for values in rows.values()
-        if len(scored := [value for value in values if value is not None]) == len(values)
-    ]
-    if state is ReadingState.READ and not standing:
-        state = ReadingState.NO_SELECTION
-    elif state is ReadingState.READ and len(paired) < 2:
-        state = ReadingState.UNDER_TWO_CELLS
-    area = (
-        mean_lift(
-            next(m for m in grade_measurands(evaluator) if m.key == "fitness"),
-            [r[0] for r in paired],
-            [fmean(r[1:]) for r in paired],
-            pooled=len(standing) > 1,
-        )
-        if state is ReadingState.READ
-        else None
-    )
-
-    def level(key: ArmKey) -> Estimate | None:
-        return None if (held := reads[key]) is None or held.reading is None else held.reading.fitness
-
-    return BenchCurve(state=state, origin=level(origin), levels=[level(key) for key in standing], area=area, rows=rows)
 
 
 def _bench_pairs(hop: CycleHop, on: PartitionRecord, evaluator: Evaluator) -> RoundPairs:
