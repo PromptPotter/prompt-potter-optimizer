@@ -26,7 +26,7 @@
     "pause": "0f374c4d4d8b846e",
     "post-bulletin": "f645fa726f32e7ea",
     "remove-api-key": "95ceecb8c0662e3b",
-    "resolve-origin": "129047fa2cb5ba46",
+    "resolve-origin": "28ead110f5717acf",
     "revoke-api-token": "0e1d25425e89c86f",
     "revoke-delegation": "de843e8409b23074",
     "set-api-key": "77306d78ae347a5f",
@@ -44,7 +44,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_landing_key.py`.",
-  "key": "384db4e0b402b4dc",
+  "key": "4d5d651195483cf4",
   "kinds": {
     "account opening lock": "7389225e5e11d2f3",
     "admission lock": "18e16ac73a615ae6",

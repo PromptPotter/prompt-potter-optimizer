@@ -760,12 +760,11 @@ class AxisValue(FrozenModel):
     user_added: bool = Field(description="Neither the declaration nor the node's model offers it")
 
 
-class NodeConfigParam(FrozenModel):
-    """One param a node carries, in the complete per-node list a reader sums `movable_by` over."""
+class Setting(FrozenModel):
+    """One value a person can change: what stands, its kind and what it takes. Every surface draws it by one row."""
 
     key: str
     value: Any = None
-    declared: Any = Field(default=None, description="The value the manifest declares — a campaign's floor")
     kind: ParamKind
     integer: bool = Field(default=False, description="A `number` row takes whole numbers only")
     nullable: bool = Field(default=False, description="Whether null is a legal value (an opt-in knob, off)")
@@ -775,6 +774,12 @@ class NodeConfigParam(FrozenModel):
     exclusive_maximum: float | None = Field(default=None, description="A bound every legal value lies below")
     options: list[str] = Field(default_factory=list, description="The declaration's menu; `permitted` is what is laid")
     description: str = ""
+
+
+class NodeConfigParam(Setting):
+    """One param a node carries, in the complete per-node list a reader sums `movable_by` over."""
+
+    declared: Any = Field(default=None, description="The value the manifest declares — a campaign's floor")
     summary: str = Field(default="", description="The description's first sentence, cut at a clause where long")
     never_axis: NeverAxis = ""
     movable_by: list[MovableAgent] = Field(default_factory=list)

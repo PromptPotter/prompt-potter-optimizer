@@ -8,7 +8,6 @@ import {
 import { read } from "@/lib/api/reads";
 import { wordKeys } from "@/lib/api/words";
 import { ELAPSED_TICK_MS } from "@/lib/cadence";
-import { stepAnswer, type FieldSchema } from "@/lib/derivations";
 import { useConnector } from "@/lib/hooks/useConnector";
 import { readyData, shownData, useRead } from "@/lib/hooks/useRead";
 import { useRegistry } from "@/lib/hooks/useRegistry";
@@ -27,7 +26,7 @@ import {
   usePress,
 } from "@/components/ui";
 import { DatasetPreview } from "./DatasetPreview";
-import { SchemaFields, patchAt, type Commit } from "./SchemaFields";
+import { SetupFields, patchAt, stepAnswer, type Commit } from "./SetupFields";
 import { ComposerTools } from "./ComposerTools";
 import { SetupStep } from "./SetupStep";
 import { PipelineSetupSection, pipelineLabel } from "./PipelineSetupSection";
@@ -247,9 +246,8 @@ function ReadyBlock() {
   const offered = [...draft.proposals, ...turn.raised];
   // A gap a proposal above answers is settled there, by its Apply: its step stays closed.
   const gapped = new Set<Step | null>(gaps.filter((g) => !offered.some((o) => o.field === g.field)).map((g) => g.step));
-  const steps = (draft.setup_schema as FieldSchema).properties ?? {};
+  const { data = [], run = [] } = draft.setup;
   const { roots } = draft.held.start;
-  const runValues = { config: draft.config, start: draft.held.start };
   const commit: Commit = (path, value) => flow.applyPatch(patchAt(path, value));
 
   return (
@@ -287,20 +285,14 @@ function ReadyBlock() {
         )}
       </SetupStep>
 
-      <SetupStep
-        step="data"
-        answer={steps.data ? stepAnswer(steps.data, draft.held) : null}
-        gapped={gapped}
-      >
-        {steps.data ? <SchemaFields schema={steps.data} values={draft.held} onCommit={commit} /> : null}
+      <SetupStep step="data" answer={stepAnswer(data)} gapped={gapped}>
+        <SetupFields rows={data} onCommit={commit} />
         {start?.refusal?.code === "roots_hold_out_none" ? <Said tone="warn" label={start.refusal.message} /> : null}
         <DatasetPreview held={draft.held} />
       </SetupStep>
 
       <SetupStep step="scoring" answer={scoringAnswer(draft)} gapped={gapped}>
-        {steps.scoring ? (
-          <ScoringSection draft={draft} schema={steps.scoring} onCommit={commit} />
-        ) : null}
+        <ScoringSection draft={draft} onCommit={commit} />
       </SetupStep>
 
       <SetupStep step="pipeline" answer={pipelineLabel(draft)} gapped={gapped}>
@@ -309,8 +301,8 @@ function ReadyBlock() {
         </PipelineSetupSection>
       </SetupStep>
 
-      <SetupStep step="run" answer={steps.run ? stepAnswer(steps.run, runValues) : null} gapped={gapped}>
-        {steps.run ? <SchemaFields schema={steps.run} values={runValues} onCommit={commit} /> : null}
+      <SetupStep step="run" answer={stepAnswer(run)} gapped={gapped}>
+        <SetupFields rows={run} onCommit={commit} />
       </SetupStep>
 
       {/* A disabled button carries no tooltip on touch, so the reason must be text on the page. */}
