@@ -60,7 +60,7 @@ Four roots, owned by `promptpotter/config/paths.py`; the resolution rules are st
 
 | Root | Resolves to | Contents |
 |---|---|---|
-| **Install content** | `promptpotter/assets/` inside the package | optimizer manifests + the check-in's `resolved_schemas.json` + the model catalogue, the exported dashboard; ships in the wheel |
+| **Install content** | `promptpotter/assets/` inside the package | optimizer manifests + the check-in's + the model catalogue, the exported dashboard; ships in the wheel |
 | **User data** | `$PROMPTPOTTER_HOME` → the checkout's `.promptpotter/` from a source tree → the OS app-data dir | campaigns, sessions, measurements, jobs, identity |
 | **Configuration** | `$PROMPTPOTTER_ENV_FILE` → the checkout's `.env` from a source tree → the user-data root's `.env` | keys and postures (`PROMPTPOTTER_AUTH`); a process variable outranks the file |
 | **Templates** | `promptpotter/assets/datasets/` (`config/paths.py::install_datasets_root`) | read-only dataset definitions; anything DERIVED lands in the user-data root ([`infrastructure/store/CLAUDE.md`](../../promptpotter/infrastructure/store/CLAUDE.md) § Dataset content has three tiers); a checkout's `research/datasets/` (`config/paths.py::research_datasets_root`; a wheel has none) resolves after both and is never listed; a name reads from the first tier holding it |

@@ -32,6 +32,9 @@ yarn-error.log*
 # env files (can opt-in for committing if needed)
 .env*
 
+# the served types, written by `npm run types`
+/lib/api/types.generated.ts
+
 # typescript
 *.tsbuildinfo
 
