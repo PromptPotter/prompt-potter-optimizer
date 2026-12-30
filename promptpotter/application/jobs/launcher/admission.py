@@ -612,13 +612,6 @@ def account_wallet(stores: Stores) -> AccountWallet:
     return wallet_on(money, coupon_terms(host=stores.identity.host), excluding=None, on=None)
 
 
-def launch_bound(wallet: AccountWallet, sends: tuple[Send, ...]) -> Budget:
-    """The most a launch sending *sends* may declare before `money_admit.py::launch_refusal` refuses it whole."""
-    if not sends_draw_coupon(sends):
-        return Budget()
-    return wallet.headroom
-
-
 def sends_on(stores: Stores, config: CampaignConfig, connector: Connector) -> tuple[Send, ...]:
     """What a run declaring *config* on *connector* sends, and who pays each: its cells as its overlay lays their
     calls (`cells_paid_by`), then each key its answers are laid on and each of its `ManifestSelection.model_calls`."""

@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { CAP_AXIS_INFO, type Budget, type CapAxis, type CapReading } from "@/lib/api/types";
-import { parseCapIn } from "@/lib/run-limits";
+import { type Budget, type CapAxis, type CapReading } from "@/lib/api/types";
+import { capSetting, settingRefusal, settingText, settingValue } from "@/lib/setting";
 
-export const armedText = ({ armed, axis }: CapReading) =>
-  armed != null ? String(armed / CAP_AXIS_INFO[axis].scale) : "";
+export const armedText = ({ armed, axis }: CapReading) => settingText(capSetting(axis), armed);
 
 export type CapDrafts = ReturnType<typeof useCapDrafts>;
 
@@ -23,9 +22,10 @@ export function useCapDrafts(address: string | null, caps: CapReading[]) {
   const budget: Budget = {};
   const refused: CapAxis[] = [];
   for (const cap of caps) {
-    const parsed = parseCapIn(text(cap), CAP_AXIS_INFO[cap.axis]);
-    if ("refused" in parsed) refused.push(cap.axis);
-    else if ("value" in parsed && parsed.value !== cap.armed) budget[cap.axis] = parsed.value;
+    const row = capSetting(cap.axis);
+    const value = settingValue(row, text(cap));
+    if (settingRefusal(row)(text(cap)) !== null) refused.push(cap.axis);
+    else if (typeof value === "number" && value !== cap.armed) budget[cap.axis] = value;
   }
   return { key, text, setTyped, budget, refused };
 }

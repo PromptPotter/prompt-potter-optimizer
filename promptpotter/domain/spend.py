@@ -494,11 +494,10 @@ class CapAxisInfo(NamedTuple):
 def _cap_axis(
     axis: str, title: str, short: str, book: CapBook, used: str, unit: str, scale: float, takes: str
 ) -> CapAxisInfo:
-    """Integrality and floor are the axis's `Budget` field's, read off it."""
-    field = Budget.model_fields[axis]
-    floor = {key: float(getattr(m, key)) for m in field.metadata for key in ("ge", "gt") if hasattr(m, key)}
-    number = get_args(get_args(field.annotation)[0])[0]
-    return CapAxisInfo(title, short, book, used, unit, scale, takes, number is int, floor.get("ge"), floor.get("gt"))
+    """Integrality and floor are the axis's `Budget` field's, read off its schema."""
+    number = Budget.model_json_schema()["properties"][axis]["anyOf"][0]
+    whole, floor, above = number["type"] == "integer", number.get("minimum"), number.get("exclusiveMinimum")
+    return CapAxisInfo(title, short, book, used, unit, scale, takes, whole, floor, above)
 
 
 type CapAxis = Literal["usd", "tokens", "rounds", "wall_clock_s"]
