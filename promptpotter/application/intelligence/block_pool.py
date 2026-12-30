@@ -159,7 +159,8 @@ def pool_entries(stores: Stores, paths: Sequence[str], answer_space: str) -> tup
     names, pool = stores.campaigns.filed_under(walk), dict[str, PoolEntry]()
     for path in paths:
         if names_set(path):
-            pool |= {block.id: block for block in _of_set(stores, path)}
+            kept = _of_set(stores, path)
+            pool |= {block.id: block.model_copy(update={"source": path.partition("/")[0]}) for block in kept}
             continue
         by_id = path.partition(".")[0] in _REUSABLE_FIELDS
         named, _, field = ("*", "", "") if by_id else path.partition("/")
@@ -175,5 +176,6 @@ def pool_entries(stores: Stores, paths: Sequence[str], answer_space: str) -> tup
         kept = [block for block in mined if block.id == path] if by_id else best
         if unread or not kept:
             raise _refused(path, said)
-        pool |= {block.id: block for block in kept}
+        source = "earlier runs" if named == "*" else named
+        pool |= {block.id: block.model_copy(update={"source": source}) for block in kept}
     return tuple(pool.values())

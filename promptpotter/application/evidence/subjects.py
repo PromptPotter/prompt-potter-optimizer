@@ -140,8 +140,6 @@ class SubjectReading(StrictModel):
     # What the mask did to this branch (`scenario_said`), on a masked cycle alone.
     scenario: Said | None
     winner_chain: list[WinnerChainPoint] | None
-    # `""` where the ledger names no source for the point, which groups with nothing.
-    authorship: str
     status: ArmStateKind = Field(
         description="The arm's lineage state; `proposed`/`measuring` = every figure here is a prefix so far."
     )

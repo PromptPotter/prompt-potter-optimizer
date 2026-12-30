@@ -31,7 +31,7 @@ from promptpotter.domain.said import Said
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.store.campaign_store import CampaignWalk, UnreadRoot
 from promptpotter.infrastructure.store.command_log import FILER_DIED, VoidCause
-from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.infrastructure.store.stores import Stores, pressed
 from promptpotter.shared.errors import ConflictError, NotFoundError, PotterError
 
 type TaskStatus = Literal["working", "input_required", "completed", "failed", "cancelled"]
@@ -66,18 +66,15 @@ def _ended(what: str, ending: StopReason, stop: StopReading) -> tuple[TaskStatus
 
 def hands_read(stores: Stores, *hops: CycleHop, named: bool = True) -> Iterator[list[tuple[Hand, Said]]]:
     """What people did by hand to each run of *hops*, one campaign's, oldest first: its chain's own acts, and each limit
-    moved on the campaign, who and by which door off the press's filing. A name stays inside the account: a file handed
-    out asks for none, and an exhibit's reader is told none."""
+    moved on the campaign, who and by which door off the press's filing (`stores.py::pressed`)."""
     campaigns = stores.campaigns
-    limits, named = campaigns.read(hops[0], MOVED_LIMITS) if hops else [], named and campaigns.reaches is None
+    limits = campaigns.read(hops[0], MOVED_LIMITS) if hops else []
     for hop in hops:
         hands, read = [*campaigns.state(hop, HANDS), *limits], list[tuple[Hand, Said]]()
-        book = stores.commands.book() if hands else None
         for hand in sorted(hands, key=lambda one: one.act.timestamp):
-            filed = None if book is None or hand.act.command_id is None else book.filing(hand.act.command_id)
-            who = filed.issued_by.display if filed is not None and named else "a person"
-            through = None if filed is None else f"through {filed.through}"
-            read.append((hand, Said(key=f"by_hand:{len(read)}", tone="quiet", label=f"{who} {hand.said}", sub=through)))
+            who, through = pressed(stores, hand.act.command_id, named=named)
+            label = f"{'a person' if who is None else who.display} {hand.said}"
+            read.append((hand, Said(key=f"by_hand:{len(read)}", tone="quiet", label=label, sub=through)))
         yield read
 
 

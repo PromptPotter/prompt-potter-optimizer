@@ -83,8 +83,8 @@ async def hold_for_operator[T](
         return (await Listening().until(answered, *control.rung_by))[0]
 
 
-def author_arm(ctx: RoundContext, parent: OptSearchPoint, arm: SubmittedArm) -> Proposal:
-    """An undeclared node or field, or a shot no proposer of the round could draw, fails at ``Children.child``."""
+def author_arm(ctx: RoundContext, parent: OptSearchPoint, arm: SubmittedArm, command_id: str) -> Proposal:
+    """*arm* as the press *command_id* wrote it. An undeclared node or field, or a shot no proposer of the round could draw, fails at ``Children.child``."""
     cap = ctx.optimizer.shot_cap
     shots = {Locus(node, SHOTS_KEY): keys for node, keys in arm.shots.items()}
     over = [
@@ -94,7 +94,7 @@ def author_arm(ctx: RoundContext, parent: OptSearchPoint, arm: SubmittedArm) -> 
         for locus, keys in shots.items()
         if len(keys) > cap
     ]
-    return BenchChildren(ctx, OPERATOR_SEAT).child(
+    return BenchChildren(ctx, OPERATOR_SEAT, command_id).child(
         [parent],
         overlay=arm.pipeline_overlay,
         failures=over,
@@ -137,7 +137,7 @@ async def operator_arms(ctx: RoundContext, drafts: list[Proposal]) -> list[Propo
     def _take() -> list[Proposal] | None:
         while (standing := run_control().standing_submission(gate.timestamp)) is not None:
             command_id, asked = standing
-            authored = [author_arm(ctx, ctx.cycle.parent, arm) for arm in asked.arms]
+            authored = [author_arm(ctx, ctx.cycle.parent, arm, command_id) for arm in asked.arms]
             if (refusal := _arms_refusal(asked.arms, authored)) is None:
                 break
             run_control().refuse_submission(command_id, refusal)
