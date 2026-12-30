@@ -8,7 +8,6 @@ from pydantic import BaseModel, ConfigDict, Field, computed_field, field_validat
 
 from promptpotter.domain.layer_fold import Folded, Lay
 from promptpotter.domain.optimizer_template import EDITABLE_TYPES
-from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.pipeline_params import (
     PARAM_FORBIDDEN_KEYS,
     RESERVED_NODE_NAMES,
@@ -21,6 +20,7 @@ from promptpotter.domain.pipeline_params import (
 )
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.domain.units import level_text
 from promptpotter.domain.value_tree import LeafKind
 from promptpotter.shared.errors import REFUSED_BY, InputAuthor
 from promptpotter.shared.hashing import ADDRESS_HEX, ID_HEX, stable_hash

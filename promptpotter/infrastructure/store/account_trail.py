@@ -1,4 +1,4 @@
-"""What a ledger says was done, as trail lines (`application/account.py::_workspace_lines` reads a whole workspace);
+"""What a ledger says was done, as trail lines (`account_holdings.py::_workspace_lines` reads a whole workspace);
 `account_spend.py` reads what it cost."""
 
 from pathlib import Path

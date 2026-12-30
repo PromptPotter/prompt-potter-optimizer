@@ -7,8 +7,9 @@ import { CandidatesToolbar } from "./CandidatesToolbar";
 import { FreedForest } from "./FreedForest";
 import { useCandidateBars } from "./useCandidateBars";
 import { Empty, Loading, Pane, Plot, ReadState, Said, SideDock } from "@/components/ui";
-import { barLevel,candidatesAt, cycleAt, electedColumns, overlapRung, plotAxis, primaryMetric, shownMetrics } from "@/lib/derivations";
+import { barLevel, candidatesAt, CROWN, cycleAt, electedColumns, overlapRung, primaryMetric, roundLabel, shownMetrics } from "@/lib/derivations";
 import { PLACEHOLDER } from "@/lib/format";
+import { plotAxis } from "@/lib/plot-axis";
 import { LensEditor } from "@/components/criterion/Criterion";
 import { ApplyScenarioPanel } from "@/components/candidates/ApplyScenarioPanel";
 import { TopStrip } from "@/components/dashboard/layout/TopStrip";
@@ -26,7 +27,7 @@ import { SampleSetControl } from "./SampleSetControl";
 import { cx } from "@/lib/cx";
 import { LINEAGE_WARMING, useViewedCycle, useViewedLineage } from "@/lib/state/lineage";
 import { useViewedDashboard } from "@/lib/state/dashboard";
-import { navigate, pickCandidate, setViewKeys, useKeys, usePick, useViewed } from "@/lib/state/workspace";
+import { navigate, NONE_VIEWED, pickCandidate, setViewKeys, useKeys, usePick, useViewed } from "@/lib/state/workspace";
 import { costLane } from "./CostLane";
 import { usePinMarks } from "@/lib/hooks/useLeaderEvidence";
 import { TreePairing } from "./TreePairing";
@@ -95,7 +96,7 @@ export function CandidatesPane() {
   const { tree, treeRead } = useViewedLineage();
   if (dash && tree !== null) return <ReadCandidatesPane dash={dash} />;
   return (
-    <Pane read={read} subject={CANDIDATES}>
+    <Pane read={read} subject={CANDIDATES} unasked={NONE_VIEWED}>
       <Health dash={dash}>
         <ReadState
           read={treeRead}
@@ -189,7 +190,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   // The one x-axis, a slot a bar: the cycle's line, then the inner runs it holds, which hold no round,
   // so a round's band stays one.
   const axis = useMemo(
-    () => plotAxis(views.map(({ key, round, reading, label }) => ({ key, round, arm: reading?.arm.key ?? null, label }))),
+    () => plotAxis(views.map(({ key, round, reading, label }) => ({ key, band: round, arm: reading?.arm.key ?? null, label })), roundLabel),
     [views],
   );
   const lane = useTimeLane(axis);
@@ -269,7 +270,8 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
                 axisLabels: true,
                 // served: each arm's `samples.count` caption; a run's bar holds none.
                 captions: views.map((v) => (picked ? null : (v.reading?.samples.count?.value ?? null))),
-                crown: standing < 0 ? null : standing,
+                // The crown alone: a lift names its floor (I8), which the reading below the lanes does.
+                badge: standing < 0 ? null : { slot: standing, text: CROWN },
                 pulse: inFlight,
                 rule: divergenceBoundary,
                 ...pick,

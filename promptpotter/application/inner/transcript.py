@@ -6,13 +6,13 @@ from typing import NamedTuple
 
 from promptpotter.domain.arms import ArmState, Cut, Measured, arm_name
 from promptpotter.domain.bench import BenchCurve
-from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.cycle_paths import ArmKey, CycleHop
 from promptpotter.domain.cycle_state import CycleState, StandingRounds
 from promptpotter.domain.l4.inner_facts import InnerCellFacts, series_reason_head
 from promptpotter.domain.l4.proxies import floor_words
 from promptpotter.domain.opt_search_point import OptSearchPoint, candidate_delta
 from promptpotter.domain.optimizer_state import CritiqueReadout
-from promptpotter.domain.paired_reading import ArmKey, level_said
+from promptpotter.domain.paired_reading import level_said
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.records.lineage import CycleMintedRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord

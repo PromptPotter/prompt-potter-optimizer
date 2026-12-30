@@ -1,7 +1,8 @@
 import { Button, type PlotLane } from "@/components/ui";
 import type { ViewKeys } from "@/lib/address";
 import { ARM_BILL_UNKNOWN, type ServedDashboard } from "@/lib/api/types";
-import { roundLabel, type PlotAxis } from "@/lib/derivations";
+import { roundLabel } from "@/lib/derivations";
+import type { PlotAxis } from "@/lib/plot-axis";
 import { setViewKeys } from "@/lib/state/workspace";
 import { costBills, costSeries } from "./series";
 
@@ -12,17 +13,17 @@ export function costLane(dash: ServedDashboard, axis: PlotAxis, { costPerCandida
   const bills = costBills(dash);
   const said = (i: number): string => {
     const slot = axis.slots[i];
-    if (!slot || slot.round === null) return slot?.label ?? "";
-    const round = dash.rounds.find((r) => r.round === slot.round);
+    if (slot?.band == null) return slot?.label ?? "";
+    const { band } = slot;
     if (!costPerCandidate) {
-      const billed = spend.readings[spend.rounds.indexOf(slot.round)];
-      return `${roundLabel(slot.round)} · ${billed ?? "no call filed"}`;
+      const billed = spend.readings[spend.rounds.indexOf(band)];
+      return `${roundLabel(band)} · ${billed ?? "no call filed"}`;
     }
-    const rest = round?.remainder;
+    const rest = dash.rounds.find((r) => r.round === band)?.remainder;
     const own = bills.get(slot.key)?.spend;
     return [
       `${slot.label} · ${own?.reading ?? ARM_BILL_UNKNOWN}`,
-      ...(rest ? [`${roundLabel(slot.round)} beyond its arms ${rest.reading}`] : []),
+      ...(rest ? [`${roundLabel(band)} beyond its arms ${rest.reading}`] : []),
     ].join(" · ");
   };
   return {

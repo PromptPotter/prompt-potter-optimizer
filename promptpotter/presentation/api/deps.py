@@ -14,20 +14,10 @@ from promptpotter.application.read_params import ReadParams
 from promptpotter.config.settings import auth_is_open
 from promptpotter.domain.command_kinds import NextAct, ReadKind
 from promptpotter.domain.strict_model import UPLOAD_READ_BYTES, RequestBody
-from promptpotter.infrastructure.identity.accounts import IdentityBundle
-from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores
-from promptpotter.presentation.api.middleware.oidc import Resolved
+from promptpotter.presentation.api.middleware.oidc import Resolved, require_identity_bundle, served_root
 from promptpotter.shared.errors import OperatorInputError, PotterError, UnauthorizedError, UnavailableError
 from promptpotter.shared.identity import IdentityContext
-
-
-def served_root(request: Request) -> Root:
-    """The home the server landed at its start (`main.py::lifespan`); refused until it has."""
-    root: Root | None = getattr(request.app.state, "root", None)
-    if root is None:
-        raise UnavailableError("data root not landed", code="data_root_unlanded")
-    return root
 
 
 def resolve_identity(request: Request) -> IdentityContext:
@@ -63,14 +53,6 @@ def get_job_registry(request: Request) -> JobRegistry:
 
 
 JobRegistryDep = Annotated[JobRegistry, Depends(get_job_registry)]
-
-
-def require_identity_bundle(request: Request) -> IdentityBundle:
-    """The install's sign-in configuration, set at startup; refused until it is."""
-    bundle: IdentityBundle | None = getattr(request.app.state, "identity_bundle", None)
-    if bundle is None:
-        raise UnavailableError("identity backend not initialised", code="identity_not_initialised")
-    return bundle
 
 
 def asks_read(request: Request) -> bool:

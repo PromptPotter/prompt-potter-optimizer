@@ -18,7 +18,6 @@ from promptpotter.domain.paired_reading import (
     PairedReading,
     ReadingState,
     ReadPair,
-    lift_text,
 )
 from promptpotter.domain.phases import (
     STOP_REASON_INFO,
@@ -32,6 +31,7 @@ from promptpotter.domain.round_ending import Reelection
 from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.scoring import GradedParts
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.domain.units import lift_text
 from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.hashing import stable_hash
 from promptpotter.shared.worded import Worded

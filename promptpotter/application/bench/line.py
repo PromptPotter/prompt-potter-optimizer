@@ -38,7 +38,7 @@ from promptpotter.domain.bench import (
 from promptpotter.domain.campaign import Campaign, CampaignCycle, Compare, worked_seconds
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.cycle_index import supersede_walk
-from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.cycle_paths import ArmKey, CycleHop
 from promptpotter.domain.cycle_state import (
     BENCH_PASSES,
     LAUNCH_CLOCKS,
@@ -53,7 +53,6 @@ from promptpotter.domain.fitness_fold import cell_channels_of, role_level
 from promptpotter.domain.fork import ForkTrigger
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.paired_reading import (
-    ArmKey,
     ArmName,
     CellSetName,
     Estimate,

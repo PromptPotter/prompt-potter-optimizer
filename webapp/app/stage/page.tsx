@@ -4,7 +4,7 @@ import { WorkspaceListener } from "@/lib/state/workspace";
 import { mount } from "../mount";
 
 mount(
-  <ErrorBoundary>
+  <ErrorBoundary spared="campaign">
     <WorkspaceListener />
     <Stage />
   </ErrorBoundary>,

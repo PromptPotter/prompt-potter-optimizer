@@ -13,15 +13,16 @@ import {
   placeSteps,
   raySteps,
   roundLabel,
+  type BarSlot,
   type LineageIndex,
-  type PlotAxis,
 } from "@/lib/derivations";
+import type { PlotAxis } from "@/lib/plot-axis";
 
 export type TimeLaneModel = ReturnType<typeof useTimeLane>;
 
 // What a step is about on the line as it stands now: its candidate, else its round; `missing` says
 // which of them the line does not hold (a rewind took it off, or no bar stands for it yet).
-function aboutStep(index: LineageIndex, axis: PlotAxis, { parent, facts: { candidate, arm, round } }: HierarchyStep) {
+function aboutStep(index: LineageIndex, axis: PlotAxis<BarSlot>, { parent, facts: { candidate, arm, round } }: HierarchyStep) {
   // A fork's line opens on its parent's bars, so an arm is looked for among the bars, not on one cycle.
   const named = arm === null ? undefined : axis.slots.findLast((slot) => slot.arm === arm);
   // A bench pass names its arm and no round; a parent measured again is its round's step, its bar another's.
@@ -39,7 +40,7 @@ function aboutStep(index: LineageIndex, axis: PlotAxis, { parent, facts: { candi
 // far the run goes on (-1: it is not loaded), else the last own step. A press moves it there and opens what
 // the step is about, as a press on its bar does; pressed again, it is let go. An inner run's step is no
 // stop here: a press opens that run.
-export function useTimeLane(axis: PlotAxis) {
+export function useTimeLane(axis: PlotAxis<BarSlot>) {
   const viewed = useViewed();
   const candidate = usePick();
   const at = useAt();

@@ -23,7 +23,7 @@ from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.infrastructure.dataset_hub import source_file, source_rows
 from promptpotter.infrastructure.store.dataset_access import MATERIALIZED_PANEL_FILE, PANEL_STAMP_FILE
 from promptpotter.infrastructure.store.io import unlink_robust, write_bytes
-from promptpotter.infrastructure.store.read_model import derived
+from promptpotter.infrastructure.store.lines import derived
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.hashing import ADDRESS_HEX, normalized_tree, stable_hash, top_level_defs

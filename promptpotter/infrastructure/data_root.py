@@ -39,12 +39,14 @@ from promptpotter.domain.ruler import RulerFold
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.infrastructure.identity.grants import Blocklist, GrantsFile, IdentityPaths
 from promptpotter.infrastructure.identity.oidc import ProviderConfigBundle, SessionData
+from promptpotter.infrastructure.identity.outbound import NOTICES_FILE, FiledNotice, filed_notice
 from promptpotter.infrastructure.identity.tokens import TokensFile
+from promptpotter.infrastructure.identity.user_store import CONSENT_FILE, USER_FILE, ConsentLine, User
+from promptpotter.infrastructure.identity.visit_records import VISIT_RECORDS_DIR, VisitRecord, visit_record
 from promptpotter.infrastructure.llm import capabilities as caps
 from promptpotter.infrastructure.llm.base import LLMResponse
 from promptpotter.infrastructure.llm.model_catalogue import CATALOGUE_FILE, CATALOGUE_SHAPE
 from promptpotter.infrastructure.llm.pricing import ROUTE_ANSWER, ROUTE_ANSWERS_DIR, RatesFile
-from promptpotter.infrastructure.outbound import NOTICES_FILE, FiledNotice, filed_notice
 from promptpotter.infrastructure.store.command_log import COMMAND_LOG_FILE
 from promptpotter.infrastructure.store.dataset_access import (
     DEFINITION_FILE,
@@ -90,15 +92,11 @@ from promptpotter.infrastructure.store.io import (
     rewrite_lines,
     unlink_robust,
 )
-from promptpotter.infrastructure.store.layout import (
-    OLDER_RUNS_DIR,
-    CampaignLayout,
-    CycleLayout,
-    campaign_cycles_dir,
-    inner_tree_owner,
-)
+from promptpotter.infrastructure.store.layout import OLDER_RUNS_DIR, CampaignLayout, CycleLayout, campaign_cycles_dir
+from promptpotter.infrastructure.store.lines import read_fault
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile, answer_of, index_row
-from promptpotter.infrastructure.store.read_model import charge_book_fold, read_fault
+from promptpotter.infrastructure.store.read_model import charge_book_fold
+from promptpotter.infrastructure.store.root import inner_tree_owner
 from promptpotter.infrastructure.store.ruler_store import RULER_FILE
 from promptpotter.infrastructure.store.tenant_dataset_store import (
     BANKS_DIR,
@@ -112,8 +110,6 @@ from promptpotter.infrastructure.store.tenant_dataset_store import (
     read_bank,
     read_task_context,
 )
-from promptpotter.infrastructure.store.user_store import CONSENT_FILE, USER_FILE, ConsentLine, User
-from promptpotter.infrastructure.store.visit_records import VISIT_RECORDS_DIR, VisitRecord, visit_record
 from promptpotter.infrastructure.store.wallet_store import (
     API_KEYS_FILE,
     CHARGES_FILE,

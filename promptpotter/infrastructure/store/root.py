@@ -1,35 +1,20 @@
-import threading
-from collections import OrderedDict
-from collections.abc import Callable
-from dataclasses import dataclass, field
-from pathlib import Path
-from typing import NamedTuple, cast
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path, PurePath
+from typing import NamedTuple
 
 from promptpotter.config import paths
-from promptpotter.domain.cycle_paths import PROJECTS_DIR
-from promptpotter.domain.spend import KeySource
+from promptpotter.domain.cycle_paths import (
+    HOP_SEP,
+    ID_COMPONENT_RE,
+    INNER_TREES_DIR,
+    PROJECTS_DIR,
+    CycleHop,
+    CyclePath,
+    WorkspaceDir,
+    validate_path_component,
+)
 from promptpotter.infrastructure.store import io
-
-# Bounded: under open signup each account's own key is one more account paced.
-_ACCOUNTS_PACED = 256
-
-
-class SendPacings:
-    """What one process's sends share per provider ACCOUNT, `(provider, key digest, payer)`: the
-    digest only keys what is held, so no secret outlives a send."""
-
-    def __init__(self) -> None:
-        self._held: OrderedDict[tuple[str, str, KeySource], object] = OrderedDict()
-        self._lock = threading.Lock()
-
-    def of[P](self, account: tuple[str, str, KeySource], build: Callable[[], P]) -> P:
-        with self._lock:
-            if (held := self._held.get(account)) is None:
-                held = self._held[account] = build()
-                if len(self._held) > _ACCOUNTS_PACED:
-                    self._held.popitem(last=False)
-            self._held.move_to_end(account)
-            return cast(P, held)
 
 
 class DatasetRoots(NamedTuple):
@@ -42,12 +27,11 @@ class DatasetRoots(NamedTuple):
 
 @dataclass(frozen=True)
 class Root:
-    """The home an install lives in, in its long form, the paths derived from it and the pacing its
-    sends share, and the install's dataset tiers: read from the environment once, at a process door
-    (`from_env`), and handed down. ``research_datasets_root`` is ``None`` where this deployment holds none."""
+    """The home an install lives in, in its long form, the paths derived from it, and the install's dataset
+    tiers: read from the environment once, at a process door (`from_env`), and handed down.
+    ``research_datasets_root`` is ``None`` where this deployment holds none."""
 
     home: Path
-    pacings: SendPacings = field(compare=False, repr=False)
     install_datasets_root: Path
     research_datasets_root: Path | None
 
@@ -57,7 +41,7 @@ class Root:
 
     @classmethod
     def from_env(cls) -> Root:
-        return cls(paths.home_from_env(), SendPacings(), paths.install_datasets_root(), paths.research_datasets_root())
+        return cls(paths.home_from_env(), paths.install_datasets_root(), paths.research_datasets_root())
 
     @property
     def projects_root(self) -> Path:
@@ -72,3 +56,50 @@ class Root:
         one; never its directory: the generated schema registry beside a manifest is ours."""
         override = self.home / relative
         return override if override.is_file() else shipped
+
+
+def tenant_workspace(projects_root: Path, tenant_id: str) -> WorkspaceDir:
+    return WorkspaceDir(projects_root / validate_path_component(tenant_id))
+
+
+def inner_trees_dir(projects_root: Path) -> Path:
+    """The flat registry of every inner tree, beside the account trees: takes the HOME's projects root (an inner
+    tree's own ``projects_root`` is one of its entries)."""
+    return projects_root.parent / INNER_TREES_DIR
+
+
+def in_inner_tree(path: PurePath) -> bool:
+    return INNER_TREES_DIR in path.parts
+
+
+# An inner tree is named by the path of the cycle that owns it, ids paired on the cycle-path grammar's one
+# Windows-legal separator: `.inner/<campaign>~<cycle>[~<campaign>~<cycle>…]/<tenant>/`. One segment, so it is a
+# workspace (`io.py::WORKSPACE_SHAPES`); no id holds the separator, so the name reads back as its owner and no file
+# names it. The full path, since an inner campaign's ids are content-addressed and repeat under two owners.
+def inner_tree_dir(projects_root: Path, owner: CyclePath) -> Path:
+    ids = (validate_path_component(i) for hop in owner for i in (hop.campaign_id, hop.cycle_id))
+    return inner_trees_dir(projects_root) / HOP_SEP.join(ids)
+
+
+def inner_tree_owner(tree_dir: Path) -> CyclePath | None:
+    """The owner path *tree_dir*'s name spells; ``None`` for a name that spells none, a tree every caller KEEPS."""
+    ids = tree_dir.name.split(HOP_SEP)
+    if len(ids) % 2 or not all(ID_COMPONENT_RE.fullmatch(i) for i in ids):
+        return None
+    return tuple(CycleHop(campaign_id=c, cycle_id=y) for c, y in zip(ids[::2], ids[1::2], strict=True))
+
+
+def inner_trees(projects_root: Path) -> Iterator[tuple[Path, CyclePath | None]]:
+    """THE walk of the registry: each inner tree's directory, sorted, and the owner path it names."""
+    registry = inner_trees_dir(projects_root)
+    for tree in sorted(registry.iterdir()) if registry.is_dir() else ():
+        if tree.is_dir():
+            yield tree, inner_tree_owner(tree)
+
+
+def inner_parts(projects_root: Path, tenant_id: str) -> Iterator[tuple[Path, CyclePath]]:
+    """The tenant's part of each inner tree (`.inner/<owner>/<tenant>`) and the owner path it names; a tree whose name
+    spells no owner is no tenant's."""
+    for tree, owner in inner_trees(projects_root):
+        if owner is not None and (part := tree / tenant_id).is_dir():
+            yield part, owner
