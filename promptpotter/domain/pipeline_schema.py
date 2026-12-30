@@ -585,6 +585,10 @@ class PipelineNode(FrozenModel):
         return () if self.prompt_info is None else self.prompt_info.fields
 
     @property
+    def rewrite_field(self) -> str | None:
+        return None if self.prompt_info is None else self.prompt_info.rewrite_field
+
+    @property
     def authored_prompt_fields(self) -> tuple[str, ...]:
         """The ones an individual may set: every declared field its reply form does not supply."""
         return tuple(f for f in self.prompt_fields if f != REPLY_FORM_FIELD or not self.reply_form)
@@ -1396,6 +1400,11 @@ class PipelineSchema(FrozenModel):
         if key == SHOTS_KEY and declared.prompt_info is not None:
             return "shots"
         return "config"
+
+    def drops_name(self, node: str, was: object, text: object) -> bool:
+        """Whether *text* in the place of *was* loses a name *node*'s backend fills."""
+        theirs = {name: n.prompt_info.template_variables for name, n in self._node_map.items() if n.prompt_info}
+        return any((at := f"{{{{{name}}}}}") in str(was) and at not in str(text) for name in theirs.get(node, ()))
 
 
 def running_only(schema: PipelineSchema, *, exclude: Iterable[str]) -> PipelineSchema:
