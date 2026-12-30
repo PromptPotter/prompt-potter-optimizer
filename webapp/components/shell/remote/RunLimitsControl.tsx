@@ -26,7 +26,7 @@ interface Props {
   caps: CapReading[];
   boxes: CapDrafts;
   overshoot: boolean;
-  overshot: ServedOvershoot | null;
+  overshot: ServedOvershoot;
 }
 
 export function RunLimitsControl({ caps, boxes, overshoot, overshot }: Props) {
@@ -163,7 +163,7 @@ export function RunLimitsControl({ caps, boxes, overshoot, overshot }: Props) {
           ) : (
             overshoot ? "on" : "off"
           )}
-          {overshot?.said ? <span className="run-limits-used">{` · ${overshot.said.label}`}</span> : null}
+          {overshot.said ? <span className="run-limits-used">{` · ${overshot.said.label}`}</span> : null}
         </span>
       </div>
       {files ? (

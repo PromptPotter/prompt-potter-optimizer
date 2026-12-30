@@ -62,7 +62,7 @@ def load_mask_record(stores: Stores, campaign_id: str, *, lens: Lens | None) -> 
         cycles.append(
             MaskCycle(
                 cycle_id=hop.cycle_id,
-                rounds=sorted(closed_rounds(stores, hop, res.evaluator, moment=None), key=lambda rd: rd.round),
+                rounds=sorted(closed_rounds(stores, hop, res.evaluator), key=lambda rd: rd.round),
                 standing=stores.campaigns.standing_rounds(hop, moment=None),
                 optimizer=res.optimizer,
                 parent_cycle_id=index.parent_cycle_id,

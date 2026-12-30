@@ -13,7 +13,7 @@ import { shownData, useRead } from "@/lib/hooks/useRead";
 import { reaskRead, type ReadFailure, type ReadResult } from "@/lib/read-cache";
 import type { AddressRefusal } from "@/lib/address";
 import { setViewState, useViewState } from "./view-state";
-import { reportAddressGone, useKeys, useMomentAt, usePick, useViewed, type GoneAddress } from "./workspace";
+import { reportAddressGone, useKeys, usePick, useViewed, type GoneAddress } from "./workspace";
 
 // Whose read failed: the viewed cycle's, chosen or followed, or with no cycle in view the reads that
 // list and point at runs; a `GoneAddress` cause is the workspace's own notice, whatever is read now.
@@ -68,22 +68,21 @@ export function connectionSaid(failure: ReadFailure | null, of: FailureOf): Said
 
 interface CycleDashboard {
   read: ReadResult<ServedDashboard>;
-  // The read's body, or the unit's last one while a moved moment loads; null once the unit is gone.
+  // The read's body, or the unit's last one while another sample set loads; null once the unit is gone.
   dash: ServedDashboard | null;
   isLive: boolean;
 }
 
-// A cycle's dashboard: every caller naming one unit and moment shares one read, re-asked when the
+// A cycle's dashboard: every caller naming one unit shares one read, re-asked when the
 // feed says its store moved.
 export function useDashboard(address: string | null): CycleDashboard {
   const keys = useKeys();
   const viewed = useViewed();
-  const at = useMomentAt(address);
   // The pinned sample set is the viewed cycle's view key, so only its read is asked on it.
   const samples = address !== null && viewed?.address === address ? keys.samples : null;
   const read = useRead<ServedDashboard, ServedDashboard | WarmingDashboard>(
     address
-      ? { ...dashboardRead(address, at, samples), onGone: () => reportAddressGone(address) }
+      ? { ...dashboardRead(address, samples), onGone: () => reportAddressGone(address) }
       : null,
   );
   const gone = read.status === "failed" && read.failure.kind === "gone";

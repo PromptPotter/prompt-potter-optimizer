@@ -13,6 +13,7 @@ from promptpotter.domain.command_payloads import PAYLOAD_MODELS, ForkCyclePayloa
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus
 from promptpotter.domain.cycle_paths import CyclePath
 from promptpotter.domain.fork import ForkDirection, ForkSpec, ForkTrigger
+from promptpotter.domain.narration import ScoredRow
 from promptpotter.domain.opt_search_point import Variation
 from promptpotter.domain.paired_reading import ArmKey, Estimate
 from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, StopReading, worded_refusal
@@ -260,7 +261,7 @@ class CycleEntryFacts(FrozenModel):
         description="The text of the part `graded_parts.composite` names, as the cycle scores it; null before it scores."
     )
     bench: BenchScore | None = Field(description="The bench, on the cycle holding the line; null elsewhere.")
-    verify: PassAdmission | None = Field(description="Whether `verify-candidate` is admitted now; null under a moment.")
+    verify: PassAdmission = Field(description="Whether `verify-candidate` is admitted now.")
     deep: CycleDeep | None = Field(description="The subtree read's facts; null in the listing.")
 
 
@@ -589,6 +590,10 @@ class StepFacts(FrozenModel):
     )
     host: str | None = Field(
         description="The outer candidate whose pass asked the inner launch it is a step of, by address; null elsewhere."
+    )
+    scored: ScoredRow | None = Field(
+        description="The row a scored line is about: its slot in the bank, its mark as it landed and its answer's "
+        "archive address, null where nothing was filed; null on any other line."
     )
 
 

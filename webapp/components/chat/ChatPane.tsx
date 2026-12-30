@@ -47,7 +47,7 @@ export function ChatPane() {
     // The identity check stops a cycle switch filing another cycle under this one's ending.
     // A launch withdrawn from its line, or between its line and its run, ended nothing.
     if (prevLiveCycle && !liveCycle && cycle?.address === prevLiveCycle && cycle.state.status.run_phase !== "minted") {
-      // Read under a mask or a moment, the served caveat already names which.
+      // Read under a mask, the served caveat already names which.
       // The cycle's row alone: a frozen item holds none of the entries under it.
       setEnded((all) => [...all, { ...cycle, children: [] }]);
     }

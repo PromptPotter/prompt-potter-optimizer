@@ -530,7 +530,7 @@ class _Located(NamedTuple):
 
     def graded(self) -> _Cycle:
         hop, stores = self.at.hop, self.root.stores
-        cells = LineCells(stores, line_walks(self.cycle_dir, moment=None), self.root.resolution.evaluator)
+        cells = LineCells(stores, line_walks(self.cycle_dir), self.root.resolution.evaluator)
         return _Cycle(stores, hop, stores.campaigns.standing_rounds(hop, moment=None), cells)
 
 
@@ -622,7 +622,7 @@ def _member_rows(
 
 def _resolve_head(at: _Located, spec: Subject) -> _Head | None:
     cycle = at.graded()
-    index = at.root.stores.campaigns.load(cycle.hop, moment=None)
+    index = at.root.stores.campaigns.load(cycle.hop)
     scenario, chain = (None, None)
     if spec.kind == "campaign":
         point: _ChainPoint | None = cycle.point(0)

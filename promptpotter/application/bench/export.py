@@ -99,7 +99,7 @@ class ExportProjection(Projection):
         """An ended cycle's winner as its ledger states it; a pause or a cycle no round closed has none."""
         stores, at = self._stores, self._at
         store, hop = stores.campaigns, at.hop
-        index = store.load(hop, moment=None)
+        index = store.load(hop)
         facts = store.state(hop, CycleState.facts)
         standing = store.standing_rounds(hop, moment=None)
         series, bench = standing.level_series, facts.bench
@@ -116,7 +116,7 @@ class ExportProjection(Projection):
         # Off the records, as every reader grades it: the cycle's resolution and the bank it drew.
         drawn = drawn_partition(stores.campaigns, hop)
         res = resolved(stores, at)
-        rounds = closed_rounds(stores, hop, res.evaluator, moment=None)
+        rounds = closed_rounds(stores, hop, res.evaluator)
         winner = declared_selection(rounds)
         point = _as_sent(stores, at, winner.head.individual)
         export = build_prompt_export(
