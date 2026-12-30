@@ -6,9 +6,9 @@ from typing import Any, Literal, Self
 from pydantic import ConfigDict, Field, model_validator
 
 from promptpotter.domain.arms import ArmRole, ArmState, Measuring, Proposal, Proposed
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.optimizer_state import OptimizerState
-from promptpotter.domain.paired_reading import ArmKey
 from promptpotter.domain.pass_kinds import IndividualWalk
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.round import Round, RoundRows, round_walks

@@ -17,7 +17,7 @@ from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import filed_json
 from promptpotter.infrastructure import producer_lock
 from promptpotter.infrastructure.store.io import Appended
-from promptpotter.infrastructure.store.read_model import Log, line_dict, line_view
+from promptpotter.infrastructure.store.lines import Log, line_dict, line_view
 from promptpotter.shared.errors import ConflictError
 
 

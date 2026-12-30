@@ -39,6 +39,7 @@ from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.box import asked_job
 from promptpotter.domain.records.money import Bill, CallPrice, Hold, PriceRead, RootFiling, TokenUsageRecord
 from promptpotter.domain.spend import HOST, Amount, Budget, KeySource, TokenAccount
+from promptpotter.infrastructure.identity.user_store import User
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import pricing
 from promptpotter.infrastructure.llm.base import ChatRequest
@@ -58,7 +59,6 @@ from promptpotter.infrastructure.llm.wallet import account_stores, coupon_terms,
 from promptpotter.infrastructure.run_scope import held, scoped
 from promptpotter.infrastructure.store.read_model import money_on
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.infrastructure.store.user_store import User
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.identity import IdentityContext, TenantId, UserId
 

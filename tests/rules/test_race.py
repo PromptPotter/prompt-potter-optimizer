@@ -13,7 +13,7 @@ from promptpotter.application.optimizer_contract import RaceSnapshot
 from promptpotter.application.optimizers.race import PoBBCheck, PoBBKnobs
 from promptpotter.application.scoring.classification import DegradationCheck
 from promptpotter.domain.arms import ArmPosition, Cut, Measured
-from promptpotter.domain.paired_reading import ArmKey
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.results_health import classify_result
 from promptpotter.domain.scoring import NO_CELLS, NO_RESULT, CellSheet, GradedCell, is_answer_collapsed
 from promptpotter.shared.errors import ErrorCategory

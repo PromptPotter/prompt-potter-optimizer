@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { ChangedValue, CommitInput, Switch, ValueList } from "@/components/ui";
+import { CommitInput, Switch, ValueList } from "@/components/ui";
+import { ChangedValue } from "./Changed";
 import { cx } from "@/lib/cx";
 import { LAYER_SET_BY, type NodeConfigParam } from "@/lib/api/types";
 import { fmtValue } from "@/lib/format";

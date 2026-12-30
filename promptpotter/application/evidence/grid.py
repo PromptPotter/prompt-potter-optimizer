@@ -2,8 +2,9 @@ from collections.abc import Mapping
 
 from promptpotter.application.evidence.metric_catalogue import MetricSpec, merge_cells
 from promptpotter.application.evidence.subjects import SubjectReading
-from promptpotter.domain.paired_reading import Estimate, MeasurandUnit
+from promptpotter.domain.paired_reading import Estimate
 from promptpotter.domain.strict_model import StrictModel
+from promptpotter.domain.units import MeasurandUnit
 from promptpotter.shared.errors import BadRequestError
 
 _POOLABLE_UNITS: frozenset[MeasurandUnit] = frozenset({"seconds", "usd", "tokens", "rounds"})

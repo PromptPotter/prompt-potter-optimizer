@@ -1,6 +1,5 @@
 export * from "./Badge";
 export * from "./Button";
-export * from "./Changed";
 export * from "./Chip";
 export * from "./CommitInput";
 export * from "./CopyButton";
@@ -8,8 +7,6 @@ export * from "./Details";
 export * from "./Dialog";
 export * from "./ErrorBoundary";
 export * from "./EstimateText";
-export * from "./HeartIcon";
-export * from "./Hearts";
 export * from "./HoverCard";
 export * from "./icons";
 export * from "./Plot";

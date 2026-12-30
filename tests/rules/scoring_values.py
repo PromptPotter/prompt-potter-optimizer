@@ -8,10 +8,9 @@ from factories import election, evaluator_over, measurement, parts_under, sample
 
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grade_measurands
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.cycle_paths import ArmKey, CycleHop
 from promptpotter.domain.origin_panel import OverlapReading
 from promptpotter.domain.paired_reading import (
-    ArmKey,
     ArmName,
     CellSetName,
     Measurand,

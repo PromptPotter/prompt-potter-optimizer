@@ -18,7 +18,7 @@ from pydantic import (
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
-from promptpotter.domain.paired_reading import ArmKey
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.spend import (
     NESTED_NODE_PREFIX,
@@ -288,8 +288,8 @@ class Refund(FrozenModel):
 
 
 class Granted(FrozenModel):
-    """The coupon's face when the host grants it (`account.py::set_coupon`), drawing on the box's keys' bills from
-    *since* on; `grant.json` restates it. A later one replaces it."""
+    """The coupon's face when the host grants it (`account_holdings.py::set_coupon`), drawing on the box's keys' bills
+    from *since* on; `grant.json` restates it. A later one replaces it."""
 
     record_type: Literal["granted"] = "granted"
     face: Budget

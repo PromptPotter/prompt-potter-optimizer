@@ -17,7 +17,7 @@ import {
   ToolbarSep,
   ToolbarSpacer,
 } from "@/components/ui";
-import { exportText, exportUrl } from "@/lib/api/reads";
+import { exportText, exportUrl } from "@/lib/api/campaign-reads";
 import {
   ABORT_LENS_LABELS,
   BENCH_COLUMN_INFO,

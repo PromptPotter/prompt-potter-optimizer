@@ -22,7 +22,7 @@ from promptpotter.domain.arms import ArmState
 from promptpotter.domain.bench import BENCH_HEADLINE
 from promptpotter.domain.change import Change, ChangedFrom, changed_from
 from promptpotter.domain.failures import COLLAPSE_WORDS, collapse_counts, collapse_reason
-from promptpotter.domain.paired_reading import READING_STATE_INFO, level_said, level_text
+from promptpotter.domain.paired_reading import READING_STATE_INFO, level_said
 from promptpotter.domain.phase_acts import (
     ROWS_RAN_LABELS,
     CellFormula,
@@ -49,6 +49,7 @@ from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, UnreadA
 from promptpotter.domain.scoring import GradedParts
 from promptpotter.domain.spend import LineKey, Spend
 from promptpotter.domain.spend_rows import MeteredSpend, SpendRow, StopSpend
+from promptpotter.domain.units import level_text
 from promptpotter.domain.verification import NoiseBand, VerifyReading
 from promptpotter.shared.answer_text import truncate
 

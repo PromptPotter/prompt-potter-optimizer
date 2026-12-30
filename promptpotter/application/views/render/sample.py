@@ -3,9 +3,9 @@ from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.l4.inner_facts import series_reason_head
 from promptpotter.domain.l4.proxies import inner_facts_of, outer_proxies_of
-from promptpotter.domain.paired_reading import level_text
 from promptpotter.domain.results_health import is_deprecated
 from promptpotter.domain.scoring import Grade, GradedCell, graded_answer, sample_status
+from promptpotter.domain.units import level_text
 
 
 def _ellide(s: str, n: int) -> str:

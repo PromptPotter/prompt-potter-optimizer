@@ -1,7 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { cx } from "@/lib/cx";
 import { ownPress } from "./press";
-import { Rows, rowsItem, useRowFlips, type RowItem } from "./Rows";
+import { Rows, rowsItem, type RowItem } from "./Rows";
 import s from "./DataTable.module.css";
 
 export interface Column<T> {
@@ -20,8 +20,6 @@ export interface RowGroup<T> {
   key: string;
   header: ReactNode;
   rows: T[];
-  // Overrides the table's `expandedByDefault` for this group.
-  open?: boolean;
 }
 
 type Records<T> =
@@ -45,13 +43,15 @@ export function tableItems<T>(
   for (const row of rows ?? []) push(row, 0);
   for (const group of groups ?? []) {
     const key = `g:${group.key}`;
-    const open = flipped.includes(key) !== (group.open ?? expandedByDefault);
+    const open = flipped.includes(key) !== expandedByDefault;
     out.push({ key, depth: 0, kind: "group", group, open });
     if (open) for (const row of group.rows) push(row, 1);
     else nth += group.rows.length;
   }
   return out;
 }
+
+const NO_FLIPS: { flipped: readonly string[]; flip: ((key: string) => void) | null } = { flipped: [], flip: null };
 
 // The Table skin of `Rows`: records × columns. It has no sort of its own: a sort re-asks the read.
 export function DataTable<T>({
@@ -64,7 +64,7 @@ export function DataTable<T>({
   expandedByDefault = false,
   maxHeight = "70vh",
   className,
-  subject,
+  flips: { flipped, flip } = NO_FLIPS,
   rowCount,
   ...records
 }: {
@@ -77,12 +77,11 @@ export function DataTable<T>({
   expandedByDefault?: boolean;
   maxHeight?: string;
   className?: string;
-  // The address the groups' flips are kept under; unset, the viewed unit's.
-  subject?: string | null;
+  // The groups' flipped keys and their flip, kept by the host.
+  flips?: typeof NO_FLIPS;
   // The served count of records, where the rows are a page of it.
   rowCount?: number | undefined;
 } & Records<T>) {
-  const { flipped, flip } = useRowFlips(subject);
   const items = tableItems(records, getRowId, flipped, expandedByDefault).map((it) =>
     it.kind === "group"
       ? { ...it, ...(flip && { press: () => flip(it.key) }) }

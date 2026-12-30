@@ -38,10 +38,11 @@ from promptpotter.application.session import Session
 from promptpotter.domain.arms import ArmState, Measured, Proposal, gene_sources, joined_items, leaves_reading
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.command_payloads import SubmittedArm
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.failures import ValidationFailure, ValidationReason, failure_text
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, loci_of
-from promptpotter.domain.paired_reading import ArmKey, ReadingState, RoundArm
+from promptpotter.domain.paired_reading import ReadingState, RoundArm
 from promptpotter.domain.phase_acts import CountFact, MeasureOpened, ProposeClosed, ProposeOpened, TextFact
 from promptpotter.domain.phases import CampaignPhase, StopReason
 from promptpotter.domain.pipeline_schema import INITIAL_POPULATION

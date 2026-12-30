@@ -7,7 +7,7 @@ from functools import partial
 from types import TracebackType
 from typing import Any, Self
 
-from promptpotter.application.account import account_of
+from promptpotter.application.account_holdings import account_of
 from promptpotter.application.datasets.authored import runnable_definition
 from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.jobs.launcher.opening import Opening, open_spend_book, refuse_taken_cycle
@@ -51,7 +51,7 @@ from promptpotter.infrastructure.llm.wallet import cells_paid_by, coupon_terms, 
 from promptpotter.infrastructure.run_scope import held, scoped
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERRORS, definition_places, resolve_dataset
 from promptpotter.infrastructure.store.io import Listening
-from promptpotter.infrastructure.store.read_model import derived
+from promptpotter.infrastructure.store.lines import derived
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError, DatasetAccessError, PotterError, SendRefusedError
 from promptpotter.shared.identity import acting_principal

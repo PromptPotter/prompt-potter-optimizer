@@ -1,6 +1,5 @@
 import { createContext, useContext, useMemo, type ComponentType, type ReactElement, type ReactNode } from "react";
 import { cx } from "@/lib/cx";
-import { flipRow, useFlippedUnder } from "@/lib/state/view-state";
 import { ownPress } from "./press";
 import { Rows, rowsItem, type RowAt } from "./Rows";
 import s from "./Tree.module.css";
@@ -10,8 +9,6 @@ import s from "./Tree.module.css";
 export interface TreeNode<N> {
   key: string;
   kind: string;
-  // Where its flip is kept (`view-state.ts::flipRow`).
-  subject: string | null;
   branch?: readonly N[] | ReactElement;
   // A header is always open and has no twist. Unset starts closed.
   starts?: "open" | "closed" | "header";
@@ -28,7 +25,14 @@ export interface TreeRowAt {
 
 type RowRenderer<N> = ComponentType<{ node: N; row: TreeRowAt }>;
 
-const TreeScope = createContext<{ Row: RowRenderer<unknown>; level: number } | null>(null);
+// What the host hands its tree: the renderer, and the keys flipped from their rows' start, which it keeps.
+interface TreeHost<N> {
+  Row: RowRenderer<N>;
+  flipped: readonly string[];
+  flip: (node: N) => void;
+}
+
+const TreeScope = createContext<(TreeHost<unknown> & { level: number }) | null>(null);
 
 // The Tree skin of `Rows`: a hierarchy drawn as nested branches under one roving index, its row
 // kinds the host's renderers, each drawing through `TreeRow`.
@@ -36,12 +40,10 @@ export function Tree<N extends TreeNode<N>>({
   ariaLabel,
   nodes,
   Row,
-}: {
-  ariaLabel: string;
-  nodes: readonly N[];
-  Row: RowRenderer<N>;
-}) {
-  const scope = useMemo(() => ({ Row: Row as unknown as RowRenderer<unknown>, level: 1 }), [Row]);
+  flipped,
+  flip,
+}: TreeHost<N> & { ariaLabel: string; nodes: readonly N[] }) {
+  const scope = useMemo(() => ({ ...({ Row, flipped, flip } as unknown as TreeHost<unknown>), level: 1 }), [Row, flipped, flip]);
   return (
     <TreeScope.Provider value={scope}>
       <Level role="tree" nodes={nodes} ariaLabel={ariaLabel} />
@@ -65,21 +67,17 @@ function Level<N extends TreeNode<N>>({
 }) {
   const scope = useContext(TreeScope);
   if (scope === null) throw new Error("a TreeBranch is drawn inside a Tree");
-  const flipped = useFlippedUnder(nodes);
   const items = useMemo(
     () =>
       nodes.map((node) => {
         const folds = node.branch !== undefined && node.starts !== "header";
         const base = { key: node.key, depth: scope.level, kind: node.kind, node, shown: node.branch !== undefined };
-        return folds ? { ...base, open: (node.starts === "open") !== flipped.has(node.key) } : base;
+        return folds ? { ...base, open: (node.starts === "open") !== scope.flipped.includes(node.key) } : base;
       }),
-    [nodes, flipped, scope.level],
+    [nodes, scope],
   );
-  const deeper = useMemo(() => ({ Row: scope.Row, level: scope.level + 1 }), [scope]);
-  const flip = (key: string) => {
-    const node = nodes.find((n) => n.key === key);
-    if (node) flipRow(node.subject, key);
-  };
+  const deeper = useMemo(() => ({ ...scope, level: scope.level + 1 }), [scope]);
+  const flip = (key: string) => scope.flip(nodes.find((n) => n.key === key));
   return (
     <Rows
       items={items}

@@ -9,11 +9,11 @@ from pydantic import ConfigDict, Field, model_validator
 
 from promptpotter.domain.arms import GeneMatch
 from promptpotter.domain.campaign_config import ConfigPatch
-from promptpotter.domain.cycle_paths import sibling_cycle_id
+from promptpotter.domain.cycle_paths import ArmKey, sibling_cycle_id
 from promptpotter.domain.cycle_result import CycleFinal, WallClock
 from promptpotter.domain.fork import ForkSpec
 from promptpotter.domain.opt_search_point import NodePrompt
-from promptpotter.domain.paired_reading import ArmKey, RoundArm
+from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.pool import PoolEntry
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.strict_model import FrozenModel, StrictModel

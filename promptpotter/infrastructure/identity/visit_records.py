@@ -1,5 +1,5 @@
 """What reached this app from outside without a session, and the digests told of it
-(`application/app_visits.py`): one append-only file per table.
+(`app_visits.py`): one append-only file per table.
 
 Nothing is rewritten but by `drop_before`, which is how the retention window is kept true.
 """
@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from promptpotter.infrastructure.store.io import append_jsonl, rewrite_lines
-from promptpotter.infrastructure.store.read_model import parse_rows, read_rows
+from promptpotter.infrastructure.store.lines import parse_rows, read_rows
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.shared.clock import epoch_seconds, utcnow_iso
 

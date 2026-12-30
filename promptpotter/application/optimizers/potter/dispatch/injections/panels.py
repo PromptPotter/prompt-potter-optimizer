@@ -46,23 +46,17 @@ from promptpotter.application.scoring.row_diagnostics import grader_readings, tr
 from promptpotter.domain.arms import Concluded, Cut, Measured
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.connector import unit_count, unit_plural
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.fitness_fold import role_level
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.money_text import usd_text
-from promptpotter.domain.paired_reading import (
-    ArmKey,
-    LiftSide,
-    PairedReading,
-    ReadingState,
-    ReadPair,
-    level_said,
-    level_text,
-)
+from promptpotter.domain.paired_reading import LiftSide, PairedReading, ReadingState, ReadPair, level_said
 from promptpotter.domain.results_health import evidence_starved_node, ran_to_output_ceiling
 from promptpotter.domain.round import Round, walked_labels
 from promptpotter.domain.round_ending import ROUND_ADVANCE_INFO, RoundEnding
 from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, ThetaCaveat, UnreadAbility, detectable
 from promptpotter.domain.scoring import CellSheet, GradedCell, all_verifier_graded, constant_answer, graded_answer
+from promptpotter.domain.units import level_text
 from promptpotter.shared.answer_text import tail, truncate
 
 

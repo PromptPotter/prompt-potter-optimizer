@@ -6,7 +6,8 @@ from contextlib import ExitStack, contextmanager, nullcontext
 from typing import NamedTuple
 
 from promptpotter.application import health
-from promptpotter.application.account import AccountCeilingError, Arrival, SignInRefusal, record_refusal, sign_in
+from promptpotter.application.account import AccountCeilingError, Arrival, SignInRefusal
+from promptpotter.application.account_holdings import record_refusal, sign_in
 from promptpotter.application.jobs.launcher.opening import destroying
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.paths import ACCOUNTS_LOCK
@@ -20,11 +21,11 @@ from promptpotter.infrastructure.identity.accounts import (
     resolve_access_state,
 )
 from promptpotter.infrastructure.identity.oidc import ProviderIdentity
-from promptpotter.infrastructure.outbound import forward_new_account_to_crm, notify_operator
+from promptpotter.infrastructure.identity.outbound import forward_new_account_to_crm, notify_operator
+from promptpotter.infrastructure.identity.user_store import count_accounts
 from promptpotter.infrastructure.store.io import held_lock
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores
-from promptpotter.infrastructure.store.user_store import count_accounts
 from promptpotter.shared.errors import CycleBusyError, fault_said
 from promptpotter.shared.identity import TERMINAL_IDENTITY_ID, IdentityContext, default_identity, display_name
 

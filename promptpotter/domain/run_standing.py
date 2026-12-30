@@ -5,22 +5,21 @@ from pydantic import Field, computed_field
 
 from promptpotter.domain.arms import ArmPosition, Concluded, arm_name
 from promptpotter.domain.bench import COST_ABSENCE_WORDS, LiftCost
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.money_text import METERED_FIGURE_WORDS, usd_text
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.paired_reading import (
     READING_STATE_INFO,
-    UNIT_FORMATS,
-    ArmKey,
     ArmName,
     PairedReading,
     ReadingState,
     RoundArm,
-    lift_text,
     lift_versus,
 )
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import Reelection, RoundAdvance, RoundEnding, StallEffect
 from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.units import UNIT_FORMATS, lift_text
 from promptpotter.shared.clock import duration_words
 from promptpotter.shared.worded import Worded
 

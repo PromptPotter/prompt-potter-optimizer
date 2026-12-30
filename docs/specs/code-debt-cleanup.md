@@ -19,7 +19,7 @@ are set aside only where they no longer load) · **T** a treatment digest, cell 
 
 ## R07 · Who an account is, is a log; `user.json`, grants and tokens are folds
 
-With the next box update, which shows the standing files · keys: L · files: `application/free_tier.py`, `store/user_store.py`.
+With the next box update, which shows the standing files · keys: L · files: `application/free_tier.py`, `identity/user_store.py`.
 
 - **`grant.json` is a second holder of the coupon** (ac1, 12-24): `free_tier.py::on_free_tier` asks whether the file
   exists, while admission reads the face off the book, so a first grant cut between the two raises the face and leaves
@@ -94,5 +94,5 @@ Belongs to micro-services' own list:
 
 - **The live Signup Intake stores `account_count` as text** (11-28): the live n8n workflow `G766da6yCLuQS50T` writes
   `$json.body.account_count || ''`, where the repo copy (`micro-services/shared/signup-intake.n8n.json`) writes
-  `Number(...) || 0` and `infrastructure/outbound.py::forward_new_account_to_crm` sends an int. **Re-test:** both nodes of the
+  `Number(...) || 0` and `identity/outbound.py::forward_new_account_to_crm` sends an int. **Re-test:** both nodes of the
   live workflow read as the repo copy's.

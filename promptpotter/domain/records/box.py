@@ -204,8 +204,8 @@ class Box:
 
 
 class BoxFold:
-    """The box log's line fold (`read_model.py::line_view`); `at_offset` is stamped before each line. A line that is
-    not JSON blocks it from that line on (`read_model.py::_Feeder`); one `told_line` refuses is a counted fault, which
+    """The box log's line fold (`lines.py::line_view`); `at_offset` is stamped before each line. A line that is
+    not JSON blocks it from that line on (`lines.py::Feeder`); one `told_line` refuses is a counted fault, which
     only a line written past `BoxLog.append` can be."""
 
     kind: ClassVar[FileKind] = FileKind.BOX_LOG

@@ -35,10 +35,10 @@ from promptpotter.domain.records.box import (
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import HeldBudget
 from promptpotter.infrastructure.holders import BoxLog, died, held_faults, in_flight, producer_alive, unsaid_ending
+from promptpotter.infrastructure.identity.user_store import UserStore
 from promptpotter.infrastructure.landed import landing_key
 from promptpotter.infrastructure.producer_lock import this_producer
 from promptpotter.infrastructure.store.io import Listening
-from promptpotter.infrastructure.store.user_store import UserStore
 from promptpotter.shared.clock import iso_z, utcnow_iso
 from promptpotter.shared.errors import (
     ConflictError,

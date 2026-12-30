@@ -14,7 +14,8 @@ from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.data_root import campaign_row
 from promptpotter.infrastructure.store.file_kinds import LEAF_INFO, Leaf
 from promptpotter.infrastructure.store.io import CAMPAIGNS_DIR, iter_files, read_json_tolerant
-from promptpotter.infrastructure.store.layout import ArchiveHomeOwner, inner_parts, inner_trees
+from promptpotter.infrastructure.store.layout import ArchiveHomeOwner
+from promptpotter.infrastructure.store.root import inner_parts, inner_trees
 from promptpotter.infrastructure.store.stores import Stores
 
 _SAMPLE_ROWS = list[dict[str, Any]]
@@ -107,7 +108,7 @@ class WorkspaceStorageEntry(StrictModel):
 
 
 class UnownedInnerTree(StrictModel):
-    """An inner tree whose name spells no owner path (`layout.py::inner_tree_owner`): kept, and no account's."""
+    """An inner tree whose name spells no owner path (`root.py::inner_tree_owner`): kept, and no account's."""
 
     key: str = Field(description="The inner tree's directory name")
     bytes: int

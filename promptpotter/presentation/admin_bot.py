@@ -19,7 +19,7 @@ from promptpotter.application.read_params import PARAMS_FOR_READ
 from promptpotter.config.logging import setup_logging
 from promptpotter.config.settings import settings
 from promptpotter.domain.command_kinds import CommandKind
-from promptpotter.infrastructure.outbound import notify_operator
+from promptpotter.infrastructure.identity.outbound import notify_operator
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.presentation.cli.main import VERBS, Verb, build_parser, verb_handler
