@@ -41,4 +41,4 @@ campaign:
     elimination_n_min: 6
     panel_gate: strict
     origin_gate: strict
-    budget: {usd: 0.025, rounds: 5}
+    budget: {usd: 0.05, rounds: 10}

@@ -16,7 +16,7 @@
     "edit-campaign": "9196429f5ffbd840",
     "edit-draft-campaign": "aa34ad412880c7a3",
     "grant-delegation": "5a77c9fc3b62d085",
-    "held-out": "c9a88d45f2cb3371",
+    "held-out": "3886a52a8c03e306",
     "ingest-upload": "b2713228b5387473",
     "mint-api-token": "b4c44c34d5c8436a",
     "mint-campaign": "4b7e097c2a25c8cb",
@@ -25,7 +25,7 @@
     "pause": "0f374c4d4d8b846e",
     "post-bulletin": "f645fa726f32e7ea",
     "remove-api-key": "95ceecb8c0662e3b",
-    "resolve-origin": "58f931bce1487968",
+    "resolve-origin": "ec2197ca29f9572e",
     "revoke-api-token": "0e1d25425e89c86f",
     "revoke-delegation": "de843e8409b23074",
     "set-api-key": "77306d78ae347a5f",
@@ -44,7 +44,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_landing_key.py`.",
-  "key": "a16751a08c3af03d",
+  "key": "5c19155ec02d21a3",
   "kinds": {
     "account opening lock": "7389225e5e11d2f3",
     "admission lock": "18e16ac73a615ae6",
@@ -68,9 +68,9 @@
     "command log": "e6d6e9d20cc038eb",
     "consent trail": "583865f3ddf6bc26",
     "cycle dashboard": "d03963a52e724ff2",
-    "cycle export": "427a37ebd58b8c58",
+    "cycle export": "bb785e91245f6c9c",
     "cycle job log": "af0f44e9f58a4a27",
-    "cycle ledger": "a27ec92dd2858fd3",
+    "cycle ledger": "e2368e0a87b0d5db",
     "cycle manifest": "b17d40a10f2c6bd4",
     "cycle optimized": "0ad2e05836508d82",
     "cycle readout": "6100fa96ddabdb8d",
@@ -86,9 +86,9 @@
     "draft": "b2a26a475d4386dc",
     "draft claim": "f6057f7cd9dccc8f",
     "draft dashboard": "b4a28a872ab5ee55",
-    "draft export": "49f4ed5a8ec740fe",
+    "draft export": "20e575c3f2febb49",
     "draft job log": "a00e2087b991bba6",
-    "draft ledger": "ace93035b4fd34ec",
+    "draft ledger": "17cf9336298f7d4a",
     "draft manifest": "ead9bf6b61f71840",
     "draft optimized": "5501239a79c064ba",
     "draft readout": "9a6e8d6bc8389107",
@@ -96,7 +96,7 @@
     "draft sent traces": "589493ab315db912",
     "environment": "a1cf1ca3ebb3b57c",
     "evaluator_reuse": "0b5af8e9c8460a98",
-    "free tier": "caa324c19731d329",
+    "free tier": "abd29ec5bdf1dfc2",
     "grant": "4fb8305ca7d698f3",
     "grants": "eda992fccb5e3d1d",
     "grants audit": "b13881578a346ef9",
@@ -128,7 +128,7 @@
     "unread cache": "430e8e5f281934ff",
     "upload": "332d4b274086e276",
     "user": "89d8d2672098dd76",
-    "workspace ledger": "bd0cbb6053f38cad"
+    "workspace ledger": "febcafa1beef97d3"
   },
   "members": {
     "adaptive_queue": "4d7566e680d94ad5",
@@ -171,7 +171,7 @@
     "promptpotter": "f9a46da766a91fa2"
   },
   "tables": {
-    "record": "86b36283c1cf8071",
+    "record": "a5c75ef39018c163",
     "reply": "8d1eabd9025a1c88",
     "state": "5cab4e1912e22c39"
   }

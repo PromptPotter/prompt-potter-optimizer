@@ -4,10 +4,12 @@ trip one. The words themselves are the domain's (`domain/phases.py::StopReason`)
 import asyncio
 import traceback
 from collections.abc import Sequence
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.domain.account_words import refusal_words
+from promptpotter.domain.paired_reading import ReadPair
 from promptpotter.domain.phases import (
     ERROR_CATEGORY_INFO,
     REFUSAL_STOPS,
@@ -18,6 +20,7 @@ from promptpotter.domain.phases import (
     StopReason,
 )
 from promptpotter.domain.records.run_phase import ErrorRecord
+from promptpotter.domain.results_health import health_reading
 from promptpotter.domain.run_standing import declared_selection, pick_line
 from promptpotter.domain.stop import RunEnd, StopLoop
 from promptpotter.infrastructure.llm.spend_book import SpendBook
@@ -95,17 +98,42 @@ def run_end(exc: BaseException) -> RunEnd:
 
 
 def kept_end(rounds: Sequence[Round], end: RunEnd) -> RunEnd:
-    """*end*, unless it concludes a search whose closed *rounds* past the origin each ended on
-    their parent: then `NOTHING_KEPT`, counting what they measured."""
+    """*end* with what its closed *rounds* say to try next; one that concludes a search whose rounds past
+    the origin each ended on their parent is `NOTHING_KEPT`, counting what they measured."""
     info = STOP_REASON_INFO[end.reason]
     past = [rr for rr in rounds if rr.round > 0]
-    if info.outcome is not StopOutcome.SUCCESS or not info.grades_selection or not past:
+    concluded = info.outcome is StopOutcome.SUCCESS and info.grades_selection
+    limited = any(act.field.startswith("budget.") for act in info.next_acts)
+    if not past or not (concluded or limited):
         return end
-    if len(pick_line(rounds)) > 1:
+    kept = len(pick_line(rounds)) > 1
+    end = replace(end, next_step=_next_step(rounds[0], past, limited=limited, kept=kept))
+    if kept or not concluded:
         return end
     tested = sum(rr.candidates_scored for rr in past)
     said = f"{tested} candidate(s) tested over {len(past)} closed round(s) past the origin, none elected"
-    return RunEnd(StopReason.NOTHING_KEPT, detail=f"{said} ({info.label.lower()})")
+    return replace(end, reason=StopReason.NOTHING_KEPT, detail=f"{said} ({info.label.lower()})")
+
+
+def _next_step(origin: Round, past: Sequence[Round], *, limited: bool, kept: bool) -> str:
+    """Why the search got no further and what helps, the loudest first; empty where its rounds prove nothing."""
+    start, last = origin.start, past[-1]
+    if last.health.cause == "unscoreable" and (unread := health_reading(last.round, last.health)) is not None:
+        return unread.advice
+    if limited and last.improved:
+        return f"Round {last.round} still found a better prompt: raise the limit to go on."
+    if start is not None and start.hits >= max(9 * start.misses, 1):
+        return f"The start got {start.hits} questions right and {start.misses} wrong: start a campaign on harder ones."
+    pairs = [last.origin_panel.lead] if kept else [rr.vs_reference(key) for rr in past for key in rr.proposed]
+    lifts = [pair.headline for pair in pairs if isinstance(pair, ReadPair)]
+    best = max(lifts, key=lambda lift: lift.estimate.value, default=None)
+    if best is not None and best.estimate.value > 0 and not best.separated:
+        gained = f"The best new prompt gained {best.estimate.point} on {best.estimate.n} questions"
+        return f"{gained}, no more than luck can give. Start a campaign that asks more questions."
+    if best is not None and best.estimate.value < 0 and not kept:
+        said = "Every new prompt that could be compared did worse than the one it was made to beat. On a new campaign,"
+        return f"{said} say more in the task about what makes an answer right, or try another optimizer or model."
+    return ""
 
 
 def is_budget_stop(reason: StopReason) -> bool:
