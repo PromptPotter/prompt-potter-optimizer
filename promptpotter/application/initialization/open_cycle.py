@@ -26,6 +26,7 @@ from promptpotter.domain.phases import CampaignPhase
 from promptpotter.domain.records.run_phase import PhaseRecord, Running, RunPhaseRecord
 from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.run_mode import RunMode
+from promptpotter.domain.spend import CYCLE_AXES
 from promptpotter.infrastructure.ledger import CycleEventLog, append_record, bound_ledger
 from promptpotter.infrastructure.llm.pricing import refresh_rates
 from promptpotter.infrastructure.llm.spend_book import SendAsk, SpendBook, bound_book, filed
@@ -176,10 +177,9 @@ async def onto_fork(session: Session, parent: Projecting, fork: CycleHop) -> tup
     session = bind_resolution(session.bound(at), cycle_config(session.store, at))
     entered, owed = await completing(asyncio.to_thread(_rebased, session, parent))
     try:
-        # A rebase's own caps over the parent's run, wired as its projections open.
-        if (start := session.bound_resolution.cycle.own_start) is not None:
-            budget = budget.over(start.config.budget)
-        declare_run_wiring(session, budget)
+        # The fork's own rounds and clock over the parent's run, wired as its projections open.
+        own = session.bound_resolution.cycle.config.optimization.budget.only(CYCLE_AXES)
+        declare_run_wiring(session, budget.over(own))
         # The line's every emit lands on the cycle it moved onto, under the launch's one scope.
         rescope(ledger=CycleEventLog.open(CycleDir(session.store.campaigns.cycle_dir(session.hop))))
         arm_run_controls(session)
