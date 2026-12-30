@@ -1,6 +1,6 @@
 # rt-told: every optimizer call is told what is so, and what it writes arrives
 
-Base: `bc186e42e4` on `origin/base/roots70`. Read `briefs/common.md`, `briefs/roots_common.md`, root `CLAUDE.md`, `docs/architecture.md` §0 and §0.5, `docs/concepts/dispatch-hub.md`, `promptpotter/application/optimizers/potter/CLAUDE.md`, `docs/developer/offline-run.md`. Work on `arc/rt-told`. Beside you: `rt-last` owns `application/runner/`, `application/evidence/held_out.py`, `domain/origin_panel.py` and the page's figures of the lift over the start; `rt-rows` owns `application/datasets/`, `infrastructure/store/`. Do not touch theirs.
+Base: `bc186e42e4` on `origin/base/roots70`. Read `briefs/common.md`, `briefs/roots_common.md`, root `CLAUDE.md`, `docs/architecture.md` §0 and §0.5, `docs/concepts/dispatch-hub.md`, `promptpotter/application/optimizers/potter/CLAUDE.md`, `docs/developer/offline-run.md`. Work on `arc/rt-told`. Beside you: `rt-last` owns `application/runner/`, `application/bench/held_out.py`, `domain/origin_panel.py` and the page's figures of the lift over the start; `rt-rows` owns `application/datasets/`, `infrastructure/store/`. Do not touch theirs.
 
 **Why.** 246 finished runs were read reply by reply, 892 counted. The optimizer's calls are given orders nobody can keep, because a limit is not named, and lose what they wrote without a word; and some lines they are shown are false. Each point below was seen on disk. L2 and L3 stay in the design (the operator's word); today they hardly work, and this is why.
 
