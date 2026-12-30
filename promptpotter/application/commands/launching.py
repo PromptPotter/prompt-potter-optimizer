@@ -3,7 +3,7 @@ import contextlib
 import functools
 from collections.abc import AsyncIterator, Iterator, Sequence
 from contextlib import AbstractAsyncContextManager, AbstractContextManager, asynccontextmanager, contextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from typing import Any, NamedTuple
 from uuid import uuid4
 
@@ -81,12 +81,11 @@ from promptpotter.domain.campaign_config import CAMPAIGN_RULE, ConfigPatch
 from promptpotter.domain.command_effects import LaunchAnswer, LaunchedJob
 from promptpotter.domain.command_kinds import Door
 from promptpotter.domain.command_payloads import (
+    CommandPayload,
     ForkCyclePayload,
     LaunchPayload,
     MintCampaignPayload,
     PauseCyclePayload,
-    RootsPayload,
-    RootStart,
     SetSampleLookaheadPayload,
     StartCheckinPayload,
     StartRunPayload,
@@ -94,6 +93,7 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.cycle_config import CycleConfig
 from promptpotter.domain.cycle_paths import CycleHop, Subject
 from promptpotter.domain.cycle_state import ARM_ACTS
+from promptpotter.domain.draft_edit import LookaheadPress, RootStart, StartAsked
 from promptpotter.domain.fork import ForkTrigger
 from promptpotter.domain.job import CampaignLaunch, Job, LaunchCommand, Slot
 from promptpotter.domain.layer_fold import Folded, Layer, fold_layers
@@ -103,7 +103,6 @@ from promptpotter.domain.pool import BlockPool
 from promptpotter.domain.records.lineage import ArmAct, CutRead, CycleStart
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.run_handles import PressWait
-from promptpotter.domain.said import Said
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.run_scope import scoped
@@ -198,7 +197,7 @@ class Planned(NamedTuple):
 
 
 @dataclass(frozen=True, slots=True)
-class _Start[P: LaunchPayload]:
+class _Start[P: CommandPayload]:
     """What one command asks to begin, whole when made (`start_of`), off disk alone: its preview and its handler read
     this one object."""
 
@@ -213,6 +212,12 @@ class _Start[P: LaunchPayload]:
     program: object | None = None
     rows: Sequence[Sample] | None = None
     documents: DefinitionDocuments | None = None
+    # What it asks past its payload's subject: the payload itself, or the draft's own `start`.
+    asks: StartAsked = field(default_factory=StartAsked)
+
+    @property
+    def lookahead(self) -> LookaheadPress | None:
+        return self.payload.lookahead if isinstance(self.payload, LaunchPayload) else self.asks.lookahead
 
     def planned(self) -> AbstractAsyncContextManager[list[Planned]]:
         """What it begins, planned as a read on what its backend serves now: each refusal a plan owes is raised here."""
@@ -328,7 +333,9 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
         drafted = payload.draft_id if isinstance(payload, StartCheckinPayload) else None
         async with self._opened() as opened:
             session = opened.session
-            if (asked := _roots_asked(self.stores, self.holders[0].dataset_name, payload, self.command_id)) is not None:
+            if (
+                asked := _roots_asked(self.stores, self.holders[0].dataset_name, self.asks, self.command_id)
+            ) is not None:
                 plans = await root_plans(
                     session,
                     asked.over(opened.layers),
@@ -344,7 +351,7 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
                 plans = [resolve_cycle_plan(laid, config, Optimize(), laid.bank.samples, start=opened.start)]
             plans[-1] = replace(plans[-1], adopting=drafted)
             # A fenced root's plan declares the act's budget; any other's keeps its own, and this launch asks the act's.
-            requested = Budget() if asked is not None and asked.fenced else payload.budget
+            requested = Budget() if asked is not None and asked.fenced else self.asks.budget
             steps = payload.step_rounds if isinstance(payload, MintCampaignPayload) else None
             planned: list[Planned] = []
             for plan in plans:
@@ -428,12 +435,12 @@ def start_of(
     if isinstance(payload, StartCheckinPayload):
         # Named for its queue by a draft's label alone (`DraftFile.dataset_name`); every decision reads the draft.
         draft = owned_draft(stores, payload.draft_id)
-        holder = CampaignLaunch(draft.dataset_name, slot)
+        holder, asks = CampaignLaunch(draft.dataset_name, slot), draft.start
     else:
         name = payload.dataset_name if documents else offered_dataset(stores, payload.dataset_name).name
-        holder = CampaignLaunch(name, slot)
-    holders = tuple(replace(holder, label=root.label) for root in payload.roots) or (holder,)
-    return _Mint(stores, payload, command_id, holders, program=program, rows=rows, documents=documents)
+        holder, asks = CampaignLaunch(name, slot), payload
+    holders = tuple(replace(holder, label=root.label) for root in asks.roots) or (holder,)
+    return _Mint(stores, payload, command_id, holders, program=program, rows=rows, documents=documents, asks=asks)
 
 
 def fork_preview(stores: Stores, hop: CycleHop, payload: ForkCyclePayload) -> ForkPreviewResponse:
@@ -463,15 +470,17 @@ async def start_preview(stores: Stores, asked: StartCheckinPayload | MintCampaig
     try:
         async with start.asked() as planned:
             plans = [each.plan for each in planned]
-            costs = [await start_cost(each.plan, asked.budget, framed=each.ask.call is None) for each in planned]
+            costs = [await start_cost(each.plan, start.asks.budget, framed=each.ask.call is None) for each in planned]
             price = unpriced = None
             try:
-                price = price_roots(plans, asked.budget, on=_priced_on(stores, asked)) if asked.roots else None
+                price = (
+                    price_roots(plans, start.asks.budget, on=_priced_on(stores, asked)) if start.asks.roots else None
+                )
             except OperatorInputError as unread:
                 if unread.code not in UNPRICED:
                     raise
                 unpriced = Refusal.of(unread)
-            said = costs_text(costs, await panel_estimate(plans, asked.budget))
+            said = costs_text(costs, await panel_estimate(plans, start.asks.budget))
             return StartPreview(press=asked, costs=said, price=price, unpriced=unpriced)
     except (OperatorInputError, ConflictError, SendRefusedError) as refused:
         return StartPreview(press=None, refusal=Refusal.of(refused))
@@ -483,14 +492,6 @@ def _priced_on(stores: Stores, asked: StartCheckinPayload | MintCampaignPayload)
         return asked.dataset_name
     draft = owned_draft(stores, asked.draft_id)
     return None if draft_source(stores, draft).dataset is None else draft.dataset_name
-
-
-UNSENT_LOOKAHEAD = Said(
-    key="lookahead",
-    tone="attention",
-    label="Look-ahead not sent",
-    sub="The roots of one act start one at a time: press each root's own look-ahead once it runs.",
-)
 
 
 async def begin(dispatched: Dispatched[Any]) -> LaunchAnswer:
@@ -540,7 +541,7 @@ async def begin(dispatched: Dispatched[Any]) -> LaunchAnswer:
     try:
         async with start.asked() as planned, start.framed(planned) as framed:
             asked = await admitted_off_loop(functools.partial(asked_of, framed))
-            if (depth := start.payload.lookahead) is not None:
+            if (depth := start.lookahead) is not None:
                 (hop,) = [job.hop for job in asked.jobs]
                 assert hop is not None, "a launch holds a cycle"
                 pressed = SetSampleLookaheadPayload(address=hop.address, **dict(depth))
@@ -644,12 +645,12 @@ class _RootsAsked:
         return layers.beside({"optimization": {"budget": budget}}) if self.fenced and budget else layers
 
 
-def _roots_asked(stores: Stores, dataset_name: str, payload: RootsPayload, command_id: str) -> _RootsAsked | None:
-    """*payload*'s roots, each source by its whole address, and the campaign they join (`campaign_asked`)."""
-    if not payload.roots:
+def _roots_asked(stores: Stores, dataset_name: str, asks: StartAsked, command_id: str) -> _RootsAsked | None:
+    """*asks*' roots, each source by its whole address, and the campaign they join (`campaign_asked`)."""
+    if not asks.roots:
         return None
     roots, held = [], None
-    for root in payload.roots:
+    for root in asks.roots:
         if root.from_ is not None:
             subject = Subject.parse_address(root.from_)
             address = (resolve_cycle if subject.cycle_id else resolve_subject)(stores, subject).address
@@ -660,14 +661,14 @@ def _roots_asked(stores: Stores, dataset_name: str, payload: RootsPayload, comma
                 )
             root, held = root.model_copy(update={"from_": address}), source
         roots.append(root)
-    compared, copies = len(roots) > 1, payload.copies
-    named = campaign_asked(stores, payload.into, command_id, held if copies else None)
+    compared, copies = len(roots) > 1, asks.copies
+    named = campaign_asked(stores, asks.into, command_id, held if copies else None)
     own = Optimize() if held is None else held.declaration.purpose
     purpose = root_purpose(stores, named, own, compared=compared)
     # Started into a comparison it was never fenced in, it is that comparison's root, not its source again.
     copies = copies and purpose.kind == own.kind
     fenced = not copies and not isinstance(purpose, Optimize)
-    return _RootsAsked(roots, named, compared=compared, copies=copies, fenced=fenced, budget=payload.budget)
+    return _RootsAsked(roots, named, compared=compared, copies=copies, fenced=fenced, budget=asks.budget)
 
 
 def job_act(program: object | None = None) -> JobAct:
