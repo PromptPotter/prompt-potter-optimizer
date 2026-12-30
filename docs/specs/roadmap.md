@@ -262,6 +262,13 @@ path:** replicate the nearest climbing setting; screen library blocks without th
 optimizer model per method and per step ([`../../paper/notes/model-per-method.md`](../../paper/notes/model-per-method.md));
 combine the winners.
 
+**First when tuning resumes: the whole engine at close to a tenth of its price** (operator, 2026-12-29: "very small pilot
+ablation experiments that generally hold", "whatever looks like it's unhelpful, wasteful", "any kind of blunder"). Started
+unasked, from no suspect. Go through everything the engine pays for, off the bills on disk · plain waste first, a thing
+bought too dear, bought twice or never read, which needs only a check that quality holds · then one part at a time, dearest
+first, switched off or shrunk in a pilot of cents · a cut stays only if it holds on several ordinary datasets · at the end
+all cuts together against today's engine on fresh draws.
+
 **Read off banked rounds (2026-11-13, offline, no spend).** rk-dec-2 closed the slot-dependent cut (a
 family-wise p_best at ε 0.05: a planted better arm is cut 6.3% of the time, below serial's 7.1%, and
 the cut share is flat across slots), the top-up's missing stop rule (it races on, with 13% fewer

@@ -2,12 +2,11 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from promptpotter.domain.arms import degradation_reading
 from promptpotter.domain.bank import Sample
+from promptpotter.domain.failures import NurseOwner, RunHealthStop
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.results_health import classify_result, is_deprecated
 from promptpotter.domain.scoring import GradedCell, MeasuredCell
-from promptpotter.domain.validators import BrokenSignal, StopSignal
 
 
 def terminal_ranking(pipeline_data: Mapping[str, Any], schema: PipelineSchema | None) -> list[Any]:
@@ -21,47 +20,28 @@ def terminal_ranking(pipeline_data: Mapping[str, Any], schema: PipelineSchema | 
 
 
 class DegradationCheck:
-    name = "degradation"
-
     def __init__(self, threshold: float = 0.4, min_samples: int = 3) -> None:
         self.threshold = threshold
         self.min_samples = min_samples
 
-    def check(self, results: Sequence[GradedCell]) -> StopSignal | None:
+    def check(self, results: Sequence[GradedCell]) -> RunHealthStop | None:
         n = len(results)
         # Deprecated samples only: an advisory transient must not eliminate a candidate.
         degraded = sum(1 for r in results if is_deprecated(r.facts))
-        if results and (fatal := sorted(classify_result(results[-1].facts).fatal_codes)):
-            return BrokenSignal(
-                self.name,
-                "broken",
-                degradation_reading(
-                    source=self.name,
-                    degraded_count=degraded,
-                    total_scored=n,
-                    warning_types=dict.fromkeys(fatal, 1),
-                    dominant_warning=fatal[0],
-                    fatal=True,
-                ),
-            )
-
-        if n < self.min_samples or degraded / n < self.threshold:
+        fatal = sorted(classify_result(results[-1].facts).fatal_codes) if results else []
+        if fatal:
+            dominant = fatal[0]
+        elif n < self.min_samples or degraded / n < self.threshold:
             return None
-
-        wtypes: Counter[str] = Counter()
-        for r in results:
-            wtypes.update(classify_result(r.facts).all_codes)
-        dominant = max(wtypes, key=wtypes.get) if wtypes else "unknown"  # type: ignore[arg-type]
-        return BrokenSignal(
-            self.name,
-            "broken",
-            degradation_reading(
-                source=self.name,
-                degraded_count=degraded,
-                total_scored=n,
-                warning_types=wtypes,
-                dominant_warning=dominant,
-            ),
+        else:
+            codes = Counter(code for r in results for code in classify_result(r.facts).all_codes)
+            dominant = codes.most_common(1)[0][0] if codes else "unknown"
+        return RunHealthStop(
+            source="degradation",
+            dominant_warning=dominant,
+            degraded_count=degraded,
+            total_scored=n,
+            owner=NurseOwner.OPERATOR if fatal else NurseOwner.L1,
         )
 
     def earliest_stop(

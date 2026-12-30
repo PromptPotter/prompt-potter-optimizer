@@ -34,7 +34,6 @@ from promptpotter.domain.arms import (
     Refused,
     Skipped,
     arm_end,
-    degradation_reading,
 )
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import BenchReading, BenchScore, LiftCost, OwnLevel, PassRefusal
@@ -196,25 +195,15 @@ def arm_state(
             return Cut(reason=Skipped(depth=total), **fields)
         case "broken":
             failure = RuntimeFailure(
-                source="degradation_check",
+                source="degradation",
                 dominant_warning="solve:empty",
-                node="solve",
-                degraded_rate=1.0,
                 degraded_count=total,
                 total_scored=total,
                 observed=PipelineParams(),
                 first_seen_round=0 if position is None else position.round,
-                changes_description="",
                 owner=NurseOwner.L1,
             )
-            degradation = degradation_reading(
-                source=failure.source,
-                degraded_count=total,
-                total_scored=total,
-                warning_types={failure.dominant_warning: total},
-                dominant_warning=failure.dominant_warning,
-            )
-            return Cut(reason=Broken(failure=failure, degradation=degradation), **fields)
+            return Cut(reason=Broken(failure=failure), **fields)
         case "refused":
             return Cut(reason=Refused(parameter="reasoning_effort"), **fields)
         case "invalid":
