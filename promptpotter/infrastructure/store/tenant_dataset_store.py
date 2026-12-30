@@ -1,6 +1,7 @@
 import hashlib
 import json
 import logging
+import re
 from collections.abc import Sequence
 from functools import partial
 from pathlib import Path
@@ -25,6 +26,8 @@ MATERIALIZED_DIR = "materialized"
 BANKS_DIR = "banks"
 # Every file uploaded, under its own content: an upload definition's `source:` reads it from here.
 UPLOADS_DIR = "uploads"
+# What `keep_upload` names one.
+UPLOAD_NAME = re.compile(r"[0-9a-f]{64}(\.\w{1,8})?")
 LABELS_FILE = "labels.jsonl"
 # Which bank each fetched `source:` recipe cut: a content fact, so an inner tree shares it.
 CUTS_FILE = "cuts.jsonl"

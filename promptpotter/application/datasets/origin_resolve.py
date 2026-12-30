@@ -1,5 +1,6 @@
 import asyncio
 import json
+from collections.abc import Sequence
 from typing import Any, NamedTuple
 
 from pydantic import ValidationError
@@ -23,6 +24,7 @@ from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import (
     CheckinQuestion,
     DraftFile,
+    DroppedFile,
     OriginLastResolution,
     OriginResolution,
     RaisedCommand,
@@ -86,9 +88,9 @@ def build_origin_consultation(draft: DraftFile, pipeline: Resolution) -> Consult
         user_content += "answers it by now, and never assume its answer:\n" + "\n".join(
             f"- {asked}" for asked in left_open
         )
-    if draft.files:
-        user_content += f"\n\n{_files_block(draft)}"
-    if draft.files or draft.raw_task_description is not None:
+    if files := [file for file in draft.files if file.block_set is None]:
+        user_content += f"\n\n{_files_block(draft, files)}"
+    if files or draft.raw_task_description is not None:
         user_content += f"\n\n{_grading_block(pipeline)}"
     instruction = (
         "This is a draft-campaign origin. Fill 'assessment', 'findings', and 'next_action' (and 'recap' only when "
@@ -102,7 +104,7 @@ def build_origin_consultation(draft: DraftFile, pipeline: Resolution) -> Consult
     return Consultation(user_content, instruction, response_model)
 
 
-def _files_block(draft: DraftFile) -> str:
+def _files_block(draft: DraftFile, files: Sequence[DroppedFile]) -> str:
     stated = (
         "FILES the operator dropped beside the data, a source as good as the rows. Take from them what the task is, "
         "what each answer means, the rules for deciding, and what the answer is used for, and cite the file by name. "
@@ -112,7 +114,7 @@ def _files_block(draft: DraftFile) -> str:
     if draft.authored_prompts():
         standing = json.dumps(draft.origin_prompts, indent=2, ensure_ascii=False)
         stated += f"\n\nThe starting prompt as it stands, which they revise:\n{standing}"
-    return "\n\n".join([stated, *(f"### {file.filename}\n{file.text}" for file in draft.files)])
+    return "\n\n".join([stated, *(f"### {file.filename}\n{file.text}" for file in files)])
 
 
 def _graded_by(config: CampaignConfig, part: str) -> str | None:

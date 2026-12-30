@@ -316,7 +316,7 @@ class PotterView:
         by_field: dict[str, list[PoolEntry]] = {}
         left = BLOCK_POOL_CHARS
         for entry in self.ctx.slice(BlockPool).entries:
-            if (field := entry.id.partition(".")[0]) in opened:
+            if (field := entry.field) in opened:
                 if (left := left - len(entry.text)) < 0:
                     break
                 by_field.setdefault(field, []).append(entry)

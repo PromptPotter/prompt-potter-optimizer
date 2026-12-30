@@ -636,11 +636,13 @@ class ManifestSelection:
 
     @property
     def proposer(self) -> str:
-        """The first llm node `default` walks — the node whose model is "the optimizer's model"."""
-        return next(n.name for n in self.schema.nodes if n.name in self.node_configs)
+        """The node that writes a round's candidates, whose model is "the optimizer's model"."""
+        return self.plan.walk(stands=True).proposer
 
-    def model(self, node: str | None = None) -> str:
-        return self.node_config(node or self.proposer).answered_by()[1]
+    def model(self, node: str | None = None) -> str | None:
+        """``None`` where the node calls none."""
+        call = self.node_configs.get(node or self.proposer)
+        return None if call is None else call.answered_by()[1]
 
     @property
     def knob_texts(self) -> tuple[KnobText, ...]:
