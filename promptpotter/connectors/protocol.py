@@ -295,7 +295,7 @@ class Connector:
 
     cell_report_model: type[BaseModel] | None = None
     """The report its rows are held to, where a stored row's reader holds them to one: the landing key
-    hashes it (`scripts/build_specs.py::landing_key_table`), so a reshape of it lands as one step."""
+    hashes it (`scripts/build_landing_key.py::landing_key_table`), so a reshape of it lands as one step."""
 
     answer_key: str | None = None
     """The ``data`` key holding the answer TEXT; ``None``: ``predicted`` is the terminal ranker's."""

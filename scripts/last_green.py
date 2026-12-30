@@ -26,7 +26,9 @@ OFFLINE_RUN_READS = (
 )
 # What building the legs writes (`offline_run.py::behaviour_keys`): no leg's source, so a moved key
 # is no edit of one.
-LEG_OUTPUTS = ("promptpotter/assets/behaviour_keys.json", "promptpotter/assets/estimator_corpus.json")
+LEG_OUTPUTS = ("promptpotter/assets/behaviour_keys.json",)
+# What the page's code is typed by, written by `build_ts_types.py` and held by no commit.
+SERVED_TYPES = "webapp/lib/api/types.generated.ts"
 # The offline run's workspaces beside each optimizer's own: the controlled comparison, and a copy of potter's
 # straight run with an L4 campaign nested in it.
 CONTROLLED, NESTED = "controlled", "nested"
@@ -71,8 +73,8 @@ def reads(rel: str, prefixes: Sequence[str]) -> bool:
 class LastGreen:
     """One store per clone: a key is content, so a green any worktree recorded holds in every other."""
 
-    # What `npm ci` leaves naming the tree it installed: whether the install still matches the lock.
-    INSTALLED = ("webapp/node_modules/.package-lock.json",)
+    # Sources git ignores: the served types, and what `npm ci` leaves naming the tree it installed.
+    IGNORED = (SERVED_TYPES, "webapp/node_modules/.package-lock.json")
     # Per check, the newest greens kept: enough for main, a few worktrees and a pushed tip to stop
     # evicting each other.
     _KEPT = 8
@@ -99,8 +101,8 @@ class LastGreen:
         return None if code else cls(listed, clone_cache() / GREENS)
 
     def key(self, prefixes: Sequence[str]) -> str:
-        # The install is a source only of a check whose prefixes read it: no leg does, and a scratch worktree lacks it.
-        sources = (rel for rel in (*self.INSTALLED, *self._files) if reads(rel, prefixes))
+        # An ignored file is a source only of a check whose prefixes read it: no leg does, and a scratch worktree lacks it.
+        sources = (rel for rel in (*self.IGNORED, *self._files) if reads(rel, prefixes))
         return digest(self._tools, *(rel.encode() + b"\0" + file_digest(REPO / rel) for rel in sources)).hex()
 
     def _load(self) -> dict[str, list[str]]:

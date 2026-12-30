@@ -40,7 +40,7 @@ When the operator says the data is ready **and it loads cleanly**, author the or
 
 ## Cold machine
 
-- **Missing `.env`.** Ask for `GROQ_API_KEY`; add OpenAI/Anthropic/OpenRouter only if named. `.env.example` is the template.
+- **Missing `.env`.** Ask for `OPENROUTER_API_KEY`; add another provider's only if named. `.env.example` is the template.
 - **Backend unreachable.** TermNorm is the canonical test backend: `git clone
   https://github.com/runfish5/TermNorm-excel` beside this repo, record it as `termnorm_checkout` in
   `CLAUDE.local.md` (`promptpotter/connectors/CLAUDE.md` § TermNorm is not a third party), start
