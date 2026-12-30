@@ -2,7 +2,6 @@ from collections import Counter
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from promptpotter.domain.bank import Sample
 from promptpotter.domain.failures import NurseOwner, RunHealthStop
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.results_health import classify_result, is_deprecated
@@ -44,13 +43,12 @@ class DegradationCheck:
             owner=NurseOwner.OPERATOR if fatal else NurseOwner.L1,
         )
 
-    def earliest_stop(
-        self, results: Sequence[GradedCell], upcoming: Sequence[tuple[Sample, MeasuredCell | None]]
-    ) -> int | None:
-        """The RATE alone — the fatal fast-path fires on one row's content."""
+    def earliest_stop(self, results: Sequence[GradedCell], upcoming: Sequence[MeasuredCell | None]) -> int | None:
         degraded = sum(1 for r in results if is_deprecated(r.facts))
-        for m, (_, row) in enumerate(upcoming, start=len(results) + 1):
-            degraded += row is None or is_deprecated(row)
-            if m >= self.min_samples and degraded / m >= self.threshold:
+        for m, row in enumerate(upcoming, start=len(results) + 1):
+            found = None if row is None else classify_result(row)
+            degraded += found is not None and found.deprecates
+            fatal = found is not None and bool(found.fatal_codes)
+            if fatal or (m >= self.min_samples and degraded / m >= self.threshold):
                 return m
         return None
