@@ -87,7 +87,7 @@ class BenchPasses(FrozenModel):
 
     tolerance: int
     origin: BenchPass
-    # Set aside so the selection's pass fits under the search's ceiling (``bench/line.py::reserve_selection_pass``);
+    # Set aside so the selection's pass fits under the campaign's ceiling (``bench/line.py::reserve_selection_pass``);
     # null as its graded pass filed it, a cost never kept.
     reserve_usd: float | None
     reserve_tokens: int | None

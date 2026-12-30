@@ -19,7 +19,14 @@ from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.arms import ARM_END_INFO
-from promptpotter.domain.bench import PASS_REFUSAL_INFO, BenchScore, PassRefusal, bench_said, unread_bench
+from promptpotter.domain.bench import (
+    PASS_REFUSAL_INFO,
+    RAISED_LIMIT_INFO,
+    BenchScore,
+    PassRefusal,
+    bench_said,
+    unread_bench,
+)
 from promptpotter.domain.campaign import (
     CAMPAIGN_UNREAD,
     LIFECYCLE_STATUS_LABELS,
@@ -48,6 +55,7 @@ from promptpotter.domain.hierarchy import (
     CycleSpawn,
     Figure,
     FigureKey,
+    FinalTestOffer,
     HierarchyCampaign,
     HierarchyCycle,
     HierarchyResponse,
@@ -336,6 +344,7 @@ def cycle_entry(
         climb=_cycle_climb(facts),
         lines=[*_start_lines(read.minted), *_cycle_said_lines(ran, line)],
         acts=_cycle_acts(stores, hop, bench),
+        offer=_final_test(stores, hop, bench),
         state=state,
         span=HierarchySpan(opened_at=index.created_at, last_at=index.updated_at),
         facts=facts,
@@ -509,6 +518,37 @@ def _cycle_acts(stores: Stores, hop: CycleHop, bench: BenchScore | None) -> list
             stops=None if by is None else Act.cancels(by),
         )
     ]
+
+
+def _final_test(stores: Stores, hop: CycleHop, bench: BenchScore | None) -> FinalTestOffer | None:
+    if bench is None or (offer := bench.offer) is None or not bench.waits:
+        return None
+    here: dict[str, JsonValue] = {"campaign_id": hop.campaign_id}
+    leaves = " A root whose limit moves leaves its comparison." if offer.compared else ""
+    acts = [
+        Act(kind=CommandKind.HELD_OUT, sends=here, label="Run the final test", doing="Testing…"),
+        Act(
+            kind=CommandKind.START_RUN,
+            sends={"address": Subject(hop.campaign_id, hop.cycle_id).address, "budget": {}},
+            label="Raise the limit",
+            title="Raise the limit and search on",
+            says=f"The run searches on under the new limit, and the final test waits for you again at its end.{leaves}",
+            asks=[
+                Asked(
+                    field=f"budget.{offer.raises}",
+                    label=RAISED_LIMIT_INFO[offer.raises].label,
+                    value="",
+                    required=True,
+                    counts=offer.raises != "usd",
+                )
+            ],
+            button="Raise and search on",
+        ),
+        Act(kind=CommandKind.HELD_OUT, sends={**here, "skip": True}, label="Skip the test"),
+    ]
+    files = filable(stores.identity)
+    said = Said(key="offer", tone="quiet", label="Not tested on unseen rows.", sub=offer.said)
+    return FinalTestOffer(said=said, acts=[act for act in acts if act.kind in files])
 
 
 def _campaign_acts(entry: HierarchyCampaign, files: Collection[CommandKind]) -> list[Act]:

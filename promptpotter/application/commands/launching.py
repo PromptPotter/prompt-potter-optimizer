@@ -22,14 +22,7 @@ from promptpotter.application.datasets.draft_campaign import draft_ledger, mint_
 from promptpotter.application.datasets.fork_draft import fork_ask, fork_lay, fork_press, held_cut
 from promptpotter.application.datasets.startability import campaign_dataset, offered_dataset
 from promptpotter.application.free_tier import tier_ceiling
-from promptpotter.application.head_to_head_price import (
-    UNPRICED,
-    StartPreview,
-    costs_text,
-    panel_estimate,
-    price_roots,
-    start_cost,
-)
+from promptpotter.application.head_to_head_price import UNPRICED, StartPreview, costs_text, panel_estimate, price_roots
 from promptpotter.application.initialization.mint import (
     CyclePlan,
     OpenedSource,
@@ -37,6 +30,7 @@ from promptpotter.application.initialization.mint import (
     minting,
     open_draft,
     open_source,
+    plans_under,
     refuse_unstartable,
     resolve_cycle_plan,
     resolve_resume,
@@ -152,7 +146,7 @@ class _Start[P: CommandPayload]:
     async def asked(self) -> AsyncIterator[list[Planned]]:
         """Planned as its press asks it, on the press's one wait for its backends (`RunScope.press`), then refused what
         its money refuses, less than one call may cost included (`LaunchAsk.least`), each plan put on the budget that
-        answers (`CyclePlan.under`) and refused what it cannot start on, and other keys than its page showed
+        answers (`mint.py::plans_under`) and refused what it cannot start on, and other keys than its page showed
         (`PaidAsShown`): nothing billed, held or written. Its
         place is no part of what an offer says: it frees with no line the offer is read again on."""
         with scoped(press=PressWait()):
@@ -162,9 +156,9 @@ class _Start[P: CommandPayload]:
                     if (least := await point_bound(plan.session, plan.origin_point, [shortest])) is not None:
                         planned[at] = each._replace(ask=each.ask._replace(least=least.budget))
                 budgets = await asyncio.to_thread(admitted_budgets, self.stores, [each.ask for each in planned])
-                for at, (each, budget) in enumerate(zip(planned, budgets, strict=True)):
-                    planned[at] = each._replace(plan=each.plan.under(budget))
-                    refuse_unstartable(planned[at].plan, owed=each.owed)
+                for at, plan in enumerate(plans_under([each.plan for each in planned], budgets)):
+                    planned[at] = planned[at]._replace(plan=plan)
+                    refuse_unstartable(plan, owed=planned[at].owed)
                 shown = self.payload.payers if isinstance(self.payload, PaidAsShown) else None
                 if shown is not None and shown != (now := _payers(planned)):
                     was, pays = (", ".join(map(key_said, keys)) or "no key" for keys in (shown, now))
@@ -305,11 +299,11 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
             planned: list[Planned] = []
             for plan in plans:
                 config = effective_config(plan.spec, self.stores.root)
-                declared, meter = config.optimization.budget, ceiling_meter(plan.purpose)
                 sends = sends_on(self.stores, plan.session.bound_resolution)
-                ask = LaunchAsk(None, None, declared, sends, requested=requested, pause_at_round=steps, meter=meter)
+                declared = config.optimization.budget
+                ask = LaunchAsk(None, None, declared, sends, requested=requested, pause_at_round=steps)
                 # What the draft's turns billed lands with it, and counts where the ceiling reads the bill.
-                if (lands := plan.adopting) is not None and meter == "bill":
+                if (lands := plan.adopting) is not None and ceiling_meter(plan.purpose) == "bill":
                     ask = ask._replace(drafted=self.stores.charges.held_on(self.stores.drafts.ledger(lands)))
                 # One call frames each root that owes it.
                 owed = description_owed(plan, self.task_text)
@@ -412,7 +406,6 @@ async def start_preview(
     try:
         async with start.asked() as planned:
             plans, tier = [each.plan for each in planned], tier_ceiling(stores)
-            costs = [await start_cost(each.plan, framed=each.ask.call is None) for each in planned]
             named = [each.ask.declared.over(each.ask.requested).usd for each in planned]
             cut = tier is not None and any(
                 plan.budget.usd is not None and (usd is None or usd > plan.budget.usd)
@@ -425,7 +418,7 @@ async def start_preview(
                 if unread.code not in UNPRICED:
                     raise
                 unpriced = Refusal.of(unread)
-            said = costs_text(plans, costs, await panel_estimate(plans), tiered=cut)
+            said = costs_text(plans, await panel_estimate(plans), tiered=cut)
             press = asked.model_copy(update={"payers": _payers(planned)})
             return StartPreview(press=press, costs=said, price=price, unpriced=unpriced)
     except (OperatorInputError, ConflictError, SendRefusedError) as refused:
