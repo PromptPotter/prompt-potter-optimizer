@@ -22,7 +22,7 @@ import { cx } from "@/lib/cx";
 import { readWeights, writeWeights, type Weighable, type Weights } from "@/lib/derivations";
 import { useWeighables } from "@/lib/hooks/useConnector";
 import type { ReadFailure } from "@/lib/read-cache";
-import { capRefusal } from "@/lib/run-limits";
+import { settingRefusal } from "@/lib/setting";
 import { partLens, partText, sampleList } from "@/lib/state/scoring-mask";
 import { TERMS } from "@/lib/terms";
 
@@ -404,7 +404,7 @@ function DialRow({
         value={weight === undefined ? "0" : pct(weight)}
         aria-label={`${term.name} importance, percent`}
         required
-        refusal={capRefusal({ maximum: 100, scale: 1 })}
+        refusal={settingRefusal({ kind: "number", minimum: 0, maximum: 100 })}
         onCommit={(raw) => onWeight(Number((Number(raw) / 100).toPrecision(6)))}
       />
       <span className="criterion-unit">%</span>
