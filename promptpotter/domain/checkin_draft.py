@@ -6,13 +6,16 @@ from typing import Annotated, Any, Literal
 
 from pydantic import Field, PrivateAttr
 
-from promptpotter.domain.command_payloads import EditDraftCampaignPayload
+from promptpotter.domain.command_kinds import CommandKind
+from promptpotter.domain.command_payloads import EditDraftCampaignPayload, OpenForkDraftPayload
 from promptpotter.domain.connector import ConnectorName
+from promptpotter.domain.cycle_paths import CycleAddress
 from promptpotter.domain.draft_edit import EditDraftPatch, StartAsked
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.clock import utcnow_iso
+from promptpotter.shared.errors import OperatorInputError
 
 
 class UploadBasis(FrozenModel):
@@ -35,7 +38,18 @@ class DatasetBasis(FrozenModel):
     opened_from_origin: str | None = None
 
 
-type DraftBasis = Annotated[UploadBasis | DatasetBasis, Field(discriminator="kind")]
+class ForkBasis(FrozenModel):
+    """A cycle a fork is cut from, as `open-fork-draft` named the cut."""
+
+    kind: Literal["fork"] = "fork"
+    address: CycleAddress
+    round: int
+    candidate_id: str
+    keep_rounds: bool
+    reason: str
+
+
+type DraftBasis = Annotated[UploadBasis | DatasetBasis | ForkBasis, Field(discriminator="kind")]
 
 
 class SetupStep(StrEnum):
@@ -171,6 +185,18 @@ class DraftFile(HeldDraft):
     def dataset_name(self) -> str:
         """The dataset it was cut from, or an upload's, minted under its slug."""
         return self.basis.dataset if isinstance(self.basis, DatasetBasis) else self.slug
+
+    def acts_as(self, kind: CommandKind) -> CommandKind:
+        """The kind whose rung an act of *kind* on it takes: a fork's draft is its cycle's runner's to edit and discard."""
+        return CommandKind.OPEN_FORK_DRAFT if isinstance(self.basis, ForkBasis) else kind
+
+    def cut(self, basis: ForkBasis) -> OpenForkDraftPayload:
+        """The fork it holds now, as its opening would ask it; a rewind's prompts are its parent's origin, shown alone."""
+        held = {} if basis.keep_rounds else self.origin_prompts
+        prompts = {node: {"fields": fields} for node, fields in held.items()}
+        asked = {**basis.model_dump(exclude={"kind"}), "start": {"origin_prompts": prompts, "config": self.config}}
+        asked |= {"budget": self.start.budget, "lookahead": self.start.lookahead}
+        return OperatorInputError.validating(OpenForkDraftPayload, asked)
 
     def resolver_owed(self) -> bool:
         """No turn ever set it up, so a revisit never re-buys one or re-proposes authored prompts; or a file or

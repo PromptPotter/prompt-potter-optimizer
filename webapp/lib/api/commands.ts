@@ -63,8 +63,3 @@ export const commands = Object.fromEntries(
 export async function postLogout(): Promise<void> {
   await door.send("/auth/logout", { method: "POST" });
 }
-// The fork's start as sent (`CommandSent`): absent inherits the parent, a present value is ABSOLUTE.
-export type CycleStart = NonNullable<CommandPayloads["fork-cycle"]["start"]>;
-// The reconcile dialog's subset: the policy knobs break search comparability, so it sets none.
-export type RunLimitOverrides = Pick<CommandPayloads["fork-cycle"], "budget"> &
-  Pick<NonNullable<NonNullable<CycleStart["config"]>["optimization"]>, "nodes">;

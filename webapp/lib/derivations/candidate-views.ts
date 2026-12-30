@@ -16,7 +16,6 @@ export type BarLevel = Pick<Estimate, "value" | "point"> & Partial<Pick<Estimate
 
 // A cycle bar's level is its selection's rate on the origin panel: a fitness, so blank under the other metrics.
 export function barLevel(metric: BenchColumn, bar: CandidateBar): BarLevel | null {
-  if (bar.withdrawn) return null;
   if (bar.reading) return bar.reading.own?.[metric] ?? null;
   const pair = bar.node.facts.standing?.vs_origin;
   return metric === "fitness" && pair?.state === "read"
@@ -61,17 +60,9 @@ interface CandidateBarsInput {
   // Off, a held round reads as its leading arm, the one its election is read off; a round not yet
   // held shows every arm it races.
   every: boolean;
-  // served `rests_on` read against the open draft (`useWithdrawn`): a withdrawn bar reads `?`.
-  withdrawn: ReadonlySet<string>;
 }
 
-export function candidateBars({
-  index,
-  viewedNode,
-  line,
-  every,
-  withdrawn,
-}: CandidateBarsInput): CandidateBar[] {
+export function candidateBars({ index, viewedNode, line, every }: CandidateBarsInput): CandidateBar[] {
   // A cycle's bars are its served line, each arm keyed into the tree by address, then the inner
   // runs it holds unplaced; a candidate's are its inner cycles.
   const cycles = (viewedNode ? childNodes(viewedNode) : []).flatMap<Row>((node) =>
@@ -91,7 +82,7 @@ export function candidateBars({
     ({ arm }) => every || !arm || !arm.reading.election.held || arm.reading.election.leading,
   );
   return shown.map<CandidateBar>(({ node, arm }) => {
-    const bar = { key: node.address, label: node.label, withdrawn: withdrawn.has(node.address) };
+    const bar = { key: node.address, label: node.label };
     return arm === null ? { ...bar, node, reading: null } : { ...arm, ...bar, node };
   });
 }

@@ -40,7 +40,7 @@ from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignRunsWi
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig
 from promptpotter.domain.cell_bindings import CellBinding, bound
 from promptpotter.domain.change import moved_value
-from promptpotter.domain.checkin_draft import DatasetBasis, DraftBasis, DraftFile, UploadBasis
+from promptpotter.domain.checkin_draft import DatasetBasis, DraftBasis, DraftFile, ForkBasis, UploadBasis
 from promptpotter.domain.connector import PROBE_WORKLOAD
 from promptpotter.domain.cycle_config import CycleConfig, LaidSpan, is_node_knob
 from promptpotter.domain.cycle_paths import CycleHop
@@ -307,6 +307,10 @@ def basis_source(stores: Stores, basis: DraftBasis, edit: Mapping[str, Any]) -> 
         case DatasetBasis(dataset=name):
             dataset = runnable_definition(resolve_dataset(stores.dataset_roots, name))
             return DraftSource(dataset, dataset.owner, dataset.endpoint, edit, stores.root)
+        case ForkBasis():
+            raise OperatorInputError(
+                "this draft is a fork's: it runs its campaign's backend, and `start-fork` starts it."
+            )
         case _:
             assert_never(basis)
 
@@ -940,10 +944,10 @@ def unrunnable_refusal(res: Resolution, name: str, dataset: DatasetDefinition | 
     return None
 
 
-def permitted_models(stores: Stores, at: CampaignCycle) -> dict[str, list[str]]:
-    """The models each node permits *at* a cycle: its line's locks over what its recorded pipeline offers, never
-    the value it runs. A steer launched at *at* outside them is the babysit act (decisions.md § 0005)."""
-    res = resolved(stores, at)
+def permitted_models(stores: Stores, campaign: Campaign) -> dict[str, list[str]]:
+    """The models each node permits all along *campaign*: its root's locks over what its recorded pipeline offers, never
+    the value it runs. A steer outside them is the babysit act (decisions.md § 0005)."""
+    res = resolved(stores, campaign.root_cycle)
     nodes = res.cycle.config.searched(res.declared).declared_nodes
     return {n.name: n.param_allowed_values.get("model", []) for n in nodes}
 

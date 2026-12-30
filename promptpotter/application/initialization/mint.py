@@ -67,7 +67,7 @@ from promptpotter.domain.campaign import (
 )
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig
 from promptpotter.domain.change import moved_text, moved_value
-from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
+from promptpotter.domain.checkin_draft import DraftFile, UploadBasis
 from promptpotter.domain.command_events import CampaignRootRecord, CommandLanded, draft_subject
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.cycle_config import CycleConfig, LaidSpan
@@ -820,8 +820,8 @@ def assert_origin_ready(draft: DraftFile, pipeline: Resolution) -> None:
 
 
 def upload_documents(stores: Stores, draft: DraftFile, pipeline: Resolution) -> DefinitionDocuments | None:
-    """What an upload's Start writes as its definition; ``None`` for a reused dataset."""
-    if isinstance(basis := draft.basis, DatasetBasis):
+    """What an upload's Start writes as its definition; ``None`` for any other's."""
+    if not isinstance(basis := draft.basis, UploadBasis):
         return None
     drafted = draft_source(stores, draft)
     return DefinitionDocuments(
