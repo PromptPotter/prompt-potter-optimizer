@@ -6,6 +6,7 @@ import logging
 from promptpotter.application.commands import measuring
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
 from promptpotter.application.cycle_addressing import cycle_target, launched
+from promptpotter.application.cycle_reads import view_cycle
 from promptpotter.application.evidence.ab_replay import ab_replay_cycle
 from promptpotter.application.initialization.scoring_scope import open_diagnostic
 from promptpotter.config.logging import setup_logging
@@ -25,8 +26,8 @@ from promptpotter.shared.errors import BadRequestError, OperatorInputError
 
 async def cmd_ab(args: argparse.Namespace) -> CommandResult:
     setup_logging(style="full" if args.verbose else "cli")
-    stores = args.stores
-    hop = cycle_target(stores, args.campaign, args.cycle)
+    cycle = view_cycle(args.stores, cycle_target(args.stores, args.address).path)
+    stores, hop = cycle.stores, cycle.hop
     async with open_diagnostic(stores, stores.campaigns.campaign_cycle(hop)) as session:
         report = ab_replay_cycle(hop, session)
 
@@ -64,7 +65,7 @@ logger = logging.getLogger("promptpotter.presentation.cli.held_out")
 
 async def cmd_held_out(args: argparse.Namespace) -> CommandResult:
     store = args.stores
-    campaign_id = args.campaign or launched(store).campaign_id
+    campaign_id = args.campaign_id or launched(store).campaign_id
     call = CommandCall(HeldOutPayload(campaign_id=campaign_id, skip=args.skip), door=Door.TERMINAL)
     dispatcher = CommandDispatcher(store)
     with ctrl_c_cancels(dispatcher, call.command_id):
