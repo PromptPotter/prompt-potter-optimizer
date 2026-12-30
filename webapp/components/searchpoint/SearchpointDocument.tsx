@@ -5,7 +5,6 @@ import {
   type Check,
   type PairwiseComparison,
   type SubjectReading,
-  LIFT_SIDE_INFO,
   PREFIX_STATE_TITLES,
   READING_STATE_INFO,
   VERIFY_STRATEGY_LABELS,
@@ -177,7 +176,7 @@ function ArmFacts({
           v={
             <>
               <EstimateText estimate={paired.estimate} />
-              <span className={sideTone(paired.side)}> — {LIFT_SIDE_INFO[paired.side].verdict}</span>
+              <span className={sideTone(paired.side)}> — {paired.verdict}</span>
             </>
           }
         />

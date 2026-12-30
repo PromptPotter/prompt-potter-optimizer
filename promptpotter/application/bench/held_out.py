@@ -7,7 +7,7 @@ from collections.abc import Mapping, Sequence
 from typing import TYPE_CHECKING
 
 from promptpotter.application.bench.difficulty import judging_ruler, ruler_clock, session_ruler_scope
-from promptpotter.application.bench.line import file_graded, one_pass, own_level, pass_stop, verify_refusal
+from promptpotter.application.bench.line import file_graded, one_pass, own_level, pass_stop
 from promptpotter.application.pipeline_resolve import drawn_partition
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import budget_stop
@@ -16,8 +16,6 @@ from promptpotter.application.scoring.paired import MemberRows, RoundPairs, grad
 from promptpotter.application.scoring.walk import filed_entry
 from promptpotter.domain.arms import BankedSearchPointError, Concluded, arm_name
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.bench import PASS_REFUSAL_INFO
-from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.command_effects import VerifySaturated
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.cycle_paths import CycleHop
@@ -343,10 +341,3 @@ async def measure_noise_floor(session: Session, origin_sp: JobSearchPoint, k: in
             if reading is None and not cells
             else None,
         )
-
-
-def refuse_unverifiable(stores: Stores, at: CampaignCycle) -> None:
-    """An asked verify is admitted exactly where the served act says so (`Candidate.acts`); the loop's own verify runs
-    under the loop's hold and asks nothing."""
-    if (refusal := verify_refusal(stores, at)) is not None:
-        raise DiagnosticError(PASS_REFUSAL_INFO[refusal])
