@@ -58,7 +58,7 @@ In a leg's directory:
 **A committed key moves where a decision or a request did.** The whole run regenerates `promptpotter/assets/behaviour_keys.json` and exits 1 on a line `wrote …` where one moved, so the gate is red until the move is committed, and the diff names it.
 
 - An optimizer's key hashes its straight run's decisions and requests, and its members' code that run cannot vouch for, by AST (`scripts/offline_run.py::unrun`; its blind spot: [`architecture.md`](../architecture.md) §0.5). Renaming a local or moving a module leaves it; so does an import re-pointed.
-- The estimator's hashes the nested L4 leg's inner half, written beside it as `promptpotter/assets/estimator_corpus.json`, so a reader opens what the key hashes.
+- The estimator's hashes the nested L4 leg's inner half, written into its directory as `estimator_corpus.json`, so a reader opens what the key hashes; two trees' files side by side show what moved it.
 - A key that would hash an id cut from a held key is `refused …` and nothing is written (`scripts/offline_run.py::cut_from_keys`): one run proves the file a fixpoint.
 - A minor interpreter bump re-keys every built-in once, as CPython's line table moves.
 

@@ -18,6 +18,8 @@ git config core.hooksPath .githooks
 python scripts/gate.py --changed   # while editing
 ```
 
+The gate's venv holds what the page needs too: in `webapp/`, after `npm ci`, `uv run --frozen --no-sync npm run dev` serves it on :3000. Each npm script first writes the served types off the Python code (`npm run types`), so it needs that environment.
+
 Every optimizer runs end to end at zero spend, so a change can be tried without a provider key: see [`offline-run.md`](docs/developer/offline-run.md).
 
 ## Sending a pull request

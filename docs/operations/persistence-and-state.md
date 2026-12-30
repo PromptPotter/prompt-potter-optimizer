@@ -43,7 +43,7 @@ The latest launch is the box log's fold, never a file (`records/box.py::Box.late
 
 ## Layout
 
-The SURVIVOR and CACHE files — their paths and the shape each must keep across a release — are [`../specs/data-root.generated.json`](../specs/data-root.generated.json), generated from `infrastructure/data_root.py::KINDS`, whose row names every file's fate; `land-data` is that table applied ([`../decisions.md`](../decisions.md) § 0011). What the generated file cannot say is the RUN data, and which file a reader should open:
+Every file under the data root is a row of `infrastructure/data_root.py::KINDS`: its paths, its shape and its fate; `land-data` is that table applied ([`../decisions.md`](../decisions.md) § 0011). What the table does not say is which file of the RUN data a reader should open:
 
 ```
 projects/{tenant_id}/

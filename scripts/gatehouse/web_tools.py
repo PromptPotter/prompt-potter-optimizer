@@ -23,13 +23,18 @@ LINTED_FILES = own_files("webapp/", (".ts", ".tsx", ".js", ".jsx", ".mjs"), (*_E
 _WEB_MODULES = ("webapp/app/", "webapp/components/", "webapp/lib/")
 
 
+def _npm(script: str, *args: str) -> Outcome:
+    # Without its `pre` script: `ts-types` wrote the served types once for every check here.
+    return run(node("npm", "run", "--ignore-scripts", script, "--", *args), WEBAPP)
+
+
 def tsc(_sel: Selection) -> Outcome:
     # `vite build` strips types and checks none, so this is the one type check.
-    return run(node("npm", "run", "typecheck"), WEBAPP)
+    return _npm("typecheck")
 
 
 def vite_build(_sel: Selection) -> Outcome:
-    return run(node("npm", "run", "build"), WEBAPP)
+    return _npm("build")
 
 
 def eslint(sel: Selection) -> Outcome:
@@ -43,14 +48,14 @@ def eslint(sel: Selection) -> Outcome:
         with contextlib.suppress(FileNotFoundError):
             shutil.copyfile(WEBAPP / ".eslintcache", copy)
         own = (f"--cache-location={copy}",)
-    lint = ("lint", "--", *own, *(sel.narrowed or ()))
-    return run(node("npm", "run", *lint), WEBAPP)
+    return _npm("lint", *own, *(sel.narrowed or ()))
 
 
 def web_modules(changed: Sequence[str]) -> tuple[str, ...] | None:
     if not all(path.startswith(_WEB_MODULES) and path.endswith((".ts", ".tsx")) for path in changed):
         return None
-    return tuple(path[len("webapp/") :] for path in changed if (REPO / path).is_file())
+    # None of its own, where the served types alone moved, is every module.
+    return tuple(path[len("webapp/") :] for path in changed if (REPO / path).is_file()) or None
 
 
 def vitest(sel: Selection) -> Outcome:
