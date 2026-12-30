@@ -68,7 +68,7 @@ HEALTH_CAUSE_INFO: Worded[HealthCause, HealthCauseInfo] = Worded(
         ),
         "unscoreable": HealthCauseInfo(
             "answers cut off or blank",
-            "For cut ones, raise the answering node's `max_tokens` or have it reason less. For blank ones that were "
+            "For cut ones, raise the answering node's `max_tokens` or have it reason less; for blank ones that were "
             "not cut, read one reply against the form the prompt asks for.",
         ),
         "holed": HealthCauseInfo(

@@ -201,6 +201,10 @@ class _Resume(_Start[StartRunPayload]):
             stores.campaigns.rewind_enters(at.hop, after)
         else:
             after = stores.campaigns.standing_rounds(at.hop, moment=None).last_closed
+        if (limit := payload.budget.rounds) is not None and limit < (after or 0):
+            raise OperatorInputError(
+                f"Rounds already run: {after}. A limit of {limit} leaves this run none; name more."
+            )
         ask = resume_ask(stores, at, payload.budget, None if step is None else (after or 0) + step, payload.keys)
         async with _bound(stores, at, self.program) as session:
             yield [Planned(resolve_resume(session, at.campaign, session.bank.samples), ask)]

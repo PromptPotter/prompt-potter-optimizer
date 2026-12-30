@@ -1,55 +1,54 @@
 # Install
 
-Five steps. Takes a couple of minutes.
+You need **Python 3.14+** and an API key from [openrouter.ai/keys](https://openrouter.ai/keys). To use Groq or OpenAI instead, see [Environment variables](#environment-variables).
 
-## 1. Get an OpenRouter API key
-
-Sign up at [openrouter.ai/keys](https://openrouter.ai/keys) and create an API key.
-
-OpenRouter is the default LLM provider. If you prefer Groq or OpenAI, see [Environment variables](#environment-variables) below.
-
-## 2. Clone the repo
+## 1. Install the package
 
 ```bash
-git clone https://github.com/PromptPotter/prompt-potter-optimizer.git
-cd prompt-potter-optimizer
+pip install "promptpotter[all]"
 ```
 
-Requires **Python 3.14+**.
+## 2. Give it your key
 
-## 3. Create `.env`
-
-Create a file called `.env` in the repo root, containing:
+The first `python -m promptpotter new` in a terminal asks for your OpenRouter key and keeps it in a file called `.env`; it says where. To set a key yourself, put it in that file or in your shell:
 
 ```
 OPENROUTER_API_KEY=your_key_here
 ```
 
-If no key is set, `python -m promptpotter new` offers to write it for you on first run.
-
-## 4. Install
-
-```bash
-pip install -e ".[all]"
-```
-
-Not developing on it? `pip install "promptpotter[all]"` instead, and skip step 2. The package is on [PyPI](https://pypi.org/project/promptpotter/), each release on [GitHub](https://github.com/PromptPotter/prompt-potter-optimizer/releases/latest).
-
-The prompts that generate and critique each round are in [`potter/pipeline.yaml`](../../promptpotter/assets/optimizers/potter/pipeline.yaml), those that frame the task at check-in in [`checkin/pipeline.yaml`](../../promptpotter/assets/checkin/pipeline.yaml).
-
-## 5. Reload Claude Code
-
-If Claude Code was already open, **reload your session or restart VS Code now** — otherwise it won't see the `/potter-run` skill that ships with the repo.
-
-## Done
-
 Next: [Your first campaign](03-first-campaign.md).
 
 ---
 
+## Connect Claude
+
+Claude can start, watch and explain runs through `promptpotter mcp`. Do steps 1 and 2 first: Claude is never asked for the key.
+
+**Claude Code**, once, in a terminal:
+
+```bash
+claude mcp add --scope user promptpotter -- promptpotter mcp
+```
+
+**Claude Desktop**: Settings → Developer → Edit Config, add this, restart the app:
+
+```json
+{"mcpServers": {"promptpotter": {"command": "/full/path/to/promptpotter", "args": ["mcp"]}}}
+```
+
+This prints the full path (in the file, double each `\` on Windows). Claude Code needs it too where you installed into a virtual environment:
+
+```bash
+python -c "import shutil; print(shutil.which('promptpotter'))"
+```
+
+## To change the code
+
+Clone it instead of installing it: [`CONTRIBUTING.md`](../../CONTRIBUTING.md) has the lines. `.env` then sits in the clone, and Claude Code opened there has the `/potter-run` skill, which launches and explains runs.
+
 ## Environment variables
 
-`.env` holds keys, never a model. Every key it may hold is listed in `.env.example`; the ones a first install meets:
+`.env` holds keys, never a model. Every key it may hold is listed in [`.env.example`](../../.env.example); the ones a first install meets:
 
 | Variable | When required |
 |----------|---------------|

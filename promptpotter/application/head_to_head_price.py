@@ -292,12 +292,12 @@ def _left_out(plan: CyclePlan, calls: OptimizerRoundPrice | None) -> list[str]:
 
 
 def _under_round(plan: CyclePlan) -> str | None:
-    """That *plan*'s dollar cap is under what one round is expected to cost, at what a cell billed in the archive: the
-    most a cell may cost says nothing of it, so where none billed yet this says nothing."""
-    session = plan.session
+    """That *plan*'s dollar cap is under what one round is expected to cost, at what a cell billed in the archive; where
+    none billed yet this says nothing."""
+    session, search = plan.session, len(plan.partition.search)
     if (cell := measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)) is None:
         return None
-    short = check_cap_funds_round(session.bound_resolution, plan.budget, len(plan.partition.search), None, cell.usd)
+    short = check_cap_funds_round(session.bound_resolution, plan.budget, search, cell.usd, billed=True)
     if short is None:
         return None
     whose = "its" if plan.label is None else f"{plan.label}'s"
