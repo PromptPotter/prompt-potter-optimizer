@@ -493,7 +493,6 @@ class ReadKind(StrEnum):
     CAMPAIGN_PIPELINE = "campaign-pipeline"
     # A read on a POST: nothing is written.
     CONFIG_MAP = "config-map"
-    CAMPAIGN_STORAGE = "campaign-storage"
     WORKSPACE_STORAGE = "workspace-storage"
     ARCHIVE_DATASETS = "archive-datasets"
     DATASETS = "datasets"

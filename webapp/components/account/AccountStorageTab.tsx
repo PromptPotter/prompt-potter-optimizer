@@ -1,12 +1,12 @@
+import type { ReactNode } from "react";
 import { useRead } from "@/lib/hooks/useRead";
 import { read } from "@/lib/api";
-import { type WorkspaceStorageResponse, LIFECYCLE_STATUS_LABELS } from "@/lib/api/types";
-import { cssPct, fmtBytes } from "@/lib/format";
+import { type WorkspaceStorageResponse, LEAF_INFO, LIFECYCLE_STATUS_LABELS } from "@/lib/api/types";
+import { fmtBytes } from "@/lib/format";
 import { cx } from "@/lib/cx";
-import { Empty, ReadState } from "@/components/ui";
-import { AccountSection } from "./AccountSection";
+import { Empty, ReadState, Term } from "@/components/ui";
+import { AccountSection, Meter } from "./AccountSection";
 import { DeleteAnswersControl } from "./DeleteAnswersControl";
-import { LeafSplit } from "./LeafSplit";
 
 export function AccountStorageTab() {
   const served = useRead(read("workspace-storage"));
@@ -17,8 +17,18 @@ export function AccountStorageTab() {
   );
 }
 
+function Line({ bytes, children }: { bytes: number; children: ReactNode }) {
+  return (
+    <span className="wstorage-item-head">
+      <span className="wstorage-name">{children}</span>
+      <span className="wstorage-bytes">{fmtBytes(bytes)}</span>
+    </span>
+  );
+}
+
 function WorkspaceStorage({ data }: { data: WorkspaceStorageResponse }) {
-  const max = data.campaigns.reduce((m, c) => Math.max(m, c.on_disk.total), 0) || 1;
+  // Served fattest first.
+  const max = Math.max(1, data.campaigns[0]?.on_disk.total ?? 1);
   const n = data.campaigns.length;
 
   return (
@@ -46,54 +56,41 @@ function WorkspaceStorage({ data }: { data: WorkspaceStorageResponse }) {
           {data.campaigns.map((c) => (
             <li key={c.campaign_id}>
               <details className="fold wstorage-fold">
-                <summary className="stack-4">
-                  <span className="wstorage-item-head">
-                    <span className="wstorage-name" title={c.campaign_id}>
-                      {c.dataset_name}
-                      {c.lifecycle_status !== "active" && (
-                        <span className={cx("tag wstorage-tag", c.lifecycle_status)}>
-                          {LIFECYCLE_STATUS_LABELS[c.lifecycle_status]}
-                        </span>
-                      )}
-                    </span>
-                    <span className="wstorage-bytes">{fmtBytes(c.on_disk.total)}</span>
-                  </span>
-                  <span className="wstorage-bar" aria-hidden="true">
-                    <span
-                      className="wstorage-bar-fill"
-                      style={{ width: cssPct(Math.max(0.02, c.on_disk.total / max)) }}
-                    />
-                  </span>
+                <summary className="stack-4" title={c.campaign_id}>
+                  <Line bytes={c.on_disk.total}>
+                    {c.dataset_name}
+                    {c.lifecycle_status !== "active" && (
+                      <span className={cx("tag wstorage-tag", c.lifecycle_status)}>
+                        {LIFECYCLE_STATUS_LABELS[c.lifecycle_status]}
+                      </span>
+                    )}
+                  </Line>
+                  <Meter share={Math.max(0.02, c.on_disk.total / max)} />
                 </summary>
-                <LeafSplit bytes={c.on_disk} />
+                {c.on_disk.leaves.map(({ leaf, bytes }) => (
+                  <Line key={leaf} bytes={bytes}>
+                    <Term content={LEAF_INFO[leaf].description}>{LEAF_INFO[leaf].label}</Term>
+                  </Line>
+                ))}
               </details>
             </li>
           ))}
-          <li className="stack-4 wstorage-aux">
-            <div className="wstorage-item-head">
-              <span className="wstorage-name">
-                Archive
-                <span className="account-note"> — your measurements; survive a campaign delete</span>
-              </span>
-              <span className="wstorage-bytes">{fmtBytes(data.archive_bytes)}</span>
-            </div>
+          <li className="wstorage-aux">
+            <Line bytes={data.archive_bytes}>
+              Archive
+              <span className="account-note"> — your measurements; survive a campaign delete</span>
+            </Line>
           </li>
-          <li className="stack-4 wstorage-aux">
-            <div className="wstorage-item-head">
-              <span className="wstorage-name">Other</span>
-              <span className="wstorage-bytes">{fmtBytes(data.other_bytes)}</span>
-            </div>
+          <li>
+            <Line bytes={data.other_bytes}>Other</Line>
           </li>
           {/* The host's alone: null on any other account's report, which cannot see them. */}
           {(data.unowned_inner_trees ?? []).map((s) => (
-            <li key={s.key} className="stack-4 wstorage-aux">
-              <div className="wstorage-item-head">
-                <span className="wstorage-name">
-                  Unowned inner tree <code>{s.key}</code>
-                  <span className="account-note"> — kept, no account&rsquo;s: its name spells no owner</span>
-                </span>
-                <span className="wstorage-bytes">{fmtBytes(s.bytes)}</span>
-              </div>
+            <li key={s.key}>
+              <Line bytes={s.bytes}>
+                Unowned inner tree <code>{s.key}</code>
+                <span className="account-note"> — kept, no account&rsquo;s: its name spells no owner</span>
+              </Line>
             </li>
           ))}
         </ul>
