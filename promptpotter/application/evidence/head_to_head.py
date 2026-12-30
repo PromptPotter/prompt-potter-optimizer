@@ -565,7 +565,7 @@ def head_to_head(
 
 
 def _root_entry(stores: Stores, root: Campaign) -> HeadToHeadEntry:
-    index = stores.campaigns.load(root.root_hop, moment=None)
+    index = stores.campaigns.load(root.root_hop)
     intervened = index is not None and index.human_intervened
     return HeadToHeadEntry(Subject(root.campaign_id).key, intervened, RootRead(stores, root))
 

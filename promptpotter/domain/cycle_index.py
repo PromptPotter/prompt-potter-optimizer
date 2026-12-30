@@ -110,7 +110,7 @@ class SupersedeLine(NamedTuple):
 
 
 def supersede_walk(cycle_id: str, index_of: Callable[[str], CycleIndex | None]) -> SupersedeLine:
-    """THE supersede walk, both directions, over each cycle's index as *index_of* reads it (at its caller's moment)."""
+    """THE supersede walk, both directions, over each cycle's index as *index_of* reads it."""
     own = index_of(cycle_id)
     behind, ahead, through, at, to = list[str](), list[str](), list[str](), own, own
     while at and (up_id := at.supersedes) and (up := index_of(up_id)) and up.superseded_by == at.cycle_id:

@@ -148,7 +148,7 @@ def fork_lay(stores: Stores, at: CampaignCycle, payload: ForkCyclePayload) -> Cy
         reads = ", ".join(fitness_rows(laid.config)) or "the evaluator's `fitness`"
         said = f"A rewind keeps rounds sent under their own reply form, and {reads} asks another: none would replay."
     elif payload.keep_rounds and evaluator.sending:
-        kept = closed_rounds(stores, at.hop, evaluator, before_round=payload.round, moment=None)
+        kept = closed_rounds(stores, at.hop, evaluator, before_round=payload.round)
         waiting = [sheet for held in kept for sheet in held.held_rows.cells.values() if sheet.awaits()]
         if owed := {part for sheet in waiting for cell in sheet for part in cell.grade.awaits} & evaluator.sending:
             graders = ", ".join(sorted(owed))
@@ -700,7 +700,7 @@ def job_act(program: object | None = None) -> JobAct:
             if not (job.admitted or await asyncio.to_thread(claim_place, at, opening)):
                 raise asyncio.CancelledError
             if (
-                (cut := stores.campaigns.load(hop, moment=None)) is not None
+                (cut := stores.campaigns.load(hop)) is not None
                 and (arm := cut.parent_cycle_id) is not None
                 and cut.fork is not None
                 and cut.fork.trigger in (ForkTrigger.OPERATOR_REWIND, ForkTrigger.OPERATOR_STEERED)

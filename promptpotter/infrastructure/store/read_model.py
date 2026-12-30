@@ -905,20 +905,17 @@ def _on_chain(walked: set[str], cycle_dir: Path, parent: Path) -> None:
         )
 
 
-def read_line[V, L](at: Path, line: Line[V, L], *, moment: Moment | None = None) -> L:
-    """THE read of a line: *at* is its scope's subject, cut at *moment*."""
+def read_line[V, L](at: Path, line: Line[V, L]) -> L:
+    """THE read of a line: *at* is its scope's subject."""
     held = line.start()
-    for span, own in read_spans(at, line, moment=moment):
+    for span, own in read_spans(at, line):
         held = line.then(held, own, span.named)
     return held
 
 
-def read_spans[V](at: Path, line: Line[V, Any], *, moment: Moment | None = None) -> Iterator[tuple[LedgerSpan, V]]:
-    """Each ledger *line* reads for *at*, cut at *moment*, and its own read, made as it is reached."""
-    spans = scope_spans(line.over, at)
-    if moment is not None:
-        spans = moment.spans(spans)
-    for span in spans:
+def read_spans[V](at: Path, line: Line[V, Any]) -> Iterator[tuple[LedgerSpan, V]]:
+    """Each ledger *line* reads for *at*, and its own read, made as it is reached."""
+    for span in scope_spans(line.over, at):
         yield span, read_fold(span, line.fold, line.read)
 
 
@@ -941,8 +938,8 @@ def read_state[T](cycle_dir: Path, read: Callable[[CycleState], T], *, moment: M
     return read_fold(LedgerSpan(ledger) if moment is None else moment.span(ledger), CycleState, read)
 
 
-def read_index(cycle_dir: Path, *, moment: Moment | None = None) -> CycleIndex | None:
-    made = read_state(cycle_dir, index_of, moment=moment)
+def read_index(cycle_dir: Path) -> CycleIndex | None:
+    made = read_state(cycle_dir, index_of)
     return None if made is None else made(cycle_id=cycle_dir.name)
 
 
@@ -974,9 +971,9 @@ def _widest_walks(campaign_root: Path) -> list[LedgerSpan]:
     return [LedgerSpan(path, until) for path, until in widest.items()]
 
 
-def supersede_line(cycle_dir: Path, moment: Moment | None = None) -> list[Path]:
-    """*cycle_dir*, then each fork its line moved to (`cycle_index.py::supersede_walk`), as of *moment*."""
-    walk = supersede_walk(cycle_dir.name, lambda at: read_index(cycle_dir.parent / at, moment=moment))
+def supersede_line(cycle_dir: Path) -> list[Path]:
+    """*cycle_dir*, then each fork its line moved to (`cycle_index.py::supersede_walk`)."""
+    walk = supersede_walk(cycle_dir.name, lambda at: read_index(cycle_dir.parent / at))
     return [cycle_dir.parent / cycle_id for cycle_id in (cycle_dir.name, *walk.ahead)]
 
 
@@ -1007,8 +1004,8 @@ def scope_spans(scope: LineScope, at: Path) -> list[LedgerSpan]:
     return [one for span in spans for one in (span, *enclosed_spans(span))]
 
 
-def line_walks(cycle_dir: Path, *, moment: Moment | None) -> dict[str, list[IndividualWalk[WalkedCell]]]:
-    standing = read_state(cycle_dir, CycleState.value, moment=moment)
+def line_walks(cycle_dir: Path) -> dict[str, list[IndividualWalk[WalkedCell]]]:
+    standing = read_state(cycle_dir, CycleState.value)
     walks = [walk for close in standing.rounds.values() for walk in close.walks()]
     # Per round: one individual walked in two open rounds is two walks.
     for held in standing.held.values():
@@ -1023,7 +1020,7 @@ def line_walks(cycle_dir: Path, *, moment: Moment | None) -> dict[str, list[Indi
     # The whole chain: a fork inherits its parent's verify CELLS, though not its assurance.
     walks += [
         view.verification.walk()
-        for view in read_line(cycle_dir, GRADED_PASSES, moment=moment)
+        for view in read_line(cycle_dir, GRADED_PASSES)
         if view.verification.kind == MeasurementRole.VERIFY
     ]
     return by_individual(walks)
@@ -1083,14 +1080,6 @@ class Moment(NamedTuple):
             return LedgerSpan(ledger, self.offset + 1)
         clock = LedgerIndex.of(ledger).view(LedgerClock)
         return LedgerSpan(ledger, bisect_right(clock, self.instant))
-
-    def spans(self, chain: Sequence[LedgerSpan]) -> list[LedgerSpan]:
-        out: list[LedgerSpan] = []
-        for held in chain:
-            then = self.span(held.path).until
-            assert then is not None
-            out.append(held._replace(until=then if held.until is None else min(held.until, then)))
-        return out
 
 
 def _answer[T](sig: Hashable, compute: Callable[[], T], awaits: Callable[[T], Iterable[Path]]) -> _Answer:
