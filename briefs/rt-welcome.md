@@ -1,6 +1,6 @@
 # rt-welcome: somebody who was never here gets to a finished run, and somebody on 0.9.3 gets across
 
-Base: `origin/base/roots76`. Read `briefs/common.md`, `briefs/roots_common.md`, root `CLAUDE.md`, `README.md`, `docs/manual/`, and the walk this answers: `git show origin/out/rt-newcomer-report:report.md`. Work on `arc/rt-welcome`. Beside you `rt-said` works in `application/datasets/loaders.py`, `tabular_ingest.py`, `application/commands/launching.py`, `application/bench/node_context.py`, `application/variation/` and the CLI's `ab` and `edit-rows`, and `rt-plain` takes the `benchmarks` extra out (`infrastructure/dataset_hub.py`, `shared/extras.py`, `application/datasets/startability.py`, `pyproject.toml`): leave those alone, and leave `assets/optimizers/` and `application/optimizers/potter/` alone, a paid test reads them.
+Base: `origin/base/roots77`. Read `briefs/common.md`, `briefs/roots_common.md`, root `CLAUDE.md`, `README.md`, `docs/manual/`, and the walk this answers: `git show origin/out/rt-newcomer-report:report.md`. Work on `arc/rt-welcome`. You are the only builder now. Leave `promptpotter/assets/optimizers/` and `promptpotter/application/optimizers/potter/` alone: a paid test reads them.
 
 **The root.** A door that cannot go on says what to type, in words that work when typed; and one old thing never closes a door on people it does not concern. No new verb, no new setting, no second text beside an existing one: mend the sentence, the default or the guide where it stands.
 
