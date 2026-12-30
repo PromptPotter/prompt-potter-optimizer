@@ -20,7 +20,7 @@ from promptpotter.shared.worded import Worded
 class Fate(Enum):
     # Who an account is, what it was charged and granted and authored, what the install is configured with, who the
     # host is, or what it told the accounts: kept, and one that does not load refuses a landing, but a dataset
-    # (`data_root.py::DEFINITION_SET`), which starts nothing.
+    # (`data_root.py::DATASET_SET`), which starts nothing.
     SURVIVOR = "SURVIVOR"
     # Kept while it loads, and dropped by a landing once it does not, which says so: what is content-keyed, paid for (on
     # `land-data` alone: `data_root.py::PAID_CACHES`) or not, or a sign-in its person makes again. A line file drops by the row (`Kind.drops_rows`), counted by why.

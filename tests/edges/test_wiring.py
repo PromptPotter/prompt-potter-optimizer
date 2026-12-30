@@ -15,7 +15,7 @@ from promptpotter.application.initialization.mint import ConfigDriftError, resol
 from promptpotter.application.initialization.wiring import bind_resolution, declare_run_wiring
 from promptpotter.application.pipeline_resolve import cycle_config
 from promptpotter.application.session import Session
-from promptpotter.domain.bank import Bank, Sample
+from promptpotter.domain.bank import Bank
 from promptpotter.domain.bench import PassRefusal
 from promptpotter.domain.campaign import CampaignRefusedError
 from promptpotter.domain.records.run_wiring import BackendRevision
@@ -36,19 +36,18 @@ def test_a_resume_whose_origin_moved_refuses_naming_what_moved(
     # than its rounds stand on. The candidates a ranker reads beside the bank's answers are origin
     # content too.
     opened, held_campaign = minted_root
-    rows_30 = declared_launch.rows_30
 
-    def refused(at: Session, rows: list[Sample]) -> dict[str, Any]:
+    def refused(at: Session) -> dict[str, Any]:
         with pytest.raises(ConfigDriftError) as drift:
-            resolve_resume(at, held_campaign, rows)
+            resolve_resume(at, held_campaign)
         return drift.value.details
 
-    refused(replace(opened, bank=Bank.of(rows_30[:-1])), rows_30[:-1])
-    refused(replace(opened, answer_terms=("an unlisted label",)), rows_30)
+    refused(replace(opened, bank=Bank.of(declared_launch.rows_30[:-1])))
+    refused(replace(opened, answer_terms=("an unlisted label",)))
     # What the origin read of a card is the floor it laid: one moving it refuses, naming that leaf.
     offline.catalogue = [{"id": _MODELS[1], "supported_parameters": ["temperature"]}]
     assert asyncio.run(refresh_model_capabilities(fact_root().home)) == 1, "no snapshot refreshed"
-    assert refused(opened, rows_30)["floors_moved"] == ["llm_only.reasoning_effort"], (
+    assert refused(opened)["floors_moved"] == ["llm_only.reasoning_effort"], (
         "a resume past a card moving its laid floor ran, or its refusal named another leaf"
     )
     ran = BackendRevision(expected="r1", reported="r1", unread=None)
@@ -57,7 +56,7 @@ def test_a_resume_whose_origin_moved_refuses_naming_what_moved(
         effective_config(declared_launch.declared.spec, opened.store.root).optimization.budget,
     )
     bumped = replace(opened, backend_revision=ran.model_copy(update={"reported": "r2"}))
-    assert refused(bumped, rows_30)["backend_revision_moved"], (
+    assert refused(bumped)["backend_revision_moved"], (
         "a resume on a backend that moved its revision under an unmoved origin ran"
     )
     # A drifted origin re-mints over no campaign its banked rounds stand on.

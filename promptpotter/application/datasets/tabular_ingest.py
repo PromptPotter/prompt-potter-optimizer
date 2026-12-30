@@ -91,15 +91,15 @@ def _is_workbook(blob: bytes) -> bool:
 
 
 async def read_tabular(blob: bytes, filename: str) -> Table:
-    return await asyncio.to_thread(_parse_table, blob, filename)
+    return await asyncio.to_thread(parse_table, blob, filename)
 
 
 def read_kept_table(path: Path) -> Table:
     # Kept only once it parsed within the caps; its async door offloads the read.
-    return _parse_table(path.read_bytes(), path.name)
+    return parse_table(path.read_bytes(), path.name)
 
 
-def _parse_table(blob: bytes, filename: str) -> Table:
+def parse_table(blob: bytes, filename: str) -> Table:
     workbook = _is_workbook(blob)
     if workbook and settings.HARDENED_MODE:
         # A spreadsheet is a macro / zip-bomb / XXE vector.
@@ -121,7 +121,7 @@ def file_text(blob: bytes, filename: str) -> str:
     """A file as a model reads it: its own text, a spreadsheet's rows as CSV."""
     if not _is_workbook(blob):
         return decode_text(blob)
-    table, out = _parse_table(blob, filename), io.StringIO()
+    table, out = parse_table(blob, filename), io.StringIO()
     writer = csv.DictWriter(out, table.headers, restval="", lineterminator="\n")
     writer.writeheader()
     writer.writerows(table.rows)
@@ -133,7 +133,7 @@ def reads_as_table(blob: bytes, filename: str) -> bool:
     try:
         if not _is_workbook(blob) and not (text := decode_text(blob)).lstrip().startswith(("{", "[")):
             return any(_split_by(sign, text)[0] for sign in _DELIMITERS)
-        return len(_parse_table(blob, filename).headers) > 1
+        return len(parse_table(blob, filename).headers) > 1
     except IngestError:
         return False
 
@@ -409,7 +409,7 @@ def _library_terms(blob: bytes, filename: str) -> tuple[str, ...]:
     if not _is_workbook(blob) and file_extension(filename) in ("txt", ""):
         terms = _dedup_terms(decode_text(blob).splitlines())
     else:
-        table = _parse_table(blob, filename)
+        table = parse_table(blob, filename)
         terms = _dedup_terms(row.get(table.headers[0], "") for row in table.rows)
     if not terms:
         raise IngestError(reason="empty", message="The answer terms have no usable entry (every line was blank).")

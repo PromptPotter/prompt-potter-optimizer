@@ -1,5 +1,7 @@
+from contextlib import suppress
 from functools import partial
 
+from promptpotter.application.datasets.loaders import sets_had
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.domain.cycle_state import WALKED_ANSWERS
 from promptpotter.domain.strict_model import StrictModel
@@ -7,14 +9,7 @@ from promptpotter.infrastructure.store.archive_queries import CampaignWalks
 from promptpotter.infrastructure.store.measurement_archive import ArchiveFile
 from promptpotter.infrastructure.store.root import inner_parts
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import ConflictError, NotFoundError
-
-
-def _scope(stores: Stores, label: str) -> str:
-    digest = stores.tenant_datasets.hash_of(label)
-    if digest is None:
-        raise NotFoundError(f"no dataset is labelled {label!r}, so it scopes no measurement")
-    return digest
+from promptpotter.shared.errors import ConflictError, FileUnreadableError, NotFoundError
 
 
 def _refuse_writers(stores: Stores) -> None:
@@ -37,8 +32,12 @@ class ArchiveDatasets(StrictModel):
 
 def archive_datasets(stores: Stores) -> ArchiveDatasets:
     held = {entry.dataset_hash for entry in stores.archive.list_all()}
-    labels = stores.tenant_datasets.labels().items()
-    return ArchiveDatasets(labels=sorted(label for label, digest in labels if digest in held))
+    named = list[str]()
+    for label, now in stores.tenant_datasets.labels().items():
+        # One whose added rows do not load hides no other: its own deletion refuses.
+        with suppress(FileUnreadableError):
+            named += [label] * bool(held & sets_had(stores, label, now))
+    return ArchiveDatasets(labels=sorted(named))
 
 
 class AnswersDeletion(StrictModel):
@@ -74,15 +73,17 @@ def _refuse_stood_on(stores: Stores, gone: set[str]) -> None:
 
 def delete_dataset_answers(stores: Stores, *, dataset: str, apply: bool = False) -> AnswersDeletion:
     _refuse_writers(stores)
-    archive, digest = stores.archive, _scope(stores, dataset)
+    if (now := stores.tenant_datasets.hash_of(dataset)) is None:
+        raise NotFoundError(f"no dataset is labelled {dataset!r}, so it scopes no measurement")
+    archive, had = stores.archive, sets_had(stores, dataset, now)
     files = [
         found
         for file_key in archive.keys(ArchiveFile.CELLS)
-        if (found := [(size, held.answer) for size, held in archive.sized(file_key) if held.dataset_hash == digest])
+        if (found := [(size, held.answer) for size, held in archive.sized(file_key) if held.dataset_hash in had])
     ]
     gone = {answer: size for found in files for size, answer in found}
     if gone:
         _refuse_stood_on(stores, set(gone))
     if apply:
-        archive.delete_measured(digest)
+        archive.delete_measured(had)
     return AnswersDeletion(files=len(files), answers=len(gone), bytes=sum(gone.values()), applied=apply)

@@ -15,11 +15,11 @@ from promptpotter.application.pipeline_resolve import (
     resolved_output_schemas,
     source_served,
 )
-from promptpotter.application.scoring.sample_measurement import never_reported
+from promptpotter.application.scoring.sample_measurement import newest_channels
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.bench import partition_bank, upload_bench
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, RunGoal, timed_text
-from promptpotter.domain.checkin_draft import DraftFile, OriginResolution, UploadBasis
+from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, OriginResolution, UploadBasis
 from promptpotter.domain.draft_edit import START_RULE, EditDraftPatch, NodeOutputEdit, StartAsked, StartPatch
 from promptpotter.domain.layer_fold import Layer, fold_layers
 from promptpotter.domain.opt_search_point import Author
@@ -78,7 +78,7 @@ async def patched_draft(
     was = draft_pipeline(stores, draft, held)
     config = draft.patch(**changes).config
     sent = {} if patch.config is None else dict(patch.config.stated)
-    if timed := _timed(stores, was, patch.within_s):
+    if timed := _timed(stores, draft.slug, was, patch.within_s):
         sent["evaluator"] = {**_block(sent.get("evaluator")), **timed}
     if sent or patch.config is not None:
         provenance |= _operator_laid(sent)
@@ -113,7 +113,7 @@ async def patched_draft(
         if sent.keys() & {"evaluator", "optimization"}:
             # Proven here, so a map no cell could be graded by, or a knob's text it cannot read, is refused, never stored.
             laid.proven_evaluator()
-        if "wish" in sent and (why := _unasked(stores, laid, laid.cycle.config.wish.counts)) is not None:
+        if "wish" in sent and (why := _unasked(stores, draft.slug, laid, laid.cycle.config.wish.counts)):
             raise OperatorInputError(f"patch.config.wish: {why}.")
         changes["config"] = _locks_follow_schema(config, was, laid)
     if (task := _task(draft, patch)) is not None:
@@ -141,17 +141,18 @@ def laid_start(held: StartAsked, patch: StartPatch) -> StartAsked:
     return OperatorInputError.validating(StartAsked, fold_layers(START_RULE, layers).document, under=("start",))
 
 
-def _unasked(stores: Stores, run: Resolution, counts: Literal["price", "time"]) -> str | None:
-    """Why no price or time can be asked of *run*'s answers; ``None`` where one can, or no answer has said yet."""
+def _unasked(stores: Stores, dataset: str, run: Resolution, counts: Literal["price", "time"]) -> str | None:
+    """Why no price or time can be asked of *run*'s answers; ``None`` where one can, or none of *dataset* said yet."""
     if run.connector.self_optimization:
         return f"a cell here is a whole inner run, which no answer {counts} is asked of"
-    channel: Literal["cost", "latency"] = "cost" if counts == "price" else "latency"
-    if run.bank is None or not never_reported(stores, run.bank.dataset_hash, run.params, channel):
+    channel = "cost" if counts == "price" else "latency"
+    newest = [] if run.bank is None else [*newest_channels(stores, dataset, run.bank, run.params)]
+    if not newest or any(channel in row for row in newest):
         return None
     return f"{run.connector.name} reports no answer {counts}, so none can be scored"
 
 
-def _timed(stores: Stores, was: Resolution, within_s: float | None) -> dict[str, str | None]:
+def _timed(stores: Stores, dataset: str, was: Resolution, within_s: float | None) -> dict[str, str | None]:
     """The composite an answer time lays (`RunGoal`), cleared at 0; refused where none could be asked or read."""
     goal, parts = RunGoal.of(was.cycle.config), was.cycle.config.graded_parts
     if within_s is None or (within_s == 0 and goal.within_s is None):
@@ -162,7 +163,7 @@ def _timed(stores: Stores, was: Resolution, within_s: float | None) -> dict[str,
         why = f"this campaign ranks on `{parts.fitness}` itself (`graded_parts.composite`), so no part can hold a time"
     elif not within_s:
         return {parts.composite: None}
-    elif (unasked := _unasked(stores, was, "time")) is not None:
+    elif (unasked := _unasked(stores, dataset, was, "time")) is not None:
         why = unasked
     else:
         return {parts.composite: timed_text(parts.fitness, within_s)}
@@ -216,8 +217,8 @@ def _operator_laid(sent: dict[str, Any]) -> dict[str, Provenance]:
 
 def drafted_split(stores: Stores, draft: DraftFile, served: ServedPipeline) -> DraftFile:
     """*draft* less the upload's rows its start prompt quotes, with the bench its columns draft (`bench.py::upload_bench`),
-    never over a number the operator set, the field of its reply a run grades, and the preview of its search side alone:
-    the check-in's model reads it, so no held-out row may reach it."""
+    never over a number the operator set, the field of its reply a run grades, a dataset's rows counted as they stand
+    now, and the preview of its search side alone: the check-in's model reads it, so no held-out row may reach it."""
     if upload := isinstance(draft.basis, UploadBasis):
         inputs = [row.get(draft.column_query or "", "") for row in checkin_rows(stores, draft)]
         draft = draft.patch(given_away=quoted(draft.sends, inputs)[1])
@@ -241,7 +242,8 @@ def drafted_split(stores: Stores, draft: DraftFile, served: ServedPipeline) -> D
         searched = {s.query for s in part.search} - {s.query for s in bank.samples if s.key not in keys}
         rows = [row for row in checkin_rows(stores, draft) if row.get(draft.column_query or "") in searched]
     else:
-        rows = labelled_rows(part.search)
+        rows, copies = labelled_rows(part.search), isinstance(draft.basis, DatasetBasis) and draft.basis.campaign_id
+        draft = draft.patch(n_samples=len(bank.asked if copies else labelled_rows(bank.samples)))
     return draft.patch(sample_preview=tuple(rows[:PREVIEW_ROWS]))
 
 

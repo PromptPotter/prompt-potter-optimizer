@@ -21,8 +21,6 @@ class PartitionRecord(BankFacts, CycleRecord):
     """The partition a cycle's mint drew, as slots in its bank; a fork reads its parent's off the chain."""
 
     record_type: Literal["bank_partition"] = "bank_partition"
-    # `paired_reading.py::instrument_of` at the draw: its cells' identity is filed, never a point's.
-    instrument_id: str
     # The whole identity its cells were graded under: a resume or an arm under a moved one refuses.
     cell_identity: CellIdentity
     split: DatasetSplit
@@ -36,23 +34,16 @@ class PartitionRecord(BankFacts, CycleRecord):
 
     @classmethod
     def of(
-        cls,
-        partition: BankPartition,
-        *,
-        facts: BankFacts,
-        instrument_id: str,
-        cell_identity: CellIdentity,
-        dataset: str,
+        cls, partition: BankPartition, *, facts: BankFacts, cell_identity: CellIdentity, dataset: str
     ) -> PartitionRecord:
         return cls(
             **dict(facts),
-            instrument_id=instrument_id,
             cell_identity=cell_identity,
             split=partition.split,
             answer_space=answer_space_of(partition.search, dataset),
             search_ids=[s.id for s in partition.search],
             bench_ids=[s.id for s in partition.bench],
-            bench_rows=bench_split((s.key for s in partition.bench), facts.dataset_hash),
+            bench_rows=bench_split(s.key for s in partition.bench),
             demo_ids=[s.id for s in partition.demo],
         )
 
