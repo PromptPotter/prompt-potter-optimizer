@@ -52,7 +52,7 @@ def test_one_accounts_draft_opens_in_no_other_account() -> None:
     ada, eve = (
         workspace(dataclasses.replace(_who(u), capabilities=OWNER_COMMAND_CAPABILITIES)) for u in ("ada-id", "eve-id")
     )
-    drafted = asyncio.run(ingest_draft(stores=ada, blob=b"q,a\nx,y\n", filename="t.csv"))
+    drafted = asyncio.run(ingest_draft(ada, IngestUploadPayload(blob=b"q,a\nx,y\n", filename="t.csv"), "press"))
     with pytest.raises(NotFoundError):
         owned_draft(eve, drafted.draft_id)
         pytest.fail("one account's draft opened in another account (bl4.B3)")

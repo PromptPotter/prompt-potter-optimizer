@@ -31,6 +31,7 @@ from promptpotter.application.served_dashboard import ServedDashboard, WarmingDa
 from promptpotter.application.views.render.export import ExportFile, ExportProvenance, export_file
 from promptpotter.config.settings import APP_VERSION
 from promptpotter.domain.arm_reading import ArmReading
+from promptpotter.domain.arms import ArmState
 from promptpotter.domain.change import change_text, changed_from
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.connector import MeasuredUnit
@@ -48,7 +49,7 @@ from promptpotter.infrastructure.store.io import Listening, _wake, make_dirs
 from promptpotter.infrastructure.store.layout import CycleLayout, cycle_dir_for
 from promptpotter.infrastructure.store.lineage_queries import Family, iter_family_cycles
 from promptpotter.infrastructure.store.read_model import round_audits
-from promptpotter.infrastructure.store.stores import Stores, inner_tree, resolve_cycle_path
+from promptpotter.infrastructure.store.stores import Stores, inner_tree, press_words, resolve_cycle_path
 from promptpotter.shared.errors import BadRequestError, FileUnreadableError, NotFoundError
 
 # The least between two feed sends: a run that writes without pause moves each subject once per floor.
@@ -102,9 +103,14 @@ def served_round(stores: Stores, hop: CycleHop, round_num: int) -> RoundView | N
     # One series: a round no file holds yet (the dashboard's `unfiled`) is the fold's, merged here.
     state, standing = stores.campaigns.state(hop, lambda s: (s.dashboard(), s.value()))
     at, arms, held = arms_at(stores, hop), standing.at(round_num).arms, standing.through(round_num)
+    who = press_words(stores)
+
+    def served(reading: ArmReading, arm: ArmState, rank: int | None) -> ServedArm:
+        return ServedArm.of(at(reading.arm).address, reading, arm, rank, changed_from(arm, held, who))
+
     if state is not None and state.unfiled() == round_num:
         live = [c.reading for c in state.line if c.reading.arm.round == round_num]
-        candidates = [ServedArm.of(at(r.arm).address, r, arms[r.arm.key].state, None, held=held) for r in live]
+        candidates = [served(r, arms[r.arm.key].state, None) for r in live]
         return RoundView(round=round_num, election=None, candidates=candidates, headline=None, unfiled=True)
     evaluator = resolved(stores, stores.campaigns.campaign_cycle(hop)).evaluator
     closed = closed_round(stores, hop, round_num, evaluator, moment=None)
@@ -114,7 +120,7 @@ def served_round(stores: Stores, hop: CycleHop, round_num: int) -> RoundView | N
         round=closed.round,
         election=closed.election,
         candidates=[
-            ServedArm.of(at(arm := row.reading.arm).address, row.reading, closed.arms[arm.key], row.rank, held=held)
+            served(row.reading, closed.arms[row.reading.arm.key], row.rank)
             for row in closed.ranked()
             if row.reading.role.is_proposal
         ],
@@ -162,9 +168,10 @@ def export_cycle(stores: Stores, path: CyclePath, tier: ExportTier) -> ExportFil
         answered=answered,
         candidate=candidate,
         changed={
-            key: change_text(changed_from(arm.state, rounds.through(n)))
+            key: " · ".join(filter(None, [change_text(moved), *(x.written.said for x in moved[:1] if x.written)]))
             for n, held in rounds.held.items()
             for key, arm in held.arms.items()
+            for moved in [changed_from(arm.state, rounds.through(n), press_words(cycle.stores, named=False))]
         },
     )
 

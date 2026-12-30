@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { CommitInput, Switch, ValueList } from "@/components/ui";
+import { AuthorMark } from "./AuthorMark";
 import { ChangedValue } from "./Changed";
 import { cx } from "@/lib/cx";
 import { LAYER_SET_BY, type NodeConfigParam } from "@/lib/api/types";
@@ -59,10 +60,11 @@ const shown = (value: unknown) => (value == null ? undefined : fmtValue(value));
 // The value a row stood at beside the one it holds, and who set it; nothing where they are one.
 export function SettingChanged({ row, children }: { row: NodeConfigParam; children?: ReactNode }) {
   if (JSON.stringify(row.value) === JSON.stringify(row.declared)) return null;
+  const by = LAYER_SET_BY[row.source];
   return (
     <p className="mech-row-default">
       <ChangedValue was={shown(row.declared)} now={shown(row.value)} />
-      <span>{LAYER_SET_BY[row.source]}</span>
+      {by && <AuthorMark by={by} />}
       {children}
     </p>
   );

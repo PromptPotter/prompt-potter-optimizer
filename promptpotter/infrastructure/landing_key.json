@@ -21,7 +21,7 @@
     "mint-api-token": "b4c44c34d5c8436a",
     "mint-campaign": "2ada201f482f3d33",
     "open-dataset-draft": "4ce0aa8ef7f2c09c",
-    "open-fork-draft": "6e13c876400cbaf9",
+    "open-fork-draft": "385431d133d9208b",
     "pause": "0f374c4d4d8b846e",
     "post-bulletin": "f645fa726f32e7ea",
     "remove-api-key": "95ceecb8c0662e3b",
@@ -44,7 +44,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_landing_key.py`.",
-  "key": "663aa6a332f5eef3",
+  "key": "72a4f10b360832c5",
   "kinds": {
     "account opening lock": "7389225e5e11d2f3",
     "admission lock": "18e16ac73a615ae6",
@@ -68,9 +68,9 @@
     "command log": "e6d6e9d20cc038eb",
     "consent trail": "583865f3ddf6bc26",
     "cycle dashboard": "d03963a52e724ff2",
-    "cycle export": "a1adbea428671135",
+    "cycle export": "427a37ebd58b8c58",
     "cycle job log": "af0f44e9f58a4a27",
-    "cycle ledger": "80d96d33fae561b4",
+    "cycle ledger": "826233066a967c60",
     "cycle manifest": "b17d40a10f2c6bd4",
     "cycle optimized": "0ad2e05836508d82",
     "cycle readout": "6100fa96ddabdb8d",
@@ -83,12 +83,12 @@
     "dataset origin": "7570a737292c6bc1",
     "deleted account": "2183eabe03e2fcb2",
     "deploy lock": "b38a5dc8c88f207b",
-    "draft": "4cf6d57313df0e3a",
+    "draft": "d983eb630936dfc2",
     "draft claim": "f6057f7cd9dccc8f",
     "draft dashboard": "b4a28a872ab5ee55",
-    "draft export": "092dc2a9c9ac1f15",
+    "draft export": "49f4ed5a8ec740fe",
     "draft job log": "a00e2087b991bba6",
-    "draft ledger": "fac062314b47c9f2",
+    "draft ledger": "a8d63915aa574299",
     "draft manifest": "ead9bf6b61f71840",
     "draft optimized": "5501239a79c064ba",
     "draft readout": "9a6e8d6bc8389107",
@@ -128,7 +128,7 @@
     "unread cache": "430e8e5f281934ff",
     "upload": "332d4b274086e276",
     "user": "89d8d2672098dd76",
-    "workspace ledger": "70a5ab8448af2e41"
+    "workspace ledger": "0e1f6fcc0ce15118"
   },
   "members": {
     "adaptive_queue": "4d7566e680d94ad5",
@@ -171,8 +171,8 @@
     "promptpotter": "f9a46da766a91fa2"
   },
   "tables": {
-    "record": "b1f4532d059cd13b",
+    "record": "0a25cb47124d3336",
     "reply": "8d1eabd9025a1c88",
-    "state": "6e376baabb4356b7"
+    "state": "9e61466cd4ba3683"
   }
 }

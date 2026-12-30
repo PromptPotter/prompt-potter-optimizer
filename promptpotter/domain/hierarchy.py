@@ -14,7 +14,6 @@ from promptpotter.domain.cycle_index import RunStatus
 from promptpotter.domain.cycle_paths import ArmKey, CyclePath, Lens
 from promptpotter.domain.fork import ForkDirection, ForkSpec, ForkTrigger
 from promptpotter.domain.narration import ScoredRow
-from promptpotter.domain.opt_search_point import Variation
 from promptpotter.domain.paired_reading import Estimate
 from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, StopReading, worded_refusal
 from promptpotter.domain.records.lineage import CycleStart
@@ -427,7 +426,6 @@ class CandidateFacts(FrozenModel):
     """One arm a round proposed; everything measured or decided about it is its `reading`."""
 
     individual: str = Field(description="`OptSearchPoint.id`; not a key: it can be proposed again.")
-    variations: list[Variation] = Field(description="The nodes that wrote it, in order run.")
     standing: CandidateStanding
     reading: ArmReading = Field(description="Its reading; a retired one's election as recorded.")
     selected: bool = Field(description="Its round elected it and it still stands on its line.")
