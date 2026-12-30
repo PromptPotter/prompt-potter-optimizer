@@ -1,5 +1,6 @@
 """A cycle's registry export and its best prompt as text: the one ``ExportProjection``."""
 
+from pathlib import Path
 from typing import ClassVar
 
 from promptpotter.application.bench.line import own_level
@@ -12,6 +13,7 @@ from promptpotter.domain.arms import Measuring
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.cycle_line import RecordClasses
+from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import LEDGER_SPEND, CycleState
 from promptpotter.domain.export import SentRequest, build_prompt_export, prompt_text
 from promptpotter.domain.opt_search_point import OptSearchPoint
@@ -27,7 +29,7 @@ from promptpotter.domain.value_tree import visibility_of
 from promptpotter.infrastructure.llm.openai_compat import sent_request
 from promptpotter.infrastructure.llm.pricing import remembered_ceiling
 from promptpotter.infrastructure.llm.registry import openai_compat_spec
-from promptpotter.infrastructure.store.io import write_text
+from promptpotter.infrastructure.store.io import write_lock, write_text
 from promptpotter.infrastructure.store.read_model import Projection
 from promptpotter.infrastructure.store.stores import Stores
 
@@ -83,25 +85,33 @@ def best_prompt(stores: Stores, at: CampaignCycle, *, alone: bool = False) -> st
 
 
 class ExportProjection(Projection):
-    """The ONE writer of a cycle's ``export.json``, at its drainer's close (a run's or a pass's), and of its
-    ``optimized.txt``, at each line that moves what it says."""
+    """The ONE writer of a cycle's ``export.json``, at its drainer's close (a run's, a pass's or one append's), and of
+    its ``optimized.txt``, at each line that moves what it says."""
 
     derives = "export.json, optimized.txt"
     _MOVES = (BenchScoredRecord, RoundClosedRecord, RunPhaseRecord)
     takes: ClassVar[RecordClasses] = (ArmRecord, *_MOVES)
 
-    def __init__(self, stores: Stores, at: CampaignCycle) -> None:
-        self._stores, self._at = stores, at
+    def __init__(self, stores: Stores, hop: CycleHop) -> None:
+        self._stores, self._hop, self._moved = stores, hop, False
 
     def feed(self, record: CycleRecord) -> None:
         opens = isinstance(record, ArmRecord) and record.round == 0 and isinstance(record.state, Measuring)
-        if (opens or isinstance(record, self._MOVES)) and (text := best_prompt(self._stores, self._at)) is not None:
-            write_text(self._stores.campaigns.layout(self._at.hop).optimized, text)
+        if opens or isinstance(record, self._MOVES):
+            self._moved, campaigns = True, self._stores.campaigns
+            with write_lock((at := campaigns.layout(self._hop)).ledger):
+                if (text := best_prompt(self._stores, campaigns.campaign_cycle(self._hop))) is not None:
+                    write_text(at.optimized, text)
 
     def drain(self) -> None:
         """An ended cycle's winner as its ledger states it; a pause or a cycle no round closed has none."""
-        stores, at = self._stores, self._at
-        store, hop = stores.campaigns, at.hop
+        if self._moved:
+            with write_lock((at := self._stores.campaigns.layout(self._hop)).ledger):
+                self._write_export(at.export)
+
+    def _write_export(self, path: Path) -> None:
+        stores, hop = self._stores, self._hop
+        store = stores.campaigns
         index = store.load(hop)
         facts = store.state(hop, CycleState.facts)
         standing = store.standing_rounds(hop, moment=None)
@@ -117,7 +127,7 @@ class ExportProjection(Projection):
         ):
             return
         # Off the records, as every reader grades it: the cycle's resolution and the bank it drew.
-        drawn = drawn_partition(stores.campaigns, hop)
+        at, drawn = store.campaign_cycle(hop), drawn_partition(store, hop)
         res = resolved(stores, at)
         rounds = closed_rounds(stores, hop, res.evaluator)
         winner = declared_selection(rounds)
@@ -141,4 +151,4 @@ class ExportProjection(Projection):
             bench=bench,
             spend=MeteredSpend.of(store.spend(hop, LEDGER_SPEND).spend, ceiling_meter(at.campaign.declaration.purpose)),
         )
-        write_text(store.layout(hop).export, export.to_json())
+        write_text(path, export.to_json())

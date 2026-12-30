@@ -3,7 +3,6 @@ the launch's book on its own cycle (`onto_fork`)."""
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
 
 from promptpotter.application.bench.cycle import Cycle
 from promptpotter.application.bench.resume import resume_with_divergence_check
@@ -15,7 +14,8 @@ from promptpotter.application.preflight import run_preflight_checks
 from promptpotter.application.run_phase_control import FlightGauge, RunBoundary, close_dead_bench
 from promptpotter.application.scoring.sample_measurement import cell_bound, measured_cell_price, point_bound
 from promptpotter.application.scoring.turns import NEXT_CELL
-from promptpotter.application.session import Session, cycle_projections
+from promptpotter.application.session import Session
+from promptpotter.config.paths import short_form
 from promptpotter.domain.arms import Concluded
 from promptpotter.domain.campaign import CampaignCycle, Compare, ceiling_meter
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
@@ -28,9 +28,10 @@ from promptpotter.domain.run_mode import RunMode
 from promptpotter.infrastructure.ledger import CycleEventLog, append_record, bound_ledger
 from promptpotter.infrastructure.llm.pricing import refresh_rates
 from promptpotter.infrastructure.llm.spend_book import SendAsk, SpendBook, bound_book, filed
-from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
+from promptpotter.infrastructure.projections.trace_sender import viewer_projections
 from promptpotter.infrastructure.run_scope import held, rescope, run_scope
-from promptpotter.infrastructure.store.read_model import LedgerIndex, Projecting, Projection
+from promptpotter.infrastructure.store.cycle_log import append, following
+from promptpotter.infrastructure.store.read_model import Projecting
 
 
 async def open_launch(session: Session) -> Concluded:
@@ -78,38 +79,50 @@ def arm_run_controls(session: Session) -> None:
     rescope(book=book, pause=control, flight=FlightGauge())
 
 
-@dataclass(frozen=True)
-class EnteredCycle:
-    """The cycle a run entered (`enter_cycle`): its ledger's projections, the line's readout a fork's continues."""
-
-    projecting: Projecting
-    readout: Projection
-
-    def release(self) -> None:
-        """On every exit, the run's and the fork handoff's: its projections close undrained."""
-        self.projecting.close(drain=False)
+def launch_header(session: Session) -> list[str]:
+    """What a launch runs on, said once at its readout's head at every door: an ``in_process``
+    connector is never dialled, so no URL is claimed for it."""
+    connector, steps = session.backend_client.connector, list(session.pipeline_params.steps or [])
+    wire = "no wire" if connector.execution == "in_process" else session.backend_client.base_url
+    chain = session.bound_resolution.chain
+    prompts, params = {n.name: n.open_prompt_fields for n in chain.prompt_nodes()}, chain.node_param_keys()
+    moves = {n.name: [*prompts.get(n.name, ()), *sorted(params.get(n.name, ()))] for n in chain.declared_nodes}
+    nodes = f"{len(steps)} node{'s' if len(steps) != 1 else ''}" + (f" ({', '.join(steps)})" if steps else "")
+    campaign, labels = session.campaign_id, session.bank.closed_labels
+    more = f" | … {len(labels) - 12} more" if labels and len(labels) > 12 else ""
+    answers = f"one of {len(labels)} fixed: {' | '.join(labels[:12])}{more}" if labels else None
+    if labels is None and session.bank.repeats_answers:
+        truths = len(session.bank.distinct_truths)
+        answers = f"open; its rows hold {truths} distinct (`fixed_answers: true` in its dataset.yaml lists them)"
+    return [
+        f"  backend   {connector.name} ({connector.execution}) · {wire}",
+        f"  dataset   {session.measured_dataset} ({len(session.bank.samples)} queries)",
+        *([] if answers is None else [f"  answers   {answers}"]),
+        f"  pipeline  {nodes}",
+        f"  may move  {' · '.join(f'{node}: {", ".join(keys)}' for node, keys in moves.items() if keys) or 'nothing'}",
+        f"  campaign  {campaign} · {short_form(session.store.campaigns.campaign_root_dir(campaign))}",
+    ]
 
 
 def enter_cycle(
-    session: Session, *, sink: Callable[[str], None] | None = None, parent: Projection | None = None
-) -> EnteredCycle:
-    """THE run boundary on *session*'s cycle (a fork's parent let go at the cut's LAND), its readout
-    saying to *sink* or continuing *parent*'s."""
+    session: Session, *, sink: Callable[[str], None] | None = None, parent: Projecting | None = None
+) -> Projecting:
+    """THE run boundary on *session*'s cycle (a fork's parent let go at the cut's LAND): the hold of its files and
+    its viewers, its readout saying to *sink* or going on from *parent*'s. The run closes it undrained on every exit."""
     store = session.store
     # Its job's claim holds the cycle: a second launch was refused at its ask (`refuse_taken_cycle`).
     hold = RunBoundary(store, session.hop)
-    projecting = LedgerIndex.of(store.campaigns.ledger(session.hop)).projecting()
+    projecting = following(store, session.hop)
     try:
         if store.campaigns.state(session.hop, CycleState.limits) is None:
             raise RuntimeError(f"enter_cycle: the ledger of {session.hop} declares no run wiring")
-        # Each joins at the line the index stands at; the dashboard is first written at a close.
-        projecting.add(DashboardCheckout(CycleDir(store.campaigns.cycle_dir(session.hop))))
-        line_readout, made_each = cycle_projections()
-        projecting.add(readout := line_readout(session, sink, parent))
-        for made in made_each:
-            projecting.add(made(session))
+        for viewer in viewer_projections():
+            projecting.add(viewer(store, store.campaigns.cycle_dir(session.hop)))
+        header = launch_header(session) if parent is None else []
+        for kind, projection in projecting.held.items():
+            projection.opened(header, sink, None if parent is None else parent.held.get(kind))
         # Any declaration after a `terminal` one retires that ending (`cycle_state.py::CycleFacts`).
-        store.campaigns.append(session.hop, RunPhaseRecord(state=Running()))
+        append(store, session.hop, RunPhaseRecord(state=Running()))
         # A launch is a run boundary, sparing what was asked of its own hold, a QUEUED claim's included:
         # a resumed gate is a new gate, and asks again.
         store.campaigns.settle_inbox(session.hop, sparing=hold.control.hold)
@@ -117,12 +130,11 @@ def enter_cycle(
     except BaseException:
         projecting.close(drain=False)
         raise
-    return EnteredCycle(projecting, readout)
+    return projecting
 
 
-def drain_cycle(session: Session, entered: EnteredCycle) -> None:
-    """Drains only: the release is the run's `finally` and the fork handoff's."""
-    entered.projecting.close()
+def drain_cycle(session: Session, entered: Projecting) -> None:
+    entered.close()
     book = bound_book()
     if book is not None and book.ledger is not None and book.ledger.path == session.store.campaigns.ledger(session.hop):
         rescope(book=book.enclosing)
@@ -142,13 +154,13 @@ async def completing[T](work: Awaitable[T]) -> tuple[T, asyncio.CancelledError |
             owed = owed or exc
 
 
-def _rebased(session: Session, parent: EnteredCycle) -> EnteredCycle:
+def _rebased(session: Session, parent: Projecting) -> Projecting:
     # The fork's take, its purse included (`bench/fork.py::cut_run_fork`), landed before it supersedes its parent.
     supersede_parent(session.store, session.hop)
-    return enter_cycle(session, parent=parent.readout)
+    return enter_cycle(session, parent=parent)
 
 
-async def onto_fork(session: Session, parent: EnteredCycle, fork: CycleHop) -> tuple[Session, EnteredCycle]:
+async def onto_fork(session: Session, parent: Projecting, fork: CycleHop) -> tuple[Session, Projecting]:
     """THE in-process move onto a fork, a rebase's and a divergence's: *parent* let go once it stands. The take and
     the entry run to their end whatever cancels them (a cancel stops no thread, and one surfacing mid-move would leave
     the fork RUNNING with no region to declare its stop); the cancel is then asked of the line again, so it surfaces
@@ -167,10 +179,10 @@ async def onto_fork(session: Session, parent: EnteredCycle, fork: CycleHop) -> t
         rescope(ledger=CycleEventLog.open(CycleDir(session.store.campaigns.cycle_dir(session.hop))))
         arm_run_controls(session)
     except BaseException:  # the line still holds *parent*; the fork it never took goes here
-        entered.release()
+        entered.close(drain=False)
         raise
     # Its job moved off it at the cut, which filed its stop (`bench/fork.py::cut_run_fork`).
-    parent.release()
+    parent.close(drain=False)
     if owed is not None and (line := asyncio.current_task()) is not None:
         line.cancel(*owed.args)
     return session, entered

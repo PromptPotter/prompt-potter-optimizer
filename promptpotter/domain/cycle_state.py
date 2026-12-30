@@ -520,7 +520,6 @@ class CycleState:
     records: ClassVar[RecordClasses] = tuple(RECORDS.registered().values())
 
     def __init__(self) -> None:
-        self.at_offset = -1
         self._limits = _RunLimitsFold()
         # The rounds held now, never snapshotted: a view reads it at once and keeps none of it.
         self.standing = StandingRounds({})
@@ -539,6 +538,7 @@ class CycleState:
 
     def _start_own(self) -> None:
         """The parts that are this ledger's alone, never its chain's."""
+        self.at_offset = -1
         self._facts = CycleFacts()
         self._limits.standing = StandingBudgetRecord()
         # The chat: the narration's latest status row and every other row said since.
@@ -573,9 +573,10 @@ class CycleState:
     def forked(self) -> CycleState:
         """A fork's start, its parent's state at the cut: the chain's rounds, arms, holds, narration
         and dashboard carry on; its own facts, standing budget, audits, chat and ray start empty."""
-        made = copy.deepcopy(self)
+        made = copy.copy(self)
+        made._limits = copy.copy(self._limits)
         made._start_own()
-        return made
+        return copy.deepcopy(made)
 
     def feed(self, record: CycleRecord) -> None:
         live, closed = self.live, record if isinstance(record, RoundClosedRecord) else None
@@ -1053,7 +1054,7 @@ LAUNCH_WIRING: Line[RunWiringRecord | None, LaunchWiring | None] = Line(
 
 class Declared(NamedTuple):
     last: RunPhaseRecord | None
-    # Where the error filed just before *last* raised (`CampaignStore.declare_stop` files the error first).
+    # Where the error filed just before *last* raised (`cycle_log.py::declare_stop` files the error first).
     raised_in: str | None
 
 

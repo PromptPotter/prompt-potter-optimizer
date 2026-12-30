@@ -53,7 +53,7 @@ from promptpotter.presentation.api.routers.auth import auth_flow_router
 from promptpotter.presentation.api.routers.commands import commands_router, refused_payload
 from promptpotter.presentation.api.routers.reads import READ_ROUTES, reads_router
 from promptpotter.presentation.api.served_contract import served_contract
-from promptpotter.presentation.mcp.server import HttpDoor
+from promptpotter.presentation.mcp.door import HttpDoor
 from promptpotter.presentation.terminal.server_banner import render_server_banner
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import (

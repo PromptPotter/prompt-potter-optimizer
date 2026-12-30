@@ -16,6 +16,7 @@ from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.telemetry import bound_round
 from promptpotter.infrastructure.run_scope import held, run_scope
 from promptpotter.infrastructure.store.command_log import CommandLog, Controls, PauseAsk
+from promptpotter.infrastructure.store.cycle_log import append
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.stores import Stores
 
@@ -53,7 +54,7 @@ class FlightGauge:
 def close_dead_bench(stores: Stores, hop: CycleHop) -> None:
     """Every holder calls it as it takes the cycle: a bench bracket still open is a dead one's."""
     if LedgerIndex.of(stores.campaigns.ledger(hop)).view(BenchOpenFold):
-        stores.campaigns.append(hop, PhaseRecord(phase=CampaignPhase.BENCH, step="exit"))
+        append(stores, hop, PhaseRecord(phase=CampaignPhase.BENCH, step="exit"))
 
 
 @dataclass(frozen=True)
@@ -208,7 +209,7 @@ class RunBoundary:
     (`holders.py::holder_of`): the one writer of a control's *cycle* and *hold*, armed over the control it is opened
     under (its runs around, its acts then these), keyed by that job. A pass's close calls `release`, which settles
     what it never took while its job still holds the cycle (`CampaignStore.settle_inbox`: an answer it banked is
-    applied, the rest voided); a run's stop settles at `CampaignStore.declare_stop`, and a run never calls it."""
+    applied, the rest voided); a run's stop settles at `cycle_log.py::declare_stop`, and a run never calls it."""
 
     def __init__(self, stores: Stores, hop: CycleHop, *, acting: tuple[str, ...] = ()) -> None:
         self._stores, self._hop = stores, hop

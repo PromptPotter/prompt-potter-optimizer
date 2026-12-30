@@ -1,4 +1,3 @@
-from collections.abc import Iterable
 from pathlib import Path
 
 from promptpotter.domain.cycle_paths import CycleDir, WorkspaceDir
@@ -6,7 +5,7 @@ from promptpotter.domain.records import CycleRecord
 from promptpotter.infrastructure.run_scope import held, run_scope
 from promptpotter.infrastructure.store.io import WORKSPACE_STATE_DIR
 from promptpotter.infrastructure.store.layout import CycleLayout
-from promptpotter.infrastructure.store.read_model import LedgerIndex, Projection, ledger_log
+from promptpotter.infrastructure.store.read_model import LedgerIndex, ledger_log
 
 
 class CycleEventLog:
@@ -57,10 +56,10 @@ def bound_ledger(what: str) -> CycleEventLog:
     return held(ledger, CycleEventLog)
 
 
-def append_record(*records: CycleRecord, on: CycleDir | None = None, projecting: Iterable[Projection] = ()) -> int:
+def append_record(*records: CycleRecord, on: CycleDir | None = None) -> int:
     """THE append door: onto the run scope's ledger, or *on*'s, a named cycle's, through the scope's
-    own handle where it is bound there (a second is a second appender), with *projecting* held for
-    the append. A failed append raises to the call site; none writes nothing."""
+    own handle where it is bound there (a second is a second appender). A failed append raises to the
+    call site; none writes nothing."""
     if not records:
         return -1
     if on is None:
@@ -69,7 +68,4 @@ def append_record(*records: CycleRecord, on: CycleDir | None = None, projecting:
         ledger = CycleEventLog.open(on)
         if isinstance(bound := run_scope().ledger, CycleEventLog) and bound.path == ledger.path:
             ledger = bound
-    with LedgerIndex.of(ledger.path).projecting() as held:
-        for projection in projecting:
-            held.add(projection)
-        return ledger.append(*records)
+    return ledger.append(*records)

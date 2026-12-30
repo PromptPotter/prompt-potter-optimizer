@@ -26,6 +26,7 @@ from promptpotter.domain.run_standing import closed_after_origin, line_reference
 from promptpotter.domain.spend import CYCLE_AXES, Budget
 from promptpotter.domain.stop import RunEnd
 from promptpotter.infrastructure.ledger import CycleEventLog
+from promptpotter.infrastructure.store.cycle_log import append, declare_stop, mint_cycle
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ConflictError, OperatorInputError
 from promptpotter.shared.hashing import stable_hash
@@ -132,7 +133,8 @@ def cut_fork(
         raise FileExistsError(f"forked cycle dir already exists: {new_dir}")
     # The fork's first record: the cut, its edge, the start and the babysat stamp (decisions.md § 0005) land
     # as one fact. It adopts its parent's lines as they stand; a parent still running appends past them.
-    campaign_store.mint_cycle(
+    mint_cycle(
+        stores,
         child,
         CycleMintedRecord(
             parent=parent_address(new_dir, parent_dir),
@@ -187,10 +189,10 @@ def cut_run_fork(
             step += max(fork_from_round - 1, 0) - closed
         if cycle.named or overshoot or step is not None:
             stands = StandingBudgetRecord(budget=cycle, overshoot=overshoot, pause_at_round=step)
-            stores.campaigns.append(fork, stands)
+            append(stores, fork, stands)
         land_job(stores, job_registry, job.job_id, fork, claim.bound)
         end = RunEnd(StopReason.REBASED, detail=rebased_detail(stores, parent, fork))
-        stores.campaigns.declare_stop(parent, run_stop_record(session, end, job_id=job.job_id))
+        declare_stop(stores, parent, run_stop_record(session, end, job_id=job.job_id))
     return fork
 
 
