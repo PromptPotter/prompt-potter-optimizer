@@ -237,9 +237,8 @@ function ReadyBlock() {
   }, [failure]);
   if (served === null || draft === null) return null;
   const turn = served.resolution;
-  // `blocked` mirrors the two served gates, the origin's and the allowance's at the declared budget.
   const { complete: ready, gaps } = draft.readiness;
-  const refusal = draft.launch_refusal;
+  const refusal = start?.refusal ?? null;
   // Narrowed as `useIngestFlow` narrows a collision's facts: `details` is the refusal's, by name.
   const refusalReason = wordKeys(LAUNCH_REFUSAL_LABELS).find((r) => r === refusal?.details.reason);
   const backend = health === null || health.status === "live" ? null : BACKEND_REACHABILITY_INFO[health.status];
@@ -247,6 +246,7 @@ function ReadyBlock() {
   const offered = [...draft.proposals, ...turn.raised];
   // A gap a proposal above answers is settled there, by its Apply: its step stays closed.
   const gapped = new Set<Step | null>(gaps.filter((g) => !offered.some((o) => o.field === g.field)).map((g) => g.step));
+  if (refusal?.next_acts.some((act) => act.field.startsWith("config.pipeline_overlay."))) gapped.add("pipeline");
   const { data, run = [] } = draft.setup;
   const { fork } = draft;
   const steer = fork === null || fork.steer === "clean" ? null : STEER_OUTSIDE_INFO[fork.steer];
@@ -255,10 +255,10 @@ function ReadyBlock() {
 
   return (
     <div className="chat-msg ai">
-      {turn.degraded_cause ? (
+      {turn.degraded_cause || served.turn_owed ? (
         <p role="status">
-          The check-in came back degraded — {turn.degraded_cause}. Re-run it, or adjust the setup
-          below by hand before starting.{" "}
+          {turn.degraded_cause ? `The check-in came back degraded — ${turn.degraded_cause}` : "The check-in set nothing up"}. Re-run
+          it, or adjust the setup below by hand before starting.{" "}
           <button type="button" disabled={flow.busy || served.turn_refusal !== null} onClick={flow.rerunCheckin}>
             {flow.busy ? "Re-running…" : "Re-run check-in"}
           </button>
@@ -291,7 +291,6 @@ function ReadyBlock() {
       {data && (
         <SetupStep step="data" answer={stepAnswer(data)} gapped={gapped}>
           <SetupFields rows={data} onCommit={commit} />
-          {start?.refusal?.code === "roots_hold_out_none" ? <Said tone="warn" label={start.refusal.message} /> : null}
           <DatasetPreview held={draft.held} />
         </SetupStep>
       )}
@@ -338,7 +337,6 @@ function ReadyBlock() {
       ) : null}
       {notice ? <Said tone={notice.tone} label={notice.label} detail={notice.detail} /> : null}
       {backend ? <Said tone={backend.tone} label={backend.label} /> : null}
-      {!blocked && start?.refusal ? <Said tone="warn" label={start.refusal.message} /> : null}
       {start?.costs ? <p>{start.costs}</p> : null}
 
       <FailureLine failure={failure} />

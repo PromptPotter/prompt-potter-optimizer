@@ -17,25 +17,20 @@ from promptpotter.application.datasets.authored import (
     documents_definition,
     effective_config,
 )
+from promptpotter.application.datasets.draft_build import origin_readiness
 from promptpotter.application.datasets.draft_campaign import draft_ledger, mint_draft_id, owned_draft
 from promptpotter.application.datasets.fork_draft import fork_ask, fork_lay, fork_press, held_cut
 from promptpotter.application.datasets.startability import campaign_dataset, offered_dataset
 from promptpotter.application.free_tier import tier_ceiling
-from promptpotter.application.head_to_head_price import (
-    UNPRICED,
-    StartPreview,
-    costs_text,
-    panel_estimate,
-    price_roots,
-    start_cost,
-)
+from promptpotter.application.head_to_head_price import UNPRICED, StartPreview, costs_text, panel_estimate, price_roots
 from promptpotter.application.initialization.mint import (
     CyclePlan,
     OpenedSource,
-    assert_origin_ready,
+    OriginIncompleteError,
     minting,
     open_draft,
     open_source,
+    plans_under,
     refuse_unstartable,
     resolve_cycle_plan,
     resolve_resume,
@@ -48,11 +43,10 @@ from promptpotter.application.initialization.roots import campaign_asked
 from promptpotter.application.initialization.wiring import bind_cycle_session, laid_session
 from promptpotter.application.jobs.launcher.admission import (
     Asked,
-    account_wallet,
+    admitted_budgets,
     admitted_off_loop,
     claim_place,
     paid_call,
-    refuse_money,
     refuse_place,
     request_jobs,
     resume_ask,
@@ -105,12 +99,14 @@ from promptpotter.shared.identity import Asker
 
 
 class Planned(NamedTuple):
-    """One run a start begins: its cycle's plan, what it asks of money, the framing its press pays among it, and the
-    source its mint lands, none where its cycle or its parent stands already."""
+    """One run a start begins: its cycle's plan, what it asks of money, the framing its press pays among it, the
+    source its mint lands, none where its cycle or its parent stands already, and the description its framing is owed on
+    (`description_owed`)."""
 
     plan: CyclePlan
     ask: LaunchAsk
     source: OpenedSource | None = None
+    owed: str | None = None
 
 
 def _payers(planned: Sequence[Planned]) -> list[str]:
@@ -149,16 +145,20 @@ class _Start[P: CommandPayload]:
     @asynccontextmanager
     async def asked(self) -> AsyncIterator[list[Planned]]:
         """Planned as its press asks it, on the press's one wait for its backends (`RunScope.press`), then refused what
-        its money refuses, less than its first send may cost included (`LaunchAsk.first`), and other keys than its page showed
+        its money refuses, less than its first send may cost included (`LaunchAsk.first`), each plan put on the budget that
+        answers (`mint.py::plans_under`) and refused what it cannot start on, and other keys than its page showed
         (`PaidAsShown`): nothing billed, held or written. Its
         place is no part of what an offer says: it frees with no line the offer is read again on."""
         with scoped(press=PressWait()):
             async with self.planned() as planned:
-                for at, (plan, ask, source) in enumerate(planned):
-                    shortest = min(plan.partition.search, key=lambda sample: len(sample.query))
+                for at, each in enumerate(planned):
+                    plan, shortest = each.plan, min(each.plan.partition.search, key=lambda sample: len(sample.query))
                     if (least := await point_bound(plan.session, plan.origin_point, [shortest])) is not None:
-                        planned[at] = Planned(plan, ask._replace(least=least.budget), source)
-                await asyncio.to_thread(refuse_money, self.stores, [each.ask for each in planned])
+                        planned[at] = each._replace(ask=each.ask._replace(least=least.budget))
+                budgets = await asyncio.to_thread(admitted_budgets, self.stores, [each.ask for each in planned])
+                for at, plan in enumerate(plans_under([each.plan for each in planned], budgets)):
+                    planned[at] = planned[at]._replace(plan=plan)
+                    refuse_unstartable(plan, owed=planned[at].owed)
                 shown = self.payload.payers if isinstance(self.payload, PaidAsShown) else None
                 if shown is not None and shown != (now := _payers(planned)):
                     was, pays = (", ".join(map(key_said, keys)) or "no key" for keys in (shown, now))
@@ -196,7 +196,7 @@ class _Resume(_Start[StartRunPayload]):
             after = stores.campaigns.standing_rounds(at.hop, moment=None).last_closed
         ask = resume_ask(stores, at, payload.budget, None if step is None else (after or 0) + step, payload.keys)
         async with _bound(stores, at, self.program) as session:
-            yield [Planned(resolve_resume(session, at.campaign, session.bank.samples, raised=payload.budget), ask)]
+            yield [Planned(resolve_resume(session, at.campaign, session.bank.samples), ask)]
 
     @contextmanager
     def making(self, planned: Sequence[Planned]) -> Iterator[Sequence[LaunchAsk]]:
@@ -223,8 +223,7 @@ class _Fork(_Start[StartForkPayload]):
     async def planned(self) -> AsyncIterator[list[Planned]]:
         parent, laid, ask = self.laid()
         async with _bound(self.stores, parent, self.program) as session:
-            samples, raised = session.bank.samples, self.cut.budget
-            yield [Planned(resolve_resume(session, parent.campaign, samples, raised=raised, forking=laid), ask)]
+            yield [Planned(resolve_resume(session, parent.campaign, session.bank.samples, forking=laid), ask)]
 
     @contextmanager
     def making(self, planned: Sequence[Planned]) -> Iterator[Sequence[LaunchAsk]]:
@@ -252,7 +251,8 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
         if isinstance(payload, StartCheckinPayload):
             draft = owned_draft(stores, payload.draft_id)
             served = await source_served(stores, draft_source(stores, draft))
-            assert_origin_ready(draft, pipeline := draft_pipeline(stores, draft, served))
+            if gaps := origin_readiness(draft, pipeline := draft_pipeline(stores, draft, served)).gaps:
+                raise OriginIncompleteError(gaps)
             await refuse_unreachable(stores, None, served.connector, served.endpoint)
             source = open_draft(stores, draft, pipeline, served)
         else:
@@ -279,7 +279,7 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
             if (
                 asked := _roots_asked(self.stores, self.holders[0].dataset_name, self.asks, self.command_id)
             ) is not None:
-                plans = await root_plans(
+                plans = root_plans(
                     session,
                     asked.over(opened.layers),
                     asked.roots,
@@ -297,19 +297,20 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
             requested = Budget() if asked is not None and asked.fenced else self.asks.budget
             steps = payload.step_rounds if isinstance(payload, MintCampaignPayload) else None
             planned: list[Planned] = []
-            wallet, tier = account_wallet(self.stores), tier_ceiling(self.stores)
             for plan in plans:
-                refuse_unstartable(plan, self.asks.budget, owed=(owed := description_owed(plan, self.task_text)))
                 config = effective_config(plan.spec, self.stores.root)
-                declared, meter = config.optimization.budget, ceiling_meter(plan.purpose)
                 sends = sends_on(self.stores, plan.session.bound_resolution)
-                plan = plan.held_out_within(wallet.capped(declared.over(requested), sends, tier))
-                ask = LaunchAsk(None, None, declared, sends, requested=requested, pause_at_round=steps, meter=meter)
+                declared = config.optimization.budget
+                ask = LaunchAsk(None, None, declared, sends, requested=requested, pause_at_round=steps)
+                # What the draft's turns billed lands with it, and counts where the ceiling reads the bill.
+                if (lands := plan.adopting) is not None and ceiling_meter(plan.purpose) == "bill":
+                    ask = ask._replace(drafted=self.stores.charges.held_on(self.stores.drafts.ledger(lands)))
                 # One call frames each root that owes it.
+                owed = description_owed(plan, self.task_text)
                 if owed is not None and drafted is None and all(each.ask.call is None for each in planned):
                     framing = _framing_asked(plan.session, owed)
                     ask = ask._replace(call=await checkin_ask(framing, plan.session.store, config.keys))
-                planned.append(Planned(plan, ask, opened))
+                planned.append(Planned(plan, ask, opened, owed))
             yield planned
 
     @asynccontextmanager
@@ -323,7 +324,7 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
             return
         stores, session, task_text = payer.plan.session.store, payer.plan.session, self.task_text
         dataset, draft_id = session.measured_dataset, None
-        call, description = payer.ask.call, description_owed(payer.plan, task_text)
+        call, description = payer.ask.call, payer.owed
         assert call is not None and description is not None, "a root asks the call its description owes"
         with contextlib.ExitStack() as paid:
             with await await_lock(stores.tenant_datasets.task_context_claim(dataset)):
@@ -338,7 +339,7 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
                         stores.tenant_datasets.save_task_context(dataset, framing)
             yield [
                 each
-                if description_owed(each.plan, task_text) is None
+                if each.owed is None
                 else each._replace(
                     plan=replace(each.plan.framed(framing), adopting=draft_id if each is payer else None),
                     ask=each.ask._replace(call=None),
@@ -404,18 +405,20 @@ async def start_preview(
     start = start_of(stores, asked, uuid4().hex)
     try:
         async with start.asked() as planned:
-            plans = [each.plan for each in planned]
-            costs = [await start_cost(each.plan, start.asks.budget, framed=each.ask.call is None) for each in planned]
+            plans, tier = [each.plan for each in planned], tier_ceiling(stores)
+            named = [each.ask.declared.over(each.ask.requested).usd for each in planned]
+            cut = tier is not None and any(
+                plan.budget.usd is not None and (usd is None or usd > plan.budget.usd)
+                for plan, usd in zip(plans, named, strict=True)
+            )
             price = unpriced = None
             try:
-                price = (
-                    price_roots(plans, start.asks.budget, on=_priced_on(stores, asked)) if start.asks.roots else None
-                )
+                price = price_roots(plans, on=_priced_on(stores, asked)) if start.asks.roots else None
             except OperatorInputError as unread:
                 if unread.code not in UNPRICED:
                     raise
                 unpriced = Refusal.of(unread)
-            said = costs_text(plans, costs, await panel_estimate(plans, start.asks.budget))
+            said = costs_text(plans, await panel_estimate(plans), tiered=cut)
             press = asked.model_copy(update={"payers": _payers(planned)})
             return StartPreview(press=press, costs=said, price=price, unpriced=unpriced)
     except (OperatorInputError, ConflictError, SendRefusedError) as refused:

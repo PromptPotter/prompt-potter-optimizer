@@ -16,7 +16,7 @@
     "edit-campaign": "9196429f5ffbd840",
     "edit-draft-campaign": "8abaf017cd224889",
     "grant-delegation": "5a77c9fc3b62d085",
-    "held-out": "ccbccdffc161c362",
+    "held-out": "526d0fa598bd8bab",
     "ingest-upload": "b2713228b5387473",
     "mint-api-token": "b4c44c34d5c8436a",
     "mint-campaign": "4403f58550bf62e7",
@@ -26,12 +26,12 @@
     "pause": "0f374c4d4d8b846e",
     "post-bulletin": "f645fa726f32e7ea",
     "remove-api-key": "95ceecb8c0662e3b",
-    "resolve-origin": "e3d81cfab26fda15",
+    "resolve-origin": "b31d457026fdde59",
     "revoke-api-token": "0e1d25425e89c86f",
     "revoke-delegation": "de843e8409b23074",
     "set-api-key": "77306d78ae347a5f",
     "set-coupon": "5c7af8578c9a2b6b",
-    "set-limits": "e2cab067ffa4543a",
+    "set-limits": "2c6282028d354c48",
     "set-sample-lookahead": "3ecde623627d0620",
     "set-user-settings": "b229946e849be18d",
     "skip-searchpoint": "99619ce25589e566",
@@ -41,11 +41,11 @@
     "submit-arms": "e53300c8e90886da",
     "unarchive-campaign": "35cb1c76d5809a5f",
     "unblock-email": "5217a8a0feda50f1",
-    "verify-candidate": "bda06968f95541b3",
+    "verify-candidate": "47fef11c8073740b",
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_landing_key.py`.",
-  "key": "c2ce9278e442a49a",
+  "key": "836fdc19af0d2036",
   "kinds": {
     "account opening lock": "7389225e5e11d2f3",
     "admission lock": "18e16ac73a615ae6",
@@ -70,9 +70,9 @@
     "command log": "2f306b0841c9b60d",
     "consent trail": "583865f3ddf6bc26",
     "cycle dashboard": "d03963a52e724ff2",
-    "cycle export": "21ccbf0e12d361ec",
+    "cycle export": "601df9d45c653d0f",
     "cycle job log": "af0f44e9f58a4a27",
-    "cycle ledger": "4037087b1443324e",
+    "cycle ledger": "f694894d2f3d63fc",
     "cycle manifest": "b17d40a10f2c6bd4",
     "cycle optimized": "0ad2e05836508d82",
     "cycle readout": "6100fa96ddabdb8d",
@@ -88,9 +88,9 @@
     "draft": "7c629703e68f15c0",
     "draft claim": "f6057f7cd9dccc8f",
     "draft dashboard": "b4a28a872ab5ee55",
-    "draft export": "24e3dc162dfbd730",
+    "draft export": "afbe1230d130dfff",
     "draft job log": "a00e2087b991bba6",
-    "draft ledger": "0bfc115bc3794d76",
+    "draft ledger": "3fbd2d0e1719f44b",
     "draft manifest": "ead9bf6b61f71840",
     "draft optimized": "5501239a79c064ba",
     "draft readout": "9a6e8d6bc8389107",
@@ -130,7 +130,7 @@
     "unread cache": "430e8e5f281934ff",
     "upload": "332d4b274086e276",
     "user": "89d8d2672098dd76",
-    "workspace ledger": "6394343386463743"
+    "workspace ledger": "f859a8c4a7288d75"
   },
   "members": {
     "adaptive_queue": "4d7566e680d94ad5",
@@ -173,7 +173,7 @@
     "promptpotter": "b7a80b4bc96049f9"
   },
   "tables": {
-    "record": "6e9f0a1f34229a99",
+    "record": "9933e910de35a44c",
     "reply": "a37850b3ae5d2d5b",
     "state": "f00fba3d1b294e76"
   }

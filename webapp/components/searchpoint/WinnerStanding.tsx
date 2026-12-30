@@ -1,4 +1,4 @@
-import { CEILING_METER_LABELS, ROUND_ADVANCE_INFO, type RunStanding } from "@/lib/api/types";
+import { METERED_FIGURE_WORDS, ROUND_ADVANCE_INFO, type RunStanding } from "@/lib/api/types";
 import { Details, HoverCard } from "@/components/ui";
 import { fmtCompact, fmtDuration, PLACEHOLDER } from "@/lib/format";
 
@@ -25,7 +25,7 @@ export function WinnerStanding({ standing }: { standing: RunStanding }) {
         summary="standing"
         facts={[
           { key: "rounds_without_advance", label: <>rounds since one separated</>, value: fmtCompact(standing.rounds_without_advance) },
-          { key: "search_usd", label: <>{CEILING_METER_LABELS.search_incurred}</>, value: standing.search_usd_text ?? PLACEHOLDER },
+          { key: "search_usd", label: <>{METERED_FIGURE_WORDS.searched}</>, value: standing.search_usd_text ?? PLACEHOLDER },
           { key: "worked_s", label: <>worked</>, value: fmtDuration(standing.worked_s) },
         ]}
       />

@@ -242,8 +242,8 @@ def key_named(laid: Mapping[str, str], place: str, provider: str) -> str | None:
     return next((key for key in at if key_provider(key) == provider), None)
 
 
-# `search_incurred` is a controlled arm's budget: no sibling's cache or bench pass moves it.
-CeilingMeter = Literal["bill", "search_incurred"]
+# Each counts every kind of call; `incurred` is a controlled arm's, which no sibling's cache moves.
+CeilingMeter = Literal["bill", "incurred"]
 
 # Prefixes a nested run's node on its outer ledger, so the outer spend keeps those nodes apart.
 NESTED_NODE_PREFIX = "inner:"
@@ -730,8 +730,7 @@ class Spend[K: BookKey | LineKey | KindKey](dict[K, Bills]):
     def by_kind(self: Spend[LineKey]) -> dict[TokenUsageKind, Spend[KindKey]]:
         """Every kind, one nothing was spent on too, each summed once however many keys it has, whatever their order."""
         kinds: dict[TokenUsageKind, Spend[KindKey]] = {
-            kind: Spend({KindKey(kind, replayed): NO_BILLS for replayed in (False, True)})
-            for kind in METER_KINDS["bill"]
+            kind: Spend({KindKey(kind, replayed): NO_BILLS for replayed in (False, True)}) for kind in SPEND_KIND_LABELS
         }
         for key, bills in self.items():
             kinds[key.kind].add(KindKey(key.kind, key.replayed), bills)
@@ -754,12 +753,14 @@ class Spend[K: BookKey | LineKey | KindKey](dict[K, Bills]):
     def of(self: Spend[BookKey], payer: KeySource) -> Bills:
         return self.where(lambda key: key.payer == payer).incurred
 
-    def priced(self, meter: CeilingMeter) -> Bills:
+    def metered(self, meter: CeilingMeter) -> Bills:
         """THE meter rule: a ceiling counts what was sent, or under a replay-pricing meter all incurred."""
         return self.incurred if METER_PRICES_REPLAYS[meter] else self.sent
 
-    def metered(self, meter: CeilingMeter) -> Bills:
-        return self.where(lambda key: key.kind in METER_KINDS[meter]).priced(meter)
+    @property
+    def searched(self) -> Bills:
+        """What finding a result incurred, which a comparison holds its roots equal on."""
+        return self.where(lambda key: key.kind in SEARCH_KINDS).incurred
 
 
 def spend_slot[K, M](held: dict[K, M], key: K, make: Callable[[], M]) -> M:
@@ -774,9 +775,4 @@ def spend_slot[K, M](held: dict[K, M], key: K, make: Callable[[], M]) -> M:
 # The spend that FINDS a result, which a lift is priced in; a bench pass and a diagnostic grade it.
 SEARCH_KINDS: tuple[TokenUsageKind, ...] = ("optimizer", "backend", "judge")
 
-METER_KINDS: dict[CeilingMeter, tuple[TokenUsageKind, ...]] = {
-    "bill": get_args(TokenUsageKind.__value__),
-    "search_incurred": SEARCH_KINDS,
-}
-
-METER_PRICES_REPLAYS: dict[CeilingMeter, bool] = {"bill": False, "search_incurred": True}
+METER_PRICES_REPLAYS: dict[CeilingMeter, bool] = {"bill": False, "incurred": True}

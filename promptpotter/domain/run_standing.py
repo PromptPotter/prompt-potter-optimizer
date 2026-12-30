@@ -5,7 +5,7 @@ from pydantic import Field, computed_field
 
 from promptpotter.domain.arms import ArmPosition, Concluded, arm_name
 from promptpotter.domain.bench import COST_ABSENCE_WORDS, LiftCost
-from promptpotter.domain.money_text import CEILING_METER_LABELS, usd_text
+from promptpotter.domain.money_text import METERED_FIGURE_WORDS, usd_text
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.paired_reading import (
     READING_STATE_INFO,
@@ -247,7 +247,7 @@ def _climb(standing: RunStanding) -> Climb | None:
         searched = COST_ABSENCE_WORDS[cost.absent]
     else:
         assert usd is not None, "a lift priced per dollar names what the search incurred"
-        searched = f"{usd_text(usd)} {CEILING_METER_LABELS['search_incurred']}"
+        searched = f"{usd_text(usd)} {METERED_FIGURE_WORDS['searched']}"
     return Climb(
         candidate=standing.selection_name,
         lift=lift_text(lift, unit),
