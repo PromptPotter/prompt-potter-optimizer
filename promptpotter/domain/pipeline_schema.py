@@ -501,6 +501,7 @@ class ParamFacts(FrozenModel):
     # JSON-schema type; without it L1 may emit stringified numbers that break the wire.
     json_type: str | None = None
     description: str | None = None
+    # `None` is no declared space, never an empty one.
     allowed: list[str] | None = None
     # A search may write it: in `optimizer.param_keys`, and no `narrow` took it.
     open: bool = False
@@ -514,6 +515,22 @@ class ParamFacts(FrozenModel):
         """What its schema admits beside `json_type`: `unbounded` over a count."""
         arm = None if self.value_schema is None else param_arm(self.value_schema)
         return arm.words if arm is not None and arm.valued else []
+
+
+class NodeParam(ParamFacts):
+    """One key a node carries (`PipelineNode.param_row`): its facts, `open` on an unheld prompt field too."""
+
+    key: str
+    kind: ParamKind
+    knob: dict[str, Any]  # the `NodeConfigParam` facts its member's knob declares; `{}` where none
+
+    def read(self, value: Any) -> Any:
+        """*value* as it is laid: a set (``uniqueItems``) in its schema's own order, so an order is no second value."""
+        schema = self.value_schema or {}
+        if not schema.get("uniqueItems") or not isinstance(value, list):
+            return value
+        words = schema["items"]["enum"]
+        return [*(word for word in words if word in value), *(said for said in value if said not in words)]
 
 
 class PipelineNode(FrozenModel):
@@ -554,22 +571,8 @@ class PipelineNode(FrozenModel):
         return {k for k, f in self.params.items() if f.open}
 
     @property
-    def param_keys_held(self) -> set[str]:
-        """The config axes a `narrow` locked."""
-        return {k for k, f in self.params.items() if f.held and k not in self.prompt_fields}
-
-    @property
-    def prompt_fields_held(self) -> set[str]:
-        """The prompt fields a `narrow` held, which no search may write."""
-        return {k for k, f in self.params.items() if f.held and k in self.prompt_fields}
-
-    @property
     def param_types(self) -> dict[str, str]:
         return {k: f.json_type for k, f in self.params.items() if f.json_type is not None}
-
-    @property
-    def param_descriptions(self) -> dict[str, str]:
-        return {k: f.description for k, f in self.params.items() if f.description is not None}
 
     @property
     def param_allowed_values(self) -> dict[str, list[str]]:
@@ -596,7 +599,7 @@ class PipelineNode(FrozenModel):
     @property
     def open_prompt_fields(self) -> list[str]:
         """The ones a search may write: every authored field the operator did not hold."""
-        return [f for f in self.authored_prompt_fields if f not in self.prompt_fields_held]
+        return [f for f in self.authored_prompt_fields if f not in self.params or not self.params[f].held]
 
     def taking(self, fields: Mapping[str, str], *, by: str, author: InputAuthor) -> Mapping[str, str]:
         """*fields* as *by* (*author*'s) sets them here, refusing one it takes from no one: the one its
@@ -664,18 +667,9 @@ class PipelineNode(FrozenModel):
             kind = JSON_TYPES.get(json_type or "string", ((), "string"))[1]
         knob = self.knob_schema or {"properties": {}}
         prop = knob["properties"].get(key)
-        return NodeParam(
-            key=key,
-            kind=kind,
-            json_type=json_type,
-            words=facts.words,
-            description=facts.description or "",
-            allowed=allowed,
-            open=facts.open or key in self.open_prompt_fields,
-            held=facts.held,
-            value_schema=facts.value_schema,
-            knob={} if prop is None else {"declared": prop["default"], **knob_row(prop, knob.get("$defs") or {})},
-        )
+        stated = {} if prop is None else {"declared": prop["default"], **knob_row(prop, knob.get("$defs") or {})}
+        opened = facts.open or key in self.open_prompt_fields
+        return NodeParam(**{**vars(facts), "open": opened, "key": key, "kind": kind, "knob": stated})
 
 
 def runs_at(node: PipelineNode, key: str, laid: Mapping[str, object]) -> object:
@@ -689,29 +683,6 @@ def runs_at(node: PipelineNode, key: str, laid: Mapping[str, object]) -> object:
         return None
     declared = node.output_schema.json_schema if node.output_schema else None
     return str((described_field(laid.get(OUTPUT_SCHEMA_KEY) or declared, path) or {}).get("description") or "")
-
-
-class NodeParam(NamedTuple):
-    """One key a node carries (`PipelineNode.param_row`): its facts from the node's one source."""
-
-    key: str
-    kind: ParamKind
-    json_type: str | None  # `None`: the node declared no type
-    words: list[str]  # what it admits beside that type
-    description: str
-    allowed: list[str] | None  # `None` is no declared space, never an empty one
-    open: bool  # a proposer may write it: an opened axis or an unheld prompt field
-    held: bool  # `narrow` took it away
-    value_schema: dict[str, Any] | None  # its stated JSON Schema; `None`: the node states a type alone
-    knob: Mapping[str, Any]  # the `NodeConfigParam` facts its member's knob declares; `{}` where none
-
-    def read(self, value: Any) -> Any:
-        """*value* as it is laid: a set (``uniqueItems``) in its schema's own order, so an order is no second value."""
-        schema = self.value_schema or {}
-        if not schema.get("uniqueItems") or not isinstance(value, list):
-            return value
-        words = schema["items"]["enum"]
-        return [*(word for word in words if word in value), *(said for said in value if said not in words)]
 
 
 # The layer that laid a value, stamped BY a fold, never diffed against it; declared in fold order,
@@ -1261,8 +1232,8 @@ class PipelineSchema(FrozenModel):
             params: list[NodeConfigParam] = []
             current = n.current_config.laid_keys()
             resolved = laid.document.get(n.name, {} if declared else current)
-            # `param_keys_held` joins: a closed axis unset in `current_config` otherwise leaves the surface.
-            keys = n.param_keys | n.param_keys_held | set(current) | set(n.prompt_fields)
+            # A held key joins: a closed axis unset in `current_config` otherwise leaves the surface.
+            keys = {k for k, f in n.params.items() if f.open or f.held} | set(current) | set(n.prompt_fields)
             if n.name == carrier and self.available_models and not model_declared:
                 keys.add("model")
             declared_node = declared.get_node(n.name) if declared else None
@@ -1294,7 +1265,7 @@ class PipelineSchema(FrozenModel):
                             "integer": row.json_type == "integer",
                             "options": options,
                             "permitted": permitted,
-                            "description": row.description,
+                            "description": row.description or "",
                             **_CALL_NUMBERS.get(key, {}),
                             **row.knob,
                         },

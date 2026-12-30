@@ -96,23 +96,17 @@ class RoundPairs(FrozenModel):
         role: MeasurementRole | None,
         cut: bool,
         report: int | None = None,
-        cell_set_id: str | None = None,
     ) -> MemberRows:
-        """*report* is what a report read paid for it, which its rows' fresh cells are not; a bench pass (*role*) is
-        read on its own split, *cell_set_id*."""
+        """*report* is what a report read paid for it, which its rows' fresh cells are not."""
         return MemberRows(
             address=MemberAddress(path=self.path, individual_id=key, arm=name, pass_role=role),
             sheet=rows,
             bought=fresh_cells(rows) if report is None else report,
             cut=cut,
-            scope=RoleScope.BENCH
-            if role is MeasurementRole.BENCH
-            else RoleScope.DECISION
-            if report is None
-            else RoleScope.REPORT,
+            scope=RoleScope.DECISION if report is None else RoleScope.REPORT,
             instrument_id=self.instrument_id,
             dataset_hash=self.dataset_hash,
-            cell_set_id=cell_set_id,
+            cell_set_id=None,
         )
 
     def read(

@@ -2,8 +2,9 @@
 (`command_payloads.py`), so a stop's act, the terminal and the command log's fold read a kind without the dispatcher."""
 
 from collections.abc import Collection, Iterable
-from enum import StrEnum
-from typing import Any, Literal, NamedTuple, Self
+from dataclasses import dataclass
+from enum import ReprEnum, StrEnum
+from typing import Literal, NamedTuple, Self
 
 from pydantic import model_validator
 
@@ -88,7 +89,8 @@ INNER_LIMITS_REFUSAL = "An inner run spends under the outer run's ceiling. Chang
 type Answering = Literal["inline", "task"]
 
 
-class Row(NamedTuple):
+@dataclass(eq=False, repr=False)
+class Row(str):
     """Every fact of one command kind but its payload model, which declares the kind it carries
     (`command_payloads.py::PAYLOAD_MODELS`): every surface, rule and fold reads these, never a table of its own.
     The handler and the word are `application/commands/{module}:{attr}`; `destructive` is MCP's
@@ -117,33 +119,22 @@ class Row(NamedTuple):
     # What a page calls it where a remedy names it (`NextAct`); a terminal says its verb.
     act: str = ""
 
+    def __new__(cls, kind: str, *_: object, **__: object) -> Self:
+        return str.__new__(cls, kind)
 
-class CommandKind(StrEnum):
+
+class CommandKind(Row, ReprEnum):
     """A command kind: the `/commands/{kind}` path and the command log's key, one `Row`."""
 
     _value_: str
-    handler: str
-    capability: str
-    press: Press | None
-    destructive: bool
-    answering: Answering
-    word: str | None
-    run_actions: tuple[RunAction, ...]
-    follow_up: str
-    implied_target: bool
-    cancellable_acting: bool
-    on_inner: str | None
-    retry_keyed: bool
-    act: str
 
-    # A row is a tuple, so the enum hands its columns over unpacked.
-    def __new__(cls, *columns: Any) -> Self:
-        row = Row(*columns)
+    def __new__(cls, row: Row) -> Self:
         member = str.__new__(cls, row.kind)
         member._value_ = row.kind
-        for name in Row._fields[1:]:
-            setattr(member, name, getattr(row, name))
         return member
+
+    def __init__(self, row: Row) -> None:
+        vars(self).update(vars(row))
 
     @property
     def cli_verb(self) -> str | None:
