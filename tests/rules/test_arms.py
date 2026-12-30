@@ -90,14 +90,14 @@ def test_an_arm_sent_nothing_only_on_its_whole_known_walk_every_cell_replayed_an
     read = Round.read_arm(1, key, {key: state}, fold=fold, caught=0, election=None)
     unread = Bills(tokens=10, unread_parts=1, unread_tokens=10, unbounded=1)
     own_unread = Spend({LineKey("optimizer", False, False, "n", MeasurementRole.PANEL, key): unread})
-    replayed_whole = DashboardCandidate(reading=read, unreplayed=0)
+    replayed_whole = DashboardCandidate(reading=read, unreplayed=0, samples=None, open_cells=[])
     assert replayed_whole.bill(None, []) is not None, "bill: a whole replayed walk bills the empty bill"
     for kind, reading in ((MeasurementRole.VERIFY, verify), (MeasurementRole.BENCH, bench)):
         check = Check(
             kind=kind, arm=read.arm, state="done", rows=1, scored=1, level=None, failed_as=None, reading=reading, read_round=1
         )  # fmt: skip
         assert replayed_whole.bill(None, [check]) is None, f"bill: a graded {kind} pass may have sent"
-    assert DashboardCandidate(reading=read, unreplayed=1).bill(None, []) is None, (
+    assert DashboardCandidate(reading=read, unreplayed=1, samples=None, open_cells=[]).bill(None, []) is None, (
         "bill: a launch line not answered replayed may have sent"
     )
     floor = replayed_whole.bill(own_unread, [])

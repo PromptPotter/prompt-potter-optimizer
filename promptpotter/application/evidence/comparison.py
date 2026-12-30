@@ -9,7 +9,9 @@ from promptpotter.application.evidence.metric_catalogue import CUSTOM_METRIC_KEY
 from promptpotter.application.evidence.subjects import SubjectReading
 from promptpotter.application.scoring.formula.compiler import CompiledExpression
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, as_family, flipped_keys, grade_measurands
+from promptpotter.domain.change import Change, changes
 from promptpotter.domain.evaluator import Evaluator
+from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.paired_reading import (
     CellSetName,
     Measurand,
@@ -59,24 +61,6 @@ def metric_measurand(spec: MetricSpec, compiled: CompiledExpression, evaluator: 
     return Measurand(kind=kind, key=spec.expression, parts=parts, binary=spec.binary, unit=spec.unit)
 
 
-class ConfigKeys(StrictModel):
-    """Every configured key across two configs, in exactly one band."""
-
-    differs: list[str] = Field(description="Both configure it, and not alike")
-    one_sided: list[str] = Field(description="One alone configures it: a different pipeline, not a disagreement")
-    same: list[str] = Field(description="Both configure it alike")
-
-    @classmethod
-    def of(cls, a: Mapping[str, str], b: Mapping[str, str]) -> ConfigKeys:
-        bands = cls(differs=[], one_sided=[], same=[])
-        for key in sorted({*a, *b}):
-            band = (
-                bands.one_sided if key not in a or key not in b else bands.differs if a[key] != b[key] else bands.same
-            )
-            band.append(key)
-        return bands
-
-
 class PairwiseComparison(StrictModel):
     """One roster pair, ``a`` the subject the read is graded by, else the older, so a lift reads over the origin or
     parent-to-descendant; a thin one says so in `state`."""
@@ -89,8 +73,9 @@ class PairwiseComparison(StrictModel):
     hit: PairedReading = Field(description="The same pair on the hit grade, whatever the metric; its `flips` net out.")
     gained: list[str] = Field(description="`Sample.key`s `subject_a` missed and `subject_b` hit.")
     lost: list[str] = Field(description="The cells `hit` counts as lost, as `Sample.key`s.")
-    config_keys: ConfigKeys | None = Field(
-        description="What the pair's two configs set apart; null where config was not asked or either recorded none."
+    differs_on: list[Change] = Field(
+        description="Each setting `subject_b` runs at another value than `subject_a`; what their prompts differ in is "
+        "each candidate's own `changed_from`."
     )
 
 
@@ -155,12 +140,13 @@ def metric_reading(
     *,
     members: Mapping[str, SubjectMember],
     measurand: Measurand,
+    points: Mapping[str, OptSearchPoint],
     evaluator: Evaluator,
     units: Mapping[str, MeasurandUnit],
     graded_by: str | None,
 ) -> MetricReading:
     scored = [r for r in rows if r.values]
-    pairwise = _pairwise(rows, members, measurand, evaluator, graded_by)
+    pairwise = _pairwise(rows, members, points, measurand, evaluator, graded_by)
     return MetricReading(
         spec=spec,
         catalogue=list(catalogue_for(available, evaluator, units)),
@@ -175,6 +161,7 @@ def metric_reading(
 def _pairwise(
     rows: list[SubjectReading],
     members: Mapping[str, SubjectMember],
+    points: Mapping[str, OptSearchPoint],
     measurand: Measurand,
     evaluator: Evaluator,
     graded_by: str | None,
@@ -192,7 +179,7 @@ def _pairwise(
             hit=pair_subjects(members[a.key], members[b.key], hit),
             gained=(flips := flipped_keys(members[a.key].rows.sheet, members[b.key].rows.sheet)).gained,
             lost=flips.lost,
-            config_keys=None if not (a.config and b.config) else ConfigKeys.of(a.config, b.config),
+            differs_on=[c for c in changes(points[b.key], points[a.key]) if c.kind == "config"],
         )
         for (a, b), reading in zip(pairs, readings, strict=True)
     ]

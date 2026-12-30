@@ -12,6 +12,7 @@ from promptpotter.application.scoring.closed_rounds import closed_rounds, cycle_
 from promptpotter.application.session import Session
 from promptpotter.application.views.measurement_log import cycle_hard_samples
 from promptpotter.application.views.render.ansi import (
+    change_lines,
     render_pass_graded,
     render_population,
     render_round_start,
@@ -52,8 +53,9 @@ from promptpotter.application.views.render.primitives import (
 from promptpotter.application.views.render.repairs import render_cycle_repairs, render_round_repairs
 from promptpotter.application.views.render.sample import fmt_query_result
 from promptpotter.config.paths import short_form
-from promptpotter.domain.arms import Concluded, Cut, Measured, Measuring, Proposed, arm_elimination, draft_rows
+from promptpotter.domain.arms import Concluded, Cut, Measured, Measuring, Proposed, arm_elimination
 from promptpotter.domain.bench import bench_said
+from promptpotter.domain.change import changed_from
 from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_state import LEDGER_SPEND, RESOLVED_RUN, STANDING_ROSTER, CycleState
 from promptpotter.domain.dashboard_rows import ServedRound
@@ -75,7 +77,7 @@ from promptpotter.domain.records.passes import (
 )
 from promptpotter.domain.records.provider import ProviderEasedRecord, ProviderHoldRecord
 from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord, RoundProposedRecord, RoundWarningRecord
-from promptpotter.domain.records.run_phase import ArmsGate, Ended, Paused, PhaseRecord, RunPhaseRecord
+from promptpotter.domain.records.run_phase import Ended, Paused, PhaseRecord, RunPhaseRecord
 from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_audit import RoundAudit
@@ -274,10 +276,8 @@ class ReadoutProjection(CheckinReadout):
                     act,
                     record.round,
                     proposer=self._opened.node,
-                    origin=self._closed_round(0),
-                    parent=self._closed_round(self._opened.parent_round),
+                    held=self._cycle.standing.through(record.round),
                     arms=[arm.state for arm in self._arms(record.round).values()],
-                    schema=self._schema,
                 )
             case _:
                 rendered = to_text(record.phase, act)
@@ -327,10 +327,12 @@ class ReadoutProjection(CheckinReadout):
         if not isinstance(state, Paused | Ended):
             # The arms gate is its narration row, its drafts, then the act that answers it.
             self._say()
-            if isinstance(state, ArmsGate) and (held := RUN_PHASE_INFO[state.run_phase].refusal):
-                for draft in draft_rows(state.drafts, state.ran_at):
-                    self._write(f"  {said_line(draft)}")
-                for line in acts_line(held.next_acts):
+            if (held := self._cycle.arms_held()) is not None and (refusal := RUN_PHASE_INFO[state.run_phase].refusal):
+                for draft in held.drafts:
+                    self._write(f"  {said_line(draft.said)}")
+                    for line in change_lines(draft.changed_from):
+                        self._write(f"  {line}")
+                for line in acts_line(refusal.next_acts):
                     self._write(f"    {line}")
             return
         # Every entry point's readout ends on why, so no completion box repeats it; this block is
@@ -430,7 +432,8 @@ class ReadoutProjection(CheckinReadout):
                 if (row := self.told.said) is not None and row.said.detail:
                     self._say()
                 assert state.position is not None
-                self._write(fmt_individual_header(state.label, state.position.total, state.individual))
+                moved = changed_from(state, self._cycle.standing.through(record.round))
+                self._write(fmt_individual_header(state, state.position.total, moved))
             case Cut() | Measured():
                 self.on_arm_concluded(state, record.round, record.arm)
 

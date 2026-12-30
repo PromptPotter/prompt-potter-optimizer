@@ -53,6 +53,10 @@
 /* An open check-in's Discard sits beside its row, never on a line of its own. */
 .ingest-picklist-items>li{display:flex;align-items:center;gap:var(--space-6)}
 .ingest-picklist-items>li>.ingest-pick-btn{flex:1 1 auto;min-width:0}
+/* A refused press reads under its row, never beside it, where it would squeeze the name. */
+.ingest-picklist-items>li:has(>.note-failure){flex-wrap:wrap}
+.ingest-picklist-items>li:has(>.note-failure)>.ingest-pick-btn{flex-basis:0}
+:is(.ingest-picklist-items>li,.chat-decision-actions)>.note-failure{flex:0 0 100%}
 /* 284px = 8 rows (row ≈ 33px + 3px gap). */
 .ingest-picklist-scroll{max-height:284px;overflow-y:auto;padding-right:var(--space-4)}
 .ingest-pick-btn{width:100%;display:flex;align-items:center;justify-content:space-between;gap:var(--space-12);background:var(--color-background-secondary);border:1px solid var(--color-border);border-radius:var(--border-radius-md);padding:var(--space-6) var(--space-12);font-size:var(--text-md);color:var(--color-text-primary);cursor:pointer;text-align:left;transition:background .15s,border-color .15s}
@@ -88,13 +92,9 @@
 .chat-decision-lead{font-size:var(--text-base);line-height:1.5;color:var(--color-text-secondary)}
 .chat-decision-verdict{display:grid;gap:var(--space-6);list-style:none;font-size:var(--text-base)}
 .chat-decision-verdict .said-value{display:inline-block;max-width:100%;max-height:9em;overflow-y:auto;vertical-align:top;font-family:var(--font-mono);overflow-wrap:anywhere;white-space:pre-wrap}
-.chat-decision-reasons{padding-left:18px;font-size:var(--text-sm);color:var(--color-text-secondary);line-height:1.5}
 /* Above the facts, and held at the thread's head while they scroll by: in view however long they run. */
 .chat-decision-actions{position:sticky;top:0;z-index:1;display:flex;flex-wrap:wrap;gap:var(--space-8);background:var(--color-background-tertiary)}
-.chat-decision-btn{padding:var(--space-6) var(--space-14);border-radius:var(--border-radius-md);font-size:var(--text-base);font-weight:500;cursor:pointer;border:1px solid var(--color-border);background:var(--color-background-secondary);color:var(--color-text-primary);transition:background .15s,border-color .15s}
-.chat-decision-btn:hover:not(:disabled){border-color:var(--color-accent)}
-.chat-decision-btn.btn-primary{border-color:var(--color-accent);background:var(--color-accent);color:var(--color-text-on-accent)}
-.chat-decision-btn.btn-danger{border-color:var(--color-danger-border);color:var(--color-danger)}
+.chat-decision-btn{padding:var(--space-6) var(--space-14);border-radius:var(--border-radius-md);font-size:var(--text-base);font-weight:500;cursor:pointer;border:1px solid var(--color-accent);background:var(--color-accent);color:var(--color-text-on-accent)}
 
 .run-card{display:flex;flex-direction:column;gap:var(--space-6);width:100%;align-self:stretch;padding:var(--space-8) var(--space-10);border:1px solid var(--color-border);border-radius:var(--border-radius-md);background:var(--color-background-secondary)}
 .run-card.is-live{border-color:color-mix(in srgb,var(--color-accent) 45%,transparent)}

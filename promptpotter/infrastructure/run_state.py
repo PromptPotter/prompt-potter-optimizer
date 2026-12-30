@@ -4,7 +4,7 @@ launch's claim, the pause asked of it) and its holder: the job its claim names, 
 import time
 from pathlib import Path
 
-from promptpotter.domain.arms import draft_rows
+from promptpotter.domain.change import change_text
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import DECLARED, CycleState
 from promptpotter.domain.phases import (
@@ -78,8 +78,7 @@ def read_run_state(
     if scoring:
         return RunState(RunPhase.SCORING, producer)
     if last is not None and isinstance(declared, ArmsGate):
-        drafts = draft_rows(declared.drafts, declared.ran_at)
-        return RunState(RunPhase.GATE, producer, drafts=drafts, held_at=last.timestamp)
+        return RunState(RunPhase.GATE, producer, held_at=last.timestamp)
     if isinstance(declared, Paused) and not paused:
         return RunState(RunPhase.STARTING, ProducerReading.of(ProducerState.CLAIMED))
     return RunState(RunPhase.PAUSING if paused else RunPhase.RUNNING, producer, stop=stop)
@@ -108,7 +107,7 @@ def derive_run_state(
     job = None if claimer is None else read_box(jobs_dir).jobs.get(claimer)
     filed = None if producing or job is None or job.withdrawn else unsaid_ending(jobs_dir, job)
     declared = read_line(cycle_dir, DECLARED)
-    return read_run_state(
+    state = read_run_state(
         last=declared.last,
         raised_in=declared.raised_in,
         claimed=claimed,
@@ -117,7 +116,11 @@ def derive_run_state(
         scoring=producing and holder is not None and holder.scoring,
         since=None if holder is None else holder.job.started_at,
         graded=_graded(cycle_dir) if producing else None,
-    )._replace(refused_with=filed)
+    )
+    held = read_state(cycle_dir, CycleState.arms_held) if state.run_phase is RunPhase.GATE else None
+    offered = () if held is None else held.drafts
+    drafts = tuple(d.said.model_copy(update={"sub": change_text(d.changed_from)}) for d in offered)
+    return state._replace(refused_with=filed, drafts=drafts)
 
 
 def producer_stamps(

@@ -99,14 +99,6 @@ class EvidenceInput(ReadInput):
             "point past the origin opens a round file. A campaign subject serves none, having no branch."
         ),
     )
-    config: bool = Field(
-        default=False,
-        description=(
-            "Also serve WHAT each searchpoint is — one flat `key -> value` map over its RESOLVED node config plus its "
-            "prompt fields, which is what lines two of them up against each other. OFF by default because a prompt "
-            "field is the largest thing this read puts on the wire and a four-channel comparison carries four."
-        ),
-    )
     metric: str = Field(
         default=MEASURAND,
         description=(

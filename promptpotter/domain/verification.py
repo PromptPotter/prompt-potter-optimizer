@@ -111,13 +111,6 @@ class BenchPasses(FrozenModel):
         return self.selections.get(individual_id)
 
 
-class VerifyOffer(FrozenModel):
-    """The most a verify of one candidate buys now, said before the press."""
-
-    samples: int = Field(description="The most fresh cells it measures; 0 where it is not offered.")
-    said: str = Field(description="That count and what it may cost, or why it is not offered.")
-
-
 class VerifyReading(FrozenModel):
     """A verify pass under a named evaluator: the candidate on fresh cells, beside its decided ones."""
 

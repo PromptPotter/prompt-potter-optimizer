@@ -1,0 +1,30 @@
+@layer ui {
+.card {
+  font-family:var(--font-mono);
+  font-size:var(--text-sm);
+  line-height:1.5;
+  color:var(--color-text-primary);
+  background:var(--color-background-secondary);
+  border:0.5px solid var(--color-border);
+  border-radius:var(--border-radius-md);
+  overflow:hidden;
+}
+
+.row {
+  display:block;
+  padding:2px var(--space-10) 2px calc(var(--space-10) + 2ch);
+  text-indent:-2ch;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+  text-decoration:none;
+}
+
+.same { color:var(--color-text-secondary); }
+.gone { background:color-mix(in srgb,var(--color-danger) 28%,transparent); }
+.new { background:var(--change-new-bg); }
+
+.value { font-family:var(--font-mono); font-size:var(--text-sm); overflow-wrap:anywhere; }
+.value del, .unset { color:var(--color-text-secondary); }
+.value ins { color:var(--change-new-text); text-decoration:none; }
+.lead ins { font-size:var(--text-2xl); }
+}

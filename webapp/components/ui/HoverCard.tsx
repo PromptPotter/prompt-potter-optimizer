@@ -114,7 +114,7 @@ export function HoverCard({
       }}
       // Focus a press gave is the press's: the release below decides, as iOS focuses a tapped span
       // only sometimes. A press lasts to its click, since a touch browser focuses after the release.
-      // Any other focus is the keyboard's, and opens it.
+      // Any other focus on it is the keyboard's, and opens it; one in a portal it holds (a menu) is that portal's.
       onPointerDown={() => {
         pressed.current = true;
       }}
@@ -127,8 +127,8 @@ export function HoverCard({
       onClickCapture={() => {
         pressed.current = false;
       }}
-      onFocus={() => {
-        if (!pressed.current) show();
+      onFocus={(e) => {
+        if (!pressed.current && within(e.target)) show();
       }}
       onBlur={(e) => {
         if (!within(e.relatedTarget)) hide();

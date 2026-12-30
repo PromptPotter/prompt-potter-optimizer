@@ -1,5 +1,6 @@
 export * from "./Badge";
 export * from "./Button";
+export * from "./Changed";
 export * from "./Chip";
 export * from "./CommitInput";
 export * from "./CopyButton";

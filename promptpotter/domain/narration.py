@@ -1,11 +1,12 @@
 from collections import Counter
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from datetime import UTC, datetime, timedelta
 from typing import ClassVar, Literal, NamedTuple, assert_never, get_args
 
 from promptpotter.domain.arms import ArmState, Cut, Measured, Measuring, Proposed, arm_end, arm_name
 from promptpotter.domain.backend import BackpressureReading
 from promptpotter.domain.bank import sample_tag
+from promptpotter.domain.change import change_text, changed_from
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.draft_edit import LookaheadAbreast
 from promptpotter.domain.failures import failure_text, fatal_validation_failures
@@ -397,10 +398,12 @@ class Narration:
         closes: Closes,
         live: int | None,
         basis: FoldBasis | None,
+        through: Callable[[int], Mapping[str, ArmState]],
     ) -> Narrated | None:
-        """*arms* are its round's as the lines before *record* left them, *moved* those it moves, as it leaves them."""
+        """*arms* are its round's as the lines before *record* left them, *moved* those it moves, as it leaves them;
+        *through* every arm up to a round, by its individual's id."""
         key = f"{record.record_type}-{sequence}"
-        if (line := self._line(key, record, arms, moved, closes, live, basis)) is None:
+        if (line := self._line(key, record, arms, moved, closes, live, basis, through)) is None:
             return None
         tone, label, detail, lifetime, at, arm = line
         scored = _scored_row(record, basis) if isinstance(record, SampleScoredRecord) else None
@@ -416,6 +419,7 @@ class Narration:
         closes: Closes,
         live: int | None,
         basis: FoldBasis | None,
+        through: Callable[[int], Mapping[str, ArmState]],
     ) -> _Line | None:
         """The table: one row per record kind."""
         match record:
@@ -430,7 +434,7 @@ class Narration:
                 wait = (record.round, record.arm, record.position)
                 return self._progress(wait, record, f"{who or 'scoring'} · row {record.position}")
             case ArmRecord():
-                return self._arm(record, moved[record.arm], arms.values())
+                return self._arm(record, moved[record.arm], arms.values(), through)
             case RaceStandingRecord():
                 return self._race_standing(record, arms.get(record.current))
             case SampleScoredRecord():
@@ -522,7 +526,7 @@ class Narration:
             return _Line(tone, label, stop.detail or None, "run")
         if (gate := self.gate) is None:
             return None
-        # The arms gate's row, said while it holds; its drafts are rows of their own (`arms.py::draft_rows`).
+        # The arms gate's row, said while it holds; its drafts are served beside it (`change.py::Draft`).
         held = "The round" if live is None else f"Round {live}"
         drafts = f"{len(gate.drafts)} draft(s) to keep, arms of your own to add, or both"
         detail = drafts if gate.drafts else "no proposer ran: every arm this round measures is yours"
@@ -646,7 +650,13 @@ class Narration:
             detail += f" vs hardest {rival} (P(c>p)={p:.1%}) of {n} prior{'' if n == 1 else 's'}"
         return _Line("quiet", f"{who} · {record.member}", detail, round=record.round, arm=record.current)
 
-    def _arm(self, record: ArmRecord, held: StandingArm, before: Iterable[StandingArm]) -> _Line:
+    def _arm(
+        self,
+        record: ArmRecord,
+        held: StandingArm,
+        before: Iterable[StandingArm],
+        through: Callable[[int], Mapping[str, ArmState]],
+    ) -> _Line:
         self._labels[record.arm] = record.state.label
         arm, detail = record.state, None
         match arm:
@@ -658,9 +668,7 @@ class Narration:
                 label = f"{arm.label} is invalid and will not be measured"
                 return _Line("warn", label, said, "round", record.round, record.arm)
             case Proposed():
-                detail = " → ".join(
-                    f"{v.node} ({v.mode}): {', '.join(v.loci) or 'nothing'}" for v in arm.individual.lineage.variations
-                )
+                detail = change_text(changed_from(arm, through(record.round)))
             case Cut() | Measured():
                 composite = None if held.fold is None else held.fold.role("composite")
                 detail = None if composite is None else composite.point
