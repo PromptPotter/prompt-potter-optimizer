@@ -45,11 +45,8 @@ type ReadInputs<K extends ReadKind> = Record<SlotsOf<(typeof READ_ROUTES)[K]>, s
   [F in keyof QueryOf<K>]: QueryOf<K>[F] | (object extends Pick<QueryOf<K>, F> ? null | undefined : never);
 };
 
-export type ForkAsk = Omit<CommandPayloads["fork-cycle"], "address">;
-
 // The body of each read whose subject exists nowhere on disk yet: a press asked as its form holds it, nothing started.
 interface ReadAsks {
-  "cycle-fork-preview": ForkAsk;
   "start-preview": CommandPayloads["mint-campaign"];
 }
 

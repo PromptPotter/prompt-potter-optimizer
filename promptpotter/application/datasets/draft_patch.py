@@ -17,8 +17,8 @@ from promptpotter.application.pipeline_resolve import (
 )
 from promptpotter.domain.bench import partition_bank, upload_bench
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE
-from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, OriginResolution, UploadBasis
-from promptpotter.domain.draft_edit import START_RULE, EditDraftPatch, NodeOutputEdit, StartAsked
+from promptpotter.domain.checkin_draft import DraftFile, OriginResolution, UploadBasis
+from promptpotter.domain.draft_edit import START_RULE, EditDraftPatch, NodeOutputEdit, StartAsked, StartPatch
 from promptpotter.domain.layer_fold import Layer, fold_layers
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.pipeline_params import PipelineParams, laid_calls
@@ -47,8 +47,8 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         changes["slug"] = patch.slug
     if patch.connector is not None:
         connectors.uploading(patch.connector)
-        if isinstance(draft.basis, DatasetBasis):
-            raise OperatorInputError(f"patch.connector: {draft.basis.dataset!r} runs the backend its definition names.")
+        if not isinstance(draft.basis, UploadBasis):
+            raise OperatorInputError(f"patch.connector: {draft.slug!r} runs the backend its definition names.")
         if patch.connector != draft.basis.connector:
             # A chain is its connector's pipeline: a switch runs the new one's upload chain.
             changes["basis"] = draft.basis.model_copy(update={"connector": patch.connector, "chain": None})
@@ -61,9 +61,7 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
     if patch.origin_prompts is not None:
         changes["origin_prompts"] = patch.origin_prompts
     if patch.start is not None:
-        held_start = Layer("draft", draft.start.model_dump(mode="json"))
-        laid_start = fold_layers(START_RULE, [held_start, Layer("edit", patch.start.model_dump(mode="json"))])
-        changes["start"] = OperatorInputError.validating(StartAsked, laid_start.document, under=("start",))
+        changes["start"] = laid_start(draft.start, patch.start)
     if (library := await _answer_terms(stores, draft, patch)) is not None:
         changes["answer_terms"] = library
     if patch.files is not None:
@@ -121,6 +119,11 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
     if changes.keys() & {"column_query", "column_ground_truth"} or sent.keys() & {"dataset_split", "run_seed"}:
         edited = await asyncio.to_thread(drafted_split, stores, edited, served)
     return edited, served
+
+
+def laid_start(held: StartAsked, patch: StartPatch) -> StartAsked:
+    layers = [Layer(name, start.model_dump(mode="json")) for name, start in (("draft", held), ("edit", patch))]
+    return OperatorInputError.validating(StartAsked, fold_layers(START_RULE, layers).document, under=("start",))
 
 
 def _task(draft: DraftFile, patch: EditDraftPatch) -> str | None:

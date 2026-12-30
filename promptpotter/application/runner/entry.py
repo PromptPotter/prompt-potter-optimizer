@@ -39,7 +39,7 @@ from promptpotter.application.session import Session, run_stop_record
 from promptpotter.config.paths import READOUT_POINTER
 from promptpotter.domain.arms import Concluded
 from promptpotter.domain.bench import BenchCurve
-from promptpotter.domain.command_payloads import ForkCyclePayload, StartRunPayload
+from promptpotter.domain.command_payloads import StartForkPayload, StartRunPayload
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_result import CycleFinal
 from promptpotter.domain.cycle_state import CYCLE_TIMELINES, LEDGER_SPEND, CycleState, wall_clock_of
@@ -268,7 +268,12 @@ def job_run_mode(stores: Stores, job: Job) -> RunMode:
         return RunMode()
     record = stores.commands.book().filing(command.command_id)
     assert record is not None, "its act read the command (`launching.py::job_act`)"
-    return record.payload.mode if isinstance(record.payload, StartRunPayload | ForkCyclePayload) else RunMode()
+    match record.payload:
+        case StartRunPayload(mode=mode):
+            return mode
+        case StartForkPayload(on_divergence=answer):
+            return RunMode(on_divergence=answer)
+    return RunMode()
 
 
 def _start(
