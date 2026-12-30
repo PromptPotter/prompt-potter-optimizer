@@ -76,6 +76,7 @@ from promptpotter.infrastructure.llm.send_failure import FailedSendError
 from promptpotter.infrastructure.llm.spend_book import SendOutcome
 from promptpotter.infrastructure.run_scope import held, run_scope, scope_context, scoped
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
+from promptpotter.infrastructure.store.cycle_log import append
 from promptpotter.infrastructure.store.io import make_workspace
 from promptpotter.infrastructure.store.layout import dataset_id_prefix
 from promptpotter.infrastructure.store.root import Root
@@ -309,7 +310,7 @@ async def _open_seat(cell: _InnerCell, store: Stores, spawner: Spawner) -> Async
         def making() -> Iterator[Sequence[LaunchAsk]]:
             with minting([plan], campaign_id=cell.campaign_id) as (seat,):
                 # The spawn is the mint's fact; who asks each seat is its launch's wiring line's.
-                store.campaigns.append(seat.hop, SpawnedRecord(spawned_by=spawner.seated_by))
+                append(store, seat.hop, SpawnedRecord(spawned_by=spawner.seated_by))
                 seated.append(seat)
                 yield (ask._replace(at=seat.at, campaign=seat.campaign),)
 

@@ -81,14 +81,21 @@ export function useViewedCycle(): HierarchyCycle | null {
   return useMemo(() => cycleAt(index, address), [index, address]);
 }
 
-// Where the cycle at *address* sits, at any depth: its campaign, and the top-level cycle it ran under, as its
-// entry says them: the listing's, or its own where no listing holds it (an inner run's, the exhibit's). Null
-// until one does.
-export function usePlaceAt(address: string | null): { campaign: string | null; root: string | null } {
+interface Place {
+  campaign: string | null;
+  root: string | null;
+  dataset: string | null;
+}
+
+// Where the cycle at *address* sits, at any depth: its campaign, the top-level cycle it ran under and the dataset
+// it measures, as its entry says them: the listing's, or its own where no listing holds it (an inner run's, the
+// exhibit's). Null until one does.
+export function usePlaceAt(address: string | null): Place {
   const listed = useEntry(address);
   const own = shownData(useRead(address !== null && listed === null ? entryRead(address) : null));
   const entry = listed ?? own;
-  return { campaign: entry?.parent ?? null, root: entry?.entry_kind === "cycle" ? entry.owner : null };
+  const root = entry?.entry_kind === "cycle" ? entry.owner : null;
+  return { campaign: entry?.parent ?? null, root, dataset: tagValue(entry, "dataset") };
 }
 
 // The cycle at *address* off its own campaign's tree: an act filed on it reads the read its address came
@@ -97,11 +104,6 @@ export function useCycleAt(address: string | null): HierarchyCycle | null {
   const { campaign } = usePlaceAt(address);
   const tree = shownData(useLineageTree(campaign ?? "", campaign !== null));
   return useMemo(() => cycleAt(indexLineage(tree), address), [tree, address]);
-}
-
-// The viewed LEAF's dataset, its served subtree tag: a drilled-in inner run names its own.
-export function useViewedDatasetName(): string | null {
-  return tagValue(useViewedCycle(), "dataset");
 }
 
 // A campaign's tree by its address at any depth: the viewed leaf's campaign's under the viewed lens.

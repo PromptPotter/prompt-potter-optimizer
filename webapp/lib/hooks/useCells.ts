@@ -3,8 +3,7 @@ import type { CellStatus, CellsResponse, HardSamplesScope } from "@/lib/api/type
 import type { ReadResult } from "../read-cache";
 import { setViewState, useViewState, type SubjectView } from "../state/view-state";
 import { useViewed } from "@/lib/state/workspace";
-import { tagValue } from "@/lib/derivations";
-import { useCycleAt } from "@/lib/state/lineage";
+import { usePlaceAt } from "@/lib/state/lineage";
 import { useRead } from "./useRead";
 
 // IDENTITY only: an unset field is the viewed unit's or the roster's scope.
@@ -37,7 +36,7 @@ export function useCellsSubject(preset: CellsPreset | null): string | null {
 // naming the same preset shares its read.
 export function useCells(preset: CellsPreset | null, status?: CellStatus): Cells {
   const subject = useCellsSubject(preset);
-  const datasetName = tagValue(useCycleAt(subject), "dataset");
+  const { dataset: datasetName } = usePlaceAt(subject);
   const view = useViewState(subject, "cells");
   const { scope, rankedBy } = view;
   const read = useRead(

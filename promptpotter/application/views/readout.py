@@ -1,15 +1,16 @@
 import operator
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
+from functools import cached_property
 from pathlib import Path
 from typing import ClassVar
 
 from promptpotter.application.intelligence.hard_sample_sorter import rank_hard_samples
-from promptpotter.application.pipeline_resolve import cycle_config, resolved
+from promptpotter.application.jobs.registry import JobRegistry
+from promptpotter.application.pipeline_resolve import Resolution, cycle_config, resolved
 from promptpotter.application.run_stop import ceiling_floor
 from promptpotter.application.scoring.closed_rounds import closed_rounds, cycle_bank
-from promptpotter.application.session import Session
 from promptpotter.application.views.measurement_log import cycle_hard_samples
 from promptpotter.application.views.render.ansi import (
     change_lines,
@@ -55,11 +56,13 @@ from promptpotter.application.views.render.sample import fmt_query_result
 from promptpotter.config.paths import short_form
 from promptpotter.domain.arms import Concluded, Cut, Measured, Measuring, Proposed, arm_elimination
 from promptpotter.domain.bench import bench_said
+from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.change import changed_from
 from promptpotter.domain.cycle_line import RecordClasses
-from promptpotter.domain.cycle_paths import ArmKey
+from promptpotter.domain.cycle_paths import ArmKey, CycleHop
 from promptpotter.domain.cycle_state import LEDGER_SPEND, RESOLVED_RUN, STANDING_ROSTER, CycleState
 from promptpotter.domain.dashboard_rows import ServedRound
+from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.narration import StandingArm, blocks_said
 from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.phase_acts import InitClosed, ProposeClosed, ProposeOpened
@@ -95,31 +98,6 @@ from promptpotter.shared.terminal_text import strip_terminal
 
 # A host's readout-line sink. ``None`` is silent; the readout is on disk either way.
 StatusFn = Callable[[str], None]
-
-
-def launch_header(session: Session) -> list[str]:
-    """What a launch runs on, said once at its readout's head at every door: an ``in_process``
-    connector is never dialled, so no URL is claimed for it."""
-    connector, steps = session.backend_client.connector, list(session.pipeline_params.steps or [])
-    wire = "no wire" if connector.execution == "in_process" else session.backend_client.base_url
-    chain = session.bound_resolution.chain
-    prompts, params = {n.name: n.open_prompt_fields for n in chain.prompt_nodes()}, chain.node_param_keys()
-    moves = {n.name: [*prompts.get(n.name, ()), *sorted(params.get(n.name, ()))] for n in chain.declared_nodes}
-    nodes = f"{len(steps)} node{'s' if len(steps) != 1 else ''}" + (f" ({', '.join(steps)})" if steps else "")
-    campaign, labels = session.campaign_id, session.bank.closed_labels
-    more = f" | … {len(labels) - 12} more" if labels and len(labels) > 12 else ""
-    answers = f"one of {len(labels)} fixed: {' | '.join(labels[:12])}{more}" if labels else None
-    if labels is None and session.bank.repeats_answers:
-        truths = len(session.bank.distinct_truths)
-        answers = f"open; its rows hold {truths} distinct (`fixed_answers: true` in its dataset.yaml lists them)"
-    return [
-        f"  backend   {connector.name} ({connector.execution}) · {wire}",
-        f"  dataset   {session.measured_dataset} ({len(session.bank.samples)} queries)",
-        *([] if answers is None else [f"  answers   {answers}"]),
-        f"  pipeline  {nodes}",
-        f"  may move  {' · '.join(f'{node}: {", ".join(keys)}' for node, keys in moves.items() if keys) or 'nothing'}",
-        f"  campaign  {campaign} · {short_form(session.store.campaigns.campaign_root_dir(campaign))}",
-    ]
 
 
 class CheckinReadout(Projection):
@@ -183,10 +161,7 @@ class CheckinReadout(Projection):
 def checkin_readout(stores: Stores, draft_id: str, sink: StatusFn | None = None) -> Iterator[None]:
     """A check-in's calls told in its draft's readout, at every door: one that watches holds it first, on its *sink*."""
     layout = CycleLayout(stores.drafts.draft_dir(draft_id))
-    index = LedgerIndex.of(layout.ledger)
-    # Held from the first line: it narrates what the readout says.
-    index.live(CycleState)
-    with index.projecting() as held:
+    with LedgerIndex.of(layout.ledger).projecting() as held:
         held.add(CheckinReadout(layout.readout, sink=sink))
         yield
 
@@ -195,55 +170,56 @@ class ReadoutProjection(CheckinReadout):
     # Its rows are the cycle's fold's: it takes every line the fold does.
     takes = CycleState.records
 
-    def __init__(self, session: Session, *, sink: StatusFn | None) -> None:
-        super().__init__(None, sink=sink)
-        self._stores = session.store
-        self._schema = session.bound_resolution.chain
-        self._display_tags = display_tags(self._schema)
+    def __init__(self, stores: Stores, hop: CycleHop) -> None:
+        self._stores, self._hop, self._campaigns = stores, hop, stores.campaigns
+        super().__init__(self._campaigns.layout(hop).readout, sink=None)
         # The round's opening, whose proposer and parent its population's table reads.
-        self._opened: ProposeOpened | None = None
-        self.measured_unit = session.backend_client.connector.measured_unit
+        self._proposing: ProposeOpened | None = None
         # Whether this launch reached its rounds (INIT seated them, or one closed): a stop before it reviews nothing.
         self._seated = False
         # The fold of `closed_rounds` over the statements it was read at.
         self._folded: tuple[tuple[RoundClosedRecord, ...], list[Round]] | None = None
         self._round_started_at: float | None = None
-        self._campaigns = session.store.campaigns
-        # The cycle it reads, bound at each opening.
-        self._session: Session | None = None
-        # Its index's one fold, bound at each opening: the election and a race speak in keys.
-        self._cycle: CycleState
 
-    @classmethod
-    def on_cycle(cls, session: Session, sink: Callable[[str], None] | None, parent: Projection | None) -> Projection:
-        """The line's one readout, opened on *session*'s cycle: a fork's continues its *parent*'s."""
-        header = [] if isinstance(parent, cls) else launch_header(session)
-        readout = parent if isinstance(parent, cls) else cls(session, sink=sink)
-        readout.open_readout(session)
-        for line in header:
-            readout._write(line)
-        return readout
+    @cached_property
+    def _says(self) -> bool:
+        """Whether this process says the cycle's lines: a run in another one says every line it reads, an outside
+        writer's too, so a second readout beside it would say one twice."""
+        held = self._campaigns.holder(self._hop)
+        return held is None or JobRegistry.attach(self._stores.jobs_dir).holds(held.job.job_id)
+
+    @cached_property
+    def _cycle(self) -> CycleState:
+        """Its index's one fold: the election and a race speak in keys."""
+        return LedgerIndex.of(self._campaigns.ledger(self._hop)).live(CycleState)
+
+    @cached_property
+    def _read(self) -> Resolution:
+        """Off the records, for what no line of a cycle moves: its chain and its connector."""
+        return resolved(self._stores, self._campaigns.campaign_cycle(self._hop))
 
     @property
-    def _bound(self) -> Session:
-        assert self._session is not None, "a readout reads the cycle it opened"
-        return self._session
+    def _basis(self) -> FoldBasis:
+        assert self._cycle.filed_basis is not None, "a walk's basis is filed before its first row"
+        return self._cycle.filed_basis
 
-    def open_readout(self, session: Session) -> None:
-        """A fork rebinds here; the file it leaves ends on the line naming the next one."""
-        cycle_dir = self._campaigns.cycle_dir(session.hop).absolute()
-        layout = CycleLayout(cycle_dir)
-        self._cycle = LedgerIndex.of(layout.ledger).live(CycleState)
-        path = layout.readout
+    def opened(self, said: Sequence[str], sink: StatusFn | None, parent: Projection | None) -> None:
+        """The file a fork leaves ends on the line naming the next one, which goes on from it."""
+        path = self._campaigns.layout(self._hop).readout.absolute()
         line = f"Readout: {short_form(path)} · {time.strftime('%Y-%m-%d %H:%M:%S')}"
-        self._write(line)
-        self._readout = path
-        self._session = session
-        self._mirror(line)
+        self._sink = sink
+        if isinstance(parent, ReadoutProjection):
+            self._sink, self._seated = parent._sink, parent._seated
+            self._proposing, self._round_started_at = parent._proposing, parent._round_started_at
+            parent._mirror(line)
+        for each in (line, *said):
+            self._write(each)
 
     def feed(self, record: CycleRecord) -> None:
         """The readout writes what the fold told of the line: a close the fold closed already is one
         line (`Narration.restates`), never a round's block."""
+        if not self._says:
+            return
         closed = record if isinstance(record, RoundClosedRecord) else None
         self._seated = self._seated or closed is not None
         self._said = []
@@ -267,16 +243,16 @@ class ReadoutProjection(CheckinReadout):
                 rendered = ""
             case ProposeOpened():
                 parent = self._closed_round(act.parent_round)
-                rendered = render_round_start(act, record.round, parent, self._schema)
-                self._opened = act
+                rendered = render_round_start(act, record.round, parent, self._read.chain)
+                self._proposing = act
                 self._round_started_at = time.monotonic()
             case ProposeClosed():
                 assert record.round is not None, "a population is its round's"
-                assert self._opened is not None, "a population closes the round its opening opened"
+                assert self._proposing is not None, "a population closes the round its opening opened"
                 rendered = render_population(
                     act,
                     record.round,
-                    proposer=self._opened.node,
+                    proposer=self._proposing.node,
                     held=self._cycle.standing.through(record.round),
                     arms=[arm.state for arm in self._arms(record.round).values()],
                 )
@@ -288,11 +264,11 @@ class ReadoutProjection(CheckinReadout):
             self._seated = True
         if (
             isinstance(act, InitClosed)
-            and (resolved := self._campaigns.read(self._bound.hop, RESOLVED_RUN)) is not None
-            and (resolved.standing_refusal is not None or resolved.panel_moved)
-            and (standing := self._campaigns.read(self._bound.hop, STANDING_ROSTER)) is not None
+            and (run := self._campaigns.read(self._hop, RESOLVED_RUN)) is not None
+            and (run.standing_refusal is not None or run.panel_moved)
+            and (standing := self._campaigns.read(self._hop, STANDING_ROSTER)) is not None
         ):
-            refused, cycle = resolved.standing_refusal, standing.cycle_id
+            refused, cycle = run.standing_refusal, standing.cycle_id
             said = (
                 f"the panel cycle {cycle} measured no longer resolves: {refused.message} · whether this run measures "
                 "what it measured is unknown · restore what it names, or start anew"
@@ -321,7 +297,7 @@ class ReadoutProjection(CheckinReadout):
     def _handle_run_phase(self, record: RunPhaseRecord) -> None:
         if record.spend is not None:
             # The stop's ledger, folded once: its line and its digest read one spend.
-            spent = self._campaigns.spend(self._bound.hop, LEDGER_SPEND).spend
+            spent = self._campaigns.spend(self._hop, LEDGER_SPEND).spend
             self._write(render_run_spend(record.spend, spent))
             self._stop_digest(spent)
         state = record.state
@@ -344,7 +320,7 @@ class ReadoutProjection(CheckinReadout):
             state.stop_reason,
             detail=state.detail,
             cause=None if paused is None else paused.cause,
-            bench=None if facts.bench is None else bench_said(facts.bench, self._bound.hop.campaign_id),
+            bench=None if facts.bench is None else bench_said(facts.bench, self._hop.campaign_id),
             error=facts.error,
         )
         ink = DIM if stop_reason_outcome(state.stop_reason) is StopOutcome.SUCCESS else YELLOW
@@ -355,7 +331,7 @@ class ReadoutProjection(CheckinReadout):
     def _stop_digest(self, spent: Spend[LineKey]) -> None:
         """What a stop reads off the cycle's ledger: its spend per bucket, each hold on the last
         scale, the optimizer's review and the hard samples."""
-        hop, config = self._bound.hop, cycle_config(self._stores, self._bound.at).config
+        hop, config = self._hop, self._config()
         for line in render_spend_breakdown(spent):
             self._write(f"{DIM}{line}{RESET}")
         # A run stopped before its origin closed has no round to review.
@@ -375,6 +351,9 @@ class ReadoutProjection(CheckinReadout):
         for line in render_hard_sample_heatmap(hard, queries, order, ranked):
             self._write(line)
 
+    def _config(self) -> CampaignConfig:
+        return cycle_config(self._stores, self._campaigns.campaign_cycle(self._hop)).config
+
     def _rounds(self) -> list[Round]:
         """The closed rounds, folded once per standing set: the stop's audits, clocks and hard samples
         read one fold, and a re-close folds again."""
@@ -382,14 +361,14 @@ class ReadoutProjection(CheckinReadout):
         held, rounds = self._folded or ((), None)
         if rounds is None or not (len(held) == len(stood) and all(map(operator.is_, held, stood, strict=True))):
             # Off the records, where a closed selection filed the values its evaluator binds.
-            evaluator = resolved(self._stores, self._bound.at).evaluator
-            rounds = closed_rounds(self._stores, self._bound.hop, evaluator)
+            evaluator = resolved(self._stores, self._campaigns.campaign_cycle(self._hop)).evaluator
+            rounds = closed_rounds(self._stores, self._hop, evaluator)
             self._folded = (stood, rounds)
         return rounds
 
     def _audits(self) -> list[RoundAudit | None]:
         """Each closed round's audit, read off the cycle's ledger."""
-        return round_audits(self._campaigns.cycle_dir(self._bound.hop), [r.round for r in self._rounds()])
+        return round_audits(self._campaigns.cycle_dir(self._hop), [r.round for r in self._rounds()])
 
     def _handle_pass_graded(self, record: PassGradedRecord) -> None:
         self._write(render_pass_graded(record))
@@ -401,7 +380,7 @@ class ReadoutProjection(CheckinReadout):
             self._write(line)
 
     def _handle_bench_scored(self, record: BenchScoredRecord) -> None:
-        self._write(said_line(bench_said(record.bench, self._bound.hop.campaign_id)))
+        self._write(said_line(bench_said(record.bench, self._hop.campaign_id)))
 
     def _handle_run_wiring(self, record: RunWiringRecord) -> None:
         if (drift := record.defaults_drift) is not None:
@@ -414,9 +393,8 @@ class ReadoutProjection(CheckinReadout):
 
     def _handle_sample_scored(self, record: SampleScoredRecord) -> None:
         result, at = record.result, "" if record.sample_idx is None else record.sample_idx + 1
-        prefix, tags = f"  [{at:>3}] ", self._display_tags
-        evaluator = self._bound.evaluator
-        self._write(fmt_query_result(record.position, result, evaluator, prefix=prefix, display_tags=tags))
+        prefix, tags = f"  [{at:>3}] ", display_tags(self._read.chain)
+        self._write(fmt_query_result(record.position, result, self._basis.evaluator, prefix=prefix, display_tags=tags))
 
     def _handle_arm(self, record: ArmRecord) -> None:
         state = record.state
@@ -446,7 +424,7 @@ class ReadoutProjection(CheckinReadout):
         label, total = scores.label, scores.position.total
         cut = isinstance(scores, Cut)
         # No reading yet: the election that pairs it against its reference has not run.
-        summary = individual_summary(scores, fold, caught, self._bound.basis, unit=self.measured_unit)
+        summary = individual_summary(scores, fold, caught, self._basis, unit=self._read.connector.measured_unit)
 
         self._write(f"  {_box_top(f'{label}/{total}', summary.tag, width=w)}")
         if summary.body_line:
@@ -474,7 +452,7 @@ class ReadoutProjection(CheckinReadout):
         self._round_started_at = None
         # Round 0 is the origin's read, no election's verdict.
         verdict = rn > 0
-        graded = self._bound.evaluator.facts
+        graded = self._basis.evaluator
         if verdict:
             self._write(
                 render_round_verdict(
@@ -502,19 +480,19 @@ class ReadoutProjection(CheckinReadout):
         if not verdict:
             for line in composite_lines(round_result.fold, self._cycle.formula, None):
                 self._write(_node_line(line))
-        if stats := render_round_stats(round_result, self._bound.basis):
+        if stats := render_round_stats(round_result, self._basis):
             for line in stats.split("\n"):
                 if line:
                     self._write(line)
         served = next(r for r in self._served() if r.round == rn)
         for line in render_round_block(served):
             self._write(line)
-        [audit] = round_audits(self._campaigns.cycle_dir(self._bound.hop), [rn])
+        [audit] = round_audits(self._campaigns.cycle_dir(self._hop), [rn])
         for line in render_round_repairs(audit):
             self._write(line)
         self._write(render_advance_status(election, standing.rounds_without_advance))
-        knobs = cycle_config(self._stores, self._bound.at).config.optimization
-        if (target := knobs.halt_at_fitness) is not None:
+        config = self._config()
+        if (target := config.optimization.halt_at_fitness) is not None:
             floor, reread = ceiling_floor(self._rounds())
             armed = "unarmed: no round re-read the adopted pick yet" if floor is None else f"{floor:.3f} bound"
             self._write(_node_line(f"Ceiling stop at {target:g}: {armed} ({reread} re-read cells)"))

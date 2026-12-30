@@ -4,7 +4,7 @@ from promptpotter.application.pipeline_resolve import drawn_partition, resolved
 from promptpotter.application.session import drawn_bank
 from promptpotter.domain.archive_row import FiledAnswer
 from promptpotter.domain.bank import Bank
-from promptpotter.domain.campaign import Campaign, CampaignCycle
+from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.command_kinds import MINT_FRESH, CommandKind, NextAct
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import MOVES_ROUNDS, CycleState
@@ -130,9 +130,9 @@ class RoundFileProjection(Projection):
     derives = "rounds/round_NNNN.json"
     takes = MOVES_ROUNDS
 
-    def __init__(self, stores: Stores, at: CampaignCycle) -> None:
-        self._stores, self._at, self._hop = stores, at, at.hop
-        self._layout = stores.campaigns.layout(at.hop)
+    def __init__(self, stores: Stores, hop: CycleHop) -> None:
+        self._stores, self._hop = stores, hop
+        self._layout = stores.campaigns.layout(hop)
         # Each round's file by the offset of the close it holds; `None` until the first sync.
         self._written: dict[int, int] | None = None
 
@@ -154,7 +154,7 @@ class RoundFileProjection(Projection):
         if not due:
             return
         # Off the records, as every outside reader: a criterion lock moves them, never a held session.
-        evaluator = resolved(self._stores, self._at).evaluator
+        evaluator = resolved(self._stores, self._stores.campaigns.campaign_cycle(self._hop)).evaluator
         for n in due:
             written[n] = landed[n]
             path = self._layout.round_file(n)

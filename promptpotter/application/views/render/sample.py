@@ -1,10 +1,9 @@
 from promptpotter.application.views.render.primitives import DIM, RESET, YELLOW, _step_tag
 from promptpotter.domain.bank import sample_tag
-from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.l4.inner_facts import series_reason_head
 from promptpotter.domain.l4.proxies import inner_facts_of, outer_proxies_of
 from promptpotter.domain.results_health import is_deprecated
-from promptpotter.domain.scoring import Grade, GradedCell, graded_answer, sample_status
+from promptpotter.domain.scoring import EvaluatorFacts, Grade, GradedCell, graded_answer, sample_status
 from promptpotter.domain.units import level_text
 
 
@@ -25,7 +24,7 @@ def _miss_tag(grade: Grade) -> str:
 
 
 def fmt_query_result(
-    position: int, cell: GradedCell, evaluator: Evaluator, *, prefix: str = "", display_tags: dict[str, str]
+    position: int, cell: GradedCell, evaluator: EvaluatorFacts, *, prefix: str = "", display_tags: dict[str, str]
 ) -> str:
     facts, grade = cell.facts, cell.grade
     cached = facts.cached

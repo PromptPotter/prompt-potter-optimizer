@@ -20,6 +20,7 @@ from promptpotter.domain.records.lineage import CycleSupersededRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.spend import Budget, CeilingMeter, HeldBudget
 from promptpotter.infrastructure.llm.spend_book import SpendBook
+from promptpotter.infrastructure.store.cycle_log import append, declare_ended, declare_stop
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import CycleBusyError, PotterError
@@ -59,9 +60,8 @@ class Opening:
         if exc is not None and stop is not None:
             end = run_end(exc)
             try:
-                self.stores.campaigns.declare_stop(
-                    stop, RunPhaseRecord.stop(end.reason, cause=end.cause, detail=end.detail), error=end.error
-                )
+                said = RunPhaseRecord.stop(end.reason, cause=end.cause, detail=end.detail)
+                declare_stop(self.stores, stop, said, error=end.error)
             except Exception as fault:  # noqa: BLE001 -- it never masks *exc*, which its caller re-raises
                 undone = f"cycle {stop.cycle_id}'s stop was not declared ({fault!r})"
         self.job_registry.release(self.job_id, exc or self.refused, undone=undone)
@@ -180,10 +180,10 @@ def supersede_parent(stores: Stores, fork: CycleHop) -> None:
     """A fork's take, its second record: a superseding fork leaves its parent behind, ended where
     nothing ended it; an offshoot leaves its parent as it stands, running or not."""
     if (parent := _left_behind(stores, fork)) is not None:
-        stores.campaigns.append(parent, CycleSupersededRecord(successor_cycle_id=fork.cycle_id))
+        append(stores, parent, CycleSupersededRecord(successor_cycle_id=fork.cycle_id))
         # A producer still on the parent declares its own stop.
         if stores.campaigns.holder(parent) is None:
-            stores.campaigns.declare_ended(parent, StopReason.REBASED)
+            declare_ended(stores, parent, StopReason.REBASED)
 
 
 def untaken_parent(stores: Stores, hop: CycleHop) -> CycleHop | None:

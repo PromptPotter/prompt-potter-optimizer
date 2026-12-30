@@ -15,6 +15,7 @@ from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store import campaign_store as campaign_store_module
 from promptpotter.infrastructure.store.account_spend import account_bill, campaign_spend
 from promptpotter.infrastructure.store.account_trail import bank_before_removal
+from promptpotter.infrastructure.store.cycle_log import mint_cycle
 from promptpotter.infrastructure.store.io import rmtree_robust
 from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.stores import Stores
@@ -101,7 +102,7 @@ def test_deleting_a_spent_stub_fork_keeps_its_money_on_the_account_and_the_ceili
     # An L4 campaign: its own send, and its inner run's, spawned by its bench pass on the inner tree it owns,
     # which its bill counts and what its search spent leaves out.
     outer = CycleHop(campaign_id="outer__000001", cycle_id="c0")
-    stores.campaigns.mint_cycle(outer)
+    mint_cycle(stores, outer)
     inner = minted_inner_tree(stores, outer.campaign_id, outer.cycle_id)
     outer_ledger = CycleEventLog.open(CycleDir(stores.campaigns.cycle_dir(outer)))
     outer_book = spend_book(1.0, meters="incurred", metered_on=outer_ledger.path)
