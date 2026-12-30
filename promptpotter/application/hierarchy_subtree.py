@@ -3,7 +3,7 @@
 A fork IS a cycle, hung off the candidate it was cut from; status is derived after every line resolves.
 """
 
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import InitVar, dataclass, field
 from functools import cached_property, partial
 from typing import Literal, NamedTuple
@@ -113,36 +113,6 @@ def line_through(line: Sequence[MainLineStep], address: str) -> list[MainLineSte
     return list(line[: next(i for i, step in enumerate(line) if address in step.candidates) + 1])
 
 
-class Walked[T](NamedTuple):
-    """One measurement as a candidate's descent reads it."""
-
-    of: T
-    individual: str
-    round: int
-    invalid: bool
-    # The reader's line holds it; it was read in the reader's own cycle.
-    on_line: bool
-    own_cycle: bool
-
-
-def measured_before[T](rounds: Iterable[int], walked: Iterable[Walked[T]]) -> dict[int, dict[str, T]]:
-    """Per round of *rounds*, each individual's newest measurement in a round before it: one on the
-    reader's line over one off it, then the later round, then one read in the reader's cycle; an
-    invalid copy measured nothing. One sort, one sweep up the rounds."""
-    kept = sorted((w for w in walked if not w.invalid), key=lambda w: w.round)
-    latest: dict[str, tuple[tuple[bool, int, bool], T]] = {}
-    out: dict[int, dict[str, T]] = {}
-    i = 0
-    for r in sorted(set(rounds)):
-        while i < len(kept) and (w := kept[i]).round < r:
-            i += 1
-            rank = (w.on_line, w.round, w.own_cycle)
-            if w.individual not in latest or rank >= latest[w.individual][0]:
-                latest[w.individual] = (rank, w.of)
-        out[r] = {individual: of for individual, (_, of) in latest.items()}
-    return out
-
-
 def inner_host[C](spawned: SpawnedBy | None, ran: Mapping[tuple[int, ArmKey], C] | None) -> C | None:
     """The candidate an inner run hangs on: the arm its latest seat measures, looked up on the *ran* of the cycle whose
     inner tree holds it (None where that cycle is not listed), never searched for."""
@@ -226,31 +196,31 @@ def _label(arm: CycleArm) -> str:
 
 
 def _descents(everyone: list[_Candidate]) -> None:
-    """Every candidate's descent, over what its read measured before its round: one fold per read."""
-    by_read: dict[int, list[_Candidate]] = {}
+    """Every candidate's descent, off the copies of its own parents; an invalid copy measured nothing."""
+    copies: dict[str, list[_Candidate]] = {}
+    for c in reversed(everyone):
+        if not c.arm.state.invalid:
+            copies.setdefault(c.individual.id, []).append(c)
     for c in everyone:
-        by_read.setdefault(id(c.read_in), []).append(c)
-    for group in by_read.values():
-        line = group[0].read_in
-        walked = (
-            Walked(x, x.individual.id, x.round, x.arm.state.invalid, line.holds(x), x.read_in.cycle is line.cycle)
-            for x in everyone
-        )
-        earlier = measured_before((c.round for c in group), walked)
-        for c in group:
-            _descent(c, earlier[c.round])
+        _descent(c, *(_measured_before(c, copies.get(i, ())) for i in c.individual.lineage.parent_ids[:2]))
 
 
-def _descent(c: _Candidate, earlier: dict[str, _Candidate]) -> None:
+def _measured_before(c: _Candidate, copies: Sequence[_Candidate]) -> _Candidate | None:
+    """The newest of an individual's *copies*, last listed first, measured before *c*'s round: one on *c*'s line over
+    one off it, then the later round, then one read in its cycle."""
+    line = c.read_in
+    earlier = (x for x in copies if x.round < c.round)
+    return max(earlier, key=lambda x: (line.holds(x), x.round, x.read_in.cycle is line.cycle), default=None)
+
+
+def _descent(c: _Candidate, parent: _Candidate | None = None, donor: _Candidate | None = None) -> None:
     """The candidate *c* descends from: its main (first parent), its donor (second), the loci the donor gave,
     and its gene sources as its round's proposal filed them (`GeneSourcesRecord`): nothing is matched here."""
-    parent_ids = c.individual.lineage.parent_ids
-    parent = earlier.get(parent_ids[0]) if parent_ids else None
     c.descends_from = parent
     if parent is None:
         c.gene_sources = []
         return
-    c.donor = earlier.get(parent_ids[1]) if len(parent_ids) > 1 else None
+    c.donor = donor
     if c.donor is not None:
         gave = donated_loci(c.individual, candidate_delta(c.individual, parent.individual))
         c.donor_note = f"donor {c.donor.label} gave {', '.join(gave) if gave else 'no locus verbatim'}"
