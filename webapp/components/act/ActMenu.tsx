@@ -1,9 +1,9 @@
 import { Fragment, useId, useState, type ReactNode } from "react";
-import { commands, read } from "@/lib/api";
+import { commands } from "@/lib/api";
 import type { Act, BrowserKind } from "@/lib/api/types";
 import type { CommandFailure } from "@/lib/hooks/useCommand";
 import { useLaunch } from "@/lib/hooks/useLaunch";
-import { readyData, useRead } from "@/lib/hooks/useRead";
+import { navigate } from "@/lib/state/workspace";
 import {
   Button,
   Chip,
@@ -16,8 +16,6 @@ import {
   MenuItem,
   MenuRadioGroup,
   MenuSep,
-  ReadState,
-  Said,
   Switch,
   Term,
 } from "@/components/ui";
@@ -48,20 +46,25 @@ function bodyOf(act: Act, answers: Answers): Body {
 interface Host {
   subject: string | null;
   onRemoved?: () => void;
-  onStarted?: (cycle: string) => void;
 }
 
 /** THE sender of a served act, with its dialog, which stands until its press lands: a refusal is said in it, and a
- * second press meets the first. An answer is the act's it was made on: another act paints none of it. */
-function useActs({ subject, onRemoved, onStarted }: Host) {
-  const launch = useLaunch<Act["kind"]>("act", subject, onStarted);
+ * second press meets the first. An answer is the act's it was made on: another act paints none of it. The view moves
+ * onto a draft an act opened, where Start is. */
+function useActs({ subject, onRemoved }: Host) {
+  const launch = useLaunch<Act["kind"]>("act", subject);
   // The dialog is the subject's it was pressed on: another subject reads it closed.
   const [open, setOpen] = useState<{ act: Act; on: string | null } | null>(null);
   const [landed, setLanded] = useState<{ on: string; said: string | undefined } | null>(null);
   const send = (act: Act, body: Body) => {
-    const post = commands[act.kind as BrowserKind] as (sent: never) => Promise<{ command_id: string; said?: string }>;
+    const post = commands[act.kind as BrowserKind] as (sent: never) => Promise<{
+      command_id: string;
+      said?: string;
+      draft_id?: string;
+    }>;
     setLanded(null);
-    void launch.send(act.kind, () => post(body as never), ({ said }) => {
+    void launch.send(act.kind, () => post(body as never), ({ said, draft_id: draftId }) => {
+      if (draftId) navigate({ draftId });
       setOpen(null);
       setLanded({ on: JSON.stringify([act.kind, act.sends]), said });
       if (act.removes) onRemoved?.();
@@ -249,12 +252,9 @@ function ActDialog({ act, subject, busy, failure, onClose, onSend }: {
   onClose: () => void;
   onSend: (body: Body) => void;
 }) {
-  const { asks, priced_by: pricedBy } = act;
   const form = useId();
   const [answers, setAnswers] = useState<Answers>({});
-  const body = bodyOf(act, answers);
-  const price = useRead(pricedBy && read(pricedBy, {}, body as never));
-  const asked = asks.map((ask) => ({
+  const asked = act.asks.map((ask) => ({
     ...ask,
     value: answers[ask.field] ?? ask.value,
     set: (value: Asked["value"]) => setAnswers((a) => ({ ...a, [ask.field]: value })),
@@ -267,12 +267,7 @@ function ActDialog({ act, subject, busy, failure, onClose, onSend }: {
       footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button
-            variant={act.removes ? "danger" : "primary"}
-            type="submit"
-            form={form}
-            disabled={busy || (pricedBy !== null && !readyData(price)?.press)}
-          >
+          <Button variant={act.removes ? "danger" : "primary"} type="submit" form={form} disabled={busy}>
             {act.button}
           </Button>
         </>
@@ -292,7 +287,7 @@ function ActDialog({ act, subject, busy, failure, onClose, onSend }: {
         id={form}
         onSubmit={(e) => {
           e.preventDefault();
-          onSend((readyData(price)?.press as Body | undefined) ?? body);
+          onSend(bodyOf(act, answers));
         }}
       >
         {asked.map(({ field, label, value, set, required, placeholder }) => {
@@ -301,22 +296,12 @@ function ActDialog({ act, subject, busy, failure, onClose, onSend }: {
           return (
             <label key={field} className="stack-4">
               <span>{label}</span>
-              {pricedBy ? (
-                // A price is asked of a name whole, never per keystroke.
-                <CommitInput {...box} onCommit={set} />
-              ) : (
-                <input {...box} onChange={(e) => set(e.target.value)} />
-              )}
+              <input {...box} onChange={(e) => set(e.target.value)} />
             </label>
           );
         })}
       </form>
       <p className="act-note">{subject}</p>
-      {pricedBy && (
-        <ReadState read={price} subject="what it may cost" className="mech-empty">
-          {(start) => (start.refusal ? <Said tone="warn" label={start.refusal.message} /> : <p>{start.costs}</p>)}
-        </ReadState>
-      )}
       <FailureLine failure={failure} />
     </Dialog>
   );

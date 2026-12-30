@@ -60,16 +60,10 @@ function EntryList({ open }: { open: boolean }) {
   const follow = useThreadFollow();
   const drafts = useRegistry().unstarted;
   // What a fresh campaign starts from, read only while the list is on screen: a run viewed never
-  // waits on, or polls, either. The open check-ins are the registry's unstarted campaigns.
+  // waits on, or polls, them. The open check-ins are the registry's unstarted campaigns.
   const datasets = useRead(read("datasets"));
-  const origins = useRead(read("origins"));
   const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? "" : "s"}`;
-  const originList = readyData(origins);
-  const datasetList = readyData(datasets);
-  const counts =
-    originList && datasetList
-      ? `${count(originList.origins.length, "origin")} · ${count(datasetList.datasets.length, "dataset")}`
-      : "origins and datasets";
+  const listed = readyData(datasets)?.datasets;
   return (
     <details
       open={open}
@@ -80,9 +74,9 @@ function EntryList({ open }: { open: boolean }) {
       <summary>
         Start a campaign —{" "}
         {drafts.length > 0 ? `${count(drafts.length, "open check-in")} · ` : ""}
-        {counts}
+        {listed ? count(listed.length, "dataset") : "datasets"}
       </summary>
-      <DatasetPickList drafts={drafts} datasets={datasets} origins={origins} />
+      <DatasetPickList drafts={drafts} datasets={datasets} />
     </details>
   );
 }

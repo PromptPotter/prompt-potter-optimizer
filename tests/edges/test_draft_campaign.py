@@ -13,6 +13,7 @@ from promptpotter.application.initialization import mint as init_mint
 from promptpotter.application.pipeline_resolve import draft_pipeline, draft_source, source_served
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.bench import DatasetSplit, partition_bank
+from promptpotter.domain.command_payloads import OpenDatasetDraftPayload
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_FILE
 from promptpotter.infrastructure.store.stores import Stores
 
@@ -30,7 +31,8 @@ def test_the_check_in_model_reads_no_held_out_row_and_inits_on_the_pipeline_chec
         encoding="utf-8",
     )
 
-    cut = asyncio.run(ingest.draft_from_dataset(stores=built_stores, dataset_name="heldout"))
+    asked = OpenDatasetDraftPayload(dataset_name="heldout")
+    cut = asyncio.run(ingest.draft_from_dataset(built_stores, asked, "opening"))
     draft = owned_draft(built_stores, cut.draft_id)
     served = asyncio.run(source_served(built_stores, draft_source(built_stores, draft)))
     pipeline = draft_pipeline(built_stores, draft, served)
