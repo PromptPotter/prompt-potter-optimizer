@@ -58,18 +58,6 @@ def dataset_campaign_block(dataset: DatasetDefinition) -> dict[str, Any]:
     return fold_layers(CAMPAIGN_RULE, dataset.campaign_layers).document
 
 
-def campaign_file_block(path: Path) -> dict[str, Any]:
-    """A definition FILE's own ``campaign`` section, laid over nothing; a file holding none is refused, never empty."""
-    if (parsed := read_file(path, lambda raw: parse_yaml(raw) or {}, FileKind.STORED_CONFIG)) is None:
-        raise OperatorInputError(f"there is no file {str(path)!r}")
-    if "campaign" not in parsed:
-        raise FileUnreadableError(FileKind.STORED_CONFIG, path=str(path), reason="it has no `campaign` section")
-    block = parsed["campaign"]
-    if not isinstance(block, dict):
-        raise FileUnreadableError(FileKind.STORED_CONFIG, path=str(path), reason="`campaign` must be a mapping")
-    return block
-
-
 def validated_campaign_config(block: Mapping[str, Any], *, path: Path) -> CampaignConfig:
     try:
         return CampaignConfig.model_validate(block)

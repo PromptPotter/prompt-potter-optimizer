@@ -433,8 +433,8 @@ def bench_said(bench: BenchScore, campaign_id: str) -> Said:
             tone="quiet",
             label=f"bench {own.graded_parts.part(BENCH_HEADLINE)}",
             value=" → ".join("—" if r.level is None else r.level.point for r in (own, pick)),
-            sub=f"lift {' · '.join(lifts) or '—'}",
-            detail=f"origin → {pick.graded_text}, {pick.n} of {bench.bench_size} held-out rows",
+            sub="the start prompt and the winner, both asked rows the search never saw",
+            detail=f"lift {' · '.join(lifts) or '—'}; origin → {pick.graded_text}, {pick.n} of {bench.bench_size} rows",
         )
     refused = "" if bench.refusal is None else PASS_REFUSAL_INFO[bench.refusal]
     ask = f"`python -m promptpotter {held_out_command(campaign_id)}`"

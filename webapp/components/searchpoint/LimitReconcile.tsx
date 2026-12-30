@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { RunLimitOverrides } from "@/lib/api";
 import { CAP_AXIS_INFO, type Refusal } from "@/lib/api/types";
 import { budgetAxis } from "@/lib/derivations";
@@ -23,6 +24,8 @@ export function LimitReconcile({
   onChange: (limits: RunLimitOverrides) => void;
 }) {
   const { dash } = useDashboard(address);
+  // Each box as typed, so a press beside it meets the offer for what it shows.
+  const [typed, setTyped] = useState<Record<string, string>>({});
   const left = dash?.fork_remainder ?? null;
   const rl = dash?.run_limits ?? null;
   const declared = rl?.optimizer ?? [];
@@ -38,16 +41,18 @@ export function LimitReconcile({
 
   const ph = (v: number | "unbounded" | null | undefined) => String(v ?? "inherit");
   // Blank names nothing, so the axis inherits the parent's.
-  const box = (path: string[], label: string, held: unknown, placeholder: string, spec: CapBounds & { scale: number }) => (
+  const box = (path: string[], label: string, placeholder: string, spec: CapBounds & { scale: number }) => (
     <CommitInput
       {...numberInput(spec)}
       className="limit-input"
-      value={typeof held === "number" ? String(held / spec.scale) : ""}
+      value={typed[label] ?? ""}
+      asTyped
       refusal={capRefusal(spec)}
       placeholder={placeholder}
       aria-label={`Fork ${label}`}
-      onCommit={(typed) => {
-        const cap = parseCapIn(typed, spec);
+      onCommit={(text) => {
+        const cap = parseCapIn(text, spec);
+        setTyped((boxes) => ({ ...boxes, [label]: text }));
         onChange(setIn(limits, path, "value" in cap ? cap.value : null));
       }}
     />
@@ -59,7 +64,7 @@ export function LimitReconcile({
 
       <label className="limit-row">
         <span className="text-dim-sm">{ROUNDS.title}</span>
-        {box(["budget", "rounds"], ROUNDS.title.toLowerCase(), limits.budget?.rounds, ph(left?.rounds), ROUNDS)}
+        {box(["budget", "rounds"], ROUNDS.title.toLowerCase(), ph(left?.rounds), ROUNDS)}
         <small className="limit-note">
           {left?.parent_rounds != null
             ? `${left.rounds_closed} of ${left.parent_rounds} used — blank runs the rest from R1`
@@ -72,7 +77,6 @@ export function LimitReconcile({
         {box(
           ["budget", "wall_clock_s"],
           `${WALL_CLOCK.title.toLowerCase()} in ${WALL_CLOCK.unit}`,
-          limits.budget?.wall_clock_s,
           ph(parentWallClock === null ? null : parentWallClock / WALL_CLOCK.scale),
           WALL_CLOCK,
         )}
@@ -90,7 +94,6 @@ export function LimitReconcile({
             box(
               ["budget", axis],
               `${CAP_AXIS_INFO[axis].title.toLowerCase()} in ${CAP_AXIS_INFO[axis].unit}`,
-              limits.budget?.[axis],
               ph(rl && budgetAxis(rl.budget, axis)),
               CAP_AXIS_INFO[axis],
             )}
@@ -112,7 +115,6 @@ export function LimitReconcile({
                 {box(
                   ["nodes", l.node, "config", l.knob],
                   l.label,
-                  limits.nodes?.[l.node]?.config?.[l.knob],
                   ph(l.value),
                   l.integer ? { integer: true, scale: 1 } : { maximum: 1, scale: 1 },
                 )}

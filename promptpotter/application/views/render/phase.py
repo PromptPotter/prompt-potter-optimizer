@@ -25,6 +25,7 @@ from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CyclePayload
 from promptpotter.domain.cycle_result import CycleFinal
 from promptpotter.domain.dashboard_rows import ServedRound
+from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.paired_reading import CoverageState, ReadPair, level_said
 from promptpotter.domain.phases import STOP_REASON_INFO, PauseCause, StopOutcome, StopReason, stop_said
 from promptpotter.domain.pipeline_schema import PipelineSchema
@@ -144,7 +145,7 @@ def round_verdict_basis(round_result: Round) -> list[str]:
     return lines
 
 
-def render_round_stats(round_result: RoundClosedRecord) -> str:
+def render_round_stats(round_result: RoundClosedRecord, basis: FoldBasis) -> str:
     fold = round_result.fold
     # The arm it ended on, else the scoreboard's first panel row, never a private argmax that can star another.
     panel = (row.reading for row in round_result.ranked() if row.reading.arm.key in round_result.proposed)
@@ -172,7 +173,7 @@ def render_round_stats(round_result: RoundClosedRecord) -> str:
     if fold is not None and fold.degraded and fold.walked:
         lines.append(_node_line(f"Degradation: {fold.degraded / fold.walked:.0%}"))
     if fold is not None:
-        lines += map(_node_line, level_lines(fold))
+        lines += map(_node_line, level_lines(fold, basis))
     return "\n".join(lines)
 
 

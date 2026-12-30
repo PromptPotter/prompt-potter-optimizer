@@ -438,7 +438,7 @@ class ReadoutProjection(CheckinReadout):
         label, total = scores.label, scores.position.total
         cut = isinstance(scores, Cut)
         # No reading yet: the election that pairs it against its reference has not run.
-        summary = individual_summary(scores, fold, caught, unit=self.measured_unit)
+        summary = individual_summary(scores, fold, caught, self._bound.basis, unit=self.measured_unit)
 
         self._write(f"  {_box_top(f'{label}/{total}', summary.tag, width=w)}")
         if summary.body_line:
@@ -494,7 +494,7 @@ class ReadoutProjection(CheckinReadout):
         if not verdict:
             for line in composite_lines(round_result.fold, self._cycle.formula, None):
                 self._write(_node_line(line))
-        if stats := render_round_stats(round_result):
+        if stats := render_round_stats(round_result, self._bound.basis):
             for line in stats.split("\n"):
                 if line:
                     self._write(line)

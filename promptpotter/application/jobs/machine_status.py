@@ -63,6 +63,7 @@ class MachineQueueEntry(StrictModel):
 
     job_id: str
     what: str = Field(description=_WHAT_DOC)
+    cycle: CycleHop | None = Field(description="The cycle it will run; null where its lines name none.")
     mine: bool = Field(description="The CALLER asked it, so the caller may withdraw it (`cancel-queued`).")
     created_at: str
     position: int = Field(description="1-based place in the machine-wide drain order now, not a countdown.")
@@ -197,7 +198,9 @@ def machine_status(jobs: JobRegistry, *, identity: IdentityContext) -> MachineSt
     promised = sum(job.person_launch and job.user_id == account for job in jobs.placed())
     workspace = tenant_workspace(jobs.jobs_dir.parent / PROJECTS_DIR, str(identity.tenant_id))
     queue = [
-        MachineQueueEntry(job_id=job.job_id, what=job.what, mine=mine, created_at=job.created_at, position=index)
+        MachineQueueEntry(
+            job_id=job.job_id, what=job.what, cycle=job.hop, mine=mine, created_at=job.created_at, position=index
+        )
         for index, job in enumerate(order, 1)
         if (mine := job.principal_id == principal_id) or sees_all
     ]
