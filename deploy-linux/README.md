@@ -58,7 +58,7 @@ channel is the mark** — it is masked and painted with `currentColor`, so artwo
 cannot tint; the tab icon is **two files**, because a raster cannot carry the light/dark media query
 internally; and the app icon must stay **opaque**, because a launcher composites it onto a ground you do
 not control. **Do not wrap the mark in a circle** to make one file survive both themes — the tab pair is
-what solves that. `SurfaceFavicon.tsx`'s gold/ink tab grounds have no override yet, so a distributor's tab
+what solves that. `UnitMark.tsx`'s gold/ink tab grounds have no override yet, so a distributor's tab
 still says *which install* this is in our colours. Why each constraint exists →
 [`promptpotter-web/BRAND.md`](../../promptpotter-web/BRAND.md) § Replacing the mark.
 
