@@ -91,6 +91,7 @@ from promptpotter.domain.records.run_phase import ArmsGate, Ended, ErrorRecord, 
 from promptpotter.domain.records.run_wiring import (
     BenchOpenFold,
     EvaluatorBoundRecord,
+    PayersRecord,
     ResolvedRunRecord,
     RunWiringRecord,
 )
@@ -108,7 +109,7 @@ from promptpotter.shared.measurement_context import MeasurementRole
 
 class _RunLimitsFold:
     """The limits patched in order of arrival, ``None`` before the first wiring; the campaign's
-    ceiling is on the account's book (`CampaignStore.read_ceiling`). ``standing`` is the patches
+    ceiling is on the account's book (`CampaignStore.read_campaign_ceiling`). ``standing`` is the patches
     alone, which no wiring resets: no record stands no axis, which the empty record says."""
 
     def __init__(self) -> None:
@@ -116,16 +117,12 @@ class _RunLimitsFold:
         self.standing = StandingBudgetRecord()
 
     def feed(self, record: RunWiringRecord | StandingBudgetRecord) -> None:
-        held = self._held
         if isinstance(record, RunWiringRecord):
-            limits = record.optimizer_limits
-            self._held = RunLimits(budget=record.budget, overshoot=held.overshoot, optimizer=limits)
+            self._held = RunLimits(budget=record.budget, optimizer=record.optimizer_limits)
             self._wired = True
             return
         self.standing = self.standing.over(record)
-        over = record.overshoot if "overshoot" in record.model_fields_set else held.overshoot
-        budget = held.budget.over(record.budget)
-        self._held = RunLimits(budget=budget, overshoot=over, optimizer=held.optimizer)
+        self._held = RunLimits(budget=self._held.budget.over(record.budget), optimizer=self._held.optimizer)
 
     def value(self) -> RunLimits | None:
         return self._held if self._wired else None
@@ -1352,6 +1349,7 @@ CYCLE_FOLDS = (
     LastOf(RunPhaseRecord),
     LastOf(RunWiringRecord),
     LastOf(EvaluatorBoundRecord),
+    LastOf(PayersRecord),
     LastOf(ResolvedRunRecord),
     LedgerClock,
     EachOf(ArmActRecord),

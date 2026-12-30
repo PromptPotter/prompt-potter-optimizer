@@ -9,7 +9,7 @@ from pydantic import SecretStr
 from rules.security_values import _seal_refuses
 
 from edges.security_world import _who
-from promptpotter.application.account import put_account_key, remove_account_key, sign_in
+from promptpotter.application.account import remove_account_key, sign_in
 from promptpotter.config.settings import settings
 from promptpotter.infrastructure.identity import sealing
 from promptpotter.infrastructure.store.io import write_bytes, write_json
@@ -19,8 +19,8 @@ def test_a_held_key_opens_only_in_its_own_slot_account_and_whole_file_under_a_32
     # Read as keys, each of these bills a key its account never held, or a stranger's.
     owner, other = workspace(_who("owner-1")), workspace(_who("other-1"))
     for stores in (owner, other):
-        put_account_key(stores, "openai", SecretStr("sk-openai-0123456789"))
-        put_account_key(stores, "groq", SecretStr("sk-groq-0123456789ab"))
+        stores.api_keys.put("openai", SecretStr("sk-openai-0123456789"))
+        stores.api_keys.put("groq", SecretStr("sk-groq-0123456789ab"))
     held, theirs = owner.api_keys.path.read_bytes(), other.api_keys.path.read_bytes()
     assert b"sk-openai" not in held, "a held key rests in clear"
     doc = json.loads(held)
@@ -51,14 +51,14 @@ def test_a_lost_box_key_is_never_replaced_while_a_seal_waits_and_an_account_can_
     # A key made anew would leave every account sealed under the lost one; one read as "no keys"
     # would bill the host's for the account's sends.
     owner, newcomer = workspace(_who("owner-1")), workspace(_who("new-1"))
-    put_account_key(owner, "openai", SecretStr("sk-openai-0123456789"))
+    owner.api_keys.put("openai", SecretStr("sk-openai-0123456789"))
     owner.api_keys.box_key.unlink()
     assert _seal_refuses(owner.api_keys.load), "a key no box key opens read as none held"
-    assert _seal_refuses(lambda: put_account_key(newcomer, "groq", SecretStr("sk-groq-0123456789ab")))
+    assert _seal_refuses(lambda: newcomer.api_keys.put("groq", SecretStr("sk-groq-0123456789ab")))
     assert not owner.api_keys.box_key.exists(), "a lost box key was replaced"
     # Refused `api_key_not_held` where it dropped none: the account can drop a key it lost.
-    assert remove_account_key(owner, "openai").provider == "openai"
-    put_account_key(newcomer, "groq", SecretStr("sk-groq-0123456789ab"))
+    assert remove_account_key(owner, "openai").key == "openai"
+    newcomer.api_keys.put("groq", SecretStr("sk-groq-0123456789ab"))
     assert newcomer.api_keys.load()["groq"].secret.get_secret_value() == "sk-groq-0123456789ab"
     monkeypatch.setattr(settings, "BOX_KEY_FILE", str(fact_root().home / "identity" / "box.key"))
     assert _seal_refuses(newcomer.api_keys.load), "a box key inside the data root was read"

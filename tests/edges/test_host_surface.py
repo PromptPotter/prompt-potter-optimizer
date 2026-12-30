@@ -53,7 +53,7 @@ async def test_a_caller_without_the_rung_is_refused_at_the_dispatchers_gate_what
 
     cancel = CommandCall(CancelPayload(command_id=minted.command_id), door=Door.API)
     host, ada = workspace(), _uploader("ada")
-    held_from_hosts = SetApiKeyPayload(provider="openrouter", secret=SecretStr("sk-host-aaaa"))
+    held_from_hosts = SetApiKeyPayload(key="openrouter", secret=SecretStr("sk-host-aaaa"))
     for row, sender, call, refused, code in (
         ("a host's kind its press keeps from hosts", await host_dispatcher(host), CommandCall(held_from_hosts, door=Door.HOST), BadRequestError, None),
         ("the host's administration at the API", CommandDispatcher(host), CommandCall(BlockEmailPayload(email="eve@x.com"), door=Door.API), PayloadInvalidError, "administered_by_host"),
@@ -75,7 +75,7 @@ def test_a_sign_ins_next_account_opens_on_what_the_coupon_had_paid_for_its_last(
         stores.charges.file(Hold.account(call, Budget(usd=0.1, tokens=5), parent=None))
         stores.charges.settle(call, "host", [(priced(cost), 5)])
     paid = stores.charges.folded.coupon_spent
-    assert (paid.reported_usd, paid.held_usd, paid.tokens) == (0.2, 0.1, 10)
+    assert (paid.reported_usd, paid.unreported.usd, paid.tokens) == (0.2, 0.1, 10)
     for _ in range(2):
         delete_account(stores.root, "person-1", actor="host")
         sign_in(stores, device=None)

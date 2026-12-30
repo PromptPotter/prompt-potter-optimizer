@@ -21,6 +21,7 @@ from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_standing import RunStanding
 from promptpotter.domain.said import Said, Tone
 from promptpotter.domain.scoring import GradedParts
+from promptpotter.domain.spend import key_said
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.errors import ActValue
 from promptpotter.shared.worded import Worded
@@ -140,8 +141,11 @@ class RunAdmission(FrozenModel):
         return action in CommandKind.START_RUN.run_actions
 
     @classmethod
-    def of(cls, run: RunState, *, launch_refusal: Refusal | None, filable: tuple[CommandKind, ...]) -> RunAdmission:
-        """Read only through `admission.py::admissions`: a verb either input refuses is not offered."""
+    def of(
+        cls, run: RunState, *, launch_refusal: Refusal | None, keys: Mapping[str, str], filable: tuple[CommandKind, ...]
+    ) -> RunAdmission:
+        """Read only through `admission.py::admissions`: a verb either input refuses is not offered. *keys*, the others
+        its launch is offered on, are said by the verb and sent by its press."""
         info = RUN_PHASE_INFO[run.run_phase]
         pausing = info.action == "pause"
         # The phase's verb is refused by the def its handler raises, read whole.
@@ -172,11 +176,13 @@ class RunAdmission(FrozenModel):
         if ended is not None and says is not None and _said(ended) == _said(says):
             # The last claim's end the offer's own refusal says is said once, by the offer, at every door.
             ended = None
+        paid = {"keys": dict[str, ActValue](keys)} if offers and keys else {}
+        on = f" on {', '.join(dict.fromkeys(map(key_said, keys.values())))}" if paid else ""
         return cls(
             offers=offers,
-            label=offers and RUN_ACTION_WORDS[offers],
+            label=offers and f"{RUN_ACTION_WORDS[offers]}{on}",
             refusal=refusal,
-            payload={} if pausing else {k: v for act in acts for k, v in act.payload.items()},
+            payload={} if pausing else {k: v for act in acts for k, v in act.payload.items()} | paid,
             stop_acts=acts,
             refused_with=ended and Refusal(**{**dict(ended), "next_acts": acts_filed(ended.next_acts, filable)}),
         )

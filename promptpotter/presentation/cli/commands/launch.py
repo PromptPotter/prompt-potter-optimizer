@@ -140,9 +140,9 @@ async def _launch(
 
 async def _in_line(dispatcher: CommandDispatcher, launch: LaunchedJob) -> CommandResult:
     status = await asyncio.to_thread(machine_status, dispatcher.job_registry, identity=dispatcher.stores.identity)
-    lines = [] if status.notice is None else [said_text(status.notice)]
+    lines = [said_text(entry.said) for entry in status.queue if entry.job_id == launch.job_id]
     lines.append(
-        f"Queued as job {launch.job_id}: it starts in its own process when a slot frees. "
+        f"Queued as job {launch.job_id}: it starts in its own process at its turn. "
         f"Withdraw it: python -m promptpotter cancel-queued {launch.job_id}"
     )
     return CommandResult(data=launch.model_dump(mode="json"), human="\n".join(lines))
@@ -503,7 +503,8 @@ def _payload(args: argparse.Namespace, hop: CycleHop) -> StartRunPayload | ForkC
     if args.step_rounds is not None:
         shared["step_rounds"] = args.step_rounds
     if args.rewind_to_round is None and not args.sets:
-        return OperatorInputError.validating(StartRunPayload, shared)
+        return OperatorInputError.validating(StartRunPayload, {**shared, "keys": dict(set_pairs(args.keys))})
+    args.sets = [*args.sets, *(f"config.keys.{pair}" for pair in args.keys)]
     fork = {
         "round": args.rewind_to_round or 0,
         "keep_rounds": args.rewind_to_round is not None,

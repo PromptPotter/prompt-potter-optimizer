@@ -16,12 +16,13 @@ from promptpotter.domain.pipeline_params import NODES_PATH, PipelineParams
 from promptpotter.domain.pipeline_schema import ParamLayer
 from promptpotter.domain.pool import PoolEntry
 from promptpotter.domain.records.lineage import CutRead, CycleStart
-from promptpotter.domain.records.run_wiring import EvaluatorBoundRecord
+from promptpotter.domain.records.run_wiring import EvaluatorBoundRecord, PayersRecord
 from promptpotter.domain.strict_model import FrozenModel
 
 
 class LaidSpan(FrozenModel):
-    """One ledger of a cycle's chain: its own start as asked, and the ``rows=origin`` values it bound. A fork's start
+    """One ledger of a cycle's chain: its own start as asked, the ``rows=origin`` values it bound and the keys a resume
+    moved it onto. A fork's start
     is laid over what its cut read: the mint's own (*cut*) and its parent's span as it stood then (*candidate*, the
     arm the ask named)."""
 
@@ -30,6 +31,7 @@ class LaidSpan(FrozenModel):
     cut: CutRead | None = None
     candidate: ArmState | None = None
     blocks: tuple[PoolEntry, ...] | None = None
+    payers: PayersRecord | None = None
 
     @property
     def walked(self) -> Measuring | Cut | Measured | None:
@@ -57,11 +59,12 @@ class LaidSpan(FrozenModel):
     def layers(self) -> list[Layer[str]]:
         """What it lays of the config, its node values apart (`nodes`); a rounds axis the ask names
         wins over what its cut left, ``0`` and a lift included."""
+        paid = [] if self.payers is None else [Layer("start", {"keys": self.payers.keys})]
         if self.start is None:
-            return []
+            return paid
         left = {} if self.cut is None or self.cut.rounds is None else {"budget": {"rounds": self.cut.rounds}}
         own = {key: value for key, value in self.start.config.stated.items() if key != "pipeline_overlay"}
-        return [Layer("start", {"optimization": left}), Layer("start", own)]
+        return [Layer("start", {"optimization": left}), Layer("start", own), *paid]
 
 
 def is_node_knob(path: tuple[str, ...]) -> bool:

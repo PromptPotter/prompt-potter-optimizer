@@ -1,10 +1,9 @@
-import math
 from typing import Literal
 
 from pydantic import Field, computed_field
 
-from promptpotter.domain.paired_reading import level_text, money_places
-from promptpotter.domain.spend import USD_RESOLUTION, Amount, Bills, Budget, CeilingMeter, MeterAmount, SpendCount
+from promptpotter.domain.paired_reading import level_text
+from promptpotter.domain.spend import Amount, Bills, Budget, CeilingMeter, MeterAmount, SpendCount
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.worded import Worded
 
@@ -28,13 +27,6 @@ CEILING_METER_LABELS: Worded[CeilingMeter, str] = Worded(
 def usd_text(usd: float) -> str:
     """A sum of money as a person reads it: the ``usd`` measurand's level (`money_places`)."""
     return level_text(usd, "usd")
-
-
-def usd_above(usd: float) -> float:
-    """The least figure `usd_text` prints that leaves room past *usd*, so the cap a person types off it does."""
-    places = money_places(usd)
-    scale = 10.0**places
-    return round((math.floor((usd + USD_RESOLUTION) * scale) + 1) / scale, places)
 
 
 def counted_usd_text(usd: float | None) -> str:
@@ -64,14 +56,14 @@ def rate_priced_text(usd: float) -> str | None:
     return f"{usd_text(usd)} {METERED_FIGURE_WORDS['rate_priced']}" if usd > 0 else None
 
 
-def metered_line(meter: CeilingMeter, *, count: SpendCount, cap: Budget, share: Budget) -> str:
+def metered_line(meter: CeilingMeter, *, count: SpendCount, cap: Budget, purse: Budget) -> str:
     """THE cycle's spend in its campaign's meter, said on every run, capped or not, a replay
-    included: *count* is this cycle's, by part, *share* its part of the caps; tokens where they bind."""
+    included: *count* is this cycle's, by part, *purse* what its run joined the campaign with; tokens where they bind."""
     counted = count.counted
-    usd = "" if share.usd is None else f" of its {usd_text(share.usd)} share"
+    usd = "" if purse.usd is None else f" of the {usd_text(purse.usd)} its run brought"
     said = f"this cycle {counted_usd_text(counted.usd)}{usd}"
     if cap.tokens is not None:
-        tokens = "" if share.tokens is None else f" of its {share.tokens:,} share"
+        tokens = "" if purse.tokens is None else f" of the {purse.tokens:,} its run brought"
         said += f", {counted_tokens_text(counted.tokens)} tokens{tokens}"
     return f"{said} ({meter_text(meter, count)})"
 

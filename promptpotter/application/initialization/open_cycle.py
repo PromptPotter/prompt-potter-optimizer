@@ -49,7 +49,7 @@ async def open_launch(session: Session) -> Concluded:
 
     if (book := bound_book()) is not None and (cell := await cell_bound(session, session.pipeline_params)) is not None:
         # After the evaluator, which the stop this raises is finalized with.
-        ask = filed(SendAsk(NEXT_CELL, cell, session.backend_client.cells_paid_by(session.pipeline_params)))
+        ask = filed(SendAsk(NEXT_CELL, cell, session.cells_paid_by(session.pipeline_params)))
         book.refuse_unpriced(ask, ask.label.kind)
     # The launch's one session open, before round 0's door sends a cell.
     await session.backend_client.init_session(session.bank.samples, session.answer_terms)
@@ -143,7 +143,7 @@ async def completing[T](work: Awaitable[T]) -> tuple[T, asyncio.CancelledError |
 
 
 def _rebased(session: Session, parent: EnteredCycle) -> EnteredCycle:
-    # The fork's take, its share included (`bench/fork.py::cut_run_fork`), landed before it supersedes its parent.
+    # The fork's take, its purse included (`bench/fork.py::cut_run_fork`), landed before it supersedes its parent.
     supersede_parent(session.store, session.hop)
     return enter_cycle(session, parent=parent.readout)
 

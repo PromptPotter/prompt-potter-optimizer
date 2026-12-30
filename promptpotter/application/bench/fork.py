@@ -3,13 +3,12 @@
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
-from promptpotter.application.jobs.launcher.admission import next_launch_budget
 from promptpotter.application.jobs.launcher.opening import land_job
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.pipeline_resolve import cycle_config, declared_config, drawn_partition, permitted_models
 from promptpotter.application.session import run_stop_record
 from promptpotter.domain.arms import arm_name
-from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
+from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig, ConfigPatch
 from promptpotter.domain.command_kinds import MINT_FRESH
 from promptpotter.domain.command_payloads import ForkCyclePayload
@@ -19,7 +18,6 @@ from promptpotter.domain.cycle_state import StandingRounds
 from promptpotter.domain.dashboard_rows import RunLimits
 from promptpotter.domain.fork import ForkDirection, ForkRemainder, ForkSpec, ForkTrigger
 from promptpotter.domain.layer_fold import Layer, fold_layers
-from promptpotter.domain.money_admit import forked
 from promptpotter.domain.paired_reading import ArmKey, RoundArm
 from promptpotter.domain.phases import RunState, StopReason
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
@@ -164,9 +162,7 @@ def cut_run_fork(
     rebased: ConfigPatch | None = None,
 ) -> CycleHop:
     """THE in-run cut, a rebase's and a divergence's, under the run's admission gate with its job landed on the child
-    and the parent's REBASED stop filed: no set-limits between them re-shares the campaign without the fork, and no sweep
-    or launch reads the parent unheld and unended. Its share is what the line has left, since
-    *session*'s metered spend is the campaign's. A rebase's start is what the line has left under what it *rebased*;
+    and the parent's REBASED stop filed: no sweep or launch reads the parent unheld and unended. Its purse is its run's, so no money moves. A rebase's start is what the line has left under what it *rebased*;
     it names no `origin_prompts`, since it replays its origin from the parent's round."""
     held = session.run_grant()
     stores, parent = session.store, session.hop
@@ -185,24 +181,19 @@ def cut_run_fork(
         claim = stores.campaigns.claim(parent, job.job_id)
         if claim is None:
             raise RuntimeError(f"job {job.job_id} runs on {parent} with no claim of it filed")
-        spent = stores.campaigns.metered_under(stores.campaigns.ledger(parent), ceiling_meter(session.purpose)).at_bound
         # What stands on the line now, a set-limits past the launch's admission included, less an axis its start names,
         # and what its step has left, past the rounds the fork lifts.
         standing = stores.campaigns.read_standing_budget(parent)
         laid = frozenset[str]() if start is None else start.config.budget.named
-        cycle, overshoot, step = standing.budget.only(CYCLE_AXES - laid), standing.overshoot, standing.pause_at_round
+        cycle, step = standing.budget.only(CYCLE_AXES - laid), standing.pause_at_round
         if step is not None:
             closed = stores.campaigns.standing_rounds(parent, moment=None).last_closed or 0
             step += max(fork_from_round - 1, 0) - closed
-        if cycle.named or overshoot or step is not None:
-            stands = StandingBudgetRecord(budget=cycle, overshoot=overshoot, pause_at_round=step)
-            stores.campaigns.append(fork, stands)
-        share, kept = forked(claim, spent)
-        land_job(stores, job_registry, job.job_id, fork, share, claim.part)
+        if cycle.named or step is not None:
+            stores.campaigns.append(fork, StandingBudgetRecord(budget=cycle, pause_at_round=step))
+        land_job(stores, job_registry, job.job_id, fork, claim.bound)
         end = RunEnd(StopReason.REBASED, detail=rebased_detail(stores, parent, fork))
         stores.campaigns.declare_stop(parent, run_stop_record(session, end, job_id=job.job_id))
-        # Past the stop, which files the share the run had.
-        stores.charges.file(kept)
     return fork
 
 
@@ -241,7 +232,7 @@ def next_launch_limits(
 ) -> RunLimits:
     """A next launch keeps the run's optimizer limits under the budget it would be admitted at."""
     if config is not None and not run.producer.appending:
-        return limits.model_copy(update={"budget": next_launch_budget(config, stores=stores, at=at)})
+        return limits.model_copy(update={"budget": config.optimization.budget.over(stores.campaigns.armed_budget(at))})
     return limits
 
 

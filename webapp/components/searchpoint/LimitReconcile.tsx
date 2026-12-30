@@ -97,7 +97,7 @@ export function LimitReconcile({
           <small className="limit-note">
             {!capped
               ? "the campaign is uncapped — set its cap on the run's controls"
-              : `${caps.length ? caps.join(" · ") : "the campaign's cap"} — one cap the fork shares with every live cycle, never a remainder`}
+              : `${caps.length ? caps.join(" · ") : "the campaign's cap"} — beside a run in flight, what you name is this fork's own budget on top of it`}
           </small>
         </div>
       ))}

@@ -65,7 +65,7 @@ async def answered(request: ChatRequest, *, provider: str, node: str) -> str | N
 
 
 async def _sample(request: ChatRequest, *, provider: str, node: str) -> LLMResponse:
-    client = keyed_client(provider)
+    client = keyed_client(label := CallLabel(node, "judge"), provider)
     async with heartbeat(
         CallBeat(uuid.uuid4().hex, node),
         round_num=current_round(),
@@ -73,7 +73,7 @@ async def _sample(request: ChatRequest, *, provider: str, node: str) -> LLMRespo
         detail_fn=lambda: client.silence_detail(request.model, role="grader"),
     ):
         with scoped(send_budget=SendBudget(None, attempts=SEND_ATTEMPTS, lost_asks=1)):
-            return await client.chat(request, label=CallLabel(node, "judge"))
+            return await client.chat(request, label=label)
 
 
 async def _held(one: GraderAsk) -> str | None:
@@ -85,12 +85,13 @@ async def _held(one: GraderAsk) -> str | None:
     if book is None or spec is None or account_stores(f"grader {one.part}").evaluator_reuse.held(one.key) is not None:
         return None
     bound = await request_bound(account_stores(one.part).root.home, spec, one.provider, request)
-    send = filed(SendAsk(CallLabel(one.part, "judge"), bound, sending_key(one.provider).paid_by, request.model))
+    label = CallLabel(one.part, "judge")
+    send = filed(SendAsk(label, bound, sending_key(label, one.provider).paid_by, request.model))
     waited = None
     while True:
         waited = await room(send, waited)
         with suppress(HeldOut):
-            return book.hold(book.expected(send), ledger=None, waited=waited)
+            return book.hold(send, ledger=None, waited=waited)
 
 
 async def ask_amount(one: GraderAsk) -> MeterAmount:

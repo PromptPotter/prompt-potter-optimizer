@@ -13,7 +13,7 @@ from promptpotter.application.bench.line import (
 )
 from promptpotter.application.commands.dispatcher import DispatchedToCycle
 from promptpotter.application.initialization.scoring_scope import open_diagnostic, verb_ledger
-from promptpotter.application.jobs.launcher.admission import campaign_sends, paid_pass
+from promptpotter.application.jobs.launcher.admission import paid_pass
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import RUN_STOPS, run_end
 from promptpotter.application.views.readout import ReadoutProjection
@@ -26,7 +26,6 @@ from promptpotter.domain.paired_reading import READING_STATE_INFO
 from promptpotter.domain.phases import StopReason, stop_refused
 from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.run_handles import LaunchClock
-from promptpotter.domain.spend import Budget
 from promptpotter.domain.verification import BenchPasses
 from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
 from promptpotter.infrastructure.run_scope import scoped
@@ -45,14 +44,7 @@ async def verify_candidate(dispatched: DispatchedToCycle[VerifyCandidatePayload]
     # Taken and opened HERE, not inside `verify_candidate`: the loop's saturation check calls that under its book, on
     # its own session.
     async with (
-        paid_pass(
-            stores=stores,
-            pass_kind=MeasurementRole.VERIFY,
-            at=at,
-            declared=Budget(),
-            sends=campaign_sends(stores, at),
-            acting=dispatched.command_id,
-        ),
+        paid_pass(stores=stores, pass_kind=MeasurementRole.VERIFY, at=at, acting=dispatched.command_id),
         open_diagnostic(stores, at) as session,
     ):
         with verb_ledger(stores, at.hop):
@@ -86,14 +78,7 @@ async def held_out(dispatched: DispatchedToCycle[HeldOutPayload]) -> BenchScore:
 
 async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) -> BenchScore:
     """Admitted exactly where the served status says so (``BenchScore.can_run``)."""
-    async with paid_pass(
-        stores=stores,
-        pass_kind=MeasurementRole.BENCH,
-        at=at,
-        declared=Budget(),
-        sends=campaign_sends(stores, at),
-        acting=acting,
-    ):
+    async with paid_pass(stores=stores, pass_kind=MeasurementRole.BENCH, at=at, acting=acting):
         asked = cycle_bench(stores, at)
         if asked.refusal is not None:
             held = "" if asked.held_by is None else f" Holder: {asked.held_by}."

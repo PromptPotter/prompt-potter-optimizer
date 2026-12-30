@@ -16,13 +16,12 @@ from promptpotter.application.datasets.origin_readiness import (
     column_gaps,
 )
 from promptpotter.application.jobs.launcher.admission import account_wallet, launch_bound, refuse_money, sends_on
-from promptpotter.application.optimizer_manifest import checkin_manifest
+from promptpotter.application.optimizer_manifest import checkin_manifest, seat_place
 from promptpotter.application.pipeline_resolve import (
     Resolution,
     ServedPipeline,
     draft_pipeline,
     draft_source,
-    source_config,
     source_served,
     unrunnable_refusal,
 )
@@ -47,13 +46,14 @@ from promptpotter.domain.layer_fold import Layer
 from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.money_text import budget_text
 from promptpotter.domain.origin_provenance import Provenance
+from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
 from promptpotter.domain.pipeline_schema import NodeRole
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.scoring import RoleWord, ScoringFormulaError
 from promptpotter.domain.search_point import TaskDecomposition
-from promptpotter.domain.spend import CAP_AXIS_INFO, Budget, CapAxis
+from promptpotter.domain.spend import CAP_AXIS_INFO, HOST, SPEND_KIND_LABELS, Budget, CapAxis, key_provider, key_said
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
-from promptpotter.infrastructure.llm.wallet import provider_send
+from promptpotter.infrastructure.llm.wallet import key_ring, provider_send
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError, PotterError
 
@@ -263,7 +263,8 @@ def turn_refusal(
     reopened draft serves it; a route stands, since a turn may set the model that clears it."""
     if (refused := unrunnable_refusal(pipeline, draft.dataset_name, dataset)) is not None:
         return refused
-    send = provider_send(stores.api_keys.load(), checkin_manifest(stores.root).config.answered_by()[0])
+    provider = checkin_manifest(stores.root).config.answered_by()[0]
+    send = provider_send(stores, pipeline.cycle.config.keys, seat_place(CHECKIN_NODE), provider)
     return send.unpaid() if send.payer is None else None
 
 
@@ -276,14 +277,13 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         PipelineMode(name=name, steps=steps, pickable=upload or mode_exclusions(pipeline.declared, steps) is not None)
         for name, steps in draft_modes(served.over({})).items()
     ]
-    sends = sends_on(stores, source_config(stores, source), source.connector)
     # What its Start is refused for, off the draft alone: run init's, its mint's routes', then its money.
     unrunnable = unrunnable_refusal(pipeline, draft.dataset_name, source.dataset)
     refused: PotterError | None = unrunnable or route_refusal(pipeline)
     if refused is None:
         try:
             refuse_off_tier(pipeline, None, stores)
-            refuse_money(stores, [LaunchAsk(None, None, config.optimization.budget, sends)])
+            refuse_money(stores, [LaunchAsk(None, None, config.optimization.budget, sends_on(stores, pipeline))])
         except PotterError as barred:
             refused = barred
     sources = ", ".join(sorted(n.name for n in pipeline.chain.running_nodes if n.role == NodeRole.CANDIDATE_SOURCE))
@@ -320,12 +320,35 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
             config,
             below=source.layers._replace(campaign={}).folded().document.get("evaluator") or {},
             stated=None if source.dataset is None else source.dataset.fixed_answers,
-            launch=launch_bound(account_wallet(stores), sends),
+            launch=launch_bound(account_wallet(stores), sends_on(stores, pipeline)),
             graders=fitting_texts(
                 [] if (bank := pipeline.bank) is None else [s.ground_truth or "" for s in bank.samples]
             ),
+            paid_by=_paid_by(stores, pipeline),
         ),
     )
+
+
+def _paid_by(stores: Stores, pipeline: Resolution) -> dict[str, Any]:
+    """Which key pays (`CampaignConfig.keys`), said in a line by who pays now, and opened a pick per provider and per
+    part, one no longer held still named. A backend that answers on its own key offers none."""
+    said: dict[str, dict[str, None]] = {}
+    words = dict[str, str](SPEND_KIND_LABELS.items())
+    on: dict[str, set[str]] = {provider: {provider} for _, provider in pipeline.paid_places if provider}
+    for place, provider in pipeline.paid_places:
+        on.setdefault(part := place.partition("/")[0], set()).add(provider)
+        payer = provider_send(stores, pipeline.cycle.config.keys, place, provider).payer if provider else HOST
+        said.setdefault("no key" if payer is None else key_said(payer), {})[words[part]] = None
+    fields = {}
+    for place, providers in on.items():
+        ring = [key for key in key_ring(stores) if not providers.isdisjoint((key_provider(key), ""))]
+        clears = "as above" if place in words else "your default"
+        paid = pipeline.cycle.config.keys.get(place)
+        picks = ring if paid is None or paid in ring else [*ring, paid]
+        fields[place] = {"type": "string", "title": words.get(place, place), "enum": picks, "clears": clears}
+    own = {} if "backend" in on else {"description": f"{pipeline.connector.name} answers on its own key."}
+    folded = "; ".join(key if len(said) == 1 else f"{', '.join(parts)}: {key}" for key, parts in said.items())
+    return _object(fields, title="Paid by", folded=folded, **own)
 
 
 def _recap(draft: DraftFile, connector: str, config: CampaignConfig) -> str:
@@ -365,6 +388,7 @@ def setup_schema(
     stated: bool | None,
     launch: Budget,
     graders: list[str],
+    paid_by: dict[str, Any],
 ) -> dict[str, Any]:
     """*config*: what the draft resolves to; its budget is the declared ceiling a blank launch cap leaves binding.
     *below*: the evaluator parts a layer under the draft writes, which show through where the draft's own text drops.
@@ -407,7 +431,7 @@ def setup_schema(
     }
     caps = {"usd": cap("usd", launch.usd), "tokens": cap("tokens", launch.tokens)}
     caps |= {"rounds": cap("rounds"), "wall_clock_s": cap("wall_clock_s")}
-    campaign = {"optimization": _object({"halt_at_fitness": halt})}
+    campaign = {"optimization": _object({"halt_at_fitness": halt}), "keys": paid_by}
     if isinstance(draft.basis, UploadBasis):
         said = "The search never reads them, and grading on them is a press of its own, so a start costs nothing more."
         bench = _field(config.dataset_split.model_json_schema(), "bench", "Rows kept for the final check", said)

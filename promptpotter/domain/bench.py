@@ -1,5 +1,5 @@
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import TYPE_CHECKING, Literal, NamedTuple, Self, get_args
 
@@ -70,6 +70,11 @@ def upload_bench(distinct: int) -> int:
     return min(distinct // 5, 100) if distinct >= 100 else 0
 
 
+# The most of a run's budget its held-out passes take: past a quarter, each round the search loses buys the reading
+# a point or two of error.
+HELD_OUT_SHARE = 0.25
+
+
 def bench_split(sample_keys: Iterable[str], dataset_hash: str) -> CellSet:
     """The bench split of the bank *dataset_hash* names (`PartitionRecord.dataset_hash`, the one record of a bank)."""
     return CellSet.of(CellSetName.BENCH_SPLIT, CellSetBasis.DECLARED, list(sample_keys), dataset_hash=dataset_hash)
@@ -95,6 +100,11 @@ class BankPartition:
     @property
     def bank(self) -> tuple[Sample, ...]:
         return (*self.search, *self.bench, *self.demo, *self.validation)
+
+    def asking(self, rows: int, *, seed: int) -> BankPartition:
+        """Its bench at *rows* samples *seed* ranks, a smaller one inside each larger; what it drops no pass asks."""
+        kept = set(sorted({s.key for s in self.bench}, key=lambda key: stable_hash([seed, key]))[:rows])
+        return replace(self, bench=tuple(s for s in self.bench if s.key in kept))
 
 
 def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) -> BankPartition:
@@ -433,8 +443,8 @@ def bench_said(bench: BenchScore, campaign_id: str) -> Said:
             tone="quiet",
             label=f"bench {own.graded_parts.part(BENCH_HEADLINE)}",
             value=" → ".join("—" if r.level is None else r.level.point for r in (own, pick)),
-            sub=f"lift {' · '.join(lifts) or '—'}",
-            detail=f"origin → {pick.graded_text}, {pick.n} of {bench.bench_size} held-out rows",
+            sub="the start prompt and the winner, both asked rows the search never saw",
+            detail=f"lift {' · '.join(lifts) or '—'}; origin → {pick.graded_text}, {pick.n} of {bench.bench_size} rows",
         )
     refused = "" if bench.refusal is None else PASS_REFUSAL_INFO[bench.refusal]
     ask = f"`python -m promptpotter {held_out_command(campaign_id)}`"

@@ -2,6 +2,7 @@ import hashlib
 from pathlib import Path
 
 from promptpotter.config.settings import settings
+from promptpotter.domain.spend import HOST
 from promptpotter.infrastructure.llm.base import ProviderKey
 from promptpotter.infrastructure.llm.model_catalogue import MenuSeat, catalogue
 from promptpotter.infrastructure.llm.openai_compat import OpenAICompatibleClient, ProviderSpec
@@ -43,13 +44,13 @@ def providers() -> frozenset[str]:
 
 
 def host_key_attr(provider: str) -> str:
-    return _HOST_KEY_ATTRS[provider]
+    return _HOST_KEY_ATTRS.get(provider, provider)
 
 
 def host_key(provider: str) -> ProviderKey | None:
     """``None`` where the box holds no key for *provider*."""
     secret = getattr(settings, host_key_attr(provider))
-    return ProviderKey(secret, "host") if secret.get_secret_value().strip() else None
+    return ProviderKey(secret, HOST) if secret.get_secret_value().strip() else None
 
 
 def keyed_specs() -> dict[str, tuple[ProviderSpec, str]]:

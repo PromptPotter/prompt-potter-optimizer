@@ -111,6 +111,7 @@ class JobRegistry:
         holder: JobHolder,
         command: LaunchCommand | None = None,
         mints: bool = False,
+        after: tuple[str, ...] = (),
     ) -> JobAsked:
         """A job's first line, unfiled: what its place is asked on (`placed`) and `ask` files."""
         return JobAsked(
@@ -124,6 +125,7 @@ class JobRegistry:
             created_at=utcnow_iso(),
             producer_id=self._producer(),
             mints=mints,
+            after=after,
             granted=None,
         )
 
@@ -151,12 +153,15 @@ class JobRegistry:
         """THE rule of a place, every door's: which jobs one is free for now. Those that wait come first, least-served
         first, then *asking*, asked together. On the machine's slot each takes a free one and a launch stays under its
         account's run limit, every place given before it counted; a closed admission gives none. Any other slot is its
-        spawner's or its host's to give."""
+        spawner's or its host's to give. On any slot one waits for each job it starts after (`Job.after`)."""
         with self.admission_gate():
             free = 0 if self.admission_closed() is not None else max(0, self._capacity - self.occupied())
             placed: list[Job] = []
             promised: Counter[str] = Counter()
+            live = {job.job_id for job in self.list_in_flight()}
             for job in (*self.queue_order(), *asking):
+                if not live.isdisjoint(job.after):
+                    continue
                 if job.holder.slot == "machine":
                     given = promised[job.user_id]
                     if not free or (job.person_launch and self.account_full(job.user_id, self._workspace(job), given)):
@@ -431,9 +436,15 @@ class JobRegistry:
         (`reaper.py::deaths_swept`). Its scan is off the gate, which takes each orphan alone, asked again."""
         waited_from = iso_z(datetime.now(UTC) - timedelta(seconds=settings.QUEUE_MAX_WAIT_S))
         box = self._box()
+
+        def slotless(job: Job) -> bool:
+            """Whether it waited for a slot alone all that while: a wait for its campaign's runs is their length."""
+            ahead = [ended.released_at for at in job.after if (ended := box.jobs.get(at)) is not None]
+            return all(at is not None and at < waited_from for at in (job.created_at, *ahead))
+
         for job in [j for j in box.jobs.values() if not j.released]:
             # A launch queued past the longest wait ends there, by nobody's act: nothing ran or was spent.
-            if job.in_line and job.created_at < waited_from and not box.faulted(job.job_id):
+            if job.in_line and slotless(job) and not box.faulted(job.job_id):
                 waited = f"no slot freed for it in {settings.QUEUE_MAX_WAIT_S / 3600:g} h, so it left the queue"
                 self.cancel_queued(job.job_id, ConflictError(waited, code="queue_expired"))
                 continue

@@ -39,7 +39,7 @@ The latest launch is the box log's fold, never a file (`records/box.py::Box.late
 
 - **`delete-answers` and `land-data` are the only verbs that can destroy a measurement**: `land-data` drops each banked answer this code cannot read, counted by its `--dry-run`. `delete-answers --apply` (one dataset's answers, whole; refused while a campaign stands on one, naming it) is irreversible.
 - `land-data`, `deploy-wait` and `deploy-starts` are the data-root verbs — [`../decisions.md`](../decisions.md) § 0011.
-- Nothing the loop decides reads the noise floor (`CampaignConfig.origin_replicates`). A held-out pass holds a machine slot and an account reservation, refused `409 cycle_busy` / `409 machine_busy` rather than queued.
+- Nothing the loop decides reads the noise floor (`CampaignConfig.origin_replicates`). A held-out pass holds a machine slot and an account reservation: refused `409 cycle_busy` on a taken cycle, it waits in its own process for the slot and its campaign's other runs.
 
 ## Layout
 
@@ -100,9 +100,9 @@ A command is taken at the next **per-sample** checkpoint, so a pause asked mid-c
 
 ### No control file; the budget rides the ledger
 
-`.runtime/` holds no control file. The standing budget is the cycle's own `standing_budget` patches folded in order of arrival, each naming only what it changes; its money axes are the campaign's ceiling, a `hold` on the account's book found by the campaign's directory (`CampaignStore.read_ceiling`) (what the operator asked of them stands in the root's `standing_budget`), and a cycle's share of that ceiling is the bound of the last job's `hold` claiming the cycle.
+`.runtime/` holds no control file. The standing budget is the cycle's own `standing_budget` patches folded in order of arrival, each naming only what it changes; its money axes are the campaign's: what it was given is a `hold` on the account's book found by the campaign's directory (`CampaignStore.given_ceiling`), what the operator asked past the coupon beside it (`Hold.asked`); the budget a run brought to join another in flight is the bound of its job's `hold` claiming the cycle, open on each axis the run draws on the campaign's ceiling; and the ceiling a page shows is read off the two (`CampaignStore.read_campaign_ceiling`).
 
-Every call holds the most it can cost: the text it sends, or its node's served input cap where the backend writes some of it, and the longest reply its cap lets it, on each attempt, at the dearest host that may answer. A book admits one send while any of its ceiling is left, so a run stops AT its ceiling and may pass it by what that send bills (the stop's `counted − cap`), and the stop names the cap a resume runs another cell under, or that it is not known (`spend_rows.py::StopSpend.raise_words`); `set-limits --overshoot on` (the standing record's `overshoot`, off by default) holds a call at its node's mean billed cost in the run once one has billed (`spend_book.py::SpendBook.expected`), a bill past it drawn on every hold above and served as the dashboard's `overshot`.
+Every call holds the most it can cost: the text it sends, or its node's served input cap where the backend writes some of it, and the longest reply its cap lets it, on each attempt, at the dearest host that may answer. A book admits a send only where that most fits whole in what its ceiling has left (`spend_book.py::SpendBook.reading`), so a run stops before its ceiling, and the stop names the cap a resume runs another cell under, or that it is not known (`spend_rows.py::StopSpend.raise_words`).
 
 ### Where the error text is
 
