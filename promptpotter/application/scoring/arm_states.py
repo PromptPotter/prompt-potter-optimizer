@@ -1,13 +1,12 @@
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from promptpotter.application.scoring.walk import SCORING_ERROR_ABORT, Walk
+from promptpotter.application.scoring.walk import Walk
 from promptpotter.domain.archive_row import ArchiveEntry
 from promptpotter.domain.arms import (
     Broken,
     Concluded,
     Cut,
-    DegradationContext,
     Eliminated,
     Elimination,
     Measured,
@@ -16,49 +15,10 @@ from promptpotter.domain.arms import (
     Refused,
     Skipped,
 )
-from promptpotter.domain.failures import NurseOwner, RuntimeFailure
+from promptpotter.domain.failures import RunHealthStop, RuntimeFailure
 from promptpotter.domain.phases import WalkEnd
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.search_point import JobSearchPoint
-from promptpotter.domain.validators import BrokenSignal
-from promptpotter.shared.errors import ErrorCategory
-
-_CONFIG_DETERMINISTIC_ABORT = frozenset({ErrorCategory.CLIENT.value, ErrorCategory.PIPELINE.value})
-
-
-def _abort_is_config_break(cr: DegradationContext) -> bool:
-    """An empty histogram is transient: never halt on ambiguity."""
-    wt = cr["warning_types"]
-    if not wt:
-        return False
-    dominant_cat = max(wt.items(), key=lambda kv: kv[1])[0]
-    return str(dominant_cat) in _CONFIG_DETERMINISTIC_ABORT
-
-
-def read_breakage(
-    signal: BrokenSignal, *, effective_pipeline_params: PipelineParams, round_num: int, changes_description: str
-) -> Broken:
-    cr = signal.check_result
-    params = effective_pipeline_params
-    aborted = signal.check_name == SCORING_ERROR_ABORT
-    # An abort names an error, not a node, so it shows the whole config.
-    node = None if aborted else cr["dominant_warning"].split(":", 1)[0]
-    operator_terminal = cr["fatal"] or (aborted and _abort_is_config_break(cr))
-    return Broken(
-        failure=RuntimeFailure(
-            source="scoring_error_abort" if aborted else "degradation_check",
-            dominant_warning=cr["dominant_warning"],
-            node=node,
-            degraded_rate=cr["degraded_rate"],
-            degraded_count=cr["degraded_count"],
-            total_scored=cr["total_scored"],
-            observed=params if node is None else PipelineParams.model_validate({node: params.node(node)}),
-            first_seen_round=round_num,
-            changes_description=changes_description,
-            owner=NurseOwner.OPERATOR if operator_terminal else NurseOwner.L1,
-        ),
-        degradation=cr,
-    )
 
 
 def measuring(
@@ -108,19 +68,11 @@ def conclude(arm: Measuring, walk: Walk | None, *, round_num: int, elimination: 
     """Every walk's end, a broken one's read here: an origin or a parent read breaks as an arm does.
     *walk* is ``None`` for an origin that measures no cell."""
     fields = _concluded_fields(arm)
-    signal = None if walk is None else walk.signal
-    stopped = None if walk is None else walk.stopped
-    stop = signal.outcome if signal is not None else None
-    if stop is None and stopped is WalkEnd.SKIP:
-        assert walk is not None, "a skip ends a walk"
-        return Cut(**fields, reason=Skipped(depth=len(walk.results)))
-    if stop is None:
+    if walk is None or (signal := walk.signal) is None:
+        if walk is not None and walk.stopped is WalkEnd.SKIP:
+            return Cut(**fields, reason=Skipped(depth=len(walk.results)))
         return Measured(**fields, locked_in=None)
-    if stop == "locked_in":
-        assert elimination is not None, "a lock-in is the eliminator's stop"
-        return Measured(**fields, locked_in=elimination)
-    if stop == "broken":
-        assert isinstance(signal, BrokenSignal) and walk is not None, "a broken stop is a `BrokenSignal`"
+    if isinstance(signal, RunHealthStop):
         # Its end, never ``stopped``: a refusal on its last row is one too.
         if walk.outcome is not None and walk.outcome.ended_on is WalkEnd.PARAMETER_REFUSED:
             # An abort pads no tail, so the walk's last errored cell is the refusal it ended on.
@@ -128,12 +80,12 @@ def conclude(arm: Measuring, walk: Walk | None, *, round_num: int, elimination: 
             parameter = ended_on.refused_parameter
             assert parameter is not None, "a refusal's send named its parameter with its category"
             return Cut(**fields, reason=Refused(parameter=parameter))
-        breakage = read_breakage(
-            signal,
-            effective_pipeline_params=arm.individual.pipeline_params,
-            round_num=round_num,
-            changes_description=arm.changes_description,
-        )
-        return Cut(**fields, reason=breakage)
-    assert elimination is not None, "an elimination is the eliminator's stop"
+        params, node = arm.individual.pipeline_params, signal.node
+        # An abort names an error, not a node, so it shows the whole config.
+        ran = params if node is None else PipelineParams.model_validate({node: params.node(node)})
+        failure = RuntimeFailure(**dict(signal), observed=ran, first_seen_round=round_num)
+        return Cut(**fields, reason=Broken(failure=failure))
+    assert elimination is not None, "a stop no run-health rule made is the eliminator's"
+    if signal.outcome == "locked_in":
+        return Measured(**fields, locked_in=elimination)
     return Cut(**fields, reason=Eliminated(elimination=elimination))
