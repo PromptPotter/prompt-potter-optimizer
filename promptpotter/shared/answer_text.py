@@ -25,20 +25,31 @@ GSM8K_ANSWER_RE = re.compile(rf"####\s*(?:(-\s*(?!.\s*-))?[$€£¥]\s*)?({NUMBE
 _NUMERAL_MAX = 400  # Past it a numeral denotes no number: `int` refuses to parse one.
 BOXED_RE = re.compile(r"\\boxed\{([^{}]+)\}")
 _BOLD_RE = re.compile(r"\*\*([^*]+?)\*\*")
+_LINE_OPENING_RE = re.compile(r"^(?:[-*•]\s+)?(?:#+\s*)?(?=\S)")
+_WRAPS = dict(zip("*_`\"'“", "*_`\"'”", strict=True))
 _LIST_ITEM_RE = re.compile(r"^\s*(?:\d+\s*[.)]|[-*•])\s*")
 
 
+def _unwrapped(said: str) -> str:
+    """*said* less the emphasis or quotes around it."""
+    around = 0
+    while around < (len(said) - 1) // 2 and _WRAPS.get(said[around]) == said[-1 - around]:
+        around += 1
+    inner = said[around : len(said) - around]
+    # A sign met again inside closed there: `"a" or "b"` is no quoted line.
+    return said if set(said[:around]) & set(inner) else inner.strip()
+
+
+def _listed(item: str) -> str:
+    return _unwrapped(item.strip(" \t.").strip("*_").strip(" \t.")).lower().strip(".")
+
+
 def text_list_items(text: str) -> list[str]:
-    out: list[str] = []
-    for raw in text.splitlines():
-        line = _LIST_ITEM_RE.sub("", raw.strip()).strip().strip("*_").strip().lower().strip(".")
-        if line:
-            out.append(line)
-    return out
+    return [item for raw in text.splitlines() if (item := _listed(_LIST_ITEM_RE.sub("", raw.strip())))]
 
 
 def text_list_rank(text: str, item: str) -> int | None:
-    want = item.strip().lower().strip(".")
+    want = _listed(item)
     if not want:
         return None
     items = text_list_items(text)
@@ -53,19 +64,21 @@ AnswerForm = Literal["in_form", "fell_back", "no_label", "none"]
 class AnswerSpan(NamedTuple):
     text: str
     form: AnswerForm
+    line: str = ""  # As written, its markup on: a label may be spelled with such signs.
 
 
 NO_SPAN = AnswerSpan("", "none")
 
 
 def extract_last_bold(text: str) -> AnswerSpan:
-    """The last bold span; a response that bolds nothing answers on its last non-empty line."""
-    matches = _BOLD_RE.findall(text)
-    if matches:
-        last: str = matches[-1]
-        return AnswerSpan(last.strip(), "in_form")
-    lines = [line.strip() for line in text.splitlines() if line.strip()]
-    return AnswerSpan(lines[-1], "fell_back") if lines else NO_SPAN
+    """The last bold span; a response that bolds nothing answers on its last non-empty line, less the bullet or ``#``
+    opening it and the emphasis or quotes around it (a number opening it may be the answer)."""
+    if matches := _BOLD_RE.findall(text):
+        return AnswerSpan(bold := matches[-1].strip(), "in_form", bold)
+    if not (lines := text.strip().splitlines()):
+        return NO_SPAN
+    line = lines[-1].strip()
+    return AnswerSpan(_unwrapped(_LINE_OPENING_RE.sub("", line)), "fell_back", line)
 
 
 # What closes a label standing first in a span, before a space or the span's end; and a list mark before one.
@@ -85,18 +98,32 @@ def _label_heads(span: str) -> list[str]:
     return heads
 
 
+# What stands between two digits, a number's sign or point, and any one space or punctuation mark: only the last is
+# spelling (`<`, `>`, `=` and `+` are no punctuation).
+_SPELLING_RE = re.compile(r"((?<=\d)[\W_]+(?=\d)|(?<![^\W_])[-.](?=\.?\d))|[^\w<>=+]|_")
+
+
+def _unspelled(label: str) -> str:
+    """*label* less what two spellings of it may differ in: case, spaces and punctuation."""
+    return _SPELLING_RE.sub(lambda m: "".join(m[1].split()) or " " if m[1] else "", label.casefold())
+
+
 def committed_label(span: AnswerSpan, labels: Sequence[str], equates: Callable[[str, str], bool]) -> AnswerSpan:
     """The one of a closed set's *labels* that *span* commits, in form bold or not: the label it equals whole
-    (*equates*), else the one standing first in it and closed by ``)``, ``.``, ``:`` or a bracket pair, past a list
-    mark. A span opening on two labels, or on none, commits ``no_label``: prose is never searched."""
+    (*equates*, else less its spelling where that is one label's alone), else the one standing first in it and closed
+    by ``)``, ``.``, ``:`` or a bracket pair, past a list mark. A span opening on two labels, or on none, commits
+    ``no_label``: prose is never searched."""
     if span.form == "none":
         return span
 
     def named(text: str) -> str | None:
         # Labels *equates* cannot tell apart are one: the longest is the one it finds every such gold in.
-        return max((label for label in labels if equates(text, label)), key=len, default=None)
+        if same := [label for label in labels if equates(text, label)]:
+            return max(same, key=len)
+        alike = [label for label in labels if _unspelled(label) == said] if (said := _unspelled(text)) else []
+        return alike[0] if len(alike) == 1 else None
 
-    if (whole := named(span.text)) is not None:
+    if (whole := named(span.line) or named(span.text)) is not None:
         return AnswerSpan(whole, "in_form")
     marked = _LIST_MARK_RE.match(span.text)
     heads = [*_label_heads(span.text), *(_label_heads(span.text[marked.end() :]) if marked else ())]
