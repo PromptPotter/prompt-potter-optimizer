@@ -122,7 +122,8 @@ class StartAsked(StrictModel):
     )
     budget: Budget = Field(
         default=Budget(),
-        description="Each root's own: it spends up to it on its own book. An axis left out is the dataset's.",
+        description="Each root's own: it spends up to it on its own book. An axis left out is the dataset's, a copy's "
+        "its source's.",
     )
 
     @property
@@ -199,7 +200,7 @@ class EditDraftPatch(StrictModel):
     kept_columns: list[str] | None = Field(
         default=None, max_length=64, description="An upload's columns a prompt may name, beside those its own names."
     )
-    # Per step, its fields by name; replaces the draft's whole map. A field holds any prompt a file may bring.
+    # Per step, its fields by name; replaces each step it names, `{}` empties one. A field holds any prompt a file may bring.
     origin_prompts: dict[str, dict[str, Annotated[str, Field(max_length=100_000)]]] | None = None
     # The library's three sources; one patch sends at most one (`draft_patch.py`).
     answer_terms: list[Annotated[str, Field(max_length=1024)]] | None = Field(default=None, min_length=1)

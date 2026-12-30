@@ -31,9 +31,9 @@ export function withField(fields: Record<string, string>, key: string, text: str
   return Object.fromEntries(Object.entries({ ...fields, [key]: text }).filter(([, said]) => said.trim() !== ""));
 }
 
-// One field of a draft's origin prompt, built on what the draft holds at its turn: the patch replaces every node's.
+// One field of a draft's origin prompt, built on what the draft holds at its turn: the patch replaces its node's.
 export const promptEdit =
   (node: string, field: string, text: string) =>
   ({ held: { origin_prompts: held } }: DraftCampaignWire): DraftPatch => ({
-    origin_prompts: { ...held, [node]: withField(held[node] ?? {}, field, text) },
+    origin_prompts: { [node]: withField(held[node] ?? {}, field, text) },
   });

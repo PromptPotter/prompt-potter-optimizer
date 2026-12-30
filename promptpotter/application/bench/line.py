@@ -379,8 +379,7 @@ def _read_bench(
         if filed is not None and filed.state is ReadingState.SKIPPED:
             state = ReadingState.SKIPPED
         elif refusal is None and run.ending is not None and outcome is not StopOutcome.PAUSED:
-            graded = origin is not None and origin.reading is not None
-            offer = _offer(stores, at, evaluator, bench_size, ending=run.ending, graded=graded)
+            offer = _offer(at, held_out_usd(stores, at, evaluator, bench_size, passes), run.ending)
 
     reference, member = (_bench_member(at.hop, drawn, held) for held in (origin, selected))
     vs_origin: PairedReading
@@ -695,18 +694,21 @@ def untested_price(session: Session, origin: CellSheet) -> MeterAmount | None:
     return None if price is None else price.plus(price)
 
 
-def _offer(
-    stores: Stores, at: CampaignCycle, evaluator: Evaluator, rows: int, *, ending: StopReason, graded: bool
-) -> BenchOffer:
-    """The test a line ended on *ending* was not sent, at what its own rounds measured a cell of each prompt it asks;
-    the origin's pass is left out where it stands *graded*."""
+def held_out_usd(
+    stores: Stores, at: CampaignCycle, evaluator: Evaluator, rows: int, passes: BenchPasses | None
+) -> float | None:
+    """What the final test of *at*'s line over *rows* rows is expected to cost from here, at what its own rounds
+    measured a cell of each prompt it asks, less the rows its *passes* hold; ``None`` where nothing priced one."""
     rounds = closed_rounds(stores, at.hop, evaluator)
-    picked = declared_selection(rounds)
-    asked = [] if graded else [rounds[0].results]
-    if picked.head.individual.id != rounds[0].head.individual.id:
-        asked.append(picked.results)
-    prices = [_pass_price(stores, evaluator, sheet, rows) for sheet in asked]
-    usd = usd_sum(*(None if price is None else price.usd for price in prices))
+    asked = {each.head.individual.id: each.results for each in (rounds[0], declared_selection(rounds))}
+    held = {} if passes is None else {passes.origin.arm.key: passes.origin, **passes.selections}
+    left = {key: rows - (len(held[key].cells) if key in held else 0) for key in asked}
+    prices = [_pass_price(stores, evaluator, asked[key], short) for key, short in left.items() if short]
+    return usd_sum(*(None if price is None else price.usd for price in prices))
+
+
+def _offer(at: CampaignCycle, usd: float | None, ending: StopReason) -> BenchOffer:
+    """The test a line ended on *ending* was not sent, at *usd* (`held_out_usd`)."""
     named = {act.field for act in STOP_REASON_INFO[ending].next_acts}
     raises: RaisedLimit = next((axis for axis in RAISED_LIMIT_INFO if f"budget.{axis}" in named), "usd")
     compared = isinstance(at.campaign.declaration.purpose, Compare)

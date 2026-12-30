@@ -93,7 +93,7 @@ async def patched_draft(
     if patch.mode is not None:
         config = _picked_mode(changes, draft, config, patch.mode, served, was.declared)
     if patch.origin_prompts is not None:
-        changes["origin_prompts"] = patch.origin_prompts
+        changes["origin_prompts"] = {**draft.origin_prompts, **patch.origin_prompts}
         provenance["origin_prompts"] = Provenance.CONFIRMED
     output = patch.node_output
     if output is None and (shape := answer_shape(patch.files or ())) and (scored := was.chain.scored_node):

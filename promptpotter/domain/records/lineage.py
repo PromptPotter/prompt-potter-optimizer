@@ -16,7 +16,7 @@ from promptpotter.domain.opt_search_point import NodePrompt, Variation
 from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.pool import PoolEntry
 from promptpotter.domain.records import CycleRecord
-from promptpotter.domain.spend import CapAxis
+from promptpotter.domain.spend import Budget, CapAxis
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -45,15 +45,15 @@ class CycleStart(StrictModel):
 
 
 class CutRead(FrozenModel):
-    """What an operator's fork read at its cut that no ledger of its line holds: its start lays over these."""
+    """What a fork read at its cut that no ledger of its line holds: its start lays over these."""
 
     candidate: RoundArm | None = Field(
         description="The parent's arm the ask named, whose prompts and node documents the start is laid over; "
         "null where it named none."
     )
-    rounds: int | None = Field(
-        description="The rounds its parent's cap had left, which an offshoot's start is capped by; null where "
-        "the cut lifts its parent's rounds or the parent has no cap."
+    budget: Budget = Field(
+        description="The rounds and clock its parent's cycle passes on (`pipeline_resolve.py::run_start`); an axis left out is "
+        "its line's."
     )
 
 
@@ -115,7 +115,7 @@ class ArmActRecord(CycleRecord):
 
     record_type: Literal["arm_act"] = "arm_act"
     act: ArmAct
-    # ``None`` on a moved limit, which is its campaign's.
+    # ``None`` on a moved limit.
     round: int | None = None
     # The press, whose filing says who and by which door (`command_events.py::CommandRecord`).
     command_id: str | None = None
