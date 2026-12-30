@@ -2,9 +2,8 @@
 # `<data root>/model_catalogue.yaml` lies over it key by key: a row there adds a model or moves one
 # of these with no release, and a `null` clears a key. A `profile` is MEASURED, read off a round whose
 # arms differ in `reasoning_effort`; it only narrows. `accepts` is a claim over the fetched card's,
-# which states most models' thinking levels, and its `ranges` (`{temperature: {low: 0, high: 2}}`, a sampling key's stated range) refuse
-# a setting outside them at the selection: no row here states one, so every range is unknown until
-# a host's row does. `rate` (per provider, USD per million tokens) prices a model no fetched list holds.
+# which states most models' thinking levels. `rate` (per provider, USD per million tokens) prices a
+# model no fetched list holds.
 #
 # THE menu, read by the page, an upload, the search and Start: each model by the seat it is offered at (`task`: a
 # node of the pipeline; `optimizer`: every other call, a judge's too), with the thinking levels a free account may

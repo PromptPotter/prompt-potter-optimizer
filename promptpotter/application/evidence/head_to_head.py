@@ -25,7 +25,7 @@ from promptpotter.domain.campaign import (
     most_share,
     worked_seconds,
 )
-from promptpotter.domain.campaign_config import DeterminismClamp, StoppingRule
+from promptpotter.domain.campaign_config import DeterminismClamp
 from promptpotter.domain.cycle_index import RunStatus
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.cycle_state import ARM_ACTS, LAUNCH_CLOCKS, LINE_SPEND, ORIGIN_PAIRINGS
@@ -118,7 +118,7 @@ GUARD_DIFFERENCE_INFO: Worded[GuardDifference, str] = Worded(
             "a search not fenced in the campaign read against could read other searches' measurements"
         ),
         GuardDifference.RULER_VERSION: "the searches read different ruler versions, or one no record names",
-        GuardDifference.BUDGET: "the campaigns ran under different budgets, stopping rules or determinism clamps",
+        GuardDifference.BUDGET: "the campaigns ran under different budgets or determinism clamps",
         GuardDifference.BENCH_TRIGGER: "the campaigns graded their held-out rows at different moments",
         GuardDifference.HALT_AT_FITNESS: "the campaigns halt at different fitnesses",
         GuardDifference.DEFAULTS: (
@@ -196,7 +196,6 @@ class GuardMember(FrozenModel):
     purpose: Purpose
     bench_set: BenchSet
     budget: Budget
-    stopping: StoppingRule
     determinism: DeterminismClamp | None
     # `RunSpec.bench_defaults`; the optimizer's defaults are its treatment, apart by design.
     bench_defaults: dict[str, Any]
@@ -254,7 +253,7 @@ def _searched_apart(members: Sequence[GuardMember], record: ReadCampaign | None)
         GuardDifference.BENCH_ROWS_SEEN: any(m.seen for m in members),
         GuardDifference.UNFENCED: record is not None and not all(map(record.fences, members)),
         GuardDifference.RULER_VERSION: None in versions or _apart(versions),
-        GuardDifference.BUDGET: _apart(budgets) or _apart([(m.stopping, m.determinism) for m in members]),
+        GuardDifference.BUDGET: _apart(budgets) or _apart([m.determinism for m in members]),
         GuardDifference.BENCH_TRIGGER: _apart([m.bench_trigger for m in members]),
         GuardDifference.HALT_AT_FITNESS: _apart([m.halt_at_fitness for m in members]),
         GuardDifference.DEFAULTS: _apart(defaults),
@@ -645,7 +644,7 @@ def _sources(stores: Stores, root: Campaign, campaign_name: str | None) -> list[
 
 
 def _seen(stores: Stores, drawn: PartitionRecord, source: Campaign) -> SeenRows | None:
-    """Every row *source*'s draw left its search, a demonstration and a validation row among them."""
+    """Every row *source*'s draw left its search, a demonstration among them."""
     called, draw = root_name(stores, source), partial(drawn_partition, stores.campaigns, source.root_hop)
     # Its own walk: what else of *source* does not read says nothing of its draw.
     theirs = CampaignWalk([], {}).read(source.campaign_id, draw)
@@ -697,7 +696,6 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
             origin=campaign.root_content_hash,
         ),
         budget=config.optimization.budget.over(stores.campaigns.armed_budget(at)),
-        stopping=config.optimization.stopping,
         determinism=config.optimization.determinism,
         bench_defaults=campaign.declaration.spec.bench_defaults,
         optimizer_models=tuple(sorted({selected.model(node) for node in selected.llm_nodes})),

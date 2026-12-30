@@ -1,7 +1,7 @@
 """The size check: hand-written lines, functions, types and wrong-way imports, against the tree the work started from.
 
     python scripts/complexity_ledger.py                # the counts; the gate's `surface-ledger`, red where one rose
-    python scripts/complexity_ledger.py --edges        # each wrong-way import, under its knot or its pieces' pair
+    python scripts/complexity_ledger.py --edges        # each wrong-way import
 
 That tree is the merge base with `origin/main`. A count rises by what the commits since state, added up, each a line of
 a commit's body: `Size: package_lines +240, because …`.
@@ -14,7 +14,7 @@ from collections import Counter
 from collections.abc import Mapping
 
 from gatehouse.kit import COUNTED_ROOTS, COUNTED_SUFFIXES, tree_files
-from gatehouse.layering import ladder, ladder_knots, walked
+from gatehouse.layering import ladder, walked
 from processes import REPO, git
 
 # Matched by line, a child program's in a quoted string among them.
@@ -58,8 +58,7 @@ def _counts(files: Mapping[str, str]) -> dict[str, int]:
 def main(args: list[str]) -> int:
     files = tree_files()
     if "--edges" in args:
-        for held, edges in ladder_knots(ladder(walked(files))[2]).items():
-            print(f"{held} ({len(edges)})", *(f"  {edge}" for edge in edges), sep="\n")
+        print(*(f"{source} -> {target}" for source, target in ladder(walked(files))[2]), sep="\n")
         return 0
     code, base = git("merge-base", "HEAD", "origin/main")
     if code:

@@ -428,12 +428,9 @@ class ArmSends:
         self._unreplayed[cell[:2]] += 1
         self._open.add(cell)
 
-    def scored(self, cell: LaunchedCell, *, cached: bool) -> bool:
-        """Whether *cell*'s scored row answered its open line replayed."""
-        answered = cached and cell in self._open
+    def scored(self, cell: LaunchedCell, *, cached: bool) -> None:
+        self._unreplayed[cell[:2]] -= cached and cell in self._open
         self._open.discard(cell)
-        self._unreplayed[cell[:2]] -= answered
-        return answered
 
     def wired(self) -> None:
         """A launch wired: a line still open is never answered."""

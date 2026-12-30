@@ -326,8 +326,6 @@ def seat_layer(cell: Seat, solver: Sequence[PipelineNode]) -> Layer[str]:
             "run_seed": cell.run_seed,
             "optimization": {
                 "budget": {"usd": None, "tokens": None, "wall_clock_s": None},
-                # No lives: the round budget is the width of the area its lift is read over.
-                "lives": None,
                 # Each gate's await is unbounded (`InnerTasks._laid` lays the arm gate's).
                 "origin_gate": "off",
             },

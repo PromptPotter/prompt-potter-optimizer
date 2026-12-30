@@ -95,7 +95,8 @@ def _scalar(name: str, value: object) -> str:
     if isinstance(value, bool):
         return "yes" if value else "no"
     if isinstance(value, float):
-        return usd_text(value) if name.endswith("_usd") or "spend" in name else f"{value:.4g}"
+        priced = name.endswith("_usd") and not name.endswith("_per_usd")
+        return usd_text(value) if priced or "spend" in name else f"{value:.4g}"
     return str(value)
 
 

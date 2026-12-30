@@ -80,12 +80,7 @@ from promptpotter.application.hierarchy_subtree import hierarchy_subtree
 from promptpotter.application.jobs.launcher.admission import account_wallet
 from promptpotter.application.jobs.machine_status import MachineStatusResponse, machine_status
 from promptpotter.application.jobs.quota import QuotaStatus, quota_status
-from promptpotter.application.maintenance.archive_maintenance import (
-    ArchiveDatasets,
-    ArchiveInventory,
-    archive_datasets,
-    inventory_measurement_archive,
-)
+from promptpotter.application.maintenance.archive_maintenance import ArchiveDatasets, archive_datasets
 from promptpotter.application.maintenance.storage_report import (
     LeafBytes,
     WorkspaceStorageResponse,
@@ -112,7 +107,7 @@ from promptpotter.application.pipeline_responses import (
 from promptpotter.application.read_workers import off_loop
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard, served_dashboard
 from promptpotter.application.views.measurement_log import CellsScope, cells_scope, measurement_log, open_cell
-from promptpotter.application.views.render.export import ExportFiles
+from promptpotter.application.views.render.export import ExportFile
 from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.domain.cell_rows import Cell, CellsResponse
 from promptpotter.domain.checkin_draft import ForkBasis
@@ -144,7 +139,6 @@ from promptpotter.domain.hierarchy import (
 from promptpotter.domain.money_admit import ALLOWANCE_STATE_INFO
 from promptpotter.domain.money_text import LifetimeSpend, budget_text
 from promptpotter.domain.read_inputs import (
-    ArchiveInventoryInput,
     BulletinsInput,
     CommandInput,
     CycleDashboardInput,
@@ -175,7 +169,7 @@ _SLOT = re.compile(r"\{(\w+)(:path)?\}")
 PARAMS_FOR_READ: dict[ReadKind, type[ReadParams]] = {}
 
 # How HTTP frames a row's answer: its JSON, under an ETag of what it `folds`, or of the body where something besides its
-# logs moves it too (`hashed`: the network, a clock window, the environment); or the download its `ExportFiles` holds.
+# logs moves it too (`hashed`: the network, a clock window, the environment); or the download its `ExportFile` holds.
 type Framing = Literal["answer", "hashed", "file"]
 
 # What a row folds, and its build over what naming them located, run only where they moved; an async
@@ -195,8 +189,7 @@ def _exhibit(stores: Stores) -> FoldedLogs:
 _ACCOUNT: Logs = (account_version,)
 _MACHINE: Logs = (machine_version,)
 _MONEY: Logs = (money_version,)
-_STORE: Logs = (store_version,)
-_ENTRIES: Logs = _STORE + _ACCOUNT
+_ENTRIES: Logs = (store_version, *_ACCOUNT)
 _FOLLOWED: Logs = (*_ACCOUNT, *_MACHINE, _exhibit)
 
 
@@ -654,18 +647,15 @@ class HierarchySubtreeParams(ReadParams, read=ReadKind.HIERARCHY_SUBTREE, route=
     """The entry at ``address`` with every level under it: cycles, rounds, candidates, and each
     inner campaign's outline; an inner campaign is read whole at its own address.
 
-    ``lens`` re-grades rows with one part of the evaluator laid anew
-    (``evaluator:<name>=<expression>``), or with early abort off (``abort:all_off``); without one, the subtree is the
-    raw read. Not found where no entry stands at ``address``.
+    ``lens`` re-grades rows with one part of the evaluator laid anew (``evaluator:<name>=<expression>``); without one,
+    the subtree is the raw read. Not found where no entry stands at ``address``.
 
     A nested address answers about its own campaign: a lens compiles against it and what is under it, a fault
     in a sibling or past an enclosing campaign's lines spares it, and an unreadable nested manifest is unreadable.
     """
 
     address: str = Field(min_length=1, description="The entry's hierarchy address")
-    lens: str | None = Field(
-        default=None, max_length=4096, description="`evaluator:<name>=<expression>` or `abort:<variant>`"
-    )
+    lens: str | None = Field(default=None, max_length=4096, description="`evaluator:<name>=<expression>`")
 
     def stores(self, caller: Caller) -> Stores:
         return _addressed(caller, self.address)
@@ -688,7 +678,7 @@ class HierarchySubtreeParams(ReadParams, read=ReadKind.HIERARCHY_SUBTREE, route=
         return FoldedLogs.of((*above, entry_logs(leaf, own), *under)), lambda: self.answer(caller)
 
     def answer(self, caller: Caller) -> HierarchyEntry:
-        lens = parse_lens(self.lens, allow_abort=True) if self.lens else None
+        lens = parse_lens(self.lens) if self.lens else None
         return hierarchy_subtree(self.stores(caller), self.address, lens)
 
 
@@ -755,7 +745,7 @@ class CycleExportParams(
     framing="file",
     render="application.views.render.answers:export_written",
 ):
-    def answer(self, caller: Caller) -> ExportFiles:
+    def answer(self, caller: Caller) -> ExportFile:
         return export_cycle(self.stores(caller), self.path, self.tier)
 
 
@@ -965,19 +955,6 @@ class ArchiveDatasetsParams(
         return archive_datasets(caller.stores)
 
 
-class ArchiveInventoryParams(
-    ArchiveInventoryInput,
-    ReadParams,
-    read=ReadKind.ARCHIVE_INVENTORY,
-    route="/workspace/archive/inventory",
-    framing="hashed",
-    logs=_STORE,
-    render="application.views.render.maintenance:inventory",
-):
-    def answer(self, caller: Caller) -> ArchiveInventory:
-        return inventory_measurement_archive(caller.stores, dataset=self.dataset)
-
-
 class DatasetsParams(ReadParams, read=ReadKind.DATASETS, route="/datasets", framing="hashed", logs=_ACCOUNT):
     """Every dataset this identity may read: its own tenant origins, then install content."""
 
@@ -1030,7 +1007,9 @@ class DatasetCellsParams(
         return self.logged(self.scoped(caller))
 
 
-class AnswerParams(ReadParams, read=ReadKind.ANSWER, route="/answers/{answer}", framing="hashed", logs=_STORE):
+class AnswerParams(
+    ReadParams, read=ReadKind.ANSWER, route="/answers/{answer}", framing="hashed", logs=(store_version,)
+):
     """One answer opened: its row assembled into a trace, graded as the log it stands in grades it."""
 
     # `answer` on the wire; `answer` is the read's own method.

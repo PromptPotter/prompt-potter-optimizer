@@ -25,7 +25,7 @@ function WorkspaceStorage({ data }: { data: WorkspaceStorageResponse }) {
     <>
       <AccountSection
         title="On disk"
-        lede="Campaign trees, fattest first — open one for where its bytes went — then the archive home and everything else. The parts you own sum to the total."
+        lede="Campaign trees, fattest first — open one for where its bytes went — then the archive and everything else. The parts sum to the total."
         aside={
           <span className="account-figure">
             {fmtBytes(data.total_bytes)}
@@ -72,16 +72,10 @@ function WorkspaceStorage({ data }: { data: WorkspaceStorageResponse }) {
           <li className="stack-4 wstorage-aux">
             <div className="wstorage-item-head">
               <span className="wstorage-name">
-                Archive home
-                <span className="account-note">
-                  {" "}
-                  — <code>{data.archive_home_id}</code>
-                  {data.archive_home_owner === "tenant"
-                    ? ": your measurements; survive a campaign delete"
-                    : ": shared by every account on the install; outside your total"}
-                </span>
+                Archive
+                <span className="account-note"> — your measurements; survive a campaign delete</span>
               </span>
-              <span className="wstorage-bytes">{fmtBytes(data.archive_home_bytes)}</span>
+              <span className="wstorage-bytes">{fmtBytes(data.archive_bytes)}</span>
             </div>
           </li>
           <li className="stack-4 wstorage-aux">

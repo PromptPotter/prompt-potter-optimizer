@@ -11,7 +11,6 @@ from promptpotter.application.commands.launching import begin, job_act
 from promptpotter.application.jobs.launcher.opening import Opening
 from promptpotter.application.jobs.reaper import sweep
 from promptpotter.application.maintenance import landing
-from promptpotter.application.maintenance.archive_maintenance import reindex_measurement_archive
 from promptpotter.application.read_params import CycleDashboardParams, ReadParams
 from promptpotter.application.release_notice import entry_line
 from promptpotter.application.runner.entry import run_job
@@ -43,7 +42,6 @@ __all__ = [
     "answer_read",
     "enter",
     "host_dispatcher",
-    "reindex_measurement_archive",
     "run_campaign",
     "run_roots",
 ]

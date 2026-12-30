@@ -587,7 +587,7 @@ def config_map(res: Resolution) -> ConfigMapResponse:
         )
         for estimand in Estimand
     ]
-    active = [c.name for c in check_couplings(selected, config, config.optimization.budget)]
+    active = [c.name for c in check_couplings(selected, config)]
     severities = typing.get_args(CouplingSeverity)
     return ConfigMapResponse(
         groups=[g for g in groups if g.knobs],
