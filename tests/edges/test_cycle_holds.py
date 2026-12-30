@@ -38,7 +38,7 @@ async def test_a_taken_cycle_refuses_every_door_that_would_take_or_destroy_it(
     hop, jobs = held_cycle.hop, fact_root().jobs_dir
     # An offshoot, so its parent stands and is launched.
     asked = OpenForkDraftPayload(address=hop.address)
-    stub = cut_operator_fork(built_stores, asked, LaidSpan(start=None))
+    stub = cut_operator_fork(built_stores, asked, LaidSpan(start=None), "c1")
     at = built_stores.campaigns.campaign_cycle(hop)
     queue = JobRegistry(jobs, capacity=0)
     passes = JobRegistry(jobs, capacity=1)

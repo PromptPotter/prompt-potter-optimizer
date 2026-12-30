@@ -156,8 +156,10 @@ class RunControl:
         """The candidates a skip stands on."""
         return frozenset(named for _, named in self._skips())
 
-    def spend_skip(self, candidate_id: str) -> None:
-        self._log().ack(next(skip for skip, named in self._skips() if named == candidate_id), "applied")
+    def spend_skip(self, candidate_id: str) -> str:
+        spent = next(skip for skip, named in self._skips() if named == candidate_id)
+        self._log().ack(spent, "applied")
+        return spent
 
     def void_skips(self, candidate_id: str) -> None:
         """*candidate_id*'s walk ended: a skip still naming it waits for no other."""

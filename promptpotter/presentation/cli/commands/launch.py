@@ -537,7 +537,7 @@ async def _fork(
             permitted = "; ".join(f"{n}: {', '.join(models) or 'none'}" for n, models in sorted(fork.permitted.items()))
             outside = STEER_OUTSIDE_INFO[fork.steer]
             print(f"\n⚠  {outside.title}\n   Asked: {steered}. Permitted models: {permitted}.\n   {outside.detail}\n")
-            if _confirmed("Proceed with the babysit steer?") is False:
+            if _confirmed("Proceed with the hands-on steer?") is False:
                 raise SystemExit("Cancelled. The active campaign is unchanged.")
         launched = await _launch(
             args, dispatcher, StartForkPayload(draft_id=draft_id, on_divergence=args.on_divergence)
