@@ -79,8 +79,8 @@ class DashboardCandidate(FrozenModel):
 
     reading: ArmReading
     unreplayed: int = Field(
-        description="Its launch lines no scored row answered replayed, in any launch: its round's passes', and its "
-        "verify and bench passes' in any round."
+        description="Its launch lines in its round no scored row answered replayed, in any launch and any pass: the "
+        "cells its round's bill (`Candidate.spend`) paid."
     )
     samples: list[int] | None = Field(
         description="While its round is unfiled, each cell it walked, by its slot in the bank the cycle drew, in walk "
@@ -430,46 +430,36 @@ def sample_movements(selection: Sequence[int], previous: Sequence[int], seen: Co
     return [movement(sample_id) for sample_id in selection]
 
 
-_PASS_SENDS = frozenset({MeasurementRole.VERIFY, MeasurementRole.BENCH})
-
 # A cell's launch line, as its `sample_started` and `sample_scored` both name it: round, individual, role, position.
 type LaunchedCell = tuple[int, str, MeasurementRole, int]
 
 
 class ArmSends:
-    """Each arm's launch lines not answered replayed, every launch's: a line is answered replayed by the next
-    scored row of its cell reading `cached`, before its cell launches again or the next launch wires. An arm's
-    lines count by (round, arm), a verify or bench pass's by its individual across rounds; neither a launch nor
-    an entry resets it, since a displaced walk paid."""
+    """Each arm's launch lines not answered replayed, every launch's, by the round each names, as its bill is: a line
+    is answered replayed by the next scored row of its cell reading `cached`, before its cell launches again or the next
+    launch wires. Neither a launch nor an entry resets it, since a displaced walk paid."""
 
     def __init__(self) -> None:
-        self._unreplayed: Counter[tuple[int | None, str]] = Counter()
-        self._open: dict[LaunchedCell, tuple[int | None, str]] = {}
+        self._unreplayed: Counter[tuple[int, str]] = Counter()
+        self._open: set[LaunchedCell] = set()
 
-    def started(self, cell: LaunchedCell) -> bool:
-        """Whether *cell*'s launch line is one an arm counts."""
-        rnd, individual, role, _ = cell
-        if role is MeasurementRole.NOISE_FLOOR:
-            return False
-        of = (None if role in _PASS_SENDS else rnd, individual)
-        self._unreplayed[of] += 1
-        self._open[cell] = of
-        return True
+    def started(self, cell: LaunchedCell) -> None:
+        self._unreplayed[cell[:2]] += 1
+        self._open.add(cell)
 
     def scored(self, cell: LaunchedCell, *, cached: bool) -> bool:
         """Whether *cell*'s scored row answered its open line replayed."""
-        of = self._open.pop(cell, None)
-        if of is None or not cached:
-            return False
-        self._unreplayed[of] -= 1
-        return True
+        answered = cached and cell in self._open
+        self._open.discard(cell)
+        self._unreplayed[cell[:2]] -= answered
+        return answered
 
     def wired(self) -> None:
         """A launch wired: a line still open is never answered."""
         self._open.clear()
 
     def unreplayed(self, rnd: int, arm: ArmKey) -> int:
-        return self._unreplayed[rnd, arm] + self._unreplayed[None, arm]
+        return self._unreplayed[rnd, arm]
 
 
 def run_said(error: ErrorRecord | None, run: RunState, health: RoundHealth | None, *clocked: Said) -> Said | None:

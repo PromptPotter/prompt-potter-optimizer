@@ -401,11 +401,6 @@ function AxisLabels({ axis, widthPx }: { axis: PlotAxis; widthPx: number }) {
   );
 }
 
-interface Cursor {
-  lane: string | null;
-  i: number;
-}
-
 // Lanes on one derived x-axis: every lane inset to the same gutters, so a fraction is one place in
 // each, and one playhead crosses them all. One key map (a focus stop per lane, ← → Home End inside
 // it, Enter picks, Escape lets go), one reading line of each lane's words at the cursor, one legend.
@@ -429,13 +424,12 @@ export function Plot({
 }) {
   const root = useRef<HTMLDivElement>(null);
   const measured = useWidth(root);
-  const [cursor, setCursor] = useState<Cursor | null>(null);
-  // A lane of its own stops keeps its own cursor; every other shares the slots'.
-  const setOf = (lane: PlotLane) => (lane.stops ? lane.key : null);
-  const countOf = (lane: PlotLane) => lane.stops?.length ?? axis.slots.length;
+  // The key of the stop the cursor is on: a lane that holds none of that key stands on its own `current`.
+  const [cursor, setCursor] = useState<string | null>(null);
+  const stopsOf = (lane: PlotLane): readonly { key: string }[] => lane.stops ?? axis.slots;
   const atOf = (lane: PlotLane) => {
-    const i = cursor?.lane === setOf(lane) ? cursor.i : lane.current;
-    return i !== null && i < countOf(lane) ? i : null;
+    const i = stopsOf(lane).findIndex((stop) => stop.key === cursor);
+    return i < 0 ? lane.current : i;
   };
   const twoUnits = lanes.some((lane) => new Set(lane.series?.map((sr) => sr.unit)).size > 1);
   const legend = [...new Map(lanes.flatMap((lane) => lane.series ?? []).map((sr) => [sr.key, sr])).values()].filter(
@@ -460,8 +454,9 @@ export function Plot({
     } else {
       const by = KEYS[e.key];
       if (by === undefined) return;
-      const from = at ?? (by > 0 ? -1 : countOf(lane));
-      setCursor({ lane: setOf(lane), i: Math.min(countOf(lane) - 1, Math.max(0, from + by)) });
+      const stops = stopsOf(lane);
+      const from = at ?? (by > 0 ? -1 : stops.length);
+      setCursor(stops[Math.min(stops.length - 1, Math.max(0, from + by))]!.key);
     }
     e.preventDefault();
   };
@@ -502,7 +497,7 @@ export function Plot({
       <div className={s.lanes}>
       {lanes.map((lane) => {
         const at = atOf(lane);
-        const count = countOf(lane);
+        const count = stopsOf(lane).length;
         const units = [...new Set(lane.series?.map((sr) => sr.unit))].slice(0, 2);
         // A lane nothing picks on or reads from is no stop: its marks answer for themselves.
         const control =
@@ -522,7 +517,7 @@ export function Plot({
                 },
                 onPointerMove: (e: React.PointerEvent<HTMLElement>) => {
                   // A finger's drag scrolls the page: only a mouse hovers.
-                  if (e.pointerType === "mouse") setCursor({ lane: setOf(lane), i: nearest(lane, e) });
+                  if (e.pointerType === "mouse") setCursor(stopsOf(lane)[nearest(lane, e)]!.key);
                 },
                 onPointerLeave: () => setCursor(null),
               }

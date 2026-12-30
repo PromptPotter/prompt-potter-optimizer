@@ -25,6 +25,7 @@ from promptpotter.domain.command_events import (
 )
 from promptpotter.domain.command_payloads import (
     CancelPayload,
+    CommandPayload,
     LoopPayload,
     PauseCyclePayload,
     SetSampleLookaheadPayload,
@@ -435,6 +436,16 @@ class CommandBook:
         """The ``cancel`` standing on *command_id* while it acts: what its pass reads as its pause."""
         stopping = self._state.stopping.get(command_id)
         return None if stopping is None else stopping.at(self._line)
+
+    def acting[P: CommandPayload](self, subject: Subject, asks: type[P]) -> list[tuple[str, P]]:
+        """Each command on *subject* asking an *asks* that its filer still acts on: its id and what it asked."""
+        return [
+            (event.command_id, event.payload)
+            for event in self.subject_events(subject)
+            if isinstance(event, CommandRecord)
+            and isinstance(event.payload, asks)
+            and self.status(event.command_id) == "filed"
+        ]
 
     def subject_events(self, subject: Subject | str) -> tuple[_Event, ...]:
         spelled, state = self._spelled(subject), self._state

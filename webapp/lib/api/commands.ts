@@ -9,11 +9,6 @@ import {
   type CommandResponses,
 } from "@/lib/api/types";
 
-// The id a send files under, minted before it, so its `cancel` can name it while it acts.
-export function mintCommandId(): string {
-  return crypto.randomUUID();
-}
-
 // A command is answered once the reads it moved stand where its write left them: so "applied"
 // renders the served state, and a second press meets a send still in flight, never a second filing.
 async function post(kind: string, body: BodyInit, headers: Record<string, string> = {}): Promise<unknown> {
@@ -32,11 +27,7 @@ type BodyForm = (typeof BROWSER_BODIES)[BrowserKind];
 // One sender per way a route reads its body: the kind's payload model as JSON, or the form its
 // route's params name (a file rides it). tsc fails a body form the table names with none here.
 const SENDERS: { [B in BodyForm]: (kind: string) => (...sent: never[]) => Promise<unknown> } = {
-  json: (kind) => (payload: unknown, commandId?: string) =>
-    post(kind, JSON.stringify(payload), {
-      "Content-Type": "application/json",
-      ...(commandId ? { "Command-Id": commandId } : {}),
-    }),
+  json: (kind) => (payload: unknown) => post(kind, JSON.stringify(payload), { "Content-Type": "application/json" }),
   form: (kind) => (fields: Record<string, Blob[] | string | null>) => {
     const form = new FormData();
     // An absent or empty field is the route's default, so it is not sent.
@@ -50,7 +41,7 @@ const SENDERS: { [B in BodyForm]: (kind: string) => (...sent: never[]) => Promis
 type Senders = {
   [K in BrowserKind]: (typeof BROWSER_BODIES)[K] extends "form"
     ? (form: CommandForms[K & keyof CommandForms]) => Promise<CommandResponses[K]>
-    : (payload: CommandPayloads[K & keyof CommandPayloads], commandId?: string) => Promise<CommandResponses[K]>;
+    : (payload: CommandPayloads[K & keyof CommandPayloads]) => Promise<CommandResponses[K]>;
 };
 
 // Every kind whose `Press` claims the browser door, each by the sender its body form names, folded

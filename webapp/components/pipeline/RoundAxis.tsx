@@ -8,8 +8,8 @@ export function RoundAxis() {
   const { dash } = useViewedDashboard();
   const selectedRound = useViewedRound();
   const setSelectionForRound = (round: number | null) => setViewKeys({ round, observe: null });
-  const completed = dash?.round_axis.completed ?? [];
-  const liveRound = dash?.round_axis.live ?? null;
+  const closed = dash?.rounds ?? [];
+  const liveRound = dash?.live_round ?? null;
   const liveActive = liveRound != null;
   const followingLive =
     liveActive && (selectedRound == null || selectedRound === liveRound);
@@ -23,15 +23,15 @@ export function RoundAxis() {
     strip.scrollLeft = tab
       ? tab.offsetLeft - strip.offsetLeft - (strip.clientWidth - tab.offsetWidth) / 2
       : strip.scrollWidth;
-  }, [selectedRound, liveRound, completed.length]);
+  }, [selectedRound, liveRound, closed.length]);
 
-  if (completed.length === 0 && !liveActive) return null;
+  if (closed.length === 0 && !liveActive) return null;
 
   return (
     <div className="round-axis" role="tablist" aria-label="Rounds">
       <span className="round-axis-label">Round</span>
       <div className="round-axis-scroll" ref={scrollRef}>
-        {completed.map((r) => {
+        {closed.map(({ round: r }) => {
           const active = selectedRound === r;
           return (
             <button

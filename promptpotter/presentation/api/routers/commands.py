@@ -1,9 +1,8 @@
 import inspect
 from collections.abc import Callable, Coroutine
-from dataclasses import replace
 from typing import Annotated, Any
 
-from fastapi import APIRouter, File, Form, Header, Request, Response, UploadFile
+from fastapi import APIRouter, File, Form, Request, Response, UploadFile
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
 from pydantic import BaseModel
@@ -14,7 +13,7 @@ from promptpotter.application.cycle_reads import FEED_VERSIONS_HEADER, FeedVersi
 from promptpotter.application.datasets.draft_build import DraftCampaignWire
 from promptpotter.application.read_workers import off_loop
 from promptpotter.domain.command_kinds import CommandKind, Door
-from promptpotter.domain.command_payloads import COMMAND_ID_CHARS, PAYLOAD_MODELS, CommandAcceptedBody, CommandPayload
+from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CommandAcceptedBody, CommandPayload
 from promptpotter.presentation.api.deps import CallerDep, IdempotencyKeyDep, JobRegistryDep, bounded_read
 from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError
 
@@ -73,18 +72,12 @@ async def ingest_upload(
 
 
 async def _stood(dispatcher: CommandDispatcher) -> dict[str, FeedVersion]:
-    return await off_loop(feed_versions, dispatcher.stores, dispatcher.job_registry)
+    return await off_loop(feed_versions, dispatcher.stores)
 
 
 async def _stamped(response: Response, dispatcher: CommandDispatcher, stood: dict[str, FeedVersion]) -> None:
     """The ack names the versions its write moved (`read-cache.ts::reached`)."""
-    response.headers[FEED_VERSIONS_HEADER] = await off_loop(
-        feed_moves_said, dispatcher.stores, dispatcher.job_registry, stood
-    )
-
-
-# The id a caller files under, so it names the act's `cancel` before the act answers; absent, `CommandCall` mints one.
-CommandIdHeader = Annotated[str | None, Header(alias="Command-Id", min_length=1, max_length=COMMAND_ID_CHARS)]
+    response.headers[FEED_VERSIONS_HEADER] = await off_loop(feed_moves_said, dispatcher.stores, stood)
 
 
 class _Dispatching:
@@ -99,7 +92,6 @@ class _Dispatching:
             inspect.Parameter("caller", keyword, annotation=CallerDep),
             inspect.Parameter("payload", keyword, annotation=model),
             inspect.Parameter("key", keyword, annotation=IdempotencyKeyDep),
-            inspect.Parameter("command_id", keyword, annotation=CommandIdHeader, default=None),
         ]
         self.answers = answers
         self.__signature__ = inspect.Signature(params, return_annotation=answers or CommandAcceptedBody)
@@ -112,14 +104,10 @@ class _Dispatching:
         caller: CallerDep,
         payload: CommandPayload,
         key: IdempotencyKeyDep,
-        command_id: CommandIdHeader = None,
     ) -> object:
         dispatcher = CommandDispatcher(caller.stores, job_registry=job_registry)
-        call = CommandCall(payload, key, door=Door.API)
-        if command_id is not None:
-            call = replace(call, command_id=command_id)
         stood = await _stood(dispatcher)
-        outcome = await dispatcher.dispatch(call)
+        outcome = await dispatcher.dispatch(CommandCall(payload, key, door=Door.API))
         await _stamped(response, dispatcher, stood)
         return outcome.answer
 
