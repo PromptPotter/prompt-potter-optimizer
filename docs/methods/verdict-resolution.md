@@ -92,8 +92,8 @@ promoting round's `hold_up` is its pick over the adopted pick its round read it 
   on the prefix its race chose, so a cut arm was graded on a slice, never the draw.
 
 So **a winner with lower fitness than a rival or the previous round is normally correct** — the
-election ranks on what potter's crown reads (`election.py::RoundWinner.decide`): the paired
-verdict lift over the adopted on the round's draw. When an operator calls the election wrong off the
+election ranks on the paired verdict lift over the adopted on the round's draw, then on the run's wish
+(`round_ending.py::chosen`). When an operator calls the election wrong off the
 fitness column, say which column it used.
 
 **No harness rule ranks rounds by their own readings.** The run has one ceiling stop: the declared

@@ -4,6 +4,7 @@ from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 from functools import cache
+from statistics import fmean
 from typing import Annotated, Any, Literal, NamedTuple, Union, get_args, get_origin
 
 from pydantic import (
@@ -23,9 +24,11 @@ from pydantic_core import CoreSchema
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.bench import BenchColumn, BenchTrigger, DatasetSplit
 from promptpotter.domain.cell_rows import HardSampleOrder
+from promptpotter.domain.fitness_fold import cell_channels_of
 from promptpotter.domain.layer_fold import Folded, Layer, ScopedBy, Unbounded, fold_layers, is_block, rules_of, value_at
 from promptpotter.domain.pipeline_params import NEEDED, CallPatch, OperatorPatch
 from promptpotter.domain.pipeline_schema import LOCKED_AT_START, KeyLock, ManifestNodeOverlay, PipelineSchema, closing
+from promptpotter.domain.round_ending import Taken, Wish
 from promptpotter.domain.scoring import MAX_PASS_ROWS, CellSheet, GradedParts
 from promptpotter.domain.spend import LIFTABLE, LIFTED, Budget
 from promptpotter.domain.strict_model import FrozenModel, StrictModel, as_read
@@ -253,7 +256,12 @@ class CampaignConfig(StrictModel):
     )
     graded_parts: Annotated[GradedParts, Knob(Estimand.GATE)] = Field(
         description="Which evaluator part each role reads: `fitness` (a cell's score, a number per cell), "
-        "`composite` (what selection ranks) and `hit` (a cell's 0/1 hit)."
+        "`composite` (what the race and gepa's and levi's pools rank) and `hit` (a cell's 0/1 hit)."
+    )
+    wish: Annotated[Wish, Knob(Estimand.SELECTION)] = Field(
+        description="What counts after right answers, `price` or `time`: between equals alone, or, under `more_right`, "
+        "twice of it only for that many more right in 100. One rule reads it wherever a winner is picked "
+        "(`round_ending.py::chosen`); an L4 outer run holds none."
     )
     display_metric: Annotated[BenchColumn, Knob(Estimand.DISPLAY)] = Field(
         description="Which fitness number the operator's round and candidate views display first (lineage node value, "
@@ -475,10 +483,17 @@ def timed_text(fitness: str, within_s: float) -> str:
     return f"{fitness} * keep(latency, 0.5, {within_s:g})"
 
 
+def lead_part(config: CampaignConfig) -> str:
+    """The part a lead in right answers reads: right and in time (the composite) under an answer time, else right."""
+    parts = config.graded_parts
+    return parts.fitness if RunGoal.of(config).within_s is None else parts.composite
+
+
 class RunGoal(FrozenModel):
     right: float = Field(description="The share right the run stops at (`halt_at_fitness`); 1 where it states no stop.")
     within_s: float | None = Field(description="The seconds an answer keeps its full score, 3/4 at twice; null: any.")
     formula: str | None = Field(description="The composite's text where a person wrote their own; it stands over both.")
+    wish: Wish = Field(description="What counts after right answers (`CampaignConfig.wish`).")
 
     @classmethod
     def of(cls, config: CampaignConfig) -> RunGoal:
@@ -486,12 +501,29 @@ class RunGoal(FrozenModel):
         text = config.evaluator.get(parts.composite, parts.fitness)
         timed = re.fullmatch(rf"{re.escape(parts.fitness)} \* keep\(latency, 0\.5, (\d+\.?\d*)\)", text)
         own = None if timed or parts.fitness in {text, parts.composite} else text
-        return cls(right=1.0 if halt is None else halt, within_s=float(timed[1]) if timed else None, formula=own)
+        within_s = float(timed[1]) if timed else None
+        return cls(right=1.0 if halt is None else halt, within_s=within_s, formula=own, wish=config.wish)
+
+    def taken(self, arm: CellSheet, in_hand: CellSheet) -> Taken | None:
+        """What *arm* took of what the wish counts beside the prompt in hand, a cell's mean over the rows both
+        answered; ``None`` where no such row reports it. A time under the answer time counts as that."""
+        channel, floor = ("cost", 0.0) if self.wish.counts == "price" else ("latency", self.within_s or 0.0)
+        own, other = (
+            {
+                key: max(amount, floor)
+                for key, cell in sheet.by_key().items()
+                if sheet.scored(cell) and (amount := cell_channels_of(cell.facts, cell.grade).get(channel)) is not None
+            }
+            for sheet in (arm, in_hand)
+        )
+        both = own.keys() & other.keys()
+        return Taken(arm=fmean(own[k] for k in both), in_hand=fmean(other[k] for k in both)) if both else None
 
     @property
     def said(self) -> str:
         speed = "any speed" if self.within_s is None else f"within {self.within_s:g} s"
-        return f"{self.right * 100:g} % right, {speed if self.formula is None else f'scored by {self.formula}'}"
+        scored = speed if self.formula is None else f"scored by {self.formula}"
+        return f"{self.right * 100:g} % right, {scored}, {self.wish.said}"
 
     def met(self, rows: CellSheet, position_of: Mapping[str, int]) -> str:
         """Which of *rows* kept the answer time, each as it was measured; one that carries no time is not counted."""

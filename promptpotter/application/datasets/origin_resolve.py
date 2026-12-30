@@ -133,10 +133,10 @@ def _grading_block(pipeline: Resolution) -> str:
         "GRADING. Only where the operator or a file says what counts in an answer, add a finding of high confidence "
         "whose proposed_value is one formula per answer, from 0 to 1, and whose evidence is one plain sentence of what "
         f"it rewards, quoting who asked. `evaluator.{fitness}` is how right the answer is, now "
-        f"`{_graded_by(config, fitness)}`; `evaluator.{worth}` is what it is worth once length, time or cost count "
-        f"too, now `{_graded_by(config, worth)}`, and may name `{fitness}`. A round's winner is picked by "
-        f"`{pipeline.optimizer.elects_on(config.graded_parts)}`, and by `{worth}` once one is laid. A wish for answers "
-        f"within some seconds is `{timed_text(fitness, 3)}`, its own seconds for the 3. Write any other in these words "
+        f"`{_graded_by(config, fitness)}`; `evaluator.{worth}` is what it is worth once its length or time counts "
+        f"too, now `{_graded_by(config, worth)}`, and may name `{fitness}`. A round's winner is picked by right answers, "
+        f"{config.wish.said}; `evaluator.{worth}` counts there only as a wish for answers within some seconds, which is "
+        f"`{timed_text(fitness, 3)}`, its own seconds for the 3. Write any other in these words "
         "alone, + - * /, comparisons and `a if test else b`, a quoted text only as a function's argument. One that names "
         "no weight gets a small one, which its evidence says. Where they cannot say the wish, propose no formula: say so "
         "in 'assessment', with the nearest they can say.\n" + "\n".join(f"- {word}" for word in words)
@@ -233,12 +233,7 @@ def raised_commands(
             body: dict[str, object] = {row.patch_path[-1]: value}
             for key in reversed(row.patch_path[:-1]):
                 body = {key: body}
-            said, parts = row.proposal.format(value), pipeline.cycle.config.graded_parts
-            if row.patch_path == ("config", "evaluator", parts.composite):
-                picks = pipeline.optimizer.picks_on(parts.fitness, parts.composite)
-                body = {"config": {"evaluator": {parts.composite: value}, **picks}}
-                if picks or pipeline.optimizer.elects_on(parts) == parts.composite:
-                    said += ". The winner is picked by this score."
+            said = row.proposal.format(value)
             try:
                 patch = EditDraftPatch.model_validate(body)
             except ValidationError as fault:

@@ -479,7 +479,7 @@ class Resolution:
                 bound_values={text: held.value for text, held in self.cycle.bound.items()},
                 nodes=self.chain.running_nodes,
                 replies=self.replies,
-                elects_on=self.elects_on or self.optimizer.elects_on(config.graded_parts),
+                elects_on=self.elects_on or self.optimizer.elects_on(config),
             )
         except ScoringFormulaError as exc:
             raise OperatorInputError(str(exc), code="pipeline_config_invalid", details=exc.details) from exc

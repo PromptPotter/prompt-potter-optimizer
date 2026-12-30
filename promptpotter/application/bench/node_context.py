@@ -54,6 +54,7 @@ from promptpotter.domain.arms import (
     walked_short,
 )
 from promptpotter.domain.bank import Sample
+from promptpotter.domain.campaign_config import RunGoal
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.cycle_state import StandingRounds
@@ -404,6 +405,11 @@ class BenchBounds(_BenchRead, Bounds):
     @property
     def admission(self) -> float | None:
         return self._round.optimizer.admission
+
+    @property
+    def goal(self) -> RunGoal | None:
+        outer = self._cycle.session.backend_client.connector.self_optimization
+        return None if outer else RunGoal.of(self._cycle.config)
 
     @property
     def budget_rounds(self) -> int | None:

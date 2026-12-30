@@ -1,5 +1,5 @@
 import asyncio
-from typing import Any
+from typing import Any, Literal
 
 from promptpotter import connectors
 from promptpotter.application.datasets.checkin_files import with_files
@@ -15,7 +15,7 @@ from promptpotter.application.pipeline_resolve import (
     resolved_output_schemas,
     source_served,
 )
-from promptpotter.application.scoring.sample_measurement import measured_cell_price
+from promptpotter.application.scoring.sample_measurement import never_reported
 from promptpotter.domain.bench import partition_bank, upload_bench
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, RunGoal, timed_text
 from promptpotter.domain.checkin_draft import DraftFile, OriginResolution, UploadBasis
@@ -101,8 +101,8 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         if sent.keys() & {"evaluator", "optimization"}:
             # Proven here, so a map no cell could be graded by, or a knob's text it cannot read, is refused, never stored.
             laid.proven_evaluator()
-        if patch.within_s and laid.optimizer.elects_on(parts := laid.cycle.config.graded_parts) == parts.fitness:
-            raise OperatorInputError(f"patch.within_s: the typed `elects_on: {parts.fitness}` stands; lift it first.")
+        if "wish" in sent and (why := _unasked(stores, laid, laid.cycle.config.wish.counts)) is not None:
+            raise OperatorInputError(f"patch.config.wish: {why}.")
         changes["config"] = _locks_follow_schema(config, was, laid)
     if (task := _task(draft, patch)) is not None:
         changes["raw_task_description"] = task
@@ -128,22 +128,31 @@ def laid_start(held: StartAsked, patch: StartPatch) -> StartAsked:
     return OperatorInputError.validating(StartAsked, fold_layers(START_RULE, layers).document, under=("start",))
 
 
+def _unasked(stores: Stores, run: Resolution, counts: Literal["price", "time"]) -> str | None:
+    """Why no price or time can be asked of *run*'s answers; ``None`` where one can, or no answer has said yet."""
+    if run.connector.self_optimization:
+        return f"a cell here is a whole inner run, which no answer {counts} is asked of"
+    channel: Literal["cost", "latency"] = "cost" if counts == "price" else "latency"
+    if run.bank is None or not never_reported(stores, run.bank.dataset_hash, run.params, channel):
+        return None
+    return f"{run.connector.name} reports no answer {counts}, so none can be scored"
+
+
 def _timed(stores: Stores, was: Resolution, within_s: float | None) -> dict[str, str | None]:
     """The composite an answer time lays (`RunGoal`), cleared at 0; refused where none could be asked or read."""
     goal, parts = RunGoal.of(was.cycle.config), was.cycle.config.graded_parts
     if within_s is None or (within_s == 0 and goal.within_s is None):
         return {}
-    price = measured_cell_price(stores, was.bank.dataset_hash, was.params) if within_s and was.bank else None
     if goal.formula is not None:
         why = f"this campaign's own formula stands, `{goal.formula}`"
     elif parts.composite == parts.fitness:
         why = f"this campaign ranks on `{parts.fitness}` itself (`graded_parts.composite`), so no part can hold a time"
-    elif was.connector.self_optimization:
-        why = "a cell here is a whole inner run, which no answer time is asked of"
-    elif price is not None and price.seconds is None:
-        why = f"{was.connector.name} reports no answer time, so none can be scored"
+    elif not within_s:
+        return {parts.composite: None}
+    elif (unasked := _unasked(stores, was, "time")) is not None:
+        why = unasked
     else:
-        return {parts.composite: timed_text(parts.fitness, within_s) if within_s else None}
+        return {parts.composite: timed_text(parts.fitness, within_s)}
     raise OperatorInputError(f"patch.within_s: {why}.")
 
 
