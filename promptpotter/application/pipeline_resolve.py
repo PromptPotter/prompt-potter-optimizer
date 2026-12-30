@@ -39,6 +39,7 @@ from promptpotter.domain.bank import Bank, BankFacts
 from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignRunsWith, RunsWithParam, VendorModels
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig
 from promptpotter.domain.cell_bindings import CellBinding, bound
+from promptpotter.domain.change import moved_value
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftBasis, DraftFile, UploadBasis
 from promptpotter.domain.connector import PROBE_WORKLOAD
 from promptpotter.domain.cycle_config import CycleConfig, LaidSpan, is_node_knob
@@ -91,7 +92,6 @@ from promptpotter.domain.records.run_wiring import (
     DefaultsDrift,
     EvaluatorBoundRecord,
     MintLaid,
-    MovedDefault,
     PipelineRead,
     RunWiringRecord,
 )
@@ -416,7 +416,7 @@ def defaults_drift(
     ]
     filed = before.manifest_laid
     paths = sorted(p for p in {*filed, *manifest} if filed.get(p) != manifest.get(p))
-    moved = [MovedDefault(path=p, filed=filed.get(p), now=manifest.get(p)) for p in paths]
+    moved = [moved_value(p, filed.get(p), manifest.get(p)) for p in paths]
     return DefaultsDrift(manifest=moved, parts=parts) if moved or parts else None
 
 

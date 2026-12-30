@@ -1,63 +1,37 @@
 import { useState } from "react";
 import { SegmentedControl } from "@/components/ui";
+import { ChangeList } from "@/components/setting/Changed";
 import { armsBuiltBy, promptFieldLabel } from "@/lib/derivations";
-import type { L1Edit, L1GenerateOutput, L1Variant, ServedArm } from "@/lib/api/types";
+import type { L1GenerateOutput, L1Variant, ServedArm } from "@/lib/api/types";
 import { fmtSampleTag, fmtValue } from "@/lib/format";
-
-function shotLoci(v: L1Variant): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [node, ids] of Object.entries(v.shots)) out[`${node}.shots`] = ids;
-  return out;
-}
-
-function Edits({ edits }: { edits: L1Edit[] }) {
-  if (edits.length === 0) return null;
-  return (
-    <div className="stack-4">
-      <span className="l1v-block-head">Prompt edits</span>
-      <dl className="opt-detail-fields l1v-fields">
-        {edits.map((e, i) => (
-          <div key={i} className="opt-detail-field">
-            <dt>
-              {locusLabel(e.at)} · {e.op}
-            </dt>
-            <dd>
-              {e.anchor ? <blockquote className="l1v-cite">{e.anchor}</blockquote> : null}
-              {e.text ? <pre>{e.text}</pre> : null}
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  );
-}
 
 function locusLabel(key: string): string {
   const dot = key.lastIndexOf(".");
   return dot < 0 ? promptFieldLabel(key) : `${key.slice(0, dot)} · ${promptFieldLabel(key.slice(dot + 1))}`;
 }
 
-function Overrides({ title, map }: { title: string; map: Record<string, unknown> | null | undefined }) {
-  const entries = Object.entries(map ?? {}).filter(([, v]) => {
-    if (v == null || v === "") return false;
-    if (typeof v === "object") return Object.keys(v).length > 0;
-    return true;
-  });
-  if (entries.length === 0) return null;
+// What an item asks for, in its own words. A path the call did not offer is not "none": nothing is drawn for it.
+function Asked({ item, offered }: { item: L1Variant; offered: Set<string> }) {
+  const shots = offered.has("variants.shots") ? Object.entries(item.shots).map(([node, ids]) => [`${node}.shots`, ids] as const) : [];
+  const params = offered.has("variants.pipeline_overlay") ? Object.entries(item.pipeline_overlay) : [];
+  const rows = [
+    ...item.edits.map((e) => ({ asks: `${locusLabel(e.at)} · ${e.op}`, cites: e.anchor, text: e.text })),
+    ...[...shots, ...params]
+      .filter(([, v]) => Object.keys(v).length > 0)
+      .map(([at, v]) => ({ asks: locusLabel(at), cites: null, text: fmtValue(v, { pretty: true }) })),
+  ];
   return (
-    <div className="stack-4">
-      <span className="l1v-block-head">{title}</span>
-      <dl className="opt-detail-fields l1v-fields">
-        {entries.map(([k, v]) => (
-          <div key={k} className="opt-detail-field">
-            <dt>{locusLabel(k)}</dt>
-            <dd>
-              <pre>{fmtValue(v, { pretty: true })}</pre>
-            </dd>
-          </div>
-        ))}
-      </dl>
-    </div>
+    <dl className="opt-detail-fields l1v-fields">
+      {rows.map(({ asks, cites, text }, i) => (
+        <div key={i} className="opt-detail-field">
+          <dt>{asks}</dt>
+          <dd>
+            {cites ? <blockquote className="l1v-cite">{cites}</blockquote> : null}
+            {text ? <pre>{text}</pre> : null}
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
@@ -104,9 +78,10 @@ export function L1Variants({
   // The panel is the joined arm's fact, never matched to the variant by its quote.
   const arm = built.find((b) => b.item === item)?.arm;
   const panel = arm?.evidence_grounding?.field;
+  // An item no arm was built of, or one refused, keeps its own words.
+  const made = arm?.validation_failures.length === 0 ? arm.changed_from[0]?.changes : null;
   const citation = shown.evidence_grounding?.citation;
   const citedRow = shown.evidence_grounding?.row;
-  // A path the call did not offer is not "none": nothing is drawn for it.
   const asked = new Set(offered);
 
   return (
@@ -150,9 +125,7 @@ export function L1Variants({
         </div>
       )}
 
-      <Edits edits={shown.edits} />
-      {asked.has("variants.shots") && <Overrides title="Shot changes" map={shotLoci(shown)} />}
-      {asked.has("variants.pipeline_overlay") && <Overrides title="Param changes" map={shown.pipeline_overlay} />}
+      {made ? <ChangeList changes={made} /> : <Asked item={shown} offered={asked} />}
       {asked.has("recombinations") && said.recombinations.length > 0 && (
         <div className="stack-4">
           <span className="l1v-block-head">Recombinations</span>

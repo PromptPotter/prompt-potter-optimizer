@@ -7,10 +7,7 @@ import {
   type CommandForms,
   type CommandPayloads,
   type CommandResponses,
-  type VerifyReading,
 } from "@/lib/api/types";
-
-export type VerifyStrategy = VerifyReading["strategy"];
 
 // The id a send files under, minted before it, so its `cancel` can name it while it acts.
 export function mintCommandId(): string {

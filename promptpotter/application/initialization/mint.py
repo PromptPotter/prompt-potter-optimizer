@@ -66,6 +66,7 @@ from promptpotter.domain.campaign import (
     most_share,
 )
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig
+from promptpotter.domain.change import moved_text, moved_value
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
 from promptpotter.domain.command_events import CampaignRootRecord, CommandLanded, draft_subject
 from promptpotter.domain.command_kinds import CommandKind, NextAct
@@ -360,7 +361,7 @@ def _revision_moved(recorded: BackendRevision | None, running: BackendRevision |
     """``None`` where nothing recorded one: an unknown revision names no move."""
     ran = None if recorded is None else recorded.reported
     now = None if running is None else running.reported
-    return None if ran is None or ran == now else f"{ran} -> {now}"
+    return None if ran is None or ran == now else moved_text(moved_value("backend revision", ran, now))
 
 
 def _rows_moved(session: Session) -> list[str]:

@@ -1,16 +1,15 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 from textwrap import wrap
-from typing import Any
 
 from promptpotter.application.views.render.primitives import CYAN, DIM, GREEN, RESET, YELLOW, composite_lines
 from promptpotter.domain.arm_reading import ArmSamples, walk_end
-from promptpotter.domain.arms import ARM_END_INFO, Broken, Concluded, Cut, Refused, arm_elimination
+from promptpotter.domain.arms import ARM_END_INFO, Broken, Concluded, Cut, Measuring, Refused, arm_elimination
 from promptpotter.domain.bank import sample_tag
+from promptpotter.domain.change import ChangedFrom, change_text
 from promptpotter.domain.connector import MeasuredUnit, unit_count
 from promptpotter.domain.failures import failure_text
 from promptpotter.domain.fitness_fold import ArmFold, FoldBasis
-from promptpotter.domain.opt_search_point import OptSearchPoint, edits_text, loci_of, loci_text
 from promptpotter.domain.paired_reading import level_said
 from promptpotter.domain.scoring import GradedCell
 
@@ -18,16 +17,13 @@ from promptpotter.domain.scoring import GradedCell
 _REASON_WIDTH = 60
 
 
-def fmt_pipeline_overlay(pp: dict[str, Any] | None) -> str:
-    return "  ".join(f"{k}: {v}" for k, v in loci_text(loci_of(pp or {})).items())
-
-
-def fmt_individual_header(label: str, total: int, individual: OptSearchPoint) -> str:
-    """Its title, then what it edits: each whole, neither standing for the other."""
-    title = " ".join(individual.lineage.changes_description.split())
+def fmt_individual_header(arm: Measuring, total: int, moved: list[ChangedFrom]) -> str:
+    """Its title, then what it *moved* of its parent: each whole, neither standing for the other."""
+    title = " ".join(arm.changes_description.split())
     title = f"{CYAN}{title}{RESET}" if title else f"{DIM}no change described{RESET}"
-    edits = edits_text(individual)
-    return f"  {label}/{total}  {title}" + (f"  {DIM}(edits {edits}){RESET}" if edits else "")
+    return f"  {arm.label}/{total}  {title}" + (
+        f"  {DIM}(edits {edits}){RESET}" if (edits := change_text(moved)) else ""
+    )
 
 
 @dataclass(frozen=True)
@@ -68,9 +64,6 @@ def individual_summary(
 ) -> IndividualSummary:
     """Takes no parent: an arm concludes before the election pairs it against one; *caught* is
     the cells its race caught it up on."""
-    mutations = fmt_pipeline_overlay(report.overlay)
-    mutations_chunk = f"{CYAN}{mutations}{RESET}  " if mutations else ""
-
     if report.invalid:
         out = [f"{YELLOW}⚠{RESET} {failure_text(vf)}" for vf in report.validation_failures]
         reasons = ", ".join(dict.fromkeys(vf.reason for vf in report.validation_failures))
@@ -81,7 +74,7 @@ def individual_summary(
     if fold is None:
         return IndividualSummary(
             tag="" if end is None else f"{YELLOW}{ARM_END_INFO[end].label}{RESET}",
-            body_line=f"{mutations_chunk}{unit_count(0, unit)}",
+            body_line=unit_count(0, unit),
             detail_lines=(),
         )
 
@@ -95,7 +88,6 @@ def individual_summary(
         n_str = unit_count(fold.total, unit)
     if fold.cached:
         n_str += f" ({fold.cached}📖)"
-    body_line = f"{mutations_chunk}{n_str}"
 
     detail_lines: list[str] = []
     if (elimination := arm_elimination(report)) is not None:
@@ -115,4 +107,4 @@ def individual_summary(
     detail_lines += composite_lines(fold, None, None)
     detail_lines += [level_said(name, held) for name, held in basis.keyed(fold).items()]
 
-    return IndividualSummary(tag=tag, body_line=body_line, detail_lines=tuple(detail_lines))
+    return IndividualSummary(tag=tag, body_line=n_str, detail_lines=tuple(detail_lines))

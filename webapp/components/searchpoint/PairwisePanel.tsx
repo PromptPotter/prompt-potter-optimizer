@@ -1,4 +1,5 @@
 import { DataTable, Empty, type Column } from "@/components/ui";
+import { ChangeList } from "@/components/setting/Changed";
 import { measured } from "@/components/measurements/columns";
 import type { Evidence, MeasuredLift, PairwiseComparison } from "@/lib/api/types";
 import { readPaired } from "@/lib/derivations";
@@ -69,5 +70,12 @@ function pairColumns(names: ReadonlyMap<string, string>): Column<PairwiseCompari
     num("p", "p", (lift) => `${fmtPValue(lift.p_value)} · ${lift.test}`, "25ch"),
     num("p-holm", "p (Holm)", (lift) => fmtPValue(lift.family?.p_adjusted ?? null)),
     num("p-floor", "p floor", (lift) => lift.p_floor.toPrecision(2)),
+    {
+      id: "differs",
+      label: "settings changed",
+      width: "minmax(20ch, 1fr)",
+      wrap: true,
+      cell: (row) => <ChangeList changes={row.differs_on} />,
+    },
   ];
 }

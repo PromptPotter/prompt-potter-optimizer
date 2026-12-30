@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 import { CommitInput, Switch, ValueList } from "@/components/ui";
+import { ChangedValue } from "./Changed";
 import { cx } from "@/lib/cx";
+import { LAYER_SET_BY, type NodeConfigParam } from "@/lib/api/types";
+import { fmtValue } from "@/lib/format";
 import { settingRefusal, type Setting } from "@/lib/setting";
 
 interface Box {
@@ -49,6 +52,20 @@ export function SettingBox({ type, name, text, blank, disabled = false, invalid,
   // Drawn as text: a `type="number"` hands over "" for what the browser cannot read.
   const mode = kind === "number" ? (integer ? "numeric" : "decimal") : undefined;
   return <CommitInput type="text" inputMode={mode} className={className} {...field} />;
+}
+
+const shown = (value: unknown) => (value == null ? undefined : fmtValue(value));
+
+// The value a row stood at beside the one it holds, and who set it; nothing where they are one.
+export function SettingChanged({ row, children }: { row: NodeConfigParam; children?: ReactNode }) {
+  if (JSON.stringify(row.value) === JSON.stringify(row.declared)) return null;
+  return (
+    <p className="mech-row-default">
+      <ChangedValue was={shown(row.declared)} now={shown(row.value)} />
+      <span>{LAYER_SET_BY[row.source]}</span>
+      {children}
+    </p>
+  );
 }
 
 // A place's own look: its element, and the class of each part. The css stays the place's.

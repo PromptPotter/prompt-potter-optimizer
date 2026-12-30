@@ -202,7 +202,6 @@ export function NodeConfigEditor({
               label={
                 <>
                   {listed && r.description ? <Term content={r.description}>{r.key}</Term> : r.key}
-                  <EvolvedMark row={r} />
                   {!listed && caps?.unsupported_params?.includes(r.key) ? (
                     <Term
                       className="config-optlocked"
@@ -331,15 +330,6 @@ function ModelCard({ caps }: { caps: ModelCapability }) {
       ))}
     </dl>
   );
-}
-
-// The served `source`, never seed membership: a steered fork's seed writes every key.
-function EvolvedMark({ row }: { row: ConfigRow }) {
-  return row.source === "evolved" ? (
-    <span className="config-evolved" title="Set by this searchpoint's own mutation">
-      ·evolved
-    </span>
-  ) : null;
 }
 
 function RowLock({

@@ -229,7 +229,6 @@ def select_evidence(
     grid: str = "",
     include_ranking: bool = False,
     include_winner_chain: bool = False,
-    include_config: bool = False,
     metric: str = MEASURAND,
     graded_by: Subject | None = None,
     held: Locations = MappingProxyType({}),
@@ -254,7 +253,6 @@ def select_evidence(
         walk=walk,
         include_ranking=include_ranking,
         include_winner_chain=include_winner_chain,
-        include_config=include_config,
         metric=metric,
         grid=(axes[0], axes[1]) if axes else None,
         graded_by=graded_by,
@@ -347,7 +345,6 @@ def subject_evidence(
     walk: CampaignWalk | None = None,
     include_ranking: bool = False,
     include_winner_chain: bool = False,
-    include_config: bool = False,
     metric: str = MEASURAND,
     grid: tuple[str, str] | None = None,
     graded_by: Subject | None = None,
@@ -429,7 +426,6 @@ def subject_evidence(
             read_as_graded=key not in anchored,
             metric=spec_metric,
             include_winner_chain=include_winner_chain,
-            include_config=include_config,
         )
         for key, found in reads.items()
     ]
@@ -440,8 +436,8 @@ def subject_evidence(
             r.label = f"{answering[r.key].name} · {r.label}"
     rows.sort(key=lambda r: (r.created_at, r.round, r.key))
     rows = stamp_comparable(rows)
-    # Not behind `include_config`: that flag gates serving the map, and the factors need levels on every read.
-    levels = levels_by_subject(rows, {k: _config_of(found.head.point) for k, found in reads.items()})
+    points = {k: found.head.point.arm.state.individual for k, found in reads.items()}
+    levels = levels_by_subject(rows, {k: loci_text(point.loci()) for k, point in points.items()})
     rows = [r.model_copy(update={"levels": levels[r.key]}) for r in rows]
 
     members = {key: _member(answering[key].at.hop, wanted[key], found) for key, found in reads.items()}
@@ -462,6 +458,7 @@ def subject_evidence(
         rows,
         available,
         members=members,
+        points=points,
         measurand=measurand,
         evaluator=grader.evaluator,
         units=units,
@@ -722,10 +719,6 @@ def _winner_chain(
     ]
 
 
-def _config_of(point: _ChainPoint) -> dict[str, str]:
-    return loci_text(point.arm.state.individual.loci())
-
-
 def _winner_chain_point(point: _ChainPoint, compiled: CompiledExpression, metric: MetricSpec) -> WinnerChainPoint:
     values = compiled.cells(point.sheet)
     return WinnerChainPoint(
@@ -809,7 +802,6 @@ def _reading_row(
     read_as_graded: bool,
     metric: MetricSpec,
     include_winner_chain: bool,
-    include_config: bool,
 ) -> SubjectReading:
     head, channels = read.head, read.channels
     values = compiled.cells(head.point.sheet) if read_as_graded else {}
@@ -841,7 +833,6 @@ def _reading_row(
             if include_winner_chain and spec.kind != "campaign"
             else None
         ),
-        config=_config_of(head.point) if include_config else None,
         authorship=head.authorship,
         human_intervened=head.human_intervened,
         status=state.state,
