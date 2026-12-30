@@ -82,7 +82,7 @@ outer round · 4 deferred. **We push the first few rounds, not the long campaign
 
 1. **Read** the prompt, the rendered input, candidates and critique, the PoBB stream (all candidates to
    `n_min` with near-identical intervals = flat stratification). A critique disagreeing with the
-   composite is a scoring problem, not L1's.
+   fitness is a scoring problem, not L1's.
 2. **Classify** — the single closest mode; if two apply, the upstream one.
 
 | Mode | Symptom | Edit |
@@ -90,9 +90,9 @@ outer round · 4 deferred. **We push the first few rounds, not the long campaign
 | **★ Semantic restatement** (check first) | String-distinct candidates testing one idea, each +0.000; no rule catches it, so judge `changes_description` across rounds yourself. | State the **hypothesis**, differing from every `mutation_memory` row: another panel, node or edit vocabulary. |
 | Off-task | Candidates contradict `task_context`. | Quote one phrase of `task_context` in the rationale. |
 | Ignoring critique | Round N+1 repeats round N's named failure. | Name the critique bullet each candidate addresses. |
-| Surface-only | Identical `pipeline_overlay`, cosmetic text, composite ≈ parent. | Name the axis moved and the effect expected. |
+| Surface-only | Identical `pipeline_overlay`, cosmetic text, fitness ≈ parent. | Name the axis moved and the effect expected. |
 | Params overreach | `param_scope_discipline` fires. | Name the prompt-field evidence exhausted first. |
-| Critique-score divergence | Critique says A, composite says B. | Not L1: `campaign.evaluator`. |
+| Critique-score divergence | Critique says A, fitness says B. | Not L1: `campaign.evaluator`. |
 
 Parse failures, no-ops, missed anchors and verbatim duplicates: no edit there without `l1_yield` below 1.00.
 

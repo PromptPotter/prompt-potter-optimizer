@@ -113,8 +113,7 @@ def restamped(store: RulerStore, stamp: RulerStamp, *, n_min: int) -> JudgingRul
 
 
 def session_ruler_scope(session: Session) -> RulerScope:
-    composite = session.evaluator.role("composite").id
-    return RulerScope(part=composite, dataset=session.measured_dataset)
+    return RulerScope(part=session.evaluator.role("fitness").id, dataset=session.measured_dataset)
 
 
 def ruler_rows(session: Session, sheets: Iterable[tuple[str, CellSheet]]) -> list[RulerRow]:

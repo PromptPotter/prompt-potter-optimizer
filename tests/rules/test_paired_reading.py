@@ -64,7 +64,7 @@ def _reference_reading(
     reference: Sequence[float | None], arm: Sequence[float | None], *, cut: CutKind | None
 ) -> PairedReading:
     bank = samples(len(reference), "t")
-    evaluator = evaluator_over(objective="0.6 * fitness")
+    evaluator = evaluator_over()
 
     def rows(grades: Sequence[float | None]) -> CellSheet:
         return evaluator.graded(
@@ -263,7 +263,7 @@ def _banked(strategy: VerifyStrategy = "random", round_num: int = 3) -> VerifyPa
 
 
 # Its sheets carry the facts of the evaluator that reads them: fitness two-valued.
-_READER = evaluator_over(objective="0.6 * fitness")
+_READER = evaluator_over()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -371,7 +371,7 @@ def test_a_pair_differs_on_exactly_what_its_members_ran_apart_on() -> None:
         run_seed=None,
         draw=None,
         bench_trigger="manual",
-        halt_at_fitness=None,
+        goal=defaults_config(fact_root()).goal,
         side=("o", ""),
         seen=(),
         target_models=frozenset({"m"}),
@@ -405,10 +405,7 @@ def test_an_arm_differences_each_rows_replicate_means_and_clusters_on_the_row() 
         return [level + 0.1 * (i % 2) + tilt * (i % 3) for i in range(len(bank))]
 
     def arm(*levels: tuple[float, float]) -> list[MemberRows]:
-        return [
-            member_rows(f"r{n}", [measurement(i, v, objective=v) for i, v in enumerate(seeded(*lv))], bank)
-            for n, lv in enumerate(levels)
-        ]
+        return [member_rows(f"r{n}", measurements(seeded(*lv)), bank) for n, lv in enumerate(levels)]
 
     older, newer = ((0.1, 0.0), (0.2, 0.0)), ((0.1, 0.4), (0.0, 0.4))
     read = read_arms(arm(*older), arm(*newer), cells=[s.key for s in bank], measurand=measurand)

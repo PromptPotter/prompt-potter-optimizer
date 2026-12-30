@@ -21,19 +21,17 @@ def grader_readings(cell: GradedCell) -> list[tuple[str, str, str]]:
 
 
 def cell_feedback(cell: GradedCell, evaluator: EvaluatorFacts) -> str:
-    """The `composite` role's part, then the `fitness` role's where they differ."""
-    facts, grade, parts = cell.facts, cell.grade, evaluator.graded_parts
+    """The `fitness` role's part, the expected answer and what its graders said."""
+    facts, grade, fitness = cell.facts, cell.grade, evaluator.part("fitness")
     if facts.errored:
         return f"The run failed ({facts.error_category}): {facts.error}"
-    if not cell.scored(parts.fitness):
+    if not cell.scored(fitness):
         # A grader's own absence is its `Judge` line's, never a role's reason (J14).
         roles = {name: why for name, why in grade.unscored.items() if "model" not in grade.readings.get(name, {})}
         said = "; ".join(f"{name}: {why}" for name, why in roles.items()) or "no part read yet"
         return f"Not graded: {said}"
-    told = [parts.composite] if cell.scored(parts.composite) else []
-    if not told or cell.value(parts.composite) != cell.value(parts.fitness):
-        told.append(parts.fitness)
-    lines = [level_said(p, Estimate.unbanded(cell.value(p), n=None, unit=evaluator.parts[p].unit)) for p in told]
+    unit = evaluator.role("fitness").unit
+    lines = [level_said(fitness, Estimate.unbanded(cell.value(fitness), n=None, unit=unit))]
     if not facts.verifier_graded:
         lines.append(f"Expected answer: {facts.ground_truth}")
     lines += [f"Judge ({part}): {label} — {why}" for part, label, why in grader_readings(cell)]

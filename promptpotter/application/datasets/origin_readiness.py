@@ -12,6 +12,7 @@ SETUP_STEP_TITLES: Worded[SetupStep, str] = Worded(
     {
         SetupStep.OPTIMIZER: "Optimizer",
         SetupStep.DATA: "Data",
+        SetupStep.GOAL: "Goal",
         SetupStep.SCORING: "Scoring",
         SetupStep.PIPELINE: "Pipeline",
         SetupStep.RUN: "Run bounds",
@@ -29,7 +30,8 @@ class ChecklistField(NamedTuple):
     proposal: str
     # Its answer is one of the upload's headers.
     of_headers: bool = False
-    # The dataset's own rows propose it, so a resolver turn settles it or leaves it to a person.
+    # The dataset's own rows propose it, so a resolver turn settles it, or offers its own in their place, or leaves it
+    # to a person.
     by_rows: bool = False
 
 
@@ -42,6 +44,12 @@ CHECKLIST_FIELDS: dict[str, ChecklistField] = {
     "fixed_answers": ChecklistField(
         ("fixed_answers",), SetupStep.DATA, "Every answer is one of a fixed set: “{}”", by_rows=True
     ),
+    "goal.within_s": ChecklistField(
+        ("config", "goal", "within_s"), SetupStep.GOAL, "Aim for an answer within {} s", by_rows=True
+    ),
+    "goal.within_usd": ChecklistField(
+        ("config", "goal", "within_usd"), SetupStep.GOAL, "Aim for an answer at ${} or less", by_rows=True
+    ),
     "task_description": ChecklistField(("raw_task_description",), None, "Set the task: “{}”"),
 }
 _EVALUATOR_PART = re.compile(r"evaluator\.(?P<part>.+)")
@@ -50,7 +58,7 @@ _EVALUATOR_PART = re.compile(r"evaluator\.(?P<part>.+)")
 def checklist_field(field: str) -> ChecklistField | None:
     if part := _EVALUATOR_PART.fullmatch(field):
         return ChecklistField(
-            ("config", "evaluator", part["part"]), SetupStep.SCORING, f"Score {part['part']} by “{{}}”"
+            ("config", "evaluator", part["part"]), SetupStep.SCORING, f"Score {part['part']} by “{{}}”", by_rows=True
         )
     return CHECKLIST_FIELDS.get(field)
 

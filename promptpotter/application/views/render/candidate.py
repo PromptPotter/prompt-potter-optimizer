@@ -2,7 +2,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from textwrap import wrap
 
-from promptpotter.application.views.render.primitives import CYAN, DIM, GREEN, RESET, YELLOW, composite_lines
+from promptpotter.application.views.render.primitives import CYAN, DIM, GREEN, RESET, YELLOW
 from promptpotter.domain.arm_reading import ArmSamples, walk_end
 from promptpotter.domain.arms import ARM_END_INFO, Broken, Concluded, Cut, Measuring, Refused, arm_elimination
 from promptpotter.domain.bank import sample_tag
@@ -34,12 +34,12 @@ class IndividualSummary:
 
 
 def _cell_reads(cell: GradedCell | None, basis: FoldBasis) -> str:
-    """One cell's composite, then each other part a cell answers and each number its formula reads there."""
+    """One cell's fitness, then each other part a cell answers and each number its formula reads there."""
     if cell is None:
         return "not measured"
     fold, facts = basis.fold([cell]), basis.evaluator
     parts = (name for name in facts.parts if name != facts.graded_parts.hit)
-    names = dict.fromkeys((facts.graded_parts.composite, *parts, *sorted(facts.role("composite").reads)))
+    names = dict.fromkeys((facts.graded_parts.fitness, *parts, *sorted(facts.role("fitness").reads)))
     levels = ((name, level) for name in names if (level := fold.level(name)) is not None)
     return "  ".join(f"{name}={level.value:.4g}" for name, level in levels) or "ungraded"
 
@@ -47,7 +47,7 @@ def _cell_reads(cell: GradedCell | None, basis: FoldBasis) -> str:
 def gate_lines(
     label: str, arm: Sequence[tuple[int, GradedCell]], over: Sequence[tuple[int, GradedCell]], basis: FoldBasis
 ) -> list[str]:
-    """The cells a gate read an arm on, each its own composite's terms above those of the arm it is read *over*: a mean
+    """The cells a gate read an arm on, each its own fitness's terms above those of the arm it is read *over*: a mean
     over them hides the formula, f(mean) being no mean(f)."""
     against = {cell.key: cell for _, cell in over}
     lines: list[str] = []
@@ -104,7 +104,6 @@ def individual_summary(
     elif isinstance(cut, Refused):
         detail_lines.append(f"{YELLOW}✂ refused: {cut.parameter}{RESET}")
 
-    detail_lines += composite_lines(fold, None, None)
     detail_lines += [level_said(name, held) for name, held in basis.keyed(fold).items()]
 
     return IndividualSummary(tag=tag, body_line=n_str, detail_lines=tuple(detail_lines))

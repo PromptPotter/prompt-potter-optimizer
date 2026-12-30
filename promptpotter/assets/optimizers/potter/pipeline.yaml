@@ -102,22 +102,21 @@ nodes:
       epsilon_floor: 0.05
       stops_on: p_best
       row_choice: informative
-  # The next parent: the arm ranked first on `elects_on` of those `crown` reads true for
-  # (`election.py::RoundWinner.decide`), else the round's leader where the adopted did not beat it.
+  # The next parent: the arm the run's goal puts first (`round_ending.py::chosen`) of those `crown`
+  # reads true for, else the round's leader where it is worth no less than the adopted.
   paired_election:
     member: paired_election
     optimizer:
       param_keys: [crown, next_parent]
-      # Whole texts, each compiled at load: how sure a crown must be, from any net gain up.
+      # How sure a crown must be, from any net gain up; the others are texts compiled at load.
       param_allowed_values:
         crown:
-          - "lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)"
+          - any_gain
           - "sign_test(fitness, over=rivals)"
           - "e_process(fitness, over=rivals)"
     config:
       admission: 0.85
-      elects_on: fitness
-      crown: "lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)"
+      crown: any_gain
       next_parent: not_lost
   l1_critique:
     member: l1_critique

@@ -58,16 +58,14 @@ class CycleIndex(FrozenModel):
     from_candidate: RoundArm | None = None
     fork: ForkSpec | None = None
     spawned_by: SpawnedBy | None = None
-    # The text of the part `graded_parts.composite` names.
-    composite_formula: str | None = None
+    # The text of the part `graded_parts.fitness` names.
+    fitness_formula: str | None = None
     # The round of the line's first human act, a parent's below the fork's cut included: a cell the
     # line measures at or past it grades B at most (`measurement_provenance.py::grade_answer`).
     intervened_at: int | None = None
     superseded_by: str | None = None
     taken_forks: list[str] = Field(default_factory=list)
     rounds: list[IndexRound] = Field(default_factory=list)
-    # Rounds an arm walked in that no close stands for yet. How the newest election elected; ``None`` before the first.
-    elects_on: str | None = None
     standing: RunStanding | None = None
 
     @property
