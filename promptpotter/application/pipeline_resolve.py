@@ -525,9 +525,9 @@ class Resolution:
     def _refuse_reply_raises(self) -> None:
         """A target may answer anything, and a role's part that raises on a reply ends the run at that cell: each part
         is read here on *_PROBE_REPLIES*, beside a gold of the bank it grades."""
-        if self.bank is None or not self.bank.samples:
+        if self.bank is None or not (asked := self.bank.asked):
             return
-        gold = self.bank.samples[0].ground_truth or ""
+        gold = asked[0].ground_truth or ""
         sent = PipelineData.from_wire({"step_tokens": {"_": {"input": 100, "output": 100}}})
         for kind, reply in _PROBE_REPLIES.items():
             try:

@@ -7,7 +7,7 @@ from promptpotter.application.datasets.draft_campaign import default_slug_from_f
 from promptpotter.application.datasets.draft_patch import drafted_split, patched_draft
 from promptpotter.application.datasets.loaders import opened_bank
 from promptpotter.application.datasets.prompts import origin_prompts
-from promptpotter.application.datasets.startability import checkin_bank, labelled_rows, offered_dataset
+from promptpotter.application.datasets.startability import checkin_bank, offered_dataset
 from promptpotter.application.datasets.tabular_ingest import IngestError, file_extension, read_tabular
 from promptpotter.application.initialization.roots import bare_name, campaign_asked, root_name, spelled
 from promptpotter.application.pipeline_resolve import copied_start, draft_pipeline, draft_source, source_served
@@ -83,18 +83,12 @@ async def draft_from_dataset(stores: Stores, asked: OpenDatasetDraftPayload, com
     # A second pick reopens the newest, never a twin no row tells apart.
     held = [draft for draft in owned_drafts(stores) if draft.basis == basis]
     if reopened := max(held, key=lambda draft: draft.created_at, default=None):
-        return await kept_draft_wire(stores, reopened, await source_served(stores, draft_source(stores, reopened)))
+        served = await source_served(stores, draft_source(stores, reopened))
+        return await kept_draft_wire(stores, await asyncio.to_thread(drafted_split, stores, reopened, served), served)
     # A campaign's own start ran on its rows already, labelled or not.
-    n_samples = len(
-        labelled_rows(checkin_bank(stores, dataset).samples) if source is None else opened_bank(stores, dataset).samples
-    )
-    draft = new_draft(
-        slug=dataset_name.lower(),
-        basis=basis,
-        n_samples=n_samples,
-        sample_preview=[],
-        headers=["query", "ground_truth"],
-    )
+    (checkin_bank if source is None else opened_bank)(stores, dataset)
+    headers = ["query", "ground_truth"]
+    draft = new_draft(slug=dataset_name.lower(), basis=basis, n_samples=0, sample_preview=[], headers=headers)
     served = await source_served(stores, draft_source(stores, draft))
     chain = draft_pipeline(stores, opened := draft, served).chain
     if source is None:

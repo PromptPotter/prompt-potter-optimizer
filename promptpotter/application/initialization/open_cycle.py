@@ -53,7 +53,7 @@ async def open_launch(session: Session) -> Concluded:
         ask = filed(SendAsk(NEXT_CELL, cell, session.cells_paid_by(session.pipeline_params)))
         book.refuse_unpriced(ask)
     # The launch's one session open, before round 0's door sends a cell.
-    await session.backend_client.init_session(session.bank.samples, session.answer_terms)
+    await session.backend_client.init_session(session.bank.asked, session.answer_terms)
     return launch_origin(session, list(session.drawn.search))
 
 
@@ -96,7 +96,7 @@ def launch_header(session: Session) -> list[str]:
         answers = f"open; its rows hold {truths} distinct (`fixed_answers: true` in its dataset.yaml lists them)"
     return [
         f"  backend   {connector.name} ({connector.execution}) · {wire}",
-        f"  dataset   {session.measured_dataset} ({len(session.bank.samples)} queries)",
+        f"  dataset   {session.dataset_said} ({len(session.bank.asked)} queries)",
         *([] if answers is None else [f"  answers   {answers}"]),
         *([] if connector.self_optimization else [f"  goal      {goal.said}"]),
         f"  pipeline  {nodes}",

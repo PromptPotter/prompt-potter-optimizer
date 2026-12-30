@@ -58,6 +58,7 @@ from promptpotter.domain.paired_reading import (
     ReadingState,
     ReadPair,
     UnreadPair,
+    instrument_of,
 )
 from promptpotter.domain.pass_kinds import PASSES, individual_cells
 from promptpotter.domain.phase_acts import PassOpened
@@ -301,9 +302,8 @@ def _bench_member(hop: CycleHop, on: PartitionRecord, held: _GradedPass | None) 
         bought=sum(1 for *_, replayed in taken.cells if not replayed),
         cut=False,
         scope=RoleScope.BENCH,
-        instrument_id=on.instrument_id,
-        dataset_hash=on.dataset_hash,
-        cell_set_id=bench_split(taken.sample_keys, on.dataset_hash).id,
+        instrument_id=instrument_of(on.cell_identity),
+        cell_set_id=bench_split(taken.sample_keys).id,
     )
 
 
@@ -321,9 +321,7 @@ def pair_on_bench(a: MemberRows, b: MemberRows, evaluator: Evaluator, *, sample_
     """*b* over *a* on the bench split *a* was drawn on, under *evaluator*'s grades: a member graded under another
     formula is refused."""
     grades = tuple(grade_measurands(evaluator))
-    pairs = RoundPairs(
-        path=a.address.path, instrument_id=a.instrument_id, dataset_hash=a.dataset_hash, measurands=grades
-    )
+    pairs = RoundPairs(path=a.address.path, instrument_id=a.instrument_id, measurands=grades)
     return pairs.read(a, b, cell_set=CellSetName.BENCH_SPLIT, cells=sample_keys, measurands=grades)
 
 
@@ -390,8 +388,8 @@ def _read_bench(
         vs_origin = pair_on_bench(reference, member, evaluator, sample_keys=rows)
     else:
         assert state is not ReadingState.READ, "a bench reads only as a pair of passes that both read"
-        cell_set = None if rows is None else bench_split(rows, drawn.dataset_hash)
-        vs_origin = UnreadPair(state=state, cell_set=cell_set, scope=RoleScope.BENCH, instrument_id=drawn.instrument_id)
+        cell_set = None if rows is None else bench_split(rows)
+        vs_origin = UnreadPair(state=state, cell_set=cell_set, scope=RoleScope.BENCH)
     lift = vs_origin.headline.estimate.value if isinstance(vs_origin, ReadPair) else None
     return BenchScore(
         refusal=refusal,

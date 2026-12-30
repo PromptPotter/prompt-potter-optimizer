@@ -201,5 +201,5 @@ def offline_network(monkeypatch: pytest.MonkeyPatch) -> Iterator[Router]:
 async def minted_now(session: Launch, config: CampaignConfig) -> Session:
     """An optimize run's plan minted as a fresh launch's door mints it (`initialization/mint.py::minting`), no job
     admitted."""
-    with minting([resolve_cycle_plan(session, config, Optimize(), session.bank.samples)]) as (minted,):
+    with minting([resolve_cycle_plan(session, config, Optimize())]) as (minted,):
         return minted

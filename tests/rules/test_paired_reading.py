@@ -31,7 +31,7 @@ from promptpotter.application.evidence.head_to_head import (
 )
 from promptpotter.application.scoring.paired import MemberRows, RoundPairs, as_family, grade_measurands, read_arms
 from promptpotter.domain.arms import ArmPosition, CutKind, walked_short
-from promptpotter.domain.bank import Bank, Sample
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import BenchSet, Optimize
 from promptpotter.domain.cycle_paths import ArmKey, CycleHop
 from promptpotter.domain.fitness_fold import role_level
@@ -77,7 +77,6 @@ def _reference_reading(
     pairs = RoundPairs(
         path=(CycleHop(campaign_id="camp", cycle_id="cyc"),),
         instrument_id="bank",
-        dataset_hash=Bank.of(bank).dataset_hash,
         measurands=tuple(grade_measurands(evaluator)),
     )
     parent = arm_state("parent")
@@ -232,7 +231,6 @@ def test_a_pair_that_cannot_be_read_says_why_instead_of_reading_zero() -> None:
         (right(), {}, ReadingState.READ),
         (right(scope=RoleScope.REPORT), {}, ReadingState.SCOPE_DIFFERS),
         (right(instrument_id="other"), {}, ReadingState.INSTRUMENT_DIFFERS),
-        (right(dataset_hash="other"), {}, ReadingState.DATASET_DIFFERS),
         (right(evaluator_id="other"), {}, ReadingState.MEASURAND_DIFFERS),
         (right(cell_set_id="another-split"), {}, ReadingState.CELL_SET_DIFFERS),
         (right(address=left.address), {}, ReadingState.SAME_INDIVIDUAL),
@@ -350,9 +348,7 @@ def test_an_individuals_cells_are_one_set_its_later_reading_standing() -> None:
 def test_a_pair_differs_on_exactly_what_its_members_ran_apart_on() -> None:
     bench = BenchSet(
         instrument_id="i",
-        dataset_hash="d",
-        split=None,
-        bench_rows=CellSet.of(CellSetName.BENCH_SPLIT, CellSetBasis.DECLARED, ["k0", "k1"], dataset_hash="d"),
+        bench_rows=CellSet.of(CellSetName.BENCH_SPLIT, CellSetBasis.DECLARED, ["k0", "k1"]),
         evaluator_id="s",
         models={},
         origin="o",
@@ -366,7 +362,9 @@ def test_a_pair_differs_on_exactly_what_its_members_ran_apart_on() -> None:
         optimizer_models=("m",),
         hands=(),
         campaign_name=None,
-        cell_identity={},
+        dataset_hash="d",
+        version=None,
+        test_questions={},
         run_seed=None,
         draw=None,
         bench_trigger="manual",
@@ -375,7 +373,7 @@ def test_a_pair_differs_on_exactly_what_its_members_ran_apart_on() -> None:
         seen=(),
         target_models=frozenset({"m"}),
     )
-    other_rows = CellSet.of(CellSetName.BENCH_SPLIT, CellSetBasis.DECLARED, ["k0", "k2"], dataset_hash="d")
+    other_rows = CellSet.of(CellSetName.BENCH_SPLIT, CellSetBasis.DECLARED, ["k0", "k2"])
     alike, unread = OriginsRead.ALIKE, OriginsRead.UNREAD
     for moved, origins, differs_on, uncontrolled_on in (
         ({}, alike, [], []),
@@ -385,6 +383,7 @@ def test_a_pair_differs_on_exactly_what_its_members_ran_apart_on() -> None:
         # Two sides whose picks run two models; one side's replicates may each elect their own.
         ({"target_models": frozenset({"n"}), "side": ("o", "t")}, alike, [GuardDifference.MODELS], []),
         ({"target_models": frozenset({"n"})}, alike, [], []),
+        ({"dataset_hash": "d2"}, alike, [], [GuardDifference.DATASET_HASH]),
         ({"budget": Budget(usd=1.0)}, alike, [], [GuardDifference.BUDGET]),
         ({"bench_defaults": {"run_seed": 1}}, alike, [], [GuardDifference.DEFAULTS]),
         ({"optimizer_models": ("other/model",)}, alike, [], [GuardDifference.OPTIMIZER_MODELS]),

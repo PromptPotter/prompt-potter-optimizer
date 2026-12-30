@@ -17,7 +17,7 @@ from promptpotter.application.datasets.authored import (
     load_dataset_campaign_config,
     runnable_definition,
 )
-from promptpotter.application.datasets.loaders import builds_bank, cut_bank, fetch_bank, held_bank
+from promptpotter.application.datasets.loaders import builds_bank, cut_bank, held_bank, opened_bank
 from promptpotter.application.datasets.origin_readiness import column_gaps
 from promptpotter.application.datasets.tabular_ingest import read_kept_table
 from promptpotter.application.scoring.formula.compiler import fitness_rows
@@ -70,7 +70,8 @@ def campaign_dataset(stores: Stores, campaign: Campaign) -> RunnableDefinition:
 
 
 def labelled_rows(samples: Sequence[Sample]) -> list[dict[str, str]]:
-    return [{"query": s.query, "ground_truth": truth} for s in samples if s.query and (truth := s.ground_truth)]
+    asked = [s for s in samples if s.query and not s.taken_out]
+    return [{"query": s.query, "ground_truth": truth} for s in asked if (truth := s.ground_truth)]
 
 
 def _rows_block(bank: Bank) -> StartBlock | None:
@@ -122,7 +123,7 @@ def dataset_reading(stores: Stores, name: str) -> DatasetReading:
     except (ValueError, OSError) as fault:
         unread = FileUnreadableError(FileKind.BANK, path=name, reason=fault_said(fault)[0])
         return DatasetReading(None, StartBlock.UNREADABLE, unread)
-    return DatasetReading(None if held is None else len(held.samples), block)
+    return DatasetReading(None if held is None else len(held.asked), block)
 
 
 def checkin_bank(stores: Stores, dataset: RunnableDefinition) -> Bank:
@@ -134,7 +135,7 @@ def checkin_bank(stores: Stores, dataset: RunnableDefinition) -> Bank:
         raise MissingExtraError(extra, missing(extra))
     if block is not None:
         raise unstartable(dataset.name, block)
-    bank = fetch_bank(stores, dataset) if held is None else held
+    bank = opened_bank(stores, dataset)
     if (block := _rows_block(bank)) is not None:
         raise unstartable(dataset.name, block)
     return bank
