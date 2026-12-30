@@ -33,8 +33,8 @@ def rows_first(files: Sequence[UploadedFile]) -> list[UploadedFile]:
     return [*tables, *(file for file in files if file is not tables[0])]
 
 
-def with_files(stores: Stores, draft: DraftFile, sent: Sequence[UploadedFile]) -> tuple[DroppedFile, ...]:
-    """*draft*'s files with *sent* joined, one of a held name in its place, each kept as uploaded."""
+def with_files(stores: Stores, draft: DraftFile, sent: Sequence[UploadedFile], press: str) -> tuple[DroppedFile, ...]:
+    """*draft*'s files with *sent* joined by *press*, one of a held name in its place, each kept as uploaded."""
     held = {file.filename: file for file in draft.files}
     rows, sets = checkin_rows(stores, draft), {file.filename for file in sent if _is_set(file)}
     read = {
@@ -55,7 +55,7 @@ def with_files(stores: Stores, draft: DraftFile, sent: Sequence[UploadedFile]) -
         kept = stores.tenant_datasets.keep_upload(file.blob, file_extension(name))
         record_upload(stores, filename=name, kept=kept)
         held[name] = DroppedFile(
-            filename=name, text=text, rows_left_out=left_out, kept=kept.name, block_set=name in sets
+            filename=name, text=text, rows_left_out=left_out, kept=kept.name, block_set=name in sets, press=press
         )
     return tuple(held.values())
 

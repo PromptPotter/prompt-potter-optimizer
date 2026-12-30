@@ -79,7 +79,7 @@ export function L1Variants({
   const arm = built.find((b) => b.item === item)?.arm;
   const panel = arm?.evidence_grounding?.field;
   // An item no arm was built of, or one refused, keeps its own words.
-  const made = arm?.validation_failures.length === 0 ? arm.changed_from[0]?.changes : null;
+  const made = arm?.validation_failures.length === 0 ? arm.changed_from[0] : null;
   const citation = shown.evidence_grounding?.citation;
   const citedRow = shown.evidence_grounding?.row;
   const asked = new Set(offered);
@@ -125,7 +125,7 @@ export function L1Variants({
         </div>
       )}
 
-      {made ? <ChangeList changes={made} /> : <Asked item={shown} offered={asked} />}
+      {made?.changes ? <ChangeList changes={made.changes} written={made.written} /> : <Asked item={shown} offered={asked} />}
       {asked.has("recombinations") && said.recombinations.length > 0 && (
         <div className="stack-4">
           <span className="l1v-block-head">Recombinations</span>

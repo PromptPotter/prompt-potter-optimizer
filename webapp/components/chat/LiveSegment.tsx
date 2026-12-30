@@ -60,7 +60,7 @@ export function LiveSegment({
               {decision.drafts.map(({ said, changed_from }) => (
                 <li key={said.key} className="stack-4">
                   <Said tone={said.tone} label={said.label} value={said.value} detail={said.detail} />
-                  <ChangeList changes={changed_from[0]?.changes ?? []} />
+                  <ChangeList changes={changed_from[0]?.changes ?? []} written={changed_from[0]?.written} />
                 </li>
               ))}
             </ul>

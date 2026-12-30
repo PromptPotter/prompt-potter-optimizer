@@ -366,7 +366,7 @@ def initial_round(line: Sequence[Round], at: int) -> int:
 
 def initial_arms(arms: RoundArms, made_by: Collection[str]) -> list[ArmKey]:
     """The arms a node of *made_by* (`node_source`s of `initial_population`) made: their first variation's."""
-    return [key for key, arm in arms.items() if arm.individual.lineage.source in made_by]
+    return [key for key, arm in arms.items() if any(v.node in made_by for v in arm.individual.lineage.variations[:1])]
 
 
 def initial_rows(line: Sequence[Round], at: Round, made_by: Collection[str]) -> tuple[CellSheet, ...]:

@@ -11,9 +11,14 @@ const SIGN = { same: " ", gone: "-", new: "+" } as const;
 // The longest run drawn open; what is new is never folded.
 const OPEN = { same: 2, gone: 8, new: Infinity } as const;
 
-function Row({ sign, text }: Line) {
+function Row({ sign, text, by }: Line) {
   const Tag = sign === "gone" ? "del" : sign === "new" ? "ins" : "span";
-  return <Tag className={cx(s.row, s[sign])}>{`${SIGN[sign]} ${text}`}</Tag>;
+  return (
+    <Tag className={cx(s.row, s[sign], by && s.signed)}>
+      <span>{`${SIGN[sign]} ${text}`}</span>
+      {by && <span className={s.by}> {by}</span>}
+    </Tag>
+  );
 }
 
 function runsOf(lines: readonly Line[]): Line[][] {
@@ -44,6 +49,7 @@ function Changed({ change: { kind, lines } }: { change: Change }) {
     return (
       <p className={s.lead}>
         <ChangedValue was={gone![0]?.text} now={come![0]?.text} />
+        {come![0]?.by && <span className={s.by}> {come![0].by}</span>}
       </p>
     );
   }
@@ -69,20 +75,25 @@ function Changed({ change: { kind, lines } }: { change: Change }) {
 
 const nodeOf = (at: string) => at.slice(0, at.lastIndexOf("."));
 
-export function ChangeList({ changes }: { changes: readonly Change[] }) {
+// `written` is the served sentence of who wrote the whole of it, under the lines.
+export function ChangeList({ changes, written }: { changes: readonly Change[]; written?: string | null | undefined }) {
   const spans = new Set(changes.map((c) => nodeOf(c.at))).size > 1;
-  return changes.map((change) => {
-    const node = nodeOf(change.at);
-    const key = change.at.slice(node.length + 1);
-    return (
-      <div key={change.at} className="stack-4">
-        <span className="text-dim-sm">
-          {spans && `${node} · `}
-          <strong>{change.kind === "config" ? key : promptFieldLabel(key)}</strong>
-          {change.by && ` · ${change.by}`}
-        </span>
-        <Changed change={change} />
-      </div>
-    );
-  });
+  return (
+    <>
+      {changes.map((change) => {
+        const node = nodeOf(change.at);
+        const key = change.at.slice(node.length + 1);
+        return (
+          <div key={change.at} className="stack-4">
+            <span className="text-dim-sm">
+              {spans && `${node} · `}
+              <strong>{change.kind === "config" ? key : promptFieldLabel(key)}</strong>
+            </span>
+            <Changed change={change} />
+          </div>
+        );
+      })}
+      {written && <p className="text-dim-sm">{written}</p>}
+    </>
+  );
 }

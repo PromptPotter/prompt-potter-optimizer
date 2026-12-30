@@ -23,7 +23,7 @@ from promptpotter.application.datasets.authored import (
     with_node_templates,
 )
 from promptpotter.application.datasets.draft_campaign import upload_pipeline_json
-from promptpotter.application.datasets.prompts import declared_origin_prompts, starting_prompts
+from promptpotter.application.datasets.prompts import declared_origin_prompts, starting_point
 from promptpotter.application.datasets.startability import draft_bank
 from promptpotter.application.free_tier import FreeFence, declared_call, free_fence, free_tier_layers, free_tier_overlay
 from promptpotter.application.optimizer_manifest import ManifestSelection, manifest_files, seat_place, select_optimizer
@@ -39,7 +39,7 @@ from promptpotter.domain.bank import Bank, BankFacts
 from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignRunsWith, RunsWithParam, VendorModels
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig
 from promptpotter.domain.cell_bindings import CellBinding, bound
-from promptpotter.domain.change import moved_value
+from promptpotter.domain.change import moved_value, taken_over
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftBasis, DraftFile, ForkBasis, UploadBasis
 from promptpotter.domain.connector import PROBE_WORKLOAD
 from promptpotter.domain.cycle_config import CycleConfig, LaidSpan, is_node_knob
@@ -947,15 +947,14 @@ def draft_pipeline(stores: Stores, draft: DraftFile, served: ServedPipeline) -> 
     source = draft_source(stores, draft)
     bank = draft_bank(stores, draft, source.dataset)
     res = merge_outside_run(stores, source.local, source.layers, served, bank=bank)
-    start = None
+    prompts = {}
     if (copied := copied_start(stores, draft, source.dataset)) is not None:
         prompts = copied.origin_prompts | edited_prompts(draft, copied)
-        start = copied.model_copy(update={"origin_prompts": prompts})
-    # An upload's origin is its definition's own (`mint.py::upload_documents`).
+    # An upload's origin is its definition's own (`mint.py::upload_documents`): its start says who wrote it alone.
     elif isinstance(draft.basis, DatasetBasis) and draft.authored_prompts():
-        committed = draft.committed_prompts(res.schema)
-        start = CycleStart(origin_prompts={step: NodePrompt(fields=fields) for step, fields in committed.items()})
-    return res if start is None else replace(res, cycle=CycleConfig.laid(res.cycle.config, [LaidSpan(start=start)]))
+        prompts = {step: NodePrompt(fields=held) for step, held in draft.committed_prompts(res.schema).items()}
+    start = (copied or CycleStart()).model_copy(update={"origin_prompts": prompts, "written": draft.written})
+    return replace(res, cycle=CycleConfig.laid(res.cycle.config, [LaidSpan(start=start)]))
 
 
 def copied_start(stores: Stores, draft: DraftFile, dataset: DatasetDefinition | None) -> CycleStart | None:
@@ -965,11 +964,9 @@ def copied_start(stores: Stores, draft: DraftFile, dataset: DatasetDefinition | 
     assert dataset is not None, "a reused basis resolves its dataset"
     source = stores.campaigns.campaign(draft.basis.campaign_id)
     ran = resolved(stores, source.root_cycle)
-    if (stood := ran.cycle.origin) is None:
-        prompts = starting_prompts(dataset, ran.chain.prompt_nodes()).prompts
-    else:
-        prompts = dict(stood.origin_prompts)
-    laid = {"origin_prompts": prompts, "came_from": source.campaign_id}
+    stood = starting_point(dataset, ran.chain.prompt_nodes(), ran.cycle)
+    taken = taken_over(source.campaign_id, "C0", stood.lineage.variations)
+    laid = {"origin_prompts": stood.prompts, "came_from": source.campaign_id, "written": taken}
     return (ran.cycle.own_start or CycleStart()).model_copy(update=laid)
 
 

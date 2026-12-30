@@ -127,8 +127,7 @@ def upload_payload(files: Sequence[tuple[str, bytes]], slug: str | None) -> Inge
 
 
 async def ingest_upload(dispatched: Dispatched[IngestUploadPayload]) -> DraftCampaignWire:
-    stores, sent = dispatched.dispatcher.stores, dispatched.payload
-    return await ingest_draft(stores=stores, blob=sent.blob, filename=sent.filename, slug=sent.slug, files=sent.files)
+    return await ingest_draft(dispatched.dispatcher.stores, dispatched.payload, dispatched.command_id)
 
 
 async def open_dataset_draft(dispatched: Dispatched[OpenDatasetDraftPayload]) -> DraftCampaignWire:
@@ -144,7 +143,7 @@ async def edit_draft_campaign(dispatched: Dispatched[EditDraftCampaignPayload]) 
     held = owned_draft(stores, dispatched.payload.draft_id)
     if isinstance(held.basis, ForkBasis):
         return await asyncio.to_thread(edit_fork, stores, held, dispatched.payload.patch)
-    draft, served = await patched_draft(stores, held, dispatched.payload.patch)
+    draft, served = await patched_draft(stores, held, dispatched.payload.patch, dispatched.command_id)
     return await kept_draft_wire(stores, draft, served)
 
 

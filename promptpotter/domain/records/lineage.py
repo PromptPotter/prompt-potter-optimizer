@@ -12,7 +12,7 @@ from promptpotter.domain.campaign_config import ConfigPatch
 from promptpotter.domain.cycle_paths import ArmKey, sibling_cycle_id
 from promptpotter.domain.cycle_result import CycleFinal, WallClock
 from promptpotter.domain.fork import ForkSpec
-from promptpotter.domain.opt_search_point import NodePrompt
+from promptpotter.domain.opt_search_point import NodePrompt, Variation
 from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.pool import PoolEntry
 from promptpotter.domain.records import CycleRecord
@@ -41,6 +41,7 @@ class CycleStart(StrictModel):
         description="The address a root's start was laid from, a root's or a candidate's; null from a dataset, and on "
         "a fork, whose mint names its parent.",
     )
+    written: list[Variation] = Field(default_factory=list, description="Who wrote C0's prompts, each layer one edit.")
 
 
 class CutRead(FrozenModel):

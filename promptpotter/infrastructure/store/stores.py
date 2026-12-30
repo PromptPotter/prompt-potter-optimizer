@@ -2,7 +2,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from promptpotter.config import paths
+from promptpotter.domain.change import Who
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, WorkspaceDir, validate_path_component
+from promptpotter.domain.opt_search_point import Author
 from promptpotter.infrastructure.identity.user_store import Account, UserStore
 from promptpotter.infrastructure.llm.reuse_cache import LLMReuseCache
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
@@ -15,7 +17,7 @@ from promptpotter.infrastructure.store.ruler_store import RulerStore
 from promptpotter.infrastructure.store.tenant_dataset_store import TenantDatasetStore
 from promptpotter.infrastructure.store.wallet_store import ChargeBook, GrantStore, TenantApiKeyStore
 from promptpotter.shared.errors import BadRequestError, NotFoundError
-from promptpotter.shared.identity import IdentityContext
+from promptpotter.shared.identity import IdentityContext, Principal, acting_principal
 
 
 @dataclass(frozen=True)
@@ -88,6 +90,30 @@ def build_stores(
         charges=charges,
         commands=commands,
     )
+
+
+def pressed(stores: Stores, press: str | None, *, named: bool = True) -> tuple[Principal | None, str | None]:
+    """Who filed the command *press* and by which door. A name stays inside the account: a file handed out asks for
+    none, and an exhibit's reader is told none."""
+    filed = None if press is None else stores.commands.book().filing(press)
+    if filed is None:
+        return None, None
+    return filed.issued_by if named and stores.campaigns.reaches is None else None, f"through {filed.through}"
+
+
+def press_words(stores: Stores, *, named: bool = True) -> Who:
+    """`pressed` as a changed line says it to the reader of *stores*, "you" to the account that pressed alone."""
+    reader = acting_principal(stores.identity).id
+
+    def said(by: Author) -> str:
+        who, through = pressed(stores, by.name, named=named)
+        name = "a person" if who is None else "you" if who.id == reader else who.display
+        if by.label is not None:
+            # A file's name may be a person's own words: it stays inside the account too.
+            through = f"handed in as {'a file' if who is None else by.label}"
+        return name if through is None else f"{name}, {through}"
+
+    return said
 
 
 def _checked(hop: CycleHop) -> CycleHop:
