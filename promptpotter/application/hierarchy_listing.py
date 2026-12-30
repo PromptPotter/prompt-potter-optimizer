@@ -11,7 +11,7 @@ from promptpotter.application.initialization.roots import root_name, row_name, s
 from promptpotter.application.jobs.launcher.admission import admissions, open_jobs, run_marks
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import manifest_files
-from promptpotter.application.pipeline_responses import Unread, campaign_runs_with, line_config
+from promptpotter.application.pipeline_responses import Unread, cycle_runs_with, line_config
 from promptpotter.config.paths import BOX_LOG_FILE
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.arm_reading import ArmReading
@@ -166,15 +166,15 @@ def _cycle_figures(
     return rows
 
 
-def _unresolved_lines(root: Unread[CampaignRunsWith]) -> list[Said]:
-    """A root's refusal is served as it was raised: which data broke is what the reader acts on."""
-    return [] if root.unread is None else [caveat_row("unresolved", root.unread)]
+def _unresolved_lines(ran: Unread[CampaignRunsWith]) -> list[Said]:
+    """A cycle's refusal is served as it was raised: which data broke is what the reader acts on."""
+    return [] if ran.unread is None else [caveat_row("unresolved", ran.unread)]
 
 
-def _cycle_said_lines(root: Unread[CampaignRunsWith], line: Unread[CampaignConfig]) -> list[Said]:
-    if root.unread is None and line.unread is not None:
+def _cycle_said_lines(ran: Unread[CampaignRunsWith], line: Unread[CampaignConfig]) -> list[Said]:
+    if ran.unread is None and line.unread is not None:
         return [caveat_row("unscored", _UNSCORED, detail=line.unread)]
-    return _unresolved_lines(root)
+    return _unresolved_lines(ran)
 
 
 def candidate_lines(standing: CandidateStanding, reading: ArmReading) -> list[Said]:
@@ -259,7 +259,7 @@ class CycleGiven(NamedTuple):
     # The parent a superseding fork has yet to take (`CycleIndex.taken_forks`).
     untaken: str | None
     moment: Moment | None
-    root: Unread[CampaignRunsWith]
+    ran: Unread[CampaignRunsWith]
     # Its campaign's line and that line's bench; ``None`` for a cycle beside it, whose config is its own.
     line: tuple[Unread[CampaignConfig], BenchScore | None] | None
     spent: Bills | None
@@ -272,11 +272,11 @@ class CycleGiven(NamedTuple):
 def cycle_entry(
     stores: Stores, inside: CyclePath, campaign: Campaign, given: Mapping[CycleHop, CycleGiven], hop: CycleHop
 ) -> HierarchyCycle:
-    index, supersede, untaken, moment, root, held_line, spent, run, state = given[hop]
-    at, runs_with = CampaignCycle(campaign, hop.cycle_id), root.value
+    index, supersede, untaken, moment, ran, held_line, spent, run, state = given[hop]
+    at, runs_with = CampaignCycle(campaign, hop.cycle_id), ran.value
     line, bench = (line_config(stores, at), None) if held_line is None else held_line
     limits = binding_run_limits(stores, at, line.value, run)
-    # Before its first launch a cycle declares no wiring, so its campaign's declared cap binds.
+    # Before its first launch a cycle declares no wiring, so its declared cap binds.
     cap = (None if runs_with is None else runs_with.budget_rounds) if limits is None else limits.budget.rounds
     mint, task, label, spawn = cycle_shape(stores, inside, campaign, hop, index, moment)
     tags = [
@@ -298,6 +298,7 @@ def cycle_entry(
         standing=index.standing,
         rounds_closed=index.rounds_closed,
         elects_on=index.elects_on,
+        runs_with=runs_with,
         graded_parts=None if line.value is None else line.value.graded_parts,
         composite_formula=index.composite_formula,
         bench=bench,
@@ -323,7 +324,7 @@ def cycle_entry(
             else stores.campaigns.standing_rounds(hop, moment=moment).lives(lives),
         ),
         climb=_cycle_climb(facts),
-        lines=_cycle_said_lines(root, line),
+        lines=_cycle_said_lines(ran, line),
         state=state,
         span=HierarchySpan(opened_at=index.created_at, last_at=index.updated_at),
         facts=facts,
@@ -408,8 +409,12 @@ def campaign_entry(
         for hop, (run, admission) in runs.items()
     }
     # What a delete removed is read by nothing, and missed by no caveat: the row says it is deleted.
-    root = campaign_runs_with(stores, campaign) if kept else Unread(None, None)
-    runs_with = root.value
+    ran = {
+        hop: cycle_runs_with(stores, CampaignCycle(campaign, hop.cycle_id)) if kept else Unread(None, None)
+        for hop in hops
+        if depth > 0 or hop == holder
+    }
+    runs_with = ran[holder].value
     held_line = line_config(stores, live_at) if kept else Unread(None, None)
     bench: BenchScore | None = None
     # The bench passes are read whole, so a replayed moment has no bench reading, as on the dashboard.
@@ -428,7 +433,7 @@ def campaign_entry(
             if (left := heads.get(now.supersedes or "")) is None or hop.cycle_id in left.taken_forks
             else left.cycle_id,
             moment=moment,
-            root=root,
+            ran=ran[hop],
             line=(held_line, bench) if hop == holder else None,
             spent=None
             if moment is not None
@@ -458,7 +463,7 @@ def campaign_entry(
         if hop != holder and states[hop].attached
         for on in [states[hop].status]
     ]
-    unminted = [caveat_row("unminted", _UNMINTED), *_unresolved_lines(root)]
+    unminted = [caveat_row("unminted", _UNMINTED), *_unresolved_lines(ran[holder])]
     return HierarchyCampaign(
         address=Subject(campaign.campaign_id, inside=inside).address,
         parent=Subject.of(inside).address if inside else None,

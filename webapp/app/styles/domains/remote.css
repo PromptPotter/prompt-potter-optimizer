@@ -30,6 +30,7 @@
     box-shadow:0 -2px 12px rgba(0,0,0,.16);
   }
   .remote-control > *{flex:0 0 auto}
+  .remote-control > .run-ctl:has(> .said:first-child){flex:1 1 0;flex-wrap:nowrap;justify-content:center}
   .shell.mobile-list:has(> .remote-control) .sidebar-footer{
     padding-bottom:calc(var(--remote-dock-h) + env(safe-area-inset-bottom,0px));
   }
@@ -54,6 +55,7 @@
 .remote-step{color:var(--color-success);font-variant-numeric:tabular-nums}
 /* Wraps inside the pill: a note beside the button breaks onto its own line, never clips. */
 .run-ctl{display:inline-flex;flex-wrap:wrap;align-items:center;gap:var(--space-4) var(--space-6);min-width:0;max-width:100%}
+.run-ctl > .said{margin:0}
 .remote-cells-group{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-4);width:100%;padding:var(--space-6) 0}
 /* Each segment keeps the touch floor and the row wraps: sixteen depths and `Max` never squeeze to a clip. */
 .remote-cells-group .remote-cells{display:flex;flex-wrap:wrap;flex:1 1 100%;min-width:0}

@@ -209,7 +209,7 @@ class CampaignFacts(FrozenModel):
     root_label: str = Field(description="The root cycle's served `label`.")
     live_cycle: str = Field(description="The cycle holding the line: the root or a supersede.")
     lifecycle: LifecycleStatus
-    runs_with: CampaignRunsWith | None = Field(description="What the root cycle runs with; null where unresolved.")
+    runs_with: CampaignRunsWith | None = Field(description="What `live_cycle` runs with; null where unresolved.")
     deep: CampaignDeep | None = Field(description="The subtree read's facts; null in the listing.")
 
 
@@ -251,6 +251,7 @@ class CycleEntryFacts(FrozenModel):
     elects_on: str | None = Field(
         description="The campaign part its newest election elected on, by name; null before one."
     )
+    runs_with: CampaignRunsWith | None = Field(description="What it runs with, its own; null where unresolved.")
     graded_parts: GradedParts | None = Field(
         description="Each role's part, as the campaign's knob names it: a column is the elected one where its role's "
         "part is `elects_on`, and none is where no role's is. Null where the campaign's config is unread."

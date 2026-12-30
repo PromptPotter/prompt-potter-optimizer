@@ -191,9 +191,9 @@ def _init_cycle(session: Session) -> None:
 
 def _campaigns_on_origin(session: Session) -> list[str]:
     """By manifest alone, no log of another campaign opened. An L4 seat's siblings and a comparison's roots share
-    their origin by design."""
+    their origin by design, and a fork's origin may be its own."""
     own, campaigns = session.campaign, session.store.campaigns
-    if campaigns.inner or isinstance(session.purpose, Compare):
+    if campaigns.inner or isinstance(session.purpose, Compare) or session.hop != own.root_hop:
         return []
     return sorted(
         other.campaign_id

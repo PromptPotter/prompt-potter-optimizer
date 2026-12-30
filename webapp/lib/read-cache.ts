@@ -424,21 +424,25 @@ export function askMounted(pressed: boolean): void {
   }
 }
 
-// A mounted read asked again now, whatever its subject, and followed again if it was retired.
-export function reaskRead(id: string): void {
-  const slot = slots.get(id);
-  if (!slot || slot.subs.size === 0) return;
-  slot.stopped = false;
-  ask(slot, true);
+// Each mounted read of *address* and under it asked again now, and followed again if it was retired.
+export function reaskRead(address: string): void {
+  for (const slot of under(address)) {
+    if (slot.subs.size === 0) continue;
+    slot.stopped = false;
+    ask(slot, true);
+  }
 }
 
-// A read whose address an act consumes (Start takes its draft): it keeps its body and asks nothing
-// more, so no move, ack or beat meets the address gone (I7). `reaskRead` follows it again.
-export function retireRead(id: string): void {
-  const slot = slots.get(id);
-  if (!slot) return;
-  slot.stopped = true;
-  supersede(slot);
+const under = (address: string): Slot[] =>
+  [...slots.values()].filter((slot) => slot.id === address || slot.id.startsWith(`${address}/`));
+
+// An address an act consumes (Start takes its draft): each read of it and under it keeps its body and asks nothing
+// more, so no move, ack or beat meets the address gone (I7). `reaskRead` follows them again.
+export function retireRead(address: string): void {
+  for (const slot of under(address)) {
+    slot.stopped = true;
+    supersede(slot);
+  }
   syncRetry();
   settleReached();
 }

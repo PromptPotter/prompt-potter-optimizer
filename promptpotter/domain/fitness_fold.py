@@ -95,7 +95,6 @@ def cell_channels_of(facts: MeasuredCell, grade: Grade | None = None) -> dict[st
 
 
 _ON_ERROR = frozenset(name for name, row in CELL_BINDINGS.items() if row.on_error)
-_RANKING_ROLES = frozenset({NodeRole.CANDIDATE_SOURCE, NodeRole.RANKER})
 
 
 def _rendered(turns: Sequence[TurnRecord]) -> str:
@@ -143,7 +142,7 @@ def cell_record(
     # Each is bound only where the chain runs such a node: a chain with none measured nothing, not an empty map.
     if caches := [n for n in nodes if n.role == NodeRole.CACHE]:
         record["cache_hit"] = {n.name: float(n.name in facts.pipeline.step_timings) for n in caches}
-    rankers = [n for n in nodes if n.role in _RANKING_ROLES]
+    rankers = [n for n in nodes if n.emits_ranking]
     if rankers and not is_verifier_graded(facts.ground_truth):
         ran = (n for n in rankers if facts.pipeline.ran(n.name))
         record["node_rankings"] = {n.name: n.ranking_in(facts.pipeline.observations) or [] for n in ran}
@@ -242,11 +241,6 @@ class ArmFold(FrozenModel):
         held = self.levels.get(name)
         return held if isinstance(held, Estimate) else None
 
-    @property
-    def keyed(self) -> dict[str, dict[str, Estimate]]:
-        """Each map-valued part's level, per key."""
-        return {name: held for name, held in self.levels.items() if isinstance(held, dict)}
-
     def role(self, role: RoleWord) -> Estimate | None:
         return self.level(self.graded_parts.part(role))
 
@@ -344,3 +338,13 @@ class FoldBasis(FrozenModel):
 
     def fold(self, cells: Iterable[GradedCell]) -> ArmFold:
         return arm_fold(self.sheet(cells), self.chain.running_nodes)
+
+    def keyed(self, fold: ArmFold) -> dict[str, dict[str, Estimate]]:
+        """Each map-valued part's level a reader is shown, per key: one off the steps' rankings only where several
+        steps of the chain rank, one step's being the answer `fitness` reads."""
+        several = sum(node.emits_ranking for node in self.chain.running_nodes) > 1
+        return {
+            name: held
+            for name, held in fold.levels.items()
+            if isinstance(held, dict) and (several or "node_rankings" not in self.evaluator.parts[name].reads)
+        }

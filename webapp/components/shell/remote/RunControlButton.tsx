@@ -1,3 +1,4 @@
+import { CancelLaunch } from "@/components/launch/CancelLaunch";
 import { FailureLine, Icon, Said } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import type { CapDrafts } from "@/lib/hooks/useCapDrafts";
@@ -27,6 +28,7 @@ export function RunControlButton({ boxes }: { boxes: CapDrafts }) {
     return (
       <div className="run-ctl" role="group" aria-label="Run control">
         <Said tone="warn" label={run.noneReason} live />
+        {run.waiting !== null ? <CancelLaunch jobId={run.waiting} /> : null}
         {refused}
       </div>
     );
