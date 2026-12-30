@@ -173,8 +173,8 @@ def costs_text(plans: Sequence[CyclePlan], panel: str | None, *, tiered: bool, u
     about = {cap: " ".join(filter(None, (said, *short, panel)))}
     session, rows, trigger = plans[0].session, len(plans[0].partition.bench), plans[0].cycle.config.bench_trigger
     if rows and trigger != "every_adoption":
-        cell = measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)
-        cut = len(session.bank.samples) - len(plans[0].partition.bank)
+        cell = measured_cell_price(session)
+        cut = len(session.bank.asked) - len(plans[0].partition.bank)
         held_out = f"{rows} of the {rows + cut}" if cut else f"the {rows}"
         passes = held_out_passes(plans[0].cycle.config, plans[0].budget.rounds) or 0
         price = "" if cell is None else f", about {usd_said(passes * rows * len(plans) * cell.usd)} of the cost"
@@ -196,7 +196,7 @@ async def panel_estimate(plans: Sequence[CyclePlan]) -> str | None:
     session = plans[0].session
     if not isinstance(panel := session.backend_client.workload.experiment, ResolvedInnerPanel):
         return None
-    ran = measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)
+    ran = measured_cell_price(session)
     left: set[str] = set()
     unmeasured = False
     basis = "each at what such a run cost in the archive, replays included"
@@ -250,7 +250,7 @@ def _seat_run(plan: CyclePlan) -> _SeatRun:
     sent = _Passes.of(plan, rounds)
     walked = session.optimizer.round_walk_cells_ceiling(len(plan.partition.search))
     cells = sent.origin + sent.replicates + sent.origin_bench + rounds * walked + (sent.elected_bench or 0)
-    measured = measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)
+    measured = measured_cell_price(session)
     walk = session.store.campaigns.walk_campaigns(lifecycle="all")
     calls = optimizer_round_price(session.store, walk, plan.treatment.digest)
     usd = None if measured is None else cells * measured.usd + (0.0 if calls is None else rounds * calls.usd)
@@ -302,7 +302,7 @@ def _under_round(plan: CyclePlan) -> str | None:
     """That *plan*'s dollar cap is under what one round is expected to cost, at what a cell billed in the archive; where
     none billed yet this says nothing."""
     session, search = plan.session, len(plan.partition.search)
-    if (cell := measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)) is None:
+    if (cell := measured_cell_price(session)) is None:
         return None
     short = check_cap_funds_round(session.bound_resolution, plan.budget, search, cell.usd, billed=True)
     if short is None:
@@ -322,7 +322,7 @@ def price_roots(plans: Sequence[CyclePlan], *, on: str | None) -> RootsPrice:
     for plan in plans:
         assert plan.label is not None, "a named root is planned under its label"
         session, held = plan.session, optimizers[plan.treatment.digest]
-        cell = measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)
+        cell = measured_cell_price(session)
         if cell is None:
             raise OperatorInputError(
                 f"no archive row prices a cell of {session.measured_dataset} on the models it runs, so there is no "

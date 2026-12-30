@@ -16,6 +16,9 @@ _DECLARED_SWALLOWS: dict[str, str] = {
     "application/account_holdings.py::_dataset_of::FileUnreadableError": (
         "a trail line names its campaign's dataset; an unreadable manifest refuses its own reads"
     ),
+    "application/datasets/loaders.py::version_of::PotterError": (
+        "a campaign or a list names its dataset's version; edits that do not read refuse the dataset's own reads"
+    ),
     "application/evidence/read.py::_at::(BadRequestError, NotFoundError, ValueError)": (
         "an address that names nothing answers None, by contract"
     ),

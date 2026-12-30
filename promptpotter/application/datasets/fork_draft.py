@@ -16,7 +16,7 @@ from promptpotter.application.datasets.draft_build import (
     setup_rows,
 )
 from promptpotter.application.datasets.draft_campaign import new_draft, owned_draft
-from promptpotter.application.datasets.draft_patch import laid_start
+from promptpotter.application.datasets.draft_patch import drafted_split, laid_start
 from promptpotter.application.datasets.origin_readiness import OriginReadiness
 from promptpotter.application.intelligence.block_pool import pool_entries
 from promptpotter.application.pipeline_resolve import (
@@ -244,4 +244,5 @@ async def reopen_draft(stores: Stores, draft_id: str) -> DraftReopenResponse:
     if isinstance(draft.basis, ForkBasis):
         wire = await off_loop(fork_wire, stores, draft)
         return DraftReopenResponse(draft=wire, resolution=OriginResolution(), turn_owed=False, turn_refusal=None)
-    return await off_loop(reopened, stores, draft, await source_served(stores, draft_source(stores, draft)))
+    served = await source_served(stores, draft_source(stores, draft))
+    return await off_loop(reopened, stores, await off_loop(drafted_split, stores, draft, served), served)

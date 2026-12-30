@@ -30,6 +30,8 @@ python -m promptpotter new my-rows.csv --file guide.md --file my-prompt.txt
 
 A dataset you added earlier takes the same steps when you pick it from the list. `python -m promptpotter delete-dataset <name>` removes one, and its campaigns and their results stay.
 
+When you meet rows the prompt gets wrong, put them into the dataset it was optimized on: `python -m promptpotter edit-rows <name> new-rows.csv --joins training`, under the same column headers. You say which set they join: `--joins training` for questions the next run learns from, `--joins test` for ones only its final test asks, or `--joins-column <header>` for a column of the file that says it row by row. A question a run has read cannot join the test set. Each edit makes the dataset's next version: a run keeps the one it started on, a new run takes the newest. `--take-out 7,12` takes rows out by the number a run shows. A row with a wrong answer is taken out, then added again corrected.
+
 ## What if I have no table yet?
 
 `python -m promptpotter new email-tagging` runs on 15 made-up emails that come with it. The other datasets it lists are fetched at first use, which needs `pip install "promptpotter[benchmarks]"`.

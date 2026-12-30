@@ -1,7 +1,7 @@
 import json
 import re
 import uuid
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Container, Iterable, Iterator, Mapping
 from dataclasses import replace
 from enum import Enum
 from pathlib import Path
@@ -298,11 +298,8 @@ class MeasurementArchive:
         found.sort(key=lambda answer: answer.created_at)
         return found
 
-    def list_all(self, *, dataset_hash: str | None = None) -> list[ArchiveEntry]:
-        entries = list(self._live_rows().values())
-        if dataset_hash is None:
-            return entries
-        return [e for e in entries if e.dataset_hash == dataset_hash]
+    def list_all(self) -> list[ArchiveEntry]:
+        return list(self._live_rows().values())
 
     def entry(self, key: str, dataset_hash: str) -> ArchiveEntry | None:
         return self._live_rows().get(_fold_key(key, dataset_hash))
@@ -311,10 +308,10 @@ class MeasurementArchive:
         """Each answer beside the bytes its line takes."""
         return [(len(line.encode("utf-8")), answer_of(line)) for line in read_lines(self.cell_path(file_key))]
 
-    def delete_measured(self, dataset_hash: str) -> None:
-        """Every answer the bank measured, then the index lines left standing on none."""
+    def delete_measured(self, banks: Container[str]) -> None:
+        """Every answer the *banks* measured, then the index lines left standing on none."""
         for file_key in self.keys(ArchiveFile.CELLS):
-            _keep_lines(self.cell_path(file_key), lambda line: answer_of(line).dataset_hash != dataset_hash)
+            _keep_lines(self.cell_path(file_key), lambda line: answer_of(line).dataset_hash not in banks)
         self.drop_unanswered()
 
     def drop_unanswered(self) -> None:
@@ -325,17 +322,11 @@ class MeasurementArchive:
         _keep_lines(self._index_path(), lambda line: index_row(line)[0] in held)
 
     def measurements_for_config(
-        self, predicate: dict[str, dict[str, Any]], *, dataset_hash: str | None = None, newest: int | None = None
+        self, predicate: dict[str, dict[str, Any]], *, banks: Container[str], newest: int
     ) -> Iterator[FiledAnswer]:
-        matching = [
-            entry
-            for entry in self.list_all(dataset_hash=dataset_hash)
-            if _matches_subset(entry.node_configs, predicate)
-        ]
-        if newest is not None:
-            matching.sort(key=lambda entry: entry.created_at, reverse=True)
-            del matching[newest:]
-        for entry in matching:
+        on_banks = [entry for entry in self.list_all() if entry.dataset_hash in banks]
+        matching = [entry for entry in on_banks if _matches_subset(entry.node_configs, predicate)]
+        for entry in sorted(matching, key=lambda entry: entry.created_at, reverse=True)[:newest]:
             yield from self.population(entry)
 
 

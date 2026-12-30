@@ -5,6 +5,7 @@ from typing import Literal, NamedTuple, get_args
 
 from pydantic import Field
 
+from promptpotter.application.datasets.loaders import sets_had
 from promptpotter.application.evidence.metric_catalogue import CUSTOM_METRIC_KEY, MetricSpec, catalogue_for
 from promptpotter.application.evidence.subjects import SubjectReading
 from promptpotter.application.scoring.formula.compiler import CompiledExpression
@@ -16,6 +17,7 @@ from promptpotter.domain.paired_reading import CellSetName, Measurand, Measurand
 from promptpotter.domain.ruler import AbilityReading
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.units import MeasurandUnit, level_text
+from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.statistics import min_detectable_effect, rank_correlation, two_way_effect_sds
 
 ORDER_CONFOUND_RHO = 0.9
@@ -29,9 +31,7 @@ class SubjectMember(NamedTuple):
 
 
 def pair_subjects(a: SubjectMember, b: SubjectMember, measurand: Measurand) -> PairedReading:
-    pairs = RoundPairs(
-        path=a.rows.address.path, instrument_id=a.rows.instrument_id, dataset_hash=a.rows.dataset_hash, measurands=()
-    )
+    pairs = RoundPairs(path=a.rows.address.path, instrument_id=a.rows.instrument_id, measurands=())
     return pairs.read(
         a.rows,
         b.rows,
@@ -184,7 +184,7 @@ class _RowVerdict(NamedTuple):
     note: str
 
 
-def _row_verdicts(rows: list[SubjectReading]) -> list[_RowVerdict]:
+def _row_verdicts(stores: Stores, rows: list[SubjectReading]) -> list[_RowVerdict]:
     if not rows:
         return []
     majority_bank = Counter(r.cycle.dataset_hash for r in rows).most_common(1)[0][0]
@@ -194,13 +194,14 @@ def _row_verdicts(rows: list[SubjectReading]) -> list[_RowVerdict]:
     majority = next((a for a in stamped if a.ruler.id == majority_id), None)
 
     def verdict(row: SubjectReading) -> _RowVerdict:
-        if row.cycle.dataset_hash != majority_bank:
+        if (drew := row.cycle.dataset_hash) != majority_bank and drew not in sets_had(
+            stores, majority_name, majority_bank
+        ):
             return _RowVerdict(
                 False,
                 "datasets_differ",
-                f"Measured on {row.cycle.dataset_name or 'another dataset'}, while the rest of this "
-                f"selection is on {majority_name or 'a different one'} — they share no "
-                f"question, so nothing here pairs and only its own level is readable.",
+                f"Measured on {row.cycle.dataset_name or 'another dataset'}, while the rest of this selection is on "
+                f"{majority_name or 'a different one'}, so nothing here pairs and only its own level is readable.",
             )
         # Unknown, never a yes: an unstamped origin, or an unread θ, sits on no scale.
         if not isinstance(row.ability, AbilityReading) or majority is None:
@@ -217,10 +218,10 @@ def _row_verdicts(rows: list[SubjectReading]) -> list[_RowVerdict]:
     return [verdict(r) for r in rows]
 
 
-def stamp_comparable(rows: list[SubjectReading]) -> list[SubjectReading]:
+def stamp_comparable(stores: Stores, rows: list[SubjectReading]) -> list[SubjectReading]:
     return [
         r.model_copy(update={"comparable": v.comparable, "comparable_note": v.note})
-        for r, v in zip(rows, _row_verdicts(rows), strict=True)
+        for r, v in zip(rows, _row_verdicts(stores, rows), strict=True)
     ]
 
 
@@ -267,8 +268,8 @@ _SELECTION_VERDICT: dict[ComparabilityReason, tuple[bool | None, str]] = {
 assert set(_SELECTION_VERDICT) == set(get_args(ComparabilityReason))
 
 
-def comparability(rows: list[SubjectReading]) -> Comparability:
-    verdicts = _row_verdicts(rows)
+def comparability(stores: Stores, rows: list[SubjectReading]) -> Comparability:
+    verdicts = _row_verdicts(stores, rows)
     carried = {v.reason for v in verdicts}
     notes = {v.note for v in verdicts}
     # An empty selection is UNKNOWN, never a yes.

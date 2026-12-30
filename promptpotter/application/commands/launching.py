@@ -205,7 +205,7 @@ class _Resume(_Start[StartRunPayload]):
             )
         ask = resume_ask(stores, at, payload.budget, None if step is None else (after or 0) + step, payload.keys)
         async with _bound(stores, at, self.program) as session:
-            yield [Planned(resolve_resume(session, at.campaign, session.bank.samples), ask)]
+            yield [Planned(resolve_resume(session, at.campaign), ask)]
 
     @contextmanager
     def making(self, planned: Sequence[Planned]) -> Iterator[Sequence[LaunchAsk]]:
@@ -236,7 +236,7 @@ class _Fork(_Start[StartForkPayload]):
         parent, laid, ask = self.laid()
         async with _bound(self.stores, parent, self.program) as session:
             forking = laid, self.command_id
-            yield [Planned(resolve_resume(session, parent.campaign, session.bank.samples, forking=forking), ask)]
+            yield [Planned(resolve_resume(session, parent.campaign, forking=forking), ask)]
 
     @contextmanager
     def making(self, planned: Sequence[Planned]) -> Iterator[Sequence[LaunchAsk]]:
@@ -296,7 +296,6 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
                     session,
                     asked.over(opened.layers),
                     asked.roots,
-                    session.bank.samples,
                     campaign_name=asked.campaign_name,
                     compared=asked.compared,
                     copies=asked.copies,
@@ -305,7 +304,7 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
                 )
             else:
                 laid, config = laid_session(session, opened.layers)
-                plans = [resolve_cycle_plan(laid, config, Optimize(), laid.bank.samples, start=opened.start)]
+                plans = [resolve_cycle_plan(laid, config, Optimize(), start=opened.start)]
             plans[-1] = replace(plans[-1], adopting=drafted)
             # A fenced root's plan declares the act's budget; any other's keeps its own, and this launch asks the act's.
             requested = Budget() if asked is not None and asked.fenced else self.asks.budget
@@ -646,7 +645,7 @@ def job_act(program: object | None = None) -> JobAct:
         hop = job.hop
         assert hop is not None, "a launch holds a cycle"
         async with _bound(stores, at := stores.campaigns.campaign_cycle(hop), program) as bound:
-            session = resumed_session(resolve_resume(bound, at.campaign, bound.bank.samples))
+            session = resumed_session(resolve_resume(bound, at.campaign))
             # One whose place went meanwhile leaves it, its job in line again.
             if not (job.admitted or await asyncio.to_thread(claim_place, at, opening)):
                 raise asyncio.CancelledError

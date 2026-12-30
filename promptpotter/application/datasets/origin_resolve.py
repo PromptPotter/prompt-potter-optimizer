@@ -154,6 +154,11 @@ async def resolve_origin_turn(
     *, stores: Stores, draft: DraftFile, served: ServedPipeline, pipeline: Resolution
 ) -> DraftFile:
     """Keeps no draft: its caller keeps the turn's once the answer is built."""
+    # Its rows as they stand now, and read from here: what this model writes is what a search starts from.
+    draft = await asyncio.to_thread(drafted_split, stores, draft, served)
+    shown, rows = {text for row in draft.sample_preview for text in row.values()}, pipeline.bank
+    read = frozenset(row.question_key for row in (rows.samples if rows else ()) if row.query in shown)
+    await asyncio.to_thread(stores.tenant_datasets.file_questions, read)
     consultation = build_origin_consultation(draft, pipeline)
     keys = pipeline.cycle.config.keys
     # No launch admitted this call and no run's book watches it; a check-in has no producer.
