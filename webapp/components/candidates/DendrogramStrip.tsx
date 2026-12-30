@@ -36,6 +36,7 @@ export const DendrogramStrip = memo(function DendrogramStrip({
       <PlotLinks beams={geo.beams} stubs={geo.stubs} />
       {/* Index in the key: a repair re-measures without re-minting, so two bars can share an address. */}
       {geo.nodes.map((n, i) => {
+        if (n.address === null) return null;
         const forkCycle = forkedFrom.get(n.address);
         const tone = cx(n.is_selected ? "winner" : "unselected", n.address === pickedAddress && "selected");
         return (

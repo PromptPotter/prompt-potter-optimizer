@@ -31,11 +31,11 @@ const REFUSED_ADDRESS: Record<AddressRefusal, Pick<Said, "label" | "detail">> = 
 };
 
 // The CONNECTION's own row, never the run's (that is the served `dash.said`): the one `Said` the
-// client makes, off the failed read itself. Only a transient failure is the server unreachable;
+// client makes, off the failed read itself, else off a feed that is *lost*. Only a transient failure is the server unreachable;
 // an answered refusal says its own sentence, and one that passes is asked again. A 404 says a
 // campaign is gone on the viewed cycle's read alone, and the run is returned to only off a pin
 // (`workspace.tsx::reportAddressGone`): a followed run gone stays in view until the pointer moves.
-export function connectionSaid(failure: ReadFailure | null, of: FailureOf): Said | null {
+export function connectionSaid(failure: ReadFailure | null, of: FailureOf, lost: boolean): Said | null {
   if (of === "retired" || of === "malformed") {
     return { key: "address_refused", tone: "attention", value: null, sub: null, ...REFUSED_ADDRESS[of] };
   }
@@ -50,14 +50,15 @@ export function connectionSaid(failure: ReadFailure | null, of: FailureOf): Said
       detail: `It was deleted, or its store was reset.${of === "followed" ? "" : " Returning to the active run."}`,
     };
   }
-  if (failure === null) return null;
+  const row = { key: "connection_lost", tone: "danger", value: null, sub: null } as const;
+  if (failure === null) {
+    const detail = "Reconnecting — what this page shows may have moved on since.";
+    return lost ? { ...row, label: "Live updates lost", detail } : null;
+  }
   const offline = failure.kind === "transient";
   return {
-    key: "connection_lost",
-    tone: "danger",
+    ...row,
     label: offline ? "PromptPotter API unreachable" : failure.message,
-    value: null,
-    sub: null,
     detail: !failurePasses(failure.kind)
       ? null
       : offline

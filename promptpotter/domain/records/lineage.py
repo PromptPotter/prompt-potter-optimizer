@@ -125,7 +125,7 @@ class CycleFinalRecord(CycleRecord):
 
 
 class LaunchClockRecord(CycleRecord):
-    """Banked by the cycle holding the campaign's line, at every launch end, a pause's included."""
+    """Banked by the cycle holding its line, at every launch end, a pause's included."""
 
     record_type: Literal["launch_clock"] = "launch_clock"
     started_at: str

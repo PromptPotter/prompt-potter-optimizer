@@ -21,7 +21,7 @@ export function RunControlButton({ boxes }: { boxes: CapDrafts }) {
   const run = useRunControl(boxes.budget);
   if (!run) return null;
   const unread = !run.running && boxes.refused.length > 0;
-  // How the last claim ended (its hook drops it where the next act's refusal already says it).
+  // How a last launch that never started ended (its hook drops it where the next act's refusal already says it).
   const refused = run.refusedNote ? <Said tone="warn" label={run.refusedNote} live /> : null;
 
   if (run.noneReason) {
@@ -53,6 +53,7 @@ export function RunControlButton({ boxes }: { boxes: CapDrafts }) {
       >
         {run.running ? PAUSE_ICON : PLAY_ICON}
       </button>
+      {run.movesKey ? <Said tone="quiet" label={run.label} /> : null}
       {run.step ? (
         <button
           type="button"
