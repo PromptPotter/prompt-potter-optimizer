@@ -89,8 +89,14 @@ def refuse_request_rate(identity: IdentityContext, *, read: bool) -> None:
 
 
 def refused_place(stores: Stores, job_registry: JobRegistry, asked: Sequence[Job]) -> ConflictError:
-    """Which limit leaves no place for each of *asked*: the machine's where their places and the waiting ones' fill it,
-    else their account's."""
+    """Which limit leaves no place for each of *asked*: their campaign's runs in flight, the machine's where their places
+    and the waiting ones' fill it, else their account's."""
+    if beside := [job.what for job in job_registry.list_in_flight() if asked[0].follows(job) and not job.placeless]:
+        return ConflictError(
+            f"{' and '.join(beside)} still draws on this campaign's ceiling. Name a budget this run brings of its own, or "
+            "wait until that one ends.",
+            code="campaign_ceiling_held",
+        )
     together = "" if len(asked) == 1 else f", and this comparison starts {len(asked)} at once"
     if job_registry.machine_full(asked):
         free = "Every run slot on this machine is taken" if not together else "This machine has too few free run slots"

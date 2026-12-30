@@ -282,10 +282,10 @@ class Bounds(CycleRead, Protocol):
     @property
     def budget_rounds(self) -> int | None: ...
     def spend_cap_usd(self) -> float | None:
-        """This cycle's share of the campaign's ceiling, which ``spend_used_usd`` counts toward."""
+        """The run's own purse, else its campaign's ceiling, which ``spend_used_usd`` counts toward."""
 
     def spend_used_usd(self) -> float:
-        """What that share's stop has counted (`SpendCount.counted`), its bench set-aside included; unknown raises."""
+        """What its stop has counted (`SpendCount.counted`), its bench set-aside included; unknown raises."""
 
 
 class Transcript(NamedTuple):

@@ -162,8 +162,8 @@ def _held_or_first_key(projects_root: Path) -> bytes:
 
 
 class TenantApiKeyStore:
-    """One key per provider; read on every send's resolution, so a removal binds the next send.
-    An account holding none has no file."""
+    """One key per id, `provider` or `provider/name`; read on every send's resolution, so a removal binds the next
+    send. An account holding none has no file."""
 
     def __init__(self, account_dir: Path) -> None:
         self.path = account_dir / API_KEYS_FILE
@@ -250,25 +250,28 @@ class ChargeBook:
         LedgerIndex.of(self.path).view(Claimants)
 
     def file(self, *lines: Hold | ReplayMetered | Granted) -> None:
-        """*lines* filed or restated in one write: an admission's hold, claim and reshare, a set-limits' every move of
-        a ceiling, its claims and its run's hold, a call's hold, a replay's meter, a grant's face."""
+        """*lines* filed or restated in one write: an admission's hold and claim, a set-limits' every move of a
+        ceiling, a purse and its runs' holds, a call's hold, a replay's meter, a grant's face."""
         if lines:
             self._log.append(*lines)
 
-    def file_claim(self, job_id: str, ledger: Path, share: Budget, part: Budget | None = None) -> None:
-        """*job_id*'s claim of the cycle *ledger* is, at *share* and *part* (`Hold.part`): unshared (a zero *share*)
-        until its admission shares it, it makes the job the cycle's holder (`holders.py::holder_of`)."""
-        self._log.append(self.folded.refiling(Hold.claim(job_id, self.held_on(ledger), share).restated(share, part)))
+    def file_claim(self, job_id: str, ledger: Path, purse: Budget) -> None:
+        """*job_id*'s claim of the cycle *ledger* is, at the *purse* its run joined with, none naming none: it makes the
+        job the cycle's holder (`holders.py::holder_of`)."""
+        self._log.append(self.folded.refiling(Hold.claim(job_id, self.held_on(ledger), purse)))
 
     def land(self, draft: Path, onto: Path) -> None:
         self._log.append(BillsLanded(ledger=self.held_on(draft), onto=self.held_on(onto)))
 
-    def settle(self, hold_id: str, key_source: KeySource, priced: Sequence[tuple[CallPrice, int]]) -> list[Bill]:
-        """A call's close, in one append: its bills, each naming its part, or its release where nothing billed."""
+    def settle(
+        self, hold_id: str, key_source: KeySource, priced: Sequence[tuple[CallPrice, int]], *, refused: bool = False
+    ) -> list[Bill]:
+        """A call's close, in one append: its bills, each naming its part, or its release where nothing billed, naming
+        the key its provider *refused*."""
         bills = [
             Bill(hold_id=hold_id, part=n, key_source=key_source, price=p, tokens=t) for n, (p, t) in enumerate(priced)
         ]
-        closing: list[ChargeLine] = [*bills] if bills else [Release(hold_id=hold_id)]
+        closing: list[ChargeLine] = [*bills] or [Release(hold_id=hold_id, refused=key_source if refused else None)]
         self._log.append(*closing)
         return bills
 

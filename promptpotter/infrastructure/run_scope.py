@@ -5,10 +5,11 @@ reaches; a value its caller holds (a node's `NodeContext.round_num`) rides the c
 typed by `domain/run_handles.py`, so nothing this module types imports it back."""
 
 import contextvars
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 from promptpotter.domain.paired_reading import MeasuredPass
@@ -44,6 +45,8 @@ class RunScope:
     memory: MemoryHandle | None = None
     # The sender: whose keys, coupon, charges, rate share and grader cache a send draws; its book.
     account: AccountHandle | None = None
+    # Which of its keys pays which call (`CampaignConfig.keys`), read with it at each send.
+    keys: Mapping[str, str] = MappingProxyType({})
     book: SpendHandle | None = None
     # The run's pause, read by every wait a send can sit in, and rung by the log it is filed on.
     pause: PauseHandle | None = None

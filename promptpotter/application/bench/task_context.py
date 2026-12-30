@@ -1,13 +1,13 @@
 """Read resolves tenant-then-install; a decomposition always lands in tenant."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import Any, ClassVar, NamedTuple
 
 from pydantic import Field, ValidationInfo, create_model, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
 from promptpotter.application.bench.llm_call import LLMCallContext, answer, call_bound
-from promptpotter.application.optimizer_manifest import checkin_call, checkin_template
+from promptpotter.application.optimizer_manifest import checkin_call, checkin_template, seat_place
 from promptpotter.domain.money_admit import CallAsk
 from promptpotter.domain.optimizer_template import FILED, PROMPT_FIELDS, FilledPrompt, OptimizerResponseModel
 from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
@@ -165,11 +165,11 @@ class Consultation(NamedTuple):
         return FilledPrompt({"consultation_instruction": self.instruction})
 
 
-async def checkin_ask(asked: Consultation, stores: Stores) -> CallAsk:
+async def checkin_ask(asked: Consultation, stores: Stores, keys: Mapping[str, str]) -> CallAsk:
     """What *asked* asks of money, nothing sent."""
     context, home = checkin_call_context(stores), stores.root.home
     most = await call_bound(context, asked.response_model, asked.filled, user_content=asked.user_content, home=home)
-    return CallAsk(provider_send(stores.api_keys.load(), context.config.answered_by()[0]), most)
+    return CallAsk(provider_send(stores, keys, seat_place(CHECKIN_NODE), context.config.answered_by()[0]), most)
 
 
 async def run_checkin(asked: Consultation, stores: Stores) -> tuple[CheckinOutput, int]:

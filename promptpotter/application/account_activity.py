@@ -6,7 +6,7 @@ from pydantic import Field
 
 from promptpotter.domain.money_text import sends_text
 from promptpotter.domain.records.money import Bill
-from promptpotter.domain.spend import KEY_SOURCE_LABELS, NO_BILLS, Bills
+from promptpotter.domain.spend import NO_BILLS, Bills, key_said
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.store.account_spend import account_usage
 from promptpotter.infrastructure.store.stores import Stores
@@ -66,7 +66,7 @@ def _series_label(bill: Bill, group_by: ActivityGroupBy) -> str:
     if group_by == "model":
         base = price.model or "unknown"
     else:
-        base = f"{price.provider or 'unknown'} · {KEY_SOURCE_LABELS[bill.key_source]}"
+        base = f"{price.provider or 'unknown'} · {key_said(bill.key_source)}"
     # A judge or backend usually shares model and biller with the optimizer: untagged, it sums into that series.
     return base if price.kind == "optimizer" else f"{base} ({price.kind})"
 

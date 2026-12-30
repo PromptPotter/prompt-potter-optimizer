@@ -101,7 +101,7 @@ def spend_book(
         job = off_loop.submit(_admitted_job, account, reserve, spawner, kind).result()
     book = SpendBook(
         declared=Budget(wall_clock_s=wall_clock_s),
-        share=Budget(usd=usd_cap),
+        ceiling=Budget(usd=usd_cap),
         charges=charges,
         hold_id=job,
         metered_on=metered_on,
@@ -120,7 +120,7 @@ def placed(
     caller's to file."""
 
     line = registry.asking(user_id=user_id, principal_id=user_id, workspace=workspace, holder=holder)
-    held = HeldBudget(admitted=Budget(), job_id=line.job_id, share=Budget())
+    held = HeldBudget(admitted=Budget(), job_id=line.job_id, ceiling=Budget())
     return registry.ask(line, hop, held)
 
 
@@ -145,9 +145,9 @@ def box_workspace(home: Path) -> WorkspaceDir:
     return tenant_workspace(home / PROJECTS_DIR, "ada")
 
 
-def claimed(stores: Stores, hop: CycleHop, job_id: str, share: Budget) -> None:
-    """*job_id* holding *hop*'s cycle by its claim of it at *share*, as a land files it."""
-    stores.charges.file_claim(job_id, stores.campaigns.ledger(hop), share)
+def claimed(stores: Stores, hop: CycleHop, job_id: str, purse: Budget) -> None:
+    """*job_id* holding *hop*'s cycle by its claim of it at *purse*, as a land files it."""
+    stores.charges.file_claim(job_id, stores.campaigns.ledger(hop), purse)
 
 
 def run_holding(stores: Stores, hop: CycleHop, *, started: bool = True) -> str:
