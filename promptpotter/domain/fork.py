@@ -80,12 +80,6 @@ class ForkRemainder(FrozenModel):
             rounds=None if rounds is None else max(1, rounds - rounds_closed),
         )
 
-    def past_cut(self, cut_round: int) -> ForkRemainder:
-        """A superseding fork's cap re-counts the rounds it lifts below *cut_round*."""
-        if self.rounds is None:
-            return self
-        return self.model_copy(update={"rounds": max(cut_round - 1, 0) + self.rounds})
-
 
 class ForkSpec(FrozenModel):
     """A cut's ask: which act and why, filed on the fork's mint as its asker gave it. Who asked an operator's is its

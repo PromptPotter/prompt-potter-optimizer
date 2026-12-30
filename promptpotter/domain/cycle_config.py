@@ -37,13 +37,6 @@ class LaidSpan(FrozenModel):
         """Its named candidate, where it ran a config of its own: a proposal never did."""
         return None if isinstance(self.candidate, Proposed) else self.candidate
 
-    @property
-    def origin_prompts(self) -> dict[str, NodePrompt]:
-        """C0's prompts as the start states them, over its named candidate's."""
-        if self.start is None:
-            return {}
-        return {**(self.candidate.individual.prompts if self.candidate else {}), **self.start.origin_prompts}
-
     @functools.cached_property
     def edit(self) -> dict[str, dict[str, JsonValue]]:
         """The node values the start sets, a ``null`` the clear."""
@@ -56,14 +49,14 @@ class LaidSpan(FrozenModel):
         return [*ran, self.edit]
 
     def layers(self) -> list[Layer[str]]:
-        """What it lays of the config, its node values apart (`nodes`); a rounds axis the ask names
-        wins over what its cut left, ``0`` and a lift included."""
+        """What it lays of the config, its node values apart (`nodes`); an axis the ask names
+        wins over what its cut passed on, ``0`` and a lift included."""
         paid = [] if self.payers is None else [Layer("start", {"keys": self.payers.keys})]
         if self.start is None:
             return paid
-        left = {} if self.cut is None or self.cut.rounds is None else {"budget": {"rounds": self.cut.rounds}}
+        passed = {} if self.cut is None else self.cut.budget.model_dump()
         own = {key: value for key, value in self.start.config.stated.items() if key != "pipeline_overlay"}
-        return [Layer("start", {"optimization": left}), Layer("start", own), *paid]
+        return [Layer("start", {"optimization": {"budget": passed} if passed else {}}), Layer("start", own), *paid]
 
 
 def is_node_knob(path: tuple[str, ...]) -> bool:
@@ -129,7 +122,11 @@ class CycleConfig(FrozenModel):
         """The start the cycle's own ledger holds; ``None`` where it wrote none."""
         return self.spans[-1].start if self.spans else None
 
-    @property
-    def origin(self) -> LaidSpan | None:
-        """The last span whose start stated C0's prompts: a child that states none runs its parent's."""
-        return next((span for span in reversed(self.spans) if span.origin_prompts), None)
+    def origin_over(self, under: Mapping[str, NodePrompt]) -> dict[str, NodePrompt]:
+        """C0's prompts: each start of the line laid node by node over *under*, one from a candidate over that one whole.
+        A node a start states empty runs with none."""
+        laid = dict(under)
+        for span in self.spans:
+            laid = dict(span.candidate.individual.prompts) if span.candidate else laid
+            laid |= span.start.origin_prompts if span.start else {}
+        return laid
