@@ -130,6 +130,7 @@ class DroppedFile(FrozenModel):
 
     filename: str
     text: str
+    sheet: str
     # The inputs of the rows it quoted, left out of its text: a held-out one may be among them.
     rows_left_out: int
     # The kept file's name, whose own text is laid where it is the prompt in use.
@@ -148,6 +149,7 @@ class HeldDraft(FrozenModel):
     raw_task_description: str | None = Field(description="The task; null until one is set.")
     created_at: str
     headers: tuple[str, ...]
+    sheet: str = Field(default="", description="Which sheet of its workbook was read, where it holds several.")
     column_query: str | None = Field(description="The input header; null until one is set.")
     column_ground_truth: str | None = Field(description="The target header; null until one is set.")
     fixed_answers: bool | None = Field(
@@ -158,6 +160,7 @@ class HeldDraft(FrozenModel):
     start: StartAsked = Field(description="What its Start runs under.")
     kept_columns: tuple[str, ...] = Field(default=(), description="The columns a person keeps for a prompt to name.")
     given_away: tuple[int, ...] = Field(default=(), description="Rows its start prompt quotes, from 1: none is asked.")
+    shown: tuple[int, ...] = Field(default=(), description="Rows its check-in's model read, from 1: none is held out.")
 
     @property
     def keeps(self) -> tuple[str, ...]:

@@ -201,7 +201,8 @@ def _operator_laid(sent: dict[str, Any]) -> dict[str, Provenance]:
 def drafted_split(stores: Stores, draft: DraftFile, served: ServedPipeline) -> DraftFile:
     """*draft* less the upload's rows its start prompt quotes, with the bench its columns draft (`bench.py::upload_bench`),
     never over a number the operator set, the field of its reply a run grades, a dataset's rows counted as they stand
-    now, and the preview of its search side alone: the check-in's model reads it, so no held-out row may reach it."""
+    now, and the preview of its search side alone: the check-in's model reads it, and what it read before the columns
+    were known (`DraftFile.shown`) stays on that side."""
     if upload := isinstance(draft.basis, UploadBasis):
         inputs = [row.get(draft.column_query or "", "") for row in checkin_rows(stores, draft)]
         draft = draft.patch(given_away=quoted(draft.sends, inputs)[1])
@@ -342,7 +343,7 @@ async def _answer_terms(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
     if len(sent := [name for name in sources if getattr(patch, name) is not None]) > 1:
         raise OperatorInputError(f"patch sends {sent}; a library comes from one of them.")
     if (upload := patch.answer_terms_file) is not None:
-        return await parse_answer_terms(upload.blob, upload.filename)
+        return await asyncio.to_thread(parse_answer_terms, upload.blob, upload.filename)
     if (column := patch.answer_terms_column) is None:
         return None if patch.answer_terms is None else tuple(patch.answer_terms)
     if column not in draft.headers:

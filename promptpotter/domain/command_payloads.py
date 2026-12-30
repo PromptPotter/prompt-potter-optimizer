@@ -628,7 +628,7 @@ class IngestUploadPayload(CommandPayload, kind=CommandKind.INGEST_UPLOAD):
         exclude=True,
         repr=False,
         description="The file's bytes, base64: any tabular file (delimited text in any encoding, "
-        "JSON, JSONL, XLSX, XLS, ODS); any columns.",
+        "JSON, JSONL, XLSX); any columns.",
     )
     files: list[UploadedFile] = Field(
         default_factory=list, description="More files its check-in reads beside the rows, as `EditDraftPatch.files`."
