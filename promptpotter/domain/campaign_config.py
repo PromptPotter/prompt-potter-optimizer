@@ -2,6 +2,7 @@ import types
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from enum import StrEnum
+from functools import cache
 from typing import Annotated, Any, ClassVar, Literal, NamedTuple, Union, get_args, get_origin
 
 from pydantic import (
@@ -417,7 +418,8 @@ class _Patch(FrozenModel):
         return handler(as_read(core))
 
 
-def _partial(model: type[BaseModel]) -> Any:
+@cache
+def patch_of(model: type[BaseModel]) -> Any:
     """*model*'s fields, each left out at will, so only the fold is read whole: a ``null`` clears one *model* can be
     without, and no other takes it, so a knob's "none" (`LIFTABLE`, a budget axis's `LIFTED`) is a word here."""
     fields: dict[str, Any] = {}
@@ -436,7 +438,7 @@ def _partial_of(annotation: object) -> Any:
     block: a list is laid whole."""
     origin, args = get_origin(annotation), get_args(annotation)
     if isinstance(annotation, type) and issubclass(annotation, BaseModel):
-        return annotation if annotation is CallPatch else _partial(annotation)
+        return annotation if annotation is CallPatch else patch_of(annotation)
     if origin is Annotated:
         return Annotated[_partial_of(args[0]), *args[1:]]
     if origin in (Union, types.UnionType):
@@ -447,7 +449,7 @@ def _partial_of(annotation: object) -> Any:
     return types.GenericAlias(dict, (args[0], Annotated[value, NEEDED] if is_block(args[1]) else value))
 
 
-class ConfigPatch(_partial(CampaignConfig)):  # type: ignore[misc]
+class ConfigPatch(patch_of(CampaignConfig)):  # type: ignore[misc]
     """THE change of a campaign's config, by `CampaignConfig`'s own paths, at every door and in every record: a layer of
     `CAMPAIGN_RULE`'s fold, which alone is read whole. A knob it does not name (a retired one) refuses."""
 
