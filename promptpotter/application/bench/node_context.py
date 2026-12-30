@@ -73,7 +73,6 @@ from promptpotter.domain.opt_search_point import (
 )
 from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
 from promptpotter.domain.optimizer_template import FilledPrompt, OptimizerPromptTemplate
-from promptpotter.domain.origin_panel import OverlapReading
 from promptpotter.domain.paired_reading import CellSetName, PairedReading, ReadPair, RoundArm
 from promptpotter.domain.phase_acts import CellFormula, FitnessFact, StepClosed, StepOpened, fold_fitness
 from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema
@@ -335,14 +334,12 @@ class BenchLineage(_BenchRead, Lineage):
             caught=held.caught,
             rows=held.held_rows,
             priors=cycle.rounds,
-            panel=OverlapReading.unasked(cycle.config.origin_panel_cells),
             permanent=cycle.session.optimizer.plan.reference.permanent,
         )
         rr = held.model_copy(
             update={
                 "election": stated.election,
                 "health": stated.health,
-                "origin_panel": stated.origin_panel,
                 "optimizer_state": held.closed_state.model_copy(update={"population": [held.arms[at.arm].individual]}),
             }
         )

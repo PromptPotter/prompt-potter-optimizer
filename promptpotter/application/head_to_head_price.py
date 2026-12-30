@@ -22,7 +22,6 @@ from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.command_payloads import MintCampaignPayload, StartCheckinPayload, StartForkPayload
 from promptpotter.domain.cycle_state import LAUNCH_CLOCKS, LINE_CELLS_BY_ROUND, LINE_SPEND
 from promptpotter.domain.money_text import bill_text, usd_said
-from promptpotter.domain.origin_panel import origin_panel
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import Bills, Budget, CellPrice
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
@@ -219,12 +218,12 @@ async def panel_estimate(plans: Sequence[CyclePlan]) -> str | None:
         open_ended = open_ended or plan.budget.rounds is None
         rounds = 1 if plan.budget.rounds is None else plan.budget.rounds
         sent = _Passes.of(plan, rounds)
-        per_round = plan.session.optimizer.round_walk_cells_ceiling(len(plan.partition.search)) + sent.panel
+        per_round = plan.session.optimizer.round_walk_cells_ceiling(len(plan.partition.search))
         walked = sent.origin + sent.replicates + rounds * per_round
         graded = sent.origin_bench + (sent.elected_bench or 0)
         total += walked * search_run + graded * held_out_run
         runs += walked + graded
-        left |= {_VERIFY} if rounds else set()
+        left |= {_VERIFY} if _round_follows(plan) else set()
     whole = "To its first round's end" if open_ended else "Run whole"
     if unmeasured:
         return (
@@ -247,7 +246,7 @@ def _seat_run(plan: CyclePlan) -> _SeatRun:
     session, rounds = plan.session, plan.budget.rounds
     assert rounds is not None, "a panel lays its seats' rounds (`InnerTasks.resolve_cells`)"
     sent = _Passes.of(plan, rounds)
-    walked = session.optimizer.round_walk_cells_ceiling(len(plan.partition.search)) + sent.panel
+    walked = session.optimizer.round_walk_cells_ceiling(len(plan.partition.search))
     cells = sent.origin + sent.replicates + sent.origin_bench + rounds * walked + (sent.elected_bench or 0)
     measured = measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)
     walk = session.store.campaigns.walk_campaigns(lifecycle="all")
@@ -262,9 +261,6 @@ class _Passes(NamedTuple):
 
     origin: int
     replicates: int
-    # The most a round buys its new pick of the origin panel once it elected (`runner/measure.py::measure_overlap`),
-    # beside the walks its round's cells count.
-    panel: int
     origin_bench: int
     # The most it may be: every graded pick's held-out pass.
     elected_bench: int | None
@@ -276,7 +272,6 @@ class _Passes(NamedTuple):
         return cls(
             origin=origin,
             replicates=(config.origin_replicates or 0) * origin,
-            panel=len(origin_panel(plan.partition.search[:origin], size=config.origin_panel_cells)),
             origin_bench=held_out,
             elected_bench=None if passes is None else (passes - 1) * held_out,
         )
@@ -285,14 +280,18 @@ class _Passes(NamedTuple):
 _VERIFY = "the fresh check of a pick at full marks"
 
 
+def _round_follows(plan: CyclePlan) -> bool:
+    """That a round of *plan* has another after it, which its fresh check and its edits' own rows are asked for."""
+    return plan.budget.rounds is None or plan.budget.rounds > 1
+
+
 def _left_out(plan: CyclePlan, calls: OptimizerRoundPrice | None) -> list[str]:
     """What an expected price of *plan* leaves out, since only its run says what it costs or whether it is sent."""
-    rounds_follow = plan.budget.rounds != 0
     left = {
         "graders' calls": plan.session.bound_resolution.evaluator.sending,
-        _VERIFY: rounds_follow,
-        "the rows an edit was written for, where its round did not draw them": rounds_follow,
-        "optimizer calls nothing here priced": rounds_follow and (calls is None or calls.floor),
+        _VERIFY: _round_follows(plan),
+        "the rows an edit was written for, where its round did not draw them": _round_follows(plan),
+        "optimizer calls nothing here priced": plan.budget.rounds != 0 and (calls is None or calls.floor),
     }
     return [what for what, held in left.items() if held]
 
@@ -343,7 +342,7 @@ def price_roots(plans: Sequence[CyclePlan], *, on: str | None) -> RootsPrice:
             budget,
             passes_usd=pass_cells * cell.usd,
             origin=sent.origin,
-            per_round=None if held is None or held.cells is None else round(held.cells) + sent.panel,
+            per_round=None if held is None or held.cells is None else round(held.cells),
             cell_usd=cell.usd,
             optimizer_usd=0.0 if held is None else held.usd,
         )

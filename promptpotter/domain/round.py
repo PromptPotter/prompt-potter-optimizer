@@ -9,7 +9,6 @@ from promptpotter.domain.arms import ArmState, Concluded, arm_name, leaves_readi
 from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.optimizer_state import OptimizerState
-from promptpotter.domain.origin_panel import OverlapReading
 from promptpotter.domain.paired_reading import MeasuredLift, PairedReading, ReadingState, ReadPair, RoundArm, UnreadPair
 from promptpotter.domain.pass_kinds import SCOPE_ROLES, IndividualWalk
 from promptpotter.domain.round_ending import (
@@ -202,8 +201,6 @@ class Round(FrozenModel):
     # Of each arm's cells, those its lines drew as its race's catch-up (`StandingArm.caught`).
     caught: dict[ArmKey, list[str]]
     election: Election
-    # Not `improved`, the selector's point estimate. Its reading is `pending` until the line's pass lands.
-    origin_panel: OverlapReading
     # Each arm no cut kept from leading, where its author named rows. No race, election, level or stop reads it.
     on_targets: dict[ArmKey, TargetsReading] = Field(default_factory=dict)
     # Graded against the rounds before it, so it is stamped, never re-derived from this one.

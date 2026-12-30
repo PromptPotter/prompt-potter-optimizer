@@ -14,7 +14,6 @@ from promptpotter.domain.failures import ValidationFailure
 from promptpotter.domain.l4.proxies import PanelPrecision
 from promptpotter.domain.money_text import counted_tokens_text, counted_usd_text, meter_text, usd_text
 from promptpotter.domain.opt_search_point import EvidenceGrounding, NodePrompt
-from promptpotter.domain.origin_panel import LineRate, OverlapReading
 from promptpotter.domain.paired_reading import ArmName, Estimate, PairedReading, ReadingState
 from promptpotter.domain.phase_acts import RowsRan
 from promptpotter.domain.phases import RUN_PHASE_INFO, RunState, stop_mark
@@ -156,8 +155,8 @@ class Candidate(DashboardCandidate):
         "no verify or bench reading and every launch line answered replayed (`unreplayed` 0), else null."
     )
     # The one level two arms of different rounds may be differenced on.
-    overlap: LineRate | None = Field(
-        description="Its rate on `compared.positions`; null where it did not answer them all."
+    overlap: Estimate | None = Field(
+        description="Its fitness on `compared.positions`; null with none picked, or where it did not answer them all."
     )
 
 
@@ -178,9 +177,8 @@ CANDIDATE_SERIES_WORDS: Worded[CandidateSeries, Wording] = Worded(
         ),
         "overlap": Wording(
             "overlap",
-            "Read on the same cells — the only bars here that can be differenced against each other, and a candidate "
-            "that did not answer all of them is blank rather than short. By default the cells C0 and each new best "
-            "since all answered; pin your own with the set below.",
+            "Read on the picked cells — the only bars here that can be differenced against each other, and a candidate "
+            "that did not answer all of them is blank rather than short.",
         ),
         "verify": Wording(
             "verify",
@@ -396,8 +394,6 @@ class ServedRound(FrozenModel):
     # Measurement order, off the longest candidate sequence: PoBB truncates losers.
     selection: list[int] = Field(default_factory=list)
     health: RoundHealth
-    # C0 and each new best since on ONE shared set of cells: the only basis two rounds can be differenced on.
-    origin_panel: OverlapReading
     # ``None`` on a non-L4 round. The VERDICT rides `line[].reading.vs_reference`.
     panel_precision: PanelPrecision | None = None
     optimizer_facts: list[OptimizerFact] = Field(default_factory=list)
