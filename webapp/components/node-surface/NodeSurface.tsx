@@ -63,7 +63,8 @@ export function NodeSurface(props: NodeSurfaceProps) {
   const rows = nodeId ? pipeline?.node_config_schema[nodeId] : undefined;
   const toggle = rows?.find((p) => p.role === "answer_format");
   const asksForSchema = toggle?.permitted.includes("json") === true;
-  const forks = useCheckinDraft()?.fork != null;
+  const draft = useCheckinDraft();
+  const forks = draft?.fork != null;
   const onAuthor =
     onApply &&
     !forks &&
@@ -116,6 +117,7 @@ export function NodeSurface(props: NodeSurfaceProps) {
           node={name}
           edited={edited}
           prompts={prompts}
+          yours={draft?.held.field_provenance["origin_prompts"] === "confirmed"}
           fields={params.map((p) => p.key)}
           compact={compact}
           onEdit={onPrompt && ((field, text) => onPrompt(name, field, text))}

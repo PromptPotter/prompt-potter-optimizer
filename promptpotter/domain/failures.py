@@ -34,6 +34,7 @@ class ValidationReason(enum.StrEnum):
     # Non-fatal: the phantom node's edit is stripped and the candidate still scores.
     HALLUCINATED_NODE = "hallucinated_node"
     DROPPED_MANDATORY_PLACEHOLDER = "dropped_mandatory_placeholder"
+    UNKNOWN_PLACEHOLDER = "unknown_placeholder"
     # Few-shot demos, out of what the round offered.
     SHOT_NOT_IN_DEMO_POOL = "shot_not_in_demo_pool"
     SHOT_REPEATED = "shot_repeated"

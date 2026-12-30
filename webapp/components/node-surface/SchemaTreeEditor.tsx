@@ -25,7 +25,7 @@ function fieldsOf(obj: Schema): Fields {
 
 // The server says each field and closes each object (`optimizer_template.py::authored_output_schema`).
 function withFields(obj: Schema, fields: Fields): Schema {
-  return { ...obj, type: "object", properties: Object.fromEntries(fields) };
+  return { ...obj, type: "object", properties: Object.fromEntries(fields), required: fields.map(([k]) => k) };
 }
 
 const LEAF: Schema = { type: "string", description: "" };

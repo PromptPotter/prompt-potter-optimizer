@@ -2,11 +2,12 @@ from collections.abc import Collection, Mapping
 from pathlib import Path
 from typing import Any
 
+from promptpotter.domain.bank import Bank
 from promptpotter.domain.failures import ValidationFailure, ValidationReason
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, VariationMode
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineSchema, json_type_admits, never_axis
-from promptpotter.domain.search_point import SHOTS_KEY, missing_template_vars
+from promptpotter.domain.search_point import SHOTS_KEY, braced, missing_template_vars, unfilled
 from promptpotter.domain.value_tree import Delivery, visibility_of
 from promptpotter.infrastructure.llm.capabilities import call_refusals
 
@@ -145,10 +146,10 @@ def overlay_failures(
     return failures
 
 
-def placeholder_failures(individual: OptSearchPoint, pipeline_schema: PipelineSchema) -> list[ValidationFailure]:
-    """A variation may DEGRADE what flows through a channel (measurable), never delete the channel (unmeasurable)."""
+def placeholder_failures(individual: OptSearchPoint, schema: PipelineSchema, bank: Bank) -> list[ValidationFailure]:
+    """A variation may DEGRADE what flows through a channel (measurable), never delete it or name one nothing fills."""
     failures: list[ValidationFailure] = []
-    for node in pipeline_schema.prompt_nodes():
+    for node in schema.prompt_nodes():
         assert node.prompt_info is not None
         declared = node.prompt_info.template_variables
         rendered = individual.render(node)
@@ -161,6 +162,9 @@ def placeholder_failures(individual: OptSearchPoint, pipeline_schema: PipelineSc
                     reason=ValidationReason.DROPPED_MANDATORY_PLACEHOLDER,
                 )
             )
+        if unknown := unfilled(rendered, names := bank.names_on(declared)):
+            at, reason = Locus(node.name, "prompt"), ValidationReason.UNKNOWN_PLACEHOLDER
+            failures.append(_off_carrier(at, braced(unknown), list(names), reason))
     return failures
 
 
@@ -211,10 +215,11 @@ def admission_failures(
     *,
     carried: list[ValidationFailure],
     home: Path,
+    bank: Bank,
 ) -> list[ValidationFailure]:
     """*config* is every config locus the child was written, *carried* what ``carried_writes`` refused."""
     return [
         *carried,
         *overlay_failures(config, schema, running=child.pipeline_params, home=home),
-        *placeholder_failures(child, schema),
+        *placeholder_failures(child, schema, bank),
     ]
