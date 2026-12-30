@@ -22,7 +22,6 @@ from promptpotter.application.views.render.export import ExportFiles
 from promptpotter.domain.command_kinds import ReadKind
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.presentation.api.deps import CallerDep, read_input
-from promptpotter.presentation.api.served_contract import SERVED_CONTRACT
 from promptpotter.shared.named_rows import returned
 
 reads_router = APIRouter(tags=["Reads"])
@@ -46,7 +45,8 @@ async def _framed(request: Request, caller: Caller, read: ReadParams) -> Respons
     held as `If-None-Match` and "unchanged" as 304."""
     if read.frame is not None:
         # LF is the contract (the default is CRLF); X-Accel-Buffering is the header sse-starlette omits.
-        frames = stamped_frames(cast(AsyncIterator[StrictModel], await read.answered(caller)), SERVED_CONTRACT)
+        read_frames = cast(AsyncIterator[StrictModel], await read.answered(caller))
+        frames = stamped_frames(read_frames, request.app.state.served_contract)
         return EventSourceResponse(frames, sep="\n", headers={"X-Accel-Buffering": "no"})
     if read.framing == "file":
         return await off_loop(_file, cast(ExportFiles, await read.answered(caller)))

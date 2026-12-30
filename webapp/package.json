@@ -4,10 +4,16 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "types": "python ../scripts/build_ts_types.py",
+    "predev": "npm run types",
     "dev": "vite",
+    "prebuild": "npm run types",
     "build": "vite build",
+    "prelint": "npm run types",
     "lint": "eslint --cache --cache-strategy content",
+    "pretypecheck": "npm run types",
     "typecheck": "tsc --noEmit",
+    "pretest": "npm run types",
     "test": "python ../scripts/queue_then.py npm-test vitest run"
   },
   "dependencies": {

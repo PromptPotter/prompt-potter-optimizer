@@ -51,6 +51,7 @@ from promptpotter.presentation.api.middleware.visits import OutsideVisitsMiddlew
 from promptpotter.presentation.api.routers.auth import auth_flow_router
 from promptpotter.presentation.api.routers.commands import commands_router, refused_payload
 from promptpotter.presentation.api.routers.reads import READ_ROUTES, reads_router
+from promptpotter.presentation.api.served_contract import served_contract
 from promptpotter.presentation.mcp.server import HttpDoor
 from promptpotter.presentation.terminal.server_banner import render_server_banner
 from promptpotter.shared.clock import utcnow_iso
@@ -258,7 +259,7 @@ class HealthResponse(StrictModel):
 @_health.get("/health")
 async def health_check(request: Request) -> HealthResponse:
     stands = await asyncio.to_thread(health.verdict, request.app.state.root)
-    page = await asyncio.to_thread(webapp_bundle.stale_page)
+    page = await asyncio.to_thread(webapp_bundle.stale_page, request.app.state.served_contract)
     return HealthResponse(status=stands.state, timestamp=utcnow_iso(), version=APP_VERSION, webapp=page)
 
 
@@ -305,6 +306,7 @@ API_ROUTERS: tuple[RouterMount, ...] = (
     *((RouterMount(StaticFiles(directory=WEBAPP_DIR, html=True), "", None),) if WEBAPP_DIR.exists() else ()),
 )
 _ROUTES = [route for mount in API_ROUTERS for route in mount.routes]
+app.state.served_contract = served_contract(_ROUTES, ErrorEnvelope)
 
 
 def _off_catalogue(route: APIRoute) -> str | None:

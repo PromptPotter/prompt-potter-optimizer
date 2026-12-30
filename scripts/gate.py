@@ -110,8 +110,7 @@ def main() -> int:
         parser.error("--platform-bound names its own checks: no --only, --py, --web or --release")
 
     sel = selected(args.staged, args.changed)
-    queried = query(args, sel)
-    checks = queried if args.staged else with_builders(queried)
+    checks = with_builders(query(args, sel))
     # Over the very checks the run executes, builders included: `--web` runs offline-run, an engine run.
     if any(c.kind == "py" for c in checks):
         reexec_pinned()

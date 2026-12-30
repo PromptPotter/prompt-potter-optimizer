@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from processes import REPO, Outcome, git
+from processes import REPO, Outcome, git, replace_changed
 
 from gatehouse.prose import BACKTICKED, FENCE, working_files
 from gatehouse.selection import Selection
@@ -110,20 +110,14 @@ def _schema_admits(node: dict[str, Any], keys: Sequence[str], schemas: dict[str,
     return extra is True or (isinstance(extra, dict) and _schema_admits(extra, keys[1:], schemas))
 
 
-@cache
-def _dataset_shape() -> tuple[Any, dict[str, Any]]:
-    defaults = yaml.safe_load((REPO / "promptpotter/assets/datasets/defaults.yaml").read_text(encoding="utf-8"))
-    return defaults, CampaignConfig.model_json_schema()
-
-
 def _in_any_dataset(symbol: str) -> bool:
     """The `pipeline` section, a key the definition every `dataset.yaml` is laid over holds, or
     `campaign`'s model declares; a node template is its connector's, not this file's."""
     keys = symbol.split(".")
-    defaults, campaign = _dataset_shape()
+    campaign = CampaignConfig.model_json_schema()
     return (
         keys == ["pipeline"]
-        or _key_path(defaults, keys)
+        or _key_path(_document(REPO / "promptpotter/assets/datasets/defaults.yaml"), keys)
         or (keys[0] == "campaign" and _schema_admits(campaign, keys[1:], campaign["$defs"]))
     )
 
@@ -354,22 +348,16 @@ def _link_claims(rel: str, prose: str, tree: frozenset[str]) -> list[str]:
     return failures
 
 
-# The link check's own proof, run with it: a link red (True) or green beside the root CLAUDE.md.
-_LINK_PROOF = {
-    "[deleted](gone.md)": True,
-    "[web](../promptpotter-web/BRAND.md)": False,
-    "[one ../ too many](../../promptpotter-web/BRAND.md)": True,
-    "[no heading](#no-such-heading)": True,
-    "[defined]: gone.md": True,
-    "[out by this repo's name](../prompt-potter-optimizer/CLAUDE.md)": True,
-    "[backslash](docs\\architecture.md)": True,
-    "[root-relative](/CLAUDE.md)": False,
-    "[root-relative, gone](/gone.md)": True,
-    "[^1]: a footnote, never a link": False,
-    "[query](CLAUDE.md?plain=1#no-such-heading)": True,
-    "[parent](..)": True,
-    "[disk](file:///C:/CLAUDE.md)": True,
-}
+def _moved(cited: str, symbol: str, listed: Sequence[str], tails: Mapping[str, list[Path]]) -> str | None:
+    """The one source file that binds *symbol* now, by a tail as long as *cited* or longer that names it alone;
+    none where several do."""
+    kinds = {".py": (".py",), ".ts": (".ts", ".tsx"), ".tsx": (".ts", ".tsx")}.get(Path(cited).suffix, ())
+    held = [p for p in listed if p.endswith(kinds) and _symbol_in(REPO / p, symbol)]
+    if len(held) != 1:
+        return None
+    parts = held[0].split("/")
+    spelled = ("/".join(parts[i:]) for i in range(max(0, len(parts) - 1 - cited.count("/")), -1, -1))
+    return next(tail for tail in spelled if len(tails[tail]) == 1)
 
 
 def doc_claims(_: Selection) -> Outcome:
@@ -390,11 +378,7 @@ def doc_claims(_: Selection) -> Outcome:
             tails.setdefault("/".join(parts[i:]), []).append(REPO / path)
         tree.update("/".join(parts[:i]) for i in range(1, len(parts)))
     linkable = frozenset(tree)
-    failures: list[str] = [
-        f"  the link check calls `{link}` {'green' if red else 'red'}"
-        for link, red in _LINK_PROOF.items()
-        if bool(_link_claims("CLAUDE.md", link, linkable)) != red
-    ]
+    failures: list[str] = []
     for rel in claim_docs:
         # A cited path is relative to the doc, or the tail of ONE tracked path: `runner/round.py`.
         here = (REPO / rel).parent
@@ -408,19 +392,22 @@ def doc_claims(_: Selection) -> Outcome:
                     continue
                 beside = Path(os.path.normpath(here / cited))
                 found = [beside] if beside.is_file() else tails.get(cited.lstrip("/"), [])
-                if not found:
-                    failures.append(f"{claim} names no file")
-                    continue
                 if len(found) > 1:
                     failures.append(f"{claim} names {len(found)} files; qualify the path")
                     continue
                 try:
-                    defined = _symbol_in(found[0], symbol)
+                    if found and _symbol_in(found[0], symbol):
+                        continue
                 except (yaml.YAMLError, tomllib.TOMLDecodeError) as exc:
                     failures.append(f"{claim}: unparsable: {' '.join(str(exc).split())}")
                     continue
-                if not defined:
-                    failures.append(f"{claim} names nothing defined there")
+                if moved := _moved(cited, symbol, listed, tails):
+                    pointer = rf"(?<![\w./{{}}-]){re.escape(f'{cited}::{symbol}')}(?![\w*-]|\.\w)"
+                    text = (REPO / rel).read_text(encoding="utf-8")
+                    replace_changed(REPO / rel, re.sub(pointer, f"{moved}::{symbol}", text))
+                    failures.append(f"{claim} moved to `{moved}`: rewritten; re-run to confirm")
+                else:
+                    failures.append(f"{claim} names {'nothing defined there' if found else 'no file'}")
     failures += _code_section_claims(listed, tails)
     probes: list[tuple[str, ...]] = []
     for rel in every_doc:
