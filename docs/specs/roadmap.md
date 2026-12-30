@@ -564,7 +564,7 @@ its model; which writes skip the click (proposed: none at first); where threads 
 
 It reuses the `checkin/2` node. **Run mode:** the node raises `pause-cycle` / `change-run-limits` /
 `fork-cycle` (lands with L4). **The whole setup proposed from the operator's text**, priced against the
-served menu and `application/jobs/launcher/admission.py::launch_bound`, the host's bound outranking his words.
+served menu and `application/jobs/launcher/admission.py::account_wallet`, the host's bound outranking his words.
 
 **Several target columns** (after main). A check-in picks one target column; a multi-field gold is one JSON
 column today. Picking several plain columns builds the per-field gold, each field scored by a matcher of its own, and

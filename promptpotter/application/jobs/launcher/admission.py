@@ -36,7 +36,6 @@ from promptpotter.domain.money_admit import (
     Spawned,
     admit,
     moved_limits,
-    sends_draw_coupon,
     wallet_on,
 )
 from promptpotter.domain.money_fold import Money
@@ -594,13 +593,6 @@ def account_wallet(stores: Stores) -> AccountWallet:
     ``/auth/coupon`` serves, so neither can say other than `money_admit.py::admit`."""
     money = stores.charges.money()
     return wallet_on(money, coupon_terms(host=stores.identity.host))
-
-
-def launch_bound(wallet: AccountWallet, sends: tuple[Send, ...]) -> Budget:
-    """The most a launch sending *sends* may declare before `money_admit.py::launch_refusal` refuses it whole."""
-    if not sends_draw_coupon(sends):
-        return Budget()
-    return wallet.headroom
 
 
 def sends_on(stores: Stores, res: Resolution) -> tuple[Send, ...]:
