@@ -48,31 +48,51 @@ uncrowned leader, or held, the line staying on its parent. **Every arm is read a
 (`run_standing.py::declared_selection`, the last crown), never the line's parent, which only the
 proposer mutates: a step onto an uncrowned leader never lowers the bar a crown must clear. Potter's
 `paired_election` `next_parent` picks between the last two: `not_lost` (the default) steps onto the
-round's leader unless the adopted beat it; each round reads a fresh draw from one row population,
+round's leader unless the adopted beat it or the run's goal refused it; each round reads a fresh draw from one row population,
 so expected paired lifts telescope (the paired-lift ladder, `run_standing.py::lift_levels`, which
 every decider past the election ranks on) while single readings need not order: the line may stand on
 a child its own parent beats, while the pick stays the last crown;
-`leading` always steps onto the leader (comma selection); `crowned` keeps the parent (plus
+`leading` always steps onto a leader the goal did not refuse (comma selection); `crowned` keeps the parent (plus
 selection). `RoundWinner` replays `[ending, leading]` (`potter/election.py::RoundWinner.decide`).
 
-**Each selector owns its crown; the bench re-judges none.** capo, gepa and levi crown by their own
-official rules. Potter's crown is `paired_election` `crown`, a yes-or-no text of the evaluator's language
-(`potter/knobs.py::ElectionKnobs`), read over every readable arm of the round at once: `adopted` is the
-last crown, `rivals` the round's subjects. Of those it crowns, the round's crown is the arm ranked first
-by the paired lift of the part the election `elects_on` (signed: zero is level with the adopted, below it
-the arm lost), whatever the crown reads. Each arm's evidence is the bench's one pairing
+**One rule picks the winner, for every optimizer** (`domain/round_ending.py::chosen`). Each arm has a lead in
+right answers over the prompt in hand (right and in time, under an answer time: `RunGoal.lead`),
+and the run's `goal` names the one thing that counts next, `then`: the price, or the time.
+
+- An arm is worth `lead − n/100 · log2(factor)`: *n* is the goal's `more_right`, 0 where none is stated, and
+  *factor* what the arm takes over what the prompt in hand takes, on the rows both answered (`RunGoal.taken`).
+- The arm worth the most leads; of two level, the cheaper (or faster); level again, the one read on more cells, then the first walked.
+- **As right** is a lead of exactly 0: the same share right on the rows both answered, never a difference too small
+  to separate. An arm with no fewer right is crowned where it is worth more than the prompt in hand, or as much and
+  cheaper (or faster): as right and cheaper wins. Worth less, or as much and dearer, it is `Election.refused`, in
+  words, and the line does not step onto it; a round held over one closes `TOO_DEAR`, which counts as a round
+  without progress as any held round does, and no layer re-elects it.
+- A crown won as right gains no right answer, so its reading does not separate (`RoundAdvance.NOT_SEPARATED`) and
+  the count of rounds without a gain goes on.
+- An amount no backend reported decides nothing: the arm counts as taking what the prompt in hand does. A price of 0
+  beside any other wins from as right on, and any price beside 0 loses to it under a number. A time under the answer
+  time counts as that time.
+- With no prompt in hand (capo's first round) what they take speaks between equals alone. An L4 outer run asks none.
+
+The election files the goal and each arm's amounts, so a replay decides from what was filed. What stays an
+optimizer's own is no winner: capo's survivors, gepa's pool and its parent draw, levi's cells. gepa and levi rank
+their leads on `objective`, as their manifests' `elects_on` says; a peer's lead is its level less the incumbent's
+(`optimizer_contract.py::RankedWinner`), capo's over every cell of the line, while the factor is the round's. A
+plugin's own `Selector` that is no `RankingSelector` picks by its own rule.
+
+Potter's lead is an arm's paired lift, and its `paired_election` `crown` may ask more of a winner: `any_gain`
+(shipped) asks nothing, else a yes-or-no text of the evaluator's language (`potter/knobs.py::ElectionKnobs`), read
+over every readable arm of the round at once: `adopted` is the last crown, `rivals` the round's subjects. Each
+arm's evidence is the bench's one pairing
 (`scoring/paired.py::RoundPairs.over_reference`) of the arm over the adopted on that part's column, on the round's draw: the round files it as `Election.vs_reference` and the replay re-pairs the
 banked rows the same way (`potter/election.py::RoundWinner.pairings`): its lift is the green bar's point and its
 `FlipCounts` the cells won and lost; an arm read on fewer than two shared cells is no subject.
-The shipped text, `lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness,
-over=adopted)`, crowns that lift above zero where the cells won outnumber the lost: its interval is
-information, which the advance reads, so a point crown whose interval spans
-zero closes `NOT_SEPARATED` and the line moves all the same. The election ships `elects_on: fitness`
-and floors coverage on the pairing's scored cells (`PairedElection.elects_on`): no θ rides
-the round's statement. Two ablations of the crown: `sign_test(fitness, over=rivals)`, the exact
+Under `any_gain` the lift's interval is information, which the advance reads, so a point crown whose interval spans
+zero closes `NOT_SEPARATED` and the line moves all the same. The election floors coverage on the pairing's scored
+cells: no θ rides the round's statement. Two ablations of the crown: `sign_test(fitness, over=rivals)`, the exact
 paired sign test on the discordant verdicts, Holm-corrected across the round's arms, and
 `e_process(fitness, over=rivals)`, a uniform-mixture e-value on the same discordance at `arms / α`, valid
-wherever the race stops. None of the three crowns an arm its paired verdicts contradict.
+wherever the race stops.
 
 **The crown's bar is the advance**: a crown whose text calls a row read at the admission (`sign_test`,
 `e_process`) advances the line as crowned, and the round files that admission

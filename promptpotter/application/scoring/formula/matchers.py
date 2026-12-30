@@ -611,7 +611,14 @@ MATCHER_INFO: Worded[str, MatcherInfo] = Worded(
 )
 # The cell-time rows over a JSON reply and gold: each reads a value off a record, and `keys` alone needs a gold's shape.
 _FIELD_ROWS: tuple[Function, ...] = (
-    Function(name="field", call=_field, answers=lambda held, *_: held, many=True, revision=1),  # type: ignore[arg-type]
+    Function(
+        name="field",
+        call=_field,  # type: ignore[arg-type]
+        answers=lambda held, *_: held,
+        many=True,
+        revision=1,
+        said="field(x, 'name'): that field of a JSON answer or truth",
+    ),
     Function(
         name="keys",
         call=_keys,  # type: ignore[arg-type]
@@ -623,7 +630,7 @@ _FIELD_ROWS: tuple[Function, ...] = (
             ports="no published grader: the graded field names of an object gold",
         ),
     ),
-    Function(name="same", call=_same, answers=two_valued, revision=1),
+    Function(name="same", call=_same, answers=two_valued, revision=1, said="same(x, y): 1 where they agree, else 0"),
     Function(name="rank_within", call=_rank_within, answers=two_valued, revision=1),
     Function(name="in_ranking", call=_in_ranking, answers=two_valued, revision=1),
 )
@@ -657,6 +664,16 @@ def fitting_texts(bank: Bank | None) -> list[str]:
     fit = [(name, c) for name, c in stated if c.grades is None or all(map(c.grades, truths))]
     shared = all(c.grades is None for _, c in fit) and all(map(is_object_gold, truths))
     return [*([FIELD_SHARE] if shared else ()), *(fitness_text(name, c) for name, c in fit)]
+
+
+def functions_said(bank: Bank | None) -> list[str]:
+    """The table as an author of a formula over *bank* is told it: the arithmetic, then a line a function."""
+    fit, rows = fitting_texts(bank), FUNCTIONS.table.values()
+    graders = [(fitness_text(f.name, f.contract), f.contract.gold) for f in rows if f.contract]
+    said = [f.said for f in rows if f.said] + [
+        f"{text}: 0 to 1 against {gold}" for text, gold in graders if text in fit
+    ]
+    return [", ".join(f.name for f in ARITHMETIC if not f.said), *said]
 
 
 def refuse_gold_outside_contract(rows: Sequence[str], bank: Bank | None) -> None:

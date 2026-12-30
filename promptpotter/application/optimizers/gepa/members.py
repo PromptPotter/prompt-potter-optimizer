@@ -254,8 +254,7 @@ class Pareto(optimizer_contract.RankingSelector):
         incumbent = measured.adopted.individual
         if incumbent.id not in candidates:
             offered.insert(0, (incumbent, measured.adopted.rows))
-        elects_on = ctx.knobs(ElectsOnKnobs).elects_on
-        part = compile_expression(elects_on, source="pareto.elects_on")
+        part = compile_expression(measured.elects_on, source="pareto.elects_on")
         for ind, sheet in offered:
             graded = part.cells(sheet)
             # An aggregate over fewer cells is no aggregate, for the seat as for every child.
@@ -270,7 +269,7 @@ class Pareto(optimizer_contract.RankingSelector):
             candidates[ind.id] = {key: graded[key] for key in pareto_set}
         parent_id = draw_parent(candidates, pareto_set, replay.rng()) if candidates else None
         ctx.put(ParetoScores(scores=candidates, parent_id=parent_id))
-        return Ranking(elects_on=elects_on, arms=measured.electable, ranked=kept)
+        return Ranking(arms=measured.electable, ranked=kept)
 
 
 MEMBERS = (Minibatch(), GepaReflect(), Race(StageGate), Pareto())

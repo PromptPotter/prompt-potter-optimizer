@@ -90,7 +90,7 @@ from promptpotter.domain.records.rounds import (
 )
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.round import Election, Round, initial_arms, initial_round, initial_rows, sealed
-from promptpotter.domain.round_ending import Reelection, RoundEnding
+from promptpotter.domain.round_ending import Reelection, RoundEnding, RunGoal
 from promptpotter.domain.ruler import AbilityReading, DeltaRuler, UnreadAbility
 from promptpotter.domain.run_standing import walked_position
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell
@@ -404,6 +404,11 @@ class BenchBounds(_BenchRead, Bounds):
     @property
     def admission(self) -> float | None:
         return self._round.optimizer.admission
+
+    @property
+    def goal(self) -> RunGoal | None:
+        outer = self._cycle.session.backend_client.connector.self_optimization
+        return None if outer else self._cycle.config.goal
 
     @property
     def budget_rounds(self) -> int | None:

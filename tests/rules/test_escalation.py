@@ -37,7 +37,7 @@ def test_the_l1_only_arm_reaches_no_layer_above_it_over_the_whole_predicate_spac
 
 def test_the_ceiling_stop_reads_the_adopted_picks_own_re_reads_never_the_origin_panel() -> None:
     # The adopted pick's cells on the rounds that re-read it past its crowning, pooled at their one-sided
-    # anytime-valid lower bound, `halt_at_fitness` its target; no re-read, no stop. The panel decides nothing.
+    # anytime-valid lower bound, the goal's `right` its target; no re-read, no stop. The panel decides nothing.
     crowned = round_result(1, improved=True)
     pick = crowned.election.selected
     assert pick is not None
@@ -49,12 +49,13 @@ def test_the_ceiling_stop_reads_the_adopted_picks_own_re_reads_never_the_origin_
             rows = sheet(measurements([1.0] * hits + [0.0] * (9 - hits)))
             held = {"adopted": pick, "adopted_round": 1}
             line.append(round_result(2, improved=False, voted=held, cells={pick: rows}, origin_panel=unread_panel))
-        return standing_tripped(line, defaulted_config({"optimization": {"halt_at_fitness": target}}))
+        return standing_tripped(line, defaulted_config({"goal": {"right": target}}))
 
     for hits, target, stop, why in (
-        (None, 0.0, None, "a set target with no re-read yet stands unarmed"),
+        (None, 0.01, None, "a set target with no re-read yet stands unarmed"),
+        (9, 1.0, None, "no re-read reaches a goal of all right"),
         (9, 0.55, StopReason.TARGET_HIT, "re-reads that clear it stop, the panel PASS_STOPPED beside them"),
         (9, 0.6, None, "9 of 9 at a 0.6 ceiling: a short draw's rate is no level"),
-        (3, 0.0, StopReason.TARGET_HIT, "any re-read clears a zero ceiling"),
+        (3, 0.01, StopReason.TARGET_HIT, "a short draw's lower bound clears a low ceiling"),
     ):
         assert outcome(hits, target) is stop, why

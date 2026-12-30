@@ -423,6 +423,9 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 metavar=SET_GRAMMAR,
                 help="Repeatable, laid over `--config`'s file. Both forms take any path of the campaign's config — `--set "
                 "config.optimization.optimizer=capo`, `--set config.optimization.nodes.<node>.config.<knob>=VALUE`, "
+                "`--set config.goal.right=0.9`, stop once the winner surely gets that share right, `--set "
+                "config.goal.within_s=2`, an answer within 2 s, `--set config.goal.then=time`, the faster of two as right, "
+                "`--set config.goal.more_right=20`, twice the price (or time) only for 20 more right in 100, "
                 "`--set config.dataset_split.bench=N`, rows held out of every search, `--set config.run_seed=N`, the "
                 "seed that draws it, `--set config.pipeline_overlay.<node>.<param>=null` to clear the dataset's own; a "
                 "launch's bound is `--max-*`'s. The file form also confirms an origin field, by a check-in edit's own "

@@ -24,15 +24,15 @@ from promptpotter.domain.cell_rows import HardSampleOrder
 from promptpotter.domain.layer_fold import Folded, Layer, ScopedBy, Unbounded, fold_layers, is_block, rules_of, value_at
 from promptpotter.domain.pipeline_params import NEEDED, CallPatch, OperatorPatch
 from promptpotter.domain.pipeline_schema import LOCKED_AT_START, KeyLock, ManifestNodeOverlay, PipelineSchema, closing
+from promptpotter.domain.round_ending import RunGoal
 from promptpotter.domain.scoring import MAX_PASS_ROWS, GradedParts
-from promptpotter.domain.spend import LIFTABLE, LIFTED, Budget
+from promptpotter.domain.spend import LIFTED, Budget
 from promptpotter.domain.strict_model import FrozenModel, StrictModel, as_read
 
 GateMode = Literal["strict", "off"]
 ArmGateMode = Literal["off", "review", "author"]
 # A scoring formula: the shipped datasets' longest is 59 characters.
 FormulaText = Annotated[str, Field(max_length=16384)]
-_Level = Annotated[float, Field(ge=0.0, le=1.0)]
 
 
 class Estimand(StrEnum):
@@ -142,14 +142,6 @@ class OptimizationConfig(StrictModel):
             "bills but reports no cost (``unpriced_tokens`` on the dashboard is the tell)."
         )
     )
-    halt_at_fitness: Annotated[_Level | None, LIFTABLE, Knob(Estimand.STOPPING)] = Field(
-        None,
-        description=(
-            "Stop ``target_hit`` once the adopted prompt's own fitness reaches this at its lower bound, read on "
-            "the rounds that measured it again after it won; before one did, no stop. A layer's ``unbounded`` states no such stop, "
-            "over one a layer below declares. Refused on a root of a comparison, which stops only on its record's rule."
-        ),
-    )
     degradation_threshold: Annotated[float, Knob(Estimand.STOPPING)] = Field(
         ge=0.0,
         le=1.0,
@@ -251,7 +243,12 @@ class CampaignConfig(StrictModel):
     )
     graded_parts: Annotated[GradedParts, Knob(Estimand.GATE)] = Field(
         description="Which evaluator part each role reads: `fitness` (a cell's score, a number per cell), "
-        "`composite` (what selection ranks) and `hit` (a cell's 0/1 hit)."
+        "`composite` (what the race and gepa's and levi's pools rank) and `hit` (a cell's 0/1 hit)."
+    )
+    goal: Annotated[RunGoal, Knob(Estimand.SELECTION, Estimand.STOPPING)] = Field(
+        description="What the run is for: the share right it aims for and stops at, the seconds an answer has, and "
+        "what decides between prompts as right. One rule reads it wherever a winner is picked "
+        "(`round_ending.py::chosen`); an L4 outer run reads its `right` alone, since its score holds the price."
     )
     display_metric: Annotated[BenchColumn, Knob(Estimand.DISPLAY)] = Field(
         description="Which fitness number the operator's round and candidate views display first (lineage node value, "
@@ -369,11 +366,11 @@ class _Patch(FrozenModel):
 @cache
 def patch_of(model: type[BaseModel]) -> Any:
     """*model*'s fields, each left out at will, so only the fold is read whole: a ``null`` clears one *model* can be
-    without, and no other takes it, so a knob's "none" (`LIFTABLE`, a budget axis's `LIFTED`) is a word here."""
+    without, and no other takes it, so a budget axis's "none" (`LIFTED`) is a word here."""
     fields: dict[str, Any] = {}
     for name, info in model.model_fields.items():
-        lifts = [m for m in info.metadata if m in (LIFTABLE, LIFTED)]
-        bounds = [m for m in info.metadata if m not in lifts and not isinstance(m, Knob)]
+        lifts = LIFTED in info.metadata
+        bounds = [m for m in info.metadata if m != LIFTED and not isinstance(m, Knob)]
         annotation: Any = Annotated[_partial_of(info.annotation), *bounds, FieldInfo()]
         said = FieldInfo(description=info.description)
         needs = [] if type(None) in get_args(info.annotation) else [NEEDED]
@@ -431,7 +428,7 @@ MAY_SET: dict[Literal["check-in", "root", "fork", "rebase"], _Door] = {
     "check-in": _Door(
         (
             *(name for name in CampaignConfig.model_fields if name != "optimization"),
-            *(f"optimization.{name}" for name in ("optimizer", "nodes", "call_target", "arm_gate", "halt_at_fitness")),
+            *(f"optimization.{name}" for name in ("optimizer", "nodes", "call_target", "arm_gate")),
         ),
         "a budget is the start's own `budget`, any other loop knob the `campaign` block of the dataset's file",
     ),

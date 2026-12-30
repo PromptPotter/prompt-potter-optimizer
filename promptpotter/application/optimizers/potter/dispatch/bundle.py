@@ -139,11 +139,12 @@ class StandOn(NamedTuple):
 
 
 def reelection_roster(rounds: Sequence[Round]) -> dict[str, RoundArm]:
-    """By label, every arm the ELECTIONS panel lists, the one the line stands on now included."""
+    """By label, every arm the ELECTIONS panel lists but those the run's goal refused, the one the line stands on now
+    included."""
     roster: dict[ArmKey, tuple[str, RoundArm]] = {}
     for row in election_table_rows(rounds):
         for key in ((row.stood_on,) if row.stood_on is not None else ()) + row.unelected:
-            if key not in roster:
+            if key not in roster and key not in row.round.election.refused:
                 label = arm_name(key, row.round.arms[key], row.round.round).label
                 roster[key] = (label, RoundArm(round=row.round.round, arm=key))
     return dict(roster.values())

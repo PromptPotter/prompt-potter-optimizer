@@ -11,7 +11,6 @@ from promptpotter.application.optimizer_contract import (
     ClosingRound,
     CycleRead,
     Draw,
-    ElectsOnKnobs,
     Lineage,
     MeasuredRound,
     NodeContext,
@@ -38,7 +37,7 @@ from promptpotter.domain.opt_search_point import Locus, VariationMode
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
 from promptpotter.domain.pool import DemoPool, Pool
 from promptpotter.domain.round import OptimizerFact
-from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedParts
+from promptpotter.domain.scoring import NO_CELLS, CellSheet
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.strict_model import StrictModel
 
@@ -246,10 +245,6 @@ class PopulationSelector(optimizer_contract.RankingSelector):
 
     name: str = "population"
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
-    knobs: ClassVar[type[StrictModel]] = ElectsOnKnobs
-
-    def elects_on(self, selected: SelectedOptimizer, _graded: GradedParts) -> str:
-        return selected.knobs_of(self.name, ElectsOnKnobs).elects_on
 
     def adopted_cells(self, ctx: NodeContext, panel: RoundSamples, rows: Mapping[ArmKey, CellSheet]) -> list[Sample]:
         # The incumbent's reading is the cells it walked as a member; round 1's origin reads block one.
@@ -261,8 +256,7 @@ class PopulationSelector(optimizer_contract.RankingSelector):
         return panel.block_size
 
     def rank(self, ctx: NodeContext, measured: MeasuredRound) -> Ranking:
-        lineage, elects_on = ctx.read(Lineage), ctx.knobs(ElectsOnKnobs).elects_on
-        arms, adopted = measured.arms, measured.adopted
+        lineage, arms, adopted = ctx.read(Lineage), measured.arms, measured.adopted
         # Round 1's initial population replaces the origin. From then on the incumbent stands: as the arm it raced as,
         # unless its race cut it, or on its own cells where others are electable and it is not. With no arm electable the
         # population is carried whole.
@@ -274,13 +268,11 @@ class PopulationSelector(optimizer_contract.RankingSelector):
         order = {
             key: (key in [*apart, *leads], level)
             for key in [*apart, *measured.electable]
-            if (level := ranked_level(elects_on, lineage.own_rows(key).merged(measured.filed[key].rows), None))
+            if (level := ranked_level(measured.elects_on, lineage.own_rows(key).merged(measured.filed[key].rows), None))
             is not None
         }
         kept = [measured.filed[key].individual for key in sorted(order, key=lambda key: order[key], reverse=True)]
-        return Ranking(
-            elects_on=elects_on, arms=leads, ranked=kept or lineage.population, incumbent_stands=stands, whole_line=True
-        )
+        return Ranking(arms=leads, ranked=kept or lineage.population, incumbent_stands=stands, whole_line=True)
 
 
 MEMBERS = (

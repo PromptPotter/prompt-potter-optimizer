@@ -17,6 +17,7 @@ from factories import (
 )
 
 from promptpotter.application.mask.divergence import replay_all_mismatches
+from promptpotter.application.optimizer_contract import RankedWinner
 from promptpotter.application.optimizers.potter.election import RoundWinner
 from promptpotter.application.optimizers.potter.knobs import NextParent
 from promptpotter.application.optimizers.race import (
@@ -37,7 +38,7 @@ from promptpotter.domain.origin_panel import OverlapReading
 from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.records.decision import ReplayContext, Replayed, decision
 from promptpotter.domain.round import Round, RoundRows
-from promptpotter.domain.round_ending import RoundEnding
+from promptpotter.domain.round_ending import RoundEnding, RunGoal, Taken
 from promptpotter.domain.scoring import CellSheet
 from rules.scoring_values import _PAIRS
 
@@ -88,9 +89,11 @@ def _winner(arms: list[ArmKey], adopted: ArmKey, *, coverage_floor: int, next_pa
     return RoundWinner(
         arms=arms,
         coverage_floor=coverage_floor,
-        crown="lift(fitness, over=adopted) > 0 and wins(fitness, over=adopted) > losses(fitness, over=adopted)",
+        crown="any_gain",
         admission=0.85,
         elects_on="fitness",
+        goal=None,
+        taken={},
         next_parent=next_parent,
         adopted=adopted,
         pairs=_PAIRS,
@@ -159,6 +162,28 @@ def test_every_replayer_reads_an_absent_arm_as_no_cut_no_gain_and_no_winner() ->
         outcomes, stands_on = replays_as or ((), None)
         read = [(m.current_outcome in outcomes, m.stands_on) for m in found]
         assert read == ([] if replays_as is None else [(True, stands_on)]), f"{case}: {found}"
+
+
+def test_a_filed_round_decides_the_same_when_read_again() -> None:
+    """A resume that priced a lead otherwise than its round did would stand on another prompt, unsaid."""
+    parent = ArmKey("parent")
+    # `_WON` leads by 5 in 100. A dear one stands nowhere, one at a price where there was none neither.
+    for arm, in_hand, crowned in ((0.02, 0.01, False), (0.011, 0.01, True), (0.01, 0.0, False), (0.0, 0.01, True)):
+        priced: dict[str, Any] = {
+            "goal": RunGoal(right=1, then="price", more_right=20),
+            "taken": {_WON: Taken(arm=arm, in_hand=in_hand)},
+        }
+        election = _winner([_WON], parent, coverage_floor=6, next_parent="not_lost").model_copy(update=priced)
+        ranked = RankedWinner(arms=[_WON], incumbent=parent, elects_on="fitness", whole_line=False, **priced)
+        filed = [
+            (election, [RoundEnding.CROWNED if crowned else RoundEnding.HELD, _WON]),
+            (ranked, _WON if crowned else None),
+        ]
+        on = {key: sheet(measurements(_DRAW[key])) for key in (parent, _WON)}
+        for inputs, outcome in filed:
+            read_back = type(inputs).model_validate_json(inputs.model_dump_json())
+            held = ReplayContext(_round(on), [decision(read_back, outcome, node=None)], (), frozenset())
+            assert replay_all_mismatches(held) == [], (type(inputs).__name__, arm, in_hand)
 
 
 def _replays(read: StageRead, passed: bool, rows: Sequence[Any]) -> bool:

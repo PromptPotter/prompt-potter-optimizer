@@ -13,6 +13,7 @@ export function Composer({
   attachLabel,
   attachDisabled,
   tools,
+  under,
 }: {
   value: string;
   onChange: (v: string) => void;
@@ -25,6 +26,7 @@ export function Composer({
   attachLabel: string;
   attachDisabled: boolean;
   tools?: ReactNode;
+  under?: ReactNode;
 }) {
   const [dragging, setDragging] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -97,6 +99,7 @@ export function Composer({
           <path d="M22 2 11 13M22 2l-7 20-4-9-9-4 20-7z" />
         </Icon>
       </button>
+      {under}
     </div>
   );
 }

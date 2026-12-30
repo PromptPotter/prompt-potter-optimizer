@@ -76,7 +76,8 @@ with one evaluator — never one made by comparing rounds read on different rows
 
 An optimizer promotes a candidate on whatever rows or test it likes; before the candidate wins it passes
 the optimizer's gates. Potter ships one, **the fair test**: head to head with the adopted pick, on the
-samples both answered, it gains more than it loses (`paired_election.config.crown`). Rates read on
+samples both answered, it gains more than it loses, or it is as right and takes less of what the run's goal
+names (`round_ending.py::chosen`); `paired_election.config.crown` may ask more. Rates read on
 different samples elect nobody, and an arm its race cut never leads. More gates may follow
 ([#94](https://github.com/PromptPotter/prompt-potter-optimizer/issues/94)); none replaces this one. That
 the average edit loses, and that a winner loses some samples, is the price of searching, not a fault.

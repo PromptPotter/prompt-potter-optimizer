@@ -215,7 +215,7 @@ async def open_round(ctx: RoundContext) -> None:
         await controller.act(BenchContext(ctx, controller), prior.controller_rule)
 
 
-def _round_result(ctx: RoundContext, measured: MeasuredRound, selection: Selection, *, elects_on: str) -> Round:
+def _round_result(ctx: RoundContext, measured: MeasuredRound, selection: Selection) -> Round:
     cycle = ctx.cycle
     declared = cycle.selection
     assert declared.election.selected is not None
@@ -233,9 +233,10 @@ def _round_result(ctx: RoundContext, measured: MeasuredRound, selection: Selecti
             adopted=adopted,
             electable=selection.electable,
             vs_reference=measured.vs_reference,
-            elects_on=elects_on,
+            elects_on=measured.elects_on,
             deciding_pair=selection.deciding_pair,
             behind=selection.behind,
+            refused=selection.refused,
             crowned_at=selection.crowned_at,
         ),
         priors=cycle.rounds,
@@ -477,9 +478,7 @@ def _survivors(ctx: RoundContext, selection: Selection) -> list[OptSearchPoint]:
 async def _crowned(ctx: RoundContext, measured: MeasuredRound, selection: Selection) -> Round:
     """The bench's close of the election: the round's result, gated by its plan, then absorbed."""
     cycle = ctx.cycle
-    result = _round_result(
-        ctx, measured, selection, elects_on=cycle.session.optimizer.elects_on(cycle.session.evaluator.graded_parts)
-    )
+    result = _round_result(ctx, measured, selection)
     append_record(PhaseRecord(phase=CampaignPhase.SELECT, step="exit", round=ctx.round_num))
     # A round its gate halts is unwound and re-run, never crowned.
     await _CROWN_GATES[ctx.plan.crown](ctx, result, measured.cut)

@@ -9,7 +9,6 @@ from typing import Annotated, Literal, NamedTuple, get_args, overload
 
 from pydantic import (
     BaseModel,
-    BeforeValidator,
     Field,
     GetJsonSchemaHandler,
     SerializerFunctionWrapHandler,
@@ -262,8 +261,6 @@ class LiftWord:
 
 
 LIFTED = LiftWord()
-# On a knob whose ``None`` is no bound: read whole, a layer's lift is that ``None``; its partial keeps the word.
-LIFTABLE = BeforeValidator(lambda value: None if value == UNBOUNDED else value)
 
 
 class Budget(FrozenModel):

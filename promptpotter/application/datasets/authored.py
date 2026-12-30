@@ -155,7 +155,7 @@ class ConfigLayers(NamedTuple):
 def selected_config(
     document: Mapping[str, Any], root: Root, *, author: InputAuthor = InputAuthor.OPERATOR
 ) -> tuple[CampaignConfig, ManifestSelection]:
-    """*document* read and its optimizer selected; a refusal is *author*'s, who laid its last layer."""
+    """*document* read and its optimizer selected; refused as *author*'s."""
     try:
         out = CampaignConfig.model_validate(document)
     except ValidationError as exc:

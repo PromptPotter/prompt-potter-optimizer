@@ -64,6 +64,8 @@ class Election(FrozenModel):
     )
     # Each arm its selector chose `leading` over, by the rule that set it behind (`foremost`).
     behind: dict[ArmKey, ChoiceRule] = Field(default_factory=dict)
+    # Each arm no worse than the adopted that the run's goal refused, in words (`round_ending.py::chosen`).
+    refused: dict[ArmKey, str] = Field(default_factory=dict)
     # Set exactly where the round ended ``reelected``.
     reelection: Reelection | None = None
     crowned_at: float | None = Field(
@@ -90,7 +92,7 @@ class Election(FrozenModel):
     @property
     def advance(self) -> RoundAdvance:
         """Whether the round advanced the line: its ending, on its `crown`."""
-        return round_advance(self.ending, self.crown, self.crowned_at)
+        return round_advance(self.ending, self.crown, self.crowned_at, refused=bool(self.refused))
 
     @property
     def stall(self) -> StallEffect:
@@ -140,7 +142,8 @@ class Election(FrozenModel):
             return "not compared" if pair is None else f"not compared ({pair.decided_text})"
         if pair.a.address.individual_id == key:
             return "the adopted itself, proposed again"
-        return f"{lift.against(pair.a.label)} on {lift.estimate.n} cells"
+        read = f"{lift.against(pair.a.label)} on {lift.estimate.n} cells"
+        return f"{read}, {self.refused[key]}" if key in self.refused else read
 
     def why(self, rnd: int, key: ArmKey, arms: RoundArms) -> str | None:
         """Why *key* won round *rnd* of *arms* or who did instead; ``None`` on the origin and a re-read reference."""

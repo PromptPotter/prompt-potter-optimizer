@@ -392,7 +392,7 @@ def test_a_pair_differs_on_exactly_what_its_members_ran_apart_on() -> None:
         run_seed=None,
         draw=None,
         bench_trigger="manual",
-        halt_at_fitness=None,
+        goal=defaults_config(fact_root()).goal,
         side=("o", ""),
         seen=(),
         target_models=frozenset({"m"}),

@@ -3,13 +3,13 @@ import contextlib
 import json
 import math
 import re
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
 from statistics import fmean
 from types import TracebackType
-from typing import Any
+from typing import Any, Literal
 
 from promptpotter.application.scoring.classification import terminal_ranking
 from promptpotter.application.session import Launch, Session
@@ -373,14 +373,26 @@ def _node_spends(
 _PRICED_RUNS = 32
 
 
+def _newest_channels(stores: Stores, dataset_hash: str, wire_params: PipelineParams) -> Iterator[Mapping[str, float]]:
+    on_models = {name: {"model": cfg.model} for name, cfg in wire_params.nodes.items() if cfg.model}
+    for m in stores.archive.measurements_for_config(on_models, dataset_hash=dataset_hash, newest=_PRICED_RUNS):
+        # An archive row carries no grade, and what it took is no formula's reading.
+        yield cell_channels_of(m.cell, None)
+
+
+def never_reported(
+    stores: Stores, dataset_hash: str, wire_params: PipelineParams, channel: Literal["cost", "latency"]
+) -> bool:
+    """Whether the archive's newest rows on these models exist and none holds *channel*."""
+    held = [row.get(channel) is not None for row in _newest_channels(stores, dataset_hash, wire_params)]
+    return bool(held) and not any(held)
+
+
 def measured_cell_price(stores: Stores, dataset_hash: str, wire_params: PipelineParams) -> CellPrice | None:
     """What a cell's answer cost on these models over the archive's newest rows; ``None`` before any."""
-    on_models = {name: {"model": cfg.model} for name, cfg in wire_params.nodes.items() if cfg.model}
     costs: list[float] = []
     seconds: list[float] = []
-    for m in stores.archive.measurements_for_config(on_models, dataset_hash=dataset_hash, newest=_PRICED_RUNS):
-        # An archive row carries no grade, and the price is no formula's reading.
-        channels = cell_channels_of(m.cell, None)
+    for channels in _newest_channels(stores, dataset_hash, wire_params):
         if (cost := channels.get("cost")) is None:
             continue
         costs.append(cost)

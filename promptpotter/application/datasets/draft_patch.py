@@ -1,5 +1,5 @@
 import asyncio
-from typing import Any
+from typing import Any, Literal
 
 from promptpotter import connectors
 from promptpotter.application.datasets.checkin_files import with_files
@@ -15,6 +15,7 @@ from promptpotter.application.pipeline_resolve import (
     resolved_output_schemas,
     source_served,
 )
+from promptpotter.application.scoring.sample_measurement import never_reported
 from promptpotter.domain.bench import partition_bank, upload_bench
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE
 from promptpotter.domain.checkin_draft import DraftFile, OriginResolution, UploadBasis
@@ -72,8 +73,8 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         changes["fixed_answers"] = patch.fixed_answers
     was = draft_pipeline(stores, draft, held)
     config = draft.config
-    sent = {} if patch.config is None else patch.config.stated
-    if patch.config is not None:
+    sent = {} if patch.config is None else dict(patch.config.stated)
+    if sent or patch.config is not None:
         provenance |= _operator_laid(sent)
         source = draft_source(stores, draft)
         # An upload's definition is written off the draft itself, so it sets no call beneath it.
@@ -98,6 +99,11 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         if sent.keys() & {"evaluator", "optimization"}:
             # Proven here, so a map no cell could be graded by, or a knob's text it cannot read, is refused, never stored.
             laid.proven_evaluator()
+        goal, stated = laid.cycle.config.goal, _block(sent.get("goal"))
+        if stated.get("within_s") and (why := _unasked(stores, laid, "time")):
+            raise OperatorInputError(f"patch.config.goal.within_s: {why}.")
+        if stated.keys() & {"then", "more_right"} and (why := _unasked(stores, laid, goal.then)):
+            raise OperatorInputError(f"patch.config.goal.then: {why}.")
         changes["config"] = _locks_follow_schema(config, was, laid)
     if (task := _task(draft, patch)) is not None:
         changes["raw_task_description"] = task
@@ -121,6 +127,16 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
 def laid_start(held: StartAsked, patch: StartPatch) -> StartAsked:
     layers = [Layer(name, start.model_dump(mode="json")) for name, start in (("draft", held), ("edit", patch))]
     return OperatorInputError.validating(StartAsked, fold_layers(START_RULE, layers).document, under=("start",))
+
+
+def _unasked(stores: Stores, run: Resolution, counts: Literal["price", "time"]) -> str | None:
+    """Why no price or time can be asked of *run*'s answers; ``None`` where one can, or no answer has said yet."""
+    if run.connector.self_optimization:
+        return f"a cell here is a whole inner run, which no answer {counts} is asked of"
+    channel: Literal["cost", "latency"] = "cost" if counts == "price" else "latency"
+    if run.bank is None or not never_reported(stores, run.bank.dataset_hash, run.params, channel):
+        return None
+    return f"{run.connector.name} reports no answer {counts}, so none can be scored"
 
 
 def _task(draft: DraftFile, patch: EditDraftPatch) -> str | None:
