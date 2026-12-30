@@ -6,8 +6,8 @@ from typing import ClassVar, Literal, NamedTuple, assert_never, get_args
 from promptpotter.domain.arms import ArmState, Cut, Measured, Measuring, Proposed, arm_end, arm_name
 from promptpotter.domain.backend import BackpressureReading
 from promptpotter.domain.bank import sample_tag
-from promptpotter.domain.command_payloads import LookaheadAbreast
 from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.draft_edit import LookaheadAbreast
 from promptpotter.domain.failures import failure_text, fatal_validation_failures
 from promptpotter.domain.fitness_fold import ArmFold, FoldBasis, role_level
 from promptpotter.domain.l4.proxies import outer_cells

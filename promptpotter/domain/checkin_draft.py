@@ -8,7 +8,7 @@ from pydantic import Field, PrivateAttr
 
 from promptpotter.domain.command_payloads import EditDraftCampaignPayload
 from promptpotter.domain.connector import ConnectorName
-from promptpotter.domain.draft_edit import EditDraftPatch
+from promptpotter.domain.draft_edit import EditDraftPatch, StartAsked
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
@@ -134,6 +134,7 @@ class HeldDraft(FrozenModel):
     )
     field_provenance: dict[str, Provenance] = Field(description="By checklist field id; none mints until `confirmed`.")
     origin_prompts: dict[str, dict[str, str]] = Field(description="Per active step, its origin prompt's fields.")
+    start: StartAsked = Field(description="What its Start runs under.")
 
 
 class DraftFile(HeldDraft):

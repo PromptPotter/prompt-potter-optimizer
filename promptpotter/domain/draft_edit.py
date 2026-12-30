@@ -1,12 +1,19 @@
+"""The edit of a check-in's draft, and what a start asks beside what it starts: sent whole, or held on a draft."""
+
 import json
 from functools import partial
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import AfterValidator, ConfigDict, Field
+from pydantic import AfterValidator, ConfigDict, Field, model_validator
 
-from promptpotter.domain.campaign_config import ConfigPatch, refuse_past
+from promptpotter.domain.campaign import RootName
+from promptpotter.domain.campaign_config import ConfigPatch, patch_of, refuse_past
+from promptpotter.domain.cycle_paths import CYCLE_ADDRESS_CHARS, RootAddress
+from promptpotter.domain.layer_fold import rules_of
+from promptpotter.domain.opt_search_point import NodePrompt
 from promptpotter.domain.optimizer_template import AUTHORED_ROOT, authored_output_schema
-from promptpotter.domain.strict_model import StrictModel, UploadBytes
+from promptpotter.domain.spend import Budget
+from promptpotter.domain.strict_model import StrictModel, UploadBytes, WireInt
 
 
 # The shipped datasets' largest schema is 293 characters of JSON.
@@ -37,6 +44,115 @@ class UploadedFile(StrictModel):
     blob: UploadBytes = Field(repr=False, description="The file's bytes, base64.")
 
 
+# `max` names the backend's ceiling, resolved at each cell, so it moves with the ceiling.
+type LookaheadCells = Annotated[WireInt, Field(ge=1)] | Literal["max"]
+# `all` names every candidate still walking, however many the round has left.
+type LookaheadAbreast = Annotated[WireInt, Field(ge=1)] | Literal["all"]
+
+
+class LookaheadPress(StrictModel):
+    """How many cells ahead each candidate sends, how many candidates send at once, and whether
+    that stands every round."""
+
+    cells: LookaheadCells = Field(
+        description="Samples per candidate: 1 is one at a time; `max` holds as many as the backend "
+        "admits, wherever its ceiling moves."
+    )
+    abreast: LookaheadAbreast = Field(
+        default=1,
+        description="Candidates at once, counted from the one deciding in walk order: 1 sends "
+        "ahead for that one alone; `all` for every candidate still walking.",
+    )
+    auto: bool = Field(default=False, description="This press stands every round, until pressed off.")
+
+    @property
+    def armed(self) -> bool:
+        """False on a disarm: one at a time on both axes, this round only."""
+        return self.auto or self.cells != 1 or self.abreast != 1
+
+    @property
+    def max_speed(self) -> bool:
+        return self.cells == "max" and self.abreast == "all"
+
+
+UNARMED = LookaheadPress(cells=1)
+MAX_SPEED = LookaheadPress(cells="max", abreast="all")
+
+
+class RootStart(StrictModel):
+    """One root a start mints: what its campaign calls it, what it starts from, and what it lays over that, last. The
+    split, the seed, the budget, the stopping rule and the evaluator are the act's, so no root holds one."""
+
+    label: RootName
+    from_: RootAddress | None = Field(
+        default=None,
+        max_length=CYCLE_ADDRESS_CHARS,
+        description="Null starts from the dataset. A campaign's address brings that root's origin and treatment; a "
+        "candidate's brings its prompts and pipeline values, laid as a fork lays them.",
+    )
+    origin_prompts: dict[str, NodePrompt] = Field(
+        default_factory=dict, description="Its origin's prompts, each prompt node it names whole."
+    )
+    config: Annotated[ConfigPatch, AfterValidator(partial(refuse_past, "root"))] = Field(
+        default=ConfigPatch(),
+        description="Its `optimization`'s `optimizer`, `nodes` and `arm_gate`; any other path is refused.",
+    )
+
+    @property
+    def lays(self) -> bool:
+        return bool(self.origin_prompts or self.config.stated)
+
+
+class StartAsked(StrictModel):
+    """How a start runs what it starts: the roots of a campaign, all admitted or none, and what bounds them."""
+
+    lookahead: LookaheadPress | None = Field(
+        default=None, description="The look-ahead its walk starts at, pressed as `set-sample-lookahead`."
+    )
+    roots: list[RootStart] = Field(
+        default_factory=list,
+        max_length=16,
+        description="Two or more are one comparison, each on the act's budget and graded on one bench set. One from a "
+        "root with nothing laid over it is a copy: that root's own declaration and start, on the next draw.",
+    )
+    into: RootName | None = Field(
+        default=None,
+        description="The campaign its roots join, by name; it needs a named root. Null: a copy joins its source's, any "
+        "other named root a campaign named for this act.",
+    )
+    budget: Budget = Field(
+        default=Budget(),
+        description="Each root's own: it spends up to it on its own book. An axis left out is the dataset's.",
+    )
+
+    @property
+    def copies(self) -> bool:
+        """One root from another with nothing laid over it: its source's declaration, whole."""
+        return False
+
+    @model_validator(mode="after")
+    def _roots_are_one_act(self) -> Self:
+        labels = [root.label for root in self.roots]
+        if len(set(labels)) != len(labels):
+            raise ValueError("a label names one root")
+        if len(self.roots) > 1 and self.lookahead is not None:
+            raise ValueError("the roots of one act start one at a time; press each root's own look-ahead")
+        return self
+
+    @model_validator(mode="after")
+    def _joins_by_a_named_root(self) -> Self:
+        if self.into is not None and not self.roots:
+            raise ValueError("`into` names the campaign its roots join: name a root")
+        return self
+
+
+START_RULE = rules_of(StartAsked)
+
+
+class StartPatch(patch_of(StartAsked)):  # type: ignore[misc]
+    """A sparse edit of a `StartAsked`, laid by `START_RULE`: a ``null`` clears, and the roots are laid whole."""
+
+
 class EditDraftPatch(StrictModel):
     """Sparse mutation payload — only declared fields ride through. The one origin-edit vocabulary
     every ingress shares; the rules that apply one are ``draft_patch.py``'s, and stay out of this
@@ -65,6 +181,11 @@ class EditDraftPatch(StrictModel):
         "key leaves its value, `null` clears it (refused where that moves nothing), and "
         '`""` is the empty string. An `evaluator` mapping lays its parts name by name over the '
         "map the draft runs; a part it lays is the operator's, never re-drafted by an upload's columns.",
+    )
+    start: StartPatch | None = Field(
+        default=None,
+        description="Laid over what the draft's Start runs under: its roots, its budget per axis, its look-ahead. An "
+        "absent key leaves its value and `null` clears it.",
     )
     node_output: NodeOutputEdit | None = None
     column_query: str | None = Field(default=None, max_length=256)

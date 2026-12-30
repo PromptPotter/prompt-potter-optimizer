@@ -5,6 +5,7 @@ import argparse
 import asyncio
 import contextlib
 import functools
+import json
 import logging
 import shlex
 import signal
@@ -30,7 +31,7 @@ from promptpotter.application.initialization.mint import ConfigDriftError, Origi
 from promptpotter.application.jobs.machine_status import machine_status
 from promptpotter.application.jobs.reaper import deaths_swept
 from promptpotter.application.origin_listing import no_dataset_hint
-from promptpotter.application.path_patch import evidence_command, path_patch, root_request, set_pairs, start_command
+from promptpotter.application.path_patch import evidence_command, path_patch, root_request, set_pairs
 from promptpotter.application.pipeline_responses import STEER_OUTSIDE_INFO
 from promptpotter.application.read_params import CommandParams
 from promptpotter.application.runner.entry import run_job
@@ -230,25 +231,28 @@ def _task_text(args: argparse.Namespace) -> str | None:
         raise OperatorInputError(f"--task-file is not read: {unread}") from None
 
 
-def _draft_kept(
-    args: argparse.Namespace, press: StartCheckinPayload, gaps: Sequence[FieldGap] = (), *, preview: bool
-) -> list[str]:
-    """The check-in kept, where one is: what it cost, and the line typed on it: the press, a *preview* or its Start,
+def _draft_kept(args: argparse.Namespace, draft_id: str, gaps: Sequence[FieldGap] = (), *, preview: bool) -> list[str]:
+    """The check-in kept, where one is: what it cost, and the line typed on it: a *preview* or its Start,
     what this terminal alone was asked, each edit typed that it does not hold, and each open field."""
-    if (draft := args.stores.drafts.read_draft(press.draft_id)) is None:
+    if (draft := args.stores.drafts.read_draft(draft_id)) is None:
         return []
     (spent,) = unstarted_entry(args.stores, draft).figures
     here = [flag for flag, asked in (("--preview", preview), ("--no-wait", args.no_wait)) if asked]
     potter = "promptpotter" if args.tenant is None else shlex.join(["promptpotter", "--tenant", args.tenant])
-    line = [potter, start_command(press), *here, *map(shlex.quote, args.unlaid)]
+    line = [
+        potter,
+        f"new {StartCheckinPayload.cli_spelling('draft_id')} {draft_id}",
+        *here,
+        *map(shlex.quote, args.unlaid),
+    ]
     for gap in gaps:
         # A gap names a checklist row (`FieldGap.of`), which `--set` confirms by its patch path.
         row = checklist_field(gap.field)
         assert row is not None, gap.field
         line.append(f"--set {'.'.join(row.patch_path)}=<value>")
     return [
-        f"Check-in {press.draft_id} is kept. It has cost {', '.join(filter(None, [spent.value, spent.sub]))}.\n"
-        f"Go on in the browser, or by:\n  {' '.join(line)}\nDrop it by:\n  {potter} discard-draft {press.draft_id}"
+        f"Check-in {draft_id} is kept. It has cost {', '.join(filter(None, [spent.value, spent.sub]))}.\n"
+        f"Go on in the browser, or by:\n  {' '.join(line)}\nDrop it by:\n  {potter} discard-draft {draft_id}"
     ]
 
 
@@ -290,16 +294,22 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
     typed = path_patch(EditDraftPatch, set_pairs(args.sets))
     if config := _config(args, typed.pop("config", None) or {}):
         typed["config"] = config
-    start = {
-        # The launch's own bound, which no draft holds; its flags lay over the config's.
-        "budget": {
-            **((config.get("optimization") or {}).pop("budget", None) or {}),
-            **budget_from_args(args).model_dump(mode="json", exclude_unset=True),
-        },
-        "lookahead": lookahead_from_args(args),
+    lookahead = lookahead_from_args(args)
+    # A flag lays over what the config or a `--set start.` says.
+    start = typed.pop("start", None) or {}
+    budget = {
+        **((config.get("optimization") or {}).pop("budget", None) or {}),
+        **(start.get("budget") or {}),
+        **budget_from_args(args).model_dump(mode="json"),
+    }
+    flags = {
+        "budget": budget,
+        "lookahead": lookahead and lookahead.model_dump(mode="json"),
         "roots": [root_request(raw) for raw in args.roots],
         "into": args.into,
     }
+    if start := {**start, **{name: value for name, value in flags.items() if value}}:
+        typed["start"] = start
     flagged = {"raw_task_description": _task_text(args), "slug": args.draft and args.slug}
     named = {k: v for k, v in flagged.items() if v is not None}
     if args.files:
@@ -309,17 +319,21 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
     typed |= named
     # All refused before the file is read, which then names the draft; one edit, so it is laid whole or not at all.
     patch = OperatorInputError.validating(EditDraftPatch, typed)
-    OperatorInputError.validating(StartCheckinPayload, {"draft_id": args.draft or "to-ingest", **start})
     draft_id = args.draft or await _ingested(args, dispatcher)
-    payload, turn = StartCheckinPayload.model_validate({"draft_id": draft_id, **start}), None
-    flags = {"config": args.config, "task-file": args.task_file, "task-text": args.task_text, "slug": flagged["slug"]}
-    stated_by = [(name, value) for name, value in flags.items() if value is not None]
+    payload, turn = StartCheckinPayload(draft_id=draft_id), None
+    texts = {"config": args.config, "task-file": args.task_file, "task-text": args.task_text, "slug": flagged["slug"]}
+    stated_by = [(name, value) for name, value in texts.items() if value is not None]
+    stated_by += [("set", f"start.{name}={json.dumps(value)}") for name, value in start.items()]
     args.unlaid = [
         word
-        for name, value in (*stated_by, *(("file", f) for f in args.files), *(("set", s) for s in args.sets))
+        for name, value in (
+            *stated_by,
+            *(("file", f) for f in args.files),
+            *(("set", s) for s in args.sets if not s.startswith("start.")),
+        )
         for word in (f"--{name}", value)
     ]
-    args.checkin = payload
+    args.checkin = draft_id
     try:
         # Dispatched, as the browser's: a direct draft write records nothing and re-bills every retry.
         if typed:
@@ -344,15 +358,15 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
             laid = CommandCall(proposal.payload, door=Door.TERMINAL)
             await dispatcher.answer(campaign_acts.edit_draft_campaign, laid)
             logger.info("Check-in laid: %s (%s)", proposal.label, proposal.evidence)
-        started = await _started(args, dispatcher, payload)
+        started = await _started(args, dispatcher, payload, len(draft.held.start.roots))
     except PotterError as exc:
         gaps = exc.gaps if isinstance(exc, OriginIncompleteError) else ()
         still = [_still_open(gaps, turn)] if gaps else []
-        for note in (*still, *_draft_kept(args, payload, gaps, preview=args.preview)):
+        for note in (*still, *_draft_kept(args, draft_id, gaps, preview=args.preview)):
             exc.add_note(note)
         raise
     if isinstance(started, StartPreview):
-        return _previewed(started, *_draft_kept(args, payload, preview=started.refusal is not None))
+        return _previewed(started, *_draft_kept(args, draft_id, preview=started.refusal is not None))
     return started
 
 
@@ -415,7 +429,7 @@ def _previewed(read: StartPreview, *notes: str) -> CommandResult:
 @_launch_verb
 async def cmd_new(args: argparse.Namespace, dispatcher: CommandDispatcher) -> CommandResult:
     if args.draft is None and not (args.dataset and await asyncio.to_thread(Path(args.dataset).is_file)):
-        named = await _started(args, dispatcher, _named_mint(args, dispatcher))
+        named = await _started(args, dispatcher, (mint := _named_mint(args, dispatcher)), len(mint.roots))
         started = _previewed(named) if isinstance(named, StartPreview) else named
     else:
         started = await _checkin(args, dispatcher)
@@ -427,12 +441,15 @@ async def cmd_new(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Co
 
 
 async def _started(
-    args: argparse.Namespace, dispatcher: CommandDispatcher, payload: MintCampaignPayload | StartCheckinPayload
+    args: argparse.Namespace,
+    dispatcher: CommandDispatcher,
+    payload: MintCampaignPayload | StartCheckinPayload,
+    roots: int,
 ) -> LaunchAnswer | StartPreview:
-    """*payload* previewed, or launched: one root here, several each in its own process."""
+    """*payload* previewed, or its *roots* launched: one root here, several each in its own process."""
     if args.preview:
         return await start_preview(dispatcher.stores, payload)
-    return await _launch(args, dispatcher, payload, here=len(payload.roots) < 2)
+    return await _launch(args, dispatcher, payload, here=roots < 2)
 
 
 async def _watch_all(dispatcher: CommandDispatcher, answer: LaunchAnswer) -> CommandResult:

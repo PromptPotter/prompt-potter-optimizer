@@ -16,7 +16,7 @@ A module lives by what it IS: `api/` the wire, `state/` one provider or store pe
 | `/datasets/{name}/cells` | `lib/hooks/useCells.ts::useCells` | every list of measured cells |
 | `/campaigns/{id}/pipeline?at=` | `lib/hooks/useConnector.ts::useConnector` | every config row, model chip, lock glyph, provenance badge (I9) |
 | `/workspace/archive/datasets` | `read("archive-datasets")` | every dataset an archive pass may be scoped to |
-| `POST /drafts/{id}/start-preview` | `read("draft-start-preview")` | what a draft's Start posts (its served `press`), what it leaves unsent and its roots' price, re-asked per form state |
+| `/drafts/{id}/start-preview` | `read("draft-start-preview")` | what a draft's Start costs under the roots and limits it holds (`held.start`), or its refusal |
 | `POST /start-preview` | `read("start-preview")` | the same of a start that names its dataset and roots: its refusal, or the most it may cost and what an L4 panel comes to |
 | `/auth/api-tokens` | `read("api-tokens")` | the account's tokens and the scopes a new one may carry |
 
