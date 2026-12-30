@@ -218,7 +218,7 @@ export function entryRead(address: string): ReadDescriptor<RunEntry> {
   return { ...entryAt({ address }, isRun), final: (entry) => entry.entry_kind === "cycle" };
 }
 
-// The campaign at `address` with every level under it; `lens` is `evaluator:<name>=<expression>` or `abort:<variant>`.
+// The campaign at `address` with every level under it; `lens` is `evaluator:<name>=<expression>`.
 export function subtreeRead(address: string, lens: string | null): ReadDescriptor<HierarchyCampaign> {
   return {
     ...entryAt({ address, lens }, isCampaign),

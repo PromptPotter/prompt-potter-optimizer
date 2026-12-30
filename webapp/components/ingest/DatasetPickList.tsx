@@ -77,7 +77,7 @@ export function DatasetPickList({
               [drafts, origins, unreadable, datasets].every((listed) => listed.length === 0) ? (
                 <p>
                   Drop a table below to start — CSV or TSV in any separator or encoding, JSON, JSONL,
-                  Excel or OpenDocument. Any column names work. Drop the prompt you use today or a guide with it, and
+                  or Excel (.xlsx). Any column names work. Drop the prompt you use today or a guide with it, and
                   the check-in reads them too.
                 </p>
               ) : (

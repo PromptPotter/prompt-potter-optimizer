@@ -1,6 +1,3 @@
-.topstrip{display:flex;align-items:center;gap:var(--space-12);flex-wrap:wrap;padding:2px 0;font-family:var(--font-mono)}
-.topstrip-hearts{display:inline-flex;align-items:center;gap:1px;color:var(--color-danger);line-height:0}
-
 /* ONE sizing rule for every box: a box never states a width, height or margin of its own. */
 .box-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--box-gap);align-items:start}
 .box-grid > *{min-width:0;margin:0}

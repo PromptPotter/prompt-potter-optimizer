@@ -22,7 +22,7 @@ from promptpotter.shared.worded import Worded
 EXPORT_ARTIFACT_VERSION = 12
 """Bumped only when a reader of the old shape would MISREAD the new one, never for an added field."""
 
-type ExportTier = Literal["prompt", "chat", "report", "curl", "preset", "notebook", "deploy"]
+type ExportTier = Literal["prompt", "chat", "report", "curl", "preset", "deploy"]
 
 
 class ExportTierInfo(NamedTuple):
@@ -39,7 +39,6 @@ EXPORT_TIER_INFO: Worded[ExportTier, ExportTierInfo] = Worded(
         "report": ExportTierInfo("Report — that text under its provenance header", pasted=True),
         "curl": ExportTierInfo("Curl — the best prompt as one call, ROW TEXT where the row stands", pasted=True),
         "preset": ExportTierInfo("Preset — the call that stores it at OpenRouter under a name", pasted=True),
-        "notebook": ExportTierInfo("Notebook — candidates.jsonl and its dataset card", pasted=False),
         "deploy": ExportTierInfo("Deploy — export.json", pasted=False),
     }
 )

@@ -18,12 +18,11 @@ from promptpotter.application.jobs.interlock import (
 )
 from promptpotter.config.settings import settings
 from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir
-from promptpotter.domain.job import CampaignLaunch, Job, JobHolder, LaunchCommand, LaunchState, under_home
+from promptpotter.domain.job import CampaignLaunch, Job, JobAsked, JobHolder, LaunchCommand, LaunchState, under_home
 from promptpotter.domain.records.box import (
     LAUNCH_MOVES,
     Box,
     JobAdopted,
-    JobAsked,
     JobEnded,
     JobOffered,
     JobQueued,

@@ -1,6 +1,5 @@
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Literal
 
 from pydantic import TypeAdapter
 
@@ -9,16 +8,8 @@ from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir, validate_pat
 from promptpotter.domain.dataset_name import validate_dataset_name
 from promptpotter.domain.export import PromptExport, parse_prompt_export
 from promptpotter.infrastructure.store.file_kinds import LEDGER, LayoutFile, Leaf, Opaque, Parsed, layout_files
-from promptpotter.infrastructure.store.io import (
-    ARCHIVE_HOMES_DIR,
-    CAMPAIGNS_DIR,
-    CYCLES_DIR,
-    DRAFTS_DIR,
-    LEDGER_FILE,
-    READOUT_FILE,
-)
-from promptpotter.infrastructure.store.root import in_inner_tree, inner_tree_dir, tenant_workspace
-from promptpotter.shared.identity import IdentityContext
+from promptpotter.infrastructure.store.io import CAMPAIGNS_DIR, CYCLES_DIR, DRAFTS_DIR, LEDGER_FILE, READOUT_FILE
+from promptpotter.infrastructure.store.root import in_inner_tree, inner_tree_dir
 
 
 def dataset_id_prefix(name: str) -> str:
@@ -30,24 +21,6 @@ def dataset_id_prefix(name: str) -> str:
 def dataset_of_campaign_id(campaign_id: str) -> str:
     """The dataset a campaign id names: its `dataset_id_prefix`, then ``__`` and its own suffix."""
     return campaign_id.rpartition("__")[0].replace(".", "/")
-
-
-ArchiveHomeOwner = Literal["tenant", "install"]
-
-
-@dataclass(frozen=True)
-class ArchiveHome:
-    id: str
-    root: Path
-    owner: ArchiveHomeOwner
-
-
-def archive_home(identity: IdentityContext, shared_archive: str, *, shared_root: Path) -> ArchiveHome:
-    if not shared_archive:
-        tenant = identity.tenant_id
-        return ArchiveHome(tenant, tenant_workspace(shared_root, tenant), "tenant")
-    named = validate_path_component(shared_archive)
-    return ArchiveHome(named, shared_root.parent / ARCHIVE_HOMES_DIR / named, "install")
 
 
 def campaigns_root_dir_for(tenant_root: WorkspaceDir) -> Path:

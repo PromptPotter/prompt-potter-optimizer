@@ -17,7 +17,7 @@ from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import PricedPair
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.fitness_fold import cell_channels_of, limit_nodes
+from promptpotter.domain.fitness_fold import cell_channels_of
 from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_schema import (
     LLMSpendBound,
@@ -562,7 +562,7 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
         # The envelope's final reading, taken AFTER its scope closed.
         pd["unworked_s"] = envelope.unworked
         pd.update(_candidate_and_sample_facts(sample, pipeline_schema, pipeline_params, chars))
-        result = MeasuredCell(
+        return MeasuredCell(
             sample_key=sample.key,
             query=sample.query,
             ground_truth=ground_truth,
@@ -573,14 +573,6 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
                 step_tokens=bill.steps,
                 other_sends=tuple(bill.others),
             ),
-        )
-
-        # Banked HERE and top-level: a replay never re-enters this function, and a formula names no nested value.
-        banked: dict[str, float] = {}
-        if (shortfall := retrieval_shortfall(result, pipeline_schema)) is not None:
-            banked["retrieval_shortfall"] = shortfall
-        return replace(
-            result, pipeline=replace(result.pipeline, observations={**result.pipeline.observations, **banked})
         )
     except SendRefusedError, HeldOut, OperatorInputError, BackendAnswerError:
         # A refused send is refused for every cell after it: a stop, never a row. A held-out one is
@@ -696,20 +688,6 @@ def _observations(
     if reached := data.get("terminal_node") or (ran and ran[-1]):
         pd["terminal_node"] = reached
     return pd
-
-
-def retrieval_shortfall(result: MeasuredCell, schema: PipelineSchema) -> float | None:
-    """Per sample, min(observed/target, 1.0) across the limit nodes' list-valued outputs, read off the built
-    cell's observations (never the wire dict `_observations` reads); ``None`` where no node's list was observed."""
-    observed = result.pipeline.observations
-    ratios: list[float] = []
-    for node, target in limit_nodes(schema):
-        for mapping in node.observation_mappings:
-            val = observed.get(mapping.pipeline_key)
-            if isinstance(val, list):
-                ratios.append(min(len(val) / target, 1.0))
-                break
-    return sum(ratios) / len(ratios) if ratios else None
 
 
 def _cell_report(data: Mapping[str, Any], connector: Connector) -> dict[str, Any]:

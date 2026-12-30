@@ -196,12 +196,6 @@ CELL_BINDINGS: Worded[str, CellBinding] = Worded(
             _row("n_turns", "turn", "Agent turns the cell took."),
             _row("n_tool_calls", "turn", "Tool calls the cell's turns made."),
             _row(TURN_STEP_SUFFIX, "turn", "Turns one named step took, per step.", suffix=True),
-            _row(
-                "retrieval_shortfall",
-                "observation",
-                "Items found over the most a node may find (`num_results`, `max_sites`, `max_token_candidates`), at most "
-                "1, averaged over the nodes with such a limit; unbound where none has one.",
-            ),
         )
     )
 )

@@ -3,6 +3,7 @@ from typing import Any
 
 from pydantic import Field
 
+from promptpotter.domain.optimizer_template import OptimizerResponseModel
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.errors import OperatorInputError
@@ -52,15 +53,30 @@ FRAMING_VALUE_BUDGET: int = 600
 FRAMING_TOTAL_BUDGET: int = 1500
 
 
+class CheckinTaskContext(OptimizerResponseModel):
+    """Every field renders VERBATIM into every optimizer prompt, frozen for the run: over budget is REFUSED at mint."""
+
+    domain: str = Field("", description="One noun phrase — the task family, e.g. 'competition mathematics'.")
+    pipeline_purpose: str = Field("", description="One sentence: what this campaign produces, for an outside reader.")
+    data_characteristics: str = Field(
+        "",
+        description="One sentence (<=40 words): the sample properties L1 must account for — "
+        "length, modality, distribution skew, known bias.",
+    )
+    optimization_goals: str = Field(
+        "", description="One sentence (<=40 words): what we optimise for, in operator vocabulary."
+    )
+    key_challenges: str = Field(
+        "",
+        description="One sentence (<=40 words): the 1-2 dominant failure patterns to defend "
+        "against THIS round — a single current challenge, never a growing list.",
+    )
+    upstream_context: str = Field("", description="Short framing prepended around problem_description, or empty.")
+    downstream_context: str = Field("", description="Short framing appended around problem_description, or empty.")
+
+
 # Operator-authored, never measured, frozen for the run: `application/optimizers/potter/CLAUDE.md` § L2 — what.
-class TaskDecomposition(FrozenModel):
-    domain: str = ""
-    pipeline_purpose: str = ""
-    data_characteristics: str = ""
-    optimization_goals: str = ""
-    key_challenges: str = ""
-    upstream_context: str = ""
-    downstream_context: str = ""
+class TaskDecomposition(CheckinTaskContext, FrozenModel):
     raw_description: str = ""
 
     def to_dict(self) -> dict[str, str]:
@@ -83,13 +99,8 @@ class TaskDecomposition(FrozenModel):
         return cls(**coerced)
 
     def check_budget(self, *, source: str) -> None:
-        sizes = {
-            "domain": len(self.domain),
-            "pipeline_purpose": len(self.pipeline_purpose),
-            "data_characteristics": len(self.data_characteristics),
-            "optimization_goals": len(self.optimization_goals),
-            "key_challenges": len(self.key_challenges),
-        }
+        unbounded = {"upstream_context", "downstream_context", "raw_description"}
+        sizes = {k: len(v) for k, v in self if k not in unbounded}
         over = [(k, n) for k, n in sizes.items() if n > FRAMING_VALUE_BUDGET]
         total = sum(sizes.values())
         if not over and total <= FRAMING_TOTAL_BUDGET:
@@ -107,4 +118,4 @@ class TaskDecomposition(FrozenModel):
         )
 
     def __len__(self) -> int:
-        return sum(1 for value in self.to_dict().values() if value)
+        return sum(1 for _, value in self if value)

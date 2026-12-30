@@ -33,13 +33,6 @@ class MaskCycle:
         return ReplayContext(rd, decisions, tuple(self.rounds), self.optimizer.initial_sources)
 
 
-@dataclass(frozen=True, eq=False)
-class MaskRecord:
-    cycles: list[MaskCycle]
-    # The `<name>=<expression>` an `evaluator:` lens lays into the map, which a fork applying it carries.
-    criterion: str | None
-
-
 class SpineCycle(FrozenModel):
     """Every term is a round-CLOSE fact on the ledger, so a rewind is decided without opening one round file."""
 

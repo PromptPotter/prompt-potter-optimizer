@@ -159,25 +159,6 @@ def cell_record(
     return {k: v for k, v in record.items() if k in _ON_ERROR} if facts.errored else record
 
 
-# How many items a node may find; a reply's own cap (`max_tokens`) counts none.
-_LIMIT_KEY_SUFFIXES = ("max_sites", "num_results", "max_token_candidates")
-
-
-def limit_nodes(schema: PipelineSchema) -> list[tuple[PipelineNode, int]]:
-    out: list[tuple[PipelineNode, int]] = []
-    for node in schema.running_nodes:
-        cfg = node.current_config.laid_keys()
-        for key in cfg:
-            if not any(key == s or key.endswith(s) for s in _LIMIT_KEY_SUFFIXES):
-                continue
-            target = cfg.get(key)
-            if not isinstance(target, int) or target <= 0:
-                continue
-            out.append((node, target))
-            break
-    return out
-
-
 Level = Estimate | dict[str, Estimate]
 
 
@@ -281,7 +262,7 @@ def filed_record(cell: GradedCell, nodes: Sequence[PipelineNode]) -> dict[str, o
 
 
 # The bindings every arm's fold means, whatever its `composite` role part reads.
-_ALWAYS_MEANED = frozenset({"latency", "cost", "tokens", "errored", "degraded", "retrieval_shortfall"})
+_ALWAYS_MEANED = frozenset({"latency", "cost", "tokens", "errored", "degraded"})
 
 
 def arm_fold(sheet: CellSheet, nodes: Sequence[PipelineNode]) -> ArmFold:

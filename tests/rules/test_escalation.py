@@ -49,7 +49,7 @@ def test_the_ceiling_stop_reads_the_adopted_picks_own_re_reads_never_the_origin_
             rows = sheet(measurements([1.0] * hits + [0.0] * (9 - hits)))
             held = {"adopted": pick, "adopted_round": 1}
             line.append(round_result(2, improved=False, voted=held, cells={pick: rows}, origin_panel=unread_panel))
-        return standing_tripped(line, None, defaulted_config({"optimization": {"halt_at_fitness": target}}))
+        return standing_tripped(line, defaulted_config({"optimization": {"halt_at_fitness": target}}))
 
     for hits, target, stop, why in (
         (None, 0.0, None, "a set target with no re-read yet stands unarmed"),

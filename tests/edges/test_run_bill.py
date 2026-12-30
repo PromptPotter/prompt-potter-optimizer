@@ -8,11 +8,8 @@ from pathlib import Path
 import pytest
 from factories import filed, filed_under, priced, replayed_call, workspace
 
-from edges.factories import laid_ledger, spend_book
-from edges.spend_world import _billing_on, _sent_on
-from promptpotter.application.maintenance.archive_maintenance import delete_dataset_answers
-from promptpotter.application.scoring.sample_measurement import emit_replayed_step_tokens
-from promptpotter.config.settings import settings
+from edges.factories import laid_ledger
+from edges.spend_world import _sent_on
 from promptpotter.domain.campaign_config import ConfigPatch
 from promptpotter.domain.cycle_line import CYCLE, last
 from promptpotter.domain.cycle_state import LEDGER_SPEND, spans_spend
@@ -27,7 +24,6 @@ from promptpotter.infrastructure.store.io import read_lines
 from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.read_model import money_on, read_line
 from promptpotter.infrastructure.store.stores import Stores
-from promptpotter.shared.errors import PayloadInvalidError
 from promptpotter.shared.identity import IdentityContext, TenantId, UserId
 
 
@@ -129,38 +125,10 @@ def test_a_ledger_file_shared_by_two_writers_loses_no_bill_to_the_index(ledger_i
     )
 
 
-# The refused deletion reads the cell the named home carried.
-@pytest.mark.usefixtures("run_bound")
-def test_a_cell_one_account_paid_replays_free_to_another_only_from_a_named_home(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    def account(sub: str) -> Stores:
-        signed_in = IdentityContext(user_id=UserId(sub), tenant_id=TenantId(sub))
-        return workspace(signed_in)
-
-    cell_entry = filed_under([("llm_only", NodeCall(model="m"))])
-    paid = MeasuredCell.from_wire(
-        {"sample_key": "k", "pipeline_data": {"step_tokens": {"llm_only": {"input": 900, "rate_priced_usd": 0.3}}}}
+def test_no_account_replays_a_cell_another_paid_for() -> None:
+    ada, bob = (
+        workspace(IdentityContext(user_id=UserId(sub), tenant_id=TenantId(sub))).archive for sub in ("ada-id", "bob-id")
     )
-
-    def replayed_by_bob() -> list[str]:
-        return [answer.cell.sample_key for answer in account("bob-id").archive.population(cell_entry)]
-
-    def bank_and_replay(shared: str) -> tuple[list[str], float]:
-        monkeypatch.setattr(settings, "SHARED_ARCHIVE", shared)
-        filed(account("ada-id").archive, [paid], cell_entry, created_at=shared)
-        ledger = CycleEventLog(tmp_path / f"bob-{shared}.jsonl")
-        book = spend_book(1.0, meters="bill", metered_on=ledger.path)
-        with _billing_on(ledger, book):
-            for answer in account("bob-id").archive.population(cell_entry):
-                emit_replayed_step_tokens(answer.cell.pipeline, "replayed")
-        return replayed_by_bob(), book.count().billed.usd_amount
-
-    assert bank_and_replay("") == ([], 0), "one account replayed a cell another paid for"
-    assert bank_and_replay("lab") == (["k"], 0), (
-        "a named home did not carry one account's cell to another, or its replay billed him"
-    )
-    # Only the host deletes from the home every account's cells live in.
-    with pytest.raises(PayloadInvalidError):
-        delete_dataset_answers(account("ada-id"), dataset="aime", apply=True)
-    assert replayed_by_bob() == ["k"], "an account's refused deletion still took the shared home"
+    entry = filed_under([("llm_only", NodeCall(model="m"))])
+    filed(ada, [MeasuredCell.from_wire({"sample_key": "k"})], entry)
+    assert (len(ada.population(entry)), bob.population(entry)) == (1, []), "one account read a cell another paid for"

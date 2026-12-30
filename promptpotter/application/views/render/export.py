@@ -1,15 +1,11 @@
 """The export tiers: one serializer each, over facts the backend already serves, for every surface."""
 
-import io
 import json
 import re
-import zipfile
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import PurePosixPath
-from typing import Any, assert_never
-
-from pydantic import BaseModel
+from typing import assert_never
 
 from promptpotter.domain.bench import BenchReading
 from promptpotter.domain.connector import MeasuredUnit, unit_count
@@ -50,35 +46,23 @@ def _slug(*names: str) -> str:
 
 
 @dataclass(frozen=True)
-class ExportFiles:
-    """One tier's files by path under ``name``, the folder or download it is saved as."""
+class ExportFile:
+    """One tier's file, *file* in the folder *name*, or a download of that name."""
 
     name: str
-    files: dict[str, str]
-
-    @property
-    def single(self) -> str | None:
-        return next(iter(self.files.values())) if len(self.files) == 1 else None
+    file: str
+    text: str
 
     @property
     def download_name(self) -> str:
-        if len(self.files) == 1:
-            return f"{self.name}{PurePosixPath(next(iter(self.files))).suffix}"
-        return f"{self.name}.zip"
-
-    def zipped(self) -> bytes:
-        buf = io.BytesIO()
-        with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as archive:
-            for path, text in self.files.items():
-                archive.writestr(f"{self.name}/{path}", text)
-        return buf.getvalue()
+        return f"{self.name}{PurePosixPath(self.file).suffix}"
 
 
 # The served dashboard's line by address: what each of the tree's candidates ran beside its reading.
 type ServedLine = Mapping[str, Candidate]
 
 
-def export_files(
+def export_file(
     tier: ExportTier,
     cycle: HierarchyCycle,
     line: ServedLine,
@@ -90,7 +74,7 @@ def export_files(
     candidate: str,  # The exported prompt's label.
     answered: str,  # How the run answered a row, in words.
     changed: Mapping[ArmKey, str | None],  # What each arm changed of its parent, in words.
-) -> ExportFiles:
+) -> ExportFile:
     def required_export() -> PromptExport:
         if export is None:
             raise ConflictError(
@@ -112,27 +96,19 @@ def export_files(
         case "prompt":
             if prompt is None:
                 raise ConflictError("The prompt tier has no prompt yet: this cycle's start prompt has not been sent")
-            return ExportFiles(f"{base}-prompt", {"prompt.txt": prompt})
+            return ExportFile(f"{base}-prompt", "prompt.txt", prompt)
         case "chat":
-            return ExportFiles(f"{base}-chat", {"candidates.txt": chat_text(cycle, line, unit, changed)})
+            return ExportFile(f"{base}-chat", "candidates.txt", chat_text(cycle, line, unit, changed))
         case "report":
-            text = "\n".join([*provenance_lines(provenance, "report"), "", chat_text(cycle, line, unit, changed)])
-            return ExportFiles(f"{base}-report", {"report.txt": text})
+            text = "\n".join([*provenance_lines(provenance), "", chat_text(cycle, line, unit, changed)])
+            return ExportFile(f"{base}-report", "report.txt", text)
         case "curl":
-            return ExportFiles(f"{base}-curl", {"request.txt": curl_text(required_request())})
+            return ExportFile(f"{base}-curl", "request.txt", curl_text(required_request()))
         case "preset":
             text = preset_text(required_request(), _slug(provenance.campaign_id, candidate))
-            return ExportFiles(f"{base}-preset", {"preset.txt": text})
-        case "notebook":
-            return ExportFiles(
-                f"{base}-notebook",
-                {
-                    "candidates.jsonl": candidates_jsonl(cycle, line),
-                    "README.md": dataset_card(provenance, "candidates.jsonl"),
-                },
-            )
+            return ExportFile(f"{base}-preset", "preset.txt", text)
         case "deploy":
-            return ExportFiles(f"{base}-export", {"export.json": required_export().to_json()})
+            return ExportFile(f"{base}-export", "export.json", required_export().to_json())
         case _:
             assert_never(tier)
 
@@ -154,9 +130,9 @@ def preset_text(sent: SentRequest, name: str) -> str:
     return f"{curl_text(sent.model_copy(update=stored))}# {said}\n"
 
 
-def provenance_lines(p: ExportProvenance, kind: str) -> list[str]:
-    """The first line is the stamp every copy opens with, so a paste back is recognised."""
-    stamp = json.dumps({"tool": "promptpotter", "kind": kind, "tool_version": p.tool_version})
+def provenance_lines(p: ExportProvenance) -> list[str]:
+    """The first line is the stamp a report opens with, so a paste back is recognised."""
+    stamp = json.dumps({"tool": "promptpotter", "kind": "report", "tool_version": p.tool_version})
     models = ", ".join(f"{node}={model}" for node, model in p.models.items()) or "—"
     t = p.treatment
     ran = "—" if t is None else f"{t.optimizer} {t.version} · manifest {t.manifest} · behaviour {t.behaviour}"
@@ -242,89 +218,3 @@ def _arm_lines(
     if extras:
         out.append(f"  {' · '.join(extras)}")
     return out
-
-
-def _dumped(model: BaseModel | None) -> dict[str, Any] | None:
-    # Its own door: a dict's serializer meets a class no one has dumped yet unbuilt (`StrictModel`), and raises.
-    return None if model is None else model.model_dump(mode="json")
-
-
-def _flat(value: dict[str, Any], prefix: str = "") -> dict[str, Any]:
-    out: dict[str, Any] = {}
-    for key, item in value.items():
-        if isinstance(item, dict):
-            out |= _flat(item, f"{prefix}{key}.")
-        else:
-            out[f"{prefix}{key}"] = item
-    return out
-
-
-# A pair member's address path repeats the cycle every record sits in, which the card states once.
-_CYCLE_ADDRESS: dict[str, Any] = {"vs_reference": {"a": {"address": {"path"}}, "b": {"address": {"path"}}}}
-
-
-def candidate_records(cycle: HierarchyCycle, line: ServedLine) -> list[dict[str, Any]]:
-    """One flat record per candidate, its reading keyed by the names the API serves it under."""
-    return [
-        {
-            "label": c.label,
-            "id": c.facts.individual,
-            "descends_from": c.facts.descends_from,
-            "donor": c.facts.donor,
-            "verdict": None if (verdict := c.tag("verdict")) is None else verdict.value,
-            "stands": c.facts.stands,
-            "loci": list(dict.fromkeys(locus for v in c.facts.variations for locus in v.loci)),
-            "members": [v.node for v in c.facts.variations],
-            **_flat(c.facts.reading.model_dump(mode="json", exclude=_CYCLE_ADDRESS)),
-            **_flat(
-                {
-                    "bench": _dumped(served.bench and served.bench.read_on(served.reading.arm)),
-                    "verify": _dumped(served.verify and served.verify.reading),
-                    "launches_unreplayed": served.unreplayed,
-                    "spend": _dumped(served.spend),
-                    "on_origin_panel": _dumped(served.overlap),
-                }
-            ),
-        }
-        for c, served in _live(cycle, line)
-    ]
-
-
-def candidates_jsonl(cycle: HierarchyCycle, line: ServedLine) -> str:
-    return "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in candidate_records(cycle, line))
-
-
-def _yaml_str(text: str) -> str:
-    """A JSON string is a YAML double-quoted scalar, so no YAML library is needed."""
-    return json.dumps(text, ensure_ascii=False)
-
-
-def dataset_card(p: ExportProvenance, data_file: str) -> str:
-    """A Hugging Face dataset card: YAML frontmatter, then what one record is."""
-    return "\n".join(
-        [
-            "---",
-            f"pretty_name: {_yaml_str(f'{p.dataset_name} candidates, {p.cycle_id}')}",
-            "tags:",
-            "- promptpotter",
-            "- prompt-optimization",
-            "configs:",
-            "- config_name: default",
-            f"  data_files: {data_file}",
-            "---",
-            "",
-            f"# {p.dataset_name} candidates — {p.cycle_id}",
-            "",
-            f"`{data_file}` holds one record per candidate this cycle measured, in round order, all of the one "
-            "campaign and cycle below, so a record carries arm keys and no cycle address. It is keyed by the names the "
-            "PromptPotter API serves (`arm.label`, `own.fitness.value`, `vs_reference.headline.estimate.value`, …). A "
-            "level is read on the candidate's own round's cells, so two rows of different rounds are compared only on "
-            "`on_origin_panel.level.value`, the one set of cells they share, read where the campaign's "
-            "`origin_panel_cells` is above 0 or a pick's rounds held every origin row. A null is a reading not taken, never a zero.",
-            "",
-            "```",
-            *provenance_lines(p, "notebook"),
-            "```",
-            "",
-        ]
-    )

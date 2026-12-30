@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from promptpotter.config.paths import MEASUREMENTS_DIR
-from promptpotter.domain.archive_row import ArchiveConfig, ArchiveEntry, FiledAnswer
+from promptpotter.domain.archive_row import ArchiveEntry, FiledAnswer
 from promptpotter.domain.l4.proxies import read_inner_report
 from promptpotter.domain.measurement_provenance import REUSABLE_MIN_GRADE, meets_grade
 from promptpotter.domain.pipeline_params import NodeCall, NodeChain, laid_chain
@@ -23,11 +23,9 @@ from promptpotter.infrastructure.store.io import (
     archive_locks,
     iter_files,
     read_lines,
-    replace_lines,
     rewrite_lines,
-    write_json,
 )
-from promptpotter.infrastructure.store.lines import KeptRows, Log, RowTail, read_file
+from promptpotter.infrastructure.store.lines import KeptRows, Log, RowTail
 from promptpotter.shared.hashing import ADDRESS_HEX, CANONICAL_PIN, stable_hash
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -50,7 +48,6 @@ class ArchiveFile(Enum):
     keyed: bool
 
     INDEX = ("", "index.jsonl", False)
-    CONFIG = ("configs", ".json", True)
     CELLS = ("cells", ".jsonl", True)
     # Every walk's claims, one per cell, held until its holder filed the cell's answer or gave it up, and every archive
     # file's write lock (`io.py::write_lock`): one byte per key.
@@ -142,7 +139,9 @@ def _cell_line(answer: FiledAnswer) -> bytes:
 def index_row(line: str | bytes) -> tuple[str, ArchiveEntry]:
     row: dict[str, Any] = json.loads(line)
     entry = ArchiveEntry.model_validate({k: v for k, v in row.items() if k != _INDEX_FOLD_KEY})
-    return row[_INDEX_FOLD_KEY], entry
+    if (filed := row[_INDEX_FOLD_KEY]) != (derived := _fold_key(entry.config_key, entry.dataset_hash)):
+        raise ValueError(f"filed under {filed!r}, yet its chain derives {derived!r}")
+    return filed, entry
 
 
 def answer_of(line: str | bytes) -> FiledAnswer:
@@ -216,9 +215,6 @@ class MeasurementArchive:
     def cell_path(self, file_key: str) -> Path:
         return self.path(ArchiveFile.CELLS, file_key)
 
-    def config(self, key: str) -> ArchiveConfig | None:
-        return read_file(self.path(ArchiveFile.CONFIG, key), ArchiveConfig.model_validate_json)
-
     def _live_rows(self) -> dict[str, ArchiveEntry]:
         """Every read stats the file: an in-process L4 inner cycle appends to the same dir."""
         return KeptRows.of(self._index_path(), index_row).held()
@@ -270,8 +266,6 @@ class MeasurementArchive:
     def _register(self, entry: ArchiveEntry) -> None:
         if (fold_key := _fold_key(entry.config_key, entry.dataset_hash)) in self._live_rows():
             return
-        config = filed_dump(entry, include=set(ArchiveConfig.model_fields))
-        write_json(self.path(ArchiveFile.CONFIG, entry.config_key), config)
         row = {_INDEX_FOLD_KEY: fold_key, **filed_dump(entry)}
         # Asked and appended under the index's write lock: two processes never both land one key.
         index = Log[dict[str, Any]](self._index_path(), lambda line: json.dumps(line, ensure_ascii=False).encode())
@@ -324,41 +318,11 @@ class MeasurementArchive:
         self.drop_unanswered()
 
     def drop_unanswered(self) -> None:
-        """Each index line no answer stands behind goes; one whose answers stand undescribed stays, where `reindex`
-        drops it. A writer registers before it files, so its caller answers for there being none."""
+        """Each index line no answer stands behind goes. A writer registers before it files, so its caller answers for
+        there being none."""
         answers = (answer for file_key in self.keys(ArchiveFile.CELLS) for answer in self.answers(file_key))
         held = {_fold_key(answer.config_key, answer.dataset_hash) for answer in answers}
         _keep_lines(self._index_path(), lambda line: index_row(line)[0] in held)
-
-    def reindex(self, *, apply: bool) -> dict[str, int]:
-        if not apply:
-            return self._built_index()[1]
-        return replace_lines(self._index_path(), self._built_index)
-
-    def _built_index(self) -> tuple[list[str], dict[str, int]]:
-        first: dict[str, ArchiveEntry] = {}
-        undescribed = 0
-        for file_key in self.keys(ArchiveFile.CELLS):
-            for answer in self._cells(file_key).values():
-                fold_key = _fold_key(answer.config_key, answer.dataset_hash)
-                held = first.get(fold_key)
-                if held is not None and held.created_at <= answer.created_at:
-                    continue
-                described = self.config(answer.config_key)
-                if described is None:
-                    undescribed += 1
-                    continue
-                first[fold_key] = ArchiveEntry(
-                    **described.model_dump(),
-                    dataset_hash=answer.dataset_hash,
-                    name=answer.role,
-                    created_at=answer.created_at,
-                )
-        indexed = sorted(first.items(), key=lambda held: (held[1].created_at, held[0]))
-        lines = [
-            json.dumps({_INDEX_FOLD_KEY: k, **filed_dump(entry)}, ensure_ascii=False) + "\n" for k, entry in indexed
-        ]
-        return lines, {"indexed": len(indexed), "undescribed": undescribed}
 
     def measurements_for_config(
         self, predicate: dict[str, dict[str, Any]], *, dataset_hash: str | None = None, newest: int | None = None

@@ -2,38 +2,18 @@
 and each periodic step's last pass, one line each and in order. A `Job` is the fold of its lines."""
 
 from collections.abc import Callable, Container, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from typing import Annotated, ClassVar, Literal, assert_never
 
 from pydantic import Field, TypeAdapter, ValidationError
 
 from promptpotter.domain.cycle_paths import CycleHop, WorkspaceDir
-from promptpotter.domain.job import CampaignLaunch, HomeWorkspace, Job, JobHolder, LaunchCommand, LaunchState
+from promptpotter.domain.job import CampaignLaunch, Job, JobAsked, LaunchState
 from promptpotter.domain.phases import RunPhase
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.spend import HeldBudget
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.errors import FileKind, validation_reason
-
-
-class JobAsked(FrozenModel):
-    """A launch asked: with its slot and what it is *granted*, or waiting for both, its asker free to go: from here a
-    freed slot promotes it."""
-
-    event: Literal["asked"] = "asked"
-    job_id: str
-    user_id: str
-    principal_id: str
-    workspace: HomeWorkspace
-    hop: CycleHop | None
-    holder: JobHolder
-    command: LaunchCommand | None
-    created_at: str
-    producer_id: str
-    mints: bool
-    # The jobs that end before it starts (`admission.py::waits_after`).
-    after: tuple[str, ...]
-    granted: HeldBudget | None
 
 
 class JobQueued(FrozenModel):
@@ -128,27 +108,26 @@ def told_line(line: Mapping[str, object], asked: Container[str]) -> BoxLine | st
 
 
 def asked_job(line: JobAsked) -> Job:
-    asked = dict(line)
-    del asked["event"]
-    asked["stage"] = RunPhase.QUEUED if line.granted is None else RunPhase.STARTING
-    return Job(**asked, started_at=None, released_at=None)
+    return Job(**dict(line), stage=RunPhase.QUEUED if line.granted is None else RunPhase.STARTING)
 
 
 def moved(job: Job, line: LaunchMove | JobQueued | JobOffered | JobAdopted | JobEnded) -> Job:
     """THE fold clause of a job's line: what *job* reads past it."""
     match line:
         case JobQueued():
-            return replace(job, stage=RunPhase.QUEUED, taken=False)
-        case JobOffered(producer_id=producer) | JobAdopted(producer_id=producer):
-            return replace(job, stage=RunPhase.STARTING, producer_id=producer, taken=isinstance(line, JobAdopted))
+            return job.model_copy(update={"stage": RunPhase.QUEUED, "taken": False})
+        case JobOffered(producer_id=producer):
+            return job.model_copy(update={"stage": RunPhase.STARTING, "producer_id": producer, "taken": False})
+        case JobAdopted(producer_id=producer):
+            return job.model_copy(update={"stage": RunPhase.STARTING, "producer_id": producer, "taken": True})
         case JobClaimed(granted=granted):
-            return replace(job, granted=granted)
+            return job.model_copy(update={"granted": granted})
         case JobLanded(hop=hop):
-            return replace(job, hop=hop)
+            return job.model_copy(update={"hop": hop})
         case JobStarted(at=at):
-            return replace(job, stage=RunPhase.RUNNING, started_at=at)
+            return job.model_copy(update={"stage": RunPhase.RUNNING, "started_at": at})
         case JobEnded(at=at, refusal=refusal, undone=undone):
-            return replace(job, released_at=at, refusal=refusal, undone=undone)
+            return job.model_copy(update={"released_at": at, "refusal": refusal, "undone": undone})
         case _:
             assert_never(line)
 

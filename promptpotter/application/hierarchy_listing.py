@@ -78,7 +78,6 @@ from promptpotter.domain.paired_reading import (
 from promptpotter.domain.phases import RUN_PHASE_INFO, RunState
 from promptpotter.domain.records.lineage import CycleMintedRecord, SpawnedBy
 from promptpotter.domain.records.run_wiring import RunWiringRecord
-from promptpotter.domain.run_standing import LivesReading
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend import BookKey, Spend, key_said
 from promptpotter.infrastructure.identity.grants import IdentityPaths
@@ -162,7 +161,6 @@ def _cycle_figures(
     campaign_id: str,
     on_live_cycle: bool,
     spent: Figure,
-    lives: LivesReading | None,
 ) -> list[Figure]:
     bench = facts.bench
     rows = [_state_row(status)]
@@ -179,8 +177,6 @@ def _cycle_figures(
         return [*rows, _lift_row(unread, lift_versus("origin", unread.cell_set))]
     rows.append(_figure("selection", "Leader", standing.selection_name))
     rows.append(_lift_row(standing.vs_origin, lift_versus("origin", standing.vs_origin.cell_set)))
-    if lives is not None:
-        rows.append(_figure("lives", "Lives", lives.bar, lives.label))
     return rows
 
 
@@ -340,9 +336,6 @@ def cycle_entry(
             campaign_id=hop.campaign_id,
             on_live_cycle=held_line is not None,
             spent=_spend_figure(stores, "spend", "Spend", spent),
-            lives=None
-            if (lives := None if line.value is None else line.value.optimization.lives) is None
-            else stores.campaigns.standing_rounds(hop, moment=None).lives(lives),
         ),
         climb=_cycle_climb(facts),
         lines=[*_start_lines(read.minted), *_cycle_said_lines(ran, line)],
@@ -663,15 +656,14 @@ def store_subject(stores: Stores, campaign_id: str | None = None) -> StoreSubjec
 
 def store_logs(stores: Stores, campaign_id: str | None = None) -> FoldedLogs:
     """What the store's writers stamp: *campaign_id* alone, or the one a follower's store reaches, by its stamp and its
-    cycles' `io.py::GROWN_FILES`; else every campaign, the workspace's files and the archive home it reads."""
+    cycles' `io.py::GROWN_FILES`; else every campaign and the workspace's files."""
     subject = store_subject(stores, campaign_id)
     if one := campaign_id or (None if subject.inside else stores.campaigns.reaches):
         root = campaign_root_dir_for(stores.base_dir, one)
         grown = (cycle / name for cycle in campaign_cycle_dirs(root) for name in GROWN_FILES)
         return FoldedLogs((subject,), (root / STAMP_FILE, *grown))
     roots = (campaigns_root_dir_for(stores.base_dir), stores.base_dir)
-    shared = () if subject.inside else (stores.archive_home.root,)
-    return FoldedLogs((subject,), tuple(root / STAMP_FILE for root in dict.fromkeys((*roots, *shared))))
+    return FoldedLogs((subject,), tuple(root / STAMP_FILE for root in roots))
 
 
 def spend_logs(stores: Stores, campaign_ids: Collection[str] | None = None) -> FoldedLogs:

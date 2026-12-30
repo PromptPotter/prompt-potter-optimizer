@@ -28,8 +28,6 @@ class _Folds:
 
 
 class RulerStore:
-    """Rooted at the TENANT, never the archive home, which accounts may share."""
-
     def __init__(self, tenant_dir: Path) -> None:
         self.path = tenant_dir / RULER_FILE
         self._log = Log[RulerFold](self.path, model_line)

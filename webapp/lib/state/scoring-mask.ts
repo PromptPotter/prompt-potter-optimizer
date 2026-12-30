@@ -1,6 +1,5 @@
 // A mask is a lens's text: `evaluator:<name>=<expression>` lays one part over the run's map
-// (`cycle_paths.py::Lens`); any other lens (`abort:`) is passed as typed.
-export const EVALUATOR_LENS = "evaluator:";
+// (`cycle_paths.py::Lens`).
 
 // The run's own criterion, off the served knob: the part each role reads, and the composite's text.
 export interface ServedScoring {
@@ -10,7 +9,7 @@ export interface ServedScoring {
 }
 
 export function partLens(part: string, expression: string): string {
-  return `${EVALUATOR_LENS}${part}=${expression}`;
+  return `evaluator:${part}=${expression}`;
 }
 
 // The text *lens* lays over *part*; null where it lays none.
