@@ -1,5 +1,4 @@
 import asyncio
-import contextlib
 from collections.abc import AsyncIterator, Callable, Coroutine
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -10,10 +9,12 @@ from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.paths import BOX_LOG_FILE, DELETED_DIR, PRODUCERS_DIR
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.cycle_paths import WorkspaceDir
+from promptpotter.domain.job import Job
 from promptpotter.domain.phases import StopReason
 from promptpotter.infrastructure.docker_host import reap_dead_producers
 from promptpotter.infrastructure.holders import read_box
 from promptpotter.infrastructure.producer_lock import producer_path, this_producer
+from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.io import (
     STAMP_FILE,
     Listening,
@@ -23,9 +24,14 @@ from promptpotter.infrastructure.store.io import (
     rmtree_robust,
     stamp,
 )
-from promptpotter.infrastructure.store.layout import campaigns_root_dir_for, inner_trees
+from promptpotter.infrastructure.store.layout import (
+    campaigns_root_dir_for,
+    in_inner_tree,
+    inner_tree_owner,
+    inner_trees,
+)
 from promptpotter.infrastructure.store.root import Root
-from promptpotter.infrastructure.store.stores import Stores, build_stores, inner_tree
+from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.shared.errors import FileUnreadableError, NotFoundError, fault_said, graceful
 from promptpotter.shared.identity import default_identity
 
@@ -59,27 +65,36 @@ def reclaim_orphan_inner_trees(root: Root) -> list[str]:
     return undeleted
 
 
-def _reap(stores: Stores) -> list[str]:
-    """Each cycle of *stores*, then each inner tree one of its cycles owns: none nests by path. A
-    cycle it cannot read is a fault it returns, and the rest are reaped all the same."""
-    unread: list[str] = []
-    stores.drafts.sweep()
-    gate = JobRegistry.attach(stores.jobs_dir).admission_gate
-    for campaign_id in stores.campaigns.list_campaign_ids():
-        for hop in stores.campaigns.campaign_cycle_hops(campaign_id):
+def _campaigns_of(job: Job, root: Root) -> CampaignStore:
+    """The store *job*'s hop names a cycle in: its account's, or the inner tree its workspace is the account's part of."""
+    workspace = job.runs_under(root.home)
+    account = build_stores(default_identity(workspace.name), root=root).campaigns
+    if not in_inner_tree(workspace):
+        return account
+    if (owner := inner_tree_owner(workspace.parent)) is None:
+        raise NotFoundError(f"{workspace.parent} names no cycle that owns it")
+    return account.in_inner_tree(owner)
+
+
+def _end_orphans(root: Root) -> list[str]:
+    """Ends each job a dead producer left, its cycle first where the run is still owed (`ProducerState.SILENT`), so a
+    comparison's exit code reads that stop. One whose cycle cannot be read is a fault it returns and stays the next
+    sweep's; the rest are ended all the same."""
+    unread, jobs = list[str](), JobRegistry.attach(root.jobs_dir)
+    for job_id in jobs.orphans():
+        # Asked again under the gate a launch claims its cycle under: an adoption since moved it to a live producer.
+        with jobs.admission_gate():
+            if (job := jobs.orphans().get(job_id)) is None:
+                continue
             try:
-                # A cycle whose producer went with its run owed (`ProducerState.SILENT`) ends at its run boundary,
-                # asked under the gate a launch claims its cycle under, so none is claimed between.
-                with gate():
-                    if stores.campaigns.holder(hop) is None:
-                        stores.campaigns.declare_ended(hop, StopReason.PRODUCER_VANISHED)
+                if job.hop is not None and (campaigns := _campaigns_of(job, root)).holder(job.hop) is None:
+                    campaigns.declare_ended(job.hop, StopReason.PRODUCER_VANISHED)
             except FileUnreadableError as refusal:
                 unread.append(fault_said(refusal)[0])
-            except NotFoundError:
                 continue
-            # A cycle deleted since owns no tree: it went with it.
-            with contextlib.suppress(NotFoundError):
-                unread += _reap(inner_tree(stores, (hop,)))
+            except NotFoundError:
+                pass  # Deleted since: only its job is left to end.
+            jobs.end_orphan(job)
     return unread
 
 
@@ -104,19 +119,6 @@ def tenants(root: Root) -> list[Path]:
     ]
 
 
-def sweep_dead_cycles(root: Root) -> None:
-    """Every launch's, and the server's tick: each cycle it could not read stands in `machine-status` until a pass reads
-    it. Called on an event loop it raises: that is its door's fault, never a dead producer's leftover."""
-    refuse_on_event_loop("the sweep")
-    recorded(
-        root,
-        SWEEP_STEP,
-        lambda: [
-            fault for tenant in tenants(root) for fault in _reap(build_stores(default_identity(tenant.name), root=root))
-        ],
-    )
-
-
 def sweep_deleted(root: Root) -> None:
     """The files of each deleted account (`user_store.py::remove_account`), by its deletion once it holds no lock and by
     every sweep: the directory they were moved into stays, since another deletion may be moving one in."""
@@ -134,12 +136,22 @@ def sweep_deleted(root: Root) -> None:
 
 
 def sweep(root: Root) -> None:
-    """Every reclaim of what a dead producer or a deletion left: no read stamps or deletes any of it, nor waits
-    on it. Its runs' ends first (`JobRegistry.reap_orphans`), then its containers and its lock."""
+    """Every launch's, and the server's tick: every reclaim of what a dead producer or a deletion left, which no read
+    stamps, deletes or waits on. Its runs' ends first, then its containers and its lock. What a pass could not do stands
+    in `machine-status` until one does. Called on an event loop it raises: that is its door's fault, never a leftover."""
+    refuse_on_event_loop("the sweep")
+
+    def ended() -> list[str]:
+        for tenant in tenants(root):
+            build_stores(default_identity(tenant.name), root=root).drafts.sweep()
+        unread, jobs = _end_orphans(root), JobRegistry.attach(root.jobs_dir)
+        jobs.expire_waits()
+        # A slot a dead producer held, or a landing reopened, is the queue's head's.
+        jobs.promote()
+        return unread
 
     def orphans() -> list[str]:
         undeleted = reclaim_orphan_inner_trees(root)
-        JobRegistry.attach(root.jobs_dir).reap_orphans()
         # Off every loop: each door offloads the sweep.
         asyncio.run(
             reap_dead_producers(
@@ -149,7 +161,7 @@ def sweep(root: Root) -> None:
         )
         return undeleted
 
-    sweep_dead_cycles(root)
+    recorded(root, SWEEP_STEP, ended)
     recorded(root, ORPHANS_STEP, orphans)
     sweep_deleted(root)
 

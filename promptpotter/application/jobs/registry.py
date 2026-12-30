@@ -431,34 +431,26 @@ class JobRegistry:
         # A scoring pass is load, never a launch.
         return [j for j in self.list_all(user_id=user_id) if j.created_at.startswith(today) and j.person_launch]
 
-    def reap_orphans(self) -> None:
-        """The sweep's (`reaper.py::sweep`): a death the lock observed, swept as it falls where a waiter stands
-        (`reaper.py::deaths_swept`). Its scan is off the gate, which takes each orphan alone, asked again."""
+    def orphans(self) -> dict[str, Job]:
+        """Each unreleased job whose producer holds it no more, the sweep's to end (`reaper.py::sweep`): a death the
+        lock observed, swept as it falls where a waiter stands (`reaper.py::deaths_swept`)."""
+        box = self._box()
+        return {j.job_id: j for j in box.jobs.values() if not (j.released or self._holds(j, box))}
+
+    def end_orphan(self, job: Job) -> None:
+        """Under the gate its caller holds. One whose promoter died before its process took it is back in line."""
+        if job.on_disk:
+            self._log.append(JobQueued(job_id=job.job_id))
+        else:
+            self._end(job.job_id, died(job))
+
+    def expire_waits(self) -> None:
+        """A launch queued past the longest wait ends there, by nobody's act: nothing ran or was spent."""
         waited_from = iso_z(datetime.now(UTC) - timedelta(seconds=settings.QUEUE_MAX_WAIT_S))
         box = self._box()
-
-        def slotless(job: Job) -> bool:
-            """Whether it waited for a slot alone all that while: a wait for its campaign's runs is their length."""
+        for job in [j for j in box.jobs.values() if j.in_line and not box.faulted(j.job_id)]:
+            # A wait for its campaign's runs is their length: only one for a slot alone counts.
             ahead = [ended.released_at for at in job.after if (ended := box.jobs.get(at)) is not None]
-            return all(at is not None and at < waited_from for at in (job.created_at, *ahead))
-
-        for job in [j for j in box.jobs.values() if not j.released]:
-            # A launch queued past the longest wait ends there, by nobody's act: nothing ran or was spent.
-            if job.in_line and slotless(job) and not box.faulted(job.job_id):
+            if all(at is not None and at < waited_from for at in (job.created_at, *ahead)):
                 waited = f"no slot freed for it in {settings.QUEUE_MAX_WAIT_S / 3600:g} h, so it left the queue"
                 self.cancel_queued(job.job_id, ConflictError(waited, code="queue_expired"))
-                continue
-            if self._holds(job, box):
-                continue
-            with self.admission_gate():
-                # Asked again: an adoption since the scan moved it to a live producer.
-                now = self._box()
-                if self._holds(job := now.jobs.get(job.job_id, job), now):
-                    continue
-                if job.on_disk:
-                    # Its promoter died before its process took it.
-                    self._log.append(JobQueued(job_id=job.job_id))
-                else:
-                    self._end(job.job_id, died(job))
-        # A slot a dead producer held, or a landing reopened, is the queue's head's.
-        self.promote()

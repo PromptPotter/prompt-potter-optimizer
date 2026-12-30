@@ -79,6 +79,7 @@ from promptpotter.infrastructure.store.io import (
     CAMPAIGNS_DIR,
     CYCLES_DIR,
     DRAFTS_DIR,
+    FOLDS_DIR,
     STAMP_FILE,
     WORKSPACE_STATE_DIR,
     complete_lines,
@@ -175,6 +176,7 @@ INSTALL_KINDS: tuple[Kind, ...] = (
         ("route ceilings", f"{ROUTE_ANSWERS_DIR}/*.json", _CACHE, ROUTE_ANSWER),
         # `HF_HOME`, set by `deploy-linux/install-service.sh`: the only path its unit may write.
         ("dataset fetch cache", f"{INSTALL_CACHE_DIR}/huggingface/**", _CACHE, _TREE),
+        ("kept folds", f"{FOLDS_DIR}/**", _CACHE, Opaque("each log's folds, by the code that wrote them alone")),
         # What an older release cached beside it, free to make again.
         ("unread cache", f"{INSTALL_CACHE_DIR}/**", _CACHE, Parsed(_no_reader, None)),
         # Every launch's history and each step's last pass (`records/box.py`), their shapes the runs' own. No account and

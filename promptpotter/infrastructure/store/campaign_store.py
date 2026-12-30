@@ -85,7 +85,6 @@ from promptpotter.infrastructure.store.read_model import (
     derived_rows,
     money_on,
     read_file,
-    read_fold,
     read_index,
     read_line,
     read_spans,
@@ -375,12 +374,11 @@ class CampaignStore:
     def spend(self, hop: CycleHop, line: Line[Money, list[SpentSpan]]) -> LedgerSpend:
         """*line*'s spend at *hop*, each send priced by its bill on the account's charges, read
         after the ledger: a send's bill is booked before its line lands, so its price is fixed, and each ledger's fold
-        banks it as it is read (`LedgerIndex.bank`), so what is kept of a ledger is its rounds' sums."""
+        banks it as it is read (`LedgerIndex.asked`), so what is kept of a ledger is its rounds' sums."""
         spans = line.start()
         for span, own in read_spans(self._line_at(hop, line), line):
-            if (book := money_on(self._charges.path)).prices_more(own):
-                LedgerIndex.of(span.path).bank(span.until, book)
-                own = read_fold(span, line.fold, line.read)
+            if money_on(self._charges.path).prices_more(own):
+                own = LedgerIndex.of(span.path).asked(line.fold, span.until, line.read, book=self._charges.path)
             spans = line.then(spans, own, span.named)
         return spans_spend(spans, money_on(self._charges.path))
 

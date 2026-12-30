@@ -1,6 +1,6 @@
 """Only the cycle holding the campaign's LINE banks or grades; one beside it does neither."""
 
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Collection, Container, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from functools import partial
 from statistics import fmean
@@ -35,7 +35,14 @@ from promptpotter.domain.campaign import Campaign, CampaignCycle, worked_seconds
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.cycle_index import supersede_walk
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import BENCH_PASSES, LAUNCH_CLOCKS, TIMELINES, CycleState, wall_clock_of
+from promptpotter.domain.cycle_state import (
+    BENCH_PASSES,
+    LAUNCH_CLOCKS,
+    ORIGIN_PAIRINGS,
+    TIMELINES,
+    CycleState,
+    wall_clock_of,
+)
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.fitness_fold import cell_channels_of, role_level
 from promptpotter.domain.fork import ForkTrigger
@@ -766,13 +773,15 @@ async def bench_origin(session: Session, origin_sp: JobSearchPoint, *, origin: O
         reelection=None,
         reserve=MeterAmount(usd=passes.reserve_usd, tokens=passes.reserve_tokens),
     )
-    _pair_origins(session, passes)
+    filed = session.store.campaigns.read(session.hop, ORIGIN_PAIRINGS)
+    _pair_origins(session, passes, filed=filed if passes is held else ())
     return passes
 
 
-def _pair_origins(session: Session, passes: BenchPasses) -> None:
+def _pair_origins(session: Session, passes: BenchPasses, *, filed: Container[tuple[str, str]]) -> None:
     """As the line's origin bench pass banks, after its own line: its rows over each other campaign's origin pass
-    on the same drawn bench rows and instrument, under this line's evaluator, filed once (`OriginBenchPairedRecord`).
+    on the same drawn bench rows and instrument, under this line's evaluator, filed once (`OriginBenchPairedRecord`):
+    a later launch on the same pass leaves those *filed* as they stand.
     Of two lines, the one banking second reads the first's pass, so a comparison pairs no bench itself. An L4 seat
     files none: its siblings on its rows and instrument ran its own origin."""
     stores, evaluator = session.store, session.evaluator
@@ -781,10 +790,10 @@ def _pair_origins(session: Session, passes: BenchPasses) -> None:
     drawn = drawn_partition(stores.campaigns, session.hop)
     if (own := bench_rows(stores, session.hop, drawn, passes, passes.origin.arm.key, evaluator)) is None:
         return
-    pairs = _bench_pairs(session.hop, drawn, evaluator)
+    pairs, part_id = _bench_pairs(session.hop, drawn, evaluator), evaluator.role("fitness").id
     walk = stores.campaigns.walk_campaigns(lifecycle="all")
     for campaign in walk.foldable:
-        if campaign.campaign_id == session.hop.campaign_id:
+        if campaign.campaign_id == session.hop.campaign_id or (campaign.campaign_id, part_id) in filed:
             continue
         theirs = walk.read(campaign.campaign_id, partial(drawn_partition, stores.campaigns, campaign.root_hop))
         if theirs is None:
@@ -797,10 +806,7 @@ def _pair_origins(session: Session, passes: BenchPasses) -> None:
             reading = pair_on_bench(pairs, other, own, sample_keys=passes.origin.sample_keys)
             append_record(
                 OriginBenchPairedRecord(
-                    other=campaign.campaign_id,
-                    part=evaluator.part("fitness"),
-                    part_id=evaluator.role("fitness").id,
-                    reading=reading,
+                    other=campaign.campaign_id, part=evaluator.part("fitness"), part_id=part_id, reading=reading
                 )
             )
     for campaign_id, fault in walk.unreadable.items():

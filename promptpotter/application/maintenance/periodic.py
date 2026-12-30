@@ -28,7 +28,7 @@ _PRICES: tuple[tuple[str, Callable[[Path], list[str]]], ...] = (
 
 def warm(root: Root) -> list[str]:
     """The listing the webapp opens on, answered once per account, so its logs are folded here, off the first reader.
-    An account it cannot read is a fault it returns, as `reaper.py::_reap` does."""
+    An account it cannot read is a fault it returns, as `reaper.py::_end_orphans` does."""
     faults: list[str] = []
     for tenant in tenants(root):
         try:
