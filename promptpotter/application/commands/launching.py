@@ -34,7 +34,7 @@ from promptpotter.application.initialization.mint import (
     minting,
     open_draft,
     open_source,
-    refuse_untasked,
+    refuse_unstartable,
     resolve_cycle_plan,
     resolve_resume,
     resumed_session,
@@ -356,7 +356,7 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
             steps = payload.step_rounds if isinstance(payload, MintCampaignPayload) else None
             planned: list[Planned] = []
             for plan in plans:
-                refuse_untasked(plan, owed=(owed := description_owed(plan, self.task_text)))
+                refuse_unstartable(plan, self.asks.budget, owed=(owed := description_owed(plan, self.task_text)))
                 config = effective_config(plan.spec, self.stores.root)
                 declared, meter = config.optimization.budget, ceiling_meter(plan.purpose)
                 sends = sends_on(self.stores, config, plan.session.backend_client.connector)

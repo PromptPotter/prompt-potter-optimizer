@@ -19,7 +19,6 @@ from promptpotter.infrastructure.llm import send_pacing
 from promptpotter.infrastructure.llm.base import hold_ceiling, send_bound
 from promptpotter.infrastructure.llm.capabilities import sent_llm_bound
 from promptpotter.infrastructure.llm.openai_compat import ReportedUsage
-from promptpotter.infrastructure.llm.registry import openai_compat_spec
 from promptpotter.infrastructure.llm.send_failure import NOT_THE_PROMPT, FailedSendError, failed_send
 from promptpotter.infrastructure.llm.send_pacing import drawn_budget
 from promptpotter.infrastructure.llm.spend_book import (
@@ -104,10 +103,7 @@ class _ProgramCalls:
         self.what = f"dspy example {sample_id}"
         self.calls_left = max_calls
         self.model, self.provider = priced_as
-        # The student's LM is an OpenAI-compatible client: `anthropic` keys a harness's own sends.
-        if self.provider is None or openai_compat_spec(self.provider) is None:
-            msg = f"dspy connector: {self.model!r} names {self.provider!r}, no OpenAI-compatible provider."
-            raise CellUnscoreableError(msg, spent={})
+        assert self.provider, "`preflight.py::route_refusal` refuses a call naming none"
         self.key = sending_key(_SEND, self.provider)
         self.home = account_stores("a dspy send").root.home
         self.loop, self.scope = asyncio.get_running_loop(), contextvars.copy_context()
