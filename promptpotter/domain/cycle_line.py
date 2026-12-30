@@ -24,32 +24,6 @@ class LedgerFold[R: StrictModel, V](Protocol):
     def value(self) -> V: ...
 
 
-class _Last:
-    def __init__(self, records: RecordClasses) -> None:
-        self.records = records
-        self._found: StrictModel | None = None
-
-    def feed(self, record: StrictModel) -> None:
-        self._found = record
-
-    def value(self) -> StrictModel | None:
-        return self._found
-
-
-@dataclass(frozen=True)
-class LastOf:
-    """Makes the fold holding a ledger's last *record*: a value, so every ask of one record shares the fold."""
-
-    record: type[StrictModel]
-
-    @property
-    def records(self) -> RecordClasses:
-        return (self.record,)
-
-    def __call__(self) -> _Last:
-        return _Last(self.records)
-
-
 class _Each[R: StrictModel]:
     def __init__(self, records: RecordClasses) -> None:
         self.records = records
@@ -58,13 +32,22 @@ class _Each[R: StrictModel]:
     def feed(self, record: R) -> None:
         self._each.append(record)
 
-    def value(self) -> list[R]:
+    def value(self) -> Any:
         return list(self._each)
+
+
+class _Last(_Each[StrictModel]):
+    def feed(self, record: StrictModel) -> None:
+        self._each = [record]
+
+    def value(self) -> StrictModel | None:
+        return self._each[0] if self._each else None
 
 
 @dataclass(frozen=True)
 class EachOf[R: StrictModel]:
-    """`LastOf`'s twin: makes the fold holding every *record* of a ledger, oldest first."""
+    """Makes the fold holding every *record* of a ledger, oldest first (`LastOf`: its last alone): a value, so every ask
+    of one record shares the fold, and a ledger read for one is read for each (`read_model.py::LedgerIndex`)."""
 
     record: type[R]
 
@@ -72,8 +55,13 @@ class EachOf[R: StrictModel]:
     def records(self) -> RecordClasses:
         return (self.record,)
 
-    def __call__(self) -> _Each[R]:
+    def __call__(self) -> _Each[Any]:
         return _Each(self.records)
+
+
+class LastOf(EachOf[StrictModel]):
+    def __call__(self) -> _Each[Any]:
+        return _Last(self.records)
 
 
 @dataclass(frozen=True)

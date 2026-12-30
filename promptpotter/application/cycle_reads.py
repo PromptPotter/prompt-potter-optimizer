@@ -154,7 +154,7 @@ def export_cycle(stores: Stores, path: CyclePath, tier: ExportTier) -> ExportFil
             treatment=rounds.treatment,
             models={} if crowned is None else rounds.rounds[crowned].head.individual.pipeline_params.models,
             ledger_offset=offset,
-            by_hand=by_hand(cycle.stores, hop, named=False),
+            by_hand=next(by_hand(cycle.stores, hop, named=False)),
         ),
         unit=unit,
         export=export,

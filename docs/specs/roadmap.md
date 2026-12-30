@@ -411,8 +411,9 @@ manifest row's `optimizer.param_keys`), the instrument never; (3) a pool fed whi
 a controlled arm taking none; (4) parent and survivor rules past `tournament`, ranked on θ alone, and the
 paper compositions (EvoPrompt, PhaseEvo, GEPA's merge). **A block set is a
 plugin** (operator, 2026-12-29): mostly private, written by its user or fetched from anywhere, never required to sit in
-this repository; a start names the sets it draws on. Owed before (1): the door for one, as `block_pool` takes only
-phrasings earlier runs earned, and a block as a donor of a recombination.
+this repository; a start names the sets it draws on, each a file handed in. Owed before (1), in order: a block may
+name what each question brings (`{{context}}`, `{{labels}}`; operator, 2026-12-29: "absolutely required"), then a step
+that lays several blocks into one prompt by the seed, so a large set is screened before anyone picks from it.
 
 ## Survey round
 
