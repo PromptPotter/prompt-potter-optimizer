@@ -228,7 +228,7 @@ class OptimizerLimit(FrozenModel):
 class RunLimits(StrictModel):
     """A cycle's limits: its launch's wiring and every standing patch, folded in arrival order."""
 
-    # Its money axes are the CAMPAIGN's ceiling, which every live cycle shares.
+    # Its money axes are the CAMPAIGN's ceiling.
     budget: Budget = Budget()
     overshoot: bool = Field(
         default=False, description="Whether a call holds its node's mean billed cost rather than its worst case."

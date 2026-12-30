@@ -1,5 +1,5 @@
-"""The embedded launch entry: a host program drives one campaign in its own loop, holding a share
-of its ceiling and no machine slot."""
+"""The embedded launch entry: a host program drives one campaign in its own loop, holding no
+machine slot."""
 
 import asyncio
 from collections.abc import Sequence
@@ -149,7 +149,7 @@ async def run_roots(
     asked = (await CommandDispatcher(stores).answer(begin, call)).result.launches
     act = job_act(program)
     async with AsyncExitStack() as unrun:
-        # A raise closes every job after it, whose share no other process would ever hand back; one
+        # A raise closes every job after it, whose hold no other process would ever hand back; one
         # that ran has ended, and its exit here finds nothing to end.
         for job in asked:
             unrun.push_async_exit(await asyncio.to_thread(Opening.of, stores, job.job_id))

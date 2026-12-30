@@ -100,7 +100,7 @@ class _Call:
     @functools.cached_property
     def client(self) -> OpenAICompatibleClient:
         """Resolved only for a send: a replay goes out on no key, so no coupon refuses it."""
-        return keyed_client(self.provider)
+        return keyed_client(CallLabel(self.label, "optimizer"), self.provider)
 
 
 def _announce(call: _Call) -> None:

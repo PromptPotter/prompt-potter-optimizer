@@ -358,11 +358,8 @@ class CampaignStore:
 
     def metered_spend(self, campaign_id: str, meter: CeilingMeter) -> Bills:
         """What each send and replay filed under the campaign meters, a deleted cycle's too (`Money.filed`)."""
-        return self.metered_under(self.campaign_root_dir(campaign_id), meter)
-
-    def metered_under(self, root: Path, meter: CeilingMeter) -> Bills:
-        """What the sends and replays filed under *root* meter, its L4 inner runs' by their spawner."""
-        return money_on(self._charges.path).filed_under(self._charges.held_on(root)).metered(meter)
+        campaign = self._charges.held_on(self.campaign_root_dir(campaign_id))
+        return money_on(self._charges.path).filed_under(campaign).metered(meter)
 
     def spend(self, hop: CycleHop, line: Line[Money, list[SpentSpan]], *, moment: Moment | None = None) -> LedgerSpend:
         """*line*'s spend at *hop*, each send priced by its bill on the account's charges, read
@@ -696,7 +693,7 @@ class CampaignStore:
 
     def claim(self, hop: CycleHop, job_id: str) -> Hold | None:
         """*job_id*'s claim of *hop*'s cycle at its latest bound on the account's book, held or
-        not: what its run's line claimed of its campaign's ceiling."""
+        not: the purse its run joined its campaign with."""
         return money_on(self._charges.path).of_subject("cycle", self._charges.held_on(self.ledger(hop)), job_id)
 
     def read_ceiling(self, campaign_id: str) -> Hold | None:

@@ -7,7 +7,7 @@ from promptpotter.application.config_map import check_couplings
 from promptpotter.application.datasets.authored import RunnableDefinition, runnable_definition
 from promptpotter.application.free_tier import FreeFence
 from promptpotter.application.optimizer_contract import unfit_pipeline
-from promptpotter.application.optimizer_manifest import JUDGE_SEAT
+from promptpotter.application.optimizer_manifest import JUDGE_SEAT, seat_place
 from promptpotter.application.pipeline_resolve import Resolution, experiment_outside_run
 from promptpotter.application.session import Launch, Session
 from promptpotter.config.settings import settings
@@ -32,11 +32,12 @@ from promptpotter.domain.pipeline_params import NODES_PATH, NodeCall, PipelinePa
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.search_point import TaskDecomposition
-from promptpotter.domain.spend import Budget
+from promptpotter.domain.spend import Budget, key_provider
 from promptpotter.infrastructure.backend import first_answer
 from promptpotter.infrastructure.llm.capabilities import call_refusals, unlisted_model
 from promptpotter.infrastructure.llm.model_catalogue import CATALOGUE_FILE
 from promptpotter.infrastructure.llm.pricing import misnamed_hosts, route_priced
+from promptpotter.infrastructure.llm.registry import providers
 from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError, PlainAct
@@ -262,6 +263,17 @@ def _misnamed_host_refusal(res: Resolution) -> PayloadInvalidError | None:
     return OperatorInputError(said, code="host_unlisted") if misnamed else None
 
 
+def _misplaced_key_refusal(res: Resolution) -> PayloadInvalidError | None:
+    """A key the config lays where it would pay nothing (`CampaignConfig.keys`), said before it is thought to."""
+    for place, key in res.cycle.config.keys.items():
+        on = {provider for at, provider in res.paid_places if place in (at, at.partition("/")[0])}
+        if ({place} if place in providers() else on).isdisjoint((key_provider(key), "")):
+            sends = f"sends on {', '.join(sorted(on))}" if on else "sends nothing on a key of yours"
+            said = f"The campaign's `keys`: {key!r} would pay nothing at {place!r}, which {sends}."
+            return OperatorInputError(said, code="campaign_config_invalid")
+    return None
+
+
 def route_refusal(res: Resolution) -> PayloadInvalidError | None:
     """What a run's calls refuse, a key its model does not take, a model no list holds, a host spelled another way
     than its list's, then one no rate prices: the mint raises it, and a check-in's draft serves it
@@ -271,6 +283,7 @@ def route_refusal(res: Resolution) -> PayloadInvalidError | None:
     seats = [*res.params.nodes.items(), *res.optimizer.declared_node_configs(), *judges]
     return (
         call_refusal(res.root.home, seats)
+        or _misplaced_key_refusal(res)
         or _unlisted_refusal(res)
         or _misnamed_host_refusal(res)
         or _unpriced_refusal(res)
@@ -309,7 +322,7 @@ def _off_tier(res: Resolution, fence: FreeFence) -> Iterator[tuple[str, str, Ite
                     yield f"reasoning_effort {effort} on {m}", f"config.{block}.{name}.reasoning_effort", levels
     # A judge runs on the box's models under the optimizer's bar: one table, one rule.
     for seat, called in selected.model_calls(config.evaluator):
-        if called.provider not in fence.providers:
+        if not fence.draws(seat_place(seat), called.answered_by()[0]):
             continue
         role, own, model = "optimizer", f"config.optimization.nodes.{seat}.config", called.answered_by()[1]
         targeted = "model" in selected.called.get(seat, ()) and "model" not in selected.overlay.get(seat, {})

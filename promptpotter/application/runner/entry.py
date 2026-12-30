@@ -52,7 +52,7 @@ from promptpotter.domain.records.lineage import CycleFinalRecord
 from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.run_standing import round_clocks
-from promptpotter.domain.spend import NOTHING_METERED
+from promptpotter.domain.spend import NOTHING_METERED, seat_keys
 from promptpotter.domain.stop import CycleResult, RunEnd
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import SpendBook, require_spend_book
@@ -147,6 +147,7 @@ def launch_scope(session: Session, clock: LaunchClock) -> Iterator[None]:
             round=0,
             ledger=CycleEventLog.open(CycleDir(session.store.campaigns.cycle_dir(session.hop))),
             account=session.store,
+            keys=seat_keys(run_scope().keys) | session.bound_resolution.cycle.config.keys,
         ),
         session_scope(session),
     ):

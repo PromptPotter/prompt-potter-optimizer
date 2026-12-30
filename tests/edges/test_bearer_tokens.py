@@ -41,7 +41,7 @@ def test_a_bearer_reads_as_its_account_and_commands_only_within_its_scopes(token
         (stepping, CommandKind.OPEN_DATASET_DRAFT, draft),
         (every, CommandKind.MINT_API_TOKEN, {"name": "again", "scopes": ["step"]}),
         (every, CommandKind.REVOKE_API_TOKEN, {"token_id": "x"}),
-        (every, CommandKind.SET_API_KEY, {"provider": "openai", "secret": "sk-x"}),
+        (every, CommandKind.SET_API_KEY, {"key": "openai", "secret": "sk-x"}),
         (every, CommandKind.ACCEPT_TERMS, {"version": TERMS_VERSION}),
         (every, CommandKind.SET_USER_SETTINGS, preferences),
     ):

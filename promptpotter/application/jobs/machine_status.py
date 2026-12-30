@@ -67,10 +67,16 @@ class MachineQueueEntry(StrictModel):
     mine: bool = Field(description="The CALLER asked it, so the caller may withdraw it (`cancel-queued`).")
     created_at: str
     position: int = Field(description="1-based place in the machine-wide drain order now, not a countdown.")
+    after: str | None = Field(
+        description="The campaign whose runs in flight end before it starts, as it brings no budget of its own; null "
+        "where it waits for a slot alone."
+    )
 
     @property
     def said(self) -> Said:
         since = f"since {self.created_at}"
+        if self.after is not None:
+            since += f", until the run on {self.after} ends: it brings no budget of its own"
         label = f"queued #{self.position}:"
         return Said(key="queued", tone="quiet", label=label, value=self.what, sub=self.job_id, detail=since)
 
@@ -187,7 +193,8 @@ def machine_status(jobs: JobRegistry, *, identity: IdentityContext) -> MachineSt
     principal_id = acting_principal(identity).id
     account = str(identity.user_id)
     # One being planned is starting, though it holds no slot yet: the line is what no process was started for.
-    in_flight = [MachineJob.of(job, account=account) for job in jobs.list_in_flight() if not job.in_line]
+    in_flight_jobs = [job for job in jobs.list_in_flight() if not job.in_line]
+    in_flight = [MachineJob.of(job, account=account) for job in in_flight_jobs]
     sees_all = settings.MACHINE_STATUS_SCOPE == "all" or identity.host
     running = [one for one in in_flight if sees_all or one.mine]
     oldest = next((one for one in in_flight if one.slot == "machine"), None)
@@ -199,7 +206,13 @@ def machine_status(jobs: JobRegistry, *, identity: IdentityContext) -> MachineSt
     workspace = tenant_workspace(jobs.jobs_dir.parent / PROJECTS_DIR, str(identity.tenant_id))
     queue = [
         MachineQueueEntry(
-            job_id=job.job_id, what=job.what, cycle=job.hop, mine=mine, created_at=job.created_at, position=index
+            job_id=job.job_id,
+            what=job.what,
+            cycle=job.hop,
+            mine=mine,
+            created_at=job.created_at,
+            position=index,
+            after=job.after if any(job.follows(other) for other in in_flight_jobs) else None,
         )
         for index, job in enumerate(order, 1)
         if (mine := job.principal_id == principal_id) or sees_all
