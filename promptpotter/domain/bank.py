@@ -29,8 +29,14 @@ class Sample(StrictModel):
     # The columns its dataset keeps for a prompt to name (`Bank.fills`), never its answer.
     kept_columns: dict[str, str] | None = None
 
-    # Where the row sits, never what it is: out of `key`, so its cells replay under any membership.
-    held_out: bool = False
+    # Where the row sits, never what it is: out of `key`, so its cells replay under any membership. ``None`` says
+    # nothing: a split ranks it (`bench.py::partition_bank`).
+    held_out: bool | None = None
+
+    # A person's act on the row (`tenant_dataset_store.py::AddedRow`), out of `key` too. One taken out keeps its slot
+    # and its rank, so no other row changes sides, and is asked nowhere.
+    added: bool = False
+    taken_out: bool = False
 
     # The benchmark this row measures, read raw: ``None`` is the one it is filed under. Out of `key`.
     measured_dataset: str | None = None
@@ -48,6 +54,11 @@ class Sample(StrictModel):
     @property
     def key(self) -> str:
         return self._key
+
+    @property
+    def question_key(self) -> str:
+        """THE spelling of whether two rows are one question: what each asks, its kept columns too, never its answer."""
+        return stable_hash([self.query.strip(), {name: v.strip() for name, v in (self.kept_columns or {}).items()}])
 
     def banked(self) -> dict[str, JsonValue]:
         return filed_dump(self, exclude={"id"}, exclude_defaults=True)
@@ -128,7 +139,12 @@ class Bank:
 
     @property
     def distinct_truths(self) -> tuple[str, ...]:
-        return tuple(sorted({truth for s in self.samples if (truth := (s.ground_truth or "").strip())}))
+        return tuple(sorted({truth for s in self.asked if (truth := (s.ground_truth or "").strip())}))
+
+    @property
+    def asked(self) -> tuple[Sample, ...]:
+        """Its rows but the ones taken out."""
+        return tuple(s for s in self.samples if not s.taken_out)
 
     def fills(self, row: Sample) -> dict[str, str]:
         """What *row* fills in a prompt, by name: the question, the closed answers, its kept columns, which win a name."""

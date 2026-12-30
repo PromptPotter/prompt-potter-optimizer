@@ -9,12 +9,13 @@ from dataclasses import dataclass, field, fields, replace
 from typing import Any, Self
 
 from promptpotter.application.datasets.authored import RunnableDefinition
+from promptpotter.application.datasets.loaders import quoted_rows, versioned
 from promptpotter.application.optimizer_manifest import ManifestSelection
 from promptpotter.application.pipeline_resolve import Resolution, drawn_partition, permitted_models
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.arms import PointContext
-from promptpotter.domain.bank import Bank, BankFacts
+from promptpotter.domain.bank import Bank, BankFacts, Sample
 from promptpotter.domain.bench import BankPartition
 from promptpotter.domain.campaign import Campaign, CampaignCycle, Purpose, ceiling_meter
 from promptpotter.domain.command_kinds import MINT_FRESH
@@ -24,7 +25,6 @@ from promptpotter.domain.cycle_state import RESOLVED_RUN, STANDING_ROSTER, Cycle
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.l4.cells import InnerCells, Seat
-from promptpotter.domain.paired_reading import instrument_of
 from promptpotter.domain.phases import SELF_PAUSE_CAUSE, StopOutcome, stop_reason_outcome
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
 from promptpotter.domain.pipeline_params import PipelineParams
@@ -63,6 +63,18 @@ def drawn_bank(stores: Stores, drawn: PartitionRecord, *, held: Bank | None = No
             next_acts=(MINT_FRESH,),
         )
     return bank.stating(stated)
+
+
+def questions_read(stores: Stores, dataset: RunnableDefinition) -> frozenset[str]:
+    """THE reading of what a search has read: what any act here filed as read, its campaign deleted since or not
+    (`TenantDatasetStore.file_questions`), what *dataset*'s starting prompt quotes, and every row a search scored."""
+    read = {row.question_key for row in quoted_rows(stores, dataset)}
+    for entry in stores.archive.list_all():
+        bank = stores.tenant_datasets.bank(entry.dataset_hash)
+        held = {row.key: row for row in bank.samples} if bank else {}
+        for cell in (a.cell for a in stores.archive.population(entry) if a.role != MeasurementRole.BENCH):
+            read.add(held.get(cell.sample_key, Sample(id=0, query=cell.query, ground_truth=None)).question_key)
+    return stores.tenant_datasets.questions_filed() | read
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -153,12 +165,12 @@ class Launch:
     def measured_dataset(self) -> str:
         return self.dataset.name
 
+    @property
+    def dataset_said(self) -> str:
+        return versioned(self.store, self.dataset.name, self.bank.dataset_hash)
+
     def max_pass_rows(self, kind: MeasurementRole) -> int:
         return MAX_SEAT_BENCH_ROWS if self.seat is not None and kind is MeasurementRole.BENCH else MAX_PASS_ROWS
-
-    @property
-    def instrument_id(self) -> str:
-        return instrument_of(self.bank.dataset_hash, self.pipeline_params.keyed_by(self.cell_identity))
 
 
 @dataclass(frozen=True, kw_only=True)

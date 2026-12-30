@@ -18,7 +18,7 @@ import { SpendBuckets } from "@/components/shell/SpendBuckets";
 import type { HierarchyCampaign, Figure as FigureType } from "@/lib/api/types";
 import { BRAND } from "@/lib/brand";
 import { cx } from "@/lib/cx";
-import { tagValue, type FigureKey } from "@/lib/derivations";
+import { tagLabel, type FigureKey } from "@/lib/derivations";
 import { fmtAgo } from "@/lib/format";
 import { useWeighables } from "@/lib/hooks/useConnector";
 import { useServedCriterion } from "@/lib/hooks/useServedCriterion";
@@ -46,9 +46,10 @@ export function RunMasthead() {
   const checkin = useCheckin();
   const { running } = useRegistry();
   const listing = useViewedListing();
+  const cycle = useViewedCycle();
   // A run's is its viewed leaf's; a check-in's, its unstarted campaign's.
-  const dataset = viewed ? viewed.dataset : tagValue(listing, "dataset");
-  const runsWith = useViewedCycle()?.facts.runs_with ?? null;
+  const dataset = tagLabel(viewed ? cycle : listing, "dataset") ?? viewed?.dataset;
+  const runsWith = cycle?.facts.runs_with ?? null;
   return (
     <header className={cx("run-header", listing === null && viewed === null && "is-bare")}>
       <div className="run-header-inner">

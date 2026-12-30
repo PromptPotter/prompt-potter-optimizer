@@ -10,6 +10,7 @@ from promptpotter.application.bench.fork import binding_run_limits
 from promptpotter.application.bench.line import cycle_bench
 from promptpotter.application.command_reading import by_hand
 from promptpotter.application.datasets.draft_campaign import owned_drafts
+from promptpotter.application.datasets.loaders import versioned
 from promptpotter.application.initialization.roots import root_name, row_name, stands_in
 from promptpotter.application.jobs.launcher.admission import admissions, launch_ask, open_jobs
 from promptpotter.application.jobs.registry import JobRegistry
@@ -38,7 +39,7 @@ from promptpotter.domain.campaign import (
     ListingLifecycle,
 )
 from promptpotter.domain.campaign_config import CampaignConfig
-from promptpotter.domain.checkin_draft import DraftFile, ForkBasis
+from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, ForkBasis
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.command_payloads import Act, Asked, DeleteCampaignPayload, HeldOutPayload
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus, supersede_walk
@@ -305,7 +306,7 @@ def cycle_entry(
     cap = (None if runs_with is None else runs_with.budget_rounds) if limits is None else limits.budget.rounds
     mint, task, label, spawn = cycle_shape(stores, inside, campaign, hop, index)
     tags = [
-        HierarchyTag(kind="dataset", value=campaign.dataset_name, label=campaign.dataset_name),
+        _dataset_tag(stores, campaign.dataset_name, campaign.declaration.spec.dataset_hash),
         HierarchyTag(kind="mint", value=mint, label=CYCLE_MINT_INFO[mint].word),
     ]
     if supersede.ahead:
@@ -358,8 +359,12 @@ def cycle_entry(
     )
 
 
+def _dataset_tag(stores: Stores, name: str, drew: str | None = None) -> HierarchyTag:
+    return HierarchyTag(kind="dataset", value=name, label=versioned(stores, name, drew))
+
+
 def _campaign_tags(stores: Stores, campaign: Campaign, runs_with: CampaignRunsWith | None) -> list[HierarchyTag]:
-    tags = [HierarchyTag(kind="dataset", value=campaign.dataset_name, label=campaign.dataset_name)]
+    tags = [_dataset_tag(stores, campaign.dataset_name, campaign.declaration.spec.dataset_hash)]
     if runs_with is not None:
         tags.append(HierarchyTag(kind="optimizer", value=runs_with.optimizer, label=runs_with.optimizer))
         tags.extend(HierarchyTag(kind="vendor", value=v.vendor, label=v.vendor) for v in runs_with.vendors)
@@ -494,7 +499,10 @@ def unstarted_entry(stores: Stores, draft: DraftFile) -> UnstartedCampaign:
         parent=None,
         label=draft.slug,
         tags=[
-            HierarchyTag(kind="dataset", value=dataset, label=dataset),
+            # A start takes the newest version; a fork keeps its campaign's, whose own entry says it.
+            _dataset_tag(stores, dataset)
+            if isinstance(draft.basis, DatasetBasis)
+            else HierarchyTag(kind="dataset", value=dataset, label=dataset),
             HierarchyTag(kind="lifecycle", value="unstarted", label=said),
         ],
         figures=[_spend_figure(stores, "spend_lifetime", "Spent", spent)],

@@ -23,7 +23,6 @@ def member_rows(
     address: MemberAddress | None = None,
     scope: RoleScope = RoleScope.DECISION,
     instrument_id: str = "i",
-    dataset_hash: str | None = "d",
     cell_set_id: str | None = None,
 ) -> MemberRows:
     """*rows* keyed by slot, each re-keyed onto its *bank* sample."""
@@ -39,7 +38,6 @@ def member_rows(
         cut=False,
         scope=scope,
         instrument_id=instrument_id,
-        dataset_hash=dataset_hash,
         cell_set_id=cell_set_id,
     )
 
@@ -54,14 +52,13 @@ def _read_pair(a: MemberRows, b: MemberRows, panel: list[Sample], **asked: Any) 
         "cells": [s.key for s in panel],
         "measurands": [hit],
     }
-    pairs = RoundPairs(path=(), instrument_id="i", dataset_hash="d", measurands=())
+    pairs = RoundPairs(path=(), instrument_id="i", measurands=())
     return pairs.read(a, b, **(read_under | asked))
 
 
 _PAIRS = RoundPairs(
     path=(CycleHop(campaign_id="camp", cycle_id="cyc"),),
     instrument_id="bank",
-    dataset_hash="ds",
     measurands=(
         Measurand(kind=MeasurandKind.GRADE, key="fitness", parts=parts_under("fitness"), binary=True, unit="rate"),
     ),

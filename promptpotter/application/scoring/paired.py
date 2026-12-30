@@ -66,7 +66,6 @@ class MemberRows:
     cut: bool
     scope: RoleScope
     instrument_id: str
-    dataset_hash: str | None
     # ``None`` where it holds whatever it measured.
     cell_set_id: str | None
 
@@ -79,12 +78,11 @@ def fresh_cells(sheet: CellSheet) -> int:
 
 
 class RoundPairs(FrozenModel):
-    """What every pair one read makes shares (bank ``None`` where none is checked; measurands fitness first). A pair
-    is read in its members' scope: a bench pass's, else decision, else a report read's."""
+    """What every pair one read makes shares, its measurands fitness first. A pair is read in its members' scope: a bench
+    pass's, else decision, else a report read's."""
 
     path: tuple[CycleHop, ...]
     instrument_id: str
-    dataset_hash: str | None
     measurands: tuple[Measurand, ...]
 
     def member(
@@ -105,7 +103,6 @@ class RoundPairs(FrozenModel):
             cut=cut,
             scope=RoleScope.DECISION if report is None else RoleScope.REPORT,
             instrument_id=self.instrument_id,
-            dataset_hash=self.dataset_hash,
             cell_set_id=None,
         )
 
@@ -128,7 +125,7 @@ class RoundPairs(FrozenModel):
         held_a, held_b = a.by_key(), b.by_key()
         basis = CellSetBasis.MASKED if masked else CellSetBasis.INCIDENTAL if cells is None else CellSetBasis.DECLARED
         keys = held_a.keys() & held_b.keys() if cells is None else set(cells)
-        named = CellSet.of(cell_set, basis, keys, dataset_hash=self.dataset_hash)
+        named = CellSet.of(cell_set, basis, keys)
 
         read_a = {k: values_a[0].get(k) for k in keys & held_a.keys()}
         read_b = {k: values_b[0].get(k) for k in keys & held_b.keys()}
@@ -138,19 +135,13 @@ class RoundPairs(FrozenModel):
         member_b = _member(b, read_b)
 
         def absent(state: UnreadState) -> PairedReading:
-            return UnreadPair(
-                state=state, a=member_a, b=member_b, cell_set=named, scope=scope, instrument_id=self.instrument_id
-            )
+            return UnreadPair(state=state, a=member_a, b=member_b, cell_set=named, scope=scope)
 
         members = (a, b)
         if any(m.scope is not scope for m in members):
             return absent(ReadingState.SCOPE_DIFFERS)
         if any(m.instrument_id != self.instrument_id for m in members):
             return absent(ReadingState.INSTRUMENT_DIFFERS)
-        if self.dataset_hash is not None and any(
-            m.dataset_hash is not None and m.dataset_hash != self.dataset_hash for m in members
-        ):
-            return absent(ReadingState.DATASET_DIFFERS)
         # A member holding no cell was graded under nothing, and differs from no measurand.
         if any(m.sheet and not reads_as_filed(m.sheet.evaluator, asked) for m in members for asked in measurands):
             return absent(ReadingState.MEASURAND_DIFFERS)
@@ -188,7 +179,6 @@ class RoundPairs(FrozenModel):
             a=member_a,
             b=member_b,
             cell_set=named,
-            instrument_id=self.instrument_id,
             scope=scope,
             coverage=Coverage(
                 state=(
