@@ -45,10 +45,10 @@ export function connectionSaid(failure: ReadFailure | null, of: FailureOf, lost:
     return {
       key: "address_gone",
       tone: "attention",
-      label: "This campaign no longer exists",
+      label: "Nothing stands at this address",
       value: null,
       sub: "what a deleted campaign measured stays in the archive",
-      detail: `It was deleted, or its store was reset.${of === "followed" ? "" : " Returning to the active run."}`,
+      detail: `It was deleted, its store was reset, or the address is not a run's.${of === "followed" ? "" : " Returning to the active run."}`,
     };
   }
   const row = { key: "connection_lost", tone: "danger", value: null, sub: null } as const;

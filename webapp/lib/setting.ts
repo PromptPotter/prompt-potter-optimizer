@@ -1,4 +1,4 @@
-import { CAP_AXIS_INFO, type CapAxis, type CapAxisInfo, type NodeConfigParam } from "@/lib/api/types";
+import { CAP_AXIS_INFO, type CapAxis, type NodeConfigParam } from "@/lib/api/types";
 
 // What a typed-in value is, as its served row says. The wire carries `scale` times what is typed.
 type Bounds = "integer" | "options" | "minimum" | "exclusive_minimum" | "maximum" | "exclusive_maximum";
@@ -12,12 +12,6 @@ export function isCapAxis(key: string): key is CapAxis {
 }
 
 export const capSetting = (axis: CapAxis): Setting => ({ kind: "number", ...CAP_AXIS_INFO[axis] });
-
-// A cap's wire value as an operator types it: in the axis's unit, one of it singular.
-export function capText(axis: Pick<CapAxisInfo, "unit" | "scale">, value: number): string {
-  const n = value / axis.scale;
-  return `${n} ${n === 1 ? axis.unit.replace(/s$/, "") : axis.unit}`;
-}
 
 // *value* as its box shows it, a structure laid by *indent*.
 export function settingText({ scale = 1 }: Setting, value: unknown, indent = 1): string {

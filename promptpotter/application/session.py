@@ -287,7 +287,7 @@ def run_stop_record(
             cause = SELF_PAUSE_CAUSE.get(end.reason, cause)
         else:
             cause, detail = asked
-    return RunPhaseRecord.stop(end.reason, cause=cause, detail=detail, spend=spend)
+    return RunPhaseRecord.stop(end.reason, cause=cause, detail=detail, next_step=end.next_step, spend=spend)
 
 
 @dataclass(frozen=True)
