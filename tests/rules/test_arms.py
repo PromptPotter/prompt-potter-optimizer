@@ -1,13 +1,13 @@
-"""`domain/arm_reading.py::sent_nothing`: whether an arm sent nothing, off the launch lines
-`domain/dashboard_rows.py::ArmSends` counts unanswered replayed, and the bill it serves on that (`DashboardCandidate.bill`)."""
+"""`domain/arm_reading.py::sent_nothing` off an arm's launch lines, and the bill served on it (`DashboardCandidate.bill`)."""
 
 from factories import LABEL_PARTS, arm_fold_of, arm_state
 
 from promptpotter.domain.arm_reading import ArmSamples, sent_nothing
 from promptpotter.domain.arms import ArmPosition
 from promptpotter.domain.bench import BenchReading, OwnLevel
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.dashboard_rows import ArmSends, Check, DashboardCandidate, LaunchedCell
-from promptpotter.domain.paired_reading import ArmKey, ArmName, ReadingState, UnreadPair
+from promptpotter.domain.paired_reading import ArmName, ReadingState, UnreadPair
 from promptpotter.domain.round import Round
 from promptpotter.domain.spend import Bills, LineKey, Spend
 from promptpotter.domain.verification import VerifyReading
@@ -16,8 +16,7 @@ from promptpotter.shared.measurement_context import MeasurementRole
 _ARM = ArmKey("a")
 _OWN: LaunchedCell = (1, _ARM, MeasurementRole.PANEL, 3)
 _VERIFY: LaunchedCell = (1, _ARM, MeasurementRole.VERIFY, 3)
-# A launch line as the dashboard's fold reads it: its cell launched, its row scored (read cached or not), or the
-# next launch wired.
+# A launch line as the dashboard's fold reads it: a cell launched, a row scored (cached or not), a launch wired.
 type _Line = tuple[str, LaunchedCell | None, bool]
 _WIRED: _Line = ("wired", None, False)
 
@@ -68,7 +67,6 @@ def test_an_arm_sent_nothing_only_on_its_whole_known_walk_every_cell_replayed_an
         ("one fresh cell: cached == scored", walk(2, 1, 2), replayed, False, False),
         ("a fresh caught-up cell: cached == scored", walk(3, 2, 2), replayed, False, False),
         ("a pass graded it: not graded", whole, replayed, True, False),
-        # A launch line no replayed row of its cell answered in its own launch may have sent.
         ("a fresh cell", whole, [_started(), _scored(False)], False, False),
         ("taken fresh, re-read by the resume", whole, [_started(), _scored(False), _WIRED, *replayed], False, False),
         ("sent ahead and banked, replayed by the resume", whole, [_started(), _WIRED, *replayed], False, False),

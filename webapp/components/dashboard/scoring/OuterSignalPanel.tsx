@@ -10,8 +10,9 @@ import {
 } from "@/lib/api/types";
 import { Badge, EstimateText, PlotRows, Term, type PlotRow } from "@/components/ui";
 import { cx } from "@/lib/cx";
-import { paddedDomain, readPaired } from "@/lib/derivations";
+import { readPaired } from "@/lib/derivations";
 import { fmtLogits, sideTone } from "@/lib/format";
+import { paddedDomain } from "@/lib/plot-axis";
 
 type Crown = {
   round: number;

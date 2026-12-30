@@ -86,14 +86,15 @@ from promptpotter.infrastructure.run_state import producer_stamps
 from promptpotter.infrastructure.store.account_spend import campaign_spend, spent_under
 from promptpotter.infrastructure.store.campaign_store import CampaignWalk
 from promptpotter.infrastructure.store.dataset_access import definition_names, definition_places, resolve_dataset
-from promptpotter.infrastructure.store.io import GROWN_FILES, STAMP_FILE, file_sig
+from promptpotter.infrastructure.store.io import GROWN_FILES, STAMP_FILE, WORKSPACE_STATE_DIR, file_sig
 from promptpotter.infrastructure.store.layout import (
     campaign_cycle_dirs,
     campaign_root_dir_for,
     campaigns_root_dir_for,
     dataset_of_campaign_id,
+    drafts_root_dir_for,
 )
-from promptpotter.infrastructure.store.read_model import derived
+from promptpotter.infrastructure.store.lines import derived
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import BadRequestError, DatasetAccessError
 
@@ -654,7 +655,7 @@ class StoreSubject(NamedTuple):
 
 
 def store_subject(stores: Stores, campaign_id: str | None = None) -> StoreSubject:
-    exhibit, inside = stores.account.reaches is not None, stores.campaigns.inside
+    exhibit, inside = stores.campaigns.reaches is not None, stores.campaigns.inside
     return StoreSubject(exhibit, inside, None if exhibit and not inside else campaign_id)
 
 
@@ -662,7 +663,7 @@ def store_logs(stores: Stores, campaign_id: str | None = None) -> FoldedLogs:
     """What the store's writers stamp: *campaign_id* alone, or the one a follower's store reaches, by its stamp and its
     cycles' `io.py::GROWN_FILES`; else every campaign, the workspace's files and the archive home it reads."""
     subject = store_subject(stores, campaign_id)
-    if one := campaign_id or (None if subject.inside else stores.account.reaches):
+    if one := campaign_id or (None if subject.inside else stores.campaigns.reaches):
         root = campaign_root_dir_for(stores.base_dir, one)
         grown = (cycle / name for cycle in campaign_cycle_dirs(root) for name in GROWN_FILES)
         return FoldedLogs((subject,), (root / STAMP_FILE, *grown))
@@ -717,7 +718,8 @@ def store_version(stores: Stores, campaign_id: str | None = None) -> FoldedLogs:
     named = definition_logs(stores, {dataset_of_campaign_id(cid) for cid in held})
     own = FoldedLogs.of((store_logs(stores, campaign_id), FoldedLogs((), unmarked=(*opened,)), *producers, named))
     marks = stores.jobs_dir / BOX_LOG_FILE, stores.charges.path
-    sig = own.version, FoldedLogs((), (stores.account_state_dir / STAMP_FILE, stores.api_keys.path)).version
+    filed = stores.account_dir / WORKSPACE_STATE_DIR / STAMP_FILE
+    sig = own.version, FoldedLogs((), (filed, stores.api_keys.path)).version
     key = "charged", stores.base_dir, campaign_id, filable(stores.identity)
     charged = derived(key, partial(_charged, stores, campaign_id, sig), of=marks, sig=sig)
     return FoldedLogs.of((own, FoldedLogs((), unmarked=(charged,), marks=marks)))
@@ -730,7 +732,7 @@ def _charged(stores: Stores, campaign_id: str | None, own: object) -> object:
     if campaigns.inner:
         root = stores.base_dir if campaign_id is None else campaign_root_dir_for(stores.base_dir, campaign_id)
         return spent_under(stores.charges, root)
-    if (one := campaign_id or stores.account.reaches) is None:
+    if (one := campaign_id or stores.campaigns.reaches) is None:
         return None
     try:
         campaign, hops = campaigns.campaign(one), campaigns.campaign_cycle_hops(one)
@@ -746,18 +748,19 @@ def _charged(stores: Stores, campaign_id: str | None, own: object) -> object:
 def account_version(stores: Stores) -> FoldedLogs:
     """The `account` subject's: what the account filed (its command log and workspace state), its drafts, the files a
     sign-in or the host writes for it, the host's bulletins and the install's price and model lists; each definition it
-    is offered, its own and the install's, and the host's catalogue and manifests, which a hand edits. Its charges are
-    `money_version`'s, so a run moves none. A store reaching one campaign holds none of it (`Stores.holds_account`): it
-    names its reader's, whose switch decides that it is read at all."""
-    if not stores.holds_account:
+    is offered, its own and the install's, and the host's catalogue and manifests, which a hand edits. Of its charge book
+    the coupon alone: the rest is `money_version`'s, so a run moves none. A store reaching one campaign holds none of it: it names its
+    reader's, whose switch decides that it is read at all."""
+    if stores.campaigns.reaches is not None:
         return FoldedLogs((ACCOUNT_SUBJECT,))
     install = stores.root.install_datasets_root
     offered = {*stores.tenant_datasets.list_slugs(), *(definition_names(install) if install.is_dir() else ())}
-    stamps = (stores.account_state_dir / STAMP_FILE, stores.account_drafts_dir / STAMP_FILE)
-    told = (stores.users.path, stores.grant.path, stores.api_keys.path, IdentityPaths(stores.projects_root).bulletins)
-    home = stores.root.home
+    tree = stores.account_dir
+    stamps = (tree / WORKSPACE_STATE_DIR / STAMP_FILE, drafts_root_dir_for(tree) / STAMP_FILE)
+    told = (stores.users.path, stores.api_keys.path, IdentityPaths(stores.projects_root).bulletins)
+    home, book = stores.root.home, stores.charges
     lists = (*sorted(home.glob("*.json")), host_catalogue(home), *manifest_files(stores.root))
-    own = FoldedLogs((ACCOUNT_SUBJECT,), (*stamps, *told, *lists))
+    own = FoldedLogs((ACCOUNT_SUBJECT,), (*stamps, *told, *lists), unmarked=(book.folded.granted,), marks=(book.path,))
     return FoldedLogs.of((own, definition_logs(stores, offered)))
 
 

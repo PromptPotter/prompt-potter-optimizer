@@ -16,8 +16,8 @@ import { fmtLogits, PLACEHOLDER } from "@/lib/format";
 import { fitnessStyle } from "@/lib/derivations";
 import { useCells, useCellsSubject, type CellsPreset } from "@/lib/hooks/useCells";
 import { shownData } from "@/lib/hooks/useRead";
-import { setViewState, useViewState, type SubjectView } from "@/lib/state/view-state";
-import { keyView, openView } from "@/lib/state/workspace";
+import { setViewState, useFlipped, useViewState, type SubjectView } from "@/lib/state/view-state";
+import { keyView, NONE_VIEWED, openView } from "@/lib/state/workspace";
 import {
   Chip,
   DataTable,
@@ -32,7 +32,6 @@ import {
   SideDock,
   ToolbarSpacer,
   tableItems,
-  useRowFlips,
   type Column,
   type MatrixCell,
   type RowGroup,
@@ -181,8 +180,8 @@ export function MeasurementsPane({ preset = {}, keyed }: { preset?: Measurements
   // Prev and next step over the rows the table draws: a folded group's are not among them.
   const records = groups ? { groups } : { rows: cells };
   const expandedByDefault = by !== "sample";
-  const { flipped } = useRowFlips(subject);
-  const walk = tableItems(records, cellId, flipped, expandedByDefault).flatMap((it) => (it.kind === "row" ? [it.row] : []));
+  const flips = useFlipped(subject);
+  const walk = tableItems(records, cellId, flips.flipped,expandedByDefault).flatMap((it) => (it.kind === "row" ? [it.row] : []));
   const openIdx = cell === null ? -1 : walk.findIndex((c) => c.answer === cell);
   const opened = openIdx >= 0 ? walk[openIdx]! : null;
 
@@ -312,7 +311,7 @@ export function MeasurementsPane({ preset = {}, keyed }: { preset?: Measurements
   };
 
   return (
-    <Pane toolbar={toolbar} detail={detail} read={read} subject="the measurements">
+    <Pane toolbar={toolbar} detail={detail} read={read} subject="the measurements" unasked={NONE_VIEWED}>
       <div className="ms-body">
         <p className="text-dim-sm">{summary}</p>
         {by === "matrix" ? (
@@ -339,7 +338,7 @@ export function MeasurementsPane({ preset = {}, keyed }: { preset?: Measurements
             ariaLabel="Measured cells"
             columns={columns}
             {...records}
-            subject={subject}
+            flips={flips}
             rowCount={body?.total_measurements}
             getRowId={cellId}
             activeRowId={opened && cellId(opened)}

@@ -20,9 +20,10 @@ from pydantic import (
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
-from promptpotter.domain.paired_reading import ArmKey, level_text
 from promptpotter.domain.strict_model import FrozenModel, NonNegativeWireFloat, PositiveWireFloat, WireInt
+from promptpotter.domain.units import level_text
 from promptpotter.domain.wire_record import FLAT, WireRecord
 from promptpotter.shared.measurement_context import MeasurementRole
 from promptpotter.shared.worded import Worded
@@ -196,6 +197,7 @@ if set(SPEND_KIND_LABELS) != set(get_args(TokenUsageKind.__value__)):
 # names it.
 KeySource = str
 HOST: KeySource = "host"
+_HOSTS_OWN = "your key"
 
 
 def draws_coupon(paid_by: KeySource | None) -> bool:
@@ -209,10 +211,11 @@ def key_said(key: KeySource) -> str:
 
 
 def keys_unnamed[M: BaseModel](row: M) -> M:
-    """A served *row* as a follower of the account reads it: `key_said`'s own keys by no name."""
+    """A served *row* as a follower of the account reads it: `key_said`'s own keys by no name, the host's as the host's."""
     texts = {at: text for at in ("label", "sub", "detail") if (text := getattr(row, at, None))}
     own = re.compile(r"\bown key [a-z]+(/[A-Za-z0-9._-]+)?")
-    return row.model_copy(update={at: own.sub("an own key", text) for at, text in texts.items()})
+    said = {at: own.sub("an own key", text).replace(_HOSTS_OWN, "host key") for at, text in texts.items()}
+    return row.model_copy(update=said)
 
 
 def key_provider(key: str) -> str:

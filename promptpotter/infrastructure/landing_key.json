@@ -45,7 +45,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_landing_key.py`.",
-  "key": "836fdc19af0d2036",
+  "key": "f69af862372ddb55",
   "kinds": {
     "account opening lock": "7389225e5e11d2f3",
     "admission lock": "18e16ac73a615ae6",
@@ -63,7 +63,7 @@
     "blocklist": "6c8529362a920cd0",
     "blocklist audit": "6baeb2c915770b07",
     "box log": "a7f7915fdefd1aa1",
-    "bulletins": "b1bd3dac7ca7091d",
+    "bulletins": "ef6efcbd666bdb0b",
     "campaign manifest": "9df15a04142f8ce0",
     "charges": "634ec0d79dab106e",
     "check-in manifest": "f374f1150608eab8",
@@ -99,7 +99,6 @@
     "environment": "a1cf1ca3ebb3b57c",
     "evaluator_reuse": "7bb47b4210a514e8",
     "free tier": "caa324c19731d329",
-    "grant": "4fb8305ca7d698f3",
     "grants": "eda992fccb5e3d1d",
     "grants audit": "b13881578a346ef9",
     "kept folds": "618fbeaccc5b60d2",
@@ -117,6 +116,7 @@
     "optimizer_reuse": "4d00d665d581bc65",
     "producer lock": "4985c772892e97db",
     "readout pointer": "90f9b7ff4e9a399f",
+    "restated coupon": "def47c7e99d1960a",
     "route ceilings": "fe90f74098d582d7",
     "ruler": "48e56c6c3cf01daa",
     "session": "8f28103e4e077cb2",

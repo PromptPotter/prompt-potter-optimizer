@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any, ClassVar
 
 from promptpotter.domain.ruler import RulerFold, RulerOwn, RulerReach, RulerRow, RulerScope
-from promptpotter.infrastructure.store.read_model import Log, line_view, model_line
+from promptpotter.infrastructure.store.lines import Log, line_view, model_line
 from promptpotter.shared.errors import FileKind
 
 RULER_FILE = "ruler.jsonl"

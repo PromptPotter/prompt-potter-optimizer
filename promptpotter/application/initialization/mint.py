@@ -71,12 +71,12 @@ from promptpotter.domain.checkin_draft import DraftFile, UploadBasis
 from promptpotter.domain.command_events import CampaignRootRecord, CommandLanded, draft_subject
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.cycle_config import CycleConfig, LaidSpan
-from promptpotter.domain.cycle_paths import CycleHop, Subject, validate_path_component
+from promptpotter.domain.cycle_paths import ArmKey, CycleHop, Subject, validate_path_component
 from promptpotter.domain.cycle_state import LAUNCH_WIRING, RESOLVED_RUN
 from promptpotter.domain.draft_edit import RootStart
 from promptpotter.domain.layer_fold import Layer, patch_between
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
-from promptpotter.domain.paired_reading import ArmKey, RoundArm
+from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.pipeline_params import CellIdentity, laid_calls, moved_leaves
 from promptpotter.domain.pipeline_schema import KeyLock, closing
 from promptpotter.domain.pool import BlockPool, DemoPool

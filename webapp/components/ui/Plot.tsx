@@ -3,17 +3,16 @@ import { cx } from "@/lib/cx";
 import { cssPct } from "@/lib/format";
 import { useWidth } from "@/lib/hooks/useWidth";
 import {
+  bandEdges,
   domainTicks,
   labelStep,
-  roundBand,
-  roundLabel,
   slotAt,
   unclutteredLabels,
   unitDomain,
   type LabelBox,
   type PlotAxis,
   type PlotDomain,
-} from "@/lib/derivations";
+} from "@/lib/plot-axis";
 import { HoverCard } from "./HoverCard";
 import { ownPress } from "./press";
 import s from "./Plot.module.css";
@@ -27,8 +26,8 @@ export interface PlotSeries<U extends string = string> {
   // A `var(--token)` reference, never a resolved colour: a theme change re-inks with no render.
   ink: string;
   unit: U;
-  // `round`: one value per `axis.rounds` row, drawn across its round's band.
-  grain: "slot" | "round";
+  // `band`: one value per `axis.bands` row, drawn across it.
+  grain: "slot" | "band";
   mark: "bar" | "stack" | "line" | "point";
   // A null draws blank, never 0: no reading is not a reading of nothing.
   values: readonly (number | null)[];
@@ -37,7 +36,7 @@ export interface PlotSeries<U extends string = string> {
   // A point: filled or open. A line: dashed, and then it wears no dots.
   filled?: boolean | undefined;
   dashed?: boolean | undefined;
-  // A bar drawn as its outline: a round's own beside its slots' bars, never mistaken for one of them.
+  // A bar drawn as its outline: a band's own beside its slots' bars, never mistaken for one of them.
   outline?: boolean | undefined;
   // A value read on fewer rows than its panel holds draws an open hexagon.
   hollow?: readonly boolean[] | undefined;
@@ -48,7 +47,7 @@ export interface PlotSeries<U extends string = string> {
 export interface PlotStop {
   key: string;
   x: number;
-  // A stop of its round's band (a dot), not of one slot (a tick).
+  // A stop of a whole band (a dot), not of one slot (a tick).
   band?: boolean | undefined;
   tone?: string | undefined;
   quiet?: boolean | undefined;
@@ -62,10 +61,10 @@ export interface PlotLane {
   control?: ReactNode | undefined;
   series?: readonly PlotSeries[] | undefined;
   domains?: Readonly<Record<string, PlotDomain>> | undefined;
-  // Over a series lane: a count over each slot, the crowned slot, the slots still measuring, and
-  // the slot a danger rule is drawn before.
+  // Over a series lane: a count over each slot, the one slot marked with a glyph, the slots still
+  // measuring, and the slot a danger rule is drawn before.
   captions?: readonly (string | null)[] | undefined;
-  crown?: number | null | undefined;
+  badge?: { slot: number; text: string } | null | undefined;
   pulse?: readonly number[] | undefined;
   rule?: number | null | undefined;
   axisLabels?: boolean | undefined;
@@ -99,7 +98,6 @@ const UNMEASURED_PX = 320;
 const NOMINAL_H_PX = 180;
 const CH_PX = 6.6;
 const LABEL_GAP = 6;
-export const CROWN = "♛";
 const KEYS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, Home: -Infinity, End: Infinity };
 
 const ink = (ref: string) => ({ "--ink": ref }) as CSSProperties;
@@ -114,11 +112,11 @@ interface Frame {
 
 const yOf = ({ domain: [d0, d1] }: Frame, v: number) => 1 - (v - d0) / (d1 - d0);
 
-// Where a series' i-th value sits: its slot, or its round's band.
+// Where a series' i-th value sits: its slot, or its band.
 function span(f: Frame, sr: PlotSeries, i: number): readonly [number, number] | null {
   if (sr.grain === "slot") return [i * f.axis.step, (i + 1) * f.axis.step];
-  const round = f.axis.rounds[i];
-  return round ? roundBand(f.axis, round) : null;
+  const band = f.axis.bands[i];
+  return band ? bandEdges(f.axis, band) : null;
 }
 
 const rect = (x0: number, x1: number, y0: number, y1: number) =>
@@ -311,8 +309,8 @@ function Decorations({ f, lane, series, dense }: { f: Frame; lane: PlotLane; ser
     const w = text.length * CH_PX;
     captions.push({ text, className, i, dy, rank, w, h: 11, x: x * f.widthPx, y: yOf(f, top) * NOMINAL_H_PX + dy });
   };
-  // The crown alone: a lift names its floor (I8), which the reading below the lanes does.
-  if (lane.crown != null) caption(lane.crown, CROWN, 0, lane.captions?.[lane.crown] != null ? -15 : -4, s.crown);
+  const { badge } = lane;
+  if (badge) caption(badge.slot, badge.text, 0, lane.captions?.[badge.slot] != null ? -15 : -4, s.badge);
   if (room) lane.captions?.forEach((text, i) => text != null && caption(i, text, 1, -4));
   const shown = unclutteredLabels(captions, 1);
   return (
@@ -347,26 +345,6 @@ function Decorations({ f, lane, series, dense }: { f: Frame; lane: PlotLane; ser
   );
 }
 
-// A tree's descent on the axis: each link a beam at its row and the stubs that reach it.
-export function PlotLinks({
-  beams,
-  stubs,
-}: {
-  beams: readonly { key: string; x1f: number; x2f: number; y: number; variant: string }[];
-  stubs: readonly { xf: number; y1: number; y2: number; variant: string }[];
-}) {
-  return (
-    <>
-      {beams.map((b) => (
-        <line key={b.key} className={cx(s.link, s[b.variant])} x1={cssPct(b.x1f)} y1={b.y} x2={cssPct(b.x2f)} y2={b.y} />
-      ))}
-      {stubs.map((t, i) => (
-        <line key={i} className={cx(s.link, s[t.variant])} x1={cssPct(t.xf)} y1={t.y1} x2={cssPct(t.xf)} y2={t.y2} />
-      ))}
-    </>
-  );
-}
-
 const TICK_LANE_PX = 44;
 
 function Ticks({ lane, at }: { lane: PlotLane; at: number | null }) {
@@ -387,11 +365,11 @@ function Ticks({ lane, at }: { lane: PlotLane; at: number | null }) {
 }
 
 function AxisLabels({ axis, widthPx }: { axis: PlotAxis; widthPx: number }) {
-  // A round is labelled under its middle; a slot of no round under itself.
+  // A band is labelled under its middle; a slot of none under itself.
   const labels = [
-    ...axis.rounds.map((r) => ({ x: (roundBand(axis, r)[0] + roundBand(axis, r)[1]) / 2, text: roundLabel(r.round), ordinal: r.round })),
-    // Slots of no round thin by their place: every k-th is labelled.
-    ...axis.slots.flatMap((slot, i) => (slot.round === null ? [{ x: axis.centers[i]!, text: slot.label, ordinal: axis.rounds.length > 0 ? 0 : i }] : [])),
+    ...axis.bands.map((b) => ({ x: (bandEdges(axis, b)[0] + bandEdges(axis, b)[1]) / 2, text: b.label, ordinal: b.band })),
+    // Slots of no band thin by their place: every k-th is labelled.
+    ...axis.slots.flatMap((slot, i) => (slot.band == null ? [{ x: axis.centers[i]!, text: slot.label, ordinal: axis.bands.length > 0 ? 0 : i }] : [])),
   ].sort((a, b) => a.x - b.x);
   const step = labelStep(labels.map((l) => ({ x: l.x * widthPx, w: l.text.length * CH_PX, ordinal: l.ordinal })), LABEL_GAP);
   return (

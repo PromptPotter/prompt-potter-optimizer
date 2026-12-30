@@ -1,7 +1,6 @@
 """The data root's row vocabulary, below every store, so a layout declares its files as rows (`data_root.py::KINDS`)."""
 
 import functools
-import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum
@@ -20,6 +19,7 @@ from promptpotter.infrastructure.store.io import (
     keyed_hold,
     write_lock_name,
 )
+from promptpotter.infrastructure.store.lines import RECORD_TYPE
 from promptpotter.shared.worded import Worded
 
 
@@ -76,9 +76,6 @@ type Shape = TypeAdapter[Any] | Parsed | Opaque | FoldedLines
 
 HELD = Opaque("a lock or marker its process holds, never parsed")
 FOR_A_PERSON = Opaque("written for a person to read, never read back")
-
-# Any JSON spacing: a line rewritten through `io.write_jsonl` is as readable as the appender's compact one.
-RECORD_TYPE = re.compile(rb'"record_type"\s*:\s*"([^"]+)"')
 
 
 def ledger_line(raw: bytes) -> CycleRecord:

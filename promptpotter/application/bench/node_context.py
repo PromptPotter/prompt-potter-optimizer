@@ -55,6 +55,7 @@ from promptpotter.domain.arms import (
 )
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.connector import MeasuredUnit
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.cycle_state import StandingRounds
 from promptpotter.domain.evaluator import PartReading
 from promptpotter.domain.failures import RuntimeFailure, ValidationFailure, ValidationReason
@@ -73,7 +74,7 @@ from promptpotter.domain.opt_search_point import (
 from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
 from promptpotter.domain.optimizer_template import FilledPrompt, OptimizerPromptTemplate
 from promptpotter.domain.origin_panel import OverlapReading
-from promptpotter.domain.paired_reading import ArmKey, CellSetName, PairedReading, ReadPair, RoundArm
+from promptpotter.domain.paired_reading import CellSetName, PairedReading, ReadPair, RoundArm
 from promptpotter.domain.phase_acts import CellFormula, FitnessFact, StepClosed, StepOpened, fold_fitness
 from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema
 from promptpotter.domain.pool import DemoPool, PoolEntry

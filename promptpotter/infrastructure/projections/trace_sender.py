@@ -16,15 +16,16 @@ from promptpotter.config.settings import settings
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.rounds import RoundEnteredRecord
 from promptpotter.domain.records.run_phase import Running, RunPhaseRecord
-from promptpotter.infrastructure.identity.accounts import is_host_account
 from promptpotter.infrastructure.projections.run_trace import traces_of
 from promptpotter.infrastructure.projections.trace_viewers import Langfuse, Mlflow, Viewer
 from promptpotter.infrastructure.store.io import KeyedLocks, read_json_tolerant, write_json
-from promptpotter.infrastructure.store.layout import CycleLayout, in_inner_tree
+from promptpotter.infrastructure.store.layout import CycleLayout
 from promptpotter.infrastructure.store.read_model import Projection, fork_chain, money_on
+from promptpotter.infrastructure.store.root import in_inner_tree
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import PotterError, UnavailableError
 from promptpotter.shared.hashing import stable_hash
+from promptpotter.shared.identity import HOST_ACCOUNT_ID
 
 _VIEWERS: tuple[type[Viewer], ...] = (Langfuse, Mlflow)
 # What a run's end waits for its last stretch to leave, and one send for another process's of the same ledger.
@@ -42,8 +43,7 @@ def named_viewers() -> list[type[Viewer]]:
 
 def may_leave(stores: Stores) -> bool:
     """THE gate of whose runs leave: the install's host account's alone, whoever acts for it."""
-    user = stores.users.load()
-    return is_host_account(stores.identity.user_id, None if user is None else user.email)
+    return stores.identity.user_id == HOST_ACCOUNT_ID
 
 
 class _Cursor(NamedTuple):

@@ -22,8 +22,9 @@ from promptpotter.application.scoring.walk import (
 )
 from promptpotter.application.session import Session
 from promptpotter.domain.bank import Sample
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.draft_edit import MAX_SPEED
-from promptpotter.domain.paired_reading import ArmKey, PassArm
+from promptpotter.domain.paired_reading import PassArm
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phases import WalkEnd
 from promptpotter.domain.records.lineage import ArmAct

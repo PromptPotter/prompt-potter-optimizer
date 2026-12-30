@@ -6,9 +6,9 @@ from collections import Counter
 from collections.abc import Iterable
 from typing import Any, Literal
 
-from promptpotter.domain.paired_reading import MeasurandUnit
 from promptpotter.domain.scoring import TURN_STEP_SUFFIX
 from promptpotter.domain.strict_model import FrozenModel
+from promptpotter.domain.units import MeasurandUnit
 from promptpotter.shared.worded import Worded
 
 BindingSource = Literal["cell", "channel", "row health", "pipeline", "turn", "observation", "connector"]

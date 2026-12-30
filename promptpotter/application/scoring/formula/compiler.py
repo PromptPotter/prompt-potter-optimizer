@@ -48,7 +48,6 @@ from promptpotter.domain.evaluator import (
     evaluator_id,
 )
 from promptpotter.domain.fitness_fold import ROW_HEALTH, cell_channels_of, cell_record, filed_record
-from promptpotter.domain.paired_reading import MeasurandUnit
 from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_schema import NodeRole, PipelineNode
 from promptpotter.domain.scoring import (
@@ -68,6 +67,7 @@ from promptpotter.domain.scoring import (
     ScoringFormulaError,
     carried_form,
 )
+from promptpotter.domain.units import MeasurandUnit
 from promptpotter.infrastructure.llm.reuse_cache import hash_call
 from promptpotter.shared.errors import OperatorInputError
 from promptpotter.shared.hashing import stable_hash

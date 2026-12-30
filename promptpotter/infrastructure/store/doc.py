@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.store.io import write_json, write_lock
-from promptpotter.infrastructure.store.read_model import read_file
+from promptpotter.infrastructure.store.lines import read_file
 from promptpotter.shared.errors import FileKind
 
 

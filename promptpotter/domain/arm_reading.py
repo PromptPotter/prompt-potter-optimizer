@@ -16,8 +16,9 @@ from promptpotter.domain.arms import (
     arm_end,
 )
 from promptpotter.domain.bench import OwnLevel
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.fitness_fold import ArmFold
-from promptpotter.domain.paired_reading import ArmKey, ArmName, PairedReading, level_said, lift_versus
+from promptpotter.domain.paired_reading import ArmName, PairedReading, level_said, lift_versus
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend import PrefixReading, TokenAccount
 from promptpotter.domain.strict_model import FrozenModel

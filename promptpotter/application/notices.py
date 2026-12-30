@@ -1,5 +1,5 @@
 """What the box tells its operator and the n8n receivers. Every send goes through
-``infrastructure/outbound.py``; the admin bot and the health verb call these, so neither spells a duty."""
+``identity/outbound.py``; the admin bot and the health verb call these, so neither spells a duty."""
 
 import asyncio
 import enum
@@ -7,11 +7,11 @@ import time
 from typing import NamedTuple
 
 from promptpotter.application import health
-from promptpotter.application.account import trails_since
-from promptpotter.application.app_visits import due_digest, mark_told
+from promptpotter.application.account_holdings import trails_since
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.settings import settings
-from promptpotter.infrastructure.outbound import n8n_webhook_headers, notify_operator, post_json
+from promptpotter.infrastructure.identity.app_visits import due_digest, mark_told
+from promptpotter.infrastructure.identity.outbound import n8n_webhook_headers, notify_operator, post_json
 from promptpotter.infrastructure.power import Power, read_power
 from promptpotter.infrastructure.producer_lock import minted_producer
 from promptpotter.infrastructure.store.root import Root

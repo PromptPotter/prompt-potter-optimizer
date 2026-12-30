@@ -5,7 +5,7 @@ import {
   type UnstartedCampaign,
   START_BLOCK_WORDS,
 } from "@/lib/api/types";
-import { refusalText } from "@/lib/derivations";
+import { refusalText } from "@/lib/api";
 import { fmtAgo, PLACEHOLDER } from "@/lib/format";
 import type { ReadResult } from "@/lib/read-cache";
 import { useIngest } from "@/lib/state/ingest-flow";

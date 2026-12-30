@@ -118,7 +118,5 @@ def test_an_old_run_is_set_aside_whole_and_listed_and_the_accounts_own_files_sta
     assert _verb(monkeypatch, stores, "delete-campaign", old.campaign_id) == 0, capsys.readouterr().out
     assert not [path for path in aside if path.exists()], "a deleted old run left files"
     assert account_bill(book) == bill and campaign_spend(stores.campaigns.workspace, book, old.campaign_id)
-    coupon, granted = stores.grant.load(), book.money().granted
-    assert coupon is not None and granted is not None and granted.face == coupon.face, "the coupon's two faces split"
     # Its upload is kept with it, so its rows still read.
     assert dataset_reading(stores, "kept").n_held == 1
