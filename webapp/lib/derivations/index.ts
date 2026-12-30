@@ -15,6 +15,5 @@ export * from "./run-phase";
 export * from "./sample-set";
 export * from "./sample-trajectory";
 export * from "./search-point";
-export * from "./setup-step";
 export * from "./spend";
 export * from "./time-ray";
