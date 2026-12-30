@@ -67,10 +67,9 @@ async def cmd_read(args: argparse.Namespace) -> CommandResult:
     verb = next(verb for verb in VERBS if verb.name == args.command)
     assert verb.read is not None
     model = PARAMS_FOR_READ[verb.read]
-    stores = args.stores
     fields = given_fields(args, model)
     if CycleAddressed in model.__mro__:
-        fields["address"] = cycle_target(stores, args.campaign, args.cycle).address
+        fields["address"] = cycle_target(args.stores, args.address).address
     return await _said(OperatorInputError.validating(model, fields), args)
 
 

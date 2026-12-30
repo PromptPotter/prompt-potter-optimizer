@@ -131,11 +131,9 @@ def export_written(
     )
 
 
-def dashboard(
-    _params: CycleDashboardParams, dash: ServedDashboard | WarmingDashboard, _caller: Caller
-) -> CommandResult:
+def dashboard(params: CycleDashboardParams, dash: ServedDashboard | WarmingDashboard, _caller: Caller) -> CommandResult:
     admission = dash.admission
-    lines = [f"{dash.campaign_id}/{dash.cycle_id}: {RUN_PHASE_INFO[dash.run_phase].label}"]
+    lines = [f"{params.address}: {RUN_PHASE_INFO[dash.run_phase].label}"]
     if isinstance(dash, ServedDashboard):
         lines[0] += f" · round {dash.round} · {len(dash.rounds)} closed"
         if dash.said is not None:

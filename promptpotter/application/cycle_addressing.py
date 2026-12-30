@@ -30,7 +30,7 @@ def latest_launch(stores: Stores, *, inside: CyclePath = ()) -> CycleHop | None:
 def launched(stores: Stores) -> CycleHop:
     """`latest_launch` for a terminal verb naming no campaign, refused where nothing ran."""
     if (hop := latest_launch(stores)) is None:
-        refusal = NotFoundError("No active cycle — name its campaign and cycle, or start one.", next_acts=(MINT_FRESH,))
+        refusal = NotFoundError("No active cycle — name one by its address, or start one.", next_acts=(MINT_FRESH,))
         refusal.add_note(no_dataset_hint(stores))
         raise refusal
     return hop
@@ -123,19 +123,11 @@ def _matching(ids: list[str], needle: str) -> list[str]:
     return [i for i in ids if i.endswith(f"__{needle}") or i.startswith(needle)]
 
 
-def _cycle_matches(stores: Stores, campaign_id: str, needle: str) -> list[str]:
-    return _matching([p.name for p in stores.campaigns.campaign_cycle_dirs(campaign_id)], needle)
-
-
-def _campaign_matches(stores: Stores, needle: str) -> list[str]:
-    matches = _matching([*stores.campaigns.list_campaign_ids(), *stores.campaigns.older()], needle)
-    return _ambiguity_refused(needle, matches, "campaigns")
-
-
 def _leaf(stores: Stores, subject: Subject) -> tuple[Stores, Subject]:
-    leaf_stores = inner_tree(stores, subject.inside)
-    matches = _campaign_matches(leaf_stores, subject.campaign_id)
-    return leaf_stores, subject._replace(campaign_id=next(iter(matches), subject.campaign_id))
+    leaf_stores, needle = inner_tree(stores, subject.inside), subject.campaign_id
+    campaigns = _matching([*leaf_stores.campaigns.list_campaign_ids(), *leaf_stores.campaigns.older()], needle)
+    matches = _ambiguity_refused(needle, campaigns, "campaigns")
+    return leaf_stores, subject._replace(campaign_id=next(iter(matches), needle))
 
 
 def resolve_subject(stores: Stores, subject: Subject) -> Subject:
@@ -150,31 +142,18 @@ def resolve_cycle(stores: Stores, subject: Subject) -> Subject:
     campaign_id, needle = resolved.campaign_id, resolved.cycle_id
     if campaign_id not in leaf_stores.campaigns.list_campaign_ids():
         return resolved
-    cycles = _cycle_matches(leaf_stores, campaign_id, needle)
+    cycles = _matching([p.name for p in leaf_stores.campaigns.campaign_cycle_dirs(campaign_id)], needle)
     matches = _ambiguity_refused(needle, cycles, f"cycles in {campaign_id!r}")
     return resolved._replace(cycle_id=next(iter(matches), needle))
 
 
-def cycle_target(stores: Stores, campaign: str, cycle: str) -> CycleHop:
-    """A terminal's named cycle: a named campaign (an id prefix) never takes the latest launch's
-    cycle, and a cycle named alone is the latest launch's campaign's; each a prefix of its id."""
-    if campaign:
-        matches = _campaign_matches(stores, campaign)
-        if not matches:
-            raise NotFoundError(f"no campaign matches {campaign!r}.")
-        campaign_id = matches[0]
-        return CycleHop(campaign_id=campaign_id, cycle_id=resolve_cycle_id(stores, campaign_id, cycle or None))
-    hop = launched(stores)
-    cycle_id = resolve_cycle_id(stores, hop.campaign_id, cycle) if cycle else hop.cycle_id
-    return CycleHop(campaign_id=hop.campaign_id, cycle_id=cycle_id)
-
-
-def resolve_cycle_id(stores: Stores, campaign_id: str, hint: str | None) -> str:
-    """``hint=None`` names the campaign's live leaf, the cycle its line stands on."""
-    if not hint:
-        campaign = stores.campaigns.campaign(campaign_id)
-        return stores.campaigns.live_cycle(campaign.root_hop).cycle_id
-    cycles = _cycle_matches(stores, campaign_id, hint)
-    if not (matches := _ambiguity_refused(hint, cycles, f"cycles in {campaign_id!r}")):
-        raise NotFoundError(f"no cycle in {campaign_id!r} matches {hint!r}.")
-    return matches[0]
+def cycle_target(stores: Stores, address: str) -> Subject:
+    """The cycle a terminal's *address* names, by the prefixes `resolve_cycle` takes: a campaign alone is the cycle
+    its line stands on, and no address the latest launch's."""
+    if not address:
+        return Subject.of((launched(stores),))
+    if (named := Subject.parse_address(address)).cycle_id:
+        return resolve_cycle(stores, named)
+    leaf_stores, resolved = _leaf(stores, named)
+    campaign = leaf_stores.campaigns.campaign(resolved.campaign_id)
+    return resolved._replace(cycle_id=leaf_stores.campaigns.live_cycle(campaign.root_hop).cycle_id)

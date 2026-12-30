@@ -17,7 +17,6 @@ from promptpotter.config.logging import setup_logging
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.command_kinds import CommandKind, Door
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CyclePayload, DeleteAnswersPayload
-from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.presentation.cli.main import budget_from_args
 from promptpotter.shared.command_result import CommandResult
 from promptpotter.shared.errors import OperatorInputError
@@ -44,14 +43,8 @@ async def cmd_command(args: argparse.Namespace) -> CommandResult:
     fields = given_fields(args, model)
     if "budget" in model.model_fields:
         fields["budget"] = budget_from_args(args)
-    if issubclass(model, CyclePayload):
-        # Named prefixes are the dispatcher's to resolve; the latest launch and a sole cycle are not.
-        hop = (
-            CycleHop(campaign_id=args.campaign, cycle_id=args.cycle)
-            if args.campaign and args.cycle
-            else cycle_target(stores, args.campaign, args.cycle)
-        )
-        fields["address"] = hop.address
+    if issubclass(model, CyclePayload) and kind.implied_target:
+        fields["address"] = cycle_target(stores, args.address).address
     payload = OperatorInputError.validating(model, fields)
     sent = await CommandDispatcher(stores).dispatch(CommandCall(payload, door=Door.TERMINAL))
     # The address acted on, else the one field a workspace command names its subject by.
@@ -114,7 +107,7 @@ async def cmd_delete_answers(args: argparse.Namespace) -> CommandResult:
 
 async def cmd_send_traces(args: argparse.Namespace) -> CommandResult:
     setup_logging(style="cli")
-    sent = await asyncio.to_thread(send_finished, args.stores, args.campaign)
+    sent = await asyncio.to_thread(send_finished, args.stores, args.campaign_id)
     if sent.refusal is not None:
         return CommandResult(
             data={"refusal": sent.refusal}, human=f"send-traces refused: {sent.refusal}", exit_code=REFUSED
