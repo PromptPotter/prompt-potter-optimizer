@@ -1,18 +1,10 @@
-# rt-lock: a setting is locked by a switch, and a call is finished once (R41, R42, R21)
+# rt-lock: the two libraries with an open advisory go to their mended versions
 
-Base: `5e5ff6e049` on `origin/base/roots` (`promptpotter/assets/behaviour_keys.json` is not yet rebuilt there, so a first `offline-run` writes it: commit that apart, first). Read `briefs/common.md`, `briefs/roots_common.md`, `briefs/DESIGN-config.md` (the root), then `briefs/CRITIC-config.md`, which corrects it: **where the two differ, the critic holds.** Every symbol is the design's and must be re-read at your base; `row_policy.py`, `Omittable` and potter's race settings are already gone.
+Base: `origin/release/next` = `b24df335fe`. Read `briefs/common.md`, `briefs/roots_common.md`, root `CLAUDE.md`. Work on `arc/rt-lock`. One small commit.
 
-The operator, on the lock: "WHY can we not just define the lock-switch? just a click on a lock, or in your case a config or so", "is it unified, proper integration or sidecar patch?". Model and thinking level stay closed by default.
+1. `uv.lock`: `pyarrow` from 24.0.0 to at least 26.0.1 (GHSA-9v8h-qqgm-4m35), the newest that `datasets` and `pandas` as locked accept, with `uv lock --upgrade-package pyarrow` alone: no other package moves unless pyarrow asks for it, and then say which and why. Should the resolver be free to fall back, add the floor where the lock already holds such floors (`[tool.uv] constraint-dependencies`), with its reason in one line.
+2. `webapp/package-lock.json`: `minimatch` 11.0.10 to at least 11.0.25 (GHSA-p9q2-3w37-w9wr), a development dependency, with npm 12.0.2 on Linux, that package alone. The other `minimatch` in the lock (3.x) is not in the advisory's range: leave it.
+3. Prove it: in the locked environment, read one shipped dataset that comes through `infrastructure/dataset_hub.py::from_hub` where the network allows, else a small parquet file written and read back through `datasets`; `python scripts/gate.py` whole; `python scripts/gate.py --release` and quote what it still names.
 
-**Links, one commit each, in this order**
-1. **The lock is a switch** (the design's slice 1, by the critic's sections 2 and 8). `optimizer_narrowing.<node>.<key>` holds `open`, and `allowed` where wanted; the terminal's `--set …model.open=true` and the page's padlock write the same path. `ParamIntent`, `narrowing_of`, `CutRead.rows`, `Lay.UNION` and `permitted_narrowing` go in this commit. The critic's checklist is yours point by point, above all: an OPENED model must stand in what potter's search may move, and the four places that close everything must name each key through one helper. Fewer than 100 hand-written lines below zero: stop and report.
-2. **Our dataset files offer model and thinking level, still closed by default.** Its own small commit, nothing else in it: the nine files that leave `model` out of `param_keys`. `email-tagging` keeps its model closed. The operator has not yet said yes, so it must be possible to leave this commit out.
-3. **A backend's list of what it reads is honoured** (the critic's section 4, "2a"): the TermNorm connector states `accepts` for its answering node, and the default host is pinned only where the backend reads one. This moves recorded settings and so the behaviour keys, never a request.
-4. **One menu of models** (slice 5): one `menu:` in `model_catalogue.yaml` for all seats, the free tier's levels in it, and the upload's own list in `connectors/termnorm.py` with it. Which models a seat offers changes for a user: the report lists every optimizer's menu before and after.
-5. **A call is finished once, for all four seats** (slice 4, WITHOUT raising the judge's answer limit: that is a separate question about paid calls). The critic's two conditions hold: the finished call stays out of the schema an L4 outer run is shown, and the clamp's seed stays out of the finished call.
-
-Not yours: the one patch at every door (slice 3), the dataset's one home (2b), the tunable's row (dropped).
-
-**Stop** when a decision or a model request of any leg differs, but for what link 3 names. A behaviour key that moves by an import alone is no stop: name it.
-
-**Proof you owe beside the legs,** which open no lock: unpaid scratch runs of the critic's checklist point 9, shown in the report with their output.
+No line in `CHANGELOG.md`. The hash landing key and the generated files follow their own tools.
+**Report** (at most 15 lines): versions before and after, everything else that moved in either lock, the results of 3, anything `--release` still names.
