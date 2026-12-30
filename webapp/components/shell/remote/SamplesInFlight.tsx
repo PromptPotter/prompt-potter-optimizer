@@ -22,8 +22,8 @@ function providerHold(held: ServedBackpressure): string {
   return `rate-limited ${fmtDuration(held.held_for_s)} · ${next}${pace}`;
 }
 
-// The pill's one slot: a skip in flight locks the look-ahead, and its failure prints on the pill.
-export type RemoteCommand = CommandSlot<"skip" | "sample-lookahead">;
+// The pill's slot: its failure prints on the pill.
+export type RemoteCommand = CommandSlot<"sample-lookahead">;
 
 export function SamplesInFlight({ cmd }: { cmd: RemoteCommand }) {
   const leaf = useViewed()?.address ?? null;

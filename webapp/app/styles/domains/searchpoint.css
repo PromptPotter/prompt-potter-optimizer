@@ -1,5 +1,6 @@
 /* In the Leader's header row: the button, its failure under it. */
 .bench-grade{display:flex;flex-direction:column;align-items:flex-end;gap:var(--space-4);font-size:var(--text-sm);font-weight:400}
+.bench-grade:empty{display:none}
 /* Lower is better for every row, so `is-lower` is the win. */
 .subject-signals{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-8) var(--space-12)}
 .subject-signals > dl{flex:1 1 240px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:var(--space-4) var(--space-24)}
@@ -19,12 +20,6 @@
 .subject-lift-card{--hovercard-max-w:280px}
 .subject-lift-note{font-size:var(--text-xs);line-height:1.45;color:var(--color-text-secondary)}
 .subject-lift-note+.subject-lift-note{margin-top:var(--space-4)}
-
-.subject-diff>summary{cursor:pointer;display:flex;flex-direction:column;gap:2px;list-style:revert}
-.subject-diff-changes{display:flex;flex-wrap:wrap;gap:3px var(--space-10);font-size:var(--text-sm);line-height:1.45;color:var(--color-text-primary)}
-.subject-diff-group{display:flex;align-items:baseline;gap:var(--space-4);min-width:0}
-.subject-diff-key{flex:0 0 auto;font-size:var(--text-xs);color:var(--color-text-secondary)}
-.subject-diff[open]>summary{margin-bottom:var(--space-6)}
 
 .subject-facts{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 var(--space-4);font-size:var(--text-xs);line-height:1.6;color:var(--color-text-secondary)}
 .subject-fact-note{margin:0;white-space:pre-wrap}

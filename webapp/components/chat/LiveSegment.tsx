@@ -1,11 +1,8 @@
-import { commands } from "@/lib/api";
-import { useCommand } from "@/lib/hooks/useCommand";
 import { useViewed } from "@/lib/state/workspace";
 import { cx } from "@/lib/cx";
-import { FailureLine, Said } from "@/components/ui";
+import { ActButton } from "@/components/act/ActMenu";
+import { ChangeList, Said } from "@/components/ui";
 import type { ActivityDecision, Said as SaidRow } from "@/lib/api/types";
-
-type DecisionAction = ActivityDecision["actions"][number];
 
 export function LiveSegment({
   notices,
@@ -20,15 +17,9 @@ export function LiveSegment({
   decision: ActivityDecision | null;
 }) {
   const address = useViewed()?.address ?? null;
-  const cmd = useCommand<string>("decision", address);
 
   const now = listening ? (status ?? { tone: "quiet" as const, label: "Listening for activity…", detail: null }) : null;
   if (notices.length === 0 && !now && !decision) return null;
-
-  // The activity is the viewed leaf's, so its decision is addressed there like any command.
-  const decide = (on: string, a: DecisionAction) =>
-    void cmd.run(a.label, () => commands[a.kind]({ address: on, ...a.payload }));
-  const busy = cmd.pending !== null || address === null;
 
   return (
     <div className="stack-6">
@@ -53,32 +44,23 @@ export function LiveSegment({
           <div className="chat-decision-title">{decision.title}</div>
           <p className="chat-decision-lead">{decision.lead}</p>
           <div className="chat-decision-actions">
-            {decision.actions.map((a) => (
-              <button
-                key={a.label}
-                type="button"
-                className={cx("chat-decision-btn", `btn-${a.variant}`)}
-                disabled={busy}
-                onClick={() => address && decide(address, a)}
-              >
-                {cmd.pending === a.label ? "…" : a.label}
-              </button>
-            ))}
+            <ActButton
+              act={decision.acts[0]}
+              subject={address}
+              look={(press, text) => (
+                <button type="button" className="chat-decision-btn" {...press}>
+                  {text}
+                </button>
+              )}
+            />
           </div>
-          <FailureLine failure={cmd.failure} />
-          {decision.facts.length > 0 ? (
+          {decision.drafts.length > 0 ? (
             <ul className="chat-decision-verdict">
-              {decision.facts.map((f) => (
-                <li key={f.key}>
-                  <Said tone={f.tone} label={f.label} value={f.value} sub={f.sub} detail={f.detail} />
+              {decision.drafts.map(({ said, changed_from }) => (
+                <li key={said.key} className="stack-4">
+                  <Said tone={said.tone} label={said.label} value={said.value} detail={said.detail} />
+                  <ChangeList changes={changed_from[0]?.changes ?? []} />
                 </li>
-              ))}
-            </ul>
-          ) : null}
-          {decision.reasons.length > 0 ? (
-            <ul className="chat-decision-reasons">
-              {decision.reasons.map((r) => (
-                <li key={r}>{r}</li>
               ))}
             </ul>
           ) : null}

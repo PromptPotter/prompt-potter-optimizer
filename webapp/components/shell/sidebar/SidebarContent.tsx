@@ -4,7 +4,7 @@ import { useAuth } from "@/lib/state/auth";
 import { failureOf, shownData } from "@/lib/hooks/useRead";
 import { useRegistry } from "@/lib/hooks/useRegistry";
 import { ForestRows } from "./ForestRows";
-import { OlderRunRow } from "./OlderRunRow";
+import { ActButton } from "@/components/act/ActMenu";
 import { useDevice } from "@/lib/state/view-state";
 import { clearListedFilter, datasetOf, isFiltered, listedUnder } from "./listed-filter";
 import { SidebarFilterPopover } from "./SidebarFilterPopover";
@@ -96,7 +96,21 @@ export function SidebarContent() {
       {loaded &&
         unreadable.map((u) =>
           u.older ? (
-            <OlderRunRow key={u.campaign_id} run={u} />
+            // A run set aside whole: its words and its act are all this release has of it.
+            <div key={u.campaign_id} className="sidebar-tree-note note-empty">
+              <Term content={u.fault}>
+                <span>{u.campaign_id} older release</span>
+              </Term>{" "}
+              <ActButton
+                act={u.acts[0]}
+                subject={u.campaign_id}
+                look={(press, text) => (
+                  <button type="button" className="quiet-btn" aria-label={`${text} ${u.campaign_id}`} {...press}>
+                    {text}
+                  </button>
+                )}
+              />
+            </div>
           ) : (
             <Term key={u.campaign_id} content={u.fault}>
               <FailureLine failure={{ message: "is unreadable" }} lead={u.campaign_id} className="sidebar-tree-note" />

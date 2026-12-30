@@ -835,7 +835,6 @@ class EvidenceParams(
                 grid=self.grid,
                 include_ranking=self.ranking,
                 include_winner_chain=self.winner_chain,
-                include_config=self.config,
                 metric=self.metric,
                 graded_by=graded_by,
                 held=held,

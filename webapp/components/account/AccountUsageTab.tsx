@@ -1,5 +1,5 @@
 import { AccountSection } from "./AccountSection";
-import { CancelLaunch } from "@/components/launch/CancelLaunch";
+import { ActButton } from "@/components/act/ActMenu";
 import {
   Button,
   DataTable,
@@ -236,7 +236,7 @@ const QUEUE_COLUMNS: readonly Column<MachineQueueEntry>[] = [
     label: "",
     width: "6rem",
     align: "end",
-    cell: (q) => (q.mine ? <CancelLaunch jobId={q.job_id} /> : null),
+    cell: (q) => <ActButton act={q.acts[0]} subject={q.job_id} />,
   },
 ];
 
