@@ -155,7 +155,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
   // The task is the chat's to answer (`FieldGap.step` null), so its box stays open in review while none is on file.
   const asksTask =
     phase.stage === "awaiting-context" ||
-    (phase.stage === "ready" && served !== null && served.draft.held.raw_task_description === null);
+    (phase.stage === "ready" && served !== null && !served.draft.fork && served.draft.held.raw_task_description === null);
 
   const say = (text: string, tone: Tone = "quiet") =>
     threads.append(threadKey.current, { kind: "message", role: "assistant", tone, text });
@@ -303,6 +303,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
 
   // A reload's thread, told from what the draft serves: each line is its state, never a memory.
   const retell = ({ draft, resolution }: DraftReopenResponse) => {
+    if (draft.fork) return void say(draft.recap);
     // The task on file is the draft card's to show: the thread echoes only what the operator typed.
     say(
       `Reopened your check-in on “${draft.held.slug}” — ${draft.held.n_samples} rows parsed` +
@@ -474,7 +475,8 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     // A Start consumes the draft: its read asks nothing while one flies, and a refused one follows it again.
     const draftKey = read("draft", { draft_id: id }).id;
     retireRead(draftKey);
-    const r = await starting.run("start", () => commands["start-checkin"]({ draft_id: id, payers }));
+    const start = served.draft.fork ? commands["start-fork"] : commands["start-checkin"];
+    const r = await starting.run("start", () => start({ draft_id: id, payers }));
     setMinting(false);
     if (!r.ok) return reaskRead(draftKey);
     const made = r.value.launches[0]?.hop;

@@ -222,17 +222,17 @@ class CommandKind(StrEnum):
         on_inner=INNER_LAUNCH_REFUSAL,
         act="start the run again",
     )
-    # A rewind supersedes the line's head, which it pauses.
-    FORK_CYCLE = Row(
-        "fork-cycle",
-        "launching:begin",
+    # Filed on the cycle it is cut from; its draft is edited and discarded under this rung (`dispatcher.py::_rungs`).
+    OPEN_FORK_DRAFT = Row(
+        "open-fork-draft",
+        "campaign_acts:open_fork_draft",
         CAMPAIGN_RUN_CAP,
         anyone("resume"),
-        True,
-        "task",
         on_inner=INNER_LAUNCH_REFUSAL,
         act="fork the run",
     )
+    # It closes its draft; a rewind supersedes the line's head, which it pauses.
+    START_FORK = Row("start-fork", "launching:begin", CAMPAIGN_RUN_CAP, anyone("resume"), True, "task")
     MINT_CAMPAIGN = Row(
         "mint-campaign",
         "launching:begin",
@@ -492,7 +492,6 @@ class ReadKind(StrEnum):
     START_PREVIEW = "start-preview"
     CAMPAIGN_PIPELINE = "campaign-pipeline"
     # A read on a POST: nothing is written.
-    CYCLE_FORK_PREVIEW = "cycle-fork-preview"
     CONFIG_MAP = "config-map"
     CAMPAIGN_STORAGE = "campaign-storage"
     WORKSPACE_STORAGE = "workspace-storage"

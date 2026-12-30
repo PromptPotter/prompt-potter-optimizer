@@ -27,7 +27,7 @@ from promptpotter.domain.cycle_paths import CYCLE_ADDRESS_CHARS, CycleAddress, C
 from promptpotter.domain.dataset_name import DatasetName
 from promptpotter.domain.draft_edit import EditDraftPatch, LookaheadPress, RootStart, StartAsked, UploadedFile
 from promptpotter.domain.records.lineage import CycleStart
-from promptpotter.domain.run_mode import RunMode
+from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.scoring import MAX_PASS_ROWS
 from promptpotter.domain.spend import Budget
 from promptpotter.domain.strict_model import FrozenModel, RequestBody, StrictModel, UploadBytes, WireInt, filed_dump
@@ -298,9 +298,9 @@ class StartRunPayload(LaunchPayload, CyclePayload, kind=CommandKind.START_RUN):
     mode: RunMode = RunMode()
 
 
-class ForkCyclePayload(ReasonedPayload, LaunchPayload, CyclePayload, kind=CommandKind.FORK_CYCLE):
-    """The cut, and the shape of the fork's first run (``mode``) — one act, so one command.
-    A rewind takes its parent's line, so its act pauses a parent still running; an offshoot leaves it running."""
+class OpenForkDraftPayload(ReasonedPayload, LaunchPayload, CyclePayload, kind=CommandKind.OPEN_FORK_DRAFT):
+    """Open a fork of a cycle as a draft, prefilled with where it is cut and what it changes; nothing runs until
+    ``start-fork``."""
 
     cli_spellings: ClassVar[Mapping[str, str]] = {"round": "--rewind", "reason": "--rewind-reason"}
 
@@ -309,7 +309,6 @@ class ForkCyclePayload(ReasonedPayload, LaunchPayload, CyclePayload, kind=Comman
         description="Bounds the fork's first launch, as a start-run's; an axis left out is the "
         "fork's config's, inherited from its parent.",
     )
-    mode: RunMode = RunMode()
     round: int = Field(default=0, ge=0)
     candidate_id: str = Field(default="", max_length=128)
     start: CycleStart = CycleStart()
@@ -325,12 +324,7 @@ class ForkCyclePayload(ReasonedPayload, LaunchPayload, CyclePayload, kind=Comman
     )
 
     @model_validator(mode="after")
-    def _rewinds_past_its_origin(self) -> ForkCyclePayload:
-        if self.mode.from_round is not None:
-            raise ValueError(
-                "a fork's cut is `round`; `mode.from_round` would rewind its parent in place too, "
-                "so it is refused here: cut at the round instead"
-            )
+    def _rewinds_past_its_origin(self) -> OpenForkDraftPayload:
         if self.keep_rounds and self.round == 0:
             raise ValueError(
                 "keep_rounds at round 0 lifts no round to continue from; fork without "
@@ -516,6 +510,13 @@ class StartCheckinPayload(PaidAsShown, DraftPayload, kind=CommandKind.START_CHEC
     with the draft on the root cycle."""
 
     cli_spellings: ClassVar[Mapping[str, str]] = {"draft_id": "--draft"}
+
+
+class StartForkPayload(PaidAsShown, DraftPayload, kind=CommandKind.START_FORK):
+    """Cut the fork its draft holds and run it. A rewind takes its parent's line, so its act pauses a parent still
+    running; an offshoot leaves it running."""
+
+    on_divergence: OnDivergence = OnDivergence.HALT
 
 
 class MintCampaignPayload(PaidAsShown, StartAsked, LaunchPayload, kind=CommandKind.MINT_CAMPAIGN):

@@ -20,7 +20,7 @@ from promptpotter.application.scoring.sample_measurement import cell_bound, meas
 from promptpotter.domain.bench import HELD_OUT_SHARE
 from promptpotter.domain.campaign import Campaign, Purpose, ceiling_meter
 from promptpotter.domain.command_kinds import CommandKind, NextAct
-from promptpotter.domain.command_payloads import MintCampaignPayload, StartCheckinPayload
+from promptpotter.domain.command_payloads import MintCampaignPayload, StartCheckinPayload, StartForkPayload
 from promptpotter.domain.cycle_state import LINE_CELLS_BY_ROUND, LINE_SPEND
 from promptpotter.domain.money_text import bill_text, usd_text
 from promptpotter.domain.origin_panel import origin_panel
@@ -134,7 +134,7 @@ def _unread_rounds(walk: CampaignWalk) -> list[str]:
 class StartPreview(StrictModel):
     """A start as its draft, its form or its line holds it: the press it posts, and what that press costs."""
 
-    press: StartCheckinPayload | MintCampaignPayload | None = Field(
+    press: StartCheckinPayload | StartForkPayload | MintCampaignPayload | None = Field(
         description="Posted as served; null where the start is refused (`refusal`)."
     )
     costs: str | None = Field(

@@ -549,7 +549,7 @@ class CampaignStore:
             raise ConflictError(
                 f"cycle {hop.cycle_id} is minted already, on another seed or cut",
                 code="cycle_minted_otherwise",
-                next_acts=(NextAct(kind=CommandKind.FORK_CYCLE),),
+                next_acts=(NextAct(kind=CommandKind.OPEN_FORK_DRAFT),),
             )
 
     def act(self, hop: CycleHop, act: ArmAct) -> None:
