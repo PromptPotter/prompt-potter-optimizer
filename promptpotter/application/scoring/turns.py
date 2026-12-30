@@ -34,7 +34,7 @@ from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import CallLabel, SendAsk, SendBound, bound_book, filed, until_moved
-from promptpotter.infrastructure.llm.telemetry import bound_round, filed_kind
+from promptpotter.infrastructure.llm.telemetry import bound_round
 from promptpotter.infrastructure.run_scope import held, run_scope
 from promptpotter.infrastructure.store.command_log import LookaheadWindow, effective_lookahead
 from promptpotter.infrastructure.store.io import Listening
@@ -251,12 +251,10 @@ class _ScoringPhase[K: Hashable]:
         self.ceiling = self.client.connector.max_cells_in_flight
         self.book = bound_book()
         self.ask = None if self.cell is None else filed(SendAsk(NEXT_CELL, self.cell, payer))
-        # A pass the book's ceilings do not meter is neither admitted against them nor stopped by them.
-        self.unbounded = self.book is not None and not self.book.binds(filed_kind(NEXT_CELL.kind))
 
     def affordable(self) -> int:
         # Calls out are counted here, not read off the book: a cell launched this step holds nothing yet.
-        if self.book is None or self.ask is None or self.unbounded:
+        if self.book is None or self.ask is None:
             return sys.maxsize
         return self.book.fits(self.ask) - self.out()
 
@@ -458,7 +456,7 @@ class _ScoringPhase[K: Hashable]:
         )
         skip = self.skip_asked(walk, skips)
         pause = cut or run_control().pause_requested()
-        book = None if self.unbounded or walk.rereads_ahead(len(walk.results)) else self.book
+        book = None if walk.rereads_ahead(len(walk.results)) else self.book
         out = bool(self.outstanding())
         return _TurnState(
             head=head,

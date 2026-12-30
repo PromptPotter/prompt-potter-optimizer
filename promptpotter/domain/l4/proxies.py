@@ -218,7 +218,7 @@ def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
         bench_final_lift=None
         if bench_origin is None or bench_last is None
         else _unspread(bench_last.value - bench_origin.value, bench_last.unit),
-        search_usd_at_most=result.spend.metered("search_incurred").at_bound.usd,
+        search_usd_at_most=result.spend.searched.at_bound.usd,
         nodes_called=sorted({key.node for key in result.spend.own}),
     )
 

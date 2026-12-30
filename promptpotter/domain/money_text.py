@@ -7,10 +7,10 @@ from promptpotter.domain.spend import Amount, Bills, Budget, CeilingMeter, Meter
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.shared.worded import Worded
 
-# A spend figure's three readings, each headed by its word wherever it is printed or shown.
-type MeteredFigure = Literal["billed", "rate_priced", "incurred"]
+# A spend figure's readings, each headed by its word wherever it is printed or shown.
+type MeteredFigure = Literal["billed", "rate_priced", "incurred", "searched"]
 METERED_FIGURE_WORDS: Worded[MeteredFigure, str] = Worded(
-    {"billed": "billed", "rate_priced": "priced at our rate", "incurred": "incurred"}
+    {"billed": "billed", "rate_priced": "priced at our rate", "incurred": "incurred", "searched": "search incurred"}
 )
 
 type SpendHeading = Literal["bucket", "total"]
@@ -19,7 +19,7 @@ SPEND_HEADING_WORDS: Worded[SpendHeading, str] = Worded({"bucket": "By bucket", 
 CEILING_METER_LABELS: Worded[CeilingMeter, str] = Worded(
     {
         "bill": f"{METERED_FIGURE_WORDS['billed']} + {METERED_FIGURE_WORDS['rate_priced']}",
-        "search_incurred": f"search {METERED_FIGURE_WORDS['incurred']}",
+        "incurred": METERED_FIGURE_WORDS["incurred"],
     }
 )
 

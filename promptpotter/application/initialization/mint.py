@@ -50,7 +50,7 @@ from promptpotter.application.scoring.sample_measurement import measured_cell_pr
 from promptpotter.application.session import Launch, Session
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank, Sample
-from promptpotter.domain.bench import HELD_OUT_SHARE, BankPartition, BenchTrigger, bench_split, partition_bank
+from promptpotter.domain.bench import HELD_OUT_SHARE, BankPartition, bench_split, partition_bank
 from promptpotter.domain.campaign import (
     BenchSet,
     Campaign,
@@ -61,7 +61,6 @@ from promptpotter.domain.campaign import (
     RunDeclaration,
     RunSpec,
     bench_set_of,
-    ceiling_meter,
     graded_apart,
     most_share,
 )
@@ -181,30 +180,42 @@ class CyclePlan:
         return replace(self, session=bind_resolution(self.session.framed(framing), self.cycle))
 
     def held_out_passes(self, rounds: int | None) -> int | None:
-        """The most passes over its held-out rows its trigger sends in *rounds*: the start prompt's, and one for each pick
-        its end grades; ``None`` where nothing bounds them."""
+        """The most passes over its held-out rows its limit covers in *rounds*, sent by its trigger or on a press: the
+        start prompt's, and one for each pick its end grades; ``None`` where nothing bounds them."""
         # A start no round follows is what it elects, so one pass grades both.
         each = self.cycle.config.bench_trigger == "every_adoption" or rounds == 0
         return 2 if not each else None if rounds is None else 1 + rounds
 
-    def under(self, budget: Budget) -> CyclePlan:
-        """It on the *budget* its admission answers, a mint's held-out rows cut to those `HELD_OUT_SHARE` of it pays for
-        in every pass (`held_out_passes`, the two it is sure of where nothing bounds them), at the archive's price of a
-        cell: all of them where it holds none, or no cap counts the passes."""
-        session, rows, plan = self.session, self.partition.bench, replace(self, budget=budget)
-        counts = self.cycle.config.bench_trigger != "manual" and ceiling_meter(self.purpose) == "bill"
-        drawn = self.copied or isinstance(session, Session)
-        if drawn or not rows or not counts or budget.usd is None:
-            return plan
+    @property
+    def held_out_paid(self) -> int:
+        """The held-out rows `HELD_OUT_SHARE` of its budget pays for in every pass (`held_out_passes`, the two it is sure
+        of where nothing bounds them), at the archive's price of a cell: all of them where it holds none."""
+        session, rows, usd = self.session, len(self.partition.bench), self.budget.usd
         cell = measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)
-        passes = self.held_out_passes(budget.rounds) or 2
-        if cell is None or HELD_OUT_SHARE * budget.usd >= passes * len(rows) * cell.usd:
-            return plan
-        most = max(1, int(HELD_OUT_SHARE * budget.usd / (passes * cell.usd)))
-        partition = self.partition.asking(most, seed=self.cycle.config.run_seed)
-        bench_rows = bench_split((s.key for s in partition.bench), session.bank.dataset_hash)
+        if not rows or usd is None or cell is None:
+            return rows
+        paid = HELD_OUT_SHARE * usd / (self.held_out_passes(self.budget.rounds) or 2)
+        return rows if paid >= rows * cell.usd else max(1, int(paid / cell.usd))
+
+    def holding_out(self, rows: int) -> CyclePlan:
+        """It with its held-out rows cut to *rows* of them."""
+        if rows >= len(self.partition.bench):
+            return self
+        partition = self.partition.asking(rows, seed=self.cycle.config.run_seed)
+        bench_rows = bench_split((s.key for s in partition.bench), self.session.bank.dataset_hash)
         cut = self.drawn.model_copy(update={"bench_ids": [s.id for s in partition.bench], "bench_rows": bench_rows})
-        return replace(plan, partition=partition, drawn=cut)
+        return replace(self, partition=partition, drawn=cut)
+
+
+def plans_under(plans: Sequence[CyclePlan], budgets: Sequence[Budget]) -> list[CyclePlan]:
+    """One start's *plans*, each on the budget its admission answers, a mint's held-out rows cut to those the least of
+    them pays for (`CyclePlan.held_out_paid`): roots read against each other are graded on the same rows, so one that
+    joins standing roots keeps theirs (`root_plans`)."""
+    on, first = [replace(plan, budget=budget) for plan, budget in zip(plans, budgets, strict=True)], plans[0]
+    if first.copied or isinstance(first.session, Session) or _read_beside(first):
+        return on
+    rows = min(plan.held_out_paid for plan in on)
+    return [plan.holding_out(rows) for plan in on]
 
 
 def resumed_session(plan: CyclePlan) -> Session:
@@ -214,14 +225,10 @@ def resumed_session(plan: CyclePlan) -> Session:
 
 
 def run_spec(session: Launch, campaign_config: CampaignConfig, purpose: Purpose) -> RunSpec:
-    """Every door's ONE spec; a compare run searches prompts alone and is benched."""
+    """Every door's ONE spec; a compare run searches prompts alone."""
     if not isinstance(purpose, Optimize):
-        campaign_config = campaign_config.model_copy(
-            update={
-                "optimizer_narrowing": _prompt_axes_only(session, campaign_config),
-                "bench_trigger": _compared_trigger(campaign_config),
-            }
-        )
+        narrowed = _prompt_axes_only(session, campaign_config)
+        campaign_config = campaign_config.model_copy(update={"optimizer_narrowing": narrowed})
     return declare_run(
         campaign_config,
         root=session.store.root,
@@ -548,22 +555,30 @@ def _graded_on(res: Resolution, drawn: PartitionRecord, origin: str) -> tuple[Be
     return bench, drawn.cell_identity
 
 
+def _read_beside(plan: CyclePlan) -> list[Campaign]:
+    """The standing roots *plan* is read against in the campaign it joins: none whose place another takes."""
+    if (name := plan.campaign_name) is None:
+        return []
+    stores = plan.session.store
+    replaced = plan.places | set(stands_in(stores, name).values())
+    return [one for one in stores.campaigns.roots(name).held.values() if one.campaign_id not in replaced]
+
+
 def _refuse_unalike(plans: Sequence[CyclePlan]) -> None:
     """Each plan's headline one quantity (`campaign.py::graded_apart`) with its campaign's, whose formula is the one most
-    live runs share, or the first plan's where none stands, under a name no standing root holds. A root whose place
-    another takes is not read against, and a copy stands where its source does. What only searched apart mints: the read serves it as not
-    controlled (`head_to_head.py::pair_guard`)."""
+    live runs share, or the first plan's where none stands, under a name no standing root holds. A copy stands where its
+    source does. What only searched apart mints: the read serves it as not controlled (`head_to_head.py::pair_guard`)."""
     first, stores, name = plans[0], plans[0].session.store, plans[0].campaign_name
     assert name is not None, "a root is asked alike of the campaign it joins"
     refuse_root_named(stores, name)
-    standing, replaced = stores.campaigns.roots(name), first.places | set(stands_in(stores, name).values())
+    standing = stores.campaigns.roots(name)
     graded = [_graded_on(plan.session.bound_resolution, plan.drawn, plan.origin_hash) for plan in plans]
 
     def stood(root: Campaign) -> tuple[BenchSet, CellIdentity]:
         res = resolved(stores, stores.campaigns.campaign_cycle(live := stores.campaigns.live_cycle(root.root_hop)))
         return _graded_on(res, drawn_partition(stores.campaigns, live), root.root_content_hash)
 
-    if read := [(stood(one), one) for one in standing.held.values() if one.campaign_id not in replaced]:
+    if read := [(stood(one), one) for one in _read_beside(first)]:
         declared = resolved(stores, read[0][1].root_cycle).grading_id(read[0][1].root_content_hash)
         shared = most_share([bench.evaluator_id for (bench, _), _ in read], declared)
         root, oldest = next((own, one) for own, one in read if own[0].evaluator_id == shared)
@@ -669,6 +684,10 @@ def root_plans(
         if subject.candidate_id or (grades_origins and not root.lays and not elected(stores, source))
     )
     plans = [replace(plan, places=places) for plan in plans]
+    if not copies and (beside := _read_beside(plans[0])):
+        # Its budget may pay for more or fewer: on other rows it would be read against none of them.
+        kept = len(drawn_partition(stores.campaigns, beside[0].root_hop).bench_ids)
+        plans = [plan.holding_out(kept) for plan in plans]
     _refuse_unalike(plans)
     if any(isinstance(plan.purpose, Compare) and not plan.partition.bench for plan in plans):
         raise OperatorInputError(
@@ -677,10 +696,6 @@ def root_plans(
             next_acts=(PlainAct(field="config.dataset_split.bench", value="N"),),
         )
     return plans
-
-
-def _compared_trigger(campaign_config: CampaignConfig) -> BenchTrigger:
-    return "at_end" if campaign_config.bench_trigger == "manual" else campaign_config.bench_trigger
 
 
 def _prompt_axes_only(session: Launch, campaign_config: CampaignConfig) -> dict[str, dict[str, KeyLock]]:
