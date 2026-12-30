@@ -17,7 +17,7 @@ from promptpotter.application.scoring.closed_rounds import walked_rows
 from promptpotter.application.scoring.paired import MemberRows, fresh_cells
 from promptpotter.application.scoring.search_point_scorer import drive_pass, reread_cells
 from promptpotter.application.scoring.turns import CatchUps, PriorPass, Turn
-from promptpotter.application.scoring.walk import SCORING_ERROR_ABORT, Walk, WalkOpening, filed_entry
+from promptpotter.application.scoring.walk import Walk, WalkOpening, filed_entry
 from promptpotter.domain.arms import (
     Concluded,
     Cut,
@@ -32,6 +32,7 @@ from promptpotter.domain.arms import (
 )
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.cycle_paths import ArmKey
+from promptpotter.domain.failures import RunHealthStop
 from promptpotter.domain.fitness_fold import arm_folds
 from promptpotter.domain.origin_panel import OverlapReading, PanelTrigger, TriggeredReading, origin_panel, panel_trigger
 from promptpotter.domain.paired_reading import CellSetName, PairedReading, ReadingState
@@ -41,6 +42,7 @@ from promptpotter.domain.run_standing import LineStep, best_line, walked_positio
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, WalkedCell
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
+from promptpotter.domain.validators import StopSignal
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -427,11 +429,12 @@ def _conclude_arm(
         return cut_invalid(arm)
 
     signal = walk.signal
-    elimination = race.judge(signal, key, labels) if race is not None else None
+    stop = signal if isinstance(signal, StopSignal) else None
+    elimination = race.judge(stop, key, labels) if race is not None else None
     # Every cell taken, or locked in, so a later arm races the leader, caught up where it stopped;
     # never a walk the gateway gave up on, whose rows are synthetic.
-    gave_up = signal is not None and signal.check_name == SCORING_ERROR_ABORT
-    locked = signal is not None and signal.outcome == "locked_in"
+    gave_up = isinstance(signal, RunHealthStop) and signal.aborted
+    locked = stop is not None and stop.outcome == "locked_in"
     if race is not None and (walk.stopped is None or locked) and not gave_up:
         race.admit(key, walk.sheet.cells)
     return conclude(arm, walk, round_num=ctx.round_num, elimination=elimination)

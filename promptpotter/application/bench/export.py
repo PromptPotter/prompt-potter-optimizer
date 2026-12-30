@@ -16,7 +16,14 @@ from promptpotter.domain.change import changed_from
 from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import LEDGER_SPEND, CycleState
-from promptpotter.domain.export import SentRequest, build_prompt_export, prompt_text
+from promptpotter.domain.export import (
+    EXPORT_ARTIFACT_VERSION,
+    ExportMeasurement,
+    PromptExport,
+    SentRequest,
+    export_lineage,
+    prompt_text,
+)
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.records import CycleRecord
@@ -137,11 +144,12 @@ class ExportProjection(Projection):
         at, drawn = store.campaign_cycle(hop), drawn_partition(store, hop)
         res = resolved(stores, at)
         rounds = closed_rounds(stores, hop, res.evaluator)
+        # The origin round where the campaign never selected past it.
         winner = declared_selection(rounds)
-        point = _as_sent(stores, at, winner.head.individual)
-        export = build_prompt_export(
-            winner,
-            rounds,
+        selected, individual = winner.election.selected, winner.head.individual
+        point = _as_sent(stores, at, individual)
+        export = PromptExport(
+            artifact_version=EXPORT_ARTIFACT_VERSION,
             tool_version=APP_VERSION,
             campaign_id=hop.campaign_id,
             cycle_id=hop.cycle_id,
@@ -150,13 +158,19 @@ class ExportProjection(Projection):
             treatment=standing.treatment,
             stop_reason=facts.stop_reason,
             finished_at=facts.ended_at,
-            formula=index.composite_formula,
-            own=own_level(winner.results),
-            level=series.levels[winner.round],
             prompts=point.prompt_fields,
+            tuned_params=strip_rendered_prompt(individual.pipeline_params).laid_nodes,
             request=_request(stores, res.connector, point),
+            measurement=ExportMeasurement(
+                round=winner.round,
+                formula=index.composite_formula,
+                own=own_level(winner.results),
+                vs_reference=None if selected is None else winner.vs_reference(selected),
+                vs_origin=winner.origin_panel.lead,
+                ability=series.levels[winner.round],
+            ),
             bench=bench,
             spend=MeteredSpend.of(store.spend(hop, LEDGER_SPEND).spend, ceiling_meter(at.campaign.declaration.purpose)),
-            who=press_words(stores, named=False),
+            lineage=export_lineage(rounds, press_words(stores, named=False)),
         )
         write_text(path, export.to_json())

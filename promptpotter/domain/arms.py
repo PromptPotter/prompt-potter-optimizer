@@ -1,7 +1,7 @@
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from difflib import SequenceMatcher
-from typing import TYPE_CHECKING, Annotated, Any, Literal, NamedTuple, Self, TypedDict, get_args
+from typing import TYPE_CHECKING, Annotated, Any, Literal, NamedTuple, Self, get_args
 
 from pydantic import ConfigDict, Field, model_validator
 
@@ -220,44 +220,11 @@ class Eliminated(FrozenModel):
     elimination: Elimination
 
 
-class DegradationContext(TypedDict, total=False):
-    """The bench's reading of a ``BROKEN`` arm, empty on every other."""
-
-    degraded_rate: float
-    degraded_count: int
-    total_scored: int
-    dominant_warning: str
-    fatal: bool
-    warning_types: dict[str, int]
-    source: str
-
-
-def degradation_reading(
-    *,
-    source: str,
-    degraded_count: int,
-    total_scored: int,
-    warning_types: Mapping[str, int],
-    dominant_warning: str,
-    fatal: bool = False,
-) -> DegradationContext:
-    return {
-        "degraded_rate": degraded_count / total_scored,
-        "degraded_count": degraded_count,
-        "total_scored": total_scored,
-        "dominant_warning": dominant_warning,
-        "fatal": fatal,
-        "warning_types": dict(warning_types),
-        "source": source,
-    }
-
-
 class Broken(FrozenModel):
     """The bench's run-health rules stopped it."""
 
     kind: Literal["broken"] = "broken"
     failure: RuntimeFailure
-    degradation: DegradationContext
 
 
 class Refused(FrozenModel):
