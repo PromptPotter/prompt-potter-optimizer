@@ -9,13 +9,14 @@ from promptpotter.domain.arms import ArmState, Proposed, ReplyItem
 from promptpotter.domain.bench import BenchReading
 from promptpotter.domain.change import ChangedFrom, changed_from
 from promptpotter.domain.command_payloads import Act
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.failures import ValidationFailure
 from promptpotter.domain.l4.proxies import PanelPrecision
 from promptpotter.domain.layer_fold import Unbounded
 from promptpotter.domain.money_text import counted_tokens_text, counted_usd_text, meter_text, usd_text
 from promptpotter.domain.opt_search_point import EvidenceGrounding, NodePrompt
 from promptpotter.domain.origin_panel import LineRate, OverlapReading
-from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, PairedReading, ReadingState
+from promptpotter.domain.paired_reading import ArmName, Estimate, PairedReading, ReadingState
 from promptpotter.domain.phase_acts import RowsRan
 from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, stop_mark
 from promptpotter.domain.pipeline_params import PipelineParams

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { FAMILY_IDS, type FamilyId, type View } from "@/lib/address";
 import type { FigureKey } from "@/lib/derivations";
+import { openView } from "@/lib/state/workspace";
 import type { Reading } from "@/components/ui";
 import { NodePane } from "@/components/node-surface/NodePane";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
@@ -45,7 +46,13 @@ export const FAMILIES: Record<FamilyId, Family> = {
   optimizer: { label: "Optimizer", reading: "graph", glances: ["optimizer"], body: () => <OptimizerPane /> },
   node: { label: "Node", reading: "document", glances: [], body: ({ key }) => <NodePane nodeKey={key} /> },
   files: { label: "Files", reading: "rows", glances: [], body: () => <FilesPane /> },
-  account: { label: "Account", reading: "document", glances: [], body: ({ key }) => <AccountView tab={key} />, authed: true },
+  account: {
+    label: "Account",
+    reading: "document",
+    glances: [],
+    body: ({ key }) => <AccountView tab={key} pick={(tab) => openView("account", tab)} />,
+    authed: true,
+  },
   campaigns: { label: "Campaigns", reading: "rows", glances: [], body: null },
 };
 

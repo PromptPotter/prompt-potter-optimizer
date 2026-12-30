@@ -74,22 +74,20 @@ from promptpotter.infrastructure.store.layout import (
     campaigns_root_dir_for,
     cycle_dir_for,
     dataset_id_prefix,
-    inner_tree_dir,
-    inner_trees,
 )
+from promptpotter.infrastructure.store.lines import derived_rows, read_file
 from promptpotter.infrastructure.store.read_model import (
     LedgerIndex,
     Moment,
     Projection,
-    derived_rows,
     money_on,
-    read_file,
     read_index,
     read_line,
     read_spans,
     read_state,
     supersede_line,
 )
+from promptpotter.infrastructure.store.root import inner_tree_dir, inner_trees
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.errors import (
     BadRequestError,
@@ -186,13 +184,12 @@ class CampaignStore:
         self._charges = charges
         # The L4 inner-tree chain this store sits in, outermost first: ``()`` is the account's own.
         self.inside = inside
-        # The one campaign a follower's account reads (`account.py::Account.reaches`); an
+        # The one campaign it reads where it follows another tenant's (``None``: the tenant's own); an
         # inner tree's inner ids are content-addressed, so it narrows the account's own level alone.
-        self._reaches = None if inside else reaches
-        self._followed = reaches is not None
+        self.reaches = reaches
 
     def _reached(self, campaign_id: str) -> bool:
-        return self._reaches is None or campaign_id == self._reaches
+        return self.inner or self.reaches in (None, campaign_id)
 
     @property
     def workspace(self) -> WorkspaceDir:
@@ -205,7 +202,7 @@ class CampaignStore:
 
     def in_inner_tree(self, owner: CyclePath) -> CampaignStore:
         """The account's store in the inner tree *owner* (a cycle's full path) owns, beside the account's tree: a
-        reclaim's, read off the registry (`layout.py::inner_trees`), whose owner may be gone, so the walk
+        reclaim's, read off the registry (`root.py::inner_trees`), whose owner may be gone, so the walk
         (`stores.py::inner_tree`) would refuse it."""
         return CampaignStore(
             WorkspaceDir(inner_tree_dir(self._base_dir.parent, owner) / self._base_dir.name),
@@ -224,7 +221,7 @@ class CampaignStore:
 
     def keys_said[M: BaseModel](self, row: M) -> M:
         """THE place that says a paying key's name to a reader: its account's by name, a follower's not."""
-        return keys_unnamed(row) if self._followed else row
+        return row if self.reaches is None else keys_unnamed(row)
 
     def run_state(self, hop: CycleHop, *, own_job: str | None = None) -> RunState:
         cycle_dir, inbox = self.cycle_dir(hop), self._commands.book().controls(self.subject(hop))

@@ -57,10 +57,11 @@ from promptpotter.domain.arms import Concluded, Cut, Measured, Measuring, Propos
 from promptpotter.domain.bench import bench_said
 from promptpotter.domain.change import changed_from
 from promptpotter.domain.cycle_line import RecordClasses
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.cycle_state import LEDGER_SPEND, RESOLVED_RUN, STANDING_ROSTER, CycleState
 from promptpotter.domain.dashboard_rows import ServedRound
 from promptpotter.domain.narration import StandingArm, blocks_said
-from promptpotter.domain.paired_reading import ArmKey, ReadingState
+from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.phase_acts import InitClosed, ProposeClosed, ProposeOpened
 from promptpotter.domain.phases import RUN_PHASE_INFO, CampaignPhase, StopOutcome, stop_reason_outcome
 from promptpotter.domain.records import CycleRecord

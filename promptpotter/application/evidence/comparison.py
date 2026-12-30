@@ -12,17 +12,10 @@ from promptpotter.application.scoring.paired import MemberRows, RoundPairs, as_f
 from promptpotter.domain.change import Change, changes
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.opt_search_point import OptSearchPoint
-from promptpotter.domain.paired_reading import (
-    CellSetName,
-    Measurand,
-    MeasurandKind,
-    MeasurandUnit,
-    PairedReading,
-    ReadingState,
-    level_text,
-)
+from promptpotter.domain.paired_reading import CellSetName, Measurand, MeasurandKind, PairedReading, ReadingState
 from promptpotter.domain.ruler import AbilityReading
 from promptpotter.domain.strict_model import StrictModel
+from promptpotter.domain.units import MeasurandUnit, level_text
 from promptpotter.shared.statistics import min_detectable_effect, rank_correlation, two_way_effect_sds
 
 ORDER_CONFOUND_RHO = 0.9

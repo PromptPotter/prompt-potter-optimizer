@@ -11,11 +11,11 @@ from promptpotter.domain.campaign_config import ConfigPatch
 from promptpotter.domain.command_kinds import INNER_LAUNCH_REFUSAL, CommandKind, NextAct, RunAction, acts_filed
 from promptpotter.domain.command_payloads import Act, OpenForkDraftPayload
 from promptpotter.domain.cycle_index import CycleIndex, RunStatus
-from promptpotter.domain.cycle_paths import CyclePath
+from promptpotter.domain.cycle_paths import ArmKey, CyclePath
 from promptpotter.domain.fork import ForkDirection, ForkSpec, ForkTrigger
 from promptpotter.domain.narration import ScoredRow
 from promptpotter.domain.opt_search_point import Variation
-from promptpotter.domain.paired_reading import ArmKey, Estimate
+from promptpotter.domain.paired_reading import Estimate
 from promptpotter.domain.phases import RUN_PHASE_INFO, STOP_REASON_INFO, RunState, StopReading, worded_refusal
 from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.domain.refusal import Refusal

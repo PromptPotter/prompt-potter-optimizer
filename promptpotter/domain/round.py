@@ -6,18 +6,11 @@ from pydantic import ConfigDict, Field, model_validator
 
 from promptpotter.domain.arm_reading import ArmElection, ArmReading, ScoreboardRow, order_floor
 from promptpotter.domain.arms import ArmState, Concluded, arm_name, leaves_reading
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.optimizer_state import OptimizerState
 from promptpotter.domain.origin_panel import OverlapReading
-from promptpotter.domain.paired_reading import (
-    ArmKey,
-    MeasuredLift,
-    PairedReading,
-    ReadingState,
-    ReadPair,
-    RoundArm,
-    UnreadPair,
-)
+from promptpotter.domain.paired_reading import MeasuredLift, PairedReading, ReadingState, ReadPair, RoundArm, UnreadPair
 from promptpotter.domain.pass_kinds import SCOPE_ROLES, IndividualWalk
 from promptpotter.domain.round_ending import (
     CHOICE_RULE_WORDS,

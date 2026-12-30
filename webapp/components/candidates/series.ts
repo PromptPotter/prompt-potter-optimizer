@@ -9,8 +9,9 @@ import {
   type Wording,
 } from "@/lib/api/types";
 import type { PlotSeries } from "@/components/ui";
-import { barLevel, type BarLevel, type PlotAxis } from "@/lib/derivations";
+import { barLevel, type BarLevel } from "@/lib/derivations";
 import { fmtPlotted, PLACEHOLDER } from "@/lib/format";
+import type { PlotAxis } from "@/lib/plot-axis";
 import { seriesVar } from "@/lib/theme";
 import type { CandidateBar } from "@/lib/types";
 
@@ -42,7 +43,7 @@ interface SeriesSpec {
   count?: (ctx: SeriesCtx) => number | string | null;
   // A `--token` name: the Plot inks with its `var()`, never a resolved colour.
   ink: (ctx: SeriesCtx) => string;
-  grain: "slot" | "round";
+  grain: PlotSeries["grain"];
   // A point is a diamond at its candidate's slot: a check on the bar, never a second bar.
   mark: PlotSeries["mark"];
   filled?: boolean;
@@ -191,13 +192,13 @@ export function costSeries(dash: ServedDashboard, axis: PlotAxis, perCandidate: 
   if (!perCandidate) {
     return series.map((sr, k) => ({
       ...kind(k, sr.label),
-      grain: "round",
-      values: axis.rounds.map(({ round }) => sr.billed_usd[rounds.indexOf(round)] ?? null),
+      grain: "band",
+      values: axis.bands.map(({ band }) => sr.billed_usd[rounds.indexOf(band)] ?? null),
     }));
   }
   const bills = costBills(dash);
   const own = axis.slots.map(({ key }) => bills.get(key) ?? null);
-  const rest = axis.rounds.map(({ round }) => dash.rounds.find((r) => r.round === round)?.remainder ?? null);
+  const rest = axis.bands.map(({ band }) => dash.rounds.find((r) => r.round === band)?.remainder ?? null);
   return [
     ...series.map((sr, k) => ({
       ...kind(k, sr.label),
@@ -211,7 +212,7 @@ export function costSeries(dash: ServedDashboard, axis: PlotAxis, perCandidate: 
       hint: "What a round billed beyond its arms' own: the calls they share, and every pass on no arm of it. It is the round's, never split among them.",
       ink: "var(--color-text-secondary)",
       unit: "usd",
-      grain: "round",
+      grain: "band",
       mark: "bar",
       outline: true,
       // The served bill's kinds, stacked into the one mark the round draws.

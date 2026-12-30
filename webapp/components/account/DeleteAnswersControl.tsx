@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ACCOUNT, commands, read } from "@/lib/api";
 import { type AnswersDeletion } from "@/lib/api/types";
 import { useCommand } from "@/lib/hooks/useCommand";
-import { useFiles } from "@/lib/hooks/useFiles";
+import { useAccountFiles } from "@/lib/hooks/useAccountFiles";
 import { useRead } from "@/lib/hooks/useRead";
 import { fmtBytes } from "@/lib/format";
 import { Button, FailureLine, ReadState, Select } from "@/components/ui";
@@ -13,7 +13,7 @@ export function DeleteAnswersControl() {
   const dry = useCommand<string>("answers-preview", ACCOUNT);
   const commit = useCommand<string>("answers-delete", ACCOUNT);
   const held = useRead(read("archive-datasets"));
-  const maintains = useFiles("account")("delete-answers");
+  const maintains = useAccountFiles()("delete-answers");
   const busy = dry.pending !== null || commit.pending !== null;
 
   // A preview must not stand as consent for another dataset.

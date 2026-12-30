@@ -1,4 +1,4 @@
-"""A follower reads the host's exhibit and acts on none of it (`promptpotter/application/account.py`)."""
+"""A follower reads the host's exhibit and acts on none of it (`promptpotter/application/exhibit.py`)."""
 
 import asyncio
 import dataclasses
@@ -21,8 +21,8 @@ from promptpotter.config import settings as settings_mod
 from promptpotter.domain.checkin_draft import DatasetBasis
 from promptpotter.domain.cycle_paths import CycleHop, encode_cycle_path
 from promptpotter.domain.records.money import PricedKeyRecord
+from promptpotter.infrastructure.identity.user_store import User, UserStore
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
-from promptpotter.infrastructure.store.user_store import User, UserStore
 from promptpotter.shared.errors import NotFoundError
 from promptpotter.shared.identity import OWNER_COMMAND_CAPABILITIES, default_identity
 

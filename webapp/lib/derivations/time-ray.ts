@@ -1,5 +1,10 @@
 import type { HierarchyStep } from "@/lib/api/types";
-import type { PlotAxis } from "./plot-axis";
+import type { AxisSlot, PlotAxis } from "@/lib/plot-axis";
+
+// A bar's slot, its band its round; `arm` is its arm's key, which a step of no round names.
+export interface BarSlot extends AxisSlot {
+  arm: string | null;
+}
 
 // One stop: the served step, or the run of `cluster` neighbours it stands for.
 export interface RayStep {
@@ -45,7 +50,7 @@ interface Slot {
 // steps in served order.
 export function placeSteps(
   steps: readonly RayStep[],
-  { slots: bars, centers }: PlotAxis,
+  { slots: bars, centers, bands }: PlotAxis<BarSlot>,
   rootKey: string,
   parentOf: (address: string) => string | null,
 ): PlacedStep[] {
@@ -55,20 +60,20 @@ export function placeSteps(
   const barOf = ({ parent, facts }: HierarchyStep): number | undefined => {
     for (const named of [facts.candidate, facts.host]) if (named !== null && column.has(named)) return column.get(named);
     for (let a: string | null = parent; a !== null; a = parentOf(a)) if (column.has(a)) return column.get(a);
-    const named = facts.round === null ? bars.findIndex((b) => b.arm != null && b.arm === facts.arm) : -1;
+    const named = facts.round === null ? bars.findIndex((b) => b.arm !== null && b.arm === facts.arm) : -1;
     return named < 0 ? undefined : named;
   };
 
   const slots = new Map<string, Slot>();
   const ends = new Map<number, number>();
-  const join = (key: string, k: number, lo: number, hi: number, band: boolean, round: number | null) => {
+  const join = (key: string, k: number, lo: number, hi: number, band: boolean, round: number | null | undefined) => {
     const slot = slots.get(key) ?? { lo, hi, band, at: [] };
     slot.at.push(k);
     slots.set(key, slot);
-    if (round !== null) ends.set(round, Math.max(ends.get(round) ?? 0, Date.parse(steps[k]!.last.facts.ts)));
+    if (round != null) ends.set(round, Math.max(ends.get(round) ?? 0, Date.parse(steps[k]!.last.facts.ts)));
   };
   const band = (round: number, k: number): boolean => {
-    const ran = bars.flatMap((b, i) => (b.round === round ? [centers[i]!] : []));
+    const ran = bars.flatMap((b, i) => (b.band === round ? [centers[i]!] : []));
     if (ran.length > 0) join(`r${round}`, k, ran[0]! - half, ran[ran.length - 1]! + half, true, round);
     return ran.length > 0;
   };
@@ -76,10 +81,10 @@ export function placeSteps(
   steps.forEach(({ last }, k) => {
     const i = barOf(last);
     const { round } = last.facts;
-    if (i !== undefined) join(`c${i}`, k, centers[i]! - half * 0.8, centers[i]! + half * 0.8, false, bars[i]!.round);
+    if (i !== undefined) join(`c${i}`, k, centers[i]! - half * 0.8, centers[i]! + half * 0.8, false, bars[i]!.band);
     else if (round === null || last.parent !== rootKey || !band(round, k)) timeless.push(k);
   });
-  const rounds = [...new Set(bars.flatMap((b) => (b.round === null ? [] : [b.round])))].sort((a, b) => a - b);
+  const rounds = [...new Set(bands.map((b) => b.band))].sort((a, b) => a - b);
   for (const k of timeless) {
     const t = Date.parse(steps[k]!.last.facts.ts);
     band(rounds.find((r) => t <= (ends.get(r) ?? -Infinity)) ?? rounds[rounds.length - 1]!, k);

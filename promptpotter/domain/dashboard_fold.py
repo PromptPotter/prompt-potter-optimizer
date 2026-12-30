@@ -9,7 +9,7 @@ from pydantic import ConfigDict, Field
 from promptpotter.domain.arms import Concluded, arm_name
 from promptpotter.domain.backend import BackpressureReading
 from promptpotter.domain.bench import BenchReading
-from promptpotter.domain.cycle_paths import CycleHop
+from promptpotter.domain.cycle_paths import ArmKey, CycleHop
 from promptpotter.domain.dashboard_rows import (
     ArmSends,
     Check,
@@ -24,7 +24,7 @@ from promptpotter.domain.dashboard_rows import (
 from promptpotter.domain.fitness_fold import FoldBasis, role_level
 from promptpotter.domain.l4.proxies import panel_precision
 from promptpotter.domain.narration import StandingArms, row_basis
-from promptpotter.domain.paired_reading import ArmKey, ArmName, Estimate, ReadingState
+from promptpotter.domain.paired_reading import ArmName, Estimate, ReadingState
 from promptpotter.domain.phase_acts import PassOpened, ProposeOpened, RowsRan, StepOpened
 from promptpotter.domain.phases import CampaignPhase
 from promptpotter.domain.records import CycleRecord

@@ -24,13 +24,8 @@ from promptpotter.infrastructure.store.io import (
     rmtree_robust,
     stamp,
 )
-from promptpotter.infrastructure.store.layout import (
-    campaigns_root_dir_for,
-    in_inner_tree,
-    inner_tree_owner,
-    inner_trees,
-)
-from promptpotter.infrastructure.store.root import Root
+from promptpotter.infrastructure.store.layout import campaigns_root_dir_for
+from promptpotter.infrastructure.store.root import Root, in_inner_tree, inner_tree_owner, inner_trees
 from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.shared.errors import FileUnreadableError, NotFoundError, fault_said, graceful
 from promptpotter.shared.identity import default_identity

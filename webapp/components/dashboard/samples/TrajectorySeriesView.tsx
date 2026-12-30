@@ -2,8 +2,9 @@ import { useMemo } from "react";
 import { HoverCard, Plot, PlotCell, pressable, type PlotLane } from "@/components/ui";
 import { useViewedDashboard } from "@/lib/state/dashboard";
 import { setViewKeys, useKeys } from "@/lib/state/workspace";
-import { plotAxis, roundLabel, sameSampleSet, type SortedRounds } from "@/lib/derivations";
+import { roundLabel, sameSampleSet, type SortedRounds } from "@/lib/derivations";
 import { fmtSampleTag } from "@/lib/format";
+import { plotAxis } from "@/lib/plot-axis";
 import { SAMPLE_MOVEMENT_LABELS, SAMPLE_MOVEMENT_TONE, type ServedRound } from "@/lib/api/types";
 import { wordKeys } from "@/lib/api/words";
 
@@ -26,7 +27,7 @@ export function SeriesView({
   const { columns } = sorted;
   const { samples: picked } = useKeys();
   const { dash } = useViewedDashboard();
-  const axis = useMemo(() => plotAxis(columns.map((sid) => ({ key: String(sid), round: null, label: String(sid) }))), [columns]);
+  const axis = useMemo(() => plotAxis(columns.map((sid) => ({ key: String(sid), label: String(sid) }))), [columns]);
   const ids: PlotLane = {
     key: "id",
     label: "id",

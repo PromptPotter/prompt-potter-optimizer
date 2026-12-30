@@ -20,9 +20,10 @@ from pydantic import (
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
+from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
-from promptpotter.domain.paired_reading import ArmKey, level_text
 from promptpotter.domain.strict_model import FrozenModel, NonNegativeWireFloat, PositiveWireFloat, WireInt
+from promptpotter.domain.units import level_text
 from promptpotter.domain.wire_record import FLAT, WireRecord
 from promptpotter.shared.measurement_context import MeasurementRole
 from promptpotter.shared.worded import Worded

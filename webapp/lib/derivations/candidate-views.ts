@@ -10,7 +10,13 @@ import {
 import type { ViewKeys } from "@/lib/address";
 import type { CandidateBar } from "@/lib/types";
 import { candidateAt, childNodes, type LineageIndex } from "./lineage-candidates";
-import { roundLabel } from "./plot-axis";
+
+export const CROWN = "♛";
+
+// A round as every surface spells it: no round label is served, its number is.
+export function roundLabel(round: number): string {
+  return `R${round}`;
+}
 
 export type BarLevel = Pick<Estimate, "value" | "point"> & Partial<Pick<Estimate, "ci_lo" | "ci_hi">>;
 

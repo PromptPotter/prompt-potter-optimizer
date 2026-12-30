@@ -6,7 +6,7 @@ import { ACCOUNT, commands, read } from "@/lib/api";
 import { type AccountKey, type CouponStatus } from "@/lib/api/types";
 import { fmtAgo } from "@/lib/format";
 import { useCommand } from "@/lib/hooks/useCommand";
-import { useFiles } from "@/lib/hooks/useFiles";
+import { useAccountFiles } from "@/lib/hooks/useAccountFiles";
 import { useRead } from "@/lib/hooks/useRead";
 
 export function AccountKeysTab() {
@@ -27,7 +27,7 @@ type KeyVerb = "save-key" | "default-key" | "remove-key";
 
 export function ProviderKeys({ coupon }: { coupon: CouponStatus }) {
   const cmd = useCommand<KeyVerb>("account-keys", ACCOUNT);
-  const files = useFiles("account");
+  const files = useAccountFiles();
   const busy = cmd.pending !== null;
 
   // The secret goes out once; every read after names its last four characters alone.
