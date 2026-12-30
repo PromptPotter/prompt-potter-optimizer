@@ -124,13 +124,15 @@ def _next_step(origin: Round, past: Sequence[Round], *, limited: bool, kept: boo
         return f"Round {last.round} still found a better prompt: raise the limit the run stopped on and resume."
     if start is not None and start.hits >= max(9 * start.misses, 1):
         return f"The start got {start.hits} questions right and {start.misses} wrong: start a campaign on harder ones."
-    pairs = [last.origin_panel.lead] if kept else [rr.vs_reference(key) for rr in past for key in rr.proposed]
+    if kept:
+        return ""
+    pairs = (rr.vs_reference(key) for rr in past for key in rr.proposed)
     lifts = [pair.headline for pair in pairs if isinstance(pair, ReadPair)]
     best = max(lifts, key=lambda lift: lift.estimate.value, default=None)
     if best is not None and best.estimate.value > 0 and not best.separated:
         gained = f"The best new prompt gained {best.estimate.point} on {best.estimate.n} questions"
         return f"{gained}, no more than luck can give. Start a campaign that asks more questions."
-    if best is not None and best.estimate.value < 0 and not kept:
+    if best is not None and best.estimate.value < 0:
         said = "Every new prompt that could be compared did worse than the one it was made to beat. On a new campaign,"
         return f"{said} say more in the task about what makes an answer right, or try another optimizer or model."
     return ""
