@@ -43,6 +43,7 @@ from promptpotter.application.jobs.reaper import deaths_swept
 from promptpotter.application.read_params import ReadEnvelope
 from promptpotter.application.read_workers import off_loop
 from promptpotter.config.settings import settings
+from promptpotter.domain.command_events import CLIENT_CHARS
 from promptpotter.domain.refusal import FAILURE_KINDS, Refusal
 from promptpotter.shared.command_result import CommandResult
 from promptpotter.shared.errors import NotFoundError, OperatorInputError, PotterError
@@ -121,11 +122,19 @@ def _elicitation(held: HostHold) -> types.ElicitRequest:
     return types.ElicitRequest(params=asking)
 
 
-def _accepted(held: HostHold, reply: object) -> host_surface.AnswerHold | None:
+def _client(ctx: Ctx) -> str | None:
+    """What the host calls itself, on one printable line, where it says."""
+    if (params := ctx.session.client_params) is None:
+        return None
+    named = params.client_info.title or params.client_info.name
+    return "".join(c for c in named if c.isprintable())[:CLIENT_CHARS].strip() or None
+
+
+def _accepted(ctx: Ctx, held: HostHold, reply: object) -> host_surface.AnswerHold | None:
     """A decline, a cancel or no reply answers nothing, and the task stays held."""
     if not isinstance(reply, types.ElicitResult) or reply.action != "accept" or not reply.content:
         return None
-    return host_surface.AnswerHold(held, reply.content)
+    return host_surface.AnswerHold(held, reply.content, _client(ctx))
 
 
 async def _asked(ctx: Ctx, held: HostHold) -> host_surface.AnswerHold | None:
@@ -133,7 +142,7 @@ async def _asked(ctx: Ctx, held: HostHold) -> host_surface.AnswerHold | None:
     reply = await ctx.session.send_request(
         _elicitation(held), types.ElicitResult, metadata=ServerMessageMetadata(related_request_id=ctx.request_id)
     )
-    return _accepted(held, reply)
+    return _accepted(ctx, held, reply)
 
 
 def _task_read(ctx: Ctx, task: HostTask) -> Any:
@@ -154,9 +163,9 @@ class UpdateTaskParams(types.RequestParams):
     input_responses: types.InputResponses
 
 
-async def _update(session: HostSession, _ctx: Ctx, params: UpdateTaskParams) -> types.EmptyResult:
+async def _update(session: HostSession, ctx: Ctx, params: UpdateTaskParams) -> types.EmptyResult:
     for held in (await _rpc_answer(session, host_surface.TaskStatusOf(params.task_id))).holds:
-        if answer := _accepted(held, params.input_responses.get(held.key)):
+        if answer := _accepted(ctx, held, params.input_responses.get(held.key)):
             await _rpc_answer(session, answer)
     return types.EmptyResult()
 
@@ -220,7 +229,7 @@ def host_server(session: HostSession) -> Server[Any]:
         try:
             if params.name in host_surface.PAGE_TOOLS and draws(ctx):
                 return await _page_answer(session, params.name, params.arguments or {})
-            answer = await session.answer(host_surface.CallTool(params.name, params.arguments or {}))
+            answer = await session.answer(host_surface.CallTool(params.name, params.arguments or {}, _client(ctx)))
         except PotterError as exc:
             # The tool's answer, so the model reading it can correct its call.
             return types.CallToolResult(content=_text(Refusal.of(exc).model_dump(mode="json")), is_error=True)

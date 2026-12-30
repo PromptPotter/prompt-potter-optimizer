@@ -40,7 +40,6 @@ from promptpotter.domain.campaign_config import (
     DeterminismClamp,
     OptimizationConfig,
 )
-from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.evaluator import PartText
 from promptpotter.domain.layer_fold import leaves
 from promptpotter.domain.opt_search_point import node_source
@@ -528,10 +527,6 @@ class ManifestSelection:
     @property
     def arms_per_round(self) -> int:
         return max(map(self.walk_arms, self.plan.round_walks.values()))
-
-    @property
-    def limits(self) -> tuple[OptimizerLimit, ...]:
-        return tuple(limit for member in self.members for limit in member.limits(self))
 
     def round_facts(self, closing: ClosingRound) -> list[OptimizerFact]:
         return [fact for member in self.members for fact in member.round_facts(self, closing)]
