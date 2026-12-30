@@ -1,30 +1,15 @@
-# rt-plain: the design of a plain prompt that needs no second program
+# rt-plain: a public dataset is read as the file it is, and the library that read it goes
 
-Base: `0ba4626c41` on `origin/base/roots35`. Read `briefs/common.md`, `briefs/roots_common.md`, `promptpotter/connectors/CLAUDE.md`, `promptpotter/connectors/protocol.py`, `docs/operations/backend-integration.md`, `docs/decisions.md`, `docs/architecture.md` § 0.
+Base: `origin/base/roots75`. Read `briefs/common.md`, `briefs/roots_common.md`, root `CLAUDE.md`, `docs/operations/datasets.md`, `docs/decisions.md` § 0006 (fewest dependencies). Work on `arc/rt-plain`. Beside you `rt-said` works in `application/datasets/loaders.py` and `tabular_ingest.py`: touch the least you can there and name each line.
 
-**This chain designs; it builds nothing that lands.** Its report is the product. Try things on `wip/rt-plain` as you like.
+**The root.** `infrastructure/dataset_hub.py::from_hub` is the only thing that imports `datasets`, and `datasets` is why `pyarrow`, `pandas` and more are installed on every server that offers a public dataset. The file beside it, `source_file`, already fetches a pinned file raw. The one dataset the package ships (`justlogic`) is a plain CSV at its pinned commit. So a `source:` names its file (`path`), read by the readers the program has for an upload (CSV, TSV, JSON, JSONL), and `from_hub`, the `benchmarks` extra, its rows in `Extra`, `source_extra`, `StartBlock.MISSING_EXTRA` where nothing else needs it, the CI and gate lists that name the extra, the docs and the lock entries go.
 
-**What the operator wants.** Today somebody with a table and one key must first set up TermNorm, a second program, to optimize one prompt with one model call. He says: yes, build it, "but make it VERY CLEAN. remember, in future I might have more connectors than just TermNorm, so it should be a check-in assignment. LLM-self by default." So: PromptPotter makes the call itself; which backend a campaign runs on is something the check-in assigns, like the model or the grading; the call PromptPotter makes itself is what is assigned where nothing else is said.
+**Prove the rows are the same.** For every definition that names a `hub:` (`git grep "hub:"` over `promptpotter/assets/datasets` and `research/datasets`): the rows, their order, their text byte for byte, the right answers and so the bank's hash, old reader against new. A shipped or paid-for bank whose hash moves loses its filed answers: `justlogic` must not move; where one does, say why in the report (types a CSV cannot tell, a label column named by number, line ends, missing values).
+**What lies at the pinned commits** (looked up on 30 December): `justlogic` `train_dataset.csv`; legalbench `data/function_of_decision_section/test.tsv`; TREC-QC `train.jsonl`, `test.jsonl`; the two `lukaemon/bbh` sets and `hotpot_qa` `distractor/validation-00000-of-00001.parquet` hold parquet alone. For bbh the authors' own repository on GitHub holds one JSON file a task, and `source:` already knows `github:`; a JSON file whose rows sit under one key is the case to read.
+You also own `shared/extras.py`, `application/datasets/startability.py` and the hint that names how to install an extra: it and the manual name one way (`pip install "promptpotter[...]"`).
+**Where a research set exists only as parquet or behind a script at its pinned commit:** do not write a parquet reader and do not keep the library for it. Say which, and what its definition could name instead (another pinned file of the same rows, or an upload). If your session's network refuses Hugging Face, say so at once in the report's first line, build the change, and leave the proof as one script the operator's desk can run (`scripts/` is not its place: put it in the report branch).
 
-**What stands already, so nothing is invented beside it.**
-- An upload's draft names its connector (`UploadBasis.connector`), a check-in edit may change it (`draft_patch.py`, `patch.connector`), and `connectors/__init__.py::upload_connector` picks the default: "the one built-in connector that serves uploads", which raises when there are two.
-- Two connectors run inside the process today (`dspy_module.py`, `harbor.py`) by `Connector.in_process_run`.
-- PromptPotter's own model calls have a client with prices, routes, holds and billing. A plain cell should go out by that same door, never by a second client.
-- Six files under `assets/datasets` name the node `llm_only`, which TermNorm runs for them today (`_step_llm_only` in the public repository `runfish5/TermNorm-excel`, `backend-api/api/pipeline_steps.py`).
-
-**History to answer for.** A connector of this kind shipped on 24 June (`54fd625db`) and left on 26 July (`589f524e0`): "a node name is not a backend", no dataset used it, and it repeated TermNorm's step. Read both commits. Your design must say why this time is different, or change until it is.
-
-**Design it so that:**
-1. There is ONE way to run a plain prompt in this product, not two that must be kept alike. Say what becomes of the datasets that name `llm_only` on TermNorm today, and of what TermNorm keeps for itself.
-2. A third and a fourth connector need no edit outside their own module: how the check-in learns which connectors exist, what each can take, whether it is reachable, and what it says to the person in one sentence. Test it on paper with two invented connectors: a remote workflow with several steps, and a local model server.
-3. The check-in assigns the backend by the same means as every other setting; the person sees it and can change it where the other settings stand, on every entry point (terminal, page, chat host, API, embedded Python).
-4. Grading, prices, unknown bills, retries, deadlines, thinking levels, answer structure (`output_schema`, `answer_fields`), caching and the trace work as for any cell, without a case for this connector.
-5. What goes: the TermNorm steps in the install guide for a newcomer, the "is the backend up" checks where no backend is, rows in the debt ledger and "old ways" in `docs/specs/backbone-v2.md` that wait on TermNorm, special cases. Count it in functions and lines, and what comes. A first guess was +200 lines; try to end level or below.
-6. Does the same prompt with the same settings send byte for byte the same request as today's way? If not, name each difference, and whether banked answers of today keep their address.
-
-**Three shapes at least,** each in a few lines with its price, and then one recommendation with its reason. Then the landings, smallest first, each good without the next. Then the walk of a newcomer, from an empty folder and one key to a finished run, press by press, before and after.
-
-**Find what breaks it:** the hosted server (whose key pays, the free allowance, the offer list), L4's inner runs, a comparison of optimizers, a fork of an older campaign, `/potter-run`'s onboarding, the offline world the tests use (does it get simpler if it no longer has to pretend to be TermNorm?).
-
-**Rules.** The repository is public: a weakness somebody could use that `v0.9.3` also has is written nowhere, say only "one finding held back, ask me". Edit no file with a script to get round a hook that refused you.
-**Report:** at most 160 lines, plain words, the recommendation first.
+**Must hold.** `offline_run.py` on base and tip identical. A dataset whose host cannot be reached refuses in one sentence. `uv.lock` loses packages and gains none; `scripts/gate.py` whole; the wheel smoke.
+**Size.** `package_lines` ends below the base.
+**Rules.** One commit. No line in `CHANGELOG.md`. `tests/journeys/` and `scripts/offline_run.py` hold your judge. No new test function. The repository is public: a weakness somebody could use against others that `v0.9.3` also has is written nowhere, say only "one finding held back, ask me".
+**Report** (at most 35 lines): a table of every hub dataset (file, reader, rows, hash same or not); the packages that left the lock with their installed size; what a user types differently; lines + and −.
