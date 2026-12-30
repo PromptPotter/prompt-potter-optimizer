@@ -13,6 +13,7 @@ from pydantic import Field
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.optimizer_state import StateSlice
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
+from promptpotter.domain.round import Round
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.bounded_parse import parse_bounded
 from promptpotter.shared.hashing import stable_hash
@@ -53,6 +54,8 @@ class PoolEntry(FrozenModel):
     text: str
     # The set or campaign `block_pool.active` kept a block of; a shot has none.
     source: str = ""
+    # The answers a block had in the campaigns `block_pool.active` names as `<campaign>/asked`, as the start was laid.
+    answers: int = 0
 
     @property
     def field(self) -> str:
@@ -83,6 +86,20 @@ def read_blocks(text: str) -> tuple[PoolEntry, ...]:
     if blocks and refused:
         raise ValueError(refused[0])
     return tuple(blocks.values())
+
+
+def asked(blocks: Iterable[PoolEntry], rounds: Iterable[Round]) -> tuple[PoolEntry, ...]:
+    """*blocks*, each one's answers raised by those *rounds* got of a prompt holding it, never by how one came out. An
+    arm a fork's chain carries again counts once."""
+    arms = {
+        (rr.round, key, arm.individual.id): (arm, rr.folds.get(key)) for rr in rounds for key, arm in rr.arms.items()
+    }
+    held = [(arm.individual.prompts.values(), fold.walked) for arm, fold in arms.values() if fold is not None]
+
+    def had(block: PoolEntry) -> int:
+        return sum(n for prompts, n in held if any(block.text in p.fields.get(block.field, "") for p in prompts))
+
+    return tuple(block.model_copy(update={"answers": block.answers + had(block)}) for block in blocks)
 
 
 class PoolOffer(FrozenModel):
