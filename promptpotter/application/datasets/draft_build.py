@@ -455,4 +455,4 @@ def setup_rows(
 
 
 def draft_task_context(draft: DraftFile) -> TaskDecomposition:
-    return TaskDecomposition.from_dict({**draft.decomposed_task_context, "raw_description": draft.confirmed_task()})
+    return TaskDecomposition(**draft.decomposed_task_context, raw_description=draft.confirmed_task())
