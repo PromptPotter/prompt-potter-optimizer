@@ -9,8 +9,8 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dataclasses import dataclass
 from typing import Literal
 
-from last_green import ENGINE_RUNTIME, LEG_OUTPUTS, OFFLINE_RUN, OFFLINE_RUN_READS, LastGreen, reads
-from processes import REPO, Outcome
+from last_green import ENGINE_RUNTIME, LEG_OUTPUTS, OFFLINE_RUN, OFFLINE_RUN_READS, SERVED_TYPES, LastGreen, reads
+from processes import Outcome
 
 from gatehouse import web_tools
 from gatehouse.advisories import advisories, npm_audit, pip_audit
@@ -21,13 +21,12 @@ from gatehouse.engine_probes import EngineHost, Hosted, handler_tables, help_imp
 from gatehouse.faults import faults
 from gatehouse.import_closure import code
 from gatehouse.instruction_files import instruction_files
-from gatehouse.kit import EXAMPLE_PLUGIN_DIR, probe
+from gatehouse.kit import COUNTED_ROOTS, EXAMPLE_PLUGIN_DIR, probe, rewrote
 from gatehouse.layering import layering
 from gatehouse.lockfile import lockfile
 from gatehouse.offline_legs import offline_run
 from gatehouse.optimizer_plugin import optimizer_plugin
 from gatehouse.python_tools import JOURNEYS, PY_FILES, deptry, moved_tests, mypy, pytest, ruff, suite_code
-from gatehouse.regenerators import optimizer_schemas, specs, ts_types, vendor_marks
 from gatehouse.selection import Selection
 from gatehouse.size_tokens import size_tokens
 from gatehouse.undiffable import undiffable
@@ -37,6 +36,7 @@ logger = logging.getLogger(__name__)
 
 # How many checks run at once: narrow, so their processes fit a small box's memory together.
 WIDTH = 3
+TS_TYPES = "ts-types"
 
 # Too narrow is the one way a kept green can lie, so widen on any doubt: `_TREE` costs only a rerun.
 _TREE = ("",)
@@ -44,24 +44,10 @@ _ENGINE = ("!webapp/",)
 # What a Python type or import checker reads: Python sources, wherever they stand, and the config
 # naming its files and declared packages; a doc moving reruns neither.
 _PYTHON = ("*.py", "*.pyi", "pyproject.toml")
-_GENERATED_TYPES = "webapp/lib/api/types.generated.ts"
-_SERVED_CONTRACT = "promptpotter/presentation/api/served_contract.py"
-_GENERATED_MARKS = "webapp/components/ui/vendor-marks.generated.ts"
 _WEBAPP_READS = ("webapp/",)
-_REGENERATORS = code("scripts/gatehouse/regenerators.py")
 _ENGINE_PROBES = (*ENGINE_RUNTIME, *code("scripts/gatehouse/engine_probes.py"))
 # The keys the legs' build writes stand for those legs' sources: a commit moving only them re-runs no reader.
 _OFFLINE_LEGS = (*OFFLINE_RUN_READS, *(f"-{p}" for p in LEG_OUTPUTS), *code("scripts/gatehouse/offline_legs.py"))
-# What a layer below presentation can import (`layering.py::_LAYERING` bars each from
-# `presentation/`): the runtime less that layer and the two modules that open it.
-_BELOW_PRESENTATION = (
-    *(
-        f"promptpotter/{entry.name}{'/' * entry.is_dir()}"
-        for entry in sorted((REPO / "promptpotter").iterdir())
-        if entry.name not in ("presentation", "main.py", "__main__.py", "__pycache__")
-    ),
-    *(prefix for prefix in ENGINE_RUNTIME if not prefix.startswith("promptpotter/")),
-)
 
 
 @dataclass(frozen=True)
@@ -80,11 +66,12 @@ class Check:
     changed_paths: tuple[str, ...] = ("scripts/",)
     # Empty is the engine's prefixes; `!prefix` is everything outside one.
     reads: tuple[str, ...] = ()
-    # Tracked files it regenerates: every check reading one runs after it.
+    # Files it writes: every check reading one runs after it.
     writes: tuple[str, ...] = ()
-    # The check whose untracked product it reads: asked with it, and run before it.
+    # The check whose untracked product it reads: asked with it, run before it, and its sources this one's.
     after: str | None = None
-    # It leaves an untracked product, so it runs each time it is asked: a kept green vouches for no file.
+    # It leaves an untracked product, or reads the commits, so it runs each time it is asked: a kept green
+    # vouches for neither.
     builds: bool = False
     # Returns `None` where ownership cannot be told, and then the whole check runs.
     narrow: Callable[[Sequence[str]], tuple[str, ...] | None] | None = None
@@ -95,57 +82,37 @@ class Check:
     def inputs(self) -> tuple[str, ...]:
         return self.reads or _ENGINE
 
+    def moved_by(self, path: str) -> bool:
+        return reads(path, self.inputs()) or (self.after is not None and NAMED[self.after].moved_by(path))
+
     def key(self, store: LastGreen) -> str | None:
-        """Its sources' content; `None`, no green kept, where it builds or reads a product, or asks the network."""
-        return None if self.kind == "release" or self.builds or self.after else store.key(self.inputs())
+        """Its sources' content; `None`, no green kept, where it builds or reads a product no key holds, or asks
+        the network."""
+        unkeyed = self.builds or (self.after is not None and NAMED[self.after].builds)
+        return None if self.kind == "release" or unkeyed else store.key(self.inputs())
 
 
-# In the order they start: the regenerators whose files the rest read, then the longest first.
+# In the order they start: those writing files the rest read, then the longest first.
 CHECKS: tuple[Check, ...] = (
     Check(
-        "optimizer-schemas",
+        "landing-key",
         "py",
-        optimizer_schemas,
-        tier="commit",
-        # Its imports stay below presentation, so `ts-types`' served contract is no input of its.
-        reads=(*_BELOW_PRESENTATION, *_REGENERATORS, *code("scripts/build_optimizer_schemas.py")),
-        writes=("promptpotter/assets/optimizers/", "promptpotter/assets/checkin/"),
+        Hosted("scripts/build_landing_key.py", rewrote),
+        reads=(*_ENGINE_PROBES, *code("scripts/build_landing_key.py")),
+        writes=("promptpotter/infrastructure/landing_key.json",),
     ),
-    # It also writes the engine's served contract, so every engine reader runs after it.
+    # Its file is in no diff, so writing it is no fault; it reads it, so one gone or edited is written again.
     Check(
-        "ts-types",
+        TS_TYPES,
         "py",
-        ts_types,
+        Hosted("scripts/build_ts_types.py", lambda _: (0, "")),
         tier="commit",
-        reads=(*ENGINE_RUNTIME, *_REGENERATORS, *code("scripts/build_ts_types.py"), _GENERATED_TYPES),
-        writes=(_GENERATED_TYPES, _SERVED_CONTRACT),
+        reads=(*_ENGINE_PROBES, *code("scripts/build_ts_types.py"), SERVED_TYPES),
+        writes=(SERVED_TYPES,),
     ),
-    # "web", unlike its siblings: it reads `simple-icons` out of `webapp/node_modules`.
-    Check(
-        "vendor-marks",
-        "web",
-        vendor_marks,
-        tier="commit",
-        reads=(
-            *_REGENERATORS,
-            *code("scripts/build_vendor_marks.py"),
-            "webapp/assets/vendor-marks/",
-            _GENERATED_MARKS,
-            "webapp/package-lock.json",
-            *(f"*{rel}" for rel in LastGreen.INSTALLED),  # the generator reads the icons `npm ci` installed
-        ),
-        writes=(_GENERATED_MARKS,),
-    ),
-    # Every leg, built fresh, and the one door writing `behaviour_keys.json` and the estimator corpus
-    # beside it: red where either moved (`offline_run.py::behaviour_keys`).
+    # Every leg, built fresh, and the one door writing `behaviour_keys.json`: red where it moved
+    # (`offline_run.py::behaviour_keys`).
     Check(OFFLINE_RUN, "py", offline_run, tier="landing", reads=_OFFLINE_LEGS, builds=True, platform_bound=True),
-    Check(
-        "specs",
-        "py",
-        specs,
-        reads=(*ENGINE_RUNTIME, *_REGENERATORS, *code("scripts/build_specs.py"), "docs/specs/"),
-        writes=("docs/specs/",),
-    ),
     Check(
         "journeys",
         "py",
@@ -155,7 +122,15 @@ CHECKS: tuple[Check, ...] = (
         after=OFFLINE_RUN,
         platform_bound=True,
     ),
-    Check("eslint", "web", eslint, tier="commit", reads=(*_WEBAPP_READS, *web_tools.CODE), narrow=LINTED_FILES),
+    Check(
+        "eslint",
+        "web",
+        eslint,
+        tier="commit",
+        reads=(*_WEBAPP_READS, *web_tools.CODE),
+        after=TS_TYPES,
+        narrow=LINTED_FILES,
+    ),
     Check(
         "pytest",
         "py",
@@ -185,10 +160,8 @@ CHECKS: tuple[Check, ...] = (
         "surface-ledger",
         "py",
         probe("scripts/complexity_ledger.py", lambda _: (0, "")),
-        reads=(
-            *("promptpotter/", "scripts/", "tests/", f"{EXAMPLE_PLUGIN_DIR}/"),
-            *(f"webapp/{root}/" for root in ("app", "components", "lib")),
-        ),
+        reads=tuple(f"{root}/" for root in COUNTED_ROOTS),
+        builds=True,
     ),
     Check("handler-tables", "py", handler_tables, reads=_ENGINE_PROBES),
     Check("refusal-words", "py", refusal_words, reads=_ENGINE_PROBES),
@@ -201,13 +174,13 @@ CHECKS: tuple[Check, ...] = (
         definitions_open,
         reads=(*ENGINE_RUNTIME, "research/datasets/", *code("scripts/gatehouse/definitions_open.py")),
     ),
-    Check("tsc", "web", tsc, tier="commit", reads=(*_WEBAPP_READS, *web_tools.CODE)),
-    Check("vitest", "web", vitest, reads=(*_WEBAPP_READS, *web_tools.CODE), narrow=web_modules),
-    Check("vite-build", "web", vite_build, reads=(*_WEBAPP_READS, *web_tools.CODE), builds=True),
+    Check("tsc", "web", tsc, tier="commit", reads=(*_WEBAPP_READS, *web_tools.CODE), after=TS_TYPES),
+    Check("vitest", "web", vitest, reads=(*_WEBAPP_READS, *web_tools.CODE), after=TS_TYPES, narrow=web_modules),
+    Check("vite-build", "web", vite_build, reads=(*_WEBAPP_READS, *web_tools.CODE), after=TS_TYPES, builds=True),
+    Check("doc-claims", "py", doc_claims, reads=_TREE, writes=("*.md",)),
     Check("ruff-format", "py", ruff("format", "--check"), tier="commit", reads=_TREE, narrow=PY_FILES),
     Check("ruff-check", "py", ruff("check"), tier="commit", reads=_TREE, narrow=PY_FILES),
     Check("deptry", "py", deptry, reads=_PYTHON),
-    Check("doc-claims", "py", doc_claims, reads=_TREE),
     Check("instruction-files", "py", instruction_files, tier="commit", reads=_TREE),
     Check(
         "extras",
@@ -340,5 +313,5 @@ def query(args: argparse.Namespace, sel: Selection) -> list[Check]:
     return [
         c
         for c in checks
-        if any(reads(p, c.inputs()) and (c.tier != "landing" or p.startswith(c.changed_paths)) for p in sel.changed)
+        if any(c.moved_by(p) and (c.tier != "landing" or p.startswith(c.changed_paths)) for p in sel.changed)
     ]

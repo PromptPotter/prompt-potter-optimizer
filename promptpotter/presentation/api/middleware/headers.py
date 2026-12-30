@@ -5,8 +5,6 @@ import time
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from promptpotter.presentation.api.served_contract import SERVED_CONTRACT
-
 _API = "/api/v1/"
 # The build (`webapp/vite.config.ts`) names these files by their content, so one that was served never changes.
 _CONTENT_NAMED = "/assets/"
@@ -80,7 +78,7 @@ class ResponseHeadersMiddleware:
                     elapsed_ms = (time.perf_counter() - began) * 1000
                     headers["server-timing"] = f"app;dur={elapsed_ms:.1f}"
                     # The webapp compares it with the one it was built against (`lib/api/client.ts::send`).
-                    headers["x-served-contract"] = SERVED_CONTRACT
+                    headers["x-served-contract"] = scope["app"].state.served_contract
             await send(message)
 
         await self.app(scope, receive, send_with_headers)

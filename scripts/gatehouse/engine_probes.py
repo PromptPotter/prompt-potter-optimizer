@@ -1,6 +1,6 @@
 """The engine probes, each a child's answer judged: `help-imports` in a fresh interpreter, whose pristine
-import state is its fact; `handler-tables`, `schema-builds`, `refusal-words` and the engine's
-regenerators (`regenerators.py`) in the engine host, which imports the engine once for all of them."""
+import state is its fact; `handler-tables`, `schema-builds`, `refusal-words` and the
+scripts writing a file off the engine (`landing-key`, `ts-types`) in the engine host, which imports the engine once for all of them."""
 
 import contextlib
 import json

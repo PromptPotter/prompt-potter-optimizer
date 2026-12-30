@@ -219,8 +219,7 @@ plus the backend when `BACKEND_DIR` is set. Re-runnable. Worth knowing:
   `land-data` it runs. Before the stop the old API still stands on the old release, untouched; a deploy
   killed after the stop leaves the services stopped, and re-running `update.sh` lands and starts.
 - **A refusal changes nothing; what is left is stop → copy → land → switch → start.** The new release's
-  `land-data --dry-run` loads every file under the data root (a survivor is pinned in
-  `docs/specs/data-root.generated.json`), writing nothing; the API still serving is named, not refused,
+  `land-data --dry-run` loads every file under the data root, writing nothing; the API still serving is named, not refused,
   but a job still running or queued refuses a `--reset`. On an `unloadable` line, a file no
   row names, a failed build or a held lock, the script removes the release and exits 1: the old release
   never stopped serving. No data is ever migrated: where run data does not load under the release, or a file
