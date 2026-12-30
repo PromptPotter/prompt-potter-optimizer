@@ -101,7 +101,7 @@ class DraftCampaignWire(StrictModel):
     readiness: OriginReadiness = Field(description="The server's mint gate, recomputed per read.")
     launch_refusal: Refusal | None = Field(description="Start's refusal at the declared budget; null if it admits.")
     recap: str = Field(description="One plain sentence restating what this draft would run.")
-    setup_schema: dict[str, Any] = Field(description="JSON Schema of the settings; a `writeOnly` subtree rides Start.")
+    setup_schema: dict[str, Any] = Field(description="JSON Schema of the settings.")
 
 
 async def read_draft_wire(stores: Stores, draft: DraftFile) -> DraftCampaignWire:
@@ -402,11 +402,12 @@ def setup_schema(
         campaign["dataset_split"] = _object({"bench": bench}, required=["bench"])
     run = {
         "config": _object(campaign, title="This campaign"),
-        "budget": _object(
-            caps,
-            title="This launch only",
-            description=f"Left blank, {money} binds this launch, {over}.",
-            writeOnly=True,
+        "start": _object(
+            {
+                "budget": _object(
+                    caps, title="This launch only", description=f"Left blank, {money} binds this launch, {over}."
+                )
+            }
         ),
     }
     # One text field per part the knob names and each the draft lays beside them; adding a part or moving the knob is

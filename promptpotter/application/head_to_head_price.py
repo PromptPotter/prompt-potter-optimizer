@@ -25,7 +25,6 @@ from promptpotter.domain.money_admit import declare_run_budget
 from promptpotter.domain.money_text import bill_text, usd_text
 from promptpotter.domain.origin_panel import origin_panel
 from promptpotter.domain.refusal import Refusal
-from promptpotter.domain.said import Said
 from promptpotter.domain.spend import Bills, Budget, CellPrice
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.infrastructure.llm.spend_book import SendBound
@@ -133,12 +132,11 @@ def _unread_rounds(walk: CampaignWalk) -> list[str]:
 
 
 class StartPreview(StrictModel):
-    """A start as its form or its line holds it: the press it posts, and what that press costs."""
+    """A start as its draft, its form or its line holds it: the press it posts, and what that press costs."""
 
     press: StartCheckinPayload | MintCampaignPayload | None = Field(
         description="Posted as served; null where the start is refused (`refusal`)."
     )
-    unsent: list[Said] = Field(default_factory=list, description="Each launch field the press leaves out, and why.")
     costs: str | None = Field(
         default=None,
         description="SERVED: the most the press may cost, or why nothing bounds it, an L4 start's estimate after it; "

@@ -68,10 +68,10 @@ from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
 from promptpotter.domain.command_events import CampaignRootRecord, CommandLanded, draft_subject
 from promptpotter.domain.command_kinds import CommandKind, NextAct
-from promptpotter.domain.command_payloads import RootStart
 from promptpotter.domain.cycle_config import CycleConfig, LaidSpan
 from promptpotter.domain.cycle_paths import CycleHop, Subject, validate_path_component
 from promptpotter.domain.cycle_state import LAUNCH_WIRING, RESOLVED_RUN
+from promptpotter.domain.draft_edit import RootStart
 from promptpotter.domain.layer_fold import Layer, patch_between
 from promptpotter.domain.opt_search_point import NodePrompt, OptSearchPoint
 from promptpotter.domain.paired_reading import ArmKey, RoundArm

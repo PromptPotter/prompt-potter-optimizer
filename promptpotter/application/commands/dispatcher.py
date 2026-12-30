@@ -34,11 +34,13 @@ from promptpotter.domain.command_payloads import (
     CyclePayload,
     DraftAddressed,
     DraftPayload,
+    EditDraftCampaignPayload,
     LaunchPayload,
     LiveCyclePayload,
     LoopPayload,
 )
 from promptpotter.domain.cycle_paths import Subject
+from promptpotter.domain.draft_edit import StartPatch
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.strict_model import filed_dump
 from promptpotter.infrastructure.holders import launched
@@ -174,13 +176,14 @@ def addressed[P: CommandPayload](stores: Stores, payload: P) -> P:
 
 def _rungs(stores: Stores, payload: CommandPayload) -> list[str]:
     """The capabilities *payload* acts under, each named by its row and its payload alone: its kind's (a cancel's, the
-    command's it stops, so a stop never reaches past what its caller could have filed), and a launch at depth the
-    press's own."""
+    command's it stops, so a stop never reaches past what its caller could have filed), and a start at depth, launched or
+    laid on its draft, the press's own."""
     kind = payload.kind
     if isinstance(payload, CancelPayload):
         filed = stores.commands.book().filing(payload.command_id)
         kind = kind if filed is None else filed.kind
-    if isinstance(payload, LaunchPayload) and payload.lookahead is not None:
+    start = payload.patch.start if isinstance(payload, EditDraftCampaignPayload) else payload
+    if isinstance(start, LaunchPayload | StartPatch) and start.lookahead is not None:
         return [kind.capability, CommandKind.SET_SAMPLE_LOOKAHEAD.capability]
     return [kind.capability]
 

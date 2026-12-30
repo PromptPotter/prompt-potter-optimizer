@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { commands, failurePasses, type StartCheckinOptions } from "@/lib/api";
+import { commands, failurePasses } from "@/lib/api";
 import type {
   DatasetIndexEntry,
   DraftCampaignWire,
@@ -11,7 +11,6 @@ import type {
 import { read } from "@/lib/api/reads";
 import { hopAddress } from "@/lib/address";
 import { asker } from "@/lib/asker";
-import { seedForm, type StartForm } from "@/lib/derivations";
 import * as threads from "@/lib/state/chat-thread";
 import { navigate } from "@/lib/state/workspace";
 import { useCommand, type CommandFailure } from "@/lib/hooks/useCommand";
@@ -87,10 +86,7 @@ export interface IngestFlow {
   uploadAnswerTerms: (file: File) => void;
   buildAnswerTermsFromColumn: (column: string) => void;
   rerunCheckin: () => void;
-  // What a draft's Start sends beside it, as typed so far: held here, so no view left or closed drops it.
-  startForm: (draft: DraftCampaignWire) => StartForm;
-  editStartForm: (draft: DraftCampaignWire, edit: (form: StartForm) => StartForm) => void;
-  startFromReady: (limits: StartCheckinOptions) => void;
+  startFromReady: () => void;
   useExistingFromCollision: () => void;
   saveAsNew: () => void;
   cancelCollision: () => void;
@@ -107,8 +103,6 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
   const [phase, setPhase] = useState<IngestPhase>({ stage: "idle" });
   const [draftId, setDraftId] = useState<string | null>(null);
   const [inputText, setInputText] = useState("");
-  // By draft id, one a draft typed on: another check-in viewed keeps this one's.
-  const [startForms, setStartForms] = useState<ReadonlyMap<string, StartForm>>(new Map());
   const [minting, setMinting] = useState(false);
   // Every write rides a slot; a draft's edits are a queue on one, so overlapping blurs land in order.
   const opening = useCommand<"upload" | "dataset" | "origin">("checkin-open", subject);
@@ -463,7 +457,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     void runCheckin(draftId, true);
   };
 
-  const startFromReady = async (limits: StartCheckinOptions) => {
+  const startFromReady = async () => {
     if (phase.stage !== "ready" || !served?.draft.readiness.complete) return;
     const id = served.draft.draft_id;
     const alive = begin();
@@ -479,10 +473,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     // A Start consumes the draft: its read asks nothing while one flies, and a refused one follows it again.
     const draftKey = read("draft", { draft_id: id }).id;
     retireRead(draftKey);
-    // Sparse, so the filed `CommandRecord` shows what the operator declared.
-    const r = await starting.run("start", () =>
-      commands["start-checkin"]({ draft_id: id, ...limits }),
-    );
+    const r = await starting.run("start", () => commands["start-checkin"]({ draft_id: id }));
     setMinting(false);
     if (!r.ok) return reaskRead(draftKey);
     const made = r.value.launches[0]?.hop;
@@ -574,12 +565,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
     uploadAnswerTerms: (file) => void uploadAnswerTerms(file),
     buildAnswerTermsFromColumn: (column) => void buildAnswerTermsFromColumn(column),
     rerunCheckin,
-    startForm: (draft) => startForms.get(draft.draft_id) ?? seedForm(draft),
-    editStartForm: (draft, edit) =>
-      setStartForms((all) =>
-        new Map(all).set(draft.draft_id, edit(all.get(draft.draft_id) ?? seedForm(draft))),
-      ),
-    startFromReady: (limits) => void startFromReady(limits),
+    startFromReady: () => void startFromReady(),
     useExistingFromCollision,
     saveAsNew,
     cancelCollision,

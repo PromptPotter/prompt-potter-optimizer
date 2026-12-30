@@ -117,11 +117,8 @@ from promptpotter.domain.command_payloads import (
     ChangeRunLimitsPayload,
     CommandPayload,
     ForkCyclePayload,
-    LookaheadPress,
     MintCampaignPayload,
     PauseCyclePayload,
-    RootsPayload,
-    RootStart,
     SetSampleLookaheadPayload,
     SkipSearchpointPayload,
     SubmitArmsPayload,
@@ -130,6 +127,7 @@ from promptpotter.domain.command_payloads import (
 from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_paths import CycleHop, Subject, sibling_cycle_id
 from promptpotter.domain.cycle_state import LEDGER_SPEND, WALKED_ANSWERS, CycleState
+from promptpotter.domain.draft_edit import LookaheadPress, RootStart
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.phases import StopReason, stop_reason_outcome
 from promptpotter.domain.pipeline_manifest import prompt_key
@@ -1670,7 +1668,9 @@ def head_to_head_read(stores: Stores, roots: list[str], lone: str, beside: HeadT
         raise SystemExit(f"offline run: campaign {beside.guard.campaign_name} {what}")
 
     filed = [
-        r.kind for _, r in stores.commands.book().lines() if isinstance(r.payload, RootsPayload) and r.payload.roots
+        r.kind
+        for _, r in stores.commands.book().lines()
+        if isinstance(r.payload, MintCampaignPayload) and r.payload.roots
     ]
     if filed != [CommandKind.MINT_CAMPAIGN]:
         fail(f"was started as {filed}, never once as `mint-campaign`")
