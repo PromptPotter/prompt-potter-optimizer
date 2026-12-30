@@ -102,7 +102,7 @@ export function NodeConfigEditor({
   const paramsLocked = tuning?.params_locked ?? false;
   const toggleParamsLock = () =>
     persist(rows.map((r) =>
-      r.lockable && !["description", "model", "enum"].includes(r.kind)
+      r.lockable && !["prompt", "description", "model", "enum"].includes(r.kind)
         ? { ...r, locked: !paramsLocked }
         : r,
     ));
@@ -139,6 +139,7 @@ export function NodeConfigEditor({
         <ValueList
           name={named(r)}
           values={values}
+          start={r.text}
           checked={readOnly ? undefined : r.allowed}
           inert={[...inert, ...values.filter((v) => !pickable.includes(v))]}
           userAdded={[...r.axis.filter((a) => a.user_added).map((a) => a.value), ...added]}

@@ -587,6 +587,8 @@ class LaunchAsk(NamedTuple):
     supersedes: str | None = None
     # The most one call of it may cost, where its press reads it: less than that starts no run.
     least: Budget = NO_BUDGET
+    # The draft's ledger, as the book names it, whose bills its press lands on the campaign it makes.
+    drafted: str = ""
 
 
 def joining(money: Money, on: OnCampaign | None, ask: LaunchAsk, *, job: str) -> Budget:
@@ -628,8 +630,9 @@ def admit(
         money = money.filing(lines)
     # With no campaign yet, what its press names is its ceiling's.
     ceiling, own = ask.declared.over(ask.requested).only(MONEY_AXES), purse.capping
+    given = ceiling
     if on is not None:
-        ceiling = on.ceiling(money, ask.declared)
+        given, ceiling = on.given(money, ask.declared), on.ceiling(money, ask.declared)
     if not starts:
         assert on is not None, "a run that starts later claims its cycle"
         # What it names is asked now, and what its campaign has left once it starts.
@@ -656,11 +659,13 @@ def admit(
         )
     if not purse.named:
         # The campaign's as composed: a delegate's clamp binds the account's hold alone.
-        ceiling = ceiling.over(admitted.only(MONEY_AXES - declared.named))
+        clamp = admitted.only(MONEY_AXES - declared.named)
+        brought = NOTHING if on is None else money.brought(on.directory, on.meter)
+        given = given.over(clamp.as_amount.less(brought).budget.only(clamp.named))
+        ceiling = ceiling.over(clamp)
     if on is not None:
         _refuse_ceiling(money, on, ceiling, purse=purse, job=job_id, least=ask.least)
-        ceiling = ceiling.as_amount.less(money.brought(on.directory, on.meter)).budget.only(ceiling.named)
-    return [*lines, hold, *claims], HeldBudget(admitted=admitted, job_id=job_id, ceiling=ceiling)
+    return [*lines, hold, *claims], HeldBudget(admitted=admitted, job_id=job_id, ceiling=given)
 
 
 def job_hold(job_id: str, bound: Budget, spawned: Spawned | None) -> Hold:

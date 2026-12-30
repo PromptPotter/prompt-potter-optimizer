@@ -17,7 +17,7 @@ from promptpotter.application.datasets.authored import (
     runnable_definition,
 )
 from promptpotter.application.datasets.loaders import builds_bank, cut_bank, fetch_bank, held_bank
-from promptpotter.application.datasets.origin_readiness import columns_confirmed
+from promptpotter.application.datasets.origin_readiness import column_gaps
 from promptpotter.application.datasets.tabular_ingest import read_kept_table
 from promptpotter.application.scoring.formula.compiler import fitness_rows
 from promptpotter.application.scoring.formula.matchers import refuse_gold_outside_contract
@@ -149,7 +149,7 @@ def draft_bank(stores: Stores, draft: DraftFile, dataset: DatasetDefinition | No
     has none to read: a read never fetches a bank, nor cuts an upload by unconfirmed columns."""
     match draft.basis:
         case UploadBasis() as upload:
-            if not columns_confirmed(draft):
+            if column_gaps(draft):
                 return None
             return Bank.of(cut_bank(stores, upload_source(draft, upload))).stating(draft.fixed_answers)
         case DatasetBasis():

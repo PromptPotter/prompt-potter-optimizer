@@ -14,7 +14,7 @@ from typing import NamedTuple, NoReturn
 from pydantic import Field
 
 from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.money_admit import OnCampaign
+from promptpotter.domain.money_admit import OnCampaign, whole_run
 from promptpotter.domain.money_fold import NO_MONEY, Money
 from promptpotter.domain.money_text import CEILING_METER_LABELS, budget_text, count_text, counted_tokens_text, usd_text
 from promptpotter.domain.paired_reading import MeasuredPass
@@ -326,8 +326,11 @@ class SpendBook:
         campaign: str | None = None,
         opened: float = 0.0,
         standing: Callable[[], StandingBudgetRecord] | None = None,
+        tier: float | None = None,
     ) -> None:
         self.charges = charges
+        # The most USD one launch may draw on the free tier: a reserve of that much is this run's own ceiling.
+        self.tier = tier
         # The job's hold every call and cell of this book draws on.
         self.hold_id = hold_id
         # Off a campaign, the cycle's ledger it counts, with its L4 inner cycles' (`Money.filed`); ``None`` counts what
@@ -623,7 +626,7 @@ class SpendBook:
         if side.category is ErrorCategory.NO_RATE:
             raise self.unknown(self.count(), what)
         refusal = self._refusal(side, what)
-        if side.reserve:
+        if side.reserve and not self._tiered(side):
             # What the account's other jobs hold of the coupon would admit it once they end, or nothing would.
             others = self.charges.money().held_back((self.hold_id,))
             beside = others.usd if side.category is ErrorCategory.SPEND_CEILING else others.tokens
@@ -669,9 +672,16 @@ class SpendBook:
         own = axis in self._own(self.money).named
         return "budget this run joined its campaign with" if own else "campaign ceiling"
 
+    def _tiered(self, side: _Side) -> bool:
+        """Whether *side* is what one free launch may draw, reached, and never the account's allowance."""
+        if self.tier is None or not side.reserve or side.category is not ErrorCategory.SPEND_CEILING:
+            return False
+        return usd_room(self.reserve.usd_amount - whole_run(Budget(usd=self.tier), self.meters).usd_amount) >= 0
+
     def _refusal(self, side: _Side, what: str) -> str:
         axis: MoneyAxis = "usd" if side.category is ErrorCategory.SPEND_CEILING else "tokens"
         limit = "this run took of the host's allowance" if side.reserve else self._purse_words(axis)
+        limit = "one launch of a free account may spend" if self._tiered(side) else limit
         bounds = self.reserve if side.reserve else self.purse
         count = self.count(host=side.reserve)
         if side.category is ErrorCategory.SPEND_CEILING:

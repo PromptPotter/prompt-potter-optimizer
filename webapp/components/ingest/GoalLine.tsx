@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useIngest } from "@/lib/state/ingest-flow";
+import { settingRefusal } from "@/lib/setting";
 import { CommitInput, Term } from "@/components/ui";
 
 const MEANT = `The run stops once the winning prompt, measured again on fresh rows, is surely this good. That is read at the
@@ -14,7 +15,7 @@ export function GoalLine() {
   const { goal, setGoal } = useIngest();
   if (goal === null) return null;
   const { right, within_s, formula } = goal;
-  const share = Number((right * 100).toFixed(2));
+  const share = Number((right * 100).toPrecision(12));
   const speed = within_s === null ? "any speed" : `within ${within_s} s`;
   const setRight = (n: number | null) => setGoal({ right: (n ?? 100) / 100 });
   const setSpeed = (n: number | null) => setGoal({ within_s: n && Math.round(n * 10) / 10 });
@@ -38,7 +39,6 @@ function GoalPart({ said, unit, now, least, most, onSet }: Part) {
   const [open, setOpen] = useState<string | null>(null);
   if (open !== said) return <button type="button" className="quiet-btn" disabled={busy} onClick={() => setOpen(said)}>{said}</button>;
   const text = now === null ? "" : String(now);
-  const taken = (typed: string) => !typed.trim() || (Number(typed) >= least && Number(typed) <= most);
   return (
     <span ref={boxFocused} onBlur={(e) => e.target instanceof HTMLInputElement && e.target.value === text && setOpen(null)}>
       <CommitInput
@@ -46,7 +46,7 @@ function GoalPart({ said, unit, now, least, most, onSet }: Part) {
         size={4}
         aria-label={unit}
         value={text}
-        refusal={(typed) => (taken(typed) ? null : `it is a number from ${least} to ${most}`)}
+        refusal={settingRefusal({ kind: "number", minimum: least, maximum: most })}
         onCommit={(typed) => onSet(typed.trim() ? Number(typed) : null)}
       />{" "}
       {unit}

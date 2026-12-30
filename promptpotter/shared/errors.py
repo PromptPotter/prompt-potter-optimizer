@@ -163,8 +163,8 @@ type Served422 = Literal["administered_by_host", "api_key_malformed", "archive_h
     "inner_cycle_unaddressed", "model_unlisted", "model_unpriced", "no_api_key",
     "not_on_free_tier", "optimizer_overlay", "optimizer_roster_open", "optimizer_unfit_pipeline", "origin_incomplete",
     "pass_too_large", "payload_invalid", "pipeline_config_invalid", 
-    "resume_declared", "root_unpriced", "roots_hold_out_none", "search_split_below_round",
-    "source_incomplete", "spend_cap_below_round", "token_scope_unheld", "token_scope_unknown",
+    "resume_declared", "roots_hold_out_none", "search_split_below_round",
+    "source_incomplete", "token_scope_unheld", "token_scope_unknown",
     "unknown_provider", "wire_key_unknown"]
 type Served429 = Literal["rate_limited"]
 type Served500 = Literal["context_overflow", "data_root_exposed", "internal_error", "optimizer_prompt_invalid",

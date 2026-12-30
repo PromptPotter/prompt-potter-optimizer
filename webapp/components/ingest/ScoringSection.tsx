@@ -37,7 +37,6 @@ export function ScoringSection({ draft, onCommit }: { draft: DraftCampaignWire; 
       text={evaluator[composite] ?? ""}
       fitness={scaled}
       onText={weigh}
-      onDials={scaled === null ? undefined : () => weigh(() => scaled)}
       matcher={{
         value: graderName(grader),
         options: graders.map(graderName),

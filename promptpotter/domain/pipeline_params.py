@@ -161,6 +161,10 @@ class CallPatch(NodeCall):
 
     keeps_nulls = True
     model: Annotated[str | None, _Roster.WHO_ANSWERS, NEEDED] = None
+    # What any provider takes; a model's narrower range is its catalogue row's.
+    temperature: Annotated[int, Field(ge=0, le=2)] | Annotated[float, Field(ge=0, le=2)] | None = None
+    top_p: Annotated[int, Field(ge=0, le=1)] | Annotated[float, Field(ge=0, le=1)] | None = None
+    max_tokens: Annotated[int, Field(ge=1)] | None = None
 
 
 def _closed_contract(call: NodeCall) -> NodeCall:

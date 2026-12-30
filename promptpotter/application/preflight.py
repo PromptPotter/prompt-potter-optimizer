@@ -15,10 +15,8 @@ from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import BankPartition
 from promptpotter.domain.campaign_config import CampaignConfig
-from promptpotter.domain.command_kinds import MINT_FRESH
 from promptpotter.domain.connector import BackendUnreachableError
 from promptpotter.domain.layer_fold import leaves
-from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.phase_acts import (
     CapUnderRound,
     NoRanker,
@@ -151,42 +149,6 @@ def run_preflight_checks(
     return tuple(note for note in found if note is not None)
 
 
-def refuse_root_below_round(
-    root: str,
-    res: Resolution,
-    *,
-    search: int,
-    cell_usd: float | None,
-    unpriced: Sequence[str],
-    measured_cell_usd: float | None,
-) -> None:
-    """Asked as *root* is planned, before its label is taken: stopped inside round 1 it is still graded beside the roots
-    that searched. A first run has no billed price, so the bound prices it, and a root neither prices is refused rather
-    than let through. *unpriced* names the routes no rate prices, where the backend bounds the cell."""
-    budget = res.cycle.config.optimization.budget
-    if (cap := budget.usd) is None or budget.rounds == 0:
-        return
-    if cell_usd is None and measured_cell_usd is None:
-        bound = f"no rate on file prices {', '.join(unpriced)}" if unpriced else "the backend bounds no cell"
-        raise OperatorInputError(
-            f"{root} cannot be shown to close one round under its {usd_text(cap)}: no archived run prices a cell on "
-            f"these models and {bound}. Nothing was minted. Measure the origin once with a plain campaign on this "
-            "dataset, or bound the roots by tokens or rounds with no dollar cap.",
-            code="root_unpriced",
-            next_acts=(MINT_FRESH,),
-        )
-    short = check_cap_funds_round(res, budget, search, cell_usd, measured_cell_usd)
-    if short is None:
-        return
-    raise OperatorInputError(
-        f"{root} cannot close one round: its {usd_text(cap)} is under the {usd_text(short.need)} "
-        f"{'one round is expected to cost' if short.billed else "one round of its origin's cells may cost"}. "
-        f"{short.costing}. Nothing was minted: raise the start's budget, "
-        "which every root runs, or size this root's round down with its own knobs.",
-        code="spend_cap_below_round",
-    )
-
-
 def refuse_unfit_pipeline(res: Resolution) -> None:
     """A member that cannot write the chain's prompt nodes would raise inside round 1, after the origin is paid."""
     if (unfit := unfit_pipeline(res.optimizer, res.chain, res.connector.name)) is not None:
@@ -236,9 +198,9 @@ def _unsendable_refusal(res: Resolution, seats: Iterable[tuple[str, NodeCall]]) 
 
 
 def unpriced_refusal(res: Resolution, budget: Budget) -> PayloadInvalidError | None:
-    """Every route of the run's roster (`Resolution.routes`) that no rate prices, under a dollar ceiling only: the one
-    *res* declares, *budget*, its start's, over it. An unreachable price list refuses nothing here."""
-    if res.cycle.config.optimization.budget.over(budget).usd is None:
+    """Every route of the run's roster (`Resolution.routes`) that no rate prices, under a dollar ceiling of its *budget*
+    only. An unreachable price list refuses nothing here."""
+    if budget.usd is None:
         return None
     if unpriced := [
         f"{model} ({provider}{', on ' + ' or '.join(hosts) if hosts else ''})"

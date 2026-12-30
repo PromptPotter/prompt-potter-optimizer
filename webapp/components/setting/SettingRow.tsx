@@ -3,7 +3,7 @@ import { ChangedValue, CommitInput, Switch, ValueList } from "@/components/ui";
 import { cx } from "@/lib/cx";
 import { LAYER_SET_BY, type NodeConfigParam } from "@/lib/api/types";
 import { fmtValue } from "@/lib/format";
-import type { Setting } from "@/lib/setting";
+import { settingRefusal, type Setting } from "@/lib/setting";
 
 interface Box {
   type: Setting;
@@ -15,7 +15,6 @@ interface Box {
   // Marked by a host that holds what is typed whole, for a later press.
   invalid?: boolean;
   asTyped?: boolean;
-  refusal?: ((text: string) => string | null) | undefined;
   required?: boolean;
   maxLength?: number | undefined;
   // A text's box drawn on as many lines.
@@ -40,6 +39,8 @@ export function SettingBox({ type, name, text, blank, disabled = false, invalid,
     ...typed,
     value: text,
     disabled,
+    // Typed for a later press, its host marks it instead.
+    refusal: kind === "number" && !typed.asTyped ? settingRefusal(type) : undefined,
     placeholder: [blank, ...options].filter(Boolean).join(" · ") || undefined,
     "aria-label": name,
     "aria-invalid": invalid ? true : undefined,
