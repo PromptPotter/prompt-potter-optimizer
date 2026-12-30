@@ -26,7 +26,6 @@ from promptpotter.infrastructure.store.dataset_access import (
     DefinitionDocuments,
     DefinitionLayer,
     ResolvedDataset,
-    campaign_defaults,
     claim_own_definition,
     dataset_framing,
     definition_layers,
@@ -37,6 +36,7 @@ from promptpotter.infrastructure.store.dataset_access import (
     read_dataset_origin,
     render_framing_file,
     resolve_dataset,
+    shipped_defaults,
     tenant_dataset,
 )
 from promptpotter.infrastructure.store.io import parse_yaml
@@ -73,7 +73,9 @@ def load_dataset_campaign_config(dataset: DatasetDefinition) -> CampaignConfig:
 
 def defaults_config(root: Root) -> CampaignConfig:
     """`defaults.yaml`'s campaign, whole: the value of every knob no layer above it sets."""
-    return validated_campaign_config(campaign_defaults(root), path=root.install_datasets_root / DEFAULTS_FILE)
+    return validated_campaign_config(
+        shipped_defaults(root, "campaign"), path=root.install_datasets_root / DEFAULTS_FILE
+    )
 
 
 def declare_run(config: CampaignConfig, *, root: Root, dataset_hash: str, connector: str) -> RunSpec:
@@ -120,7 +122,7 @@ class ConfigLayers(NamedTuple):
     @classmethod
     def over_defaults(cls, root: Root, edit: Mapping[str, Any]) -> ConfigLayers:
         """*edit* laid over `defaults.yaml` alone, as a definition is."""
-        return cls((Layer("default", campaign_defaults(root)),), edit)
+        return cls((Layer("default", shipped_defaults(root, "campaign")),), edit)
 
     def beside(self, sent: Mapping[str, Any]) -> ConfigLayers:
         """*sent* in one act with the edit: one patch, laid as one."""

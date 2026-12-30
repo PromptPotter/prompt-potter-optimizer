@@ -39,7 +39,9 @@ from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.spend import NOTHING_METERED, Budget, CellPrice, MeterAmount, StepUsage, TokenAccount
 from promptpotter.infrastructure.heartbeat import CellBeat, heartbeat
 from promptpotter.infrastructure.llm.base import hold_ceiling
+from promptpotter.infrastructure.llm.openai_compat import MAX_ROUND_TRIPS, request_bound
 from promptpotter.infrastructure.llm.pricing import PriceTier
+from promptpotter.infrastructure.llm.registry import openai_compat_spec
 from promptpotter.infrastructure.llm.send_failure import FailedSendError
 from promptpotter.infrastructure.llm.send_pacing import SendBudget
 from promptpotter.infrastructure.llm.spend_book import (
@@ -308,27 +310,6 @@ def _input_cap(cfg: NodeCall, spend: LLMSpendBound) -> int:
     return int(cfg.laid_keys().get(INPUT_CAP_KEY) or spend.input_tokens)
 
 
-def sized(session: Launch, params: PipelineParams, samples: Sequence[Sample]) -> PipelineParams:
-    """*params* as a cell of any of *samples* is held: each node whose text we write whole
-    (`Connector.sent_input_bytes`) capped at the longest of theirs. The backend enforces the cap, so a hold read off
-    it never under-counts: a backend that adds text past it is refused by its own door, before a provider."""
-    laid, text_bytes = params.nodes, session.backend_client.connector.sent_input_bytes
-    sent = [(sample, interpolate_pipeline_params(params, sample.model_dump())) for sample in samples]
-    for node, cfg, spend in _node_spends(session, params.nodes):
-        if not isinstance(spend, LLMSpendBound) or not node.reads(INPUT_CAP_KEY):
-            continue
-        sizes = [text_bytes(node, as_sent.node(node.name), sample) for sample, as_sent in sent]
-        known = [size for size in sizes if size is not None]
-        if known and len(known) == len(sizes) and (cap := max(known)) < _input_cap(cfg, spend):
-            laid = laid | {node.name: NodeCall.model_validate({**cfg.laid_keys(), INPUT_CAP_KEY: cap})}
-    return params if laid is params.nodes else params.with_nodes(laid)
-
-
-async def point_bound(session: Launch, point: JobSearchPoint, samples: Sequence[Sample]) -> SendBound | None:
-    """The most a cell of *samples* may cost on *point*, a prompt as it is sent, its reply form and labels in it."""
-    return await cell_bound(session, sized(session, point.pipeline_params, samples))
-
-
 def refuse_unsendable(session: Launch, point: JobSearchPoint, samples: Sequence[Sample]) -> None:
     """RAISES where a prompt of *point* alone, before what its backend adds, is past the backend's input cap on every
     one of *samples*: each cell would come back refused, after a Start that was priced."""
@@ -456,18 +437,25 @@ async def node_figures(session: Launch, params: PipelineParams) -> NodeFigures |
             pair = client.connector.priced_as(cfg, home)
             capped = pair[1] in client.connector.price_capped_on and node.reads("max_price")
             each = await _attempt_bound(home, spend, cfg, pair, price_cap=_price_cap(cfg) if capped else None)
-            by_node[node.name] = SendBound(
-                input_tokens=spend.attempts * each.input_tokens,
-                output_tokens=spend.attempts * (each.output_tokens or 0),
-                usd=None if each.usd is None else spend.attempts * each.usd,
-                unpriced=each.unpriced,
-            )
+            by_node[node.name] = each.times(spend.attempts)
     return NodeFigures(by_node, served=served)
 
 
 async def cell_bound(session: Launch, params: PipelineParams) -> SendBound | None:
     """``None`` where the backend's own sends are each admitted; a node with no served bound leaves it UNBOUNDED."""
     return None if (figures := await node_figures(session, params)) is None else figures.cell
+
+
+async def point_bound(session: Launch, point: JobSearchPoint, samples: Sequence[Sample]) -> SendBound | None:
+    """The most a cell of *samples* may cost on *point*: its dearest one's own, where its connector sizes a payload."""
+    connector, params = session.backend_client.connector, point.pipeline_params
+    if (one_call := connector.one_call) is None:
+        return await cell_bound(session, params)
+    home, laid = session.store.root.home, [interpolate_pipeline_params(params, s.model_dump()) for s in samples]
+    asked = [one_call(connector.wire_adapter(sample, sent)) for sample, sent in zip(samples, laid, strict=True)]
+    specs = [(spec, provider, request) for provider, request in asked if (spec := openai_compat_spec(provider))]
+    bound = SendBound.dearest([await request_bound(home, *call) for call in specs])
+    return None if bound is None else bound.times(MAX_ROUND_TRIPS)
 
 
 def _reported_usage(reported: Mapping[str, StepUsage], pairs: Mapping[str, PricedPair]) -> dict[str, StepUsage]:
@@ -563,11 +551,10 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
         wire_params = interpolate_pipeline_params(pipeline_params, sample.model_dump())
         connector = session.backend_client.connector
         pairs = {name: connector.priced_as(cfg, session.store.root.home) for name, cfg in wire_params.nodes.items()}
-        # Its own size, sent as its cap: on the wire alone, so no cell's key reads it.
-        sent = sized(session, wire_params, [sample])
-        figures = await node_figures(session, sent)
+        figures = await node_figures(session, wire_params)
         bill = CellBill(pipeline_schema, pairs, {} if figures is None else figures.by_node)
-        data, envelope = await _send_cell(sample, session, sent, pairs, None if figures is None else figures.cell, bill)
+        cell = None if figures is None else figures.cell
+        data, envelope = await _send_cell(sample, session, wire_params, pairs, cell, bill)
 
         ranked = terminal_ranking(data, pipeline_schema)
         predicted = _predicted(data, ranked, connector.answer_key)

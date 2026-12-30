@@ -9,8 +9,7 @@ from pydantic import Field, SecretStr
 from promptpotter.config.settings import EnvBlock
 from promptpotter.connectors.protocol import Connector, Endpoint, cell_envelope_of, reached
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.pipeline_params import CALL_CONFIG_KEYS, STEPS_KEY, NodeCall, PipelineParams
-from promptpotter.domain.pipeline_schema import OUTPUT_CONTRACT_KEYS, SCHEMA_TOGGLE_PARAM, PipelineNode, answers_in_json
+from promptpotter.domain.pipeline_params import STEPS_KEY, PipelineParams
 
 logger = logging.getLogger(__name__)
 
@@ -39,19 +38,6 @@ def termnorm_wire_adapter(sample: Sample, pipeline_params: PipelineParams) -> di
         payload["node_config"] = wire_overrides
 
     return payload
-
-
-# What a joiner the backend adds between the texts may take.
-_JOINER_BYTES = 256
-
-
-def _sent_input_bytes(node: PipelineNode, call: NodeCall, sample: Sample) -> int | None:
-    """`llm_only` in text sends its laid prompt and the row's query, alike on each attempt. Any other node fills its
-    prompt itself, and a JSON answer adds the schema's directive and each failed reply a repair quotes."""
-    prompt = call.laid_keys().get("prompt")
-    if node.name != "llm_only" or not isinstance(prompt, str) or answers_in_json(call, node.output_schema):
-        return None
-    return len(prompt.encode()) + len(sample.query.encode()) + _JOINER_BYTES
 
 
 def _error_envelope(reply: httpx.Response) -> dict[str, Any]:
@@ -128,7 +114,6 @@ CONNECTOR = Connector(
     cell_lost_asks=1,
     # Each node serves its `spend_bound` on the pipeline answer.
     sent_spend_bound=None,
-    sent_input_bytes=_sent_input_bytes,
     # Handed on as OpenRouter's `provider.max_price`, beside `require_parameters`; any other provider is sent none.
     price_capped_on=frozenset({"openrouter"}),
     cells_priced=True,
@@ -138,21 +123,5 @@ CONNECTOR = Connector(
     preflight=lambda backend_url: reached(f"{backend_url}/status"),
     endpoint=Endpoint(env_block),
     auth_token=lambda: env_block.TOKEN.get_secret_value() or None,
-    # The knee on `llm_only`: past it the wall clock stops falling and the call tail grows.
     max_cells_in_flight=16,
-    # A fresh CSV upload skips the retrieval nodes: no Brave Search billing in round 1.
-    upload_chain=("llm_only",),
-    # Only what `GET /pipeline` does not serve: its axes and mappings are the backend's.
-    node_templates={
-        "llm_only": {
-            "description": "One LLM call answers each row.",
-            # No `reasoning_effort`: a rung named here follows no model the tenant swaps in.
-            "config": {"provider": "openrouter", "model": "tencent/hy4-flash", "temperature": 0.0},
-            "prompt_info": {"rewrite_field": "instruction"},
-            "accepts": sorted(
-                CALL_CONFIG_KEYS - {"route_order", "top_p"}
-                | {"max_price", "prompt", "input_bytes", SCHEMA_TOGGLE_PARAM, *OUTPUT_CONTRACT_KEYS}
-            ),
-        }
-    },
 )

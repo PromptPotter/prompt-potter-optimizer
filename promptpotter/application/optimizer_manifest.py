@@ -93,7 +93,7 @@ from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.llm.capabilities import call_refusals, resolve_menu
 from promptpotter.infrastructure.llm.registry import default_routes, menu
-from promptpotter.infrastructure.store.dataset_access import campaign_defaults
+from promptpotter.infrastructure.store.dataset_access import shipped_defaults
 from promptpotter.infrastructure.store.io import Signature, file_sig, read_yaml
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.shared.errors import (
@@ -1175,7 +1175,7 @@ def _open_edges(selected: ManifestSelection) -> list[str]:
 
 def bench_choice(root: Root, optimizer: str) -> OptimizationConfig:
     """*optimizer* as a campaign editing none of it selects it, on `defaults.yaml`'s optimization block."""
-    defaults = campaign_defaults(root)["optimization"]
+    defaults = shipped_defaults(root, "campaign")["optimization"]
     return OptimizationConfig.model_validate({**defaults, "optimizer": optimizer, "nodes": {}})
 
 

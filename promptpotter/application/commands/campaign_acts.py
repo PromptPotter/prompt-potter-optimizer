@@ -36,7 +36,7 @@ from promptpotter.domain.command_payloads import (
     UnarchiveCampaignPayload,
 )
 from promptpotter.domain.draft_edit import UploadedFile
-from promptpotter.domain.failures import OptimizerPromptParseError
+from promptpotter.domain.failures import ReplyParseError
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.data_root import strip_to_keepsake
 from promptpotter.infrastructure.store.dataset_access import delete_own_definition, own_definition
@@ -174,7 +174,7 @@ class TurnFailure(enum.StrEnum):
 
     @classmethod
     def of(cls, exc: Exception) -> TurnFailure:
-        if isinstance(exc, OptimizerPromptParseError):
+        if isinstance(exc, ReplyParseError):
             return cls.UNPARSED
         return cls.TIMED_OUT if isinstance(exc, OptimizerTimeoutError) else cls.FAILED
 
