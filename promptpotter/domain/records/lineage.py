@@ -121,6 +121,9 @@ class ArmActRecord(CycleRecord):
     command_id: str | None = None
     # The candidate a skip cut.
     arm: ArmKey | None = None
+    # Of the arms an answer submitted, the drafts it changed and the ones it wrote whole.
+    changed: int = 0
+    wrote: int = 0
     # The caps armed before and after a moved limit.
     was: dict[CapAxis, float | None] = Field(default_factory=dict)
     now: dict[CapAxis, float | None] = Field(default_factory=dict)

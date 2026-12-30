@@ -92,7 +92,7 @@ def _arms_gate(round_num: int | None, drafts: Sequence[Draft], address: str, *, 
             acts=[],
         )
     drafted = (
-        "Keep a draft below, add arms of your own, or both."
+        "Keep or change a draft below, add arms of your own, or both."
         if drafts
         else "No proposer ran: every arm this round measures is yours."
     )
