@@ -58,7 +58,7 @@ Caps live at each renderer; here only the role and the rule a reader cannot get 
 
 **Strategic, persistent:**
 
-- **`task_context`** ← `Session.framing` (`TaskDecomposition`), authored at check-in, filed at the mint (`MintLaid.framing`) and FROZEN: no L1/L2/L3 wire schema has a field of it. It renders the decomposed fields, then the description they came from (`task.md`'s body, `raw_description`). `upstream_context` / `downstream_context` render here and splice around `problem_description` into the TARGET prompt (`OptSearchPoint.scored_prompts`).
+- **`task_context`** ← `Session.framing` (`TaskDecomposition`), authored at check-in, filed at the mint (`MintLaid.framing`) and FROZEN: no L1/L2/L3 wire schema has a field of it. It renders the decomposed fields, then the description they came from (`task.md`'s body, `raw_description`). `upstream_context` / `downstream_context`, a dataset's own words and never a check-in's, render here and splice around `problem_description` into the TARGET prompt (`OptSearchPoint.scored_prompts`).
 
 **Cross-round derived:**
 
