@@ -1,6 +1,7 @@
 // The one drawing of a served change (`domain/change.py::Change`): a text as its - and + lines, a value as
 // old, arrow, new. The sign is text, so a copy and a screen reader carry it; the colour only helps.
-import type { Change } from "@/lib/api/types";
+import type { Change, WrittenBy } from "@/lib/api/types";
+import { AuthorMark } from "./AuthorMark";
 import { cx } from "@/lib/cx";
 import { promptFieldLabel } from "@/lib/derivations";
 import s from "./Changed.module.css";
@@ -11,9 +12,14 @@ const SIGN = { same: " ", gone: "-", new: "+" } as const;
 // The longest run drawn open; what is new is never folded.
 const OPEN = { same: 2, gone: 8, new: Infinity } as const;
 
-function Row({ sign, text }: Line) {
+function Row({ sign, text, by }: Line) {
   const Tag = sign === "gone" ? "del" : sign === "new" ? "ins" : "span";
-  return <Tag className={cx(s.row, s[sign])}>{`${SIGN[sign]} ${text}`}</Tag>;
+  return (
+    <Tag className={cx(s.row, s[sign], by && s.signed)}>
+      <span>{`${SIGN[sign]} ${text}`}</span>
+      {by && <AuthorMark by={by} />}
+    </Tag>
+  );
 }
 
 function runsOf(lines: readonly Line[]): Line[][] {
@@ -37,7 +43,8 @@ export function ChangedValue({ was, now }: Record<"was" | "now", string | undefi
   );
 }
 
-function Changed({ change: { kind, lines } }: { change: Change }) {
+// `signed` draws each new line's own author, where they differ within the block.
+function Changed({ change: { kind, lines }, signed }: { change: Change; signed: boolean }) {
   if (lines.every((l) => l.sign === "same")) return <p className="text-dim-sm">Only its spacing changed.</p>;
   const [gone, come] = (["gone", "new"] as const).map((sign) => lines.filter((l) => l.sign === sign));
   if (kind === "config" && gone!.length <= 1 && come!.length <= 1 && gone!.length + come!.length === lines.length) {
@@ -51,7 +58,7 @@ function Changed({ change: { kind, lines } }: { change: Change }) {
     <div className={s.card}>
       {runsOf(lines).map((run, i) => {
         const { sign } = run[0]!;
-        const rows = run.map((line, j) => <Row key={j} {...line} />);
+        const rows = run.map((line, j) => <Row key={j} {...line} by={signed ? line.by : null} />);
         return run.length <= OPEN[sign] ? (
           rows
         ) : (
@@ -69,20 +76,28 @@ function Changed({ change: { kind, lines } }: { change: Change }) {
 
 const nodeOf = (at: string) => at.slice(0, at.lastIndexOf("."));
 
-export function ChangeList({ changes }: { changes: readonly Change[] }) {
+// `written` is who wrote the whole of it, so of each block whose lines name nobody.
+export function ChangeList({ changes, written }: { changes: readonly Change[]; written?: WrittenBy | null | undefined }) {
   const spans = new Set(changes.map((c) => nodeOf(c.at))).size > 1;
-  return changes.map((change) => {
-    const node = nodeOf(change.at);
-    const key = change.at.slice(node.length + 1);
-    return (
-      <div key={change.at} className="stack-4">
-        <span className="text-dim-sm">
-          {spans && `${node} · `}
-          <strong>{change.kind === "config" ? key : promptFieldLabel(key)}</strong>
-          {change.by && ` · ${change.by}`}
-        </span>
-        <Changed change={change} />
-      </div>
-    );
-  });
+  return (
+    <>
+      {changes.map((change) => {
+        const node = nodeOf(change.at);
+        const key = change.at.slice(node.length + 1);
+        const [first, ...others] = change.lines.filter((l) => l.sign === "new").map((l) => l.by);
+        const signed = others.some((by) => by?.said !== first?.said);
+        const by = first ?? written;
+        return (
+          <div key={change.at} className="stack-4">
+            <span className="text-dim-sm">
+              {spans && `${node} · `}
+              <strong>{change.kind === "config" ? key : promptFieldLabel(key)}</strong>{" "}
+              {!signed && by && <AuthorMark by={by} />}
+            </span>
+            <Changed change={change} signed={signed} />
+          </div>
+        );
+      })}
+    </>
+  );
 }

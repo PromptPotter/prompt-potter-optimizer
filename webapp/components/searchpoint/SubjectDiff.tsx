@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AuthorMark } from "@/components/setting/AuthorMark";
 import { ChangeList } from "@/components/setting/Changed";
 import { SegmentedControl } from "@/components/ui";
 import { NodeSurface } from "@/components/node-surface/NodeSurface";
@@ -13,7 +14,9 @@ export function SubjectDiff({ arm, first, address }: { arm: ServedArm; first: St
   const held = states.find((c) => c.to === to) ?? states[0];
   return (
     <div className="stack-6">
-      {held && (
+      {/* The start itself is held against nothing: who wrote it is all it says. */}
+      {held?.said === null && held.written && <p className="text-dim-sm">The start <AuthorMark by={held.written} /></p>}
+      {held?.said != null && (
         <section className="stack-6" aria-label={`Changed from ${held.said}`}>
           <div className="subject-head">
             <span className="text-dim-sm">Changed from {held.said}</span>
@@ -27,11 +30,11 @@ export function SubjectDiff({ arm, first, address }: { arm: ServedArm; first: St
             )}
           </div>
           {held.changes?.length === 0 && <p className="text-dim-sm">Nothing: the two are alike.</p>}
-          <ChangeList changes={held.changes ?? []} />
+          <ChangeList changes={held.changes ?? []} written={held.written} />
         </section>
       )}
-      <details open={!held}>
-        <summary className="text-dim-sm">{held ? "The whole setup" : "The setup you started with"}</summary>
+      <details open={held?.said == null}>
+        <summary className="text-dim-sm">{held?.said != null ?"The whole setup" : "The setup you started with"}</summary>
         <NodeSurface node={null} prompts={arm.prompts ?? {}} overlay={arm.resolved_params ?? {}} address={address} compact />
       </details>
     </div>

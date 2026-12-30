@@ -12,6 +12,7 @@ from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.arms import Measuring
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
+from promptpotter.domain.change import changed_from
 from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import LEDGER_SPEND, CycleState
@@ -31,7 +32,7 @@ from promptpotter.infrastructure.llm.pricing import remembered_ceiling
 from promptpotter.infrastructure.llm.registry import openai_compat_spec
 from promptpotter.infrastructure.store.io import write_lock, write_text
 from promptpotter.infrastructure.store.read_model import Projection
-from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.infrastructure.store.stores import Stores, press_words
 
 
 def _as_sent(stores: Stores, at: CampaignCycle, individual: OptSearchPoint) -> JobSearchPoint:
@@ -84,6 +85,8 @@ def best_prompt(stores: Stores, at: CampaignCycle, *, alone: bool = False) -> st
             )
         elif not running and bench.state in (ReadingState.NOT_ASKED, ReadingState.SKIPPED):
             said.append("not tested on unseen rows")
+    moved = changed_from(arm, rounds.through(number), press_words(stores, named=False))
+    said += [state.written.said for state in moved[-1:] if state.written]
     skill = visibility_of(resolved(stores, at).connector.prompt_delivery(sent_with)) == "on_demand"
     return prompt_text(prompts, strip_rendered_prompt(sent_with).laid_nodes, said, skill=skill)
 
@@ -154,5 +157,6 @@ class ExportProjection(Projection):
             request=_request(stores, res.connector, point),
             bench=bench,
             spend=MeteredSpend.of(store.spend(hop, LEDGER_SPEND).spend, ceiling_meter(at.campaign.declaration.purpose)),
+            who=press_words(stores, named=False),
         )
         write_text(path, export.to_json())

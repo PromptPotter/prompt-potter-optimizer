@@ -11,14 +11,16 @@ from promptpotter.application.session import run_stop_record
 from promptpotter.domain.arms import arm_name
 from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig, ConfigPatch
+from promptpotter.domain.change import forebears, taken_over
 from promptpotter.domain.command_kinds import MINT_FRESH
 from promptpotter.domain.command_payloads import OpenForkDraftPayload
 from promptpotter.domain.cycle_config import CycleConfig, LaidSpan
-from promptpotter.domain.cycle_paths import ArmKey, CycleDir, CycleHop, parent_address
+from promptpotter.domain.cycle_paths import ArmKey, CycleDir, CycleHop, Subject, parent_address
 from promptpotter.domain.cycle_state import StandingRounds
 from promptpotter.domain.dashboard_rows import RunLimits
 from promptpotter.domain.fork import ForkDirection, ForkRemainder, ForkSpec, ForkTrigger
 from promptpotter.domain.layer_fold import Layer, fold_layers
+from promptpotter.domain.opt_search_point import Variation
 from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.phases import RunState, StopReason
 from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CycleMintedRecord, CycleStart
@@ -77,6 +79,13 @@ def fork_edge(standing: StandingRounds, cut_round: int, named: RoundArm | None) 
         raise ConflictError("the parent's line measured no origin to branch from", next_acts=(MINT_FRESH,))
     below = [close for r, close in sorted(standing.rounds.items()) if r < max(cut_round, 1)]
     return line_reference(below, origin=origin)
+
+
+def taken_arm(standing: StandingRounds, parent: CycleHop, edge: RoundArm) -> list[Variation]:
+    """The layer of a start that takes the prompts of *parent*'s arm *edge*."""
+    arm = standing.at(edge.round).arms[edge.arm].state
+    at = Subject.of((parent,))._replace(round=edge.round, candidate_id=edge.arm).address
+    return taken_over(at, arm.label, forebears(arm.individual, standing.through(edge.round)))
 
 
 def rebased_detail(stores: Stores, parent: CycleHop, fork: CycleHop) -> str:

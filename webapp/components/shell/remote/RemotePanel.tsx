@@ -1,3 +1,4 @@
+import { AuthorMark } from "@/components/setting/AuthorMark";
 import { Said } from "@/components/ui";
 import { RunLimitsControl } from "@/components/shell/remote/RunLimitsControl";
 import type { CapDrafts } from "@/lib/hooks/useCapDrafts";
@@ -16,7 +17,11 @@ export function RemotePanel({ cmd, boxes }: { cmd: RemoteCommand; boxes: CapDraf
       {byHand.length > 0 && (
         <div className="remote-panel-section">
           <div className="section-title">By hand</div>
-          {byHand.map(({ key, ...said }) => <div key={key} className="row"><Said {...said} /></div>)}
+          {byHand.map(({ key, ...said }) => (
+            <div key={key} className="row">
+              {key === "hands_on" ? <Said {...said} /> : <AuthorMark expanded by={{ kind: "person", said: [said.label, said.sub].filter(Boolean).join(" ") }} />}
+            </div>
+          ))}
         </div>
       )}
       <SamplesInFlight cmd={cmd} />

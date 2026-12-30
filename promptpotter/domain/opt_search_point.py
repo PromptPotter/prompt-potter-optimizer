@@ -65,10 +65,6 @@ PROMPT_FIELD_INFO: Worded[str, PromptFieldInfo] = Worded(
 )
 
 
-ORIGIN_SOURCE = "origin"
-OPERATOR_SOURCE = "operator"
-
-
 class Locus(NamedTuple):
     """``(node, key)``: a prompt field, the node's shots (``SHOTS_KEY``) or a config param — the roster says which."""
 
@@ -81,28 +77,55 @@ class Locus(NamedTuple):
 
 
 VariationMode = Literal["deterministic", "llm", "operator"]
+AuthorKind = Literal["person", "step", "checkin", "dataset", "backend", "campaign"]
 
 
 def node_source(manifest: str, node: str) -> str:
     return f"{manifest}:{node}"
 
 
-class Variation(FrozenModel):
-    """One variation node's act: which node ran, whether it asked a model, and the loci it wrote."""
+class Author(FrozenModel):
+    """THE fact of who wrote an edit; every wording of it is `change.py::author_said`'s."""
 
-    node: str = Field(description="`{manifest}:{node}` of the variation node that ran; `operator` for a person.")
-    mode: VariationMode = Field(description="`deterministic`, `llm` (a model's reply) or `operator` (a person's edit).")
+    kind: AuthorKind
+    name: str = Field(
+        description="A step's `{manifest}:{node}`, the check-in's node, a dataset, its backend, or the address a take is "
+        "from. A person's command, whose filing says who pressed it and by which door: a round's file is served to a "
+        "reader of a shared run, so it names no account."
+    )
+    model: str | None = Field(default=None, description="The model that wrote it; null where none was asked.")
+    label: str | None = Field(default=None, description="The file a person handed in, or the candidate a take names.")
+
+
+class Variation(FrozenModel):
+    """One edit: its author, the loci it wrote and where it took their values from."""
+
+    by: Author
     loci: list[str] = Field(
         default_factory=list, description="The loci it changed from what it was handed, as `node.key`."
     )
     donated: list[str] = Field(
         default_factory=list, description="Of `loci`, those it wrote with the donor's value, recorded as the act."
     )
+    blocks: dict[str, list[str]] = Field(
+        default_factory=dict, description="Of `loci`, those it wrote out of the block pool: each block and its set."
+    )
+    was: dict[str, str | tuple[str, ...]] = Field(
+        default_factory=dict, description="Of `loci`, the text or shots an earlier edit of it had left there."
+    )
+    earlier: list[Variation] = Field(default_factory=list, description="A campaign's: each edit that made it there.")
+
+    @property
+    def node(self) -> str:
+        return self.by.name if self.by.kind == "step" else "operator"
 
     def stepped(self, loci: list[str], donated: Iterable[Locus]) -> Variation:
-        """This act as it landed: the loci it moved, and of those the ones its donor gave."""
+        """This act as it landed: the loci it moved, and of those the ones its donor or the pool gave."""
         given = {locus.name for locus in donated}
-        return self.model_copy(update={"loci": loci, "donated": [name for name in loci if name in given]})
+        blocks = {name: held for name, held in self.blocks.items() if name in loci}
+        return self.model_copy(
+            update={"loci": loci, "donated": [name for name in loci if name in given], "blocks": blocks}
+        )
 
 
 class IndividualLineage(StrictModel):
@@ -119,8 +142,8 @@ class IndividualLineage(StrictModel):
     changes_description: str = ""
     variations: list[Variation] = Field(
         default_factory=list,
-        description="Every variation node that wrote it, in the order they ran; empty for an "
-        "individual the bench minted as an origin. A later node appends its own and rewrites none.",
+        description="Every edit that wrote it, in the order they ran: an origin's are its start's layers "
+        "(`CycleStart.written`). A later node appends its own and rewrites none.",
     )
     evidence_grounding: EvidenceGrounding | None = None
     targets_rows: list[int] = Field(
@@ -129,15 +152,10 @@ class IndividualLineage(StrictModel):
     )
 
     @property
-    def source(self) -> str:
-        """Its FIRST variation, which no later one replaces; ``origin`` where the bench minted it."""
-        return self.variations[0].node if self.variations else ORIGIN_SOURCE
-
-    @property
     def author(self) -> InputAuthor:
-        """Its LAST writer: the operator (the origin, an edit at the arm gate) or an optimizer."""
-        last = self.variations[-1].mode if self.variations else "operator"
-        return InputAuthor.OPERATOR if last == "operator" else InputAuthor.OPTIMIZER
+        """Whose value a refusal of it names: its LAST writer's, the operator's for the origin."""
+        stepped = self.variations and self.variations[-1].by.kind == "step"
+        return InputAuthor.OPTIMIZER if stepped else InputAuthor.OPERATOR
 
 
 class NodePrompt(FrozenModel):
@@ -279,10 +297,6 @@ class OptSearchPoint(FrozenModel):
             nodes[node] = {**pp.node(node).laid_keys(), "prompt": prompt}
         return JobSearchPoint(pipeline_params=pp.with_nodes(nodes), prompt_fields=scored)
 
-    def as_origin(self, *, changes_description: str) -> OptSearchPoint:
-        lineage = IndividualLineage(changes_description=changes_description)
-        return self.model_copy(update={"lineage": lineage})
-
     def _parts(self) -> tuple[dict[Locus, Any], dict[Locus, Any]]:
         """Its prompt loci (fields, then shots, per node) and its config loci."""
         prompt: dict[Locus, Any] = {}
@@ -366,7 +380,10 @@ class OptSearchPoint(FrozenModel):
         written = candidate_delta(after, self).names
         update: dict[str, Any] = {}
         if written:
-            update["variations"] = [*self.lineage.variations, variation.stepped(written, donated)]
+            rewritten = {name for v in self.lineage.variations for name in v.loci}.intersection(written)
+            was = {at.name: v for at, v in self._parts()[0].items() if at.name in rewritten}
+            step = variation.stepped(written, donated).model_copy(update={"was": was})
+            update["variations"] = [*self.lineage.variations, step]
         if changes_description is not None:
             update["changes_description"] = changes_description
         return after.model_copy(update={"lineage": self.lineage.model_copy(update=update)})
@@ -426,6 +443,14 @@ def candidate_delta(child: OptSearchPoint, parent: OptSearchPoint) -> CandidateD
         if (locus in mine, mine.get(locus)) != (locus in theirs, theirs.get(locus))
     }
     return CandidateDelta(moved, frozenset(moved.keys() - prompt_side))
+
+
+def wrote(by: Author, was: Mapping[str, NodePrompt], now: Mapping[str, NodePrompt]) -> list[Variation]:
+    """A start's one layer: what *by* made of the prompts it was handed; none where it moved nothing."""
+    after, before = (OptSearchPoint(prompts=dict(prompts)) for prompts in (now, was))
+    loci = candidate_delta(after, before).names
+    held = {at.name: v for at, v in before.loci().items() if at.name in loci}
+    return [Variation(by=by, loci=loci, was=held)] if loci else []
 
 
 def taken(parents: Sequence[OptSearchPoint], take: Mapping[Locus, int], schema: PipelineSchema) -> dict[Locus, Any]:

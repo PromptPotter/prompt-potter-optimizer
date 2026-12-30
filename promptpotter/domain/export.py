@@ -8,6 +8,7 @@ from typing import Any, Literal, NamedTuple, get_args
 from pydantic import ConfigDict, Field
 
 from promptpotter.domain.bench import BenchScore, OwnLevel
+from promptpotter.domain.change import Who, author_said
 from promptpotter.domain.opt_search_point import OptSearchPoint, candidate_delta
 from promptpotter.domain.paired_reading import PairedReading
 from promptpotter.domain.phases import StopReason
@@ -19,7 +20,7 @@ from promptpotter.domain.strict_model import FrozenModel, filed_json
 from promptpotter.domain.treatment import Treatment
 from promptpotter.shared.worded import Worded
 
-EXPORT_ARTIFACT_VERSION = 12
+EXPORT_ARTIFACT_VERSION = 13
 """Bumped only when a reader of the old shape would MISREAD the new one, never for an added field."""
 
 type ExportTier = Literal["prompt", "chat", "report", "curl", "preset", "deploy"]
@@ -65,9 +66,9 @@ class RoundActivity(_ProvModel):
     """The round that proposed a candidate, as a PROV activity; every round measured on the export's `dataset_hash`."""
 
     round: int
-    members: list[str] = Field(
-        description="`{manifest}:{node}` of each variation node that wrote the candidate, in the "
-        "order they ran; empty on the origin."
+    authors: list[str] = Field(
+        description="Who wrote the candidate, in the order they did, the origin's layers among them: a person by the "
+        "door they came by, never a name."
     )
 
 
@@ -189,6 +190,7 @@ def build_prompt_export(
     request: SentRequest | None,
     bench: BenchScore,
     spend: MeteredSpend,
+    who: Who,
 ) -> PromptExport:
     """*winner* may be the origin round: a campaign that never selected past it exports round 0."""
     election, head = winner.election, winner.head
@@ -216,11 +218,11 @@ def build_prompt_export(
         ),
         bench=bench,
         spend=spend,
-        lineage=export_lineage(rounds),
+        lineage=export_lineage(rounds, who),
     )
 
 
-def export_lineage(rounds: Sequence[Round]) -> list[LineageEntity]:
+def export_lineage(rounds: Sequence[Round], who: Who) -> list[LineageEntity]:
     """Each proposed arm once, by its first walk: a re-read parent and a re-proposal add nothing."""
     seen: dict[str, OptSearchPoint] = {}
     out: list[LineageEntity] = []
@@ -238,7 +240,7 @@ def export_lineage(rounds: Sequence[Round]) -> list[LineageEntity]:
                     was_derived_from=list(lineage.parent_ids),
                     was_generated_by=RoundActivity(
                         round=rr.round if arm.position is None else arm.position.round,
-                        members=[v.node for v in lineage.variations],
+                        authors=[author_said(v.by, who) for v in lineage.variations],
                     ),
                     changes=_delta(individual, parent),
                     changes_description=lineage.changes_description,

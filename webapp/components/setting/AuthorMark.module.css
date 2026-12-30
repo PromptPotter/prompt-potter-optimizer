@@ -1,0 +1,5 @@
+.mark { position:relative; display:inline-flex; vertical-align:-1px; color:var(--color-text-secondary); }
+/* Room for a finger that moves nothing around it, and reaches no line's neighbour. */
+.mark::after { content:""; position:absolute; inset:-4px -14px; }
+.expanded { display:inline-flex; align-items:baseline; gap:var(--space-6); }
+.expanded svg { flex:none; align-self:center; color:var(--color-text-secondary); }
