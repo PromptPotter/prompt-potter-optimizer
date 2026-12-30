@@ -5,9 +5,10 @@ import contextlib
 from collections.abc import AsyncGenerator, AsyncIterator, Iterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from functools import partial
 from typing import Any, NamedTuple
 
-from promptpotter.application.bench.line import line_rounds, line_spans
+from promptpotter.application.bench.line import bench_rows, line_passes, line_rounds, line_spans
 from promptpotter.application.datasets.authored import ConfigLayers, OuterArm
 from promptpotter.application.initialization.mint import (
     ConfigDriftError,
@@ -31,6 +32,7 @@ from promptpotter.application.inner.transcript import TranscriptUnread, inner_tr
 from promptpotter.application.jobs.launcher.admission import admitted_off_loop, campaign_refusal, request_jobs
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import ManifestSelection, resolved_overrides, select_optimizer
+from promptpotter.application.pipeline_resolve import drawn_partition
 from promptpotter.application.preflight import refuse_unreachable
 from promptpotter.application.run_phase_control import RunControl, run_control
 from promptpotter.application.runner.entry import JobAct, run_job
@@ -40,6 +42,7 @@ from promptpotter.application.session import InnerSpawnContext, Launch, Session
 from promptpotter.connectors import CONNECTORS
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Sample
+from promptpotter.domain.bench import BenchScore
 from promptpotter.domain.campaign import Campaign, CampaignCycle, Optimize
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.connector import InProcessWorkload
@@ -321,9 +324,22 @@ async def _open_seat(cell: _InnerCell, store: Stores, spawner: Spawner) -> Async
         yield asked.job_id, lambda _: contextlib.nullcontext(seated[0])
 
 
-async def _run_inner_campaign(cell: _InnerCell, task: str) -> tuple[CycleResult, list[Round]]:
+def _held_out_rows(session: Session, bench: BenchScore) -> dict[str, list[float | None]] | None:
+    """By `Sample.key`, the origin's grade and that of the prompt the run ended on; ``None`` where either read nothing."""
+    passes = line_passes(session.store, session.campaign)
+    if passes is None or bench.origin is None or bench.selected is None:
+        return None
+    on = drawn_partition(session.store.campaigns, session.hop)
+    read = partial(bench_rows, session.store, session.hop, on, passes, evaluator=session.evaluator)
+    sides = [r.sheet.column("fitness") for b in (bench.origin, bench.selected) if (r := read(b.arm.key))]
+    return {row: [side.get(row) for side in sides] for row in passes.origin.sample_keys}
+
+
+async def _run_inner_campaign(
+    cell: _InnerCell, task: str
+) -> tuple[CycleResult, list[Round], dict[str, list[float | None]] | None]:
     """Runs in a FRESH task, so every ContextVar bound below is this cell's alone; the rounds its
-    LINE spent (`bench/line.py::line_rounds`), a rebase's discarded ones included."""
+    LINE spent (`bench/line.py::line_rounds`), a rebase's discarded ones included, and its `_held_out_rows`."""
     store = cell.tree
     # Over the seat too: its init reads what this cell remembers.
     memory, spawner = enter_inner_cell(store.campaigns, cell.campaign_id, cell.host, task)
@@ -334,7 +350,7 @@ async def _run_inner_campaign(cell: _InnerCell, task: str) -> tuple[CycleResult,
             # The seat's run ends inside: its exit is its END.
             ended, result = await run_job(job_id, store, act)
             spans = line_spans(ended.store, ended.evaluator, ended.hop)
-    return result, line_rounds(spans)
+            return result, line_rounds(spans), _held_out_rows(ended, result.bench)
 
 
 async def run_inner_cycle(
@@ -350,7 +366,7 @@ async def run_inner_cycle(
         _run_inner_campaign(cell, sample.query), context=scope_context(measured=None, call_id=None)
     )
     try:
-        result, rounds = await inner_task
+        result, rounds, held_out = await inner_task
     except asyncio.CancelledError:
         if not inner_task.done():
             inner_task.cancel()
@@ -373,14 +389,13 @@ async def run_inner_cycle(
     except CellUnscoreableError as unscored:
         # Every other no-evidence shape, which `measure_sample` resolves: its row says what the run spent all the same.
         raise CellUnscoreableError(f"{unscored}; {said}", spent=step_tokens) from unscored
-    curve = result.final.curve
-    held = "floored" if scored.held_out_lift is None else f"held-out lift {scored.held_out_lift.text}"
+    held = "floored" if scored.held_out_lift is None else f"ended on a held-out lift of {scored.held_out_lift.text}"
 
     data: dict[str, Any] = {
         # A summary line, not an answer to be matched: this cell carries no label, so add no hit/miss reader.
         INNER_RESULT_KEY: [f"inner:{sample.query} {held}"],
         **inner_cell_report(inner_cell_facts(result), scored),
-        **({} if curve is None else {BENCH_ROWS_KEY: curve.rows}),
+        **({} if held_out is None else {BENCH_ROWS_KEY: held_out}),
         INNER_CAMPAIGN_KEY: cell.campaign_id,
         # An inner campaign consumes its optimizer's ENTIRE outer config, so the stamp is its terminal.
         "terminal_node": _cells(cell.ctx).terminal(cell.cell),

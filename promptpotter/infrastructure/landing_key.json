@@ -45,7 +45,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_landing_key.py`.",
-  "key": "fc524688e5385b3f",
+  "key": "9beba2ed524f13ec",
   "kinds": {
     "account opening lock": "7389225e5e11d2f3",
     "admission lock": "18e16ac73a615ae6",
@@ -71,7 +71,7 @@
     "cycle dashboard": "d03963a52e724ff2",
     "cycle export": "ba1a1ddf2fe6330f",
     "cycle job log": "af0f44e9f58a4a27",
-    "cycle ledger": "f2fd691d057c4358",
+    "cycle ledger": "4c84b4015170e56f",
     "cycle manifest": "b17d40a10f2c6bd4",
     "cycle optimized": "0ad2e05836508d82",
     "cycle readout": "6100fa96ddabdb8d",
@@ -89,7 +89,7 @@
     "draft dashboard": "b4a28a872ab5ee55",
     "draft export": "8da989a0dbb5fb79",
     "draft job log": "a00e2087b991bba6",
-    "draft ledger": "7ca4ffdab37bc451",
+    "draft ledger": "2b72599fc52e8827",
     "draft manifest": "ead9bf6b61f71840",
     "draft optimized": "5501239a79c064ba",
     "draft readout": "9a6e8d6bc8389107",
@@ -129,7 +129,7 @@
     "unread cache": "430e8e5f281934ff",
     "upload": "332d4b274086e276",
     "user": "89d8d2672098dd76",
-    "workspace ledger": "4287de067afe90eb"
+    "workspace ledger": "15b31e7da0eba208"
   },
   "members": {
     "adaptive_queue": "4d7566e680d94ad5",
@@ -169,10 +169,10 @@
     "promptpotter": "841e5bd06ed289c8"
   },
   "reports": {
-    "promptpotter": "b7a80b4bc96049f9"
+    "promptpotter": "f9a46da766a91fa2"
   },
   "tables": {
-    "record": "6014e7ff7c7da361",
+    "record": "64c33fc8fd7aa38c",
     "reply": "a37850b3ae5d2d5b",
     "state": "e68750ed2d5cd393"
   }

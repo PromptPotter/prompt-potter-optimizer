@@ -34,9 +34,8 @@ not in the individual**: it rides the round as `optimizer_state`. Every optimize
 `pipeline.yaml` of a backend's shape, so accumulated individuals are the dataset for **optimizing
 the optimizer** (L4).
 
-**L4 exists so that every run gains sooner**: it scores the area under an inner run's held-out curve,
-never its last level ([`concepts/l4.md`](concepts/l4.md) § The measurand). **A model is judged by what it
-does for the optimization**: an answering model by the information its answers buy per cent, an
+**L4 exists so that every run gains more**: it scores the held-out lift an inner run ended on
+([`concepts/l4.md`](concepts/l4.md) § The measurand). **A model is judged by what it does for the optimization**: an answering model by the information its answers buy per cent, an
 optimizer's model by how fast and how cheaply it climbs, neither by its percent right. In L4 the solver's
 model, effort, token cap and temperature are the instrument, never what the inner search moves.
 
