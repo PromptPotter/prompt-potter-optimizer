@@ -10,7 +10,7 @@ from promptpotter.application.datasets.tabular_ingest import _dedup_terms, read_
 from promptpotter.application.optimizer_manifest import ManifestSelection, select_optimizer
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.campaign import RunSpec
-from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig, ConfigPatch
+from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig, ConfigPatch, RunGoal
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
 from promptpotter.domain.dataset_source import Source
 from promptpotter.domain.layer_fold import UNBOUNDED, Folded, Layer, fold_layers, patch_between, untyped_rule
@@ -153,12 +153,16 @@ class ConfigLayers(NamedTuple):
 def selected_config(
     document: Mapping[str, Any], root: Root, *, author: InputAuthor = InputAuthor.OPERATOR
 ) -> tuple[CampaignConfig, ManifestSelection]:
-    """*document* read and its optimizer selected; a refusal is *author*'s, who laid its last layer."""
+    """*document* read and its optimizer selected, picking on the composite under an answer time; refused as *author*'s."""
     try:
         out = CampaignConfig.model_validate(document)
     except ValidationError as exc:
         raise REFUSED_BY[author](validation_reason(exc, shown=1), code="campaign_config_invalid") from exc
-    return out, select_optimizer(out.optimization, root, author=author)
+    selected, parts = select_optimizer(out.optimization, root, author=author), out.graded_parts
+    if RunGoal.of(out).within_s is None or not (picks := selected.picks_on(parts.fitness, parts.composite)):
+        return out, selected
+    laid = fold_layers(CAMPAIGN_RULE, [Layer("config", document), Layer("goal", picks)])
+    return selected_config(laid.document, root, author=author)
 
 
 @dataclass(frozen=True)

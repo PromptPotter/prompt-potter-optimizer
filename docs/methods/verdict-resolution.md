@@ -102,7 +102,7 @@ read, so no selection rode them; `application/run_stop.py::ceiling_floor`), read
 anytime-valid lower bound (`shared/statistics.py::anytime_level_lower` at `application/run_stop.py::_CEILING_ALPHA`), so a level
 looked at every round spends no α it was not given; never a point estimate of a truncated draw, the
 crowning round's own selected reading, the origin panel, or each round's composite high-water.
-`halt_at_fitness` is its target; 9 of 9 bounds at 0.56, 20 of 20 at 0.77. A target set with no
+`halt_at_fitness` is its target, read on the composite under an answer time (`domain/campaign_config.py::RunGoal`); 9 of 9 bounds at 0.56, 20 of 20 at 0.77. A target set with no
 re-read yet stands unarmed, and each round's readout says so. Potter's L2 and L3 patience count the round's stall as L1's does
 (`escalation.py::_read_layer`), no high-water.
 

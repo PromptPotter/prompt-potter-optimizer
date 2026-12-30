@@ -133,8 +133,9 @@ divergence point, then a fork ([`../operations/persistence-and-state.md`](../ope
 **θ is fit on the composite, not on fitness**
 ([`../methods/verdict-resolution.md`](../methods/verdict-resolution.md) § The model): each cell carries what it was
 WORTH (`objective`) beside whether it was RIGHT (`fitness`), so a campaign that prices latency or cost races on
-that price, and elects on it only where its selector's `elects_on` names the composite (potter ships `fitness`). A
-cost penalty folded into `fitness` would render a correct-but-slow answer a MISS and send L1 to repair reasoning that was right.
+that price, and elects on it only where its selector's `elects_on` names the composite (potter ships `fitness`).
+An answer time (`EditDraftPatch.within_s`) is that composite in one shape, `domain/campaign_config.py::timed_text`, and
+under it every selector's shipped texts name the composite (`application/datasets/authored.py::selected_config`). A cost penalty folded into `fitness` would render a correct-but-slow answer a MISS and send L1 to repair reasoning that was right.
 Declare one as the part `campaign.graded_parts.composite` names in `{dataset}/dataset.yaml::campaign.evaluator`; where
 it names the fitness part, the two are one number.
 

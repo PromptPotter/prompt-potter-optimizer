@@ -29,6 +29,7 @@ import {
 import { DatasetPreview } from "./DatasetPreview";
 import { SchemaFields, patchAt, type Commit } from "./SchemaFields";
 import { ComposerTools } from "./ComposerTools";
+import { GoalLine } from "./GoalLine";
 import { SetupStep } from "./SetupStep";
 import { PipelineSetupSection, pipelineLabel } from "./PipelineSetupSection";
 import { OptimizerSetupSection } from "./OptimizerSetupSection";
@@ -207,6 +208,7 @@ export function IngestComposer() {
       attachLabel="Attach files: your rows, and anything that says how the task is done"
       attachDisabled={flow.busy}
       tools={<ComposerTools />}
+      under={onRun ? null : <GoalLine />}
     />
   );
 }

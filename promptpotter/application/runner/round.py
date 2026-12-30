@@ -593,7 +593,6 @@ async def post_round(cycle: Cycle, walked: RoundWalked) -> None:
     await _POST_CLOSE[walked.ctx.plan.verify](cycle, walked.result)
     reserve_selection_pass(cycle)
 
-    optimization = cycle.config.optimization
-    lives = cycle.closes.lives(optimization.lives)
-    if (stop := standing_tripped(cycle.rounds, lives, optimization)) is not None:
+    lives = cycle.closes.lives(cycle.config.optimization.lives)
+    if (stop := standing_tripped(cycle.rounds, lives, cycle.config)) is not None:
         raise StopLoop(stop)
