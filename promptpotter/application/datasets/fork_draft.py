@@ -35,7 +35,7 @@ from promptpotter.application.scoring.closed_rounds import closed_rounds
 from promptpotter.application.scoring.formula.compiler import fitness_rows
 from promptpotter.application.scoring.formula.matchers import fitting_texts
 from promptpotter.domain.campaign import CampaignCycle
-from promptpotter.domain.campaign_config import CAMPAIGN_RULE, CampaignConfig, ConfigPatch
+from promptpotter.domain.campaign_config import CAMPAIGN_RULE, ConfigPatch
 from promptpotter.domain.checkin_draft import DraftFile, ForkBasis, OriginResolution, SetupStep
 from promptpotter.domain.command_payloads import OpenForkDraftPayload
 from promptpotter.domain.cycle_config import CycleConfig
@@ -136,11 +136,11 @@ def fork_press(stores: Stores, at: CampaignCycle, payload: OpenForkDraftPayload)
     return OpenForkDraftPayload(**{**dict(payload), "start": cut})
 
 
-def fork_ask(stores: Stores, parent: CampaignCycle, config: CampaignConfig, payload: OpenForkDraftPayload) -> LaunchAsk:
-    """It inherits no standing budget of its *parent*'s cycle."""
-    sends = sends_on(stores, config, resolved(stores, parent).connector)
-    armed, declared = stores.campaigns.read_campaign_ceiling(parent.campaign), config.optimization.budget
-    return LaunchAsk(None, parent.campaign, declared, sends, armed, payload.budget, supersedes=payload.keep_rounds)
+def fork_ask(stores: Stores, parent: CampaignCycle, forked: Resolution, payload: OpenForkDraftPayload) -> LaunchAsk:
+    """What the fork *forked* lays asks of money: it inherits no standing budget of its *parent*'s cycle."""
+    declared, sends = forked.cycle.config.optimization.budget, sends_on(stores, forked)
+    replaces = stores.charges.held_on(stores.campaigns.ledger(parent.hop)) if payload.keep_rounds else None
+    return LaunchAsk(None, parent.campaign, declared, sends, payload.budget, supersedes=replaces)
 
 
 def held_cut(draft: DraftFile) -> OpenForkDraftPayload:
@@ -194,12 +194,12 @@ def fork_wire(stores: Stores, draft: DraftFile) -> DraftCampaignWire:
     at = stores.campaigns.campaign_cycle(cut.hop)
     forked = fork_lay(stores, at, cut)
     config, refused = forked.cycle.config, None
-    ask, permitted = fork_ask(stores, at, config, cut), permitted_models(stores, at.campaign)
+    ask, permitted = fork_ask(stores, at, forked, cut), permitted_models(stores, at.campaign)
     try:
         refuse_money(stores, [ask])
     except PotterError as barred:
         refused = Refusal.of(barred)
-    paid = paying(stores, forked, ask.sends)
+    paid = paying(stores, forked)
     rows = setup_rows(draft, config, below=config.evaluator, stated=None, paid_by=paid)
     line, named = at.campaign.label or at.campaign.dataset_name, named_candidate(cut)
     if named is not None:

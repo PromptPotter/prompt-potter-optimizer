@@ -90,7 +90,7 @@ def account_activity(stores: Stores, *, window: ActivityWindow, group_by: Activi
         i = min(_N_BUCKETS - 1, int((at - since) / width))
         label = _series_label(bill, group_by)
         labels[label] = None
-        part = bill.price.bills(bill.tokens, prices[bill.hold_id, bill.part].bound_usd)
+        part = bill.price.bills(bill.tokens, prices[bill.hold_id, bill.part].bound)
         paid[i][label] = paid[i].get(label, NO_BILLS).plus(part)
         requests[i][label] = requests[i].get(label, 0) + 1
     totals = [Bills.sum(series.values()) for series in paid]

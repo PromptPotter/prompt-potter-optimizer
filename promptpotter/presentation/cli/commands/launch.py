@@ -504,9 +504,11 @@ def _payload(args: argparse.Namespace, hop: CycleHop) -> StartRunPayload | OpenF
         shared["step_rounds"] = args.step_rounds
     if args.rewind_to_round is None and not args.sets:
         mode = {"from_round": args.resume_from_round, "on_divergence": args.on_divergence}
-        return OperatorInputError.validating(StartRunPayload, {**shared, "mode": mode})
+        resumed = {**shared, "mode": mode, "keys": dict(set_pairs(args.keys))}
+        return OperatorInputError.validating(StartRunPayload, resumed)
     if args.resume_from_round is not None:
         raise OperatorInputError("--from rewinds this cycle in place, and --rewind or --set cuts a fork: one of them.")
+    args.sets = [*args.sets, *(f"config.keys.{pair}" for pair in args.keys)]
     fork = {
         "round": args.rewind_to_round or 0,
         "keep_rounds": args.rewind_to_round is not None,

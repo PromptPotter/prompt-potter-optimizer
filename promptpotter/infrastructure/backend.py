@@ -50,7 +50,6 @@ from promptpotter.infrastructure.llm.spend_book import (
     reserved,
     room,
 )
-from promptpotter.infrastructure.llm.wallet import account_stores, cells_paid_by
 from promptpotter.infrastructure.run_scope import run_scope
 from promptpotter.infrastructure.store.io import HeldLock, await_lock, handed_unless
 from promptpotter.shared.errors import (
@@ -321,11 +320,6 @@ class BackendClient[C: CellConnector]:
             )
         return node.spend_bound
 
-    def cells_paid_by(self, *params: PipelineParams) -> KeySource:
-        """Who pays the cells *params* send (`wallet.py::cells_paid_by`), any keys read off the bound account."""
-        calls = (call for p in params for call in p.nodes.items())
-        return cells_paid_by(self._connector, calls, stores=account_stores("a backend's cells"), laid=run_scope().keys)
-
     async def aclose(self) -> None:
         await self.http.aclose()
 
@@ -373,13 +367,13 @@ class BackendClient[C: CellConnector]:
         pipeline_params: PipelineParams,
         *,
         bound: SendBound | None,
+        paid_by: KeySource,
         pairs: Mapping[str, PricedPair],
         billed: CellBilling,
     ) -> dict[str, Any]:
         """The answer, each send it took told to *billed*, a raise's too. Never resends a request the backend may
         still be working: a read timeout is terminal."""
         payload = self._connector.wire_adapter(sample, pipeline_params)
-        paid_by = self.cells_paid_by(pipeline_params)
         ask = None if bound is None else SendAsk(CELL, bound, paid_by)
         if self._connector.execution != "remote_http":
             # A `HeldOut` leaves as raised, its ticket and slot given back: its phase sends the row again.

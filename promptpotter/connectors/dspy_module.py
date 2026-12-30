@@ -190,7 +190,7 @@ class _ProgramCalls:
                 self.booked = self.booked.plus(admission.booked)
                 self.refused, self.replied = None, True
                 return
-            outcome = failed_send(failure)
+            outcome = failed_send(failure, self.key.secret)
             if bill is not None:
                 outcome = outcome._replace(reported=ReportedSpend((bill,)))
             admission.close(outcome)

@@ -75,7 +75,7 @@ def test_a_sign_ins_next_account_opens_on_what_the_coupon_had_paid_for_its_last(
         stores.charges.file(Hold.account(call, Budget(usd=0.1, tokens=5), parent=None))
         stores.charges.settle(call, "host", [(priced(cost), 5)])
     paid = stores.charges.folded.coupon_spent
-    assert (paid.reported_usd, paid.held_usd, paid.tokens) == (0.2, 0.1, 10)
+    assert (paid.reported_usd, paid.unreported.usd, paid.tokens) == (0.2, 0.1, 10)
     for _ in range(2):
         delete_account(stores.root, "person-1", actor="host")
         sign_in(stores, device=None)

@@ -138,8 +138,8 @@ def close_cycle(
 @contextmanager
 def launch_scope(session: Session, clock: LaunchClock) -> Iterator[None]:
     """The launch's one scope (`run_scope.py`), on the *clock* its START took: round 0, outside every round the loop
-    enters; a cell's run nests its own inside the spawner's. Its control is its opener's (an L4 seat's), armed by
-    `arm_run_controls`."""
+    enters; a cell's run nests its own inside the spawner's, on the keys its outer lays. Its control is its opener's (an
+    L4 seat's), armed by `arm_run_controls`."""
     with (
         scoped(
             launch_clock=clock,
@@ -147,7 +147,7 @@ def launch_scope(session: Session, clock: LaunchClock) -> Iterator[None]:
             round=0,
             ledger=CycleEventLog.open(CycleDir(session.store.campaigns.cycle_dir(session.hop))),
             account=session.store,
-            keys=seat_keys(run_scope().keys) | session.bound_resolution.cycle.config.keys,
+            keys=seat_keys(run_scope().keys) or session.bound_resolution.cycle.config.keys,
         ),
         session_scope(session),
     ):

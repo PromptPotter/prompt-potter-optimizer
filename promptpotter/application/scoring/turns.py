@@ -247,7 +247,7 @@ class _ScoringPhase[K: Hashable]:
         self.gauge = None if (flight := run_scope().flight) is None else held(flight, FlightGauge)
         self.client = self.session.backend_client
         self.cancels = self.client.connector.cancel_stops_billing
-        payer = self.client.cells_paid_by(*(w.ctx.search_point.pipeline_params for w in self.walks if w))
+        payer = self.session.cells_paid_by(*(w.ctx.search_point.pipeline_params for w in self.walks if w))
         self.ceiling = self.client.connector.max_cells_in_flight
         self.book = bound_book()
         self.ask = None if self.cell is None else filed(SendAsk(NEXT_CELL, self.cell, payer))
