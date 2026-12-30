@@ -385,8 +385,7 @@ def test_a_pair_differs_on_exactly_what_its_members_ran_apart_on() -> None:
         determinism=None,
         bench_defaults={"run_seed": 0},
         optimizer_models=("m",),
-        human_intervened=False,
-        left_comparison=(),
+        hands=(),
         campaign_name=None,
         cell_identity={},
         run_seed=None,
@@ -410,7 +409,7 @@ def test_a_pair_differs_on_exactly_what_its_members_ran_apart_on() -> None:
         ({"budget": Budget(usd=1.0)}, alike, [], [GuardDifference.BUDGET]),
         ({"bench_defaults": {"run_seed": 1}}, alike, [], [GuardDifference.DEFAULTS]),
         ({"optimizer_models": ("other/model",)}, alike, [], [GuardDifference.OPTIMIZER_MODELS]),
-        ({"human_intervened": True}, alike, [], [GuardDifference.HUMAN_INTERVENED]),
+        ({"hands": ("in B, a person cut C4.2 short in round 4",)}, alike, [], [GuardDifference.HUMAN_INTERVENED]),
         ({}, OriginsRead.APART, [GuardDifference.ORIGIN_READING], []),
     ):
         guard = pair_guard([base, base.model_copy(update=moved)], None, origins=origins)

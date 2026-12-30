@@ -10,8 +10,7 @@ from promptpotter.application.intelligence.rasch import (
     responses_of,
 )
 from promptpotter.application.session import Session
-from promptpotter.domain.arms import Concluded
-from promptpotter.domain.cycle_state import CycleState
+from promptpotter.domain.arms import Concluded, Cut, Skipped
 from promptpotter.domain.measurement_provenance import grade_answer, meets_grade
 from promptpotter.domain.round import InRunCells, Round
 from promptpotter.domain.ruler import (
@@ -31,7 +30,6 @@ from promptpotter.domain.ruler import (
 from promptpotter.domain.scoring import CellSheet, MeasuredCell
 from promptpotter.infrastructure.store.archive_queries import ArmOf, OpenAt, every_campaign_now, memory_scope
 from promptpotter.infrastructure.store.lines import derived
-from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.ruler_store import RulerStore
 from promptpotter.shared.measurement_context import MeasurementRole
 
@@ -131,17 +129,15 @@ def ruler_rows(session: Session, sheets: Iterable[tuple[str, CellSheet]]) -> lis
 
 
 def _graded(session: Session) -> Callable[[MeasuredCell], str]:
-    """The grade a round's row enters the ruler on. Where every campaign is memory it is its buyer's, so a babysat
-    line's answer reaches none (decisions.md § 0005); a run remembering its own walks alone reads its own ask's,
+    """The grade a round's row enters the ruler on. Where every campaign is memory it is its buyer's, so a locked-out
+    model's answer reaches none (decisions.md § 0005); a run remembering its own walks alone reads its own ask's,
     whoever bought the answer."""
-    store = session.store
     if every_campaign_now():
-        filed = store.archive.filed
+        filed = session.store.archive.filed
         return lambda facts: "".join(held.provenance for held in filed([facts.answer] if facts.answer else ()).values())
     chain = session.bound_resolution.chain
-    steered = LedgerIndex.of(store.campaigns.ledger(session.hop)).live(CycleState).intervened_at is not None
     # Every arm's pass is deliberate alike, so any one's kind grades the rows of all.
-    return lambda facts: grade_answer(MeasurementRole.PANEL, facts, chain, human_intervened=steered)
+    return lambda facts: grade_answer(MeasurementRole.PANEL, facts, chain, locked_out=session.locked_out)
 
 
 def parent_line(rounds: Sequence[Round]) -> set[str]:
@@ -184,10 +180,14 @@ class DifficultyView:
 
     def fold(self, rr: Round) -> None:
         """After the round's election, which read the scale as the round opened: every cell the
-        round bought (`Round.rows`) reaches the next round's draw and θ."""
+        round bought (`Round.rows`), less a walk a person cut short, reaches the next round's draw and θ."""
         session = self.session
         assert session.campaign_id, "an election runs inside a campaign"
-        sheets = [(arm.config_key, rr.rows(key)) for key, arm in rr.arms.items() if isinstance(arm, Concluded)]
+        sheets = [
+            (arm.config_key, rr.rows(key))
+            for key, arm in rr.arms.items()
+            if isinstance(arm, Concluded) and not (isinstance(arm, Cut) and isinstance(arm.reason, Skipped))
+        ]
         session.store.ruler.fold(
             session_ruler_scope(session),
             ruler_rows(session, sheets),

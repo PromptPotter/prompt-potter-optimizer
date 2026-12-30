@@ -4,7 +4,7 @@ import os
 import threading
 from bisect import bisect_right
 from collections import OrderedDict, deque
-from collections.abc import Callable, Hashable, Iterator, Sequence
+from collections.abc import Callable, Hashable, Iterable, Iterator, Sequence
 from functools import partial
 from io import BytesIO
 from operator import methodcaller
@@ -20,6 +20,7 @@ from promptpotter.domain.cycle_line import (
     CAMPAIGN_WALKS,
     CHAIN,
     CYCLE,
+    LINE_WALKS,
     SUPERSEDE_LINE,
     EachOf,
     LastOf,
@@ -537,9 +538,9 @@ def _own_ledger(cycle_dir: Path) -> list[LedgerSpan]:
     return [LedgerSpan(CycleLayout(cycle_dir).ledger)]
 
 
-def _widest_walks(campaign_root: Path) -> list[LedgerSpan]:
+def _widest_walks(cycle_dirs: Iterable[Path]) -> list[LedgerSpan]:
     widest: dict[Path, int | None] = {}
-    for cycle_dir in campaign_cycle_dirs(campaign_root):
+    for cycle_dir in cycle_dirs:
         for path, until, *_ in fork_chain(cycle_dir):
             if path.is_file():
                 held = widest.get(path, 0)
@@ -558,7 +559,8 @@ _SCOPES: dict[str, Callable[[Path], list[LedgerSpan]]] = {
     CYCLE.name: _own_ledger,
     CHAIN.name: fork_chain,
     CAMPAIGN.name: lambda root: [LedgerSpan(p) for p in cycle_ledgers(root)],
-    CAMPAIGN_WALKS.name: _widest_walks,
+    CAMPAIGN_WALKS.name: lambda root: _widest_walks(campaign_cycle_dirs(root)),
+    LINE_WALKS.name: lambda d: _widest_walks(supersede_line(d)),
     SUPERSEDE_LINE.name: lambda d: [LedgerSpan(CycleLayout(p).ledger) for p in supersede_line(d)],
 }
 
