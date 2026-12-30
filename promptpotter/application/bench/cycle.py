@@ -19,7 +19,7 @@ from promptpotter.domain.failures import RuntimeFailure, rf_dedup_key
 from promptpotter.domain.fitness_fold import arm_folds
 from promptpotter.domain.opt_search_point import OptSearchPoint
 from promptpotter.domain.optimizer_state import OptimizerState, RoundOutput, StateSlice
-from promptpotter.domain.paired_reading import RoundArm
+from promptpotter.domain.paired_reading import RoundArm, instrument_of
 from promptpotter.domain.phases import StopOutcome, stop_reason_outcome
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.decision import DecisionRecord
@@ -138,8 +138,7 @@ class Cycle:
         session = self.session
         return RoundPairs(
             path=(session.hop,),
-            instrument_id=session.instrument_id,
-            dataset_hash=session.bank.dataset_hash,
+            instrument_id=instrument_of(session.cell_identity),
             measurands=tuple(grade_measurands(session.evaluator)),
         )
 

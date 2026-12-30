@@ -659,7 +659,7 @@ FUNCTIONS = Registry(
 def fitting_texts(bank: Bank | None) -> list[str]:
     """The `fitness` texts *bank* may be scored by, in declaration order: each row whose gold its every truth is, or
     that reads no gold text (`AnswerContract.grades`), under the `FIELD_SHARE` where none grades object golds."""
-    truths = [] if bank is None else [s.ground_truth or "" for s in bank.samples]
+    truths = [] if bank is None else [s.ground_truth or "" for s in bank.asked]
     stated = [(name, f.contract) for name, f in FUNCTIONS.table.items() if f.contract is not None and not f.many]
     fit = [(name, c) for name, c in stated if c.grades is None or all(map(c.grades, truths))]
     shared = all(c.grades is None for _, c in fit) and all(map(is_object_gold, truths))
@@ -685,7 +685,7 @@ def refuse_gold_outside_contract(rows: Sequence[str], bank: Bank | None) -> None
         contract = contracts((name,))[0]
         if contract.grades is None:
             continue
-        outside = [s.id for s in bank.samples if s.ground_truth is not None and not contract.grades(s.ground_truth)]
+        outside = [s.id for s in bank.asked if s.ground_truth is not None and not contract.grades(s.ground_truth)]
         if outside:
             raise OperatorInputError(
                 f"`{name}` grades {contract.gold}, and {len(outside)} of this bank's rows hold a gold it cannot "

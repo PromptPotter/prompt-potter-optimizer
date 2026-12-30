@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import Mapping
-from typing import Any, Literal
+from typing import Any
 
 from promptpotter import connectors
 from promptpotter.application.datasets.checkin_files import answer_shape, with_files
@@ -16,7 +16,7 @@ from promptpotter.application.pipeline_resolve import (
     resolved_output_schemas,
     source_served,
 )
-from promptpotter.application.scoring.sample_measurement import never_reported
+from promptpotter.application.scoring.sample_measurement import newest_channels
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.bench import partition_bank, upload_bench
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE
@@ -112,7 +112,7 @@ async def patched_draft(
         if sent.keys() & {"evaluator", "optimization"}:
             # Proven here, so a map no cell could be graded by, or a knob's text it cannot read, is refused, never stored.
             laid.proven_evaluator()
-        _goal_counted(stores, laid, _block(sent.get("goal")))
+        _goal_counted(stores, draft.slug, laid, _block(sent.get("goal")))
         changes["config"] = _locks_follow_schema(config, was, laid)
     if (task := _task(draft, patch)) is not None:
         changes["raw_task_description"] = task
@@ -139,21 +139,19 @@ def laid_start(held: StartAsked, patch: StartPatch) -> StartAsked:
     return OperatorInputError.validating(StartAsked, fold_layers(START_RULE, layers).document, under=("start",))
 
 
-def _goal_counted(stores: Stores, run: Resolution, stated: Mapping[str, object]) -> None:
-    """Refuses a price or a time *stated* of the goal where *run*'s answers have none: an L4 cell's, or one no answer
-    so far reported."""
-    asked: dict[str, Literal["price", "time"]] = {}
-    if stated.get("within_s"):
-        asked["within_s"] = "time"
-    if stated.get("within_usd"):
-        asked["within_usd"] = "price"
+def _goal_counted(stores: Stores, dataset: str, run: Resolution, stated: Mapping[str, object]) -> None:
+    """Refuses a price or a time *stated* of the goal where *run*'s answers have none: an L4 cell's, or one the
+    newest answers of *dataset* leave out."""
+    asked = {key: counts for key, counts in (("within_s", "time"), ("within_usd", "price")) if stated.get(key)}
     if stated.get("then") or stated.get("more_right"):
         asked["then"] = run.cycle.config.goal.then
+    if not asked:
+        return
+    newest = [] if run.bank is None else [*newest_channels(stores, dataset, run.bank, run.params)]
     for key, counts in asked.items():
-        channel: Literal["cost", "latency"] = "cost" if counts == "price" else "latency"
         if run.connector.self_optimization:
             why = f"a cell here is a whole inner run, which no answer {counts} is asked of"
-        elif run.bank is not None and never_reported(stores, run.bank.dataset_hash, run.params, channel):
+        elif newest and not any({"price": "cost", "time": "latency"}[counts] in row for row in newest):
             why = f"{run.connector.name} reports no answer {counts}, so none can be scored"
         else:
             continue
@@ -207,8 +205,8 @@ def _operator_laid(sent: dict[str, Any]) -> dict[str, Provenance]:
 
 def drafted_split(stores: Stores, draft: DraftFile, served: ServedPipeline) -> DraftFile:
     """*draft* less the upload's rows its start prompt quotes, with the bench its columns draft (`bench.py::upload_bench`),
-    never over a number the operator set, the field of its reply a run grades, and the preview of its search side alone:
-    the check-in's model reads it, so no held-out row may reach it."""
+    never over a number the operator set, the field of its reply a run grades, a dataset's rows counted as they stand
+    now, and the preview of its search side alone: the check-in's model reads it, so no held-out row may reach it."""
     if upload := isinstance(draft.basis, UploadBasis):
         inputs = [row.get(draft.column_query or "", "") for row in checkin_rows(stores, draft)]
         draft = draft.patch(given_away=quoted(draft.sends, inputs)[1])
@@ -233,6 +231,7 @@ def drafted_split(stores: Stores, draft: DraftFile, served: ServedPipeline) -> D
         rows = [row for row in checkin_rows(stores, draft) if row.get(draft.column_query or "") in searched]
     else:
         rows = labelled_rows(part.search)
+        draft = draft.patch(n_samples=len(labelled_rows(bank.samples)))
     return draft.patch(sample_preview=tuple(rows[:PREVIEW_ROWS]))
 
 

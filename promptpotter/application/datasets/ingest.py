@@ -6,7 +6,7 @@ from promptpotter.application.datasets.draft_build import DraftCampaignWire, kep
 from promptpotter.application.datasets.draft_campaign import default_slug_from_filename, new_draft, owned_drafts
 from promptpotter.application.datasets.draft_patch import drafted_split, patched_draft
 from promptpotter.application.datasets.prompts import origin_prompts, starting_point
-from promptpotter.application.datasets.startability import checkin_bank, labelled_rows, offered_dataset
+from promptpotter.application.datasets.startability import checkin_bank, offered_dataset
 from promptpotter.application.datasets.tabular_ingest import IngestError, file_extension, read_tabular
 from promptpotter.application.origin_listing import canonical_origin_campaign
 from promptpotter.application.pipeline_resolve import (
@@ -81,7 +81,8 @@ async def draft_from_dataset(
     await _open_checkin(stores)
     dataset = offered_dataset(stores, dataset_name)
     if origin_campaign is None and (reopened := _open_checkin_of(stores, dataset_name)):
-        return await kept_draft_wire(stores, reopened, await source_served(stores, draft_source(stores, reopened)))
+        served = await source_served(stores, draft_source(stores, reopened))
+        return await kept_draft_wire(stores, await asyncio.to_thread(drafted_split, stores, reopened, served), served)
     task = dataset.framing.description or None
     # The dataset's block is the draft's basis: the draft sets only what the origin's declaration laid on its nodes.
     config: dict[str, Any] = {}
@@ -90,12 +91,13 @@ async def draft_from_dataset(
         config = declared.model_dump(
             mode="json", exclude_unset=True, include={"pipeline_overlay", "optimizer_narrowing"}
         )
+    checkin_bank(stores, dataset)
     draft = new_draft(
         slug=dataset_name.lower(),
         basis=DatasetBasis(
             dataset=dataset_name, opened_from_origin=None if origin_campaign is None else origin_campaign.origin_id
         ),
-        n_samples=len(labelled_rows(checkin_bank(stores, dataset).samples)),
+        n_samples=0,
         sample_preview=[],
         headers=["query", "ground_truth"],
     )

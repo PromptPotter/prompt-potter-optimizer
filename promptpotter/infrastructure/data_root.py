@@ -99,14 +99,18 @@ from promptpotter.infrastructure.store.read_model import charge_book_fold
 from promptpotter.infrastructure.store.root import inner_tree_owner
 from promptpotter.infrastructure.store.ruler_store import RULER_FILE
 from promptpotter.infrastructure.store.tenant_dataset_store import (
+    ADDED_FILE,
     BANKS_DIR,
     CUTS_FILE,
     LABELS_FILE,
     MATERIALIZED_DIR,
+    READ_FILE,
     TASK_CONTEXT_DIR,
     UPLOADS_DIR,
+    AddedRow,
     BankCut,
     BankLabel,
+    QuestionsRead,
     read_bank,
     read_task_context,
 )
@@ -197,13 +201,14 @@ _FRAMING = Parsed(dataset_framing, DatasetFraming)
 # definition and evaluator (`maintenance/landing.py`).
 _ORIGIN = Parsed(origin_layer, dict[str, dict[str, str]] | None)
 DATASET_ORIGIN = Kind("dataset origin", Scope.ACCOUNT, f"{_DATASETS}/**/{ORIGIN_FILE}", _SURVIVOR, _ORIGIN)
-# An account's own definition, the set one swap lays (`dataset_access.py::_DEFINITION_SET`), under the account
-# alone: no inner tree holds one (`stores.py::build_stores`). One that does not load refuses no landing: it is kept as
-# it is, and blocks its own dataset alone (`startability.py::dataset_reading`).
-DEFINITION_SET = (
+# What an account's own dataset is read off, its definition's set (`dataset_access.py::_DEFINITION_SET`) and the rows
+# added to it, under the account alone: no inner tree holds one (`stores.py::build_stores`). One that does not load
+# refuses no landing: it is kept as it is, and blocks its own dataset alone (`startability.py::dataset_reading`).
+DATASET_SET = (
     Kind("dataset definition", Scope.ACCOUNT, f"{_DATASETS}/**/{DEFINITION_FILE}", _SURVIVOR, _DEFINITION),
     Kind("dataset framing", Scope.ACCOUNT, f"{_DATASETS}/**/{FRAMING_FILE}", _SURVIVOR, _FRAMING),
     DATASET_ORIGIN,
+    Kind("added rows", Scope.ACCOUNT, f"{_DATASETS}/**/{ADDED_FILE}", _SURVIVOR, TypeAdapter(AddedRow)),
 )
 _TASK_CONTEXT = Parsed(read_task_context, TaskDecomposition)
 
@@ -225,11 +230,13 @@ ACCOUNT_KINDS: tuple[Kind, ...] = (
         # An upload definition's `source:` reads it, so it is kept with the definition it feeds.
         ("upload", f"{UPLOADS_DIR}/**", _SURVIVOR, Opaque("an uploaded file's bytes")),
     ),
-    *DEFINITION_SET,
+    *DATASET_SET,
     # The rest of that directory, the data its definition reads: the account's alone, and kept with it. A file two rows
     # name takes the first one's shape.
     *rows(
-        Scope.ACCOUNT, ("dataset file", f"{_DATASETS}/**", _SURVIVOR, Opaque("a dataset's own file, its connector's"))
+        Scope.ACCOUNT,
+        ("questions read", f"{_DATASETS}/{READ_FILE}", _SURVIVOR, TypeAdapter(QuestionsRead)),
+        ("dataset file", f"{_DATASETS}/**", _SURVIVOR, Opaque("a dataset's own file, its connector's")),
     ),
     *rows(
         _WS,
