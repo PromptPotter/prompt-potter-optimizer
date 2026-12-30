@@ -9,14 +9,12 @@ from typing import Any
 
 import pytest
 from offline_world import Router
-from rules.spend_values import _CELLS, _OPENED
+from rules.spend_values import _CELLS, _job
 
 from edges.factories import jumping_clock, spend_book
 from edges.spend_world import _billing_on, _owned_chat, _priced_wire, _token_bills
-from promptpotter.domain.job import CampaignLaunch, Job
 from promptpotter.domain.money_admit import CouponTerms, LaunchAsk, Launching, OnCampaign, admit, moved_limits
 from promptpotter.domain.money_text import CEILING_METER_LABELS
-from promptpotter.domain.phases import RunPhase
 from promptpotter.domain.records.money import CallPrice, PriceRead
 from promptpotter.domain.spend import HOST, NOTHING, Budget, KeySource
 from promptpotter.infrastructure.ledger import CycleEventLog
@@ -93,8 +91,7 @@ class _Purses:
         waiting = run and run not in self.book.folded.open
         run, on = (run, on) if waiting else (at, on._replace(ledger=at))
         ask = LaunchAsk(None, None, Budget(), _CELLS, self.rng.choice((usd, Budget())))
-        job = Job(run, "u", "u", "w", None, CampaignLaunch("d", "machine"), None, RunPhase.QUEUED, _OPENED, None, None)
-        starts = waiting or self.rng.random() < 0.7
+        job, starts = _job(run), waiting or self.rng.random() < 0.7
         self.book.take(lambda: admit(self.book.folded, ask, job=job, on=on, drawn=self.terms, starts=bool(starts)))
 
     def move(self, on: OnCampaign, run: str, _at: str, usd: Budget) -> None:

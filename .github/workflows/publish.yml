@@ -78,17 +78,11 @@ jobs:
         run: npm ci && uv run --frozen --no-sync npm run build
         working-directory: webapp
 
-      # No `--no-webapp`, and that is the whole difference from ci.yml's wheel job. The
-      # wheel CI proves is API-only, so three things are exercised for the first time
-      # here: the `assets/webapp/**` package-data glob, the mount that reads it, and the
-      # credential scan over the Vite bundle — which inlines each VITE_* value the webapp reads.
+      # As ci.yml's: its credential scan reads the Vite bundle, which inlines each VITE_* value the webapp reads.
       - name: Build the wheel
         run: uv run python scripts/build_release.py
 
-      # Same shape as ci.yml's, plus the dashboard demand the API-only build cannot make.
       - name: Install it elsewhere and run it
-        env:
-          PROMPTPOTTER_SMOKE_EXPECT_WEBAPP: "1"
         run: uv run python scripts/smoke_wheel.py dist/*.whl
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

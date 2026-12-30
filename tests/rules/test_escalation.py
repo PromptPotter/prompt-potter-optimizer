@@ -35,9 +35,6 @@ def test_the_l1_only_arm_reaches_no_layer_above_it_over_the_whole_predicate_spac
     assert EscalationRule.L1_TO_L2 in fired(EscalationLadder.FULL), "not vacuous: the full ladder fires"
 
 
-_LIVED = defaulted_config({"optimization": {"lives": {"start": 2, "cap": 4}}}).optimization
-
-
 def test_the_ceiling_stop_reads_the_adopted_picks_own_re_reads_never_the_origin_panel() -> None:
     # The adopted pick's cells on the rounds that re-read it past its crowning, pooled at their one-sided
     # anytime-valid lower bound, `halt_at_fitness` its target; no re-read, no stop. The panel decides nothing.
@@ -52,7 +49,7 @@ def test_the_ceiling_stop_reads_the_adopted_picks_own_re_reads_never_the_origin_
             rows = sheet(measurements([1.0] * hits + [0.0] * (9 - hits)))
             held = {"adopted": pick, "adopted_round": 1}
             line.append(round_result(2, improved=False, voted=held, cells={pick: rows}, origin_panel=unread_panel))
-        return standing_tripped(line, None, _LIVED.model_copy(update={"halt_at_fitness": target}))
+        return standing_tripped(line, defaulted_config({"optimization": {"halt_at_fitness": target}}))
 
     for hits, target, stop, why in (
         (None, 0.0, None, "a set target with no re-read yet stands unarmed"),

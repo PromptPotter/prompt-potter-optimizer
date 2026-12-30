@@ -22,7 +22,7 @@ from promptpotter.domain.campaign import Campaign, CampaignCycle, CampaignRefuse
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.hierarchy import RunAdmission
-from promptpotter.domain.job import CampaignLaunch, Job, JobHolder, LaunchCommand, PaidCall, ScoringPass
+from promptpotter.domain.job import CampaignLaunch, Job, JobAsked, JobHolder, LaunchCommand, PaidCall, ScoringPass
 from promptpotter.domain.layer_fold import Layer
 from promptpotter.domain.money_admit import (
     AccountWallet,
@@ -40,7 +40,7 @@ from promptpotter.domain.money_admit import (
 )
 from promptpotter.domain.money_fold import Money
 from promptpotter.domain.phases import PauseCause, RunState
-from promptpotter.domain.records.box import JobAsked, JobClaimed, asked_job
+from promptpotter.domain.records.box import JobClaimed, asked_job
 from promptpotter.domain.records.money import Hold, StandingBudgetRecord
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.run_handles import Spawner

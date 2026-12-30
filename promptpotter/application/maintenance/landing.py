@@ -37,7 +37,6 @@ from promptpotter.application.scoring.formula.compiler import campaign_bindings
 from promptpotter.application.views.readout import ReadoutProjection
 from promptpotter.config.paths import BOX_LOG_FILE, LANDED_SCHEMA_FILE, jobs_dir, long_form
 from promptpotter.config.settings import APP_VERSION, release_order
-from promptpotter.domain.archive_row import ArchiveConfig
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.cycle_paths import CycleDir
 from promptpotter.domain.dataset_source import PANEL_RECIPES
@@ -59,7 +58,6 @@ from promptpotter.infrastructure.data_root import (
     SET_ASIDE_DIR,
     DroppedRow,
     Found,
-    archive_glob,
     beside_survivors,
     classify,
     drop_unloadable_rows,
@@ -98,7 +96,7 @@ from promptpotter.infrastructure.store.io import (
 )
 from promptpotter.infrastructure.store.layout import OLDER_RUNS_DIR, CampaignLayout
 from promptpotter.infrastructure.store.lines import read_fault, read_rows
-from promptpotter.infrastructure.store.measurement_archive import ArchiveFile, MeasurementArchive
+from promptpotter.infrastructure.store.measurement_archive import MeasurementArchive
 from promptpotter.infrastructure.store.read_model import LedgerIndex
 from promptpotter.infrastructure.store.root import Root, in_inner_tree, inner_parts
 from promptpotter.infrastructure.store.stores import build_stores
@@ -148,9 +146,6 @@ def complete_registries() -> None:
     walked(projections)
     LedgerIndex.readers(*health.LEDGER_FOLDS)
     LedgerIndex.check_every_arm_read()
-    for connector in connectors.CONNECTORS.table.values():
-        if connector.completion_check is not None:
-            connector.completion_check()
 
 
 def check_treatment(name: str, root: Root) -> None:
@@ -436,7 +431,6 @@ def plan_landing(root: Root) -> Landing:
                 unloadable_why(path, found)
                 or _shadow_why(root, path, found)
                 or _account_why(path, found)
-                or _keyed_why(path, found)
                 or (_kept_answer_why(path) if found.kind.name == "command log" and not found.lock else None)
             )
         seen[path] = found, why
@@ -541,17 +535,6 @@ def _account_why(path: Path, found: Found) -> str | None:
     if path.name != USER_FILE or path.parent.name == HOST_ACCOUNT_ID or (user := UserStore(path.parent).load()) is None:
         return None
     return "it is HOST_ADMIN_EMAIL's, whose account is `default`" if is_declared_host(user.email) else None
-
-
-def _keyed_why(path: Path, found: Found) -> str | None:
-    """An archive config filed under a key today's `config_key` does not derive from its chain: no read finds it there."""
-    if found.lock or found.kind.glob != archive_glob(ArchiveFile.CONFIG):
-        return None
-    filed, derived = (
-        ArchiveFile.CONFIG.key_of(path.name),
-        ArchiveConfig.model_validate_json(path.read_bytes()).config_key,
-    )
-    return None if filed == derived else f"filed under {filed!r}, yet its chain derives {derived!r}"
 
 
 def _start_why(root: Root, path: Path) -> tuple[str | None, bool]:

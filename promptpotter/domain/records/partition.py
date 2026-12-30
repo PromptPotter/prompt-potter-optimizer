@@ -33,7 +33,6 @@ class PartitionRecord(BankFacts, CycleRecord):
     # The held-out content two campaigns are compared on.
     bench_rows: CellSet
     demo_ids: list[int]
-    validation_ids: list[int]
 
     @classmethod
     def of(
@@ -55,7 +54,6 @@ class PartitionRecord(BankFacts, CycleRecord):
             bench_ids=[s.id for s in partition.bench],
             bench_rows=bench_split((s.key for s in partition.bench), facts.dataset_hash),
             demo_ids=[s.id for s in partition.demo],
-            validation_ids=[s.id for s in partition.validation],
         )
 
     def asking(self, bench: Sequence[Sample]) -> PartitionRecord:
@@ -70,9 +68,8 @@ class PartitionRecord(BankFacts, CycleRecord):
             search=tuple(bank[i] for i in self.search_ids),
             bench=tuple(bank[i] for i in self.bench_ids),
             demo=tuple(bank[i] for i in self.demo_ids),
-            validation=tuple(bank[i] for i in self.validation_ids),
         )
 
     @cached_property
     def bank_ids(self) -> frozenset[int]:
-        return frozenset([*self.search_ids, *self.bench_ids, *self.demo_ids, *self.validation_ids])
+        return frozenset([*self.search_ids, *self.bench_ids, *self.demo_ids])

@@ -12,7 +12,6 @@ from promptpotter.domain.layer_fold import unwrapped
 from promptpotter.domain.phase_acts import Coupling, CouplingFacts, CouplingSeverity
 from promptpotter.domain.pipeline_params import node_config_path
 from promptpotter.domain.said import Tone
-from promptpotter.domain.spend import Budget
 from promptpotter.shared.worded import Worded
 
 
@@ -101,7 +100,7 @@ class CouplingDecl:
     node: str | None = None
     at: tuple[str, ...] = ()
 
-    def violated(self, selected: SelectedOptimizer, config: CampaignConfig | None, budget: Budget | None) -> bool:
+    def violated(self, selected: SelectedOptimizer, config: CampaignConfig | None) -> bool:
         own: BaseModel | None = config
         declared = None
         if self.node is not None:
@@ -109,16 +108,15 @@ class CouplingDecl:
                 selected.knobs(self.node),
                 functools.reduce(getattr, self.at, selected.declared_knobs(self.node)),
             )
-        facts = CouplingFacts(budget=budget, declared=declared, selection=selected)
+        facts = CouplingFacts(declared=declared, selection=selected)
         return self.coupling.violated(functools.reduce(getattr, self.at, own), facts)
 
 
-def coupling_decls(
-    model_cls: type[BaseModel], prefix: tuple[str, ...] = (), node: str | None = None
-) -> list[CouplingDecl]:
-    """Every coupling *model_cls* and the models it nests declare (a ``couplings`` ClassVar), its
-    knobs on their paths under *prefix*: one naming a knob its model lacks points the operator at
-    one they cannot set, so it is refused."""
+def coupling_decls(model_cls: type[BaseModel], node: str) -> list[CouplingDecl]:
+    """Every coupling *node*'s knobs *model_cls* and the models it nests declare (a ``couplings`` ClassVar), its
+    knobs on their config paths: one naming a knob its model lacks points the operator at one they cannot set, so it
+    is refused."""
+    prefix = node_config_path(node)
     knobs = {d.dotted for d in knob_decls(model_cls, prefix)}
     out: list[CouplingDecl] = []
 
@@ -143,24 +141,21 @@ def coupling_decls(
     return out
 
 
-BENCH_COUPLINGS = coupling_decls(CampaignConfig)
-
-
 def _declared(selected: SelectedOptimizer) -> list[CouplingDecl]:
-    """The bench's, each member's in roster order, then each shot count's (`SelectedOptimizer.couplings`)."""
-    members = (coupling_decls(selected.member(n).knobs, node_config_path(n), n) for n in selected.member_nodes)
-    return [*BENCH_COUPLINGS, *(d for decls in members for d in decls), *map(CouplingDecl, selected.couplings)]
+    """Each member's in roster order, then each shot count's (`SelectedOptimizer.couplings`)."""
+    members = (coupling_decls(selected.member(n).knobs, n) for n in selected.member_nodes)
+    return [*(d for decls in members for d in decls), *map(CouplingDecl, selected.couplings)]
 
 
 def refused_couplings(selected: SelectedOptimizer) -> list[Coupling]:
-    """A member's ``refused`` couplings this selection takes, asked before any run (no config, no budget)."""
+    """A member's ``refused`` couplings this selection takes, asked before any run (no config)."""
     held = (d for d in _declared(selected) if d.node is not None and d.coupling.severity == "refused")
-    return [d.coupling for d in held if d.violated(selected, None, None)]
+    return [d.coupling for d in held if d.violated(selected, None)]
 
 
 def declared_couplings(selected: SelectedOptimizer) -> list[Coupling]:
     return [d.coupling for d in _declared(selected)]
 
 
-def check_couplings(selected: SelectedOptimizer, config: CampaignConfig, budget: Budget) -> list[Coupling]:
-    return [d.coupling for d in _declared(selected) if d.violated(selected, config, budget)]
+def check_couplings(selected: SelectedOptimizer, config: CampaignConfig) -> list[Coupling]:
+    return [d.coupling for d in _declared(selected) if d.violated(selected, config)]

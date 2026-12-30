@@ -17,8 +17,7 @@ from sse_starlette import EventSourceResponse
 from promptpotter.application.caller import Caller
 from promptpotter.application.cycle_reads import FEED_VERSIONS_HEADER, stamped_frames, versions_said
 from promptpotter.application.read_params import PARAMS_FOR_READ, ReadParams
-from promptpotter.application.read_workers import off_loop
-from promptpotter.application.views.render.export import ExportFiles
+from promptpotter.application.views.render.export import ExportFile
 from promptpotter.domain.command_kinds import ReadKind
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.presentation.api.deps import CallerDep, read_input
@@ -27,14 +26,13 @@ from promptpotter.shared.named_rows import returned
 reads_router = APIRouter(tags=["Reads"])
 
 
-_EXPORT_MEDIA = {".txt": "text/plain", ".json": "application/json", ".zip": "application/zip"}
+_EXPORT_MEDIA = {".txt": "text/plain", ".json": "application/json"}
 
 
-def _file(files: ExportFiles) -> Response:
-    name = files.download_name
-    single = files.single
+def _file(export: ExportFile) -> Response:
+    name = export.download_name
     return Response(
-        content=files.zipped() if single is None else single.encode(),
+        content=export.text.encode(),
         media_type=_EXPORT_MEDIA[PurePosixPath(name).suffix],
         headers={"Content-Disposition": f'attachment; filename="{name}"'},
     )
@@ -49,7 +47,7 @@ async def _framed(request: Request, caller: Caller, read: ReadParams) -> Respons
         frames = stamped_frames(read_frames, request.app.state.served_contract)
         return EventSourceResponse(frames, sep="\n", headers={"X-Accel-Buffering": "no"})
     if read.framing == "file":
-        return await off_loop(_file, cast(ExportFiles, await read.answered(caller)))
+        return _file(cast(ExportFile, await read.answered(caller)))
     answered = await read.enveloped(caller, request.headers.get("if-none-match"))
     tagged = {"ETag": answered.validator, FEED_VERSIONS_HEADER: versions_said(answered.stood)}
     if answered.body is None:

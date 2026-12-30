@@ -37,8 +37,7 @@ class CycleFinal(StrictModel):
     result_round: int
     # On its OWN round-0 rows. `None`, not a 0.0 level, on a cycle that never started.
     origin: OwnLevel | None
-    # The line's (`bench/line.py::line_round_budget`), never the rounds that ran: `lives` stops a
-    # cycle short. Uncapped, the rounds it spent.
+    # The line's (`bench/line.py::line_round_budget`), never the rounds that ran. Uncapped, the rounds it spent.
     round_budget: int
     result_prompt_fields: dict[str, dict[str, str]]
     result_pipeline_params: PipelineParams | None = None

@@ -16,7 +16,7 @@ from promptpotter.application.jobs.machine_status import MachineStatusResponse
 from promptpotter.application.jobs.quota import quota_status
 from promptpotter.application.read_params import CycleDashboardParams, CycleExportParams, HierarchyParams, ReadParams
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard
-from promptpotter.application.views.render.export import ExportFiles
+from promptpotter.application.views.render.export import ExportFile
 from promptpotter.application.views.render.phase import acts_line
 from promptpotter.application.views.render.primitives import _table, served_lines
 from promptpotter.domain.cell_rows import HIT_SPREAD_LABELS, CellsResponse
@@ -119,18 +119,15 @@ def evidence(_params: ReadParams, ev: Evidence, _caller: Caller) -> CommandResul
 
 
 def export_written(
-    params: CycleExportParams, files: ExportFiles, _caller: Caller, *, out: Path | None
+    params: CycleExportParams, export: ExportFile, _caller: Caller, *, out: Path | None
 ) -> CommandResult:
     ids = {"address": params.address, "tier": params.tier}
-    single = files.single
-    if single is not None and out is None:
-        return CommandResult(data={**ids, "text": single}, human=single.rstrip("\n"))
-    root = (out or Path.cwd()) / files.name
-    write_export(files, root)
-    written = sorted(files.files)
+    if out is None:
+        return CommandResult(data={**ids, "text": export.text}, human=export.text.rstrip("\n"))
+    root = out / export.name
+    write_export(export, root)
     return CommandResult(
-        data={**ids, "dir": str(root), "files": written},
-        human=f"{params.tier}: wrote {len(written)} file(s) under {root}",
+        data={**ids, "dir": str(root), "files": [export.file]}, human=f"{params.tier}: wrote 1 file(s) under {root}"
     )
 
 

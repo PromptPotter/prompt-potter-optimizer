@@ -70,9 +70,6 @@ excel = [
     # so its absence is a typed refusal naming this extra — `settings.HARDENED_MODE` refuses the
     # format as policy, which is a separate answer to a separate question.
     "openpyxl>=3.1.0",
-    # why kept: pre-2007 .xls (BIFF) ingest, which openpyxl cannot read and a first-time user's
-    # sheet often is. Pure Python, no transitive deps; `.ods` needs nothing (stdlib zip + XML).
-    "xlrd>=2.0.1",
 ]
 dspy = [
     # why kept: `presentation/teleprompter.py` (PromptPotterOpt) + the `dspy` connector, which
@@ -273,7 +270,6 @@ init_typed = true
 module = [
     "scalar_fastapi.*",
     "openpyxl.*",
-    "xlrd.*",
     "datasets.*",
     "dspy.*",
     "harbor.*",

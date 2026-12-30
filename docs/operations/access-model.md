@@ -25,7 +25,7 @@ One definition, `shared/identity.py::CAMPAIGN_CAP_BY_NAME`, from which the deleg
 
 ## user ↔ user — tenancy
 
-**Isolation is structural.** `build_stores` (`infrastructure/store/stores.py`) roots every leaf store at `projects_root / tenant_id` and the caches at `Stores.archive_home`; the served API builds only from the caller's carrier (`deps.py::resolve_identity`). `SHARED_ARCHIVE` ([`../decisions.md`](../decisions.md) § 0008), the host's alone to delete from, and the host's exhibit (§ The perimeter) are the two deliberate crossings. Today `tenant_id == user_id`.
+**Isolation is structural.** `build_stores` (`infrastructure/store/stores.py`) roots every leaf store at `projects_root / tenant_id`; the served API builds only from the caller's carrier (`deps.py::resolve_identity`). The host's exhibit (§ The perimeter) is the one deliberate crossing. Today `tenant_id == user_id`.
 
 **The tenant directory is the owner:** `campaign_store.py::CampaignStore.campaign` returns the campaign iff it exists in the caller's tenant, else `NotFoundError`, and no manifest names an owner; the terminal's `--tenant X` acts as user X (`shared/identity.py::default_identity`).
 
