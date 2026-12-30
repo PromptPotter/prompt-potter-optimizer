@@ -3,7 +3,6 @@ node type the bench walks a manifest through (`docs/developer/node-standard.md`)
 knob types they trade. The built-in optimizers register from above (`optimizers/__init__.py`)."""
 
 import copy
-import math
 import typing
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -40,7 +39,16 @@ from promptpotter.domain.pool import DemoPool, Pool, PoolEntry
 from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.round import InRunCells, OptimizerFact, Round
 from promptpotter.domain.round_audit import RoundAudit
-from promptpotter.domain.round_ending import ChoiceRule, Decided, Reelection, RoundEnding, foremost
+from promptpotter.domain.round_ending import (
+    ChoiceRule,
+    Chosen,
+    Decided,
+    Reelection,
+    RoundEnding,
+    RunGoal,
+    Taken,
+    chosen,
+)
 from promptpotter.domain.scoring import CellSheet, GradedParts
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.stop import StopLoop
@@ -280,6 +288,10 @@ class Bounds(CycleRead, Protocol):
     def elimination_n_min(self) -> int: ...
     @property
     def admission(self) -> float | None: ...
+    @property
+    def goal(self) -> RunGoal | None:
+        """What counts here, in the run's words; ``None`` in an L4 outer run, whose score holds it all."""
+
     @property
     def budget_rounds(self) -> int | None: ...
     def spend_cap_usd(self) -> float | None:
@@ -779,6 +791,12 @@ class MeasuredRound:
     vs_reference: dict[ArmKey, PairedReading]
     electable: list[ArmKey]
     coverage_floor: int
+    # The part an arm's lead in right answers reads (`ManifestSelection.elects_on`).
+    elects_on: str
+    # What the run is for, ``None`` in an L4 outer run; and what each arm took of what it names next over the adopted,
+    # on the rows both answered, one no backend reported left out.
+    goal: RunGoal | None
+    taken: dict[ArmKey, Taken]
     cut: StopLoop | None
     # What a selector reads a pair of the round's rows under in decision scope.
     pairs: RoundPairs
@@ -801,6 +819,8 @@ class Selection:
     deciding_pair: PairedReading | None = None
     # The rule that set each other arm behind `leading` (`Election.behind`).
     behind: dict[ArmKey, ChoiceRule] = field(default_factory=dict)
+    # Each arm the run's goal refused, in words (`Election.refused`).
+    refused: dict[ArmKey, str] = field(default_factory=dict)
     # The admission its crown read at (`Election.crowned_at`); a selector whose crown reads at none names none.
     crowned_at: float | None = None
 
@@ -876,9 +896,10 @@ class Eliminator(NodeMember, Protocol):
 
 
 class Selector(NodeMember, Protocol):
-    def elects_on(self, selected: SelectedOptimizer, graded: GradedParts) -> str:
+    def elects_on(self, _selected: SelectedOptimizer, _graded: GradedParts) -> str | None:
         """The campaign part, by name, ``select`` elects on: a knob's (`ElectsOnKnobs`), or the part *graded* gives the
-        role it pairs on."""
+        role it pairs on; ``None`` is the run's lead in right answers (`RunGoal.lead`)."""
+        return None
 
     def adopted_cells(self, _ctx: NodeContext, panel: RoundSamples, _rows: Mapping[ArmKey, CellSheet]) -> list[Sample]:
         """The cells the bench re-scores the adopted on: all an arm's lift against it can pair on."""
@@ -917,24 +938,29 @@ class RankedWinner(Replayed, kind="ranked_winner"):
     elects_on: str
     # Whether an arm is read on its cells of the line's earlier rounds too.
     whole_line: bool
+    goal: RunGoal | None
+    taken: dict[ArmKey, Taken]
 
-    def decide(
-        self, rows: Mapping[ArmKey, CellSheet], on: StateSlice | None
-    ) -> tuple[ArmKey | None, ArmKey | None, dict[ArmKey, ChoiceRule]]:
-        """The arm that leads, the arm crowned and what set each other behind: the best is crowned strictly above the
-        incumbent's level, the first walked on a tie; a tie never advances, nor does an incumbent no cell reads."""
+    def decide(self, rows: Mapping[ArmKey, CellSheet], on: StateSlice | None) -> Chosen:
+        """`round_ending.py::chosen` over each arm's level less the incumbent's. Where no incumbent stands the best is
+        crowned over no one, and what it takes speaks between equals alone; one no cell reads crowns none."""
         cells = on.keys if isinstance(on, RankedCells) else None
         read = {key: at for key in rows if (at := ranked_level(self.elects_on, rows[key], cells)) is not None}
-        leading, behind = foremost([key for key in self.arms if key in read], {"ranking": read})
-        bar = -math.inf if self.incumbent is None else read.get(self.incumbent, math.inf)
-        return leading, None if leading is None or read[leading] <= bar else leading, behind
+        bar = None if self.incumbent is None else read.get(self.incumbent)
+        leads = {key: read[key] - (bar or 0.0) for key in self.arms if key in read}
+        if bar is not None:
+            return chosen(leads, self.goal, self.taken, ranks="ranking")
+        tied = None if self.goal is None else self.goal.model_copy(update={"more_right": None})
+        out = chosen(leads, tied, self.taken, ranks="ranking")
+        return out._replace(crowned=self.incumbent is None and out.leading is not None, refused={})
 
     def replay(self, ctx: ReplayContext) -> ArmKey | None:
         rd = ctx.round_data
         before = [rr for rr in ctx.line if rr.round < rd.round] if self.whole_line else []
         held = InRunCells([*before, rd])
         rows = {key: held.sheet(key) for key in rd.arms}
-        return self.decide(rows, rd.closed_state.slices.get(RankedCells.kind))[1]
+        won = self.decide(rows, rd.closed_state.slices.get(RankedCells.kind))
+        return won.leading if won.crowned else None
 
     def stands_on(self, outcome: object) -> str | None:
         return cast("str | None", outcome)
@@ -951,7 +977,6 @@ def ranked_level(elects_on: str, rows: CellSheet, cells: Sequence[str] | None) -
 class Ranking:
     """What a ranking selector hands the backbone, which reads the levels and crowns (`RankedWinner`)."""
 
-    elects_on: str
     # This round's arms that may win, in walk order.
     arms: Sequence[ArmKey]
     # What it keeps, best first (`Selection.ranked`).
@@ -973,23 +998,26 @@ class RankingSelector(Selector, Protocol):
         inputs = RankedWinner(
             arms=[key for key in ranking.arms if key != incumbent],
             incumbent=incumbent if ranking.incumbent_stands else None,
-            elects_on=ranking.elects_on,
+            elects_on=measured.elects_on,
             whole_line=ranking.whole_line,
+            goal=measured.goal,
+            taken=measured.taken,
         )
         rows = {key: read.rows for key, read in measured.filed.items()}
         if ranking.whole_line:
             rows = {key: ctx.read(Lineage).own_rows(key).merged(own) for key, own in rows.items()}
         on = ctx.slice(RankedCells) if RankedCells in self.reads else None
-        leading, crowned, behind = inputs.decide(rows, on)
-        ctx.read(Replay).decide(inputs, crowned)
+        won = inputs.decide(rows, on)
+        ctx.read(Replay).decide(inputs, won.leading if won.crowned else None)
         return Selection(
-            leading=leading,
-            ending=RoundEnding.HELD if crowned is None else RoundEnding.CROWNED,
+            leading=won.leading,
+            ending=RoundEnding.CROWNED if won.crowned else RoundEnding.HELD,
             electable=measured.electable,
             ranked=ranking.ranked,
             # Decided by its ranking: the race's pairing is not what decided it.
             deciding_pair=UnreadPair(state=ReadingState.RANKED, scope=RoleScope.DECISION, ranked_by=self.name),
-            behind=behind,
+            behind=won.behind,
+            refused=won.refused,
         )
 
 

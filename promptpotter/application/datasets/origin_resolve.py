@@ -18,12 +18,15 @@ from promptpotter.application.datasets.origin_readiness import CHECKLIST_FIELDS,
 from promptpotter.application.datasets.startability import draft_bank
 from promptpotter.application.jobs.launcher.admission import paid_call
 from promptpotter.application.pipeline_resolve import Resolution, ServedPipeline, draft_source
+from promptpotter.application.scoring.formula.matchers import functions_said
+from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import (
     CheckinQuestion,
     DraftFile,
     OriginLastResolution,
     OriginResolution,
     RaisedCommand,
+    SetupStep,
 )
 from promptpotter.domain.draft_edit import EditDraftPatch
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
@@ -85,6 +88,8 @@ def build_origin_consultation(draft: DraftFile, pipeline: Resolution) -> Consult
         )
     if draft.files:
         user_content += f"\n\n{_files_block(draft)}"
+    if draft.files or draft.raw_task_description is not None:
+        user_content += f"\n\n{_grading_block(pipeline)}"
     instruction = (
         "This is a draft-campaign origin. Fill 'assessment', 'findings', and 'next_action' (and 'recap' only when "
         "ready). ALSO decompose the task_description you propose this turn into "
@@ -108,6 +113,35 @@ def _files_block(draft: DraftFile) -> str:
         standing = json.dumps(draft.origin_prompts, indent=2, ensure_ascii=False)
         stated += f"\n\nThe starting prompt as it stands, which they revise:\n{standing}"
     return "\n\n".join([stated, *(f"### {file.filename}\n{file.text}" for file in draft.files)])
+
+
+def _graded_by(config: CampaignConfig, part: str) -> str | None:
+    """The text *part* stands on; the composite reads `fitness` where none is laid."""
+    graded = config.graded_parts
+    return config.evaluator.get(part, graded.fitness if part == graded.composite else None)
+
+
+def _grading_block(pipeline: Resolution) -> str:
+    """What a wish about grading is written in, off the tables its formula is compiled by."""
+    config, bindings = pipeline.cycle.config, pipeline.bindings.values()
+    fitness, worth = config.graded_parts.fitness, config.graded_parts.composite
+    # What a cell is weighed by, and what a grader reads.
+    names = [f"{b.name}: {b.description}" for b in bindings if b.factor or b.unit or (b.tells and b.kind == "text")]
+    ranks = pipeline.chain.emits_ranking
+    words = [word for word in (*names, *functions_said(pipeline.bank)) if ranks or "ground_truth_rank" not in word]
+    return (
+        "GRADING. Only where the operator or a file says what counts in an answer, add a finding of high confidence "
+        "whose proposed_value is one formula per answer, from 0 to 1, and whose evidence is one plain sentence of what "
+        f"it rewards, quoting who asked. `evaluator.{fitness}` is how right the answer is, now "
+        f"`{_graded_by(config, fitness)}`; `evaluator.{worth}` is what it is worth once its length or time counts "
+        f"too, now `{_graded_by(config, worth)}`, and may name `{fitness}`. A round's winner is picked by the run's goal, "
+        f"now {config.goal.said}; a wish for answers within some seconds is a finding on `goal.within_s`, one "
+        "for a price an answer may cost on `goal.within_usd`, its proposed_value the seconds, or the dollars of one "
+        "answer, alone. Write any other in these words "
+        "alone, + - * /, comparisons and `a if test else b`, a quoted text only as a function's argument. One that names "
+        "no weight gets a small one, which its evidence says. Where they cannot say the wish, propose no formula: say so "
+        "in 'assessment', with the nearest they can say.\n" + "\n".join(f"- {word}" for word in words)
+    )
 
 
 async def resolve_origin_turn(
@@ -146,7 +180,9 @@ async def resolve_origin_turn(
         raised=[
             RaisedCommand.of(updated.draft_id, proposal.patch, proposal.field, proposal.label, proposal.evidence)
             for proposal in raised
-            if updated.field_provenance.get(proposal.field) is not Provenance.CONFIRMED
+            # A part or a model the operator laid may be asked for anew.
+            if proposal.patch.config is not None
+            or updated.field_provenance.get(proposal.field) is not Provenance.CONFIRMED
         ],
         degraded_cause=degraded,
     )
@@ -189,6 +225,8 @@ def raised_commands(
             refused.append(f"{finding.field}: no evidence")
         elif (settled or row.by_rows) and finding.confidence != "high":
             continue
+        elif row.step is SetupStep.SCORING and value == _graded_by(pipeline.cycle.config, row.patch_path[-1]):
+            continue  # What stands, said back.
         elif not value or (row.of_headers and value not in draft.headers):
             said = "not one of the uploaded headers" if value else "blank"
             refused.append(f"{finding.field} = {value!r}: {said}")
@@ -196,6 +234,7 @@ def raised_commands(
             body: dict[str, object] = {row.patch_path[-1]: value}
             for key in reversed(row.patch_path[:-1]):
                 body = {key: body}
+            said = row.proposal.format(value)
             try:
                 patch = EditDraftPatch.model_validate(body)
             except ValidationError as fault:
@@ -204,11 +243,7 @@ def raised_commands(
             if (unproven := part_refusal(pipeline, patch)) is not None:
                 refused.append(f"{finding.field} = {value!r} ({unproven})")
                 continue
-            raised.append(
-                OriginProposal(
-                    finding.field, finding.confidence == "high", patch, row.proposal.format(value), finding.evidence
-                )
-            )
+            raised.append(OriginProposal(finding.field, finding.confidence == "high", patch, said, finding.evidence))
     return raised, refused
 
 

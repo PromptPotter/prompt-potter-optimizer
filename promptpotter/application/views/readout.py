@@ -492,8 +492,8 @@ class ReadoutProjection(CheckinReadout):
             self._write(line)
         self._write(render_advance_status(election, standing.rounds_without_advance))
         config = self._config()
-        if (target := config.optimization.halt_at_fitness) is not None:
-            floor, reread = ceiling_floor(self._rounds())
+        if (target := config.goal.right) < 1:
+            floor, reread = ceiling_floor(self._rounds(), config)
             armed = "unarmed: no round re-read the adopted pick yet" if floor is None else f"{floor:.3f} bound"
             self._write(_node_line(f"Ceiling stop at {target:g}: {armed} ({reread} re-read cells)"))
         self._write(_node_bottom())

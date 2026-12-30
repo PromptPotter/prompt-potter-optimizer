@@ -24,7 +24,7 @@ from promptpotter.application.commands.dispatcher import CommandCall, CommandDis
 from promptpotter.application.commands.launching import job_act, start_preview
 from promptpotter.application.cycle_addressing import cycle_target
 from promptpotter.application.datasets.fork_draft import reopen_draft
-from promptpotter.application.datasets.origin_readiness import FieldGap
+from promptpotter.application.datasets.origin_readiness import FieldGap, checklist_field
 from promptpotter.application.head_to_head_price import StartPreview
 from promptpotter.application.hierarchy_listing import unstarted_entry
 from promptpotter.application.initialization.mint import ConfigDriftError, OriginIncompleteError
@@ -351,8 +351,10 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
             with checkin_readout(dispatcher.stores, draft_id, _SINK):
                 resolved = (await dispatcher.answer(campaign_acts.resolve_origin, resolve)).result
             turn, draft = resolved.resolution, resolved.draft
-        # No one is asked here, so what the rows propose is laid and said; `--set` says otherwise.
-        for proposal in draft.proposals:
+        # No one is asked here, so what the rows propose, or the turn in their place, is laid and said; `--set` says
+        # otherwise.
+        said = [] if turn is None else [c for c in turn.raised if (row := checklist_field(c.field)) and row.by_rows]
+        for proposal in (*draft.proposals, *said):
             laid = CommandCall(proposal.payload, door=Door.TERMINAL)
             await dispatcher.answer(campaign_acts.edit_draft_campaign, laid)
             logger.info("Check-in laid: %s (%s)", proposal.label, proposal.evidence)
