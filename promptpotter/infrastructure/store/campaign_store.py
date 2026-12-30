@@ -1,9 +1,10 @@
 import logging
 import os
 import secrets
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from functools import partial
 from pathlib import Path, PurePosixPath
+from types import MappingProxyType
 from typing import Any, Literal, NamedTuple, Unpack
 
 from promptpotter.domain.campaign import CAMPAIGN_UNREAD, Campaign, CampaignCycle, CampaignEdit, LifecycleFilter
@@ -58,6 +59,7 @@ from promptpotter.infrastructure.store.io import (
     write_text,
 )
 from promptpotter.infrastructure.store.layout import (
+    OLDER_RUNS_DIR,
     CampaignLayout,
     CycleLayout,
     campaign_cycle_dirs,
@@ -89,6 +91,7 @@ from promptpotter.shared.errors import (
     FileKind,
     FileUnreadableError,
     NotFoundError,
+    OlderReleaseError,
     PotterError,
 )
 
@@ -101,6 +104,8 @@ class CampaignWalk(NamedTuple):
 
     readable: list[Campaign]
     unreadable: dict[str, PotterError]
+    # The runs a landing set aside: a listing names them, and no fold counts one or says it is short of it.
+    older: Mapping[str, OlderReleaseError] = MappingProxyType({})
 
     def read[V](self, campaign_id: str, read: Callable[[], V]) -> V | None:
         """*read* of one campaign's records: one that refuses it (`CAMPAIGN_UNREAD`) joins `unreadable`, hiding no other."""
@@ -113,7 +118,8 @@ class CampaignWalk(NamedTuple):
             return None
 
     def entries(self) -> list[UnreadableEntry]:
-        return [UnreadableEntry(campaign_id=cid, fault=str(fault)) for cid, fault in self.unreadable.items()]
+        unread = {**self.unreadable, **self.older}
+        return [UnreadableEntry(campaign_id=i, fault=str(why), older=i in self.older) for i, why in unread.items()]
 
     @property
     def foldable(self) -> list[Campaign]:
@@ -305,9 +311,17 @@ class CampaignStore:
         if not self._reached(campaign_id):
             return None
         campaign = read_file(self._manifest_path(campaign_id), Campaign.model_validate_json, FileKind.MANIFEST)
+        if campaign is None and (older := self.older().get(campaign_id)) is not None:
+            raise older
         if campaign is None or not workspace_bank(self._base_dir).deleted(campaign_id):
             return campaign
         return campaign.model_copy(update={"lifecycle_status": "deleted"})
+
+    def older(self) -> dict[str, OlderReleaseError]:
+        """Each run a landing set aside whole, by its id: listed, deletable, and read by nothing."""
+        root = self._base_dir / OLDER_RUNS_DIR
+        dirs = sorted(root.iterdir()) if root.is_dir() else ()
+        return {at.name: OlderReleaseError(at.name, at) for at in dirs if self._reached(at.name)}
 
     def campaign(self, campaign_id: str) -> Campaign:
         """THE read of a campaign a caller acts on or reads the records of: a deleted one kept its results alone."""
@@ -409,7 +423,7 @@ class CampaignStore:
             {name: root for root in listed if (name := named(root.campaign_id)) is not None},
             {
                 name: UnreadRoot(at, fault)
-                for at, fault in walk.unreadable.items()
+                for at, fault in (*walk.unreadable.items(), *walk.older.items())
                 if (name := named(at)) is not None and not deleted.deleted(at)
             },
         )
@@ -430,7 +444,7 @@ class CampaignStore:
         return sorted(p.name for p in self.iter_campaign_dirs())
 
     def walk_campaigns(self, dataset_name: str | None = None, *, lifecycle: LifecycleFilter = "active") -> CampaignWalk:
-        walk = CampaignWalk([], {})
+        walk = CampaignWalk([], {}, self.older())
         for cid in self.list_campaign_ids():
             if (campaign := walk.read(cid, partial(self.load_campaign, cid))) is None:
                 continue
@@ -471,7 +485,9 @@ class CampaignStore:
         """Its spend banked and its ceiling released, its inner trees gone, then its tree; a keepsake's tree stays
         for its owner to strip (`data_root.py::strip_to_keepsake`), its ceiling released all the same."""
         campaign_dir = self.campaign_root_dir(campaign_id)
-        if not campaign_dir.is_dir():
+        if campaign_id in self.older():
+            campaign_dir = self._base_dir / OLDER_RUNS_DIR / campaign_id
+        elif not campaign_dir.is_dir():
             return False
         # A keepsake keeps its manifest, so one this build cannot read refuses before the bank.
         # With no manifest nothing lists it deleted, and its rows would count beside the bank.

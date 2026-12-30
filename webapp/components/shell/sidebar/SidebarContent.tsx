@@ -4,6 +4,7 @@ import { useAuth } from "@/lib/state/auth";
 import { failureOf, shownData } from "@/lib/hooks/useRead";
 import { useRegistry } from "@/lib/hooks/useRegistry";
 import { ForestRows } from "./ForestRows";
+import { OlderRunRow } from "./OlderRunRow";
 import { useDevice } from "@/lib/state/view-state";
 import { clearListedFilter, datasetOf, isFiltered, listedUnder } from "./listed-filter";
 import { SidebarFilterPopover } from "./SidebarFilterPopover";
@@ -93,11 +94,15 @@ export function SidebarContent() {
       )}
       {/* Under no filter: an unread manifest's dataset and lifecycle are unknown. */}
       {loaded &&
-        unreadable.map((u) => (
-          <Term key={u.campaign_id} content={u.fault}>
-            <FailureLine failure={{ message: "is unreadable" }} lead={u.campaign_id} className="sidebar-tree-note" />
-          </Term>
-        ))}
+        unreadable.map((u) =>
+          u.older ? (
+            <OlderRunRow key={u.campaign_id} run={u} />
+          ) : (
+            <Term key={u.campaign_id} content={u.fault}>
+              <FailureLine failure={{ message: "is unreadable" }} lead={u.campaign_id} className="sidebar-tree-note" />
+            </Term>
+          ),
+        )}
     </div>
   );
 }

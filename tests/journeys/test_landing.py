@@ -18,9 +18,9 @@ from pathlib import Path
 from promptpotter.application.maintenance.landing import plan_landing
 from promptpotter.infrastructure.store.root import Root
 for root in sys.argv[2:]:
-    landing = plan_landing(replace(Root.from_env(), home=Path(root)), reset=False)
-    refused = [f"{u.path}: {u.why}" for u in (*landing.unloadable, *landing.caches, *landing.torn)]
-    refused += [one.said for one in landing.rows]
+    landing = plan_landing(replace(Root.from_env(), home=Path(root)))
+    refused = [f"{u.path}: {u.why}" for u in (*landing.unloadable, *landing.caches)]
+    refused += [one.said for one in (*landing.rows, *landing.moved)]
     if landing.unknown or refused:
         print(json.dumps([root, list(map(str, landing.unknown)), refused]))
 """
