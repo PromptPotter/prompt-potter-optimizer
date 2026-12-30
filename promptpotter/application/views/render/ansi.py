@@ -18,7 +18,7 @@ from promptpotter.application.views.render.primitives import (
     said_line,
 )
 from promptpotter.domain.arms import ArmState
-from promptpotter.domain.change import Change, ChangedFrom, changed_from
+from promptpotter.domain.change import Change, ChangedFrom, Who, changed_from
 from promptpotter.domain.failures import COLLAPSE_WORDS, collapse_counts, collapse_reason
 from promptpotter.domain.paired_reading import READING_STATE_INFO, level_said
 from promptpotter.domain.phase_acts import (
@@ -105,7 +105,13 @@ def render_round_start(v: ProposeOpened, round_num: int | None, parent: Round, s
 
 
 def render_population(
-    v: ProposeClosed, round_num: int | None, *, proposer: str, held: Mapping[str, ArmState], arms: Sequence[ArmState]
+    v: ProposeClosed,
+    round_num: int | None,
+    *,
+    proposer: str,
+    held: Mapping[str, ArmState],
+    arms: Sequence[ArmState],
+    who: Who,
 ) -> str:
     """Each proposal (an arm of *arms*, the round's announced, slotted this round) and what it changed of its parent."""
     src = "loaded from disk" if v.replayed else "from LLM"
@@ -119,7 +125,7 @@ def render_population(
             _node_line(f"{YELLOW}⚠ {said} yield={n_valid / len(arms):.0%} ({n_valid}/{len(arms)} valid).{RESET}")
         )
     for arm in arms:
-        for state in changed_from(arm, held)[:1]:
+        for state in changed_from(arm, held, who)[:1]:
             nothing = ": nothing" if state.changes == [] else ""
             out.append(_node_line(f"{BOLD}{arm.label}{RESET} changed from {state.said}{nothing}"))
             out.extend(map(_node_line, change_lines([state])))
@@ -133,13 +139,15 @@ _CHANGE_RUN = 8
 
 def change_lines(states: Sequence[ChangedFrom]) -> Iterator[str]:
     """Against the first of *states* alone: a candidate's parent."""
-    return chain.from_iterable(_change_lines(change) for state in states[:1] for change in state.changes or ())
+    for state in states[:1]:
+        yield from chain.from_iterable(map(_change_lines, state.changes or ()))
+        yield from [f"  {DIM}{state.written.said}{RESET}"] if state.written else ()
 
 
 def _change_lines(change: Change) -> Iterator[str]:
-    yield f"  {CYAN}{change.at}{RESET}" + (f" {DIM}{change.by}{RESET}" if change.by else "")
+    yield f"  {CYAN}{change.at}{RESET}"
     for sign, run in groupby(change.lines, key=lambda line: line.sign):
-        (ink, mark), texts = _CHANGE_INK[sign], [line.text for line in run]
+        (ink, mark), texts = _CHANGE_INK[sign], [f"{x.text}{RESET}   {DIM}{x.by.said}" if x.by else x.text for x in run]
         if sign == "same" and len(texts) > 2:
             yield f"    {DIM}  … {len(texts)} lines unchanged{RESET}"
             continue

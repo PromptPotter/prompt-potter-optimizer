@@ -466,6 +466,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
         unspelled={
             "keep_rounds": "`--rewind` keeps them, a bare `--set` does not",
             "start.came_from": "a root's alone, filed by its mint",
+            "start.written": "who wrote its prompts, filed by its mint",
             "start.config": "`--set config.PATH=VALUE`, one patch",
             "start.origin_prompts": "a terminal fork edits no prompt; the browser's draft does",
             "candidate_id": "a terminal fork starts from a round's line, never a named candidate",

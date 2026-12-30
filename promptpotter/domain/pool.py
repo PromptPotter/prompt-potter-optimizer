@@ -52,6 +52,8 @@ class PoolEntry(FrozenModel):
     # A block's leads with its field (`entry_id`); a shot's is its sample key.
     id: str
     text: str
+    # The set or campaign `block_pool.active` kept a block of; a shot has none.
+    source: str = ""
     # The answers a block had in the campaigns `block_pool.active` names as `<campaign>/asked`, as the start was laid.
     answers: int = 0
 

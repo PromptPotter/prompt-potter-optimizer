@@ -1,12 +1,11 @@
 import asyncio
-from collections.abc import Sequence
 from typing import Any
 
 from promptpotter.application.account_holdings import record_upload
 from promptpotter.application.datasets.draft_build import DraftCampaignWire, kept_draft_wire
 from promptpotter.application.datasets.draft_campaign import default_slug_from_filename, new_draft, owned_drafts
 from promptpotter.application.datasets.draft_patch import drafted_split, patched_draft
-from promptpotter.application.datasets.prompts import origin_prompts
+from promptpotter.application.datasets.prompts import origin_prompts, starting_point
 from promptpotter.application.datasets.startability import checkin_bank, labelled_rows, offered_dataset
 from promptpotter.application.datasets.tabular_ingest import IngestError, file_extension, read_tabular
 from promptpotter.application.origin_listing import canonical_origin_campaign
@@ -19,10 +18,13 @@ from promptpotter.application.pipeline_resolve import (
 )
 from promptpotter.connectors import uploading
 from promptpotter.domain.campaign import Campaign
+from promptpotter.domain.change import taken_over
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
+from promptpotter.domain.command_payloads import IngestUploadPayload
 from promptpotter.domain.connector import ConnectorName
 from promptpotter.domain.dataset_name import validate_dataset_name
-from promptpotter.domain.draft_edit import EditDraftPatch, UploadedFile
+from promptpotter.domain.draft_edit import EditDraftPatch
+from promptpotter.domain.opt_search_point import Author
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.infrastructure.llm.capabilities import refresh_model_capabilities
 from promptpotter.infrastructure.store.dataset_access import claim_own_definition, shipped_defaults
@@ -46,12 +48,11 @@ def _first_blank_rows(headers: list[str], rows: list[dict[str, str]]) -> dict[st
     return blank
 
 
-async def ingest_draft(
-    *, stores: Stores, blob: bytes, filename: str, slug: str | None = None, files: Sequence[UploadedFile] = ()
-) -> DraftCampaignWire:
+async def ingest_draft(stores: Stores, sent: IngestUploadPayload, press: str) -> DraftCampaignWire:
     await _open_checkin(stores)
+    blob, filename = sent.blob, sent.filename
     table = await read_tabular(blob, filename)
-    base_slug = slug or default_slug_from_filename(filename or "upload")
+    base_slug = sent.slug or default_slug_from_filename(filename or "upload")
     try:
         validate_dataset_name(base_slug)
     except ValueError as exc:
@@ -70,7 +71,7 @@ async def ingest_draft(
         headers=list(table.headers),
         first_blank_row=_first_blank_rows(list(table.headers), list(table.rows)),
     )
-    draft, served = await patched_draft(stores, draft, EditDraftPatch(files=list(files) or None))
+    draft, served = await patched_draft(stores, draft, EditDraftPatch(files=sent.files or None), press)
     return await kept_draft_wire(stores, await asyncio.to_thread(drafted_split, stores, draft, served), served)
 
 
@@ -99,9 +100,12 @@ async def draft_from_dataset(
         headers=["query", "ground_truth"],
     )
     served = await source_served(stores, draft_source(stores, draft))
-    prompts = origin_prompts(dataset, draft_pipeline(stores, draft, served).chain.running)
-    if origin_campaign is not None and (start := cycle_config(stores, origin_campaign.root_cycle).origin) is not None:
-        prompts = start.origin_prompts
+    chain = draft_pipeline(stores, opened := draft, served).chain
+    prompts = origin_prompts(dataset, chain.running)
+    if origin_campaign is not None and (ran := cycle_config(stores, origin_campaign.root_cycle)).origin is not None:
+        stood = starting_point(dataset, chain.prompt_nodes(), ran)
+        prompts = stood.prompts
+        draft = draft.patch(written=taken_over(origin_campaign.campaign_id, "C0", stood.lineage.variations))
     draft = draft.patch(
         {} if task is None else {"task_description": Provenance.CONFIRMED},
         raw_task_description=task,
@@ -109,6 +113,8 @@ async def draft_from_dataset(
         origin_prompts={node: dict(prompt.fields) for node, prompt in prompts.items()},
         answer_terms=dataset.answer_terms,
     )
+    if not draft.written:
+        draft = draft.credited(Author(kind="dataset", name=dataset_name), opened, chain)
     return await kept_draft_wire(stores, await asyncio.to_thread(drafted_split, stores, draft, served), served)
 
 

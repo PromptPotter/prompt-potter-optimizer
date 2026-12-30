@@ -33,6 +33,7 @@ from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import partition_bank
 from promptpotter.domain.campaign import CAMPAIGN_UNREAD, Campaign, CampaignCycle, CampaignRunsWith
 from promptpotter.domain.campaign_config import CampaignConfig, Estimand
+from promptpotter.domain.change import WrittenBy
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
 from promptpotter.domain.cycle_config import is_node_knob
 from promptpotter.domain.cycle_paths import ArmKey, CycleHop, Subject
@@ -519,18 +520,18 @@ def cycle_runs_with(stores: Stores, at: CampaignCycle) -> Unread[CampaignRunsWit
 
 
 # How a changed value names the layer that set it; null where none set it over its default.
-LAYER_SET_BY: Worded[ParamLayer, str | None] = Worded(
+LAYER_SET_BY: Worded[ParamLayer, WrittenBy | None] = Worded(
     {
         "default": None,
-        "dataset": "by the dataset",
-        "campaign": "by this campaign",
-        "outer_arm": "by the outer run's arm",
-        "free_tier": "by the free tier",
-        "start": "by a steer",
-        "model_floor": "by the model's floor",
-        "evolved": "by the search",
-        "origin_prompt": "by the origin's prompt",
-        "output_contract": "by the output contract",
+        "dataset": WrittenBy(kind="dataset", said="set by the dataset"),
+        "campaign": WrittenBy(kind="person", said="set by this campaign"),
+        "outer_arm": WrittenBy(kind="step", said="set by the outer run's arm"),
+        "free_tier": WrittenBy(kind=None, said="set by the free tier"),
+        "start": WrittenBy(kind="person", said="set by a steer"),
+        "model_floor": WrittenBy(kind=None, said="set by the model's floor"),
+        "evolved": WrittenBy(kind="step", said="set by the search"),
+        "origin_prompt": WrittenBy(kind=None, said="set by the origin's prompt"),
+        "output_contract": WrittenBy(kind=None, said="set by the output contract"),
         "unset": None,
     }
 )

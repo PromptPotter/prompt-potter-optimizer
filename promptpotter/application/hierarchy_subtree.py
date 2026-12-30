@@ -579,11 +579,9 @@ class _Build:
         if retired:
             by = c.status.by if isinstance(c.status, _Retired) else cycle
             tags.append(superseded_tag(by.address, self.entries[by.address].facts.mint))
-        lineage = c.arm.state.individual.lineage
         standing = _standing(c, stood_on=stood_on)
         facts = CandidateFacts(
             individual=c.arm.state.individual.id,
-            variations=list(lineage.variations),
             standing=standing,
             reading=reading,
             selected=not retired and reading.election.selected,
