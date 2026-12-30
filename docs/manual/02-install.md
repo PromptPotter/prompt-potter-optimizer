@@ -62,3 +62,7 @@ Next: [Your first campaign](03-first-campaign.md).
 | `N8N_HARNESS_ENDPOINTS` | the `n8n` connector: its eval-harness webhooks by name |
 | `N8N_WEBHOOK_SECRET` | the one secret every n8n webhook the app calls checks (the harness, the new-account forward, the trail), sent as `X-Webhook-Secret` |
 | `TRACE_VIEWERS` | sending your own runs' traces to `langfuse` or `mlflow` ([how](../operations/observability.md)); unset, none leaves, whatever keys are set |
+
+**Which key pays.** A campaign files its keys when it starts: for each provider the account's default, else the box's
+(`.env`), and `config.keys` names another for all of it or for a part. It pays on those until
+`python -m promptpotter resume --keys openrouter=openrouter/team`, or the page's Resume, names another.

@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import json
 import logging
 import random
 import re
@@ -10,6 +11,7 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 import httpx
+from pydantic import SecretStr
 
 from promptpotter.domain.backend import BackpressureReading
 from promptpotter.domain.records.provider import ProviderEasedRecord, ProviderHoldRecord
@@ -160,8 +162,6 @@ def diagnose_rate_limit_scope(headers: object | None, body: str | None) -> str:
 _COOLDOWN_BASE_S: float = 15.0
 _COOLDOWN_CAP_S: float = 300.0
 _GIVE_UP_S: float = 1800.0
-# `raw` first: OpenRouter's `message` says only "Provider returned error" for an upstream host's.
-_PROVIDER_SENTENCES = tuple(re.compile(rf'"{key}"\s*:\s*"((?:[^"\\]|\\.)*)"') for key in ("raw", "message"))
 
 
 def loop_now() -> float:
@@ -169,14 +169,24 @@ def loop_now() -> float:
     return asyncio.get_running_loop().time()
 
 
+_NO_WORDS = "the provider gave no message"
+
+
 def _cooldown_s(strikes: int) -> float:
     base = min(_COOLDOWN_BASE_S * 2.0 ** (strikes - 1), _COOLDOWN_CAP_S)
     return base + random.uniform(0.0, base * 0.25)
 
 
-def _provider_words(body: str) -> str:
-    said = next((m.group(1) for p in _PROVIDER_SENTENCES if (m := p.search(body))), body)
-    return " ".join(said.split())[:300]
+def provider_words(body: str, sent_on: SecretStr | None) -> str:
+    """THE quote of a refused reply, read where its body is: its `error.message` alone, an upstream host's where a
+    gateway carries that one (OpenRouter's own says only "Provider returned error"), less the key it was *sent_on*."""
+    said = _NO_WORDS
+    with contextlib.suppress(LookupError, TypeError, ValueError):
+        error = json.JSONDecoder().raw_decode(body, body.index("{"))[0]["error"]
+        said = " ".join(error["message"].split()) or said
+        upstream = provider_words(error["metadata"]["raw"], None)
+        said = said if upstream == _NO_WORDS else upstream
+    return (said if sent_on is None else said.replace(sent_on.get_secret_value(), "[key]"))[:300]
 
 
 class Wake:
@@ -251,7 +261,7 @@ class Backpressure:
 
     def throttled(self, ticket: int, *, headers: object | None, body: str) -> None:
         now = loop_now()
-        detail = _provider_words(body)
+        detail = " ".join(body.split())[:300]
         scope = diagnose_rate_limit_scope(headers, body)
         if scope in _UNWAITABLE_SCOPES:
             raise SendRefusedError(
@@ -374,7 +384,6 @@ _CONTEXT_OVERFLOW = re.compile(
 def raise_if_context_overflow(exc: httpx.HTTPStatusError, provider_name: str) -> None:
     if exc.response.status_code not in (400, 413):
         return
-    said = exc.response.text
-    if _CONTEXT_OVERFLOW.search(said) is None:
+    if _CONTEXT_OVERFLOW.search(exc.response.text) is None:
         return
-    raise ContextOverflowError(provider_name=provider_name, said=said[:300]) from exc
+    raise ContextOverflowError(provider_name=provider_name, said=str(exc)) from exc

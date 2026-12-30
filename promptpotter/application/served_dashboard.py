@@ -406,8 +406,10 @@ def armed_caps(
     job = None if held is None else held.run
     started = None if job is None else epoch_seconds(job.started_at)
     cycle, count = spend_counts(stores.campaigns, stores.charges, hop, meter)
-    ceiling = stores.campaigns.read_ceiling(campaign.campaign_id)
-    asked = limits.budget.over(Budget() if ceiling is None else ceiling.asked)
+    given, armed = stores.campaigns.given_ceiling(campaign.campaign_id), limits.budget.as_amount
+    asked = Budget() if given is None else given.asked
+    # The allowance's clamp of it, until what a run brought lifts the cap past it.
+    asked = limits.budget.over(asked.only(axis for axis in asked.named if getattr(asked, axis) > getattr(armed, axis)))
     used: dict[CapAxis, float | None] = {
         "rounds": rounds_closed,
         "wall_clock_s": None if started is None else max(0.0, time.time() - started),

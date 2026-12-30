@@ -282,9 +282,15 @@ def _misnamed_host_refusal(res: Resolution) -> PayloadInvalidError | None:
     return OperatorInputError(said, code="host_unlisted") if misnamed else None
 
 
-def _misplaced_key_refusal(res: Resolution) -> PayloadInvalidError | None:
+def misplaced_key_refusal(res: Resolution) -> PayloadInvalidError | None:
     """A key the config lays where it would pay nothing (`CampaignConfig.keys`), said before it is thought to."""
     for place, key in res.cycle.config.keys.items():
+        if key and key_provider(key) not in providers():
+            said = (
+                f"The campaign's `keys`: {key!r} at {place!r} names no key. Write `provider` or `provider/name`, the "
+            )
+            said += f"provider one of {', '.join(sorted(providers()))}."
+            return OperatorInputError(said, code="campaign_config_invalid")
         on = {provider for at, provider in res.paid_places if place in (at, at.partition("/")[0])}
         if ({place} if place in providers() else on).isdisjoint((key_provider(key), "")):
             sends = f"sends on {', '.join(sorted(on))}" if on else "sends nothing on a key of yours"
@@ -302,7 +308,7 @@ def route_refusal(res: Resolution) -> PayloadInvalidError | None:
     return (
         _unsendable_refusal(res, seats)
         or call_refusal(res.root.home, [*res.params.nodes.items(), *seats])
-        or _misplaced_key_refusal(res)
+        or misplaced_key_refusal(res)
         or _unlisted_refusal(res)
         or _misnamed_host_refusal(res)
     )

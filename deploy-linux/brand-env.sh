@@ -19,7 +19,8 @@ _env_line() { printf '^[[:space:]]*(export[[:space:]]+)?%s[[:space:]]*=[[:space:
 set_env_kv() {
     local file="$1" key="$2" val="$3"
     if grep -qE "$(_env_line "$key")" "$file" 2>/dev/null; then
-        sed -i -E "s|$(_env_line "$key").*|\1${key}=${val}|" "$file"
+        # The script on stdin: an argument stands in the process list, and the value may be a key.
+        printf '%s\n' "s|$(_env_line "$key").*|\1${key}=${val}|" | sed -i -E -f - "$file"
     else
         printf '%s=%s\n' "$key" "$val" >>"$file"
     fi

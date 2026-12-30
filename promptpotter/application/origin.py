@@ -126,7 +126,7 @@ async def origin_gate(ctx: RoundContext, result: Round, cut: StopLoop | None) ->
         cycle.bench_passes = await bench_origin(session, cycle.points.job(cycle.origin), origin=cycle.origin)
         if cycle.bench_passes is not None and book.binds("bench"):
             passes = cycle.bench_passes
-            paid_by = session.backend_client.cells_paid_by(session.pipeline_params)
+            paid_by = session.cells_paid_by(session.pipeline_params)
             book.set_aside(passes.reserve_usd, passes.reserve_tokens, paid_by=paid_by)
     declare_line_bench(session.store, session.at)
 

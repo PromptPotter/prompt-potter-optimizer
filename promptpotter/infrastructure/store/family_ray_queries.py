@@ -6,7 +6,7 @@ import math
 from bisect import bisect_left
 from functools import partial
 
-from promptpotter.domain.cycle_paths import CyclePath, Subject
+from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.cycle_state import CycleState, RayRow
 from promptpotter.domain.hierarchy import HierarchyStep, HierarchySteps, StepFacts
 from promptpotter.infrastructure.store.lineage_queries import Family, FamilyCycle
@@ -60,7 +60,8 @@ def _silence(epoch: float, heard: list[float]) -> float:
     return epoch - heard[at - 1] if at else 0.0
 
 
-def _step(key: str, path: CyclePath, row: RayRow, gap_before_s: float) -> HierarchyStep:
+def _step(cycle: FamilyCycle, key: str, row: RayRow, gap_before_s: float) -> HierarchyStep:
+    path = cycle.path
     subject = Subject.of(path)
     rnd, arm, host = row.row.round, row.row.arm, row.host
     return HierarchyStep(
@@ -70,7 +71,7 @@ def _step(key: str, path: CyclePath, row: RayRow, gap_before_s: float) -> Hierar
             offset=row.offset,
             ts=row.ts,
             gap_before_s=gap_before_s,
-            activity=row.row.said,
+            activity=cycle.store.campaigns.keys_said(row.row.said),
             round=rnd,
             arm=arm,
             candidate=None if rnd is None or arm is None else subject._replace(round=rnd, candidate_id=arm).address,
@@ -83,7 +84,7 @@ def _step(key: str, path: CyclePath, row: RayRow, gap_before_s: float) -> Hierar
 
 
 def build_family_ray(family: Family, *, limit: int, before: RayCursor | None) -> HierarchySteps:
-    pool: list[tuple[RayCursor, CyclePath, RayRow]] = []
+    pool: list[tuple[RayCursor, FamilyCycle, RayRow]] = []
     truncated = False
 
     for cycle in family.cycles:
@@ -91,7 +92,7 @@ def build_family_ray(family: Family, *, limit: int, before: RayCursor | None) ->
         rows, dropped = _page(cycle, key, limit, before)
         truncated = truncated or dropped
         for row in rows:
-            pool.append(((row.epoch, key, row.offset), cycle.path, row))
+            pool.append(((row.epoch, key, row.offset), cycle, row))
 
     pool.sort(key=lambda entry: entry[0])
     if len(pool) > limit:
@@ -100,9 +101,9 @@ def build_family_ray(family: Family, *, limit: int, before: RayCursor | None) ->
 
     # Family-wide: a cycle whose inner run beats is not silent.
     heard = sorted(
-        {row.epoch for _key, _path, row in pool} | {row.heard for _key, _path, row in pool if row.heard is not None}
+        {row.epoch for _key, _cycle, row in pool} | {row.heard for _key, _cycle, row in pool if row.heard is not None}
     )
-    steps = [_step(key, path, row, _silence(row.epoch, heard)) for (_epoch, key, _offset), path, row in pool]
+    steps = [_step(cycle, key, row, _silence(row.epoch, heard)) for (_epoch, key, _offset), cycle, row in pool]
     return HierarchySteps(
         steps=steps,
         cursor_prev=_encode_ray_cursor(pool[0][0]) if truncated and pool else None,

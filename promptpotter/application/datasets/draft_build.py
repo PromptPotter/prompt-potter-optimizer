@@ -22,7 +22,6 @@ from promptpotter.application.pipeline_resolve import (
     ServedPipeline,
     draft_pipeline,
     draft_source,
-    source_config,
     unrunnable_refusal,
 )
 from promptpotter.application.pipeline_responses import CampaignPipelineResponse, resolve_pipeline_for_draft
@@ -42,7 +41,7 @@ from promptpotter.domain.checkin_draft import (
 )
 from promptpotter.domain.draft_edit import EditDraftPatch
 from promptpotter.domain.layer_fold import Layer
-from promptpotter.domain.money_admit import LaunchAsk, Send
+from promptpotter.domain.money_admit import LaunchAsk
 from promptpotter.domain.money_text import budget_text
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
@@ -51,7 +50,7 @@ from promptpotter.domain.pipeline_schema import NodeRole, Setting, knob_row
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.scoring import RoleWord, ScoringFormulaError
 from promptpotter.domain.search_point import TaskDecomposition
-from promptpotter.domain.spend import CAP_AXIS_INFO, SPEND_KIND_LABELS, Budget, key_provider, key_said
+from promptpotter.domain.spend import CAP_AXIS_INFO, HOST, SPEND_KIND_LABELS, Budget, key_provider, key_said
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.infrastructure.llm.wallet import key_ring, provider_send
 from promptpotter.infrastructure.store.stores import Stores
@@ -298,8 +297,7 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         PipelineMode(name=name, steps=steps, pickable=upload or mode_exclusions(pipeline.declared, steps) is not None)
         for name, steps in draft_modes(served.over({})).items()
     ]
-    sends = sends_on(stores, source_config(stores, source), source.connector)
-    # What its Start is refused for, off the draft alone: run init's, its routes', then its money.
+    # What its Start is refused for, off the draft alone: run init's, its mint's routes', then its money.
     unrunnable = unrunnable_refusal(pipeline, draft.dataset_name, source.dataset)
     refused: PotterError | None = (
         unrunnable or route_refusal(pipeline) or unpriced_refusal(pipeline, draft.start.budget)
@@ -307,7 +305,7 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
     if refused is None:
         try:
             refuse_off_tier(pipeline, None, stores)
-            refuse_money(stores, [LaunchAsk(None, None, config.optimization.budget, sends)])
+            refuse_money(stores, [LaunchAsk(None, None, config.optimization.budget, sends_on(stores, pipeline))])
         except PotterError as barred:
             refused = barred
     sources = ", ".join(sorted(n.name for n in pipeline.chain.running_nodes if n.role == NodeRole.CANDIDATE_SOURCE))
@@ -344,28 +342,29 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
             config,
             below=source.layers._replace(campaign={}).folded().document.get("evaluator") or {},
             stated=None if source.dataset is None else source.dataset.fixed_answers,
-            paid_by=paying(stores, pipeline, sends),
+            paid_by=paying(stores, pipeline),
         ),
         graders=fitting_texts(pipeline.bank),
     )
 
 
-def paying(stores: Stores, pipeline: Resolution, sends: tuple[Send, ...]) -> SetupGroup:
+def paying(stores: Stores, pipeline: Resolution) -> SetupGroup:
     """Which key pays (`CampaignConfig.keys`), said in a line by who pays now, and opened a pick per provider and per
-    part. A backend that answers on its own key offers none."""
+    part, one no longer held still named. A backend that answers on its own key offers none."""
     said: dict[str, dict[str, None]] = {}
     words = dict[str, str](SPEND_KIND_LABELS.items())
     on: dict[str, set[str]] = {provider: {provider} for _, provider in pipeline.paid_places if provider}
     for place, provider in pipeline.paid_places:
         on.setdefault(part := place.partition("/")[0], set()).add(provider)
-        payer = provider_send(stores, pipeline.cycle.config.keys, place, provider).payer if provider else sends[0].payer
+        payer = provider_send(stores, pipeline.cycle.config.keys, place, provider).payer if provider else HOST
         said.setdefault("no key" if payer is None else key_said(payer), {})[words[part]] = None
     rows: list[SetupRow | SetupGroup] = []
     for place, providers in on.items():
         ring = [key for key in key_ring(stores) if not providers.isdisjoint((key_provider(key), ""))]
         clears = "as above" if place in words else "your default"
         paid = pipeline.cycle.config.keys.get(place)
-        rows.append(_row(f"config.keys.{place}", words.get(place, place), paid, options=ring, clears=clears))
+        picks = ring if paid is None or paid in ring else [*ring, paid]
+        rows.append(_row(f"config.keys.{place}", words.get(place, place), paid, options=picks, clears=clears))
     own = "" if "backend" in on else f"{pipeline.connector.name} answers on its own key."
     folded = "; ".join(key if len(said) == 1 else f"{', '.join(parts)}: {key}" for key, parts in said.items())
     return SetupGroup(title="Paid by", folded=folded, description=own, rows=rows)

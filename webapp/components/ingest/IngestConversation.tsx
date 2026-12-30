@@ -231,7 +231,7 @@ function ReadyBlock() {
   // Start sits right below the refusal, so scrolling to it shows both.
   const startRef = useRef<HTMLButtonElement>(null);
   const failure = flow.failure;
-  const starting = usePress(flow.startFromReady);
+  const starting = usePress(() => flow.startFromReady(start?.press?.payers ?? null));
   useEffect(() => {
     if (failure) startRef.current?.scrollIntoView({ block: "nearest" });
   }, [failure]);

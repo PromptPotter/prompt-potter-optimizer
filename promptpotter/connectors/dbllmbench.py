@@ -445,6 +445,8 @@ async def _in_process_run(
         async def run() -> tuple[int, str, list[dict[str, Any]]]:
             with machine_step():
                 code, log = await run_cell_container(name, *args, env=env, timeout=_CELL_ENVELOPE_S)
+            for secret in env.values():
+                log = log.replace(secret, "[key]")
             try:
                 written = json.loads((work / "out.json").read_text(encoding="utf-8"))
                 return code, log, list(written["questions"][0]["dbs"][db]["results"])

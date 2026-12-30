@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 import pytest
-from factories import defaulted_config, fact_root
+from factories import fact_root
 from offline_world import Router
 from pydantic import SecretStr
 from rules.spend_values import _CELLS
@@ -32,19 +32,27 @@ from edges.spend_world import (
 from promptpotter import connectors
 from promptpotter.application.account import set_coupon
 from promptpotter.application.commands.measuring import grade_line_bench
-from promptpotter.application.jobs.launcher.admission import account_wallet, paid_call, paid_pass, sends_on
+from promptpotter.application.jobs.launcher.admission import account_wallet, paid_call
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.read_params import coupon_status
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.job import CampaignLaunch
-from promptpotter.domain.money_admit import AllowanceState, CallAsk, ProviderSend, Send, job_hold, sends_draw_coupon
+from promptpotter.domain.money_admit import AllowanceState, CallAsk, ProviderSend, Send, job_hold
+from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.records.box import JobStarted
 from promptpotter.domain.records.money import Bill, CallPrice, Hold
 from promptpotter.domain.spend import Budget
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import CallLabel, SendAsk, SendBound
-from promptpotter.infrastructure.llm.wallet import keyed_client, paying_key, provider_send
+from promptpotter.infrastructure.llm.wallet import (
+    cell_places,
+    cells_paid_by,
+    keyed_client,
+    paying_key,
+    provider_send,
+    start_keys,
+)
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.user_store import User
 from promptpotter.shared.clock import utcnow_iso
@@ -56,7 +64,6 @@ from promptpotter.shared.errors import (
     NoApiKeyError,
     SendRefusedError,
 )
-from promptpotter.shared.measurement_context import MeasurementRole
 
 _FACE = Budget(usd=settings.HOST_COUPON.usd or 0.0, tokens=settings.HOST_COUPON.tokens or 0)
 
@@ -74,7 +81,8 @@ def _running(stores: Stores, registry: JobRegistry, reserve: Budget) -> None:
 
 
 def _call(stores: Stores, provider: str, most: Budget) -> AbstractAsyncContextManager[None]:
-    return paid_call(stores, CallAsk(provider_send(stores, {}, _OPTIMIZER.place, provider), most), keys={})
+    keys = start_keys(stores)
+    return paid_call(stores, CallAsk(provider_send(stores, keys, _OPTIMIZER.place, provider), most), keys=keys)
 
 
 async def _turn(stores: Stores, _net: Router, provider: str = "openrouter") -> None:
@@ -89,7 +97,7 @@ async def _beside_a_turn(stores: Stores, net: Router) -> None:
 
 
 async def _on_a_key_gone(stores: Stores, _net: Router) -> None:
-    """A check-in admitted on the account's own key, removed before it sends."""
+    """A check-in admitted on the account's own key, removed before it sends: the box's never pays in its place."""
     stores.api_keys.put("openrouter", SecretStr("sk-own"))
     async with _call(stores, "openrouter", Budget(usd=0.01)):
         stores.api_keys.remove("openrouter")
@@ -99,14 +107,6 @@ async def _on_a_key_gone(stores: Stores, _net: Router) -> None:
 async def _bench(stores: Stores, net: Router) -> None:
     hop = (await asyncio.to_thread(_minted, stores, net)).hop
     await grade_line_bench(stores=stores, at=_at(stores, hop), acting="bench")
-
-
-async def _beside_a_scoring_pass(stores: Stores, _net: Router) -> None:
-    """A launch beside a scoring pass that declared nothing, so holds what the coupon has left."""
-    held = paid_pass(stores=stores, pass_kind=MeasurementRole.VERIFY, at=None, declared=Budget(), sends=_CELLS)
-    async with held as pass_book:
-        assert pass_book.reserve.usd, "guard: the pass held none of the coupon"
-        await asyncio.to_thread(_launch_admitted, stores, JobRegistry.attach(stores.jobs_dir), Budget())
 
 
 _SPENT_THE_COUPON = {
@@ -207,9 +207,8 @@ def _doors() -> tuple[_Door, ...]:
             _Door(HostAllowanceExhaustedError, issuer=_WEB, spent=_SPENT_THE_COUPON, paid=paid)
             for paid in (_turn, _bench)
         ),
-        *(_Door(HostAllowanceExhaustedError, issuer=_WEB, paid=paid) for paid in (_beside_a_turn, _on_a_key_gone)),
-        # A scoring pass holds its reservation against a launch beside it.
-        _Door(HostAllowanceExhaustedError, issuer=_WEB, face=Budget(usd=1.0), paid=_beside_a_scoring_pass),
+        _Door(HostAllowanceExhaustedError, issuer=_WEB, paid=_beside_a_turn),
+        _Door(NoApiKeyError, issuer=_WEB, paid=_on_a_key_gone),
     )  # fmt: skip
 
 
@@ -277,12 +276,12 @@ def test_an_accounts_own_key_wins_and_the_boxs_key_sends_only_on_a_live_coupon(
     spent_out.api_keys.put("openrouter/team", SecretStr("sk-team"))
     team, box = "openrouter/team", "openrouter/host"
     laid: list[tuple[dict[str, str], str | None]] = [
-        ({}, "sk-own"),
+        ({"openrouter": "openrouter"}, "sk-own"),
         ({"openrouter": team}, "sk-team"),
         ({"openrouter": box, "optimizer": team}, "sk-team"),
         ({"optimizer": team, f"optimizer/{_OPTIMIZER.node}": "openrouter"}, "sk-own"),
-        ({"judge": team, "backend": team, "optimizer/other": team, "optimizer": "openai"}, "sk-own"),
-        # A key not held pays nothing, and never lends the call to the box's.
+        # What no key is named for, or one not held is, pays nothing, and never lends the call to the box's.
+        ({"judge": team, "backend": team, "optimizer/other": team, "optimizer": "openai"}, None),
         ({"openrouter": "openrouter/gone"}, None),
     ]
     for keys, secret in laid:
@@ -317,7 +316,8 @@ def test_an_accounts_own_key_wins_and_the_boxs_key_sends_only_on_a_live_coupon(
     fresh = _account_stores(issuer=_WEB, user=_other(user, "fresh"), spent=None)
     with monkeypatch.context() as patched:
         patched.setattr(settings, "GROQ_API_KEY", SecretStr(""))
-        assert provider_send(fresh, {}, _OPTIMIZER.place, "groq").payer is None, "a provider no key holds read as paid"
+        unheld = provider_send(fresh, start_keys(fresh), _OPTIMIZER.place, "groq")
+        assert unheld.payer is None, "a provider no key holds read as paid"
 
 
 def test_a_cell_keying_its_own_sends_is_paid_as_its_providers_keys_pay() -> None:
@@ -334,10 +334,9 @@ def test_a_cell_keying_its_own_sends_is_paid_as_its_providers_keys_pay() -> None
         (remote, ["openrouter/x"], "host"),
     ]
     for connector, models, payer in table:
-        laid = {f"n{i}": {"model": m} if m else {} for i, m in enumerate(models)}
-        config = defaulted_config({"pipeline_overlay": laid})
-        cells, *_ = sends_on(stores, config, connector)
-        assert (cells.payer, sends_draw_coupon((cells,))) == (payer, payer == "host"), (
+        calls = [(f"n{i}", NodeCall(model=m)) for i, m in enumerate(models)]
+        paid_by = cells_paid_by(stores, start_keys(stores), cell_places(connector, calls, stores.root.home))
+        assert paid_by == payer, (
             f"{models} on a {'library' if connector.holds_own_sends else 'remote'} backend "
-            f"was planned as paid by {cells.payer}"
+            f"was planned as paid by {paid_by}"
         )

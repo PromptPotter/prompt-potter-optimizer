@@ -4,6 +4,7 @@ here (`sending_key`), none from the process environment; what the coupon has lef
 its face less what the account's book says the box's keys paid in its window (`money_admit.py::Coupon.of`)."""
 
 from collections.abc import Iterable, Mapping
+from pathlib import Path
 
 from promptpotter.config.settings import settings
 from promptpotter.domain.connector import CellConnector
@@ -32,20 +33,21 @@ def key_ring(stores: Stores) -> list[str]:
 
 
 def start_keys(stores: Stores) -> dict[str, str]:
-    """Per provider the account keys, the one a new campaign starts on: the one it marked, else its first."""
+    """Per provider any key pays, the one a new campaign files (`CampaignConfig.keys`): the one the account marked, else
+    its first, else the box's."""
     ring, user = key_ring(stores), stores.users.load()
-    first = {key_provider(key): key for key in reversed(ring) if not key.endswith(f"/{HOST}")}
+    first = {key_provider(key): key for key in reversed(ring)}
     return first if user is None else first | {p: key for p, key in user.keys.items() if key in ring}
 
 
 def paying_key(stores: Stores, laid: Mapping[str, str], place: str, provider: str) -> ProviderKey | None:
     """THE payer rule of a send at *place* (`CallLabel.place`) on *provider*: the key *laid* (`CampaignConfig.keys`)
-    names nearest it, or ``None`` where that is not held; unnamed, the account's unnamed key, else the box's. Every
-    send, admission and the free tier ask it."""
-    named = key_named(laid, place, provider)
-    if named != (box := f"{provider}/{HOST}") and (own := stores.api_keys.load().get(named or provider)) is not None:
-        return ProviderKey(own.secret, named or provider)
-    return host_key(provider) if named in (None, box) else None
+    names nearest it, or ``None`` where it names none or that is not held. Every send, admission and the free tier ask
+    it."""
+    if (named := key_named(laid, place, provider)) == f"{provider}/{HOST}":
+        return host_key(provider)
+    own = None if named is None else stores.api_keys.load().get(named)
+    return None if named is None or own is None else ProviderKey(own.secret, named)
 
 
 def provider_send(stores: Stores, laid: Mapping[str, str], place: str, provider: str) -> ProviderSend:
@@ -53,29 +55,21 @@ def provider_send(stores: Stores, laid: Mapping[str, str], place: str, provider:
     return ProviderSend(provider, None if key is None else key.paid_by, host_key_attr(provider), named)
 
 
-def laid_sends(stores: Stores, laid: Mapping[str, str]) -> list[ProviderSend]:
-    """What each key *laid* on the answers sends, refused unpaid where the account does not hold it."""
-    return [provider_send(stores, laid, at, key_provider(key)) for at, key in laid.items() if at.startswith("backend")]
-
-
 def account_stores(what: str) -> Stores:
     return held(bound_account(what), Stores)
 
 
-def cells_paid_by(
-    connector: CellConnector, calls: Iterable[tuple[str, NodeCall]], *, stores: Stores, laid: Mapping[str, str]
-) -> KeySource:
-    """THE payer of *connector*'s cells sending their nodes' *calls*: a cell that is one send goes out on the box's
-    keys; one keying its own sends pays each per `paying_key`, so the account pays it only where its own key pays each
-    provider it names, or is laid on."""
-    if not connector.holds_own_sends:
-        return HOST
-    paid = set[KeySource]()
-    for node, call in [*calls] or [("", NodeCall())]:
-        # A cell naming no provider, an inner campaign, is paid as its outer lays it.
-        laid_on = laid.get(at := f"backend/{node}") or laid.get("backend", "")
-        provider = connector.priced_as(call, stores.root.home)[1] or key_provider(laid_on)
-        paid.add((provider and provider_send(stores, laid, at, provider).payer) or HOST)
+def cell_places(connector: CellConnector, calls: Iterable[tuple[str, NodeCall]], home: Path) -> list[tuple[str, str]]:
+    """Each place *connector*'s cells are paid at, sending their nodes' *calls*, and its provider, "" where one names
+    none; none of a backend that answers on its own key."""
+    keyed = calls if connector.holds_own_sends else ()
+    return [(f"backend/{node}", connector.priced_as(call, home)[1] or "") for node, call in keyed]
+
+
+def cells_paid_by(stores: Stores, laid: Mapping[str, str], places: Iterable[tuple[str, str]]) -> KeySource:
+    """THE payer of a cell that sends at *places* (`cell_places`), each per `paying_key`: the account only where its own
+    key pays every one; a backend that answers on its own key goes out on the box's."""
+    paid = {(on and provider_send(stores, laid, at, on).payer) or HOST for at, on in places}
     return HOST if HOST in paid else min(paid, default=HOST)
 
 

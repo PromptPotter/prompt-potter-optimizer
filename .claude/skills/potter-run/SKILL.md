@@ -105,6 +105,8 @@ never retune `epsilon`; a `vs_reference` rate on an arm whose `partial_panel` is
   `measurements/cells/{config_key}.jsonl` with empty `predicted` strings.
 - A propagated backend 5xx means halt. **A `⚠ rate-limited · <provider>` readout line is told to the operator at
   once**; `✓ … answers again` ends the hold.
+- **A run keeps the keys it started on** (`config.keys`: `new --set config.keys.openrouter=openrouter/team`). Stopped
+  for its key or a used-up allowance, `resume --keys PLACE=KEY` moves it: say which key, on whose word.
 - **Relay a security notice to the operator at once**: the `… has a security flaw …` line `new` and `resume` print
   on entry, with its upgrade line.
 - **Never wipe project data without asking**: spell out the full path first.
