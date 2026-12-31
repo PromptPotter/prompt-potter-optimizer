@@ -267,6 +267,12 @@ class L1Generate(PanelNode, optimizer_contract.Proposer):
         hosted = knobs.recombination_host == L1Generate.name or ladder.fires_l2
         return knobs.n_variants + (knobs.recombine if hosted else 0)
 
+    def questions_shown(self, selected: SelectedOptimizer, search: int, race: int) -> int:
+        most = selected.knobs_of(self.name, L1GenerateKnobs).questions_shown
+        # Two races stay where that still shows enough questions to find a rule in.
+        shown = min(most, search - 2 * race)
+        return shown if shown >= 80 else min(most, search - race)
+
     def opening(self, ctx: NodeContext, bench: optimizer_contract.RoundOpening) -> optimizer_contract.RoundOpening:
         knobs = ctx.knobs(L1GenerateKnobs)
         prior = ctx.round_num - 1

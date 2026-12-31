@@ -120,7 +120,7 @@ def bank_proposals(round_: RoundContext, proposals: Sequence[Proposal], *, comma
     """Banked beside what they were composed from; *command_id* is the press whose answer they are, none on a
     proposer's."""
     cycle, rnd, session = round_.cycle, round_.round_num, round_.cycle.session
-    key_of = {int(s.id): s.key for s in session.drawn.search}
+    key_of = {int(s.id): s.key for s in session.drawn.training}
     standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
     append_record(
         RoundProposedRecord(
@@ -143,7 +143,7 @@ def bank_proposals(round_: RoundContext, proposals: Sequence[Proposal], *, comma
 async def reread_walk(round_: RoundContext, reads: Sequence[WalkRead]) -> None:
     """A replayed walk makes the reads its first walk made, each a replay off the archive."""
     cycle = round_.cycle
-    pool = {s.key: s for s in cycle.session.drawn.search}
+    pool = {s.key: s for s in cycle.session.drawn.training}
     for read in reads:
         arm = cycle.measured(read.individual_id)
         cells = [pool[key] for key in read.cells]
@@ -461,6 +461,10 @@ class BenchTarget(_BenchRead, Target):
     @property
     def demo_split(self) -> tuple[Sample, ...]:
         return self._cycle.session.drawn.demo
+
+    @property
+    def shown(self) -> tuple[Sample, ...]:
+        return self._cycle.session.drawn.shown
 
     @property
     def measured_unit(self) -> MeasuredUnit:

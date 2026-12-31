@@ -157,7 +157,7 @@ class _Start[P: CommandPayload]:
         with scoped(press=PressWait()):
             async with self.planned() as planned:
                 for at, each in enumerate(planned):
-                    plan, shortest = each.plan, min(each.plan.partition.search, key=lambda sample: len(sample.query))
+                    plan, shortest = each.plan, min(each.plan.partition.training, key=lambda row: len(row.query))
                     if (least := await point_bound(plan.session, plan.origin_point, [shortest])) is not None:
                         planned[at] = each._replace(ask=each.ask._replace(least=least.budget))
                 budgets = await asyncio.to_thread(admitted_budgets, self.stores, [each.ask for each in planned])

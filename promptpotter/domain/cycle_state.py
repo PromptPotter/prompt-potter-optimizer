@@ -21,6 +21,7 @@ from promptpotter.domain.cycle_line import (
     CAMPAIGN_WALKS,
     CHAIN,
     CYCLE,
+    LINE_WALKS,
     SUPERSEDE_LINE,
     EachOf,
     LastOf,
@@ -599,6 +600,8 @@ class CycleState:
         # Each round's cells this ledger's own closes bought (walked, no replay answering): a rewound
         # round buys again; a restatement buys nothing.
         self.bought: dict[int, int] = {}
+        # Each row a round closed on, a rewound round's too: whoever wrote after it may have read it.
+        self.asked: set[str] = set()
 
     def forked(self) -> CycleState:
         """A fork's start, its parent's state at the cut: the chain's rounds, arms, holds, narration
@@ -624,6 +627,7 @@ class CycleState:
             walked = closed.cells.values()
             bought = sum(not at.replayed for walk in walked for at in walk)
             self.bought[closed.round] = self.bought.get(closed.round, 0) + bought
+            self.asked.update(closed.positions)
         if said is not None and said.lifetime == "status":
             self._status = said
         elif said is not None:
@@ -1351,6 +1355,10 @@ LINE_CELLS_BY_ROUND: Line[dict[int, int], dict[int, int]] = Line(
     lambda held, own, _: {n: held.get(n, 0) + own.get(n, 0) for n in sorted({*held, *own})},
     SUPERSEDE_LINE,
     read=lambda state: dict(state.bought),
+)
+# The rows every round of a line asked, by key, those its rebases left and those an offshoot stands on included.
+LINE_ASKED: Line[set[str], set[str]] = Line(
+    CycleState, set, lambda held, own, _: held | own, LINE_WALKS, read=lambda state: state.asked
 )
 # This launch's clock over the line's ledgers.
 TIMELINES: Line[Timeline, list[Timeline]] = Line(_Timeline, list, lambda held, own, _: [*held, own], SUPERSEDE_LINE)

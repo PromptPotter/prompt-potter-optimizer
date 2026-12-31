@@ -119,7 +119,9 @@ name before anything is paid, a candidate of a run at its mint, and a pool's blo
 - **An upload's row whose input its starting prompt quotes is measured on neither side** (`source.leaves_out`, its number
   in the file): the prompt would hold its answer. A saved dataset measures the rows its definition says.
 - **An upload's row its check-in's model read is never held out** (`source.shown`, its number in the file): it stays on
-  the search side, and the bench is shorter by each such row its split would have held.
+  the search side, first among the questions a writer is shown, and the bench is shorter by each such row its split
+  would have held.
+- **An upload under 200 rows is drafted races of 20** (`draft_patch.py::SMALL_UPLOAD`), until you set another size.
 - **The closed answers are those of all rows**, held-out ones included: the list the reply form already shows the solver.
 - **`direct` sends the question as the user message whatever the prompt says**, so a prompt placing `{{question}}` or
   `{{query}}` there shows it twice. Leave it out of the prompt and name only what the message lacks.
