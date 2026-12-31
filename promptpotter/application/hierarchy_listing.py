@@ -787,8 +787,8 @@ def _charged(stores: Stores, campaign_id: str | None) -> object:
 def account_version(stores: Stores) -> FoldedLogs:
     """The `account` subject's: what the account filed (its command log and workspace state), its drafts, the files a
     sign-in or the host writes for it, the host's bulletins and the install's price and model lists; each definition it
-    is offered, its own and the install's, and the host's catalogue and manifests, which a hand edits. Its charges are
-    `money_version`'s, so a run moves none. A store reaching one campaign holds none of it: it names its
+    is offered, its own and the install's, and the host's catalogue and manifests, which a hand edits. Of its charge book
+    the coupon alone: the rest is `money_version`'s, so a run moves none. A store reaching one campaign holds none of it: it names its
     reader's, whose switch decides that it is read at all."""
     if stores.campaigns.reaches is not None:
         return FoldedLogs((ACCOUNT_SUBJECT,))
@@ -796,10 +796,10 @@ def account_version(stores: Stores) -> FoldedLogs:
     offered = {*stores.tenant_datasets.list_slugs(), *(definition_names(install) if install.is_dir() else ())}
     tree = stores.account_dir
     stamps = (tree / WORKSPACE_STATE_DIR / STAMP_FILE, drafts_root_dir_for(tree) / STAMP_FILE)
-    told = (stores.users.path, stores.grant.path, stores.api_keys.path, IdentityPaths(stores.projects_root).bulletins)
-    home = stores.root.home
+    told = (stores.users.path, stores.api_keys.path, IdentityPaths(stores.projects_root).bulletins)
+    home, book = stores.root.home, stores.charges
     lists = (*sorted(home.glob("*.json")), host_catalogue(home), *manifest_files(stores.root))
-    own = FoldedLogs((ACCOUNT_SUBJECT,), (*stamps, *told, *lists))
+    own = FoldedLogs((ACCOUNT_SUBJECT,), (*stamps, *told, *lists), unmarked=(book.folded.granted,), marks=(book.path,))
     return FoldedLogs.of((own, definition_logs(stores, offered)))
 
 

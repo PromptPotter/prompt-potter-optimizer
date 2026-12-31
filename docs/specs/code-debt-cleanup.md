@@ -17,16 +17,6 @@ roots, never rows. The roots stand in the order they are built.
 Keys a landing moves: **P** potter's behaviour key · **B** every built-in's key or `WORLD` · **L** the landing key (runs
 are set aside only where they no longer load) · **T** a treatment digest, cell address or bank cut.
 
-## R07 · Who an account is, is a log; `user.json`, grants and tokens are folds
-
-With the next box update, which shows the standing files · keys: L · files: `application/free_tier.py`, `identity/user_store.py`.
-
-- **`grant.json` is a second holder of the coupon** (ac1, 12-24): `free_tier.py::on_free_tier` asks whether the file
-  exists, while admission reads the face off the book, so a first grant cut between the two raises the face and leaves
-  the account fenced to the free tier. Root: the tier reads `Money.granted`, and the file goes, once every standing
-  `grant.json` is known to have its `Granted` line. **Re-test:** `git grep -c "stores.grant" --
-  promptpotter/application/free_tier.py` 1 → 0.
-
 ## Struck, and what brings one back
 
 A re-test of every row (12-28) struck these: nobody meets them, or nobody has seen them. None is filed again without its event.

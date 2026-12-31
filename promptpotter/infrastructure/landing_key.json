@@ -45,7 +45,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_landing_key.py`.",
-  "key": "9c9340b885b0fd2a",
+  "key": "ab31996dc5a04a2e",
   "kinds": {
     "account opening lock": "7389225e5e11d2f3",
     "added rows": "78a6e6a1eabf4be9",
@@ -99,7 +99,6 @@
     "environment": "a1cf1ca3ebb3b57c",
     "evaluator_reuse": "0b5af8e9c8460a98",
     "free tier": "abd29ec5bdf1dfc2",
-    "grant": "4fb8305ca7d698f3",
     "grants": "eda992fccb5e3d1d",
     "grants audit": "b13881578a346ef9",
     "kept folds": "618fbeaccc5b60d2",
@@ -118,6 +117,7 @@
     "producer lock": "4985c772892e97db",
     "questions read": "59a3f4cb70e87693",
     "readout pointer": "90f9b7ff4e9a399f",
+    "restated coupon": "def47c7e99d1960a",
     "route ceilings": "fe90f74098d582d7",
     "ruler": "48e56c6c3cf01daa",
     "session": "8f28103e4e077cb2",
