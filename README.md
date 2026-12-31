@@ -92,7 +92,7 @@ python -m promptpotter new tickets.csv --set raw_task_description="classify supp
 python -m promptpotter resume        # Ctrl+C pauses; resume picks up where it stopped
 ```
 
-A first run stops at $0.05, after 10 rounds, or when no new rows are left to compare on, whichever comes first ([how many rounds your table gives](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/manual/03-first-campaign.md#which-of-your-rows-are-read)). `--max-usd 0.50` on `new` or `resume` sets another limit.
+A first run stops before it has spent $0.05, after 10 rounds, or when no new rows are left to compare on, whichever comes first ([how many rounds your table gives](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/manual/03-first-campaign.md#which-of-your-rows-are-read)). `--max-usd 0.50` on `new` or `resume` sets another limit.
 
 To watch locally, put `PROMPTPOTTER_AUTH=off` in the `.env` that holds your key and run `python -X utf8 -m uvicorn promptpotter.main:app --port 8001`, then open `http://localhost:8001/`. It turns the sign-in off for whoever reaches the port: never on a server others reach.
 
@@ -119,8 +119,8 @@ compiled = optimizer.compile(my_program, trainset=trainset)
 
 ## A round, in four steps
 
-1. **Generate.** A model reads up to 200 of your examples with their right answers and what the current prompt got wrong. It thinks them over and writes the whole instruction new, and moves a setting where one must change.
-2. **Score.** The new version and the best so far answer the same examples, none of which the model has read. A version that looks lost is cut early; the better one stays.
+1. **Generate.** A model reads up to 200 of your examples with their right answers and what the current prompt got wrong. It thinks them over and writes the whole instruction new, and moves a setting where one must change. In a pipeline of several prompts it writes one of them a round.
+2. **Score.** The new version and the best so far answer the same 40 examples (20 in a small table). The model has read none of them: what it learned from never grades its work. A version that looks lost is cut early; the better one stays.
 3. **Critique.** Another request reads the misses and names what they have in common, for the next round.
 4. **Escalate.** When progress stalls, it rewrites how it searches, or backs up the lineage tree and tries another branch. It stops at your goal, your budget, a plateau, or when no new examples are left to compare on.
 
@@ -128,7 +128,7 @@ compiled = optimizer.compile(my_program, trainset=trainset)
 <summary><b>One real round, replayed from its log</b>: the third version is cut after 7 of 34 examples</summary>
 
 <p align="center">
-  <img src="https://1tw5toebpxy09cvq.public.blob.vercel-storage.com/readme/round-replay.svg" alt="Replay of one real round: three candidates measured, the third eliminated after 7 of 34 samples" width="880">
+  <img src="https://1tw5toebpxy09cvq.public.blob.vercel-storage.com/readme/round-replay.svg" alt="Replay of one real round of an earlier version: three candidates measured, the third eliminated after 7 of 34 samples" width="880">
 </p>
 
 <p align="center"><sub>Recorded when a round had several versions; it now writes one. Three versions race on 34 examples; the third is cut after 7, so its other 27 calls are never paid for (<a href="https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/methods/candidate-elimination.md">how the cut is decided</a>).</sub></p>
