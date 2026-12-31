@@ -48,6 +48,7 @@ from promptpotter.domain.campaign import Campaign, CampaignCycle, Optimize
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.connector import InProcessWorkload
 from promptpotter.domain.cycle_paths import CycleHop, Subject
+from promptpotter.domain.fitness_fold import role_level
 from promptpotter.domain.job import CampaignLaunch
 from promptpotter.domain.l4.cells import InnerCells, Seat, cell_key
 from promptpotter.domain.l4.proxies import (
@@ -65,7 +66,7 @@ from promptpotter.domain.l4.proxies import (
 )
 from promptpotter.domain.layer_fold import Layer
 from promptpotter.domain.money_admit import LaunchAsk
-from promptpotter.domain.paired_reading import MeasuredPass
+from promptpotter.domain.paired_reading import Estimate, MeasuredPass
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO, StopReason
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.records.lineage import SpawnedRecord
@@ -82,6 +83,7 @@ from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.cycle_log import append
 from promptpotter.infrastructure.store.io import make_workspace
 from promptpotter.infrastructure.store.layout import dataset_id_prefix
+from promptpotter.infrastructure.store.measurement_archive import standing
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import (
@@ -230,12 +232,44 @@ def arm_edit(overrides: Overrides, author: InputAuthor) -> OuterArm | None:
 
 
 def _laid_seat(session: Launch, cells: InnerCells, cell: Seat, arm: OuterArm | None) -> tuple[Launch, CampaignConfig]:
-    """*cell*'s instrument with the arm's edits laid last, as its author's: what its seat runs, and its key reads."""
+    """*cell*'s instrument with the arm's edits laid last, as its author's: what its seat runs, and its key reads. A
+    seat's own start stands where its dataset's `origin.yaml` does."""
     solver = session.pipeline_read.declared_schema().prompt_nodes()
+    for name, fields in (cell.start or {}).items():
+        if (node := next((n for n in solver if n.name == name), None)) is None:
+            said = f"seat {cell.id!r}: its `start:` names node {name!r}, none of {[n.name for n in solver]}"
+            raise OperatorInputError(said, code="pipeline_config_invalid")
+        node.taking(fields, by=f"the `start:` of seat {cell.id!r}", author=InputAuthor.OPERATOR)
+    dataset = session.dataset if cell.start is None else replace(session.dataset, origin=cell.start)
     seated = cells.held(cell).campaign.overlaid(seat_layer(cell, solver))
     # The instrument stands in for the cell dataset's block: the outer campaign set every knob.
     edit = seated.model_dump(mode="json", exclude_unset=True)
-    return laid_session(replace(session, seat=cell), ConfigLayers((), edit, arm))
+    return laid_session(replace(session, seat=cell, dataset=dataset), ConfigLayers((), edit, arm))
+
+
+def refuse_full_marks(seat: Seat, start: Estimate | None) -> None:
+    """The score is a share of the gap to full marks, which a seat *start*ing there has none of."""
+    if start is not None and start.value >= 1.0:
+        raise OperatorInputError(
+            f"seat {seat.id!r} starts at full marks on its held-out rows, so it has no gap to close: take it out of the "
+            "panel, or give it another `inner_model:` or `start:`",
+            code="pipeline_config_invalid",
+        )
+
+
+def _banked_start(plan: CyclePlan) -> Estimate | None:
+    """The start's level on its held-out rows where the archive holds every one, which no press measures."""
+    session, keys = plan.session, {row.key for row in plan.partition.bench}
+    params = plan.origin_point.pipeline_params.keyed_by(session.cell_identity)
+    # By what it states, since a mint pins the host a plan leaves open.
+    sends = {
+        node: call.model_dump(exclude_none=True) for node, call in session.bound_resolution.chain.node_configs(params)
+    }
+    filed = session.store.archive.measurements_for_config(sends, banks={session.bank.dataset_hash}, newest=1)
+    held = standing(answer for answer in filed if answer.cell.sample_key in keys)
+    if held.keys() != keys or session.evaluator.pending:
+        return None
+    return role_level("fitness", session.evaluator.sheet(answer.cell for answer in held.values()), banded=False)
 
 
 def _keyed_plan(session: Launch, config: CampaignConfig) -> CyclePlan:
@@ -270,6 +304,7 @@ async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str
                 raise OperatorInputError(
                     f"the panel's `inner_campaign` over {name!r} {refused}", code="pipeline_config_invalid"
                 )
+            refuse_full_marks(seat, _banked_start(plan))
             rounds = laid.optimization.budget.rounds
             assert rounds is not None, "a panel lays its seats' rounds (`resolve_cells`)"
             keys[seat.id] = cell_key(plan.cycle_id, rounds, plan.treatment.digest, knob_part_ids(laid))
@@ -383,6 +418,8 @@ async def run_inner_cycle(
     if (refused := _REFUSALS.get(result.end.reason)) is not None:
         # The inner run spends the outer's key and ceiling, so the refusal halts the walk for every later cell.
         raise CellSendRefusedError(said, category=refused, spent=step_tokens)
+    # Its first run is what reads a start no archive holds: the panel is the operator's to mend, so the outer stops.
+    refuse_full_marks(cell.cell, None if result.bench.origin is None else result.bench.origin.fitness)
     try:
         scored = compute_outer_proxies(result, rounds)
     except CellUnscoreableError as unscored:

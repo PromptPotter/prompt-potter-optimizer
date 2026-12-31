@@ -1,6 +1,5 @@
 from collections.abc import Callable, Iterable, Sequence
 from copy import copy
-from enum import StrEnum
 from types import NoneType
 from typing import Any, Literal, Self, get_args
 
@@ -25,7 +24,7 @@ from promptpotter.shared.statistics import sample_sd
 class OuterSampleProxies(FrozenModel):
     """No field may be defaulted: a cycle that cannot fill them is floored or excluded, never zeroed."""
 
-    # 1 where the optimizer prompt spoiled the inner run (`floor_reason`): no lift was measured.
+    # 1 where the optimizer prompt spoiled the inner run (`spoiled`): no lift was measured.
     floored: Literal[0, 1]
     # The headline of the prompt the run ended on over its origin's, paired on the cell's held-out rows
     # (`BenchScore.vs_origin`): what ranks and separates outer cells. ``None`` on a floored cell.
@@ -66,7 +65,6 @@ INNER_CELL_BINDINGS: tuple[CellBinding, ...] = (
     _term("peak_lift", "The best paired fitness lift over its origin the inner campaign reached."),
     _term("rounds", "Rounds the inner campaign ran.", unit="rounds"),
     _term("round_budget", "Rounds the inner campaign was allowed.", unit="rounds"),
-    _term("search_usd_at_most", "What the inner campaign's search incurred, at most.", unit="usd"),
     _term(INNER_FACTS_KEY, "The inner campaign's facts no ranked term names: its θ series and its reason.", "many"),
     _term(BENCH_ROWS_KEY, "Per held-out row, the origin's grade and the last prompt's, banked whole.", "many"),
     _term(INNER_CAMPAIGN_KEY, "The content id of the campaign the cell ran.", "text"),
@@ -79,7 +77,6 @@ _FACT_OF_KEY: dict[str, str] = {
     "peak_lift": "peak_lift",
     "rounds": "rounds_ran",
     "round_budget": "round_budget",
-    "search_usd_at_most": "search_usd_at_most",
 }
 
 
@@ -172,13 +169,15 @@ def series_reason(result: CycleResult) -> ThetaCaveat | SeriesGap | None:
     return None
 
 
-def parent_levels(result: CycleResult) -> tuple[float, list[float]] | None:
-    """``None`` where the series differences nothing (`series_reason` names why)."""
+def _mean_delta(result: CycleResult) -> Estimate | None:
+    """``None`` where the series differences nothing (`series_reason` names why). The last level is held forward to
+    the ROUND BUDGET: a mean over the series length is a different estimand per cell."""
     series = result.level_series
     if series is None or series_reason(result) is not None:
         return None
-    levels = [level.theta for rnd in series.rounds if (level := series.level(rnd)) is not None]
-    return levels[0], levels[1:]
+    origin, *levels = (level.theta for rnd in series.rounds if (level := series.level(rnd)) is not None)
+    levels += [levels[-1]] * (result.final.round_budget - len(levels))
+    return _unspread(sum(levels) / len(levels) - origin, "theta")
 
 
 def _unspread(value: float, unit: MeasurandUnit) -> Estimate:
@@ -197,20 +196,15 @@ def _ladder_lifts(result: CycleResult) -> tuple[Estimate, Estimate] | None:
 
 
 def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
-    held = parent_levels(result)
-    origin = None if held is None else held[0]
-    levels = [] if held is None else held[1]
-    padded = _held_forward(levels, result)
     lifts = _ladder_lifts(result)
     return InnerCellFacts(
         final_lift=None if lifts is None else lifts[0],
         peak_lift=None if lifts is None else lifts[1],
-        mean_round_delta=None if origin is None else _unspread(sum(padded) / len(padded) - origin, "theta"),
+        mean_round_delta=_mean_delta(result),
         series_reason=series_reason(result),
         rounds_ran=result.n_rounds_after_origin,
         round_budget=result.final.round_budget,
         bench_origin_level=None if result.bench.origin is None else result.bench.origin.fitness,
-        search_usd_at_most=result.spend.searched.at_bound.usd,
         nodes_called=sorted({key.node for key in result.spend.own}),
     )
 
@@ -234,50 +228,20 @@ def inner_step_tokens(result: CycleResult) -> dict[str, StepUsage]:
     return steps
 
 
-def _held_forward(levels: Sequence[float], result: CycleResult) -> list[float]:
-    """Padded forward to the ROUND BUDGET: a mean over the series length is a different estimand per cell."""
-    if not levels:
-        return []
-    budget = max(result.final.round_budget, len(levels))
-    return [*levels, *([levels[-1]] * (budget - len(levels)))]
-
-
-def _spoiled(rnd: Round) -> bool:
-    """No proposal reached a cell, whatever the reply's failure: an empty panel is spoiled too."""
-    return all(arm.invalid for arm in rnd.proposed.values())
-
-
-class AbortOwner(StrEnum):
-    """Who an ``OPTIMIZER_ABORT`` belongs to: read off what its line filed, never the abort's words."""
-
-    PROMPT = "prompt"
-    UPSTREAM = "upstream"
-
-
-def abort_owner(rounds: Sequence[Round]) -> AbortOwner:
-    """UPSTREAM where a round its line spent filed a cell the configuration does not answer for
-    (`CellSheet.hole`): a fault no framing refinement fixes, whatever the abort said."""
-    faulted = any(sheet.hole(cell) for rnd in rounds for sheet in rnd.held_rows.cells.values() for cell in sheet)
-    return AbortOwner.UPSTREAM if faulted else AbortOwner.PROMPT
-
-
-def floor_reason(result: CycleResult, rounds: Sequence[Round]) -> str | None:
-    """Optimizer-prompt-OWNED, so FLOORED rather than excluded: it is reproducible, hence evidence.
-    *rounds* are the rounds its line spent (`bench/line.py::LineSpan.own`)."""
+def spoiled(result: CycleResult, rounds: Sequence[Round]) -> bool:
+    """Optimizer-prompt-OWNED, so FLOORED rather than excluded: it is reproducible, hence evidence. *rounds* are the
+    rounds its line spent (`bench/line.py::LineSpan.own`). An abort is its prompt's unless they filed a cell the
+    configuration does not answer for (`CellSheet.hole`), a fault no framing refinement fixes; any other end is where
+    no proposal reached a cell, whatever the reply's failure."""
     if result.end.reason is StopReason.OPTIMIZER_ABORT:
-        if abort_owner(rounds) is AbortOwner.UPSTREAM:
-            return None
-        return floor_words(result.end.reason, len(rounds))
-    if stop_reason_outcome(result.end.reason) is not StopOutcome.SUCCESS:
-        return None
-    if rounds and all(_spoiled(r) for r in rounds):
-        return floor_words(result.end.reason, len(rounds))
-    return None
+        return not any(sheet.hole(cell) for rnd in rounds for sheet in rnd.held_rows.cells.values() for cell in sheet)
+    unread = bool(rounds) and all(arm.invalid for rnd in rounds for arm in rnd.proposed.values())
+    return unread and stop_reason_outcome(result.end.reason) is StopOutcome.SUCCESS
 
 
 def floor_words(stop: StopReason, spent: int) -> str:
     """A floor in words, worded at the read off its run (its stop and the rounds its line spent),
-    never filed with the cell: `floor_reason` asks the abort first, so a floored abort is one."""
+    never filed with the cell: `spoiled` asks the abort first, so a floored abort is one."""
     if stop is StopReason.OPTIMIZER_ABORT:
         return "its optimizer prompt terminated the inner campaign (optimizer_abort)"
     return f"no proposal of its {spent} L1 round(s) reached a cell: a reply that yielded none, or only invalid edits"
@@ -287,7 +251,7 @@ def compute_outer_proxies(result: CycleResult, rounds: Sequence[Round]) -> Outer
     """A floor is scored by the formula reading `floored`, never by a lift nobody measured. Past
     it, a SUCCESS ``StopOutcome`` or an upstream-owned abort is a measurement, of the prompt it ended
     on: any other cut-short run reads flawless to every aggregate."""
-    if floor_reason(result, rounds) is not None:
+    if spoiled(result, rounds):
         return OuterSampleProxies(floored=1, held_out_lift=None)
     outcome = stop_reason_outcome(result.end.reason)
     if outcome is not StopOutcome.SUCCESS and result.end.reason is not StopReason.OPTIMIZER_ABORT:

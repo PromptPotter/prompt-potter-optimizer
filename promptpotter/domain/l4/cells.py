@@ -34,6 +34,8 @@ class Seat(FrozenModel):
     inner_provider: str | None = None
     # A model whose price is one host's cache is another instrument on the next host.
     inner_route_order: list[str] | None = None
+    # The prompt its run begins at, field by prompt node, in place of its dataset's own `origin.yaml`.
+    start: dict[str, dict[str, str]] | None = Field(default=None, min_length=1)
 
     def pin(self) -> dict[str, JsonValue]:
         """What the cell IS, never its seat or its label; its depth is the instrument's
