@@ -304,7 +304,7 @@ def cycle_entry(
     line, bench = (line_config(stores, at), None) if held_line is None else held_line
     limits = binding_run_limits(stores, at, line.value, run)
     # Before its first launch a cycle declares no wiring, so its declared cap binds.
-    cap = (None if runs_with is None else runs_with.budget_rounds) if limits is None else limits.budget.rounds
+    cap = (None if runs_with is None else runs_with.budget_rounds) if limits is None else limits.rounds
     mint, task, label, spawn = cycle_shape(stores, inside, campaign, hop, index)
     tags = [
         _dataset_tag(stores, campaign.dataset_name, campaign.declaration.spec.dataset_hash),
