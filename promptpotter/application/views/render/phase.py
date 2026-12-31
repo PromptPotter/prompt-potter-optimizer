@@ -19,7 +19,7 @@ from promptpotter.application.views.render.primitives import (
     render_pipeline_overlay,
 )
 from promptpotter.config.paths import short_form
-from promptpotter.domain.bench import bench_said
+from promptpotter.domain.bench import RAISED_LIMIT_INFO, BenchScore, bench_said
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS
 from promptpotter.domain.cycle_result import CycleFinal
@@ -78,6 +78,18 @@ def stop_next_lines(stop_reason: StopReason, found: str = "") -> list[str]:
     """The step past a stop, its run's own (*found*) before its reason's, and the terminal's commands for it."""
     info = STOP_REASON_INFO[stop_reason]
     return [*([f"next: {step}"] if (step := found or info.next_step) else []), *acts_line(info.next_acts)]
+
+
+def final_result(bench: BenchScore, campaign_id: str) -> Said:
+    """`bench_said` at a terminal: beside its words, the commands that answer it where its test can be asked for."""
+    said, test = bench_said(bench), f"python -m promptpotter held-out {campaign_id}"
+    if bench.refusal is not None:
+        return said
+    acts = f"Run the test: `{test}`."
+    if (offer := bench.offer) is not None:
+        raised = f"python -m promptpotter resume {campaign_id} {RAISED_LIMIT_INFO[offer.raises].flag}"
+        acts += f" Raise the limit and search on: `{raised}`. Skip the test: `{test} --skip`."
+    return said.model_copy(update={"detail": f"{said.detail} {acts}"})
 
 
 def stop_lines(
@@ -235,7 +247,7 @@ def render_completion(
     if result.final.result_fitness is not None:
         headline += f"Selected     fitness {result.final.result_fitness.point} (round {result.final.result_round})"
     # Repeated under a terminal's readout: a notebook cell has no readout, only this box.
-    end, bench = result.end, bench_said(result.bench, campaign_dir.name)
+    end, bench = result.end, final_result(result.bench, campaign_dir.name)
     fields = [
         *stop_lines(end.reason, detail=end.detail, found=end.next_step, bench=bench, error=end.error),
         headline,

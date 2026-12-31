@@ -170,7 +170,6 @@ def _cycle_figures(
     cap: int | None,
     runs_with: CampaignRunsWith | None,
     *,
-    campaign_id: str,
     on_live_cycle: bool,
     spent: Figure,
     verifies: frozenset[int],
@@ -182,7 +181,7 @@ def _cycle_figures(
         rows.append(_figure("optimizer", "Optimizer", runs_with.optimizer, " · ".join(models) or None))
     rows.append(spent)
     if not on_live_cycle or bench is not None:
-        said = unread_bench(ReadingState.HELD_ELSEWHERE) if bench is None else bench_said(bench, campaign_id)
+        said = unread_bench(ReadingState.HELD_ELSEWHERE) if bench is None else bench_said(bench)
         rows.append(Figure(**dict(said)))
     rows.append(_rounds_row(facts.rounds_closed, cap))
     if (standing := facts.standing) is not None:
@@ -344,7 +343,6 @@ def cycle_entry(
             facts,
             cap,
             runs_with,
-            campaign_id=hop.campaign_id,
             on_live_cycle=held_line is not None,
             spent=_spend_figure(stores, "spend", "Spend", spent),
             verifies=read.verifies,
