@@ -1,12 +1,10 @@
 """A fork: its trigger and the side a cut continues on, and a rebase's request."""
 
 import enum
-from functools import partial
-from typing import Annotated, NamedTuple, Self
+from typing import NamedTuple, Self
 
-from pydantic import AfterValidator, Field, model_validator
+from pydantic import Field, model_validator
 
-from promptpotter.domain.campaign_config import ConfigPatch, refuse_past
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.strict_model import FrozenModel
 
@@ -80,12 +78,11 @@ class ForkSpec(FrozenModel):
 
 
 class RebaseRequest(FrozenModel):
-    """A policy change and a rewind are ONE move: the new axis is searched only on the sibling."""
+    """A layer's ask to go on from an earlier round, on a fork."""
 
     # The cut: the first round the fork runs, every round below it lifted.
     fork_from_round: int = Field(ge=1)
     ask: ForkSpec
-    config: Annotated[ConfigPatch, AfterValidator(partial(refuse_past, "rebase"))] = ConfigPatch()
     # The round the fork hangs from, re-elected to the arm a layer named; ``None`` keeps the round's own pick.
     hangs_from: RoundClosedRecord | None = None
 

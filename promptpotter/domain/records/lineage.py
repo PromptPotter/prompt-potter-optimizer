@@ -68,7 +68,7 @@ class SpawnedBy(StrictModel):
     )
     role: MeasurementRole | None = Field(
         default=None,
-        description="WHY this cell ran. A pass beside the arms (a targets pass) is spawned outside the round's shared order, and reading one as the individual's own panel cell makes a repaired round unreproducible. Null outside a measured pass.",
+        description="WHY this cell ran. A pass beside the arms (a bench pass) is spawned outside the round's shared order, and reading one as the individual's own panel cell makes a repaired round unreproducible. Null outside a measured pass.",
     )
     task: str = Field(
         description="The panel cell this run measured — the outer query, e.g. `justlogic/d234/seed-0`, spelled off what the cell IS (`inner/tasks.py::InnerTasks.query_of`), never its seat's id. The individual does NOT identify a run: every task runs for every individual, so one individual's spawns are as many as the panel has cells and are told apart only by this."

@@ -1,7 +1,7 @@
 import itertools
 from collections.abc import Collection, Mapping, Sequence
 from types import MappingProxyType
-from typing import Any, ClassVar, Literal
+from typing import ClassVar, Literal
 
 from pydantic import BaseModel
 
@@ -10,7 +10,6 @@ from promptpotter.application.intelligence.adaptive_queue_mechanism import cover
 from promptpotter.application.optimizer_contract import (
     Bounds,
     Calls,
-    CheckResult,
     Children,
     ClosingRound,
     CycleRead,
@@ -26,14 +25,13 @@ from promptpotter.application.optimizer_contract import (
     PromptArity,
     Proposals,
     Replay,
-    ReviewStat,
     RoundSamples,
     Ruler,
     SelectedOptimizer,
     Selection,
     Steer,
 )
-from promptpotter.application.optimizers.potter.dispatch.bundle import SCHEMA_RENAME_INSTRUCTION
+from promptpotter.application.optimizers.potter.dispatch.bundle import WriterWords
 from promptpotter.application.optimizers.potter.dispatch.facade import (
     VIEW_READS,
     VIEW_SEES,
@@ -42,14 +40,18 @@ from promptpotter.application.optimizers.potter.dispatch.facade import (
     l1_overrides,
     renderers,
 )
+from promptpotter.application.optimizers.potter.dispatch.injections.panels import tried_edits
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
+    L2_NOTE_LENGTH,
+    L3_NOTE_LENGTH,
+    L3_PLAN_LENGTH,
+    L3_RATIONALE_LENGTH,
     L1CritiqueOutput,
-    L1GenerateOutput,
-    L1Variant,
     L2ContextOutput,
     L2RecombiningOutput,
     L3PlanOutput,
     LayerControls,
+    Length,
     build_l2_response_model,
     build_l3_response_model,
     control_alone,
@@ -68,7 +70,6 @@ from promptpotter.application.optimizers.potter.escalation import (
     ask_l2_escalation,
     bank_round,
     decide_escalation,
-    edits_alike,
     l2_fired,
     l3_fired,
     rebase_request,
@@ -87,31 +88,29 @@ from promptpotter.application.optimizers.potter.l1 import (
     critique_facts,
     distil_critique,
     propose_l1_population,
-    review_reading,
-    targets_facts,
+    review_facts,
     yield_facts,
 )
 from promptpotter.application.optimizers.potter.records import L1Readout, L2Memory, L3Memory, Ladder, Recombination
 from promptpotter.application.optimizers.potter.validators import l3_plan_breaches
 from promptpotter.application.optimizers.race import PBestTest, Race
+from promptpotter.application.optimizers.rewrite import Rewrite
 from promptpotter.application.optimizers.round_values import round_samples, stat_fact
 from promptpotter.domain.arms import Replied
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.failures import ReplyParseError, ValidationReason
 from promptpotter.domain.fork import Declined, RebaseRequest
-from promptpotter.domain.opt_search_point import VariationMode
 from promptpotter.domain.optimizer_state import Critique, StatePart
 from promptpotter.domain.optimizer_template import OptimizerPromptTemplate
 from promptpotter.domain.phase_acts import CountFact, SettingsFact, StepClosed, StepOpened, TextFact
 from promptpotter.domain.phases import StopReason
-from promptpotter.domain.pipeline_schema import SCHEMA_RENAME_PARAM, NodeKind
+from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.domain.pool import DemoPool, Pool
 from promptpotter.domain.records.rounds import RoundWarningRecord
 from promptpotter.domain.results_health import evidence_starved_node
 from promptpotter.domain.round import OptimizerFact, Round
 from promptpotter.domain.run_standing import rounds_without_advance
 from promptpotter.domain.scoring import CellSheet
-from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.strict_model import StrictModel
 
@@ -161,7 +160,7 @@ class AdaptiveQueue(optimizer_contract.Sampler):
         knobs = ctx.knobs(AdaptiveQueueKnobs)
         # The line's unseen rows first, then the longest unread: no crown reads a row the line was
         # selected on while the split holds one it never read.
-        read = ctx.read(Lineage).line_reads
+        read = ctx.read(Lineage).line_reads()
         # No outcome and no ability choose a cell, so the walks and the election read one draw.
         # A cold ruler keeps the bank's order, whose shared cells warm it fastest.
         resubset = knobs.per_round_resubset and ctx.read(Ruler).delta_ruler is not None
@@ -198,11 +197,14 @@ class PanelNode(LlmNode):
         renderers()
 
 
-class L1Generate(PanelNode, optimizer_contract.Proposer):
+class L1Generate(PanelNode, Rewrite):
+    """Writes one prompt node's instruction whole, `n_variants` asks of one request; the reply's form and its landing
+    are the kind's."""
+
     name: str = "l1_generate"
     prompt_arity: ClassVar[PromptArity] = "each"
     proposes: ClassVar[optimizer_contract.Proposing] = "opens"
-    variation_mode: ClassVar[VariationMode] = "llm"
+    asks_task: ClassVar[bool] = False
     knobs: ClassVar[type[StrictModel]] = L1GenerateKnobs
     reads: ClassVar[frozenset[type[StatePart]]] = VIEW_READS
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({L1Readout})
@@ -211,64 +213,27 @@ class L1Generate(PanelNode, optimizer_contract.Proposer):
     draws: ClassVar[Mapping[type[Pool], Draw]] = MappingProxyType(
         {DemoPool: optimizer_contract.CountKnob(L1GenerateKnobs, "k_max")}
     )
-    response_model: ClassVar[type[BaseModel] | None] = L1GenerateOutput
-    slots: ClassVar[frozenset[str]] = frozenset({"n_variants"})
+    slots: ClassVar[frozenset[str]] = frozenset({*WriterWords._fields, "length", "settings"})
 
     @property
     def consults(self) -> frozenset[type]:
         return frozenset({AdaptiveQueue, Escalation, PairedElection})
 
-    @property
-    def lever_schemas(self) -> Mapping[str, dict[str, Any]]:
-        """Beside its knobs, its output schema's names, a closed map."""
-        return {
-            SCHEMA_RENAME_PARAM: {
-                "type": "object",
-                "description": SCHEMA_RENAME_INSTRUCTION,
-                "properties": {f: {"type": "string"} for f in L1Variant.model_fields},
-                "additionalProperties": False,
-            }
-        }
-
-    def resolved_levers(self, declared: Mapping[str, Any]) -> dict[str, Any]:
-        """Its rename with each wire name stripped (empty renames none)."""
-        rename = declared.get(SCHEMA_RENAME_PARAM)
-        if isinstance(rename, Mapping):
-            rename = {f: w.strip() if isinstance(w, str) else w for f, w in rename.items()} or None
-        return {} if rename is None else {SCHEMA_RENAME_PARAM: rename}
-
-    def lever_refusals(self, declared: Mapping[str, Any]) -> list[str]:
-        """A rename the emission and the parse twin cannot both apply, which would fail every parse."""
-        rename = self.resolved_levers(declared).get(SCHEMA_RENAME_PARAM)
-        if rename is None:
-            return []
-        if not isinstance(rename, Mapping):
-            return [f"{SCHEMA_RENAME_PARAM} is no field-to-name map"]
-        fields = set(L1Variant.model_fields)
-        holders: dict[str, list[str]] = {field: [field] for field in sorted(fields - set(rename))}
-        refused: list[str] = []
-        for field, wire in rename.items():
-            if field not in fields:
-                refused.append(f"{SCHEMA_RENAME_PARAM} renames {field!r}, no L1 variant field")
-            elif not isinstance(wire, str) or not wire.isidentifier() or wire == field:
-                refused.append(f"{SCHEMA_RENAME_PARAM} renames {field!r} to {wire!r}, no new identifier")
-            else:
-                holders.setdefault(wire, []).append(field)
-        for wire, held in holders.items():
-            if len(held) > 1:
-                refused.append(f"{SCHEMA_RENAME_PARAM} names {wire!r} for {', '.join(map(repr, held))}")
-        return refused
-
     def arms(self, selected: SelectedOptimizer) -> int:
         knobs = selected.knobs_of(self.name, L1GenerateKnobs)
-        # An unfired host writes no child.
+        # L2 names the recombined children, so a ladder that never fires it adds none.
         ladder = selected.knobs_of(selected.roster_one(Escalation), EscalationKnobs).escalation_ladder
-        # The knob names the hosting member by its library name.
-        hosted = knobs.recombination_host == L1Generate.name or ladder.fires_l2
-        return knobs.n_variants + (knobs.recombine if hosted else 0)
+        return knobs.n_variants + (knobs.recombine if ladder.fires_l2 else 0)
+
+    def questions_shown(self, selected: SelectedOptimizer, search: int, race: int) -> int:
+        most = selected.knobs_of(self.name, L1GenerateKnobs).questions_shown
+        # Two races stay where that still shows enough questions to find a rule in.
+        shown = min(most, search - 2 * race)
+        shown = shown if shown >= 40 else min(most, search - race)
+        # Under 20 the writer would read fewer than it does of a table too small to split, and the start be read on them.
+        return shown if shown >= min(most, 20) else 0
 
     def opening(self, ctx: NodeContext, bench: optimizer_contract.RoundOpening) -> optimizer_contract.RoundOpening:
-        knobs = ctx.knobs(L1GenerateKnobs)
         prior = ctx.round_num - 1
         critiqued = ctx.round_num > 0 and bool(ctx.recall(Critique, ctx.round_num).readout)
         # A round the critique failed is said: the generate below runs without one.
@@ -279,56 +244,19 @@ class L1Generate(PanelNode, optimizer_contract.Proposer):
                 "L2 after stalled rounds": CountFact(value=ctx.knobs(EscalationKnobs).l1_patience),
                 critique: CountFact(value=prior) if prior >= 0 else None,
             },
-            arms=knobs.n_variants + knobs.recombine,
+            arms=bench.arms,
             replayed=bench.replayed,
         )
 
     def round_facts(self, selected: SelectedOptimizer, closing: ClosingRound) -> list[OptimizerFact]:
         # A roster with no L2 reads no L2 block.
         l2_row = next((n for n in selected.member_nodes if isinstance(selected.member(n), L2Context)), None)
-        facts = [*yield_facts(closing.round), *targets_facts(closing.round)]
-        return [*facts, *review_facts(closing, selected.roster_one(L1Generate), l2_row)]
+        searched = [(rr, audit) for rr, audit in zip(closing.line, closing.audits, strict=True) if rr.round > 0]
+        rounds, audits = [rr for rr, _ in searched], [audit for _, audit in searched]
+        return [*yield_facts(closing.round), *review_facts(rounds, audits, l2_row)]
 
     async def propose(self, ctx: NodeContext, _proposals: Proposals) -> Proposals:
-        return await propose_l1_population(ctx)
-
-
-def review_facts(closing: ClosingRound, l1_row: str, l2_row: str | None) -> list[OptimizerFact]:
-    """The review of the line's searched rounds through this close (`l1.py::review_reading`), each audit block read
-    at its member's row: this round's behaviour checks, round 1's conformance verdict, and the line's stats as they
-    stand here. The round carries the stats because each folds the line through it, so the last standing close is
-    the cycle's reading at any stop or cut."""
-    searched = [(rr, audit) for rr, audit in zip(closing.line, closing.audits, strict=True) if rr.round > 0]
-    if not searched:
-        return []
-    rounds, audits = [rr for rr, _ in searched], [audit for _, audit in searched]
-    review = review_reading(rounds, audits, context_object=framing_asks(closing.framing), l1_row=l1_row, l2_row=l2_row)
-    facts = [check_fact(check) for check in review.checks[-1]]
-    if closing.round.round == 1 and review.verdict is not None:
-        facts.append(review_stat_fact("round_1_conformance", review.verdict))
-    return [*facts, *(review_stat_fact(stat.name, stat) for stat in review.stats)]
-
-
-def framing_asks(framing: TaskDecomposition) -> list[str]:
-    """What the campaign's framing asks of the pipeline, each check's `context_object`."""
-    asked = (framing.pipeline_purpose, framing.optimization_goals, framing.key_challenges)
-    return [ask for ask in asked if ask.strip()]
-
-
-def check_fact(check: CheckResult) -> OptimizerFact:
-    """One behaviour check, scored and never gating: its value 1 where it passed, 0 where not, none where the
-    round asked nothing of it."""
-    mark = {True: "✓", False: "✗", None: "—"}[check.passed]
-    value = None if check.passed is None else float(check.passed)
-    return stat_fact(f"check_{check.check_id}", f"behaviour check {check.check_id}", f"{mark} {check.evidence}", value)
-
-
-def review_stat_fact(key: str, stat: ReviewStat) -> OptimizerFact:
-    """A stat of the review; NOT MEASURED (``None``) reads as a dash and serves no value."""
-    if stat.value is None:
-        return stat_fact(key, stat.name, "—", None)
-    value = None if isinstance(stat.value, str) else float(stat.value)
-    return stat_fact(key, stat.name, format(stat.value, stat.spec), value)
+        return await propose_l1_population(ctx, self.landed)
 
 
 class PairedElection(optimizer_contract.Selector):
@@ -357,7 +285,9 @@ class L1Critique(PanelNode, optimizer_contract.Adapter):
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({Critique})
     sees: ClassVar[frozenset[type[CycleRead]]] = VIEW_SEES | {Calls}
     response_model: ClassVar[type[BaseModel] | None] = L1CritiqueOutput
-    slots: ClassVar[frozenset[str]] = frozenset({"critique_axes", "critique_notes", "critique_notes_key"})
+    slots: ClassVar[frozenset[str]] = frozenset(
+        {"critique_axes", "critique_notes", "critique_notes_key", "sentence_words"}
+    )
 
     @property
     def consults(self) -> frozenset[type]:
@@ -378,6 +308,9 @@ class L2Context(PanelNode):
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({L2Memory, Steer})
     sees: ClassVar[frozenset[type[CycleRead]]] = VIEW_SEES | {Calls, Progress}
     response_model: ClassVar[type[BaseModel] | None] = L2ContextOutput
+    # Each slot saying how long a text may be.
+    lengths: ClassVar[Mapping[str, Length]] = MappingProxyType({"note_words": L2_NOTE_LENGTH})
+    slots: ClassVar[frozenset[str]] = frozenset({"cause", *lengths})
     phase: ClassVar[OptimizerPhase] = OptimizerPhase(phase=PotterPhase.REFINE_STRATEGY, activity="refining strategy")
     steers: ClassVar[Mapping[type, frozenset[str]]] = {L1Generate: frozenset({"temperature", "n_variants", "panels"})}
 
@@ -387,10 +320,11 @@ class L2Context(PanelNode):
 
     def reply_model(self, view: PotterView) -> type[L2ContextOutput]:
         return build_l2_response_model(
-            view.recombination_offer(L2Context.name),
+            view.recombination_offer,
             terminating=view.terminate_offer is not None,
             forking=view.rebase_offered,
             stand_on=tuple(view.reelect_offer),
+            tried=bool(tried_edits(view)),
         )
 
     def parse(self, ctx: NodeContext, replied: Replied[L2ContextOutput]) -> TransitionResult:
@@ -432,7 +366,7 @@ class L2Context(PanelNode):
             activity=self.phase.activity,
             facts={
                 "fire": CountFact(value=ctx.slice(Ladder).l2.fires + 1),
-                "rule": TextFact(value=fire.cause),
+                "rule": TextFact(value=fire.causes[0]),
                 "L1 stalled rounds": CountFact(value=stalled),
                 "parent fitness": ctx.read(Parent).fitness,
                 "l1_overrides": SettingsFact(value=steered) if steered else None,
@@ -458,6 +392,10 @@ class L3Plan(PanelNode):
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({L3Memory})
     sees: ClassVar[frozenset[type[CycleRead]]] = VIEW_SEES | {Calls, Progress}
     response_model: ClassVar[type[BaseModel] | None] = L3PlanOutput
+    lengths: ClassVar[Mapping[str, Length]] = MappingProxyType(
+        {"plan_words": L3_PLAN_LENGTH, "note_words": L3_NOTE_LENGTH, "rationale_words": L3_RATIONALE_LENGTH}
+    )
+    slots: ClassVar[frozenset[str]] = frozenset({"cause", *lengths})
     phase: ClassVar[OptimizerPhase] = OptimizerPhase(phase=PotterPhase.MODIFY_PLAN, activity="replanning")
 
     @property
@@ -495,7 +433,7 @@ class L3Plan(PanelNode):
             activity=self.phase.activity,
             facts={
                 "fire": CountFact(value=ctx.slice(Ladder).l3.fires + 1),
-                "rule": TextFact(value=fire.cause),
+                "rule": TextFact(value=fire.causes[0]),
                 "L2 stalled rounds": CountFact(value=fire.ask.l2.stall_count),
                 "plan": TextFact(value=ctx.slice(L3Memory).plan),
             },
@@ -518,10 +456,11 @@ async def _run_transition[L: (L2Context, L3Plan)](
     why none may; ``None`` when the output never parsed."""
     ctx.read(Progress).phase(layer.phase.phase, "enter", layer.enter_act(ctx, fire))
     # The prompt reports the verdict that asked for it, which lands only if this fire does.
-    generate = ctx.row(L1Generate)
-    view = PotterView(ctx, as_read_by(ctx.slice(Ladder), fire.ask), generate)
+    view = PotterView(ctx, as_read_by(ctx.slice(Ladder), fire.ask), ctx.row(L1Generate))
     try:
-        result = layer.parse(ctx, await ctx.read(Calls).answer(layer.reply_model(view), DispatchHub.fill(view)))
+        words = {slot: str(length.words) for slot, length in layer.lengths.items()}
+        filled = DispatchHub.fill(view, cause=fire.said, **words)
+        result = layer.parse(ctx, await ctx.read(Calls).answer(layer.reply_model(view), filled))
     except ReplyParseError as parse_err:
         # Unhandled it kills the cycle, and under L4 that voids a whole outer sample.
         ctx.record(
@@ -542,7 +481,7 @@ async def _run_transition[L: (L2Context, L3Plan)](
 
     layer.land(ctx, result)
     proposal = result.controls.fork_proposal
-    fork = None if proposal is None else rebase_request(ctx, layer.layer_id, proposal, view.reelect_offer, generate)
+    fork = None if proposal is None else rebase_request(ctx, layer.layer_id, proposal, view.reelect_offer)
     closed = layer.exit_act(ctx, result)
     if isinstance(fork, Declined):
         assert proposal is not None
@@ -575,7 +514,7 @@ class Escalation(optimizer_contract.Controller):
     name: str = "escalation"
     kind: ClassVar[NodeKind] = NodeKind.CONTROLLER
     knobs: ClassVar[type[StrictModel]] = EscalationKnobs
-    reads: ClassVar[frozenset[type[StatePart]]] = frozenset({L1Readout, Ladder, Critique})
+    reads: ClassVar[frozenset[type[StatePart]]] = frozenset({L1Readout, Ladder})
     writes: ClassVar[frozenset[type[StatePart]]] = frozenset({Ladder})
     sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Lineage, Ruler, Bounds, Replay})
     fires: ClassVar[frozenset[type]] = frozenset({L2Context, L3Plan})
@@ -583,7 +522,6 @@ class Escalation(optimizer_contract.Controller):
     def bank_round(self, ctx: NodeContext, round_result: Round) -> str | None:
         knobs = ctx.knobs(EscalationKnobs)
         ladder = bank_round(ctx.slice(Ladder), round_result.election.stall)
-        critique = ctx.recall(Critique, round_result.round).readout
         ctx.put(ladder)
         return decide_escalation(
             l1_stall_count=ladder.l1_stall_count,
@@ -595,15 +533,10 @@ class Escalation(optimizer_contract.Controller):
                 for arm in round_result.proposed.values()
                 for vf in arm.validation_failures
             ),
-            # The same structural fault with an empty panel, so it rides `l1_parse_failure`.
+            # The same structural fault on every reply of the round, so it rides `l1_parse_failure`.
             l1_zero_candidates=(ctx.recall(L1Readout, round_result.round).l1_parse_failure is not None),
             # The stamped grade's own rates, so routing and verdict cannot diverge.
             evidence_starved=(evidence_starved_node(round_result.health.node_failure_rates) is not None),
-            l1_edits_alike=edits_alike(
-                round_result.proposed.values(),
-                # The clusters the round's own L1 read.
-                [c["sample_ids"] for c in (critique or {}).get("failure_highlights", [])],
-            ),
         )
 
     async def act(self, ctx: NodeContext, cause: str) -> None:
@@ -624,14 +557,14 @@ class Escalation(optimizer_contract.Controller):
         )
 
         if ask.next_action == NextAction.FIRE_L2:
-            await _fire_layer(ctx, L2Context, Fire(cause, ask))
+            await _fire_layer(ctx, L2Context, Fire((EscalationRule(cause),), ask))
             return
         spent = EscalationRule.L2_PATIENCE_SPENT
         fires = ask.next_action == NextAction.FIRE_L3
         reading = EscalationReading.read(ask.l3, patience=opt.l3_patience, rule=spent)
         replay.decide(L3EscalationTrigger(reading=reading), fires)
         if fires:
-            await _fire_layer(ctx, L3Plan, Fire(spent, ask))
+            await _fire_layer(ctx, L3Plan, Fire((spent, EscalationRule(cause)), ask))
         elif stop := ask.stop_reason:
             raise StopLoop(stop)
 

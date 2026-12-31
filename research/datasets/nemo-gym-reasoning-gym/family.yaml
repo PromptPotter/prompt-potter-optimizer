@@ -24,7 +24,7 @@ pipeline:
   backend_name: Harbor
   connector: harbor
   available_models:
-  - qwen/qwen3.7-flash:nitro
+  - qwen/qwen3.7-flash
   description: >-
     NeMo Gym reasoning_gym: procedurally generated reasoning tasks (104 families), one Harbor
     episode per row, scored by the family's own reasoning_gym checker through `gym eval reverify`.
@@ -39,7 +39,7 @@ pipeline:
       config:
         provider: openrouter
         # Not a Nemotron model: Nemotron 3 trained on selected rows of this dataset.
-        model: qwen/qwen3.7-flash:nitro
+        model: qwen/qwen3.7-flash
         temperature: 0.0
         max_turns: 4
         max_tokens: 4096

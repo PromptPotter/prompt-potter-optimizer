@@ -16,8 +16,8 @@ pipeline:
   version: v0.1
   available_models:
   - inception/mercury-2.5
-  - meta-llama/llama-3.1-8b-instruct:nitro
-  - openai/gpt-oss-20b:nitro
+  - meta-llama/llama-3.1-8b-instruct
+  - openai/gpt-oss-20b
   - xiaomi/mimo-v2.6-flash
   description: HotpotQA distractor — the multi-hop question with its ten paragraphs (two gold, eight
     distractors), the reading setting the peers' retrieval programs reduce to; exact-match scored after SQuAD
@@ -25,7 +25,7 @@ pipeline:
   nodes:
     llm_only:
       config:
-        model: meta-llama/llama-3.1-8b-instruct:nitro
+        model: meta-llama/llama-3.1-8b-instruct
         # Cuts the runaway replies (11% of 8B rows ran to 8192 and missed; p99 of the rest is 812).
         max_tokens: 1536
         reasoning_effort: low

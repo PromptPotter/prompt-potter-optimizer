@@ -123,7 +123,7 @@ class Unframed(FrozenModel):
 
 
 class CapUnderRound(FrozenModel):
-    """A USD cap under what one round's arm walks may plausibly cost: a cell at what the archive says one billed, else at
+    """A USD cap under what the start and one round's arm walks may plausibly need, the final test's share kept: a cell at what the archive says one billed, else at
     its models' listed prices. The most a cell may cost is the spend book's to hold, never this note's to say."""
 
     check: Literal["spend_cap_below_round"] = "spend_cap_below_round"
@@ -137,7 +137,7 @@ class CapUnderRound(FrozenModel):
 
     @property
     def title(self) -> str:
-        return f"spend cap {usd_text(self.cap)} is under what one round's arm walks can cost ({usd_text(self.need)})"
+        return f"spend cap {usd_text(self.cap)} is under what the start and one round can need ({usd_text(self.need)})"
 
     @property
     def detail(self) -> str:
@@ -145,10 +145,10 @@ class CapUnderRound(FrozenModel):
         if self.billed:
             priced = f"a cell of this dataset has billed {usd_text(self.price)} on these models"
         return (
-            f"One round's arm walks of {self.optimizer} can measure up to {self.cells} cells off a training set of "
-            f"{self.search}, and {priced}, so a full round is expected to cost {usd_text(self.need)} and this run to stop "
-            "on `spend_budget` inside round 1 unless an eliminator cuts arms short. Raise its `budget.usd`, or narrow "
-            "the round in `optimization.nodes`."
+            f"The start and one round's arm walks of {self.optimizer} can measure up to {self.cells} cells, off a "
+            f"training set of {self.search}, and {priced}, so with the final test's share kept they need about "
+            f"{usd_text(self.need)}, and this run is expected to stop on `spend_budget` inside round 1 unless an "
+            "eliminator cuts arms short. Raise its `budget.usd`, or narrow the round in `optimization.nodes`."
         )
 
 
