@@ -15,7 +15,7 @@ from promptpotter.infrastructure.store.measurement_archive import MeasurementArc
 from promptpotter.infrastructure.store.root import DatasetRoots, Root, inner_tree_dir, tenant_workspace
 from promptpotter.infrastructure.store.ruler_store import RulerStore
 from promptpotter.infrastructure.store.tenant_dataset_store import TenantDatasetStore
-from promptpotter.infrastructure.store.wallet_store import ChargeBook, GrantStore, TenantApiKeyStore
+from promptpotter.infrastructure.store.wallet_store import ChargeBook, TenantApiKeyStore
 from promptpotter.shared.errors import BadRequestError, NotFoundError
 from promptpotter.shared.identity import IdentityContext, Principal, acting_principal
 
@@ -32,7 +32,6 @@ class Stores(Account):
     archive: MeasurementArchive
     optimizer_reuse: LLMReuseCache
     evaluator_reuse: LLMReuseCache
-    grant: GrantStore
     api_keys: TenantApiKeyStore
     charges: ChargeBook
     # The account's, shared by every inner tree under it: what was asked, of every subject.
@@ -86,7 +85,6 @@ def build_stores(
         archive=archive,
         optimizer_reuse=LLMReuseCache(owner_dir, paths.OPTIMIZER_REUSE_DIR, archive.claims()),
         evaluator_reuse=LLMReuseCache(owner_dir, paths.EVALUATOR_REUSE_DIR, archive.claims()),
-        grant=GrantStore(owner_dir),
         api_keys=TenantApiKeyStore(owner_dir),
         charges=charges,
         commands=commands,

@@ -45,7 +45,7 @@ from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.io import held_lock, make_workspace
 from promptpotter.infrastructure.store.root import Root, inner_trees, tenant_workspace
 from promptpotter.infrastructure.store.stores import Stores, build_stores
-from promptpotter.infrastructure.store.wallet_store import ChargeBook, CouponGrant, SpentCouponStore
+from promptpotter.infrastructure.store.wallet_store import ChargeBook, SpentCouponStore
 from promptpotter.shared.clock import epoch_seconds, utcnow_iso
 from promptpotter.shared.errors import ConflictError, FileUnreadableError, NotFoundError, OperatorInputError, graceful
 from promptpotter.shared.identity import acting_principal, default_identity
@@ -291,7 +291,7 @@ def trails_since(root: Root, since: float) -> tuple[list[tuple[str, AccountTrail
     return trails, unreadable
 
 
-def set_coupon(projects_root: Path, user_id: str, face: Budget, *, afresh: bool) -> CouponGrant:
+def set_coupon(projects_root: Path, user_id: str, face: Budget, *, afresh: bool) -> None:
     """The host-admin coupon (decisions.md § 0004): *face* per unit, drawing from the window the
     account's grant already draws from; *afresh* starts that window now. The bill stays whole:
     nothing it holds moves, and `/auth/coupon` serves what the coupon has left of the new face, which the account's
@@ -299,7 +299,7 @@ def set_coupon(projects_root: Path, user_id: str, face: Budget, *, afresh: bool)
     workspace = tenant_workspace(projects_root, user_id)
     if UserStore(workspace).load() is None:
         raise NotFoundError(f"No account {user_id!r} on this install.")
-    return ChargeBook(workspace).grant(face, afresh=afresh)
+    ChargeBook(workspace).grant(face, afresh=afresh)
 
 
 class AccountDeleted(StrictModel):

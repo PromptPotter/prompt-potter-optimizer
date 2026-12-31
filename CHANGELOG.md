@@ -6,6 +6,10 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### ⚠️ Breaking
+
+- **`grant.json` is no longer read**: an account's coupon stands on its `money_book.jsonl` alone. Where an upgrade refuses a `grant.json`, run `promptpotter set-coupon` for that account on the release you have, then upgrade.
+
 ### Added
 
 - **The check-in reads every file you drop**: your rows, and a guide, the prompt you use today or notes beside them. It sets the start up from all of them and asks only what none of them says. In a terminal, `new rows.csv --file guide.md`.
