@@ -513,7 +513,7 @@ def fork_stands_on_its_parents_partition(leg: ServedLeg) -> Iterator[str]:
         for _ in (line for line in cycle.own if line["record_type"] == "bank_partition"):
             yield f"{address} files a bank_partition of its own"
         drawn = {
-            (line["dataset_hash"], tuple(line["search_ids"]), tuple(line["bench_ids"]), tuple(line["demo_ids"]))
+            (line["dataset_hash"], *(tuple(line[f"{side}_ids"]) for side in ("search", "shown", "bench", "demo")))
             for line in cycle.chain
             if line["record_type"] == "bank_partition"
         }
@@ -797,6 +797,23 @@ def read_within_draw(leg: ServedLeg) -> Iterator[str]:
                 yield f"{cycle.entry.address}/r{rnd} read {len(read[rnd])} rows on a draw of {total}"
 
 
+def no_shown_row_is_scored(leg: ServedLeg) -> Iterator[str]:
+    """No round, check on saturation or final test asks a row its campaign's filed cut names as shown: the writer read
+    its answer, so a level on it flatters. The start's own panel in round 0 alone reads them: no one had read a row when
+    the start was written."""
+    named = 0
+    for cycle in leg.cycles:
+        cut = next(line for line in reversed(cycle.chain) if line["record_type"] == "bank_partition")
+        named += len(shown := set(cut["shown_ids"]))
+        for line in cycle.own:
+            if line["record_type"] != "sample_scored" or line["position"] not in shown:
+                continue
+            if (line["round"], line["role"]) != (0, "origin"):
+                yield f"{cycle.entry.address}/r{line['round']} asks shown row {line['position']} as {line['role']}"
+    if leg.workspace.name == REBASED and not named:
+        yield "no cut of this leg names a shown row: the rule held vacuously"
+
+
 def a_bill_is_what_its_world_answered(leg: ServedLeg) -> Iterator[str]:
     """The loss: money misbilled on the filed bill, a cycle's ledger spend other than what its world answered for
     its cells and its line of parents' sends (`offline_run.py::BILL`, as `banked` compared them). A cell reporting
@@ -1032,6 +1049,7 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(closed_as_lined, _PRESSED),
     Invariant(walked_once, (BROKEN,)),
     Invariant(read_within_draw, _PRESSED),
+    Invariant(no_shown_row_is_scored, (REBASED,)),
     Invariant(round_bills_as_filed, (*_BILLED, *_FLOORED)),
     Invariant(row_spend_is_its_own_filed_bill, (*_BILLED, *_L4, REBASED, *_FLOORED)),
     Invariant(arm_bills_as_filed, (*_BILLED, L4_MIXED)),

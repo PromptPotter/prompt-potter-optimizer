@@ -11,7 +11,7 @@ from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.optimizer_state import OptimizerState
 from promptpotter.domain.pass_kinds import IndividualWalk
 from promptpotter.domain.records import CycleRecord
-from promptpotter.domain.round import OptimizerFact, Round, RoundRows, TargetsReading, round_walks
+from promptpotter.domain.round import Round, RoundRows, round_walks
 from promptpotter.domain.ruler import LevelSeries, RulerReach
 from promptpotter.domain.run_standing import LineOutlay, RunStanding
 from promptpotter.domain.scoring import WalkedCell
@@ -81,16 +81,6 @@ class RoundClosedRecord(Round, CycleRecord):
         body = {name: getattr(self, name) for name in RoundClosedRecord.model_fields}
         del body["timestamp"], body["record_type"], body["at_offset"]
         return RoundClosedRecord(**body | {"optimizer_state": optimizer_state, "controller_rule": None})
-
-
-class RoundTargetsRecord(CycleRecord):
-    """What a closed round's edits read on the rows they were written for, asked once a round was to come after all:
-    its close holds them from here on, and what its optimizer says of them."""
-
-    record_type: Literal["round_targets"] = "round_targets"
-    round: int
-    on_targets: dict[ArmKey, TargetsReading]
-    optimizer_facts: list[OptimizerFact]
 
 
 def line_standing(closes: Mapping[int, RoundClosedRecord]) -> RunStanding | None:

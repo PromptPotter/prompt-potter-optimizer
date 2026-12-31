@@ -183,21 +183,40 @@ def _failed_record(call: _Call, failure: BaseException, trace_meta: dict[str, An
     return _call_record(call, trace_meta, said, None if parse is None else parse.usage)
 
 
-async def llm_call(messages: list[ChatMessage], *, context: LLMCallContext) -> Replied[LLMResponse]:
-    """A free-text call: its reply as sent, with the call that said it."""
-    call_id, answered = await _asked(messages, context=context, injection_chars={})
+async def llm_call(prompt: str | FilledPrompt, *, context: LLMCallContext) -> Replied[LLMResponse]:
+    """A free-text call, *prompt* whole or its node's template filled: its reply as sent, with the call that said it."""
+    if isinstance(prompt, FilledPrompt):
+        call_id, answered = await _filled(context, prompt, user_content=None)
+    else:
+        call_id, answered = await _asked([{"role": "user", "content": prompt}], context=context, injection_chars={})
     return Replied(answered.response, call_id, context.node)
 
 
 def _request(
-    merged: NodeCall,
-    messages: list[ChatMessage],
-    response_model: type[BaseModel] | None,
-    response_schema: dict[str, Any] | None = None,
+    merged: NodeCall, messages: list[ChatMessage], response_model: type[BaseModel] | None, on_cut: str | None = None
 ) -> ChatRequest:
     if merged.temperature is None:
         merged = merged.model_copy(update={"temperature": _DEFAULT_TEMPERATURE})
-    return ChatRequest.of(merged, messages, response_model=response_model, response_schema=response_schema)
+    return ChatRequest.of(merged, messages, response_model=response_model, response_schema=None, on_cut=on_cut)
+
+
+async def _filled(
+    context: LLMCallContext,
+    filled: FilledPrompt,
+    *,
+    user_content: str | None,
+    response_model: type[BaseModel] | None = None,
+) -> tuple[str, Answered]:
+    """*context*'s own template, filled: its line keeps the fields sent and what each panel weighed."""
+    template = filled.compose(context.template)
+    return await _asked(
+        _messages(template, user_content),
+        response_model=response_model,
+        on_cut=filled.on_cut,
+        context=context,
+        injection_chars={name: len(text) for name, text in filled.rendered.items() if text},
+        trace_meta={"template_name": context.node, "template_fields": template.prompt_fields()},
+    )
 
 
 async def _asked(
@@ -207,7 +226,7 @@ async def _asked(
     injection_chars: dict[str, int],
     trace_meta: dict[str, Any] | None = None,
     response_model: type[BaseModel] | None = None,
-    response_schema: dict[str, Any] | None = None,
+    on_cut: str | None = None,
 ) -> tuple[str, Answered]:
     node = context.node
     _reply_kind(response_model)
@@ -217,7 +236,7 @@ async def _asked(
         label=node,
         provider=provider,
         merged=merged,
-        request=_request(merged, messages, response_model, response_schema),
+        request=_request(merged, messages, response_model, on_cut),
         context=context,
         injection_chars=injection_chars,
         started=time.monotonic(),
@@ -260,23 +279,10 @@ async def call_bound(
 
 
 async def answer[M: BaseModel](
-    context: LLMCallContext,
-    reply: type[M],
-    filled: FilledPrompt,
-    *,
-    response_schema: dict[str, Any] | None = None,
-    user_content: str | None = None,
+    context: LLMCallContext, reply: type[M], filled: FilledPrompt, *, user_content: str | None = None
 ) -> tuple[Replied[M], int]:
     """With its schema repairs; every fault is one `ReplyParseError`, a reply its kind refuses included."""
-    template = filled.compose(context.template)
-    call_id, answered = await _asked(
-        _messages(template, user_content),
-        response_model=reply,
-        response_schema=response_schema,
-        context=context,
-        injection_chars={name: len(text) for name, text in filled.rendered.items() if text},
-        trace_meta={"template_name": context.node, "template_fields": template.prompt_fields()},
-    )
+    call_id, answered = await _filled(context, filled, user_content=user_content, response_model=reply)
     # The cache bound the reply to *reply* before it kept or replayed it.
     bound = Replied(cast(M, answered.reply), call_id, context.node)
     return bound, len(answered.response.schema_repair_errors)

@@ -32,7 +32,7 @@ from promptpotter.application.optimizer_contract import (
 from promptpotter.application.origin import checkin_plan, noise_floor, origin_gate
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import panel_gate_tripped, standing_tripped
-from promptpotter.application.runner.measure import measure_population, measure_targets
+from promptpotter.application.runner.measure import measure_population
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.application.session import Session
 from promptpotter.domain.arms import ArmState, Measured, Proposal, gene_sources, joined_items, leaves_reading
@@ -48,7 +48,7 @@ from promptpotter.domain.phases import CampaignPhase, PauseCause, StopReason
 from promptpotter.domain.pipeline_schema import INITIAL_POPULATION
 from promptpotter.domain.records.decision import PanelCoverage, PanelGatePass, decision
 from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, GeneSourcesRecord
-from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord, RoundTargetsRecord
+from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord
 from promptpotter.domain.records.run_phase import ArmsGate, PhaseRecord, Running, RunPhaseRecord
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.round import Election, Round, RoundRows
@@ -58,7 +58,6 @@ from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.stop import RunEnd, StopLoop
 from promptpotter.infrastructure.heartbeat import CallBeat, heartbeat
 from promptpotter.infrastructure.ledger import append_record
-from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.io import Listening
 from promptpotter.infrastructure.store.read_model import closing_audit, round_audits
 from promptpotter.shared.errors import SendRefusedError, fault_said
@@ -556,15 +555,11 @@ async def execute_round(cycle: Cycle, round_num: int) -> RoundWalked:
     result = await _crowned(ctx, measured, selection)
     # δ folds after the election, which read the race's ruler: the round's cells reach the next draw.
     cycle.difficulty.fold(result)
-    targets_cut = None
-    if rounds_end(cycle, round_num) is None:
-        on_targets, targets_cut = await measure_targets(cycle, result)
-        result = cycle.lay(result.model_copy(update={"on_targets": on_targets}))
     if (controller := plan.controller) is not None:
         rule = controller.bank_round(BenchContext(ctx, controller), result)
         result = result.model_copy(update={"controller_rule": rule})
     closed = await close_round(cycle, result, round_num, cycle.session)
-    return RoundWalked(ctx, closed, measured.cut or targets_cut)
+    return RoundWalked(ctx, closed, measured.cut)
 
 
 async def _verify_saturation(cycle: Cycle, closed: Round) -> None:
@@ -590,15 +585,13 @@ def flush_pending_decisions(cycle: Cycle) -> None:
 
 
 def closing_round(cycle: Cycle, stood: Round) -> ClosingRound:
-    """The closing round beside its line's audits, a fork's below its cut included, and the campaign's framing."""
+    """The closing round beside its line's audits, a fork's below its cut included."""
     line = [*(rr for rr in cycle.rounds if rr.round < stood.round), stood]
     cycle_dir = cycle.session.store.campaigns.cycle_dir(cycle.session.hop)
     audits = round_audits(cycle_dir, [rr.round for rr in line])
     if stood.at_offset is None:
         audits[-1] = closing_audit(cycle_dir, stood.round)
-    return ClosingRound(
-        round=stood, line=line, audits=audits, line_reads=line_reads(cycle.session), framing=cycle.session.framing
-    )
+    return ClosingRound(round=stood, line=line, audits=audits, line_reads=line_reads(cycle.session))
 
 
 async def close_round(cycle: Cycle, round_result: Round, round_num: int, session: Session) -> Round:
@@ -612,22 +605,6 @@ async def close_round(cycle: Cycle, round_result: Round, round_num: int, session
     # Before the close it reads beside: a series no close stands on is read by nothing.
     at = append_record(line_series(closing, cycle.rounds, cycle.difficulty), close)
     return cycle.lay(closing.model_copy(update={"at_offset": at}))
-
-
-async def ask_left_targets(cycle: Cycle) -> StopLoop | None:
-    """The targets the line's last round left unasked, as no round was to come (`rounds_end`): asked once one opens
-    after all, whose critique reads them, and stated in the round they are of. Its budget's cut, where that ends it."""
-    held = cycle.rounds[-1]
-    if held.at_offset is None:
-        return None
-    with scoped(round=held.round):
-        on_targets, cut = await measure_targets(cycle, held)
-        if on_targets:
-            asked = held.model_copy(update={"on_targets": held.on_targets | on_targets})
-            facts = cycle.session.optimizer.round_facts(closing_round(cycle, asked))
-            read = RoundTargetsRecord(round=held.round, on_targets=asked.on_targets, optimizer_facts=facts)
-            cycle.lay(asked.model_copy(update={"optimizer_facts": facts, "at_offset": append_record(read)}))
-    return cut
 
 
 async def post_round(cycle: Cycle, walked: RoundWalked) -> None:

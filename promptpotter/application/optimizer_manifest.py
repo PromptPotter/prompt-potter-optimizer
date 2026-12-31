@@ -356,8 +356,6 @@ class ManifestSelection:
     # Validated once, at selection: each llm node's call as sent (`finished_call`), and each member's knobs.
     node_configs: Mapping[str, NodeCall]
     node_knobs: Mapping[str, StrictModel]
-    # Each llm node's outer levers as laid (an L4 cell's, `spawn.py::arm_edit`), refused at selection where unusable.
-    node_levers: Mapping[str, Mapping[str, Any]]
     # Each llm node's keys its manifest config leaves to `optimization.call_target`.
     called: Mapping[str, tuple[str, ...]]
     # Every manifest directory it resolved from: its own, then what a switch extends and swaps from.
@@ -558,12 +556,12 @@ class ManifestSelection:
 
     def lever_schemas(self, node: str) -> dict[str, dict[str, Any]]:
         """Each lever *node*'s row declares, what an outer run may write there beyond its prompt, by its wire schema:
-        a knob's its model's field under its row's menu (`_on_menu`), the `default` what this selection runs, any other
-        key's its member's or its call's (`_stated_levers`). The one read: what is served is what `refuse_off_lever`
-        holds an arm to."""
+        a knob's its model's field under its row's menu (`_on_menu`), the `default` what this selection runs, or the
+        model its call runs on (`_model_lever`). The one read: what is served is what `refuse_off_lever` holds an arm
+        to."""
         if not (keys := _lever_keys(self.manifest, node)):
             return {}
-        stated, knobs = _stated_levers(self, node), self.knobs(node)
+        stated, knobs = _model_lever(self, node), self.knobs(node)
         fields, menus = _knob_fields(self.member(node)), _menus(self.manifest, node)
         runs = knobs.model_dump(mode="json")
         return {
@@ -588,17 +586,13 @@ class ManifestSelection:
                 raise REFUSED_BY[author](f"{node}: {refused}", code="optimizer_overlay", details={"refused": refused})
 
     def declared_levers(self, node: str) -> dict[str, Any]:
-        """Each lever *node*'s row declares at the value this selection runs; one its member resolves away is unsaid."""
+        """Each lever *node*'s row declares at the value this selection runs."""
         if not (keys := _lever_keys(self.manifest, node)):
             return {}
-        runs = self.knobs(node).model_dump(mode="json") | self.levers(node)
+        runs = self.knobs(node).model_dump(mode="json")
         if (call := self.node_configs.get(node)) is not None:
             runs["model"] = call.model
-        return {k: runs[k] for k in keys if k in runs}
-
-    def levers(self, node: str) -> dict[str, Any]:
-        """*node*'s laid levers as its member resolves them, the one form every render reads."""
-        return {} if (laid := self.node_levers.get(node)) is None else self.member(node).resolved_levers(laid)
+        return {k: runs[k] for k in keys}
 
     def prompt_hashes(self) -> dict[str, str]:
         """Under the bound L4 edit; a resume diverges at the first round whose banked stamp differs."""
@@ -609,7 +603,8 @@ class ManifestSelection:
             hashes[node] = stable_hash(
                 [
                     None if prompt is None else prompt.prompt_fields(),
-                    self.levers(node),
+                    # A fixed part of the key: without it every optimizer's banked runs would read as another's.
+                    {},
                     self.resolved_schemas.get(schema_key) if schema_key else None,
                     config.model_dump(include=set(CALL_CONFIG_KEYS)),
                 ]
@@ -757,13 +752,12 @@ def _knob_fields(member: NodeMember) -> dict[str, dict[str, Any]]:
     }
 
 
-def _stated_levers(selected: ManifestSelection, node: str) -> dict[str, dict[str, Any]]:
-    """Each key of *node* that can be a lever and is no knob: what its member renders, and the model an llm row calls,
-    whose menu is the outer campaign's."""
+def _model_lever(selected: ManifestSelection, node: str) -> dict[str, dict[str, Any]]:
+    """The one lever that is no knob: the model an llm row calls, whose menu is the outer campaign's."""
     if (call := selected.node_configs.get(node)) is None:
-        return dict(selected.member(node).lever_schemas)
+        return {}
     said = {"type": "string", "description": "The model this step of the optimizer runs on.", "default": call.model}
-    return {**selected.member(node).lever_schemas, "model": said}
+    return {"model": said}
 
 
 def running_prompt(node: str, config: NodeCall, manifest: PipelineManifest) -> OptimizerPromptTemplate:
@@ -794,12 +788,12 @@ def _refuse_unknown_main(selected: ManifestSelection) -> None:
 
 
 def _refuse_undeclarable_levers(selected: ManifestSelection) -> None:
-    """A lever is a knob of its row's member, a key it renders or its model: never the measurement's, nor a pool's; a
+    """A lever is a knob of its row's member or its model: never the measurement's, nor a pool's; a
     menu narrows a knob, so it is read here once (`lever_schemas`), an unusable value refused at load."""
     pools = {initializer.name for initializer in selected.plan.initializers}
     for node in selected.manifest.nodes:
         member = selected.node_members.get(node)
-        held = {} if member is None or node in pools else {**_knob_fields(member), **_stated_levers(selected, node)}
+        held = {} if member is None or node in pools else {**_knob_fields(member), **_model_lever(selected, node)}
         if strays := [key for key in _lever_keys(selected.manifest, node) if key not in held]:
             raise ValueError(
                 f"optimizer {selected.name!r} declares {strays} levers of row {node!r}, which holds {sorted(held)}."
@@ -1024,24 +1018,12 @@ def _select(
     schema = _carrying_knobs(parsed, manifest, members)
     # NOW, never mid-round: a bad overlay or an llm node naming no model stops the run before it spends.
     llm = schema.declared_llm_nodes
-    stated = _llm_members(members)
-    levers = {n.name: stated[n.name].lever_schemas for n in llm if n.name in stated}
     node_configs = {
         n.name: checked_call(
-            f"optimizer {name!r}",
-            n.name,
-            n.current_config,
-            knobs=[*members[n.name].knobs.model_fields, *levers.get(n.name, ())],
+            f"optimizer {name!r}", n.name, n.current_config, knobs=[*members[n.name].knobs.model_fields]
         )
         for n in llm
     }
-    laid_by = {n.name: n.current_config.laid_keys().items() for n in llm}
-    node_levers = {
-        n: laid for n, keys in laid_by.items() if (laid := {k: v for k, v in keys if k in levers.get(n, ())})
-    }
-    # One rule with an unknown key's: a lever no render can apply is refused, never dropped.
-    if refused := [f"{node}: {why}" for node, laid in node_levers.items() for why in stated[node].lever_refusals(laid)]:
-        raise ValueError("; ".join(refused))
     node_knobs = {
         n.name: _knobs(members[n.name], n.kind, n.current_config.laid_keys())
         for n in schema.declared_nodes
@@ -1058,7 +1040,6 @@ def _select(
         node_members=members,
         node_configs=node_configs,
         node_knobs=node_knobs,
-        node_levers=node_levers,
         called={
             n.name: keys
             for n in llm
@@ -1302,29 +1283,6 @@ def checkin_template(root: Root) -> OptimizerPromptTemplate:
             FileKind.OPTIMIZER_PROMPT, path=str(_checkin_file(root)), reason=unknown_slots_said(CHECKIN_NODE, unknown)
         )
     return template
-
-
-def resolved_overrides(
-    inner: ManifestSelection, edits: Mapping[str, Mapping[str, Any]], *, author: InputAuthor
-) -> dict[str, dict[str, Any]]:
-    """The identity `inner_campaign_id` hashes, each node's edit as *inner* resolves it: a knob as laid, a key its
-    member renders as that member resolves it, dropped at its floor, so declarations rendering ONE prompt hash
-    alike. A member's raise, whatever its type, is *author*'s refusal."""
-    nodes: dict[str, dict[str, Any]] = {}
-    for node, raw in edits.items():
-        member = inner.node_members.get(node)
-        held = {} if member is None else member.lever_schemas
-        try:
-            levers = {} if member is None else member.resolved_levers(raw)
-        except Exception as exc:
-            refused = {"refused": f"{type(exc).__name__}: {exc}"}
-            raise REFUSED_BY[author](
-                f"{node}: {refused['refused']}", code="optimizer_overlay", details=refused
-            ) from exc
-        resolved = {k: v for k, v in raw.items() if k not in held} | levers
-        if resolved:
-            nodes[node] = resolved
-    return nodes
 
 
 def base_optimizer_template(inner: ManifestSelection, name: str) -> OptimizerPromptTemplate:

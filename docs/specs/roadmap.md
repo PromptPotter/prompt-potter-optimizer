@@ -58,8 +58,8 @@ setting, not an optimizer axis; a reorder re-keys every cell) · the host assist
 
 **Kept on the operator's word** (2026-11-12; a survey proposes none of them again): the n8n and
 dbllmbench connectors; the grounding and simpleqa judges; SealQA (a Harbor source recipe);
-`goal.right`, the share right a run stops at; `schema_field_rename`; the three recombination routes
-(left to M13); archive and unarchive; the visits and the daily digest; the account trail; the Telegram
+`goal.right`, the share right a run stops at; the two recombination routes, L2's crossing and the drawn
+one (left to M13); archive and unarchive; the visits and the daily digest; the account trail; the Telegram
 admin bot.
 
 ### The order
@@ -342,10 +342,6 @@ round.
 
 **Leads** (moved from the debt ledger, 2026-12-11; each enters it again only under a named root):
 
-- **Does asking each surviving edit its own questions pay for itself?** (operator, 2026-12-28: what counts is how much gets optimized
-  per cost.) The pass (`runner/measure.py`, `TARGETS_ASKED` 2) costs 5.3 to 5.5% more answers (14 paid runs). Measure: the same datasets
-  with and without it, by gain per dollar. "Without" is the critique not shown those answers, or the code before
-  the pass. Read so far, together with L2's new task: two draws on 14 seats, no harm and no gain shown (−0.4 ± 3.4, −1.9 ± 2.6 points).
 - **The warm gate counts no se_δ**: θ now reads each δ under its SE (`DeltaRuler.entries`), but the
   young-ruler joint MAP still shrinks δ̂ inward (slope 0.30 at 3 individuals per cell) and the warm
   gate warms on row counts alone. Root: δ by MML, or the warm gate reads se_δ. **Rides with:** readings' successor.
@@ -394,8 +390,8 @@ What is true of L4 is [`../concepts/l4.md`](../concepts/l4.md)'s. Owed:
      as the outer origin.
    - **Then L4 unfreezes structure, one switch at a time:** the keep rule, the selector, the race, the minibatch
      size. Each becomes an outer lever until L4 searches potter's full space rather than NPO's. A manifest row
-     declares its levers (`optimizer.param_keys`), a knob or a key its member renders
-     (`application/optimizer_contract.py::NodeMember.lever_schemas`); potter's election and race rows declare theirs.
+     declares its levers (`optimizer.param_keys`), each a knob of its member
+     (`application/optimizer_contract.py::NodeMember.knobs`); potter's election and race rows declare theirs.
      Owed first: a lever on spend, since a run's cost counts in L4's score, and a served reading of how far a candidate
      overlaps the gold answers, before any paid comparison of curated and raw transcripts.
 
@@ -413,7 +409,7 @@ set of one entry kind (`individual` · `block` · `shot`) that nodes draw from, 
 a **variation node** turns parents and pool entries into arms. Owed, in
 order: (1) `mix` on the opening node, a knob, then the mode head-to-head (PAID), matched on USD and
 cells, with a fresh individual as donor separating recombination from macro-mutation; (2) L4 reach,
-`mix` as a lever (`application/optimizer_contract.py::NodeMember.lever_schemas`, declared by a
+`mix` as a lever (`application/optimizer_contract.py::NodeMember.knobs`, declared by a
 manifest row's `optimizer.param_keys`), the instrument never; (3) a pool fed while a campaign runs, its writers declared, a write a record at a round boundary,
 a controlled arm taking none; (4) parent and survivor rules past `tournament`, ranked on θ alone, and the
 paper compositions (EvoPrompt, PhaseEvo, GEPA's merge). **A block set is a

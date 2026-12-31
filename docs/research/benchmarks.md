@@ -83,7 +83,8 @@ without trial. An agent episode is a measured cell and an LLM-judge grade a bank
 *boundary* rejection there no longer holds.
 
 **What the roster decided.**
-- Every optimizer runs `deepseek/deepseek-v4.1-flash-1214` without thinking (operator, 2026-12-26), after
+- Every optimizer runs `deepseek/deepseek-v4.1-flash-1214` without thinking (operator, 2026-12-26), but potter's
+  `l1_generate`, which thinks since it writes the instruction whole; the readings below are from before. It came after
   `minimax/minimax-m3.1-flash` (jl-optmodel-1, 2026-10-30: 2.6 s a call vs `qwen3.7-flash @ medium` 55 s, the lift not
   separated). Potter, 51 runs each on 17 (set, answering model) pairs, DeepSeek minus MiniMax in points ± standard error
   over the pairs: held-out end −0.9 ± 1.1, mean gain over the first five rounds −2.0 ± 1.3, over the first 1.5 cents

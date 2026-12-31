@@ -2,7 +2,7 @@
 
 import functools
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable
 from typing import Annotated, Any, ClassVar, Literal, NamedTuple, Self, Union, cast
 
 from pydantic import (
@@ -83,14 +83,6 @@ _ONE_SCRIPT = on_arrival(_one_script)
 _PROSE = on_arrival(_free_of_markup)
 
 
-def _one_script_values(value: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    for fields in value.values():
-        for text in fields.values():
-            if isinstance(text, str):
-                _one_script(text)
-    return value
-
-
 def _truncate_marked(max_len: int) -> Callable[[Any], Any]:
     """The marker is VISIBLE: a silent mid-quote cut reads downstream as a complete-but-wrong steer."""
 
@@ -103,77 +95,6 @@ CLUSTER_MECHANISM_MAX = 60
 # A cluster is a MECHANISM, and one row shows no mechanism: the next generator rewrites around that row.
 CLUSTER_ROWS_MIN = 2
 CLUSTERS_MAX = 8
-
-
-class VariantEvidenceGrounding(OptimizerResponseModel):
-    """`validators.py::l1_evidence_grounding` reads the quote in the row's own entry or a panel header, else in one panel line."""
-
-    row: WireInt | None = Field(
-        default=None, description="The `[#id]` of the row whose entry holds the quote; null for a line naming no row."
-    )
-    # Never truncated: the check reads it whole.
-    citation: str = Field(
-        description=(
-            "A verbatim run of words from ONE line of that entry, its id left out; `…` stands "
-            "where you skip words or where the panel cut the line."
-        )
-    )
-
-
-# Keyed by the pipeline's nodes, so `l1_wire_schema.py` states each field per pipeline.
-_PER_PIPELINE: dict[str, Any] = {"type": "object", "properties": {}, "additionalProperties": False}
-
-EditOp = Literal["replace", "insert_after", "delete"]
-
-
-class L1Edit(OptimizerResponseModel):
-    # Loose at the parse boundary: `l1_wire_schema.py` closes it on the open prompt fields.
-    at: str
-    op: EditOp
-    anchor: str = Field(description="A verbatim span the field's CURRENT text holds once; empty for the whole field.")
-    text: Annotated[str, _ONE_SCRIPT] = Field(description="The new text; empty for delete.")
-
-
-class L1Variant(OptimizerResponseModel):
-    """Node keys stay loose so a backend-specific node name never fails the parse; a no-op variant parses beside one that edits, and `validators.py::detect_invariants` drops that arm alone."""
-
-    # Field order is GENERATION order; optional at the PARSE boundary only, REQUIRED on the wire (`l1_wire_schema.py`).
-    evidence_grounding: VariantEvidenceGrounding | None = None
-    # The child's `changes_description`: decided before the edits, it can only state what they carry.
-    mechanism: Annotated[str, BeforeValidator(_truncate_marked(MECHANISM_LENGTH.cut)), _ONE_SCRIPT, _PROSE] = Field(
-        description=(
-            "The change this variant makes, FIRST, then the failure mechanism it tests, in at most "
-            f"{MECHANISM_LENGTH.words} words."
-        )
-    )
-    # Rows, never a label: a name is coined freely, an id is checked against the prompt.
-    targets_rows: Annotated[list[int], Names(Shown.ROWS)] = Field(
-        default_factory=list,
-        json_schema_extra={"minItems": CLUSTER_ROWS_MIN},
-        description="The rows this edit must hold for, by their `[#id]` marks — at least two.",
-    )
-    # A field left unedited is no key, so nothing restates the parent.
-    edits: Annotated[list[L1Edit], Names(Shown.PROMPT)] = Field(default_factory=list)
-    pipeline_overlay: Annotated[
-        dict[str, dict[str, Any]],
-        WithJsonSchema(_PER_PIPELINE),
-        on_arrival(_one_script_values),
-        Names(Shown.PARAMS, optional=True),
-    ] = Field(
-        default_factory=dict,
-        description=(
-            "Nested {node: {param: value}} — scalar backend tunables and "
-            "`output_schema_descriptions.<path>` prose, each a param under ITS NODE, NEVER a "
-            "top-level key beside the nodes. Scalar params (temperature, tokens, effort) are a "
-            "last resort: at most one, and only where a panel or a runtime failure points there. "
-            "One set to the value it already runs at is no change."
-        ),
-    )
-    shots: Annotated[dict[str, list[int]], WithJsonSchema(_PER_PIPELINE), Names(Shown.SHOTS, optional=True)] = Field(
-        default_factory=dict,
-        description="Per prompt node, the shots it runs with: demo-pool ids from the DEMO POOL "
-        "panel, in order. Replaces that node's list; null keeps it.",
-    )
 
 
 class L1Recombination(OptimizerResponseModel):
@@ -193,53 +114,10 @@ class L1Recombination(OptimizerResponseModel):
     ] = Field(description=f"What the child takes and why, in at most {MECHANISM_LENGTH.words} words.")
 
 
-class L1GenerateOutput(OptimizerResponseModel):
-    variants: list[L1Variant]
-    recombinations: list[L1Recombination] = Field(default_factory=list)
-
-
-L1_REPLY_KIND = "potter.l1_generate"
-# Every call's per-call class (`build_l1_response_model`) files under it.
-REPLY_KINDS.files(L1_REPLY_KIND, L1GenerateOutput)
-
-
 def rows_bound(marked: int) -> int:
     """The most rows one id list may name: every row the prompt marks, and never under the two a
     cluster needs, so the list's schema stays answerable where a round marks fewer."""
     return max(marked, CLUSTER_ROWS_MIN)
-
-
-def build_l1_response_model(
-    field_names: Mapping[str, str], *, marked: int, recombination: RecombinationOffer | None
-) -> type[L1GenerateOutput]:
-    """``populate_by_name`` stays OFF: the original key must fail, never half-apply a rename. A
-    no-op variant is `validators.py::detect_invariants`' to read, on resolved node names. A
-    ``targets_rows`` past the *marked* rows is cut to them, as the wire's ``maxItems`` states."""
-    variant = _wire_variant(tuple(sorted(field_names.items())), rows_bound(marked))
-    # `__class_getitem__` builds `list[variant]` as a VALUE; the subscript form is a type expression mypy rejects.
-    fields: dict[str, Any] = {"variants": (list.__class_getitem__(variant), ...)}
-    if recombination is not None:
-        fields["recombinations"] = _recombinations_field(recombination)
-    return create_model("L1GenerateOutput", __base__=L1GenerateOutput, **fields)
-
-
-@functools.lru_cache(maxsize=16)
-def _wire_variant(items: tuple[tuple[str, str], ...], rows: int) -> type[L1Variant]:
-    names = dict(items)
-    overrides: dict[str, Any] = {}
-    for field in {*names, "targets_rows"}:
-        info = L1Variant.model_fields[field]
-        kwargs: dict[str, Any] = {"description": info.description}
-        if (wire := names.get(field)) is not None:
-            kwargs.update(validation_alias=wire, serialization_alias=wire)
-        if info.default_factory is not None:
-            kwargs["default_factory"] = info.default_factory
-        elif not info.is_required():
-            kwargs["default"] = info.default
-        # Its own checks ride along: a renamed field is fenced as it was.
-        checks = [BeforeValidator(_truncate(rows))] if field == "targets_rows" else info.metadata
-        overrides[field] = (Annotated[info.annotation, *checks] if checks else info.annotation, Field(**kwargs))
-    return create_model("L1Variant", __base__=L1Variant, **overrides)
 
 
 class FailureCluster(OptimizerResponseModel):
@@ -367,15 +245,6 @@ class ForkProposal(OptimizerResponseModel):
         default="",
         description=f"Why this line is exhausted, and what the fork changes, in at most {CONTROL_REASON_LENGTH.words} words.",
     )
-    unlock_schema_field_rename: bool = Field(
-        False,
-        description=(
-            "Let the fork's L1 rename a field on the inner l1_generate's output schema "
-            "(it can only describe fields today). Set ONLY when the panels show the search "
-            "stalling on what a field is FOR rather than on what it says — a field whose "
-            "name misdescribes its content. Default false."
-        ),
-    )
 
 
 class StandingForkProposal(ForkProposal):
@@ -434,9 +303,7 @@ class L1Overrides(OptimizerResponseModel):
     n_variants: WireInt | None = Field(None, ge=1, description="How many variants L1 writes.")
     panels: (
         Annotated[
-            list[str],
-            WithJsonSchema(PANEL_MENU),
-            on_arrival(lambda asked: panel_set(asked, "l1_generate", L1GenerateOutput)),
+            list[str], WithJsonSchema(PANEL_MENU), on_arrival(lambda asked: panel_set(asked, "l1_generate", None))
         ]
         | None
     ) = Field(None, description="Every panel L1 reads from now on: one left out is taken away.")
@@ -591,7 +458,7 @@ class L3PlanOutput(OptimizerResponseModel):
         description=(
             "The strategy L1, L2 and L3 read until the next replan. Say what L2 and L1 "
             "should DO — L2 tells L1 where its edits are alike or aimed at no failure, and moves which "
-            "panels it sees and how wide it explores; L1 rewrites the target prompt's fields. A plan written in the solver's "
+            "panels it sees and how wide it explores; L1 writes the target prompt's instruction new. A plan written in the solver's "
             "vocabulary instructs neither, and rides every downstream call regardless."
         )
     )
@@ -627,7 +494,7 @@ REPLY_KINDS.files("potter.l3_plan", L3PlanReply, request=L3PlanOutput)
 # At import, not in a test: a model on plain `StrictModel` typechecks and passes the drift gate.
 _leaky = sorted(
     title
-    for _model in (L1GenerateOutput, L1CritiqueOutput, L2ContextOutput, L3PlanOutput)
+    for _model in (L1CritiqueOutput, L2ContextOutput, L3PlanOutput)
     for _schema in (_model.model_json_schema(),)
     for block in (_schema, *(_schema.get("$defs") or {}).values())
     if block.get("description") and (title := str(block.get("title", _model.__name__)))
@@ -641,8 +508,8 @@ if _leaky:
     )
 del _leaky
 
-# The wires the builders above emit at their smallest offer, none with an array unbounded (`l1_wire_schema.py` holds
-# L1's): a list with no `maxItems` is one a decoder may run to `max_tokens`.
+# The wires the builders above emit at their smallest offer, none with an array unbounded: a list with no `maxItems` is
+# one a decoder may run to `max_tokens`.
 _one_locus = RecombinationOffer(children=1, mains=("a",), labels=("b",), loci=("f",))
 _open = [
     f"{name}{at}"

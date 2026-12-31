@@ -16,7 +16,7 @@ _INNER = "justlogic/d234"
 
 def test_the_inner_campaign_id_separates_candidates_and_cells() -> None:
     root = fact_root()
-    potter, capo = (select_optimizer(bench_choice(root, name), root) for name in ("potter", "capo"))
+    capo = select_optimizer(bench_choice(root, "capo"), root)
     c1 = {"l1_generate": {"instruction": "widen the axes"}}
     c2 = {"l1_generate": {"instruction": "narrow the axes"}}
     mutated = {"capo_mutate": {"instruction": "Rephrase [{{instruction}}] to {{task_description}}."}}
@@ -24,13 +24,13 @@ def test_the_inner_campaign_id_separates_candidates_and_cells() -> None:
     k, j = Seat(id="k"), Seat(id="j", run_seed=1)
     # Each row: two inner campaigns that must never merge, their measurements banked under one id with no error.
     for what, one, other in (
-        ("two candidates differing in one override field", (k, c1, potter), (k, c2, potter)),
-        ("a candidate and the floor arm", (k, c1, potter), (k, {}, potter)),
-        ("two optimizers' arms", (k, {}, potter), (k, mutated, capo)),
-        ("a refused panel set and the floor arm", (k, breaching, potter), (k, {}, potter)),
-        ("two cells under one candidate", (k, c1, potter), (j, c1, potter)),
+        ("two candidates differing in one override field", (k, c1), (k, c2)),
+        ("a candidate and the floor arm", (k, c1), (k, {})),
+        ("two optimizers' arms", (k, c1), (k, mutated)),
+        ("a refused panel set and the floor arm", (k, breaching), (k, {})),
+        ("two cells under one candidate", (k, c1), (j, c1)),
     ):
-        ids = [inner_campaign_id(_INNER, s, arm_edit(e, InputAuthor.OPTIMIZER), sel) for s, e, sel in (one, other)]
+        ids = [inner_campaign_id(_INNER, s, arm_edit(e, InputAuthor.OPTIMIZER)) for s, e in (one, other)]
         assert ids[0] != ids[1], f"{what} share one inner campaign"
     config = defaults_config(root)
     rewalked = capo.manifest.model_copy(update={"initial_population_walks": "alone"})

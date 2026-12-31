@@ -6,14 +6,7 @@ from promptpotter.application.bench.cycle import Cycle
 from promptpotter.application.origin import origin_gate
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import RUN_ENDS, budget_stop, kept_end, run_end
-from promptpotter.application.runner.round import (
-    ask_left_targets,
-    execute_round,
-    post_round,
-    round_context,
-    rounds_end,
-    run_init,
-)
+from promptpotter.application.runner.round import execute_round, post_round, round_context, rounds_end, run_init
 from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.phases import StopReason
 from promptpotter.domain.records.rounds import RoundEnteredRecord
@@ -30,8 +23,6 @@ async def enter_round(cycle: Cycle, round_num: int) -> RunEnd | None:
     """One round entered, walked and closed: its cut, ceiling or raise read in its own scope."""
     with scoped(round=round_num):
         try:
-            if (cut := await ask_left_targets(cycle)) is not None:
-                return run_end(cut)
             append_record(RoundEnteredRecord(round=round_num))
             walked = await execute_round(cycle, round_num)
             await post_round(cycle, walked)

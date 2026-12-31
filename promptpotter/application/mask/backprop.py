@@ -35,11 +35,11 @@ def _lineages(spine: list[SpineCycle]) -> dict[NodeKey, list[NodeKey]]:
 
 
 def select_branch_round(
-    spine: list[SpineCycle], *, cycle_id: str, current_round: int, origin_id: str, changing: bool
+    spine: list[SpineCycle], *, cycle_id: str, current_round: int, origin_id: str
 ) -> int | ForkDecline:
     """The node a fork stands on (current or an ancestor, in this cycle's coordinates), else why none may:
-    never on an arm that may not lead (`is_leader_eligible`). A change-less fork stands only on a promoted
-    individual the line does not stand on now, else it replays."""
+    never on an arm that may not lead (`is_leader_eligible`), and only on a promoted individual the line does
+    not stand on now, else it replays."""
     lineages = _lineages(spine)
     levels = {(c.cycle_id, rnd): level for c in spine for rnd, level in c.level_by_round.items()}
     # Each over the subtree rooted at its node, across every fork.
@@ -61,7 +61,7 @@ def select_branch_round(
     valued = [a for a in levelled if is_leader_eligible(picks[a])]
     if not valued:
         return ForkDecline.ONLY_CUT
-    candidates = [a for a in valued if changing or picks[a].individual.id not in stale]
+    candidates = [a for a in valued if picks[a].individual.id not in stale]
     if not candidates:
         return ForkDecline.NOTHING_NEW
 

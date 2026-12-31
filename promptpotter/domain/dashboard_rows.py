@@ -13,7 +13,7 @@ from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.failures import ValidationFailure
 from promptpotter.domain.l4.proxies import PanelPrecision
 from promptpotter.domain.money_text import counted_tokens_text, counted_usd_text, meter_text, usd_text
-from promptpotter.domain.opt_search_point import EvidenceGrounding, NodePrompt
+from promptpotter.domain.opt_search_point import NodePrompt
 from promptpotter.domain.paired_reading import ArmName, Estimate, PairedReading, ReadingState
 from promptpotter.domain.phase_acts import RowsRan
 from promptpotter.domain.phases import RUN_PHASE_INFO, RunState, stop_mark
@@ -115,7 +115,6 @@ class ServedArm(FrozenModel):
         default=None, description="Each node's resolved config; null until the candidate is resolved."
     )
     validation_failures: list[ValidationFailure] = Field(default_factory=list)
-    evidence_grounding: EvidenceGrounding | None = None
     built_from: list[ReplyItem] = Field(
         description="The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did."
     )
@@ -133,7 +132,6 @@ class ServedArm(FrozenModel):
             reading=reading,
             rank=rank,
             prompts=arm.individual.prompts,
-            evidence_grounding=arm.individual.lineage.evidence_grounding,
             resolved_params=None if resolved is None else resolved.laid_nodes,
             validation_failures=arm.validation_failures,
             built_from=arm.built_from,

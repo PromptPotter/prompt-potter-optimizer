@@ -10,11 +10,11 @@
   </picture>
 </p>
 
-Each generation an LLM mutates the parent into a small population; every individual walks the same samples, and at each checkpoint they share a posterior asks *what is the probability this candidate ends up the round's best?* Below the threshold, measurement stops; the survivor breeds the next generation.
+Each generation an LLM writes a new version of the parent, or several (the picture shows three); every individual walks the same samples, and at each checkpoint they share a posterior asks *what is the probability this candidate ends up the round's best?* Below the threshold, measurement stops; the survivor breeds the next generation.
 
 ## Setting
 
-*N* individuals a round (default 5), each measured on a shared query set **Q** of size *K* (potter's `adaptive_queue.sp_budget_round`), per-sample score in `[0, 1]`, mean fitness. *N* × *K* backend calls dominate wall clock; the population is pre-enumerated, so the job is comparison, not search. The model (Rasch θ/δ, graded response, `√φ`) and the **round order** are [`verdict-resolution.md`](verdict-resolution.md)'s; the one property used here is that the order is *shared, never re-ranked per candidate*.
+*N* individuals a round (one as shipped, `l1_generate.n_variants`), each measured on a shared query set **Q** of size *K* (potter's `adaptive_queue.sp_budget_round`), per-sample score in `[0, 1]`, mean fitness. *N* × *K* backend calls dominate wall clock; the population is pre-enumerated, so the job is comparison, not search. The model (Rasch θ/δ, graded response, `√φ`) and the **round order** are [`verdict-resolution.md`](verdict-resolution.md)'s; the one property used here is that the order is *shared, never re-ranked per candidate*.
 
 ## Why the comparison has to be paired
 
@@ -108,9 +108,9 @@ the stops it cuts, each survivor's row order and the calls it sends). Under `row
 takes the rows an answer tells θ most about: the Fisher information a²p(1−p) (`rasch.py::most_informative`)
 summed over the survivors, each at its θ in PoBB's last fit, the adopted's until one fits; a tie keeps the
 sampler's order. The adopted walks the round's whole draw whatever the arms take, and that walk is its
-round reading (`optimizer_contract.py::Selector.adopted_cells`); the next round's proposer reads the line parent's own cells (its critique's misses, the failing
-samples it is shown), so a round whose arms were all cut, or that walked none, still hands its
-proposer fresh evidence.
+round reading (`optimizer_contract.py::Selector.adopted_cells`); the next round's writer reads what its parent got wrong and every question set aside or
+already raced, with the right answers, so a round whose arms were all cut, or that walked none, still hands it
+fresh evidence.
 
 **The press bounds every call a run has out** (`turns.py::_ScoringPhase.may_send`), one while nothing is pressed, inside
 the connector's ceiling, the machine's room and the money left. Calls a decision sent go first, in read order; **past
@@ -119,15 +119,15 @@ race's cut wastes at most the press.
 
 ## What a race in step is worth
 
-Potter ships a block of the larger of `elimination_n_min` and a tenth of the draw, and ε 0.05. Replayed at the
-shipped size (20 rows, 5 arms, 57 recorded draws; 2026-12-24), a race that decided on every returned answer gained
-nothing: 3.00 against 3.04 points of true lift a round, at 86% against 87% of an unraced round's cells. In step,
+Potter ships a block of the larger of `elimination_n_min` and a tenth of the draw. The reading below is from before a
+round had one candidate: ε 0.05, 20 rows, 5 arms, 57 recorded draws (2026-12-24). A race that decided on every
+returned answer gained nothing: 3.00 against 3.04 points of true lift a round, at 86% against 87% of an unraced round's cells. In step,
 ε 0.02 bought no lift either (3.01), at 95% of them. The race saves little: about 12% of an inner run's dollars,
 under a cent.
 
 ## Two regimes
 
-- **Early — high-signal.** A field member clearly behind loses its share in 3–5 queries (Wilcoxon needed ≥8 at α=0.2, being variance-agnostic).
+- **Early — high-signal.** A field member clearly behind loses its share within a few rows; the first cut can come at row 6 (`elimination_n_min`; Wilcoxon needed ≥8 at α=0.2, being variance-agnostic).
 - **Late — low-signal.** Gaps ≤0.02; near-ties share `p_best` evenly, ride to the cap, and the election picks on their paired lifts.
 
 ## Tunable knobs

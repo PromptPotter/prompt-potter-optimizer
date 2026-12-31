@@ -10,9 +10,9 @@ The pipeline can be a single LLM call or a multi-step pipeline with retrieval an
 
 Everything in this manual uses these three terms.
 
-**Campaign** — one complete optimization run. A campaign has a fixed dataset, a fixed pipeline, and a starting prompt (the origin, `C0`), or several that are read against each other. It runs until you stop it or it hits its round limit.
+**Campaign** — one complete optimization run. A campaign has a fixed dataset, a fixed pipeline, and a starting prompt (the origin, `C0`), or several that are read against each other. It runs until you stop it, it reaches its goal or a limit (rounds, money), it stops improving, or no new rows are left to compare on.
 
-**Round** — one generate-score-critique cycle inside a campaign. Each round, the optimizer proposes several candidate configurations, scores them on samples from the dataset, and runs a critique to decide what to try next. A campaign is a sequence of rounds.
+**Round** — one step of a campaign. A model reads up to 200 of your examples with their right answers, the current prompt and what it got wrong. It thinks them over and writes the instruction new. The new version then answers rows that model has not read, beside the best version so far, and the better one stays: [one round, start to end](../concepts/the-loop.md#one-round-start-to-end).
 
 **Candidate** — one proposed configuration scored during a round: a specific combination of prompt fields and pipeline parameters. The round's best candidate becomes the next parent unless the best so far beat it; the others are discarded. PromptPotter's own optimizer compares the two on the samples both answered — so a winner's raw fitness can be lower than a loser's.
 

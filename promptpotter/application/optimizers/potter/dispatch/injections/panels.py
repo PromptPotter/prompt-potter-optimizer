@@ -27,17 +27,24 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     NODE_FAILURE_RENDER_CAP,
     OLDER_MECHANISM_CAP,
     PARENT_ROWS_CHARS,
+    QUESTION_MAX,
+    QUESTIONS_CHARS,
     ROW_TEXT_CAP,
     ROW_TEXT_MIN,
+    SETTINGS_ASK,
     SHARED_OPENING_MARK,
+    SHOTS_ASK,
     TRANSCRIPT_RUN_MAX,
     TRANSCRIPT_TEXT_MAX,
     TRANSCRIPTS_CHARS,
     Item,
     rotated_by_round,
     trusted,
+    writer_words,
 )
 from promptpotter.application.optimizers.potter.dispatch.facade import PotterView, view_fact
+from promptpotter.application.optimizers.potter.dispatch.library import Shown, shows
+from promptpotter.application.optimizers.potter.dispatch.param_offers import param_offers
 from promptpotter.application.optimizers.potter.knobs import ElectionKnobs, L1CritiqueKnobs, TranscriptKnobs, crown_said
 from promptpotter.application.optimizers.potter.records import ExplorationBudget, L2Memory
 from promptpotter.application.scoring.formula.matchers import spelled_fields
@@ -66,8 +73,8 @@ def _r_escalation_panel(b: PotterView) -> list[Item]:
     budget = b.exploration_budget
     guidance = {
         ExplorationBudget.TIGHT: "build on the parent, its method open to rewrite",
-        ExplorationBudget.NORMAL: "stalling — an empty citation is permitted",
-        ExplorationBudget.WIDE: "explore freely, an empty citation permitted",
+        ExplorationBudget.NORMAL: "stalling — change what no try has changed",
+        ExplorationBudget.WIDE: "explore freely, a categorically different method included",
     }[ExplorationBudget(budget)]
     stall = f"ESCALATION: exploration_budget={budget} (L1 stall: {b.l1_stall_depth} rounds) — {guidance}"
     note = b.ctx.slice(L2Memory).standing_note(b.lineage.rounds)
@@ -166,16 +173,16 @@ def _one_block(text: str) -> str:
 
 @view_fact
 def _shared_opening(b: PotterView) -> str:
-    """The lines every query of the parent's rows opens with, where an excerpt would spend its cap on them."""
-    queries = {_one_block(r.facts.query) for r in b.parent_rows}
+    """The lines every query shown opens with, where an excerpt would spend its cap on them."""
+    queries = {_one_block(q) for q in (*(r.facts.query for r in b.parent_rows), *(s.query for s in b.target.shown))}
     opening = "\n".join(os.path.commonprefix([q.split("\n") for q in queries])) if len(queries) > 1 else ""
     return opening if len(opening) > len(SHARED_OPENING_MARK) else ""
 
 
-def _opening_said(b: PotterView, rows: Iterable[str]) -> list[Item]:
+def _opening_said(b: PotterView, rows: Iterable[str], cap: int = ROW_TEXT_CAP) -> list[Item]:
     if not any(SHARED_OPENING_MARK in row for row in rows):
         return []
-    said = _edges_at_line(_shared_opening(b), ROW_TEXT_CAP)
+    said = _edges_at_line(_shared_opening(b), cap)
     return [Item(UntrustedText(f"EVERY QUERY OPENS THE SAME, where {SHARED_OPENING_MARK} stands:\n{said}"))]
 
 
@@ -421,25 +428,32 @@ def _lost_fields(b: PotterView) -> list[str]:
     return [k for k, _ in lost.most_common(ANSWER_FIELDS_SHOWN)]
 
 
+def _fields_said(b: PotterView, text: str, cap: int) -> str:
+    """Of an object *text*, the fields the misses lost, *cap* characters shared; empty where they lost none."""
+    fields = _lost_fields(b)
+    each = cap // max(1, len(fields))
+    return ", ".join(f"{k}={truncate(v, each)}" for k, v in spelled_fields(text, fields).items())
+
+
+def _answered(b: PotterView, r: GradedCell, cap: int) -> str:
+    return f"answered: {_fields_said(b, r.facts.predicted, cap) or _answer_read(r, cap)}"
+
+
 def _outcome(b: PotterView, r: GradedCell, cap: int, reason: int = JUDGE_REASON_CAP) -> list[str]:
     """What decides a row beside its question, an answer and its truth *cap* characters each, which the fields of an
-    object share; a verifier's row has no true answer."""
+    object share; a verifier's row has no true answer, and its reply's length is measured."""
     facts, missed = r.facts, not b.parent_rows.hit(r)
     if facts.verifier_graded:
-        pd = facts.pipeline
+        pd, reply = facts.pipeline, facts.predicted.strip()
         spent = [f"{len(pd.turns)} turns"] if pd.turns else []
         spent += [] if pd.used is None else [f"{pd.used.total / 1000:.0f}k tokens"]
-        account = [truncate(pd.outcome_note or "", MISS_NOTE_CAP), ", ".join(spent)]
+        length = f"{len(reply)} characters, {len(reply.split())} words" if reply else ""
+        account = [length, truncate(pd.outcome_note or "", MISS_NOTE_CAP), ", ".join(spent)]
         out = [f"score {r.grade.parts.get(b.parent_rows.part('fitness'))}", *_keys_missed(b, r), *filter(None, account)]
     else:
-        fields = _lost_fields(b)
-        each = cap // max(1, len(fields))
-        said, true = (
-            ", ".join(f"{k}={truncate(v, each)}" for k, v in spelled_fields(text, fields).items())
-            for text in (facts.predicted, facts.ground_truth)
-        )
-        out = [f"answered: {said or _answer_read(r, cap)}"] if missed else []
-        out += [f"true: {true or truncate(facts.ground_truth, cap)}", *_keys_missed(b, r)]
+        out = [_answered(b, r, cap)] if missed else []
+        true = _fields_said(b, facts.ground_truth, cap) or truncate(facts.ground_truth, cap)
+        out += [f"true: {true}", *_keys_missed(b, r)]
         out += truth_ranks(facts, b.pipeline_schema) if missed else []
     if missed and (readings := grader_readings(r)):
         name, label, why = readings[0]
@@ -498,8 +512,8 @@ def _tied_deltas(ordered: Sequence[tuple[float | None, GradedCell]]) -> frozense
 
 @view_fact
 def _shown_misses(b: PotterView) -> list[tuple[GradedCell, Item]]:
-    """As many as `MISS_PANEL_CHARS` holds, each at its longest; where the ruler has an order the rows keep it, tied
-    and uncarried ones after."""
+    """As many as the panel holds, each at its longest; where the ruler has an order the rows keep it, tied and
+    uncarried ones after."""
     ordered = _ordered_misses(b)
     tied = _tied_deltas(ordered)
     if not (rows := _clustered_misses(b)):
@@ -508,12 +522,37 @@ def _shown_misses(b: PotterView) -> list[tuple[GradedCell, Item]]:
         near_keys = {r.key for _, r in near}
         rest = [(d, r) for d, r in ordered if r.key not in near_keys]
         rows = [*near, *sorted(rest, key=lambda dr: (dr[0] is None, dr[0] in tied))]
-    return _held(MISS_PANEL_CHARS, ((r, _miss_row(b, r, delta, tied)) for delta, r in rows))
+    said = [(r, _miss_row(b, r, delta, tied)) for delta, r in rows]
+    return _shared_room(said, _kept_texts(b))[0] if _no_labels(b) else _held(MISS_PANEL_CHARS, said)
 
 
-def _held(chars: int, rows: Iterable[tuple[GradedCell, Item]]) -> list[tuple[GradedCell, Item]]:
+@view_fact
+def _kept_texts(b: PotterView) -> list[tuple[GradedCell, Item]]:
+    """The parent's replies a checker counted right, each with its text."""
+    at = b.ruler.position_of
+    kept = (r for r in b.parent_rows if b.parent_rows.hit(r) and r.facts.predicted.strip())
+    return [
+        (r, Item(UntrustedText(f"  [{sample_tag(at[r.key])}] {_row_line(b, r)}{_text_said(r)}"), row=at[r.key]))
+        for r in kept
+    ]
+
+
+def _text_said(r: GradedCell) -> str:
+    return f"\n    it wrote: {_edges_at_line(r.facts.predicted, TRANSCRIPT_TEXT_MAX)}"
+
+
+def _shared_room(
+    missed: list[tuple[GradedCell, Item]], right: list[tuple[GradedCell, Item]]
+) -> tuple[list[tuple[GradedCell, Item]], list[tuple[GradedCell, Item]]]:
+    """Both sides in `PARENT_ROWS_CHARS`, each owed half of it and given what the other leaves."""
+    most = [sum(len(item.text) for _, item in side) for side in (missed, right)]
+    for_missed, for_right = (PARENT_ROWS_CHARS - min(other, PARENT_ROWS_CHARS // 2) for other in reversed(most))
+    return _held(for_missed, missed), _held(for_right, right)
+
+
+def _held[T](chars: int, rows: Iterable[tuple[T, Item]]) -> list[tuple[T, Item]]:
     """The first of *rows* that *chars* hold, each whole."""
-    shown: list[tuple[GradedCell, Item]] = []
+    shown: list[tuple[T, Item]] = []
     for r, item in rows:
         if (chars := chars - len(item.text)) < 0:
             break
@@ -539,12 +578,49 @@ def _row_lines(b: PotterView) -> list[tuple[GradedCell, Item]]:
             ]
             for side in sides
         )
-        most = [sum(len(item.text) for _, item in side) for side in (missed, right)]
-        if sum(most) <= PARENT_ROWS_CHARS or cap == ROW_TEXT_MIN:
+        if sum(len(item.text) for _, item in (*missed, *right)) <= PARENT_ROWS_CHARS or cap == ROW_TEXT_MIN:
             break
         cap = max(ROW_TEXT_MIN, cap * 4 // 5)
-    for_missed, for_right = (PARENT_ROWS_CHARS - min(other, PARENT_ROWS_CHARS // 2) for other in reversed(most))
-    return [*_held(for_missed, missed), *_held(for_right, right)]
+    for_missed, for_right = _shared_room(missed, right)
+    return [*for_missed, *for_right]
+
+
+@view_fact
+def _question_lines(b: PotterView) -> list[tuple[str, Item]]:
+    """Every row the writer may read whole, by key: the parent's misses, those set aside for it, then every other the
+    line raced; as many as `QUESTIONS_CHARS` holds."""
+    at, shared, missed = b.ruler.position_of, _shared_opening(b), {r.key: r for r in _misses(b)}
+    raced = (cell for rr in b.lineage.rounds for sheet in rr.held_rows.cells.values() for cell in sheet)
+    asked = {
+        **{key: (at[key], r.facts.query, r.facts.ground_truth) for key, r in missed.items()},
+        **{s.key: (s.id, s.query, s.ground_truth or "") for s in b.target.shown},
+    }
+    for cell in raced:
+        asked.setdefault(cell.key, (at[cell.key], cell.facts.query, cell.facts.ground_truth))
+
+    def line(key: str, position: int, query: str, truth: str) -> str:
+        text = _one_block(query)
+        own = f"{SHARED_OPENING_MARK} {text.removeprefix(shared)}" if shared and text.startswith(shared) else text
+        said = f"[{sample_tag(position)}] {' '.join(truncate(own, QUESTION_MAX).split())} => {' '.join(truth.split())}"
+        if (r := missed.get(key)) is None:
+            return said
+        wrong = [_answered(b, r, ROW_TEXT_CAP), *_keys_missed(b, r), *truth_ranks(r.facts, b.pipeline_schema)]
+        return f"{said} | the current prompt {' | '.join(' '.join(w.split()) for w in wrong)}"
+
+    return _held(QUESTIONS_CHARS, ((key, Item(UntrustedText(line(key, *row)))) for key, row in asked.items()))
+
+
+def _r_training_questions(b: PotterView) -> list[Item]:
+    """One line a row: a rule is read off all of them, so none is a sample of the rest."""
+    if _no_labels(b) or not (lines := _question_lines(b)):
+        return []
+    texts = [item.text for _, item in lines]
+    header = (
+        f"TRAINING QUESTIONS ({len(texts)}, one a line: question => right answer, and what the current prompt answered "
+        "where it was wrong; where it says nothing the prompt was right or never asked):"
+    )
+    said = [*trusted(header), *_opening_said(b, texts, QUESTION_MAX), Item(UntrustedText("\n".join(texts)))]
+    return [*said, *_errored_note(b)]
 
 
 def _r_parent_rows(b: PotterView) -> list[Item]:
@@ -591,10 +667,30 @@ def critique_working(b: PotterView) -> tuple[int, dict[str, str]]:
     return chars, {slot: ask if chars else "" for slot, ask in asks.items()}
 
 
+def writer_asks(b: PotterView) -> dict[str, str]:
+    """What fills `l1_generate`'s template (`bundle.py::writer_words`)."""
+    checked = _no_labels(b)
+    first = b.lineage.parent.id == b.lineage.origin.id
+    words = writer_words(checked=checked, first=first, questions=0 if checked else len(_question_lines(b)))
+    sets = shows(b.panels, Shown.PARAMS) and bool(param_offers(b.pipeline_schema))
+    shots = shows(b.panels, Shown.SHOTS) and b.offers_shots
+    settings = (SETTINGS_ASK if sets or shots else "") + (SHOTS_ASK if shots else "")
+    fields, most = b.lineage.parent.prompt(b.written_node.name).fields, b.generate.length_budget
+    # Two thirds of `length_budget` is asked, since a text runs past what it is asked and one past the budget is
+    # refused unmeasured, either way: so the rewrite of a longer text has a least length too.
+    now, asked = sum(len(fields.get(f, "")) for f in b.written(b.written_node)), most * 2 // 3
+    length = f"At most {max(asked, now)} characters."
+    if now > most:
+        length = f"Between {now - asked} and {now + asked} characters."
+    return {**words._asdict(), "length": length, "settings": settings}
+
+
 def _miss_row(b: PotterView, r: GradedCell, delta: float | None, tied: frozenset[float]) -> Item:
     at, said = b.ruler.position_of[r.key], _run_said(b, r)
     head = f"  [{sample_tag(at)}] " + ("δ=?" if delta is None else ("δ=tied" if delta in tied else f"δ={delta:+.2f}"))
     step = "" if said is None else f" | last step: {tail(said.text, MISS_STEP_CAP)}"
+    if r.facts.verifier_graded and r.facts.predicted.strip():
+        step = _text_said(r)
     # A row whose transcript the call shows says nothing twice.
     return Item(
         UntrustedText(f"{head} | {_row_line(b, r)}{step}"),
@@ -604,11 +700,17 @@ def _miss_row(b: PotterView, r: GradedCell, delta: float | None, tied: frozenset
 
 
 def _r_failing_samples(b: PotterView) -> list[Item]:
+    """Beside the training questions, which say each miss, a checker's rows alone: with each reply its score, the
+    checks it missed and its measured length, the replies counted right after them."""
+    if not (checked := _no_labels(b)) and "training_questions" in b.panels:
+        return []
+    right = _shared_room(_shown_misses(b), _kept_texts(b))[1] if checked else []
+    kept = [*trusted("TEXTS COUNTED RIGHT, to hold the others against:"), *(i for _, i in right)] if right else []
     rows = _misses(b)
     errored = _errored(b)
     if not rows:
-        if not errored:
-            return []
+        if kept or not errored:
+            return [*kept, *(_errored_note(b) if kept else ())]
         return trusted(
             f"NOT MEASURED — {len(errored)}/{len(b.parent_rows)} "
             f"{unit_plural(b.target.measured_unit)} errored before "
@@ -651,7 +753,7 @@ def _r_failing_samples(b: PotterView) -> list[Item]:
         )
     out += _opening_said(b, (_query_excerpt(b, r, ROW_TEXT_CAP) for r in rows))
     # One row per miss, never a tally by label: a cluster is a MECHANISM, and only a row whole can show one.
-    return [*out, *(item for _, item in shown), *_errored_note(b)]
+    return [*out, *(item for _, item in shown), *kept, *_errored_note(b)]
 
 
 def _errored_note(b: PotterView) -> list[Item]:
@@ -676,8 +778,8 @@ class _Edit:
 
     @property
     def mechanism(self) -> str:
-        """L1's `mechanism`, filed as the child's `changes_description`; an arm no L1 wrote has none."""
-        return self.candidate.changes_description or "no mechanism stated"
+        """L1's `<change>` line, filed as the child's `changes_description`; an arm no L1 wrote has none."""
+        return self.candidate.changes_description or "no change stated"
 
     @property
     def name(self) -> str:
@@ -802,11 +904,9 @@ def _r_mutation_memory(b: PotterView) -> list[Item]:
         items += trusted(
             f"ALREADY TRIED (the last {MEMORY_ROUND_CAP} rounds that ran one, newest first — each edit by the arm it was made from, what its "
             "round's election did with it, its score against the arm that round read it against, what it "
-            f"moved and the mechanism it tested, the arm that led with the cells it gained and lost{fork}. Its targets are the rows "
-            "it was written for, its parent's misses: some come right by chance):"
+            f"moved and the change its writer states, the arm that led with the cells it gained and lost{fork}):"
         )
     for edit in edits:
-        # A mechanism opens on its change, so an older round's keeps that.
         older = edit.round is not edits[0].round
         mechanism = truncate(edit.mechanism, OLDER_MECHANISM_CAP) if older else edit.mechanism
         mechanism = f"moved {edit.moved} · {mechanism}" if edit.moved else mechanism
@@ -828,8 +928,6 @@ def _edit_outcome(b: PotterView, edit: _Edit, mechanism: str) -> str:
     delta = edit.flipped() if edit.led else FlippedCells[str]([], [], [])
     position_of = b.ruler.position_of
     told = [("gained", [position_of[key] for key in delta.gained]), ("lost", [position_of[key] for key in delta.lost])]
-    if (aimed := edit.round.on_targets.get(edit.key)) is not None:
-        told += [("targets right", aimed.right), ("targets still wrong", aimed.wrong)]
     cells = "".join(f" · {verb} {', '.join(map(sample_tag, rows))}" for verb, rows in told if rows)
     return f"{edit.verdict}: {scored} · {mechanism}{cells}"
 
