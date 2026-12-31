@@ -147,7 +147,7 @@ def _goal_counted(stores: Stores, dataset: str, run: Resolution, stated: Mapping
     """Refuses a price or a time *stated* of the goal where *run*'s answers have none: an L4 cell's, or one the
     newest answers of *dataset* leave out."""
     asked = {key: counts for key, counts in (("within_s", "time"), ("within_usd", "price")) if stated.get(key)}
-    if stated.keys() & {"then", "more_right"}:
+    if stated.get("then") or stated.get("more_right"):
         asked["then"] = run.cycle.config.goal.then
     if not asked:
         return

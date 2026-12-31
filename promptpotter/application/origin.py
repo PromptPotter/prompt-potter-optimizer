@@ -29,8 +29,7 @@ from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
 from promptpotter.domain.records.decision import OriginGatePass, decision
 from promptpotter.domain.results_health import health_reading, origin_said
 from promptpotter.domain.round import Round
-from promptpotter.domain.round_ending import RoundEnding, RunGoal
-from promptpotter.domain.scoring import CellSheet
+from promptpotter.domain.round_ending import RoundEnding
 from promptpotter.domain.spend import MeterAmount
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.ledger import append_record
@@ -118,8 +117,6 @@ async def origin_gate(ctx: RoundContext, result: Round, cut: StopLoop | None) ->
         if session.store.campaigns.state(session.hop, CycleState.facts).resumed_ending is not halt:
             raise cut or StopLoop(halt, detail=" ".join(words))
         append_record(decision(OriginGatePass(by="resume"), "proceed", node=None, round=ctx.round_num))
-    if cut is None and session.run_budget().rounds != 0:
-        _refuse_unweighed(session, config.goal, result.results)
     # Approved: what its held-out passes still cost, set aside under its ceiling, and the bench declared. A trigger that
     # sends them has sent the origin's; `manual` sends neither, and sets aside what both cost at the origin's own price.
     aside: MeterAmount | None = None
@@ -133,19 +130,6 @@ async def origin_gate(ctx: RoundContext, result: Round, cut: StopLoop | None) ->
         cycle.aside, paid_by = aside, session.cells_paid_by(session.pipeline_params)
         require_spend_book("the final test's set-aside").set_aside(aside.usd, aside.tokens, paid_by=paid_by)
     declare_line_bench(session.store, session.at)
-
-
-def _refuse_unweighed(session: Session, goal: RunGoal, start: CellSheet) -> None:
-    """A goal's `more_right` on a backend none of whose answers to the *start* say what it counts: the number would
-    decide nothing in any round (`round_ending.py::chosen`), so none is paid for."""
-    connector = session.backend_client.connector
-    if goal.more_right is None or connector.self_optimization or not any(map(start.scored, start)):
-        return
-    if goal.taken(start, start) is None:
-        instead = " or counts time (`config.goal.then=time`)" if goal.then == "price" else ""
-        said = f"weighs right answers against their {goal.then}, and {connector.name} reported none on the start"
-        said += ": the number would decide nothing, so no round was paid for. Start a campaign that leaves it out"
-        raise OperatorInputError(f"`config.goal.more_right` {said}{instead}.", code="campaign_config_invalid")
 
 
 def origin_gate_passed(session: Session, round_num: int) -> bool:

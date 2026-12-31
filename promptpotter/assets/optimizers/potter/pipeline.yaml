@@ -109,7 +109,7 @@ nodes:
       stops_on: p_best
       row_choice: informative
   # The next parent: the arm the run's goal puts first (`round_ending.py::chosen`) of those `crown`
-  # reads true for, else the round's leader where the adopted did not beat it.
+  # reads true for, else the round's leader where it is worth no less than the adopted.
   paired_election:
     member: paired_election
     optimizer:

@@ -164,23 +164,21 @@ def test_every_replayer_reads_an_absent_arm_as_no_cut_no_gain_and_no_winner() ->
 def test_a_filed_round_decides_the_same_when_read_again() -> None:
     """A resume that priced a lead otherwise than its round did would stand on another prompt, unsaid."""
     parent = ArmKey("parent")
-    # `_WON` leads by 5 in 100. A dear one stands nowhere, one at a price where there was none neither.
-    for arm, in_hand, crowned in ((0.02, 0.01, False), (0.011, 0.01, True), (0.01, 0.0, False), (0.0, 0.01, True)):
-        priced: dict[str, Any] = {
-            "goal": RunGoal(right=1, then="price", more_right=20),
-            "taken": {_WON: Taken(arm=arm, in_hand=in_hand)},
-        }
-        election = _winner([_WON], parent, coverage_floor=6, next_parent="not_lost").model_copy(update=priced)
-        ranked = RankedWinner(arms=[_WON], incumbent=parent, elects_on="fitness", whole_line=False, **priced)
+    # `_WON` leads by 5 in 100, `_LOST` trails by 5; a price of none pays for no wrong answer.
+    for led, arm, crowned in ((_WON, 2, False), (_WON, 1.1, True), (_LOST, 0.8, True), (_LOST, 0.9, False), (_LOST, 0, False)):  # fmt: skip
+        goal, taken = RunGoal(right=1, then="price", more_right=20), {led: Taken(arm=arm, in_hand=1)}
+        priced: dict[str, Any] = {"goal": goal, "taken": taken}
+        election = _winner([led], parent, coverage_floor=6, next_parent="not_lost").model_copy(update=priced)
+        ranked = RankedWinner(arms=[led], incumbent=parent, elects_on="fitness", whole_line=False, **priced)
         filed = [
-            (election, [RoundEnding.CROWNED if crowned else RoundEnding.HELD, _WON]),
-            (ranked, _WON if crowned else None),
+            (election, [RoundEnding.CROWNED if crowned else RoundEnding.HELD, led]),
+            (ranked, led if crowned else None),
         ]
-        on = {key: sheet(measurements(_DRAW[key])) for key in (parent, _WON)}
+        on = {key: sheet(measurements(_DRAW[key])) for key in (parent, led)}
         for inputs, outcome in filed:
             read_back = type(inputs).model_validate_json(inputs.model_dump_json())
             held = ReplayContext(_round(on), [decision(read_back, outcome, node=None)], (), frozenset())
-            assert replay_all_mismatches(held) == [], (type(inputs).__name__, arm, in_hand)
+            assert replay_all_mismatches(held) == [], (type(inputs).__name__, led, arm)
 
 
 def _replays(read: StageRead, passed: bool, rows: Sequence[Any]) -> bool:
