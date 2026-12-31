@@ -1,0 +1,11 @@
+# nx-words: one name for each set of questions, one final number
+
+Base: `origin/base/roots84` (its whole history is the operator's collecting branch; not `release/next`, not `main`). Read `briefs/common.md`, `briefs/roots_common.md`, root `CLAUDE.md` and the `CLAUDE.md` of each layer you touch. Also `webapp/CLAUDE.md`, `docs/developer/conventions.md` § Naming. Work on `arc/nx-words`. Nothing here lands before the operator has seen the pictures. You own `webapp/` texts and the sentences the engine serves to page, terminal and MCP. No layout, colour or place changes: his interface stays as it looks.
+
+1. **"Training set" and "test set"** are the operator's words: a dataset is a training set plus a test set. A person now meets "bench", "held-out", "held out", "kept back", "search split", "side" and "bench set" for them, in about 160 places. List them all (page, terminal, MCP, setup's fields, `--help`, the manual, export's comments), then say each in his two words, plus "questions the writer read" for the shown part. Code identifiers, file keys and the wire stay unless a person reads them.
+2. **One final number.** After a run a person sees the winner's figure in several places (end screen, campaign list, versions, export, terminal's last lines, MCP). Which rows is each read on, and do they differ? The figure called final is the test set's, with how many questions it was; where no test ran, the place says "not tested yet" beside the training figure, everywhere the same sentence from one function.
+3. Small wrong words met on the way, each one line in the report and its own small commit: "1 questions" · "over its origin" / "vs origin" where the page elsewhere says "start" · a cut final test that names `resume --max-usd` on the page, where there is a button · `lift_per_usd` printed as dollars.
+
+**Must hold.** Type check, lint and web tests green; the offline run's decisions unchanged. One function a sentence; the page ends smaller.
+**Pictures** on `out/nx-words-report` beside the report, light theme, cropped, the change framed, old beside new: setup, a running round, the end screen, campaign list, the final test's bar.
+**Report** (at most 40 lines): the table old word → new word with its count; the final number's places before and after; what you left and why.
