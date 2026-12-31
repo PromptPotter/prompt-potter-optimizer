@@ -18,8 +18,8 @@ campaign:
     node_recall: (in_ranking(node_rankings, n, ground_truth) for n in node_rankings)
     cache_hit_rate: (field(cache_hit, n) for n in cache_hit)
   graded_parts: {fitness: fitness, hit: hit}
-  # What a run is for. At `right: 1.0` it never stops before its budget; `within_s` gives an answer a time;
-  # `then` (`price` or `time`) decides between equals alone until `more_right` says how many more right in
+  # What a run is for. At `right: 1.0` it never stops before its budget; `within_s` and `within_usd` give an
+  # answer a time and a price; `then` (`price` or `time`) decides between equals alone until `more_right` says how many more right in
   # 100 twice of it must buy.
   goal: {right: 1.0, then: price}
   hard_sample_order: info_gain
