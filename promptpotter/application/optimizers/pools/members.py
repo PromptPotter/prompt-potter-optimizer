@@ -26,7 +26,7 @@ class BlockPoolKnobs(StrictModel):
 class DemoPoolKnobs(StrictModel):
     active: Annotated[list[str], Knob(Estimand.SEARCH)] = Field(
         min_length=1,
-        description="The held-out rows in play: `*` for all, or a row's sample key. A key the demo split lacks is "
+        description="The demo rows in play: `*` for all, or a row's sample key. A key the demo split lacks is "
         "refused before any spend.",
     )
 

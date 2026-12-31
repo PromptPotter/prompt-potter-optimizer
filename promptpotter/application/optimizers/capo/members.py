@@ -102,7 +102,7 @@ class BlocksKnobs(StrictModel):
         "paired t-test read on one block wants 30 or more.",
     )
     max_blocks: Annotated[int, Knob(Estimand.SELECTION)] = Field(
-        ge=1, description="The most blocks a round's panel holds — fewer where the search split cannot fill them."
+        ge=1, description="The most blocks a round's panel holds — fewer where the training set cannot fill them."
     )
 
 
@@ -130,7 +130,7 @@ class Blocks(optimizer_contract.Sampler):
         n_blocks = min(knobs.max_blocks, len(pool) // knobs.block_size)
         if n_blocks == 0:
             raise ValueError(
-                f"blocks: the search split holds {len(pool)} rows, fewer than one block of {knobs.block_size}"
+                f"blocks: the training set holds {len(pool)} rows, fewer than one block of {knobs.block_size}"
             )
         return round_samples(pool[: n_blocks * knobs.block_size], knobs.block_size)
 

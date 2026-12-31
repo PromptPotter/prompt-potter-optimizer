@@ -267,7 +267,7 @@ class CycleEntryFacts(FrozenModel):
     fitness_formula: str | None = Field(
         description="The text of the part `graded_parts.fitness` names, as the cycle scores it; null before it scores."
     )
-    bench: BenchScore | None = Field(description="The bench, on the cycle holding the line; null elsewhere.")
+    bench: BenchScore | None = Field(description="The final test, on the cycle holding the line; null elsewhere.")
     deep: CycleDeep | None = Field(description="The subtree read's facts; null in the listing.")
 
 

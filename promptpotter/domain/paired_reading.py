@@ -85,13 +85,13 @@ READING_STATE_INFO: Worded[ReadingState, ReadingStateInfo] = Worded(
         ),
         ReadingState.PENDING: ReadingStateInfo("pending", "The pass this reading waits on has not finished.", False),
         ReadingState.SKIPPED: ReadingStateInfo(
-            "not tested on unseen rows", "The final test on rows the search never saw was skipped.", False
+            "skipped", "The final test was skipped; it can still be asked for.", False
         ),
         ReadingState.NOT_HELD: ReadingStateInfo(
             "no cells held", "The cell set this reading is taken on holds no cell.", False
         ),
         ReadingState.NO_HOLDOUT: ReadingStateInfo(
-            "no rows held out", "The campaign's dataset_split holds no rows out, so the bench has none to grade.", False
+            "no test set", "The campaign keeps no question for a test set, so its final test has none to ask.", False
         ),
         ReadingState.HELD_ELSEWHERE: ReadingStateInfo(
             "held elsewhere", "The cycle holding this line takes the reading, not this one.", False
@@ -102,7 +102,7 @@ READING_STATE_INFO: Worded[ReadingState, ReadingStateInfo] = Worded(
         ReadingState.PAST_TOLERANCE: ReadingStateInfo(
             "past tolerance",
             "A member's pass ended with more cells carrying no verdict than its tolerance allows. It stays so until a "
-            "resume or the held-out button sends it again.",
+            "resume or the final test, asked again, sends it once more.",
             True,
         ),
         ReadingState.MEMBER_UNSCOREABLE: ReadingStateInfo(
@@ -209,8 +209,9 @@ class PairMember(FrozenModel):
     @property
     def label(self) -> str:
         """Its arm's, as a sentence reading another against it names it."""
-        arm = self.address.arm
-        return "the adopted" if arm is None else arm.label
+        if (arm := self.address.arm) is not None:
+            return arm.label
+        return "the start" if self.address.pass_role is MeasurementRole.BENCH else "the adopted"
 
 
 class CellSetName(StrEnum):
@@ -224,7 +225,7 @@ class CellSetName(StrEnum):
 CELL_SET_NAME_WORDS: Worded[CellSetName, str] = Worded(
     {
         CellSetName.REFERENCE_CELLS: "on the round's cells",
-        CellSetName.BENCH_SPLIT: "on the bench",
+        CellSetName.BENCH_SPLIT: "on the test set",
         CellSetName.MEASURED_BY_BOTH: "on the cells both measured",
     }
 )

@@ -84,7 +84,7 @@ class MinibatchKnobs(StrictModel):
     )
     pareto_size: Annotated[int, Knob(Estimand.SELECTION)] = Field(
         ge=1,
-        description="The Pareto set: the search-split cells, first in bank order, every accepted "
+        description="The Pareto set: the training cells, first in bank order, every accepted "
         "child is scored on and the candidates are ranked by; minibatches are drawn from the "
         "rest, the feedback set.",
     )
@@ -115,11 +115,11 @@ class Minibatch(optimizer_contract.Sampler):
         by_key = {s.key: s for s in pool}
         if not keys:
             raise ValueError(
-                f"minibatch: run init seeded no Pareto set, the search split's {len(pool)} rows "
+                f"minibatch: run init seeded no Pareto set, the training set's {len(pool)} rows "
                 f"holding no minibatch of {knobs.size} beside {knobs.pareto_size}"
             )
         if missing := [key for key in keys if key not in by_key]:
-            raise ValueError(f"minibatch: {len(missing)} Pareto-set cells left the search split")
+            raise ValueError(f"minibatch: {len(missing)} Pareto-set cells left the training set")
         pareto = [by_key[key] for key in keys]
         held = {s.key for s in pareto}
         feedback = [s for s in pool if s.key not in held]

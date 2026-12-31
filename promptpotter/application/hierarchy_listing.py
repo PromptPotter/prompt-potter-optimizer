@@ -22,6 +22,7 @@ from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.arms import ARM_END_INFO
 from promptpotter.domain.bench import (
+    NOT_TESTED,
     PASS_REFUSAL_INFO,
     RAISED_LIMIT_INFO,
     BenchScore,
@@ -82,6 +83,7 @@ from promptpotter.domain.records.lineage import CycleMintedRecord, SpawnedBy
 from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend import BookKey, Spend, key_said
+from promptpotter.domain.units import numbered
 from promptpotter.infrastructure.holders import read_box
 from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.llm.model_catalogue import host_catalogue
@@ -102,7 +104,7 @@ from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import BadRequestError, DatasetAccessError
 
 _UNMINTED = "Its live cycle has no mint record, so its rounds and standing are unread."
-_UNSCORED = "Its config did not resolve, so its limits and bench are unread."
+_UNSCORED = "Its config did not resolve, so its limits and its final result are unread."
 
 
 def _cycle_label(mint: CycleMint, cycle_id: str) -> str:
@@ -153,12 +155,12 @@ def _lift_over_start(bench: BenchScore | None, unchecked: int | None) -> Figure:
     """The one lift over the origin a run is given, its final test's, or why it is unknown: with no rows for one, that
     its leader's full marks on *unchecked* rows no fresh row was asked about."""
     pair = UnreadPair(state=ReadingState.HELD_ELSEWHERE) if bench is None else bench.vs_origin
-    versus = lift_versus("origin", pair.cell_set)
+    versus = lift_versus("start", pair.cell_set)
     if pair.state is ReadingState.NO_HOLDOUT and unchecked is not None:
-        said = f"at full marks on {unchecked} questions, not checked on fresh ones"
+        said = f"at full marks on {numbered(unchecked, 'question')}, not checked on fresh ones"
         return _figure("lift", f"Lift {versus}", said, READING_STATE_INFO[pair.state].sentence)
     if pair.state in (ReadingState.PENDING, ReadingState.NOT_ASKED, ReadingState.SKIPPED):
-        said = "It asks the start prompt and the winner the held-out rows, which the search never saw."
+        said = "It asks the start prompt and the winner the test set, which no round read."
         return _figure("lift", f"Lift {versus}", "unknown until the final test", said)
     return _lift_row(pair, versus)
 
@@ -169,7 +171,6 @@ def _cycle_figures(
     cap: int | None,
     runs_with: CampaignRunsWith | None,
     *,
-    campaign_id: str,
     on_live_cycle: bool,
     spent: Figure,
     verifies: frozenset[int],
@@ -181,7 +182,7 @@ def _cycle_figures(
         rows.append(_figure("optimizer", "Optimizer", runs_with.optimizer, " · ".join(models) or None))
     rows.append(spent)
     if not on_live_cycle or bench is not None:
-        said = unread_bench(ReadingState.HELD_ELSEWHERE) if bench is None else bench_said(bench, campaign_id)
+        said = unread_bench(ReadingState.HELD_ELSEWHERE) if bench is None else bench_said(bench)
         rows.append(Figure(**dict(said)))
     rows.append(_rounds_row(facts.rounds_closed, cap))
     if (standing := facts.standing) is not None:
@@ -343,7 +344,6 @@ def cycle_entry(
             facts,
             cap,
             runs_with,
-            campaign_id=hop.campaign_id,
             on_live_cycle=held_line is not None,
             spent=_spend_figure(stores, "spend", "Spend", spent),
             verifies=read.verifies,
@@ -527,8 +527,8 @@ def _cycle_acts(stores: Stores, hop: CycleHop, bench: BenchScore | None) -> list
         Act(
             kind=CommandKind.HELD_OUT,
             sends={"campaign_id": hop.campaign_id},
-            label="Grade held-out",
-            doing="Grading…",
+            label="Run the final test",
+            doing="Testing…",
             running=by is not None,
             refusal=None if bench.refusal is None else PASS_REFUSAL_INFO[bench.refusal],
             stops=None if by is None else Act.cancels(by),
@@ -563,7 +563,7 @@ def _final_test(stores: Stores, hop: CycleHop, bench: BenchScore | None) -> Fina
         Act(kind=CommandKind.HELD_OUT, sends={**here, "skip": True}, label="Skip the test"),
     ]
     files = filable(stores.identity)
-    said = Said(key="offer", tone="quiet", label="Not tested on unseen rows.", sub=offer.said)
+    said = Said(key="offer", tone="quiet", label=f"{NOT_TESTED.capitalize()}.", sub=offer.said)
     return FinalTestOffer(said=said, acts=[act for act in acts if act.kind in files])
 
 

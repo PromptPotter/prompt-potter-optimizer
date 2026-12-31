@@ -146,7 +146,7 @@ def _inspirations(ctx: NodeContext, inspirations: Sequence[tuple[OptSearchPoint,
 class ProxyCssKnobs(StrictModel):
     discovery: Annotated[int, Knob(Estimand.SELECTION)] = Field(
         ge=1,
-        description="The discovery set: the search-split cells, first in bank order, the "
+        description="The discovery set: the training cells, first in bank order, the "
         "calibration round scores every calibration prompt on and the proxy is chosen among.",
     )
     size: Annotated[int, Knob(Estimand.SELECTION)] = Field(
@@ -230,13 +230,13 @@ class ProxyCss(optimizer_contract.Sampler):
             knobs = ctx.knobs(ProxyCssKnobs)
             if knobs.discovery > len(pool):
                 raise ValueError(
-                    f"proxy_css: a discovery set of {knobs.discovery} cells needs a search split "
+                    f"proxy_css: a discovery set of {knobs.discovery} cells needs a training set "
                     f"that large, and this one holds {len(pool)}"
                 )
             return round_samples(pool[: knobs.discovery], knobs.discovery)
         by_key = {s.key: s for s in pool}
         if missing := [key for key in proxy if key not in by_key]:
-            raise ValueError(f"proxy_css: {len(missing)} proxy cells left the search split")
+            raise ValueError(f"proxy_css: {len(missing)} proxy cells left the training set")
         return round_samples([by_key[key] for key in proxy], len(proxy))
 
 
