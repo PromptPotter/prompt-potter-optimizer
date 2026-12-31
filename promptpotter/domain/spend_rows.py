@@ -93,11 +93,9 @@ class SpendRow(StrictModel):
     @property
     def said(self) -> str:
         """Our rate's price only where it priced a call."""
-        billed, rated = (
-            f"{METERED_FIGURE_WORDS['billed']} {self.billed_usd_text}",
-            rate_priced_text(self.rate_priced_usd),
-        )
-        return " · ".join(filter(None, (billed, rated, f"{METERED_FIGURE_WORDS['incurred']} {self.incurred_usd_text}")))
+        billed = f"{METERED_FIGURE_WORDS['billed']} {self.billed_usd_text}"
+        incurred = f"{METERED_FIGURE_WORDS['incurred']} {self.incurred_usd_text}"
+        return " · ".join(filter(None, (billed, rate_priced_text(self.rate_priced_usd), incurred)))
 
 
 class MeteredSpend(StrictModel):
@@ -158,10 +156,8 @@ class BilledSpend(FrozenModel):
     @classmethod
     def of(cls, spend: Spend[LineKey]) -> BilledSpend:
         by_kind = spend.by_kind
-        whole, kinds = (
-            SpendRow.of(Spend.sum(by_kind.values())),
-            {kind: SpendRow.of(own) for kind, own in by_kind.items()},
-        )
+        whole = SpendRow.of(Spend.sum(by_kind.values()))
+        kinds = {kind: SpendRow.of(own) for kind, own in by_kind.items()}
         sent = (f"{word.lower()} {kinds[k].billed_usd_text}" for k, word in SPEND_KIND_LABELS.items() if kinds[k].sent)
         return cls(
             billed_usd=[kinds[kind].billed_usd for kind in SPEND_KIND_LABELS],
@@ -200,25 +196,25 @@ class StopSpend(FrozenModel):
         said = count_text(count, meter, on=on)
         aside = budget_text(Budget(**dict(kept)), on=on)
         kept_said = "" if kept == NOTHING_METERED else f"; the search left {aside} of it to the held-out test"
-        return (
-            f"the {'budget its run brought' if own else 'campaign cap'} of {budget_text(on)} counted {said}{kept_said}"
-        )
+        whose = "budget its run brought" if own else "campaign cap"
+        return f"the {whose} of {budget_text(on)} counted {said}{kept_said}"
 
     def raise_words(self) -> str:
         """The cap a resume runs another cell under, on each axis it bounds: past what the campaign counts and what a
-        resume holds before a cell, its next call must fit whole. Not known where a count is."""
-        cap, holds = self.cap, self.resume_holds or MeterAmount()
+        resume holds before a cell, its next call must fit whole. Where that hold is not known, the cap that leaves a
+        resume what this one gave; where the count is not, none."""
+        cap, holds = self.cap, self.resume_holds or NOTHING_METERED
         taken = self.campaign.billed.plus(self.campaign.unreported).plus(holds)
         if (left := cap.less(taken)) is None:
-            return "the cap a resume needs to run another cell is not known"
+            return "no cap can be named for a resume: what the campaign has spent is not known"
         if self.purse.named and not left.run_out:
             return f"a resume draws on the {budget_text(left, on=cap)} the campaign's cap has left"
-        again = (
-            ""
-            if holds == NOTHING_METERED
-            else f", {budget_text(Budget(**dict(holds)), on=cap)} of it set aside for the bench again,"
-        )
-        need = budget_text(Budget(**dict(taken)), on=cap)
+        if self.resume_holds is None:
+            raised = budget_text(Budget(**dict(MeterAmount(usd=cap.usd, tokens=cap.tokens).plus(taken))), on=cap)
+            least = "the least cap a resume needs to run another cell is not known"
+            return f"{least}; a cap of {raised} leaves it {budget_text(cap)} again"
+        aside = f", {budget_text(Budget(**dict(holds)), on=cap)} of it set aside for the bench again,"
+        need, again = budget_text(Budget(**dict(taken)), on=cap), "" if holds == NOTHING_METERED else aside
         return f"a cap past {need}{again} by the most its next call may cost lets a resume run another cell"
 
     def meter_lines(self) -> list[str]:

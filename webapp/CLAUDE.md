@@ -21,7 +21,7 @@ A data-backed surface is `anon` (public preview, demo content), `auth_empty` (no
 - **I10** Every data panel rides the one source of its data class ([`lib/CLAUDE.md`](lib/CLAUDE.md) § Display-data sources; the round read for a round, filed or in flight), re-read when the account's feed (`GET /feed`) says what it shows moved, + the viewed cycle's lines on that same stream, except a topology read moved only by what the account filed (`/pipeline`). **I11** Every optimizer gets the same surfaces where the method permits, and says so where not; features come from served facts.
 - **I12** A view reads at a GLANCE (drawn once by the masthead), its PANE and its DETAIL; open views are columns, newest first, and a detail or a node opens in the one side panel (`shell/families.tsx::laidOut`); a phone and a host's page have none, so there a detail reads in its column. Every pane is `components/ui/Pane`, the one frame: its title, toolbar row, one close, read state and detail slot. <!-- probe: git grep -cE "SidePanel|view-head|inspector-card" -- webapp/components/*.tsx == 0 --> Mobile first.
 
-`AccessGate` (dispatcher refusal) exits only by sign-out; `ConsentGate` (a `me.terms_version` mismatch) opens unticked (GDPR/FADP affirmative consent) and exits only by accept; `anon` sees neither.
+`AccessGate` (dispatcher refusal) exits only by sign-out; `ConsentGate` (a `me.terms_version` mismatch; null where nobody signs in, which asks nobody) opens unticked (GDPR/FADP affirmative consent) and exits only by accept; `anon` sees neither.
 
 ## The served hierarchy
 

@@ -86,12 +86,15 @@ LangGraph, CrewAI, n8n, Dify or plain FastAPI: put it behind these two endpoints
 **On your own table**, from the terminal:
 
 ```bash
+python --version                     # 3.14 or newer: on an older one, pip installs an old PromptPotter without a word
 pip install "promptpotter[all]"
 python -m promptpotter new tickets.csv --set raw_task_description="classify support tickets by urgency"
 python -m promptpotter resume        # Ctrl+C pauses; resume picks up where it stopped
 ```
 
-To watch locally: `python -X utf8 -m uvicorn promptpotter.main:app --port 8001`, then open `http://localhost:8001/`.
+A first run stops at $0.05 or 10 rounds, whichever comes first. `--max-usd 0.50` on `new` or `resume` sets another limit.
+
+To watch locally, put `PROMPTPOTTER_AUTH=off` in the `.env` that holds your key and run `python -X utf8 -m uvicorn promptpotter.main:app --port 8001`, then open `http://localhost:8001/`. It turns the sign-in off for whoever reaches the port: never on a server others reach.
 
 <details>
 <summary><b>In DSPy</b>: a drop-in optimizer, no backend needed</summary>
@@ -116,8 +119,8 @@ compiled = optimizer.compile(my_program, trainset=trainset)
 
 ## A round, in four steps
 
-1. **Generate.** An LLM reads the last round's misses and writes a few new versions of the prompt and its settings.
-2. **Score.** Each version runs on your examples. A version that falls behind is cut as soon as it looks lost.
+1. **Generate.** An LLM reads the last round's misses and writes a new version of the prompt and its settings.
+2. **Score.** It runs on your examples beside the version in hand, and is cut as soon as it looks lost.
 3. **Critique.** It reads each miss to steer what the next round tries; the round's winner becomes the next starting point.
 4. **Escalate.** When progress stalls, it rewrites how it searches, or backs up the lineage tree and tries another branch. It stops on your goal, your budget or a plateau.
 

@@ -243,25 +243,23 @@ def render_completion(
         headline,
         f"Spend        {spend.billed_beside_incurred}",
     ]
-    if dataset_name:
-        fields.append(f"Dataset      {dataset_name}")
-    fields.append(f"Campaign     {campaign_dir.name}")
-    if result.final.cycle_id:
-        fields.append(f"Cycle ID     {result.final.cycle_id}")
+    named = {"Dataset": dataset_name, "Campaign": campaign_dir.name, "Cycle ID": result.final.cycle_id}
+    fields += [f"{word:<12} {name}" for word, name in named.items() if name]
 
     wrapped = [
         line for field in fields for line in textwrap.wrap(field, width=BOX_WIDTH - 4, subsequent_indent=" " * 13)
     ]
     out = ["", _dbox_block(title, *wrapped)]
     if overlay_block := render_pipeline_overlay(result.final.result_pipeline_params, pipeline_schema):
-        out.append("")
-        out.append(overlay_block)
+        out += ["", overlay_block]
     out += [
         "",
         f"Directory: {short_form(campaign_dir)}",
         "  campaign.json          — manifest",
         f"  cycles/{result.final.cycle_id or '?'}/  — session telemetry (dashboard.json) + rounds + readout.log",
     ]
+    if result.final.result_fitness is not None and info.outcome is not StopOutcome.PAUSED:
+        out.append(f"The best prompt: python -m promptpotter export --tier prompt {campaign_dir.name}")
     return "\n".join(out)
 
 

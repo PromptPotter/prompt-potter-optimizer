@@ -140,7 +140,7 @@ class PlainAct(BaseModel):
 # fmt: off
 type Served400 = Literal["ambiguous_id", "bad_request", "command_door_refused", "command_id_invalid",
     "idempotency_key_missing", "idempotency_key_too_long"]
-type Served401 = Literal["account_gone", "credentials_doubled", "host_bearer_refused", "sign_in_required",
+type Served401 = Literal["account_gone", "credentials_doubled", "host_bearer_refused", "sign_in_required", "sign_in_unset",
     "token_malformed", "token_revoked", "token_unknown", "unauthenticated"]
 type Served403 = Literal["accounts_full", "read_only"]
 type Served404 = Literal["api_key_not_held", "bulletin_unknown", "command_kind_unknown",
@@ -271,10 +271,9 @@ class OlderReleaseError(ConflictError):
 
     code: Served409 = "older_release"
 
-    def __init__(self, campaign_id: str, folder: Path) -> None:
-        super().__init__(
-            f"{campaign_id} was made with an older release, and this one does not read it. Its folder is {folder}."
-        )
+    def __init__(self, campaign_id: str, folder: Path | None) -> None:
+        at = "" if folder is None else f" Its folder is {folder}."
+        super().__init__(f"{campaign_id} was made with an older release, and this one does not read it.{at}")
 
 
 class TooLargeError(PotterError[Served413]):
@@ -396,9 +395,13 @@ class NoApiKeyError(SendRefusedError):
 
     code = "no_api_key"
 
-    def __init__(self, *, provider: str, key: str, named: str | None) -> None:
+    def __init__(self, *, provider: str, key: str, named: str | None, env_file: Path | None) -> None:
         own, box = f"your own {provider} key", f"the box's operator may set {key} and restart the app"
-        if named is None:
+        if env_file is not None:
+            box = f"put {key}=YOUR_KEY in the .env that holds your keys ({env_file}), then restart"
+        if env_file is not None and (named is None or named.endswith("/host")):
+            said = f"Your {provider} key is not set. Add it to this account, or {box}"
+        elif named is None:
             said = f"No key is named to pay a send on {provider}. Add {own} to this account, or {box}"
         elif named.endswith("/host"):
             said = f"This campaign pays on the box's {provider} key, and it holds none. Add {own} to this account, or {box}"
@@ -649,7 +652,7 @@ class FileKind(enum.Enum):
     # The tenant's δ ruler: a line it cannot take refuses every ruler read.
     RULER = _FileRow("ruler_unreadable", *_LANDED)
     # 500, not 422: the request was fine and the caller cannot fix a file the server persisted.
-    STORED_CONFIG = _FileRow("stored_config_invalid", "Fix the file. An upgrade's edits: CHANGELOG.md, `Upgrading`.")
+    STORED_CONFIG = _FileRow("stored_config_invalid", "Fix the file. An upgrade's edits: CHANGELOG.md, `Breaking`.")
     # What rests under the box key (`wallet_store.py::_held_or_first_key`): no edit opens a seal.
     SEALED_KEYS = _FileRow(
         "sealed_keys_unopened",

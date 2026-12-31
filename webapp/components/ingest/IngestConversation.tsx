@@ -336,6 +336,7 @@ function ReadyBlock() {
       ) : null}
       {notice ? <Said tone={notice.tone} label={notice.label} detail={notice.detail} /> : null}
       {backend ? <Said tone={backend.tone} label={backend.label} /> : null}
+      {start?.warns ? <p><Said tone="warn" label={start.warns} /></p> : null}
 
       <FailureLine failure={failure} />
 

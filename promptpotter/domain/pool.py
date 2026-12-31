@@ -5,6 +5,7 @@ Each pool is a ``StateSlice`` of one kind from one ``PoolSource``, banking what 
 
 import enum
 import json
+from collections import Counter
 from collections.abc import Collection, Iterable, Mapping
 from typing import ClassVar, NamedTuple
 
@@ -88,18 +89,29 @@ def read_blocks(text: str) -> tuple[PoolEntry, ...]:
     return tuple(blocks.values())
 
 
-def asked(blocks: Iterable[PoolEntry], rounds: Iterable[Round]) -> tuple[PoolEntry, ...]:
-    """*blocks*, each one's answers raised by those *rounds* got of a prompt holding it, never by how one came out. An
+def laid_in(field: str, text: str, blocks: Iterable[PoolEntry]) -> set[PoolEntry]:
+    """The *blocks* a prompt's *field* is joined of, each whole between its blank lines and the longest first: one that
+    stands inside another drawn is not drawn itself."""
+    found, left = set[PoolEntry](), f"\n\n{text}\n\n"
+    for block in sorted(blocks, key=lambda b: len(b.text), reverse=True):
+        if block.field == field and (whole := f"\n\n{block.text}\n\n") in left:
+            found.add(block)
+            left = left.replace(whole, "\n\n\0\n\n")
+    return found
+
+
+def asked(blocks: Collection[PoolEntry], rounds: Iterable[Round]) -> tuple[PoolEntry, ...]:
+    """*blocks*, each one's answers raised by those *rounds* got of a prompt it is laid in, never by how one came out. An
     arm a fork's chain carries again counts once."""
     arms = {
         (rr.round, key, arm.individual.id): (arm, rr.folds.get(key)) for rr in rounds for key, arm in rr.arms.items()
     }
-    held = [(arm.individual.prompts.values(), fold.walked) for arm, fold in arms.values() if fold is not None]
-
-    def had(block: PoolEntry) -> int:
-        return sum(n for prompts, n in held if any(block.text in p.fields.get(block.field, "") for p in prompts))
-
-    return tuple(block.model_copy(update={"answers": block.answers + had(block)}) for block in blocks)
+    had = Counter[PoolEntry]()
+    for arm, fold in arms.values():
+        texts = [said for prompt in arm.individual.prompts.values() for said in prompt.fields.items()]
+        held = set[PoolEntry]().union(*(laid_in(field, text, blocks) for field, text in texts))
+        had.update(dict.fromkeys(held, 0 if fold is None else fold.walked))
+    return tuple(block.model_copy(update={"answers": block.answers + had[block]}) for block in blocks)
 
 
 class PoolOffer(FrozenModel):

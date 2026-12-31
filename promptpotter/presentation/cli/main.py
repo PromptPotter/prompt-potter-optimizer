@@ -19,7 +19,7 @@ from typing import Annotated, Any, Literal, NamedTuple, TypeAliasType, Union, ca
 from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
-from promptpotter.config.settings import settings
+from promptpotter.config.settings import APP_VERSION, settings
 from promptpotter.domain.campaign import RootName
 from promptpotter.domain.command_kinds import CommandKind, ReadKind
 from promptpotter.domain.command_payloads import (
@@ -272,6 +272,7 @@ def build_parser(verbs: Iterable[Verb]) -> argparse.ArgumentParser:
         "origin-resolves. Reads happen by opening the artifact tree (campaigns/{campaign_id}/) directly.",
     )
     _declare(parser, GLOBAL_ARGS)
+    parser.add_argument("--version", action="version", version=f"promptpotter {APP_VERSION}")
     # A global reads after the verb too; unsaid there, it leaves the one said before it.
     after = tuple(Arg(*arg.flags, **{**arg.spec, "default": argparse.SUPPRESS}) for arg in GLOBAL_ARGS)
     sub = parser.add_subparsers(dest="command", required=False)
@@ -289,7 +290,7 @@ def budget_from_args(args: argparse.Namespace) -> Budget:
 
 def _int_list_arg(raw: str) -> list[int]:
     try:
-        return [int(part) for part in raw.split(",") if part.strip()]
+        return [int(part.strip().removeprefix("#")) for part in raw.split(",") if part.strip()]
     except ValueError as exc:
         raise argparse.ArgumentTypeError(f"expected indices like `0,2`, got {raw!r}") from exc
 
@@ -358,7 +359,7 @@ def _field_args(model: type[CliSpelled], name: str, field: FieldInfo) -> tuple[A
             elif isinstance(item, type) and issubclass(item, BaseModel):
                 spec |= {"type": Path, "metavar": "FILE.YAML"}
             else:
-                spec |= {"type": _int_list_arg, "metavar": "0,2"}
+                spec |= {"action": "extend", "type": _int_list_arg, "metavar": "0,2"}
         elif annotation is not str:
             raise TypeError(f"`{name}` has no terminal spelling: {annotation}")
     if spelled.startswith("-"):
@@ -398,7 +399,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
             "rerun": "a FILE form buys only the turn its draft owes; the browser's re-run forces one",
             "payers": "the terminal prices and starts in one act; the browser's page stands between them",
         },
-        help="Mint a fresh campaign from a dataset NAME or a raw FILE (CSV). A file is ingested, "
+        help="Mint a fresh campaign from a dataset NAME or a raw FILE (CSV, JSON or Excel). A file is ingested, "
         "origin-resolved and committed as a tenant dataset, then run, as the web onboarding does.",
         args=(
             Arg("dataset", nargs="?", default=None, help="A dataset name, or a path to a raw file."),
@@ -653,7 +654,7 @@ _WRITTEN_VERBS: tuple[Verb, ...] = (
                 "--dry-run",
                 dest="dry_run",
                 action="store_true",
-                help="Print what the landing would drop, first what was paid for, then move, keep and refuse; write nothing.",
+                help="Count by kind what the landing would drop, set aside and keep, what was paid for first; write nothing.",
             ),
         ),
     ),
