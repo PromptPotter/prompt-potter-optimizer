@@ -219,16 +219,10 @@ class Session(Launch):
 
     @functools.cached_property
     def locked_out(self) -> bool:
-        """A fork of its line steers outside what the cycle it was cut from permits (decisions.md § 0005)."""
-        at = self.at
-        for span in reversed(self.bound_resolution.cycle.spans[1:]):
-            index = self.store.campaigns.load(at.hop)
-            if index is None or index.parent_cycle_id is None:
-                break
-            at = at._replace(cycle_id=index.parent_cycle_id)
-            if span.edit and steers_disallowed_model(permitted_models(self.store, at), span.edit):
-                return True
-        return False
+        """A fork of its line steers outside what its campaign permits (decisions.md § 0005)."""
+        edits = [span.edit for span in self.bound_resolution.cycle.spans[1:] if span.edit]
+        permitted = permitted_models(self.store, self.campaign) if edits else {}
+        return any(steers_disallowed_model(permitted, edit) for edit in edits)
 
     @property
     def campaign_id(self) -> str:

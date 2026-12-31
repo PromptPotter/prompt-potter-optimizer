@@ -78,7 +78,7 @@ def fork_lay(stores: Stores, at: CampaignCycle, payload: OpenForkDraftPayload) -
     unknown candidate, a knob its optimizer does not take, and of what is typed a clear of nothing and a value off the
     free tier."""
     steer = payload.start.config.block("pipeline_overlay")
-    if steer_verdict(stores, permitted_models(stores, at), steer) == "refused":
+    if steer_verdict(stores, permitted_models(stores, at.campaign), steer) == "refused":
         raise NotFoundError("Not found", code="not_found")
     cut, stood, held = _beneath(stores, at, payload)
     laid = fork_config(stores, at, stores.campaigns.cut_span(at.hop, payload.start, cut, moment=None))
@@ -200,7 +200,7 @@ def fork_wire(stores: Stores, draft: DraftFile) -> DraftCampaignWire:
     cut = held_cut(draft)
     at = stores.campaigns.campaign_cycle(cut.hop)
     forked = fork_lay(stores, at, cut)
-    config, permitted, paid = forked.cycle.config, permitted_models(stores, at), paying(stores, forked)
+    config, permitted, paid = forked.cycle.config, permitted_models(stores, at.campaign), paying(stores, forked)
     rows = setup_rows(draft, config, below=config.evaluator, stated=None, paid_by=paid)
     line, named = at.campaign.label or at.campaign.dataset_name, named_candidate(cut)
     if named is not None:

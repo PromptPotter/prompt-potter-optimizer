@@ -987,10 +987,10 @@ def unrunnable_refusal(res: Resolution, name: str, dataset: DatasetDefinition | 
     return None
 
 
-def permitted_models(stores: Stores, at: CampaignCycle) -> dict[str, list[str]]:
-    """The models each node permits *at* a cycle: its line's locks over what its recorded pipeline offers, never
-    the value it runs. A steer launched at *at* outside them is the hands-on act (decisions.md § 0005)."""
-    res = resolved(stores, at)
+def permitted_models(stores: Stores, campaign: Campaign) -> dict[str, list[str]]:
+    """The models each node permits all along *campaign*: its root's locks over what its recorded pipeline offers, never
+    the value it runs. A steer outside them is the hands-on act (decisions.md § 0005)."""
+    res = resolved(stores, campaign.root_cycle)
     nodes = res.cycle.config.searched(res.declared).declared_nodes
     return {n.name: n.param_allowed_values.get("model", []) for n in nodes}
 
