@@ -9,7 +9,7 @@ A focus dataset for L1 optimizer prompt evolution:
 1. **Origin in band** — the band, and how far to trust it, is [`../research/benchmarks.md`](../research/benchmarks.md) § The admission bar's.
 1b. **Origin clears its CONSTANT-ANSWER floor** — a stub emitting the commonest label, which every origin round with a two-valued fitness serves paired against the origin on its cells (`RoundHealth.origin`, `warn` where the floor is above; on any other scale the pairing is unknown and not served). An origin with no reply right, the floor separated above it, grades critical and the origin gate halts it.
 2. **Reachable ceiling** of 50–75% under strong prompt engineering.
-3. **N ≥ 400, preferably 800+**; smaller N needs per-subtask stratification.
+3. **N ≥ 400, preferably 800+**: with 100 held out, 400 rows give 2 rounds as shipped and 800 give 12. Smaller N needs per-subtask stratification.
 4. **Multiple distinct subtask categories** — each an independent L1 lever.
 5. **Deterministic per-sample grading** (exact match, MC, F1, regex). An LLM grader is admissible only as two evaluator parts (§ A grader is two parts), only where no matcher can grade, validated against the published grader before a number is quoted.
 6. **No mode-collapse on one gold class** — a modal answer over 40% of gold inflates the origin; stratify by `prop` / `category` / `subtask` first.
@@ -119,7 +119,9 @@ name before anything is paid, a candidate of a run at its mint, and a pool's blo
 - **An upload's row whose input its starting prompt quotes is measured on neither side** (`source.leaves_out`, its number
   in the file): the prompt would hold its answer. A saved dataset measures the rows its definition says.
 - **An upload's row its check-in's model read is never held out** (`source.shown`, its number in the file): it stays on
-  the search side, and the bench is shorter by each such row its split would have held.
+  the search side, first among the questions a writer is shown, and the bench is shorter by each such row its split
+  would have held.
+- **An upload under 200 rows is drafted races of 20** (`draft_patch.py::SMALL_UPLOAD`), until you set another size.
 - **The closed answers are those of all rows**, held-out ones included: the list the reply form already shows the solver.
 - **`direct` sends the question as the user message whatever the prompt says**, so a prompt placing `{{question}}` or
   `{{query}}` there shows it twice. Leave it out of the prompt and name only what the message lacks.

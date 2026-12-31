@@ -10,11 +10,11 @@
   </picture>
 </p>
 
-Each generation an LLM mutates the parent into a small population; every individual walks the same samples, and at each checkpoint they share a posterior asks *what is the probability this candidate ends up the round's best?* Below the threshold, measurement stops; the survivor breeds the next generation.
+Each generation an LLM writes a new version of the parent, or several (the picture shows three); every individual walks the same samples, and at each checkpoint they share a posterior asks *what is the probability this candidate ends up the round's best?* Below the threshold, measurement stops; the survivor breeds the next generation.
 
 ## Setting
 
-*N* individuals a round (default 5), each measured on a shared query set **Q** of size *K* (potter's `adaptive_queue.sp_budget_round`), per-sample score in `[0, 1]`, mean fitness. *N* × *K* backend calls dominate wall clock; the population is pre-enumerated, so the job is comparison, not search. The model (Rasch θ/δ, graded response, `√φ`) and the **round order** are [`verdict-resolution.md`](verdict-resolution.md)'s; the one property used here is that the order is *shared, never re-ranked per candidate*.
+*N* individuals a round (one as shipped, `l1_generate.n_variants`), each measured on a shared query set **Q** of size *K* (potter's `adaptive_queue.sp_budget_round`), per-sample score in `[0, 1]`, mean fitness. *N* × *K* backend calls dominate wall clock; the population is pre-enumerated, so the job is comparison, not search. The model (Rasch θ/δ, graded response, `√φ`) and the **round order** are [`verdict-resolution.md`](verdict-resolution.md)'s; the one property used here is that the order is *shared, never re-ranked per candidate*.
 
 ## Why the comparison has to be paired
 
@@ -110,9 +110,9 @@ the stops it cuts, each survivor's row order and the calls it sends). Under `row
 takes the rows an answer tells θ most about: the Fisher information a²p(1−p) (`rasch.py::most_informative`)
 summed over the survivors, each at its θ in PoBB's last fit, the adopted's until one fits; a tie keeps the
 sampler's order. The adopted walks the round's whole draw whatever the arms take, and that walk is its
-round reading (`optimizer_contract.py::Selector.adopted_cells`); the next round's proposer reads the line parent's own cells (its critique's misses, the failing
-samples it is shown), so a round whose arms were all cut, or that walked none, still hands its
-proposer fresh evidence.
+round reading (`optimizer_contract.py::Selector.adopted_cells`); the next round's writer reads what its parent got wrong and every question set aside or
+already raced, with the right answers, so a round whose arms were all cut, or that walked none, still hands it
+fresh evidence.
 
 **The press bounds every call a run has out** (`turns.py::_ScoringPhase.may_send`), one while nothing is pressed, inside
 the connector's ceiling, the machine's room and the money left. Calls a decision sent go first, in read order; **past
@@ -121,23 +121,23 @@ race's cut wastes at most the press.
 
 ## What a race in step is worth
 
-Potter ships a block of the larger of `elimination_n_min` and a tenth of the draw, and ε 0.05. Replayed at the
-shipped size (20 rows, 5 arms, 57 recorded draws; 2026-12-24), a race that decided on every returned answer gained
-nothing: 3.00 against 3.04 points of true lift a round, at 86% against 87% of an unraced round's cells. In step,
+Potter ships a block of the larger of `elimination_n_min` and a tenth of the draw. The reading below is from before a
+round had one candidate: ε 0.05, 20 rows, 5 arms, 57 recorded draws (2026-12-24). A race that decided on every
+returned answer gained nothing: 3.00 against 3.04 points of true lift a round, at 86% against 87% of an unraced round's cells. In step,
 ε 0.02 bought no lift either (3.01), at 95% of them. The race saves little: about 12% of an inner run's dollars,
 under a cent.
 
 ## Two regimes
 
-- **Early — high-signal.** A field member clearly behind loses its share in 3–5 queries (Wilcoxon needed ≥8 at α=0.2, being variance-agnostic).
+- **Early — high-signal.** A field member clearly behind loses its share within a few rows; the first cut can come at row 6 (`elimination_n_min`; Wilcoxon needed ≥8 at α=0.2, being variance-agnostic).
 - **Late — low-signal.** Gaps ≤0.02; near-ties share `p_best` evenly, ride to the cap, and the election picks on their paired lifts.
 
 ## Tunable knobs
 
 - potter's `pobb` `stops_on` — the statistic the stop reads: `p_best` (shipped), `e_process` or `off` (capo-pobb reads the same `pobb` config; its selector declares no admission, so `e_process` is refused there: `e_process_without_admission`).
-- potter's `pobb` `epsilon` (`0.05` in its manifest, § What a race in step is worth; the planted-arm bar held at 0.05 and missed at 0.10), under 0.5. A stopped arm stays in the crown's Holm family, whose size its cut never shrinks, and leads no round, by crown or by move (`domain/arms.py::is_leader_eligible`): a lift on its few rows never ranks beside a sibling's on the whole draw. **A stopped arm buys no cell after its stop**: the election reads it on its draw (`runner/measure.py::measure_population`).
+- potter's `pobb` `epsilon` (`0.2` in its manifest, shipped on whole runs: with one candidate a round and a start of 20 rows, 41% less for as many points over 12 rounds; the planted-arm bar of § What a race in step is worth held at 0.05 and missed at 0.10, for a field of several), under 0.5. A stopped arm stays in the crown's Holm family, whose size its cut never shrinks, and leads no round, by crown or by move (`domain/arms.py::is_leader_eligible`): a lift on its few rows never ranks beside a sibling's on the whole draw. **A stopped arm buys no cell after its stop**: the election reads it on its draw (`runner/measure.py::measure_population`).
 - potter's `paired_election` `admission` (`0.85` in its manifest) — the election's own bar (§ The θ rule).
-- potter's `pobb` `epsilon_floor` — ε at `elimination_n_min`, ramping linearly to `epsilon` over the next `elimination_n_min` cells read (`PoBBCheck.epsilon_at`). Equal to `epsilon` (as shipped) = a flat bar. **The bar ramps IN only, and nothing guards the tail** — else every late loser spends its budget; the price is that a stopped arm leads no round. Aggression belongs here, never in `elimination_n_min`; a floor above `epsilon` goes flat and `epsilon_floor_inverted` reports it.
+- potter's `pobb` `epsilon_floor` — ε at `elimination_n_min`, ramping linearly to `epsilon` over the next `elimination_n_min` cells read (`PoBBCheck.epsilon_at`). As shipped `0.1`; equal to `epsilon` = a flat bar. **The bar ramps IN only, and nothing guards the tail** — else every late loser spends its budget; the price is that a stopped arm leads no round. Aggression belongs here, never in `elimination_n_min`; a floor above `epsilon` goes flat and `epsilon_floor_inverted` reports it.
 - `OptimizationConfig.elimination_n_min` (default `6`) — the one min-samples floor, gating PoBB **and** ruler warmth (δ≡0 ⇒ θ = logit-fitness until this many grade-A samples bank): difficulty and ability become trustworthy at one threshold. A dataset-scope measurement log fits its ruler only where every cycle that bought its graded answers runs on one value, a fork's own beside its root's (`views/measurement_log.py::_campaign_made`).
 
 ## The full elimination ladder
@@ -179,7 +179,7 @@ The manifest (`assets/optimizers/capo/pipeline.yaml`, every value cited there): 
 - **One model for optimizer and target** (§5) is an overlay; `max_tokens` is the model's floor (paper 2048, App. C.1); temperature 1.0 is vLLM's default (the paper states none).
 - **The length** counts characters of the scored prompt, framing included (paper: tokens, §4).
 - **The 5M-input-token budget** (§5) is `budget.tokens`, which counts output too.
-- **A reply without `<prompt>` markers** is an invalid arm costing no cell.
+- **A reply without `<prompt>` markers**, or whose last block is never closed (`optimizers/rewrite.py::prompt_blocks`), is an invalid arm costing no cell.
 - **The incumbent is re-scored** each round on `Selector.adopted_cells`; from round 2 it races as a member, and round 1's (the origin) is read on the first block alone, so a round-1 lift pairs on one block. From round 2 it stands in every election unless its race cut it: where no arm of the round is it (an operator's own arms alone, or it was stopped), on its own cells, earlier rounds' included.
 - **A repeated request samples afresh** (the paper's T = 1.0): each call is seeded by round, node and call off the run's `run_seed` (`Cycle.rng`), so only a resume or fork replays a reply; a clamped seed pins every call.
 

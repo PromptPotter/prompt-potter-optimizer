@@ -1,11 +1,10 @@
-"""The round's MEASURE phase: its population walked on the round's cells beside the adopted pick's
-re-read, and after the election each arm that could lead it asked its own targets (`measure_targets`)."""
+"""The round's MEASURE phase: its population walked on the round's cells beside the adopted pick's re-read."""
 
 from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from promptpotter.application.bench.cycle import RoundContext
-from promptpotter.application.bench.node_context import BenchContext, measure_reference
+from promptpotter.application.bench.node_context import measure_reference, node_context
 from promptpotter.application.optimizer_contract import DrawSize, MeasuredRound, Proposals, ReadArm, RoundSamples
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import RUN_STOPS, budget_cut
@@ -23,18 +22,15 @@ from promptpotter.domain.arms import (
     Proposed,
     arm_name,
     is_electable,
-    is_leader_eligible,
     leaves_reading,
     walked_short,
 )
-from promptpotter.domain.bank import Sample
 from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.failures import RunHealthStop
 from promptpotter.domain.fitness_fold import arm_folds
 from promptpotter.domain.records.rounds import ArmRecord
-from promptpotter.domain.round import TargetsReading
 from promptpotter.domain.run_standing import walked_position
-from promptpotter.domain.scoring import NO_CELLS, CellSheet
+from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.search_point import JobSearchPoint
 from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.validators import StopSignal
@@ -45,45 +41,6 @@ if TYPE_CHECKING:
     from promptpotter.application.optimizer_contract import Eliminator
     from promptpotter.application.optimizer_manifest import RoundPlan
     from promptpotter.application.scoring.race_protocol import RoundRace
-
-
-# Rows an arm is asked past the ones its walk holds: an edit answers a mechanism, and two rows show one. An edit may
-# name every row its parent missed, and each is a bought answer.
-TARGETS_ASKED = 2
-
-
-async def measure_targets(
-    ctx: RoundContext, measured: MeasuredRound, scoring_pool: list[Sample]
-) -> tuple[dict[ArmKey, TargetsReading], StopLoop | None]:
-    """After the election, one `targets` pass asks each arm no cut kept from leading `TARGETS_ASKED` of the rows its
-    edit was written for that its walk does not hold, first named first: whether the edit does what it was meant to,
-    never how good it is. A spent budget cuts the pass, and is handed back."""
-    by_slot = {int(s.id): s for s in scoring_pool}
-    aimed = {
-        key: rows
-        for key in measured.electable
-        if is_leader_eligible(arm := measured.arms[key]) and (rows := arm.individual.lineage.targets_rows)
-    }
-    owed: dict[ArmKey, WalkOpening] = {}
-    for key, rows in aimed.items():
-        held, individual = measured.rows[key].by_key(), measured.arms[key].individual
-        if gaps := [by_slot[row] for row in rows if by_slot[row].key not in held]:
-            owed[key] = WalkOpening(ctx.cycle.points.job(individual), gaps[:TARGETS_ASKED], individual.pass_arm)
-    walks, cut = {}, None
-    if owed:
-        driven = await drive_pass(owed, ctx.cycle.session, kind=MeasurementRole.TARGETS)
-        if driven.stop is not None and (cut := budget_cut(driven.stop)) is None:
-            raise driven.stop
-        walks = driven.walks
-    readings: dict[ArmKey, TargetsReading] = {}
-    for key, rows in aimed.items():
-        walk = walks.get(key)
-        hits = measured.rows[key].filled_from(NO_CELLS if walk is None else walk.sheet).column("hit")
-        answered = {row: hit for row in rows if (hit := hits.get(by_slot[row].key)) is not None}
-        readings[key] = TargetsReading(
-            right=[row for row, hit in answered.items() if hit], wrong=[row for row, hit in answered.items() if not hit]
-        )
-    return readings, cut
 
 
 async def measure_population(
@@ -97,7 +54,7 @@ async def measure_population(
     arms, rows, cut = await _walk_population(ctx, population, race, races_adopted=races)
     # Clamped so a tiny dataset stays electable.
     coverage_floor = min(cycle.config.optimization.elimination_n_min, len(panel.cells))
-    seat = BenchContext(ctx, selector)
+    seat = node_context(ctx, selector)
 
     def readable(key: ArmKey, adopted: CellSheet) -> bool:
         answered = {cell.key for cell in adopted.scoreable}

@@ -18,14 +18,14 @@ pipeline:
   version: v0.1
   available_models:
   - inception/mercury-2.5
-  - meta-llama/llama-3.1-8b-instruct:nitro
-  - openai/gpt-oss-20b:nitro
+  - meta-llama/llama-3.1-8b-instruct
+  - openai/gpt-oss-20b
   - xiaomi/mimo-v2.6-flash
   description: 'TREC question classification (Li & Roth 2002), coarse classes: the answer type a question asks for.'
   nodes:
     llm_only:
       config:
-        model: meta-llama/llama-3.1-8b-instruct:nitro
+        model: meta-llama/llama-3.1-8b-instruct
         max_tokens: 1536
         reasoning_effort: none
       optimizer:

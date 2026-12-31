@@ -32,13 +32,13 @@ Symptom-first reference. Each entry: what you see → why it happens → what to
 
 ---
 
-## Validation failures on many candidates every round
+## A round's new version is refused
 
-**What you see:** Many candidates are `never measured; refused before a cell`, each under a `⚠ <node>.<param>: … allowed: … (got <value>)` line.
+**What you see:** `never measured; refused before a cell`, under a `⚠` line that names the reason.
 
-**Why:** The optimizer proposed a value outside the allowed set for a pipeline node. It is caught before any call runs.
+**Why:** The optimizer wrote a setting outside its allowed values, or a text that was unchanged, too long, or missing a `{{name}}` the prompt needs. It is caught before any call to your model.
 
-**What to try:** It usually clears within 1–2 rounds — the next proposal is told which value was forbidden. If it persists, the allowed set may be misconfigured on the backend side.
+**What to try:** It usually clears within 1–2 rounds: the next request is told the reason. If a setting is refused again and again, its allowed values may be wrong on the backend's side.
 
 ---
 
@@ -55,15 +55,13 @@ Symptom-first reference. Each entry: what you see → why it happens → what to
 
 ---
 
-## Low candidate diversity / mode collapse
+## The run ended after one or two rounds
 
-**What you see:** Every round produces candidates that look nearly identical. Fitness has plateaued.
+**What you see:** `Optimizer out of moves: no unread question is left`, or `Nothing kept` with "no unread question is left" in brackets.
 
-**Why:** The optimizer is over-exploiting a small region of the search space, often because the per-round budget is too small to explore.
+**Why:** Every round compares on rows no version was asked before, and your table has no more of them ([which of your rows are read](03-first-campaign.md#which-of-your-rows-are-read)). The first round is where most of the gain is, so a short run is no failed one.
 
-**What to try:**
-- Increase `n_variants` on the `l1_generate` node to widen the search per round.
-- If prompt fields are the only axis: confirm the pipeline's LLM node exposes a prompt. If it doesn't, the optimizer has no prompt space to explore.
+**What to try:** Add rows and start a new run.
 
 ---
 

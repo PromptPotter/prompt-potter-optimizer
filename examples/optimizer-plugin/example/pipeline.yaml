@@ -18,7 +18,7 @@ nodes:
       temperature: 1.0
       max_tokens: 8000
       provider: openrouter
-      model: openai/gpt-oss-20b:nitro
+      model: openai/gpt-oss-20b
       variants: 2
       # The reply replaces the instruction alone; every other locus is the parent's.
       rewrites: instruction
@@ -35,7 +35,7 @@ nodes:
       temperature: 1.0
       max_tokens: 8000
       provider: openrouter
-      model: openai/gpt-oss-20b:nitro
+      model: openai/gpt-oss-20b
       rewrites: instruction
   score:
     type: measurement

@@ -80,6 +80,8 @@ class ChatRequest:
     seed: int | None = None
     route_order: list[str] | None = None
     tools: tuple[Tool, ...] | None = None
+    # What a schemaless reply cut at `max_tokens` is asked once more, its own notes at `NOTES_SLOT`, thinking off.
+    on_cut: str | None = None
     # The rows of one prompt share it: a gateway sends them to one host, which sells text it has just read cheap. Left
     # to itself it tells sessions apart by their first question too. Never in `hash_call`: it moves a bill, no reply.
     session: str | None = None
@@ -102,6 +104,7 @@ class ChatRequest:
         *,
         response_model: type[BaseModel] | None,
         response_schema: dict[str, Any] | None,
+        on_cut: str | None = None,
         session: str | None = None,
     ) -> Self:
         """*messages* asked with every setting *call* lays."""
@@ -116,6 +119,7 @@ class ChatRequest:
             top_p=call.top_p,
             seed=call.seed,
             route_order=call.route_order,
+            on_cut=on_cut,
             session=session,
         )
 
@@ -140,7 +144,8 @@ class LLMResponse(StrictModel):
             "the slot is part of the ask and capturing it is part of the contract. "
             "Strictly ANALYTICAL — it rides the ledger to the audit trail and the "
             "operator's node detail, and must NEVER feed a gate, metric, validator, "
-            "evaluator, or cache key."
+            "evaluator, or cache key. The same call's own continuation "
+            "(``ChatRequest.on_cut``) may read it, nothing wider."
         ),
     )
     model: str = Field(..., description="Model used")

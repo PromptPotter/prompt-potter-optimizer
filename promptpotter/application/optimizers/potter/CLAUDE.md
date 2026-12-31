@@ -21,20 +21,21 @@ An arm is crowned only on the samples it shares with the adopted pick (`election
 
 - **Mutate only with cause** (stall, critique / axis-memory evidence, the frozen `task_context`); a panel speaking against a mutation vetoes it.
 - **L1 never writes `answer_format`** (an operator's authored arm may: an L4 outer's, on the inner node): every node reads the target through `dispatch/bundle.py::l1_target_schema`, rejected at parse (`forbidden_axis`); there a node the run's cells observed never running (`Target.nodes_ran`, an L4 cell's `InnerCellFacts.nodes_called`) is held whole, and an unobserved roster (`None`) keeps the menu. <!-- probe: git grep -cE "[^(]target\.schema|Target\)\.schema" -- promptpotter/application/optimizers/potter/*.py == 0 -->
-- **Never reorder `L1Variant` alone**: `evidence_grounding`, `mechanism`, `targets_rows`, then `edits` and the overrides; `mechanism` becomes the child's `changes_description`.
-- **A citation is scored, never a refusal**: `validators.py::l1_evidence_grounding` files where the quote was found, and a variant is measured whatever it quoted.
-- **L1 edits, never restates**: an `edits` entry names one field's verbatim `anchor`, applied to the parent in `l1.py::applied_edits` alone; an empty anchor is the whole field; one absent or held twice is the arm's `edit_anchor_not_one_span`.
-- **What an arm moved is read off its edits, never its words**: `mutation_memory` prints it (`panels.py::_Edit.moved`); a value its node already runs is no write (`domain/pipeline_overlay.py::moved_writes`).
-- **A cluster spans two marked rows at least**, whatever the detectable move; a variant's edit holds for every row it `targets_rows`, no per-row patch, and is asked two of them after the election unless it was cut (`Round.on_targets`).
+- **A round makes ONE request, the same whatever happened before** ([`the-loop.md`](../../../../docs/concepts/the-loop.md) § One round, start to end), and `l1_generate` is a `Rewrite` (`optimizers/rewrite.py`), as GEPA's and CAPO's writers are: `n_variants` sends it again under other seeds, never a second kind of ask.
+- **It writes one node's instruction whole and nothing else of the prompt** (`facade.py::PotterView.written_node`, in turn over the prompt nodes); a setting or a shot moves only through `<settings>`. The `<change>` line becomes the child's `changes_description`.
+- **Its call sends no reply schema**, which would switch its thinking off at the host ([`structured-output.md`](../../../../docs/research/structured-output.md) § A place to think is part of the ask).
+- **What the writer reads with its right answer is never raced** (`questions_shown`): a prompt is not scored on what its writer saw.
+- **What an arm moved is read off its text, never its words**: `mutation_memory` prints it (`panels.py::_Edit.moved`); a value its node already runs is no write (`domain/pipeline_overlay.py::moved_writes`).
+- **A critique's cluster spans two marked rows at least**, whatever the detectable move.
 - **An arm is refused as a no-op or a twin of its own round alone** (`validators.py::detect_invariants`): L1 reads what lost in `mutation_memory`, and nothing refuses an arm for its words.
 
 ## L2 — what `l2_context` (and L3's `l3_plan`) may write
 
-**L2 fires on L1 stall, a round's edits all aimed at one of its critique's clusters, an unusable L1 reply or evidence starvation; `escalation.py` routes, never diagnoses; its own stop is `NextAction.STOP_L3_PATIENCE` → `OPTIMIZER_EXHAUSTED`** (`NOTHING_KEPT` where no round kept a child, `run_stop.py::kept_end`). L2 judges recoverability; `terminate_proposal` is its exit for a backend fault.
+**L2 fires on L1 stall, an unusable L1 reply or evidence starvation; `escalation.py` routes, never diagnoses; its own stop is `NextAction.STOP_L3_PATIENCE` → `OPTIMIZER_EXHAUSTED`** (`NOTHING_KEPT` where no round kept a child, `run_stop.py::kept_end`). L2 judges recoverability; `terminate_proposal` is its exit for a backend fault.
 
 - **L2 judges whether L1's edits are diverse and tailored enough, and acts where they are not** ([`architecture.md`](../../../../docs/architecture.md) § Escalation — potter's controller). Its `note` reaches L1 in `escalation_panel` until the line advances (`L2Memory.standing_note`).
-- **Beside the note L2 writes exactly `l1_overrides`, one node overlay on `l1_generate`** (`optimizer_contract.py::Steer`, laid on the round's selection alone): its panels, temperature and count, never `pipeline_params`; as recombination host, `recombinations` (ids and loci only); plus the layer-control channel. The note cites the edits by label or the rows by id.
-- **No layer writes `task_context`**: no wire schema has its field; target text is L1's alone, through `edits`. <!-- probe: git grep -cE "task_context:" -- promptpotter/application/optimizers/potter/dispatch/schemas.py == 0 -->
+- **Beside the note L2 writes exactly `l1_overrides`, one node overlay on `l1_generate`** (`optimizer_contract.py::Steer`, laid on the round's selection alone): its panels, temperature and count, never `pipeline_params`; where the pool renders, `recombinations` (ids and loci only); plus the layer-control channel. The note cites the edits by label or the rows by id.
+- **No layer writes `task_context`**: no wire schema has its field; target text is L1's alone. <!-- probe: git grep -cE "task_context:" -- promptpotter/application/optimizers/potter/dispatch/schemas.py == 0 -->
 - **What a call reads is its row's `panels`, a set out of `dispatch/library.py::PANELS`**, one line a campaign, L4 and L2's steer all write whole; one rule refuses a set (`library.py::panel_set`), and no condition or per-panel option enters the row.
 - **L3 fires on L2 stall** (`members.py::Escalation.act`), and writes a strategic replan (`L3Memory.plan`), the `plan` panel.
 
@@ -48,7 +49,7 @@ An arm is crowned only on the samples it shares with the adopted pick (`election
 
 ## Editing a renderer's PROSE is a measurement change
 
-`optimizer_manifest.py::behaviour_key` hashes potter's fingerprint on the offline world, so a rewording that moves a request or a decision re-keys potter and voids banked origins, as does any edit to a line its straight run never ran, a rename among them (an unrun line keys by its AST, the names it calls included: `offline_run.py::_unvouched`), while a rename only run lines spell, or of a module an import names, re-keys nothing; the offline run regenerates the fingerprint, and the gate is red until it is committed. A prompt-shaping constant lives in `bundle.py`. A validator either REJECTS (`validators.py`: a `ValidationFailure` the layer heals) or SCORES (`behavior_checks.py`, onto the round's facts at its close: `members.py::review_facts`), never both.
+`optimizer_manifest.py::behaviour_key` hashes potter's fingerprint on the offline world, so a rewording that moves a request or a decision re-keys potter and voids banked origins, as does any edit to a line its straight run never ran, a rename among them (an unrun line keys by its AST, the names it calls included: `offline_run.py::_unvouched`), while a rename only run lines spell, or of a module an import names, re-keys nothing; the offline run regenerates the fingerprint, and the gate is red until it is committed. A prompt-shaping constant lives in `bundle.py`. A validator either REJECTS (`validators.py`: a `ValidationFailure` the layer heals) or SCORES (`behavior_checks.py`, onto the round's facts at its close: `l1.py::review_facts`), never both.
 
 ## Text is typed by who wrote it
 

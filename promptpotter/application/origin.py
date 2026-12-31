@@ -45,7 +45,7 @@ ORIGIN_POSITION = ArmPosition(round=0, idx=0, total=1)
 class CheckInSeat(contract.Sampler, contract.Proposer, contract.Selector):
     """Check-in's one member, the bench's own (`OPERATOR_SEAT`'s precedent): round 0's cells."""
 
-    # A fork's edge cells (`edge_cells`), else the prefix of the line's search split.
+    # A fork's edge cells (`edge_cells`), else the prefix of the line's `BankPartition.opening`.
     cells: list[Sample]
     name: ClassVar[str] = "check_in_seat"
     kind: ClassVar[NodeKind] = NodeKind.ALGORITHM
@@ -72,11 +72,12 @@ class CheckInSeat(contract.Sampler, contract.Proposer, contract.Selector):
 
 def checkin_plan(cycle: Cycle) -> RoundPlan:
     """Round 0's, gated, then its noise floor, on the cells a fork's edge measured, else the
-    search's prefix: it runs at any round number."""
+    prefix of `BankPartition.opening`: it runs at any round number."""
     session, config = cycle.session, cycle.config
-    search = list(session.drawn.search)
-    edge = edge_cells(session, cycle.origin)
-    cells = sample_dataset(search, config.sp_budget_origin) if edge is None else [s for s in search if s.key in edge]
+    edge, drawn = edge_cells(session, cycle.origin), session.drawn
+    cells = [s for s in drawn.training if edge and s.key in edge]
+    if edge is None:
+        cells = sample_dataset(list(drawn.opening), config.sp_budget_origin)
     member = CheckInSeat(cells)
     return replace(
         cycle.session.optimizer.plan,

@@ -12,8 +12,8 @@ pipeline:
   version: v0.1
   available_models:
   - inception/mercury-2.5
-  - meta-llama/llama-3.1-8b-instruct:nitro
-  - openai/gpt-oss-20b:nitro
+  - meta-llama/llama-3.1-8b-instruct
+  - openai/gpt-oss-20b
   - xiaomi/mimo-v2.6-flash
   description: 'LegalBench function_of_decision_section (Guha et al. 2023): the role a paragraph of a US court opinion plays.'
   nodes:

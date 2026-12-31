@@ -1,215 +1,133 @@
+import json
 import re
 from collections import Counter
-from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, replace
-from functools import partial
-from typing import Any, Literal, cast
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
+from typing import Any, cast
 
-from promptpotter.application.optimizer_contract import (
-    Calls,
-    CheckResult,
-    Children,
-    Lineage,
-    NodeContext,
-    Proposals,
-    ReviewReading,
-    ReviewStat,
-)
-from promptpotter.application.optimizers.potter.behavior_checks import (
-    ValidatorContext,
-    run_all_checks,
-    run_all_l2_checks,
-)
+from promptpotter.application.optimizer_contract import Calls, Children, Lineage, NodeContext, Proposals
+from promptpotter.application.optimizers.potter.behavior_checks import l2_checks
+from promptpotter.application.optimizers.potter.dispatch.bundle import MARKUP, WRITER_ON_CUT
 from promptpotter.application.optimizers.potter.dispatch.facade import DispatchHub, PotterView
 from promptpotter.application.optimizers.potter.dispatch.injections.layer_state import (
     critique_axes,
     format_l1_critique_for_prompt,
 )
-from promptpotter.application.optimizers.potter.dispatch.injections.panels import clustered_sample_ids, critique_working
-from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import (
-    ParamOffer,
-    build_l1_response_schema,
-    effective_l1_field_names,
-    param_offers,
+from promptpotter.application.optimizers.potter.dispatch.injections.panels import (
+    clustered_sample_ids,
+    critique_working,
+    writer_asks,
 )
-from promptpotter.application.optimizers.potter.dispatch.library import PANELS
+from promptpotter.application.optimizers.potter.dispatch.param_offers import ParamOffer, param_offers
 from promptpotter.application.optimizers.potter.dispatch.schemas import (
-    L1Edit,
-    build_l1_response_model,
+    CRITIQUE_LENGTH,
+    MECHANISM_LENGTH,
     critique_response_model,
 )
 from promptpotter.application.optimizers.potter.knobs import L1GenerateKnobs
-from promptpotter.application.optimizers.potter.records import (
-    ExplorationBudget,
-    L1Readout,
-    L2Memory,
-    Ladder,
-    Recombination,
-)
+from promptpotter.application.optimizers.potter.records import L1Readout, L2Memory, Ladder, Recombination
 from promptpotter.application.optimizers.potter.validators import (
-    STALL_EXPLORATION,
     detect_invariants,
     l1_config_not_in_runtime_failures,
-    l1_evidence_grounding,
-    l1_prompt_fields_open,
     l1_prose_within_ceiling,
     l1_shots_in_demo_pool,
     l1_text_free_of_markup,
 )
+from promptpotter.application.optimizers.rewrite import fenced, prompt_blocks
 from promptpotter.application.optimizers.round_values import note_fact, stat_fact
 from promptpotter.application.optimizers.variation.members import Cross, crossable, most_donated
-from promptpotter.domain.arms import Proposal
+from promptpotter.domain.arms import Proposal, Replied
 from promptpotter.domain.failures import (
     COLLAPSE_WORDS,
-    ReplyParseError,
     RuntimeFailure,
     ValidationFailure,
     ValidationReason,
     fatal_validation_failures,
 )
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, candidate_delta
-from promptpotter.domain.optimizer_state import (
-    PARSE_FAILURE_MALFORMED,
-    PARSE_FAILURE_TOOLING,
-    Critique,
-    CritiqueReadout,
-)
+from promptpotter.domain.optimizer_state import PARSE_FAILURE_MALFORMED, Critique, CritiqueReadout
 from promptpotter.domain.paired_reading import ReadingState
 from promptpotter.domain.pipeline_overlay import moved_writes, overlaid
-from promptpotter.domain.pipeline_schema import PipelineSchema, never_axis
+from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema, never_axis
 from promptpotter.domain.pool import DemoPool
 from promptpotter.domain.round import OptimizerFact, Round, walked_labels
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.run_standing import rounds_without_advance
 from promptpotter.domain.search_point import SHOTS_KEY
+from promptpotter.shared.answer_text import truncate
+from promptpotter.shared.bounded_parse import parse_bounded
+
+# `Rewrite.landed`: a reply's text on the node it was asked for, or why it is refused.
+type Landed = Callable[[NodeContext, PipelineNode, Replied[str]], tuple[dict[Locus, str], list[ValidationFailure]]]
 
 
-@dataclass(frozen=True)
-class L1Generation:
-    proposals: list[Proposal]
-    parse_failure: ValidationReason | None
+def _beside(raw: str, tag: str) -> str:
+    """The last `<tag>` block of a reply outside its prompt; empty where it wrote none."""
+    found = re.findall(rf"<{tag}>(.*?)</{tag}>", prompt_blocks(raw)[1], re.DOTALL)
+    return found[-1].strip() if found else ""
 
 
-def citable_fields(view: PotterView, rendered: Mapping[str, str]) -> tuple[str, ...]:
-    """The panels a citation is found in, in order, narrowed to what RENDERED."""
-    names = [name for name in view.panels if PANELS[name].citable and rendered.get(name)]
-    if not names or view.exploration_budget != ExplorationBudget.TIGHT:
-        names.append(STALL_EXPLORATION)
-    return tuple(sorted(names))
+def _settings(raw: str) -> dict[str, dict[str, Any]]:
+    """The reply's `<settings>` by node, a null no write; a ``ValueError`` where they are no such object."""
+    if not (said := _beside(raw, "settings")):
+        return {}
+    read = parse_bounded(json.loads, (fenced(said) or [said])[-1])
+    if not isinstance(read, dict) or not all(isinstance(params, dict) for params in read.values()):
+        raise ValueError("no object of params by node")
+    return {node: {k: v for k, v in params.items() if v is not None} for node, params in read.items()}
 
 
-async def l1_generate(view: PotterView) -> L1Generation:
-    """Under the round's knobs and call settings, L2's steer laid."""
-    ctx = view.ctx
-    calls, knobs = ctx.read(Calls), ctx.knobs(L1GenerateKnobs)
-    n_variants = knobs.n_variants
-    if n_variants <= 0:
-        raise ValueError(f"n_variants must be >0, got {n_variants}")
-    opt_sp = view.lineage.parent
-    pipeline_schema = view.pipeline_schema
-    filled = DispatchHub.fill(view, n_variants=str(n_variants))
-    citable = citable_fields(view, filled.rendered)
-    schema_field_rename = knobs.schema_field_rename
-    field_names = effective_l1_field_names(calls.levers())
-    recombination = view.recombination_offer("l1_generate")
-    marked = clustered_sample_ids(view)
-    output_schema = build_l1_response_schema(
-        pipeline_schema,
-        shown={shown for name, text in filled.rendered.items() if text and (shown := PANELS[name].shows)},
-        schema_field_rename=schema_field_rename,
-        n_variants=n_variants,
-        recombination=recombination,
-        field_names=field_names,
-        length_budget=knobs.length_budget,
-        marked=len(marked),
-        k_max=knobs.k_max,
-    )
-    # The wire speaks the DEMO POOL panel's ids; an individual holds sample keys.
-    key_of = {s.id: s.key for s in view.ctx.drawn(DemoPool)}
-    moved = partial(moved_writes, opt_sp.pipeline_params, schema=pipeline_schema)
-    l2 = ctx.slice(L2Memory)
-    hosted = l2.recombinations if l2.for_round == view.round_num else []
+def _written_settings(
+    view: PotterView, raw: str, key_of: Mapping[int, str]
+) -> tuple[dict[str, dict[str, Any]], dict[Locus, list[str]], list[ValidationFailure]]:
+    """The settings overlay a reply writes, the shots it picks by the DEMO POOL panel's ids, and what of either is refused."""
     try:
-        generated = await calls.answer(
-            build_l1_response_model(field_names, marked=len(marked), recombination=recombination),
-            filled,
-            response_schema=output_schema,
-        )
-    except ReplyParseError as parse_err:
-        # TOOLING is never charged, a truncation always: a prompt that outgrew max_tokens owns its failure.
-        # Either way an L4 cell whose every round yields nothing FLOORS (`l4/proxies.py::floor_reason`).
-        reason = PARSE_FAILURE_TOOLING if parse_err.is_empty else PARSE_FAILURE_MALFORMED
-        return L1Generation([], reason)
+        said = _settings(raw)
+    except ValueError:
+        axis, value = f"{view.ctx.node}.settings", _beside(raw, "settings")[:300]
+        return {}, {}, [ValidationFailure(axis=axis, value=value, reason=PARSE_FAILURE_MALFORMED)]
+    picked = {node: params.pop(SHOTS_KEY) for node, params in said.items() if SHOTS_KEY in params}
+    shots = {
+        # What is no id is in no pool.
+        node: [i if isinstance(i, int) else -1 for i in (ids if isinstance(ids, list) else [ids])]
+        for node, ids in picked.items()
+    }
+    schema, runs = view.pipeline_schema, view.lineage.parent.pipeline_params
+    written, failures = offered_writes(moved_writes(runs, said, schema), param_offers(schema), schema)
+    failures += l1_shots_in_demo_pool(shots, demo_ids=key_of.keys(), k_max=view.generate.k_max)
+    loci = {Locus(node, SHOTS_KEY): [key_of[i] for i in ids if i in key_of] for node, ids in shots.items()}
+    return written, loci, failures
 
-    children = ctx.read(Children)
-    offers = param_offers(pipeline_schema, schema_field_rename=schema_field_rename)
+
+async def _generated(view: PotterView, landed: Landed) -> tuple[list[Proposal], ValidationReason | None]:
+    """The round's children, each reply one, and why no reply of it was in form."""
+    ctx, parent, node = view.ctx, view.lineage.parent, view.written_node
+    filled = replace(DispatchHub.fill(view, **writer_asks(view)), on_cut=WRITER_ON_CUT)
+    raws = await ctx.read(Calls).ask_each(dict.fromkeys(range(ctx.knobs(L1GenerateKnobs).n_variants), filled))
+    children, key_of = ctx.read(Children), {s.id: s.key for s in ctx.drawn(DemoPool)}
     population: list[Proposal] = []
-    for i, v in enumerate(generated.said.variants[:n_variants]):
-        # `bench/children.py::carried_writes` fails the child on an undeclared node, field or key.
-        texts, failures = applied_edits(v.edits, opt_sp)
-        written, withheld = offered_writes(moved(v.pipeline_overlay), offers, pipeline_schema)
-        failures += withheld
-        prompt_loci: dict[Locus, Any] = dict(texts)
-        prompt_loci.update(
-            {Locus(node, SHOTS_KEY): [key_of[i] for i in ids if i in key_of] for node, ids in v.shots.items()}
-        )
-        failures += l1_shots_in_demo_pool(v.shots, demo_ids=key_of.keys(), k_max=knobs.k_max)
-        eg = v.evidence_grounding
-        grounding = l1_evidence_grounding(
-            None if eg is None else eg.citation,
-            None if eg is None else eg.row,
-            citable=citable,
-            rendered=filled.rendered,
-            rows=filled.rows,
-        )
+    unread: list[ValidationReason] = []
+    for raw in raws:
+        text, refused = landed(ctx, node, raw)
+        unread += [vf.reason for vf in refused]
+        overlay, shots, failures = _written_settings(view, raw.said, key_of)
+        # Later prompts quote it bare.
+        change = " ".join(MARKUP.sub(" ", _beside(raw.said, "change")).split())
         population.append(
             children.child(
-                [opt_sp],
-                overlay=written,
-                failures=failures,
-                prompt_loci=prompt_loci,
-                changes_description=v.mechanism,
-                evidence_grounding=grounding,
-                targets_rows=[row for row in v.targets_rows if row in marked],
-                built_from=[generated.item(f"variants.{i}")],
+                [parent],
+                overlay=overlay,
+                failures=[*refused, *failures],
+                prompt_loci={**text, **shots},
+                changes_description=truncate(change, MECHANISM_LENGTH.cut),
+                built_from=[raw.item()],
             )
         )
-    lineage = ctx.read(Lineage)
-    if view.recombines("l1_generate"):
-        own = [
-            Recombination.model_validate({**spec.model_dump(), "source": generated.item(f"recombinations.{i}")})
-            for i, spec in enumerate(generated.said.recombinations[: view.recombine])
-        ]
-        population.extend(_recombined(children, own, lineage, pipeline_schema, opt_sp))
     # What L2's last fire named for this round, L1 the node that adds it.
-    population.extend(_recombined(children, hosted, lineage, pipeline_schema, opt_sp))
-
-    return L1Generation(population, None)
-
-
-def applied_edits(edits: Sequence[L1Edit], parent: OptSearchPoint) -> tuple[dict[Locus, str], list[ValidationFailure]]:
-    """Each edit on its field's text so far, in order; an anchor naming no one span of it is the arm's
-    failure and changes nothing."""
-    texts: dict[Locus, str] = {}
-    failures: list[ValidationFailure] = []
-    for edit in edits:
-        node, _, key = edit.at.partition(".")
-        locus = Locus(node, key)
-        current = texts.get(locus, parent.prompt(node).fields.get(key, ""))
-        # No anchor is the whole field; an anchor is its words (a quote reflows a field's wraps).
-        words = r"\s+".join(map(re.escape, edit.anchor.split()))
-        spans = [m.span() for m in re.finditer(words, current)] if words else [(0, len(current))]
-        if len(spans) != 1:
-            failures.append(
-                ValidationFailure(
-                    axis=locus.name, value=edit.anchor[:300], reason=ValidationReason.EDIT_ANCHOR_NOT_ONE_SPAN
-                )
-            )
-            continue
-        ((start, cut),) = spans
-        kept = current[:cut] if edit.op == "insert_after" else current[:start]
-        texts[locus] = kept + ("" if edit.op == "delete" else edit.text) + current[cut:]
-    return texts, failures
+    l2 = ctx.slice(L2Memory)
+    hosted = l2.recombinations if l2.for_round == view.round_num else []
+    population += _recombined(children, hosted, view.lineage, view.pipeline_schema, parent)
+    return population, unread[0] if len(unread) == len(raws) else None
 
 
 def _recombined(
@@ -220,7 +138,7 @@ def _recombined(
     those the two differ on. A spec failing any of these is a refused child of its main (else the
     round's *parent*) saying which."""
     labels = walked_labels(lineage.rounds)
-    by_label = {labels[individual.id]: individual for individual in lineage.measured}
+    by_label = {labels[individual.id]: individual for individual in lineage.measured()}
     mains = {individual.id for individual in lineage.population}
     out: list[Proposal] = []
     for spec in specs:
@@ -246,7 +164,8 @@ async def distil_critique(ctx: NodeContext, generate_row: str) -> Critique:
     """Of the round *ctx* stands on, whether the round adapts or a later walk re-runs it; the readout a dict so persistence does not drag Pydantic into the domain serialization path, the notes left on the call that wrote them."""
     view = PotterView(ctx, ctx.slice(Ladder), generate_row)
     notes_chars, asks = critique_working(view)
-    filled = DispatchHub.fill(view, critique_axes=", ".join(critique_axes(view)), **asks)
+    axes, words = ", ".join(critique_axes(view)), str(CRITIQUE_LENGTH.words)
+    filled = DispatchHub.fill(view, critique_axes=axes, sentence_words=words, **asks)
     reply = critique_response_model(frozenset(clustered_sample_ids(view)), notes_chars=notes_chars)
     result = await ctx.read(Calls).answer(reply, filled)
     return Critique(readout=cast(CritiqueReadout, result.said.model_dump(exclude={"notes"})))
@@ -255,12 +174,12 @@ async def distil_critique(ctx: NodeContext, generate_row: str) -> Critique:
 def offered_writes(
     overlay: Mapping[str, Mapping[str, Any]], offers: Mapping[str, Sequence[ParamOffer]], schema: PipelineSchema
 ) -> tuple[dict[str, dict[str, Any]], list[ValidationFailure]]:
-    """*overlay* less what L1's own wire (*offers*) withheld, refused before the bench's door: the wire is L1's offer.
+    """*overlay* less what the catalogue (*offers*) withheld, refused before the bench's door: the catalogue is L1's offer.
     A never-axis key and a node *schema* lacks pass on, the door's to refuse; every node stays, emptied or not."""
     written: dict[str, dict[str, Any]] = {}
     withheld: list[ValidationFailure] = []
     for node, params in overlay.items():
-        offered = [o.row.key for o in offers.get(node, ())]
+        offered = [o.key for o in offers.get(node, ())]
         written[node] = {}
         for key, value in params.items():
             if schema.get_node(node) is None or never_axis(key) or key in offered:
@@ -284,20 +203,15 @@ def parse_population(
     *,
     runtime_failures: Sequence[RuntimeFailure],
 ) -> list[Proposal]:
-    """L1's rejections only: search space, route keys and backend placeholders are the bench's (``Children.child``); shots are judged on the wire (``l1.py``), where demo ids still exist."""
+    """L1's rejections only: search space, route keys and backend placeholders are the bench's (``Children.child``); shots are judged as the reply is read, where demo ids still exist."""
     parsed: list[Proposal] = []
     for cp in proposals:
         pipeline_overlay = cp.overlay
         opt_sp = cp.individual
         merged_pp = overlaid(parent.pipeline_params, pipeline_overlay, schema)
         # The DELTA, never the child's whole prompt: an inherited field was not proposed.
-        prompt_edit = candidate_delta(opt_sp, parent).prompt
-        failures = [
-            *l1_prompt_fields_open(prompt_edit, pipeline_schema=schema),
-            *l1_text_free_of_markup(prompt_edit, parent.loci()),
-        ]
+        failures = l1_text_free_of_markup(candidate_delta(opt_sp, parent).prompt, parent.loci())
         if pipeline_overlay:
-            # The DELTA, unlike the placeholder check below: these convict what was PROPOSED.
             failures += [
                 *l1_config_not_in_runtime_failures(
                     pipeline_overlay, runtime_failures=runtime_failures, pipeline_params=merged_pp
@@ -312,56 +226,58 @@ def parse_population(
     return parsed
 
 
-def l1_readout(generation: L1Generation) -> L1Readout:
-    """Called once every reject posture has read *generation*: the yield is counted here alone."""
+def l1_readout(proposals: Sequence[Proposal], parse_failure: ValidationReason | None) -> L1Readout:
+    """Called once every reject posture has read *proposals*: the yield is counted here alone."""
     rejected = Counter(
-        fatal[0].reason for cp in generation.proposals if (fatal := fatal_validation_failures(cp.validation_failures))
+        fatal[0].reason for cp in proposals if (fatal := fatal_validation_failures(cp.validation_failures))
     )
-    proposed = len(generation.proposals)
+    proposed = len(proposals)
     return L1Readout(
         l1_yield=(proposed - rejected.total()) / proposed if proposed else None,
         l1_proposed=proposed,
         l1_rejected=dict(rejected),
-        l1_parse_failure=generation.parse_failure,
+        l1_parse_failure=parse_failure,
     )
 
 
-async def propose_l1_population(ctx: NodeContext) -> Proposals:
+async def propose_l1_population(ctx: NodeContext, landed: Landed) -> Proposals:
+    """Under the round's knobs and call settings, L2's steer laid."""
     view = PotterView(ctx, ctx.slice(Ladder), ctx.node)
-    lineage, target = view.lineage, view.target
-    generation = await l1_generate(view)
-    checked = detect_invariants(generation.proposals, lineage.parent)
-    parsed = parse_population(checked, lineage.parent, view.pipeline_schema, runtime_failures=target.runtime_failures())
-    generation = replace(generation, proposals=parsed)
-    ctx.emit(l1_readout(generation))
-    return Proposals(proposals=generation.proposals)
+    parent = view.lineage.parent
+    population, parse_failure = await _generated(view, landed)
+    checked = detect_invariants(population, parent)
+    parsed = parse_population(checked, parent, view.pipeline_schema, runtime_failures=view.target.runtime_failures())
+    ctx.emit(l1_readout(parsed, parse_failure))
+    return Proposals(proposals=parsed)
 
 
-RoundOneVerdict = Literal["healthy", "degraded", "broken", "unknown"]
-
-
-def review_reading(
-    rounds: list[Round], audits: list[RoundAudit | None], *, context_object: list[str], l1_row: str, l2_row: str | None
-) -> ReviewReading:
-    """``None`` on a rate is NOT MEASURED, never 0.0 or 1.0: a rate over zero checks is no clean bill."""
-    l1_checks, l2_checks = _behavior_per_round(rounds, audits, context_object, l1_row, l2_row)
+def review_facts(
+    rounds: Sequence[Round], audits: Sequence[RoundAudit | None], l2_row: str | None
+) -> list[OptimizerFact]:
+    """The review of the line's searched *rounds* through this close. The round carries it because each stat folds the
+    line through it, so the last standing close is the cycle's reading at any stop or cut."""
+    if not rounds:
+        return []
+    checked = [l2_checks(audit, l2_row) for audit in audits]
     yields = [y for r in rounds if (y := r.closed_state.output(L1Readout).l1_yield) is not None]
-    top_lifts = _top_lifts(rounds)
-    stagnation = max((rounds_without_advance(rounds[: i + 1]) for i in range(len(rounds))), default=0)
-    verdict = _compute_round_1_verdict(rounds, round_1_behavior=l1_checks[0] if l1_checks else [])
-    return ReviewReading(
-        checks=l1_checks,
-        verdict=ReviewStat("round-1 conformance", verdict),
-        stats=(
-            ReviewStat("yield_rate", sum(yields) / len(yields) if yields else None, ".2f"),
-            ReviewStat("top_lift_mean", sum(top_lifts) / len(top_lifts) if top_lifts else None, "+.4f"),
-            ReviewStat("behavior_pass_rate", _behavior_pass_rate(l1_checks), ".2f"),
-            ReviewStat("l2_behavior_pass_rate", _behavior_pass_rate(l2_checks), ".2f"),
-            ReviewStat("stagnation_max", stagnation),
-            # A round's L2 checks are empty exactly where L2 did not fire (`_behavior_per_round`).
-            ReviewStat("l2_fires", sum(1 for checks in l2_checks if checks)),
-        ),
-    )
+    return [
+        _mean("yield_rate", yields, ".2f"),
+        _mean("top_lift_mean", _top_lifts(rounds), "+.4f"),
+        _mean("l2_behavior_pass_rate", [float(passed) for checks in checked for passed in checks], ".2f"),
+        _count("stagnation_max", max(rounds_without_advance(rounds[: i + 1]) for i in range(len(rounds)))),
+        # A round's L2 checks are empty exactly where L2 did not fire.
+        _count("l2_fires", sum(1 for checks in checked if checks)),
+    ]
+
+
+def _mean(name: str, values: Sequence[float], spec: str) -> OptimizerFact:
+    """Over none it is NOT MEASURED, a dash and no value: never 0.0 or 1.0."""
+    mean = sum(values) / len(values) if values else None
+    return stat_fact(name, name, "—" if mean is None else format(mean, spec), mean)
+
+
+def _count(name: str, count: int) -> OptimizerFact:
+    return stat_fact(name, name, str(count), float(count))
 
 
 def yield_facts(round_result: Round) -> list[OptimizerFact]:
@@ -376,78 +292,13 @@ def yield_facts(round_result: Round) -> list[OptimizerFact]:
     return [stat_fact("l1_yield", "L1 yield", text, state.l1_yield)]
 
 
-def targets_facts(round_result: Round) -> list[OptimizerFact]:
-    text = " · ".join(
-        f"{round_result.arms[key].label} {len(on.right)} of {asked}"
-        for key, on in round_result.on_targets.items()
-        if (asked := len(on.right) + len(on.wrong))
-    )
-    return [stat_fact("on_targets", "Right on the rows it was written for", text, None)] if text else []
-
-
 def critique_facts(round_result: Round) -> list[OptimizerFact]:
     if not (critique := format_l1_critique_for_prompt(round_result.closed_state.feedback())):
         return []
     return [note_fact("critique", "Critique", critique)]
 
 
-def _behavior_per_round(
-    rounds: list[Round], audits: list[RoundAudit | None], context_object: list[str], l1_row: str, l2_row: str | None
-) -> tuple[list[list[CheckResult]], list[list[CheckResult]]]:
-    l1_out: list[list[CheckResult]] = []
-    l2_out: list[list[CheckResult]] = []
-    prior_audits: list[RoundAudit] = []
-    for round_data, audit in zip(rounds, audits, strict=True):
-        # The critique its opening wrote off the round before, which its generator read.
-        read_critique = round_data.closed_state.feedback() or {}
-        clusters = tuple(frozenset(c["sample_ids"]) for c in read_critique.get("failure_highlights", []))
-        if audit is None:
-            l1_out.append([])
-            l2_out.append([])
-            continue
-        ctx = ValidatorContext(
-            l1_row=l1_row,
-            l2_row=l2_row,
-            clusters=clusters,
-            prior_rounds=list(prior_audits),
-            context_object=context_object,
-            groundings={
-                item.item: arm.individual.lineage.evidence_grounding
-                for arm in round_data.proposed.values()
-                for item in arm.built_from
-                if item.node == l1_row
-            },
-        )
-        l1_out.append(run_all_checks(audit, ctx))
-        l2_out.append(run_all_l2_checks(audit, ctx))
-        prior_audits.append(audit)
-    return l1_out, l2_out
-
-
-def _compute_round_1_verdict(rounds: list[Round], *, round_1_behavior: list[CheckResult]) -> RoundOneVerdict:
-    """Conformance only: yield and lift are confounded by the dataset's headroom."""
-    if not rounds:
-        return "unknown"
-
-    parse_failure = rounds[0].closed_state.output(L1Readout).l1_parse_failure
-    if parse_failure == PARSE_FAILURE_MALFORMED:
-        return "broken"
-    # What remains is TOOLING: the verdict is a CHARGE against the prompt, and this round earns none.
-    if parse_failure is not None:
-        return "unknown"
-    # Zero failures out of ZERO checks is not ``healthy``.
-    if not round_1_behavior:
-        return "unknown"
-
-    failed_total = sum(1 for c in round_1_behavior if c.passed is False)
-    if failed_total >= 2:
-        return "broken"
-    if failed_total == 0:
-        return "healthy"
-    return "degraded"
-
-
-def _top_lifts(rounds: list[Round]) -> list[float]:
+def _top_lifts(rounds: Sequence[Round]) -> list[float]:
     tops: list[float] = []
     for r in rounds:
         lifts = [
@@ -458,8 +309,3 @@ def _top_lifts(rounds: list[Round]) -> list[float]:
         if lifts:
             tops.append(max(lifts))
     return tops
-
-
-def _behavior_pass_rate(behavior_results: list[list[CheckResult]]) -> float | None:
-    judged = [c.passed for checks in behavior_results for c in checks if c.passed is not None]
-    return sum(judged) / len(judged) if judged else None
