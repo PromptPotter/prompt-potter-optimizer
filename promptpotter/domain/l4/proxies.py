@@ -1,4 +1,4 @@
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Iterable, Sequence
 from copy import copy
 from types import NoneType
 from typing import Any, Literal, Self, get_args
@@ -7,11 +7,10 @@ from pydantic import BaseModel, create_model, model_validator
 from pydantic.fields import FieldInfo
 
 from promptpotter.domain.cell_bindings import CellBinding
-from promptpotter.domain.l4.inner_facts import InnerCellFacts, SeriesGap
+from promptpotter.domain.l4.inner_facts import InnerCellFacts
 from promptpotter.domain.paired_reading import READING_STATE_INFO, Estimate, ReadingState, ReadPair
 from promptpotter.domain.phases import StopOutcome, StopReason, stop_reason_outcome
 from promptpotter.domain.round import Round
-from promptpotter.domain.ruler import ThetaCaveat, withheld
 from promptpotter.domain.scoring import GradedCell, PipelineData
 from promptpotter.domain.spend import StepUsage, usd_sum
 from promptpotter.domain.stop import CycleResult
@@ -41,7 +40,7 @@ OUTER_PROXY_KEYS: tuple[str, ...] = tuple(OuterSampleProxies.model_fields)
 
 # Here because the `promptpotter` connector declares it too and may not import `application/runner`.
 INNER_RESULT_KEY = "final_ranking"
-# The facts no term names (the θ series and its reason): columns a reader shows, never a ranked term.
+# The facts no term names (the nodes it called), never a ranked term.
 INNER_FACTS_KEY = "inner"
 # By held-out row, the origin's grade and that of the prompt the run ended on, banked whole on the cell's row.
 BENCH_ROWS_KEY = "bench_rows"
@@ -65,7 +64,7 @@ INNER_CELL_BINDINGS: tuple[CellBinding, ...] = (
     _term("peak_lift", "The best paired fitness lift over its origin the inner campaign reached."),
     _term("rounds", "Rounds the inner campaign ran.", unit="rounds"),
     _term("round_budget", "Rounds the inner campaign was allowed.", unit="rounds"),
-    _term(INNER_FACTS_KEY, "The inner campaign's facts no ranked term names: its θ series and its reason.", "many"),
+    _term(INNER_FACTS_KEY, "The inner campaign's facts no ranked term names: the nodes it called.", "many"),
     _term(BENCH_ROWS_KEY, "Per held-out row, the origin's grade and the last prompt's, banked whole.", "many"),
     _term(INNER_CAMPAIGN_KEY, "The content id of the campaign the cell ran.", "text"),
 )
@@ -153,33 +152,6 @@ def outer_proxies_of(pipeline: PipelineData) -> OuterSampleProxies | None:
     return OuterSampleProxies.model_validate({key: report.get(key) for key in OUTER_PROXY_KEYS})
 
 
-def series_reason(result: CycleResult) -> ThetaCaveat | SeriesGap | None:
-    """Why the search split's θ trajectory differences nothing; ``None`` where it does."""
-    series = result.level_series
-    if series is None:
-        return SeriesGap.NEVER_STARTED
-    if any(series.levels[r] is None for r in series.rounds):
-        return SeriesGap.UNREAD_ROUND
-    for rnd in series.rounds:
-        read = series.levels[rnd]
-        if read is not None and withheld(read.caveat):
-            return read.caveat
-    if len(series.rounds) < 2:
-        return SeriesGap.NO_L1_ROUND
-    return None
-
-
-def _mean_delta(result: CycleResult) -> Estimate | None:
-    """``None`` where the series differences nothing (`series_reason` names why). The last level is held forward to
-    the ROUND BUDGET: a mean over the series length is a different estimand per cell."""
-    series = result.level_series
-    if series is None or series_reason(result) is not None:
-        return None
-    origin, *levels = (level.theta for rnd in series.rounds if (level := series.level(rnd)) is not None)
-    levels += [levels[-1]] * (result.final.round_budget - len(levels))
-    return _unspread(sum(levels) / len(levels) - origin, "theta")
-
-
 def _unspread(value: float, unit: MeasurandUnit) -> Estimate:
     return Estimate.unbanded(value, n=None, unit=unit, form="lift")
 
@@ -200,8 +172,6 @@ def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
     return InnerCellFacts(
         final_lift=None if lifts is None else lifts[0],
         peak_lift=None if lifts is None else lifts[1],
-        mean_round_delta=_mean_delta(result),
-        series_reason=series_reason(result),
         rounds_ran=result.n_rounds_after_origin,
         round_budget=result.final.round_budget,
         bench_origin_level=None if result.bench.origin is None else result.bench.origin.fitness,
@@ -283,23 +253,13 @@ class PanelPrecision(FrozenModel):
     # No RATIO of the two is served: a clamped share rounds noise above the total spread into "100% noise".
 
 
-def _lift(pipeline: PipelineData) -> float | None:
-    held = outer_proxies_of(pipeline)
-    return None if held is None or held.held_out_lift is None else held.held_out_lift.value
-
-
-def _lift_se(pipeline: PipelineData) -> float | None:
-    held = outer_proxies_of(pipeline)
-    return None if held is None or held.held_out_lift is None else held.held_out_lift.se
-
-
-def cell_values(rows: Iterable[GradedCell], read: Callable[[PipelineData], float | None]) -> dict[str, float]:
+def _lifts(rows: Iterable[GradedCell], part: Literal["value", "se"]) -> dict[str, float]:
     """Keyed by QUERY: a per-campaign ``position`` names a different cell in each campaign."""
     acc: dict[str, list[float]] = {}
     for r in rows:
-        value = read(r.facts.pipeline)
-        if value is not None:
-            acc.setdefault(r.facts.query, []).append(value)
+        held = outer_proxies_of(r.facts.pipeline)
+        if held and held.held_out_lift and (read := getattr(held.held_out_lift, part)) is not None:
+            acc.setdefault(r.facts.query, []).append(read)
     return {cell: sum(v) / len(v) for cell, v in acc.items()}
 
 
@@ -311,8 +271,8 @@ def outer_cells(rows: Iterable[GradedCell]) -> tuple[GradedCell, ...]:
 def panel_precision(variant_rows: Sequence[GradedCell], origin_rows: Sequence[GradedCell]) -> PanelPrecision | None:
     """``None`` below two cells both arms measured: a fabricated 0.0 would read as a perfect instrument."""
     # Two reads, not one tuple: an estimate can carry its lift and no SE.
-    v_lift, o_lift = cell_values(variant_rows, _lift), cell_values(origin_rows, _lift)
-    v_se, o_se = cell_values(variant_rows, _lift_se), cell_values(origin_rows, _lift_se)
+    v_lift, o_lift = _lifts(variant_rows, "value"), _lifts(origin_rows, "value")
+    v_se, o_se = _lifts(variant_rows, "se"), _lifts(origin_rows, "se")
     cells = sorted(v_lift.keys() & o_lift.keys() & v_se.keys() & o_se.keys())
     if len(cells) < 2:
         return None

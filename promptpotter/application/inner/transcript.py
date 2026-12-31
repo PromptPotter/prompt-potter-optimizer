@@ -7,7 +7,7 @@ from promptpotter.domain.arms import ArmState, Cut, Measured, arm_name
 from promptpotter.domain.bench import BenchScore
 from promptpotter.domain.cycle_paths import ArmKey, CycleHop
 from promptpotter.domain.cycle_state import CycleState, StandingRounds
-from promptpotter.domain.l4.inner_facts import InnerCellFacts, series_reason_head
+from promptpotter.domain.l4.inner_facts import InnerCellFacts
 from promptpotter.domain.l4.proxies import floor_words
 from promptpotter.domain.opt_search_point import OptSearchPoint, candidate_delta
 from promptpotter.domain.optimizer_state import CritiqueReadout
@@ -17,7 +17,7 @@ from promptpotter.domain.records.lineage import CycleMintedRecord
 from promptpotter.domain.records.rounds import RoundClosedRecord
 from promptpotter.domain.round_audit import RoundAudit
 from promptpotter.domain.round_ending import RoundEnding
-from promptpotter.domain.ruler import LevelSeries, UnreadAbility, withheld
+from promptpotter.domain.ruler import THETA_CAVEAT_INFO, LevelSeries, UnreadAbility, withheld
 from promptpotter.domain.run_standing import rounds_without_advance
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.read_model import round_audits
@@ -53,12 +53,12 @@ def _level(series: LevelSeries, rnd: int) -> str:
     if read is None:
         return "θ: no scored cell"
     if withheld(caveat := read.caveat):
-        return f"θ withheld: {series_reason_head(caveat)}"
+        return f"θ withheld: {THETA_CAVEAT_INFO[caveat].label}"
     assert not isinstance(read, UnreadAbility), "the absence withholds"
     origin = series.level(0)
     lift = None if origin is None else read.lift_over(origin)
     over = "" if lift is None else f", {lift.point} over the origin"
-    note = "" if read.caveat is None else f" ({series_reason_head(read.caveat)})"
+    note = "" if read.caveat is None else f" ({THETA_CAVEAT_INFO[read.caveat].label})"
     return f"θ {read.theta:+.2f}{over}{note}"
 
 
