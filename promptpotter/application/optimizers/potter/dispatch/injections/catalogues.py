@@ -62,10 +62,10 @@ def _r_pipeline_param_catalogue(b: PotterView) -> list[Item]:
     for node_name, offered in param_offers(schema).items():
         node = schema.get_node(node_name)
         assert node is not None, "param_offers reads the declared nodes"
-        described = [o.row.key for o in offered if o.described]
+        described = [o.key for o in offered if o.described]
         bits: list[str] = []
         for o in (o for o in offered if not o.described):
-            p, stated = o.row.key, o.row.value_schema
+            p, stated = o.key, o.row.value_schema
             if o.options:
                 menu = ", ".join(o.options)
                 # Untold, a variant moving between indistinct rungs re-measures the configuration it started from.

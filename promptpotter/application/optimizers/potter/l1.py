@@ -182,7 +182,7 @@ def offered_writes(
     written: dict[str, dict[str, Any]] = {}
     withheld: list[ValidationFailure] = []
     for node, params in overlay.items():
-        offered = [o.row.key for o in offers.get(node, ())]
+        offered = [o.key for o in offers.get(node, ())]
         written[node] = {}
         for key, value in params.items():
             if schema.get_node(node) is None or never_axis(key) or key in offered:
