@@ -24,8 +24,10 @@ class PartitionRecord(BankFacts, CycleRecord):
     # The whole identity its cells were graded under: a resume or an arm under a moved one refuses.
     cell_identity: CellIdentity
     split: DatasetSplit
-    # `answer_space_of` its search split: what a phrasing earned here was earned on.
+    # `answer_space_of` its training rows: what a phrasing earned here was earned on.
     answer_space: str
+    # What its writer reads and no race asks; empty where its optimizer sets none aside.
+    shown_ids: list[int]
     search_ids: list[int]
     bench_ids: list[int]
     # The held-out content two campaigns are compared on.
@@ -40,7 +42,8 @@ class PartitionRecord(BankFacts, CycleRecord):
             **dict(facts),
             cell_identity=cell_identity,
             split=partition.split,
-            answer_space=answer_space_of(partition.search, dataset),
+            answer_space=answer_space_of(partition.training, dataset),
+            shown_ids=[s.id for s in partition.shown],
             search_ids=[s.id for s in partition.search],
             bench_ids=[s.id for s in partition.bench],
             bench_rows=bench_split(s.key for s in partition.bench),
@@ -51,11 +54,12 @@ class PartitionRecord(BankFacts, CycleRecord):
         """*bank* is the one ``dataset_hash`` names, so a slot is its position."""
         return BankPartition(
             split=self.split,
-            search=tuple(bank[i] for i in self.search_ids),
+            training=tuple(bank[i] for i in (*self.shown_ids, *self.search_ids)),
             bench=tuple(bank[i] for i in self.bench_ids),
             demo=tuple(bank[i] for i in self.demo_ids),
+            shown_ids=frozenset(self.shown_ids),
         )
 
     @cached_property
     def bank_ids(self) -> frozenset[int]:
-        return frozenset([*self.search_ids, *self.bench_ids, *self.demo_ids])
+        return frozenset([*self.shown_ids, *self.search_ids, *self.bench_ids, *self.demo_ids])

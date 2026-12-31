@@ -315,7 +315,7 @@ class InnerSpawnContext:
     # Each seat dataset's definition, read with the cells: a seat's session opens on it.
     definitions: Mapping[str, RunnableDefinition] = field(default_factory=dict)
     # By seat id, its search split's rows, which an arm may not draw past (`spawn.py::_seat_campaign`).
-    search_rows: Mapping[str, int] = field(default_factory=dict)
+    search_rows: Mapping[str, int | None] = field(default_factory=dict)
 
 
 def inner_spawn_of(session: Session) -> InnerSpawnContext:

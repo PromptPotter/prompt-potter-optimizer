@@ -1,6 +1,7 @@
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, replace
 from enum import StrEnum
+from functools import cached_property
 from typing import TYPE_CHECKING, Literal, NamedTuple, Self, get_args
 
 from pydantic import Field, computed_field, model_validator
@@ -76,22 +77,48 @@ def bench_split(sample_keys: Iterable[str]) -> CellSet:
 @dataclass(frozen=True)
 class BankPartition:
     split: DatasetSplit
-    search: tuple[Sample, ...]
+    # Every row the bench and the demo pool leave, ranked: what a run learns from, `shown` or raced.
+    training: tuple[Sample, ...]
     bench: tuple[Sample, ...]
     demo: tuple[Sample, ...]
+    shown_ids: frozenset[int] = frozenset()
+
+    @cached_property
+    def search(self) -> tuple[Sample, ...]:
+        """What the races ask."""
+        return tuple(s for s in self.training if s.id not in self.shown_ids)
+
+    @cached_property
+    def shown(self) -> tuple[Sample, ...]:
+        """What a writer reads, its right answers beside it, so no race asks one."""
+        return tuple(s for s in self.training if s.id in self.shown_ids)
 
     @property
-    def admitted_ids(self) -> frozenset[int]:
-        return frozenset(s.id for s in self.search)
+    def opening(self) -> tuple[Sample, ...]:
+        """What the start prompt is asked: written before any writer read a row, it spends none a race could ask."""
+        return self.shown or self.search
 
     @property
     def admitted_keys(self) -> frozenset[str]:
-        """:attr:`admitted_ids` as the δ scale names them."""
+        """The rows the δ scale reads a level on."""
         return frozenset(s.key for s in self.search)
 
     @property
     def bank(self) -> tuple[Sample, ...]:
-        return (*self.search, *self.bench, *self.demo)
+        return (*self.training, *self.bench, *self.demo)
+
+    @property
+    def answered(self) -> frozenset[str]:
+        """Its training questions that hold a right answer, which alone a writer is shown."""
+        return frozenset(s.question_key for s in self.training if s.ground_truth is not None)
+
+    def showing(self, questions: int, *, read: frozenset[str]) -> BankPartition:
+        """It with *questions* of its `answered` set aside for a writer: each one *read* by a run before, however many,
+        then those its check-in's model read (`Sample.held_out` false), then as ranked."""
+        first = sorted(self.training, key=lambda s: (s.question_key not in read, s.held_out is not False))
+        keys = [key for key in dict.fromkeys(s.question_key for s in first) if key in self.answered]
+        kept = set(keys[: max(questions, len(read & self.answered))])
+        return replace(self, shown_ids=frozenset(s.id for s in self.training if s.question_key in kept))
 
     def asking(self, rows: int, *, seed: int) -> BankPartition:
         """Its bench at *rows* samples *seed* ranks, a smaller one inside each larger; what it drops no pass asks."""
@@ -122,8 +149,8 @@ def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) ->
     held = split.demo + split.bench
     demo_keys = set(keys[: split.demo])
     bench_keys = set(keys[split.demo : held]) - {s.key for s in bank if s.held_out is False} | declared
-    search = ordered(s for s in asked if s.key not in bench_keys | demo_keys)
-    if held > len(keys) or not search:
+    training = ordered(s for s in asked if s.key not in bench_keys | demo_keys)
+    if held > len(keys) or not training:
         raise OperatorInputError(
             f"dataset_split holds out {held} of the {len(keys)} distinct samples it ranks in a {len(bank)}-row "
             f"bank (bench {split.bench}, demo {split.demo}), which leaves the search none to draw.",
@@ -137,7 +164,7 @@ def partition_bank(bank: Sequence[Sample], split: DatasetSplit, *, seed: int) ->
         )
     return BankPartition(
         split=split,
-        search=search,
+        training=training,
         bench=tuple(s for s in asked if s.key in bench_keys),
         demo=tuple(s for s in asked if s.key in demo_keys),
     )

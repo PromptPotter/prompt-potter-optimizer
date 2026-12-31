@@ -144,7 +144,7 @@ def _spawn_of(workload: InProcessWorkload) -> InnerSpawnContext:
     return ctx
 
 
-def _seat_campaign(cells: InnerCells, seat: Seat, arm: OuterArm | None, root: Root, search: int) -> str:
+def _seat_campaign(cells: InnerCells, seat: Seat, arm: OuterArm | None, root: Root, search: int | None) -> str:
     """The campaign *arm* runs on *seat*, asked by its mint (`_arm_refusals`) and by each cell (`_resolve_inner_cell`):
     each edit a lever its row declares, on its menu, and the whole a selection its optimizer takes, drawing within the
     seat's *search* rows; a refusal its author's, the seat's own campaign's the operator's."""
@@ -266,7 +266,7 @@ async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str
             laid, ran = plan.cycle.config, plan.session.bound_resolution
             sends = [*ran.called_places, *ran.cell_places(ran.params)]
             panel.inner_places.update(dict.fromkeys((seat_place_outside(at), on) for at, on in sends))
-            panel.search_rows[seat.id] = len(plan.partition.search)
+            panel.search_rows[seat.id] = None if plan.partition.shown else len(plan.partition.search)
             if (refused := overrun_split(laid, plan.session.optimizer, panel.search_rows[seat.id])) is not None:
                 name = panel.inner_panel.dataset_for(seat)
                 raise OperatorInputError(
