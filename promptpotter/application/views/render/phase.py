@@ -19,7 +19,7 @@ from promptpotter.application.views.render.primitives import (
     render_pipeline_overlay,
 )
 from promptpotter.config.paths import short_form
-from promptpotter.domain.bench import RAISED_LIMIT_INFO, BenchScore, bench_said
+from promptpotter.domain.bench import RAISED_LIMIT_INFO, BenchScore, bench_said, level_on
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS
 from promptpotter.domain.cycle_result import CycleFinal
@@ -244,9 +244,9 @@ def render_completion(
     # The rounds that stand on the line, never one a rewind replaced.
     standing = 0 if result.lift_levels is None else closed_after_origin(list(result.lift_levels.picks))
     headline = f"Rounds       {standing:<15d}"
-    if result.final.result_fitness is not None:
-        trained = f"{result.final.result_fitness.point} of the training questions"
-        headline += f"Selected     fitness {trained} of round {result.final.result_round}"
+    if (level := result.final.result_fitness) is not None:
+        trained = level_on(level, level.n, "training question")
+        headline += f"Selected     round {result.final.result_round}, {trained}"
     # Repeated under a terminal's readout: a notebook cell has no readout, only this box.
     end, bench = result.end, final_result(result.bench, campaign_dir.name)
     fields = [

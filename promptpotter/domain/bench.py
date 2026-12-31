@@ -197,6 +197,12 @@ class PassStop(FrozenModel):
         return WALK_END_WORDS[cause] if isinstance(cause, WalkEnd) else STOP_REASON_INFO[cause].label
 
 
+def level_on(level: Estimate | None, n: int | None, noun: str) -> str:
+    """A level, and on how many of which questions."""
+    read = "— of" if level is None else f"{level.point} {'of' if level.unit == 'rate' else 'over'}"
+    return f"{read} {numbered(n, noun)}"
+
+
 class OwnLevel(FrozenModel):
     """One individual's own level on one set of rows; never one side of a pair."""
 
@@ -220,10 +226,7 @@ class BenchReading(OwnLevel):
 
     @property
     def said(self) -> str:
-        """Its level, and on how many test questions."""
-        level = self.fitness
-        read = "— of" if level is None else f"{level.point} {'of' if level.unit == 'rate' else 'over'}"
-        return f"{read} {numbered(self.n, 'test question')}"
+        return level_on(self.fitness, self.n, "test question")
 
 
 class LiveCycleRun(NamedTuple):

@@ -65,8 +65,8 @@ def level_text(value: float | None, unit: MeasurandUnit) -> str:
     return f"{fmt.prefix}{_number(value, fmt, fmt.digits, '')}{fmt.suffix}"
 
 
-def numbered(n: int, noun: str) -> str:
-    return f"{n} {noun}{'' if n == 1 else 's'}"
+def numbered(n: int | None, noun: str) -> str:
+    return f"{'?' if n is None else n} {noun}{'' if n == 1 else 's'}"
 
 
 def lift_number(value: float, unit: MeasurandUnit, sign: str = "+") -> str:

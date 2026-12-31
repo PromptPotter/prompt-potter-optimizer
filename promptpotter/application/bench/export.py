@@ -11,7 +11,7 @@ from promptpotter.config.settings import APP_VERSION
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.arms import Measuring
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.bench import FINAL_RESULT
+from promptpotter.domain.bench import FINAL_RESULT, level_on
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.change import changed_from
 from promptpotter.domain.cycle_line import RecordClasses
@@ -33,7 +33,6 @@ from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.run_standing import declared_selection
 from promptpotter.domain.search_point import JobSearchPoint, strip_rendered_prompt
 from promptpotter.domain.spend_rows import MeteredSpend
-from promptpotter.domain.units import numbered
 from promptpotter.domain.value_tree import visibility_of
 from promptpotter.infrastructure.llm.openai_compat import sent_request
 from promptpotter.infrastructure.llm.pricing import remembered_ceiling
@@ -76,9 +75,8 @@ def best_prompt(stores: Stores, at: CampaignCycle, *, alone: bool = False) -> st
     if close is None or (fold := close.fold) is None or (level := fold.role("fitness")) is None:
         said.append(f"not scored{' yet' if running else ''}")
     else:
-        of, why = "of" if level.unit == "rate" else "over", "that chose it" if number else "it started on"
-        asked = numbered(fold.total, "training question")
-        said.append(f"{fold.graded_parts.fitness} {level.point} {of} the {asked} {why}")
+        why = "that chose it" if number else "it started on"
+        said.append(f"{fold.graded_parts.fitness} {level_on(level, fold.total, 'training question')} {why}")
         if (goal := (res := resolved(stores, at)).cycle.config.goal).limits:
             slots = drawn_bank(stores, drawn_partition(stores.campaigns, at.hop)).position_of
             if (closed := closed_round(stores, at.hop, number, res.evaluator, moment=None)) is not None:

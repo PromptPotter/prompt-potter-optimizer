@@ -28,6 +28,7 @@ from promptpotter.domain.bench import (
     BenchScore,
     PassRefusal,
     bench_said,
+    level_on,
     unread_bench,
 )
 from promptpotter.domain.campaign import (
@@ -185,11 +186,15 @@ def _cycle_figures(
         said = unread_bench(ReadingState.HELD_ELSEWHERE) if bench is None else bench_said(bench)
         rows.append(Figure(**dict(said)))
     rows.append(_rounds_row(facts.rounds_closed, cap))
-    if (standing := facts.standing) is not None:
-        rows.append(_figure("selection", "Leader", standing.selection_name))
+    level = None if (standing := facts.standing) is None else standing.level
+    if standing is not None:
+        # Untested, its training figure stands beside what says so; tested, the final result is the one number.
+        tested = bench is not None and bench.selected is not None
+        trained = None if tested or level is None else level_on(level, level.n, "training question")
+        rows.append(_figure("selection", "Leader", standing.selection_name, trained))
     if not on_live_cycle or bench is not None:
         pick = None if standing is None or standing.selection is None else standing.selection.round
-        full = None if standing is None or pick in verifies else standing.full_marks
+        full = None if level is None or level.value < 1.0 or pick in verifies else level.n
         rows.append(_lift_over_start(bench, full))
     return rows
 
