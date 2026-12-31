@@ -430,10 +430,12 @@ class OpenAICompatibleClient:
         *,
         hosts: str,
         send: Callable[[], Awaitable[_R]],
+        rerouted: Callable[[], bool],
         billed: Callable[[_R], Billed | None],
     ) -> tuple[_R, Booked]:
         """``billed`` answers ``None`` for a reply that reports no usage, which leaves the send
-        unreported; beside the reply, what every attempt booked, each read as its admission closed."""
+        unreported; beside the reply, what every attempt booked, each read as its admission closed.
+        ``rerouted`` moves a refused *send* to its route's next host, false where there is none."""
         budget = drawn_budget()
         booked = Booked()
         waited = None
@@ -463,6 +465,9 @@ class OpenAICompatibleClient:
                                 ) from exc
                             if outcome.failure is ErrorCategory.PROVIDER_THROTTLED and outcome.sent:
                                 backpressure.throttled(ticket, headers=outcome.headers, body=outcome.detail)
+                                continue
+                            # A gateway passes a host's 4xx on and asks no other host of the route.
+                            if outcome.sent and not outcome.may_have_billed and rerouted():
                                 continue
                             # The wire's failure carries its close, a raw `ConnectionError` too;
                             # a typed refusal, a model's missing remedy or a bug raises as itself.
@@ -645,11 +650,19 @@ class OpenAICompatibleClient:
     async def _one_attempt(
         self, sent: SentRequest, response_model: type[BaseModel] | None, label: CallLabel, ceiling: RateCeiling | None
     ) -> tuple[ChatReply, str, ValidationError | None, Any, Booked]:
+        route = sent
+
+        def rerouted() -> bool:
+            nonlocal route
+            onward = route.past_first_host()
+            route = onward or route
+            return onward is not None
+
         async def send() -> ChatReply:
             try:
-                reply = await self._post(sent)
+                reply = await self._post(route)
             except httpx.HTTPStatusError as refused:
-                if (generated := self._refused_generation(refused, sent)) is None:
+                if (generated := self._refused_generation(refused, route)) is None:
                     raise
                 return generated
             said = _REPLY.validate_json(reply.content)
@@ -665,6 +678,7 @@ class OpenAICompatibleClient:
             self._backpressure.setdefault(model, Backpressure(f"{self._provider_name} {model}")),
             hosts=sent.hosts,
             send=send,
+            rerouted=rerouted,
             billed=ChatReply.bill,
         )
         if not response.choices:

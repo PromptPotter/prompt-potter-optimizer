@@ -116,6 +116,11 @@ def is_provider_credit_refusal(detail: str) -> bool:
     return _PROVIDER_CREDIT_REFUSAL.search(detail) is not None
 
 
+def is_host_outage(detail: str) -> bool:
+    """A host with nothing up to serve the model on, which LiteLLM says with a 400: no word on the request."""
+    return "no healthy deployments" in detail
+
+
 #: The JSON scalar an act's field takes, as its payload model types it.
 type ActValue = str | int | float | bool
 
