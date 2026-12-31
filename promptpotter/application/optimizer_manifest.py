@@ -1203,7 +1203,7 @@ def finished_call(
     where it names none, then the *clamp*, which beats every layer."""
     provider, model = call.answered_by()
     laid: dict[str, object] = {} if floor is None else {"reasoning_effort": floor}
-    if route := pinned_route(model, call.route_order, provider, default_routes(home)):
+    if route := pinned_route(model, call.route_order, provider, default_routes(home, "optimizer")):
         laid["route_order"] = route
     if clamp is not None:
         # A route names one model's hosts: it pins only a call to the model it keys.

@@ -45,7 +45,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_landing_key.py`.",
-  "key": "9c9340b885b0fd2a",
+  "key": "2e7bb9ca0420e317",
   "kinds": {
     "account opening lock": "7389225e5e11d2f3",
     "added rows": "78a6e6a1eabf4be9",
@@ -109,7 +109,7 @@
     "materialized dataset": "cfd6406e42aee2b2",
     "materialized panel": "33180ffcfe6ecbb6",
     "model capabilities": "2faf7ef1bdc6ad58",
-    "model catalogue": "46a4fcbac7c5597a",
+    "model catalogue": "af7561e4bb93ad1e",
     "model rates": "37044fbfb82740bb",
     "older run": "3c9b53f75f09ade2",
     "operator notices": "830173b6577e429e",

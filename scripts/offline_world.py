@@ -21,7 +21,7 @@ import urllib.request
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple
+from typing import TYPE_CHECKING, Any, ClassVar, NamedTuple, get_args
 from urllib.parse import urlsplit
 
 import httpx
@@ -48,6 +48,7 @@ from promptpotter.infrastructure import backend as engine_backend
 from promptpotter.infrastructure import heartbeat
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm import send_pacing
+from promptpotter.infrastructure.llm.model_catalogue import MenuSeat
 from promptpotter.infrastructure.llm.openai_compat import PROVIDER_REQUEST_PARAMS
 from promptpotter.infrastructure.llm.pricing import BUNDLED_PATH, UPSTREAM_URL, RatesFile, compute_usd
 from promptpotter.infrastructure.llm.registry import client_providers, default_routes, keyed_specs, openai_compat_spec
@@ -905,7 +906,8 @@ async def _never() -> httpx.Response:
 def openrouter_endpoints(model: str) -> dict[str, Any]:
     """The hosts OpenRouter lists *model* on: the world's own, and every host production pins it to,
     each named as a reply served by it names it (`completion`'s ``provider``)."""
-    pinned = default_routes(home_from_env()).get("openrouter", {}).get(normalize_model_id(model), [])
+    seats = [default_routes(home_from_env(), seat) for seat in get_args(MenuSeat.__value__)]
+    pinned = dict.fromkeys(h for s in seats for h in s.get("openrouter", {}).get(normalize_model_id(model), []))
     return {
         "data": {
             "endpoints": [

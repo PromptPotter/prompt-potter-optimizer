@@ -20,6 +20,9 @@ CATALOGUE_FILE = "model_catalogue.yaml"
 SHIPPED_CATALOGUE = PACKAGE_ROOT / "assets" / CATALOGUE_FILE
 
 
+type MenuSeat = Literal["task", "optimizer"]
+
+
 class Profile(FrozenModel):
     """Measured, so it only narrows. A profile IS the claim that this model reasons: an
     unprofiled model is never assumed to."""
@@ -29,8 +32,9 @@ class Profile(FrozenModel):
     refuses_efforts: frozenset[str] = frozenset()
     # Never subtracted, only reported. `None` is unprobed; `frozenset()` is probed, all distinct.
     indistinct_efforts: frozenset[str] | None = None
-    # The hosts a gateway answers it on, and no other: hosts of one model disagree systematically.
-    default_route: tuple[str, ...] = ()
+    # The hosts a gateway answers it on at each seat, and no other: hosts of one model disagree systematically. A task
+    # sends one prompt over row after row, so its cheapest host is the one that sells repeated text cheap.
+    default_route: dict[MenuSeat, tuple[str, ...]] = Field(default_factory=dict)
 
 
 class Accepts(FrozenModel):
@@ -55,9 +59,6 @@ class CatalogueRow(FrozenModel):
     @property
     def measured(self) -> Profile:
         return self.profile or Profile()
-
-
-type MenuSeat = Literal["task", "optimizer"]
 
 
 class CatalogueFile(FrozenModel):

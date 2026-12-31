@@ -680,7 +680,7 @@ class Resolution:
         laid = laid_calls(self.read.laid.free_tier_overlay), laid_calls(config.pipeline_overlay)
         runs = lay_nodes(*laid, *self.cycle.start_nodes, as_patch=True)
         narrowed = config.searched(running_only(self.declared, exclude=config.exclude_nodes), runs=runs)
-        held = narrowed.model_copy(update={"default_routes": default_routes(self.root.home)})
+        held = narrowed.model_copy(update={"default_routes": default_routes(self.root.home, "task")})
         # LAST, over the narrowed schema, so `resolve_schema_menu` reads the nodes as the run holds them.
         return (
             held.model_copy(update={"model_capabilities": resolve_schema_menu(self.root.home, held)})

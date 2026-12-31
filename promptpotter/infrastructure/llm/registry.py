@@ -81,9 +81,9 @@ def menu(home: Path, seat: MenuSeat) -> dict[str, tuple[str, ...]]:
     return {m: free for m, seats in catalogue(home).menu.items() if (free := seats.get(seat)) is not None}
 
 
-def default_routes(home: Path) -> dict[str, dict[str, list[str]]]:
+def default_routes(home: Path, seat: MenuSeat) -> dict[str, dict[str, list[str]]]:
     """Per gateway: a route names a gateway's hosts, so a direct provider takes none."""
-    pins = {m: list(route) for m, r in catalogue(home).models.items() if (route := r.measured.default_route)}
+    pins = {m: list(route) for m, r in catalogue(home).models.items() if (route := r.measured.default_route.get(seat))}
     return {name: pins for name, spec in _OPENAI_COMPAT_SPECS.items() if spec.gateway and pins}
 
 

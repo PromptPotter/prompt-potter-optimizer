@@ -321,6 +321,8 @@ def sent_request(spec: ProviderSpec, request: ChatRequest, ceiling: RateCeiling 
         request_params["top_p"] = top_p
     if body is not None:
         request_params |= body
+        if request.session is not None:
+            request_params["session_id"] = request.session
 
     if request.response_model is not None:
         request_params["response_format"] = {
@@ -329,7 +331,7 @@ def sent_request(spec: ProviderSpec, request: ChatRequest, ceiling: RateCeiling 
         }
     # A host that would drop a setting unsaid is passed over, where another takes them all: a model whose every host
     # lacks one (a temperature, a strict schema) would have none left to answer.
-    asked = {_LISTED_AS.get(key, key) for key in request_params} - {"model", "messages", "provider"}
+    asked = {_LISTED_AS.get(key, key) for key in request_params} - {"model", "messages", "provider", "session_id"}
     if body is not None and ceiling is not None and any(asked <= takes for takes in ceiling.takes):
         request_params["provider"]["require_parameters"] = True
     return SentRequest(address=f"{spec.base_url}/chat/completions", key_variable=spec.api_key_attr, body=request_params)
@@ -387,6 +389,7 @@ class OpenAICompatibleClient:
             "route_order",
             "tools",
             "on_cut",
+            "session",
         }
     )
 

@@ -66,7 +66,7 @@ def _routed_key(cfg: dict[str, Any]) -> str:
                 tunes_llm=True,
             )
         ],
-        default_routes=default_routes(fact_root().home),
+        default_routes=default_routes(fact_root().home, "task"),
     )
     params = {"pipeline_params": PipelineParams().with_nodes({"llm_only": cfg})}
     key: str = _filed_under(
@@ -96,7 +96,7 @@ def test_what_moves_a_cells_archive_key() -> None:
         ("reasoning OFF against the omitted rung", asked(reasoning_effort="none"), asked(), True),
         ("a bank's question", banks[0], banks[1], True),
     ]
-    routes = default_routes(fact_root().home)
+    routes = default_routes(fact_root().home, "task")
     for model in ("openai/gpt-oss-120b", "openai/gpt-oss-20b:nitro"):
         gateway = next(name for name, pins in routes.items() if normalize_model_id(model) in pins)
         routing = {"provider": gateway, "model": model}

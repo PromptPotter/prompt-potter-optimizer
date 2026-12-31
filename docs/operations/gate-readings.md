@@ -69,8 +69,9 @@ that root's evidence. A line goes when its owed reading is taken and acted on.
 
 ## Trials and decided leads
 
-- **The default host pin is a trial with no verdict:** `domain/pipeline_overlay.py::pin_default_routes` pins every
-  node's model, and `bench/llm_call.py` the optimizer's own calls. **Decided:** a model keeps its pin only where its
+- **The default host pin is a trial, with a verdict for DeepSeek's answering seat alone** (12-31, twelve finished
+  prompts over 1,200 rows: ModelRun as right as PrimaLabs at a third of the price): `domain/pipeline_overlay.py::pin_default_routes`
+  pins every node's model, and `bench/llm_call.py` the optimizer's own calls. **Decided:** a model keeps its pin only where its
   realized cache share and effective $/M beat running uncached. **Re-test:** the `spend by node:` block at each twin's
   `readout.log` stop (`render/ansi.py::render_spend_breakdown`).
 - **A fork cannot narrow a dead param axis:** a layer's `ForkProposal` names no setting.
