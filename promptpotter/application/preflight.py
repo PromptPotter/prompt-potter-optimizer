@@ -110,11 +110,18 @@ def check_blocks_drawn(session: Launch) -> BlocksNeverDrawn | None:
     return never if closed or unknown else None
 
 
-def refuse_search_split_below_round(res: Resolution, search: int) -> None:
-    """Asked before a mint: the sampler raises on such a pool at round 1, after the origin is paid."""
-    if res.optimizer.round_walk_cells_ceiling(search) <= 0:
+def refuse_search_split_below_round(res: Resolution, partition: BankPartition) -> None:
+    """Asked before a mint: the sampler raises on such a pool at round 1, after the origin is paid, or no round opens
+    where what a run before read (`BankPartition.showing`) leaves under one race. A run of no round draws none."""
+    search, shown, optimizer = len(partition.search), len(partition.shown), res.optimizer
+    if shown and res.cycle.config.optimization.budget.rounds == 0:
+        return
+    if optimizer.round_walk_cells_ceiling(search) <= 0 or (
+        shown and search < optimizer.round_cells(len(partition.training))
+    ):
+        said = f" beside {shown} its writer, or the run it starts from, has read" if shown else ""
         raise OperatorInputError(
-            f"the search split holds {search} rows, which optimizer {res.optimizer.name!r} cannot draw one round's "
+            f"the search split holds {search} rows{said}, which optimizer {optimizer.name!r} cannot draw one round's "
             "panel from. Grow the dataset, hold fewer rows out in `dataset_split`, or narrow the round in "
             "`optimization.nodes`.",
             code="search_split_below_round",

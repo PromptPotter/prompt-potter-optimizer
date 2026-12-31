@@ -166,6 +166,11 @@ class L1GenerateKnobs(TranscriptKnobs, LengthKnobs):
     reply = L1GenerateOutput
 
     n_variants: Annotated[int, Knob(Estimand.SEARCH)] = Field(ge=1, description="Candidates per round")
+    questions_shown: Annotated[int, Knob(Estimand.SEARCH)] = Field(
+        ge=0,
+        description="The most training questions set aside for the writer to read with their right answers. No race "
+        "asks one, so it is never scored on what it read. Fewer where the dataset is small; 0 sets none aside.",
+    )
     k_max: Annotated[int, Knob(Estimand.SEARCH)] = Field(
         ge=0,
         description=(

@@ -61,7 +61,7 @@ async def measure_targets(cycle: Cycle, elected: Round) -> tuple[dict[ArmKey, Ta
         for key in elected.election.electable
         if key not in elected.on_targets
         and is_leader_eligible(arm := elected.arms[key])
-        and (rows := arm.individual.lineage.targets_rows)
+        and (rows := [row for row in arm.individual.lineage.targets_rows if row in by_slot])
     }
     owed: dict[ArmKey, WalkOpening] = {}
     for key, rows in aimed.items():

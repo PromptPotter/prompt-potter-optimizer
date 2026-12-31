@@ -411,6 +411,10 @@ class ManifestSelection:
     def round_cells(self, search: int) -> int:
         return self.round_panel(search).cells
 
+    def questions_shown(self, search: int) -> int:
+        race = self.round_cells(search)
+        return max(0, *(p.questions_shown(self, search, race) for walk in self.plan.round_walks.values() for p in walk))
+
     def round_walk_cells_ceiling(self, search: int) -> int:
         """The most cells one round's arm walks and the parent's and the adopted's reads buy on the panel."""
         ceilings = []
