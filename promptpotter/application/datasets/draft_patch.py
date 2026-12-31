@@ -1,5 +1,6 @@
 import asyncio
-from typing import Any
+from collections.abc import Mapping
+from typing import Any, Literal
 
 from promptpotter import connectors
 from promptpotter.application.datasets.checkin_files import with_files
@@ -15,6 +16,7 @@ from promptpotter.application.pipeline_resolve import (
     resolved_output_schemas,
     source_served,
 )
+from promptpotter.application.scoring.sample_measurement import never_reported
 from promptpotter.domain.bench import partition_bank, upload_bench
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE
 from promptpotter.domain.checkin_draft import DraftFile, OriginResolution, UploadBasis
@@ -72,8 +74,8 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         changes["fixed_answers"] = patch.fixed_answers
     was = draft_pipeline(stores, draft, held)
     config = draft.config
-    sent = {} if patch.config is None else patch.config.stated
-    if patch.config is not None:
+    sent = {} if patch.config is None else dict(patch.config.stated)
+    if sent or patch.config is not None:
         provenance |= _operator_laid(sent)
         source = draft_source(stores, draft)
         # An upload's definition is written off the draft itself, so it sets no call beneath it.
@@ -98,6 +100,7 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
         if sent.keys() & {"evaluator", "optimization"}:
             # Proven here, so a map no cell could be graded by, or a knob's text it cannot read, is refused, never stored.
             laid.proven_evaluator()
+        _goal_counted(stores, laid, _block(sent.get("goal")))
         changes["config"] = _locks_follow_schema(config, was, laid)
     if (task := _task(draft, patch)) is not None:
         changes["raw_task_description"] = task
@@ -121,6 +124,27 @@ async def patched_draft(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
 def laid_start(held: StartAsked, patch: StartPatch) -> StartAsked:
     layers = [Layer(name, start.model_dump(mode="json")) for name, start in (("draft", held), ("edit", patch))]
     return OperatorInputError.validating(StartAsked, fold_layers(START_RULE, layers).document, under=("start",))
+
+
+def _goal_counted(stores: Stores, run: Resolution, stated: Mapping[str, object]) -> None:
+    """Refuses a price or a time *stated* of the goal where *run*'s answers have none: an L4 cell's, or one no answer
+    so far reported."""
+    asked: dict[str, Literal["price", "time"]] = {}
+    if stated.get("within_s"):
+        asked["within_s"] = "time"
+    if stated.get("within_usd"):
+        asked["within_usd"] = "price"
+    if stated.keys() & {"then", "more_right"}:
+        asked["then"] = run.cycle.config.goal.then
+    for key, counts in asked.items():
+        channel: Literal["cost", "latency"] = "cost" if counts == "price" else "latency"
+        if run.connector.self_optimization:
+            why = f"a cell here is a whole inner run, which no answer {counts} is asked of"
+        elif run.bank is not None and never_reported(stores, run.bank.dataset_hash, run.params, channel):
+            why = f"{run.connector.name} reports no answer {counts}, so none can be scored"
+        else:
+            continue
+        raise OperatorInputError(f"patch.config.goal.{key}: {why}.")
 
 
 def _task(draft: DraftFile, patch: EditDraftPatch) -> str | None:

@@ -832,15 +832,18 @@ def _r_measurand(b: PotterView) -> list[Item]:
             f"; the parent's θ {a.theta:+.3f} ±{a.se:.3f} ({a.scale(named=False)} — each "
             f"{b.target.measured_unit}'s latest cell of the parent itself)"
         )
+    if (goal := b.bounds.goal) is not None:
+        words = {"latency": "in time", "cost": "in price"}
+        kept = " and ".join(words[channel] for channel in goal.limits)
+        crowning += f", counting right answers{f' {kept}' if kept else ''}, {goal.next_said}"
     if (composite := b.target.composite_text) is None:
         # The cell formula IS the grade, so a fitness block would restate the θ line's input.
         return trusted(f"ELECTION — a round is won {crowning}{theta}. Round {level_said(name, level)}.")
     read = [
         part for part in dict.fromkeys(re.findall(r"[A-Za-z_]\w*", composite)) if part in fold.levels and part != name
     ]
-    on = "a verdict being the cell's correctness alone: the formula below reaches θ, never the crown"
     lines = [
-        f"ELECTION — a round is won {crowning}, {on}{theta}.",
+        f"ELECTION — a round is won {crowning}{theta}.",
         "REPORTED FITNESS — the headline number and the degradation scale:",
         f"  {level_said(name, level)}",
         f"  formula:  {composite}",

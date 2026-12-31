@@ -108,15 +108,11 @@ class Keep(optimizer_contract.RankingSelector):
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
 
     def elects_on(self, _selected: SelectedOptimizer, graded: GradedParts) -> str:
-        """The part the campaign's `graded_parts` names `composite`: the fold `rank` reads."""
+        """The part the campaign's `graded_parts` names `composite`."""
         return graded.composite
 
     def rank(self, ctx: NodeContext, measured: MeasuredRound) -> Ranking:
-        return optimizer_contract.Ranking(
-            elects_on=measured.adopted.rows.part("composite"),
-            arms=measured.electable,
-            ranked=list(ctx.read(Lineage).population),
-        )
+        return optimizer_contract.Ranking(arms=measured.electable, ranked=list(ctx.read(Lineage).population))
 
 
 DRAW, PROPOSE, REWORD, KEEP = RandomDraw(), Propose(), Reword(), Keep()

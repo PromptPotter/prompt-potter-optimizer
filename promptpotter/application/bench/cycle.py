@@ -115,7 +115,7 @@ class Cycle:
                 ending=RoundEnding.ADOPTED,
                 adopted=None,
                 electable=[],
-                elects_on=selected.elects_on(session.evaluator.graded_parts),
+                elects_on=selected.elects_on(session.bound_resolution.cycle.config),
                 crowned_at=None,
             ),
             round=0,

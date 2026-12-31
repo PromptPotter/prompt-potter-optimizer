@@ -5,13 +5,15 @@ import { Criterion } from "@/components/criterion/Criterion";
 import { SetupFields, patchAt, type Commit } from "./SetupFields";
 
 const PARTS = ["config", "evaluator"];
+// The one name a start weighs (`cell_bindings.py`): price and time are the goal line's.
+const SHORTER = "target_prompt_chars";
 
 const matcherOf = (text: string) => wordRows(MATCHER_INFO).find(([, m]) => m.text === text);
 
 // A `fitness` text as the pick list names it: its matcher where it is one alone, else the text itself.
 const graderName = (text: string): string => matcherOf(text)?.[0] ?? text;
 
-// The draft's two texts by the hand that writes them: the pick list `fitness`, the sliders the composite
+// The draft's two texts by the hand that writes them: the pick list `fitness`, the length's weight the composite
 // part (`graded_parts.composite`). Every part's own field stands under "Formula and more"; a new part or a moved knob is `--set`'s and REST's.
 export function ScoringSection({ draft, onCommit }: { draft: DraftCampaignWire; onCommit: Commit }) {
   const { applyPatch } = useIngest();
@@ -44,7 +46,13 @@ export function ScoringSection({ draft, onCommit }: { draft: DraftCampaignWire; 
         onPick: (name) =>
           applyPatch(patchAt([...PARTS, fitness], graders.find((text) => graderName(text) === name) ?? name)),
       }}
-      note="What this campaign optimizes for. Fitness always counts; pull a dial up to also reward a faster, shorter or cheaper prompt. Each anchor is measured on the origin and locked there."
+      weighs={SHORTER}
+      note={
+        <>
+          Below, how an answer is graded, and a weight for a shorter prompt: it steers the search, measured against the
+          origin&rsquo;s own length.
+        </>
+      }
       fields={<SetupFields rows={rows} onCommit={onCommit} wide />}
     />
   );

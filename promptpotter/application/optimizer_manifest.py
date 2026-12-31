@@ -81,7 +81,7 @@ from promptpotter.domain.pipeline_schema import (
 )
 from promptpotter.domain.pool import DemoPool, Pool
 from promptpotter.domain.round import OptimizerFact
-from promptpotter.domain.scoring import GradedParts, ScoringFormulaError
+from promptpotter.domain.scoring import ScoringFormulaError
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.llm.capabilities import resolve_menu
@@ -390,9 +390,9 @@ class ManifestSelection:
     def selector(self) -> Selector:
         return self.plan.selector
 
-    def elects_on(self, graded: GradedParts) -> str:
-        """The campaign part, by name, its selector elects on under the campaign's *graded* parts."""
-        return self.selector.elects_on(self, graded)
+    def elects_on(self, config: CampaignConfig) -> str:
+        """The part of *config*, by name, its selector elects on, else its goal's lead."""
+        return self.selector.elects_on(self, config.graded_parts) or config.goal.lead(config.graded_parts.fitness)
 
     @property
     def admission(self) -> float | None:
@@ -656,7 +656,7 @@ class ManifestSelection:
                     continue
                 value = getattr(knobs, name)
                 held = value if isinstance(value, list) else [value]
-                out += [KnobText(node, name, text, marker, name not in laid) for text in held]
+                out += [KnobText(node, name, text, marker, name not in laid) for text in held if text != marker.unset]
         return tuple(out)
 
     @property
@@ -703,7 +703,7 @@ class ManifestSelection:
         """Under the bound L4 edit too: two inner cells under two arms are two treatments; *cfg* is the campaign's,
         whose parts a knob's text reads (`compiler.py::knob_text_reads`)."""
         values: list[Any] = self.manifest_values()
-        if reads := knob_text_reads((held.text for held in self.knob_texts), cfg):
+        if reads := knob_text_reads((self.elects_on(cfg), *(held.text for held in self.knob_texts)), cfg):
             values = [*values, reads]
         return Treatment(
             optimizer=self.name,
@@ -732,9 +732,10 @@ def _on_menu(knobs: StrictModel, key: str, field: Mapping[str, Any], menu: Seque
     value the model refuses and on a menu of no one type."""
     held = knobs.model_dump(mode="json")
     values = [type(knobs).model_validate(held | {key: value}).model_dump(mode="json")[key] for value in menu]
-    if any(isinstance(mark, PartText) for mark in type(knobs).model_fields[key].metadata):
-        for text in values:
-            compile_expression(text, source=f"menu of {key}")
+    for mark in type(knobs).model_fields[key].metadata:
+        for text in values if isinstance(mark, PartText) else ():
+            if text != mark.unset:
+                compile_expression(text, source=f"menu of {key}")
     json_type = next((t for t in JSON_TYPES if values and all(json_type_admits(t, v) for v in values)), None)
     if json_type is None:
         raise ValueError(f"the menu of {key!r} holds {values}, of no one type")
