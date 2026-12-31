@@ -85,7 +85,7 @@ READING_STATE_INFO: Worded[ReadingState, ReadingStateInfo] = Worded(
         ),
         ReadingState.PENDING: ReadingStateInfo("pending", "The pass this reading waits on has not finished.", False),
         ReadingState.SKIPPED: ReadingStateInfo(
-            "not tested on unseen rows", "The final test on rows the search never saw was skipped.", False
+            "skipped", "The final test was skipped; it can still be asked for.", False
         ),
         ReadingState.NOT_HELD: ReadingStateInfo(
             "no cells held", "The cell set this reading is taken on holds no cell.", False

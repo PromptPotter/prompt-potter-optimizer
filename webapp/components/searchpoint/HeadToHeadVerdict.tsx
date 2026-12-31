@@ -55,8 +55,6 @@ export function HeadToHeadVerdict({ h2h, evaluatorId }: { h2h: HeadToHead; evalu
   );
 }
 
-// Each arm's selection on the bench: its level and lift over origin, and its spend in every meter, its tokens
-// the bill alone hides among them.
 function BenchLevel({ row }: { row: HeadToHeadRow }) {
   const { bench } = row;
   const s = bench.selected;
@@ -117,14 +115,14 @@ const ARM_COLUMNS: readonly Column<HeadToHeadRow>[] = [
       <span className="ev-badges">
         {r.root_name ?? r.optimizer}
         <GuardBadge guard={r.guard} />
-        {r.bench_set === null && <Badge>no headline</Badge>}
+        {r.bench_set === null && <Badge>no final result</Badge>}
         {r.status.stop_reason !== null && STOP_REASON_INFO[r.status.stop_reason].outcome === "failed" && (
           <Badge tone="danger">{STOP_REASON_INFO[r.status.stop_reason].label}</Badge>
         )}
       </span>
     ),
   },
-  { id: "bench", label: "bench level", width: "minmax(12rem, 2fr)", wrap: true, cell: (r) => <BenchLevel row={r} /> },
+  { id: "bench", label: "final result", width: "minmax(12rem, 2fr)", wrap: true, cell: (r) => <BenchLevel row={r} /> },
   { id: "lift", label: "lift vs start", width: "minmax(8rem, 1fr)", cell: (r) => <BenchLift row={r} /> },
   {
     id: "swapped",
