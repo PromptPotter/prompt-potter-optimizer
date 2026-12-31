@@ -18,7 +18,7 @@ from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.fork import Declined, ForkDecline
 from promptpotter.domain.paired_reading import CellSetName, PairedReading, ReadPair, RoundArm
 from promptpotter.domain.round import InRunCells
-from promptpotter.domain.round_ending import Chosen, Decided, RoundEnding
+from promptpotter.domain.round_ending import Chosen, Decided, RoundEnding, RunGoal, Taken
 from promptpotter.domain.run_standing import declared_selection, line_reference
 from promptpotter.domain.scoring import CellSheet
 from rules.scoring_values import _PAIRS
@@ -73,13 +73,15 @@ def test_a_re_election_onto_an_arm_under_the_arm_stood_on_is_declined_with_its_r
     assert isinstance(under, ReadPair) and isinstance(level, ReadPair), "guard: both read"
     walked = arm_state("c1", position=ArmPosition(round=1, idx=0, total=1))
     cut = arm_state("c1", position=ArmPosition(round=1, idx=0, total=1), cut="eliminated")
-    for arm, reading, declined in (
-        (walked, under, Declined(ForkDecline.BELOW, under.decided_text)),
-        (walked, level, None),
-        (walked, apart, Declined(ForkDecline.UNPAIRED, apart.state.value)),
+    goal, half = RunGoal(right=1, then="price", more_right=6), Taken(arm=1, in_hand=2)
+    for arm, reading, took, declined in (
+        (walked, under, None, Declined(ForkDecline.BELOW, under.decided_text)),
+        (walked, under, half, None),
+        (walked, level, None, None),
+        (walked, apart, half, Declined(ForkDecline.UNPAIRED, apart.state.value)),
+        (cut, level, half, Declined(ForkDecline.CUT)),
     ):
-        assert stand_decline(arm, reading) == declined, (arm, reading.state, declined)
-    assert stand_decline(cut, level) == Declined(ForkDecline.CUT), "a cut arm stood a re-election"
+        assert stand_decline(c1, arm, reading, goal, took) == declined, (arm, reading.state, took, declined)
 
 
 def test_a_point_reading_crowns_the_green_bar_its_interval_spans() -> None:

@@ -153,5 +153,6 @@ def elect_on_pairings(ctx: NodeContext, measured: MeasuredRound) -> Selection:
         deciding_pair=None if leading is None else measured.vs_reference[leading],
         behind=won.behind,
         refused=won.refused,
+        traded=won.traded,
         crowned_at=knobs.crowned_at,
     )

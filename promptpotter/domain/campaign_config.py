@@ -237,7 +237,7 @@ class CampaignConfig(StrictModel):
     )
     goal: Annotated[RunGoal, Knob(Estimand.SELECTION, Estimand.STOPPING)] = Field(
         description="What the run is for: the share right it aims for and stops at, the seconds and the dollars an "
-        "answer may take, and what decides between prompts as right. One rule reads it wherever a winner is picked "
+        "answer may take, and what counts beside right answers, and how much. One rule reads it wherever a winner is picked "
         "(`round_ending.py::chosen`); an L4 outer run reads its `right` alone, since its score holds the price."
     )
     hard_sample_order: Annotated[HardSampleOrder, Knob(Estimand.DISPLAY)] = Field(

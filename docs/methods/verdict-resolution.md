@@ -231,7 +231,7 @@ split).
 that crowned it, never a second one. A point crown, and a selector that declares no bar, closes
 `advanced` only where the crown's pairing over the adopted (`Election.vs_reference`) clears zero
 (`lift.side == "above"`: `domain/round_ending.py::round_advance`); one inside
-the noise closes `not_separated`, as does one won as right and cheaper, which gains no right answer. It is the clock a result quotes (`rounds_to_separable`). A round that crowns no arm
+the noise closes `not_separated`, as does one won on its price with no more right. It is the clock a result quotes (`rounds_to_separable`). A round that crowns no arm
 and moves the line on to its leader closes `moved_uncrowned`; a layer's re-election after the round, on
 rows the line already read, closes `reelected`. `Election.stall`
 (`domain/round_ending.py::RoundAdvance.stall`) is its `advance`'s, which L1 patience and `rounds_without_advance` read: `held`, `too_dear`, `not_separated`, `moved_uncrowned` and `reelected` stall, for every optimizer. Adoption is `improved`, the round crowned an arm (`Round.improved`). A pick whose
