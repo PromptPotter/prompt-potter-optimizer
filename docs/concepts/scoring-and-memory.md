@@ -64,7 +64,7 @@ sent is the campaign's `bench_trigger`**: by default (`manual`) only when asked.
 its search, at what its own cells cost once the origin is measured, over as many held-out rows as a quarter of the
 budget pays for in every pass (`initialization/mint.py::plans_under`). As it ends it says that price and waits for one
 of three answers: run the test (`held-out`), raise the limit and search on, or skip it (`held-out --skip`). Until then
-its result is said as not tested on unseen rows. `at_end` sends the origin's pass at the start and the selection's at
+its result is said as not tested yet. `at_end` sends the origin's pass at the start and the selection's at
 the end unasked. Where the bench stands is ONE served status every door reads.
 
 ## Rescore-on-load

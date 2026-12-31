@@ -56,10 +56,10 @@ ran to a campaign at $0 (`null` takes it out, `--label` renames it); `evidence`,
 `cancel-queued <job_id>` (`machine-status` names it). A run sends one call at a time: turn the speed up
 (`--lookahead`, `set-sample-lookahead`) only when the person said so for this run, or told you to do it always.
 
-**Every ending states its next verb** (the readout's `cli:` line). **The final test on held-out rows is never
-sent unasked**: the ending's `Bench` line says its price, kept aside under the cap, and the command for each answer. Put
+**Every ending states its next verb** (the readout's `cli:` line). **The final test is never
+sent unasked**: the ending's `Final result` line says its price, kept aside under the cap, and the command for each answer. Put
 the three to the operator (`held-out` runs it, on a comparison root by root; `resume --max-usd` searches
-on; `held-out --skip` drops it), and until it ran say the result is not tested on unseen rows. `set-limits` answers the caps as
+on; `held-out --skip` drops it), and until it ran say the result is not tested yet. `set-limits` answers the caps as
 ARMED, each against its own book (`ArmedCaps`, also `dashboard`'s `caps`): a raise past the account
 allowance says `armed $X (asked $Y, allowance)`, and the spend counter is the CAMPAIGN's, cumulative
 across resumes and cycles. A hard
