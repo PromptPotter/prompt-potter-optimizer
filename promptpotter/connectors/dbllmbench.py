@@ -188,7 +188,7 @@ def _model_entry(cfg: NodeCall, key: SecretStr) -> tuple[dict[str, Any], dict[st
             claude["effort"] = effort
         return {"claude": claude}, {"ANTHROPIC_API_KEY": key.get_secret_value()}
     spec = openai_compat_spec(provider)
-    body = gateway_body(spec, route_order=cfg.route_order, reasoning_effort=effort, max_price=None)
+    body = gateway_body(spec, model=model, route_order=cfg.route_order, reasoning_effort=effort)
     extra: dict[str, Any] = {}
     if cfg.temperature is not None:
         extra["temperature"] = cfg.temperature
