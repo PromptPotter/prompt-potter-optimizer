@@ -5,9 +5,9 @@ from promptpotter.application.optimizer_contract import Steer
 from promptpotter.application.optimizers.fence import UntrustedText
 from promptpotter.application.optimizers.potter.dispatch.bundle import ElectionRow, Item, election_table_rows, trusted
 from promptpotter.application.optimizers.potter.dispatch.facade import PotterView, l1_overrides
-from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import offers_param, param_offers
 from promptpotter.application.optimizers.potter.dispatch.library import Shown, shows
-from promptpotter.application.optimizers.potter.dispatch.schemas import CLUSTERS_MAX
+from promptpotter.application.optimizers.potter.dispatch.param_offers import offers_param
+from promptpotter.application.optimizers.potter.dispatch.schemas import CLUSTERS_MAX, CONTROL_REASON_LENGTH
 from promptpotter.application.optimizers.potter.records import L3Memory
 from promptpotter.domain.arm_reading import ArmSamples
 from promptpotter.domain.arms import Measured, arm_name
@@ -17,9 +17,9 @@ from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.opt_search_point import Locus
 from promptpotter.domain.optimizer_state import CritiqueReadout
 from promptpotter.domain.paired_reading import PairedReading, ReadingState, ReadPair, level_said
-from promptpotter.domain.pipeline_schema import REPLY_FORM_FIELD, SCHEMA_RENAME_PARAM, PipelineNode
+from promptpotter.domain.pipeline_schema import REPLY_FORM_FIELD, PipelineNode
 from promptpotter.domain.round import Round
-from promptpotter.domain.search_point import SHOTS_KEY
+from promptpotter.domain.search_point import SHOTS_KEY, braced, missing_template_vars
 from promptpotter.domain.value_tree import visibility_of
 
 _PLAN_HEADER = "PLAN:\n"
@@ -39,13 +39,11 @@ def _r_l3_to_l2_note(b: PotterView) -> list[Item]:
 _TARGET_PROMPT_HEADER = (
     "CURRENT PROMPTS — each node's fields, concatenated verbatim in this order; the operator's "
     "upstream/downstream framing is spliced around problem_description. A held field reaches the solver "
-    "as shown whatever an edit says: text that restates or contradicts it costs the variant."
+    "as shown whatever is written elsewhere: text that restates or contradicts it costs the variant."
 )
 
-
-# Public: the behaviour scores read a round's held and empty fields back off the prompt it rendered.
-HELD_PROMPT_FIELD_MARK = " — held, not yours to replace"
-EMPTY_PROMPT_FIELD_MARK = " — empty: leave the anchor empty and your text is the whole field"
+_WRITTEN_MARK = " — written new this round, whole"
+_HELD_MARK = " — held, not rewritten this round"
 
 
 def _field_text(b: PotterView, node: PipelineNode, field: str) -> str:
@@ -54,24 +52,30 @@ def _field_text(b: PotterView, node: PipelineNode, field: str) -> str:
     return parent.reply_asked(node) if field == REPLY_FORM_FIELD else parent.prompt(node.name).fields.get(field, "")
 
 
-# Never cut: an edit anchors on its text, and `L1GenerateKnobs.length_budget` bounds its growth.
+def _names_here(b: PotterView, node: PipelineNode, written: Collection[str]) -> list[str]:
+    """Each name *node*'s backend fills that stands in its *written* fields alone: a child without it is refused."""
+    assert node.prompt_info is not None
+    held = "".join(_field_text(b, node, f) for f in node.prompt_fields if f not in written)
+    return missing_template_vars(held, node.prompt_info.template_variables, fields=node.prompt_fields)
+
+
+# Never cut: `L1GenerateKnobs.length_budget` bounds its growth.
 def _r_rendered_prompt(b: PotterView) -> list[Item]:
-    # Field by field: as one blob a replacement sweeps in neighbours, SPLICED it absorbs the framing.
-    # A HELD field still renders: the fields replaced must fit around it. So does an EMPTY open one: `at` offers it.
+    # Field by field: as one blob a rewrite sweeps in neighbours, SPLICED it absorbs the framing.
+    # A HELD field still renders: what is written must fit around it.
+    written = (b.written_node.name, b.written(b.written_node))
+    kept = braced(_names_here(b, b.written_node, written[1]))
     fields = [
-        (Locus(node.name, f).name, text, HELD_PROMPT_FIELD_MARK if held else "" if text else EMPTY_PROMPT_FIELD_MARK)
+        (Locus(node.name, f).name, text, _WRITTEN_MARK + (kept and f", keeping {kept}") if mine else _HELD_MARK)
         for node in b.pipeline_schema.prompt_nodes()
         for f in node.prompt_fields
-        if (text := _field_text(b, node, f)) or f in node.open_prompt_fields
-        for held in (f not in node.open_prompt_fields,)
+        for mine in (node.name == written[0] and f in written[1],)
+        if (text := _field_text(b, node, f)) or mine
     ]
-    if not fields:
-        return []
-    # Label and text are one item, ending on the blank line an anchor is copied up to, the last field's too.
     names = dict.fromkeys(b.target.names_said(node) for node in b.pipeline_schema.prompt_nodes())
     return [
         *trusted("\n".join([_TARGET_PROMPT_HEADER, *filter(None, names)])),
-        *(Item(UntrustedText(f"[{locus}{mark}]\n{text}\n")) for locus, text, mark in fields),
+        *(Item(UntrustedText(f"[{locus}{mark}]\n{text}")) for locus, text, mark in fields),
     ]
 
 
@@ -94,7 +98,7 @@ def _r_task_context(b: PotterView) -> list[Item]:
     return [*trusted("TASK CONTEXT:"), Item(UntrustedText("\n\n".join(part for part in (framing, body) if part)))]
 
 
-# What bounds the critique panel: a cluster's size is its count, and a target needs only two of its rows.
+# What bounds the critique panel: a cluster's size is its count.
 CLUSTER_IDS_SHOWN = 12
 
 
@@ -104,14 +108,12 @@ def critique_axes(b: PotterView) -> tuple[str, ...]:
     schema, l1_reads = b.pipeline_schema, b.generate.panels
     out: list[str] = []
     for node in schema.prompt_nodes():
-        out.extend(Locus(node.name, f).name for f in node.open_prompt_fields)
+        out.extend(Locus(node.name, f).name for f in b.written(node))
         if b.offers_shots and shows(l1_reads, Shown.SHOTS):
             out.append(Locus(node.name, SHOTS_KEY).name)
     for node in schema.running_nodes if shows(l1_reads, Shown.PARAMS) else ():
         out.extend(
-            f"{node.name}.{pk}" if node.name else pk
-            for pk in sorted(node.param_keys)
-            if offers_param(schema, node, pk, schema_field_rename=b.generate.schema_field_rename)
+            f"{node.name}.{pk}" if node.name else pk for pk in sorted(node.param_keys) if offers_param(schema, node, pk)
         )
     return tuple(dict.fromkeys(out))
 
@@ -131,16 +133,14 @@ def format_l1_critique_for_prompt(critique: CritiqueReadout | None, axes: Collec
         parts.append(f"Axes: {', '.join(sa)}")
     if fh := critique.get("failure_highlights"):
         parts.append("Clusters, largest first:")
-        for c in fh[:CLUSTERS_MAX]:
+        for c in sorted(fh, key=lambda c: -len(c["sample_ids"]))[:CLUSTERS_MAX]:
             ids = c["sample_ids"]
-            # The panels' own mark, so a row this panel names is a row the generator may target.
             shown = " ".join(f"[{sample_tag(i)}]" for i in ids[:CLUSTER_IDS_SHOWN])
             more = f" +{len(ids) - CLUSTER_IDS_SHOWN}" if len(ids) > CLUSTER_IDS_SHOWN else ""
             parts.append(f"  {c['mechanism']} ({len(ids)} rows: {shown}{more}) — {c['claim']}")
     if not parts:
         return ""
-    # `critique` is in the citation enum, and a variant grounding on it cites this heading.
-    return "\n".join(["CRITIQUE (last round's failures, distilled):", *parts])
+    return "\n".join(["CRITIQUE (the parent's misses, distilled):", *parts])
 
 
 def _r_critique(b: PotterView) -> list[Item]:
@@ -164,7 +164,8 @@ def _r_skill_tiers(b: PotterView) -> list[Item]:
 
 
 _REBASE_CAPABILITY_TEXT = (
-    'FORK PROPOSAL — your whole answer is {"reply": {"fork_proposal": {"reason": "<1-2 sentences>"}}}, '
+    'FORK PROPOSAL — your whole answer is {"reply": {"fork_proposal": {"reason": '
+    f'"<at most {CONTROL_REASON_LENGTH.words} words>"}}}}}}, '
     'nothing beside it; else it is {"reply": <the JSON asked for above>}, the default. Fork only when this lineage is '
     "exhausted (stalled, refining cannot recover); you judge WHETHER, the engine picks the "
     "individual it stands on and keeps this layer's memory. A fork changing nothing that only "
@@ -172,29 +173,18 @@ _REBASE_CAPABILITY_TEXT = (
     "the same budget."
 )
 
-_SCHEMA_RENAME_UNLOCK_TEXT = (
-    " It may set unlock_schema_field_rename = true, letting the fork's L1 RENAME an output-schema "
-    "field — only when the search stalls on what a field is FOR, not what it says."
-)
-
 
 def _r_rebase_capability(b: PotterView) -> list[Item]:
     if not b.rebase_offered:
         return []
-    schema = b.pipeline_schema
-    unlocked = param_offers(schema, schema_field_rename=True)
-    unlockable = not b.generate.schema_field_rename and any(
-        o.row.key == SCHEMA_RENAME_PARAM for n in schema.nodes for o in unlocked.get(n.name, ())
-    )
-    directive = _REBASE_CAPABILITY_TEXT + (_SCHEMA_RENAME_UNLOCK_TEXT if unlockable else "")
     if not b.reelect_offer:
-        return trusted(directive)
+        return trusted(_REBASE_CAPABILITY_TEXT)
     # The one carrier of the labels `fork_proposal.stand_on` names, so it renders only beside the field.
     rounds = b.lineage.rounds
     lines = [_election_line(row, rounds) for row in election_table_rows(rounds)]
     stand = [f"  {label}: {_stand_on_read(s.reading)}" for label, s in b.reelect_offer.items()]
     return [
-        *trusted(directive + _STAND_ON_TEXT),
+        *trusted(_REBASE_CAPABILITY_TEXT + _STAND_ON_TEXT),
         *trusted("\n".join([_ELECTIONS_HEADER, *lines, _STAND_ON_HEADER, *stand])),
     ]
 
@@ -222,7 +212,7 @@ def _stand_on_read(reading: PairedReading) -> str:
 _ELECTIONS_HEADER = (
     "ELECTIONS — each round's pick and how it won (locked in on part of its draw, or on the full "
     "draw), else the leader the line moved on to uncrowned, its reads as the parent in the "
-    "rounds after, and the arms it beat; n the cells read."
+    "rounds after, and the best arms left unelected; n the cells read."
 )
 
 

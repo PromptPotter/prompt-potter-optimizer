@@ -30,18 +30,6 @@ def render_prompt(fields: Mapping[str, str], order: Sequence[str]) -> str:
     return "\n\n".join(v for f in order if (v := fields.get(f, "")))
 
 
-class EvidenceGrounding(FrozenModel):
-    """The citation L1 declares to justify a mutation, and the panel found holding it, citable or not."""
-
-    field: str = Field(
-        description="The first panel holding the citation, the citable ones read first; stall_exploration for an empty one."
-    )
-    citation: str = Field(description="The verbatim span L1 quoted.")
-    row: int | None = Field(
-        default=None, description="The `[#id]` row whose own entry holds the citation, where L1 named one."
-    )
-
-
 class PromptFieldInfo(NamedTuple):
     label: str
     hint: str | None
@@ -144,11 +132,6 @@ class IndividualLineage(StrictModel):
         default_factory=list,
         description="Every edit that wrote it, in the order they ran: an origin's are its start's layers "
         "(`CycleStart.written`). A later node appends its own and rewrites none.",
-    )
-    evidence_grounding: EvidenceGrounding | None = None
-    targets_rows: list[int] = Field(
-        default_factory=list,
-        description="The rows its author wrote the change for, by their `[#id]`; empty where it named none.",
     )
 
     @property
@@ -347,8 +330,6 @@ class OptSearchPoint(FrozenModel):
         take: Mapping[Locus, int] | None = None,
         changes: Mapping[Locus, Any] | None = None,
         changes_description: str = "",
-        evidence_grounding: EvidenceGrounding | None = None,
-        targets_rows: Iterable[int] = (),
     ) -> OptSearchPoint:
         """*take* maps a locus to its donor's position in *parents* (`taken`); a locus *changes*
         also writes is the change's, never donated."""
@@ -361,8 +342,6 @@ class OptSearchPoint(FrozenModel):
             parent_ids=[p.id for p in parents],
             changes_description=changes_description,
             variations=[variation.stepped(candidate_delta(child, base).names, donated)],
-            evidence_grounding=evidence_grounding,
-            targets_rows=list(targets_rows),
         )
         return child.model_copy(update={"lineage": lineage})
 

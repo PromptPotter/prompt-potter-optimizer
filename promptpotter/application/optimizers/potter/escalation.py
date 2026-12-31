@@ -1,7 +1,7 @@
 """A predicate is False when its signal is unavailable, so an early cycle falls through, never fires blind."""
 
 import enum
-from collections.abc import Collection, Iterable, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Self
 
@@ -12,10 +12,9 @@ from promptpotter.application.optimizers.potter.dispatch.schemas import (
     LayerControls,
     StandingForkProposal,
 )
-from promptpotter.application.optimizers.potter.knobs import EscalationLadder, L1GenerateKnobs
+from promptpotter.application.optimizers.potter.knobs import EscalationLadder
 from promptpotter.application.optimizers.potter.records import Ladder, LayerCounters, Recombination
 from promptpotter.domain.arms import ArmState, is_leader_eligible
-from promptpotter.domain.campaign_config import ConfigPatch
 from promptpotter.domain.fork import Declined, ForkDecline, ForkSpec, ForkTrigger, RebaseRequest
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.paired_reading import PairedReading, ReadPair
@@ -27,6 +26,7 @@ from promptpotter.domain.round_ending import Reelection, StallEffect
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.validators import ValidatorOutcome
 from promptpotter.shared.identity import Principal
+from promptpotter.shared.worded import Worded
 
 
 class NextAction(enum.StrEnum):
@@ -40,18 +40,22 @@ class EscalationRule(enum.StrEnum):
 
     L1_GENERATE_UNUSABLE = "l1_generate_unusable"
     L1_EVIDENCE_STARVED = "l1_evidence_starved"
-    L1_EDITS_ALIKE = "l1_edits_alike"
     L1_TO_L2 = "l1_to_l2"
     L2_PATIENCE_SPENT = "l2_patience_spent"
 
 
-def edits_alike(edits: Iterable[ArmState], clusters: Sequence[Collection[int]]) -> bool:
-    """Whether every edit aims inside ONE of the failure *clusters* its critique named beside others; one naming no
-    row aims at nothing known, so it is like none."""
-    aims = [edit.individual.lineage.targets_rows for edit in edits]
-    if len(aims) < 2 or len(clusters) < 2 or not all(aims):
-        return False
-    return any(all(set(cluster).issuperset(rows) for rows in aims) for cluster in clusters)
+#: What each cause tells the layer it fires.
+CAUSE_SAID: Worded[EscalationRule, str] = Worded(
+    {
+        EscalationRule.L1_GENERATE_UNUSABLE: "L1's last reply, or a variant of it, could not be used: L1 VALIDATION "
+        "FAILURES says what was wrong with it.",
+        EscalationRule.L1_EVIDENCE_STARVED: "A pipeline node failed on almost every row of the last round, so its "
+        "scores say little about its edits: see PIPELINE NODE FAILURES.",
+        EscalationRule.L1_TO_L2: "L1 has gone as many rounds without a crown as its patience allows.",
+        EscalationRule.L2_PATIENCE_SPENT: "L2 has steered L1 as often as its patience allows and no crown came of it.",
+    },
+    covers=EscalationRule,
+)
 
 
 def decide_escalation(
@@ -62,7 +66,6 @@ def decide_escalation(
     l1_mandatory_breach: bool,
     l1_zero_candidates: bool,
     evidence_starved: bool,
-    l1_edits_alike: bool,
 ) -> EscalationRule | None:
     """What fires L2, none where L1 goes on; every rule above `l1_to_l2` preempts patience.
     A starved evidence fires L2 and NEVER stops the loop here: the stop authority stays with the LLM tier."""
@@ -72,8 +75,6 @@ def decide_escalation(
         return EscalationRule.L1_GENERATE_UNUSABLE
     if evidence_starved:
         return EscalationRule.L1_EVIDENCE_STARVED
-    if l1_edits_alike:
-        return EscalationRule.L1_EDITS_ALIKE
     return None if l1_stall_count < l1_patience else EscalationRule.L1_TO_L2
 
 
@@ -182,8 +183,14 @@ class TransitionResult:
 
 @dataclass(frozen=True)
 class Fire:
-    cause: str
+    """The rules a layer fires on, the one that fires it first and, for L3, the one that asked for a layer after it."""
+
+    causes: tuple[EscalationRule, ...]
     ask: LadderAsk
+
+    @property
+    def said(self) -> str:
+        return " ".join(CAUSE_SAID[cause] for cause in self.causes)
 
 
 def stand_decline(arm: ArmState, reading: PairedReading) -> Declined | None:
@@ -199,13 +206,11 @@ def stand_decline(arm: ArmState, reading: PairedReading) -> Declined | None:
 
 
 def rebase_request(
-    ctx: NodeContext, layer_id: str, proposal: ForkProposal, offer: Mapping[str, StandOn], generate: str
+    ctx: NodeContext, layer_id: str, proposal: ForkProposal, offer: Mapping[str, StandOn]
 ) -> RebaseRequest | Declined:
-    """*generate* is `l1_generate`'s row, whose rename an unlock lays."""
     lineage = ctx.read(Lineage)
     # The round it fired off, closed before the opening it fires in.
     round_num = lineage.rounds[-1].round
-    unlock = proposal.unlock_schema_field_rename and not (ctx.knobs(L1GenerateKnobs).schema_field_rename)
     reason = proposal.reason or f"{layer_id} fork_proposal"
     hangs_from: RoundClosedRecord | None = None
     # The parse closed `stand_on` on the offer (`schemas.py::fork_proposal_model`).
@@ -223,16 +228,13 @@ def rebase_request(
             stated = Reelection(by=by, reason=reason, displaced=held.election.selector_ending)
             hangs_from = lineage.reelected(at, stated, reading)
     else:
-        branch = lineage.branch_round(changing=unlock)
+        branch = lineage.branch_round()
     if isinstance(branch, ForkDecline):
         return Declined(branch)
 
     return RebaseRequest(
         fork_from_round=branch + 1,
         ask=ForkSpec(trigger=ForkTrigger.OPTIMIZER_REBASE, reason=reason, layer=layer_id),
-        config=ConfigPatch.model_validate(
-            {"optimization": {"nodes": {generate: {"config": {"schema_field_rename": True}}}}} if unlock else {}
-        ),
         hangs_from=hangs_from,
     )
 
