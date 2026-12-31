@@ -23,7 +23,6 @@ from promptpotter.domain.cycle_index import CycleIndex
 from promptpotter.domain.cycle_line import CHAIN, CYCLE, Line, each_last, last
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject, WorkspaceDir, sibling_cycle_id
 from promptpotter.domain.cycle_state import CycleState, LedgerSpend, SpentSpan, StandingRounds, moves_index, spans_spend
-from promptpotter.domain.dashboard_rows import RunLimits
 from promptpotter.domain.export import PromptExport, parse_prompt_export
 from promptpotter.domain.hierarchy import UnreadableEntry
 from promptpotter.domain.money_admit import OnCampaign
@@ -644,9 +643,7 @@ class CampaignStore:
         """The axes an operator named: the campaign's money and its cycle's own."""
         return self.read_campaign_ceiling(at.campaign).over(self.read_standing_budget(at.hop).budget)
 
-    def run_limits(self, at: CampaignCycle) -> RunLimits | None:
+    def run_limits(self, at: CampaignCycle) -> Budget | None:
         """The cycle's fold, its campaign's ceiling laid over; ``None`` before its first wiring."""
         folded = self.state(at.hop, CycleState.limits)
-        if folded is None:
-            return None
-        return folded.model_copy(update={"budget": folded.budget.over(self.read_campaign_ceiling(at.campaign))})
+        return None if folded is None else folded.over(self.read_campaign_ceiling(at.campaign))

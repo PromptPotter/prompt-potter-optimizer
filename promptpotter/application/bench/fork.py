@@ -14,12 +14,12 @@ from promptpotter.domain.campaign_config import CampaignConfig, ConfigPatch
 from promptpotter.domain.command_payloads import OpenForkDraftPayload
 from promptpotter.domain.cycle_config import LaidSpan
 from promptpotter.domain.cycle_paths import ArmKey, CycleDir, CycleHop, parent_address
-from promptpotter.domain.dashboard_rows import RunLimits
 from promptpotter.domain.fork import ForkDirection, ForkSpec, ForkTrigger
 from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.phases import RunState, StopReason
 from promptpotter.domain.records.lineage import ArmAct, ArmActRecord, CycleMintedRecord, CycleStart
 from promptpotter.domain.records.money import StandingBudgetRecord
+from promptpotter.domain.spend import Budget
 from promptpotter.domain.stop import RunEnd
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.store.cycle_log import append, declare_stop, mint_cycle
@@ -132,14 +132,11 @@ def cut_run_fork(
         claim = stores.campaigns.claim(parent, job.job_id)
         if claim is None:
             raise RuntimeError(f"job {job.job_id} runs on {parent} with no claim of it filed")
-        # The run goes on under its overshoot rule and what its step has left, past the rounds the fork lifts.
-        standing = stores.campaigns.read_standing_budget(parent)
-        overshoot, step = standing.overshoot, standing.pause_at_round
-        if step is not None:
+        # The run goes on under what its step has left, past the rounds the fork lifts.
+        if (step := stores.campaigns.read_standing_budget(parent).pause_at_round) is not None:
             closed = stores.campaigns.standing_rounds(parent, moment=None).last_closed or 0
-            step += max(fork_from_round - 1, 0) - closed
-        if overshoot or step is not None:
-            append(stores, fork, StandingBudgetRecord(overshoot=overshoot, pause_at_round=step))
+            left = step + max(fork_from_round - 1, 0) - closed
+            append(stores, fork, StandingBudgetRecord(pause_at_round=left))
         land_job(stores, job_registry, job.job_id, fork, claim.bound)
         end = RunEnd(StopReason.REBASED, detail=rebased_detail(stores, parent, fork))
         declare_stop(stores, parent, run_stop_record(session, end, job_id=job.job_id))
@@ -172,16 +169,16 @@ def named_candidate(payload: OpenForkDraftPayload) -> RoundArm | None:
 
 def binding_run_limits(
     stores: Stores, at: CampaignCycle, config: CampaignConfig | None, run: RunState
-) -> RunLimits | None:
+) -> Budget | None:
     """``None`` on a cycle that has declared no wiring yet."""
     limits = stores.campaigns.run_limits(at)
     return None if limits is None else next_launch_limits(stores, at, config, run, limits)
 
 
 def next_launch_limits(
-    stores: Stores, at: CampaignCycle, config: CampaignConfig | None, run: RunState, limits: RunLimits
-) -> RunLimits:
-    """A next launch keeps the run's optimizer limits under the budget it would be admitted at."""
+    stores: Stores, at: CampaignCycle, config: CampaignConfig | None, run: RunState, limits: Budget
+) -> Budget:
+    """The budget a next launch would be admitted at; a run in flight keeps its *limits*."""
     if config is not None and not run.producer.appending:
-        return limits.model_copy(update={"budget": config.optimization.budget.over(stores.campaigns.armed_budget(at))})
+        return config.optimization.budget.over(stores.campaigns.armed_budget(at))
     return limits

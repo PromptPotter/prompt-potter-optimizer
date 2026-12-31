@@ -164,15 +164,14 @@ def costs_text(
     plans: Sequence[CyclePlan], panel: str | None, *, tiered: bool, uploaded: bool
 ) -> tuple[dict[str, str], str]:
     """A start's words by the setting each is about, and its warnings: each cap under one round, and what it would run
-    without. On its dollar cap: the most its roots may bill, every call counted, and the call a book admits while
-    anything is left; the free tier's limit where that is what binds (*tiered*); an L4 start's estimate (*panel*,
-    `panel_estimate`). On its held-out rows, where an *uploaded* bank sets them, else on the cap: what is set aside for
-    them."""
+    without. On its dollar cap: the most its roots may bill, every call counted; the free tier's limit where that is
+    what binds (*tiered*); an L4 start's estimate (*panel*, `panel_estimate`). On its held-out rows, where an *uploaded*
+    bank sets them, else on the cap: what is set aside for them."""
     if (most := _in_turn(plan.budget.usd for plan in plans)) is None:
         said = "Unpriced: it sets no dollar cap."
     else:
         limit = ", the most one launch of a free account may spend" if tiered else ""
-        said = f"It costs at most {usd_said(most)}{limit}, and one call more where a cap ends it."
+        said = f"It costs at most {usd_said(most)}{limit}."
     short = filter(None, (_under_round(plan) for plan in plans if plan.budget.rounds != 0))
     undrawn = dict.fromkeys(filter(None, (check_blocks_drawn(plan.session) for plan in plans)))
     cap, held_out_at = "start.budget.usd", "config.dataset_split.bench"

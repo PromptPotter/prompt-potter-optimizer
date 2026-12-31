@@ -549,23 +549,6 @@ class SpendBook:
             append_record(SendAdmitted(hold_id=waited))
         return hold_id
 
-    def expected(self, ask: SendAsk) -> SendAsk:
-        """*ask* at what it holds: its worst case, or with the cycle's `overshoot` on the mean its
-        node's calls in this run billed, on each axis its bound bounds, never past it.
-        A nested run holds by its root's switch, whose book it spends under."""
-        if not self.root().standing().overshoot:
-            return ask
-        if (calls := self.money.by_node.get((self.hold_id, ask.label.node))) is None:
-            return ask
-        (usd, tokens), bound = calls.mean, ask.bound
-        held = SendBound(
-            input_tokens=0,
-            output_tokens=None if bound.tokens is None else min(bound.tokens, tokens),
-            usd=None if bound.usd is None else min(bound.usd, usd),
-            unpriced=bound.unpriced,
-        )
-        return replace(ask, bound=held)
-
     def _past_cells(self, money: Money, bound: SendBound, parent: str) -> tuple[SendBound, SendBound]:
         """What *bound* asks of this book's purse, and of what it took of the coupon, past what each
         cell between *parent* and its job still holds: a cell's reservation stops a cell, never the
@@ -819,12 +802,11 @@ async def room(ask: SendAsk, waited: str | None) -> str | None:
     """Until the door (`SpendBook.hold`) would admit *ask*, awaited BEFORE its send takes a
     ticket or a slot: a waiter holds none, so every hold it waits on closes without it. A node's
     send and a cell's resend wait here; a cell's first send held out is handed back to its scoring
-    phase, which sends it again as its own calls land. Holds what `SpendBook.expected` reads. Files
-    one `SendWaiting` per hold waited for and answers that hold's id, which its caller takes at
+    phase, which sends it again as its own calls land. Files one `SendWaiting` per hold waited for and answers that hold's id, which its caller takes at
     `SpendBook.hold` and hands back here where the door held it out again (*waited*)."""
     if (book := bound_book()) is None:
         return waited
-    ask = book.expected(filed(ask))
+    ask = filed(ask)
     pause = run_scope().pause
     while held_by := book.reading(ask, book.money):
         if waited is None:
@@ -879,7 +861,7 @@ class Admission:
         self.closed = False
         # What the close booked (`close`).
         self.booked = Booked()
-        self._hold_id = book.hold(book.expected(ask), ledger=self._charges.held_on(self._ledger.path), waited=waited)
+        self._hold_id = book.hold(ask, ledger=self._charges.held_on(self._ledger.path), waited=waited)
 
     def _price(self, part: Billed) -> _Part:
         price = call_price(

@@ -34,12 +34,11 @@ from promptpotter.domain.spend import (
     CapAxis,
     CeilingMeter,
     LineKey,
-    Overshoot,
     Spend,
     SpendCount,
 )
 from promptpotter.domain.spend_rows import BilledSpend
-from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.verification import VerifyReading
 from promptpotter.shared.clock import duration_words
 from promptpotter.shared.measurement_context import MeasurementRole
@@ -198,16 +197,6 @@ CANDIDATE_SERIES_WORDS: Worded[CandidateSeries, Wording] = Worded(
 )
 
 
-class RunLimits(StrictModel):
-    """A cycle's limits: its launch's wiring and every standing patch, folded in arrival order."""
-
-    # Its money axes are the CAMPAIGN's ceiling.
-    budget: Budget = Budget()
-    overshoot: bool = Field(
-        default=False, description="Whether a call holds its node's mean billed cost rather than its worst case."
-    )
-
-
 class CapReading(FrozenModel):
     """One cap as it binds, read against its own book, every figure in the axis's wire unit."""
 
@@ -283,22 +272,6 @@ class ArmedCaps(FrozenModel):
         return {cap.axis: cap.armed for cap in self.caps}
 
 
-class ServedOvershoot(Overshoot):
-    """`Overshoot` as the dashboard serves it: its numbers, and their sentence beside them."""
-
-    @classmethod
-    def of(cls, o: Overshoot) -> ServedOvershoot:
-        return cls(**dict(o))
-
-    @computed_field(description="Its calls billed past their hold, in words; null where none was.")  # type: ignore[prop-decorator]
-    @property
-    def said(self) -> Said | None:
-        if self.calls == 0:
-            return None
-        noun = "call" if self.calls == 1 else "calls"
-        return Said(key="overshot", tone="quiet", label=f"{self.calls} {noun} past their hold by {usd_text(self.usd)}")
-
-
 def _cap_words(axis: CapAxis, value: float) -> str:
     if axis == "usd":
         return usd_text(value)
@@ -308,7 +281,7 @@ def _cap_words(axis: CapAxis, value: float) -> str:
 
 
 def moved_words(was: Mapping[CapAxis, float | None], now: Mapping[CapAxis, float | None]) -> str:
-    """Each cap that moved (`ArmedCaps.armed`), with both amounts; where none did, the overshoot rule was what moved."""
+    """Each cap that moved (`ArmedCaps.armed`), with both amounts."""
 
     def cap(axis: CapAxis, value: float | None) -> str:
         return "none" if value is None else _cap_words(axis, value)
@@ -318,7 +291,7 @@ def moved_words(was: Mapping[CapAxis, float | None], now: Mapping[CapAxis, float
         for axis, left in was.items()
         if left != now[axis]
     )
-    return " and the ".join(moved) or "overshoot rule"
+    return " and the ".join(moved)
 
 
 CheckState = Literal["running", "done", "failed"]

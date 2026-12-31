@@ -55,7 +55,7 @@ Each of these decides where the next dollar buys the most evidence:
 - **`sp_budget_origin`** is how many samples the origin is scored on. Its rows replay free into every candidate, fork and resume, so origin breadth is paid for once per config.
 - **`epsilon`** stops measuring a candidate once its probability of being the round's best drops too low: [candidate elimination](../methods/candidate-elimination.md).
 - **Prior results** replay at zero spend: resume a campaign and no sample it already paid for is bought twice.
-- **`set-limits`** caps the run in dollars and in tokens; whichever trips first halts it. A run you give no limit has $0.05 and 10 rounds (`defaults.yaml`), said in its first lines. Where the money stops it, it names a cap that goes on, for `resume --max-usd N`, or says that none can be named.
+- **`set-limits`** caps the run in dollars and in tokens. A call is sent only where the most it may cost still fits, so a run stops before its limit; up to a quarter of the dollars is kept aside for the final test. A run you give no limit has $0.05 and 10 rounds, said in its first lines. Where the money stops it, it names a cap that goes on, for `resume --max-usd N`, or says that none can be named.
 
 ```bash
 python -m promptpotter set-limits --max-usd N --max-tokens N
