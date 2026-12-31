@@ -80,7 +80,7 @@ def build_stores(
         # dataset or the ruler an L4 cell reads is not state.
         tenant_datasets=TenantDatasetStore(owner_dir),
         ruler=RulerStore(owner_dir),
-        campaigns=CampaignStore(tenant_dir, root.jobs_dir, commands, charges, inside, reaches),
+        campaigns=CampaignStore(tenant_dir, root.jobs_dir, commands, charges, inside, reaches, identity.host),
         # An inner run writes no draft: they are the account's.
         drafts=DraftStore(owner_dir),
         archive=archive,
