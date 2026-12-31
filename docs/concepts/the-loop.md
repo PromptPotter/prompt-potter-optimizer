@@ -54,8 +54,7 @@ performance-driven feedback, not failure-driven healing** (after [PromptWizard](
    far, or exactly as many for less money, or less time where the goal names time. The next round starts from the
    winner. Without one it starts from the round's best new version, unless the best so far beat it or it was too
    dear. Three rounds in a row without a clear gain (`l1_patience`) call L2.
-7. **What the round leaves.** The critique groups the rows the next parent misses, and the count of rounds without a
-   gain decides whether L2 or L3 speaks before the next request.
+7. **What the round leaves.** The critique groups the rows the next parent misses.
 
 The run ends on a stopping rule, or when fewer questions are left than one race takes
 (`runner/round.py::rounds_end`). Every setting named here stands with its shipped value in
@@ -65,8 +64,7 @@ The run ends on a stopping rule, or when fewer questions are left than one race 
 ## Escalation
 
 Potter's controller chooses between its manifest's `pipelines:` entries round by round; the bench decides
-nothing on it. Lazy; higher layers constrain lower ones; no layer rewrites `task_context` — no L1/L2/L3 wire
-schema has a field for it. **Rules route, never diagnose or stop**: pure predicates over a frozen snapshot,
+nothing on it. Lazy; higher layers constrain lower ones; no layer rewrites `task_context`. **Rules route, never diagnose or stop**: pure predicates over a frozen snapshot,
 first match wins, once per round. Which preemptors fire L2 before patience runs out:
 [`dispatch-hub.md`](dispatch-hub.md) § Trigger — when L2 fires.
 
@@ -82,8 +80,8 @@ readout), and the operator fixes the backend and `resume`s.
 ## Origin and check-in
 
 **Origin = C0**, resolved to an `OptSearchPoint` — the same type every candidate is; for a fork, the point
-it branches from. Round 0 *is* C0, measured. Each arm's lift is read against its **reference** (the
-adopted, the last crowned candidate, which need not be its parent): [`../methods/verdict-resolution.md`](../methods/verdict-resolution.md) § What an arm's lift is read against.
+it branches from. Round 0 *is* C0, measured. Each arm's lift is read against the last crowned
+candidate: [`../methods/verdict-resolution.md`](../methods/verdict-resolution.md) § What an arm's lift is read against.
 
 **Check-in completes the origin and gates it**, and it is the bench's, so every optimizer starts from the same
 resolved origin. An upload is not an origin until the pipeline's required inputs resolve, so origin is

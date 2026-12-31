@@ -45,8 +45,8 @@ as shot material — and no node ever sees the bench set, the check-in model inc
 **No new version is scored on what its writer read**: a prompt does better on questions its writer has read. So an optimizer whose
 writer reads questions with their right answers (`Proposer.questions_shown`; potter's `l1_generate.config.questions_shown`)
 has a fourth side, `shown`, cut off the search split at the mint (`domain/bench.py::BankPartition`): the questions a
-check-in's model read first, and every one read by the run this one was started from. The start prompt's own cells come from it, as no one had read
-them when it was written, so that prompt has no level on the ruler until round 1. A race asks only rows the line never asked, and the
+check-in's model read first, and every one read by the run this one was started from. The start prompt's own cells come from it, which takes
+no question from a race, so that prompt has no level on the ruler until round 1. A race asks only rows the line never asked, and the
 run ends when fewer are left than one race takes (`runner/round.py::rounds_end`). Fewer than `questions_shown` are set aside where
 two races would not stay otherwise, and where that leaves under 40 to read, one race stays (`potter/members.py::L1Generate.questions_shown`).
 A dataset without right answers, or with no more questions than one race, sets none aside, and its races may ask a row again.

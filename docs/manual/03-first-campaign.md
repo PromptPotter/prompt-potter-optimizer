@@ -32,17 +32,35 @@ python -m promptpotter new my-rows.csv --file guide.md --file my-prompt.txt
 
 A dataset you added earlier takes the same steps when you pick it from the list. `python -m promptpotter delete-dataset <name>` removes one, and its campaigns and their results stay.
 
-When you meet rows the prompt gets wrong, put them into the dataset it was optimized on: `python -m promptpotter edit-rows <name> new-rows.csv --joins training`, under the same column headers. You say which set they join: `--joins training` for questions the next run learns from, `--joins test` for ones only its final test asks, or `--joins-column <header>` for a column of the file that says it row by row. A question a run has read cannot join the test set. Each edit makes the dataset's next version: a run keeps the one it started on, a new run takes the newest. `--take-out 7,12` takes rows out by the number a run shows. A row with a wrong answer is taken out, then added again corrected.
+When you meet rows the prompt gets wrong, add them to its dataset, under the same column headers: `python -m promptpotter edit-rows <name> new-rows.csv --joins training`. `--joins training` is for questions the next run learns from, `--joins test` for ones only its final test asks, and `--joins-column <header>` names a column that says it row by row. A question a run has read cannot join the test set. Each edit makes the dataset's next version, which new runs take; a run keeps the one it started on. `--take-out 7,12` takes rows out by the number a run shows. To correct a row's answer, take it out and add it again.
 
 ## Which of your rows are read
 
 Your table is split once, at the start:
 
 - **Kept for the final test:** a fifth, at most 100, from 100 different rows up. No model reads them before that test. Any other dataset keeps what its definition says, or what you ask for: `new <name> --set config.dataset_split.bench=50`.
-- **Read:** up to 200. The model that writes the prompt sees them with their right answers.
-- **Compared on:** the rest. Each round asks new ones, 40, or 20 where your table has under 200 rows. After that the model may read them too, and they are not asked again. The run ends when too few are left for a round.
+- **Read:** up to 200. The model that writes the prompt sees them with their right answers, so they never grade a prompt it wrote.
+- **Compared on:** the rest. Each round asks new ones, 40, or 20 where your table has under 200 rows. After that the model may read them too, and they are not asked again.
 
-So under 80 rows give one round, 80 to about 400 give two, 500 give five. A table of 20 rows or fewer is not split: the model reads the same rows its prompts are compared on, so judge that result on new rows.
+The run ends when too few are left for a round, and says `no unread question is left`. A table of 100 rows keeps 20 for the test, has 40 read and compares on 40, 20 a round: it ends after two rounds. Under 80 rows give one, 80 to about 400 give two, 500 give five. A table of 20 rows or fewer is not split: the model reads the same rows its prompts are compared on, so judge that result on new rows.
+
+## What a round does
+
+1. **One request writes the prompt.** The model reads the task, the current prompt, its rows and the misses, thinks once and writes the instruction whole. Of a pipeline's several prompts it writes one a round, in turn.
+2. **The new version and the best so far answer the same new rows.** You see each answer come in. A version that can hardly win any more is stopped early.
+3. **The one with more right wins**, or with as many for less money. The round's block says who won and whether the lead could be chance ([Reading the output](04-reading-the-output.md#round-summaries)).
+4. **A second request names what the misses share**, for the next round.
+
+In full: [the loop](../concepts/the-loop.md#one-round-start-to-end).
+
+## What counts as better
+
+The page's goal step asks for these, and each may stay blank:
+
+- **Right answers**, in %: the run stops once its winner, asked again on later rows, surely gets that share. Blank is 100: the budget or the rows end it.
+- **Time limit**, in seconds an answer, and **Price limit**, in dollars per 1,000 answers: within it an answer keeps its full score, at twice it three quarters.
+
+Of two prompts as right, the cheaper wins, or the faster if you choose so. More right wins at any price, unless you say how many extra right answers are worth twice of it. In a terminal: `--set config.goal.right=0.9`, `config.goal.within_s=2`, `config.goal.within_usd=0.0001` (dollars for one answer), `config.goal.then=time`.
 
 ## What if I have no table yet?
 
@@ -50,9 +68,9 @@ So under 80 rows give one round, 80 to about 400 give two, 500 give five. A tabl
 
 ## What if I have prompt blocks of my own?
 
-Put them in one file, a JSON object a line, `{"field": "persona", "text": "You are a referee of arguments."}`, and hand it in like any other file: `--file my-blocks.jsonl`. `field` is a prompt field; whatever else a line says is kept and not read, and the check-in's model never sees the file. It is kept under its SHA-256 and extension, which the check-in and `trail` name.
+Put them in one file, a JSON object a line, `{"field": "persona", "text": "You are a referee of arguments."}`, and hand it in: `--file my-blocks.jsonl`. `field` is a prompt field; the rest of a line is kept unread, and the check-in's model never sees the file. It is kept under its SHA-256 and extension, which the check-in and `trail` name.
 
-A start draws on it where the optimizer's `block_pool.active` lists that name: `<hash>.jsonl` for the whole set, `<hash>.jsonl/persona` for one field, `<hash>.jsonl/<block id>` for one block. The optimizer may then reuse a block; with `mating.donor_from: block_pool` a recombination takes its donor from them. To find out which blocks help at all, set `mating.left_empty` as well: every candidate then holds many blocks, each time the ones with the fewest answers so far. A second start on another dataset lists `<campaign>/asked` beside the set and goes on from the first one's counts.
+A start draws on it where the optimizer's `block_pool.active` lists `<hash>.jsonl` (the whole set), `<hash>.jsonl/persona` (one field) or `<hash>.jsonl/<block id>` (one block). The optimizer may then reuse a block; with `mating.donor_from: block_pool` a recombination takes its donor from them. To find out which blocks help at all, set `mating.left_empty` too: every candidate then holds many blocks, those with the fewest answers first. A start on another dataset that also lists `<campaign>/asked` goes on from the first one's counts.
 
 ## What if I don't have a backend?
 
@@ -60,9 +78,7 @@ A plain prompt needs none: PromptPotter calls the model itself, on your key. To 
 
 ## What controls the cost
 
-Each of these decides where the next dollar buys the most evidence:
-
-- **`sp_budget_round`** is how many rows a round compares on: 40, or 20 for a table under 200 rows. The new version and the best so far both answer them, so a round is at most 80 calls to your model, plus one long call that writes the prompt and one that reads the misses.
+- **`sp_budget_round`** is how many rows a round compares on. Two versions answer them, so 40 rows are at most 80 calls to your model, beside the round's two requests.
 - **`sp_budget_origin`** (20) is how many rows your starting prompt is measured on before round 1.
 - **`epsilon`** stops measuring a candidate once its probability of being the round's best drops too low: [candidate elimination](../methods/candidate-elimination.md).
 - **Prior results** replay at zero spend: resume a campaign and no sample it already paid for is bought twice.

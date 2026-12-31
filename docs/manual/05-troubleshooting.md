@@ -1,9 +1,5 @@
 # Troubleshooting
 
-Symptom-first reference. Each entry: what you see → why it happens → what to try.
-
----
-
 ## A provider returns 429 "rate limit"
 
 **What you see:** The campaign crawls and the readout prints `⚠ rate-limited · <provider> …`, or it stops as **Provider rate-limited**.
@@ -44,7 +40,7 @@ Symptom-first reference. Each entry: what you see → why it happens → what to
 
 ## Degradation warnings on many candidates
 
-**What you see:** `✂ broken (degradation)` lines appear often. Candidates are being eliminated and the campaign advances slowly.
+**What you see:** `✂ broken (degradation)` lines appear often.
 
 **Why:** The pipeline itself is returning broken results for a region of configurations — not an optimizer issue.
 
@@ -59,7 +55,7 @@ Symptom-first reference. Each entry: what you see → why it happens → what to
 
 **What you see:** `Optimizer out of moves: no unread question is left`, or `Nothing kept` with "optimizer out of moves" in brackets.
 
-**Why:** Every round compares on rows no version was asked before, and your table has no more of them ([which of your rows are read](03-first-campaign.md#which-of-your-rows-are-read)). The first round is where most of the gain is, so a short run is no failed one.
+**Why:** Your table has no more rows for a fair comparison ([which of your rows are read](03-first-campaign.md#which-of-your-rows-are-read)). A short run is no failed one.
 
 **What to try:** Add rows and start a new run.
 
@@ -69,7 +65,7 @@ Symptom-first reference. Each entry: what you see → why it happens → what to
 
 **What you see:** `ImportError`, or a message naming an extra such as `[excel]`.
 
-**Why:** The core install is intentionally minimal. Optional features live under extras.
+**Why:** Optional features live under extras.
 
 **What to try:**
 - Install `[all]` if you haven't: `pip install "promptpotter[all]"`.
