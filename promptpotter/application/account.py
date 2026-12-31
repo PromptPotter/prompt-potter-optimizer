@@ -18,10 +18,10 @@ from promptpotter.config.settings import TERMS_VERSION, auth_is_open, settings
 from promptpotter.domain.command_kinds import CommandKind, Door, NextAct, filable
 from promptpotter.domain.said import Tone
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.domain.visit_device import Device
 from promptpotter.infrastructure.identity import accounts, tokens
 from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.identity.user_store import Account, ConsentEvent, ConsentLine, User, count_accounts
+from promptpotter.infrastructure.identity.visit_device import Device
 from promptpotter.infrastructure.store.lines import asked_at_once
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import (

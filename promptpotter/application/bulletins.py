@@ -4,7 +4,6 @@ from pathlib import Path
 
 from pydantic import Field
 
-from promptpotter.domain.bulletin import Bulletin
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.infrastructure.identity import bulletin_board
 from promptpotter.infrastructure.identity.grants import IdentityPaths
@@ -46,7 +45,7 @@ def _require_host(account: Account) -> None:
         )
 
 
-def post_bulletin(account: Account, *, text: str, pops_up: bool) -> Bulletin:
+def post_bulletin(account: Account, *, text: str, pops_up: bool) -> bulletin_board.Bulletin:
     _require_host(account)
     return bulletin_board.post(_board(account), text=text, pops_up=pops_up)
 
