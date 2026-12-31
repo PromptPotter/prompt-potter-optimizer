@@ -256,6 +256,7 @@ def _round_result(ctx: RoundContext, measured: MeasuredRound, selection: Selecti
             deciding_pair=selection.deciding_pair,
             behind=selection.behind,
             refused=selection.refused,
+            traded=selection.traded,
             crowned_at=selection.crowned_at,
         ),
         priors=cycle.rounds,

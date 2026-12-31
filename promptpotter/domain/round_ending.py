@@ -44,12 +44,11 @@ Decided = Literal[RoundEnding.CROWNED, RoundEnding.MOVED, RoundEnding.HELD]
 
 
 #: What sets one arm behind another where a selector chooses.
-ChoiceRule = Literal["crown", "stands", "worth", "lift", "ranking", "price", "time", "cells", "walk"]
+ChoiceRule = Literal["crown", "worth", "lift", "ranking", "price", "time", "cells", "walk"]
 
 CHOICE_RULE_WORDS: Worded[ChoiceRule, str] = Worded(
     {
         "crown": "passed the crown's test",
-        "stands": "neither got fewer right nor was too dear",
         "worth": "is worth more after what it takes",
         "lift": "has the larger lift",
         "ranking": "ranked higher",
@@ -97,9 +96,10 @@ class RunGoal(FrozenModel):
     within_usd: Annotated[float, Field(gt=0, le=10)] | None = Field(
         None, description="The dollars an answer keeps its full score, 3/4 of it at twice; null: any."
     )
-    then: Literal["price", "time"] = Field(description="What decides between prompts as right.")
+    then: Literal["price", "time"] = Field(description="What counts beside right answers.")
     more_right: Annotated[float, Field(gt=0, le=100)] | None = Field(
-        None, description="Twice of it only for this many more right in 100; null: it speaks between equals alone."
+        None,
+        description="Twice of it needs this many more right in 100, half may cost this many; null: it breaks ties.",
     )
 
     @property
@@ -129,11 +129,16 @@ class RunGoal(FrozenModel):
         both = own.keys() & other.keys()
         return Taken(arm=fmean(own[k] for k in both), in_hand=fmean(other[k] for k in both)) if both else None
 
+    def charge(self, taken: Taken) -> float:
+        """What *taken* costs an arm of its lead: `more_right` in 100 a doubling, handed back a halving, so many small
+        steps cost what one large one does. Taking nothing has no ratio: it pays for no wrong answer."""
+        return self.more_right / 100 * taken.doublings if self.more_right is not None and taken.arm else 0.0
+
     @property
     def next_said(self) -> str:
         if self.more_right is None:
             return "then the cheaper" if self.then == "price" else "then the faster"
-        return f"twice the {self.then} only for {self.more_right:g} more right in 100"
+        return f"twice the {self.then} for {self.more_right:g} more right in 100, half for {self.more_right:g} fewer"
 
     @property
     def said(self) -> str:
@@ -216,8 +221,8 @@ GOAL_AXIS_INFO: Worded[GoalAxis, GoalAxisInfo] = Worded(
             "in 100",
             1,
             "any",
-            "Blank, a prompt that gets more right always wins, whatever it takes. With a number, one that takes twice as "
-            "much wins only with that many more right in 100.",
+            "A prompt that takes twice as much wins only with more than this many more right in 100, and one that takes "
+            "half may get up to this many fewer. Blank, more right always wins, whatever it takes.",
         ),
     }
 )
@@ -232,8 +237,10 @@ class Chosen(NamedTuple):
     stands: bool
     # The rule that set each other arm behind `leading`.
     behind: dict[ArmKey, ChoiceRule]
-    # Each arm no worse than the prompt in hand that the goal refused, in words.
+    # Each arm with no fewer right than the prompt in hand that the goal refused, in words.
     refused: dict[ArmKey, str]
+    # Each with fewer right that what it takes makes up for, in words.
+    traded: dict[ArmKey, str]
 
 
 def chosen(
@@ -247,35 +254,32 @@ def chosen(
 ) -> Chosen:
     """THE rule which prompt wins, over each arm's lead in right answers on the prompt in hand (*leads*, in walk
     order). As right is a lead of exactly 0: the same share right on the rows both answered. An arm is worth its lead
-    less what *goal* charges each doubling of what it takes, nothing without `more_right`; the most worth leads, then
-    the cheaper (or faster), then the wider read. One that got no fewer right is crowned where it is worth more than
-    the prompt in hand, or as much and cheaper (and *passes* holds), refused where it is worth less, or as much and
-    dearer; the line may step onto one not refused. What no backend reported decides nothing."""
-    per_doubling = 0.0 if goal is None or goal.more_right is None else goal.more_right / 100
-    more = {key: taken[key].doublings if goal is not None and key in taken else 0.0 for key in leads}
-    worth = {key: lead - per_doubling * more[key] if per_doubling else lead for key, lead in leads.items()}
+    less the goal's `charge`; the most worth leads, then the cheaper (or faster), then the wider read. It is crowned
+    where it is worth more than the prompt in hand, or as much and cheaper (and *passes* holds), and the line may step
+    onto it where it is worth no less, nor as much and dearer. What no backend reported decides nothing."""
+    held = {} if goal is None else {key: taken[key] for key in leads if key in taken}
+    more = {key: held[key].doublings if key in held else 0.0 for key in leads}
+    worth = {k: lead - goal.charge(held[k]) if goal is not None and k in held else lead for k, lead in leads.items()}
     over = {key: (worth[key], -more[key]) for key in leads}
-    crown = {key: lead >= 0 and over[key] > (0, 0) and (passes is None or passes[key]) for key, lead in leads.items()}
-    stands = {key: lead >= 0 and over[key] >= (0, 0) for key, lead in leads.items()}
-    by: dict[ChoiceRule, Mapping[ArmKey, float]] = {}
-    if per_doubling or passes is not None:
-        by["crown"] = crown
-    if per_doubling:
-        by["stands"] = stands
-    by["worth" if per_doubling else ranks] = worth
+    crown = {key: at > (0, 0) and (passes is None or passes[key]) for key, at in over.items()}
+    stands = {key: at >= (0, 0) for key, at in over.items()}
+    by: dict[ChoiceRule, Mapping[ArmKey, float]] = {} if passes is None else {"crown": crown}
+    by[ranks if goal is None or goal.more_right is None else "worth"] = worth
     if goal is not None:
         by[goal.then] = {key: -at for key, at in more.items()}
     if cells is not None:
         by["cells"] = cells
     leading, behind = foremost(leads, by)
+    said = {} if goal is None else {key: took.said(goal.then) for key, took in held.items()}
     refused = {
-        key: f"{'more right, but' if lead > 0 else 'no more right, and'} too dear: {taken[key].said(goal.then)}"
-        for key, lead in leads.items()
-        if goal is not None and lead >= 0 and not stands[key]
+        key: f"{'more right, but' if leads[key] > 0 else 'no more right, and'} too dear: {at}"
+        for key, at in said.items()
+        if leads[key] >= 0 and not stands[key]
     }
+    traded = {k: f"fewer right, but worth it: {at}" for k, at in said.items() if leads[k] < 0 and stands[k]}
     if leading is None:
-        return Chosen(None, False, False, behind, refused)
-    return Chosen(leading, crown[leading], stands[leading], behind, refused)
+        return Chosen(None, False, False, behind, refused, traded)
+    return Chosen(leading, crown[leading], stands[leading], behind, refused, traded)
 
 
 def foremost(
@@ -350,7 +354,8 @@ ROUND_ADVANCE_INFO: Worded[RoundAdvance, Wording] = Worded(
             "An arm was promoted, and its round's draw held nothing to pair it with the adopted on.",
         ),
         RoundAdvance.NOT_SEPARATED: Wording(
-            "not separated", "An arm was promoted, and on its round's draw it has not separated from the adopted."
+            "not separated",
+            "An arm was promoted, and its lift over the adopted on its round's draw does not clear zero.",
         ),
         RoundAdvance.MOVED_UNCROWNED: Wording(
             "moved, uncrowned",

@@ -48,7 +48,7 @@ uncrowned leader, or held, the line staying on its parent. **Every arm is read a
 (`run_standing.py::declared_selection`, the last crown), never the line's parent, which only the
 proposer mutates: a step onto an uncrowned leader never lowers the bar a crown must clear. Potter's
 `paired_election` `next_parent` picks between the last two: `not_lost` (the default) steps onto the
-round's leader unless the adopted beat it or the run's goal refused it; each round reads a fresh draw from one row population,
+round's leader unless the run's goal reads it worth less than the adopted; each round reads a fresh draw from one row population,
 so expected paired lifts telescope (the paired-lift ladder, `run_standing.py::lift_levels`, which
 every decider past the election ranks on) while single readings need not order: the line may stand on
 a child its own parent beats, while the pick stays the last crown;
@@ -59,19 +59,19 @@ selection). `RoundWinner` replays `[ending, leading]` (`potter/election.py::Roun
 right answers over the prompt in hand (right and within each limit the goal sets: `RunGoal.lead`),
 and the run's `goal` names the one thing that counts next, `then`: the price, or the time.
 
-- An arm is worth `lead − n/100 · log2(factor)`: *n* is the goal's `more_right`, 0 where none is stated, and
-  *factor* what the arm takes over what the prompt in hand takes, on the rows both answered (`RunGoal.taken`).
+- An arm is worth its `lead` less `n/100 · log2(factor)` (`RunGoal.charge`): *n* is the goal's `more_right`, 3 as
+  shipped and 0 where it is null, and *factor* what the arm takes over what the prompt in hand takes, on the rows both
+  answered (`RunGoal.taken`). A factor under 1 adds: half the price is worth what twice the price costs.
 - The arm worth the most leads; of two level, the cheaper (or faster); level again, the one read on more cells, then the first walked.
-- **As right** is a lead of exactly 0: the same share right on the rows both answered, never a difference too small
-  to separate. An arm with no fewer right is crowned where it is worth more than the prompt in hand, or as much and
-  cheaper (or faster): as right and cheaper wins. Worth less, or as much and dearer, it is `Election.refused`, in
-  words, and the line does not step onto it; a round held over one closes `TOO_DEAR`, which counts as a round
-  without progress as any held round does, and no layer re-elects it.
-- A crown won as right gains no right answer, so its reading does not separate (`RoundAdvance.NOT_SEPARATED`) and
-  the count of rounds without a gain goes on.
+- It is crowned where it is worth more than the prompt in hand, or as much and cheaper (or faster). With fewer right
+  it is `Election.traded`, in words. One with no fewer right that is worth less, or as much and dearer, is
+  `Election.refused`, in words, and the line does not step onto it; a round held over one closes `TOO_DEAR`, which
+  counts as a round without progress as any held round does, and no layer re-elects it.
+- A crown won on what it takes gains no right answer, so its reading does not separate (`RoundAdvance.NOT_SEPARATED`)
+  and the count of rounds without a gain goes on.
 - An amount no backend reported decides nothing: the arm counts as taking what the prompt in hand does. A price of 0
-  beside any other wins from as right on, and any price beside 0 loses to it under a number. A time under the answer
-  time counts as that time.
+  beside any other has no ratio: it wins from as right on and pays for no wrong answer, and any price beside 0 loses
+  to it under a number. A time under the answer time counts as that time.
 - With no prompt in hand (capo's first round) what they take speaks between equals alone. An L4 outer run asks none.
 
 The election files the goal and each arm's amounts, so a replay decides from what was filed. What stays an
