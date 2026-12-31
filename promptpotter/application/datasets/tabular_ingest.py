@@ -117,15 +117,15 @@ def parse_table(blob: bytes, filename: str) -> Table:
         ) from None
 
 
-def file_text(blob: bytes, filename: str) -> str:
-    """A file as a model reads it: its own text, a spreadsheet's rows as CSV."""
+def file_text(blob: bytes, filename: str) -> tuple[str, str]:
+    """A file as a model reads it: its own text, a spreadsheet's rows as CSV beside its `Table.sheet`."""
     if not _is_workbook(blob):
-        return decode_text(blob)
+        return decode_text(blob), ""
     table, out = parse_table(blob, filename), io.StringIO()
     writer = csv.DictWriter(out, table.headers, restval="", lineterminator="\n")
     writer.writeheader()
     writer.writerows(table.rows)
-    return out.getvalue()
+    return out.getvalue(), table.sheet
 
 
 def reads_as_table(blob: bytes, filename: str) -> bool:

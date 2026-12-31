@@ -80,6 +80,7 @@ class HeldFile(StrictModel):
 
     filename: str
     rows_left_out: int = Field(description="How many rows it quoted the input of, which no model reads there.")
+    sheet: str = Field(description="Which sheet of its workbook was read, where it holds several.")
     kept: str = Field(
         description="The name it is kept under, by which `block_pool.active` takes a set of prompt blocks."
     )
@@ -382,7 +383,8 @@ def _recap(draft: DraftFile, connector: str, config: CampaignConfig) -> str:
     fitness = config.evaluator.get(part)
     scored = f"scoring by {fitness}" if fitness is not None else f"with no {part!r} part to score by"
     quoted = f" It asks none of the {n} rows the starting prompt quotes." if (n := len(draft.given_away)) else ""
-    return f"PromptPotter will {lead} — running {connector}, {scored}.{quoted}"
+    shown = f" The final check asks none of the {n} rows the check-in has read." if (n := len(draft.shown)) else ""
+    return f"PromptPotter will {lead} — running {connector}, {scored}.{quoted}{shown}"
 
 
 def _row(at: str, title: str, value: object, *, off: type[BaseModel] | None = None, **facts: Any) -> SetupRow:

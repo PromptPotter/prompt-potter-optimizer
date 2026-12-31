@@ -86,6 +86,9 @@ def test_each_matcher_reads_its_known_answers() -> None:
         ("math_match", r"\boxed{10\text{ cm}}", "10", 1),
         ("math_match", "**x = 5**", "5", 1),
         ("math_match", r"\boxed{0.75}", r"\frac{3}{4}", 0),
+        # A place counts a label its line quotes or emphasizes; two quoted on one line are neither.
+        *(("list_rr", f"1. World\n2. {line}", "Sports", 0.5) for line in ('"Sports"', "'Sports'.", "**Sports**", "`Sports`")),
+        ("list_rr", '"Sports" or "World"', "Sports", 0),
     ):  # fmt: skip
         assert FUNCTIONS.get(name).call(reply, gold) == verdict, (name, reply, gold)
     # Over a closed set, the one label the reply commits: never a search through prose, never a guess between two.

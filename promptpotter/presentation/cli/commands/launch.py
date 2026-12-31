@@ -346,6 +346,9 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
         # below with --set instructions.
         opened = await reopen_draft(dispatcher.stores, draft_id)
         draft = opened.draft
+        for file in draft.files:
+            if file.sheet:
+                logger.info("%s: %s", file.filename, file.sheet)
         if opened.turn_owed:
             resolve = CommandCall(ResolveOriginPayload(draft_id=draft_id), door=Door.TERMINAL)
             with checkin_readout(dispatcher.stores, draft_id, _SINK):

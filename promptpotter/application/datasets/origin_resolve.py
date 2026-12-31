@@ -16,7 +16,7 @@ from promptpotter.application.datasets.draft_build import origin_readiness, part
 from promptpotter.application.datasets.draft_campaign import PREVIEW_ROWS, draft_ledger
 from promptpotter.application.datasets.draft_patch import drafted_split
 from promptpotter.application.datasets.origin_readiness import CHECKLIST_FIELDS, checklist_field
-from promptpotter.application.datasets.startability import draft_bank
+from promptpotter.application.datasets.startability import checkin_rows, draft_bank
 from promptpotter.application.datasets.tabular_ingest import file_text
 from promptpotter.application.jobs.launcher.admission import paid_call
 from promptpotter.application.optimizer_manifest import checkin_manifest
@@ -32,6 +32,7 @@ from promptpotter.domain.checkin_draft import (
     OriginResolution,
     RaisedCommand,
     SetupStep,
+    UploadBasis,
 )
 from promptpotter.domain.draft_edit import EditDraftPatch
 from promptpotter.domain.opt_search_point import Author
@@ -177,10 +178,14 @@ async def resolve_origin_turn(
     if (scored := pipeline.chain.scored_node) and scored.rewrite_field and raw.prompt_file:
         file = next(f for f in draft.files if f.filename == raw.prompt_file)
         blob = await asyncio.to_thread(stores.tenant_datasets.upload_path(file.kept).read_bytes)
-        brought = {**draft.origin_prompts, scored.name: {scored.rewrite_field: file_text(blob, file.filename)}}
+        brought = {**draft.origin_prompts, scored.name: {scored.rewrite_field: file_text(blob, file.filename)[0]}}
         by = Author(kind="person", name=file.press, label=file.filename)
         updated = updated.patch({"origin_prompts": Provenance.CONFIRMED}, origin_prompts=brought)
         updated = updated.credited(by, found, pipeline.chain)
+    if isinstance(draft.basis, UploadBasis):
+        rows = await asyncio.to_thread(checkin_rows, stores, draft)
+        told = {number for number, row in enumerate(rows, start=1) if row in draft.sample_preview}
+        updated = updated.patch(shown=tuple(sorted(told.union(draft.shown))))
     # The columns this turn found cut the bank its split ranks, and its rows bound the labels a turn may lay. Ones that
     # cut none stand proposed, for a person to settle: the turn is paid, so kept.
     try:

@@ -9,7 +9,7 @@ from dataclasses import dataclass, field, fields, replace
 from typing import Any, Self
 
 from promptpotter.application.datasets.authored import RunnableDefinition
-from promptpotter.application.datasets.loaders import quoted_rows, versioned
+from promptpotter.application.datasets.loaders import numbered_rows, versioned
 from promptpotter.application.optimizer_manifest import ManifestSelection
 from promptpotter.application.pipeline_resolve import Resolution, drawn_partition, permitted_models
 from promptpotter.application.run_phase_control import run_control
@@ -68,7 +68,7 @@ def drawn_bank(stores: Stores, drawn: PartitionRecord, *, held: Bank | None = No
 def questions_read(stores: Stores, dataset: RunnableDefinition) -> frozenset[str]:
     """THE reading of what a search has read: what any act here filed as read, its campaign deleted since or not
     (`TenantDatasetStore.file_questions`), what *dataset*'s starting prompt quotes, and every row a search scored."""
-    read = {row.question_key for row in quoted_rows(stores, dataset)}
+    read = {row.question_key for row in numbered_rows(stores, dataset.source, "leaves_out")}
     for entry in stores.archive.list_all():
         bank = stores.tenant_datasets.bank(entry.dataset_hash)
         held = {row.key: row for row in bank.samples} if bank else {}

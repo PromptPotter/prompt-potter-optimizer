@@ -218,7 +218,8 @@ def _operator_laid(sent: dict[str, Any]) -> dict[str, Provenance]:
 def drafted_split(stores: Stores, draft: DraftFile, served: ServedPipeline) -> DraftFile:
     """*draft* less the upload's rows its start prompt quotes, with the bench its columns draft (`bench.py::upload_bench`),
     never over a number the operator set, the field of its reply a run grades, a dataset's rows counted as they stand
-    now, and the preview of its search side alone: the check-in's model reads it, so no held-out row may reach it."""
+    now, and the preview of its search side alone: the check-in's model reads it, and what it read before the columns
+    were known (`DraftFile.shown`) stays on that side."""
     if upload := isinstance(draft.basis, UploadBasis):
         inputs = [row.get(draft.column_query or "", "") for row in checkin_rows(stores, draft)]
         draft = draft.patch(given_away=quoted(draft.sends, inputs)[1])
