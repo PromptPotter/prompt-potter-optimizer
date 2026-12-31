@@ -289,7 +289,7 @@ class LayerControls(OptimizerResponseModel):
         return reply if isinstance(reply, LayerControls) else cls()
 
 
-# A `panels` list as any schema states it: `domain/pipeline_schema.py::NodeParam.read` orders by its enum.
+# A `panels` list as any schema states it: `domain/pipeline_schema.py::ParamFacts.read` orders by its enum.
 PANEL_MENU: dict[str, Any] = {
     "type": "array",
     "items": {"type": "string", "enum": list(PANELS)},

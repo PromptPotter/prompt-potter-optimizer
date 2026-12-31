@@ -246,17 +246,10 @@ def _registered(
 def _infer_param_types(declared: dict[str, str], param_keys: list[str], node_config: NodeCall) -> dict[str, str]:
     """Covers config-only keys too: a fork's setup renders them, so their widget kind must resolve."""
     laid = node_config.laid_keys()
-    config_only = [k for k in laid if k not in param_keys]
-    for param in (*param_keys, *config_only):
-        if param in declared:
-            continue
-        if param in WELL_KNOWN_PARAM_TYPES:
-            declared[param] = WELL_KNOWN_PARAM_TYPES[param]
-            continue
-        # The first type admitting its value, in `JSON_TYPES`' order.
-        if param in laid and (typed := [t for t in JSON_TYPES if json_type_admits(t, laid[param])]):
-            declared[param] = typed[0]
-    return declared
+    # The first type admitting its value, in `JSON_TYPES`' order.
+    seen = {k: t for k, v in laid.items() if (t := next((t for t in JSON_TYPES if json_type_admits(t, v)), None))}
+    known = seen | WELL_KNOWN_PARAM_TYPES | declared
+    return declared | {k: known[k] for k in (*param_keys, *laid) if k in known}
 
 
 def _check_member_structure(

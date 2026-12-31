@@ -66,7 +66,7 @@ def _validation_block(b: PotterView) -> str:
 def _writable(b: PotterView) -> dict[str, set[str]]:
     """Per node, the plain keys this run offers (`param_offers`), as the catalogue names them."""
     return {
-        node: {o.row.key for o in offers if o.row.kind in _PLAIN_PARAM_KINDS}
+        node: {o.key for o in offers if o.kind in _PLAIN_PARAM_KINDS}
         for node, offers in param_offers(b.pipeline_schema).items()
     }
 
