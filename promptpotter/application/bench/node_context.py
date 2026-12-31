@@ -394,9 +394,8 @@ class BenchBounds(_BenchRead, Bounds):
         return self._round.optimizer.admission
 
     @property
-    def goal(self) -> RunGoal | None:
-        outer = self._cycle.session.backend_client.connector.self_optimization
-        return None if outer else self._cycle.config.goal
+    def goal(self) -> RunGoal:
+        return self._cycle.config.goal
 
     @property
     def budget_rounds(self) -> int | None:

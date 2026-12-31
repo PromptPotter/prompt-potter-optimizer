@@ -131,7 +131,7 @@ class DraftCampaignWire(StrictModel):
     fork: ForkCut | None = Field(default=None, description="Null on a check-in, whose Start mints a campaign.")
     config: CampaignConfig = Field(description="What Start declares: the draft's partial config laid over its basis.")
     goal: RunGoal | None = Field(
-        description="What the run serves; null on a fork and where it optimizes an optimizer (L4)."
+        description="What the run serves; null on a fork."
     )
     pipeline: CampaignPipelineResponse = Field(description="`GET /campaigns/{id}/pipeline`'s answer, off the draft.")
     proposals: list[RaisedCommand] = Field(description="What the upload's own rows propose, recomputed per read.")
@@ -324,7 +324,7 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         draft_id=draft.draft_id,
         held=draft,
         config=config,
-        goal=None if source.connector.self_optimization else config.goal,
+        goal=config.goal,
         pipeline=resolve_pipeline_for_draft(stores, draft, pipeline),
         answer_terms_size=len(draft.answer_terms),
         files=[HeldFile(**file.model_dump(include=set(HeldFile.model_fields))) for file in draft.files],

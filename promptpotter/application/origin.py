@@ -139,7 +139,7 @@ def _refuse_unweighed(session: Session, goal: RunGoal, start: CellSheet) -> None
     """A goal's `more_right` on a backend none of whose answers to the *start* say what it counts: the number would
     decide nothing in any round (`round_ending.py::chosen`), so none is paid for."""
     connector = session.backend_client.connector
-    if goal.more_right is None or connector.self_optimization or not any(map(start.scored, start)):
+    if goal.more_right is None or not any(map(start.scored, start)):
         return
     if goal.taken(start, start) is None:
         instead = " or counts time (`config.goal.then=time`)" if goal.then == "price" else ""

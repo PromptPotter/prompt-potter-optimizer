@@ -942,10 +942,9 @@ def _r_measurand(b: PotterView) -> list[Item]:
             f"; the parent's θ {a.theta:+.3f} ±{a.se:.3f} ({a.scale(named=False)} — each "
             f"{b.target.measured_unit}'s latest cell of the parent itself)"
         )
-    if (goal := b.bounds.goal) is not None:
-        words = {"latency": "in time", "cost": "in price"}
-        kept = " and ".join(words[channel] for channel in goal.limits)
-        crowning += f", counting right answers{f' {kept}' if kept else ''}, {goal.next_said}"
+    words = {"latency": "in time", "cost": "in price"}
+    kept = " and ".join(words[channel] for channel in b.bounds.goal.limits)
+    crowning += f", counting right answers{f' {kept}' if kept else ''}, {b.bounds.goal.next_said}"
     said = level_said(fold.graded_parts.fitness, level)
     return trusted(f"ELECTION — a round is won {crowning}{theta}. Round {said}.")
 

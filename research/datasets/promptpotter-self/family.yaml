@@ -23,18 +23,15 @@ campaign:
     l1_critique: *pp_self_narrowing
     l2_context: *pp_self_narrowing
     l3_plan: *pp_self_narrowing
-  # THE score: the share of the gap to full marks a run closed on its held-out rows, (end - start) / (1 - start), a
-  # loss on the same scale and bounded at -1, laid on [0, 1]: 0.5 is no change, 1 the whole gap, 0 a floored run or a
-  # loss as large as the gap. So 0.90 to 0.95 counts as 0.50 to 0.75 does. A seat at full marks has no gap and is
-  # refused (`inner/spawn.py::refuse_full_marks`).
-  # Shares count in quarters: over 100 rows one share carries an error of about an eighth, so two arms' shares on one
-  # seat differ by about a sixth from noise alone. Two arms with the same quarters in sum are as good as each other,
-  # a lead of exactly 0, and the cheaper is taken, as in every election (`round_ending.py::chosen`).
-  # `held_out_lift` and `held_out_origin` stay on the row as measured, so this text is graded anew at each read.
+  # Two points of lead are worth one doubling of the price of an answer: inside that width the panel cannot tell two
+  # arms apart, and the cheaper is taken (`round_ending.py::chosen`).
+  goal: {more_right: 2.0}
+  # THE score: the level a run ended at on its held-out rows. A seat starts every arm at one prompt, so two arms'
+  # difference on it is the difference of their lifts, in points; a floored run counts 0. The share of the gap a lift
+  # closed weighs a seat by where it starts (docs/concepts/l4.md § The measurand), so it is a column beside.
   evaluator:
-    fitness: >-
-      clamp(0.0 if floored
-      else 0.5 + round(4.0 * max(-1.0, min(1.0, held_out_lift / (1.0 - held_out_origin)))) / 8.0)
+    fitness: "clamp(0.0 if floored else held_out_origin + held_out_lift)"
+    gap_share: "0.0 if floored else held_out_lift / (1.0 - held_out_origin)"
   # The bench is the seats a panel declares `held_out` (`defaults.yaml`'s zero split), which the
   # outer search never draws; the origin and each outer adoption are graded on them once.
   bench_trigger: every_adoption
