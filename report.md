@@ -27,8 +27,7 @@ Tried on the smallest item, `Names.optional` (2 lines, no reader), then reverted
 | `transcript_rounds` | ~20 | key | 0 against 2 on l1_critique |
 | `escalation_ladder: l1_l2` | 2 | key | keep while the ablation is wanted |
 
-Each test: whole runs on the same tasks and seeds, points gained per cent and per minute. Line counts marked ~ are read
-off the source, not measured by a deletion.
+Each test: whole runs, same tasks and seeds, points gained per cent and per minute. Counts marked ~ are read off the source.
 
 **Decision owed.** May potter's key move once for code whose removal moves no request and no decision? That voids the
 origins banked under the present key. With a yes, the first row goes with no run, and the second if no campaign needs
@@ -41,9 +40,6 @@ that panel outside l1_generate: about 52 lines. The other rows need their runs f
 - Four offline runs, three of them of the untouched base. The `potter/capped` leg is not repeatable: `holes_by_arm` of
   C2.1 reads 14 or 12 on the base itself. No key hashes it.
 
-## Seen, not touched
-- `l1.py::parse_population`: a comment names a "placeholder check below" that is not there.
-- `served_dashboard.py::ServedDashboard.fork_remainder` and `pipeline_schema.py::NodeKind.ENRICHER` have no reader in
-  this repository; neither belongs to the old round.
-
-**What a user notices:** nothing.
+- Seen, not touched: a comment in `l1.py::parse_population` names a "placeholder check below" that is not there;
+  `ServedDashboard.fork_remainder` and `NodeKind.ENRICHER` have no reader in this repository (not the old round's).
+- What a user notices: nothing.
