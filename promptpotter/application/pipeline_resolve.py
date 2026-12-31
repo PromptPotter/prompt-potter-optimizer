@@ -117,7 +117,7 @@ from promptpotter.shared.errors import (
     OperatorInputError,
     validation_reason,
 )
-from promptpotter.shared.identity import CAMPAIGN_BABYSIT_CAP, has_capability
+from promptpotter.shared.identity import CAMPAIGN_HANDS_ON_CAP, has_capability
 from promptpotter.shared.measurement_context import MeasurementRole
 
 # The layers a target's params fold, in `ParamLayer`'s order.
@@ -1099,7 +1099,7 @@ def permitted_models(stores: Stores, campaign: Campaign) -> dict[str, list[str]]
 
 
 def steer_verdict(stores: Stores, permitted: Mapping[str, list[str]], overlay: Mapping[str, Any]) -> SteerVerdict:
-    """The hands-on act (decisions.md § 0005): a steer outside what the node permits needs `campaign.babysit`."""
+    """The hands-on act (decisions.md § 0005): a steer outside what the node permits needs `campaign.hands_on`."""
     if not steers_disallowed_model(permitted, overlay):
         return "clean"
-    return "hands_on" if has_capability(stores.identity, CAMPAIGN_BABYSIT_CAP) else "refused"
+    return "hands_on" if has_capability(stores.identity, CAMPAIGN_HANDS_ON_CAP) else "refused"

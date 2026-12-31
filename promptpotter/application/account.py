@@ -1,4 +1,4 @@
-"""What an account is: its arrival, sign-in, terms and settings, its tokens, and the host's grants and blocks.
+"""What an account is: its arrival, sign-in, terms and settings, its tokens.
 
 It takes an `Account` and knows no campaign, job or charge; what an account has here is `account_holdings.py`'s. Each
 fact is stamped ONCE and written to the account's consent trail before ``user.json``, so no account exists without
@@ -20,17 +20,9 @@ from promptpotter.domain.said import Tone
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.visit_device import Device
 from promptpotter.infrastructure.identity import accounts, tokens
-from promptpotter.infrastructure.identity import grants as grant_files
-from promptpotter.infrastructure.identity.grants import (
-    IdentityPaths,
-    PrincipalGrant,
-    grant_principal,
-    list_grants,
-    revoke_principal,
-)
+from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.identity.user_store import Account, ConsentEvent, ConsentLine, User, count_accounts
 from promptpotter.infrastructure.store.lines import asked_at_once
-from promptpotter.infrastructure.store.root import Root
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import (
     ConflictError,
@@ -257,42 +249,6 @@ def require_host(account: Account, door: Door) -> None:
         raise OperatorInputError(
             "Only whoever runs this box administers it, from its terminal or its bot.", code="administered_by_host"
         )
-
-
-def blocked_emails(root: Root) -> list[str]:
-    return grant_files.list_blocked(IdentityPaths(root.projects_root).blocklist)
-
-
-def block_email(root: Root, email: str, *, actor: str) -> list[str]:
-    paths = IdentityPaths(root.projects_root)
-    return grant_files.block_email(paths.blocklist, email, actor=actor, audit_path=paths.blocklist_audit)
-
-
-def unblock_email(root: Root, email: str, *, actor: str) -> list[str]:
-    paths = IdentityPaths(root.projects_root)
-    return grant_files.unblock_email(paths.blocklist, email, actor=actor, audit_path=paths.blocklist_audit)
-
-
-def grants(root: Root) -> dict[str, PrincipalGrant]:
-    return list_grants(IdentityPaths(root.projects_root).grants)
-
-
-def revoke_grant(root: Root, sub_user_id: str, *, actor: str) -> bool:
-    paths = IdentityPaths(root.projects_root)
-    return revoke_principal(paths.grants, sub_principal_user_id=sub_user_id, actor=actor, audit_path=paths.grants_audit)
-
-
-def grant(root: Root, sub_user_id: str, *, delegator: str, capabilities: frozenset[str], actor: str) -> None:
-    paths = IdentityPaths(root.projects_root)
-    grant_principal(
-        paths.grants,
-        sub_principal_user_id=sub_user_id,
-        delegated_by_user_id=delegator,
-        capabilities=capabilities,
-        note=f"via {actor}",
-        actor=actor,
-        audit_path=paths.grants_audit,
-    )
 
 
 class TokenEntry(StrictModel):
