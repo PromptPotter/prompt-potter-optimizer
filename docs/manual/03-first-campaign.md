@@ -38,9 +38,9 @@ When you meet rows the prompt gets wrong, put them into the dataset it was optim
 
 Your table is split once, at the start:
 
-- **Kept for the final test:** a fifth, at most 100, from 100 different rows up. No model reads them before that test. Any other dataset keeps what its definition says, or what you ask for: `new <name> --set config.dataset_split.bench=50`.
-- **Read:** up to 200. The model that writes the prompt sees them with their right answers.
-- **Compared on:** the rest. Each round asks new ones, 40, or 20 where your table has under 200 rows. After that the model may read them too, and they are not asked again. The run ends when too few are left for a round.
+- **Test set:** a fifth, at most 100, from 100 different rows up. No model reads them before the final test. Any other dataset keeps what its definition says, or what you ask for: `new <name> --set config.dataset_split.bench=50`.
+- **Questions the writer read:** up to 200. The model that writes the prompt sees them with their right answers.
+- **Training set:** the rest. Each round asks new ones, 40, or 20 where your table has under 200 rows. After that the model may read them too, and they are not asked again. The run ends when too few are left for a round.
 
 So under 80 rows give one round, 80 to about 400 give two, 500 give five. A table of 20 rows or fewer is not split: the model reads the same rows its prompts are compared on, so judge that result on new rows.
 
