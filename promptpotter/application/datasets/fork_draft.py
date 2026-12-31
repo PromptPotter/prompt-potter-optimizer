@@ -3,7 +3,7 @@
 from dataclasses import replace
 from typing import Any
 
-from promptpotter.application.bench.fork import carried, fork_config, fork_edge, named_candidate
+from promptpotter.application.bench.fork import named_candidate
 from promptpotter.application.datasets.draft_build import (
     DraftCampaignWire,
     DraftReopenResponse,
@@ -16,18 +16,15 @@ from promptpotter.application.datasets.draft_build import (
 from promptpotter.application.datasets.draft_campaign import new_draft, owned_draft
 from promptpotter.application.datasets.draft_patch import drafted_split, laid_start
 from promptpotter.application.datasets.origin_readiness import OriginReadiness
-from promptpotter.application.datasets.prompts import starting_point
-from promptpotter.application.datasets.startability import campaign_dataset
 from promptpotter.application.intelligence.block_pool import pool_entries
 from promptpotter.application.jobs.launcher.admission import sends_on
 from promptpotter.application.pipeline_resolve import (
     Resolution,
-    cycle_config,
+    RunStart,
     draft_source,
-    drawn_partition,
     edited_prompts,
     permitted_models,
-    resolved,
+    run_start,
     source_served,
     steer_verdict,
 )
@@ -41,48 +38,38 @@ from promptpotter.domain.campaign import CampaignCycle
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, ConfigPatch
 from promptpotter.domain.checkin_draft import DraftFile, ForkBasis, OriginResolution, SetupStep
 from promptpotter.domain.command_payloads import OpenForkDraftPayload
-from promptpotter.domain.cycle_config import CycleConfig
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.draft_edit import EditDraftPatch, StartAsked
 from promptpotter.domain.layer_fold import Folded, Layer, fold_layers
 from promptpotter.domain.money_admit import LaunchAsk
-from promptpotter.domain.opt_search_point import NodePrompt
 from promptpotter.domain.pipeline_params import NODES_PATH, laid_calls, lay_nodes
 from promptpotter.domain.pool import BlockPool
-from promptpotter.domain.records.lineage import CutRead, CycleStart
+from promptpotter.domain.records.lineage import CycleStart
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import NotFoundError, OperatorInputError
 
 
-def _beneath(
-    stores: Stores, at: CampaignCycle, payload: OpenForkDraftPayload
-) -> tuple[CutRead, CycleConfig, dict[str, Any]]:
-    """What a fork of *at* lays its start over: what its cut reads that no ledger of its line holds (its candidate, refused
-    where none is, the limits it keeps, `bench/fork.py::carried`), the cycle that lays, its config's document."""
-    if (named := named_candidate(payload)) is not None:
-        fork_edge(stores.campaigns.standing_rounds(at.hop, moment=None), payload.round, named)
-    budget = carried(stores, at.hop, lifts=None if payload.keep_rounds else 0)
-    cut, read = CutRead(candidate=named, budget=budget), resolved(stores, at).read
-    stood = fork_config(stores, at, stores.campaigns.cut_span(at.hop, CycleStart(), cut, moment=None))
-    held = stood.config.model_dump(mode="json", exclude_unset=True)
+def _beneath(stores: Stores, at: CampaignCycle, payload: OpenForkDraftPayload) -> tuple[RunStart, dict[str, Any]]:
+    """What a fork of *at* lays its start over, and that config's document."""
+    begun = run_start(stores, at, named_candidate(payload), lifts=None if payload.keep_rounds else 0)
+    held, read = begun.cycle.config.model_dump(mode="json", exclude_unset=True), begun.stood.read
     calls, tier = laid_calls(read.dataset_overlay), laid_calls(read.laid.free_tier_overlay)
-    held["pipeline_overlay"] = lay_nodes(calls, tier, held.get("pipeline_overlay", {}), *stood.start_nodes)
-    return cut, stood, held
+    held["pipeline_overlay"] = lay_nodes(calls, tier, held.get("pipeline_overlay", {}), *begun.cycle.start_nodes)
+    return begun, held
 
 
-def fork_lay(stores: Stores, at: CampaignCycle, payload: OpenForkDraftPayload) -> Resolution:
-    """A fork of *at* laid before its cut, its cycle as its mint reads back (`bench/fork.py::fork_config`), over what it
-    stands on (`_beneath`) and what a pool it moves keeps. Refused where its asker may not babysit its steer
-    (decisions.md § 0005), then by the lay itself: a setting the rounds it keeps would overrule, an evaluator that asks
-    another reply than they were sent under or a grader they hold no reply of, a pool path that keeps nothing, an
-    unknown candidate, a knob its optimizer does not take, and of what is typed a clear of nothing and a value off the
-    free tier."""
+def fork_lay(stores: Stores, at: CampaignCycle, payload: OpenForkDraftPayload) -> RunStart:
+    """A fork of *at* laid before its cut, over what it stands on and what a pool it moves keeps. Refused where its asker
+    may not babysit its steer (decisions.md § 0005), then by the lay itself: a setting the rounds it keeps would
+    overrule, an evaluator that asks another reply than they were sent under or a grader they hold no reply of, a pool
+    path that keeps nothing, an unknown candidate, a knob its optimizer does not take, and of what is typed a clear of
+    nothing and a value off the free tier."""
     steer = payload.start.config.block("pipeline_overlay")
     if steer_verdict(stores, permitted_models(stores, at.campaign), steer) == "refused":
         raise NotFoundError("Not found", code="not_found")
-    cut, stood, held = _beneath(stores, at, payload)
-    laid = fork_config(stores, at, stores.campaigns.cut_span(at.hop, payload.start, cut, moment=None))
-    forked = replace(ran := replace(resolved(stores, at), reads_menu=True), cycle=laid)
+    begun, held = _beneath(stores, at, payload)
+    laid = begun.laying(payload.start)
+    forked, ran = laid.runs, begun.stood
     if payload.keep_rounds:
         # Only run init reads these, and round 0 stands.
         for init in forked.optimizer.plan.initializers:
@@ -94,11 +81,11 @@ def fork_lay(stores: Stores, at: CampaignCycle, payload: OpenForkDraftPayload) -
     onto = {"pipeline_overlay": laid_calls(ran.read.dataset_overlay)}
     fold_layers(CAMPAIGN_RULE, [typed], under=Folded(held), onto=onto)
     forked.refuse_unoffered()
-    refuse_off_tier(forked, replace(ran, cycle=stood), stores)
+    refuse_off_tier(forked, begun.runs, stores)
     evaluator = forked.proven_evaluator()
     said = ""
     if payload.keep_rounds and not forked.asks_as(ran):
-        reads = ", ".join(fitness_rows(laid.config)) or "the evaluator's `fitness`"
+        reads = ", ".join(fitness_rows(laid.cycle.config)) or "the evaluator's `fitness`"
         said = f"A rewind keeps rounds sent under their own reply form, and {reads} asks another: none would replay."
     elif payload.keep_rounds and evaluator.sending:
         kept = closed_rounds(stores, at.hop, evaluator, before_round=payload.round)
@@ -109,26 +96,19 @@ def fork_lay(stores: Stores, at: CampaignCycle, payload: OpenForkDraftPayload) -
     if said:
         raise OperatorInputError(f"{said} Fork without `--rewind` (`keep_rounds`) to measure from round 0 under it.")
     if (paths := forked.optimizer.in_play(BlockPool)) == ran.optimizer.in_play(BlockPool):
-        return forked
-    entries = pool_entries(stores, paths, drawn_partition(stores.campaigns, at.hop).answer_space)
-    return replace(forked, cycle=laid.drawing(entries))
-
-
-def _starts_from(stores: Stores, at: CampaignCycle, laid: CycleConfig) -> dict[str, NodePrompt]:
-    """The prompts a cycle *laid* over *at*'s line runs (`starting_point`)."""
-    nodes = resolved(stores, at).chain.prompt_nodes()
-    return starting_point(campaign_dataset(stores, at.campaign), nodes, laid).prompts
+        return laid
+    return replace(laid, cycle=laid.cycle.drawing(pool_entries(stores, paths, laid.drawn.answer_space)))
 
 
 def fork_press(stores: Stores, at: CampaignCycle, payload: OpenForkDraftPayload) -> OpenForkDraftPayload:
-    """*payload* as held, its start cut to what moved off what the fork of *at* starts from (`_beneath`): a prompt node
+    """*payload* as held, its start cut to what moved off what the fork of *at* starts from: a prompt node
     rides where its fields differ, an overlay key where its value differs from the row the pipeline read serves there or
     its node's `model` moves, which drops what the old one was sent with, all else as asked."""
     start, subject = payload.start, Subject.of((at.hop,))
     if (named := named_candidate(payload)) is not None:
         subject = subject._replace(candidate_id=named.arm, round=named.round)
     held = {node: prompt.fields for node, prompt in start.origin_prompts.items()}
-    prompts = edited_prompts(held, _starts_from(stores, at, _beneath(stores, at, payload)[1]))
+    prompts = edited_prompts(held, run_start(stores, at, named).ran.prompts)
     config = start.config.stated
     if typed := config.pop("pipeline_overlay", None):
         rows, overlay = resolve_pipeline_for_campaign(stores, at.campaign, at=subject).node_config_schema, {}
@@ -159,8 +139,8 @@ def held_cut(draft: DraftFile) -> OpenForkDraftPayload:
 def open_fork(stores: Stores, payload: OpenForkDraftPayload) -> DraftCampaignWire:
     at = stores.campaigns.campaign_cycle(payload.hop)
     # A rewind's origin is its parent's, whose round 0 it lifts.
-    laid = cycle_config(stores, at) if payload.keep_rounds else fork_lay(stores, at, payload).cycle
-    prompts = _starts_from(stores, at, laid)
+    laid = run_start(stores, at) if payload.keep_rounds else fork_lay(stores, at, payload)
+    prompts = laid.cycle.origin_over(laid.ran.prompts)
     basis = ForkBasis(**{name: getattr(payload, name) for name in ForkBasis.model_fields if name != "kind"})
     draft = new_draft(slug=at.campaign.dataset_name, basis=basis, n_samples=0, sample_preview=[], headers=[])
     return _kept(
@@ -183,7 +163,7 @@ def edit_fork(stores: Stores, draft: DraftFile, patch: EditDraftPatch) -> DraftC
         raise OperatorInputError(f"patch.{', patch.'.join(stray)}: a fork keeps its campaign's own.")
     if patch.config is not None:
         layers = [Layer("draft", config), Layer("edit", patch.config.stated, pressed=True)]
-        onto = _beneath(stores, stores.campaigns.campaign_cycle(cut.hop), cut)[2]
+        onto = _beneath(stores, stores.campaigns.campaign_cycle(cut.hop), cut)[1]
         config = fold_layers(CAMPAIGN_RULE, layers, onto=onto).document
     prompts = {**draft.origin_prompts, **(patch.origin_prompts or {})}
     start = draft.start if patch.start is None else laid_start(draft.start, patch.start)
@@ -199,7 +179,7 @@ def _kept(stores: Stores, draft: DraftFile) -> DraftCampaignWire:
 def fork_wire(stores: Stores, draft: DraftFile) -> DraftCampaignWire:
     cut = held_cut(draft)
     at = stores.campaigns.campaign_cycle(cut.hop)
-    forked = fork_lay(stores, at, cut)
+    forked = fork_lay(stores, at, cut).runs
     config, permitted, paid = forked.cycle.config, permitted_models(stores, at.campaign), paying(stores, forked)
     rows = setup_rows(draft, config, below=config.evaluator, stated=None, paid_by=paid)
     line, named = at.campaign.label or at.campaign.dataset_name, named_candidate(cut)

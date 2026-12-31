@@ -1,7 +1,6 @@
 import asyncio
 
 from promptpotter.application.account_holdings import record_upload
-from promptpotter.application.bench.fork import carried
 from promptpotter.application.cycle_addressing import resolve_subject
 from promptpotter.application.datasets.draft_build import DraftCampaignWire, kept_draft_wire
 from promptpotter.application.datasets.draft_campaign import default_slug_from_filename, new_draft, owned_drafts
@@ -11,7 +10,7 @@ from promptpotter.application.datasets.prompts import starting_point
 from promptpotter.application.datasets.startability import checkin_bank, offered_dataset
 from promptpotter.application.datasets.tabular_ingest import IngestError, file_extension, parse_table
 from promptpotter.application.initialization.roots import bare_name, campaign_asked, root_name, spelled
-from promptpotter.application.pipeline_resolve import copied_start, draft_pipeline, draft_source, source_served
+from promptpotter.application.pipeline_resolve import draft_pipeline, draft_source, source_served
 from promptpotter.connectors import uploading
 from promptpotter.domain.checkin_draft import DatasetBasis, UploadBasis
 from promptpotter.domain.command_payloads import IngestUploadPayload, OpenDatasetDraftPayload
@@ -83,26 +82,20 @@ async def draft_from_dataset(stores: Stores, asked: OpenDatasetDraftPayload, com
     (checkin_bank if source is None else opened_bank)(stores, dataset)
     headers = ["query", "ground_truth"]
     draft = new_draft(slug=dataset_name.lower(), basis=basis, n_samples=0, sample_preview=[], headers=headers)
-    served = await source_served(stores, draft_source(stores, draft))
-    if source is None:
-        opened = draft_pipeline(stores, draft, served)
-        stood = starting_point(dataset, opened.chain.prompt_nodes(), opened.cycle)
-        prompts, written = stood.prompts, stood.lineage.variations
-    else:
-        copied = copied_start(stores, draft, dataset)
-        assert copied is not None, "its basis names the campaign it copies"
-        prompts, written = copied.origin_prompts, copied.written
+    served = await source_served(stores, drafted := draft_source(stores, draft))
+    opened = draft_pipeline(stores, draft, served)
+    stood = starting_point(dataset, opened.chain.prompt_nodes(), opened.cycle)
+    if source is not None and drafted.copied is not None:
         label = f"{(spelled(root_name(stores, source)) or spelled(bare_name(source)))[:62]}-2"
         into = campaign_asked(stores, None, command_id, source)
-        budget = carried(stores, source.root_hop, copied=True)
-        asks = StartAsked(roots=[RootStart(label=label)], into=into, budget=budget)
+        asks = StartAsked(roots=[RootStart(label=label)], into=into, budget=drafted.copied.limits)
         draft = draft.patch(start=asks, resolver_ran=True)
     task = dataset.framing.description or None
     draft = draft.patch(
         {} if task is None else {"task_description": Provenance.CONFIRMED},
         raw_task_description=task,
-        origin_prompts={node: dict(prompt.fields) for node, prompt in prompts.items()},
-        written=written,
+        origin_prompts={node: dict(prompt.fields) for node, prompt in stood.prompts.items()},
+        written=stood.lineage.variations,
         answer_terms=dataset.answer_terms,
     )
     return await kept_draft_wire(stores, await asyncio.to_thread(drafted_split, stores, draft, served), served)

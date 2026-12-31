@@ -52,7 +52,7 @@ class CutRead(FrozenModel):
         "null where it named none."
     )
     budget: Budget = Field(
-        description="The rounds and clock its parent's cycle passes on (`bench/fork.py::carried`); an axis left out is "
+        description="The rounds and clock its parent's cycle passes on (`pipeline_resolve.py::run_start`); an axis left out is "
         "its line's."
     )
 

@@ -4,11 +4,11 @@ from typing import Any, Literal
 
 from pydantic import Field, computed_field
 
-from promptpotter.application.bench.fork import next_launch_limits, rounds_remainder
+from promptpotter.application.bench.fork import next_launch_limits
 from promptpotter.application.bench.held_out import derive_verify_samples
 from promptpotter.application.bench.line import refuse_verify
 from promptpotter.application.jobs.launcher.admission import admissions, launch_ask
-from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved
+from promptpotter.application.pipeline_resolve import cycle_config, drawn_partition, resolved, rounds_remainder
 from promptpotter.application.scoring.closed_rounds import LineCells, cycle_bank
 from promptpotter.domain.backend import ServedBackpressure
 from promptpotter.domain.bank import sample_tag
