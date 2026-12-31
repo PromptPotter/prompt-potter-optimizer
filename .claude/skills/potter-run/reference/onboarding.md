@@ -27,8 +27,8 @@ same steps from `open-dataset-draft <name>`, and one of its campaigns' own start
 Omit `--set` to let the resolver propose the framing and ask; `--set` takes `EditDraftPatch`'s own
 dotted paths: `--set config.optimization.optimizer=capo` and
 `--set config.optimization.nodes.<node>.config.<knob>=V` are the picker's answers. The goal is one block,
-`config.goal`: `--set config.goal.right=0.9` (stop there; unset, the budget ends it), `--set config.goal.within_s=3`
-(a slower answer scores less, and the pick reads that score) and what decides between prompts as right, `--set
+`config.goal`: `--set config.goal.right=0.9` (stop there; unset, the budget ends it), `config.goal.within_s=3` and
+`config.goal.within_usd=0.0001` (past it a reply scores less) and what decides between prompts as right, `--set
 config.goal.then=time` (unset, the price) with `--set config.goal.more_right=20` (twice of it only for 20 more right in
 100); say it back once at the start, as the run's
 `goal` line does. A run stopping short

@@ -6,11 +6,11 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://1tw5toebpxy09cvq.public.blob.vercel-storage.com/readme/round-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="https://1tw5toebpxy09cvq.public.blob.vercel-storage.com/readme/round-light.svg">
-    <img src="https://1tw5toebpxy09cvq.public.blob.vercel-storage.com/readme/round-light.svg" alt="One round: a parent is mutated into three candidates, each is measured sample by sample, the third is cut after 7 of 34 samples, and the winner becomes the next parent." width="880">
+    <img src="https://1tw5toebpxy09cvq.public.blob.vercel-storage.com/readme/round-light.svg" alt="An earlier version's round, with three candidates: each is measured sample by sample, the third is cut after 7 of 34, and the winner becomes the next parent." width="880">
   </picture>
 </p>
 
-Each generation an LLM writes a new version of the parent, or several (the picture shows three); every individual walks the same samples, and at each checkpoint they share a posterior asks *what is the probability this candidate ends up the round's best?* Below the threshold, measurement stops; the survivor breeds the next generation.
+Each generation an LLM writes a new version of the parent, or several (the picture is an earlier version's round, with three). All walk the same samples, and at each shared checkpoint a posterior asks *what is the probability this candidate ends up the round's best?* Below the threshold, its measurement stops.
 
 ## Setting
 
@@ -23,7 +23,7 @@ PoBB (Russo 2016) assumes i.i.d. observation; here arms stop at different depths
 - **Sample-keyed priors**: a prior holds a cell it SCORED, so an errored one is caught up again. A prior's caught-up cells are rows of its round reading too, so the race and the election read one sheet.
 - **The adopted pick races**: it opens beside the arms as one more walk of the round's draw (`runner/measure.py::measure_population`) where its selector reads it on that whole draw anyway, so racing it buys no cell more. It is never cut and stands no bar. Under capo-pobb it races as a member of the population; round 1's origin, read on one block alone, races only where the panel is that block.
 - **Reactive backfill, per sample**, committed once the cell is taken, so a backfill for an untaken cell is paid and never written. Each (prior, cell) pair is measured once and lands in `measurements/` for every future round, stamped with the PRIOR's identity — never a cell of the panel walk that bought it.
-- **Cost: roughly one extra candidate-equivalent of LLM spend per round** — the price of validity. It also removes lucky-prefix inflation mechanically.
+- **Cost: roughly one extra candidate-equivalent of LLM spend per round**, the price of validity.
 
 ## The θ rule
 
@@ -56,7 +56,7 @@ a child its own parent beats, while the pick stays the last crown;
 selection). `RoundWinner` replays `[ending, leading]` (`potter/election.py::RoundWinner.decide`).
 
 **One rule picks the winner, for every optimizer** (`domain/round_ending.py::chosen`). Each arm has a lead in
-right answers over the prompt in hand (right and in time, under an answer time: `RunGoal.lead`),
+right answers over the prompt in hand (right and within each limit the goal sets: `RunGoal.lead`),
 and the run's `goal` names the one thing that counts next, `then`: the price, or the time.
 
 - An arm is worth `lead − n/100 · log2(factor)`: *n* is the goal's `more_right`, 0 where none is stated, and
