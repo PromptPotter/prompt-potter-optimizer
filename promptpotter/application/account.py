@@ -6,6 +6,7 @@ its record; a write that fails between the two repeats the record on the retry, 
 never as one missing. A terms acceptance is its consent line alone (`user_store.py::UserStore.accepted_terms`).
 """
 
+import time
 from collections.abc import Iterable
 from pathlib import Path
 from typing import Literal, NamedTuple
@@ -13,7 +14,7 @@ from typing import Literal, NamedTuple
 from pydantic import Field
 
 from promptpotter.application.release_notice import ReleaseNotice, held_release
-from promptpotter.config.settings import TERMS_VERSION, settings
+from promptpotter.config.settings import TERMS_VERSION, auth_is_open, settings
 from promptpotter.domain.command_kinds import CommandKind, Door, NextAct, filable
 from promptpotter.domain.said import Tone
 from promptpotter.domain.strict_model import StrictModel
@@ -28,6 +29,7 @@ from promptpotter.infrastructure.identity.grants import (
     revoke_principal,
 )
 from promptpotter.infrastructure.identity.user_store import Account, ConsentEvent, ConsentLine, User, count_accounts
+from promptpotter.infrastructure.store.lines import asked_at_once
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import (
@@ -128,6 +130,24 @@ def arriving(account: Account) -> Arrival:
             details={"accounts": held, "ceiling": settings.MAX_ACCOUNTS},
         )
     return Arrival(_opening(account.identity), opened=True)
+
+
+class AccountsOpen(StrictModel):
+    open: int
+    of: int
+
+
+def accounts_open(signing: accounts.IdentityBundle | None) -> AccountsOpen | None:
+    """What `arriving` leaves a stranger, counted off disk once a minute; ``None`` where no stranger may open one."""
+    if auth_is_open() or signing is None or not signing.config.configured or settings.MAX_ACCOUNTS <= 0:
+        return None
+    root, now = signing.paths.projects_root, time.monotonic()
+
+    def counted(last: tuple[float, int] | None) -> tuple[float, int]:
+        return last if last and now - last[0] < 60 else (now, count_accounts(root))
+
+    held = asked_at_once(("accounts", root), counted)[1]
+    return AccountsOpen(open=max(0, settings.MAX_ACCOUNTS - held), of=settings.MAX_ACCOUNTS)
 
 
 def open_account(account: Account, user: User, *, device: Device | None) -> None:
