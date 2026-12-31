@@ -70,15 +70,16 @@ class AdaptiveQueueKnobs(StrictModel):
         ge=1,
         le=MAX_PASS_ROWS,
         description="Per-round eval budget — how many cells each candidate is scored on per "
-        "round, drawn from the training set at random. Not the pool's size.",
+        "round. The search split is the bank; each round draws this many cells from it at "
+        "random. Not the pool's size.",
     )
 
     per_round_resubset: Annotated[bool, Knob(Estimand.SELECTION, Estimand.GATE)] = Field(
         description=(
-            "On: once the δ ruler is warm, each round draws the training set in a fresh seeded order, "
+            "On: once the δ ruler is warm, each round draws the search split in a fresh seeded order, "
             "blind to every outcome. Off, or on a cold ruler: in the bank's own order. Either way "
             "the rows the line has not read come first, so each round draws new rows while the "
-            "set holds any and pays for them; every cross-round comparison reads the one θ ruler, "
+            "split holds any and pays for them; every cross-round comparison reads the one θ ruler, "
             "so the shifting subset stays comparable."
         )
     )
