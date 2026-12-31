@@ -879,9 +879,9 @@ def main() -> None:
             print(json.dumps(refused.model_dump(mode="json")))
         else:
             said = cast(
-                "Callable[[Refusal, str], str]", imported("promptpotter.application.views.render", "phase:refusal_text")
+                "Callable[[Refusal], str]", imported("promptpotter.application.views.render", "phase:refusal_text")
             )
-            print(said(refused, args.stores.identity.tenant_id if "stores" in args else ""), file=sys.stderr)
+            print(said(refused), file=sys.stderr)
         # A pause that reached a paid pass banked its cells, so it exits paused, as a run's does.
         stopped = cast(
             "type[PotterError]", imported("promptpotter.application.jobs.launcher", "admission:PassStoppedError")

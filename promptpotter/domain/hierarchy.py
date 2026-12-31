@@ -141,7 +141,13 @@ class RunAdmission(FrozenModel):
 
     @classmethod
     def of(
-        cls, run: RunState, *, launch_refusal: Refusal | None, keys: Mapping[str, str], filable: tuple[CommandKind, ...]
+        cls,
+        run: RunState,
+        *,
+        launch_refusal: Refusal | None,
+        keys: Mapping[str, str],
+        filable: tuple[CommandKind, ...],
+        tenant_id: str,
     ) -> RunAdmission:
         """Read only through `admission.py::admissions`: a verb either input refuses is not offered. *keys*, the others
         its launch is offered on, are said by the verb and sent by its press."""
@@ -176,7 +182,7 @@ class RunAdmission(FrozenModel):
             # The last claim's end the offer's own refusal says is said once, by the offer, at every door.
             ended = None
         paid = {"keys": dict[str, ActValue](keys)} if offers and keys else {}
-        on = f" on {', '.join(dict.fromkeys(map(key_said, keys.values())))}" if paid else ""
+        on = f" on {', '.join(dict.fromkeys(key_said(key, tenant_id) for key in keys.values()))}" if paid else ""
         return cls(
             offers=offers,
             label=offers and f"{RUN_ACTION_WORDS[offers]}{on}",

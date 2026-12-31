@@ -168,7 +168,8 @@ class _Start[P: CommandPayload]:
                     refuse_unstartable(plan, owed=planned[at].owed)
                 shown = self.payload.payers if isinstance(self.payload, PaidAsShown) else None
                 if shown is not None and shown != (now := _payers(planned)):
-                    was, pays = (", ".join(map(key_said, keys)) or "no key" for keys in (shown, now))
+                    of = self.stores.identity.tenant_id
+                    was, pays = (", ".join(key_said(k, of) for k in keys) or "no key" for keys in (shown, now))
                     said = f"This start was shown paid on {was} and would now pay on {pays}, so nothing started."
                     raise ConflictError(f"{said} Look at Paid by, then start again.", code="payers_moved")
                 yield planned

@@ -135,7 +135,7 @@ class PlainAct(BaseModel):
 # fmt: off
 type Served400 = Literal["ambiguous_id", "bad_request", "command_door_refused", "command_id_invalid",
     "idempotency_key_missing", "idempotency_key_too_long"]
-type Served401 = Literal["account_gone", "credentials_doubled", "host_bearer_refused", "sign_in_required",
+type Served401 = Literal["account_gone", "credentials_doubled", "host_bearer_refused", "sign_in_required", "sign_in_unset",
     "token_malformed", "token_revoked", "token_unknown", "unauthenticated"]
 type Served403 = Literal["accounts_full", "read_only"]
 type Served404 = Literal["api_key_not_held", "bulletin_unknown", "command_kind_unknown",
@@ -390,9 +390,13 @@ class NoApiKeyError(SendRefusedError):
 
     code = "no_api_key"
 
-    def __init__(self, *, provider: str, key: str, named: str | None) -> None:
+    def __init__(self, *, provider: str, key: str, named: str | None, env_file: Path | None) -> None:
         own, box = f"your own {provider} key", f"the box's operator may set {key} and restart the app"
-        if named is None:
+        if env_file is not None:
+            box = f"put {key}=YOUR_KEY in the .env that holds your keys ({env_file}), then restart"
+        if env_file is not None and (named is None or named.endswith("/host")):
+            said = f"Your {provider} key is not set. Add it to this account, or {box}"
+        elif named is None:
             said = f"No key is named to pay a send on {provider}. Add {own} to this account, or {box}"
         elif named.endswith("/host"):
             said = f"This campaign pays on the box's {provider} key, and it holds none. Add {own} to this account, or {box}"

@@ -353,7 +353,8 @@ def paying(stores: Stores, pipeline: Resolution) -> SetupGroup:
     for place, provider in pipeline.paid_places:
         on.setdefault(part := place.partition("/")[0], set()).add(provider)
         payer = provider_send(stores, pipeline.cycle.config.keys, place, provider).payer if provider else HOST
-        said.setdefault("no key" if payer is None else key_said(payer), {})[words[part]] = None
+        key = "no key" if payer is None else key_said(payer, stores.identity.tenant_id)
+        said.setdefault(key, {})[words[part]] = None
     rows: list[SetupRow | SetupGroup] = []
     for place, providers in on.items():
         ring = [key for key in key_ring(stores) if not providers.isdisjoint((key_provider(key), ""))]

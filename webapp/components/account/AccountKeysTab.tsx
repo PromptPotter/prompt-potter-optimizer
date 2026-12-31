@@ -8,6 +8,7 @@ import { fmtAgo } from "@/lib/format";
 import { useCommand } from "@/lib/hooks/useCommand";
 import { useAccountFiles } from "@/lib/hooks/useAccountFiles";
 import { useRead } from "@/lib/hooks/useRead";
+import { useAuth } from "@/lib/state/auth";
 
 export function AccountKeysTab() {
   const served = useRead(read("coupon"));
@@ -131,6 +132,7 @@ function KeyRow({
   onRemove: (() => void) | null;
 }) {
   const [asking, setAsking] = useState(false);
+  const { me } = useAuth();
   const used = held.last_sent_at === null ? "never used" : `used ${fmtAgo(held.last_sent_at)}`;
   return (
     <li className="account-key">
@@ -140,7 +142,7 @@ function KeyRow({
       <span className="account-key-held">
         {held.last4 !== null && <code aria-label={`${held.key} ending ${held.last4}`}>…{held.last4}</code>}
         <span className="account-note">
-          {held.paid === null ? "the host's, on your allowance" : `paid ${held.paid.bill} · ${used}`}
+          {held.paid === null ? (me && !me.provider ? "yours, set on this machine" : "the host's, on your allowance") : `paid ${held.paid.bill} · ${used}`}
         </span>
       </span>
       {onDefault && (
