@@ -164,7 +164,7 @@ def costs_text(
     """A start's words by the setting each is about, and what it would run without. On its dollar cap: the most its
     roots may bill, every call counted; the free tier's limit where that is what binds (*tiered*); each cap under one
     round; an L4 start's estimate (*panel*, `panel_estimate`). On its held-out rows, where an *uploaded* bank sets
-    them, else on the cap: what is set aside for them."""
+    them, else on the cap: how its questions are split, and what is set aside for the held-out ones."""
     if (most := _in_turn(plan.budget.usd for plan in plans)) is None:
         said = "Unpriced: it sets no dollar cap."
     else:
@@ -172,8 +172,12 @@ def costs_text(
         said = f"It costs at most {usd_said(most)}{limit}."
     short = filter(None, (_under_round(plan) for plan in plans if plan.budget.rounds != 0))
     undrawn = dict.fromkeys(filter(None, (check_blocks_drawn(plan.session) for plan in plans)))
-    cap, held_out_at = "start.budget.usd", "config.dataset_split.bench"
+    cap = "start.budget.usd"
     about = {cap: " ".join(filter(None, (said, *short, panel)))}
+    sides: list[str] = []
+    if part := next((plan.partition for plan in plans if plan.partition.shown), None):
+        test = f", {len(part.bench)} to test" if part.bench else ""
+        sides.append(f"Its questions: {len(part.shown)} to learn from, {len(part.search)} to race on{test}.")
     session, rows, trigger = plans[0].session, len(plans[0].partition.bench), plans[0].cycle.config.bench_trigger
     if rows and trigger != "every_adoption":
         cell = measured_cell_price(session)
@@ -186,7 +190,9 @@ def costs_text(
         if trigger == "manual":
             aside = "" if most is None else "The price of this test is set aside once the first cells are measured. "
             said += f" {aside}None of it is sent until you ask for it at the end."
-        about |= {held_out_at: said} if uploaded else {cap: f"{about[cap]} {said}"}
+        sides.append(said)
+    if sides:
+        about |= {"config.dataset_split.bench": " ".join(sides)} if uploaded else {cap: " ".join([about[cap], *sides])}
     return about, " ".join(f"{note.title}: {note.detail}" for note in undrawn)
 
 
@@ -270,8 +276,8 @@ class _Passes(NamedTuple):
 
     @classmethod
     def of(cls, plan: CyclePlan, rounds: int | None) -> _Passes:
-        config, search, held_out = plan.cycle.config, len(plan.partition.search), len(plan.partition.bench)
-        origin, passes = min(config.sp_budget_origin, search), plan.held_out_passes(rounds)
+        config, opening, held_out = plan.cycle.config, len(plan.partition.opening), len(plan.partition.bench)
+        origin, passes = min(config.sp_budget_origin, opening), plan.held_out_passes(rounds)
         return cls(
             origin=origin,
             replicates=(config.origin_replicates or 0) * origin,
@@ -374,7 +380,7 @@ def price_roots(plans: Sequence[CyclePlan], *, on: str | None) -> RootsPrice:
         )
     return RootsPrice(
         dataset_hash=first.session.bank.dataset_hash,
-        search_rows=len(first.partition.search),
+        search_rows=len(first.partition.training),
         bench_rows=len(first.partition.bench),
         optimizers=optimizers,
         roots=roots,

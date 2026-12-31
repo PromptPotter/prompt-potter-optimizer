@@ -36,9 +36,10 @@ from promptpotter.application.runner.measure import measure_population, measure_
 from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.application.session import Session
 from promptpotter.domain.arms import ArmState, Measured, Proposal, gene_sources, joined_items, leaves_reading
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.command_payloads import SubmittedArm
 from promptpotter.domain.cycle_paths import ArmKey
-from promptpotter.domain.cycle_state import CycleState
+from promptpotter.domain.cycle_state import LINE_ASKED, CycleState
 from promptpotter.domain.failures import ValidationFailure, ValidationReason, failure_text, fatal_validation_failures
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, loci_of
 from promptpotter.domain.paired_reading import RoundArm
@@ -499,10 +500,21 @@ async def _crowned(ctx: RoundContext, measured: MeasuredRound, selection: Select
     return result
 
 
+def _unread(cycle: Cycle) -> list[Sample]:
+    """What a round may draw: the search split alone, a bench or demo row would elect on held-out rows; and where a
+    writer reads (`BankPartition.shown`), none the line asked, whose answers it and the critique read since."""
+    drawn, session = cycle.session.drawn, cycle.session
+    if not drawn.shown:
+        return list(drawn.search)
+    asked = session.store.campaigns.read(session.hop, LINE_ASKED)
+    # The round closing is on no ledger yet.
+    asked |= {cell.key for sheet in cycle.rounds[-1].held_rows.cells.values() for cell in sheet}
+    return [s for s in drawn.search if s.key not in asked]
+
+
 async def walk_round(cycle: Cycle, round_num: int) -> tuple[RoundContext, Proposals]:
     """A round's open through its banked walk: a measured round's prefix."""
-    # The search split alone: a bench or demo row a round could draw would elect on held-out rows.
-    pool = list(cycle.session.drawn.search)
+    pool = _unread(cycle)
     ctx = round_context(cycle, round_num)
     # ONE scale for the round, the closed round's rows in it: its adapters read it as its draw and election do.
     banked = cycle.banked_walk(round_num)
@@ -518,8 +530,8 @@ async def walk_round(cycle: Cycle, round_num: int) -> tuple[RoundContext, Propos
 
 def rounds_end(cycle: Cycle, closed: int) -> RunEnd | None:
     """What ends the run once *closed* rounds stand after the origin, ``None`` where another is to come: its round cap,
-    or the round it was told to step to. Money, tokens and the clock end a run too, and nothing knows before where, so
-    this reads none of them. Read live: a set-limits moves it mid-run."""
+    the round it was told to step to, or fewer unread questions than a round asks. Money, tokens and the clock end a run
+    too, and nothing knows before where, so this reads none of them. Read live: a set-limits moves it mid-run."""
     session = cycle.session
     pause_at = session.store.campaigns.read_standing_budget(session.hop).pause_at_round
     cap = session.run_budget().rounds
@@ -527,6 +539,9 @@ def rounds_end(cycle: Cycle, closed: int) -> RunEnd | None:
         return RunEnd(StopReason.ROUNDS_BUDGET, detail=f"{closed} of {cap} rounds, its admitted cap")
     if pause_at is not None and closed >= pause_at:
         return RunEnd(StopReason.PAUSED, cause=PauseCause.STEP)
+    drawn = session.drawn
+    if closed >= 0 and drawn.shown and len(_unread(cycle)) < session.optimizer.round_cells(len(drawn.training)):
+        return RunEnd(StopReason.OPTIMIZER_EXHAUSTED, detail="no unread question is left")
     return None
 
 

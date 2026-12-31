@@ -849,7 +849,11 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
     declined, and the line's forks spend one round budget between them."""
     # L2 fires every round, so the fork owes nothing to whether the fake replies happen to stall;
     # no arm stops short, so the ruler a rewind needs spans the rows whatever PoBB would cut.
-    config = campaign_config("potter", rounds, knobs={"escalation": EVERY_L2, "pobb": {"stops_on": "off"}})
+    config = campaign_config(
+        "potter",
+        rounds,
+        knobs={"escalation": EVERY_L2, "pobb": {"stops_on": "off"}, "l1_generate": {"questions_shown": 0}},
+    )
     # The family as the wheel ships it, its node declaring the graph's rename lever, which its wire withholds.
     tier = owned_install_tier(workspace) / DATASET.split("/")[0]
     held = read_yaml(tier / FAMILY_FILE)

@@ -55,6 +55,7 @@ nodes:
       # One, the whole method, with the race's ε and the start's 20 rows: over 12 rounds on 12 tasks as good as three
       # (+1.7 points, error 2.3) for 41% less.
       n_variants: 1
+      questions_shown: 200
       # Room for a whole method written out, which 800 characters cannot hold; 9,000 gained no more on the same runs.
       length_budget: 4000
       # No shots unless a dataset holds out a demo pool and names its `k_max` (justlogic does).
