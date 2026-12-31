@@ -461,9 +461,6 @@ type FigureKey = Literal[
     "replayed",
     "selection",
     "lift",
-    "lift_per_usd",
-    "lift_per_candidate",
-    "time_per_lift",
     "fitness",
     "criterion_reads",
 ]
