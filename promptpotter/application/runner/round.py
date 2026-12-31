@@ -15,10 +15,10 @@ from promptpotter.application.bench.held_out import verify_on_saturation
 from promptpotter.application.bench.line import line_outlay, line_reads, reserve_selection_pass
 from promptpotter.application.bench.node_context import (
     BenchChildren,
-    BenchContext,
-    BenchParent,
     bank_proposals,
     line_series,
+    measure_parent,
+    node_context,
     reread_walk,
 )
 from promptpotter.application.optimizer_contract import (
@@ -196,16 +196,16 @@ def run_init(cycle: Cycle, round_num: int) -> None:
         return
     ctx, plan = round_context(cycle, round_num), cycle.session.optimizer.plan
     for initializer in plan.initializers:
-        initializer.initialize(BenchContext(ctx, initializer))
+        initializer.initialize(node_context(ctx, initializer))
     search = list(cycle.session.drawn.search)
-    plan.sampler.seed(BenchContext(ctx, plan.sampler), search)
+    plan.sampler.seed(node_context(ctx, plan.sampler), search)
 
 
 async def _adapted(ctx: RoundContext, adapter: Adapter) -> None:
     last: Exception | None = None
     for _ in range(OWED_WRITE_ATTEMPTS):
         try:
-            await adapter.adapt(BenchContext(ctx, adapter))
+            await adapter.adapt(node_context(ctx, adapter))
             return
         # A refused send is decided: swallowed, it halts as a PAUSE that `resume` re-enters forever.
         except KeyboardInterrupt, asyncio.CancelledError, SendRefusedError:
@@ -232,7 +232,7 @@ async def open_round(ctx: RoundContext) -> None:
             await _adapted(ctx, adapter)
         append_record(PhaseRecord(phase=CampaignPhase.ADAPT, step="exit", round=ctx.round_num))
     if (controller := plan.controller) is not None and prior.controller_rule is not None:
-        await controller.act(BenchContext(ctx, controller), prior.controller_rule)
+        await controller.act(node_context(ctx, controller), prior.controller_rule)
 
 
 def _round_result(ctx: RoundContext, measured: MeasuredRound, selection: Selection) -> Round:
@@ -329,7 +329,7 @@ def announce_opening(ctx: RoundContext, walk: RoundWalk) -> RoundOpening:
         arms=None if walk.pipeline == INITIAL_POPULATION else ctx.optimizer.arms_per_round,
         replayed=cycle.banked_walk(ctx.round_num) is not None,
     )
-    opening = walk.lead.opening(BenchContext(ctx, walk.lead), bench)
+    opening = walk.lead.opening(node_context(ctx, walk.lead), bench)
     append_record(
         PhaseRecord(
             phase=CampaignPhase.PROPOSE,
@@ -376,7 +376,7 @@ def announce_population(ctx: RoundContext, opening: RoundOpening, population: Pr
 async def _walk(ctx: RoundContext, proposers: Sequence[Proposer]) -> Proposals:
     proposals = Proposals([])
     for proposer in proposers:
-        proposals = await proposer.propose(BenchContext(ctx, proposer), proposals)
+        proposals = await proposer.propose(node_context(ctx, proposer), proposals)
     return proposals
 
 
@@ -433,7 +433,7 @@ async def _parent_blocks(ctx: RoundContext, arms: Sequence[Proposal]) -> None:
     for parent in dict.fromkeys(p for arm in arms if not arm.invalid for p in arm.individual.lineage.parent_ids):
         held = campaigns.standing_rounds(hop, moment=None).at(ctx.round_num).arms.get(ArmKey(parent))
         if held is None or any(sample.key not in held.rows.by_key() for sample in block):
-            await BenchParent(ctx, OPERATOR_SEAT).measure(parent, block)
+            await measure_parent(ctx, parent, block)
 
 
 async def propose_population(ctx: RoundContext, walk: RoundWalk) -> Proposals:
@@ -463,7 +463,7 @@ async def _proposed(ctx: RoundContext) -> Proposals:
 async def _measured(ctx: RoundContext, population: Proposals) -> MeasuredRound:
     plan = ctx.plan
     eliminator, bracket = plan.eliminator, plan.reference.bracket
-    race = None if eliminator is None else eliminator.race(BenchContext(ctx, eliminator), ctx.panel)
+    race = None if eliminator is None else eliminator.race(node_context(ctx, eliminator), ctx.panel)
     append_record(
         PhaseRecord(
             phase=bracket,
@@ -485,7 +485,7 @@ def _survivors(ctx: RoundContext, selection: Selection) -> list[OptSearchPoint]:
     survivor = ctx.plan.survivor
     if survivor is None:
         return list(selection.ranked)
-    return list(survivor.survive(BenchContext(ctx, survivor), selection.ranked))
+    return list(survivor.survive(node_context(ctx, survivor), selection.ranked))
 
 
 async def _crowned(ctx: RoundContext, measured: MeasuredRound, selection: Selection) -> Round:
@@ -523,7 +523,7 @@ async def walk_round(cycle: Cycle, round_num: int) -> tuple[RoundContext, Propos
     # Again at the same clock: the controller may have re-elected the parent line it leaves out.
     cycle.difficulty.open_round(cycle.rounds, reach)
     sampler = ctx.plan.sampler
-    ctx.drew = sampler.draw(BenchContext(ctx, sampler), pool)
+    ctx.drew = sampler.draw(node_context(ctx, sampler), pool)
     return ctx, await _proposed(ctx)
 
 
@@ -550,13 +550,13 @@ async def execute_round(cycle: Cycle, round_num: int) -> RoundWalked:
     plan = ctx.plan
     measured = await _measured(ctx, population)
     append_record(PhaseRecord(phase=CampaignPhase.SELECT, step="enter", round=round_num))
-    selection = plan.selector.select(BenchContext(ctx, plan.selector), measured)
+    selection = plan.selector.select(node_context(ctx, plan.selector), measured)
     cycle.population = _survivors(ctx, selection)
     result = await _crowned(ctx, measured, selection)
     # δ folds after the election, which read the race's ruler: the round's cells reach the next draw.
     cycle.difficulty.fold(result)
     if (controller := plan.controller) is not None:
-        rule = controller.bank_round(BenchContext(ctx, controller), result)
+        rule = controller.bank_round(node_context(ctx, controller), result)
         result = result.model_copy(update={"controller_rule": rule})
     closed = await close_round(cycle, result, round_num, cycle.session)
     return RoundWalked(ctx, closed, measured.cut)

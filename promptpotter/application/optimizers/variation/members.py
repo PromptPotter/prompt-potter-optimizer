@@ -129,9 +129,9 @@ class Mating(optimizer_contract.Proposer):
         lineage = ctx.read(Lineage)
         lays = knobs.donor_from == "block_pool" and knobs.left_empty < 1
         mains = [lineage.origin] if lays else list(lineage.population)
-        donors = list(lineage.population if knobs.donor_from == "population" else lineage.measured)
+        donors = list(lineage.population if knobs.donor_from == "population" else lineage.measured())
 
-        levels = lineage.lift_levels
+        levels = lineage.lift_levels()
 
         def rank(individual: OptSearchPoint) -> tuple[bool, float]:
             level = levels.get(individual.id)

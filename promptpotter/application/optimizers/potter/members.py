@@ -160,7 +160,7 @@ class AdaptiveQueue(optimizer_contract.Sampler):
         knobs = ctx.knobs(AdaptiveQueueKnobs)
         # The line's unseen rows first, then the longest unread: no crown reads a row the line was
         # selected on while the split holds one it never read.
-        read = ctx.read(Lineage).line_reads
+        read = ctx.read(Lineage).line_reads()
         # No outcome and no ability choose a cell, so the walks and the election read one draw.
         # A cold ruler keeps the bank's order, whose shared cells warm it fastest.
         resubset = knobs.per_round_resubset and ctx.read(Ruler).delta_ruler is not None
