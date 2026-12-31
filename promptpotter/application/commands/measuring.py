@@ -143,5 +143,5 @@ def _refuse_unread(score: BenchScore) -> None:
         raise stop_refused(score.stop.cause, unmeasured=score.expected - score.scored)
     warned = f" Its backend said: {score.stop.warning}" if score.stop is not None and score.stop.warning else ""
     raise DiagnosticError(
-        f"The held-out pass of the {score.subject} graded {score.scored} of {score.expected} rows. {info.sentence}{warned}"
+        f"The final test of the {score.subject} graded {score.scored} of {score.expected}. {info.sentence}{warned}"
     )

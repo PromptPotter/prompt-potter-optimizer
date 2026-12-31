@@ -161,7 +161,7 @@ def _lift_over_start(bench: BenchScore | None, unchecked: int | None) -> Figure:
         said = f"at full marks on {numbered(unchecked, 'question')}, not checked on fresh ones"
         return _figure("lift", f"Lift {versus}", said, READING_STATE_INFO[pair.state].sentence)
     if pair.state in (ReadingState.PENDING, ReadingState.NOT_ASKED, ReadingState.SKIPPED):
-        said = "It asks the start prompt and the winner the held-out rows, which the search never saw."
+        said = "It asks the start prompt and the winner the test set, which no round read."
         return _figure("lift", f"Lift {versus}", "unknown until the final test", said)
     return _lift_row(pair, versus)
 
@@ -532,8 +532,8 @@ def _cycle_acts(stores: Stores, hop: CycleHop, bench: BenchScore | None) -> list
         Act(
             kind=CommandKind.HELD_OUT,
             sends={"campaign_id": hop.campaign_id},
-            label="Grade held-out",
-            doing="Grading…",
+            label="Run the final test",
+            doing="Testing…",
             running=by is not None,
             refusal=None if bench.refusal is None else PASS_REFUSAL_INFO[bench.refusal],
             stops=None if by is None else Act.cancels(by),

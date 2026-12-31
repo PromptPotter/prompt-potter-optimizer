@@ -198,7 +198,7 @@ async def _run_line(
                 cycle, entered = await open_line(origin, session=session, entered=entered, mode=mode)
                 close_init(cycle)
                 session = cycle.session
-                book = require_spend_book("the bench's set-aside")
+                book = require_spend_book("the final test's set-aside")
                 end = await run_round_loop(cycle)
             except RUN_ENDS as exc:
                 end = run_end(exc)
