@@ -29,6 +29,7 @@ from pydantic import BaseModel, SecretStr
 from pydantic.fields import ComputedFieldInfo, FieldInfo
 
 from promptpotter.application.cycle_reads import FEED_VERSIONS_HEADER
+from promptpotter.application.datasets.authored import defaults_config
 from promptpotter.application.host_surface import HOST_VIEWS, ShownRun
 from promptpotter.application.maintenance.landing import check_every_treatment, entry_root
 from promptpotter.application.read_params import PARAMS_FOR_READ
@@ -511,6 +512,14 @@ def _emit_failure_kinds() -> str:
     )
 
 
+def _emit_default_goal() -> str:
+    goal = defaults_config(entry_root()).goal.model_dump(mode="json")
+    return (
+        "// What a start aims for until a person says otherwise (assets/datasets/defaults.yaml).\n"
+        f"export const DEFAULT_GOAL: RunGoal = {json.dumps(goal)};"
+    )
+
+
 def _emit_live_windows() -> str:
     return (
         "// How often an open call beats (infrastructure/heartbeat.py::HEARTBEAT_INTERVAL_S).\n"
@@ -618,6 +627,7 @@ def main() -> int:
     blocks.append(word_tables)
     blocks.append(_emit_served_words())
     blocks.append(_emit_failure_kinds())
+    blocks.append(_emit_default_goal())
     blocks.append(_emit_live_windows())
     blocks.append(_emit_id_component())
     content = _HEADER + "\n\n".join(blocks) + "\n"

@@ -19,9 +19,9 @@ campaign:
     cache_hit_rate: (field(cache_hit, n) for n in cache_hit)
   graded_parts: {fitness: fitness, hit: hit}
   # What a run is for. At `right: 1.0` it never stops before its budget; `within_s` and `within_usd` give an
-  # answer a time and a price; `then` (`price` or `time`) decides between equals alone until `more_right` says how many more right in
-  # 100 twice of it must buy.
-  goal: {right: 1.0, then: price}
+  # answer a time and a price; `then` (`price` or `time`) counts beside right answers: `more_right` says how many more
+  # right in 100 twice of it must buy, and half of it may cost. Null: it decides between equals alone.
+  goal: {right: 1.0, then: price, more_right: 3}
   hard_sample_order: info_gain
   dataset_split: {bench: 0, demo: 0, tolerance: 0}
   run_seed: 0

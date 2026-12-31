@@ -764,6 +764,8 @@ class Selection:
     behind: dict[ArmKey, ChoiceRule] = field(default_factory=dict)
     # Each arm the run's goal refused, in words (`Election.refused`).
     refused: dict[ArmKey, str] = field(default_factory=dict)
+    # Each with fewer right that what it takes makes up for, in words (`Election.traded`).
+    traded: dict[ArmKey, str] = field(default_factory=dict)
     # The admission its crown read at (`Election.crowned_at`); a selector whose crown reads at none names none.
     crowned_at: float | None = None
 
@@ -960,6 +962,7 @@ class RankingSelector(Selector, Protocol):
             deciding_pair=UnreadPair(state=ReadingState.RANKED, scope=RoleScope.DECISION, ranked_by=self.name),
             behind=won.behind,
             refused=won.refused,
+            traded=won.traded,
         )
 
 

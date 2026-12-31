@@ -48,7 +48,7 @@ The run ends when too few are left for a round, and says `no unread question is 
 
 1. **One request writes the prompt.** The model reads the task, the current prompt, its rows and the misses, thinks once and writes the instruction whole. Of a pipeline's several prompts it writes one a round, in turn.
 2. **The new version and the best so far answer the same new rows.** You see each answer come in. A version that can hardly win any more is stopped early.
-3. **The one with more right wins**, or with as many for less money. The round's block says who won and whether the lead could be chance ([Reading the output](04-reading-the-output.md#round-summaries)).
+3. **The one worth more wins**: right answers, weighed against the price. The round's block says who won and whether the lead could be chance ([Reading the output](04-reading-the-output.md#round-summaries)).
 4. **A second request names what the misses share**, for the next round.
 
 In full: [the loop](../concepts/the-loop.md#one-round-start-to-end).
@@ -60,7 +60,7 @@ The page's goal step asks for these, and each may stay blank:
 - **Right answers**, in %: the run stops once its winner, asked again on later rows, surely gets that share. Blank is 100: the budget or the rows end it.
 - **Time limit**, in seconds an answer, and **Price limit**, in dollars per 1,000 answers: within it an answer keeps its full score, at twice it three quarters.
 
-Of two prompts as right, the cheaper wins, or the faster if you choose so. More right wins at any price, unless you say how many extra right answers are worth twice of it. In a terminal: `--set config.goal.right=0.9`, `config.goal.within_s=2`, `config.goal.within_usd=0.0001` (dollars for one answer), `config.goal.then=time`.
+The price always counts, and more the dearer a prompt gets: twice the price must buy more than 3 more right in 100, four times 6. A prompt at half the price wins with up to 3 fewer. You can change the 3, or count the time and not the price. Left blank, more right wins at any price, and of two prompts as right the cheaper does. In a terminal: `--set config.goal.right=0.9`, `config.goal.within_s=2`, `config.goal.within_usd=0.0001` (dollars for one answer), `config.goal.then=time`, `config.goal.more_right=5` (`null` is blank).
 
 ## What if I have no table yet?
 
