@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from promptpotter.application.views.render.primitives import BOLD, DIM, RESET, YELLOW
+from promptpotter.config.settings import ENV_FILE
 
 _GLYPH_PLAIN = ("      .-.", "      | |", "    _/   \\_", "   (  .:@@ )", "   | .:@@@ |", "    \\_____/")
 _SHADE = (None, None, None, ".:@@", ".:@@@", None)
@@ -28,6 +29,7 @@ def _auth_lines(*, auth_open: bool, providers: tuple[str, ...]) -> tuple[str, ..
         return (
             f"{DIM}Auth: {RESET}{YELLOW}no providers configured{RESET}",
             f"{YELLOW}  WARNING: no sign-in can complete — every request is 401.{RESET}",
+            f"{YELLOW}  Alone on your own machine, never on a server others reach: PROMPTPOTTER_AUTH=off in {ENV_FILE}{RESET}",
         )
     return (f"{DIM}Auth: {', '.join(providers)}{RESET}",)
 

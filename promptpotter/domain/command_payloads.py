@@ -10,6 +10,7 @@ from typing import Annotated, Any, ClassVar, Literal, get_args
 
 from pydantic import (
     AfterValidator,
+    BeforeValidator,
     ConfigDict,
     Field,
     JsonValue,
@@ -38,7 +39,10 @@ from promptpotter.shared.named_rows import require_own_docstring
 # A dataset a payload names, as long as a store's path segment may run.
 PayloadDatasetName = Annotated[DatasetName, Field(min_length=1, max_length=64)]
 
-# The longest cycle address: a chain of `store/lineage_queries.py::MAX_CYCLE_DEPTH` hops, each of two ids.
+# A row by its number, or as a run shows it (`bank.py::sample_tag`).
+_Slot = Annotated[
+    WireInt, Field(ge=0), BeforeValidator(lambda n: int(n[1:]) if isinstance(n, str) and n.startswith("#") else n)
+]
 
 # The longest command id a door sends or names; `CommandCall` mints a uuid's 36.
 COMMAND_ID_CHARS = 64
@@ -619,7 +623,7 @@ class EditRowsPayload(CommandPayload, kind=CommandKind.EDIT_ROWS):
     joins_column: str | None = Field(
         default=None, max_length=256, description="The file's column saying `training` or `test` for each row."
     )
-    take_out: list[Annotated[WireInt, Field(ge=0)]] = Field(
+    take_out: list[_Slot] = Field(
         default_factory=list,
         max_length=MAX_PASS_ROWS,
         description="Rows to take out, by the number a run shows (`#007`).",

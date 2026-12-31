@@ -9,7 +9,7 @@ from promptpotter.application.datasets.draft_patch import drafted_split, patched
 from promptpotter.application.datasets.loaders import opened_bank
 from promptpotter.application.datasets.prompts import starting_point
 from promptpotter.application.datasets.startability import checkin_bank, offered_dataset
-from promptpotter.application.datasets.tabular_ingest import IngestError, file_extension, read_tabular
+from promptpotter.application.datasets.tabular_ingest import IngestError, file_extension, parse_table
 from promptpotter.application.initialization.roots import bare_name, campaign_asked, root_name, spelled
 from promptpotter.application.pipeline_resolve import copied_start, draft_pipeline, draft_source, source_served
 from promptpotter.connectors import uploading
@@ -33,19 +33,10 @@ async def _open_checkin(stores: Stores) -> None:
     await refresh_model_capabilities(stores.root.home)
 
 
-def _first_blank_rows(headers: list[str], rows: list[dict[str, str]]) -> dict[str, int]:
-    blank: dict[str, int] = {}
-    for ordinal, row in enumerate(rows, start=1):
-        for header in headers:
-            if header not in blank and not row.get(header, ""):
-                blank[header] = ordinal
-    return blank
-
-
 async def ingest_draft(stores: Stores, sent: IngestUploadPayload, press: str) -> DraftCampaignWire:
     await _open_checkin(stores)
     blob, filename = sent.blob, sent.filename
-    table = await read_tabular(blob, filename)
+    table = await asyncio.to_thread(parse_table, blob, filename)
     base_slug = sent.slug or default_slug_from_filename(filename or "upload")
     try:
         validate_dataset_name(base_slug)
@@ -56,6 +47,8 @@ async def ingest_draft(stores: Stores, sent: IngestUploadPayload, press: str) ->
     kept = stores.tenant_datasets.keep_upload(blob, file_extension(filename))
     record_upload(stores, filename=filename, kept=kept)
 
+    # Read backwards, so a column's first blank row is the one that stands.
+    numbered = [*enumerate(table.rows, start=1)][::-1]
     connector = uploading(shipped_defaults(stores.root, "pipeline")["connector"]).name
     draft = new_draft(
         slug=base_slug,
@@ -63,8 +56,9 @@ async def ingest_draft(stores: Stores, sent: IngestUploadPayload, press: str) ->
         n_samples=len(table.rows),
         sample_preview=list(table.rows),
         headers=list(table.headers),
-        first_blank_row=_first_blank_rows(list(table.headers), list(table.rows)),
+        first_blank_row={header: number for number, row in numbered for header, cell in row.items() if not cell},
     )
+    draft = draft.patch(sheet=table.sheet)
     draft, served = await patched_draft(stores, draft, EditDraftPatch(files=sent.files or None), press)
     return await kept_draft_wire(stores, await asyncio.to_thread(drafted_split, stores, draft, served), served)
 

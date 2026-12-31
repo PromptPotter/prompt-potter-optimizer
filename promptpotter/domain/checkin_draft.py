@@ -148,6 +148,7 @@ class HeldDraft(FrozenModel):
     raw_task_description: str | None = Field(description="The task; null until one is set.")
     created_at: str
     headers: tuple[str, ...]
+    sheet: str = Field(default="", description="Which sheet of its workbook was read, where it holds several.")
     column_query: str | None = Field(description="The input header; null until one is set.")
     column_ground_truth: str | None = Field(description="The target header; null until one is set.")
     fixed_answers: bool | None = Field(

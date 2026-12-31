@@ -37,7 +37,7 @@ from promptpotter.application.read_params import CommandParams
 from promptpotter.application.runner.entry import run_job
 from promptpotter.application.views.readout import checkin_readout
 from promptpotter.application.views.render import answers
-from promptpotter.application.views.render.phase import refusal_text, render_completion, stop_next_lines
+from promptpotter.application.views.render.phase import own_words, refusal_text, render_completion, stop_next_lines
 from promptpotter.config.logging import setup_logging
 from promptpotter.domain.campaign import ceiling_meter
 from promptpotter.domain.campaign_config import CAMPAIGN_RULE, ConfigPatch
@@ -105,7 +105,7 @@ def ctrl_c_cancels(dispatcher: CommandDispatcher, command_id: str) -> Iterator[N
         try:
             await dispatcher.dispatch(CommandCall(CancelPayload(command_id=command_id), door=Door.TERMINAL))
         except PotterError as exc:
-            print(refusal_text(Refusal.of(exc)), file=sys.stderr, flush=True)
+            print(refusal_text(Refusal.of(exc), dispatcher.stores.identity.tenant_id), file=sys.stderr, flush=True)
 
     interrupted = False
 
@@ -247,8 +247,9 @@ def _draft_kept(args: argparse.Namespace, draft_id: str, gaps: Sequence[FieldGap
         *map(shlex.quote, args.unlaid),
     ]
     line += [f"--set {gap.typed}=<value>" for gap in gaps]
+    cost = own_words(", ".join(filter(None, [spent.value, spent.sub])), args.stores.identity.tenant_id)
     return [
-        f"Check-in {draft_id} is kept. It has cost {', '.join(filter(None, [spent.value, spent.sub]))}.\n"
+        f"Check-in {draft_id} is kept. It has cost {cost}.\n"
         f"Go on in the browser, or by:\n  {' '.join(line)}\nDrop it by:\n  {potter} discard-draft {draft_id}"
     ]
 
@@ -367,7 +368,7 @@ async def _checkin(args: argparse.Namespace, dispatcher: CommandDispatcher) -> L
             exc.add_note(note)
         raise
     if isinstance(started, StartPreview):
-        return _previewed(started, *_draft_kept(args, draft_id, preview=started.refusal is not None))
+        return _previewed(args, started, *_draft_kept(args, draft_id, preview=started.refusal is not None))
     return started
 
 
@@ -382,7 +383,10 @@ async def _ingested(args: argparse.Namespace, dispatcher: CommandDispatcher) -> 
     path = Path(args.dataset)
     payload = campaign_acts.upload_payload([(path.name, await asyncio.to_thread(bounded_read, path))], args.slug)
     call = CommandCall(payload, door=Door.TERMINAL)
-    return (await dispatcher.answer(campaign_acts.ingest_upload, call)).result.draft_id
+    draft = (await dispatcher.answer(campaign_acts.ingest_upload, call)).result
+    if draft.held.sheet:
+        logger.info("%s: %s", path.name, draft.held.sheet)
+    return draft.draft_id
 
 
 def _named_mint(args: argparse.Namespace, dispatcher: CommandDispatcher) -> MintCampaignPayload:
@@ -417,9 +421,10 @@ def _named_mint(args: argparse.Namespace, dispatcher: CommandDispatcher) -> Mint
     )
 
 
-def _previewed(read: StartPreview, *notes: str) -> CommandResult:
-    refused = read.refusal
-    human = f"{answers.start_costs(read)}\nNothing was started." if refused is None else refusal_text(refused)
+def _previewed(args: argparse.Namespace, read: StartPreview, *notes: str) -> CommandResult:
+    human = f"{answers.start_costs(read)}\nNothing was started."
+    if (refused := read.refusal) is not None:
+        human = refusal_text(refused, args.stores.identity.tenant_id)
     return CommandResult(
         data={**read.model_dump(mode="json"), "notes": notes},
         human="\n\n".join([human, *notes]),
@@ -431,7 +436,7 @@ def _previewed(read: StartPreview, *notes: str) -> CommandResult:
 async def cmd_new(args: argparse.Namespace, dispatcher: CommandDispatcher) -> CommandResult:
     if args.draft is None and not (args.dataset and await asyncio.to_thread(Path(args.dataset).is_file)):
         named = await _started(args, dispatcher, (mint := _named_mint(args, dispatcher)), len(mint.roots))
-        started = _previewed(named) if isinstance(named, StartPreview) else named
+        started = _previewed(args, named) if isinstance(named, StartPreview) else named
     else:
         started = await _checkin(args, dispatcher)
     if isinstance(started, CommandResult):

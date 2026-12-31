@@ -17,7 +17,7 @@ from promptpotter.application.jobs.quota import quota_status
 from promptpotter.application.read_params import CycleDashboardParams, CycleExportParams, HierarchyParams, ReadParams
 from promptpotter.application.served_dashboard import ServedDashboard, WarmingDashboard
 from promptpotter.application.views.render.export import ExportFile
-from promptpotter.application.views.render.phase import acts_line
+from promptpotter.application.views.render.phase import acts_line, own_words
 from promptpotter.application.views.render.primitives import _table, served_lines
 from promptpotter.domain.cell_rows import HIT_SPREAD_LABELS, CellsResponse
 from promptpotter.domain.command_kinds import CommandKind, RunAction
@@ -99,7 +99,8 @@ def cycles(params: HierarchyParams, listing: HierarchyResponse, caller: Caller) 
                 lines.append(f"    dataset {drew.label}")
             if (refused := cycle.state.admission.refused_with) is not None:
                 lines += [f"    {_LAST_LAUNCH}: {refused.message}", *(f"    {a}" for a in acts_line(refused.next_acts))]
-            lines.append("    " + " · ".join(said_text(r) for r in cycle.figures))
+            figures = " · ".join(said_text(r) for r in cycle.figures)
+            lines.append("    " + own_words(figures, caller.stores.identity.tenant_id))
             lines.extend(f"    {said_text(r)}" for r in (*cycle.lines, *cycle.state.by_hand))
             if (said := cycle.said) is not None:
                 lines.append(f"    {said.tone}: {said_text(said)}")

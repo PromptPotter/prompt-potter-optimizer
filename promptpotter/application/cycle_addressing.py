@@ -91,18 +91,10 @@ def followed_cycle(stores: Stores) -> ActiveSessionResponse:
     elif (shown := _exhibit_head(stores)) is not None:
         hop, said = shown, _EXHIBIT
     else:
-        hop, said = None, _nothing_followed()
+        exhibit = ', else the host\'s exhibit while "Try & learn" is on' if settings.EXHIBIT_CAMPAIGN else ""
+        why = f"This screen follows your running campaign, else your latest launch{exhibit}."
+        hop, said = None, Said(key="nothing_followed", tone="quiet", label="No run to follow yet", detail=why)
     return ActiveSessionResponse(address=None if hop is None else hop.address, said=said)
-
-
-def _nothing_followed() -> Said:
-    exhibit = ', else the host\'s exhibit while "Try & learn" is on' if settings.EXHIBIT_CAMPAIGN else ""
-    return Said(
-        key="nothing_followed",
-        tone="quiet",
-        label="No run to follow yet",
-        detail=f"This screen follows your running campaign, else your latest launch{exhibit}.",
-    )
 
 
 def _ambiguity_refused(needle: str, matches: list[str], what: str) -> list[str]:
@@ -138,6 +130,8 @@ def resolve_subject(stores: Stores, subject: Subject) -> Subject:
 
 def resolve_cycle(stores: Stores, subject: Subject) -> Subject:
     """`resolve_subject`, then the cycle id prefix in the campaign it resolved, by the same rule."""
+    if (cycle := Subject.of(subject.path).address) != subject.address:
+        raise BadRequestError(f"{subject.address} names a step of a cycle, and this takes the cycle's own: {cycle}")
     leaf_stores, resolved = _leaf(stores, subject)
     campaign_id, needle = resolved.campaign_id, resolved.cycle_id
     if campaign_id not in leaf_stores.campaigns.list_campaign_ids():

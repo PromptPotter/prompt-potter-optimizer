@@ -5,14 +5,14 @@ Excel CSV in their locale's code page and separator, a JSONL saved as ``.json``.
 The extension only names the sign tried first (``.tsv``).
 """
 
-import asyncio
 import codecs
 import csv
 import io
 import json
+import re
 import zipfile
 from collections.abc import Iterable, Iterator, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, time
 from pathlib import Path
 from typing import Any, Literal
@@ -36,6 +36,8 @@ csv.field_size_limit(32 * 1024 * 1024)
 
 _DELIMITERS = ",;\t|"
 _SNIFF_CHARS = 64 * 1024
+# The line Excel opens such a file with, which is none of its rows.
+_STATED_SIGN = re.compile(r'"?sep=([^"\r\n])"?\r?\n', re.IGNORECASE)
 
 _UNSUPPORTED = (
     "That file (an older or OpenDocument spreadsheet, a Word file, a PDF or an image?) is neither text nor an .xlsx "
@@ -70,6 +72,8 @@ class IngestError(OperatorInputError):
 class Table:
     headers: tuple[str, ...]
     rows: tuple[dict[str, str], ...]
+    # Of a workbook of several sheets, the one read and those not.
+    sheet: str = ""
 
 
 def file_extension(filename: str) -> str:
@@ -90,10 +94,6 @@ def _is_workbook(blob: bytes) -> bool:
     raise IngestError(reason="unsupported_format", message=_UNSUPPORTED)
 
 
-async def read_tabular(blob: bytes, filename: str) -> Table:
-    return await asyncio.to_thread(parse_table, blob, filename)
-
-
 def read_kept_table(path: Path) -> Table:
     # Kept only once it parsed within the caps; its async door offloads the read.
     return parse_table(path.read_bytes(), path.name)
@@ -109,7 +109,7 @@ def parse_table(blob: bytes, filename: str) -> Table:
         )
     try:
         if workbook:
-            return _records_to_table(_xlsx_records(blob))
+            return _read_workbook(blob)
         return _read_text(decode_text(blob), file_extension(filename))
     except RecursionError, MemoryError:
         raise IngestError(
@@ -132,7 +132,7 @@ def reads_as_table(blob: bytes, filename: str) -> bool:
     """Whether a file holds rows rather than prose: two columns or more, each delimited line as wide as its header."""
     try:
         if not _is_workbook(blob) and not (text := decode_text(blob)).lstrip().startswith(("{", "[")):
-            return any(_split_by(sign, text)[0] for sign in _DELIMITERS)
+            return bool(_STATED_SIGN.match(text)) or any(_split_by(sign, text)[0] for sign in _DELIMITERS)
         return len(parse_table(blob, filename).headers) > 1
     except IngestError:
         return False
@@ -177,8 +177,11 @@ def _read_text(text: str, extension: str) -> Table:
     split = {sign: _split_by(sign, text) for sign in _DELIMITERS}
     # A sign that makes a table, the extension's first; else the widest header, and of one column the sign in no cell.
     sign = max(split, key=lambda s: (split[s][0], s == named, *split[s][1:]))
-    rows = _numbered(text, sign)
+    stated = _STATED_SIGN.match(text)
+    rows = _numbered(text, stated[1] if stated else sign)
     try:
+        if stated:
+            next(rows)
         _, header = next(rows, (0, []))
         if not any(cell.strip() for cell in header):
             raise IngestError(reason="unreadable", message="File has no header row.")
@@ -272,8 +275,7 @@ def _list_records(doc: list[Any]) -> list[dict[str, Any]]:
 def _jsonl_records(text: str) -> list[dict[str, Any]]:
     records: list[dict[str, Any]] = []
     for ordinal, line in enumerate(text.split("\n"), start=1):
-        stripped = line.strip()
-        if not stripped:
+        if not (stripped := line.strip()):
             continue
         try:
             obj = json.loads(stripped)
@@ -339,7 +341,7 @@ def _sheet_cell(value: Any) -> Any:
     return int(value) if isinstance(value, float) and value.is_integer() else value
 
 
-def _xlsx_records(blob: bytes) -> Iterator[dict[str, Any]]:
+def _read_workbook(blob: bytes) -> Table:
     require_extra(Extra.EXCEL)
     import openpyxl  # lazy: an extra, and off the hot text path
 
@@ -348,28 +350,31 @@ def _xlsx_records(blob: bytes) -> Iterator[dict[str, Any]]:
     except Exception as exc:  # openpyxl raises a grab-bag of errors on bad blobs
         raise IngestError(reason="unreadable", message=f"Excel parse failed: {exc}") from exc
     try:
-        ws = wb.active
-        if ws is None:
+        if (ws := wb.active) is None:
             raise IngestError(reason="unreadable", message="Excel workbook has no active sheet.")
         # The declared <dimension> and row `r=` gaps are the file's claim: the caps bound the walk.
         ws.reset_dimensions()
-        headers: list[str] = []
         rows = ws.iter_rows(max_row=_MAX_SCANNED_ROWS + 1, max_col=MAX_COLUMNS + 1, values_only=True)
-        for scanned, cells in enumerate(rows, start=1):
-            # A blank row is skipped, never free: a run of them is the file's claim, so it counts toward a ceiling.
-            if scanned > _MAX_SCANNED_ROWS:
-                raise IngestError(
-                    reason="too_large",
-                    message=f"Upload exceeds the per-file cap of {_MAX_SCANNED_ROWS} rows, blank ones included.",
-                )
-            if headers:
-                yield {h: _sheet_cell(c) for h, c in _record(headers, cells, f"Row {scanned}").items()}
-            elif filled := [i for i, cell in enumerate(cells, start=1) if _stringify_cell(cell)]:
-                headers = _unique_headers(cells[: filled[-1]])
-        if not headers:
-            raise IngestError(reason="unreadable", message="The sheet has no header row.")
+        unread = ", ".join(repr(sheet.title) for sheet in wb.worksheets if sheet.title != ws.title)
+        said = f"Read the sheet {ws.title!r}, the one open when the file was saved, and not {unread}" if unread else ""
+        return replace(_records_to_table(_sheet_records(rows)), sheet=said)
     finally:
         wb.close()
+
+
+def _sheet_records(rows: Iterable[tuple[Any, ...]]) -> Iterator[dict[str, Any]]:
+    headers: list[str] = []
+    for scanned, cells in enumerate(rows, start=1):
+        # A blank row is skipped, never free: a run of them is the file's claim, so it counts toward a ceiling.
+        if scanned > _MAX_SCANNED_ROWS:
+            said = f"Upload exceeds the per-file cap of {_MAX_SCANNED_ROWS} rows, blank ones included."
+            raise IngestError(reason="too_large", message=said)
+        if headers:
+            yield {h: _sheet_cell(c) for h, c in _record(headers, cells, f"Row {scanned}").items()}
+        elif filled := [i for i, cell in enumerate(cells, start=1) if _stringify_cell(cell)]:
+            headers = _unique_headers(cells[: filled[-1]])
+    if not headers:
+        raise IngestError(reason="unreadable", message="The sheet has no header row.")
 
 
 def materialize_samples(table: Table, *, query_col: str, ground_truth_col: str) -> list[Sample]:
@@ -393,19 +398,10 @@ def materialize_samples(table: Table, *, query_col: str, ground_truth_col: str) 
 
 
 def _dedup_terms(values: Iterable[str]) -> tuple[str, ...]:
-    seen: dict[str, None] = {}
-    for value in values:
-        term = value.strip()
-        if term and term != "--":
-            seen.setdefault(term, None)
-    return tuple(seen)
+    return tuple(dict.fromkeys(term for value in values if (term := value.strip()) not in ("", "--")))
 
 
-async def parse_answer_terms(blob: bytes, filename: str) -> tuple[str, ...]:
-    return await asyncio.to_thread(_library_terms, blob, filename)
-
-
-def _library_terms(blob: bytes, filename: str) -> tuple[str, ...]:
+def parse_answer_terms(blob: bytes, filename: str) -> tuple[str, ...]:
     if not _is_workbook(blob) and file_extension(filename) in ("txt", ""):
         terms = _dedup_terms(decode_text(blob).splitlines())
     else:

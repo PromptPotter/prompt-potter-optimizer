@@ -165,8 +165,10 @@ class CampaignStore:
         charges: ChargeBook,
         inside: CyclePath = (),
         reaches: str | None = None,
+        host: bool = False,
     ):
         self._base_dir = base_dir
+        self._host = host  # the host or a terminal reads it: who is told a folder of this machine
         # The machine's: a cycle's holder is one of its jobs.
         self._jobs_dir = jobs_dir
         # The account's, shared by every inner tree under it: what was asked, of every subject.
@@ -292,7 +294,7 @@ class CampaignStore:
         """Each run a landing set aside whole, by its id: listed, deletable, and read by nothing."""
         root = self._base_dir / OLDER_RUNS_DIR
         dirs = sorted(root.iterdir()) if root.is_dir() else ()
-        return {at.name: OlderReleaseError(at.name, at) for at in dirs if self._reached(at.name)}
+        return {d.name: OlderReleaseError(d.name, d if self._host else None) for d in dirs if self._reached(d.name)}
 
     def campaign(self, campaign_id: str) -> Campaign:
         """THE read of a campaign a caller acts on or reads the records of: a deleted one kept its results alone."""

@@ -14,7 +14,7 @@ from pydantic import Field, computed_field
 from promptpotter.application.initialization.mint import CyclePlan
 from promptpotter.application.inner.spawn import seat_plans
 from promptpotter.application.inner.tasks import ResolvedInnerPanel
-from promptpotter.application.preflight import check_cap_funds_round
+from promptpotter.application.preflight import check_blocks_drawn, check_cap_funds_round
 from promptpotter.application.scoring.sample_measurement import measured_cell_price
 from promptpotter.domain.bench import HELD_OUT_SHARE
 from promptpotter.domain.campaign import Campaign
@@ -164,7 +164,9 @@ def costs_text(plans: Sequence[CyclePlan], panel: str | None, *, tiered: bool) -
     else:
         limit = ", the most one launch of a free account may spend" if tiered else ""
         said = f"It costs at most {usd_text(most)}{limit}, and one call more where a cap ends it."
-    said = " ".join([said, *filter(None, (_under_round(plan) for plan in plans if plan.budget.rounds != 0))])
+    short = filter(None, (_under_round(plan) for plan in plans if plan.budget.rounds != 0))
+    undrawn = dict.fromkeys(filter(None, (check_blocks_drawn(plan.session) for plan in plans)))
+    said = " ".join([said, *short, *(f"{note.title}: {note.detail}" for note in undrawn)])
     session, rows, trigger = plans[0].session, len(plans[0].partition.bench), plans[0].cycle.config.bench_trigger
     if rows and trigger != "every_adoption":
         cell = measured_cell_price(session)

@@ -22,6 +22,7 @@ from promptpotter.application.jobs.launcher.admission import paid_call
 from promptpotter.application.optimizer_manifest import checkin_manifest
 from promptpotter.application.pipeline_resolve import Resolution, ServedPipeline, draft_source
 from promptpotter.application.scoring.formula.matchers import functions_said
+from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import CampaignConfig, timed_text
 from promptpotter.domain.checkin_draft import (
     CheckinQuestion,
@@ -161,11 +162,8 @@ async def resolve_origin_turn(
     *, stores: Stores, draft: DraftFile, served: ServedPipeline, pipeline: Resolution
 ) -> DraftFile:
     """Keeps no draft: its caller keeps the turn's once the answer is built."""
-    # Its rows as they stand now, and read from here: what this model writes is what a search starts from.
+    # Its rows as they stand now.
     draft = await asyncio.to_thread(drafted_split, stores, draft, served)
-    shown, rows = {text for row in draft.sample_preview for text in row.values()}, pipeline.bank
-    read = frozenset(row.question_key for row in (rows.samples if rows else ()) if row.query in shown)
-    await asyncio.to_thread(stores.tenant_datasets.file_questions, read)
     consultation = build_origin_consultation(draft, pipeline)
     keys = pipeline.cycle.config.keys
     # No launch admitted this call and no run's book watches it; a check-in has no producer.
@@ -193,10 +191,15 @@ async def resolve_origin_turn(
         updated = updated.patch(dict.fromkeys(updated.field_provenance.keys() - held, Provenance.PROPOSED))
         updated = await asyncio.to_thread(drafted_split, stores, updated, served)
     degraded = _degraded_cause(raw, bool(raw.prompt_file) or found is not draft, repair_attempts, refused)
-    if updated.fixed_answers and draft.fixed_answers is None:
-        bank = draft_bank(stores, updated, draft_source(stores, updated).dataset)
-        if bank is None or not bank.repeats_answers:
-            updated = updated.patch({"fixed_answers": Provenance.UNSET}, fixed_answers=None)
+    bank = await asyncio.to_thread(draft_bank, stores, updated, draft_source(stores, updated).dataset)
+    # The rows it was shown are read from here, its draft kept after: a search starts from what it wrote. A person may
+    # still pick other columns, so each cell shown is a question read.
+    shown = {text for row in draft.sample_preview for text in row.values() if text}
+    read = [Sample(id=0, query=text, ground_truth=None) for text in shown]
+    read += [row for row in (bank.samples if bank else ()) if row.query in shown]
+    await asyncio.to_thread(stores.tenant_datasets.file_questions, frozenset(row.question_key for row in read))
+    if updated.fixed_answers and draft.fixed_answers is None and (bank is None or not bank.repeats_answers):
+        updated = updated.patch({"fixed_answers": Provenance.UNSET}, fixed_answers=None)
     questions = []
     for asked in raw.next_action.questions:
         if (row := checklist_field(asked.field)) is not None:
@@ -229,16 +232,14 @@ def _degraded_cause(output: CheckinOutput, applied: bool, repair_attempts: int, 
     asking = output.next_action.kind == "ask" and bool(output.next_action.questions)
     causes = [f"the draft refused {said}" for said in refused]
     if not applied and not asking and not output.recap.strip():
-        reasons = ["it produced no usable setup, recap, or question"]
-        if repair_attempts > 0:
-            reasons.append("the retry after the empty/truncated first response also failed to recover")
-        causes.insert(0, "the check-in model returned an empty/degraded response — " + "; ".join(reasons))
-    elif repair_attempts > 0:
-        causes.insert(
-            0,
-            "the model's first response was empty or truncated and was retried "
-            "(~2x cost and latency); the resulting setup may be thin",
+        retried = ["the retry after the empty/truncated first response also failed to recover"] * bool(repair_attempts)
+        empty = (
+            "the check-in model returned an empty/degraded response — it produced no usable setup, recap, or question"
         )
+        causes = [empty, *retried, *causes]
+    elif repair_attempts > 0:
+        thin = "(~2x cost and latency); the resulting setup may be thin"
+        causes.insert(0, f"the model's first response was empty or truncated and was retried {thin}")
     return "; ".join(causes) or None
 
 

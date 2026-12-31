@@ -359,7 +359,7 @@ async def _answer_terms(stores: Stores, draft: DraftFile, patch: EditDraftPatch)
     if len(sent := [name for name in sources if getattr(patch, name) is not None]) > 1:
         raise OperatorInputError(f"patch sends {sent}; a library comes from one of them.")
     if (upload := patch.answer_terms_file) is not None:
-        return await parse_answer_terms(upload.blob, upload.filename)
+        return await asyncio.to_thread(parse_answer_terms, upload.blob, upload.filename)
     if (column := patch.answer_terms_column) is None:
         return None if patch.answer_terms is None else tuple(patch.answer_terms)
     if column not in draft.headers:

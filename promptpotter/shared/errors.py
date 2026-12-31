@@ -266,10 +266,9 @@ class OlderReleaseError(ConflictError):
 
     code: Served409 = "older_release"
 
-    def __init__(self, campaign_id: str, folder: Path) -> None:
-        super().__init__(
-            f"{campaign_id} was made with an older release, and this one does not read it. Its folder is {folder}."
-        )
+    def __init__(self, campaign_id: str, folder: Path | None) -> None:
+        at = "" if folder is None else f" Its folder is {folder}."
+        super().__init__(f"{campaign_id} was made with an older release, and this one does not read it.{at}")
 
 
 class TooLargeError(PotterError[Served413]):
@@ -644,7 +643,7 @@ class FileKind(enum.Enum):
     # The tenant's δ ruler: a line it cannot take refuses every ruler read.
     RULER = _FileRow("ruler_unreadable", *_LANDED)
     # 500, not 422: the request was fine and the caller cannot fix a file the server persisted.
-    STORED_CONFIG = _FileRow("stored_config_invalid", "Fix the file. An upgrade's edits: CHANGELOG.md, `Upgrading`.")
+    STORED_CONFIG = _FileRow("stored_config_invalid", "Fix the file. An upgrade's edits: CHANGELOG.md, `Breaking`.")
     # What rests under the box key (`wallet_store.py::_held_or_first_key`): no edit opens a seal.
     SEALED_KEYS = _FileRow(
         "sealed_keys_unopened",

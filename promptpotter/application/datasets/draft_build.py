@@ -113,7 +113,7 @@ class ForkCut(StrictModel):
     round: int
     candidate_id: str = Field(description="The candidate it starts from; empty for its cycle's own line")
     keep_rounds: bool = Field(description="It lifts the rounds below `round`, whose settings and prompts stand")
-    steer: SteerVerdict = Field(description="`clean` inside what each node permits; `babysat` outside it")
+    steer: SteerVerdict = Field(description="`clean` inside what each node permits; `hands_on` outside it")
     permitted: dict[str, list[str]] = Field(description="Each node's permitted models")
 
 
@@ -417,7 +417,7 @@ def setup_rows(
     fixed, said = draft.fixed_answers, "" if stated is None else f"{str(stated).lower()} in the dataset"
     asked = "Every answer is one of a fixed set"
     data: list[SetupRow | SetupGroup] = [
-        _row("slug", "Name", draft.slug, kind="string", required=True, max_length=longest),
+        _row("slug", "Name", draft.slug, kind="string", required=True, max_length=longest, description=draft.sheet),
         column("query", "Input column", draft.column_query),
         column("ground_truth", "Target column", draft.column_ground_truth),
         _row("fixed_answers", asked, fixed, options=["true", "false"], description=said),

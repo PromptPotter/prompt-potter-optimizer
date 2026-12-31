@@ -66,7 +66,7 @@ api = [
     "promptpotter[mcp]",       # why kept: the API serves the host registry over Streamable HTTP at /mcp/ (`presentation/mcp/door.py::HttpDoor`).
 ]
 excel = [
-    # why kept: .xlsx ingest (`application/datasets/tabular_ingest.py::_xlsx_records`). Lazy behind `shared/extras.py::require_extra`,
+    # why kept: .xlsx ingest (`application/datasets/tabular_ingest.py::_read_workbook`). Lazy behind `shared/extras.py::require_extra`,
     # so its absence is a typed refusal naming this extra — `settings.HARDENED_MODE` refuses the
     # format as policy, which is a separate answer to a separate question.
     "openpyxl>=3.1.0",

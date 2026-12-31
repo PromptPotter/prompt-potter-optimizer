@@ -19,6 +19,7 @@ from promptpotter.application.views.render.primitives import (
     render_pipeline_overlay,
 )
 from promptpotter.config.paths import short_form
+from promptpotter.config.settings import ENV_FILE
 from promptpotter.domain.bench import bench_said
 from promptpotter.domain.command_kinds import NextAct
 from promptpotter.domain.command_payloads import PAYLOAD_MODELS
@@ -38,9 +39,11 @@ from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, LevelSe
 from promptpotter.domain.run_standing import RoundClocks, closed_after_origin
 from promptpotter.domain.said import Said, said_text
 from promptpotter.domain.scoring import GradedParts
+from promptpotter.domain.spend import HOST, key_said
 from promptpotter.domain.spend_rows import MeteredSpend
 from promptpotter.domain.stop import CycleResult
 from promptpotter.shared.clock import duration_words
+from promptpotter.shared.identity import TERMINAL_IDENTITY_ID
 
 
 def _spelled(act: NextAct) -> str:
@@ -69,9 +72,17 @@ def acts_line(acts: Sequence[NextAct]) -> list[str]:
     return [f"cli:  {'; '.join(spelled)}"] if spelled else []
 
 
-def refusal_text(refused: Refusal) -> str:
+def own_words(text: str, tenant_id: str) -> str:
+    """*text* as the terminal says it: where nobody signed in, the box's key is its one person's."""
+    return text.replace(key_said(HOST), "your key") if tenant_id == TERMINAL_IDENTITY_ID else text
+
+
+def refusal_text(refused: Refusal, tenant_id: str) -> str:
     """A refusal as the terminal says it: its message, its acts in the terminal's verbs, its notes."""
-    return "\n\n".join([f"Error: {refused.message}", *acts_line(refused.next_acts), *refused.notes])
+    message, unset = own_words(refused.message, tenant_id), refused.details.get("key")
+    if refused.code == "no_api_key" and "own key" not in message and tenant_id == TERMINAL_IDENTITY_ID:
+        message = f"Your {refused.details['provider']} key is not set: put {unset}=YOUR_KEY in {ENV_FILE}."
+    return "\n\n".join([f"Error: {message}", *acts_line(refused.next_acts), *refused.notes])
 
 
 def stop_next_lines(stop_reason: StopReason, found: str = "") -> list[str]:
@@ -243,25 +254,23 @@ def render_completion(
         headline,
         f"Spend        {spend.billed_beside_incurred}",
     ]
-    if dataset_name:
-        fields.append(f"Dataset      {dataset_name}")
-    fields.append(f"Campaign     {campaign_dir.name}")
-    if result.final.cycle_id:
-        fields.append(f"Cycle ID     {result.final.cycle_id}")
+    named = {"Dataset": dataset_name, "Campaign": campaign_dir.name, "Cycle ID": result.final.cycle_id}
+    fields += [f"{word:<12} {name}" for word, name in named.items() if name]
 
     wrapped = [
         line for field in fields for line in textwrap.wrap(field, width=BOX_WIDTH - 4, subsequent_indent=" " * 13)
     ]
     out = ["", _dbox_block(title, *wrapped)]
     if overlay_block := render_pipeline_overlay(result.final.result_pipeline_params, pipeline_schema):
-        out.append("")
-        out.append(overlay_block)
+        out += ["", overlay_block]
     out += [
         "",
         f"Directory: {short_form(campaign_dir)}",
         "  campaign.json          — manifest",
         f"  cycles/{result.final.cycle_id or '?'}/  — session telemetry (dashboard.json) + rounds + readout.log",
     ]
+    if result.final.result_fitness is not None and info.outcome is not StopOutcome.PAUSED:
+        out.append(f"The best prompt: python -m promptpotter export --tier prompt {campaign_dir.name}")
     return "\n".join(out)
 
 
