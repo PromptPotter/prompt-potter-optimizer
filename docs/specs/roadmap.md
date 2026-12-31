@@ -58,7 +58,7 @@ setting, not an optimizer axis; a reorder re-keys every cell) · the host assist
 
 **Kept on the operator's word** (2026-11-12; a survey proposes none of them again): the n8n and
 dbllmbench connectors; the grounding and simpleqa judges; SealQA (a Harbor source recipe);
-`halt_at_fitness`; `schema_field_rename`; the three recombination routes
+`goal.right`, the share right a run stops at; `schema_field_rename`; the three recombination routes
 (left to M13); archive and unarchive; the visits and the daily digest; the account trail; the Telegram
 admin bot.
 
@@ -126,7 +126,7 @@ KEY: it moves an optimizer's key, so all of these land together, before the next
 
 | Old way | Against | What is owed |
 |---|---|---|
-| a fitness written by hand as `:.4f`, and `composite {...}`, in a model's prompt (KEY) | the one reader of a level, the part's own name | one paid read of potter with both |
+| a fitness written by hand as `:.4f` in a model's prompt (KEY) | the one reader of a level, the part's own name | one paid read of potter with both |
 
 **When every box has landed a release that no longer writes the file.**
 
@@ -201,7 +201,7 @@ backends served by local models (the operator, 2026-12-16: middle priority, no h
 - **Lane A, the hosted beta:** A1 the first-run exhibit · A3 the public site's chat before sign-in, on
   anon's tenant · A4 the arrangeable workspace.
 - **Lane C, capability:** C1 the host assistant (§ Host assistant) · C2
-  composite fitness P2–P4, then C4 the cross-user panel · C2b judged scoring · C3 L4 closure
+  judged scoring · C4 the cross-user panel · C3 L4 closure
   (§ L4 closure) · C6 metrics and billing · C7 agent harnesses · C8 the mask's sample-set half · C9 variation
   and pools · C10 prompt-field order.
 - **The preprint** needs the ablation rows L1 / L1+L2 / full (`paper/plans/ablation.yaml`); competitor

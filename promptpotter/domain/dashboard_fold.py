@@ -152,7 +152,7 @@ class DashboardFacts(StrictModel):
     # Its remainder is the serving seam's, which holds the account's book.
     rounds: list[ServedRound] = Field(default_factory=list)
 
-    composite_formula: str | None = None
+    fitness_formula: str | None = None
     # The readers' choice of parts (`CampaignConfig.graded_parts`), off the basis the ledger last filed.
     graded_parts: GradedParts | None = None
 
@@ -341,13 +341,13 @@ class DashboardFold:
             case None:
                 scored, level = len(taken.cells), None
             case BenchReading():
-                scored, level = read.n, read.level
+                scored, level = read.n, read.fitness
             case VerifyReading(fresh=fresh):
                 scored, level = fresh.n, fresh.fitness
             case NoiseBand():
                 # Its rows are every rescore's, as its bracket opened them.
                 rows = scored = len(taken.cells)
-                level, read = read.fresh_fitness, None
+                level, read = read.band, None
         failed = None if record.reading is not None else record.state
         state: CheckState = "done" if failed is None else "failed"
         self._check(taken.kind, taken.arm, rows, state, scored=scored, level=level, failed_as=failed, reading=read)
@@ -473,7 +473,7 @@ class DashboardFold:
         return s.model_copy(
             update={
                 "round": live,
-                "composite_formula": formula,
+                "fitness_formula": formula,
                 "graded_parts": graded_parts,
                 "error": error,
                 "rounds": served_rounds(closes, series, arms, rows_ran, regraded),

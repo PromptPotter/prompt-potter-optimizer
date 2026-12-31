@@ -554,8 +554,6 @@ class _Build:
         # it only re-elected lists on its parent.
         ran = {r for r, o in head.owner.candidates.items() if o is head}
         for round_ in sorted(ran | {c.round for c in cycle.candidates}):
-            election = head.elections.get(round_)
-            elects_on = None if election is None else election.elects_on
             members = [
                 self._candidate(cycle, c, stands=stands, stood_on=any(s.head.holds(c) for s in siblings))
                 for c in cycle.candidates
@@ -566,7 +564,7 @@ class _Build:
                     address=cycle.at_round(round_),
                     parent=cycle.address,
                     children=members,
-                    facts=RoundFacts(round=round_, elects_on=elects_on),
+                    facts=RoundFacts(round=round_),
                 )
             )
         return rounds

@@ -223,8 +223,6 @@ def declare_run_wiring(session: Session, budget: Budget) -> None:
         session.hop,
         RunWiringRecord(
             round_walk_cells_ceiling=selected.round_walk_cells_ceiling(len(session.bank.samples)),
-            display_metric=campaign_config.display_metric,
-            elects_on=selected.elects_on(campaign_config),
             max_cells_in_flight=session.backend_client.connector.max_cells_in_flight,
             measured_unit=session.backend_client.connector.measured_unit,
             measurement_node=selected.plan.measurement,

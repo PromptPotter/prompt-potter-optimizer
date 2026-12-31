@@ -19,7 +19,7 @@ from pydantic.fields import FieldInfo
 from pydantic.json_schema import JsonSchemaValue
 from pydantic_core import CoreSchema
 
-from promptpotter.domain.bench import BenchColumn, BenchTrigger, DatasetSplit
+from promptpotter.domain.bench import BenchTrigger, DatasetSplit
 from promptpotter.domain.cell_rows import HardSampleOrder
 from promptpotter.domain.layer_fold import Folded, Layer, ScopedBy, Unbounded, fold_layers, is_block, rules_of, value_at
 from promptpotter.domain.pipeline_params import NEEDED, CallPatch, OperatorPatch
@@ -206,7 +206,7 @@ class CampaignConfig(StrictModel):
         None,
         ge=2,
         description="The noise floor: once round 0 closes, the origin is re-scored this many "
-        "times fresh on the rows it recorded, and the spread of those composites is served "
+        "times fresh on the rows it recorded, and the spread of those levels is served "
         "beside the recorded level as the run's own run-to-run noise. Each replicate pays a "
         "call per row; the loop decides nothing on it. Unset sends no replicate.",
     )
@@ -235,20 +235,13 @@ class CampaignConfig(StrictModel):
         "the parts it names, compiled once per run. `graded_parts` names which part plays each role."
     )
     graded_parts: Annotated[GradedParts, Knob(Estimand.GATE)] = Field(
-        description="Which evaluator part each role reads: `fitness` (a cell's score, a number per cell), "
-        "`composite` (what the race and gepa's and levi's pools rank) and `hit` (a cell's 0/1 hit)."
+        description="Which evaluator part each role reads: `fitness` (a cell's score, a number per cell) and `hit` (a "
+        "cell's 0/1 hit)."
     )
     goal: Annotated[RunGoal, Knob(Estimand.SELECTION, Estimand.STOPPING)] = Field(
         description="What the run is for: the share right it aims for and stops at, the seconds and the dollars an "
         "answer may take, and what decides between prompts as right. One rule reads it wherever a winner is picked "
         "(`round_ending.py::chosen`); an L4 outer run reads its `right` alone, since its score holds the price."
-    )
-    display_metric: Annotated[BenchColumn, Knob(Estimand.DISPLAY)] = Field(
-        description="Which fitness number the operator's round and candidate views display first (lineage node value, "
-        "Best tile, sidebar). DISPLAY config, not search state — the optimizer's selector decides on the part its "
-        "`elects_on` names, and the campaign's headline is the bench score; this only picks the column the human "
-        "READS, client-overridable per session. Rides the `composite_formula` serve path to "
-        "`ServedDashboard.display_metric`; never on `OptSearchPoint`."
     )
     hard_sample_order: Annotated[HardSampleOrder, Knob(Estimand.DISPLAY)] = Field(
         description="Which key ranks the hard-sample leaderboard — the heatmap, the table and the `readout.log` "
@@ -257,7 +250,7 @@ class CampaignConfig(StrictModel):
         "stamped ability, contested-at-the-frontier samples first; `difficulty` sorts by the ruler's δ_s alone, "
         "hardest first, and is what a scope with no stamped ability (dataset scope) is served whatever this says. "
         "DISPLAY config: it picks the order the human READS and never what the engine scores, which is "
-        "the round's draw (`AdaptiveQueue.draw`). Client-overridable per session, like `display_metric`."
+        "the round's draw (`AdaptiveQueue.draw`). Client-overridable per session."
     )
     dataset_split: Annotated[DatasetSplit, Knob(Estimand.SELECTION)] = Field(
         description="How run init partitions the bank into the search split every optimizer draw "
@@ -297,6 +290,11 @@ class CampaignConfig(StrictModel):
         `PipelineSchema.narrow`)."""
         start = schema.narrow({n.name: closing(LOCKED_AT_START) for n in schema.declared_nodes})
         return start.narrow(self.optimizer_narrowing, runs=runs)
+
+    @property
+    def lead(self) -> str:
+        """The text an arm's lead in right answers reads (`RunGoal.lead`)."""
+        return self.goal.lead(self.graded_parts.fitness)
 
     @model_validator(mode="after")
     def _excluded_nodes_unconfigured(self) -> CampaignConfig:

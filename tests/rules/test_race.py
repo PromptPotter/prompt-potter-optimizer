@@ -73,7 +73,7 @@ def test_the_fields_p_best_sums_to_one_discriminates_graded_rows_and_reads_no_na
     """`rasch.py::p_best_shares` and the race's standings a cut and a crown read off it."""
 
     def uncharged(*values: float) -> CellSheet:
-        return sheet(measurement(i, v, objective=v) for i, v in enumerate(values))
+        return sheet(measurement(i, v) for i, v in enumerate(values))
 
     def shares(field: dict[ArmKey, CellSheet]) -> dict[ArmKey, float]:
         return p_best_shares({key: responses_of(rows) for key, rows in field.items()}, 12, binary=False)[0]
@@ -88,8 +88,9 @@ def test_the_fields_p_best_sums_to_one_discriminates_graded_rows_and_reads_no_na
     ties = shares({ArmKey("a"): weak, ArmKey("c"): weak})
     assert ties[ArmKey("a")] == pytest.approx(0.5, abs=0.03), "a tie reads as a coin"
 
-    # A length-priced composite makes every tie the longer answer's loss: its tie-breaks never pin p_best at a coin.
-    priced = evaluator_over(objective="clamp(fitness * (0.92 + 0.08 * 692.0 / max(692.0, tokens)))")
+    # A length-priced fitness makes every tie the longer answer's loss: its tie-breaks never pin p_best at a coin.
+    charge = "(0.92 + 0.08 * 692.0 / max(692.0, tokens))"
+    priced = evaluator_over(fitness=f"clamp(label_match(predicted, ground_truth) * {charge})")
 
     def walked(hits: range, tokens: int) -> CellSheet:
         return priced.sheet(
@@ -157,8 +158,8 @@ def test_equal_arms_read_after_every_block_stop_within_alpha_and_a_stop_names_wh
         assert ramp.epsilon_at(n) == pytest.approx(at), f"ε at {n} cells over a floor at {floor}"
 
     def behind(n: int, misses: int) -> dict[ArmKey, CellSheet]:
-        """*arm* *misses* cells behind a perfect prior on its first *n*, beside a rival as perfect."""
-        return {winner: _graded([1.0] * n), parent: _graded([1.0] * 28), arm: _graded([0.0] * misses + [1.0] * (n - misses))}  # fmt: skip
+        """*arm* *misses* cells behind a prior level on its first *n*, beside a rival as level."""
+        return {winner: _graded([0.6] * n), parent: _graded([0.6] * 28), arm: _graded([0.0] * misses + [0.6] * (n - misses))}  # fmt: skip
 
     winner, lucky, bound = ArmKey("winner"), ArmKey("lucky"), pobb_knobs(stops_on="e_process")
     unsat = {lucky: _graded([1.0] * 8), parent: _graded([0.0] * 20), arm: _graded([0.0] * 5, [9, 12, 13, 14, 8])}

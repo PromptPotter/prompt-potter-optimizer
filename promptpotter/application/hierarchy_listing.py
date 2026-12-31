@@ -326,10 +326,9 @@ def cycle_entry(
         line_live=Subject(hop.campaign_id, supersede.live, inside=inside).address,
         standing=index.standing,
         rounds_closed=index.rounds_closed,
-        elects_on=index.elects_on,
         runs_with=runs_with,
         graded_parts=None if line.value is None else line.value.graded_parts,
-        composite_formula=index.composite_formula,
+        fitness_formula=index.fitness_formula,
         bench=bench,
         deep=None,
     )

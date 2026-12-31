@@ -31,29 +31,9 @@ class CellBinding(FrozenModel):
     suffix: bool = False
     # The unit a level of it reads in (`compiler.py::_range`); ``None`` where its value set or `score` says it.
     unit: MeasurandUnit | None = None
-    # How it is weighed: its factor in the composite part's text (`graded_parts.composite`), `{w}` the weight (0 to 1);
-    # ``None`` where none weighs it (`at_origin`, `fault`, `gain`).
-    factor: str | None = None
-    # Its weight stands on the page at once; any other weighed name is added there.
-    primary: bool = False
 
     def holds(self, name: str) -> bool:
         return name.endswith(self.name) if self.suffix else name == self.name
-
-
-def at_origin(name: str) -> str:
-    """The factor of a cost, read against its usual level at the origin."""
-    return f"keep({name}, {{w}}, median({name}, rows=origin))"
-
-
-def fault(name: str) -> str:
-    """The factor of a name that is 1 where something went wrong."""
-    return f"(1 - {{w}} * {name})"
-
-
-def gain(name: str) -> str:
-    """The factor of a name that is 1 where something went well."""
-    return f"((1 - {{w}}) + {{w}} * {name})"
 
 
 def one_table(rows: Iterable[CellBinding]) -> dict[str, CellBinding]:
@@ -88,8 +68,6 @@ CELL_BINDINGS: Worded[str, CellBinding] = Worded(
                 "Seconds the cell took when measured; a replay keeps them.",
                 unit="seconds",
                 on_error=True,
-                factor=at_origin("latency"),
-                primary=True,
             ),
             _row(
                 "unworked",
@@ -97,49 +75,17 @@ CELL_BINDINGS: Worded[str, CellBinding] = Worded(
                 "Seconds the cell sat blocked (suspend, rate-limit queue).",
                 unit="seconds",
                 on_error=True,
-                factor=at_origin("unworked"),
             ),
-            _row(
-                "cost",
-                "channel",
-                "USD the cell's answer cost.",
-                unit="usd",
-                on_error=True,
-                factor=at_origin("cost"),
-                primary=True,
-            ),
-            _row(
-                "tokens",
-                "channel",
-                "Input plus output tokens the cell's answer used.",
-                unit="tokens",
-                on_error=True,
-                factor=at_origin("tokens"),
-                primary=True,
-            ),
-            _row(
-                "target_prompt_chars",
-                "pipeline",
-                "Characters of the candidate's prompt template.",
-                on_error=True,
-                factor=at_origin("target_prompt_chars"),
-                primary=True,
-            ),
-            _row(
-                "errored",
-                "row health",
-                "1 where the cell errored, else 0.",
-                value_set=_UNIT,
-                on_error=True,
-                factor=fault("errored"),
-            ),
+            _row("cost", "channel", "USD the cell's answer cost.", unit="usd", on_error=True),
+            _row("tokens", "channel", "Input plus output tokens the cell's answer used.", unit="tokens", on_error=True),
+            _row("target_prompt_chars", "pipeline", "Characters of the candidate's prompt template.", on_error=True),
+            _row("errored", "row health", "1 where the cell errored, else 0.", value_set=_UNIT, on_error=True),
             _row(
                 "degraded",
                 "row health",
                 "1 where a pipeline node did not finish cleanly, else 0.",
                 value_set=_UNIT,
                 on_error=True,
-                factor=fault("degraded"),
             ),
             _row(
                 "cached",
@@ -147,8 +93,6 @@ CELL_BINDINGS: Worded[str, CellBinding] = Worded(
                 "1 where the cell was replayed from the archive, else 0.",
                 value_set=_UNIT,
                 on_error=True,
-                factor=gain("cached"),
-                primary=True,
             ),
             _row("error", "cell", "The cell's error message, else None.", kind="text", on_error=True),
             _row("predicted", "cell", "The answer the cell's reply carried.", kind="text", tells="answer"),

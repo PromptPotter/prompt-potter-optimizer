@@ -24,7 +24,7 @@ export function FitnessRankSummary({
   }
   if (criterion === null) {
     return (
-      <span className="empty">No criterion yet: pull a dial above, or type one in Expression mode.</span>
+      <span className="empty">No criterion yet: type one above.</span>
     );
   }
   return (
@@ -51,7 +51,7 @@ export function FitnessRankSummary({
           return (
             <span key={b.key}>
               {i > 0 && " · "}
-              {b.label} {b.reading?.own?.composite?.point ?? PLACEHOLDER}→{(b.reading ? b.node.facts.lens_value?.point : null) ?? PLACEHOLDER}{" "}
+              {b.label} {b.reading?.own?.fitness?.point ?? PLACEHOLDER}→{(b.reading ? b.node.facts.lens_value?.point : null) ?? PLACEHOLDER}{" "}
               {move ? <span className={cx("rank-mark", `tone-${RANK_MOVE_INFO[move].tone}`)}>{RANK_MOVE_INFO[move].glyph}</span> : PLACEHOLDER}
             </span>
           );

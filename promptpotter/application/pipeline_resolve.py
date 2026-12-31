@@ -470,8 +470,6 @@ class Resolution:
     bank: Bank | None = None
     # A launch's dataset that ships starting prompts: the `origin_prompt` layer renders them.
     prompted_by: DatasetDefinition | None = None
-    # The part the line's last launch filed its optimizer to elect on; ``None`` asks the installed one (a launch, a draft).
-    elects_on: str | None = None
 
     @functools.cached_property
     def evaluator(self) -> Evaluator:
@@ -487,7 +485,6 @@ class Resolution:
                 bound_values={text: held.value for text, held in self.cycle.bound.items()},
                 nodes=self.chain.running_nodes,
                 replies=self.replies,
-                elects_on=self.elects_on or self.optimizer.elects_on(config),
             )
         except ScoringFormulaError as exc:
             raise OperatorInputError(str(exc), code="pipeline_config_invalid", details=exc.details) from exc
@@ -553,17 +550,14 @@ class Resolution:
         """E8: each text the selected optimizer's knobs hold (`ManifestSelection.knob_texts`), proven over this
         campaign's map and table, each refusal naming the knob, its text and the line to state."""
         selected, graded = self.optimizer, self.evaluator.graded_parts
-        # A shipped text names a role's default part: where `graded_parts` gives the role another, the line names it.
-        moved = {
-            word: held for word, held in (("fitness", graded.fitness), ("objective", graded.composite)) if word != held
-        }
+        # A shipped text names the role's default part: where `graded_parts` gives it another, the line names that.
         for held in selected.knob_texts:
-            if held.shipped and (said := {word for word in moved if re.search(rf"\b{word}\b", held.text)}):
+            if held.shipped and graded.fitness != "fitness" and re.search(r"\bfitness\b", held.text):
                 knobs = selected.knobs(held.node).model_dump(mode="json")[held.knob]
-                stated = re.sub(r"\b(fitness|objective)\b", lambda m: moved.get(m[1], m[1]), json.dumps(knobs))
+                stated = re.sub(r"\bfitness\b", graded.fitness, json.dumps(knobs))
                 raise OperatorInputError(
-                    f"the shipped {held.subject} names {sorted(said)}, which `graded_parts` gives to "
-                    f"{sorted(moved[w] for w in said)}: state optimization.nodes.{held.node}.config.{held.knob}: {stated}",
+                    f"the shipped {held.subject} names 'fitness', which `graded_parts` gives to {graded.fitness!r}: "
+                    f"state optimization.nodes.{held.node}.config.{held.knob}: {stated}",
                     code="pipeline_config_invalid",
                 )
             try:
@@ -839,7 +833,6 @@ def resolved(stores: Stores, at: CampaignCycle) -> Resolution:
     and its `home_files` stand, so read-only."""
     hop, root = at.hop, stores.root
     drawn = drawn_partition(stores.campaigns, hop)
-    wiring = stores.campaigns.last(hop, RunWiringRecord)
     res = Resolution(
         bank_facts=drawn,
         recorded=_recorded_read(stores, hop),
@@ -847,7 +840,6 @@ def resolved(stores: Stores, at: CampaignCycle) -> Resolution:
         connector=connectors.CONNECTORS.get(at.campaign.connector),
         root=root,
         replies=stores.evaluator_reuse.held,
-        elects_on=None if wiring is None else wiring.elects_on,
     )
     return derived(("resolved", root, stores.base_dir, hop), lambda: res, of=home_files(root), sig=res)
 

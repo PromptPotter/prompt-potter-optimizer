@@ -45,7 +45,7 @@ def _unreplayed(lines: list[_Line]) -> int:
 def test_an_arm_sent_nothing_only_on_its_whole_known_walk_every_cell_replayed_and_no_pass_graded_on_it() -> None:
     # A $0 where a send may have filed nothing is a false zero; each row turns red with the clause it names dropped.
     name = ArmName(key=_ARM, round=1, label="C1")
-    level = OwnLevel(graded_parts=LABEL_PARTS, fitness=None, composite=None, n=0)
+    level = OwnLevel(graded_parts=LABEL_PARTS, fitness=None, n=0)
     verify = VerifyReading(
         label="v", evaluator_id="s", strategy="random", fresh=level, recorded=level, fitness_difference=None,
         held=None,

@@ -19,7 +19,6 @@ from promptpotter.domain.arms import ArmPosition, Concluded, Proposal, Proposed,
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import ArmGateMode, Estimand, Knob
 from promptpotter.domain.cycle_paths import ArmKey
-from promptpotter.domain.evaluator import PartText
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.opt_search_point import OptSearchPoint, VariationMode
 from promptpotter.domain.optimizer_state import StatePart, StateSlice
@@ -48,7 +47,7 @@ from promptpotter.domain.round_ending import (
     Taken,
     chosen,
 )
-from promptpotter.domain.scoring import CellSheet, GradedParts
+from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.stop import StopLoop
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
@@ -108,15 +107,6 @@ class LengthKnobs(StrictModel):
             "child of the run; past it, either way, the child is refused. A parent is one "
             "generation from its own, so it also bounds the prompt every later call is shown."
         ),
-    )
-
-
-class ElectsOnKnobs(StrictModel):
-    elects_on: Annotated[
-        str, Knob(Estimand.SELECTION), PartText(scopes=frozenset({"cell"}), answers="number", bare=True)
-    ] = Field(
-        description="The campaign part, by name, the selector ranks on: its value on each cell an arm walked. A cell "
-        "holding no value of it (a charged error on a part no role names) is absent, never 0."
     )
 
 
@@ -332,12 +322,6 @@ class Target(CycleRead, Protocol):
 
     def graded(self, cells: Iterable[GradedCell]) -> CellSheet:
         """*cells* as a sheet of the session's evaluator, the one every row a member holds was graded by."""
-
-    @property
-    def composite_text(self) -> str | None:
-        """The text of the session's `composite` part, where it reads more than its `fitness` part; ``None`` where
-        the two are one number."""
-        ...
 
     @property
     def contract_rows(self) -> tuple[str, ...]: ...
@@ -789,7 +773,7 @@ class MeasuredRound:
     vs_reference: dict[ArmKey, PairedReading]
     electable: list[ArmKey]
     coverage_floor: int
-    # The part an arm's lead in right answers reads (`ManifestSelection.elects_on`).
+    # The text an arm's lead in right answers reads (`CampaignConfig.lead`).
     elects_on: str
     # What the run is for, ``None`` in an L4 outer run; and what each arm took of what it names next over the adopted,
     # on the rows both answered, one no backend reported left out.
@@ -894,11 +878,6 @@ class Eliminator(NodeMember, Protocol):
 
 
 class Selector(NodeMember, Protocol):
-    def elects_on(self, _selected: SelectedOptimizer, _graded: GradedParts) -> str | None:
-        """The campaign part, by name, ``select`` elects on: a knob's (`ElectsOnKnobs`), or the part *graded* gives the
-        role it pairs on; ``None`` is the run's lead in right answers (`RunGoal.lead`)."""
-        return None
-
     def adopted_cells(self, _ctx: NodeContext, panel: RoundSamples, _rows: Mapping[ArmKey, CellSheet]) -> list[Sample]:
         """The cells the bench re-scores the adopted on: all an arm's lift against it can pair on."""
         return panel.cells
