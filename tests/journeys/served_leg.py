@@ -8,9 +8,9 @@ import os
 from collections import Counter, defaultdict
 from collections.abc import Callable, Container, Iterable, Iterator, Sequence
 from dataclasses import dataclass
-from math import isclose
+from math import isclose, log2
 from pathlib import Path
-from statistics import fmean
+from statistics import fmean, median
 from typing import Any, NamedTuple
 
 from last_green import CONTROLLED, NESTED
@@ -19,6 +19,8 @@ from offline_run import (
     BROKEN,
     CAPO_EDIT,
     CAPPED,
+    CAPPED_AS_WRITTEN,
+    CAPPED_AT_START,
     CAPPED_UNMEASURED,
     DROPPED_REPLAYED,
     GATE_LOST,
@@ -30,11 +32,13 @@ from offline_run import (
     ROWS,
     UNBROKEN,
     UNPRICED,
+    UPGRADED,
     _jsonl,
     leg_ledger_path,
     leg_read,
     synthetic_rows,
 )
+from offline_world import WRITER, WRITTEN
 from world import _tree_digest
 
 from promptpotter.application.embedded_run import CycleDashboardParams, answer_read
@@ -65,6 +69,9 @@ from promptpotter.infrastructure.store.stores import Stores, build_stores, inner
 from promptpotter.shared.errors import ErrorCategory
 from promptpotter.shared.identity import default_identity
 from promptpotter.shared.measurement_context import MeasurementRole
+
+# The roles a round's race files its cells under: its arms, the prompt in hand, and what a proposer asked of its own.
+RACED = ("panel", "adopted", "proposer")
 
 
 class FiledArm(NamedTuple):
@@ -238,6 +245,11 @@ class ServedLeg:
     def workspace(self) -> Path:
         """The leg's directory: the workspace its data root stands in (`offline_run.py::data_root`)."""
         return self.stores.root.projects_root.parent.parent
+
+    @property
+    def is_potters_pair(self) -> bool:
+        """Its writer is cut and its answers priced by prompt (`offline_run.py::beside`)."""
+        return self.workspace.parent.name == "potter" and self.workspace.name in (UNBROKEN, BROKEN)
 
     @property
     def ledger(self) -> list[dict[str, Any]]:
@@ -774,10 +786,10 @@ def walked_once(leg: ServedLeg) -> Iterator[str]:
 
 
 def read_within_draw(leg: ServedLeg) -> Iterator[str]:
-    """A round's arms and its parent read no row past its draw: every arm walk opens on the whole
-    draw (`sample_total`), so the rows they read together number no more than it; the origin
-    panel's and the bench's reads are the round's past its draw, by design. Nor do they buy more
-    cells, unreplayed, than its wiring's ceiling."""
+    """A round's race reads no row past its draw, whoever answers it: its arms, the prompt in hand and what a proposer
+    asked. Every arm walk opens on the whole draw (`sample_total`), so the rows they read together number no more than
+    it; the bench's reads are the round's past its draw, by design. Nor do they buy more cells, unreplayed, than its
+    wiring's ceiling."""
     for cycle in leg.cycles:
         read: defaultdict[int, set[str]] = defaultdict(set)
         drawn: dict[int, int] = {}
@@ -787,7 +799,7 @@ def read_within_draw(leg: ServedLeg) -> Iterator[str]:
                 walk = sum(not r for cells in line["cells"].values() for _, _, r in cells)
                 if walk > (ceiling := wired[-1]["round_walk_cells_ceiling"]):
                     yield f"{cycle.entry.address}/r{line['round']} bought {walk} > {ceiling}"
-            if line["record_type"] != "sample_scored" or line["role"] not in ("panel", "parent"):
+            if line["record_type"] != "sample_scored" or line["role"] not in RACED:
                 continue
             read[line["round"]].add(line["result"]["sample_key"])
             if line["role"] == "panel" and line["draw"] == "own":
@@ -797,21 +809,174 @@ def read_within_draw(leg: ServedLeg) -> Iterator[str]:
                 yield f"{cycle.entry.address}/r{rnd} read {len(read[rnd])} rows on a draw of {total}"
 
 
-def no_shown_row_is_scored(leg: ServedLeg) -> Iterator[str]:
-    """No round, check on saturation or final test asks a row its campaign's filed cut names as shown: the writer read
-    its answer, so a level on it flatters. The start's own panel in round 0 alone reads them: no one had read a row when
-    the start was written."""
-    named = 0
+def no_row_a_writer_read_is_asked(leg: ServedLeg) -> Iterator[str]:
+    """No race, check on saturation or final test asks a row whose answer a writer read: a level on it flatters. A
+    writer read each row its campaign's filed cut names as shown and, where it names one, each an earlier round of its
+    line asked, which no later race asks; where it names none its rounds draw rows again, by design, and its tests
+    alone never do. The start's own panel in round 0 alone reads the shown: no one had read a row when it was written."""
+    named, raced, tested = 0, 0, 0
     for cycle in leg.cycles:
         cut = next(line for line in reversed(cycle.chain) if line["record_type"] == "bank_partition")
         named += len(shown := set(cut["shown_ids"]))
+        parents = cycle.chain[: len(cycle.chain) - len(cycle.own)]
+        # A fork's writer reads all its parents asked, the round it was cut from included.
+        asked = {line["position"]: -1 for line in parents if line["record_type"] == "sample_scored" and line["round"]}
         for line in cycle.own:
-            if line["record_type"] != "sample_scored" or line["position"] not in shown:
+            if line["record_type"] != "sample_scored":
                 continue
-            if (line["round"], line["role"]) != (0, "origin"):
-                yield f"{cycle.entry.address}/r{line['round']} asks shown row {line['position']} as {line['role']}"
-    if leg.workspace.name == REBASED and not named:
-        yield "no cut of this leg names a shown row: the rule held vacuously"
+            n, row, role = line["round"] or 0, line["position"], line["role"]
+            where = f"{cycle.entry.address}/r{n} asks row {row} as {role}"
+            if row in shown and (n, role) != (0, "origin"):
+                yield f"{where}, which its writer was shown"
+            if role in RACED:
+                raced += bool(shown) and n > 1
+                if shown and asked.get(row, n) < n:
+                    yield f"{where}, which r{asked[row]} asked"
+                asked[row] = min(n, asked.get(row, n))
+            elif role in ("verify", "bench"):
+                tested += 1
+                if row in asked:
+                    yield f"{where}, which r{asked[row]} raced"
+    if leg.workspace.name == REBASED and not (named and raced and tested):
+        yield f"held vacuously: {named} rows shown, {raced} raced past round 1, {tested} tested"
+
+
+def a_cut_reply_is_finished_from_its_notes(leg: ServedLeg) -> Iterator[str]:
+    """The loss: a writer cut at its cap is paid for and what it wrote is lost. Each cut reply its world gave (`notes`
+    beside a captured request) is asked for once more, its own turns first and then its notes, without thinking, and
+    what that send answers is what the round files as proposed."""
+    out, cut = leg.workspace / "requests", 0
+    said = [json.loads(path.read_text(encoding="utf-8")) for path in sorted(out.iterdir())] if out.is_dir() else []
+    lines = (line for cycle in leg.cycles for line in cycle.own)
+    banked = [json.dumps(line["proposals"]) for line in lines if line["record_type"] == "round_proposed"]
+    for one in said:
+        if (notes := one.get("notes")) is None:
+            continue
+        cut += 1
+        turns = one["request"]["messages"]
+        onward = [
+            other
+            for other in said
+            if other["request"]["messages"][:-1] == turns and notes in other["request"]["messages"][-1]["content"]
+        ]
+        if [o["request"]["reasoning"] for o in onward] != [{"effort": "none"}]:
+            yield f"{notes!r} was asked on {len(onward)} times, not once without thinking"
+        for (text,) in (WRITTEN.findall(other["response"]) for other in onward):
+            if not any(text in proposals for proposals in banked):
+                yield f"{notes!r} was finished as {text[:20]!r}, which no round files"
+    if leg.is_potters_pair and not cut:
+        yield "no reply of this leg was cut: the rule held vacuously"
+
+
+def the_winner_is_worth_its_price(leg: ServedLeg) -> Iterator[str]:
+    """The loss: a round crowns a prompt that is no better than the one in hand, or a dear one. Of the rows a filed
+    round's arm and the prompt in hand both answered, off their raw lines: an answer right counts 1, at twice the
+    goal's price limit 3/4 of it; of that lead twice the price, each side's the median of its bills on those rows,
+    costs `more_right` in 100, half pays as much back; the most left leads, and is crowned exactly where anything is.
+    Without a `more_right` price parts equals alone."""
+    cases = set[str]()
+    for cycle in leg.cycles:
+        rows: defaultdict[tuple[int, str], dict[str, tuple[float, float | None]]] = defaultdict(dict)
+        for line in cycle.own:
+            if line["record_type"] == "sample_scored" and line["role"] in ("panel", "adopted"):
+                row = line["result"]
+                if row["error"] is None:
+                    costs = [step.get("cost_usd") for step in row["pipeline_data"]["step_tokens"].values()]
+                    paid = None if None in costs else sum(costs)
+                    rows[line["round"], line["individual_id"]][row["sample_key"]] = (row["parts"]["fitness"], paid)
+            if line["record_type"] != "decision" or line["kind"] != "round_winner":
+                continue
+            goal, n, asked = line["inputs"]["goal"], line["round"], line["inputs"]
+            if goal is None or goal["then"] != "price" or asked["crown"] != "any_gain":
+                continue
+            read: dict[str, tuple[float, float]] = {}
+            right: dict[str, tuple[float, float]] = {}
+            for arm in asked["arms"]:
+                own, held = rows[n, arm], rows[n, asked["adopted"]]
+                if not (both := own.keys() & held.keys()):
+                    continue
+                kept = [_kept(*own[k], goal["within_usd"]) - _kept(*held[k], goal["within_usd"]) for k in both]
+                prices = [(a, b) for k in both if (a := own[k][1]) is not None and (b := held[k][1]) is not None]
+                paid, other = (median(side) for side in zip(*prices, strict=True)) if prices else (0.0, 0.0)
+                right[arm] = (round(fmean(kept), 9), fmean(own[k][0] - held[k][0] for k in both))
+                if (each := goal["more_right"]) is None:
+                    read[arm] = (right[arm][0], round(other - paid, 12))
+                else:
+                    read[arm] = (round(fmean(kept) - (each / 100 * log2(paid / other) if paid else 0), 9), 0.0)
+            (ending, leading), where = line["outcome"], f"{cycle.entry.address}/r{n}"
+            if leading is None or not read:
+                continue
+            if read[leading] != max(read.values()):
+                yield f"{where} leads with {leading} at {read[leading]}, of {read}"
+            if (won := read[leading] > (0, 0) and read[leading][0] >= 0) != (ending == "crowned"):
+                yield f"{where} ended {ending} with {leading} at {read[leading]} (worth, saved) of the prompt in hand"
+            if not right[leading][0]:
+                cases.add("as right and cheaper won" if won else "as right and dearer lost")
+            elif not won and right[leading][1] > 0:
+                cases.add("more right past the limit lost")
+    if leg.is_potters_pair and len(cases) != 3:
+        yield f"held vacuously: of price's three cases its rounds met {sorted(cases)}"
+
+
+def _kept(right: float, paid: float | None, limit: float | None) -> float:
+    return right if limit is None or paid is None else right * (0.5 + 0.5 * limit / max(paid, limit))
+
+
+def a_refused_host_is_passed_and_books_nothing(leg: ServedLeg) -> Iterator[str]:
+    """The loss: a host's refusal billed, or a cell another host would have answered lost to it. On a leg whose world
+    counts its refusals (`READ`'s `refused_by_host`): each closed one hold of an optimizer's send or a cell's, by a
+    release alone, and every cell was graded."""
+    if not (leg.workspace / READ).is_file() or "refused_by_host" not in (read := leg_read(leg.workspace)):
+        return
+    (cycle,) = leg.cycles
+    campaign = Subject.parse_address(cycle.entry.address).campaign_id
+    closings: defaultdict[str, list[str]] = defaultdict(list)
+    for line in leg.logs[leg.stores.charges.path]:
+        if line["record_type"] in ("bill", "release"):
+            closings[line["hold_id"]].append(line["record_type"])
+    closed = Counter(
+        hold["resource"]
+        for at, hold in cycle.book.holds.items()
+        if hold["node"] and f"/{campaign}/" in f"/{hold['ledger']}" and closings[at] == ["release"]
+    )
+    if closed.total() != read["refused_by_host"] or not {"optimizer", "backend"} <= closed.keys():
+        yield f"{campaign} closed unbilled {dict(closed)} holds, its hosts refused {read['refused_by_host']} sends"
+    cells = [line["result"]["error"] for line in cycle.own if line["record_type"] == "sample_scored"]
+    if not cells or any(cells):
+        yield f"{campaign} graded {cells.count(None)} of {len(cells)} cells its first host refused"
+
+
+def a_bill_never_passes_its_limit(leg: ServedLeg) -> Iterator[str]:
+    """The loss: money spent past the limit its operator set. What a campaign's sends billed, a part at no known price
+    at its hold's bound, is at most the dollar cap its last stop filed. `CAPPED_AT_START`'s stops it before any round
+    sends, `CAPPED_AS_WRITTEN`'s between the writer's reply and its race."""
+    book = leg.logs[leg.stores.charges.path]
+    billed: defaultdict[str, list[float | None]] = defaultdict(list)
+    for line in book:
+        if line["record_type"] == "bill":
+            billed[line["hold_id"]].append(None if line["price"]["read"] == "unread" else line["price"]["usd"])
+    caps: defaultdict[str, float] = defaultdict(float)
+    for cycle in leg.cycles:
+        filed = [line["spend"]["cap"] for line in cycle.own if line["record_type"] == "run_phase" and line["spend"]]
+        if filed and (usd := filed[-1].get("usd")) is not None:
+            campaign = Subject.parse_address(cycle.entry.address).campaign_id
+            caps[campaign] = max(caps[campaign], usd)
+    for campaign, cap in caps.items():
+        spent = 0.0
+        for at, parts in billed.items():
+            hold = leg.cycles[0].book.holds[at]
+            if f"/{campaign}/" in f"/{hold['ledger']}":
+                known, bound = sum(usd for usd in parts if usd is not None), hold["bound"]["usd"]
+                spent += max(known, bound) if None in parts and isinstance(bound, float | int) else known
+        if spent > cap + 1e-9:
+            yield f"{campaign} billed ${spent} under a cap of ${cap}"
+    if (name := leg.workspace.name) not in (CAPPED_AT_START, CAPPED_AS_WRITTEN):
+        return
+    last = [reason for _, reason, _, _ in stops(leg.ledger)][-1:]
+    sent = [line for line in leg.ledger if line["record_type"] == "token_usage" and line["round"]]
+    wrote, raced = any(line["node"] == WRITER for line in sent), any(line["role"] in RACED for line in sent)
+    if last != [StopReason.SPEND_BUDGET] or raced or (not wrote if name == CAPPED_AS_WRITTEN else sent):
+        yield f"its cap stopped it on {last}, {len(sent)} sends into its rounds (written: {wrote}, raced: {raced})"
 
 
 def a_bill_is_what_its_world_answered(leg: ServedLeg) -> Iterator[str]:
@@ -1049,7 +1214,11 @@ INVARIANTS: tuple[Invariant, ...] = (
     Invariant(closed_as_lined, _PRESSED),
     Invariant(walked_once, (BROKEN,)),
     Invariant(read_within_draw, _PRESSED),
-    Invariant(no_shown_row_is_scored, (REBASED,)),
+    Invariant(no_row_a_writer_read_is_asked, (REBASED,)),
+    Invariant(a_cut_reply_is_finished_from_its_notes, (UNBROKEN,)),
+    Invariant(the_winner_is_worth_its_price, (UNBROKEN,)),
+    Invariant(a_refused_host_is_passed_and_books_nothing, (UPGRADED,)),
+    Invariant(a_bill_never_passes_its_limit, (CAPPED_AT_START, CAPPED_AS_WRITTEN)),
     Invariant(round_bills_as_filed, (*_BILLED, *_FLOORED)),
     Invariant(row_spend_is_its_own_filed_bill, (*_BILLED, *_L4, REBASED, *_FLOORED)),
     Invariant(arm_bills_as_filed, (*_BILLED, L4_MIXED)),
