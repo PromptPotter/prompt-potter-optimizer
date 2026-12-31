@@ -10,7 +10,7 @@ from typing import Any, NamedTuple
 
 from promptpotter.application.bench.line import bench_rows, line_passes, line_rounds, line_spans
 from promptpotter.application.datasets.authored import ConfigLayers, OuterArm
-from promptpotter.application.datasets.loaders import archive_entry, own_bank
+from promptpotter.application.datasets.loaders import own_bank
 from promptpotter.application.initialization.mint import (
     ConfigDriftError,
     CyclePlan,
@@ -239,7 +239,7 @@ def _laid_seat(session: Launch, cells: InnerCells, cell: Seat, arm: OuterArm | N
         if (node := next((n for n in solver if n.name == name), None)) is None:
             said = f"seat {cell.id!r}: its `start:` names node {name!r}, none of {[n.name for n in solver]}"
             raise OperatorInputError(said, code="pipeline_config_invalid")
-        node.taking(fields, by=f"seat {cell.id!r}'s `start:`", author=InputAuthor.OPERATOR)
+        node.taking(fields, by=f"the `start:` of seat {cell.id!r}", author=InputAuthor.OPERATOR)
     dataset = session.dataset if cell.start is None else replace(session.dataset, origin=cell.start)
     seated = cells.held(cell).campaign.overlaid(seat_layer(cell, solver))
     # The instrument stands in for the cell dataset's block: the outer campaign set every knob.
@@ -259,14 +259,12 @@ def refuse_full_marks(seat: Seat, start: Estimate | None) -> None:
 
 def _banked_start(plan: CyclePlan) -> Estimate | None:
     """The start's level on its held-out rows where the archive holds every one, which no press measures."""
-    session, keys = plan.session, frozenset(row.key for row in plan.partition.bench)
-    entry = archive_entry(
-        plan.origin_point,
-        dataset_hash=session.bank.dataset_hash,
-        pipeline_schema=session.bound_resolution.chain,
-        cell_identity=session.cell_identity,
-    )
-    held = standing(session.store.archive.measured(entry, keys))
+    session, keys = plan.session, {row.key for row in plan.partition.bench}
+    params = plan.origin_point.pipeline_params.keyed_by(session.cell_identity)
+    # By what it states, since a mint pins the host a plan leaves open.
+    sends = {node: call.model_dump(exclude_none=True) for node, call in session.bound_resolution.chain.node_configs(params)}
+    filed = session.store.archive.measurements_for_config(sends, banks={session.bank.dataset_hash}, newest=1)
+    held = standing(answer for answer in filed if answer.cell.sample_key in keys)
     if held.keys() != keys or session.evaluator.pending:
         return None
     return role_level("fitness", session.evaluator.sheet(answer.cell for answer in held.values()), banded=False)
