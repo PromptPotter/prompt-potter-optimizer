@@ -591,7 +591,8 @@ class Resolution:
         self.refuse_unoffered()
         refuse_unreached_prompts(self.schema, ships_prompts=ships_prompts, dataset=dataset)
         self.refuse_untaken_start()
-        refuse_unowned_models(self.params, self.schema)
+        bare = "" if self.connector.node_templates else self.connector.name
+        refuse_unowned_models(self.params, self.schema, bare=bare)
         self.connector.prompt_delivery(self.params)
 
     def refuse_unoffered(self) -> None:

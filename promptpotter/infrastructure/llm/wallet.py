@@ -6,7 +6,7 @@ its face less what the account's book says the box's keys paid in its window (`m
 from collections.abc import Iterable, Mapping
 from pathlib import Path
 
-from promptpotter.config.settings import settings
+from promptpotter.config.settings import ENV_FILE, settings
 from promptpotter.domain.connector import CellConnector
 from promptpotter.domain.money_admit import AccountWallet, Coupon, CouponTerms, ProviderSend
 from promptpotter.domain.pipeline_params import NodeCall
@@ -17,6 +17,7 @@ from promptpotter.infrastructure.llm.registry import get_llm_client, host_key, h
 from promptpotter.infrastructure.llm.spend_book import CallLabel, require_spend_book
 from promptpotter.infrastructure.run_scope import bound_account, held, run_scope
 from promptpotter.infrastructure.store.stores import Stores
+from promptpotter.shared.identity import HOST_ACCOUNT_ID
 
 
 def coupon_terms(*, host: bool) -> CouponTerms:
@@ -52,7 +53,10 @@ def paying_key(stores: Stores, laid: Mapping[str, str], place: str, provider: st
 
 def provider_send(stores: Stores, laid: Mapping[str, str], place: str, provider: str) -> ProviderSend:
     key, named = paying_key(stores, laid, place, provider), key_named(laid, place, provider)
-    return ProviderSend(provider, None if key is None else key.paid_by, host_key_attr(provider), named)
+    # Named on a server of one person alone: a filed refusal is read by whoever follows the exhibit.
+    alone = stores.identity.tenant_id == HOST_ACCOUNT_ID and not settings.HOST_ADMIN_EMAIL
+    env_file = ENV_FILE if alone else None
+    return ProviderSend(provider, None if key is None else key.paid_by, host_key_attr(provider), named, env_file)
 
 
 def account_stores(what: str) -> Stores:

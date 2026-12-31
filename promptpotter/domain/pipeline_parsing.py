@@ -596,12 +596,13 @@ def refuse_unplaced_variables(node: PipelineNode, rendered: str, *, whose: str, 
         )
 
 
-def refuse_unowned_models(params: PipelineParams, schema: PipelineSchema) -> None:
-    """A model is named by its dataset or its setup, never the backend's default."""
+def refuse_unowned_models(params: PipelineParams, schema: PipelineSchema, *, bare: str) -> None:
+    """A model is named by its dataset or its setup, never the backend's default. *bare*: a connector bringing none."""
     for node in schema.running_nodes:
         if node.is_llm and not params.node(node.name).model:
-            _refuse(
-                f"LLM node {node.name!r} has no model: one has to be named.",
-                author=InputAuthor.OPERATOR,
-                acts=(PlainAct(field=f"config.pipeline_overlay.{node.name}.model", value="MODEL"),),
-            )
+            said = f"LLM node {node.name!r} has no model: one has to be named."
+            if bare:
+                said += f" For a plain prompt, delete `connector: {bare}` from dataset.yaml: the default brings one."
+            names = {"model": "MODEL", "provider": "PROVIDER"}.items()
+            acts = tuple(PlainAct(field=f"config.pipeline_overlay.{node.name}.{key}", value=v) for key, v in names)
+            _refuse(said, author=InputAuthor.OPERATOR, acts=acts)

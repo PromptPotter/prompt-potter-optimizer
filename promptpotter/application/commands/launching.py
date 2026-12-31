@@ -64,7 +64,7 @@ from promptpotter.application.preflight import refuse_unreachable
 from promptpotter.application.runner.entry import JobAct
 from promptpotter.application.scoring.sample_measurement import point_bound
 from promptpotter.application.served_dashboard import current_caps
-from promptpotter.application.session import Launch, Session
+from promptpotter.application.session import Session
 from promptpotter.application.views.readout import checkin_readout
 from promptpotter.connectors import CONNECTORS
 from promptpotter.domain.bank import Sample
@@ -166,7 +166,8 @@ class _Start[P: CommandPayload]:
                     refuse_unstartable(plan, owed=planned[at].owed)
                 shown = self.payload.payers if isinstance(self.payload, PaidAsShown) else None
                 if shown is not None and shown != (now := _payers(planned)):
-                    was, pays = (", ".join(map(key_said, keys)) or "no key" for keys in (shown, now))
+                    of = self.stores.identity.tenant_id
+                    was, pays = (", ".join(key_said(k, of) for k in keys) or "no key" for keys in (shown, now))
                     said = f"This start was shown paid on {was} and would now pay on {pays}, so nothing started."
                     raise ConflictError(f"{said} Look at Paid by, then start again.", code="payers_moved")
                 yield planned
@@ -321,8 +322,7 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
                 # One call frames each root that owes it.
                 owed = description_owed(plan, self.task_text)
                 if owed is not None and drafted is None and all(each.ask.call is None for each in planned):
-                    framing = _framing_asked(plan.session, owed)
-                    ask = ask._replace(call=await checkin_ask(framing, plan.session.store, config.keys))
+                    ask = ask._replace(call=await checkin_ask(_framing_asked(owed), plan.session.store, config.keys))
                 planned.append(Planned(plan, ask, opened, owed))
             yield planned
 
@@ -346,7 +346,9 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
                     paid.enter_context(stores.drafts.discarding(draft_id := mint_draft_id()))
                     make_dirs(stores.drafts.draft_dir(draft_id))
                     async with paid_call(stores, call, keys=payer.plan.cycle.config.keys):
-                        framing = await _decomposed(session, draft_id, description)
+                        with checkin_readout(stores, draft_id), scoped(ledger=draft_ledger(stores, draft_id)):
+                            said = (await run_checkin(_framing_asked(description), stores))[0].task_context
+                    framing = TaskDecomposition(**said.model_dump(), raw_description=description)
                     framing.check_budget(source=f"the framing of {'its task text' if task_text else dataset}")
                     if not task_text:
                         stores.tenant_datasets.save_task_context(dataset, framing)
@@ -431,9 +433,9 @@ async def start_preview(
                 if unread.code not in UNPRICED:
                     raise
                 unpriced = Refusal.of(unread)
-            about = costs_text(plans, await panel_estimate(plans), tiered=cut, uploaded=on is None)
+            about, warns = costs_text(plans, await panel_estimate(plans), tiered=cut, uploaded=on is None)
             press = asked.model_copy(update={"payers": _payers(planned)})
-            return StartPreview(press=press, about=about, price=price, unpriced=unpriced)
+            return StartPreview(press=press, about=about, warns=warns, price=price, unpriced=unpriced)
     except (OperatorInputError, ConflictError, SendRefusedError) as refused:
         return StartPreview(press=None, refusal=Refusal.of(refused))
 
@@ -546,21 +548,9 @@ def description_owed(plan: CyclePlan, task_text: str | None) -> str | None:
     return session.dataset.framing.description or None
 
 
-def _framing_asked(session: Launch, description: str) -> Consultation:
-    fields = {f for node in session.pipeline_read.declared_schema().prompt_nodes() for f in node.prompt_fields}
-    return Consultation(
-        "The user has provided a raw context description. Parse it into "
-        f"structured Layer 1 prompt fields.\n\nContext:\n{description}",
-        "Return a JSON object with exactly these keys. Be concise and actionable.",
-        checkin_output(fields),
-    )
-
-
-async def _decomposed(session: Launch, draft_id: str, description: str) -> TaskDecomposition:
-    stores, asked = session.store, _framing_asked(session, description)
-    with checkin_readout(stores, draft_id), scoped(ledger=draft_ledger(stores, draft_id)):
-        answer, _ = await run_checkin(asked, stores)
-    return TaskDecomposition(**answer.task_context.model_dump(), raw_description=description)
+def _framing_asked(description: str) -> Consultation:
+    said = f"The user has provided a raw context description. Parse it into `task_context`.\n\nContext:\n{description}"
+    return Consultation(said, "Fill `task_context` alone. Be concise and actionable.", checkin_output(()))
 
 
 async def _taken(dispatcher: CommandDispatcher, parent: CycleHop, fork: CycleHop, door: Door) -> None:
@@ -604,7 +594,11 @@ def _roots_asked(stores: Stores, dataset_name: str, asks: StartAsked, command_id
     for root in asks.roots:
         if root.from_ is not None:
             subject = Subject.parse_address(root.from_)
-            address = (resolve_cycle if subject.cycle_id else resolve_subject)(stores, subject).address
+            if subject.cycle_id:
+                at = resolve_cycle(stores, Subject.of(subject.path))
+                address = at._replace(round=subject.round, candidate_id=subject.candidate_id).address
+            else:
+                address = resolve_subject(stores, subject).address
             source = root_source(stores, address)[1]
             if source.dataset_name != dataset_name:
                 raise OperatorInputError(

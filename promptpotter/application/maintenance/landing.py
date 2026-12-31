@@ -292,7 +292,7 @@ class Landing(NamedTuple):
             return LandingRefusal(
                 "a survivor does not load",
                 tuple(one.path for one in self.unloadable),
-                "the hand edit named under `Upgrading` at https://github.com/PromptPotter/prompt-potter-optimizer/blob/"
+                "the hand edit named under `Breaking` at https://github.com/PromptPotter/prompt-potter-optimizer/blob/"
                 f"v{APP_VERSION}/CHANGELOG.md (a build between releases: at its own commit), the release that wrote it, "
                 "or a backup",
             )
@@ -347,21 +347,19 @@ class Landing(NamedTuple):
         )
 
     @property
-    def tally(self) -> str:
-        """Its lines counted by what each did to which kind: one line, however large the landing."""
+    def counts(self) -> tuple[str, ...]:
+        """Its lines counted by what each does to which kind: a line a kind, however large the landing."""
         dropped = Counter(one.found.kind.name for one in self.caches)
         rows: Counter[tuple[str, str]] = Counter()
         for one in self.rows:
             rows.update({(one.found.kind.name, why): n for why, n in one.why.items()})
         aside = Counter((one.what, one.lost) for one in self.moved)
-        return ", ".join(
-            (
-                *(f"dropped {n} {name}" for name, n in sorted(dropped.items())),
-                *(f"dropped {n} {name} row(s), {why}" for (name, why), n in rows.most_common()),
-                *(f"set aside {n} {what}(s){lost}" for (what, lost), n in aside.items()),
-                *((f"kept {len(self.blocked)} dataset file(s) that do not load",) if self.blocked else ()),
-                *((f"left {len(self.unproven)} dataset origin(s) unproven",) if self.unproven else ()),
-            )
+        return (
+            *(f"drop {n} {name}" for name, n in sorted(dropped.items())),
+            *(f"drop {n} {name} row(s), {why}" for (name, why), n in rows.most_common()),
+            *(f"set aside {n} {what}(s){lost}" for (what, lost), n in aside.items()),
+            *((f"keep {len(self.blocked)} dataset file(s) that do not load",) if self.blocked else ()),
+            *((f"leave {len(self.unproven)} dataset origin(s) unproven",) if self.unproven else ()),
         )
 
 
@@ -406,7 +404,9 @@ def _run_moves(root: Root, unit: Path, why: str) -> Iterator[SetAside]:
     to = account / OLDER_RUNS_DIR / unit.name
     # First, so a landing cut short here finds the rest of it by its owner's name.
     if unit.is_dir():
-        yield SetAside("older run" if unit.parent.name == CAMPAIGNS_DIR else "older check-in", unit, to, why)
+        landed = landed_as_stamped(root.jobs_dir)
+        at = f" in {to.parent}, listed" + ("" if landed is None else f"; release {landed.version} reads them")
+        yield SetAside("older run" if unit.parent.name == CAMPAIGNS_DIR else "older check-in", unit, to, why, at)
     for part, owner in inner_parts(root.projects_root, account.name):
         if owner[0].campaign_id == unit.name:
             yield SetAside("older run's inner tree", part, to / "inner" / part.parent.name, "it goes with its run")
@@ -701,16 +701,17 @@ def entry_landing(root: Root, *, every_treatment: bool) -> Landing | None:
 
 def land_at_entry(root: Root, *, every_treatment: bool) -> None:
     """Every process's first step, before it reads the data root (its registries completed as this
-    module imported): what `entry_landing` answers is applied, so the
-    root lands under this code's record schema, once per schema. What it wrote and dropped is
-    said here as one tally to the operator, for every entry alike; the stamp keeps its lines. The box's own workspace is
-    opened here."""
+    module imported): what `entry_landing` answers is applied, so the root lands under this code's record schema, once per
+    schema. What it did is counted here to the operator, and the runs it set aside to whoever started the process; the
+    stamp keeps its lines. The box's own workspace is opened here."""
     # A landed root has nothing to apply, so its entry waits on no other's hold.
     with contextlib.nullcontext() if _landed(root) else holding_landing(root.projects_root):
         if (landing := entry_landing(root, every_treatment=every_treatment)) is not None:
             landing = apply_landing(root, landing)
     if landing is not None:
-        tell_landed(root, landing.tally)
+        tell_landed(root, landing.counts)
+        if older := ", ".join(said for said in landing.counts if "older run(s)" in said):
+            print(f"landed the data root: {older}", file=sys.stderr, flush=True)
     make_workspace(health.box_stores(root).base_dir)
 
 

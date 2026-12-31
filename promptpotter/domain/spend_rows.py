@@ -93,11 +93,9 @@ class SpendRow(StrictModel):
     @property
     def said(self) -> str:
         """Our rate's price only where it priced a call."""
-        billed, rated = (
-            f"{METERED_FIGURE_WORDS['billed']} {self.billed_usd_text}",
-            rate_priced_text(self.rate_priced_usd),
-        )
-        return " · ".join(filter(None, (billed, rated, f"{METERED_FIGURE_WORDS['incurred']} {self.incurred_usd_text}")))
+        billed = f"{METERED_FIGURE_WORDS['billed']} {self.billed_usd_text}"
+        incurred = f"{METERED_FIGURE_WORDS['incurred']} {self.incurred_usd_text}"
+        return " · ".join(filter(None, (billed, rate_priced_text(self.rate_priced_usd), incurred)))
 
 
 class MeteredSpend(StrictModel):
@@ -158,10 +156,8 @@ class BilledSpend(FrozenModel):
     @classmethod
     def of(cls, spend: Spend[LineKey]) -> BilledSpend:
         by_kind = spend.by_kind
-        whole, kinds = (
-            SpendRow.of(Spend.sum(by_kind.values())),
-            {kind: SpendRow.of(own) for kind, own in by_kind.items()},
-        )
+        whole = SpendRow.of(Spend.sum(by_kind.values()))
+        kinds = {kind: SpendRow.of(own) for kind, own in by_kind.items()}
         sent = (f"{word.lower()} {kinds[k].billed_usd_text}" for k, word in SPEND_KIND_LABELS.items() if kinds[k].sent)
         return cls(
             billed_usd=[kinds[kind].billed_usd for kind in SPEND_KIND_LABELS],
@@ -198,9 +194,8 @@ class StopSpend(FrozenModel):
         said = count_text(count, meter, on=on)
         aside = budget_text(Budget(**dict(kept)), on=on)
         kept_said = "" if kept == NOTHING_METERED else f"; the search left {aside} of it to the final test"
-        return (
-            f"the {'budget its run brought' if own else 'campaign cap'} of {budget_text(on)} counted {said}{kept_said}"
-        )
+        whose = "budget its run brought" if own else "campaign cap"
+        return f"the {whose} of {budget_text(on)} counted {said}{kept_said}"
 
     def raise_words(self) -> str:
         """The cap a resume goes on under, on each axis it bounds: it leaves the search what this one gave the whole run,
@@ -208,7 +203,7 @@ class StopSpend(FrozenModel):
         cap, aside = self.cap, self.campaign.set_aside
         taken = self.campaign.billed.plus(self.campaign.unreported).plus(aside)
         if (left := cap.less(taken)) is None:
-            return "the cap a resume needs to run another cell is not known"
+            return "no cap can be named for a resume: what the campaign has spent is not known"
         if self.purse.named and not left.run_out:
             return f"a resume draws on the {budget_text(left, on=cap)} the campaign's cap has left"
         raised = budget_text(Budget(**dict(MeterAmount(usd=cap.usd, tokens=cap.tokens).plus(taken))), on=cap)
