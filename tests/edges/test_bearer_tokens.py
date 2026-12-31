@@ -68,33 +68,18 @@ async def test_a_revoked_token_or_one_of_a_revoked_sub_principal_acts_on_nothing
         assert revoked.status_code == 202, revoked.text
 
     def ungrant(_: dict[str, Any]) -> None:
-        grant_principal(
-            paths.grants,
-            sub_principal_user_id=writer.user_id,
-            delegated_by_user_id="",
-            capabilities=frozenset(),
-            note="revoked",
-            actor="host",
-            audit_path=paths.grants_audit,
-        )
+        grant_principal(paths, writer.user_id, delegated_by_user_id="", capabilities=frozenset(), actor="host")
 
     def ungrant_delegate(_: dict[str, Any]) -> None:
-        revoke_principal(paths.grants, sub_principal_user_id=writer.user_id, actor="h", audit_path=paths.grants_audit)
+        revoke_principal(paths, writer.user_id, actor="h")
 
     def delegated(_: str) -> dict[str, Any]:
         make_workspace(tenant_workspace(paths.projects_root, "owner-9"))
         UserStore(tenant_workspace(paths.projects_root, "owner-9")).save(
             User(user_id="owner-9", tenant_id="owner-9", email="owner-9@x.com", created_at="2026")
         )
-        grant_principal(
-            paths.grants,
-            sub_principal_user_id=writer.user_id,
-            delegated_by_user_id="owner-9",
-            capabilities=frozenset({CAMPAIGN_STEP_CAP}),
-            note="",
-            actor="h",
-            audit_path=paths.grants_audit,
-        )
+        step = frozenset({CAMPAIGN_STEP_CAP})
+        grant_principal(paths, writer.user_id, delegated_by_user_id="owner-9", capabilities=step, actor="h")
         delegate = account_identity(writer, paths)
         assert acting_principal(delegate).id != delegate.user_id, "guard: not a delegate"
         theirs = build_stores(delegate, root=fact_root())

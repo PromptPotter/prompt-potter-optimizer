@@ -62,7 +62,7 @@ def _beneath(stores: Stores, at: CampaignCycle, payload: OpenForkDraftPayload) -
 
 def fork_lay(stores: Stores, at: CampaignCycle, payload: OpenForkDraftPayload) -> RunStart:
     """A fork of *at* laid before its cut, over what it stands on and what a pool it moves keeps. Refused where its asker
-    may not babysit its steer (decisions.md § 0005), then by the lay itself: a setting the rounds it keeps would
+    may not steer hands-on (decisions.md § 0005), then by the lay itself: a setting the rounds it keeps would
     overrule, an evaluator that asks another reply than they were sent under or a grader they hold no reply of, a pool
     path that keeps nothing, an unknown candidate, a knob its optimizer does not take, and of what is typed a clear of
     nothing and a value off the free tier."""

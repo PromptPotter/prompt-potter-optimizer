@@ -9,7 +9,6 @@ from factories import fact_root, priced, workspace
 from pydantic import SecretStr
 
 from edges.security_world import _command, _HostTenant, _tree, _uploader, _who
-from promptpotter.application.account import blocked_emails
 from promptpotter.application.account_holdings import delete_account, sign_in
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import CommandCall, CommandDispatcher
@@ -26,6 +25,7 @@ from promptpotter.domain.command_payloads import (
 )
 from promptpotter.domain.records.money import Hold
 from promptpotter.domain.spend import Budget
+from promptpotter.infrastructure.identity.grants import IdentityPaths, list_blocked
 from promptpotter.infrastructure.store.stores import Stores, build_stores
 from promptpotter.shared.errors import BadRequestError, NotFoundError, PayloadInvalidError
 from promptpotter.shared.identity import CAMPAIGN_RUN_CAP
@@ -64,7 +64,8 @@ async def test_a_caller_without_the_rung_is_refused_at_the_dispatchers_gate_what
         with pytest.raises(refused) as raised:
             await sender.dispatch(call)
         assert code in (None, raised.value.code), f"{row}: refused as {raised.value.code}"
-    assert not host.api_keys.load() and not blocked_emails(fact_root()), "a refused act landed"
+    blocked = list_blocked(IdentityPaths(fact_root().projects_root).blocklist)
+    assert not host.api_keys.load() and not blocked, "a refused act landed"
     await CommandDispatcher(delegate(minted.kind.capability)).dispatch(cancel)
 
 

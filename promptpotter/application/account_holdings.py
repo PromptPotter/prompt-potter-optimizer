@@ -355,7 +355,7 @@ def delete_account(root: Root, user_id: str, *, actor: str) -> AccountDeleted:
         tokens.drop_account(paths.tokens, user_id)
         for sub, held in list_grants(paths.grants).items():
             if user_id in (sub, held.delegated_by):
-                revoke_principal(paths.grants, sub_principal_user_id=sub, actor=actor, audit_path=paths.grants_audit)
+                revoke_principal(paths, sub, actor=actor)
         OIDCSessionStore(paths.sessions_dir).end_account(user_id)
         bulletin_board.drop_account(paths.bulletins, user_id)
         remove_account(account_dir)
