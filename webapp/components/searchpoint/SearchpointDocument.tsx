@@ -139,7 +139,6 @@ function ArmFacts({
   if (reading === null) return null;
   const own = reading.own;
   const fitness = own?.fitness ?? null;
-  const composite = own?.composite?.point ?? null;
   const paired = liftOf(reading.vs_reference);
   const overAdopted = reading.vs_reference_name;
   return (
@@ -181,7 +180,6 @@ function ArmFacts({
           }
         />
       )}
-      {composite != null && <Fact k={parts?.composite ?? PLACEHOLDER} v={composite} />}
       {/* "measured on", never "cost": BACKEND spend alone — judge and optimizer carry no candidate. */}
       {reading.tokens != null && (
         <Fact

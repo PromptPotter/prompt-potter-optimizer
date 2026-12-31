@@ -55,18 +55,18 @@ export function HeadToHeadVerdict({ h2h, evaluatorId }: { h2h: HeadToHead; evalu
   );
 }
 
-// Each arm's selection on the bench: its level and lift over origin, what it was elected on, and its
-// spend in every meter, its tokens the bill alone hides among them.
+// Each arm's selection on the bench: its level and lift over origin, and its spend in every meter, its tokens
+// the bill alone hides among them.
 function BenchLevel({ row }: { row: HeadToHeadRow }) {
   const { bench } = row;
   const s = bench.selected;
   if (s === null) return <span title={row.bench_said.detail ?? undefined}>{row.bench_said.value ?? PLACEHOLDER}</span>;
   return (
     <span>
-      {s.level?.point ?? PLACEHOLDER}{" "}
+      {s.fitness?.point ?? PLACEHOLDER}{" "}
       <span className="text-dim">
         {s.arm.label}
-        {s.reelection && <> ↺ <AuthorMark by={{ kind: "step", said: `re-elected by ${s.reelection.by.display}` }} /></>} ·{s.level?.band ?? PLACEHOLDER} · {s.n}/
+        {s.reelection && <> ↺ <AuthorMark by={{ kind: "step", said: `re-elected by ${s.reelection.by.display}` }} /></>} ·{s.fitness?.band ?? PLACEHOLDER} · {s.n}/
         {bench.bench_size} rows
       </span>
     </span>
@@ -128,11 +128,11 @@ const ARM_COLUMNS: readonly Column<HeadToHeadRow>[] = [
   { id: "bench", label: "bench level", width: "minmax(12rem, 2fr)", wrap: true, cell: (r) => <BenchLevel row={r} /> },
   { id: "lift", label: "lift over origin", width: "minmax(8rem, 1fr)", cell: (r) => <BenchLift row={r} /> },
   {
-    id: "elects",
-    label: "elected on",
+    id: "swapped",
+    label: "swapped in",
     width: "minmax(8rem, 1fr)",
     wrap: true,
-    cell: (r) => `${r.elects_on ?? PLACEHOLDER}${r.swapped_in.length > 0 ? ` · swapped in ${r.swapped_in.join(", ")}` : ""}`,
+    cell: (r) => r.swapped_in.join(", "),
   },
   { id: "per-usd", label: "lift / USD", width: "minmax(8rem, 1fr)", cell: (r) => <LiftPerUsd row={r} /> },
   { id: "spent", label: "spent", width: "minmax(14rem, 3fr)", wrap: true, cell: (r) => <Spent row={r} /> },

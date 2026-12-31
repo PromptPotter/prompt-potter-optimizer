@@ -7,7 +7,7 @@ from typing import Any, Literal, Self, get_args
 from pydantic import BaseModel, create_model, model_validator
 from pydantic.fields import FieldInfo
 
-from promptpotter.domain.cell_bindings import CellBinding, at_origin
+from promptpotter.domain.cell_bindings import CellBinding
 from promptpotter.domain.l4.inner_facts import InnerCellFacts, SeriesGap
 from promptpotter.domain.paired_reading import READING_STATE_INFO, Estimate, ReadingState, ReadPair
 from promptpotter.domain.phases import StopOutcome, StopReason, stop_reason_outcome
@@ -64,7 +64,7 @@ INNER_CELL_BINDINGS: tuple[CellBinding, ...] = (
     _term("held_out_origin", "The inner origin's headline on the held-out rows."),
     _term("final_lift", "The paired fitness lift over its origin the inner campaign ended on."),
     _term("peak_lift", "The best paired fitness lift over its origin the inner campaign reached."),
-    _term("rounds", "Rounds the inner campaign ran.", unit="rounds", factor=at_origin("rounds")),
+    _term("rounds", "Rounds the inner campaign ran.", unit="rounds"),
     _term("round_budget", "Rounds the inner campaign was allowed.", unit="rounds"),
     _term("search_usd_at_most", "What the inner campaign's search incurred, at most.", unit="usd"),
     _term(INNER_FACTS_KEY, "The inner campaign's facts no ranked term names: its θ series and its reason.", "many"),
@@ -209,7 +209,7 @@ def inner_cell_facts(result: CycleResult) -> InnerCellFacts:
         series_reason=series_reason(result),
         rounds_ran=result.n_rounds_after_origin,
         round_budget=result.final.round_budget,
-        bench_origin_level=None if result.bench.origin is None else result.bench.origin.level,
+        bench_origin_level=None if result.bench.origin is None else result.bench.origin.fitness,
         search_usd_at_most=result.spend.searched.at_bound.usd,
         nodes_called=sorted({key.node for key in result.spend.own}),
     )
@@ -300,9 +300,9 @@ def compute_outer_proxies(result: CycleResult, rounds: Sequence[Round]) -> Outer
     pair, own = result.bench.vs_origin, result.bench.origin
     if isinstance(pair, ReadPair):
         return OuterSampleProxies(floored=0, held_out_lift=pair.headline.estimate)
-    if pair.state is ReadingState.SAME_INDIVIDUAL and own is not None and own.level is not None:
+    if pair.state is ReadingState.SAME_INDIVIDUAL and own is not None and own.fitness is not None:
         # It ended on its origin: one pass is both sides, so the lift is 0 as measured.
-        return OuterSampleProxies(floored=0, held_out_lift=_unspread(0.0, own.level.unit))
+        return OuterSampleProxies(floored=0, held_out_lift=_unspread(0.0, own.fitness.unit))
     said = f"its held-out lift reads {pair.state}: {READING_STATE_INFO[pair.state].sentence}"
     raise CellUnscoreableError(said, spent={})
 

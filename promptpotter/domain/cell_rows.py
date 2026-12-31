@@ -236,7 +236,7 @@ class CellsResponse(StrictModel):
     order: HardSampleOrder = Field(description="The key `samples` are ranked by, echoed so a client labels it.")
     ruler: RulerStanding = Field(
         description="The one δ ruler every `delta` and `pick_score` below is read on, or why none: a dataset scope "
-        "whose cycles score different composite parts, or set different `elimination_n_min`, fits none."
+        "whose cycles grade an answer differently, or set different `elimination_n_min`, fits none."
     )
     samples: list[DatasetItem]
     candidates: list[CellCandidate]

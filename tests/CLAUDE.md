@@ -71,5 +71,3 @@ of `scripts/offline_run.py`.
 - A strict model is built for real through `factories.py`, never a `SimpleNamespace`: that survives a renamed field.
 - A spy on a process global lives in `with monkeypatch.context()`: pytest's own cleanup uses `os`. <!-- probe: git grep -cE "monkeypatch\.setattr\((os|shutil|time)," -- tests/*.py == 0 -->
 - No test waits on the wall clock (`edges/factories.py::jumping_clock`). <!-- probe: git grep -cE "time\.sleep\(" -- tests/*.py == 0 -->
-- `factories.py::measurement` stamps an `objective` that DIVERGES from `fitness` on purpose; pass `objective=fitness`
-  where they are equal.

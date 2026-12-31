@@ -9,8 +9,7 @@ from pydantic import BaseModel
 from promptpotter.domain.arm_reading import ArmReading
 from promptpotter.domain.fitness_fold import ArmFold, FoldBasis
 from promptpotter.domain.money_text import usd_text
-from promptpotter.domain.paired_reading import Coverage, Estimate, PairedReading, ReadPair, level_said
-from promptpotter.domain.phase_acts import CellFormula
+from promptpotter.domain.paired_reading import Coverage, Estimate, level_said
 from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
 from promptpotter.domain.said import Said, pins, said_text
@@ -31,16 +30,6 @@ def fmt_coverage(coverage: Coverage) -> str:
         if n
     )
     return f"{coverage.scored} shared" + (f" ({dropped} dropped)" if dropped else "")
-
-
-def composite_lines(fold: ArmFold | None, formula: CellFormula | None, over: PairedReading | None) -> list[str]:
-    """The `composite` role part's level, beside its reference's *over* the cells both hold, and the text reading it."""
-    if fold is None or (own := fold.role("composite")) is None:
-        return []
-    said = [level_said(fold.graded_parts.composite, own)]
-    if isinstance(over, ReadPair) and (lift := over.lift("composite")) is not None:
-        said.append(f"{lift.against(over.a.label)} on {lift.estimate.n} cells")
-    return [*said, *([] if formula is None else [f"formula:  {formula.formula}"])]
 
 
 def level_lines(fold: ArmFold, basis: FoldBasis) -> list[str]:
@@ -287,7 +276,6 @@ def _scoreboard(ranked: Sequence[ArmReading], parts: GradedParts) -> str:
     rows = []
     for i, s in enumerate(ranked, 1):
         fitness = None if s.own is None else s.own.fitness
-        composite = None if s.own is None else s.own.composite
         lift = s.vs_reference.on_whole_set if s.vs_reference else None
         count = s.samples.count
         rows.append(
@@ -297,7 +285,6 @@ def _scoreboard(ranked: Sequence[ArmReading], parts: GradedParts) -> str:
                 s.samples.scored or 0 if count is None else count.value,
                 "—" if fitness is None else fitness.point,
                 (None if fitness is None else fitness.band) or "—",
-                "—" if composite is None else composite.point,
                 "---" if lift is None else lift.estimate.point,
                 f"  {YELLOW}({s.end}){RESET}"
                 if s.state == "cut"
@@ -307,7 +294,7 @@ def _scoreboard(ranked: Sequence[ArmReading], parts: GradedParts) -> str:
             ]
         )
     w, spec = 96, [("#", "<4"), ("Label", "<8"), ("Cells", ">7"), part_column(parts.fitness, 11)]
-    spec += [("95% CI", ">19"), part_column(parts.composite, 12), ("Delta", ">15"), ("", "")]
+    spec += [("95% CI", ">19"), ("Delta", ">15"), ("", "")]
     lines = [f"  {_box_line(line, width=w)}" for line in _table(spec, rows)]
     return "\n".join([f"  {_box_top('SCOREBOARD', width=w)}", *lines, f"  {_box_bottom(width=w)}"])
 

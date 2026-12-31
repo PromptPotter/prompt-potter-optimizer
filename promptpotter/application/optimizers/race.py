@@ -51,7 +51,7 @@ from promptpotter.domain.pipeline_schema import NodeKind
 from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.round import OptimizerFact, initial_arms, initial_round, initial_rows
 from promptpotter.domain.ruler import DeltaRuler
-from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell, RoleWord, ScoringFormulaError
+from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell, ScoringFormulaError
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.domain.validators import StopSignal, WalkStop
 from promptpotter.shared.statistics import discordant_counts
@@ -431,8 +431,8 @@ class StageGateKnobs(StrictModel):
         min_length=1,
         description="One flag of the campaign's evaluator per stage: after its i-th block an arm walks on where "
         "stages[i-1] reads true over the cells it has walked, and is cut where it reads false or absent; a walk "
-        "past the last stage passed. `lift(objective, over=parent) > 0` tests it against its own parent's mean "
-        "on the cells both hold; `average(objective) >= 0.6` a fixed bar. A looser stage sends more arms onto the "
+        "past the last stage passed. `lift(fitness, over=parent) > 0` tests it against its own parent's mean "
+        "on the cells both hold; `average(fitness) >= 0.6` a fixed bar. A looser stage sends more arms onto the "
         "rest of the panel, each paying its remaining cells.",
     )
 
@@ -740,7 +740,7 @@ class PoBBCheck:
                 },
                 cells=cells_of({pid: held[pid] for pid in draws}),
                 paired_breakdown=paired_breakdown,
-                text=f"p_best({held[key].part('composite')}, over=entrants)",
+                text=f"p_best({held[key].part('fitness')}, over=entrants)",
             )
         return self._bound_stops(field, racing, cells, standing) if self.stops_on == "e_process" else stops
 
@@ -897,10 +897,9 @@ class PBestTest(Test):
         """The part its stops read, where the round's arms left it unread; a round it read files nothing."""
         stops_on = selected.knobs_of(node, PoBBKnobs).stops_on
         sheets = [sheet for key in closing.round.proposed if (sheet := closing.round.rows(key))]
-        role: RoleWord = "composite" if stops_on == "p_best" else "fitness"
-        if stops_on == "off" or not sheets or any(sheet.column(role) for sheet in sheets):
+        if stops_on == "off" or not sheets or any(sheet.column("fitness") for sheet in sheets):
             return []
-        return [note_fact("race_unread", "Race", f"stopped no arm: {sheets[0].part(role)} absent")]
+        return [note_fact("race_unread", "Race", f"stopped no arm: {sheets[0].part('fitness')} absent")]
 
     @property
     def n_priors(self) -> int:

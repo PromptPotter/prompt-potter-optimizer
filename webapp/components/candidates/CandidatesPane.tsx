@@ -2,12 +2,12 @@ import { memo, useCallback, useContext, useEffect, useMemo, useState, type React
 import { CANDIDATES_EMPTY_WORDS, HEALTH_GRADE_INFO, type ServedDashboard } from "@/lib/api/types";
 import { MASK_LENS_DEBOUNCE_MS } from "@/lib/cadence";
 import { DendrogramStrip, usePairedTree } from "./DendrogramStrip";
-import { overlapOf, plotSeries } from "./series";
+import { fitnessOf, overlapOf, plotSeries } from "./series";
 import { CandidatesToolbar } from "./CandidatesToolbar";
 import { FreedForest } from "./FreedForest";
 import { useCandidateBars } from "./useCandidateBars";
 import { Empty, Loading, Pane, Plot, ReadState, Said, SideDock } from "@/components/ui";
-import { barLevel, candidatesAt, CROWN, cycleAt, electedColumns, primaryMetric, roundLabel, shownMetrics } from "@/lib/derivations";
+import { candidatesAt, CROWN, cycleAt, roundLabel } from "@/lib/derivations";
 import { PLACEHOLDER } from "@/lib/format";
 import { plotAxis } from "@/lib/plot-axis";
 import { LensEditor } from "@/components/criterion/Criterion";
@@ -122,12 +122,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   const maskOpen = useViewState(overlay.tree?.address ?? null, "maskOpen");
   const showCache = useDevice("showCache");
   const drilled = viewedNode?.entry_kind === "candidate";
-  const displayMetric = dash.display_metric;
-  const metrics = useMemo(() => shownMetrics(keys.metrics, displayMetric), [keys.metrics, displayMetric]);
-  const facts = useViewedCycle()?.facts;
-  const parts = facts?.graded_parts ?? null;
-  const elected = useMemo(() => electedColumns(facts), [facts]);
-  const metric = picked ? "fitness" : primaryMetric(metrics, elected);
+  const part = useViewedCycle()?.facts.graded_parts?.fitness ?? null;
   const { treeFreed } = keys;
   const { revealLane } = useCampaignForest();
   // The forks cut from each of the viewed cycle's candidates, by candidate address.
@@ -169,7 +164,6 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
   const overlapBasis = shared && [...new Set(shared)].join(" of ");
   const seriesCtx = useMemo(
     () => ({
-      metrics,
       // `lens_value` is served under a lens alone.
       showMask: maskOpen && keys.lens !== null && answered,
       showCache,
@@ -177,10 +171,9 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
       views,
       overlapBasis,
       benchBasis: dash.bench_line_n,
-      elected,
-      parts,
+      part,
     }),
-    [metrics, maskOpen, keys.lens, answered, showCache, picked, views, overlapBasis, dash.bench_line_n, elected, parts],
+    [maskOpen, keys.lens, answered, showCache, picked, views, overlapBasis, dash.bench_line_n, part],
   );
   // The one x-axis, a slot a bar: the cycle's line, then the inner runs it holds, which hold no round,
   // so a round's band stays one.
@@ -228,7 +221,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
     onPick: (i: number) => onSelect(i === pickedSlot ? null : (views[i] ?? null)),
     said: (i: number) => {
       const v = views[i];
-      return v ? `${v.label} — ${(picked ? overlapOf(v) : barLevel(metric, v))?.point ?? PLACEHOLDER}` : "";
+      return v ? `${v.label} — ${(picked ? overlapOf(v) : fitnessOf(v))?.point ?? PLACEHOLDER}` : "";
     },
   };
 
@@ -258,7 +251,7 @@ function ReadCandidatesPane({ dash }: { dash: ServedDashboard }) {
             lanes={[
               {
                 key: "fitness",
-                label: parts?.[metric] ?? PLACEHOLDER,
+                label: part ?? PLACEHOLDER,
                 sub: "per candidate",
                 series,
                 axisLabels: true,
@@ -373,13 +366,13 @@ function LensCriterion({
         lens={draft.text}
         onLens={(text) => setDraft((d) => ({ ...d, text, edited: true }))}
         own={served.formula ?? ""}
-        parts={served}
+        fitness={served.fitness}
         formula={lensCriterion}
         failure={failure}
         note="Read this branch under a criterion it was not scored on. Every cell the run recorded is re-graded and folded, as a run under it would — the elections are re-decided, never re-run."
         summary={
           answers ? (
-            <FitnessRankSummary part={served.composite} views={views} shift={lensShift} criterion={lensCriterion} />
+            <FitnessRankSummary part={served.fitness} views={views} shift={lensShift} criterion={lensCriterion} />
           ) : failure === null ? (
             <Loading>Reading this criterion…</Loading>
           ) : null

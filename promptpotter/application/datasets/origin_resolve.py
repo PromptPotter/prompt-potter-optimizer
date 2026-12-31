@@ -23,7 +23,6 @@ from promptpotter.application.optimizer_manifest import checkin_manifest
 from promptpotter.application.pipeline_resolve import Resolution, ServedPipeline, draft_source
 from promptpotter.application.scoring.formula.matchers import functions_said
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import (
     CheckinQuestion,
     DraftFile,
@@ -131,27 +130,20 @@ def _files_block(draft: DraftFile, files: Sequence[DroppedFile], may_be: Sequenc
     return "\n\n".join([stated, *(f"### {file.filename}\n{file.text}" for file in files)])
 
 
-def _graded_by(config: CampaignConfig, part: str) -> str | None:
-    """The text *part* stands on; the composite reads `fitness` where none is laid."""
-    graded = config.graded_parts
-    return config.evaluator.get(part, graded.fitness if part == graded.composite else None)
-
-
 def _grading_block(pipeline: Resolution) -> str:
     """What a wish about grading is written in, off the tables its formula is compiled by."""
     config, bindings = pipeline.cycle.config, pipeline.bindings.values()
-    fitness, worth = config.graded_parts.fitness, config.graded_parts.composite
-    # What a cell is weighed by, and what a grader reads.
-    names = [f"{b.name}: {b.description}" for b in bindings if b.factor or b.unit or (b.tells and b.kind == "text")]
+    fitness = config.graded_parts.fitness
+    # What a cell is measured by, and what a grader reads.
+    names = [f"{b.name}: {b.description}" for b in bindings if b.unit or (b.tells and b.kind == "text")]
     ranks = pipeline.chain.emits_ranking
     words = [word for word in (*names, *functions_said(pipeline.bank)) if ranks or "ground_truth_rank" not in word]
     return (
         "GRADING. Only where the operator or a file says what counts in an answer, add a finding of high confidence "
         "whose proposed_value is one formula per answer, from 0 to 1, and whose evidence is one plain sentence of what "
         f"it rewards, quoting who asked. `evaluator.{fitness}` is how right the answer is, now "
-        f"`{_graded_by(config, fitness)}`; `evaluator.{worth}` is what it is worth once its length or time counts "
-        f"too, now `{_graded_by(config, worth)}`, and may name `{fitness}`. A round's winner is picked by the run's goal, "
-        f"now {config.goal.said}; a wish for answers within some seconds is a finding on `goal.within_s`, its "
+        f"`{config.evaluator.get(fitness)}`. A round's winner is picked by the run's goal, now {config.goal.said}, which "
+        "prices and times an answer itself; a wish for answers within some seconds is a finding on `goal.within_s`, its "
         "proposed_value the seconds alone. Write any other in these words "
         "alone, + - * /, comparisons and `a if test else b`, a quoted text only as a function's argument. One that names "
         "no weight gets a small one, which its evidence says. Where they cannot say the wish, propose no formula: say so "
@@ -265,7 +257,7 @@ def raised_commands(
             refused.append(f"{finding.field}: no evidence")
         elif (settled or row.by_rows) and finding.confidence != "high":
             continue
-        elif row.step is SetupStep.SCORING and value == _graded_by(pipeline.cycle.config, row.patch_path[-1]):
+        elif row.step is SetupStep.SCORING and value == pipeline.cycle.config.evaluator.get(row.patch_path[-1]):
             continue  # What stands, said back.
         elif not value or (row.of_headers and value not in draft.headers):
             said = "not one of the uploaded headers" if value else "blank"

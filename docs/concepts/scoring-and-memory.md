@@ -43,8 +43,7 @@ over DISTINCT samples. Every optimizer node sees the search split alone — the 
 as shot material — and no node ever sees the bench set, the check-in model included. The bench scores each optimizer's result on the
 bench set with ONE evaluator; that is the headline every surface serves.
 
-**Every reading carries two columns, `fitness` and `composite`, each with its own band and paired lift, and
-names which is the headline** (`domain/bench.py::BENCH_HEADLINE`). **The bench grades the pick the optimizer
+**Every reading is the `fitness` part's, with its band and its paired lift. The bench grades the pick the optimizer
 DECLARED** — its selector's last selection — never one the bench makes by comparing rounds read on different
 rows ([`../research/benchmarks.md`](../research/benchmarks.md) § The winner's own number is biased upward). A
 line that ended without failing and closed no round declared its origin, read as a search that adopted nothing.
@@ -68,7 +67,7 @@ that step, so rows banked under one formula read under another exactly as a fres
 evaluator, not a formula over aggregates**: `evaluator:<name>=F` is the campaign's evaluator with part `<name>` set to `F`
 ([`../operations/mask-projection.md`](../operations/mask-projection.md)). A formula that cannot be evaluated
 halts the run; it is never written into a row. A formula CHANGE on a running cycle is
-[`../operations/persistence-and-state.md`](../operations/persistence-and-state.md) § Changing the composite
+[`../operations/persistence-and-state.md`](../operations/persistence-and-state.md) § Changing the scoring
 formula — fork, never swap.
 
 **Two costs**, answering different questions:
@@ -133,32 +132,21 @@ current evaluator and re-runs each recorded decision — match → the round sta
 divergence point, then a fork ([`../operations/persistence-and-state.md`](../operations/persistence-and-state.md)
 § Recovery: resume, rewind, fork). Full LLM outputs are archival, never read by replay.
 
-## Composite — what the race reads, not what elects
+## One formula grades an answer, the goal says the rest
 
-**θ is fit on the composite, not on fitness**
-([`../methods/verdict-resolution.md`](../methods/verdict-resolution.md) § The model): each cell carries what it was
-WORTH (`objective`) beside whether it was RIGHT (`fitness`), so a campaign that weighs length or cost there races on
-that weight, and its winner is picked by the run's `goal`: right answers, in time where it names one, then the price or the time
-([`../methods/candidate-elimination.md`](../methods/candidate-elimination.md) § The θ rule). A cost penalty folded into `fitness` would render a correct-but-slow answer a MISS and send L1 to repair reasoning that was right.
-Declare one as the part `campaign.graded_parts.composite` names in `{dataset}/dataset.yaml::campaign.evaluator`; where
-it names the fitness part, the two are one number.
+**A cell carries whether its answer was RIGHT, its `fitness`, and θ is fit on that alone**
+([`../methods/verdict-resolution.md`](../methods/verdict-resolution.md) § The model). What the run is for beside right
+answers is its `goal`: in time where it names one, then the price or the time
+([`../methods/candidate-elimination.md`](../methods/candidate-elimination.md) § The θ rule). A cost penalty folded into
+`fitness` would render a correct-but-slow answer a MISS and send L1 to repair reasoning that was right.
 
 **A charged error is a miss at the floor**: each role's part reads its derived bottom (`PartFacts.lo`). An
 episode that ran out of turns and was graded is a scored miss. Each part's closure id, and so the evaluator id,
 carries the rubric and model of each grader it reads, so a changed grader re-reads the stored answers and buys only its
 own calls: the answer is filed once, and no grader keys it.
 
-**A length charge is BOUNDED, so fitness dominates it.** A token-charged composite declares
-`fitness * keep(tokens, λ, median(tokens, rows=origin))` = `fitness * ((1 − λ) + λ · B / max(B, tokens))`, `λ = 0.08`,
-`B` the origin's median tokens: 1.0 up to `B`, never below `1 − λ`. The guarantee: **no miss beats a hit**, and
-**no fitness gap above `λ` can be overturned by length** — per arm the mean composite lies in `[(1 − λ)·a, a]`.
-The compile derives its range from the rows (`keep` answers [0, 1]), so the text needs no `clamp`: its derived
-bottom, the charged error's value, is 0.
-
 **The anchor is measured.** A `rows=origin` aggregate is bound once, by the read that closes the origin
 (`application/bench/node_context.py::measure_reference`), and appended to the ledger as an
 `EvaluatorBoundRecord`: a resume, a fork and every served read compile the evaluator with the filed value,
 and one that replaced a part the aggregate reads binds it afresh.
-Until then no part reading it grades a cell, so the origin's level is absent, never its correctness.
-**Fitness** displays alongside as the subset-relative correctness, so a win with hidden costs is visible
-as a gap between the two.
+Until then no part reading it grades a cell.

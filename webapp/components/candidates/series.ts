@@ -2,23 +2,18 @@ import {
   CANDIDATE_SERIES_WORDS,
   type Candidate,
   type CandidateSeries,
-  type BenchColumn,
-  type GradedParts,
   type MeasurandUnit,
   type ServedDashboard,
   type Wording,
 } from "@/lib/api/types";
 import type { PlotSeries } from "@/components/ui";
-import { barLevel, type BarLevel } from "@/lib/derivations";
+import type { BarLevel } from "@/lib/derivations";
 import { fmtPlotted, PLACEHOLDER } from "@/lib/format";
 import type { PlotAxis } from "@/lib/plot-axis";
 import { seriesVar } from "@/lib/theme";
 import type { CandidateBar } from "@/lib/types";
 
-type SeriesKey = BenchColumn | CandidateSeries;
-
 export interface SeriesCtx {
-  metrics: ReadonlySet<BenchColumn>;
   showMask: boolean;
   showCache: boolean;
   // Samples are picked: only the overlap bars stand on them.
@@ -27,21 +22,18 @@ export interface SeriesCtx {
   overlapBasis: string | null;
   // served: `bench_line_n`, the rows the line's bench passes send.
   benchBasis: number | null;
-  // `headline-stats.ts::electedColumns`: empty where no column holds the elected part.
-  elected: ReadonlySet<BenchColumn>;
-  // served: the part each metric reads, which names its bar.
-  parts: GradedParts | null;
+  // served: the graded part, which names the fitness bar.
+  part: string | null;
 }
 
 interface SeriesSpec {
-  key: SeriesKey;
-  metric?: BenchColumn;
-  // served: `CANDIDATE_SERIES_WORDS`, a metric's bar named by its part instead.
+  key: "fitness" | CandidateSeries;
+  // served: `CANDIDATE_SERIES_WORDS`, the fitness bar named by its part instead.
   words?: Wording;
   // The count its legend carries beside its words: the cells an overlap bar was read on, the rows a bench pass sent.
   count?: (ctx: SeriesCtx) => number | string | null;
   // A `--token` name: the Plot inks with its `var()`, never a resolved colour.
-  ink: (ctx: SeriesCtx) => string;
+  ink: string;
   grain: PlotSeries["grain"];
   // A point is a diamond at its candidate's slot: a check on the bar, never a second bar.
   mark: PlotSeries["mark"];
@@ -50,15 +42,7 @@ interface SeriesSpec {
   applies: (ctx: SeriesCtx) => boolean;
 }
 
-export function metricInkToken(m: BenchColumn, elected: ReadonlySet<BenchColumn>): string {
-  return elected.has(m) ? "--series-elected" : "--series-reading";
-}
-
-const metricInk =
-  (m: BenchColumn) =>
-  (ctx: SeriesCtx): string =>
-    metricInkToken(m, ctx.elected);
-
+export const fitnessOf = (v: CandidateBar): BarLevel | null => v.reading?.own?.fitness ?? null;
 // A cycle bar carries no arm, so no pass of this cycle reads it.
 const verifyOf = (v: CandidateBar) => (v.reading && v.verify?.level) ?? null;
 const benchOf = (v: CandidateBar) => (v.reading && v.bench?.level) ?? null;
@@ -68,26 +52,16 @@ export const overlapOf = (v: CandidateBar) => (v.reading && v.overlap) ?? null;
 export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
   {
     key: "fitness",
-    metric: "fitness",
-    ink: metricInk("fitness"),
+    ink: "--color-accent",
     grain: "slot",
     mark: "bar",
-    levelOf: (v) => barLevel("fitness", v),
-    applies: (c) => c.metrics.has("fitness"),
-  },
-  {
-    key: "composite",
-    metric: "composite",
-    ink: metricInk("composite"),
-    grain: "slot",
-    mark: "bar",
-    levelOf: (v) => barLevel("composite", v),
-    applies: (c) => c.metrics.has("composite"),
+    levelOf: fitnessOf,
+    applies: () => true,
   },
   {
     key: "mask",
     words: CANDIDATE_SERIES_WORDS.mask,
-    ink: () => "--series-counterfactual",
+    ink: "--series-counterfactual",
     grain: "slot",
     mark: "bar",
     levelOf: (v) => (v.reading ? v.node.facts.lens_value : null),
@@ -97,7 +71,7 @@ export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
     key: "overlap",
     words: CANDIDATE_SERIES_WORDS.overlap,
     count: (c) => c.overlapBasis,
-    ink: () => "--color-overlap",
+    ink: "--color-overlap",
     grain: "slot",
     mark: "bar",
     levelOf: overlapOf,
@@ -106,7 +80,7 @@ export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
   {
     key: "verify",
     words: CANDIDATE_SERIES_WORDS.verify,
-    ink: () => "--color-accent",
+    ink: "--color-accent",
     grain: "slot",
     mark: "point",
     filled: false,
@@ -117,7 +91,7 @@ export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
     key: "bench",
     words: CANDIDATE_SERIES_WORDS.bench,
     count: (c) => c.benchBasis,
-    ink: () => "--color-accent",
+    ink: "--color-accent",
     grain: "slot",
     mark: "point",
     filled: true,
@@ -127,7 +101,7 @@ export const CANDIDATE_SERIES: readonly SeriesSpec[] = [
   {
     key: "cached",
     words: CANDIDATE_SERIES_WORDS.cached,
-    ink: () => "--color-cache",
+    ink: "--color-cache",
     grain: "slot",
     mark: "line",
     levelOf: (v) => {
@@ -155,11 +129,9 @@ export function plotSeries(ctx: SeriesCtx): (PlotSeries<MeasurandUnit> & { point
     const count = spec.count?.(ctx);
     return {
       key: spec.key,
-      label: `${spec.words?.label ?? (spec.metric && ctx.parts?.[spec.metric]) ?? PLACEHOLDER}${count == null ? "" : ` · ${count}`}`,
-      // A metric's bar is named by its toggle in the toolbar.
-      named: spec.metric == null,
+      label: `${spec.words?.label ?? ctx.part ?? PLACEHOLDER}${count == null ? "" : ` · ${count}`}`,
       hint: spec.words?.sentence,
-      ink: `var(${spec.ink(ctx)})`,
+      ink: `var(${spec.ink})`,
       grain: spec.grain,
       unit: "score",
       mark: spec.mark,

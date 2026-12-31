@@ -293,7 +293,7 @@ class _Makers(NamedTuple):
     grader: _Grader | None
     # The answers a campaign under it bought: every other one reads ungraded, never under the definition's.
     graded: frozenset[str]
-    # Each scale a cycle of those campaigns that bought answers judges on, its composite part and
+    # Each scale a cycle of those campaigns that bought answers judges on, its fitness part and
     # `elimination_n_min`, sorted: a row reads neither.
     scales: list[tuple[str, int]]
     # Each campaign whose records could not be read, to its refusal code: what it bought is graded by no one.
@@ -312,7 +312,7 @@ def _campaign_made(
     for at in map(campaigns.campaign_cycle, buying):
         made = _Grader((res := resolved(stores, at)).evaluator, at.hop, campaigns.subject(at.hop).address)
         graders[made.reads] = made
-        scales.add((made.evaluator.role("composite").id, res.cycle.config.optimization.elimination_n_min))
+        scales.add((made.evaluator.role("fitness").id, res.cycle.config.optimization.elimination_n_min))
     return graders, set().union(*buying.values()), scales
 
 
@@ -351,12 +351,12 @@ def _dataset_makers(stores: Stores, name: str, answers: Collection[str]) -> _Mak
 
 
 def _dataset_view(stores: Stores, name: str, bank: Bank, scales: list[tuple[str, int]]) -> HardSamples:
-    """The scale of the campaigns' one composite part, fitted only where they share its threshold too."""
-    composites, thresholds = {part for part, _ in scales}, tuple(n_min for _, n_min in scales)
-    if len(composites) != 1:
-        lack: RulerLack = "composites_differ" if composites else "not_fitted"
+    """The scale of the campaigns' one fitness part, fitted only where they share its threshold too."""
+    parts, thresholds = {part for part, _ in scales}, tuple(n_min for _, n_min in scales)
+    if len(parts) != 1:
+        lack: RulerLack = "formulas_differ" if parts else "not_fitted"
         return build_hard_samples((), lack, frontier=None, slots=bank.position_of)
-    scope = RulerScope(part=composites.pop(), dataset=name)
+    scope = RulerScope(part=parts.pop(), dataset=name)
     reach = RulerReach(version=stores.ruler.version(), own=None)
 
     def build() -> HardSamples:

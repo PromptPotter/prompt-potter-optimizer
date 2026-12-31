@@ -14,7 +14,7 @@ from promptpotter.application.initialization.roots import root_name, stands_in
 from promptpotter.application.pipeline_resolve import drawn_partition
 from promptpotter.application.scoring.paired import MemberRows, grade_measurands, in_family, read_arms
 from promptpotter.application.session import drawn_bank
-from promptpotter.domain.bench import BENCH_HEADLINE, BenchScore, BenchTrigger, bench_said
+from promptpotter.domain.bench import BenchScore, BenchTrigger, bench_said
 from promptpotter.domain.campaign import (
     BenchSet,
     Campaign,
@@ -362,9 +362,6 @@ class HeadToHeadRow(StrictModel):
     guard: PairGuard
     spend_metered: MeteredSpend | None
     status: RunStatus
-    elects_on: str | None = Field(
-        description="The campaign part its electing round chose on, by name; null before one."
-    )
     bench: BenchScore
     bench_said: Said = Field(description="SERVED: `bench` in words, read or why not.")
     calls: int | None
@@ -426,8 +423,7 @@ class Grader(NamedTuple):
 
     def regrades(self, runs: Sequence[str]) -> Said:
         """*runs*, by label, that a rewind under another formula left behind: this read's and their own page's part."""
-        parts = dict.fromkeys((self.evaluator.part("fitness"), self.evaluator.part("composite")))
-        reads = ", ".join(f"{part} = {self.evaluator.texts[part]}" for part in parts)
+        reads = f"{self.evaluator.part('fitness')} = {self.evaluator.text('fitness')}"
         return Said(
             key="regraded",
             tone="attention",
@@ -444,8 +440,6 @@ class _Entry(NamedTuple):
     sample_keys: list[str]
     origin: MemberRows | None
     windows: list[tuple[float, float]]
-    # Its pick was elected on a part a formula of its campaign sets apart from the headline's.
-    elected_apart: bool
     # The roots it reads in place of: the one it started from a candidate of, and that one's own.
     sources: tuple[str, ...]
     # The rows it drew, as slots in its bank: its search's, its test set and its demonstrations.
@@ -573,7 +567,7 @@ def head_to_head(
             for g in read
         ],
         guard=guard,
-        headline=evaluator.graded_parts.part(BENCH_HEADLINE),
+        headline=evaluator.part("fitness"),
         contrasts=contrasts,
         # An unknown verdict warns like a refused one.
         verdict_line=Said(
@@ -586,7 +580,6 @@ def head_to_head(
             verdict,
             guard,
             read,
-            graded,
             doubled,
             sum(g.row.bench.state is not ReadingState.READ and _called(g) not in waited for g in read),
         ),
@@ -697,7 +690,7 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
     subject, root = entry
     stores, campaign, campaign_id = root.stores, root.campaign, root.campaign.campaign_id
     config, selected = root.resolution.cycle.config, root.resolution.optimizer
-    at, hop, parts = root.live, root.live.hop, config.graded_parts
+    at, hop = root.live, root.live.hop
     passes = line_passes(stores, campaign)
     bench, drawn = cycle_bench(stores, at, grader=evaluator), drawn_partition(stores.campaigns, hop)
     bank = drawn_bank(stores, drawn)
@@ -705,8 +698,6 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
     rounds, standing = walked.rounds, walked.standing
     origin_round = rounds.get(0)
     pick = None if standing is None else standing.selection
-    electing = None if pick is None else rounds.get(pick.round)
-    election = None if electing is None else electing.election
     # Live off the line's ledgers once a launch has ended: before one, nothing is banked to read.
     launches = stores.campaigns.read(campaign.root_hop, LAUNCH_CLOCKS)
     cost = stores.campaigns.spend(campaign.root_hop, LINE_SPEND) if launches else None
@@ -770,7 +761,6 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
             if cost is None
             else MeteredSpend.of(cost.spend, ceiling_meter(campaign.declaration.purpose)),
             status=campaign_status(stores, campaign),
-            elects_on=None if election is None else election.elects_on,
             bench=bench,
             bench_said=bench_said(bench, campaign_id),
             calls=None if cost is None else cost.calls,
@@ -784,10 +774,6 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
         sample_keys=[] if passes is None else passes.origin.sample_keys,
         origin=None if passes is None else bench_rows(stores, hop, drawn, passes, passes.origin.arm.key, evaluator),
         windows=windows,
-        # A composite no formula lays reads `fitness`.
-        elected_apart=election is not None
-        and parts.fitness
-        not in (on := election.elects_on, config.evaluator.get(on, parts.fitness if on == parts.composite else on)),
         sources=tuple(source.campaign_id for source in sources),
         drew=(tuple(drawn.search_ids), tuple(drawn.bench_ids), tuple(drawn.demo_ids)),
     )
@@ -800,7 +786,7 @@ def _contrasts(
     for g in graded:
         if g.selected is not None:
             arms.setdefault(g.member.arm, []).append(g)
-    headline = next(m for m in grade_measurands(evaluator) if m.key == BENCH_HEADLINE)
+    headline = next(m for m in grade_measurands(evaluator) if m.key == "fitness")
     read = [_contrast(a, b, headline, _guard([*a, *b], record, origins)) for a, b in _pairs(list(arms.values()))]
     if record is None:
         return read
@@ -846,12 +832,10 @@ def _notes(
     verdict: bool | None,
     guard: PairGuard,
     read: Sequence[_Entry],
-    graded: Sequence[_Entry],
     doubled: Sequence[tuple[_Entry, _Entry]],
     n_outside: int,
 ) -> list[str]:
     uncontrolled = [_called(g) for g in read if g.row.guard.state is GuardState.UNCONTROLLED]
-    elected_apart = [_called(g) for g in graded if g.elected_apart]
     concurrent = [_called(g) for g in read if any(_overlapped(g, o) for o in read if o is not g)]
     notes: list[str] = []
     if guard.campaign_name is not None:
@@ -869,11 +853,6 @@ def _notes(
             "is read and labelled, outside the correction."
         )
     notes += [f"{_called(g)}: same draw as {_called(older)}: no second measurement." for g, older in doubled]
-    if elected_apart:
-        notes.append(
-            f"{', '.join(elected_apart)} elected its pick on another column than the bench's {BENCH_HEADLINE}: quote "
-            f"each election on its own column, every contrast on {BENCH_HEADLINE}."
-        )
     notes += [f"`{d.value}`: {GUARD_DIFFERENCE_INFO[d]}" for d in (*guard.differs_on, *guard.uncontrolled_on)]
     if n_outside > 0:
         notes.append(

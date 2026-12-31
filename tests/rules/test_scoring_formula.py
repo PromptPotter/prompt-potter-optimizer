@@ -56,8 +56,8 @@ def test_a_formula_reaching_past_the_ast_allowlist_is_refused_at_compile() -> No
     said = measurement(0, None, query="q", ground_truth="g", predicted="g").facts
     # A grader's part over the no-result sentinel: its `answer` is absent, so nothing is sent or graded.
     silent = measurement(0, None, query="q", ground_truth="g", predicted=NO_RESULT).facts
-    opened = {"fitness": "clamp(skill_opened)", "objective": "fitness * 0.5"}
-    every = {"fitness", "objective", "hit"}
+    opened = {"fitness": "clamp(skill_opened)"}
+    every = {"fitness", "hit"}
     rows: tuple[tuple[dict[str, str], MeasuredCell, dict[str, float], set[str], bool], ...] = (
         (opened, channels(env_reward=1.0), {}, every, True),
         ({}, channels("HTTP 502", tokens=0.0), {}, set(), True),

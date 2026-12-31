@@ -51,9 +51,9 @@ def _may_lead(rd: Round, key: ArmKey, arm: ArmState) -> bool:
     return is_leader_eligible(arm) and is_electable(arm, rd.rows(key).cells, bar)
 
 
-def _composite(c: HierarchyCandidate) -> float | None:
+def _fitness(c: HierarchyCandidate) -> float | None:
     own = c.facts.reading.own
-    return None if own is None or own.composite is None else own.composite.value
+    return None if own is None or own.fitness is None else own.fitness.value
 
 
 def _ranks(values: dict[str, float]) -> dict[str, int]:
@@ -66,19 +66,19 @@ def _rank_moves(
     kids: list[HierarchyCandidate], electable: set[str]
 ) -> tuple[dict[str, RankMove | None], LensShift | None]:
     """Each candidate's own move, and the shift's two firsts, each among the *electable* a fork may name."""
-    by_composite = _ranks({k.address: v for k in kids if (v := _composite(k)) is not None})
+    by_fitness = _ranks({k.address: v for k in kids if (v := _fitness(k)) is not None})
     by_lens = _ranks({k.address: level.value for k in kids if (level := k.facts.lens_value) is not None})
-    moves = {k.address: _move(by_composite.get(k.address), by_lens.get(k.address)) for k in kids}
+    moves = {k.address: _move(by_fitness.get(k.address), by_lens.get(k.address)) for k in kids}
     if not by_lens:
         return moves, None
     live = {k.address: k.label for k in kids if k.tag("superseded") is None}
-    top_composite = min((a for a in by_composite if a in electable), key=by_composite.__getitem__, default=None)
-    # The top by its own composite keeps its place while the lens ranks nobody above it.
-    top_lens = min((a for a in by_lens if a in electable), key=lambda a: (by_lens[a], a != top_composite), default=None)
-    changed = None not in (top_composite, top_lens) and top_composite != top_lens
+    top = min((a for a in by_fitness if a in electable), key=by_fitness.__getitem__, default=None)
+    # The top by its own fitness keeps its place while the lens ranks nobody above it.
+    top_lens = min((a for a in by_lens if a in electable), key=lambda a: (by_lens[a], a != top), default=None)
+    changed = None not in (top, top_lens) and top != top_lens
     tally = Counter(moves[a] for a in live)
     return moves, LensShift(
-        top=lens_top(live.get(top_composite or ""), live.get(top_lens or ""), changed=changed), moves=rank_moves(tally)
+        top=lens_top(live.get(top or ""), live.get(top_lens or ""), changed=changed), moves=rank_moves(tally)
     )
 
 
@@ -119,7 +119,7 @@ class _Overlay:
                 for rd in cyc.rounds:
                     # A round that proposed none (round 0, on its origin) races its reference alone.
                     for key, arm in (rd.proposed or rd.arms).items():
-                        self.readings[(cycle, rd.round, key)] = role_level("composite", rd.rows(key), banded=False)
+                        self.readings[(cycle, rd.round, key)] = role_level("fitness", rd.rows(key), banded=False)
                         if _may_lead(rd, key, arm):
                             self.electable.add((cycle, rd.round, key))
         self.dimmed: frozenset[tuple[CyclePath, int]] = frozenset(dimmed)
