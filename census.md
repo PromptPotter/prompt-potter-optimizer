@@ -37,7 +37,7 @@ the offline straight legs never ran; every shipped `pipeline.yaml`, `family.yaml
 | labelled half of `failing_samples`: near misses, tied δ, cluster order, `MISS_PANEL_CHARS` | `panels.py` 485-510, parts of 514-526, 688-699, 702-756 | ~50 | a campaign that writes the panel into the critique's, L2's or L3's set; l1_generate always holds `training_questions`, which silences it | those nodes' δ-ordered miss list; `parent_rows` holds the same rows | digest |
 | `answer_distribution`, `_tally`, `closed_set` | `panels.py` 373-398, `facade.py` 179-182 | ~32 | a set written by hand, or L2 or L4 picking it | the tally by class and the constant answer's score | request, digest |
 | `notes_chars` (shipped 0) with its ask and reply field | `panels.py` 650-667, `schemas.py`, `knobs.py` | ~30 | an L4 axis (`param_keys` of l1_critique) | the critique's written working | request (template slots, wire), digest |
-| `transcript_rounds` (shipped 0) | `panels.py` 257-268, 300-301, `knobs.py` | ~20 | an L4 axis of l1_generate and l1_critique | an earlier candidate's failed run | digest |
+| `transcript_rounds` (shipped 0) | `panels.py` 257-268, 300-301, `knobs.py` | ~20 | an L4 axis of l1_generate; a campaign's own setting on l1_critique | an earlier candidate's failed run | digest |
 | `escalation_ladder: l1_l2` | `knobs.py` 56 and its sentence | 2 | a campaign, L4: the ablation arm | one arm of the ablation | digest |
 
 ## C. Never proposed (the brief)
