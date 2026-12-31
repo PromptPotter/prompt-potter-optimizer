@@ -733,7 +733,7 @@ class Narration:
                 self._bench = None
             return None
         candidate = view.arm.label or None
-        who = "origin" if view.subject == "origin" else f"R{view.arm.round} selection"
+        who = "start" if view.subject == "origin" else f"R{view.arm.round} selection"
         self._bench = _BenchPass(view.arm.key, candidate, who, view.rows, [])
         label = f"{candidate} · bench pass" if candidate else "bench pass"
         return _Line("quiet", label, f"{who} · {view.rows} held-out rows", arm=view.arm.key)

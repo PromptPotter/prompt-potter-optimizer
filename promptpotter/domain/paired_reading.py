@@ -209,8 +209,9 @@ class PairMember(FrozenModel):
     @property
     def label(self) -> str:
         """Its arm's, as a sentence reading another against it names it."""
-        arm = self.address.arm
-        return "the adopted" if arm is None else arm.label
+        if (arm := self.address.arm) is not None:
+            return arm.label
+        return "the start" if self.address.pass_role is MeasurementRole.BENCH else "the adopted"
 
 
 class CellSetName(StrEnum):

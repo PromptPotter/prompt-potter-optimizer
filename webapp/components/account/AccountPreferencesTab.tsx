@@ -54,7 +54,7 @@ function StageViewSection() {
   return (
     <AccountSection
       title="Stage view"
-      lede="For showing a run across a room, on a phone or a TV: a full screen that follows the run your account follows, with its state, its rounds and the lift over the origin its final test read."
+      lede="For showing a run across a room, on a phone or a TV: a full screen that follows the run your account follows, with its state, its rounds and the lift over the start its final test read."
       aside={
         <a
           className="note-empty-link"
