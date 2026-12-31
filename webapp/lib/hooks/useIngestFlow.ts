@@ -47,16 +47,14 @@ export type CheckinSubject = string | null;
 export type DraftEdit = DraftPatch | ((served: DraftCampaignWire) => DraftPatch);
 export const NEW_CHECKIN = "";
 
-const ANY_GOAL: RunGoal = { right: 1, within_s: null, formula: null, wish: { counts: "price", more_right: null } };
-// What a person moved of the goal *held*. 100 % states no stop, over a dataset's own too; no seconds lift the time.
-type GoalEdit = Partial<Pick<RunGoal, "right" | "within_s" | "wish">>;
-const goalPatch = ({ right, within_s, wish }: GoalEdit, held: RunGoal | null): DraftPatch => ({
+// Shown before a draft holds one.
+const ANY_GOAL: RunGoal = { right: 1, within_s: null, then: "price", more_right: null };
+type GoalEdit = Partial<RunGoal>;
+// What a person moved of the goal *held*: a number nobody set is nothing to clear.
+const goalPatch = (edit: GoalEdit, held: RunGoal | null): DraftPatch => ({
   config: {
-    ...(right === undefined ? {} : { optimization: { halt_at_fitness: right === 1 ? "unbounded" : right } }),
-    // A number nobody set is nothing to clear.
-    ...(wish === undefined ? {} : { wish: held?.wish.more_right === wish.more_right ? { counts: wish.counts } : wish }),
+    goal: Object.fromEntries(Object.entries(edit).filter(([key, to]) => held?.[key as keyof RunGoal] !== to)),
   },
-  ...(within_s === undefined ? {} : { within_s: Number(within_s) }),
 });
 
 // A JSON body carries bytes base64 (`draft_edit.py::UploadedFile`).

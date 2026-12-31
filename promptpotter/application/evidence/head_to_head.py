@@ -35,6 +35,7 @@ from promptpotter.domain.cycle_state import LAUNCH_CLOCKS, LINE_SPEND
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.paired_reading import Measurand, MeasuredLift, ReadingState, ReadPair
 from promptpotter.domain.records.partition import PartitionRecord
+from promptpotter.domain.round_ending import RunGoal
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend import MONEY_AXES, Budget
 from promptpotter.domain.spend_rows import MeteredSpend
@@ -92,7 +93,7 @@ class GuardDifference(StrEnum):
     RULER_VERSION = "ruler_version"
     BUDGET = "budget"
     BENCH_TRIGGER = "bench_trigger"
-    HALT_AT_FITNESS = "halt_at_fitness"
+    GOAL = "goal"
     DEFAULTS = "defaults"
     OPTIMIZER_MODELS = "optimizer_models"
     HUMAN_INTERVENED = "human_intervened"
@@ -124,7 +125,7 @@ GUARD_DIFFERENCE_INFO: Worded[GuardDifference, str] = Worded(
             "the campaigns ran under different budgets, each less what its other branches spent, or determinism clamps"
         ),
         GuardDifference.BENCH_TRIGGER: "the campaigns graded their held-out rows at different moments",
-        GuardDifference.HALT_AT_FITNESS: "the campaigns halt at different fitnesses",
+        GuardDifference.GOAL: "the campaigns ran for different goals, so they stopped or picked by different rules",
         GuardDifference.DEFAULTS: (
             "the campaigns were declared over different code defaults, so a key neither set ran at different values"
         ),
@@ -217,7 +218,7 @@ class GuardMember(FrozenModel):
     run_seed: int | None
     draw: int | None
     bench_trigger: BenchTrigger
-    halt_at_fitness: float | None
+    goal: RunGoal
     # The two factors a comparison varies: the origin and treatment it reads as, its own or the root's it reads in
     # place of, whose seed and draw it holds.
     side: tuple[str, str]
@@ -267,7 +268,7 @@ def _searched_apart(members: Sequence[GuardMember], record: ReadCampaign | None)
         GuardDifference.RULER_VERSION: None in versions or _apart(versions),
         GuardDifference.BUDGET: _apart(budgets) or _apart([m.determinism for m in members]),
         GuardDifference.BENCH_TRIGGER: _apart([m.bench_trigger for m in members]),
-        GuardDifference.HALT_AT_FITNESS: _apart([m.halt_at_fitness for m in members]),
+        GuardDifference.GOAL: _apart([m.goal for m in members]),
         GuardDifference.DEFAULTS: _apart(defaults),
         GuardDifference.OPTIMIZER_MODELS: _apart([m.optimizer_models for m in members]),
         GuardDifference.HUMAN_INTERVENED: any(m.hands for m in members),
@@ -749,12 +750,9 @@ def _read(entry: HeadToHeadEntry, evaluator: Evaluator, record: ReadCampaign | N
         run_seed=declared.run_seed,
         draw=place.draw,
         bench_trigger=config.bench_trigger,
-        halt_at_fitness=config.optimization.halt_at_fitness,
-        # `wish`, what counts after right answers, is the campaign's own, so no treatment digest holds it.
-        side=(
-            place.root_content_hash,
-            " ".join([place.treatment.digest, *map(str, declared.model_dump(include={"wish"}).values())]),
-        ),
+        goal=config.goal,
+        # The goal is the campaign's own, so no treatment digest holds it.
+        side=(place.root_content_hash, f"{place.treatment.digest} {declared.goal}"),
         seen=tuple(seen for source in sources if (seen := _seen(stores, drawn, source)) is not None),
         target_models=frozenset() if stands_on is None else frozenset(stands_on.pipeline_params.models.values()),
     )

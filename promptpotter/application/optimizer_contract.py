@@ -17,7 +17,7 @@ from promptpotter.application.scoring.race_protocol import RoundRace
 from promptpotter.config.paths import PACKAGE_ROOT
 from promptpotter.domain.arms import ArmPosition, Concluded, Proposal, Proposed, Replied, ReplyItem, arm_end
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.campaign_config import ArmGateMode, Estimand, Knob, RunGoal
+from promptpotter.domain.campaign_config import ArmGateMode, Estimand, Knob
 from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.evaluator import PartText
 from promptpotter.domain.fitness_fold import ArmFold
@@ -38,7 +38,16 @@ from promptpotter.domain.pool import DemoPool, Pool, PoolEntry
 from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.round import InRunCells, OptimizerFact, Round
 from promptpotter.domain.round_audit import RoundAudit
-from promptpotter.domain.round_ending import ChoiceRule, Chosen, Decided, Reelection, RoundEnding, Taken, Wish, chosen
+from promptpotter.domain.round_ending import (
+    ChoiceRule,
+    Chosen,
+    Decided,
+    Reelection,
+    RoundEnding,
+    RunGoal,
+    Taken,
+    chosen,
+)
 from promptpotter.domain.scoring import CellSheet, GradedParts
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.stop import StopLoop
@@ -786,9 +795,9 @@ class MeasuredRound:
     coverage_floor: int
     # The part an arm's lead in right answers reads (`ManifestSelection.elects_on`).
     elects_on: str
-    # What counts after right answers, ``None`` in an L4 outer run; and what each arm took of it over the adopted, on
-    # the rows both answered, one no backend reported left out.
-    wish: Wish | None
+    # What the run is for, ``None`` in an L4 outer run; and what each arm took of what it names next over the adopted,
+    # on the rows both answered, one no backend reported left out.
+    goal: RunGoal | None
     taken: dict[ArmKey, Taken]
     cut: StopLoop | None
     # What a selector reads a pair of the round's rows under in decision scope.
@@ -812,7 +821,7 @@ class Selection:
     deciding_pair: PairedReading | None = None
     # The rule that set each other arm behind `leading` (`Election.behind`).
     behind: dict[ArmKey, ChoiceRule] = field(default_factory=dict)
-    # Each arm the run's wish refused, in words (`Election.refused`).
+    # Each arm the run's goal refused, in words (`Election.refused`).
     refused: dict[ArmKey, str] = field(default_factory=dict)
     # The admission its crown read at (`Election.crowned_at`); a selector whose crown reads at none names none.
     crowned_at: float | None = None
@@ -891,7 +900,7 @@ class Eliminator(NodeMember, Protocol):
 class Selector(NodeMember, Protocol):
     def elects_on(self, _selected: SelectedOptimizer, _graded: GradedParts) -> str | None:
         """The campaign part, by name, ``select`` elects on: a knob's (`ElectsOnKnobs`), or the part *graded* gives the
-        role it pairs on; ``None`` is the run's lead in right answers (`campaign_config.py::lead_part`)."""
+        role it pairs on; ``None`` is the run's lead in right answers (`RunGoal.lead`)."""
         return None
 
     def adopted_cells(self, _ctx: NodeContext, panel: RoundSamples, _rows: Mapping[ArmKey, CellSheet]) -> list[Sample]:
@@ -931,19 +940,19 @@ class RankedWinner(Replayed, kind="ranked_winner"):
     elects_on: str
     # Whether an arm is read on its cells of the line's earlier rounds too.
     whole_line: bool
-    wish: Wish | None
+    goal: RunGoal | None
     taken: dict[ArmKey, Taken]
 
     def decide(self, rows: Mapping[ArmKey, CellSheet], on: StateSlice | None) -> Chosen:
         """`round_ending.py::chosen` over each arm's level less the incumbent's. Where no incumbent stands the best is
-        crowned over no one, and the wish speaks between equals alone; one no cell reads crowns none."""
+        crowned over no one, and what it takes speaks between equals alone; one no cell reads crowns none."""
         cells = on.keys if isinstance(on, RankedCells) else None
         read = {key: at for key in rows if (at := ranked_level(self.elects_on, rows[key], cells)) is not None}
         bar = None if self.incumbent is None else read.get(self.incumbent)
         leads = {key: read[key] - (bar or 0.0) for key in self.arms if key in read}
         if bar is not None:
-            return chosen(leads, self.wish, self.taken, ranks="ranking")
-        tied = None if self.wish is None else self.wish.model_copy(update={"more_right": None})
+            return chosen(leads, self.goal, self.taken, ranks="ranking")
+        tied = None if self.goal is None else self.goal.model_copy(update={"more_right": None})
         out = chosen(leads, tied, self.taken, ranks="ranking")
         return out._replace(crowned=self.incumbent is None and out.leading is not None)
 
@@ -993,7 +1002,7 @@ class RankingSelector(Selector, Protocol):
             incumbent=incumbent if ranking.incumbent_stands else None,
             elects_on=measured.elects_on,
             whole_line=ranking.whole_line,
-            wish=measured.wish,
+            goal=measured.goal,
             taken=measured.taken,
         )
         rows = {key: read.rows for key, read in measured.filed.items()}

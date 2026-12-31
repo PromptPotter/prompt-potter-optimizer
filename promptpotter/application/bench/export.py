@@ -12,7 +12,6 @@ from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.arms import Measuring
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
-from promptpotter.domain.campaign_config import RunGoal
 from promptpotter.domain.change import changed_from
 from promptpotter.domain.cycle_line import RecordClasses
 from promptpotter.domain.cycle_paths import CycleHop
@@ -78,7 +77,7 @@ def best_prompt(stores: Stores, at: CampaignCycle, *, alone: bool = False) -> st
     else:
         of, why = "of" if level.unit == "rate" else "over", "that chose it" if number else "it started on"
         said.append(f"{fold.graded_parts.fitness} {level.point} {of} the {fold.total} rows {why}")
-        if (goal := RunGoal.of((res := resolved(stores, at)).cycle.config)).within_s is not None:
+        if (goal := (res := resolved(stores, at)).cycle.config.goal).within_s is not None:
             slots = drawn_bank(stores, drawn_partition(stores.campaigns, at.hop)).position_of
             if (closed := closed_round(stores, at.hop, number, res.evaluator, moment=None)) is not None:
                 said.append(goal.met(closed.rows(close.election.ended_on), slots))

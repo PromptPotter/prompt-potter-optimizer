@@ -7,8 +7,8 @@ from collections.abc import Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
+from promptpotter.application.scoring.formula.compiler import compile_expression
 from promptpotter.domain.account_words import refusal_words
-from promptpotter.domain.campaign_config import RunGoal
 from promptpotter.domain.paired_reading import ReadPair
 from promptpotter.domain.phases import (
     ERROR_CATEGORY_INFO,
@@ -38,7 +38,7 @@ from promptpotter.shared.statistics import anytime_level_lower
 if TYPE_CHECKING:
     from promptpotter.domain.campaign_config import CampaignConfig, GateMode
     from promptpotter.domain.round import Round
-    from promptpotter.domain.scoring import CellSheet, RoleWord
+    from promptpotter.domain.scoring import CellSheet
 
 
 RUN_STOPS = (StopLoop, SendRefusedError)
@@ -186,20 +186,17 @@ _CEILING_ALPHA = 0.025
 def ceiling_floor(rounds: Sequence[Round], config: CampaignConfig) -> tuple[float | None, int]:
     """The adopted pick's level at its one-sided anytime-valid lower bound (``_CEILING_ALPHA``), pooled over
     its own cells on the rounds that re-read it after its crowning: draws the line had not read, so no
-    selection rode them; the composite's under an answer time. ``None`` before a re-read; beside it, the cells."""
-    pick, timed = declared_selection(rounds), RunGoal.of(config).within_s is not None
-    role: RoleWord = "composite" if timed else "fitness"
-    assert pick.election.selected is not None
-    reread = [
-        v for rr in rounds if rr.round > pick.round for v in rr.rows(pick.election.selected).column(role).values()
-    ]
+    selection rode them; read as the pick is, on the goal's lead. ``None`` before a re-read; beside it, the cells."""
+    pick, lead = declared_selection(rounds), config.goal.lead(config.graded_parts.fitness)
+    selected = pick.election.selected
+    assert selected is not None
+    read = compile_expression(lead, source="goal's lead").cells
+    reread = [v for rr in rounds if rr.round > pick.round for v in read(rr.rows(selected)).values()]
     return anytime_level_lower(sum(reread), len(reread), _CEILING_ALPHA), len(reread)
 
 
 def standing_tripped(rounds: Sequence[Round], config: CampaignConfig) -> StopReason | None:
     """Whether the last of *rounds* is the last, by the `ceiling_floor`, valid at whichever round it is looked at; no
-    re-read, no stop."""
-    if (target := config.optimization.halt_at_fitness) is None:
-        return None
+    re-read, no stop, and none at a goal of 1, which no lower bound reaches."""
     floor, _ = ceiling_floor(rounds, config)
-    return StopReason.TARGET_HIT if floor is not None and floor >= target else None
+    return StopReason.TARGET_HIT if floor is not None and floor >= config.goal.right else None

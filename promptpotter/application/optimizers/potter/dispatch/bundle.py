@@ -134,7 +134,7 @@ class StandOn(NamedTuple):
 
 
 def reelection_roster(rounds: Sequence[Round]) -> dict[str, RoundArm]:
-    """By label, every arm the ELECTIONS panel lists but those the run's wish refused, the one the line stands on now
+    """By label, every arm the ELECTIONS panel lists but those the run's goal refused, the one the line stands on now
     included."""
     roster: dict[ArmKey, tuple[str, RoundArm]] = {}
     for row in election_table_rows(rounds):

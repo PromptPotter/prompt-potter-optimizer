@@ -251,7 +251,7 @@ class ElectionKnobs(StrictModel):
             "pick did not beat it (a neutral move; the line's own parent "
             "is unread on the draw, so the line may step onto a child its parent beats). "
             "``leading``: its leader whatever it read (comma selection). ``crowned``: the line's "
-            "parent it held (plus selection). None moves to an arm the run's wish refused."
+            "parent it held (plus selection). None moves to an arm the run's goal refused."
         )
     )
 

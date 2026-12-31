@@ -23,7 +23,7 @@ from promptpotter.application.optimizer_manifest import checkin_manifest
 from promptpotter.application.pipeline_resolve import Resolution, ServedPipeline, draft_source
 from promptpotter.application.scoring.formula.matchers import functions_said
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.campaign_config import CampaignConfig, timed_text
+from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import (
     CheckinQuestion,
     DraftFile,
@@ -150,9 +150,9 @@ def _grading_block(pipeline: Resolution) -> str:
         "whose proposed_value is one formula per answer, from 0 to 1, and whose evidence is one plain sentence of what "
         f"it rewards, quoting who asked. `evaluator.{fitness}` is how right the answer is, now "
         f"`{_graded_by(config, fitness)}`; `evaluator.{worth}` is what it is worth once its length or time counts "
-        f"too, now `{_graded_by(config, worth)}`, and may name `{fitness}`. A round's winner is picked by right answers, "
-        f"{config.wish.said}; `evaluator.{worth}` counts there only as a wish for answers within some seconds, which is "
-        f"`{timed_text(fitness, 3)}`, its own seconds for the 3. Write any other in these words "
+        f"too, now `{_graded_by(config, worth)}`, and may name `{fitness}`. A round's winner is picked by the run's goal, "
+        f"now {config.goal.said}; a wish for answers within some seconds is a finding on `goal.within_s`, its "
+        "proposed_value the seconds alone. Write any other in these words "
         "alone, + - * /, comparisons and `a if test else b`, a quoted text only as a function's argument. One that names "
         "no weight gets a small one, which its evidence says. Where they cannot say the wish, propose no formula: say so "
         "in 'assessment', with the nearest they can say.\n" + "\n".join(f"- {word}" for word in words)

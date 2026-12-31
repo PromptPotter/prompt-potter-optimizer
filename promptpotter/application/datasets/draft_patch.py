@@ -18,7 +18,7 @@ from promptpotter.application.pipeline_resolve import (
 from promptpotter.application.scoring.sample_measurement import newest_channels
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.bench import partition_bank, upload_bench
-from promptpotter.domain.campaign_config import CAMPAIGN_RULE, RunGoal, timed_text
+from promptpotter.domain.campaign_config import CAMPAIGN_RULE
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, OriginResolution, UploadBasis
 from promptpotter.domain.draft_edit import START_RULE, EditDraftPatch, NodeOutputEdit, StartAsked, StartPatch
 from promptpotter.domain.layer_fold import Layer, fold_layers
@@ -78,8 +78,6 @@ async def patched_draft(
     was = draft_pipeline(stores, draft, held)
     config = draft.patch(**changes).config
     sent = {} if patch.config is None else dict(patch.config.stated)
-    if timed := _timed(stores, draft.slug, was, patch.within_s):
-        sent["evaluator"] = {**_block(sent.get("evaluator")), **timed}
     if sent or patch.config is not None:
         provenance |= _operator_laid(sent)
         source = draft_source(stores, draft)
@@ -113,8 +111,11 @@ async def patched_draft(
         if sent.keys() & {"evaluator", "optimization"}:
             # Proven here, so a map no cell could be graded by, or a knob's text it cannot read, is refused, never stored.
             laid.proven_evaluator()
-        if "wish" in sent and (why := _unasked(stores, draft.slug, laid, laid.cycle.config.wish.counts)):
-            raise OperatorInputError(f"patch.config.wish: {why}.")
+        goal, stated = laid.cycle.config.goal, _block(sent.get("goal"))
+        if stated.get("within_s") and (why := _unasked(stores, draft.slug, laid, "time")):
+            raise OperatorInputError(f"patch.config.goal.within_s: {why}.")
+        if stated.keys() & {"then", "more_right"} and (why := _unasked(stores, draft.slug, laid, goal.then)):
+            raise OperatorInputError(f"patch.config.goal.then: {why}.")
         changes["config"] = _locks_follow_schema(config, was, laid)
     if (task := _task(draft, patch)) is not None:
         changes["raw_task_description"] = task
@@ -150,24 +151,6 @@ def _unasked(stores: Stores, dataset: str, run: Resolution, counts: Literal["pri
     if not newest or any(channel in row for row in newest):
         return None
     return f"{run.connector.name} reports no answer {counts}, so none can be scored"
-
-
-def _timed(stores: Stores, dataset: str, was: Resolution, within_s: float | None) -> dict[str, str | None]:
-    """The composite an answer time lays (`RunGoal`), cleared at 0; refused where none could be asked or read."""
-    goal, parts = RunGoal.of(was.cycle.config), was.cycle.config.graded_parts
-    if within_s is None or (within_s == 0 and goal.within_s is None):
-        return {}
-    if goal.formula is not None:
-        why = f"this campaign's own formula stands, `{goal.formula}`"
-    elif parts.composite == parts.fitness:
-        why = f"this campaign ranks on `{parts.fitness}` itself (`graded_parts.composite`), so no part can hold a time"
-    elif not within_s:
-        return {parts.composite: None}
-    elif (unasked := _unasked(stores, dataset, was, "time")) is not None:
-        why = unasked
-    else:
-        return {parts.composite: timed_text(parts.fitness, within_s)}
-    raise OperatorInputError(f"patch.within_s: {why}.")
 
 
 def _task(draft: DraftFile, patch: EditDraftPatch) -> str | None:

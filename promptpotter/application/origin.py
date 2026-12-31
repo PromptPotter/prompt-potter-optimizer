@@ -18,7 +18,6 @@ from promptpotter.application.scoring.walk import filed_entry
 from promptpotter.application.session import Session
 from promptpotter.domain.arms import ArmPosition, Concluded, Proposed
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.campaign_config import RunGoal
 from promptpotter.domain.cycle_config import CycleConfig
 from promptpotter.domain.cycle_paths import CycleHop
 from promptpotter.domain.cycle_state import CycleState
@@ -30,7 +29,7 @@ from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
 from promptpotter.domain.records.decision import OriginGatePass, decision
 from promptpotter.domain.results_health import health_reading, origin_said
 from promptpotter.domain.round import Round
-from promptpotter.domain.round_ending import RoundEnding
+from promptpotter.domain.round_ending import RoundEnding, RunGoal
 from promptpotter.domain.scoring import CellSheet, GradedParts
 from promptpotter.domain.spend import MeterAmount
 from promptpotter.domain.stop import StopLoop
@@ -122,7 +121,7 @@ async def origin_gate(ctx: RoundContext, result: Round, cut: StopLoop | None) ->
             raise cut or StopLoop(halt, detail=" ".join(words))
         append_record(decision(OriginGatePass(by="resume"), "proceed", node=None, round=ctx.round_num))
     if cut is None and session.run_budget().rounds != 0:
-        _refuse_unweighed(session, RunGoal.of(config), result.results)
+        _refuse_unweighed(session, config.goal, result.results)
     # Approved: what its held-out passes still cost, set aside under its ceiling, and the bench declared. A trigger that
     # sends them has sent the origin's; `manual` sends neither, and sets aside what both cost at the origin's own price.
     aside: MeterAmount | None = None
@@ -139,16 +138,16 @@ async def origin_gate(ctx: RoundContext, result: Round, cut: StopLoop | None) ->
 
 
 def _refuse_unweighed(session: Session, goal: RunGoal, start: CellSheet) -> None:
-    """A wish's number on a backend none of whose answers to the *start* say what it counts: every round would crown no
-    one (`round_ending.py::chosen`), so none is paid for."""
-    wish, connector = goal.wish, session.backend_client.connector
-    if wish.more_right is None or connector.self_optimization or not any(map(start.scored, start)):
+    """A goal's `more_right` on a backend none of whose answers to the *start* say what it counts: every round would
+    crown no one (`round_ending.py::chosen`), so none is paid for."""
+    connector = session.backend_client.connector
+    if goal.more_right is None or connector.self_optimization or not any(map(start.scored, start)):
         return
     if goal.taken(start, start) is None:
-        instead = " or counts time (`config.wish.counts=time`)" if wish.counts == "price" else ""
-        said = f"weighs right answers against their {wish.counts}, and {connector.name} reported none on the start"
+        instead = " or counts time (`config.goal.then=time`)" if goal.then == "price" else ""
+        said = f"weighs right answers against their {goal.then}, and {connector.name} reported none on the start"
         said += ": no round could crown a prompt, so none was paid for. Start a campaign that leaves the number out"
-        raise OperatorInputError(f"`config.wish.more_right` {said}{instead}.", code="campaign_config_invalid")
+        raise OperatorInputError(f"`config.goal.more_right` {said}{instead}.", code="campaign_config_invalid")
 
 
 def origin_gate_passed(session: Session, round_num: int) -> bool:

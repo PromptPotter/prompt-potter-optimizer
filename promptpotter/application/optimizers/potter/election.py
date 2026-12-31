@@ -10,7 +10,7 @@ from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.paired_reading import PairedReading, ReadingState
 from promptpotter.domain.records.decision import ReplayContext, Replayed
 from promptpotter.domain.round import Round
-from promptpotter.domain.round_ending import Chosen, Decided, RoundEnding, Taken, Wish, chosen
+from promptpotter.domain.round_ending import Chosen, Decided, RoundEnding, RunGoal, Taken, chosen
 from promptpotter.domain.scoring import ScoringFormulaError
 
 # What a text reads of each subject over the adopted, by arm: absent where it reads none.
@@ -25,7 +25,7 @@ class RoundWinner(Replayed, kind="round_winner"):
     crown: str
     admission: float
     elects_on: str
-    wish: Wish | None
+    goal: RunGoal | None
     taken: dict[ArmKey, Taken]
     next_parent: NextParent
     # Names which of the round's banked arms the adopted pick's re-read was; its rows are the close's.
@@ -69,13 +69,13 @@ class RoundWinner(Replayed, kind="round_winner"):
     ) -> tuple[Decided, Chosen]:
         """`round_ending.py::chosen` over each arm's lift on `elects_on`, the crown also held to its own text. A round
         crowning none moves on to its leader where ``next_parent`` lets the line move to it uncrowned, never to one the
-        wish refused; else it holds: the line stays on its parent. One its race cut (*arms*) stays in the crown's field
+        goal refused; else it holds: the line stays on its parent. One its race cut (*arms*) stays in the crown's field
         and never leads."""
         lifts = read(f"lift({self.elects_on}, over=adopted)")
         clears = None if self.crown == ANY_GAIN else read(self.crown)
         leads = {k: at for k in subjects if (at := lifts.get(k)) is not None and is_leader_eligible(arms[k])}
         passes = None if clears is None else {key: bool(clears.get(key)) for key in leads}
-        won = chosen(leads, self.wish, self.taken, ranks="lift", passes=passes, cells=subjects)
+        won = chosen(leads, self.goal, self.taken, ranks="lift", passes=passes, cells=subjects)
         if won.crowned:
             return RoundEnding.CROWNED, won
         match self.next_parent:
@@ -122,7 +122,7 @@ def elect_on_pairings(ctx: NodeContext, measured: MeasuredRound) -> Selection:
         crown=knobs.crown,
         admission=knobs.admission,
         elects_on=measured.elects_on,
-        wish=measured.wish,
+        goal=measured.goal,
         taken=measured.taken,
         next_parent=knobs.next_parent,
         adopted=measured.adopted.key,

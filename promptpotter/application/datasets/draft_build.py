@@ -25,7 +25,7 @@ from promptpotter.application.scoring.formula.compiler import own_parts
 from promptpotter.application.scoring.formula.matchers import FIELD_SHARE, FIELD_VERDICTS, fitting_texts
 from promptpotter.connectors import upload_choices
 from promptpotter.domain.bank import Bank
-from promptpotter.domain.campaign_config import CampaignConfig, OptimizationConfig, RunGoal
+from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.checkin_draft import (
     DatasetBasis,
     DraftFile,
@@ -44,6 +44,7 @@ from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
 from promptpotter.domain.pipeline_overlay import SteerVerdict
 from promptpotter.domain.pipeline_schema import NodeRole, Setting, number_row
 from promptpotter.domain.refusal import Refusal
+from promptpotter.domain.round_ending import RunGoal
 from promptpotter.domain.scoring import RoleWord, ScoringFormulaError
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.domain.spend import CAP_AXIS_INFO, HOST, MONEY_AXES, SPEND_KIND_LABELS, Budget, key_provider, key_said
@@ -323,7 +324,7 @@ def draft_wire(stores: Stores, draft: DraftFile, served: ServedPipeline) -> Draf
         draft_id=draft.draft_id,
         held=draft,
         config=config,
-        goal=None if source.connector.self_optimization else RunGoal.of(config),
+        goal=None if source.connector.self_optimization else config.goal,
         pipeline=resolve_pipeline_for_draft(stores, draft, pipeline),
         answer_terms_size=len(draft.answer_terms),
         files=[HeldFile(**file.model_dump(include=set(HeldFile.model_fields))) for file in draft.files],
@@ -449,12 +450,7 @@ def setup_rows(
         column("ground_truth", "Target column", draft.column_ground_truth),
         _row("fixed_answers", asked, fixed, options=["true", "false"], description=said),
     ]
-    said = "Stop once the adopted prompt, measured again, surely reaches this; blank never stops on fitness."
-    at, halt = "config.optimization.halt_at_fitness", config.optimization.halt_at_fitness
-    campaign: list[SetupRow | SetupGroup] = [
-        _row(at, "Halt at fitness", halt, off=OptimizationConfig, description=said),
-        paid_by,
-    ]
+    campaign: list[SetupRow | SetupGroup] = [paid_by]
     if isinstance(draft.basis, UploadBasis):
         said = "The search never reads them. The run asks them of its start prompt and its winner, out of its budget."
         at, split = "config.dataset_split.bench", config.dataset_split

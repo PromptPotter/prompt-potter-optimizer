@@ -18,7 +18,6 @@ from promptpotter.application.session import Session
 from promptpotter.config.paths import short_form
 from promptpotter.domain.arms import Concluded
 from promptpotter.domain.campaign import CampaignCycle, Compare, ceiling_meter
-from promptpotter.domain.campaign_config import RunGoal
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_state import CycleState
 from promptpotter.domain.money_text import budget_text
@@ -87,7 +86,7 @@ def launch_header(session: Session) -> list[str]:
     connector is never dialled, so no URL is claimed for it."""
     connector, steps = session.backend_client.connector, list(session.pipeline_params.steps or [])
     wire = "no wire" if connector.execution == "in_process" else session.backend_client.base_url
-    chain, goal = session.bound_resolution.chain, RunGoal.of(session.bound_resolution.cycle.config)
+    chain, goal = session.bound_resolution.chain, session.bound_resolution.cycle.config.goal
     prompts, params = {n.name: n.open_prompt_fields for n in chain.prompt_nodes()}, chain.node_param_keys()
     moves = {n.name: [*prompts.get(n.name, ()), *sorted(params.get(n.name, ()))] for n in chain.declared_nodes}
     nodes = f"{len(steps)} node{'s' if len(steps) != 1 else ''}" + (f" ({', '.join(steps)})" if steps else "")

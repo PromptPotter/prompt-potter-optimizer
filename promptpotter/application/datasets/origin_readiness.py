@@ -44,6 +44,9 @@ CHECKLIST_FIELDS: dict[str, ChecklistField] = {
     "fixed_answers": ChecklistField(
         ("fixed_answers",), SetupStep.DATA, "Every answer is one of a fixed set: “{}”", by_rows=True
     ),
+    "goal.within_s": ChecklistField(
+        ("config", "goal", "within_s"), SetupStep.SCORING, "Aim for an answer within {} s", by_rows=True
+    ),
     "task_description": ChecklistField(("raw_task_description",), None, "Set the task: “{}”"),
 }
 _EVALUATOR_PART = re.compile(r"evaluator\.(?P<part>.+)")

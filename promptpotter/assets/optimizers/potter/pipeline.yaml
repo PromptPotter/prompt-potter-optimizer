@@ -107,7 +107,7 @@ nodes:
       epsilon_floor: 0.1
       stops_on: p_best
       row_choice: informative
-  # The next parent: the arm the run's wish puts first (`round_ending.py::chosen`) of those `crown`
+  # The next parent: the arm the run's goal puts first (`round_ending.py::chosen`) of those `crown`
   # reads true for, else the round's leader where the adopted did not beat it.
   paired_election:
     member: paired_election

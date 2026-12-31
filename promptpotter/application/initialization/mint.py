@@ -656,9 +656,9 @@ def root_plans(
             begins = (start, stood) if source is None else (source.start, source.runs)
             held = Optimize() if source is None else source.at.campaign.declaration.purpose
             purpose = root_purpose(stores, campaign_name, held, compared=compared)
-            if isinstance(purpose, Compare) and config.optimization.halt_at_fitness is not None:
+            if isinstance(purpose, Compare) and config.goal.right < 1:
                 raise ConflictError(
-                    "a compared root stops on its budget, never on a fitness: drop the halt fitness",
+                    "a compared root stops on its budget, never on a share right: leave `config.goal.right` at 1",
                     code="arm_halt_refused",
                 )
             plan = resolve_cycle_plan(armed, config, purpose, *begins, typed=(root, press))

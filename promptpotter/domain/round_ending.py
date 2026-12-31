@@ -1,12 +1,16 @@
 import math
 from collections.abc import Collection, Mapping
 from enum import StrEnum
+from statistics import fmean
 from typing import Annotated, Literal, NamedTuple, assert_never, get_args
 
 from pydantic import Field
 
+from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.cycle_paths import ArmKey
+from promptpotter.domain.fitness_fold import cell_channels_of
 from promptpotter.domain.paired_reading import PairedReading, ReadingState, ReadingStateKind
+from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.shared.identity import Principal
 from promptpotter.shared.worded import Worded, Wording
@@ -58,21 +62,6 @@ CHOICE_RULE_WORDS: Worded[ChoiceRule, str] = Worded(
 assert CHOICE_RULE_WORDS.keys() == set(get_args(ChoiceRule))
 
 
-class Wish(FrozenModel):
-    """The one thing that counts after right answers."""
-
-    counts: Literal["price", "time"] = Field(description="What counts after right answers: the price, or the time.")
-    more_right: Annotated[float, Field(gt=0, le=100)] | None = Field(
-        None, description="Twice of it only for this many more right in 100; null: it speaks between equals alone."
-    )
-
-    @property
-    def said(self) -> str:
-        if self.more_right is None:
-            return "then the cheaper" if self.counts == "price" else "then the faster"
-        return f"twice the {self.counts} only for {self.more_right:g} more right in 100"
-
-
 class Taken(FrozenModel):
     """What an arm took, in USD or seconds, and what the prompt in hand did, on the rows both answered."""
 
@@ -92,6 +81,63 @@ class Taken(FrozenModel):
         return f"{self.arm / self.in_hand:.2g} times the {counts}" if self.in_hand else f"a {counts} where it had none"
 
 
+class RunGoal(FrozenModel):
+    """What a run is for: the pick, the stop and the export read it here."""
+
+    right: float = Field(
+        gt=0,
+        le=1,
+        description="The share right it aims for. The run stops `target_hit` once its winner, measured again after it "
+        "won, reaches this at its lower bound, which never reaches 1: there the budget ends it. A comparison's root "
+        "aims for 1, since only its record's rule stops it.",
+    )
+    within_s: Annotated[float, Field(gt=0, le=3600, multiple_of=0.1)] | None = Field(
+        None, description="The seconds an answer keeps its full score, 3/4 of it at twice; null: any."
+    )
+    then: Literal["price", "time"] = Field(description="What decides between prompts as right.")
+    more_right: Annotated[float, Field(gt=0, le=100)] | None = Field(
+        None, description="Twice of it only for this many more right in 100; null: it speaks between equals alone."
+    )
+
+    def lead(self, fitness: str) -> str:
+        """The text a lead in right answers reads off the *fitness* part: right, and in time where there is one, never
+        under half, so no slow right answer falls to a wrong one."""
+        return fitness if self.within_s is None else f"{fitness} * keep(latency, 0.5, {self.within_s:g})"
+
+    def taken(self, arm: CellSheet, in_hand: CellSheet) -> Taken | None:
+        """What *arm* took of what the goal names next beside the prompt in hand, a cell's mean over the rows both
+        answered; ``None`` where no such row reports it. A time under the answer time counts as that."""
+        channel, floor = ("cost", 0.0) if self.then == "price" else ("latency", self.within_s or 0.0)
+        own, other = (
+            {
+                key: max(amount, floor)
+                for key, cell in sheet.by_key().items()
+                if sheet.scored(cell) and (amount := cell_channels_of(cell.facts, cell.grade).get(channel)) is not None
+            }
+            for sheet in (arm, in_hand)
+        )
+        both = own.keys() & other.keys()
+        return Taken(arm=fmean(own[k] for k in both), in_hand=fmean(other[k] for k in both)) if both else None
+
+    @property
+    def next_said(self) -> str:
+        if self.more_right is None:
+            return "then the cheaper" if self.then == "price" else "then the faster"
+        return f"twice the {self.then} only for {self.more_right:g} more right in 100"
+
+    @property
+    def said(self) -> str:
+        speed = "any speed" if self.within_s is None else f"within {self.within_s:g} s"
+        return f"{self.right * 100:g} % right, {speed}, {self.next_said}"
+
+    def met(self, rows: CellSheet, position_of: Mapping[str, int]) -> str:
+        """Which of *rows* kept the answer time, each as it was measured; one that carries no time is not counted."""
+        took = {position_of[k]: s for k, cell in rows.by_key().items() if (s := cell.facts.cost_s) is not None}
+        late = [f"{sample_tag(k)} ({s:.1f} s)" for k, s in sorted(took.items()) if self.within_s and s > self.within_s]
+        kept = f"goal {self.said}: {len(took) - len(late)} of {len(took)} rows in time"
+        return f"{kept}, late: {', '.join(late)}" if late else kept
+
+
 class Chosen(NamedTuple):
     """The arm a round's election reads off, whether it is crowned, and whether the line may step onto it."""
 
@@ -100,13 +146,13 @@ class Chosen(NamedTuple):
     stands: bool
     # The rule that set each other arm behind `leading`.
     behind: dict[ArmKey, ChoiceRule]
-    # Each arm no worse than the prompt in hand that the wish refused, in words.
+    # Each arm no worse than the prompt in hand that the goal refused, in words.
     refused: dict[ArmKey, str]
 
 
 def chosen(
     leads: Mapping[ArmKey, float],
-    wish: Wish | None,
+    goal: RunGoal | None,
     taken: Mapping[ArmKey, Taken],
     *,
     ranks: Literal["lift", "ranking"],
@@ -114,10 +160,10 @@ def chosen(
     cells: Mapping[ArmKey, float] | None = None,
 ) -> Chosen:
     """THE rule which prompt wins, over each arm's lead in right answers on the prompt in hand (*leads*, in walk
-    order). An arm is worth its lead less what *wish* charges each doubling of what it takes; the most worth leads,
+    order). An arm is worth its lead less what *goal* charges each doubling of what it takes; the most worth leads,
     then the cheaper (or faster), then the wider read. It is crowned where lead and worth are above 0 (and *passes*
-    holds), and the line may step onto it where neither is below. A wish without a number charges nothing."""
-    per_doubling = 0.0 if wish is None or wish.more_right is None else wish.more_right / 100
+    holds), and the line may step onto it where neither is below. A goal without `more_right` charges nothing."""
+    per_doubling = 0.0 if goal is None or goal.more_right is None else goal.more_right / 100
     # What no backend reported loses each tie and, under a number, is worth nothing.
     more = {key: taken[key].doublings if key in taken else math.inf for key in leads}
     worth = {key: lead - per_doubling * more[key] if per_doubling else lead for key, lead in leads.items()}
@@ -129,16 +175,16 @@ def chosen(
     if per_doubling:
         by["stands"] = stands
     by["worth" if per_doubling else ranks] = worth
-    if wish is not None:
-        by[wish.counts] = {key: -at for key, at in more.items()}
+    if goal is not None:
+        by[goal.then] = {key: -at for key, at in more.items()}
     if cells is not None:
         by["cells"] = cells
     leading, behind = foremost(leads, by)
     refused = {
         key: ("more right, but " if lead > 0 else "no more right, and ")
-        + (f"too dear: {taken[key].said(wish.counts)}" if key in taken else f"its {wish.counts} is not known")
+        + (f"too dear: {taken[key].said(goal.then)}" if key in taken else f"its {goal.then} is not known")
         for key, lead in leads.items()
-        if wish is not None and per_doubling and lead >= 0 and (worth[key] < 0 or worth[key] == 0 < lead)
+        if goal is not None and per_doubling and lead >= 0 and (worth[key] < 0 or worth[key] == 0 < lead)
     }
     if leading is None:
         return Chosen(None, False, False, behind, refused)
@@ -231,7 +277,7 @@ ROUND_ADVANCE_INFO: Worded[RoundAdvance, Wording] = Worded(
         RoundAdvance.TOO_DEAR: Wording(
             "too dear",
             "An arm got no fewer right, and what it takes, or that this is not known, ruled it out under the run's "
-            "wish: the line stands on its parent.",
+            "goal: the line stands on its parent.",
         ),
         RoundAdvance.UNREAD: Wording(
             "unread",
@@ -247,7 +293,7 @@ def round_advance(
     ending: RoundEnding, crown: PairedReading, crowned_at: float | None, *, refused: bool
 ) -> RoundAdvance:
     """Only *crown* (the crowned arm over the adopted, on the round's draw: `Election.crown`) advances the line; a held
-    round whose wish *refused* an arm says so.
+    round whose goal *refused* an arm says so.
     A crown read at a confidence (*crowned_at*) is the advance, never read on a second bound; a point crown and a
     selector whose crown reads at none are separated where the interval clears."""
     if ending is RoundEnding.ADOPTED:

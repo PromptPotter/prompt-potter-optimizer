@@ -39,7 +39,6 @@ from promptpotter.domain.campaign_config import (
     CampaignConfig,
     DeterminismClamp,
     OptimizationConfig,
-    lead_part,
 )
 from promptpotter.domain.evaluator import PartText
 from promptpotter.domain.layer_fold import leaves
@@ -391,8 +390,8 @@ class ManifestSelection:
         return self.plan.selector
 
     def elects_on(self, config: CampaignConfig) -> str:
-        """The part of *config*, by name, its selector elects on."""
-        return self.selector.elects_on(self, config.graded_parts) or lead_part(config)
+        """The part of *config*, by name, its selector elects on, else its goal's lead."""
+        return self.selector.elects_on(self, config.graded_parts) or config.goal.lead(config.graded_parts.fitness)
 
     @property
     def admission(self) -> float | None:

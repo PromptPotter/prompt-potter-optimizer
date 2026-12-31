@@ -48,18 +48,18 @@ uncrowned leader, or held, the line staying on its parent. **Every arm is read a
 (`run_standing.py::declared_selection`, the last crown), never the line's parent, which only the
 proposer mutates: a step onto an uncrowned leader never lowers the bar a crown must clear. Potter's
 `paired_election` `next_parent` picks between the last two: `not_lost` (the default) steps onto the
-round's leader unless the adopted beat it or the run's wish refused it; each round reads a fresh draw from one row population,
+round's leader unless the adopted beat it or the run's goal refused it; each round reads a fresh draw from one row population,
 so expected paired lifts telescope (the paired-lift ladder, `run_standing.py::lift_levels`, which
 every decider past the election ranks on) while single readings need not order: the line may stand on
 a child its own parent beats, while the pick stays the last crown;
-`leading` always steps onto a leader the wish did not refuse (comma selection); `crowned` keeps the parent (plus
+`leading` always steps onto a leader the goal did not refuse (comma selection); `crowned` keeps the parent (plus
 selection). `RoundWinner` replays `[ending, leading]` (`potter/election.py::RoundWinner.decide`).
 
 **One rule picks the winner, for every optimizer** (`domain/round_ending.py::chosen`). Each arm has a lead in
-right answers over the prompt in hand (right and in time, under an answer time: `campaign_config.py::lead_part`),
-and the run names the one thing that counts next, its `wish`: the price, or the time.
+right answers over the prompt in hand (right and in time, under an answer time: `RunGoal.lead`),
+and the run's `goal` names the one thing that counts next, `then`: the price, or the time.
 
-- An arm is worth `lead − n/100 · log2(factor)`: *n* is the wish's `more_right`, 0 where none is stated, and
+- An arm is worth `lead − n/100 · log2(factor)`: *n* is the goal's `more_right`, 0 where none is stated, and
   *factor* what the arm takes over what the prompt in hand takes, on the rows both answered (`RunGoal.taken`).
 - The arm worth the most leads; of two level, the cheaper (or faster); level again, the one read on more cells, then the first walked.
 - It is crowned where its lead and its worth are above 0, and the line steps onto it only where neither is below.
@@ -67,9 +67,9 @@ and the run names the one thing that counts next, its `wish`: the price, or the 
   one closes `TOO_DEAR`, which counts as a round without progress as any held round does, and no layer re-elects it.
 - An amount no backend reported loses each tie and, under a number, crowns nobody. A price of 0 beside any other is
   worth more than every lead over 0, and any price beside 0 less. A time under the answer time counts as that time.
-- With no prompt in hand (capo's first round) the wish speaks between equals alone. An L4 outer run holds none.
+- With no prompt in hand (capo's first round) what they take speaks between equals alone. An L4 outer run asks none.
 
-The election files the wish and each arm's amounts, so a replay decides from what was filed. What stays an
+The election files the goal and each arm's amounts, so a replay decides from what was filed. What stays an
 optimizer's own is no winner: capo's survivors, gepa's pool and its parent draw, levi's cells. gepa and levi rank
 their leads on `objective`, as their manifests' `elects_on` says; a peer's lead is its level less the incumbent's
 (`optimizer_contract.py::RankedWinner`), capo's over every cell of the line, while the factor is the round's. A

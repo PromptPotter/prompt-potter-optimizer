@@ -138,10 +138,8 @@ divergence point, then a fork ([`../operations/persistence-and-state.md`](../ope
 **θ is fit on the composite, not on fitness**
 ([`../methods/verdict-resolution.md`](../methods/verdict-resolution.md) § The model): each cell carries what it was
 WORTH (`objective`) beside whether it was RIGHT (`fitness`), so a campaign that weighs length or cost there races on
-that weight, and its winner is picked by right answers, then by the run's `wish`, the price or the time
-([`../methods/candidate-elimination.md`](../methods/candidate-elimination.md) § The θ rule). An answer
-time (`EditDraftPatch.within_s`) is the composite in one shape, `domain/campaign_config.py::timed_text`, and under it
-a right answer counts by it for the winner too (`domain/campaign_config.py::lead_part`). A cost penalty folded into `fitness` would render a correct-but-slow answer a MISS and send L1 to repair reasoning that was right.
+that weight, and its winner is picked by the run's `goal`: right answers, in time where it names one, then the price or the time
+([`../methods/candidate-elimination.md`](../methods/candidate-elimination.md) § The θ rule). A cost penalty folded into `fitness` would render a correct-but-slow answer a MISS and send L1 to repair reasoning that was right.
 Declare one as the part `campaign.graded_parts.composite` names in `{dataset}/dataset.yaml::campaign.evaluator`; where
 it names the fitness part, the two are one number.
 

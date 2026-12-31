@@ -847,7 +847,7 @@ def _r_measurand(b: PotterView) -> list[Item]:
             f"{b.target.measured_unit}'s latest cell of the parent itself)"
         )
     if (goal := b.bounds.goal) is not None:
-        crowning += f", counting right answers{'' if goal.within_s is None else ' in time'}, {goal.wish.said}"
+        crowning += f", counting right answers{'' if goal.within_s is None else ' in time'}, {goal.next_said}"
     if (composite := b.target.composite_text) is None:
         # The cell formula IS the grade, so a fitness block would restate the θ line's input.
         return trusted(f"ELECTION — a round is won {crowning}{theta}. Round {level_said(name, level)}.")

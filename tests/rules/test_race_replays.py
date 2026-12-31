@@ -36,7 +36,7 @@ from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.evaluator import PartReading
 from promptpotter.domain.records.decision import ReplayContext, Replayed, decision
 from promptpotter.domain.round import Round, RoundRows
-from promptpotter.domain.round_ending import RoundEnding, Taken, Wish
+from promptpotter.domain.round_ending import RoundEnding, RunGoal, Taken
 from promptpotter.domain.scoring import CellSheet
 from rules.scoring_values import _PAIRS
 
@@ -89,7 +89,7 @@ def _winner(arms: list[ArmKey], adopted: ArmKey, *, coverage_floor: int, next_pa
         crown="any_gain",
         admission=0.85,
         elects_on="fitness",
-        wish=None,
+        goal=None,
         taken={},
         next_parent=next_parent,
         adopted=adopted,
@@ -167,7 +167,7 @@ def test_a_filed_round_decides_the_same_when_read_again() -> None:
     # `_WON` leads by 5 in 100. A dear one stands nowhere, one at a price where there was none neither.
     for arm, in_hand, crowned in ((0.02, 0.01, False), (0.011, 0.01, True), (0.01, 0.0, False), (0.0, 0.01, True)):
         priced: dict[str, Any] = {
-            "wish": Wish(counts="price", more_right=20),
+            "goal": RunGoal(right=1, then="price", more_right=20),
             "taken": {_WON: Taken(arm=arm, in_hand=in_hand)},
         }
         election = _winner([_WON], parent, coverage_floor=6, next_parent="not_lost").model_copy(update=priced)

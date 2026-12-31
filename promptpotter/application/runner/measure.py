@@ -27,7 +27,6 @@ from promptpotter.domain.arms import (
     leaves_reading,
     walked_short,
 )
-from promptpotter.domain.campaign_config import RunGoal
 from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.failures import RunHealthStop
 from promptpotter.domain.fitness_fold import arm_folds
@@ -158,8 +157,8 @@ async def measure_population(
 
     walked = _walked_arms(ctx)
     filed = {key: walked[key] for key in arms} | {key: read for key, read in walked.items() if key not in arms}
-    # An L4 cell is a whole inner run: its price is part of its score, never a wish beside it.
-    goal = None if cycle.session.backend_client.connector.self_optimization else RunGoal.of(cycle.config)
+    # An L4 cell is a whole inner run: its price is part of its score, never asked beside it.
+    goal = None if cycle.session.backend_client.connector.self_optimization else cycle.config.goal
     return MeasuredRound(
         arms=arms,
         rows=rows,
@@ -173,7 +172,7 @@ async def measure_population(
         vs_reference=readings,
         electable=electable,
         elects_on=cycle.session.optimizer.elects_on(cycle.config),
-        wish=None if goal is None else goal.wish,
+        goal=goal,
         taken={
             key: took
             for key in electable

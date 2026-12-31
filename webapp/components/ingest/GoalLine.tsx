@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Wish } from "@/lib/api/types";
+import type { RunGoal } from "@/lib/api/types";
 import { useIngest } from "@/lib/state/ingest-flow";
 import { settingRefusal } from "@/lib/setting";
 import { CommitInput, SegmentedControl, Term } from "@/components/ui";
@@ -12,20 +12,18 @@ part speaks after right answers: between new prompts equally right the cheaper w
 prompt that takes twice as much wins only with that many more right in 100. One that gets no more right than the winner
 so far never replaces it, however cheap or fast.`;
 
-// The number a press on the last part lays.
-const OPENS_AT = 20;
-const COUNTS = [
-  { value: "price" as const, label: "price" },
-  { value: "time" as const, label: "time" },
+const NEXT = [
+  { value: "price" as const, label: "cheaper" },
+  { value: "time" as const, label: "faster" },
 ];
 
 const boxFocused = (part: HTMLElement | null) => part?.querySelector("input")?.focus();
 
-/** What the run serves, in one line: a press on a part makes it a field. */
+/** What the run is for, in one line: a press on a part makes it a field. */
 export function GoalLine() {
   const { goal, setGoal } = useIngest();
   if (goal === null) return null;
-  const { right, within_s, formula, wish } = goal;
+  const { right, within_s } = goal;
   const share = Number((right * 100).toPrecision(12));
   const speed = within_s === null ? "any speed" : `within ${within_s} s`;
   const setRight = (n: number | null) => setGoal({ right: (n ?? 100) / 100 });
@@ -33,43 +31,43 @@ export function GoalLine() {
   return (
     <div className="chat-goal">
       Goal: <GoalPart said={`${share} % right`} unit="% right" now={share} least={1} most={100} onSet={setRight} />,{" "}
-      {formula !== null ? <>scored by <code>{formula}</code></> : (
-        <GoalPart said={speed} unit="s an answer" now={within_s} least={0.1} most={3600} onSet={setSpeed} />
-      )}
-      , <WishPart wish={wish} onSet={(next) => setGoal({ wish: next })} />{" "}
+      <GoalPart said={speed} unit="s an answer" now={within_s} least={0.1} most={3600} onSet={setSpeed} />,{" "}
+      <NextPart then={goal.then} more_right={goal.more_right} onSet={setGoal} />{" "}
       {/* Last, so its card covers no part a press opens. */}
       <Term content={MEANT}>?</Term>
     </div>
   );
 }
 
-// Unpressed it speaks between equals alone; a press lays a number, and an emptied box takes it back.
-function WishPart({ wish, onSet }: { wish: Wish; onSet: (wish: Wish) => void }) {
+type Next = Pick<RunGoal, "then" | "more_right"> & { onSet: (edit: Partial<RunGoal>) => void };
+
+// Open over the text it was pressed at, as `GoalPart` is; an emptied box charges nothing.
+function NextPart({ then, more_right, onSet }: Next) {
   const { busy } = useIngest();
-  const { counts, more_right } = wish;
-  if (more_right === null)
-    return (
-      <button type="button" className="quiet-btn" disabled={busy} onClick={() => onSet({ counts, more_right: OPENS_AT })}>
-        then the {counts === "price" ? "cheaper" : "faster"}
-      </button>
-    );
+  const [open, setOpen] = useState<string | null>(null);
+  const said =
+    more_right !== null
+      ? `twice the ${then} only for ${more_right} more right in 100`
+      : `then the ${then === "price" ? "cheaper" : "faster"}`;
+  if (open !== said) return <button type="button" className="quiet-btn" disabled={busy} onClick={() => setOpen(said)}>{said}</button>;
   return (
     <span>
-      twice the{" "}
+      then the{" "}
       <SegmentedControl
-        options={COUNTS}
-        value={counts}
-        onChange={(next) => onSet({ counts: next, more_right })}
-        ariaLabel="What counts after right answers"
-      />{" "}
-      only for
+        options={NEXT}
+        value={then}
+        onChange={(next) => (next === then ? setOpen(null) : onSet({ then: next }))}
+        ariaLabel="What decides between prompts as right"
+      />
+      , twice the {then} only for
       <CommitInput
         inputMode="decimal"
         size={3}
         aria-label="more right in 100"
-        value={String(more_right)}
+        placeholder="any"
+        value={more_right === null ? "" : String(more_right)}
         refusal={settingRefusal({ kind: "number", minimum: 0.1, maximum: 100 })}
-        onCommit={(typed) => onSet({ counts, more_right: typed.trim() ? Number(typed) : null })}
+        onCommit={(typed) => onSet({ more_right: typed.trim() ? Number(typed) : null })}
       />
       more right in 100
     </span>

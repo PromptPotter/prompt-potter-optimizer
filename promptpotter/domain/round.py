@@ -63,7 +63,7 @@ class Election(FrozenModel):
     )
     # Each arm its selector chose `leading` over, by the rule that set it behind (`foremost`).
     behind: dict[ArmKey, ChoiceRule] = Field(default_factory=dict)
-    # Each arm no worse than the adopted that the run's wish refused, in words (`round_ending.py::chosen`).
+    # Each arm no worse than the adopted that the run's goal refused, in words (`round_ending.py::chosen`).
     refused: dict[ArmKey, str] = Field(default_factory=dict)
     # Set exactly where the round ended ``reelected``.
     reelection: Reelection | None = None

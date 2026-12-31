@@ -55,7 +55,6 @@ from promptpotter.domain.arms import (
     walked_short,
 )
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.campaign_config import RunGoal
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.cycle_state import StandingRounds
@@ -91,7 +90,7 @@ from promptpotter.domain.records.rounds import (
 )
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.round import Election, Round, initial_arms, initial_round, initial_rows, sealed
-from promptpotter.domain.round_ending import Reelection, RoundEnding
+from promptpotter.domain.round_ending import Reelection, RoundEnding, RunGoal
 from promptpotter.domain.ruler import AbilityReading, DeltaRuler, UnreadAbility
 from promptpotter.domain.run_standing import walked_position
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell
@@ -407,7 +406,7 @@ class BenchBounds(_BenchRead, Bounds):
     @property
     def goal(self) -> RunGoal | None:
         outer = self._cycle.session.backend_client.connector.self_optimization
-        return None if outer else RunGoal.of(self._cycle.config)
+        return None if outer else self._cycle.config.goal
 
     @property
     def budget_rounds(self) -> int | None:

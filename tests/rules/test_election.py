@@ -32,7 +32,7 @@ def election_knobs() -> ElectionKnobs:
 
 def _winner(arms: list[ArmKey], adopted: ArmKey) -> RoundWinner:
     return RoundWinner(
-        arms=arms, coverage_floor=6, crown=election_knobs().crown, admission=0.85, elects_on="fitness", wish=None, taken={}, next_parent="crowned", adopted=adopted, pairs=_PAIRS
+        arms=arms, coverage_floor=6, crown=election_knobs().crown, admission=0.85, elects_on="fitness", goal=None, taken={}, next_parent="crowned", adopted=adopted, pairs=_PAIRS
     )  # fmt: skip
 
 
@@ -138,7 +138,7 @@ def test_a_ranking_crowns_its_best_arm_only_strictly_above_the_incumbent() -> No
         sheets = {key: sheet(measurements(read)) for key, read in fitness.items()}
         arms = [key for key in fitness if key != inc]
         inputs = RankedWinner(
-            arms=arms, incumbent=inc if stands else None, elects_on="fitness", wish=None, taken={}, whole_line=False
+            arms=arms, incumbent=inc if stands else None, elects_on="fitness", goal=None, taken={}, whole_line=False
         )
         cells = RankedCells(keys=[cell.key for cell in sheet(measurements(whole))])
         won = inputs.decide(sheets, cells)
