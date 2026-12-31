@@ -17,12 +17,10 @@ export function roundLabel(round: number): string {
 
 export type BarLevel = Pick<Estimate, "value" | "point"> & Partial<Pick<Estimate, "ci_lo" | "ci_hi">>;
 
-// The round's arms one optimizer call built, each beside the reply item that wrote it, a lookup on two served
-// keys (`ServedArm.built_from`, `NodeBlock.call_id`).
-export function armsBuiltBy(arms: ServedArm[], callId: string): { arm: ServedArm; item: string }[] {
-  return arms.flatMap((arm) =>
-    arm.built_from.filter((from) => from.call_id === callId).map((from) => ({ arm, item: from.item })),
-  );
+// The round's arms one optimizer call built, a lookup on two served keys (`ServedArm.built_from`,
+// `NodeBlock.call_id`).
+export function armsBuiltBy(arms: ServedArm[], callId: string): ServedArm[] {
+  return arms.filter((arm) => arm.built_from.some((from) => from.call_id === callId));
 }
 
 export function barsAreCycles(viewedNode: LineageNode | undefined): boolean {

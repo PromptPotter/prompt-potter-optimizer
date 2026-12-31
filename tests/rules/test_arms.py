@@ -76,7 +76,6 @@ def test_an_arm_sent_nothing_only_on_its_whole_known_walk_every_cell_replayed_an
         ("a verify pass in flight", whole, [_started(_VERIFY)], False, False),
         ("a verify pass that filed its fresh cell", whole, [_started(_VERIFY), _scored(False, _VERIFY)], False, False),
         ("a pass that launched nothing (refused)", whole, [], False, True),
-        ("a targets pass, billed to the arm", whole, [_started((1, _ARM, MeasurementRole.TARGETS, 3))], False, False),
         ("another round's line", whole, [_started((2, _ARM, MeasurementRole.PANEL, 3))], False, True),
     ]  # fmt: skip
     for case, samples, lines, graded, expected in table:

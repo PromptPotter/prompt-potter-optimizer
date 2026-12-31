@@ -13,7 +13,7 @@ from promptpotter.domain.phases import StopReason
 
 def test_the_l1_only_arm_reaches_no_layer_above_it_over_the_whole_predicate_space() -> None:
     # A deferral that never fires in one run is no suppression.
-    grid = list(product([0, 1, 5], [0, 3], [False, True], [False, True], [False, True], [False, True]))
+    grid = list(product([0, 1, 5], [0, 3], [False, True], [False, True], [False, True]))
 
     def fired(ladder: EscalationLadder) -> set[EscalationRule | None]:
         return {
@@ -24,9 +24,8 @@ def test_the_l1_only_arm_reaches_no_layer_above_it_over_the_whole_predicate_spac
                 l1_mandatory_breach=mandatory,
                 l1_zero_candidates=zero,
                 evidence_starved=starved,
-                l1_edits_alike=alike,
             )
-            for stall, patience, mandatory, zero, starved, alike in grid
+            for stall, patience, mandatory, zero, starved in grid
         }
 
     assert fired(EscalationLadder.L1) == {None}, "the L1 arm escalated"

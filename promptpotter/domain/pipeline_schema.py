@@ -66,9 +66,6 @@ def json_type_admits(declared: str, value: object) -> bool:
     return declared == "boolean" if isinstance(value, bool) else isinstance(value, row[0])
 
 
-# The one nested param a campaign must UNLOCK before L1 may emit it (potter's `schema_field_rename`).
-SCHEMA_RENAME_PARAM: str = "output_schema_field_names"
-
 SCHEMA_DESCRIPTION_PREFIX: str = "output_schema_descriptions."
 
 

@@ -8,14 +8,11 @@ thousands of tokens upstream. Three levers:
    wire contract, and so are a nested dot-path and `enum` values: something downstream switches on them.
 2. **The coordinates.** Fields are generated in schema order, each context for the next: `{answer, reasoning}`
    commits, then rationalizes; `{reasoning, answer}` puts the reasoning in context first. Nesting obeys the
-   same rule. *Live example:* `L1Variant` (`application/optimizers/potter/dispatch/schemas.py`) generates
-   `evidence_grounding` and then the `mechanism` it tests **before** the `edits` that carry it. The required
-   set binds as hard as the order: a map with every field a required key is a request to restate every
-   field, so the variant names only the fields it edits, a variant that changes
-   nothing against its parent is rejected as `no_op_variant` by `validators.py` (over
-   `domain/opt_search_point.py::candidate_delta`) — never at parse, where one rejection costs the whole batch —
-   and no unbounded free-text identifier leads the object. The prompt's `answer_format` lists the fields in
-   the same order.
+   same rule. *Live example:* potter's critique (`application/optimizers/potter/dispatch/schemas.py::L1CritiqueOutput`)
+   writes its `notes`, then the clusters read off them, and only then the `priority_fix`. The required set binds
+   as hard as the order: a map with every field a required key is a request to restate every field, and no
+   unbounded free-text identifier leads the object. The prompt's `answer_format` lists the fields in the same
+   order.
 3. **The description.** The only natural language inside the field-filling loop;
    [`../developer/conventions.md`](../developer/conventions.md) § Prose in the source keeps
    `Field(description=)` out of the docstring rules for this reason. They are prompt.
@@ -26,6 +23,12 @@ A schema of `{answer}` alone removes the room to derive one. Two channels, both 
 on a node's `output_schema`, ordered first; and the provider's native `message.reasoning`, captured as
 `LLMResponse.reasoning`. **Both are strictly analytical** — they ride the ledger to the audit twin and the
 node-detail pane and never reach a gate, metric, validator, evaluator or cache key, or the loop learns to narrate.
+One reader is let in: the same call's own continuation, where the thinking ran out of room
+(`infrastructure/llm/base.py::ChatRequest`'s `on_cut`).
+
+**Where the answer is one long text, a schema costs more than it buys.** Potter's `l1_generate` asks for a whole
+instruction in tags (`<change>`, `<prompt>`, `<settings>`) and sends no schema, so the host leaves its thinking on
+(§ Enforcement is provider-dependent), and the text needs no escaping.
 
 ## Which levers are actually free
 
@@ -41,10 +44,7 @@ node-detail pane and never reach a gate, metric, validator, evaluator or cache k
 **What the optimizer may reach.** `description` is open by default — no campaign toggle, because a toggle on
 a free lever is a fallback chain wearing a flag: any node that ships an `output_schema` gets one param per
 field, `output_schema_descriptions.<path>`, an ordinary target-level param that locks like any other. The field
-**name** is the one contract lever the optimizer may pull, only after an L2/L3 fork opens `l1_generate`'s
-`schema_field_rename` (off in potter's manifest): a rename is a presentation transform — the emitted schema
-advertises the new name, a `validation_alias` binds it back. **Type, `enum` values and the schema itself have
-no toggle**: `SCHEMA_OWNED_FIELDS` (`domain/pipeline_schema.py`) subtracts `output_schema` / `schema_family` /
+**name, type, `enum` values and the schema itself have no toggle**: `SCHEMA_OWNED_FIELDS` (`domain/pipeline_schema.py`) subtracts `output_schema` / `schema_family` /
 `schema_version` / `answer_fields` from every emittable param surface. `never_axis` says who may SEARCH a key,
 never who may set it, so `answer_fields` stays settable on a fork. The schema is a tree the "Structured
 output" view renders and a check-in authors field by field.
@@ -57,8 +57,8 @@ schema, a node graded on several slots (pinned to `json`), a model that does not
 (`PipelineSchema._refused`). Why a connector must not declare it too —
 [`../developer/node-standard.md`](../developer/node-standard.md) § The shape, and what PromptPotter reads of it.
 
-*An enum whose value space is per-call belongs on the wire schema, not on the model.* `edits[].at` is grafted
-per call in `build_l1_response_schema` from the open prompt fields, so a field the roster never offered is
+*An enum whose value space is per-call belongs on the wire schema, not on the model.* A fork proposal's `stand_on` is
+grafted per call (`dispatch/schemas.py::fork_proposal_model`) from the arms its panel lists, so an arm never offered is
 unrepresentable; a frozen copy in a model would silently diverge. A schema-mutating optimizer is scoped to the
 free levers explicitly.
 
@@ -67,13 +67,12 @@ free levers explicitly.
 Some providers implement structured output as constrained decoding; others validate afterward, or not at all.
 Some hosts drop a model's thinking once a reply schema is asked for: Together with MiniMax, PrimaLabs with
 DeepSeek, Fireworks' spot tier with GLM in part (seen by 2026-12-24). The schema **teaches** more reliably
-than it **compels**, so the bench re-checks the grafted enum
+than it **compels**, so what a reply writes is checked again where a child is minted
 (`bench/children.py::carried_writes`). Two rules for every optimizer wire: **no prose field carries a `maxLength`** —
 where the grammar binds, every answer ends mid-sentence at the cap, unmarked; the prompt asks for the short
 form and the parse boundary cuts with a visible mark (`schemas.py::_truncate_marked`) or rejects
 (`validators.py::l1_prose_within_ceiling`). **A value the loop must be able to refuse or score is one a check can read
-off the prompt** — a quote (`validators.py::l1_evidence_grounding` finds its panel), a row id
-(`L1Variant.targets_rows`) — never free text closed by a grafted enum.
+off the prompt**, such as a row's `[#id]` (`FailureCluster.sample_ids`), never free text closed by a grafted enum.
 
 ## Extraction is a double seam — slot first, label second
 

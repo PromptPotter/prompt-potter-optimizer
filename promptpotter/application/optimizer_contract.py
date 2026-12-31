@@ -62,7 +62,7 @@ if TYPE_CHECKING:
     from promptpotter.domain.evaluator import PartReading
     from promptpotter.domain.failures import RuntimeFailure, ValidationFailure
     from promptpotter.domain.fork import ForkDecline
-    from promptpotter.domain.opt_search_point import EvidenceGrounding, Locus
+    from promptpotter.domain.opt_search_point import Locus
     from promptpotter.domain.optimizer_state import RoundOutput
     from promptpotter.domain.optimizer_template import FilledPrompt
     from promptpotter.domain.paired_reading import RoundArm
@@ -239,7 +239,7 @@ class Lineage(CycleRead, Protocol):
     def reelected(self, at: RoundArm, reelection: Reelection, reading: ReadPair) -> RoundClosedRecord:
         """Round *at* restated as ending ``reelected`` on its arm, on the *reading* it stood on."""
 
-    def branch_round(self, *, changing: bool) -> int | ForkDecline:
+    def branch_round(self) -> int | ForkDecline:
         """The closed round a fork of this line stands on (UCB over the campaign's lineage), else why none may."""
 
 
@@ -283,6 +283,10 @@ class Bounds(CycleRead, Protocol):
 
     @property
     def budget_rounds(self) -> int | None: ...
+    @property
+    def round_cells(self) -> int:
+        """The cells a round draws; round 0's panel is another."""
+
     def spend_cap_usd(self) -> float | None:
         """The run's own purse, else its campaign's ceiling, which ``spend_used_usd`` counts toward."""
 
@@ -386,16 +390,13 @@ class Calls(CycleRead, Protocol):
     def prompt(self, node: str | None = None) -> OptimizerPromptTemplate:
         """The one text *node* (its own, unnamed) runs under the cycle's selection."""
 
-    def levers(self, node: str | None = None) -> dict[str, Any]:
-        """*node*'s (its own, unnamed) levers as the round's selection laid them."""
+    async def ask(self, prompt: str | FilledPrompt, idx: int | None = None) -> Replied[str]:
+        """*prompt* whole, or its own template filled; *idx* seeds one of several asks alike."""
 
-    async def ask(self, prompt: str, idx: int | None = None) -> Replied[str]: ...
-    async def answer[M: BaseModel](
-        self, reply: type[M], filled: FilledPrompt, *, response_schema: dict[str, Any] | None = None
-    ) -> Replied[M]:
+    async def answer[M: BaseModel](self, reply: type[M], filled: FilledPrompt) -> Replied[M]:
         """Its own template filled with *filled*, bound to *reply* or raised as one parse failure."""
 
-    async def ask_each(self, prompts: Mapping[int, str]) -> list[Replied[str]]:
+    async def ask_each(self, prompts: Mapping[int, str] | Mapping[int, FilledPrompt]) -> list[Replied[str]]:
         """Every send lands before one's refusal is raised; a refused send is re-asked alone, into the room really left."""
 
 
@@ -415,8 +416,6 @@ class Children(CycleRead, Protocol):
         take: Mapping[Locus, int] | None = None,
         prompt_loci: Mapping[Locus, Any] | None = None,
         changes_description: str = "",
-        evidence_grounding: EvidenceGrounding | None = None,
-        targets_rows: Sequence[int] = (),
         built_from: Sequence[ReplyItem] = (),
     ) -> Proposal:
         """*overlay* lays config over the FIRST parent's; *built_from* names the reply items that wrote it."""
@@ -524,20 +523,6 @@ class NodeMember(Protocol):
         """The members whose knobs it reads (`NodeContext.knobs`) or whose row it addresses (`NodeContext.row`)."""
         return frozenset()
 
-    @property
-    def lever_schemas(self) -> Mapping[str, dict[str, Any]]:
-        """The keys it renders beyond its knobs, call keys and prompt fields, which its row may declare as levers
-        (`optimizer.param_keys`), each by its wire schema (a JSON Schema whose `type` is the key's)."""
-        return {}
-
-    def resolved_levers(self, _laid: Mapping[str, Any]) -> dict[str, Any]:
-        """Its laid `lever_schemas` keys as they RESOLVE, the one form its render and the inner cell's identity read."""
-        return {}
-
-    def lever_refusals(self, _laid: Mapping[str, Any]) -> list[str]:
-        """Why its laid levers cannot render, which selection refuses (`optimizer_manifest.py::_select`)."""
-        return []
-
     def round_facts(self, _selected: SelectedOptimizer, _closing: ClosingRound) -> list[OptimizerFact]:
         """Read off the closing round and what its close read beside it; the close stamps the
         roster's as ``Round.optimizer_facts``."""
@@ -553,33 +538,6 @@ class NodeMember(Protocol):
 
 
 @dataclass(frozen=True)
-class CheckResult:
-    """Scored, never gating; ``passed`` is ``None`` where the round asked nothing of the check."""
-
-    check_id: str
-    passed: bool | None
-    evidence: str
-
-
-@dataclass(frozen=True)
-class ReviewStat:
-    """``value`` ``None`` is NOT MEASURED and renders as a dash."""
-
-    name: str
-    value: float | str | None
-    spec: str = ""
-
-
-@dataclass(frozen=True)
-class ReviewReading:
-    """Every list holds one entry per round."""
-
-    checks: list[list[CheckResult]]
-    verdict: ReviewStat | None
-    stats: tuple[ReviewStat, ...]
-
-
-@dataclass(frozen=True)
 class ClosingRound:
     """A round at its close, with what the close read once beside it (`runner/round.py::close_round`)."""
 
@@ -590,7 +548,6 @@ class ClosingRound:
     """One per round of ``line``; ``None`` where the round made no optimizer call."""
     line_reads: Mapping[str, int]
     """The rows the line had read before this round opened (`Lineage.line_reads`)."""
-    framing: TaskDecomposition
 
 
 @dataclass(frozen=True)

@@ -8,7 +8,6 @@ class MeasurementRole(enum.StrEnum):
     PANEL = "panel"
     ADOPTED = "adopted"
     PROPOSER = "proposer"  # A proposer's read of the individual it mutates (GEPA's minibatch parent).
-    TARGETS = "targets"  # The rows a surviving edit was written for, beyond its round's draw.
     VERIFY = "verify"
     BENCH = "bench"
     NOISE_FLOOR = "noise_floor"

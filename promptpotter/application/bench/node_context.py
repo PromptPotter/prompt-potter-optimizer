@@ -62,16 +62,7 @@ from promptpotter.domain.evaluator import PartReading
 from promptpotter.domain.failures import COLLAPSE_WORDS, RuntimeFailure, ValidationFailure, ValidationReason
 from promptpotter.domain.fork import ForkDecline
 from promptpotter.domain.l4.proxies import nodes_banked
-from promptpotter.domain.opt_search_point import (
-    Author,
-    EvidenceGrounding,
-    Locus,
-    OptSearchPoint,
-    Variation,
-    loci_of,
-    node_source,
-    taken,
-)
+from promptpotter.domain.opt_search_point import Author, Locus, OptSearchPoint, Variation, loci_of, node_source, taken
 from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
 from promptpotter.domain.optimizer_template import FilledPrompt, OptimizerPromptTemplate
 from promptpotter.domain.paired_reading import CellSetName, PairedReading, ReadPair, RoundArm
@@ -347,14 +338,13 @@ class BenchLineage(_BenchRead, Lineage):
         standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
         return RoundClosedRecord.of(rr, position_of=session.bank.position_of, outlay=standing.rounds[at.round].outlay)
 
-    def branch_round(self, *, changing: bool) -> int | ForkDecline:
+    def branch_round(self) -> int | ForkDecline:
         return select_branch_round(
             load_lineage_spine(self._cycle.session.store, self._cycle.session.hop),
             cycle_id=self._cycle.session.cycle_id,
             # The last close: a layer fires in the opening of the round after it.
             current_round=self._cycle.rounds[-1].round,
             origin_id=self.origin.id,
-            changing=changing,
         )
 
 
@@ -411,6 +401,10 @@ class BenchBounds(_BenchRead, Bounds):
     @property
     def budget_rounds(self) -> int | None:
         return self._cycle.session.run_budget().rounds
+
+    @property
+    def round_cells(self) -> int:
+        return self._round.optimizer.round_cells(len(self._cycle.session.drawn.search))
 
     def spend_cap_usd(self) -> float | None:
         return require_spend_book("the run's spend cap").purse.usd
@@ -509,9 +503,6 @@ class BenchCalls(_BenchRead, Calls):
         node, selected = node or self._member.name, self._round.optimizer
         return running_prompt(node, selected.node_config(node), selected.manifest)
 
-    def levers(self, node: str | None = None) -> dict[str, Any]:
-        return self._round.optimizer.levers(node or self._member.name)
-
     def _context(self, idx: int | None) -> LLMCallContext:
         session, node, round_num = self._cycle.session, self._member.name, self._round.round_num
         return LLMCallContext(
@@ -524,26 +515,25 @@ class BenchCalls(_BenchRead, Calls):
             seed=self._cycle.rng(round_num, f"{node}:{idx}:request").getrandbits(31),
         )
 
-    async def ask(self, prompt: str, idx: int | None = None) -> Replied[str]:
-        replied = await llm_call([{"role": "user", "content": prompt}], context=self._context(idx))
+    async def ask(self, prompt: str | FilledPrompt, idx: int | None = None) -> Replied[str]:
+        replied = await llm_call(prompt, context=self._context(idx))
         return Replied(replied.said.content, replied.call_id, replied.node)
 
-    async def answer[M: BaseModel](
-        self, reply: type[M], filled: FilledPrompt, *, response_schema: dict[str, Any] | None = None
-    ) -> Replied[M]:
-        bound, _repairs = await answer(self._context(None), reply, filled, response_schema=response_schema)
+    async def answer[M: BaseModel](self, reply: type[M], filled: FilledPrompt) -> Replied[M]:
+        bound, _repairs = await answer(self._context(None), reply, filled)
         return bound
 
-    async def ask_each(self, prompts: Mapping[int, str]) -> list[Replied[str]]:
-        places = asyncio.Semaphore(armed_window(self._cycle.session).most(len(prompts)))
+    async def ask_each(self, prompts: Mapping[int, str] | Mapping[int, FilledPrompt]) -> list[Replied[str]]:
+        asked: list[tuple[int, str | FilledPrompt]] = list(prompts.items())
+        places = asyncio.Semaphore(armed_window(self._cycle.session).most(len(asked)))
 
-        async def placed(prompt: str, idx: int) -> Replied[str]:
+        async def placed(prompt: str | FilledPrompt, idx: int) -> Replied[str]:
             async with places:
                 return await self.ask(prompt, idx)
 
-        landed = await asyncio.gather(*(placed(p, idx) for idx, p in prompts.items()), return_exceptions=True)
+        landed = await asyncio.gather(*(placed(p, idx) for idx, p in asked), return_exceptions=True)
         replies: list[Replied[str]] = []
-        for (idx, prompt), reply in zip(prompts.items(), landed, strict=True):
+        for (idx, prompt), reply in zip(asked, landed, strict=True):
             if isinstance(reply, SendRefusedError):
                 reply = await self.ask(prompt, idx)
             if isinstance(reply, BaseException):
@@ -568,8 +558,6 @@ class BenchChildren(_BenchRead, Children):
         take: Mapping[Locus, int] | None = None,
         prompt_loci: Mapping[Locus, Any] | None = None,
         changes_description: str = "",
-        evidence_grounding: EvidenceGrounding | None = None,
-        targets_rows: Sequence[int] = (),
         built_from: Sequence[ReplyItem] = (),
     ) -> Proposal:
         schema = self._cycle.session.bound_resolution.chain
@@ -589,8 +577,6 @@ class BenchChildren(_BenchRead, Children):
             take=take,
             changes={**loci_of(config), **prompts},
             changes_description=changes_description,
-            evidence_grounding=evidence_grounding,
-            targets_rows=targets_rows,
         )
         individual = configured(self._cycle.session.store.root.home, derived, schema)
         home, bank = self._cycle.session.store.root.home, self._cycle.session.bank

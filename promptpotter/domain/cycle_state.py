@@ -87,7 +87,6 @@ from promptpotter.domain.records.rounds import (
     RoundClosedRecord,
     RoundEnteredRecord,
     RoundProposedRecord,
-    RoundTargetsRecord,
     RoundWarningRecord,
     line_standing,
 )
@@ -385,7 +384,6 @@ _RoundStep = (
     | LevelSeriesRecord
     | DecisionRecord
     | RoundClosedRecord
-    | RoundTargetsRecord
     | RoundProposedRecord
     | ArmRecord
     | GeneSourcesRecord
@@ -765,11 +763,6 @@ class CycleState:
                 held.treatment = held.treatment or self._ran_under
                 if self.filed_basis is not None and not self.told.restated:
                     held.graded_under = role_ids(self.filed_basis.evaluator)
-            case RoundTargetsRecord(on_targets=on_targets, optimizer_facts=facts):
-                if held.close is None:
-                    raise LookupError(f"round {rnd}'s targets are read on a round that never closed")
-                read = {"on_targets": on_targets, "optimizer_facts": facts}
-                held.close = held.close.model_copy(update=read).landed(self.at_offset)
             case RoundProposedRecord(submitted=True):
                 held.submitted = record
             case RoundProposedRecord():
@@ -903,7 +896,7 @@ class CycleState:
 
 
 # The lines that move which rounds stand: a view of them re-reads the fold at each.
-MOVES_ROUNDS = (RoundEnteredRecord, RoundClosedRecord, RoundTargetsRecord)
+MOVES_ROUNDS = (RoundEnteredRecord, RoundClosedRecord)
 
 
 def moves_index(record: CycleRecord) -> bool:

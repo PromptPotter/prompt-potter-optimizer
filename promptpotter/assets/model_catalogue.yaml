@@ -20,8 +20,8 @@ menu:
   qwen/qwen3.7-flash: {task: [none, low], optimizer: [none, low, medium]}
   qwen/qwen3.7-flash:nitro: {task: []}
   upstage/solar-pro4: {task: []}
-  # Every optimizer's default (`assets/datasets/defaults.yaml`), at the level it runs.
-  deepseek/deepseek-v4.1-flash-1214: {optimizer: [none]}
+  # Every optimizer's default (`assets/datasets/defaults.yaml`), at the levels it runs: potter's writer thinks.
+  deepseek/deepseek-v4.1-flash-1214: {optimizer: [none, high]}
   minimax/minimax-m3.1-flash: {optimizer: [low]}
   openai/gpt-6-luna: {optimizer: [none, low, medium]}
   deepseek/deepseek-v4-flash:nitro: {optimizer: [none]}
@@ -34,7 +34,7 @@ models:
   deepseek/deepseek-v4-flash:
     profile: {min_max_tokens: 8000}
   # Thinks at `high` unless told not to. DekaLLM, Pareto Inference and Baidu, no hosts of it here, write
-  # `l1_generate`'s list to the token cap and never close it (Baidu 16 of 90 replies, PrimaLabs 0 of 1,204).
+  # a reply form's list to the token cap and never close it (Baidu 16 of 90 replies, PrimaLabs 0 of 1,204).
   deepseek/deepseek-v4.1-flash-1214:
     profile: {default_route: [primalabs, modelrun]}
     accepts: {reasoning_efforts: [none, low, high]}

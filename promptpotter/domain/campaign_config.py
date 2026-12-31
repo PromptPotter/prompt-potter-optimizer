@@ -194,13 +194,10 @@ class CampaignConfig(StrictModel):
     sp_budget_origin: Annotated[int, Knob(Estimand.SELECTION)] = Field(
         ge=1,
         le=MAX_PASS_ROWS,
-        description="Origin eval budget — how many bank samples the origin (C0) is scored on at check-in. The bench's, "
-        "whatever the optimizer: a round's own panel is its sampler's knob. Wide because origin breadth is the one "
-        "breadth that is nearly free: θ_origin is the term EVERY delta subtracts, and its rows are content-addressed "
-        "cache replayed into every candidate arm, fork and resume — paid once per config. Candidate breadth is paid "
-        "per candidate, per round. Every comparison downstream is matched by sample key or θ-space, so an origin "
-        "scored on a superset stays like-for-like. A bank smaller than this scores on the whole bank (`sample_dataset` "
-        "is a prefix slice) — not an error.",
+        description="How many rows the starting prompt (C0) is measured on before round 1, all of them where the "
+        "dataset holds fewer. Paid once: a fork or resume replays them. Where a writer reads rows set aside for it, "
+        "they are among those, so it spends none a round could compare on. How many rows a round compares on is its "
+        "sampler's knob.",
     )
     origin_replicates: Annotated[int | None, Knob(Estimand.SPEND)] = Field(
         None,

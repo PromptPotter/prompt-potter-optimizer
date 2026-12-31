@@ -77,5 +77,4 @@ campaign:
           sp_budget_round: 34
       l1_generate:
         config:
-          n_variants: 3
           k_max: 5

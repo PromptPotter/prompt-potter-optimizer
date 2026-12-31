@@ -1,10 +1,10 @@
+import json
 from typing import Any
 
 from promptpotter.application.optimizer_contract import Parent
 from promptpotter.application.optimizers.fence import UntrustedText
 from promptpotter.application.optimizers.potter.dispatch.bundle import (
     ANSWER_LABEL_STEM,
-    AXES_ENUM_PREVIEW,
     DEMO_QUERY_STEM,
     RECOMBINATION_VALUE_STEM,
     SCHEMA_DESCRIPTION_MAX_CHARS,
@@ -13,9 +13,8 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     trusted,
 )
 from promptpotter.application.optimizers.potter.dispatch.facade import PotterView
-from promptpotter.application.optimizers.potter.dispatch.l1_wire_schema import param_offers
 from promptpotter.application.optimizers.potter.dispatch.library import PANELS, needed
-from promptpotter.application.optimizers.potter.dispatch.schemas import L1GenerateOutput
+from promptpotter.application.optimizers.potter.dispatch.param_offers import param_offers
 from promptpotter.application.scoring.formula.matchers import reads_said
 from promptpotter.domain.bank import sample_tag
 from promptpotter.domain.pipeline_schema import (
@@ -35,8 +34,9 @@ def _schema_description_block(node: PipelineNode, keys: list[str], current: dict
     prose = {key.removeprefix(SCHEMA_DESCRIPTION_PREFIX): runs_at(node, key, current) for key in keys}
     return [
         *trusted(
-            f"    {SCHEMA_DESCRIPTION_PREFIX}<path> — sent with the node's prompt, at most "
-            f"{SCHEMA_DESCRIPTION_MAX_CHARS} characters each; rewrite any your edit contradicts:"
+            f"    {SCHEMA_DESCRIPTION_PREFIX}<path> — what the node's output schema says of that field, sent with its "
+            f"prompt, at most {SCHEMA_DESCRIPTION_MAX_CHARS} characters each; the paths are fixed. Rewrite any your "
+            "instruction contradicts:"
         ),
         Item(UntrustedText("\n".join(f"      {path}: {said or '(undescribed)'}" for path, said in prose.items()))),
     ]
@@ -58,35 +58,24 @@ def _schema_toggle_block(rows: tuple[str, ...], form: ReplyForm | None) -> list[
 
 def _r_pipeline_param_catalogue(b: PotterView) -> list[Item]:
     schema = b.pipeline_schema
-    # What the wire withholds, listed, would advertise a mutation L1 cannot make.
-    by_node = param_offers(schema, schema_field_rename=b.generate.schema_field_rename)
-    if not by_node:
-        return []
     items: list[Item] = []
-    for node_name, offered in by_node.items():
+    for node_name, offered in param_offers(schema).items():
         node = schema.get_node(node_name)
         assert node is not None, "param_offers reads the declared nodes"
         described = [o.row.key for o in offered if o.described]
         bits: list[str] = []
-        for o in sorted((o for o in offered if not o.described), key=lambda o: o.row.key):
-            p = o.row.key
-            if allowed := o.options:
-                shown = list(allowed)[:AXES_ENUM_PREVIEW]
-                preview = ", ".join(str(x) for x in shown)
-                if len(allowed) > AXES_ENUM_PREVIEW:
-                    preview += f", … (+{len(allowed) - AXES_ENUM_PREVIEW})"
+        for o in (o for o in offered if not o.described):
+            p, stated = o.row.key, o.row.value_schema
+            if o.options:
+                menu = ", ".join(o.options)
                 # Untold, a variant moving between indistinct rungs re-measures the configuration it started from.
                 if same := schema.param_indistinct(node, p):
-                    preview += f"; {'='.join(same)} identical here"
-                bit = f"{p} [{preview}]"
-            elif desc := o.row.description:
-                bit = f"{p} ({desc[:40]})"
+                    menu += f"; {'='.join(same)} identical here"
+                bits.append(f"{p} [{menu}]")
+            elif stated is not None:
+                bits.append(f"{p} {json.dumps(stated, ensure_ascii=False)}")
             else:
-                bit = p
-            bits.append(bit)
-        # A bare `name:` reads as an axis whose values went missing.
-        if not bits and not described:
-            continue
+                bits.append(f"{p} ({': '.join(filter(None, (o.row.json_type, o.row.description)))})")
         # The backend's own words: a param's name, its values and its description.
         items.append(Item(UntrustedText(f"  {node_name}: {', '.join(bits)}".rstrip())))
         if described:
@@ -96,7 +85,11 @@ def _r_pipeline_param_catalogue(b: PotterView) -> list[Item]:
         if ANSWER_AS_JSON in (schema.param_options(node, SCHEMA_TOGGLE_PARAM) or ()):
             scored = schema.scored_node
             items += _schema_toggle_block(b.target.contract_rows, scored.reply_form if scored else None)
-    return [*trusted("PIPELINE PARAM CATALOGUE:"), *items] if items else []
+    header = (
+        "PIPELINE PARAM CATALOGUE: per node, what may be set there, each with its values or its type. A last resort: "
+        "at most one of them, and only where a panel or a runtime failure points there."
+    )
+    return [*trusted(header), *items] if items else []
 
 
 def _r_block_pool(b: PotterView) -> list[Item]:
@@ -104,7 +97,7 @@ def _r_block_pool(b: PotterView) -> list[Item]:
     if not window:
         return []
     return [
-        *trusted("PROMPT BLOCK POOL (reuse one verbatim, adapt one, or write your own):"),
+        *trusted("PROMPT BLOCK POOL (what earlier tasks earned; take over what fits this one):"),
         *(
             Item(UntrustedText("\n".join([f"  {field}:", *(f"    - {block.text}" for block in blocks)])))
             for field, blocks in window.items()
@@ -126,8 +119,8 @@ def _r_demo_pool(b: PotterView) -> list[Item]:
     window = rotated_by_round(others, b.round_num, k)[:k]
     shown = "; ".join(f"{node}: {', '.join(sample_tag(s.id) for s in rows) or 'none'}" for node, rows in held.items())
     header = (
-        "DEMO POOL — rows held out as shots, never scored. `shots` REPLACES a node's shots with "
-        f"the ids you list, in order, at most {b.generate.k_max}; omit a node to keep its shots. "
+        "DEMO POOL — rows held out as shots, never scored. A node's `shots` setting REPLACES its shots with "
+        f"the ids it lists, in order, at most {b.generate.k_max}; a node not named keeps its shots. "
         f"Parent's shots — {shown}. Below: those, then {len(window)} of the {len(others)} others."
     )
     return [
@@ -144,11 +137,14 @@ def _r_demo_pool(b: PotterView) -> list[Item]:
     ]
 
 
-def _pool_items(b: PotterView, joins: str) -> list[Item]:
+# A lever of L2's beside the overrides, its children L1's next round adds.
+def _r_l2_recombination_pool(b: PotterView) -> list[Item]:
+    if (offer := b.recombination_offer) is None:
+        return []
     header = (
         "RECOMBINATION POOL — the campaign's measured individuals, highest level first (the "
         "paired fitness lifts summed from the origin down its reads), an unread level last. "
-        f"`recombinations` writes up to {b.recombine} children {joins}: each continues a "
+        f"`recombinations` writes up to {offer.children} children that join the next round's arms: each continues a "
         "`main`, an entry marked main (the current line), and takes from a `donor`, any other "
         "entry of any round, only the few loci `from_donor` names; every other locus is the "
         "main's, so a child invents nothing. Pick a donor measured strong where the main is "
@@ -170,20 +166,11 @@ def _pool_items(b: PotterView, joins: str) -> list[Item]:
     return items
 
 
-def _r_recombination_pool(b: PotterView) -> list[Item]:
-    return _pool_items(b, "beside your variants") if b.recombines("l1_generate") else []
-
-
-# L2's own: a lever beside the overrides, its children L1's next round adds.
-def _r_l2_recombination_pool(b: PotterView) -> list[Item]:
-    return _pool_items(b, "that join the next round's arms") if b.recombines("l2_context") else []
-
-
 def _r_l1_panels(b: PotterView) -> list[Item]:
-    """The set L2 edits, whole: what L1 reads, what it may read besides, and what the reply's check asks of it."""
+    """The set L2 edits, whole: what L1 reads, what it may read besides, and what its check asks of it."""
     reads = b.generate.panels
     others = [f"    {name}: {panel.makes}" for name, panel in PANELS.items() if name not in reads]
-    keeps = [" or ".join(of) for of in needed("l1_generate", L1GenerateOutput).values()]
+    keeps = [" or ".join(of) for of in needed("l1_generate", None).values()]
     return trusted(
         f"L1 PANELS — what l1_generate reads: {', '.join(reads)}\n"
         f"  It cannot do without: {', '.join(dict.fromkeys(keeps))}\n"

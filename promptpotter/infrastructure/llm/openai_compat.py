@@ -3,7 +3,7 @@ import json
 import logging
 import time
 from collections.abc import Awaitable, Callable, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Annotated, Any, TypedDict, TypeVar
 
@@ -13,6 +13,7 @@ from pydantic import AliasPath, BaseModel, Field, TypeAdapter, ValidationError
 from promptpotter.domain.backend import BackpressureReading
 from promptpotter.domain.export import SentRequest
 from promptpotter.domain.failures import MIN_CONTENT_CHARS, RETRY_CLEAN_REASK, RETRY_SCHEMA_REPAIR, ReplyParseError
+from promptpotter.domain.optimizer_template import NOTES_SLOT
 from promptpotter.domain.pipeline_params import PARAM_SCOPE_KEYS
 from promptpotter.domain.pipeline_schema import sent_effort
 from promptpotter.domain.round_audit import RepairAttempt
@@ -32,6 +33,7 @@ from promptpotter.infrastructure.llm.base import (
     wire_client,
 )
 from promptpotter.infrastructure.llm.json_parse import failed_generation, parse_response_content
+from promptpotter.infrastructure.llm.model_catalogue import model_row
 from promptpotter.infrastructure.llm.pricing import PriceTier, RateCeiling
 from promptpotter.infrastructure.llm.send_failure import FailedSendError, failed_send
 from promptpotter.infrastructure.llm.send_pacing import (
@@ -64,6 +66,9 @@ CUT_STOPS = frozenset({"length", "error"})
 
 # The parse ladder inside `chat()` is a repair then a clean re-ask, each a whole round trip.
 MAX_ROUND_TRIPS = 3
+
+# What a cut reply's continuation (`ChatRequest.on_cut`) may write: the finished text alone, its thinking off.
+CONTINUATION_TOKENS = 8000
 
 _R = TypeVar("_R")
 
@@ -348,6 +353,25 @@ async def request_bound(home: Path, spec: ProviderSpec, provider: str, request: 
     return _sent_bound(spec, sent_request(spec, request, ceiling), ceiling)
 
 
+def continuation(home: Path, request: ChatRequest, reply: ChatReply) -> ChatRequest | None:
+    """The one more request that finishes *reply*, a schemaless one cut at `max_tokens`, from its own notes, thinking off
+    where the model takes that; ``None`` where *request* asked for none, it was not cut or it left no notes."""
+    if request.on_cut is None or request.response_model is not None or reply.finish_reason != "length":
+        return None
+    choice = reply.choices[0]
+    notes = "\n\n".join(part.strip() for part in (choice.reasoning, choice.content) if part and part.strip())
+    if not notes:
+        return None
+    asked: ChatMessage = {"role": "user", "content": request.on_cut.replace(NOTES_SLOT, notes)}
+    return replace(
+        request,
+        messages=[*request.messages, asked],
+        reasoning_effort="low" if "none" in model_row(home, request.model).measured.refuses_efforts else "none",
+        max_tokens=CONTINUATION_TOKENS,
+        on_cut=None,
+    )
+
+
 class OpenAICompatibleClient:
     SENDS = frozenset(
         {
@@ -362,6 +386,7 @@ class OpenAICompatibleClient:
             "seed",
             "route_order",
             "tools",
+            "on_cut",
         }
     )
 
@@ -492,12 +517,24 @@ class OpenAICompatibleClient:
             sent, request.response_model, label, ceiling
         )
         if validation_err is None:
-            return _llm_response(_ParsedReply(response, content, parsed, booked), self._provider_name)
+            landed = _ParsedReply(response, content, parsed, booked)
+            if (rest := continuation(self._home, request, response)) is not None:
+                landed = await self._continued(landed, sent_request(self._spec, rest, ceiling), label, ceiling)
+            return _llm_response(landed, self._provider_name)
         assert request.response_model is not None  # only a model's validation fails a reply
         landed = await self._climb_retry_ladder(
             sent, request.response_model, label, ceiling, response, content, validation_err, booked
         )
         return _llm_response(landed, self._provider_name)
+
+    async def _continued(
+        self, cut: _ParsedReply, rest: SentRequest, label: CallLabel, ceiling: RateCeiling | None
+    ) -> _ParsedReply:
+        """*cut* finished by its one more send: that reply's text and stop, the cut one's thinking kept, both billed."""
+        response, content, _, parsed, booked = await self._one_attempt(rest, None, label, ceiling)
+        choice = response.choices[0].model_copy(update={"reasoning": cut.response.choices[0].reasoning})
+        response = response.model_copy(update={"choices": [choice]})
+        return _ParsedReply(response, content, parsed, cut.booked.plus(booked), cut.response.tokens)
 
     async def _climb_retry_ladder(
         self,

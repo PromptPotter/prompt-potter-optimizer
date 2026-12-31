@@ -34,6 +34,16 @@ A dataset you added earlier takes the same steps when you pick it from the list.
 
 When you meet rows the prompt gets wrong, put them into the dataset it was optimized on: `python -m promptpotter edit-rows <name> new-rows.csv --joins training`, under the same column headers. You say which set they join: `--joins training` for questions the next run learns from, `--joins test` for ones only its final test asks, or `--joins-column <header>` for a column of the file that says it row by row. A question a run has read cannot join the test set. Each edit makes the dataset's next version: a run keeps the one it started on, a new run takes the newest. `--take-out 7,12` takes rows out by the number a run shows. A row with a wrong answer is taken out, then added again corrected.
 
+## Which of your rows are read
+
+Your table is split once, at the start:
+
+- **Kept for the final test:** a fifth, at most 100, from 100 different rows up. No model reads them before that test. Any other dataset keeps what its definition says, or what you ask for: `new <name> --set config.dataset_split.bench=50`.
+- **Read:** up to 200. The model that writes the prompt sees them with their right answers.
+- **Compared on:** the rest. Each round asks new ones, 40, or 20 where your table has under 200 rows. After that the model may read them too, and they are not asked again. The run ends when too few are left for a round.
+
+So under 80 rows give one round, 80 to about 400 give two, 500 give five. A table of 20 rows or fewer is not split: the model reads the same rows its prompts are compared on, so judge that result on new rows.
+
 ## What if I have no table yet?
 
 `python -m promptpotter new email-tagging` runs on 15 made-up emails that come with it. The other datasets it lists are fetched at first use, which needs `pip install "promptpotter[benchmarks]"`.
@@ -52,7 +62,8 @@ A plain prompt needs none: PromptPotter calls the model itself, on your key. To 
 
 Each of these decides where the next dollar buys the most evidence:
 
-- **`sp_budget_origin`** is how many samples the origin is scored on. Its rows replay free into every candidate, fork and resume, so origin breadth is paid for once per config.
+- **`sp_budget_round`** is how many rows a round compares on: 40, or 20 for a table under 200 rows. The new version and the best so far both answer them, so a round is at most 80 calls to your model, plus one long call that writes the prompt and one that reads the misses.
+- **`sp_budget_origin`** (20) is how many rows your starting prompt is measured on before round 1.
 - **`epsilon`** stops measuring a candidate once its probability of being the round's best drops too low: [candidate elimination](../methods/candidate-elimination.md).
 - **Prior results** replay at zero spend: resume a campaign and no sample it already paid for is bought twice.
 - **`set-limits`** caps the run in dollars and in tokens; whichever trips first halts it. A run you give no limit has $0.025 and 5 rounds (`defaults.yaml`), said in its first lines. Where the money stops it, it names a cap that goes on, for `resume --max-usd N`, or says that none can be named.
