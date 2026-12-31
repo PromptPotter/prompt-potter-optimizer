@@ -579,6 +579,13 @@ class LaunchAsk(NamedTuple):
     # The draft's ledger, as the book names it, whose bills its press lands on the campaign it makes.
     drafted: str = ""
 
+    @property
+    def first(self) -> Budget:
+        """The most its first send may cost: one call's of its run, or the framing's its press pays."""
+        mosts = [self.least] if self.call is None else [self.least, self.call.most]
+        usd = max((most.usd for most in mosts if most.usd is not None), default=None)
+        return Budget(usd=usd, tokens=max((most.tokens for most in mosts if most.tokens is not None), default=None))
+
 
 def joining(money: Money, on: OnCampaign | None, ask: LaunchAsk, *, job: str) -> Budget:
     """The purse *ask*'s run draws on beside the runs of its campaign, in flight or waiting: what its press names, which
@@ -626,7 +633,7 @@ def admit(
         assert on is not None, "a run that starts later claims its cycle"
         # What it names is asked now, and what its campaign has left once it starts.
         if ask.requested.only(MONEY_AXES).named:
-            _refuse_ceiling(money, on, ceiling, purse=purse, job=job_id, least=ask.least)
+            _refuse_ceiling(money, on, ceiling, purse=purse, job=job_id, least=ask.first)
         return lines + claims, None
     declared = ask.declared.over(ask.requested.only(CYCLE_AXES)).over(ceiling).over(own)
     if isinstance(drawn, Launching):
@@ -653,7 +660,7 @@ def admit(
         given = given.over(clamp.as_amount.less(brought).budget.only(clamp.named))
         ceiling = ceiling.over(clamp)
     if on is not None:
-        _refuse_ceiling(money, on, ceiling, purse=purse, job=job_id, least=ask.least)
+        _refuse_ceiling(money, on, ceiling, purse=purse, job=job_id, least=ask.first)
     return [*lines, hold, *claims], HeldBudget(admitted=admitted, job_id=job_id, ceiling=given)
 
 

@@ -764,20 +764,6 @@ class Spend[K: BookKey | LineKey | KindKey](dict[K, Bills]):
         return self.where(lambda key: key.kind in SEARCH_KINDS).incurred
 
 
-class Overshoot(FrozenModel):
-    """The calls whose bills passed what their hold held, each drawn on every hold above it."""
-
-    calls: int = Field(description="Calls billed past their hold.")
-    usd: float = Field(description="What they billed past it, in USD.")
-
-    def past(self, before: float, after: float) -> Overshoot:
-        """A call's excess moved from *before* to *after*."""
-        return Overshoot(calls=self.calls + (before == 0 < after), usd=usd_sum(self.usd, after, -before))
-
-
-NO_OVERSHOOT = Overshoot(calls=0, usd=0.0)
-
-
 def spend_slot[K, M](held: dict[K, M], key: K, make: Callable[[], M]) -> M:
     """``held[key]``, made on first use. Never ``setdefault(key, M())``: that builds a model per
     record on a ledger fold's hot path."""

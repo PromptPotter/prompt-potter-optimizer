@@ -29,7 +29,7 @@ export function RemotePanel({ cmd, boxes }: { cmd: RemoteCommand; boxes: CapDraf
         <div className="section-title">
           Finishing criteria <span className="section-aside">whichever trips first</span>
         </div>
-        <RunLimitsControl caps={dash.caps.caps} boxes={boxes} overshoot={dash.run_limits.overshoot} overshot={dash.overshot} />
+        <RunLimitsControl caps={dash.caps.caps} boxes={boxes} />
       </div>
     </div>
   );

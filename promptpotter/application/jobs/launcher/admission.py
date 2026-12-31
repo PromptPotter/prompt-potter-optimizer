@@ -544,18 +544,12 @@ def on_campaign(stores: Stores, campaign: Campaign, hop: CycleHop | None = None)
 
 
 def change_budget(
-    requested: Budget,
-    *,
-    overshoot: bool | None = None,
-    stores: Stores,
-    job_registry: JobRegistry,
-    at: CampaignCycle,
-    sends: tuple[Send, ...],
+    requested: Budget, *, stores: Stores, job_registry: JobRegistry, at: CampaignCycle, sends: tuple[Send, ...]
 ) -> bool:
     """Set-limits is an admission of the changed ceiling, under the one gate a launch admits under. Money moves the
     campaign's ceiling by the one amount it is pressed on and what the runs drawing on that take of the coupon
     (`moved_limits`), in the write that read them, before the cycle's own axes land under the same gate; a cycle its
-    fork superseded is refused, naming the fork. Whether the ceiling *at*'s cycle runs under, or its overshoot, moved."""
+    fork superseded is refused, naming the fork. Whether the ceiling *at*'s cycle runs under moved."""
     campaigns, hop = stores.campaigns, at.hop
     armed = campaigns.armed_budget(at)
     with job_registry.admission_gate():
@@ -569,13 +563,9 @@ def change_budget(
                 lambda: (moved_limits(stores.charges.money(), on, requested, sends, launching, pressed=pressed), None)
             )
         cycle = requested.only(CYCLE_AXES)
-        if overshoot == campaigns.read_standing_budget(hop).overshoot:
-            overshoot = None
-        if overshoot is not None:
-            append(stores, hop, StandingBudgetRecord(budget=cycle, overshoot=overshoot))
-        elif cycle.named:
+        if cycle.named:
             append(stores, hop, StandingBudgetRecord(budget=cycle))
-    return overshoot is not None or campaigns.armed_budget(at) != armed
+    return campaigns.armed_budget(at) != armed
 
 
 def spawned_of(stores: Stores, spawner: Spawner, money: Money) -> Spawned:
