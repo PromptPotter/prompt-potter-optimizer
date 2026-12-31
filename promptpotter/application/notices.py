@@ -75,11 +75,10 @@ def check_and_tell(root: Root) -> list[health.Checked]:
     return checked
 
 
-def tell_landed(root: Root, tally: str) -> None:
-    """What a landing wrote and dropped, counted (`maintenance/landing.py::Landing.tally`): one
-    notice whatever its size, the stamp keeping each line."""
-    if tally:
-        notify_operator(f"landed the data root: {tally}. `land-data --dry-run` lists each line.", ring=False, root=root)
+def tell_landed(root: Root, counts: tuple[str, ...]) -> None:
+    """What a landing did (`maintenance/landing.py::Landing.counts`): one notice, the stamp keeping each line."""
+    if counts:
+        notify_operator(f"landed the data root: {', '.join(counts)}. `--json` names each.", ring=False, root=root)
 
 
 def tell_shutdown(root: Root, registry: JobRegistry) -> None:

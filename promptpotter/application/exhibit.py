@@ -26,8 +26,8 @@ def _reaches(stores: Stores) -> bool:
 
 
 def exhibit_stores(stores: Stores) -> Stores | None:
-    """The host's stores, read-only, where this caller follows the exhibit; ``None`` where none is named or active, the
-    caller is the host or blocked, or its switch is off."""
+    """The host's stores, read-only, where this caller follows the exhibit; ``None`` where none is named, active and
+    readable by this release, the caller is the host or blocked, or its switch is off."""
     if (
         not _reaches(stores)
         or stores.identity.access_state == "blocked"
@@ -38,8 +38,7 @@ def exhibit_stores(stores: Stores) -> Stores | None:
     host_stores = build_stores(
         reader, root=stores.root, projects_root=stores.projects_root, reaches=settings.EXHIBIT_CAMPAIGN
     )
-    exhibit = host_stores.campaigns.load_campaign(settings.EXHIBIT_CAMPAIGN)
-    return host_stores if exhibit is not None and exhibit.active else None
+    return host_stores if host_stores.campaigns.list_campaigns() else None
 
 
 def exhibit_marks(stores: Stores) -> tuple[Path, ...]:
