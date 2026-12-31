@@ -17,6 +17,7 @@ from promptpotter.application.optimizers.potter.dispatch.library import PANELS, 
 from promptpotter.application.optimizers.potter.dispatch.param_offers import param_offers
 from promptpotter.application.scoring.formula.matchers import reads_said
 from promptpotter.domain.bank import sample_tag
+from promptpotter.domain.pipeline_overlay import runs_or_default
 from promptpotter.domain.pipeline_schema import (
     ANSWER_AS_JSON,
     ANSWER_AS_TEXT,
@@ -59,9 +60,11 @@ def _schema_toggle_block(rows: tuple[str, ...], form: ReplyForm | None) -> list[
 def _r_pipeline_param_catalogue(b: PotterView) -> list[Item]:
     schema = b.pipeline_schema
     items: list[Item] = []
+    alone = b.written_node is None
     for node_name, offered in param_offers(schema).items():
         node = schema.get_node(node_name)
         assert node is not None, "param_offers reads the declared nodes"
+        current = b.ctx.read(Parent).point.pipeline_params.node(node_name).laid_keys()
         described = [o.row.key for o in offered if o.described]
         bits: list[str] = []
         for o in (o for o in offered if not o.described):
@@ -76,19 +79,19 @@ def _r_pipeline_param_catalogue(b: PotterView) -> list[Item]:
                 bits.append(f"{p} {json.dumps(stated, ensure_ascii=False)}")
             else:
                 bits.append(f"{p} ({': '.join(filter(None, (o.row.json_type, o.row.description)))})")
+            if alone:
+                bits[-1] += f" — now {json.dumps(runs_or_default(node, p, current), ensure_ascii=False)}"
         # The backend's own words: a param's name, its values and its description.
         items.append(Item(UntrustedText(f"  {node_name}: {', '.join(bits)}".rstrip())))
         if described:
-            current = b.ctx.read(Parent).point.pipeline_params.node(node_name).laid_keys()
             items += _schema_description_block(node, described, current)
         # Only where the other arm is reachable: the cost of a move nobody can make is prompt mass.
         if ANSWER_AS_JSON in (schema.param_options(node, SCHEMA_TOGGLE_PARAM) or ()):
             scored = schema.scored_node
             items += _schema_toggle_block(b.target.contract_rows, scored.reply_form if scored else None)
-    header = (
-        "PIPELINE PARAM CATALOGUE: per node, what may be set there, each with its values or its type. A last resort: "
-        "at most one of them, and only where a panel or a runtime failure points there."
-    )
+    header = "PIPELINE PARAM CATALOGUE: per node, what may be set there, each with its values or its type."
+    if not alone:
+        header += " A last resort: at most one of them, and only where a panel or a runtime failure points there."
     return [*trusted(header), *items] if items else []
 
 

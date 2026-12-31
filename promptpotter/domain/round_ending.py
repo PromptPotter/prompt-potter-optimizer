@@ -238,7 +238,7 @@ class Chosen(NamedTuple):
 
 def chosen(
     leads: Mapping[ArmKey, float],
-    goal: RunGoal | None,
+    goal: RunGoal,
     taken: Mapping[ArmKey, Taken],
     *,
     ranks: Literal["lift", "ranking"],
@@ -251,8 +251,8 @@ def chosen(
     the cheaper (or faster), then the wider read. One that got no fewer right is crowned where it is worth more than
     the prompt in hand, or as much and cheaper (and *passes* holds), refused where it is worth less, or as much and
     dearer; the line may step onto one not refused. What no backend reported decides nothing."""
-    per_doubling = 0.0 if goal is None or goal.more_right is None else goal.more_right / 100
-    more = {key: taken[key].doublings if goal is not None and key in taken else 0.0 for key in leads}
+    per_doubling = (goal.more_right or 0.0) / 100
+    more = {key: taken[key].doublings if key in taken else 0.0 for key in leads}
     worth = {key: lead - per_doubling * more[key] if per_doubling else lead for key, lead in leads.items()}
     over = {key: (worth[key], -more[key]) for key in leads}
     crown = {key: lead >= 0 and over[key] > (0, 0) and (passes is None or passes[key]) for key, lead in leads.items()}
@@ -263,15 +263,14 @@ def chosen(
     if per_doubling:
         by["stands"] = stands
     by["worth" if per_doubling else ranks] = worth
-    if goal is not None:
-        by[goal.then] = {key: -at for key, at in more.items()}
+    by[goal.then] = {key: -at for key, at in more.items()}
     if cells is not None:
         by["cells"] = cells
     leading, behind = foremost(leads, by)
     refused = {
         key: f"{'more right, but' if lead > 0 else 'no more right, and'} too dear: {taken[key].said(goal.then)}"
         for key, lead in leads.items()
-        if goal is not None and lead >= 0 and not stands[key]
+        if lead >= 0 and not stands[key]
     }
     if leading is None:
         return Chosen(None, False, False, behind, refused)

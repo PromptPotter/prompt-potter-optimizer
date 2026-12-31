@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Any
 
-from pydantic import Field, JsonValue, ValidationError
+from pydantic import Field, JsonValue, ValidationError, model_validator
 
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.l4.proxies import INNER_RESULT_KEY
@@ -36,11 +36,26 @@ class Seat(FrozenModel):
     inner_route_order: list[str] | None = None
     # The prompt its run begins at, field by prompt node, in place of its dataset's own `origin.yaml`.
     start: dict[str, dict[str, str]] | None = Field(default=None, min_length=1)
+    # The run that wrote `start`, by its campaign's or its candidate's address, and the ids of the rows of the seat's
+    # dataset its writers read, which the panel's resolve reads off it (`tasks.py::ResolvedInnerPanel.read`): a prompt
+    # scores too high on them, so the seat asks none.
+    came_from: str | None = None
+    read: list[int] | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def _a_start_says_what_its_writers_read(self) -> Seat:
+        if (self.start is None) is not (self.came_from is None and self.read is None):
+            raise ValueError(
+                f"seat {self.id!r}: a `start:` stands with `came_from:`, the run that wrote it, or `read:`, the ids of "
+                "the questions its writers read, and neither stands without it"
+            )
+        return self
 
     def pin(self) -> dict[str, JsonValue]:
         """What the cell IS, never its seat or its label; its depth is the instrument's
         (`l4/cells.py::cell_key`): a default is one key spelled or not."""
-        return filed_dump(self, exclude_defaults=True, exclude={"id", "held_out"})
+        held = filed_dump(self, exclude_defaults=True, exclude={"id", "held_out", "came_from", "read"})
+        return held if self.read is None else held | {"read": stable_hash(sorted(self.read))}
 
 
 _INSTRUMENT = "instrument"

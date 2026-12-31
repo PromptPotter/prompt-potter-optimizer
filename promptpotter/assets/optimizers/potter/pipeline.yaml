@@ -29,6 +29,8 @@ nodes:
   # (`methods/verdict-resolution.md` § The round order).
   adaptive_queue:
     member: adaptive_queue
+    optimizer:
+      param_keys: [sp_budget_round]
     config:
       sp_budget_round: 40
       per_round_resubset: true
@@ -40,7 +42,7 @@ nodes:
     # member's `steers`. The rest are menus the operator picks from; `model`'s is the catalogue's,
     # an outer run's the list its campaign permits.
     optimizer:
-      param_keys: [model, panels, transcript_rounds, transcript_chars, length_budget]
+      param_keys: [model, reasoning_effort, panels, transcript_rounds, transcript_chars, length_budget, questions_shown]
       param_allowed_values: &node_menus
         reasoning_effort: [none, default, low, medium, high]
         provider: [openrouter, groq, openai]

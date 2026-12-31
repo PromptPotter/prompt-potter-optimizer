@@ -27,12 +27,15 @@ banked, name the result that would change the next decision, and check the instr
    outer rounds, a held-out seat, every inner run whole. It spends nothing and measures nothing.
 3. **Pick the seats**: the six and two `run/dataset.yaml` ships, or a file of your own named as
    `PROMPTPOTTER_SELF_SEATS` in `.env` ([the README](../../../research/datasets/promptpotter-self/README.md) § Your own seats).
-   A stuck seat's `start:` is the prompt a run of yours ended on.
-4. **Price it**: `OPENROUTER_API_KEY` in `.env`, then `python -m promptpotter new promptpotter-self/run --preview`; it starts nothing.
+   A stuck seat's `start:` is the prompt a run of yours ended on, its `came_from:` that run.
+4. **Price it**: `OPENROUTER_API_KEY` in `.env`, then the start's own command with `--preview`; it starts nothing. The
+   shipped seats: `python -m promptpotter new promptpotter-self/run --preview`. A file asking for 24 searched seats, the
+   origin's pass and each round over all of them, under a cap raised to what the preview says:
+   `python -m promptpotter new promptpotter-self/run --set config.sp_budget_origin=24 --set config.optimization.nodes.adaptive_queue.config.sp_budget_round=24 --set config.optimization.elimination_n_min=8 --set config.optimization.budget.usd=<cap> --preview`
 5. **Start it** without `--preview`. One round alone: `--max-rounds 1`.
 
 A refusal names the seat and the line to change: a seats file short of a role, a `start:` naming a node or field
-its dataset has not, a seat already at full marks.
+its dataset has not or no run it came from, a seat with too few rows or too little room above its start.
 
 ## Where the evidence is
 

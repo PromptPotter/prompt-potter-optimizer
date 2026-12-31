@@ -76,8 +76,11 @@ if TYPE_CHECKING:
     from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
     from promptpotter.domain.value_tree import Delivery
 
-# How many of the pipeline's prompt nodes a member writes: a `one` refuses any other roster before the mint.
-PromptArity = Literal["none", "one", "each"]
+# Which of the pipeline's prompt nodes a member writes, a roster it cannot refused before the mint; `open`: those that
+# leave its field open.
+PromptArity = Literal["none", "one", "each", "open"]
+# `RewriteKnobs.rewrites` of an `open` member that writes no text.
+SETTINGS_ALONE = "settings"
 
 
 class RewriteKnobs(StrictModel):
@@ -88,7 +91,7 @@ class RewriteKnobs(StrictModel):
         "`prompt_info.rewrite_field` and the node's other open fields empty, as the papers' one-text prompts do. A "
         "field's name: that field alone — the model is shown it alone, and the child inherits every other locus from "
         "its first parent. Every prompt node the member rewrites leaves the field open, or the campaign is refused "
-        "before it mints.",
+        "before it mints. `settings`, potter's alone: no text, a reply moves one setting of the pipeline or two.",
     )
 
 
@@ -278,9 +281,7 @@ class Bounds(CycleRead, Protocol):
     @property
     def admission(self) -> float | None: ...
     @property
-    def goal(self) -> RunGoal | None:
-        """What counts here, in the run's words; ``None`` in an L4 outer run, whose score holds it all."""
-
+    def goal(self) -> RunGoal: ...
     @property
     def budget_rounds(self) -> int | None: ...
     @property
@@ -736,9 +737,9 @@ class MeasuredRound:
     coverage_floor: int
     # The text an arm's lead in right answers reads (`CampaignConfig.lead`).
     elects_on: str
-    # What the run is for, ``None`` in an L4 outer run; and what each arm took of what it names next over the adopted,
-    # on the rows both answered, one no backend reported left out.
-    goal: RunGoal | None
+    # What the run is for, and what each arm took of what it names next over the adopted, on the rows both answered,
+    # one no backend reported left out.
+    goal: RunGoal
     taken: dict[ArmKey, Taken]
     cut: StopLoop | None
     # What a selector reads a pair of the round's rows under in decision scope.
@@ -772,7 +773,7 @@ class Sampler(NodeMember, Protocol):
     @property
     def reads_unseen(self) -> bool:
         """Whether its draw reads rows the line never read first (`potter/members.py::unseen_prefix`), a promise a
-        line keeps only while its origin and every round's draw fit the search split (`inner/tasks.py::overrun_split`)."""
+        line keeps only while its origin and every round's draw fit the search split (`inner/tasks.py::short_of_rows`)."""
         return False
 
     @property
@@ -880,7 +881,7 @@ class RankedWinner(Replayed, kind="ranked_winner"):
     elects_on: str
     # Whether an arm is read on its cells of the line's earlier rounds too.
     whole_line: bool
-    goal: RunGoal | None
+    goal: RunGoal
     taken: dict[ArmKey, Taken]
 
     def decide(self, rows: Mapping[ArmKey, CellSheet], on: StateSlice | None) -> Chosen:
@@ -892,7 +893,7 @@ class RankedWinner(Replayed, kind="ranked_winner"):
         leads = {key: read[key] - (bar or 0.0) for key in self.arms if key in read}
         if bar is not None:
             return chosen(leads, self.goal, self.taken, ranks="ranking")
-        tied = None if self.goal is None else self.goal.model_copy(update={"more_right": None})
+        tied = self.goal.model_copy(update={"more_right": None})
         out = chosen(leads, tied, self.taken, ranks="ranking")
         return out._replace(crowned=self.incumbent is None and out.leading is not None, refused={})
 
@@ -1109,6 +1110,9 @@ def unfit_pipeline(selected: SelectedOptimizer, schema: PipelineSchema, connecto
             )
         knobs = selected.knobs(name)
         if arity == "none" or not isinstance(knobs, RewriteKnobs):
+            continue
+        moves = any(schema.node_param_keys().values()) if knobs.rewrites == SETTINGS_ALONE else None
+        if arity == "open" and (moves or any(knobs.rewrites in node.open_prompt_fields for node in prompt_nodes)):
             continue
         for node in prompt_nodes:
             if knobs.rewrites != "prompt":
