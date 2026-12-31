@@ -42,7 +42,7 @@ from promptpotter.application.host_surface import HostAnswer, HostHold, HostSess
 from promptpotter.application.jobs.reaper import deaths_swept
 from promptpotter.application.read_params import ReadEnvelope
 from promptpotter.application.read_workers import off_loop
-from promptpotter.config.settings import settings
+from promptpotter.config.settings import APP_VERSION, settings
 from promptpotter.domain.command_events import CLIENT_CHARS
 from promptpotter.domain.refusal import FAILURE_KINDS, Refusal
 from promptpotter.shared.command_result import CommandResult
@@ -297,6 +297,7 @@ def host_server(session: HostSession) -> Server[Any]:
     # Served only where there is a page: the SDK advertises `resources` by the handler alone.
     server: Server[Any] = Server(
         "promptpotter",
+        version=APP_VERSION,
         on_list_tools=list_tools,
         on_call_tool=call_tool,
         on_list_prompts=list_prompts,

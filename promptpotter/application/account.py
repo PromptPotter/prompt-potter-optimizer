@@ -42,6 +42,7 @@ from promptpotter.shared.errors import (
 from promptpotter.shared.identity import (
     ACCOUNT_TOKENS_CAP,
     DELEGABLE_CAPABILITIES,
+    TERMINAL_IDENTITY_ID,
     AccessState,
     IdentityContext,
     acting_principal,
@@ -186,7 +187,7 @@ class MeResponse(StrictModel):
     capabilities: list[str]
     filable: list[CommandKind] = Field(description="The kinds this account may file (`command_kinds.py::filable`).")
     access_state: AccessState
-    terms_version: str
+    terms_version: str | None = Field(description="The terms to accept; null where nobody signs in, so none are asked.")
     terms_accepted_version: str | None
     deletable: bool = Field(description="Whether this account may delete itself: opened, never the host's.")
     release: ReleaseNotice | None = Field(
@@ -211,7 +212,7 @@ def me(account: Account, user: User | None, *, configured: Iterable[str]) -> MeR
         capabilities=sorted(identity.capabilities),
         filable=list(filable(identity)),
         access_state=identity.access_state,
-        terms_version=TERMS_VERSION,
+        terms_version=None if identity.tenant_id == TERMINAL_IDENTITY_ID else TERMS_VERSION,
         terms_accepted_version=None if user is None else account.users.accepted_terms(acting_principal(identity).id),
         deletable=user is not None and not identity.host,
         release=held_release() if identity.host else None,

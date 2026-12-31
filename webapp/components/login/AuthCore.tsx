@@ -1,5 +1,7 @@
 import { Icon, Said } from "@/components/ui";
+import { read } from "@/lib/api";
 import { SIGN_IN_REFUSAL_INFO } from "@/lib/api/types";
+import { failureOf, useRead } from "@/lib/hooks/useRead";
 import type { SignInRefusal } from "@/lib/state/auth";
 
 function GoogleMark() {
@@ -30,6 +32,9 @@ const GOOGLE = "/api/v1/auth/login/google";
 const backHere = () => `${GOOGLE}?${new URLSearchParams({ back: `/${window.location.hash}` }).toString()}`;
 
 export function AuthCore({ refusal = null }: { refusal?: SignInRefusal | null }) {
+  // A server with no sign-in set up says so in its own sentence.
+  const unset = failureOf(useRead(read("me")));
+  if (unset?.code === "sign_in_unset") return <p className="auth-note">{unset.message}</p>;
   return (
     <div className="auth-core">
       {refusal ? <Said {...SIGN_IN_REFUSAL_INFO[refusal]} /> : null}

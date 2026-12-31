@@ -18,6 +18,12 @@
 # after a landing; 3 the services are stopped. Wherever they are down it prints the way back.
 set -euo pipefail
 REF="${1:-}"
+# An older entry hands its own arguments on, with the release dir it made.
+if (( $# > 1 )) || [[ "$REF" == -* ]]; then
+  echo "not landed: update.sh takes one tag, branch or commit and no option, not '$*' — nothing changed" >&2
+  [[ -z "${UPDATE_HANDED:-}" ]] || rm -rf "$NEW_RELEASE"
+  exit 1
+fi
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # deploy.config, the unit's names, checkout, data root and box key, and `as_unit`: every verb's door.
@@ -282,7 +288,7 @@ if ! dry_out="$(RELEASE="$release" as_unit land-data --dry-run)"; then
   printf '%s\n' "$dry_out"
   # A box holds no CHANGELOG.md; origin serves this commit's.
   page="$(git -C "$INSTALL_DIR" remote get-url origin | sed -E 's#^([a-z]+://)?([^@/]*@)?([^:/]+)[:/]#https://\3/#; s#\.git$##')"
-  bad "each hand edit a release asks for: $page/blob/$target/CHANGELOG.md, under Upgrading"
+  bad "each hand edit a release asks for: $page/blob/$target/CHANGELOG.md, under Breaking"
   refuse "the data root does not land under this code"
 fi
 printf '%s\n' "$dry_out"

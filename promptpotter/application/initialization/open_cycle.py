@@ -20,6 +20,7 @@ from promptpotter.domain.arms import Concluded
 from promptpotter.domain.campaign import CampaignCycle, Compare, ceiling_meter
 from promptpotter.domain.cycle_paths import CycleDir, CycleHop
 from promptpotter.domain.cycle_state import CycleState
+from promptpotter.domain.money_text import budget_text
 from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened, fold_fitness
 from promptpotter.domain.phases import CampaignPhase
 from promptpotter.domain.records.run_phase import PhaseRecord, Running, RunPhaseRecord
@@ -94,11 +95,14 @@ def launch_header(session: Session) -> list[str]:
     if labels is None and session.bank.repeats_answers:
         truths = len(session.bank.distinct_truths)
         answers = f"open; its rows hold {truths} distinct (`fixed_answers: true` in its dataset.yaml lists them)"
+    granted = session.run_grant()  # its wiring is declared past this
+    rounds = "" if granted.admitted.rounds is None else f", {granted.admitted.rounds} round(s)"
     return [
         f"  backend   {connector.name} ({connector.execution}) · {wire}",
         f"  dataset   {session.dataset_said} ({len(session.bank.asked)} queries)",
         *([] if answers is None else [f"  answers   {answers}"]),
         *([] if connector.self_optimization else [f"  goal      {goal.said}"]),
+        f"  limit     {budget_text(granted.ceiling)} for the campaign{rounds} (`set-limits` moves it)",
         f"  pipeline  {nodes}",
         f"  may move  {' · '.join(f'{node}: {", ".join(keys)}' for node, keys in moves.items() if keys) or 'nothing'}",
         f"  campaign  {campaign} · {short_form(session.store.campaigns.campaign_root_dir(campaign))}",
