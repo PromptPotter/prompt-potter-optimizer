@@ -29,14 +29,4 @@ Three things no other file carries:
 The model, provider and the `output_schema` that carries the answer enum live in `../family.yaml::pipeline`;
 the pin rationale in
 [`docs/operations/datasets.md`](../../../../../docs/operations/datasets.md) § The model a dataset runs.
-`provider` is operator-locked engine-wide (a cost lever, never any dataset's to open). `model`
-COULD be an axis now — the engine searches it wherever a node lists it — and this dataset
-deliberately does not: its menu is one model under two ROUTES (`:nitro` and plain), so opening it
-would let L1 flip the host while reporting a prompt.
-
-**The `:nitro` suffix is a deliberate speed trade.** Nitro routes each call to the fastest upstream,
-so a `seed` buys nothing across stacks and is not set — inner-run noise is drawn fresh per arm
-instead of cancelling as common random numbers in the paired (variant − origin) outer diff, raising
-the bar every optimizer prompt verdict must clear. Panel size is the lever that buys
-minimum-detectable-effect back. A true pin needs OpenRouter provider pass-through or a single-stack
-provider — both operator calls, not loop decisions.
+`provider` is operator-locked engine-wide (a cost lever, never any dataset's to open).

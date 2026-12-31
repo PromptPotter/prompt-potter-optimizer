@@ -13,7 +13,7 @@ Symptom-first reference. Each entry: what you see → why it happens → what to
 **What to try:**
 - Wait, then `python -m promptpotter resume`. Nothing is lost.
 - Use your own key with that provider.
-- Where PromptPotter calls the model itself (a plain prompt, Harbor, DB-LLM-Bench), route the node to another host (`route_order` in its config). TermNorm never sends `route_order`, so there it picks no host; `max_price` in the node's config (`{prompt: …, completion: …}`, dollars a million tokens) keeps out every host that costs more.
+- Where PromptPotter calls the model itself (a plain prompt, Harbor, DB-LLM-Bench), OpenRouter's cheapest host answers. Name another in the node's config (`route_order`), or write the model as `<model>:nitro` for the fastest one, which may cost several times as much. TermNorm never sends `route_order`, so there it picks no host; `max_price` in the node's config (`{prompt: …, completion: …}`, dollars a million tokens) keeps out every host that costs more.
 - Upgrade to a paid tier.
 
 ---
