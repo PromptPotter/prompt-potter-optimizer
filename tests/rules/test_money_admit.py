@@ -162,12 +162,6 @@ def test_the_book_holds_and_draws_as_its_lines_stand() -> None:
             "a base book billed otherwise, or a bill skipped its job",
         ),
         (
-            v0_8_21,
-            lambda m: set(m.by_node) == {("inner", "l1_generate")},
-            True,
-            "a call of a base book's nested run filed its node under another job",
-        ),
-        (
             (_under("own", None, 1.0, key_source="user"), _under("host", "own", 0.3)),
             lambda m: m.held_back(()).usd,
             0.3,

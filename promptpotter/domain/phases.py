@@ -583,7 +583,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             (NextAct(kind=CommandKind.START_RUN), NextAct(kind=CommandKind.MINT_CAMPAIGN)),
         ),
         StopReason.SPEND_BUDGET: StopReasonInfo(
-            "Spend budget reached",
+            "Stopped before its limit",
             StopOutcome.HALTED,
             StopCategory.BUDGET,
             False,
@@ -594,7 +594,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             (NextAct(kind=CommandKind.START_RUN, field="budget.usd", value="the cap the stop names, or more"),),
         ),
         StopReason.TOKEN_BUDGET: StopReasonInfo(
-            "Token budget reached",
+            "Stopped before its token limit",
             StopOutcome.HALTED,
             StopCategory.BUDGET,
             False,

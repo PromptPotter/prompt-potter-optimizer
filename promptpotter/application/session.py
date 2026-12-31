@@ -251,7 +251,7 @@ class Session(Launch):
         wired = self.store.campaigns.state(self.hop, CycleState.limits)
         if wired is None:
             raise RuntimeError(f"a run's budget is read only past the wiring {self.hop} declares")
-        return wired.budget.over(self.store.campaigns.read_standing_budget(self.hop).budget)
+        return wired.over(self.store.campaigns.read_standing_budget(self.hop).budget)
 
     def run_grant(self) -> HeldBudget:
         """What admission granted the run's job (`Job.granted`), its cycle's holder from its START
@@ -274,9 +274,8 @@ def run_stop_record(
     cause and words; else a self-pause's row (`SELF_PAUSE_CAUSE`), else the end's, a ceiling's beside the cap that
     runs another cell and what the bench *kept* from the search. *job_id* is the run's job, named by its caller: a cut
     files its parent's stop once the job moved onto the fork."""
-    limits = session.store.campaigns.run_limits(session.at)
-    assert limits is not None, "a run stops on the wiring it declared"
-    meter, budget = ceiling_meter(session.purpose), limits.budget
+    budget, meter = session.store.campaigns.run_limits(session.at), ceiling_meter(session.purpose)
+    assert budget is not None, "a run stops on the wiring it declared"
     # Its job's claim of the cycle at its purse, which its book reads live; none lands before admission's.
     held = None if job_id is None else session.store.campaigns.claim(session.hop, job_id)
     store = session.store

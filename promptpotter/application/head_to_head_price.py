@@ -155,15 +155,15 @@ UNPRICED = frozenset({"cell_unpriced", "budget_unpriced", "budget_unbounded"})
 
 
 def costs_text(plans: Sequence[CyclePlan], panel: str | None, *, tiered: bool) -> str:
-    """A start's words: what its roots may bill at most, every call counted, and the call a book admits while anything
-    is left; the free tier's limit where that is what binds (*tiered*); each cap under one round; then what is set aside
-    for its held-out rows, and an L4 start's estimate (*panel*, `panel_estimate`)."""
+    """A start's words: what its roots may bill at most, every call counted; the free tier's limit where that is what
+    binds (*tiered*); each cap under one round; then what is set aside for its held-out rows, and an L4 start's estimate
+    (*panel*, `panel_estimate`)."""
     caps = [plan.budget.usd for plan in plans]
     if (most := _in_turn(caps)) is None:
         said = "Unpriced: it sets no dollar cap."
     else:
         limit = ", the most one launch of a free account may spend" if tiered else ""
-        said = f"It costs at most {usd_text(most)}{limit}, and one call more where a cap ends it."
+        said = f"It costs at most {usd_text(most)}{limit}."
     short = filter(None, (_under_round(plan) for plan in plans if plan.budget.rounds != 0))
     undrawn = dict.fromkeys(filter(None, (check_blocks_drawn(plan.session) for plan in plans)))
     said = " ".join([said, *short, *(f"{note.title}: {note.detail}" for note in undrawn)])

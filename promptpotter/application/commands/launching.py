@@ -93,7 +93,7 @@ from promptpotter.domain.records.run_wiring import PayersRecord
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.run_handles import PressWait
 from promptpotter.domain.search_point import TaskDecomposition
-from promptpotter.domain.spend import Budget, key_said
+from promptpotter.domain.spend import MONEY_AXES, Budget, key_said
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.cycle_log import append
 from promptpotter.infrastructure.store.dataset_access import DefinitionDocuments
@@ -150,7 +150,7 @@ class _Start[P: CommandPayload]:
     @asynccontextmanager
     async def asked(self) -> AsyncIterator[list[Planned]]:
         """Planned as its press asks it, on the press's one wait for its backends (`RunScope.press`), then refused what
-        its money refuses, less than one call may cost included (`LaunchAsk.least`), each plan put on the budget that
+        its money refuses, less than its first send may cost included (`LaunchAsk.first`), each plan put on the budget that
         answers (`mint.py::plans_under`) and refused what it cannot start on, and other keys than its page showed
         (`PaidAsShown`): nothing billed, held or written. Its
         place is no part of what an offer says: it frees with no line the offer is read again on."""
@@ -358,7 +358,9 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
                 if each.owed is None
                 else each._replace(
                     plan=replace(each.plan.framed(framing), adopting=draft_id if each is payer else None),
-                    ask=each.ask._replace(call=None),
+                    ask=each.ask._replace(
+                        call=None, requested=each.ask.requested.over(each.plan.budget.only(MONEY_AXES).capping)
+                    ),
                 )
                 for each in planned
             ]
