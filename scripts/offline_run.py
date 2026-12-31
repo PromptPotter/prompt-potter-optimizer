@@ -54,6 +54,7 @@ from offline_world import (
     LLM_WIRE,
     NOT_A_KEY,
     PROVIDER_KEYS,
+    USAGE,
     WORDS,
     WORLD,
     WRITER,
@@ -61,6 +62,7 @@ from offline_world import (
     ByCallIdentity,
     FakeBackend,
     Router,
+    Said,
     _acted,
     _asker,
     _never,
@@ -139,6 +141,7 @@ from promptpotter.domain.phases import StopReason, stop_reason_outcome
 from promptpotter.domain.pipeline_manifest import prompt_key
 from promptpotter.domain.records.lineage import ArmAct, ArmActRecord
 from promptpotter.domain.round import Round
+from promptpotter.domain.round_ending import RunGoal
 from promptpotter.domain.ruler import RulerOwn
 from promptpotter.domain.run_mode import OnDivergence, RunMode
 from promptpotter.domain.run_standing import round_clocks
@@ -222,6 +225,15 @@ UNBROKEN, BROKEN = "unbroken", "broken"
 # depth on another box and a trace would read the box.
 PRESS = LookaheadPress(cells=4, abreast="all", auto=True)
 CELL_USD = 0.002
+# A cap no leg reaches.
+UNCAPPED_USD = 1000.0
+# Potter's pair prices its cells by prompt: the line's at `PRICED_USD` twice, the limit its goal sets an answer.
+PRICED_USD = 0.0005
+GOAL = RunGoal(right=1.0, then="price", within_usd=2 * PRICED_USD)
+# The limits that stop a run early: one its start and its test's set-aside leave less of than round 1's first call may
+# cost, so the send's own door refuses it; and one lowered as its writer replies.
+CAPPED_AT_START, START_USD = "capped-at-start", 0.071
+CAPPED_AS_WRITTEN = "capped-as-written"
 CAPPED = "capped"
 UNPRICED = "unpriced"
 CAPPED_UNMEASURED = "capped-unmeasured"
@@ -348,13 +360,15 @@ def synthetic_rows(n: int) -> list[Sample]:
     return rows
 
 
-def campaign_config(optimizer: str, rounds: int, knobs: dict[str, dict[str, Any]] | None = None) -> CampaignConfig:
+def campaign_config(
+    optimizer: str, rounds: int, knobs: dict[str, dict[str, Any]] | None = None, *, usd: float = UNCAPPED_USD
+) -> CampaignConfig:
     raw = dict(dataset_campaign_block(runnable_definition(install_dataset(install_datasets_root(), DATASET))))
     raw.update(BENCH)
     opt = raw["optimization"]
     # The template's node overlay is written for the optimizer it selects, and only that one.
     templated = opt["optimizer"]
-    opt.update(budget={"usd": 1000.0, "rounds": rounds}, origin_gate="off", optimizer=optimizer)
+    opt.update(budget={"usd": usd, "rounds": rounds}, origin_gate="off", optimizer=optimizer)
     if optimizer != templated:
         root = Root.from_env()
         roster = select_optimizer(bench_choice(root, optimizer), root).manifest.nodes
@@ -480,6 +494,15 @@ class Knobs:
     run_seed: int | None = None
     manual: bool = False
     """The shipped `bench_trigger`: its run ends on the final test's offer, which `offer_pressed` takes."""
+    cutting: bool = False
+    """The writer is cut thinking, and finishes from its notes (`offline_world.py::ByCallIdentity`)."""
+    priced: bool = False
+    """A cell costs what its prompt does (`offline_world.py::FakeBackend.PRICE`), under a goal that limits it."""
+    budget_usd: float | None = None
+    cap_as_written: bool = False
+    """The cap is lowered as the writer replies, to what the book then counts (`capping_as_written`)."""
+    refusing: bool = False
+    """The first host listed refuses every send, an optimizer's and a cell's (`offline_world.py::HOSTS`)."""
 
     @property
     def pauses(self) -> bool:
@@ -491,14 +514,19 @@ class Knobs:
             "task_framing": None if self.framing else "off",
             "run_seed": self.run_seed,
             "bench_trigger": "manual" if self.manual else None,
+            "goal": GOAL if self.priced else None,
         }
-        return campaign_config(optimizer, rounds).model_copy(update={k: v for k, v in laid.items() if v is not None})
+        sized = {"l1_generate": {"n_variants": 2}} if self.priced else None
+        config = campaign_config(optimizer, rounds, sized, usd=self.budget_usd or UNCAPPED_USD)
+        return config.model_copy(update={k: v for k, v in laid.items() if v is not None})
 
     def world(self, out: Path, config: CampaignConfig, samples: list[Sample]) -> Harness:
         """The harness answering the run, laid with each knob the world reads."""
-        knobs: dict[str, Any] = {"hardness": self.hardness, "cell_usd": self.cell_usd}
+        knobs: dict[str, Any] = {"hardness": self.hardness, "cell_usd": self.cell_usd, "priced": self.priced}
         harness = Harness.installed(out, text_templates(config), samples, **knobs)
         harness.router.llm.openrouter_reports = not self.unpriced
+        harness.llm.cutting = self.cutting
+        harness.router.refusing = self.refusing
         harness.backend.unmeasured_cost = self.unmeasured_cost
         if self.cap_in_walk is not None:
             harness.backend.lag = CAPPED_LAG
@@ -535,6 +563,8 @@ class Knobs:
             acts.append(skipping(stores, self.skip_at, then_pause=self.skip_resumed))
         if self.cap_in_walk is not None:
             acts.append(capping(stores, harness.backend, workspace, self.cap_in_walk))
+        if self.cap_as_written:
+            harness.router.llm.says = capping_as_written(stores, harness.llm)
 
         async def acting() -> None:
             for act in acts:
@@ -617,6 +647,8 @@ async def run_one(
     if knobs.manual:
         await offer_pressed(stores, session.hop, harness.backend)
     cycle = await banked(stores, session, result, harness, out)
+    if knobs.refusing:
+        file_read(out, refused_by_host=harness.router.refused)
     return cycle, session.campaign_id
 
 
@@ -733,6 +765,26 @@ def capping(stores: Stores, backend: FakeBackend, workspace: Path, round_num: in
         await _limited(stores, Budget(usd=count.counted.usd_amount + count.out.usd_amount))
 
     return cap
+
+
+def capping_as_written(stores: Stores, llm: ByCallIdentity) -> Callable[[dict[str, Any]], Said]:
+    """*llm*, its writer's first reply billed at all its call holds, the cap lowered under it to what the run's book
+    counts and holds: not a cent is left for the race the reply is written for."""
+    asked = False
+
+    def said(body: dict[str, Any]) -> Said:
+        nonlocal asked
+        reply = llm(body)
+        if asked or WRITER not in llm.calls:
+            return reply
+        asked = True
+        assert isinstance(reply, dict)
+        count = require_spend_book("a lowered cap").count()
+        held = count.out.usd_amount
+        _acted(lambda: _limited(stores, Budget(usd=count.counted.usd_amount + held)))
+        return reply | {"usage": USAGE | {"cost": held}}
+
+    return said
 
 
 async def banked(stores: Stores, session: Session, result: CycleResult, harness: Harness, out: Path) -> Path:
@@ -1208,7 +1260,7 @@ async def run_upgraded(optimizer: str, workspace: Path, *, rows: int) -> None:
     await asyncio.to_thread(land_released, root, account)
     book = root.projects_root / account / "money_book.jsonl"
     released_bills = book.read_bytes()
-    await run_one(optimizer, workspace, rounds=1, rows=rows, knobs=Knobs(cell_usd=CELL_USD))
+    await run_one(optimizer, workspace, rounds=1, rows=rows, knobs=Knobs(cell_usd=CELL_USD, refusing=True))
     if not book.read_bytes().startswith(released_bills):
         raise SystemExit("offline run: a campaign past the landing rewrote the released engine's bills")
 
@@ -2335,6 +2387,8 @@ def beside(names: Sequence[str]) -> list[Leg]:
     walk = PAUSE_AFTER + 1
     for name in names:
         whole = warm | ({"skip_at": SKIP_AT} if name == SKIPS else {})
+        if name == "potter":
+            whole |= {"cutting": True, "priced": True, "cell_usd": PRICED_USD}
         broken = {"skip_resumed": True} if name == SKIPS else {"press": True, "pause_in_walk": walk}
         table += [
             knobbed(name, UNBROKEN, "its billed run on a warm ruler", **whole),
@@ -2348,8 +2402,9 @@ def beside(names: Sequence[str]) -> list[Leg]:
     if "potter" not in names:
         return table
     act = functools.partial(acted, "potter")
-    # Its cap is lowered where a pause in the walk would fall, which a resume's reread walk would never read.
-    capped = warm | {"press": True, "cap_in_walk": walk}
+    # Its cap is lowered where a pause in the walk would fall, which a resume's reread walk would never read. A cell bills
+    # all but its whole hold: one that gave room back would let the last block in or not, by the order they landed.
+    capped = warm | {"press": True, "cap_in_walk": walk, "cell_usd": 0.007}
     metered: dict[str, Any] = {"unpriced": True, "cell_usd": CELL_USD}
     return [
         *table,
@@ -2360,6 +2415,10 @@ def beside(names: Sequence[str]) -> list[Leg]:
         knobbed("potter", CAPPED, "a cap lowered under calls out", **capped, read_aside=True),
         knobbed(
             "potter", CAPPED_UNMEASURED, "that cap under cells that report no cost", **capped, unmeasured_cost=True
+        ),
+        knobbed("potter", CAPPED_AT_START, "a cap its start spends", cell_usd=CELL_USD, budget_usd=START_USD),
+        knobbed(
+            "potter", CAPPED_AS_WRITTEN, "a cap lowered as its writer replies", cell_usd=CELL_USD, cap_as_written=True
         ),
         knobbed("potter", UNPRICED, "a metered account, its final test pressed past its end", **metered, manual=True),
         act(L4_FORKED_IN_WALK, run_l4_forked, "an L4 outer paused inside a round, its fork resumed"),
