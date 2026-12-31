@@ -154,7 +154,7 @@ def _lift_over_start(bench: BenchScore | None, unchecked: int | None) -> Figure:
     """The one lift over the origin a run is given, its final test's, or why it is unknown: with no rows for one, that
     its leader's full marks on *unchecked* rows no fresh row was asked about."""
     pair = UnreadPair(state=ReadingState.HELD_ELSEWHERE) if bench is None else bench.vs_origin
-    versus = lift_versus("origin", pair.cell_set)
+    versus = lift_versus("start", pair.cell_set)
     if pair.state is ReadingState.NO_HOLDOUT and unchecked is not None:
         said = f"at full marks on {numbered(unchecked, 'question')}, not checked on fresh ones"
         return _figure("lift", f"Lift {versus}", said, READING_STATE_INFO[pair.state].sentence)
