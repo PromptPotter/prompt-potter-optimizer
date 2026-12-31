@@ -315,6 +315,10 @@ class Target(CycleRead, Protocol):
         """The demo partition whole, which resolves the shots an individual already holds; a reader draws through ``drawn``."""
 
     @property
+    def shown(self) -> tuple[Sample, ...]:
+        """The questions a writer reads with their right answers, which no race asks (`Proposer.questions_shown`)."""
+
+    @property
     def measured_unit(self) -> MeasuredUnit: ...
     def prompt_delivery(self, individual: OptSearchPoint) -> Delivery:
         """Read off *individual*'s own params: they choose how its prompt reaches the model."""
@@ -850,6 +854,10 @@ class Proposer(NodeMember, Protocol):
 
     def parent_read(self, _panel: DrawSize) -> int:
         """The cells of *panel* it reads the parent on (``Parent.measure``)."""
+        return 0
+
+    def questions_shown(self, _selected: SelectedOptimizer, _search: int, _race: int) -> int:
+        """How many of *search* questions that hold a right answer it reads and no race asks, a round asking *race*."""
         return 0
 
     def opening(self, _ctx: NodeContext, bench: RoundOpening) -> RoundOpening:

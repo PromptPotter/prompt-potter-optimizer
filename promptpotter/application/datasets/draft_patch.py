@@ -39,6 +39,9 @@ from promptpotter.infrastructure.store.dataset_access import claim_own_definitio
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError
 
+# An upload under this many rows races fewer of them at a time, so more races find rows nobody read.
+SMALL_UPLOAD, SMALL_RACE = 200, 20
+
 
 async def patched_draft(
     stores: Stores, draft: DraftFile, patch: EditDraftPatch, press: str
@@ -132,7 +135,8 @@ async def patched_draft(
     changes["resolution"] = OriginResolution() if retold else draft.resolution.past(settled, patch.answers or ())
     edited = draft.patch(provenance, **changes).credited(Author(kind="person", name=press), draft, was.chain)
     recut = changes.keys() & {"column_query", "column_ground_truth"} or edited.keeps != draft.keeps
-    if recut or output is not None or edited.sends != draft.sends or sent.keys() & {"dataset_split", "run_seed"}:
+    split = sent.keys() & {"dataset_split", "run_seed"} or "optimizer" in _block(sent.get("optimization"))
+    if recut or split or output is not None or edited.sends != draft.sends:
         edited = await asyncio.to_thread(drafted_split, stores, edited, served)
     return edited, served
 
@@ -195,27 +199,38 @@ def _operator_laid(sent: dict[str, Any]) -> dict[str, Provenance]:
     laid = [f"evaluator.{name}" for name in _block(sent.get("evaluator"))]
     if "bench" in _block(sent.get("dataset_split")):
         laid.append("dataset_split.bench")
+    for node, block in _block(_block(sent.get("optimization")).get("nodes")).items():
+        laid += [f"{node}.{knob}" for knob in _block(_block(block).get("config"))]
     return dict.fromkeys(laid, Provenance.CONFIRMED)
 
 
 def drafted_split(stores: Stores, draft: DraftFile, served: ServedPipeline) -> DraftFile:
-    """*draft* less the upload's rows its start prompt quotes, with the bench its columns draft (`bench.py::upload_bench`),
-    never over a number the operator set, the field of its reply a run grades, a dataset's rows counted as they stand
-    now, and the preview of its search side alone: the check-in's model reads it, and what it read before the columns
-    were known (`DraftFile.shown`) stays on that side."""
+    """*draft* less the upload's rows its start prompt quotes, with the bench its columns draft (`bench.py::upload_bench`)
+    and, on fewer than `SMALL_UPLOAD` rows, races of `SMALL_RACE` where a race asks rows no other did, never over a
+    number the operator set, the field of its reply a run grades, a dataset's rows counted as they stand now, and the
+    preview of its search side alone: the check-in's model reads it, and what it read before the columns were known
+    (`DraftFile.shown`) stays on that side."""
     if upload := isinstance(draft.basis, UploadBasis):
         inputs = [row.get(draft.column_query or "", "") for row in checkin_rows(stores, draft)]
         draft = draft.patch(given_away=quoted(draft.sends, inputs)[1])
         if len(draft.given_away) == draft.n_samples:
             raise OperatorInputError("The starting prompt quotes every row and leaves none to ask: take some out.")
     bank = draft_bank(stores, draft, draft_source(stores, draft).dataset)
-    fields, graded = draft.reply_shape(chain := draft_pipeline(stores, draft, served).chain)
+    fields, graded = draft.reply_shape(chain := (run := draft_pipeline(stores, draft, served)).chain)
     if bank and not graded:
         draft = draft.patch(config=draft.grading(chain, _graded(fields, draft.column_ground_truth, bank)))
-    if upload and draft.field_provenance.get("dataset_split.bench") is not Provenance.CONFIRMED:
-        bench = upload_bench(0 if bank is None else len({s.key for s in bank.samples}))
-        split = {**_block(draft.config.get("dataset_split")), "bench": bench}
-        draft = draft.patch(config={**draft.config, "dataset_split": split})
+    if upload:
+        distinct = 0 if bank is None else len({s.key for s in bank.samples})
+        drafted: dict[str, Any] = {}
+        if draft.field_provenance.get("dataset_split.bench") is not Provenance.CONFIRMED:
+            drafted["dataset_split"] = {"bench": upload_bench(distinct)}
+        node, knob = (sampler := run.optimizer.sampler).name, sampler.size_knob
+        told = draft.field_provenance.get(f"{node}.{knob}") is Provenance.CONFIRMED
+        if 0 < distinct < SMALL_UPLOAD and sampler.reads_unseen and knob and not told:
+            races = {node: {"config": {knob: SMALL_RACE}}}
+            drafted["optimization"] = {"optimizer": run.optimizer.name, "nodes": races}
+        laid = [Layer("draft", draft.config), Layer("rows", drafted)]
+        draft = draft.patch(config=fold_layers(CAMPAIGN_RULE, laid).document)
     if bank is None:
         return draft
     config = draft_pipeline(stores, draft, served).cycle.config
