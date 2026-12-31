@@ -7,7 +7,6 @@ from typing import Any, NamedTuple, cast
 from promptpotter.application.optimizer_contract import (
     Bounds,
     CycleRead,
-    Dropped,
     Lineage,
     NodeContext,
     Parent,
@@ -97,7 +96,7 @@ def _sample_keys(round_result: Round) -> frozenset[str]:
 
 # What `PotterView` reads, sees and draws, so every node rendering through one declares each.
 VIEW_READS: frozenset[type[StatePart]] = frozenset({L2Memory, Steer, L3Memory, Ladder, L1Readout, Critique, BlockPool})
-VIEW_SEES: frozenset[type[CycleRead]] = frozenset({Lineage, Dropped, Parent, Ruler, Bounds, Target})
+VIEW_SEES: frozenset[type[CycleRead]] = frozenset({Lineage, Parent, Ruler, Bounds, Target})
 
 
 def l1_overrides(steer: Steer, generate: str) -> dict[str, Any]:
@@ -117,9 +116,9 @@ def _recombination(lineage: Lineage, schema: PipelineSchema, generate: L1Generat
     one, and the loci a main can take from another entry; none where no pair can trade."""
     if not generate.recombine:
         return _Recombination((), ())
-    levels, labels = lineage.lift_levels, walked_labels(lineage.rounds)
+    levels, labels = lineage.lift_levels(), walked_labels(lineage.rounds)
     ranked = sorted(
-        ((i, levels.get(i.id)) for i in lineage.measured),
+        ((i, levels.get(i.id)) for i in lineage.measured()),
         key=lambda it: (it[1] is not None, it[1] or 0.0),
         reverse=True,
     )
@@ -173,7 +172,7 @@ class PotterView:
 
     @functools.cached_property
     def dropped(self) -> Sequence[Round]:
-        return self.ctx.read(Dropped).rounds()
+        return self.lineage.dropped()
 
     @functools.cached_property
     def closed_set(self) -> bool:
@@ -254,7 +253,7 @@ class PotterView:
     def pipeline_schema(self) -> PipelineSchema:
         """`l1_target_schema`'s: what any potter node may say L1 can write."""
         target = self.target
-        return l1_target_schema(target.schema, target.nodes_ran)
+        return l1_target_schema(target.schema, target.nodes_ran())
 
     def written(self, node: PipelineNode) -> tuple[str, ...]:
         """The fields of prompt node *node* that `l1_generate`'s reply lands in: none, and the node is never its round's."""

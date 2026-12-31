@@ -879,7 +879,7 @@ async def run_rebasing(workspace: Path, *, rounds: int, rows: int) -> None:
         line_end=stores.campaigns.state(session.hop, CycleState.facts).stop_reason,
         # The L1 sends L2's steer reached.
         steered=sum(L2_STEER.items() <= request.items() for request in sent),
-        # Those shown an arm of a round a fork dropped (`optimizer_contract.py::Dropped`).
+        # Those shown an arm of a round a fork dropped (`optimizer_contract.py::Lineage.dropped`).
         shown_dropped=sum("(off the line)" in json.dumps(request) for request in sent),
         # Those shown a run's reply as its transcript, since its solver files no reasoning apart.
         shown_reply=sum("MODEL REPLY" in json.dumps(request) for request in sent),

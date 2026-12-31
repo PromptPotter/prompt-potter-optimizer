@@ -141,7 +141,7 @@ def _recombined(
     those the two differ on. A spec failing any of these is a refused child of its main (else the
     round's *parent*) saying which."""
     labels = walked_labels(lineage.rounds)
-    by_label = {labels[individual.id]: individual for individual in lineage.measured}
+    by_label = {labels[individual.id]: individual for individual in lineage.measured()}
     mains = {individual.id for individual in lineage.population}
     out: list[Proposal] = []
     for spec in specs:

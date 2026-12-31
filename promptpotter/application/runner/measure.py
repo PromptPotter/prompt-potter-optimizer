@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from promptpotter.application.bench.cycle import RoundContext
-from promptpotter.application.bench.node_context import BenchContext, measure_reference
+from promptpotter.application.bench.node_context import measure_reference, node_context
 from promptpotter.application.optimizer_contract import DrawSize, MeasuredRound, Proposals, ReadArm, RoundSamples
 from promptpotter.application.run_phase_control import run_control
 from promptpotter.application.run_stop import RUN_STOPS, budget_cut
@@ -54,7 +54,7 @@ async def measure_population(
     arms, rows, cut = await _walk_population(ctx, population, race, races_adopted=races)
     # Clamped so a tiny dataset stays electable.
     coverage_floor = min(cycle.config.optimization.elimination_n_min, len(panel.cells))
-    seat = BenchContext(ctx, selector)
+    seat = node_context(ctx, selector)
 
     def readable(key: ArmKey, adopted: CellSheet) -> bool:
         answered = {cell.key for cell in adopted.scoreable}

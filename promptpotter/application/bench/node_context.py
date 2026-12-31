@@ -1,7 +1,7 @@
 import asyncio
 import random
 from collections.abc import Callable, Iterable, Mapping, Sequence
-from typing import TYPE_CHECKING, Any, Literal, cast
+from typing import TYPE_CHECKING, Any, Literal, Unpack, cast
 
 from pydantic import BaseModel
 
@@ -22,7 +22,6 @@ from promptpotter.application.optimizer_contract import (
     Calls,
     Children,
     CycleRead,
-    Dropped,
     Lineage,
     NodeContext,
     Parent,
@@ -34,6 +33,7 @@ from promptpotter.application.optimizer_contract import (
     Ruler,
     Target,
     Transcript,
+    Write,
 )
 from promptpotter.application.optimizer_manifest import running_prompt
 from promptpotter.application.pipeline_resolve import configured
@@ -44,32 +44,19 @@ from promptpotter.application.scoring.round_analysis import ended_on
 from promptpotter.application.scoring.search_point_scorer import drive_pass
 from promptpotter.application.scoring.turns import armed_window
 from promptpotter.application.scoring.walk import WalkOpening, filed_entry
-from promptpotter.domain.arms import (
-    ArmRole,
-    Proposal,
-    Proposed,
-    Replied,
-    ReplyItem,
-    arm_name,
-    joined_items,
-    walked_short,
-)
+from promptpotter.domain.arms import ArmRole, Proposal, Proposed, Replied, arm_name, joined_items, walked_short
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.cycle_state import StandingRounds
 from promptpotter.domain.evaluator import PartReading
-from promptpotter.domain.failures import COLLAPSE_WORDS, RuntimeFailure, ValidationFailure, ValidationReason
-from promptpotter.domain.fork import ForkDecline
+from promptpotter.domain.failures import COLLAPSE_WORDS, ValidationFailure, ValidationReason
 from promptpotter.domain.l4.proxies import nodes_banked
 from promptpotter.domain.opt_search_point import Author, Locus, OptSearchPoint, Variation, loci_of, node_source, taken
-from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
 from promptpotter.domain.optimizer_template import FilledPrompt, OptimizerPromptTemplate
 from promptpotter.domain.paired_reading import CellSetName, PairedReading, ReadPair, RoundArm
-from promptpotter.domain.phase_acts import FitnessFact, StepClosed, StepOpened, fold_fitness
+from promptpotter.domain.phase_acts import StepClosed, StepOpened, fold_fitness
 from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema
 from promptpotter.domain.pool import DemoPool, PoolEntry, laid_in
-from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.decision import DecisionInputs, decision
 from promptpotter.domain.records.passes import RaceStandingRecord
 from promptpotter.domain.records.rounds import (
@@ -81,13 +68,10 @@ from promptpotter.domain.records.rounds import (
 )
 from promptpotter.domain.records.run_phase import PhaseRecord
 from promptpotter.domain.round import Election, Round, initial_arms, initial_round, initial_rows, sealed
-from promptpotter.domain.round_ending import Reelection, RoundEnding, RunGoal
-from promptpotter.domain.ruler import AbilityReading, DeltaRuler, UnreadAbility
+from promptpotter.domain.round_ending import Reelection, RoundEnding
 from promptpotter.domain.run_standing import walked_position
 from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell
-from promptpotter.domain.search_point import SHOTS_KEY, JobSearchPoint, TaskDecomposition, braced, unfilled
-from promptpotter.domain.strict_model import StrictModel
-from promptpotter.domain.value_tree import Delivery
+from promptpotter.domain.search_point import SHOTS_KEY, JobSearchPoint, braced, unfilled
 from promptpotter.infrastructure.ledger import append_record
 from promptpotter.infrastructure.llm.spend_book import require_spend_book
 from promptpotter.infrastructure.store.archive_queries import buying_cycle
@@ -97,7 +81,7 @@ from promptpotter.shared.measurement_context import MeasurementRole
 if TYPE_CHECKING:
     from promptpotter.application.bench.cycle import Cycle, RoundContext
     from promptpotter.application.bench.difficulty import DifficultyView
-    from promptpotter.application.optimizer_contract import Controller, NodeMember, Proposer, RaceSnapshot
+    from promptpotter.application.optimizer_contract import NodeMember, Proposer, RaceSnapshot
 
 
 def line_series(closing: Round, prior: Sequence[Round], difficulty: DifficultyView) -> LevelSeriesRecord:
@@ -222,80 +206,10 @@ def _parents(cycle: Cycle, child: OptSearchPoint) -> list[OptSearchPoint]:
     return [carried[pid] if pid in carried else pool[pid][0] for pid in child.lineage.parent_ids]
 
 
-class _BenchRead:
-    def __init__(self, round_: RoundContext, member: NodeMember) -> None:
-        self._round = round_
-        self._cycle = round_.cycle
-        self._member = member
+def _lineage(round_: RoundContext, _member: NodeMember) -> Lineage:
+    cycle, session = round_.cycle, round_.cycle.session
 
-    def prompt_delivery(self, individual: OptSearchPoint) -> Delivery:
-        """Read off *individual*'s own params: they choose whether its body ships as a `SKILL.md`."""
-        return self._cycle.session.backend_client.connector.prompt_delivery(individual.pipeline_params)
-
-    def _body_failures(self, individual: OptSearchPoint, schema: PipelineSchema) -> list[ValidationFailure]:
-        connector = self._cycle.session.backend_client.connector
-        return skill_body_failures(
-            individual, schema, self.prompt_delivery(individual), max_lines=connector.prompt_body_max_lines
-        )
-
-    def _arm_refusals(self, individual: OptSearchPoint) -> list[ValidationFailure]:
-        """What its backend refuses of *individual* whole, before a cell (`Connector.arm_refusals`), in its words,
-        judged as its author's (a proposer's, or an operator's arm): on the loci it wrote, where any is refused."""
-        client = self._cycle.session.backend_client
-        if (judge := client.connector.arm_refusals) is None:
-            return []
-        sent = self._cycle.points.job(individual).pipeline_params
-        refused = judge(self._cycle.session.store, client.workload.experiment, sent, individual.lineage.author)
-        said = [
-            ValidationFailure(axis=f"{node}.{key}", value=why[:300], reason=ValidationReason.TYPE_MISMATCH)
-            for (node, key), why in refused.items()
-        ]
-        wrote = {locus for variation in individual.lineage.variations for locus in variation.loci}
-        return [vf for vf in said if vf.axis in wrote] or said
-
-
-class BenchLineage(_BenchRead, Lineage):
-    @property
-    def parent(self) -> OptSearchPoint:
-        return self._cycle.parent
-
-    @property
-    def adopted(self) -> OptSearchPoint:
-        return self._cycle.adopted.individual
-
-    @property
-    def origin(self) -> OptSearchPoint:
-        return self._cycle.origin
-
-    @property
-    def population(self) -> Sequence[OptSearchPoint]:
-        return self._cycle.population
-
-    def parents(self, child: OptSearchPoint) -> list[OptSearchPoint]:
-        return _parents(self._cycle, child)
-
-    @property
-    def measured(self) -> tuple[OptSearchPoint, ...]:
-        return tuple(individual for individual, _ in self._cycle.measured_pool().values())
-
-    def own_rows(self, individual_id: str) -> CellSheet:
-        return self._cycle.in_run_cells.sheet(individual_id)
-
-    @property
-    def lift_levels(self) -> Mapping[str, float]:
-        session = self._cycle.session
-        return session.store.campaigns.lift_levels(session.hop).fitness_lift
-
-    @property
-    def rounds(self) -> Sequence[Round]:
-        return self._cycle.sealed_rounds
-
-    @property
-    def line_reads(self) -> Mapping[str, int]:
-        return line_reads(self._cycle.session)
-
-    def stood_on_reading(self, at: RoundArm) -> PairedReading:
-        cycle = self._cycle
+    def stood_on_reading(at: RoundArm) -> PairedReading:
         pairs, rounds = cycle.pairs, cycle.rounds
 
         def member(key: ArmKey) -> MemberRows:
@@ -313,9 +227,7 @@ class BenchLineage(_BenchRead, Lineage):
             measurands=pairs.measurands[:1],
         )
 
-    def reelected(self, at: RoundArm, reelection: Reelection, reading: ReadPair) -> RoundClosedRecord:
-        cycle = self._cycle
-        session = cycle.session
+    def reelected(at: RoundArm, reelection: Reelection, reading: ReadPair) -> RoundClosedRecord:
         held = next(rr for rr in cycle.rounds if rr.round == at.round)
         restated = {"leading": at.arm, "ending": RoundEnding.REELECTED, "deciding_pair": reading}
         stated = ended_on(
@@ -326,7 +238,7 @@ class BenchLineage(_BenchRead, Lineage):
             caught=held.caught,
             rows=held.held_rows,
             priors=cycle.rounds,
-            permanent=cycle.session.optimizer.plan.reference.permanent,
+            permanent=session.optimizer.plan.reference.permanent,
         )
         rr = held.model_copy(
             update={
@@ -338,167 +250,158 @@ class BenchLineage(_BenchRead, Lineage):
         standing = session.store.campaigns.standing_rounds(session.hop, moment=None)
         return RoundClosedRecord.of(rr, position_of=session.bank.position_of, outlay=standing.rounds[at.round].outlay)
 
-    def branch_round(self) -> int | ForkDecline:
-        return select_branch_round(
-            load_lineage_spine(self._cycle.session.store, self._cycle.session.hop),
-            cycle_id=self._cycle.session.cycle_id,
-            # The last close: a layer fires in the opening of the round after it.
-            current_round=self._cycle.rounds[-1].round,
-            origin_id=self.origin.id,
-        )
+    return Lineage(
+        parent=cycle.parent,
+        adopted=cycle.adopted.individual,
+        origin=cycle.origin,
+        population=cycle.population,
+        rounds=cycle.sealed_rounds,
+        dropped=lambda: sealed(dropped_rounds(session)),
+        parents=lambda child: _parents(cycle, child),
+        measured=lambda: tuple(individual for individual, _ in cycle.measured_pool().values()),
+        own_rows=lambda individual_id: cycle.in_run_cells.sheet(individual_id),
+        lift_levels=lambda: session.store.campaigns.lift_levels(session.hop).fitness_lift,
+        line_reads=lambda: line_reads(session),
+        stood_on_reading=stood_on_reading,
+        reelected=reelected,
+        # Stood on the last close: a layer fires in the opening of the round after it.
+        branch_round=lambda: select_branch_round(
+            load_lineage_spine(session.store, session.hop),
+            cycle_id=session.cycle_id,
+            current_round=cycle.rounds[-1].round,
+            origin_id=cycle.origin.id,
+        ),
+    )
 
 
-class BenchDropped(_BenchRead, Dropped):
-    def rounds(self) -> Sequence[Round]:
-        return sealed(dropped_rounds(self._cycle.session))
+async def measure_parent(round_: RoundContext, individual_id: str, cells: list[Sample]) -> CellSheet:
+    arm = round_.cycle.measured(individual_id)
+    point = round_.cycle.points.measured(arm)
+    return (await measure_reference(round_, arm.individual, point, cells, role=MeasurementRole.PROPOSER)).rows
 
 
-class BenchParent(_BenchRead, Parent):
-    @property
-    def point(self) -> JobSearchPoint:
-        return self._cycle.parent_point
-
-    @property
-    def fitness(self) -> FitnessFact | None:
-        at = self._cycle.line_reference
-        return fold_fitness(next(rr for rr in self._cycle.rounds if rr.round == at.round).folds.get(at.arm))
-
-    async def measure(self, individual_id: str, cells: list[Sample]) -> CellSheet:
-        arm = self._cycle.measured(individual_id)
-        read = await measure_reference(
-            self._round, arm.individual, self._cycle.points.measured(arm), cells, role=MeasurementRole.PROPOSER
-        )
-        return read.rows
+def _parent(round_: RoundContext, _member: NodeMember) -> Parent:
+    cycle, at = round_.cycle, round_.cycle.line_reference
+    return Parent(
+        point=cycle.parent_point,
+        fitness=fold_fitness(next(rr for rr in cycle.rounds if rr.round == at.round).folds.get(at.arm)),
+        measure=lambda individual_id, cells: measure_parent(round_, individual_id, cells),
+    )
 
 
-class BenchRuler(_BenchRead, Ruler):
-    @property
-    def delta_ruler(self) -> DeltaRuler | None:
-        return self._cycle.difficulty.ruler
-
-    def frontier(self, sheet: CellSheet) -> AbilityReading | UnreadAbility | None:
-        return self._cycle.difficulty.judging.frontier(sheet)
-
-    @property
-    def position_of(self) -> Mapping[str, int]:
-        return self._cycle.session.bank.position_of
+def _ruler(round_: RoundContext, _member: NodeMember) -> Ruler:
+    difficulty = round_.cycle.difficulty
+    return Ruler(difficulty.ruler, difficulty.judging.frontier, round_.cycle.session.bank.position_of)
 
 
-class BenchBounds(_BenchRead, Bounds):
-    @property
-    def elimination_n_min(self) -> int:
-        return self._cycle.config.optimization.elimination_n_min
-
-    @property
-    def admission(self) -> float | None:
-        return self._round.optimizer.admission
-
-    @property
-    def goal(self) -> RunGoal | None:
-        outer = self._cycle.session.backend_client.connector.self_optimization
-        return None if outer else self._cycle.config.goal
-
-    @property
-    def budget_rounds(self) -> int | None:
-        return self._cycle.session.run_budget().rounds
-
-    @property
-    def round_cells(self) -> int:
-        return self._round.optimizer.round_cells(len(self._cycle.session.drawn.search))
-
-    def spend_cap_usd(self) -> float | None:
-        return require_spend_book("the run's spend cap").purse.usd
-
-    def spend_used_usd(self) -> float:
-        count = (book := require_spend_book("the run's spend")).count()
-        if (usd := count.counted.usd) is None:
-            raise book.unknown(count, "the run's next send")
-        return usd
+def _spend_used_usd() -> float:
+    count = (book := require_spend_book("the run's spend")).count()
+    if (usd := count.counted.usd) is None:
+        raise book.unknown(count, "the run's next send")
+    return usd
 
 
-class BenchTarget(_BenchRead, Target):
-    def __init__(self, round_: RoundContext, member: NodeMember) -> None:
-        super().__init__(round_, member)
-        self._inner_runs: dict[str, str | None] = {}
+def _bounds(round_: RoundContext, _member: NodeMember) -> Bounds:
+    config, session = round_.cycle.config, round_.cycle.session
+    return Bounds(
+        elimination_n_min=config.optimization.elimination_n_min,
+        admission=round_.optimizer.admission,
+        goal=None if session.backend_client.connector.self_optimization else config.goal,
+        round_cells=round_.optimizer.round_cells(len(session.drawn.search)),
+        budget_rounds=lambda: session.run_budget().rounds,
+        spend_cap_usd=lambda: require_spend_book("the run's spend cap").purse.usd,
+        spend_used_usd=_spend_used_usd,
+    )
 
-    def transcript(self, cell: GradedCell) -> Transcript | None:
+
+def _target(round_: RoundContext, _member: NodeMember) -> Target:
+    cycle, session = round_.cycle, round_.cycle.session
+    client, bank, inner_runs = session.backend_client, session.bank, dict[str, str | None]()
+
+    def transcript(cell: GradedCell) -> Transcript | None:
         pipeline = cell.facts.pipeline
-        client = self._cycle.session.backend_client
         if (read := client.connector.cell_transcript) is not None:
             seen = cell.facts.answer or cell.key
-            if seen not in self._inner_runs:
+            if seen not in inner_runs:
                 # Read off the ledgers, never memory: Optimize and Compare read a replay's buyer alike.
-                answer, store = cell.facts.answer, self._cycle.session.store
+                answer, store = cell.facts.answer, session.store
                 walk = store.campaigns.walk_campaigns(lifecycle="all")
                 buyer = None if answer is None else buying_cycle(store, walk, answer)
-                self._inner_runs[seen] = read(client.workload, buyer, pipeline)
-            said = self._inner_runs[seen]
+                inner_runs[seen] = read(client.workload, buyer, pipeline)
+            said = inner_runs[seen]
             return None if said is None else Transcript("INNER RUN", said)
         if trace := pipeline.reasoning_trace:
             return Transcript("MODEL REASONING", trace)
         reply = cell.facts.predicted
         return Transcript("MODEL REPLY", reply) if reply.strip() else None
 
-    @property
-    def schema(self) -> PipelineSchema:
-        return self._cycle.session.bound_resolution.chain
-
-    @property
-    def prompt_node(self) -> PipelineNode:
-        (node,) = self.schema.prompt_nodes()
-        return node
-
-    @property
-    def framing(self) -> TaskDecomposition:
-        return self._cycle.session.framing
-
-    @property
-    def demo_split(self) -> tuple[Sample, ...]:
-        return self._cycle.session.drawn.demo
-
-    @property
-    def shown(self) -> tuple[Sample, ...]:
-        return self._cycle.session.drawn.shown
-
-    @property
-    def measured_unit(self) -> MeasuredUnit:
-        return self._cycle.session.backend_client.connector.measured_unit
-
-    def graded(self, cells: Iterable[GradedCell]) -> CellSheet:
-        return self._cycle.session.evaluator.graded(cells)
-
-    @property
-    def contract_rows(self) -> tuple[str, ...]:
-        return self._cycle.session.evaluator.contract_rows
-
-    def runtime_failures(self) -> list[RuntimeFailure]:
-        return self._cycle.runtime_failures()
-
-    def pool_blocks(self, node: PipelineNode) -> tuple[PoolEntry, ...]:
+    def pool_blocks(node: PipelineNode) -> tuple[PoolEntry, ...]:
         assert node.prompt_info is not None
-        session = self._cycle.session
-        names = session.bank.names_on(node.prompt_info.template_variables)
+        names = bank.names_on(node.prompt_info.template_variables)
         return tuple(block for block in session.bound_resolution.cycle.blocks if not unfilled(block.text, names))
 
-    def names_said(self, node: PipelineNode) -> str:
+    def names_said(node: PipelineNode) -> str:
         assert node.prompt_info is not None
-        bank, theirs = self._cycle.session.bank, node.prompt_info.template_variables
-        if bank.samples[0].kept_columns or unfilled(self._cycle.origin.render(node), ("query", "question", *theirs)):
+        theirs = node.prompt_info.template_variables
+        if bank.samples[0].kept_columns or unfilled(cycle.origin.render(node), ("query", "question", *theirs)):
             return f"A prompt here may hold {braced(bank.names_on(theirs))}, filled as it is sent, and no other name."
         return ""
 
-    @property
-    def nodes_ran(self) -> frozenset[str] | None:
+    def nodes_ran() -> frozenset[str] | None:
         # A remote backend's cell stays unobserved: a node its reply leaves out may have answered from a cache.
-        if self._cycle.session.backend_client.connector.in_process_run is None:
+        if client.connector.in_process_run is None:
             return None
-        cells = (cell.facts.pipeline for rnd in self._cycle.rounds for cell in rnd.results)
+        cells = (cell.facts.pipeline for rnd in cycle.rounds for cell in rnd.results)
         return frozenset(node for pipeline in cells for node in nodes_banked(pipeline)) or None
+
+    return Target(
+        schema=session.bound_resolution.chain,
+        framing=session.framing,
+        demo_split=session.drawn.demo,
+        shown=session.drawn.shown,
+        measured_unit=client.connector.measured_unit,
+        contract_rows=session.evaluator.contract_rows,
+        transcript=transcript,
+        prompt_delivery=lambda individual: client.connector.prompt_delivery(individual.pipeline_params),
+        graded=session.evaluator.graded,
+        runtime_failures=cycle.runtime_failures,
+        pool_blocks=pool_blocks,
+        names_said=names_said,
+        nodes_ran=nodes_ran,
+    )
+
+
+def _progress(round_: RoundContext, member: NodeMember) -> Progress:
+    rnd = round_.round_num
+
+    def race_standing(snapshot: RaceSnapshot) -> None:
+        append_record(
+            RaceStandingRecord(
+                round=rnd,
+                member=member.name,
+                current=snapshot.current,
+                n_samples=int(snapshot.n_samples),
+                p_best=float(snapshot.p_best),
+                paired_breakdown=dict(snapshot.paired_breakdown),
+            )
+        )
+
+    def phase(phase: str, step: Literal["enter", "exit"], act: StepOpened | StepClosed) -> None:
+        append_record(PhaseRecord(phase=phase, step=step, round=rnd, act=act))
+
+    return Progress(phase, race_standing)
+
+
+def _round_panel(round_: RoundContext, _member: NodeMember) -> RoundPanel:
+    return RoundPanel(round_.panel.order[: round_.panel.block_size])
+
+
+class _BenchRead:
+    def __init__(self, round_: RoundContext, member: NodeMember) -> None:
+        self._round, self._cycle, self._member = round_, round_.cycle, member
 
 
 class BenchCalls(_BenchRead, Calls):
-    """Its own node's model, called under the run's ledger and reuse cache."""
-
     def prompt(self, node: str | None = None) -> OptimizerPromptTemplate:
         node, selected = node or self._member.name, self._round.optimizer
         return running_prompt(node, selected.node_config(node), selected.manifest)
@@ -549,34 +452,46 @@ class BenchChildren(_BenchRead, Children):
         super().__init__(round_, member)
         self._press = press
 
+    def _body_failures(self, individual: OptSearchPoint, schema: PipelineSchema) -> list[ValidationFailure]:
+        connector = self._cycle.session.backend_client.connector
+        delivery = connector.prompt_delivery(individual.pipeline_params)
+        return skill_body_failures(individual, schema, delivery, max_lines=connector.prompt_body_max_lines)
+
+    def _arm_refusals(self, individual: OptSearchPoint) -> list[ValidationFailure]:
+        """What its backend refuses of *individual* whole, before a cell (`Connector.arm_refusals`), in its words,
+        judged as its author's (a proposer's, or an operator's arm): on the loci it wrote, where any is refused."""
+        client = self._cycle.session.backend_client
+        if (judge := client.connector.arm_refusals) is None:
+            return []
+        sent = self._cycle.points.job(individual).pipeline_params
+        refused = judge(self._cycle.session.store, client.workload.experiment, sent, individual.lineage.author)
+        said = [
+            ValidationFailure(axis=f"{node}.{key}", value=why[:300], reason=ValidationReason.TYPE_MISMATCH)
+            for (node, key), why in refused.items()
+        ]
+        wrote = {locus for variation in individual.lineage.variations for locus in variation.loci}
+        return [vf for vf in said if vf.axis in wrote] or said
+
     def child(
-        self,
-        parents: Sequence[OptSearchPoint],
-        *,
-        overlay: dict[str, dict[str, Any]] | None = None,
-        failures: Sequence[ValidationFailure] = (),
-        take: Mapping[Locus, int] | None = None,
-        prompt_loci: Mapping[Locus, Any] | None = None,
-        changes_description: str = "",
-        built_from: Sequence[ReplyItem] = (),
+        self, parents: Sequence[OptSearchPoint], failures: Sequence[ValidationFailure] = (), **write: Unpack[Write]
     ) -> Proposal:
         schema = self._cycle.session.bound_resolution.chain
+        built_from, prompt_loci = write.get("built_from", ()), write.get("prompt_loci", {})
         hosted = next((item.node for item in built_from if item.node != self._member.name), self._member.name)
-        asked = overlay or {}
         prompts, config, carried = carried_writes(
             schema,
             writer=cast("Proposer", self._member).variation_mode,
-            prompt_loci=prompt_loci or {},
-            overlay=asked,
-            demo=self._demo_keys(prompt_loci or {}, lambda: parents),
+            prompt_loci=prompt_loci,
+            overlay=write.get("overlay", {}),
+            demo=self._demo_keys(prompt_loci, lambda: parents),
         )
         derived = OptSearchPoint.derive(
             parents,
             schema=schema,
             variation=self._variation(hosted, parents[0], prompts),
-            take=take,
+            take=write.get("take"),
             changes={**loci_of(config), **prompts},
-            changes_description=changes_description,
+            changes_description=write.get("changes_description") or "",
         )
         individual = configured(self._cycle.session.store.root.home, derived, schema)
         home, bank = self._cycle.session.store.root.home, self._cycle.session.bank
@@ -594,21 +509,12 @@ class BenchChildren(_BenchRead, Children):
             built_from=list(built_from),
         )
 
-    def edit(
-        self,
-        proposal: Proposal,
-        *,
-        prompt_loci: Mapping[Locus, Any] | None = None,
-        overlay: dict[str, dict[str, Any]] | None = None,
-        take: Mapping[Locus, int] | None = None,
-        changes_description: str | None = None,
-        built_from: Sequence[ReplyItem] = (),
-    ) -> Proposal:
+    def edit(self, proposal: Proposal, **write: Unpack[Write]) -> Proposal:
         schema = self._cycle.session.bound_resolution.chain
-        asked = {node: dict(keyed) for node, keyed in (overlay or {}).items()}
-        prompt_loci = dict(prompt_loci or {})
+        asked = {node: dict(keyed) for node, keyed in write.get("overlay", {}).items()}
+        prompt_loci, take = dict(write.get("prompt_loci", {})), write.get("take", {})
         donors = _parents(self._cycle, proposal.individual) if take else []
-        for locus, value in taken(donors, take or {}, schema).items():
+        for locus, value in taken(donors, take, schema).items():
             if schema.locus_kind(*locus) == "config":
                 asked.setdefault(locus.node, {})[locus.key] = value
             else:
@@ -624,8 +530,8 @@ class BenchChildren(_BenchRead, Children):
             self._variation(self._member.name, proposal.individual, prompts),
             schema=schema,
             changes={**loci_of(config), **prompts},
-            donated=take or {},
-            changes_description=changes_description,
+            donated=take,
+            changes_description=write.get("changes_description"),
         )
         individual = configured(self._cycle.session.store.root.home, edited, schema)
         # A verdict on what this edit writes, or on the individual whole, was read for what it replaces.
@@ -663,7 +569,7 @@ class BenchChildren(_BenchRead, Children):
                 "individual": individual,
                 "overlay": merged,
                 "validation_failures": failures,
-                "built_from": joined_items(proposal.built_from, list(built_from)),
+                "built_from": joined_items(proposal.built_from, list(write.get("built_from", ()))),
             }
         )
 
@@ -693,8 +599,6 @@ class BenchChildren(_BenchRead, Children):
 
 
 class BenchReplay(_BenchRead, Replay):
-    """What a resume re-derives as the run first did: its seeded draws and its decisions."""
-
     def rng(self, tag: str = "") -> random.Random:
         return self._cycle.rng(self._round.round_num, f"{self._member.name}{tag}")
 
@@ -705,34 +609,7 @@ class BenchReplay(_BenchRead, Replay):
         return outcome
 
 
-class BenchProgress(_BenchRead, Progress):
-    """What the operator watches it do: its phases and its race's standing."""
-
-    def phase(self, phase: str, step: Literal["enter", "exit"], act: StepOpened | StepClosed) -> None:
-        append_record(PhaseRecord(phase=phase, step=step, round=self._round.round_num, act=act))
-
-    def race_standing(self, snapshot: RaceSnapshot) -> None:
-        append_record(
-            RaceStandingRecord(
-                round=self._round.round_num,
-                member=self._member.name,
-                current=snapshot.current,
-                n_samples=int(snapshot.n_samples),
-                p_best=float(snapshot.p_best),
-                paired_breakdown=dict(snapshot.paired_breakdown),
-            )
-        )
-
-
-class BenchRoundPanel(_BenchRead, RoundPanel):
-    def block(self) -> list[Sample]:
-        panel = self._round.panel
-        return panel.order[: panel.block_size]
-
-
 class BenchParts(_BenchRead, Parts):
-    """A knob's text read on the round's filed rows, graded by the session's evaluator."""
-
     def _compiled(self, text: str) -> CompiledExpression:
         return compile_expression(text, source=f"{self._member.name}'s text")
 
@@ -803,78 +680,32 @@ class BenchParts(_BenchRead, Parts):
         return tuple(evaluator.graded(walked[key]) for key in initial_arms(live, made_by) if key in walked)
 
 
-_IMPLEMENTED: dict[type[CycleRead], type[_BenchRead]] = {
+_READS: dict[type[CycleRead], Callable[[RoundContext, NodeMember], CycleRead]] = {
     Parts: BenchParts,
-    Lineage: BenchLineage,
-    Dropped: BenchDropped,
-    Parent: BenchParent,
-    Ruler: BenchRuler,
-    Bounds: BenchBounds,
-    Target: BenchTarget,
+    Lineage: _lineage,
+    Parent: _parent,
+    Ruler: _ruler,
+    Bounds: _bounds,
+    Target: _target,
     Calls: BenchCalls,
     Children: BenchChildren,
     Replay: BenchReplay,
-    Progress: BenchProgress,
-    RoundPanel: BenchRoundPanel,
+    Progress: _progress,
+    RoundPanel: _round_panel,
 }
 
 
-class BenchContext(NodeContext):
-    def __init__(self, round_: RoundContext, member: NodeMember) -> None:
-        self._round = round_
-        self._member = member
-
-    @property
-    def node(self) -> str:
-        return self._member.name
-
-    def read[R: CycleRead](self, kind: type[R]) -> R:
-        if kind not in self._member.sees:
-            raise KeyError(f"{self.node!r} reads the cycle's {kind.__name__} and does not see it")
-        return cast("R", _IMPLEMENTED[kind](self._round, self._member))
-
-    @property
-    def round_num(self) -> int:
-        return self._round.round_num
-
-    def knobs[T: StrictModel](self, kind: type[T]) -> T:
-        return self._round.optimizer.reached_knobs(self._member, kind)
-
-    def fire[M](self, member: type[M]) -> tuple[M, NodeContext]:
-        if member not in cast("Controller", self._member).fires:
-            raise KeyError(f"{self.node!r} fires {member.__name__} and does not declare it")
-        fired = self._round.optimizer.member(self.row(member))
-        return cast("M", fired), BenchContext(self._round, fired)
-
-    def row(self, member: type) -> str:
-        return self._round.optimizer.roster_one(member)
-
-    def _declares(self, kind: type[StatePart], *, writes: bool) -> None:
-        member = self._member
-        if kind not in (member.writes if writes else member.reads | member.writes):
-            verb = "writes" if writes else "reads"
-            raise KeyError(f"{self.node!r} {verb} the {kind.kind!r} state and does not declare it")
-
-    def slice[S: StateSlice](self, kind: type[S]) -> S:
-        self._declares(kind, writes=False)
-        return self._round.cycle.slices.get(kind)
-
-    def put(self, value: StateSlice) -> None:
-        self._declares(type(value), writes=True)
-        self._round.cycle.slices.put(value)
-
-    def recall[O: RoundOutput](self, kind: type[O], round_num: int) -> O:
-        self._declares(kind, writes=False)
-        return self._round.cycle.output(kind, round_num)
-
-    def emit(self, output: RoundOutput) -> None:
-        self._declares(type(output), writes=True)
-        self._round.cycle.emit(output, self.round_num)
-
-    def record(self, *records: CycleRecord) -> None:
-        if records:
-            append_record(*records)
-
-    def drawn(self, kind: type[DemoPool]) -> tuple[Sample, ...]:
-        owner = self._round.optimizer.draw_owner(self._member, kind)
-        return _drawn(self._round, owner, kind)
+def node_context(round_: RoundContext, member: NodeMember) -> NodeContext:
+    cycle = round_.cycle
+    return NodeContext(
+        _member=member,
+        round_num=round_.round_num,
+        _selected=lambda: round_.optimizer,
+        _read=lambda kind, reader: _READS[kind](round_, reader),
+        _slice=cycle.slices.get,
+        _put=cycle.slices.put,
+        _output=cycle.output,
+        _emit=cycle.emit,
+        _drawn=lambda reader, kind: _drawn(round_, round_.optimizer.draw_owner(reader, kind), kind),
+        record=append_record,
+    )
