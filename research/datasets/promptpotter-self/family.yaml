@@ -126,7 +126,6 @@ panel:
     optimization:
       # Inside every cell's key.
       budget: {rounds: 3}
-      determinism: {temperature: 0.0}
   # Each optimizer's nodes over the seats it runs (`tasks.py::InnerTasks._laid`): a seat on another
   # optimizer opens on its own manifest's, and its own controller is cleared all the same.
   inner_nodes:

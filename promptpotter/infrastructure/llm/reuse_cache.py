@@ -39,6 +39,7 @@ def hash_call(request: ChatRequest, *, provider: str) -> str:
         "reasoning_effort": request.reasoning_effort,
         "route_order": request.route_order,
         "top_p": request.top_p,
+        "on_cut": request.on_cut,
     }
     return stable_hash({k: v for k, v in payload.items() if v is not None}, length=ADDRESS_HEX)
 

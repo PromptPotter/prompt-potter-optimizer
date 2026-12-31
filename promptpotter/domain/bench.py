@@ -107,7 +107,7 @@ class BankPartition:
     def bank(self) -> tuple[Sample, ...]:
         return (*self.training, *self.bench, *self.demo)
 
-    @property
+    @cached_property
     def answered(self) -> frozenset[str]:
         """Its training questions that hold a right answer, which alone a writer is shown."""
         return frozenset(s.question_key for s in self.training if s.ground_truth is not None)

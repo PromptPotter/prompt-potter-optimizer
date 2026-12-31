@@ -80,6 +80,8 @@ class ChatRequest:
     seed: int | None = None
     route_order: list[str] | None = None
     tools: tuple[Tool, ...] | None = None
+    # What a schemaless reply cut at `max_tokens` is asked once more, its own notes at `NOTES_SLOT`, thinking off.
+    on_cut: str | None = None
 
     def __post_init__(self) -> None:
         # An empty route pins nothing and the provider's default rung sends nothing: neither is
@@ -99,6 +101,7 @@ class ChatRequest:
         *,
         response_model: type[BaseModel] | None,
         response_schema: dict[str, Any] | None,
+        on_cut: str | None = None,
     ) -> Self:
         """*messages* asked with every setting *call* lays."""
         return cls(
@@ -112,6 +115,7 @@ class ChatRequest:
             top_p=call.top_p,
             seed=call.seed,
             route_order=call.route_order,
+            on_cut=on_cut,
         )
 
     @functools.cached_property
@@ -135,7 +139,8 @@ class LLMResponse(StrictModel):
             "the slot is part of the ask and capturing it is part of the contract. "
             "Strictly ANALYTICAL — it rides the ledger to the audit trail and the "
             "operator's node detail, and must NEVER feed a gate, metric, validator, "
-            "evaluator, or cache key."
+            "evaluator, or cache key. The same call's own continuation "
+            "(``ChatRequest.on_cut``) may read it, nothing wider."
         ),
     )
     model: str = Field(..., description="Model used")

@@ -88,16 +88,16 @@ class L1Readout(RoundOutput, kind="l1_readout"):
     l1_yield: float | None = None
     l1_proposed: int = 0
     l1_rejected: dict[ValidationReason, int] = Field(default_factory=dict)
-    # The round owns it: a parse failure yields no candidate to charge.
+    # Why no reply of the round was in form: the round's own, since one that was makes a candidate.
     l1_parse_failure: ValidationReason | None = None
 
 
 class ExplorationBudget(enum.StrEnum):
-    """ONE source for the ``escalation_panel`` and what a citation may be (`l1.py::citable_fields`)."""
+    """How far the ``escalation_panel`` tells L1 to go from the parent, and whether a layer may fork."""
 
-    TIGHT = "tight"  # improving — exploit the parent
-    NORMAL = "normal"  # stalling — an empty citation permitted
-    WIDE = "wide"  # patience exhausted — explore freely
+    TIGHT = "tight"  # improving
+    NORMAL = "normal"  # stalling
+    WIDE = "wide"  # patience exhausted
 
 
 def exploration_budget(stall_count: int, l1_patience: int) -> ExplorationBudget:
