@@ -2,16 +2,12 @@
 
 **Experimental, and not proven**: nothing it found has yet proved better than the prompts potter ships with. It is for
 people who work on the optimizer. It runs from a checkout only, needs an OpenRouter key, and costs
-money there.
+money there. The steps, from a clone to a first round: [`potter-self`](../../../.claude/skills/potter-self/SKILL.md)
+§ A first outer round.
 
-```bash
-python -m promptpotter new promptpotter-self/run --preview   # what it may cost; starts nothing
-python -m promptpotter new promptpotter-self/run
-```
-
-An outer potter run rewrites the prompts potter itself works with, and may choose the model each step runs on; a
-candidate whose inner runs cost more than usual loses up to a fifth of its score. To score a rewrite it runs potter with it, whole, on
-public datasets, and reads how much each of those inner runs gained on rows it never searched
+An outer potter run rewrites the prompts potter itself works with, and may choose the model each step runs on. To
+score a rewrite it runs potter with it, whole, on public datasets, and reads what share of the way to full marks each
+of those inner runs went on rows it never searched; between two it cannot tell apart, it takes the cheaper
 ([`l4.md`](../../../docs/concepts/l4.md) § The measurand).
 
 - **Six inner runs score each candidate**: question types (`trec-coarse-8b`) and word sorting twice each, and two sets
@@ -22,5 +18,22 @@ public datasets, and reads how much each of those inner runs gained on rows it n
 - **Left out of the known seats**: `hotpotqa-distractor` and `justlogic/d234`, whose inner runs mostly gained nothing
   ([`benchmarks.md`](../../../docs/research/benchmarks.md) § What the roster decided).
 
-`run/dataset.yaml` names the seats and `family.yaml` says the rest, with its reasons. `smoke/` is a fixture of
+## Your own seats
+
+Name a file of yours, kept outside the repo, as `PROMPTPOTTER_SELF_SEATS` in `.env`, and the panel is drawn from it:
+six searched and two held out, half of each from a prompt an earlier run ended on.
+
+```yaml
+draw: 0                                  # another number draws other seats
+seats:
+  - {id: trec-0, inner_dataset: trec-coarse-8b, run_seed: 0}          # from the dataset's own prompt
+  - id: trec-stuck                                                    # from the prompt a run ended on
+    inner_dataset: trec-coarse-8b
+    run_seed: 2
+    inner_model: qwen/qwen3.7-flash                                   # left out: the dataset's own model
+    start: {llm_only: {instruction: "Name the type of answer the question asks for."}}
+  - {id: court-0, held_out: true, inner_dataset: legalbench-fods, run_seed: 0}
+```
+
+`run/dataset.yaml` names the shipped seats and `family.yaml` says the rest, with its reasons. `smoke/` is a fixture of
 the offline run, never a paid run. What is still owed: [`roadmap.md`](../../../docs/specs/roadmap.md) § L4 closure.

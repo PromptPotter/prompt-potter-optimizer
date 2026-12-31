@@ -146,7 +146,7 @@ class InnerTasks(FrozenModel):
 
 class SelfEnv(EnvBlock, env_prefix="PROMPTPOTTER_SELF_"):
     # The file listing the seats a panel is drawn from (`SeatPool`); unset, a panel runs the `tasks` it ships.
-    SEATS: Path | None = None
+    SEATS: str = ""
 
 
 env_block = SelfEnv()
@@ -162,10 +162,10 @@ class SeatPool(FrozenModel):
 
     @classmethod
     def named(cls) -> SeatPool | None:
-        if (path := env_block.SEATS) is None:
+        if not (path := env_block.SEATS):
             return None
         try:
-            return cls.model_validate(read_yaml(path))
+            return cls.model_validate(read_yaml(Path(path)))
         except (OSError, ValueError) as fault:
             raise OperatorInputError(
                 f"PROMPTPOTTER_SELF_SEATS names {path}, which reads as no list of seats: {fault}",
