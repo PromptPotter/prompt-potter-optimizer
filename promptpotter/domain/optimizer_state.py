@@ -10,7 +10,7 @@ from promptpotter.domain.strict_model import FrozenModel
 # The one parse failure charged against the prompt; ask it, never `is not None`.
 PARSE_FAILURE_MALFORMED = ValidationReason.OPTIMIZER_PROMPT_PARSE_FAILURE
 # Empty or truncated content is missing data, not a verdict: never charged, yet an L4 cell whose
-# every round reached no cell FLOORS, whatever the reason (`l4/proxies.py::floor_reason`).
+# every round reached no cell FLOORS, whatever the reason (`l4/proxies.py::spoiled`).
 PARSE_FAILURE_TOOLING = ValidationReason.L1_PROVIDER_EMPTY_RESPONSE
 
 

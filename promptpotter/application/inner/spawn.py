@@ -262,7 +262,9 @@ def _banked_start(plan: CyclePlan) -> Estimate | None:
     session, keys = plan.session, {row.key for row in plan.partition.bench}
     params = plan.origin_point.pipeline_params.keyed_by(session.cell_identity)
     # By what it states, since a mint pins the host a plan leaves open.
-    sends = {node: call.model_dump(exclude_none=True) for node, call in session.bound_resolution.chain.node_configs(params)}
+    sends = {
+        node: call.model_dump(exclude_none=True) for node, call in session.bound_resolution.chain.node_configs(params)
+    }
     filed = session.store.archive.measurements_for_config(sends, banks={session.bank.dataset_hash}, newest=1)
     held = standing(answer for answer in filed if answer.cell.sample_key in keys)
     if held.keys() != keys or session.evaluator.pending:

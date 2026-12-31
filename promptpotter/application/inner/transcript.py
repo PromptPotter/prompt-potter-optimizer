@@ -1,5 +1,4 @@
-from collections import Counter
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from enum import StrEnum
 from pathlib import Path
 from typing import NamedTuple
@@ -145,34 +144,6 @@ def _ending(close: RoundClosedRecord) -> str:
             return ending.value
 
 
-def _tally(counts: Counter[str]) -> str:
-    return ", ".join(name if n == 1 else f"{name} \N{MULTIPLICATION SIGN}{n}" for name, n in counts.most_common())
-
-
-def _account(spent: Sequence[RoundClosedRecord], discarded: int, held: Mapping[str, OptSearchPoint]) -> str:
-    """The run counted off its filed records, an arm whose parent none holds left out of the edits."""
-    arms = [arm for close in spent for arm in close.proposed.values()]
-    ends = Counter(_end(arm) for arm in arms)
-    refused = Counter(reason for arm in arms if arm.invalid for reason in _reasons(arm))
-    undone = f" ({discarded} discarded by a rebase)" if discarded else ""
-    crowned = sum(close.improved for close in spent)
-    proposals = ", ".join(
-        [
-            f"{len(arms)} proposals",
-            *(f"{n} {end}" + (f" ({_tally(refused)})" if end == "refused" else "") for end, n in ends.items()),
-        ]
-    )
-    said = [f"{len(spent)} rounds spent{undone}, {crowned} crowned", proposals]
-    if edits := [edit for arm in arms for edit in _edits(arm, held) or ()]:
-        ((locus, n),) = Counter(edit.locus for edit in edits).most_common(1)
-        where = f"{n} of {len(edits)} edits in {locus}"
-        if chars := [edit.chars for edit in edits if edit.chars is not None]:
-            grown = sum(moved > 0 for moved in chars)
-            where += f", {grown} of {len(chars)} text edits longer than what they replaced ({min(chars):+d} to {max(chars):+d} chars)"
-        said.append(where)
-    return f"THE OPTIMIZER'S RUN: {'; '.join(said)}"
-
-
 def _head(hop: CycleHop, stop: StopReason, bench: BenchScore | None, rounds_ran: int, *, floored: bool) -> str:
     head = f"inner run {hop.campaign_id}: stopped {stop}"
     if floored:
@@ -222,7 +193,7 @@ def inner_transcript(
     ran: tuple[CampaignStore, CycleHop] | TranscriptUnread, facts: InnerCellFacts, *, floored: bool
 ) -> str:
     """Every round the inner run spent, read where it ran (*ran*, the buying cycle's inner tree and the run's root in
-    it), a rebase's discarded ones included: what its optimizer did, then the run counted."""
+    it), a rebase's discarded ones included: what its optimizer did, then the prompts it began and ended on."""
     if isinstance(ran, TranscriptUnread):
         return _unread(ran)
     campaigns, root = ran
@@ -235,8 +206,7 @@ def inner_transcript(
         _Span(hop, campaigns.standing_rounds(hop, moment=None), campaigns.state(hop, CycleState.facts).minted)
         for hop in line
     ]
-    spent = [close for span in spans for close in span.own]
-    if not spent:
+    if not any(span.own for span in spans):
         return f"{head}; it closed no round past its origin"
     held = {
         arm.individual.id: arm.individual
@@ -263,8 +233,6 @@ def inner_transcript(
                 lines.extend(_arm_line(close, key, held) for key in close.proposed)
                 if not close.proposed:
                     lines.append("  no arm proposed")
-    kept = sum(n > 0 for n in spans[-1].standing.rounds)
-    lines.append(_account(spent, len(spent) - kept, held))
     start = spans[-1].standing.rounds[0].head.individual
     lines.append(_prompt("THE PROMPT IT STARTED FROM", start))
     if stated.bench is not None and (last := stated.bench.selected) is not None:
