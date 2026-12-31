@@ -16,7 +16,6 @@ from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import BankPartition
 from promptpotter.domain.connector import BackendUnreachableError
-from promptpotter.domain.layer_fold import leaves
 from promptpotter.domain.phase_acts import (
     BlocksNeverDrawn,
     CapUnderRound,
@@ -27,7 +26,7 @@ from promptpotter.domain.phase_acts import (
     RoundOverBank,
     Unframed,
 )
-from promptpotter.domain.pipeline_params import NODES_PATH, NodeCall, PipelineParams
+from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.search_point import braced, unfilled
@@ -291,14 +290,9 @@ def route_refusal(res: Resolution) -> PayloadInvalidError | None:
 
 
 def _off_tier(res: Resolution, fence: FreeFence) -> Iterator[tuple[str, str, Iterable[object]]]:
-    """Each value of *res* the tier does not take, the path that sets it and what it takes there: each knob of the tier's
-    own, and what the run could send on the coupon, launched or searched."""
+    """Each value of *res* the tier does not take, the path that sets it and what it takes there: what the run could
+    send on the coupon, launched or searched."""
     config, selected, space = res.cycle.config, res.optimizer, res.chain
-    held = leaves("", config.model_dump(mode="json"))
-    for at, takes in leaves("", fence.tier.campaign).items():
-        path, value = tuple(at.split(".")), held.get(at)
-        if value != takes and (path[:2] != NODES_PATH or path[2] in selected.manifest.nodes):
-            yield f"{path[-1]} {value}", f"config.{at}", [takes]
     for step in res.params.steps or () if fence.task else ():
         if step not in fence.tier.task_nodes:
             yield f"the node {step}", "pipeline.nodes", fence.tier.task_nodes

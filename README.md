@@ -92,7 +92,7 @@ python -m promptpotter new tickets.csv --set raw_task_description="classify supp
 python -m promptpotter resume        # Ctrl+C pauses; resume picks up where it stopped
 ```
 
-A first run stops at $0.025, after 5 rounds, or when no new rows are left to compare on, whichever comes first ([how many rounds your table gives](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/manual/03-first-campaign.md#which-of-your-rows-are-read)). `--max-usd 0.50` on `new` or `resume` sets another limit.
+A first run stops at $0.05, after 10 rounds, or when no new rows are left to compare on, whichever comes first ([how many rounds your table gives](https://github.com/PromptPotter/prompt-potter-optimizer/blob/main/docs/manual/03-first-campaign.md#which-of-your-rows-are-read)). `--max-usd 0.50` on `new` or `resume` sets another limit.
 
 To watch locally, put `PROMPTPOTTER_AUTH=off` in the `.env` that holds your key and run `python -X utf8 -m uvicorn promptpotter.main:app --port 8001`, then open `http://localhost:8001/`. It turns the sign-in off for whoever reaches the port: never on a server others reach.
 

@@ -5,14 +5,6 @@
 task_nodes: [llm_only]
 # What one free launch may draw, capped at admission: past it no further call is sent, so
 # the account watches each small run and starts the next by hand.
-ceiling_usd: 0.03
-# What a free account's campaign runs where nobody typed; another value typed is refused.
-campaign:
-  sp_budget_origin: 20
-  optimization:
-    nodes:
-      adaptive_queue:
-        config:
-          sp_budget_round: 20
+ceiling_usd: 0.05
 ask:
   linkedin: https://www.linkedin.com/in/david-intelligence/

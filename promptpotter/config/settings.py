@@ -24,9 +24,9 @@ class HostCoupon(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
     # `null` leaves a unit unbounded.
-    usd: float | None = 0.30
+    usd: float | None = 0.50
     # Sized ABOVE what the USD face buys on the cheapest model: re-derive it whenever that moves.
-    tokens: int | None = 5_000_000
+    tokens: int | None = 25_000_000
 
 
 def _app_version() -> str:

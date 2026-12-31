@@ -399,9 +399,7 @@ def laid_config(
     calls = [(n.name, declared_call(config, n)) for n in schema.declared_nodes if n.is_llm]
     fence = free_fence(stores, config.keys, cell_places(connector, calls, stores.root.home))
     if fence is not None:
-        folded = fold_layers(
-            CAMPAIGN_RULE, free_tier_layers(config, folded, selected.manifest.nodes, schema, fence), under=folded
-        )
+        folded = fold_layers(CAMPAIGN_RULE, free_tier_layers(config, folded, schema, fence), under=folded)
         # The tier's is the operator's; any arm beneath it was judged above as its author's.
         config, selected = selected_config(folded.document, stores.root)
     # A key the call target lays is set by the layer that set `call_target`; a node's own wins.

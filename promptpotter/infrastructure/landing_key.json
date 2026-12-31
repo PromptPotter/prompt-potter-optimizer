@@ -45,7 +45,7 @@
     "withdraw-bulletin": "6e3ecd08c7a9abb0"
   },
   "description": "GENERATED — do not edit. Regenerate with `python scripts/build_landing_key.py`.",
-  "key": "7c758ac1a1cff1e5",
+  "key": "60807cf04e8d44d6",
   "kinds": {
     "account opening lock": "7389225e5e11d2f3",
     "added rows": "78a6e6a1eabf4be9",
@@ -98,7 +98,7 @@
     "draft sent traces": "589493ab315db912",
     "environment": "a1cf1ca3ebb3b57c",
     "evaluator_reuse": "0b5af8e9c8460a98",
-    "free tier": "caa324c19731d329",
+    "free tier": "abd29ec5bdf1dfc2",
     "grant": "4fb8305ca7d698f3",
     "grants": "eda992fccb5e3d1d",
     "grants audit": "b13881578a346ef9",

@@ -2,7 +2,7 @@
 catalogue's menu."""
 
 import functools
-from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -10,7 +10,7 @@ from promptpotter.config.paths import PACKAGE_ROOT
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.free_tier_file import FREE_TIER_ADAPTER, FreeTier
 from promptpotter.domain.layer_fold import Folded, Layer, leaves
-from promptpotter.domain.pipeline_params import NODES_PATH, NodeCall
+from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_schema import ParamLayer, PipelineNode, PipelineSchema
 from promptpotter.domain.spend import draws_coupon
 from promptpotter.infrastructure.llm.registry import menu, providers
@@ -69,21 +69,15 @@ def free_fence(stores: Stores, keys: Mapping[str, str], cells: Iterable[tuple[st
 
 
 def free_tier_layers(
-    config: CampaignConfig,
-    folded: Folded[ParamLayer],
-    roster: Collection[str],
-    schema: PipelineSchema,
-    fence: FreeFence,
+    config: CampaignConfig, folded: Folded[ParamLayer], schema: PipelineSchema, fence: FreeFence
 ) -> list[Layer[ParamLayer]]:
-    """The tier's campaign, less the settings of an optimizer node *roster* lacks, plus per fenced task node of *schema*
-    each searched axis narrowed to what the tier takes, over no value *folded* holds as typed: that runs or is refused
-    (`preflight.py::refuse_off_tier`)."""
+    """Per fenced task node of *schema* each searched axis narrowed to what the tier takes, over no value *folded* holds
+    as typed: that runs or is refused (`preflight.py::refuse_off_tier`)."""
     bounds = {"optimizer_narrowing": _bounded_narrowing(config, schema, fence)}
     return [
         Layer("free_tier", functools.reduce(lambda held, key: {key: held}, reversed(path[:-1]), {path[-1]: value}))
-        for at, value in leaves("", {**fence.tier.campaign, **bounds}).items()
+        for at, value in leaves("", bounds).items()
         if folded.stamps.get(path := tuple(at.split("."))) != "campaign"
-        and (path[:2] != NODES_PATH or path[2] in roster)
     ]
 
 
