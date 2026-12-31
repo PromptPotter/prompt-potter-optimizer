@@ -259,7 +259,7 @@ def _earlier_misses(b: PotterView) -> dict[str, tuple[str, GradedCell]]:
     newest `transcript_rounds` rounds: the rows stay the line's, so no transcript buys one."""
     rounds = b.lineage.rounds
     window = rounds[::-1][: _limit(b.ctx.knobs(TranscriptKnobs).transcript_rounds)]
-    read = b.lineage.line_reads if window else {}
+    read = b.lineage.line_reads() if window else {}
     out: dict[str, tuple[str, GradedCell]] = {r.key: ("", r) for r in _misses(b)}
     for rr, (key, cand) in ((on, arm) for on in window for arm in on.proposed.items()):
         sheet = rr.rows(key)
@@ -1015,7 +1015,7 @@ def _r_confounds(b: PotterView) -> list[Item]:
 
 
 def _r_budget_state(b: PotterView) -> list[Item]:
-    rounds, cap = b.bounds.budget_rounds, b.bounds.spend_cap_usd()
+    rounds, cap = b.bounds.budget_rounds(), b.bounds.spend_cap_usd()
     parts = [f"ROUND {b.round_num}" + (f" of {rounds}" if rounds else "")]
     if cap:
         parts.append(f"{usd_text(b.bounds.spend_used_usd())} of {usd_text(cap)} spent or set aside for the final check")
