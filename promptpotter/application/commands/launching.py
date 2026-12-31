@@ -50,7 +50,6 @@ from promptpotter.application.jobs.launcher.admission import (
     refuse_place,
     request_jobs,
     resume_ask,
-    sends_on,
 )
 from promptpotter.application.jobs.launcher.opening import Opening, supersede_parent, untaken_parent
 from promptpotter.application.jobs.reaper import sweep
@@ -59,6 +58,7 @@ from promptpotter.application.pipeline_resolve import (
     draft_pipeline,
     draft_source,
     edited_prompts,
+    sends_on,
     source_served,
 )
 from promptpotter.application.preflight import refuse_unreachable
@@ -434,16 +434,16 @@ async def start_preview(
                 plan.budget.usd is not None and (usd is None or usd > plan.budget.usd)
                 for plan, usd in zip(plans, named, strict=True)
             )
-            price = unpriced = None
+            price, unpriced, on = None, None, _priced_on(stores, asked)
             try:
-                price = price_roots(plans, on=_priced_on(stores, asked)) if start.asks.roots else None
+                price = price_roots(plans, on=on) if start.asks.roots else None
             except OperatorInputError as unread:
                 if unread.code not in UNPRICED:
                     raise
                 unpriced = Refusal.of(unread)
-            said = costs_text(plans, await panel_estimate(plans), tiered=cut)
+            about, warns = costs_text(plans, await panel_estimate(plans), tiered=cut, uploaded=on is None)
             press = asked.model_copy(update={"payers": _payers(planned)})
-            return StartPreview(press=press, costs=said, price=price, unpriced=unpriced)
+            return StartPreview(press=press, about=about, warns=warns, price=price, unpriced=unpriced)
     except (OperatorInputError, ConflictError, SendRefusedError) as refused:
         return StartPreview(press=None, refusal=Refusal.of(refused))
 

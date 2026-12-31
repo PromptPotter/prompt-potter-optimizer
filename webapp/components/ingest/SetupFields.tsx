@@ -1,7 +1,7 @@
 import type { DraftPatch, SetupGroup, SetupRow } from "@/lib/api/types";
-import { capText, settingText, settingValue } from "@/lib/setting";
+import { settingText, settingValue } from "@/lib/setting";
 import { SettingRow, type SettingLook } from "@/components/setting/SettingRow";
-import { Select } from "@/components/ui";
+import { Select, Term } from "@/components/ui";
 
 type Setup = SetupRow | SetupGroup;
 
@@ -16,14 +16,21 @@ const LOOK: SettingLook = { as: "label" };
 
 const noteOf = (of: Setup) => (of.description ? <small> {of.description}</small> : null);
 
-// `wide`: text boxes as tall as what they hold, an expression read whole.
-export function SetupFields({ rows, onCommit, wide = false }: { rows: Setup[]; onCommit: Commit; wide?: boolean }) {
+interface Held {
+  onCommit: Commit;
+  // Text boxes as tall as what they hold, an expression read whole.
+  wide?: boolean;
+  // What Start would cost, by the path of the setting it is about.
+  about?: Record<string, string> | undefined;
+}
+
+export function SetupFields({ rows, ...held }: Held & { rows: Setup[] }) {
   return rows.map((row) => {
     const note = noteOf(row);
-    if ("path" in row) return <SetupField key={row.path.join(".")} row={row} wide={wide} onCommit={onCommit} />;
+    if ("path" in row) return <SetupField key={row.path.join(".")} row={row} {...held} />;
     const inner = (
       <>
-        <SetupFields rows={row.rows} wide={wide} onCommit={onCommit} />
+        <SetupFields rows={row.rows} {...held} />
         {note ? <p>{note}</p> : null}
       </>
     );
@@ -43,10 +50,11 @@ export function SetupFields({ rows, onCommit, wide = false }: { rows: Setup[]; o
   });
 }
 
-function SetupField({ row, wide, onCommit }: { row: SetupRow; wide: boolean; onCommit: Commit }) {
+function SetupField({ row, wide, about, onCommit }: Held & { row: SetupRow }) {
   const { title, unit, clears, blank } = row;
   const text = settingText(row, row.value);
   const words = unit ? `${title} (${unit})` : title;
+  const said = about?.[row.path.join(".")];
   const set = (value: unknown) => onCommit(row.path, value);
   return (
     <p>
@@ -56,11 +64,12 @@ function SetupField({ row, wide, onCommit }: { row: SetupRow; wide: boolean; onC
         name={words}
         label={
           <>
-            {words}
+            {said ? <Term content={said}>{words}</Term> : words}
             {noteOf(row)}{" "}
           </>
         }
         text={text}
+        blank={row.stands}
         required={row.required}
         maxLength={row.max_length ?? undefined}
         rows={wide ? Math.max(1, Math.ceil(text.length / 60)) : undefined}
@@ -83,17 +92,6 @@ function SetupField({ row, wide, onCommit }: { row: SetupRow; wide: boolean; onC
   );
 }
 
-function answers(row: Setup): string[] {
-  if (!("path" in row)) {
-    if (row.folded !== null) return [`${row.title} ${row.folded}`];
-    const inner = row.rows.flatMap(answers);
-    // A blank group reads as what its served description says a blank binds.
-    return inner.length > 0 || !row.description ? inner : [row.description];
-  }
-  const { value, title, unit } = row;
-  if (typeof value === "number") return [`${title} ${unit ? capText(row, value) : value}`];
-  return typeof value === "string" && value !== "" ? [value] : [];
-}
-
 // One line naming a step's current answer, in its rows' own order and words.
-export const stepAnswer = (rows: Setup[]): string => rows.flatMap(answers).join(" · ");
+export const stepAnswer = (rows: Setup[]): string =>
+  rows.map((row) => ("path" in row && typeof row.value === "string" ? row.value : "")).filter(Boolean).join(" · ");

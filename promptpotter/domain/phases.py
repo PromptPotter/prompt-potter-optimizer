@@ -830,8 +830,11 @@ _OUTCOME_MARKS: dict[StopOutcome, tuple[str, Tone]] = {
 
 def stop_mark(reason: StopReason) -> tuple[str, Tone]:
     """The glyph and tone a run *reason* ended is drawn with: its outcome's (a pause's is its
-    phase's), a run that concluded keeping nothing in the warning's tone."""
+    phase's), a run that concluded keeping nothing in the warning's tone, one that held a limit its
+    person set in no warning's."""
     glyph, tone = _OUTCOME_MARKS[STOP_REASON_INFO[reason].outcome]
+    if reason in (StopReason.SPEND_BUDGET, StopReason.TOKEN_BUDGET, StopReason.WALL_CLOCK):
+        return glyph, "attention"
     return glyph, "warn" if reason is StopReason.NOTHING_KEPT else tone
 
 

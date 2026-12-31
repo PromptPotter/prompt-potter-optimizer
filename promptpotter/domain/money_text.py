@@ -1,3 +1,4 @@
+import re
 from typing import Literal
 
 from pydantic import Field, computed_field
@@ -27,6 +28,11 @@ CEILING_METER_LABELS: Worded[CeilingMeter, str] = Worded(
 def usd_text(usd: float) -> str:
     """A sum of money as a person reads it: the ``usd`` measurand's level (`money_places`)."""
     return level_text(usd, "usd")
+
+
+def usd_said(usd: float) -> str:
+    """`usd_text` as a person writes it: no zero past the cents ends it."""
+    return re.sub(r"(\.\d\d\d*?)0+$", r"\1", usd_text(usd))
 
 
 def counted_usd_text(usd: float | None) -> str:
@@ -76,11 +82,11 @@ def meter_text(meter: CeilingMeter, count: SpendCount | None, *, on: Budget | No
 
 def budget_text(budget: Budget | Amount, *, on: Budget | None = None) -> str:
     """A budget's money axes in words, only those the face *on* bounds (its own by default)."""
-    face = budget if on is None else on
-    said = [
-        *([usd_text(budget.usd)] if budget.usd is not None and face.usd is not None else []),
-        *([f"{budget.tokens:,} tokens"] if budget.tokens is not None and face.tokens is not None else []),
-    ]
+    face, said = budget if on is None else on, list[str]()
+    if budget.usd is not None and face.usd is not None:
+        said.append(usd_said(budget.usd))
+    if budget.tokens is not None and face.tokens is not None:
+        said.append(f"{budget.tokens:,} tokens")
     return " / ".join(said) or "unbounded"
 
 

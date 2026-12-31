@@ -711,7 +711,9 @@ def _offer(at: CampaignCycle, usd: float | None, ending: StopReason) -> BenchOff
     """The test a line ended on *ending* was not sent, at *usd* (`held_out_usd`)."""
     named = {act.field for act in STOP_REASON_INFO[ending].next_acts}
     raises: RaisedLimit = next((axis for axis in RAISED_LIMIT_INFO if f"budget.{axis}" in named), "usd")
-    return BenchOffer(usd=usd, compared=isinstance(at.campaign.declaration.purpose, Compare), raises=raises)
+    compared = isinstance(at.campaign.declaration.purpose, Compare)
+    unspent = ending in (StopReason.SPEND_BUDGET, StopReason.TOKEN_BUDGET)
+    return BenchOffer(usd=usd, compared=compared, raises=raises, unspent=unspent)
 
 
 async def _to_send_again(session: Session, sheet: CellSheet, point: JobSearchPoint) -> MeterAmount:
