@@ -131,7 +131,7 @@ async def origin_gate(ctx: RoundContext, result: Round, cut: StopLoop | None) ->
             aside = MeterAmount(usd=passes.reserve_usd, tokens=passes.reserve_tokens)
     if aside is not None:
         cycle.aside, paid_by = aside, session.cells_paid_by(session.pipeline_params)
-        require_spend_book("the bench's set-aside").set_aside(aside.usd, aside.tokens, paid_by=paid_by)
+        require_spend_book("the final test's set-aside").set_aside(aside.usd, aside.tokens, paid_by=paid_by)
     declare_line_bench(session.store, session.at)
 
 

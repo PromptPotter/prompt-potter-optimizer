@@ -631,7 +631,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             False,
             "Fix what the halt names, then resume: resuming re-measures the cells the origin lost, "
             "and the gate grades it again; an origin still unhealthy when resumed passes on that "
-            "resume. The resume that proceeds runs the bench pass the halt skipped. An edited origin "
+            "resume. The resume that proceeds runs the final test's pass the halt skipped. An edited origin "
             "is a new campaign or an operator-steered fork at round 0: resuming refuses it.",
             False,
             (

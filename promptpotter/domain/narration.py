@@ -48,6 +48,7 @@ from promptpotter.domain.scoring import NO_CELLS, CellSheet, GradedCell, SampleS
 from promptpotter.domain.spend import prefix_reading
 from promptpotter.domain.spend_rows import MONEY_STOPS
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.domain.units import numbered
 from promptpotter.shared.clock import duration_words
 from promptpotter.shared.worded import Worded
 
@@ -686,7 +687,7 @@ class Narration:
             return _Line("quiet", f"scoring {count}" if count else "scoring", round=at)
         # The candidate and the count lead: a ray chip truncates.
         arm, candidate, who, rows, taken = self._bench
-        tally = f"bench {scored}/{total or ('?' if rows is None else rows)}"
+        tally = f"final test {scored}/{total or ('?' if rows is None else rows)}"
         taken.append(record.result)
         fitness = role_level("fitness", basis.sheet(taken), banded=False)
         label = f"{candidate} · {tally}" if candidate else tally
@@ -735,5 +736,5 @@ class Narration:
         candidate = view.arm.label or None
         who = "start" if view.subject == "origin" else f"R{view.arm.round} selection"
         self._bench = _BenchPass(view.arm.key, candidate, who, view.rows, [])
-        label = f"{candidate} · bench pass" if candidate else "bench pass"
-        return _Line("quiet", label, f"{who} · {view.rows} held-out rows", arm=view.arm.key)
+        label = f"{candidate} · final test" if candidate else "final test"
+        return _Line("quiet", label, f"{who} · {numbered(view.rows, 'test question')}", arm=view.arm.key)

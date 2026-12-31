@@ -91,7 +91,7 @@ READING_STATE_INFO: Worded[ReadingState, ReadingStateInfo] = Worded(
             "no cells held", "The cell set this reading is taken on holds no cell.", False
         ),
         ReadingState.NO_HOLDOUT: ReadingStateInfo(
-            "no rows held out", "The campaign's dataset_split holds no rows out, so the bench has none to grade.", False
+            "no test set", "The campaign keeps no question for a test set, so its final test has none to ask.", False
         ),
         ReadingState.HELD_ELSEWHERE: ReadingStateInfo(
             "held elsewhere", "The cycle holding this line takes the reading, not this one.", False
@@ -102,7 +102,7 @@ READING_STATE_INFO: Worded[ReadingState, ReadingStateInfo] = Worded(
         ReadingState.PAST_TOLERANCE: ReadingStateInfo(
             "past tolerance",
             "A member's pass ended with more cells carrying no verdict than its tolerance allows. It stays so until a "
-            "resume or the held-out button sends it again.",
+            "resume or the final test, asked again, sends it once more.",
             True,
         ),
         ReadingState.MEMBER_UNSCOREABLE: ReadingStateInfo(
@@ -225,7 +225,7 @@ class CellSetName(StrEnum):
 CELL_SET_NAME_WORDS: Worded[CellSetName, str] = Worded(
     {
         CellSetName.REFERENCE_CELLS: "on the round's cells",
-        CellSetName.BENCH_SPLIT: "on the bench",
+        CellSetName.BENCH_SPLIT: "on the test set",
         CellSetName.MEASURED_BY_BOTH: "on the cells both measured",
     }
 )

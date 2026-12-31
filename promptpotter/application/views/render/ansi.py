@@ -46,7 +46,7 @@ from promptpotter.domain.ruler import THETA_CAVEAT_INFO, AbilityReading, UnreadA
 from promptpotter.domain.scoring import GradedParts
 from promptpotter.domain.spend import LineKey, Spend
 from promptpotter.domain.spend_rows import MeteredSpend, SpendRow, StopSpend
-from promptpotter.domain.units import level_text
+from promptpotter.domain.units import level_text, numbered
 from promptpotter.domain.verification import NoiseBand, VerifyReading
 from promptpotter.shared.answer_text import truncate
 
@@ -65,7 +65,7 @@ def _render_init_exit(v: InitClosed) -> str:
     fitness = "—" if v.origin_fitness is None else _fact_text(v.origin_fitness)
     out = [
         f"  {GREEN}✓{RESET} Initialized  origin fitness={fitness}  "
-        f"cycle={v.cycle_id}  samples={v.samples}  bench={v.bench_samples} held out"
+        f"cycle={v.cycle_id}  samples={v.samples}  test set={v.bench_samples}"
     ]
     suffix = f"  (task_context={v.framing_keys} keys)" if v.framing_keys else ""
     if v.cached_rounds > 0:
@@ -284,8 +284,8 @@ def _render_pass_enter(v: PassOpened) -> str:
         return f"  {DIM}verify {v.arm.label}: {v.rows} unseen cells, {v.strategy}{RESET}"
     if v.verification == "noise_floor":
         return f"  {DIM}noise floor {v.arm.label}: {v.rows} fresh cells on its own rows{RESET}"
-    subject = "the origin" if v.subject == "origin" else f"the R{v.arm.round} selection"
-    return f"  {DIM}bench pass: {subject} on {v.rows} held-out rows{RESET}"
+    subject = "the start" if v.subject == "origin" else f"the R{v.arm.round} selection"
+    return f"  {DIM}final test: {subject} on {numbered(v.rows, 'test question')}{RESET}"
 
 
 def render_pass_graded(v: PassGradedRecord) -> str:
@@ -307,4 +307,4 @@ def render_pass_graded(v: PassGradedRecord) -> str:
         stop = "" if cut is None else f": {cut.said}"
         return f"  {YELLOW}{v.verification.kind}: no reading — {READING_STATE_INFO[v.state].label}{stop}{RESET}"
     said = level_said(reading.graded_parts.fitness, reading.fitness)
-    return f"  {DIM}bench {reading.graded_text}: {said} on the held-out rows{RESET}"
+    return f"  {DIM}final test {reading.graded_text}: {said} on the test set{RESET}"

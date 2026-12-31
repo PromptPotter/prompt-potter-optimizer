@@ -40,7 +40,7 @@ export function HeadToHeadVerdict({ h2h, evaluatorId }: { h2h: HeadToHead; evalu
           columns={ARM_COLUMNS}
           rows={h2h.rows}
           getRowId={(r) => r.subject}
-          ariaLabel={`Each arm on the held-out bench, in ${h2h.headline}, and what it spent`}
+          ariaLabel={`Each arm on the test set, in ${h2h.headline}, and what it spent`}
         />
       )}
       {h2h.contrasts.length > 0 && (
@@ -48,7 +48,7 @@ export function HeadToHeadVerdict({ h2h, evaluatorId }: { h2h: HeadToHead; evalu
           columns={CONTRAST_COLUMNS}
           rows={h2h.contrasts}
           getRowId={contrastId}
-          ariaLabel={`The arm × arm matrix on the bench rows every replicate scored, in ${h2h.headline}`}
+          ariaLabel={`The arm × arm matrix on the test questions every replicate scored, in ${h2h.headline}`}
         />
       )}
     </>
@@ -65,7 +65,7 @@ function BenchLevel({ row }: { row: HeadToHeadRow }) {
       <span className="text-dim">
         {s.arm.label}
         {s.reelection && <> ↺ <AuthorMark by={{ kind: "step", said: `re-elected by ${s.reelection.by.display}` }} /></>} ·{s.fitness?.band ?? PLACEHOLDER} · {s.n}/
-        {bench.bench_size} rows
+        {bench.bench_size} asked
       </span>
     </span>
   );
