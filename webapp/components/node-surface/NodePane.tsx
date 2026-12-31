@@ -36,7 +36,6 @@ import {
 } from "@/components/ui";
 import { NodeSurface, type NodeSurfaceProps } from "./NodeSurface";
 import { MeasurementRun } from "./MeasurementRun";
-import { L1Variants } from "./L1Variants";
 
 interface NodeAuthoring {
   overlay: Record<string, unknown>;
@@ -418,7 +417,6 @@ function CallRun({
   const response = reply ? reply.said : block?.output.content;
   const reasoning = block?.output.reasoning;
   const usage = block?.usage;
-  const l1 = reply?.kind === "potter.l1_generate" ? reply : null;
   const viewed = useViewed();
   // The round's own arms: the server lists no parent it re-read.
   const { arms } = useRound(block ? (viewed?.address ?? null) : null, round);
@@ -458,7 +456,7 @@ function CallRun({
         ? ""
         : built.length === 0
           ? "none"
-          : [...new Set(built.map((b) => b.arm.reading.arm.label))].join(" "),
+          : built.map((arm) => arm.reading.arm.label).join(" "),
     },
     { label: "template", value: block?.input.template_name ?? "" },
     { label: "ts", value: block?.timestamp ?? "" },
@@ -481,10 +479,6 @@ function CallRun({
         <Empty className="opt-detail-empty">This node has not fired in any cached round yet.</Empty>
       ) : (
         <>
-          {l1 && l1.said.variants.length > 0 && (
-            <L1Variants said={l1.said} offered={l1.offered} arms={arms} callId={block.call_id} />
-          )}
-
           <div className="opt-detail-cols">
             <section className="opt-detail-col" aria-label="Template fields">
               <div className="opt-detail-col-head">
@@ -511,30 +505,28 @@ function CallRun({
               </div>
             </section>
 
-            {!l1 && (
-              <section className="opt-detail-col" aria-label="Response">
-                <div className="opt-detail-col-head">
-                  <span>Response</span>
-                </div>
-                <div className="opt-detail-col-body">
-                  {response != null ? (
-                    <pre className="opt-detail-pre">{fmtValue(response, { pretty: true })}</pre>
-                  ) : block.output.error ? (
-                    <FailureLine
-                      failure={{ message: block.output.error }}
-                      lead="The call failed:"
-                      className="opt-detail-col-empty"
-                    />
-                  ) : inFlight ? (
-                    <Loading className="opt-detail-col-empty">
-                      In flight — response not yet written.
-                    </Loading>
-                  ) : (
-                    <Empty className="opt-detail-col-empty">No response on this block.</Empty>
-                  )}
-                </div>
-              </section>
-            )}
+            <section className="opt-detail-col" aria-label="Response">
+              <div className="opt-detail-col-head">
+                <span>Response</span>
+              </div>
+              <div className="opt-detail-col-body">
+                {response != null ? (
+                  <pre className="opt-detail-pre">{fmtValue(response, { pretty: true })}</pre>
+                ) : block.output.error ? (
+                  <FailureLine
+                    failure={{ message: block.output.error }}
+                    lead="The call failed:"
+                    className="opt-detail-col-empty"
+                  />
+                ) : inFlight ? (
+                  <Loading className="opt-detail-col-empty">
+                    In flight — response not yet written.
+                  </Loading>
+                ) : (
+                  <Empty className="opt-detail-col-empty">No response on this block.</Empty>
+                )}
+              </div>
+            </section>
 
             {reasoning && (
               <section

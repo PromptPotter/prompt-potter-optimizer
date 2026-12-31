@@ -13,8 +13,8 @@ potter's loop — another optimizer is its own manifest and inherits none of it.
 
 | Layer | Fires | What it does |
 |---|---|---|
-| **L1 · generate, evaluate, critique** | every round | Mutates a generation of individuals, measures each one's fitness on the search split, reads the per-sample misses to steer the next generation. |
-| **L2 · refine context** | when L1 stalls, or its edits are alike | Judges whether the edits L1 wrote are diverse and tailored enough, and acts where they are not: a note L1 reads, which evidence it sees, how hard it explores. |
+| **L1 · generate, evaluate, critique** | every round | Writes the instruction of the prompt new, measures each version's fitness on the search split, reads the per-sample misses to steer the next one. |
+| **L2 · refine context** | when L1 stalls, or its reply or the round's rows cannot be used | Judges whether the edits L1 wrote are diverse and tailored enough, and acts where they are not: a note L1 reads, which evidence it sees, how hard it explores. |
 | **L3 · modify plan** | when L2 stalls | Rewrites the strategic plan L1 works within. |
 
 The loop exits on a **stopping rule** — the goal's share `right` reached, a budget axis spent, the
@@ -26,6 +26,41 @@ and ordering by information ([`../methods/verdict-resolution.md`](../methods/ver
 performance-driven feedback, not failure-driven healing** (after [PromptWizard](https://arxiv.org/abs/2405.18369)).
 **It searches a tree, not a trail**: a spent branch rewinds to the round the L2/L3 layer's `fork_proposal` names (`stand_on`), else the one a UCB rule picks (`application/bench/node_context.py::BenchLineage.branch_round`) —
 [`../research/landscape.md`](../research/landscape.md) § Comparison to MCTS.
+
+## One round, start to end
+
+1. **Split, once, before round 0.** Up to 200 questions are set aside for the model that writes the prompt
+   (`l1_generate.config.questions_shown`). It reads them with their right answers, so no new version is compared
+   on them: [`scoring-and-memory.md`](scoring-and-memory.md) § The bench headline. The rest are the **search
+   split**, which versions are compared on. Round 0 measures the start prompt on 20 of the set-aside ones
+   (`sp_budget_origin`).
+2. **What the writer reads.** One request, the same in every round: the task, the current prompt whole, the
+   settings it may move, every question set aside or already raced with its right answer, and what the current prompt answered
+   where it was wrong; then the critique of those misses, what was tried and how it did, L2's note and L3's
+   plan. Where a checker grades the rows there is no right answer to show, so the request holds the texts the
+   current prompt wrote, each with its score, the checks it missed and its measured length.
+3. **What comes back.** The model thinks first, then answers in tags: `<change>`, one line that becomes the
+   version's title; `<prompt>`, the whole new instruction; `<settings>`, only where a setting must move. The
+   other parts of the prompt stay as their author wrote them. Thinking that runs out of room is finished
+   once, from its own notes. A pipeline of several prompts has one of them written a round, in turn. `n_variants`
+   above 1 sends the same request that many times.
+4. **What is refused.** A version that changes nothing, repeats another of its round, drops a placeholder the
+   prompt needs, or changes its length by more than `length_budget` (9,000 characters; the request asks for 6,000)
+   is refused before your model is called, with the reason in the writer's next request.
+5. **What races.** The new version and the best so far answer the same 40 questions
+   (`adaptive_queue.config.sp_budget_round`), none of them asked before in this run. A version whose chance of being
+   the best falls too low stops early: [`../methods/candidate-elimination.md`](../methods/candidate-elimination.md).
+6. **Who wins.** The new version wins (it is *crowned*) where it got more of those questions right than the best so
+   far, or exactly as many for less money, or less time where the goal names time. The next round starts from the
+   winner. Without one it starts from the round's best new version, unless the best so far beat it or it was too
+   dear. Three rounds in a row without a clear gain (`l1_patience`) call L2.
+7. **What the round leaves.** The critique groups the rows the next parent misses, and the count of rounds without a
+   gain decides whether L2 or L3 speaks before the next request.
+
+The run ends on a stopping rule, or when fewer questions are left than one race takes
+(`runner/round.py::rounds_end`). Every setting named here stands with its shipped value in
+[`pipeline.yaml`](../../promptpotter/assets/optimizers/potter/pipeline.yaml); change one for a run with
+`new … --set config.optimization.nodes.l1_generate.config.questions_shown=100`.
 
 ## Escalation
 

@@ -32,7 +32,7 @@ from promptpotter.application.inner.tasks import (
 from promptpotter.application.inner.transcript import TranscriptUnread, inner_transcript
 from promptpotter.application.jobs.launcher.admission import admitted_off_loop, campaign_refusal, request_jobs
 from promptpotter.application.jobs.registry import JobRegistry
-from promptpotter.application.optimizer_manifest import ManifestSelection, resolved_overrides, select_optimizer
+from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import drawn_partition
 from promptpotter.application.preflight import refuse_unreachable
 from promptpotter.application.run_phase_control import RunControl, run_control
@@ -108,14 +108,12 @@ _REFUSALS: dict[StopReason | None, ErrorCategory] = {
 Overrides = dict[str, dict[str, Any]]
 
 
-def inner_campaign_id(dataset: str, cell: Seat, arm: OuterArm | None, inner: ManifestSelection) -> str:
-    """Content, never asker nor instrument: what the cell IS (`Seat.pin`) and the arm's edits as *inner* resolves
-    them (`arm_edit` lays each node's under its ``config``), a member's refusal its author's."""
-    resolved: Overrides = {}
-    if arm is not None:
-        laid = {node: edit["config"] for node, edit in arm.edit["optimization"]["nodes"].items()}
-        resolved = resolved_overrides(inner, laid, author=arm.author)
-    return f"{dataset_id_prefix(dataset)}__{stable_hash([cell.pin(), resolved], length=12)}"
+def inner_campaign_id(dataset: str, cell: Seat, arm: OuterArm | None) -> str:
+    """Content, never asker nor instrument: what the cell IS (`Seat.pin`) and the arm's edits, a node edited in
+    nothing none (`arm_edit` lays each node's under its ``config``)."""
+    nodes = {} if arm is None else arm.edit["optimization"]["nodes"]
+    laid: Overrides = {node: dict(edit["config"]) for node, edit in nodes.items() if edit["config"]}
+    return f"{dataset_id_prefix(dataset)}__{stable_hash([cell.pin(), laid], length=12)}"
 
 
 class _InnerCell(NamedTuple):
@@ -158,7 +156,7 @@ def _seat_campaign(cells: InnerCells, seat: Seat, arm: OuterArm | None, root: Ro
         if (over := overrun_split(armed, selected, search)) is not None:
             said = f"the arm on {cells.dataset(seat)!r} {over}"
             raise REFUSED_BY[arm.author](said, code="optimizer_overlay", details={"refused": said})
-    return inner_campaign_id(cells.dataset(seat), seat, arm, inner)
+    return inner_campaign_id(cells.dataset(seat), seat, arm)
 
 
 def _resolve_inner_cell(workload: InProcessWorkload, sample: Sample, payload: dict[str, Any]) -> _InnerCell:
