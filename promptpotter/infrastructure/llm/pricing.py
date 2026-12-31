@@ -63,14 +63,26 @@ class RateCeiling:
     tiers: tuple[PriceTier, ...]
     per_request: float = 0.0
     max_output: int | None = None
-    # The settings each host that may answer takes, as the gateway lists them.
-    takes: tuple[frozenset[str], ...] = ()
+    # The hosts that may answer, as the gateway lists them.
+    hosts: tuple[ListedHost, ...] = ()
+    # What a send asks its gateway to refuse a host above; unset, the dearest of its hosts' prices.
+    limit: PriceTier | None = None
 
     def at(self, input_tokens: int) -> PriceTier:
         return PriceTier.dearest(input_tokens, (t for t in self.tiers if t.from_input_tokens <= input_tokens))
 
-    def dearest(self) -> PriceTier:
-        return self.at(max(t.from_input_tokens for t in self.tiers))
+    def max_price(self) -> PriceTier:
+        return self.limit or self.at(max(t.from_input_tokens for t in self.tiers))
+
+    def near_cheapest(self, asked: frozenset[str]) -> RateCeiling:
+        """It at `LIMIT_OVER_CHEAPEST` the lowest price of each side among its hosts that take *asked*; as it stands
+        where no one host is within both."""
+        hosts = [h for h in self.hosts if asked <= h.takes] or self.hosts
+        listed = [(h, _host_at(h.tiers or (), 0)) for h in hosts]
+        read = LIMIT_OVER_CHEAPEST * min(t.input for _, t in listed)
+        written = LIMIT_OVER_CHEAPEST * min(t.output for _, t in listed)
+        within = [h for h, t in listed if t.input <= read and t.output <= written]
+        return _bounding(within, PriceTier(0, read, written, 0.0, 0.0)) if within else self
 
 
 UPSTREAM_URL = (
@@ -269,6 +281,11 @@ OPENROUTER_ENDPOINTS_URL = "https://openrouter.ai/api/v1/models/{model}/endpoint
 
 # OpenRouter's routing shortcuts: a different ORDER over the same hosts, so the same ceiling.
 _ROUTE_SORTS = frozenset({"nitro", "floor"})
+# A send that names no host asks OpenRouter for the cheapest one no slower than this (tokens a second), at no more than
+# this many times the cheapest price: as right as with nothing said (85.8 in 100), at a seventh of the price, 0.94 s
+# for 0.52 (DeepSeek V4.1 flash, 1,200 rows, 2026-12-31).
+SLOW_BELOW_TPS = 20
+LIMIT_OVER_CHEAPEST = 2
 # Under the data root: one file per route a fetch answered, so every process reads what any
 # process priced, a served menu what a run's child process did.
 ROUTE_ANSWERS_DIR = "route_ceilings"
@@ -584,27 +601,39 @@ def _ceiling_of(
     """A gateway's ceiling is its DEAREST eligible host: whichever answers bills within the hold; none where no host is
     eligible, or one's price bounds nothing. A *cap* on the listed price admits a host it does not price out, whatever
     surcharge that host lists."""
-    eligible = [h for h in listed if not pinned or h.serves(pinned)]
-    hosts = [(tiers, h) for h in eligible if (tiers := h.tiers) is not None]
-    if not hosts or len(hosts) < len(eligible):
+    hosts = [h for h in listed if not pinned or h.serves(pinned)]
+    if not hosts or any(h.tiers is None for h in hosts):
         return None
     if cap is not None:
         # A list may be a day old: where the cap prices every host out, one fallen to it since may answer, at the cap.
         # The slack is a cap's laid by the million tokens: its division may miss the listed figure by a last bit.
         read, written = cap.input * (1 + 1e-9), cap.output * (1 + 1e-9)
-        within = [(ts, h) for ts, h in hosts if any(t.input <= read and t.output <= written for t in ts)] or hosts
+        within = [h for h in hosts if any(t.input <= read and t.output <= written for t in h.tiers or ())] or hosts
         held = dataclasses.replace
         hosts = [
-            (tuple(held(t, input=min(t.input, cap.input), output=min(t.output, cap.output)) for t in ts), h)
-            for ts, h in within
+            held(
+                h,
+                tiers=tuple(
+                    held(t, input=min(t.input, cap.input), output=min(t.output, cap.output)) for t in h.tiers or ()
+                ),
+            )
+            for h in within
         ]
-    starts = sorted({tier.from_input_tokens for tiers, _ in hosts for tier in tiers})
-    replies = [h.max_output for _, h in hosts]
+    return _bounding(hosts)
+
+
+def _bounding(hosts: Sequence[ListedHost], limit: PriceTier | None = None) -> RateCeiling:
+    """The most any of *hosts* bills, at least *limit*: a price risen since the list is answered up to it."""
+    priced = [h.tiers or () for h in hosts]
+    starts = sorted({tier.from_input_tokens for tiers in priced for tier in tiers})
+    floor = [] if limit is None else [limit]
+    replies = [h.max_output for h in hosts]
     return RateCeiling(
-        tiers=tuple(PriceTier.dearest(start, (_host_at(tiers, start) for tiers, _ in hosts)) for start in starts),
-        per_request=max(h.per_request for _, h in hosts),
+        tiers=tuple(PriceTier.dearest(at, [*floor, *(_host_at(tiers, at) for tiers in priced)]) for at in starts),
+        per_request=max(h.per_request for h in hosts),
         max_output=None if None in replies else max(r for r in replies if r is not None),
-        takes=tuple(h.takes for _, h in hosts),
+        hosts=tuple(hosts),
+        limit=limit,
     )
 
 
