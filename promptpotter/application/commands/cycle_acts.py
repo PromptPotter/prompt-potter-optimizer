@@ -68,7 +68,6 @@ def change_run_limits(dispatched: DispatchedToCycle[ChangeRunLimitsPayload]) -> 
     was = current_caps(stores, at.hop)
     changed = change_budget(
         change.budget,
-        overshoot=change.overshoot,
         stores=stores,
         job_registry=dispatcher.job_registry,
         at=at,

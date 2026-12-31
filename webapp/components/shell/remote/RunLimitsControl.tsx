@@ -3,7 +3,6 @@ import { commands } from "@/lib/api";
 import {
   type Budget,
   type CapReading,
-  type ServedOvershoot,
   CAP_AXIS_INFO,
   type CapAxis,
 } from "@/lib/api/types";
@@ -14,7 +13,7 @@ import { capSetting } from "@/lib/setting";
 import { useViewedCycle } from "@/lib/state/lineage";
 import { useViewed } from "@/lib/state/workspace";
 import { SettingRow, type SettingLook } from "@/components/setting/SettingRow";
-import { Button, Dialog, FailureLine, Switch } from "@/components/ui";
+import { Button, Dialog, FailureLine } from "@/components/ui";
 
 // A lift names its one axis by key: a computed literal would widen to any string's.
 function lifted(axis: CapAxis): Budget {
@@ -28,11 +27,9 @@ const LOOK: SettingLook = { as: "div", row: "run-limits-row", label: "lbl", box:
 interface Props {
   caps: CapReading[];
   boxes: CapDrafts;
-  overshoot: boolean;
-  overshot: ServedOvershoot;
 }
 
-export function RunLimitsControl({ caps, boxes, overshoot, overshot }: Props) {
+export function RunLimitsControl({ caps, boxes }: Props) {
   const address = useViewed()?.address ?? null;
   const cycle = useViewedCycle();
   // A reader who may not file `set-limits` reads the caps as text; an inner run draws them held, and says why.
@@ -59,12 +56,12 @@ export function RunLimitsControl({ caps, boxes, overshoot, overshot }: Props) {
   // The caps come in the order they are asked, so the first halts it.
   const haltsAt = halting.map((axis) => `before ${CAP_AXIS_INFO[axis].takes}`)[0];
 
-  const send = async (change: { budget?: Budget; overshoot?: boolean }, applied: string) => {
+  const send = async (budget: Budget, applied: string) => {
     if (!address) return;
     setConfirmed(null);
     setNote(null);
     const r = await cmd.run("set-limits", () =>
-      commands["set-limits"]({ address, ...change }),
+      commands["set-limits"]({ address, budget }),
     );
     if (r.ok) setNote({ at: address, text: applied });
   };
@@ -72,7 +69,7 @@ export function RunLimitsControl({ caps, boxes, overshoot, overshot }: Props) {
   // Quotes NO number: the rows re-read what armed, a clamp by the allowance on its own row.
   const apply = () =>
     void send(
-      { budget: next },
+      next,
       isHalt
         ? `Applied — halting ${haltsAt}.`
         : `Applied — it takes at ${[...new Set(caps.filter((cap) => cap.axis in next).map((cap) => CAP_AXIS_INFO[cap.axis].takes))].join(" and ")}.`,
@@ -128,7 +125,7 @@ export function RunLimitsControl({ caps, boxes, overshoot, overshot }: Props) {
                 disabled={disabled || pending}
                 onClick={() =>
                   void send(
-                    { budget: lifted(cap.axis) },
+                    lifted(cap.axis),
                     `Applied — no ${info.title.toLowerCase()} from ${info.takes}; the other caps govern.`,
                   )
                 }
@@ -141,30 +138,6 @@ export function RunLimitsControl({ caps, boxes, overshoot, overshot }: Props) {
           </SettingRow>
         );
       })}
-      <div className="row">
-        <span className="lbl">Hold calls at mean bill</span>
-        <span className="val">
-          {drawn ? (
-            <Switch
-              checked={overshoot}
-              label="Hold each call at its node's mean bill"
-              locked={disabled || pending}
-              lockedNote={inside ?? "saving"}
-              onChange={() =>
-                void send(
-                  { overshoot: !overshoot },
-                  overshoot
-                    ? "Applied — every call holds its worst case again."
-                    : "Applied — a call holds its node's mean bill once one has billed.",
-                )
-              }
-            />
-          ) : (
-            overshoot ? "on" : "off"
-          )}
-          {overshot.said ? <span className="run-limits-used">{` · ${overshot.said.label}`}</span> : null}
-        </span>
-      </div>
       {files ? (
         <div className="run-limits-actions">
           {isHalt ? <small className="run-limits-book">{`Halts the run ${haltsAt}.`}</small> : null}

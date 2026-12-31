@@ -498,8 +498,6 @@ class StandingBudgetRecord(CycleRecord):
     budget: Budget = Budget()
     # RUN-scoped: the closed-round count at which the launch in flight pauses (``start-run {step_rounds}``).
     pause_at_round: int | None = None
-    # On: a call holds its node's mean billed cost in the run, never its worst case (`SpendBook.expected`).
-    overshoot: bool = False
     timestamp: str = Field(default_factory=utcnow_iso)
 
     _cycle_axes = field_validator("budget")(cycle_axes_only)
@@ -508,7 +506,7 @@ class StandingBudgetRecord(CycleRecord):
     def _named_only(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
         """An unnamed field written out would read back as a change nobody asked for."""
         data: dict[str, object] = handler(self)
-        return {k: v for k, v in data.items() if k not in _PATCHED or k in self.model_fields_set}
+        return {k: v for k, v in data.items() if k != "pause_at_round" or k in self.model_fields_set}
 
     @classmethod
     def __get_pydantic_json_schema__(cls, core: CoreSchema, handler: GetJsonSchemaHandler) -> JsonSchemaValue:
@@ -516,9 +514,6 @@ class StandingBudgetRecord(CycleRecord):
         return handler({key: value for key, value in core.items() if key != "serialization"})
 
     def over(self, patch: StandingBudgetRecord) -> StandingBudgetRecord:
-        """*patch* laid on this fold: its named fields win, its budget's named axes over this one's."""
-        named = {field: getattr(layer, field) for layer in (self, patch) for field in _PATCHED & layer.model_fields_set}
-        return StandingBudgetRecord(budget=self.budget.over(patch.budget), **named)
-
-
-_PATCHED = frozenset({"pause_at_round", "overshoot"})
+        """*patch* laid on this fold: its budget's named axes over this one's, and its pause where it names one."""
+        pause = (patch if "pause_at_round" in patch.model_fields_set else self).pause_at_round
+        return StandingBudgetRecord(budget=self.budget.over(patch.budget), pause_at_round=pause)

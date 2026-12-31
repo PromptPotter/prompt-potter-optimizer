@@ -36,7 +36,7 @@ from promptpotter.domain.cycle_line import (
 from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.cycle_result import WallClock
 from promptpotter.domain.dashboard_fold import DashboardFold, LiveDashboard
-from promptpotter.domain.dashboard_rows import RoundHealth, RunLimits, moved_words
+from promptpotter.domain.dashboard_rows import RoundHealth, moved_words
 from promptpotter.domain.evaluator import role_ids
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.fork import ForkDirection
@@ -103,7 +103,7 @@ from promptpotter.domain.round_audit import NodeBlock, RoundAudit, build_node_bl
 from promptpotter.domain.ruler import LevelSeries
 from promptpotter.domain.run_standing import RunStanding
 from promptpotter.domain.scoring import CellSheet, RoleWord, WalkedCell
-from promptpotter.domain.spend import CYCLE_AXES, MONEY_AXES, LineKey, Spend
+from promptpotter.domain.spend import CYCLE_AXES, MONEY_AXES, Budget, LineKey, Spend
 from promptpotter.domain.treatment import Treatment
 from promptpotter.domain.verification import BenchPass, BenchPasses, VerifyReading
 from promptpotter.shared.clock import epoch_seconds
@@ -116,21 +116,17 @@ class _RunLimitsFold:
     alone, which no wiring resets: no record stands no axis, which the empty record says."""
 
     def __init__(self) -> None:
-        self._held, self._wired = RunLimits(), False
+        self._held, self._wired = Budget(), False
         self.standing = StandingBudgetRecord()
 
     def feed(self, record: RunWiringRecord | StandingBudgetRecord) -> None:
-        held = self._held
         if isinstance(record, RunWiringRecord):
-            self._held = RunLimits(budget=record.budget, overshoot=held.overshoot)
-            self._wired = True
+            self._held, self._wired = record.budget, True
             return
         self.standing = self.standing.over(record)
-        over = record.overshoot if "overshoot" in record.model_fields_set else held.overshoot
-        budget = held.budget.over(record.budget)
-        self._held = RunLimits(budget=budget, overshoot=over)
+        self._held = self._held.over(record.budget)
 
-    def value(self) -> RunLimits | None:
+    def value(self) -> Budget | None:
         return self._held if self._wired else None
 
 
@@ -534,10 +530,9 @@ class Hand(NamedTuple):
     @classmethod
     def limits(cls, act: ArmActRecord, axes: Collection[str]) -> list[Hand]:
         """*act*'s move of the caps on *axes*, none where it moved none of them: the money caps are the campaign's, and
-        rounds, clock and overshoot rule the line's own."""
+        rounds and clock the line's own."""
         was, now = ({axis: cap for axis, cap in caps.items() if axis in axes} for caps in (act.was, act.now))
-        overshoot = act.was == act.now and axes == CYCLE_AXES
-        return [cls.of(act.model_copy(update={"was": was, "now": now}))] if was != now or overshoot else []
+        return [cls.of(act.model_copy(update={"was": was, "now": now}))] if was != now else []
 
     @property
     def marks(self) -> bool:
@@ -836,7 +831,7 @@ class CycleState:
     def waiting_since(self) -> float | None:
         return None if self._waiting is None else self._waiting.since
 
-    def limits(self) -> RunLimits | None:
+    def limits(self) -> Budget | None:
         """A fork stands on its parent's wiring and patches until its own."""
         return self._limits.value()
 
