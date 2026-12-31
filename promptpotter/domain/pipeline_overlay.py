@@ -26,7 +26,7 @@ def node_rule(schema: PipelineSchema) -> Rule:
 
     def rule(at: tuple[str, ...]) -> Laid:
         node = schema.get_node(at[0]) if len(at) == 2 else None
-        typed = node is not None and node.param_row(at[1]).json_type == "object"
+        typed = node is not None and node.facts(at[1]).json_type == "object"
         return Laid(Lay.KEYS) if typed else call_rule(at)
 
     return rule
@@ -45,7 +45,7 @@ def overlaid(
 def runs_or_default(node: PipelineNode, key: str, laid: Mapping[str, object]) -> object:
     """`runs_at`, else the default *node* declares for *key*; ``None`` where neither says one."""
     runs = runs_at(node, key, laid)
-    return (node.param_row(key).value_schema or {}).get("default") if runs is None else runs
+    return (node.facts(key).value_schema or {}).get("default") if runs is None else runs
 
 
 def moved_writes(
@@ -58,7 +58,7 @@ def moved_writes(
     for name, written in overlay.items():
         held: dict[str, object] = params.node(name).laid_keys()
         if (node := schema.get_node(name)) is not None:
-            written = {key: node.param_row(key).read(value) for key, value in written.items()}
+            written = {key: node.facts(key).read(value) for key, value in written.items()}
             for key in written.keys() - held.keys():
                 if (runs := runs_or_default(node, key, held)) is not None:
                     held[key] = runs

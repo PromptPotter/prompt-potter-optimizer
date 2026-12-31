@@ -75,6 +75,7 @@ from promptpotter.domain.pipeline_schema import (
     PipelineNode,
     PipelineSchema,
     json_type_admits,
+    knob_row,
     param_arm,
 )
 from promptpotter.domain.pool import DemoPool, Pool
@@ -554,21 +555,13 @@ class ManifestSelection:
         return out
 
     def lever_schemas(self, node: str) -> dict[str, dict[str, Any]]:
-        """Each lever *node*'s row declares, what an outer run may write there beyond its prompt, by its wire schema:
-        a knob's its model's field under its row's menu (`_on_menu`), the `default` what this selection runs, or the
-        model its call runs on (`_model_lever`). The one read: what is served is what `refuse_off_lever` holds an arm
+        """Each lever *node*'s row declares, what an outer run may write there beyond its prompt, by its wire schema
+        (`_lever_fields`) under its row's menu. The one read: what is served is what `refuse_off_lever` holds an arm
         to."""
-        if not (keys := _lever_keys(self.manifest, node)):
+        if not (levers := _levers(self.manifest, node)):
             return {}
-        stated, knobs = _model_lever(self, node), self.knobs(node)
-        fields, menus = _knob_fields(self.member(node)), _menus(self.manifest, node)
-        runs = knobs.model_dump(mode="json")
-        return {
-            k: {**(_on_menu(knobs, k, fields[k], menus[k]) if k in menus else fields[k]), "default": runs[k]}
-            if k in fields
-            else stated[k]
-            for k in keys
-        }
+        knobs, fields = self.knobs(node), _lever_fields(self, node)
+        return {k: fields[k] if menu is None else _on_menu(knobs, k, fields[k], menu) for k, menu in levers.items()}
 
     def refuse_off_lever(self, edits: Mapping[str, Mapping[str, Any]], *, author: InputAuthor) -> None:
         """An outer arm's *edits* on this selection, *author*'s refusal where one writes a key its row declares no
@@ -586,12 +579,7 @@ class ManifestSelection:
 
     def declared_levers(self, node: str) -> dict[str, Any]:
         """Each lever *node*'s row declares at the value this selection runs."""
-        if not (keys := _lever_keys(self.manifest, node)):
-            return {}
-        runs = self.knobs(node).model_dump(mode="json")
-        if (call := self.node_configs.get(node)) is not None:
-            runs["model"] = call.model
-        return {k: runs[k] for k in keys}
+        return {k: schema["default"] for k, schema in self.lever_schemas(node).items()}
 
     def prompt_hashes(self) -> dict[str, str]:
         """Under the bound L4 edit; a resume diverges at the first round whose banked stamp differs."""
@@ -708,17 +696,12 @@ class ManifestSelection:
         )
 
 
-def _lever_keys(manifest: PipelineManifest, node: str) -> list[str]:
-    """What *node*'s row lets an outer run write beyond its prompt (`NodeOptimizerBlock.param_keys`)."""
-    block = manifest.nodes[node].optimizer
-    return [] if block is None else block.param_keys or []
-
-
-def _menus(manifest: PipelineManifest, node: str) -> dict[str, list[str]]:
-    """The menu *node*'s row lays on each of its levers; any other key's is the row's own search space."""
-    block, levers = manifest.nodes[node].optimizer, _lever_keys(manifest, node)
-    menus = {} if block is None else block.param_allowed_values or {}
-    return {key: menu for key, menu in menus.items() if key in levers}
+def _levers(manifest: PipelineManifest, node: str) -> dict[str, list[str] | None]:
+    """What *node*'s row lets an outer run write beyond its prompt (`NodeOptimizerBlock.param_keys`), each under the
+    menu the row lays on it, or none; any other key's menu is the row's own search space."""
+    if (block := manifest.nodes[node].optimizer) is None:
+        return {}
+    return {key: (block.param_allowed_values or {}).get(key) for key in block.param_keys or []}
 
 
 def _on_menu(knobs: StrictModel, key: str, field: Mapping[str, Any], menu: Sequence[str]) -> dict[str, Any]:
@@ -733,7 +716,8 @@ def _on_menu(knobs: StrictModel, key: str, field: Mapping[str, Any], menu: Seque
     json_type = next((t for t in JSON_TYPES if values and all(json_type_admits(t, v) for v in values)), None)
     if json_type is None:
         raise ValueError(f"the menu of {key!r} holds {values}, of no one type")
-    return {k: v for k, v in field.items() if k == "description"} | {"type": json_type, "enum": values}
+    said = {k: v for k, v in field.items() if k == "description"}
+    return said | {"type": json_type, "enum": values, "default": field["default"]}
 
 
 @functools.cache
@@ -741,22 +725,19 @@ def _knob_schema(knobs: type[StrictModel]) -> dict[str, Any]:
     return knobs.model_json_schema()
 
 
-def _knob_fields(member: NodeMember) -> dict[str, dict[str, Any]]:
-    """Each knob that can be a lever, one whose schema states one type (`param_arm`), by that schema."""
-    fields = _knob_schema(member.knobs).get("properties", {})
-    return {
-        key: {k: v for k, v in field.items() if k != "title"}
-        for key, field in fields.items()
+def _lever_fields(selected: ManifestSelection, node: str) -> dict[str, dict[str, Any]]:
+    """What can be a lever of *node*, by its schema, the `default` what this selection runs: a knob of one type
+    (`param_arm`), and the model an llm row calls, whose menu is the outer campaign's."""
+    runs = selected.knobs(node).model_dump(mode="json")
+    fields = {
+        key: {k: v for k, v in field.items() if k != "title"} | {"default": runs[key]}
+        for key, field in _knob_schema(selected.member(node).knobs).get("properties", {}).items()
         if param_arm(field) is not None
     }
-
-
-def _model_lever(selected: ManifestSelection, node: str) -> dict[str, dict[str, Any]]:
-    """The one lever that is no knob: the model an llm row calls, whose menu is the outer campaign's."""
-    if (call := selected.node_configs.get(node)) is None:
-        return {}
-    said = {"type": "string", "description": "The model this step of the optimizer runs on.", "default": call.model}
-    return {"model": said}
+    if (call := selected.node_configs.get(node)) is not None:
+        said = "The model this step of the optimizer runs on."
+        fields["model"] = {"type": "string", "description": said, "default": call.model}
+    return fields
 
 
 def running_prompt(node: str, config: NodeCall, manifest: PipelineManifest) -> OptimizerPromptTemplate:
@@ -791,14 +772,13 @@ def _refuse_undeclarable_levers(selected: ManifestSelection) -> None:
     menu narrows a knob, so it is read here once (`lever_schemas`), an unusable value refused at load."""
     pools = {initializer.name for initializer in selected.plan.initializers}
     for node in selected.manifest.nodes:
-        member = selected.node_members.get(node)
-        held = {} if member is None or node in pools else {**_knob_fields(member), **_model_lever(selected, node)}
-        if strays := [key for key in _lever_keys(selected.manifest, node) if key not in held]:
+        levers = _levers(selected.manifest, node)
+        held = {} if node in pools or node not in selected.node_members else _lever_fields(selected, node)
+        if strays := [key for key, menu in levers.items() if key not in held or (key == "model" and menu is not None)]:
             raise ValueError(
-                f"optimizer {selected.name!r} declares {strays} levers of row {node!r}, which holds {sorted(held)}."
+                f"optimizer {selected.name!r} declares {strays} levers of row {node!r}, which holds {sorted(held)}, "
+                "its model under no menu."
             )
-        if strays := sorted(_menus(selected.manifest, node).keys() - (_knob_fields(member) if member else {}).keys()):
-            raise ValueError(f"optimizer {selected.name!r} lays a menu on {strays} of row {node!r}, no knob of it.")
         try:
             selected.lever_schemas(node)
         except (ValueError, ScoringFormulaError) as exc:
@@ -877,17 +857,15 @@ def _knobs(member: NodeMember, kind: NodeKind | None, config: Mapping[str, Any])
 def _carrying_knobs(
     schema: PipelineSchema, declared: PipelineManifest, members: Mapping[str, NodeMember]
 ) -> PipelineSchema:
-    nodes: list[PipelineNode] = []
-    for node in schema.declared_nodes:
-        member = members.get(node.name)
-        if member is None or not member.knobs.model_fields:
-            nodes.append(node)
-            continue
-        dumped = _knobs(member, node.kind, declared.nodes[node.name].config.laid_keys()).model_dump(mode="json")
-        held = _knob_schema(member.knobs)
-        props = {k: {**prop, "default": dumped[k]} for k, prop in held["properties"].items()}
-        nodes.append(node.model_copy(update={"knob_schema": {**held, "properties": props}}))
-    return schema.model_copy(update={"declared_nodes": nodes})
+    def carrying(node: PipelineNode) -> PipelineNode:
+        if (member := members.get(node.name)) is None:
+            return node
+        stated, held = declared.nodes[node.name].config.laid_keys(), _knob_schema(member.knobs)
+        runs, defs = _knobs(member, node.kind, stated).model_dump(mode="json"), held.get("$defs") or {}
+        rows = {k: {"declared": runs[k], **knob_row(prop, defs)} for k, prop in held["properties"].items()}
+        return node.model_copy(update={"knobs": rows})
+
+    return schema.model_copy(update={"declared_nodes": [carrying(node) for node in schema.declared_nodes]})
 
 
 _OWN_OPTIMIZERS = Path("optimizers")
