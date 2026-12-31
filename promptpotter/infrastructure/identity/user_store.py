@@ -9,7 +9,7 @@ from pydantic import Field
 from promptpotter.config.paths import DELETED_DIR
 from promptpotter.domain.cycle_paths import WorkspaceDir
 from promptpotter.domain.strict_model import FrozenModel
-from promptpotter.domain.visit_device import Device
+from promptpotter.infrastructure.identity.visit_device import Device
 from promptpotter.infrastructure.store.doc import Doc
 from promptpotter.infrastructure.store.io import make_dirs, move_tree, remove_bare_dir
 from promptpotter.infrastructure.store.lines import Log, model_line, read_rows
