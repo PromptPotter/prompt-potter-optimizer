@@ -22,7 +22,7 @@ One seat: 3 × 0.8 + 0.8 = 3.2 ¢. One round: 6 seats 19 ¢, the 2 held-out seat
 | 7a0cfaa8 critique's slots out of `instruction` | +4 −4 | none |
 | cc27c5f3 score, seats, writer, docs, skill | +306 −364 (package +135 −151) | come: `SelfEnv`, `SeatPool` (`named`, `drawn`), `refuse_full_marks`, `_banked_start`, `_prompt`, `_mean_delta`, `spoiled`. Gone: `AbortOwner`, `abort_owner`, `floor_reason`, `_spoiled`, `parent_levels`, `_held_forward`, `_account`, `_tally`, `_expand_axes`, `_level_slug` |
 
-Package lines 104023 → 104007, functions 6524 → 6522, **types 1761 → 1762** (named in the commit). `test_lines` 9771 and `test_facts` 487 unchanged. `l4.md` 161 → 159 lines, the skill 129 → 127.
+Package lines 104023 → 104007, functions 6524 → 6522, **types 1761 → 1762** (named in the commit). `test_lines` 9771 and `test_facts` 487 unchanged. `l4.md` 161 → 159 lines, the skill 129 → 128.
 **A user notices** nothing outside L4. In L4: a panel's `axes:` and the cell term `search_usd_at_most` are gone, and every banked outer cell is bought again.
 
 **Checks.** Full `gate.py` at the tip: 28 green, 11 unchanged since green. Rehearsal (`offline_run.py --l4`'s world, 2 fresh + 2 stuck search seats, 1 + 1 held out): origin, two rounds, held-out seats graded, ended `nothing_kept`; started again, same seats and keys. Refusals tried: short list, wrong node, wrong field, misspelt key, missing file, full marks, resume under other seats.
