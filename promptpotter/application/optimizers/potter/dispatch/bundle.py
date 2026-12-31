@@ -56,12 +56,17 @@ _ANSWERED = WriterWords(
     "Answers are written exactly as the right answers above.",
 )
 _FIRST_DRAFT = "The prompt below is a first draft that nobody has improved yet. "
-_QUESTIONS_FIRST = _FIRST_DRAFT + "You see {n} questions with their right answers."
-_QUESTIONS_LATER = (
-    "The prompt below was written from the questions you see and is good, but not finished. You see {n} questions with "
-    "their right answers, and what the current prompt answered where it is known to be wrong. Keep what works: change "
-    "what the wrong answers show to be wrong, missing or read otherwise than meant."
+_TAKEN_OVER = "The prompt below was written by an earlier run and is good, but not finished. "
+_KEEP_WHAT_WORKS = (
+    "You see {n} questions with their right answers, and what the current prompt answered where it is known to be wrong. "
+    "Keep what works: change what the wrong answers show to be wrong, missing or read otherwise than meant."
 )
+_QUESTIONS = {
+    "first": _FIRST_DRAFT + "You see {n} questions with their right answers.",
+    "taken over": _TAKEN_OVER + _KEEP_WHAT_WORKS,
+    "later": "The prompt below was written from the questions you see and is good, but not finished. "
+    + _KEEP_WHAT_WORKS,
+}
 _CHECKED = WriterWords(
     situation="A small, literal model writes one text at a time with it. Each text is scored from 0 to 1 by fixed "
     "checks; there is no right answer to copy. {prompt}You see texts the current prompt produced, their scores and the "
@@ -92,15 +97,16 @@ _RUNS = WriterWords(
 )
 
 
-def writer_words(*, runs: bool, checked: bool, first: bool, questions: int) -> WriterWords:
-    """*runs*: the rows are optimizer runs; *checked*: a checker grades the rows, which hold no right answer; *first*:
-    nobody has improved the prompt in hand."""
+def writer_words(*, runs: bool, checked: bool, standing: str, questions: int) -> WriterWords:
+    """*runs*: the rows are optimizer runs; *checked*: a checker grades the rows, which hold no right answer;
+    *standing* (`_QUESTIONS`): the prompt in hand is a start nobody has improved, one an earlier run wrote, or this
+    run's own."""
     if runs:
         return _RUNS
     if checked:
-        said = _FIRST_DRAFT if first else ""
+        said = {"first": _FIRST_DRAFT, "taken over": _TAKEN_OVER, "later": ""}[standing]
         return _CHECKED._replace(situation=_CHECKED.situation.format(prompt=said))
-    said = (_QUESTIONS_FIRST if first else _QUESTIONS_LATER).format(n=questions)
+    said = _QUESTIONS[standing].format(n=questions)
     return _ANSWERED._replace(situation=_ANSWERED.situation.format(prompt=said))
 
 
@@ -115,7 +121,7 @@ MOVE_ASK = (
     "\nThe texts stay as they are. Change the one setting listed above whose change the rows speak for most, or two that "
     "belong together, each to a value it does not run at now."
 )
-SHOTS_ASK =' A node\'s shots go there too, as "shots": [ids].'
+SHOTS_ASK = ' A node\'s shots go there too, as "shots": [ids].'
 # What a writer whose thinking ran out of room is asked once, with its own notes.
 WRITER_ON_CUT = (
     "# Your notes so far\nYou have worked on this already and ran out of room; the notes break off where you stood:\n\n"

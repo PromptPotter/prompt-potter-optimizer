@@ -672,8 +672,10 @@ def critique_working(b: PotterView) -> tuple[int, dict[str, str]]:
 def writer_asks(b: PotterView) -> dict[str, str]:
     """What fills `l1_generate`'s template (`bundle.py::writer_words`)."""
     checked, runs = _no_labels(b), any(inner_facts_of(r.facts.pipeline) is not None for r in b.parent_rows)
-    first = b.lineage.parent.id == b.lineage.origin.id
-    words = writer_words(runs=runs, checked=checked, first=first, questions=0 if checked else len(_question_lines(b)))
+    origin, questions = b.lineage.origin, 0 if checked else len(_question_lines(b))
+    start = "taken over" if any(edit.by_run for edit in origin.lineage.variations) else "first"
+    standing = start if b.lineage.parent.id == origin.id else "later"
+    words = writer_words(runs=runs, checked=checked, standing=standing, questions=questions)
     if (turn := b.written_node) is None:
         return {**words._asdict(), "length": "", "settings": MOVE_ASK}
     sets = shows(b.panels, Shown.PARAMS) and bool(param_offers(b.pipeline_schema))

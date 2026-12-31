@@ -130,9 +130,7 @@ class DraftCampaignWire(StrictModel):
     held: HeldDraft
     fork: ForkCut | None = Field(default=None, description="Null on a check-in, whose Start mints a campaign.")
     config: CampaignConfig = Field(description="What Start declares: the draft's partial config laid over its basis.")
-    goal: RunGoal | None = Field(
-        description="What the run serves; null on a fork."
-    )
+    goal: RunGoal | None = Field(description="What the run serves; null on a fork.")
     pipeline: CampaignPipelineResponse = Field(description="`GET /campaigns/{id}/pipeline`'s answer, off the draft.")
     proposals: list[RaisedCommand] = Field(description="What the upload's own rows propose, recomputed per read.")
     answer_terms_size: int = Field(description="A count: a library runs to tens of thousands.")

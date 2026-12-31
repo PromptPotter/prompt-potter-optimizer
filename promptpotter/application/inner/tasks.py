@@ -1,12 +1,15 @@
 """An outer dataset's ``panel``: its typed cells, and a cell's entry under its spawn."""
 
+import sys
 from collections.abc import Mapping, Sequence
+from dataclasses import replace
 from pathlib import Path
 from typing import Annotated, Any
 
 from pydantic import Field, PrivateAttr, model_validator
 
 from promptpotter.application.datasets.authored import RunnableDefinition, dataset_campaign_block, runnable_definition
+from promptpotter.application.datasets.loaders import own_bank
 from promptpotter.application.optimizer_contract import BehaviourKeys
 from promptpotter.application.optimizer_manifest import (
     ManifestSelection,
@@ -14,8 +17,10 @@ from promptpotter.application.optimizer_manifest import (
     fired_on,
     select_optimizer,
 )
+from promptpotter.application.session import read_before
 from promptpotter.config.settings import EnvBlock
 from promptpotter.domain.bank import Sample
+from promptpotter.domain.bench import BankPartition
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.l4.cells import DECLARED, CellOptimizer, InnerCell, InnerCells, PinnedCell, Seat
 from promptpotter.domain.layer_fold import LaidAs, Layer
@@ -158,6 +163,9 @@ class SeatPool(FrozenModel):
 
     # Another number draws other seats.
     draw: int = 0
+    # How many it draws of each role, half of each begun at a prompt of their own.
+    searched: int = Field(ge=1)
+    held_out: int = Field(ge=1)
     seats: list[Seat] = Field(min_length=1)
 
     @classmethod
@@ -172,12 +180,10 @@ class SeatPool(FrozenModel):
                 code="pipeline_config_invalid",
             ) from fault
 
-    def drawn(self, tasks: Sequence[Seat]) -> list[Seat]:
-        """As many search and held-out seats as *tasks* holds, half of each begun at a prompt of their own; by each
-        seat's content, so a seat added to the file moves few others."""
+    def drawn(self) -> list[Seat]:
+        """By each seat's content, so a seat added to the file moves few others."""
         out: list[Seat] = []
-        for held_out in (False, True):
-            wanted = sum(task.held_out is held_out for task in tasks)
+        for held_out, wanted in ((False, self.searched), (True, self.held_out)):
             for stuck, n in ((False, wanted - wanted // 2), (True, wanted // 2)):
                 of = [s for s in self.seats if s.held_out is held_out and (s.start is not None) is stuck]
                 if len(of) < n:
@@ -190,21 +196,34 @@ class SeatPool(FrozenModel):
         return out
 
 
+def _with_rows_read(stores: Stores, seat: Seat, dataset: RunnableDefinition) -> Seat:
+    """*seat* with the rows the run its start came from read (`Seat.read`), kept from here on: that run may go."""
+    if seat.came_from is None:
+        return seat
+    keys = read_before(stores, seat.came_from)
+    if not (rows := {s.id for s in own_bank(stores, dataset).samples if s.question_key in keys}):
+        raise OperatorInputError(
+            f"seat {seat.id!r}: the run it came from, {seat.came_from}, read no row of {dataset.name!r}: name the dataset "
+            "that run searched, or the ids its writers read, as `read:`",
+            code="pipeline_config_invalid",
+        )
+    return seat.model_copy(update={"read": sorted(rows | {*(seat.read or ())})})
+
+
 class ResolvedInnerPanel(FrozenModel):
     """The panel with its cells resolved (`read`); each cell's key is laid where the bank is built
     (`spawn.py::panel_rows`)."""
 
     inner_panel: InnerTasks
     _resolved: tuple[InnerCells, dict[str, RunnableDefinition]] | None = PrivateAttr(None)
-    # By seat id, the rows its plan's search split holds, ``None`` where it sets some aside for its writer: such a run
-    # ends before it would read a row again (`round.py::rounds_end`). Laid as the bank is built, before any arm is.
-    _search_rows: dict[str, int | None] = PrivateAttr(default_factory=dict)
+    # By seat id, its plan's cut of its bank. Laid as the outer's bank is built, before any arm is.
+    _cuts: dict[str, BankPartition] = PrivateAttr(default_factory=dict)
     # What its seats' plans send on (`PipelineRead.inner_places`), laid with them.
     _inner_places: dict[tuple[str, str], None] = PrivateAttr(default_factory=dict)
 
     @property
-    def search_rows(self) -> dict[str, int | None]:
-        return self._search_rows
+    def cuts(self) -> dict[str, BankPartition]:
+        return self._cuts
 
     @property
     def inner_places(self) -> dict[tuple[str, str], None]:
@@ -214,9 +233,11 @@ class ResolvedInnerPanel(FrozenModel):
     def read(cls, stores: Stores, panel: Mapping[str, Any]) -> ResolvedInnerPanel:
         parsed = InnerTasks.model_validate(panel)
         if (pool := SeatPool.named()) is not None:
-            parsed = InnerTasks.model_validate({**panel, "tasks": pool.drawn(parsed.tasks)})
-        read = cls(inner_panel=parsed)
-        read._resolved = parsed.resolve_cells(stores)
+            parsed = InnerTasks.model_validate({**panel, "tasks": pool.drawn()})
+        cells, definitions = parsed.resolve_cells(stores)
+        seats = tuple(_with_rows_read(stores, seat, definitions[parsed.dataset_for(seat)]) for seat in parsed.tasks)
+        read = cls(inner_panel=parsed.model_copy(update={"tasks": list(seats)}))
+        read._resolved = replace(cells, cells=seats), definitions
         return read
 
     def resolved(self, stores: Stores) -> tuple[InnerCells, dict[str, RunnableDefinition]]:
@@ -268,20 +289,19 @@ def _unreadable_geometry(laid: CampaignConfig) -> str | None:
     return None
 
 
-def overrun_split(laid: CampaignConfig, selected: ManifestSelection, search: int | None) -> str | None:
-    """A seat whose origin and rounds draw past its *search*-row split re-reads rows its line was selected
-    on, which a draw reading unseen rows first promises it never does. Asked of the seat's plan, off the
-    cut it made (`spawn.py::panel_rows`), and of each arm laid on it (`spawn.py::_seat_campaign`)."""
+def short_of_rows(laid: CampaignConfig, selected: ManifestSelection, cut: BankPartition) -> str | None:
+    """A seat whose *cut* holds fewer rows than its run asks: its test's, those its writer reads, each once however few
+    the bank would leave it (`Proposer.questions_shown`), or its start's where it reads none, and every round's own.
+    Asked of the seat's plan (`spawn.py::panel_rows`) and of each arm laid on it (`spawn.py::_seat_campaign`)."""
     rounds = laid.optimization.budget.rounds
-    if not selected.sampler.reads_unseen or rounds is None or search is None:
+    if not selected.sampler.reads_unseen or rounds is None:
         return None
-    cells = selected.round_cells_asked(search)
-    if (draws := laid.sp_budget_origin + rounds * cells) <= search:
+    test, race = len(cut.bench), selected.round_cells_asked(len(cut.training))
+    read = (selected.questions_shown(sys.maxsize) if cut.answered else 0) or laid.sp_budget_origin
+    asks, held = test + read + rounds * race, test + len(cut.training)
+    if asks <= held:
         return None
-    return (
-        f"draws {laid.sp_budget_origin} + {rounds} x {cells} = {draws} rows past its {search}-row search split: "
-        "a round would read rows its line was selected on"
-    )
+    return f"asks {test} test + {read} read + {rounds} x {race} raced = {asks} rows, and it holds {held} its start never read"
 
 
 def cell_optimizer(inner: ManifestSelection) -> CellOptimizer:

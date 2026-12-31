@@ -130,11 +130,7 @@ async def measure_population(
         electable=electable,
         elects_on=cycle.config.lead,
         goal=goal,
-        taken={
-            key: took
-            for key in electable
-            if (took := goal.taken(rows[key], adopted.rows)) is not None
-        },
+        taken={key: took for key in electable if (took := goal.taken(rows[key], adopted.rows)) is not None},
         coverage_floor=coverage_floor,
         cut=cut,
         pairs=pairs,

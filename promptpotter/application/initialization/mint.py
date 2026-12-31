@@ -51,7 +51,7 @@ from promptpotter.application.preflight import (
     unpriced_refusal,
 )
 from promptpotter.application.scoring.sample_measurement import measured_cell_price, refuse_unsendable
-from promptpotter.application.session import Launch, Session, drawn_bank
+from promptpotter.application.session import Launch, Session, read_before, root_source
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import HELD_OUT_SHARE, BankPartition, bench_split, partition_bank
@@ -74,12 +74,11 @@ from promptpotter.domain.checkin_draft import DraftFile, UploadBasis
 from promptpotter.domain.command_events import CampaignRootRecord, CommandLanded, draft_subject
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.cycle_config import CycleConfig, LaidSpan
-from promptpotter.domain.cycle_paths import ArmKey, CycleHop, Subject, validate_path_component
-from promptpotter.domain.cycle_state import LAUNCH_WIRING, LINE_ASKED, RESOLVED_RUN
+from promptpotter.domain.cycle_paths import CycleHop, validate_path_component
+from promptpotter.domain.cycle_state import LAUNCH_WIRING, RESOLVED_RUN
 from promptpotter.domain.draft_edit import RootStart
 from promptpotter.domain.layer_fold import Layer, patch_between
 from promptpotter.domain.opt_search_point import Author, OptSearchPoint, wrote
-from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.pipeline_params import laid_calls, moved_leaves
 from promptpotter.domain.pipeline_schema import KeyLock, closing
 from promptpotter.domain.pool import BlockPool, DemoPool
@@ -277,17 +276,6 @@ def _pool_kept(plan: CyclePlan) -> CyclePlan:
     return replace(plan, session=session.on(replace(session.bound_resolution, cycle=cycle)))
 
 
-def _read_before(stores: Stores, start: CycleStart | None) -> frozenset[str]:
-    """The questions the run *start* came from showed its writer or asked in a race, by `Sample.question_key`: its prompt
-    was written from their answers."""
-    if start is None or start.came_from is None:
-        return frozenset()
-    hop = root_source(stores, start.came_from)[0].hop
-    drawn, asked = drawn_partition(stores.campaigns, hop), stores.campaigns.read(hop, LINE_ASKED)
-    shown = {*drawn.shown_ids}
-    return frozenset(s.question_key for s in drawn_bank(stores, drawn).samples if s.id in shown or s.key in asked)
-
-
 def _planned(session: Launch, spec: RunSpec, purpose: Purpose, cycle: CycleConfig) -> CyclePlan:
     """*cycle* on *session*'s bank, a bound cycle's the one it drew, every refusal it owes on its connector asked before
     anything is paid or written."""
@@ -295,11 +283,15 @@ def _planned(session: Launch, spec: RunSpec, purpose: Purpose, cycle: CycleConfi
     res, config = configured.bound_resolution, cycle.config
     refuse_unfit_pipeline(res)
     refuse_off_contract(res.params, res.chain)
-    partition = partition_bank(session.bank.samples, config.dataset_split, seed=config.run_seed)
+    # A seat's bank less what the writers of its start read: no split of it asks one.
+    read = frozenset(session.seat.read or ()) if session.seat else frozenset[int]()
+    unread = [row for row in session.bank.samples if row.id not in read]
+    partition = partition_bank(unread, config.dataset_split, seed=config.run_seed)
     if isinstance(session, Session):
         partition = replace(partition, shown_ids=session.drawn.shown_ids)
     elif (shown := res.optimizer.questions_shown(len(partition.answered))) > 0:
-        partition = partition.showing(shown, read=_read_before(session.store, cycle.own_start))
+        came_from = cycle.own_start.came_from if cycle.own_start else None
+        partition = partition.showing(shown, read=read_before(session.store, came_from))
     # A filed cut its races have used up ends its run between rounds (`round.py::rounds_end`).
     if not (isinstance(session, Session) and partition.shown):
         refuse_search_split_below_round(res, partition)
@@ -471,20 +463,6 @@ def _resumed(session: Session, campaign: Campaign) -> tuple[CyclePlan, ConfigDri
         rows_moved=_rows_moved(session),
     )
     return plan, drift
-
-
-def root_source(stores: Stores, address: str) -> tuple[CampaignCycle, RoundArm | None]:
-    """What a root's `from_` names: a campaign's own root, or a candidate of its line."""
-    subject = Subject.parse_address(address)
-    if subject.inside:
-        raise OperatorInputError(f"{address} is an inner run's: it belongs to the run that spawned it")
-    campaign = stores.campaigns.campaign(subject.campaign_id)
-    if subject.candidate_id:
-        named = RoundArm(round=subject.round or 0, arm=ArmKey(subject.candidate_id))
-        return CampaignCycle(campaign, subject.cycle_id), named
-    if subject.cycle_id not in ("", campaign.root_cycle_id):
-        raise OperatorInputError(f"{address} is a fork, never a root: name its campaign, or a candidate of its line")
-    return campaign.root_cycle, None
 
 
 # What a root started beside others brings of its source, by a campaign block's own keys; all else is its act's.

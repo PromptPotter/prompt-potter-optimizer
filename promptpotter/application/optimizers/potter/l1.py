@@ -97,7 +97,8 @@ def _written_settings(
     }
     schema, runs = view.pipeline_schema, view.lineage.parent.pipeline_params
     written, failures = offered_writes(moved_writes(runs, said, schema), param_offers(schema), schema)
-    if view.written_node is None and (moved := [f"{n}.{k}" for n, held in written.items() for k in held])[SETTINGS_MOST:]:
+    moved = [f"{n}.{k}" for n, held in written.items() for k in held]
+    if view.written_node is None and len(moved) > SETTINGS_MOST:
         over, most = ", ".join(moved)[:300], [f"at most {SETTINGS_MOST} settings"]
         reason = ValidationReason.OVER_CEILING
         failures.append(ValidationFailure(axis=f"{view.ctx.node}.settings", value=over, allowed=most, reason=reason))

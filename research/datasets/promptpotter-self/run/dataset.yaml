@@ -47,10 +47,10 @@ panel:
   tasks:
     - {id: trec-coarse/seed-0, inner_dataset: trec-coarse-8b, run_seed: 0}
     - {id: trec-coarse/seed-1, inner_dataset: trec-coarse-8b, run_seed: 1}
-    - {id: word-sorting/seed-0, inner_dataset: bbh-word-sorting-8b, run_seed: 0}
-    - {id: word-sorting/seed-1, inner_dataset: bbh-word-sorting-8b, run_seed: 1}
-    - {id: multistep-bbh/seed-0, inner_dataset: bbh-multistep-arithmetic-8b, run_seed: 0}
+    - {id: trec-coarse/seed-2, inner_dataset: trec-coarse-8b, run_seed: 2}
     - {id: multistep-new/seed-0, inner_dataset: bigbench-multistep-arithmetic-two/8b, run_seed: 0}
+    - {id: multistep-new/seed-1, inner_dataset: bigbench-multistep-arithmetic-two/8b, run_seed: 1}
+    - {id: multistep-new/seed-2, inner_dataset: bigbench-multistep-arithmetic-two/8b, run_seed: 2}
     # Held out: a task no round searches, so advice on answering the others lifts nothing here.
-    - {id: legalbench-fods/seed-0, held_out: true, inner_dataset: legalbench-fods, run_seed: 0}
-    - {id: legalbench-fods/seed-1, held_out: true, inner_dataset: legalbench-fods, run_seed: 1}
+    - {id: justlogic/seed-0, held_out: true, inner_dataset: justlogic/d234, run_seed: 0}
+    - {id: justlogic/seed-1, held_out: true, inner_dataset: justlogic/d234, run_seed: 1}

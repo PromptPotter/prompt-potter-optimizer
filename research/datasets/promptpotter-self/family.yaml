@@ -54,7 +54,7 @@ panel:
   inner_benchmark: justlogic/d234
   # Laid over each seat dataset's own `campaign:` block: every size left out is the one a user's own run on that
   # dataset has. Resolve refuses a seat whose origin and rounds draw past its search split
-  # (`tasks.py::overrun_split`), and an `evaluator` named here: a seat is graded by its own dataset's.
+  # (`tasks.py::short_of_rows`), and an `evaluator` named here: a seat is graded by its own dataset's.
   inner_campaign:
     # `demo: 0`: justlogic's own `demo: 50` would open shots. `tolerance`: a lost row or two voids no seat.
     dataset_split: {bench: 100, demo: 0, tolerance: 10}

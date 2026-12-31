@@ -20,11 +20,12 @@ from promptpotter.domain.bench import BankPartition
 from promptpotter.domain.campaign import Campaign, CampaignCycle, Purpose, ceiling_meter
 from promptpotter.domain.command_kinds import MINT_FRESH
 from promptpotter.domain.cycle_line import CYCLE, last
-from promptpotter.domain.cycle_paths import CycleHop
-from promptpotter.domain.cycle_state import RESOLVED_RUN, STANDING_ROSTER, CycleState
+from promptpotter.domain.cycle_paths import ArmKey, CycleHop, Subject
+from promptpotter.domain.cycle_state import LINE_ASKED, RESOLVED_RUN, STANDING_ROSTER, CycleState
 from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.fitness_fold import FoldBasis
 from promptpotter.domain.l4.cells import InnerCells, Seat
+from promptpotter.domain.paired_reading import RoundArm
 from promptpotter.domain.phases import SELF_PAUSE_CAUSE, StopOutcome, stop_reason_outcome
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
 from promptpotter.domain.pipeline_params import PipelineParams
@@ -63,6 +64,31 @@ def drawn_bank(stores: Stores, drawn: PartitionRecord, *, held: Bank | None = No
             next_acts=(MINT_FRESH,),
         )
     return bank.stating(stated)
+
+
+def root_source(stores: Stores, address: str) -> tuple[CampaignCycle, RoundArm | None]:
+    """What a root's `from_` names: a campaign's own root, or a candidate of its line."""
+    subject = Subject.parse_address(address)
+    if subject.inside:
+        raise OperatorInputError(f"{address} is an inner run's: it belongs to the run that spawned it")
+    campaign = stores.campaigns.campaign(subject.campaign_id)
+    if subject.candidate_id:
+        named = RoundArm(round=subject.round or 0, arm=ArmKey(subject.candidate_id))
+        return CampaignCycle(campaign, subject.cycle_id), named
+    if subject.cycle_id not in ("", campaign.root_cycle_id):
+        raise OperatorInputError(f"{address} is a fork, never a root: name its campaign, or a candidate of its line")
+    return campaign.root_cycle, None
+
+
+def read_before(stores: Stores, came_from: str | None) -> frozenset[str]:
+    """The questions the run at *came_from* showed its writer or asked in a race, by `Sample.question_key`: its prompt
+    was written from their answers."""
+    if came_from is None:
+        return frozenset()
+    hop = root_source(stores, came_from)[0].hop
+    drawn, asked = drawn_partition(stores.campaigns, hop), stores.campaigns.read(hop, LINE_ASKED)
+    shown = {*drawn.shown_ids}
+    return frozenset(s.question_key for s in drawn_bank(stores, drawn).samples if s.id in shown or s.key in asked)
 
 
 def questions_read(stores: Stores, dataset: RunnableDefinition) -> frozenset[str]:
@@ -313,8 +339,8 @@ class InnerSpawnContext:
     cells: InnerCells | None = None
     # Each seat dataset's definition, read with the cells: a seat's session opens on it.
     definitions: Mapping[str, RunnableDefinition] = field(default_factory=dict)
-    # By seat id, its search split's rows, which an arm may not draw past (`spawn.py::_seat_campaign`).
-    search_rows: Mapping[str, int | None] = field(default_factory=dict)
+    # By seat id, its bank as cut, past which an arm may ask no row (`spawn.py::_seat_campaign`).
+    cuts: Mapping[str, BankPartition] = field(default_factory=dict)
 
 
 def inner_spawn_of(session: Session) -> InnerSpawnContext:
@@ -323,4 +349,4 @@ def inner_spawn_of(session: Session) -> InnerSpawnContext:
     if panel is None:
         return InnerSpawnContext(stores=session.store)
     cells, definitions = panel.resolved(session.store)
-    return InnerSpawnContext(session.store, cells, definitions, panel.search_rows)
+    return InnerSpawnContext(session.store, cells, definitions, panel.cuts)
