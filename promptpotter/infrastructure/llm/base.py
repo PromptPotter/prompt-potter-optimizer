@@ -80,6 +80,9 @@ class ChatRequest:
     seed: int | None = None
     route_order: list[str] | None = None
     tools: tuple[Tool, ...] | None = None
+    # The rows of one prompt share it: a gateway sends them to one host, which sells text it has just read cheap. Left
+    # to itself it tells sessions apart by their first question too. Never in `hash_call`: it moves a bill, no reply.
+    session: str | None = None
 
     def __post_init__(self) -> None:
         # An empty route pins nothing and the provider's default rung sends nothing: neither is
@@ -99,6 +102,7 @@ class ChatRequest:
         *,
         response_model: type[BaseModel] | None,
         response_schema: dict[str, Any] | None,
+        session: str | None = None,
     ) -> Self:
         """*messages* asked with every setting *call* lays."""
         return cls(
@@ -112,6 +116,7 @@ class ChatRequest:
             top_p=call.top_p,
             seed=call.seed,
             route_order=call.route_order,
+            session=session,
         )
 
     @functools.cached_property

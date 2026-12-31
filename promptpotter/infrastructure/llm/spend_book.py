@@ -75,6 +75,7 @@ from promptpotter.shared.errors import (
     HostAllowanceExhaustedError,
     LaunchRefusalReason,
     SendRefusedError,
+    is_host_outage,
     is_provider_credit_refusal,
 )
 
@@ -230,7 +231,7 @@ def _status_failure(status: int, said: str) -> tuple[ErrorCategory | None, str |
     # Never a 403, which OpenRouter answers a prompt its moderation flags with.
     if status == 401:
         return ErrorCategory.KEY_REJECTED, None
-    if 400 <= status < 500 and status != 408:
+    if 400 <= status < 500 and status != 408 and not is_host_outage(said):
         named = (key for key, pattern in _NAMED_PARAMETER.items() if pattern.search(said))
         if (parameter := next(named, None)) is not None:
             return ErrorCategory.PARAMETER_REFUSED, parameter
@@ -258,7 +259,7 @@ def replied(
         may_have_billed=not refused,
         reported=reported,
         failure=failure,
-        resendable=status >= 500,
+        resendable=failure is ErrorCategory.SERVER and status != 408,
         detail=said,
         headers=headers,
         refused_parameter=parameter,

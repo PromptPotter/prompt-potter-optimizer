@@ -191,6 +191,13 @@ def provider_words(body: str, sent_on: SecretStr | None) -> str:
     return (said if sent_on is None else said.replace(sent_on.get_secret_value(), "[key]"))[:300]
 
 
+def refusing_host(body: str) -> str | None:
+    """The host whose refusal a gateway passed on, by the name its replies carry; ``None`` where the refusal is its own."""
+    with contextlib.suppress(LookupError, TypeError, ValueError):
+        return str(json.loads(body)["error"]["metadata"]["provider_name"])
+    return None
+
+
 class Wake:
     """Woken by the write its waiters wait on: each waits on a future of its own loop, and the
     writer's `ring` resolves every one, from whichever loop or thread wrote."""
