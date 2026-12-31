@@ -44,12 +44,11 @@ Decided = Literal[RoundEnding.CROWNED, RoundEnding.MOVED, RoundEnding.HELD]
 
 
 #: What sets one arm behind another where a selector chooses.
-ChoiceRule = Literal["crown", "stands", "worth", "lift", "ranking", "price", "time", "cells", "walk"]
+ChoiceRule = Literal["crown", "worth", "lift", "ranking", "price", "time", "cells", "walk"]
 
 CHOICE_RULE_WORDS: Worded[ChoiceRule, str] = Worded(
     {
         "crown": "passed the crown's test",
-        "stands": "is worth no less than the prompt in hand",
         "worth": "is worth more after what it takes",
         "lift": "has the larger lift",
         "ranking": "ranked higher",
@@ -100,8 +99,7 @@ class RunGoal(FrozenModel):
     then: Literal["price", "time"] = Field(description="What counts beside right answers.")
     more_right: Annotated[float, Field(gt=0, le=100)] | None = Field(
         None,
-        description="Twice of it needs this many more right in 100, half of it may cost this many; null: it speaks "
-        "between equals alone.",
+        description="Twice of it needs this many more right in 100, half may cost this many; null: it breaks ties.",
     )
 
     @property
@@ -140,9 +138,7 @@ class RunGoal(FrozenModel):
     def next_said(self) -> str:
         if self.more_right is None:
             return "then the cheaper" if self.then == "price" else "then the faster"
-        return (
-            f"twice the {self.then} for {self.more_right:g} more right in 100, half of it for {self.more_right:g} fewer"
-        )
+        return f"twice the {self.then} for {self.more_right:g} more right in 100, half for {self.more_right:g} fewer"
 
     @property
     def said(self) -> str:
@@ -267,28 +263,20 @@ def chosen(
     over = {key: (worth[key], -more[key]) for key in leads}
     crown = {key: at > (0, 0) and (passes is None or passes[key]) for key, at in over.items()}
     stands = {key: at >= (0, 0) for key, at in over.items()}
-    weighs = goal is not None and goal.more_right is not None
-    by: dict[ChoiceRule, Mapping[ArmKey, float]] = {}
-    if weighs or passes is not None:
-        by["crown"] = crown
-    if weighs:
-        by["stands"] = stands
-    by["worth" if weighs else ranks] = worth
+    by: dict[ChoiceRule, Mapping[ArmKey, float]] = {} if passes is None else {"crown": crown}
+    by[ranks if goal is None or goal.more_right is None else "worth"] = worth
     if goal is not None:
         by[goal.then] = {key: -at for key, at in more.items()}
     if cells is not None:
         by["cells"] = cells
     leading, behind = foremost(leads, by)
+    said = {} if goal is None else {key: took.said(goal.then) for key, took in held.items()}
     refused = {
-        key: f"{'more right, but' if lead > 0 else 'no more right, and'} too dear: {taken[key].said(goal.then)}"
-        for key, lead in leads.items()
-        if goal is not None and lead >= 0 and not stands[key]
+        key: f"{'more right, but' if leads[key] > 0 else 'no more right, and'} too dear: {at}"
+        for key, at in said.items()
+        if leads[key] >= 0 and not stands[key]
     }
-    traded = {
-        key: f"fewer right, but worth it: {taken[key].said(goal.then)}"
-        for key, lead in leads.items()
-        if goal is not None and lead < 0 and stands[key]
-    }
+    traded = {k: f"fewer right, but worth it: {at}" for k, at in said.items() if leads[k] < 0 and stands[k]}
     if leading is None:
         return Chosen(None, False, False, behind, refused, traded)
     return Chosen(leading, crown[leading], stands[leading], behind, refused, traded)
@@ -367,7 +355,7 @@ ROUND_ADVANCE_INFO: Worded[RoundAdvance, Wording] = Worded(
         ),
         RoundAdvance.NOT_SEPARATED: Wording(
             "not separated",
-            "An arm was promoted, and on its round's draw its lift over the adopted does not clear zero.",
+            "An arm was promoted, and its lift over the adopted on its round's draw does not clear zero.",
         ),
         RoundAdvance.MOVED_UNCROWNED: Wording(
             "moved, uncrowned",

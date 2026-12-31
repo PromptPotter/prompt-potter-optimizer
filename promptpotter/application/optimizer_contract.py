@@ -762,9 +762,8 @@ class Selection:
     deciding_pair: PairedReading | None = None
     # The rule that set each other arm behind `leading` (`Election.behind`).
     behind: dict[ArmKey, ChoiceRule] = field(default_factory=dict)
-    # Each arm the run's goal refused, in words (`Election.refused`).
+    # Each arm the run's goal refused, and each it let win with fewer right, in words (`Election.refused`, `.traded`).
     refused: dict[ArmKey, str] = field(default_factory=dict)
-    # Each with fewer right that what it takes makes up for, in words (`Election.traded`).
     traded: dict[ArmKey, str] = field(default_factory=dict)
     # The admission its crown read at (`Election.crowned_at`); a selector whose crown reads at none names none.
     crowned_at: float | None = None

@@ -24,7 +24,7 @@ function goalSaid(goal: RunGoal): string {
     within_usd === null ? "" : `at most $${typed("within_usd")} per 1,000 answers`,
     more_right === null
       ? `then the ${then === "price" ? "cheaper" : "faster"}`
-      : `twice the ${then} for ${more_right} more right in 100, half of it for ${more_right} fewer`,
+      : `twice the ${then} for ${more_right} more right in 100, half for ${more_right} fewer`,
   ].filter(Boolean).join(", ");
 }
 
