@@ -34,7 +34,7 @@ type RulerRow = tuple[str, str, float]
 
 
 class RulerScope(FrozenModel):
-    """What one δ scale spans: the cells of one dataset read by one composite part, never compared across datasets.
+    """What one δ scale spans: the cells of one dataset read by one fitness part, never compared across datasets.
     Keyed by that part's closure id, the one number it reads: a map's other parts move no ruler."""
 
     part: str
@@ -197,15 +197,15 @@ THETA_CAVEAT_INFO: Worded[ThetaCaveat, ThetaCaveatInfo] = Worded(
 
 def theta_caveat(ruler: DeltaRuler | None, sheet: CellSheet) -> ThetaCaveat | None:
     """The one deriver, over the rows a θ is read on; the order is severity. ``None``: θ is ability, or no row is
-    scored, so nothing is read. Read on the `composite` role's part, the column θ is fit on
+    scored, so nothing is read. Read on the `fitness` role's part, the column θ is fit on
     (`rasch.py::responses_of`)."""
-    part = sheet.part("composite")
+    part = sheet.part("fitness")
     cells = [cell.key for cell in sheet if cell.scored(part)]
     if not cells:
         return None
     if ruler is not None and not any(key in ruler.delta for key in cells):
         return ThetaCaveat.NO_CARRIED_CELL
-    if is_prior_dominated(sheet, part, sheet.evaluator.role("composite")):
+    if is_prior_dominated(sheet, part, sheet.evaluator.role("fitness")):
         return ThetaCaveat.PRIOR_DOMINATED
     if ruler is None:
         return ThetaCaveat.COLD_RULER
@@ -284,7 +284,7 @@ class DeltaState(StrEnum):
     LINKED = "linked"
     UNLINKED = "unlinked"
     NOT_FITTED = "not_fitted"
-    COMPOSITES_DIFFER = "composites_differ"
+    FORMULAS_DIFFER = "formulas_differ"
     THRESHOLDS_DIFFER = "thresholds_differ"
 
 
@@ -293,14 +293,14 @@ DELTA_STATE_LABEL: Worded[DeltaState, str | None] = Worded(
         DeltaState.LINKED: None,
         DeltaState.UNLINKED: "not on the ruler yet",
         DeltaState.NOT_FITTED: "ruler not fitted yet",
-        DeltaState.COMPOSITES_DIFFER: "no ruler: its runs score different objectives",
+        DeltaState.FORMULAS_DIFFER: "no ruler: its runs grade an answer differently",
         DeltaState.THRESHOLDS_DIFFER: "no ruler: its runs set different elimination thresholds",
     },
     covers=DeltaState,
 )
 
 # Why a scope has no ruler: none fitted yet, or its runs share no one scale to fit.
-RulerLack = Literal["not_fitted", "composites_differ", "thresholds_differ"]
+RulerLack = Literal["not_fitted", "formulas_differ", "thresholds_differ"]
 
 
 class RulerStanding(FrozenModel):

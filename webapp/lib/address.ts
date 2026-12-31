@@ -1,8 +1,7 @@
 // The hash: the viewed subject's hierarchy address as served (`domain/cycle_paths.py::Subject.address`),
 // the open views, then the view keys as `;name=value`. The server validates an address, never this file.
 
-import { BENCH_COLUMN_INFO, ID_COMPONENT_RE, type BenchColumn, type CycleHop } from "@/lib/api/types";
-import { wordKeys } from "@/lib/api/words";
+import { ID_COMPONENT_RE, type CycleHop } from "@/lib/api/types";
 
 // An id of the browser's own parts of the hash: a draft's, a view's key, an arm's.
 const validIdComponent = (s: string): boolean => ID_COMPONENT_RE.test(s);
@@ -86,8 +85,6 @@ export interface ViewKeys {
   lens: string | null;
   // The lineage tree freed from the bars into its own card (`;tree=freed`).
   treeFreed: boolean;
-  // The bars shown, in served order; `null` is fitness and the elected metric.
-  metrics: BenchColumn[] | null;
   // The cost lane's grain: a round's bill across its band, or each candidate's own (`;cost=candidate`).
   costPerCandidate: boolean;
   // The cost lane docked under the candidates' bars, on their axis (`;spend=docked`).
@@ -100,14 +97,13 @@ export const NO_KEYS: ViewKeys = {
   observe: null,
   lens: null,
   treeFreed: false,
-  metrics: null,
   costPerCandidate: false,
   costDocked: false,
 };
 
 // The keys a move within the root campaign keeps: the lens and the arrangement.
-export function campaignKeys({ lens, treeFreed, metrics, costPerCandidate, costDocked }: ViewKeys): ViewKeys {
-  return { ...NO_KEYS, lens, treeFreed, metrics,costPerCandidate, costDocked };
+export function campaignKeys({ lens, treeFreed, costPerCandidate, costDocked }: ViewKeys): ViewKeys {
+  return { ...NO_KEYS, lens, treeFreed, costPerCandidate, costDocked };
 }
 
 // The keys a move from the viewed cycle *here* to *to* keeps: another cycle keeps the campaign's keys,
@@ -213,7 +209,6 @@ export function formatAddress({ subject, views, keys, pins }: Address): string {
   // A formula may hold `;` or `/`.
   if (keys.lens !== null) named.push(`lens=${encodeURIComponent(keys.lens)}`);
   if (keys.treeFreed) named.push("tree=freed");
-  if (keys.metrics !== null) named.push(`metrics=${keys.metrics.join(",")}`);
   if (keys.costPerCandidate) named.push("cost=candidate");
   if (keys.costDocked) named.push("spend=docked");
   for (const pin of pins) named.push(`pin=${encodeURIComponent(pinText(pin))}`);
@@ -235,14 +230,6 @@ function parseView(seg: string): View | null {
 const COUNT_RE = /^\d+$/;
 const SAMPLES_RE = /^(\d+(,\d+)*)?$/;
 const samplesOf = (value: string): number[] => sampleSet(value ? value.split(",").map(Number) : []);
-
-// The served metrics named, in served order; null where one is no metric.
-function metricsOf(value: string): BenchColumn[] | null {
-  const named = value.split(",");
-  const served = wordKeys(BENCH_COLUMN_INFO);
-  if (!named.every((m) => (served as string[]).includes(m))) return null;
-  return served.filter((m) => named.includes(m));
-}
 
 function decoded(value: string): string | null {
   try {
@@ -315,11 +302,7 @@ export function parseAddress(hash: string): Address | RefusedAddress {
     } else if (name === "tree" && value === "freed") keys.treeFreed = true;
     else if (name === "cost" && value === "candidate") keys.costPerCandidate = true;
     else if (name === "spend" && value === "docked") keys.costDocked = true;
-    else if (name === "metrics") {
-      const metrics = metricsOf(value);
-      if (metrics === null) return MALFORMED;
-      keys.metrics = metrics;
-    } else return MALFORMED;
+    else return MALFORMED;
   }
   return {
     subject: subject !== null && "cycle" in subject ? { ...subject, at } : subject,

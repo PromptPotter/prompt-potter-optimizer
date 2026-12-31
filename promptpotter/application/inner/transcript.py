@@ -172,8 +172,8 @@ def _head(hop: CycleHop, stop: StopReason, bench: BenchScore | None, rounds_ran:
     head = f"inner run {hop.campaign_id}: stopped {stop}"
     if floored:
         return f"{head}, scored at the floor: {floor_words(stop, rounds_ran)}"
-    if bench and (own := bench.origin) and (last := bench.selected) and own.level and last.level:
-        head += f"; its held-out rows from {own.level.point} to {last.level.point}"
+    if bench and (own := bench.origin) and (last := bench.selected) and own.fitness and last.fitness:
+        head += f"; its held-out rows from {own.fitness.point} to {last.fitness.point}"
     return head
 
 

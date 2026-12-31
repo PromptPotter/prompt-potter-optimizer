@@ -116,13 +116,11 @@ def render_progress_table(rounds: Sequence[Round], series: LevelSeries, parts: G
                 f"  {rr.round}",
                 "—" if fold is None or (fitness := fold.role("fitness")) is None else fitness.point,
                 0 if fold is None else fold.total,
-                "—" if fold is None or (composite := fold.role("composite")) is None else composite.point,
                 "---" if read is None else "unrated" if isinstance(read, UnreadAbility) else f"{read.theta:+.3f}",
                 "-" if step is None else f"{step.value:+.3f}",
             ]
         )
-    spec = [("Round", "<7"), part_column(parts.fitness, 10), ("n", ">6"), part_column(parts.composite, 11)]
-    spec += [("Ability θ", ">11"), ("Trend", ">10")]
+    spec = [("Round", "<7"), part_column(parts.fitness, 10), ("n", ">6"), ("Ability θ", ">11"), ("Trend", ">10")]
     return "\n".join(_node_line(line) for line in [*_table(spec, rows), ""])
 
 

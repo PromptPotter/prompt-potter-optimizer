@@ -389,10 +389,6 @@ class ManifestSelection:
     def selector(self) -> Selector:
         return self.plan.selector
 
-    def elects_on(self, config: CampaignConfig) -> str:
-        """The part of *config*, by name, its selector elects on, else its goal's lead."""
-        return self.selector.elects_on(self, config.graded_parts) or config.goal.lead(config.graded_parts.fitness)
-
     @property
     def admission(self) -> float | None:
         return self.selector.admission(self)
@@ -703,7 +699,7 @@ class ManifestSelection:
         """Under the bound L4 edit too: two inner cells under two arms are two treatments; *cfg* is the campaign's,
         whose parts a knob's text reads (`compiler.py::knob_text_reads`)."""
         values: list[Any] = self.manifest_values()
-        if reads := knob_text_reads((self.elects_on(cfg), *(held.text for held in self.knob_texts)), cfg):
+        if reads := knob_text_reads((cfg.lead, *(held.text for held in self.knob_texts)), cfg):
             values = [*values, reads]
         return Treatment(
             optimizer=self.name,

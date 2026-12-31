@@ -1941,7 +1941,7 @@ PAIR: Pick = {
 }  # fmt: skip
 ELECTION: Pick = {
     "leading": "leading", "ending": "ending", "adopted": "adopted.arm", "electable": "electable",
-    "elects_on": "elects_on", "deciding": One("deciding_pair", PAIR),
+    "deciding": One("deciding_pair", PAIR),
     "fit": Each("fit", {
         "theta": "theta", "se": "theta_se", "caveat": "theta_caveat",
         "lift": One("lift", ESTIMATE), "vs_parent": One("vs_reference", PAIR),
@@ -1950,7 +1950,7 @@ ELECTION: Pick = {
 # A cell row's `cached` is which of a round's cells a launch paid and which it replayed (`ROW_SPLIT`).
 ROW: Pick = {
     "position": "position", "predicted": "predicted", "ground_truth": "ground_truth",
-    "fitness": "parts.fitness", "objective": "parts.objective", "cached": "cached", "error": "error_category",
+    "fitness": "parts.fitness", "cached": "cached", "error": "error_category",
 }  # fmt: skip
 ROUND: Pick = {
     "round": "round",
@@ -1964,7 +1964,7 @@ ROUND: Pick = {
         "failures": Each("validation_failures", "reason"), "prompts": "individual.prompts",
     }),
     "folds": Each("folds", {
-        "fitness": "levels.fitness.value", "composite": "levels.objective.value",
+        "fitness": "levels.fitness.value",
         "band": One("levels.fitness", ESTIMATE),
         "total": "total", "walked": "walked", "degraded": "degraded", "deprecated": "deprecated",
     }),
@@ -1986,8 +1986,7 @@ INDEX: Pick = {
 # What the held-out passes read and how far each got, never the served answer around them
 # (can-run, the control, cost).
 LEVEL: Pick = {
-    "round": "round", "n": "n", "headline": "headline", "level": One("level", ESTIMATE),
-    "fitness": One("fitness", ESTIMATE), "composite": One("composite", ESTIMATE),
+    "round": "round", "n": "n", "fitness": One("fitness", ESTIMATE),
 }  # fmt: skip
 HELD_OUT: Pick = {
     "state": "state", "stop": "stop", "scored": "scored",

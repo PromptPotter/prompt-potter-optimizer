@@ -94,7 +94,7 @@ def test_the_estimator_recovers_the_scale_its_data_was_drawn_on() -> None:
         assert got == want, why
     assert _theta_of({"99": 1.0}, None)[0] > 0.0, "a COLD ruler reads plain logit-fitness: one hit is θ > 0"
 
-    # θ_se reads the dispersion its composite part's walk derives: a GRADED response varies less about its mean than Bernoulli.
+    # θ_se reads the dispersion its fitness part's walk derives: a GRADED response varies less about its mean than Bernoulli.
     graded = {f"{sid}.{i}": 0.5 + 0.02 * i for i, sid in enumerate(_EASY * 6)}
     spread = {f"{sid}.{i}": float(i % 2) for i, sid in enumerate(_EASY * 6)}
     assert _theta_of(graded, _LEVELS, binary=False)[1] < _theta_of(spread, _LEVELS)[1], (
@@ -103,7 +103,7 @@ def test_the_estimator_recovers_the_scale_its_data_was_drawn_on() -> None:
     # Hits far below θ and misses far above: φ fitted on them is ≪ 1. Through `frontier`, a sheet
     # under `label_match` holds φ = 1 by its part's two-valued walk; the same cells under `rr` fit it.
     separated = [(f"{s}.{i}", float(s in _EASY)) for i, s in enumerate([*_EASY, *_HARD] * 6)]
-    cells = [measurement(n, y, objective=y, sample_key=k) for n, (k, y) in enumerate(separated)]
+    cells = [measurement(n, y, sample_key=k) for n, (k, y) in enumerate(separated)]
     stamp = RulerStamp(id="v", version=0, own=None, scope=RulerScope(part="s", dataset="ds"), excluded=())
     rate, score = (
         JudgingRuler(_anchored(_LEVELS), stamp).frontier(evaluator_over(fitness=formula).graded(cells))

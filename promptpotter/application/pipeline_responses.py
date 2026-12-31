@@ -33,7 +33,6 @@ from promptpotter.domain.bank import Sample
 from promptpotter.domain.bench import partition_bank
 from promptpotter.domain.campaign import CAMPAIGN_UNREAD, Campaign, CampaignCycle, CampaignRunsWith
 from promptpotter.domain.campaign_config import CampaignConfig, Estimand
-from promptpotter.domain.cell_bindings import CellBinding
 from promptpotter.domain.change import WrittenBy
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile
 from promptpotter.domain.cycle_config import is_node_knob
@@ -139,7 +138,6 @@ class CampaignPipelineResponse(PipelineGraph):
         description="By node and key, what each leaf a point may differ on is"
     )
     nests: list[NestedPipelineRef] = Field(description="The inner pipelines this chain nests")
-    cell_bindings: list[CellBinding] = Field(description="The names its connector's cells bind beside the core's")
 
 
 class SteerOutsideInfo(NamedTuple):
@@ -395,7 +393,6 @@ def _response(
         },
         node_output_schema=resolved_output_schemas(filtered, res.params),
         nests=_nests(res.declared),
-        cell_bindings=list(connector.cell_bindings),
     )
 
 
