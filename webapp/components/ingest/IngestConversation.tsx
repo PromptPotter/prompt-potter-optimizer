@@ -29,7 +29,7 @@ import {
 import { DatasetPreview } from "./DatasetPreview";
 import { SetupFields, patchAt, stepAnswer, type Commit } from "./SetupFields";
 import { ComposerTools } from "./ComposerTools";
-import { GoalLine } from "./GoalLine";
+import { GoalStep } from "./GoalStep";
 import { SetupStep } from "./SetupStep";
 import { PipelineSetupSection, pipelineLabel } from "./PipelineSetupSection";
 import { OptimizerSetupSection } from "./OptimizerSetupSection";
@@ -202,8 +202,8 @@ export function IngestComposer() {
       attachLabel="Attach files: your rows, and anything that says how the task is done"
       attachDisabled={flow.busy}
       tools={<ComposerTools />}
-      // An open setup says it in its Scoring step.
-      under={onRun || flow.served ? null : <GoalLine />}
+      // An open setup holds the step among its own.
+      under={onRun || flow.served ? null : <div className="chat-goal"><GoalStep /></div>}
     />
   );
 }
@@ -292,6 +292,8 @@ function ReadyBlock() {
         </SetupStep>
       )}
 
+      <GoalStep gapped={gapped} />
+
       <SetupStep step="scoring" answer={scoringAnswer(draft)} gapped={gapped}>
         <ScoringSection draft={draft} onCommit={commit} />
       </SetupStep>
@@ -334,7 +336,7 @@ function ReadyBlock() {
       ) : null}
       {notice ? <Said tone={notice.tone} label={notice.label} detail={notice.detail} /> : null}
       {backend ? <Said tone={backend.tone} label={backend.label} /> : null}
-      {start?.warns ? <p>{start.warns}</p> : null}
+      {start?.warns ? <p><Said tone="warn" label={start.warns} /></p> : null}
 
       <FailureLine failure={failure} />
 

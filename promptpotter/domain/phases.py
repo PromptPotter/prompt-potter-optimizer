@@ -587,9 +587,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.HALTED,
             StopCategory.BUDGET,
             False,
-            "The spend cap counts every launch so far, and a resume holds the bench's set-aside again: the stop "
-            "names the cap that runs another cell, or says that it is not known. A resume beside a run in flight "
-            "brings a budget of its own, or waits until that run ends.",
+            "Raise the limit to go on: it counts every launch of the campaign so far.",
             True,
             (NextAct(kind=CommandKind.START_RUN, field="budget.usd", value="the cap the stop names, or more"),),
         ),
@@ -598,9 +596,7 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopOutcome.HALTED,
             StopCategory.BUDGET,
             False,
-            "The token cap counts every launch so far, and a resume holds the bench's set-aside again: the stop "
-            "names the cap that runs another cell, or says that it is not known. A resume beside a run in flight "
-            "brings a budget of its own, or waits until that run ends.",
+            "Raise the limit to go on: it counts every launch of the campaign so far.",
             True,
             (NextAct(kind=CommandKind.START_RUN, field="budget.tokens", value="the cap the stop names, or more"),),
         ),

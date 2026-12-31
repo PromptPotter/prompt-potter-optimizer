@@ -48,7 +48,7 @@ export type DraftEdit = DraftPatch | ((served: DraftCampaignWire) => DraftPatch)
 export const NEW_CHECKIN = "";
 
 // Shown before a draft holds one.
-const ANY_GOAL: RunGoal = { right: 1, within_s: null, then: "price", more_right: null };
+const ANY_GOAL: RunGoal = { right: 1, within_s: null, within_usd: null, then: "price", more_right: null };
 type GoalEdit = Partial<RunGoal>;
 // What a person moved of the goal *held*: a number nobody set is nothing to clear.
 const goalPatch = (edit: GoalEdit, held: RunGoal | null): DraftPatch => ({

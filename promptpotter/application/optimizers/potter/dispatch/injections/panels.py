@@ -943,7 +943,9 @@ def _r_measurand(b: PotterView) -> list[Item]:
             f"{b.target.measured_unit}'s latest cell of the parent itself)"
         )
     if (goal := b.bounds.goal) is not None:
-        crowning += f", counting right answers{'' if goal.within_s is None else ' in time'}, {goal.next_said}"
+        words = {"latency": "in time", "cost": "in price"}
+        kept = " and ".join(words[channel] for channel in goal.limits)
+        crowning += f", counting right answers{f' {kept}' if kept else ''}, {goal.next_said}"
     said = level_said(fold.graded_parts.fitness, level)
     return trusted(f"ELECTION — a round is won {crowning}{theta}. Round {said}.")
 

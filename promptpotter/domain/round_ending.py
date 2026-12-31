@@ -94,15 +94,25 @@ class RunGoal(FrozenModel):
     within_s: Annotated[float, Field(gt=0, le=3600, multiple_of=0.1)] | None = Field(
         None, description="The seconds an answer keeps its full score, 3/4 of it at twice; null: any."
     )
+    within_usd: Annotated[float, Field(gt=0, le=10)] | None = Field(
+        None, description="The dollars an answer keeps its full score, 3/4 of it at twice; null: any."
+    )
     then: Literal["price", "time"] = Field(description="What decides between prompts as right.")
     more_right: Annotated[float, Field(gt=0, le=100)] | None = Field(
         None, description="Twice of it only for this many more right in 100; null: it speaks between equals alone."
     )
 
+    @property
+    def limits(self) -> dict[Literal["latency", "cost"], float]:
+        """What an answer may take, by the channel that reports it."""
+        stated: dict[Literal["latency", "cost"], float | None] = {"latency": self.within_s, "cost": self.within_usd}
+        return {channel: limit for channel, limit in stated.items() if limit is not None}
+
     def lead(self, fitness: str) -> str:
-        """The text a lead in right answers reads off the *fitness* part: right, and in time where there is one, never
-        under half, so no slow right answer falls to a wrong one."""
-        return fitness if self.within_s is None else f"{fitness} * keep(latency, 0.5, {self.within_s:g})"
+        """The text a lead in right answers reads off the *fitness* part: right, and within each limit there is, neither
+        taking more than half, so no slow or dear right answer falls to a wrong one."""
+        kept = (f" * keep({channel}, 0.5, {limit:g})" for channel, limit in self.limits.items())
+        return fitness + "".join(kept)
 
     def taken(self, arm: CellSheet, in_hand: CellSheet) -> Taken | None:
         """What *arm* took of what the goal names next beside the prompt in hand, a cell's mean over the rows both
@@ -127,15 +137,91 @@ class RunGoal(FrozenModel):
 
     @property
     def said(self) -> str:
-        speed = "any speed" if self.within_s is None else f"within {self.within_s:g} s"
-        return f"{self.right * 100:g} % right, {speed}, {self.next_said}"
+        speed = None if self.within_s is None else f"within {self.within_s:g} s"
+        price = None if self.within_usd is None else f"at most ${self.within_usd * 1000:g} per 1,000 answers"
+        return ", ".join(filter(None, (f"{self.right * 100:g} % right", speed, price, self.next_said)))
 
     def met(self, rows: CellSheet, position_of: Mapping[str, int]) -> str:
-        """Which of *rows* kept the answer time, each as it was measured; one that carries no time is not counted."""
-        took = {position_of[k]: s for k, cell in rows.by_key().items() if (s := cell.facts.cost_s) is not None}
-        late = [f"{sample_tag(k)} ({s:.1f} s)" for k, s in sorted(took.items()) if self.within_s and s > self.within_s]
-        kept = f"goal {self.said}: {len(took) - len(late)} of {len(took)} rows in time"
-        return f"{kept}, late: {', '.join(late)}" if late else kept
+        """Which of *rows* kept each limit, each as it was measured; one that carries no figure is not counted."""
+        channels = {position_of[k]: cell_channels_of(cell.facts, cell.grade) for k, cell in rows.by_key().items()}
+        said = list[str]()
+        for channel, limit in self.limits.items():
+            kept, over = ("in time", "late") if channel == "latency" else ("in price", "dearer")
+            took = {at: read[channel] for at, read in sorted(channels.items()) if channel in read}
+            past = [
+                f"{sample_tag(at)} ({f'{x:.1f} s' if channel == 'latency' else f'${x:.2g}'})"
+                for at, x in took.items()
+                if x > limit
+            ]
+            named = f", {over}: {', '.join(past)}" if past else ""
+            said.append(f"{len(took) - len(past)} of {len(took)} rows {kept}{named}")
+        return f"goal {self.said}: {'; '.join(said)}"
+
+
+class GoalAxisInfo(NamedTuple):
+    title: str
+    # What an operator types it in; the wire carries `scale` times it.
+    unit: str
+    scale: float
+    # What an emptied box means.
+    blank: str
+    meant: str
+    exclusive_minimum: float
+    maximum: float
+
+
+type GoalAxis = Literal["right", "within_s", "within_usd", "more_right"]
+
+
+def _goal_axis(axis: GoalAxis, title: str, unit: str, scale: float, blank: str, meant: str) -> GoalAxisInfo:
+    """Its bounds are the axis's `RunGoal` field's, read off its schema."""
+    held = RunGoal.model_json_schema()["properties"][axis]
+    number = held["anyOf"][0] if "anyOf" in held else held
+    return GoalAxisInfo(title, unit, scale, blank, meant, number["exclusiveMinimum"], number["maximum"])
+
+
+#: Each number of a run's goal, on every surface that sets one.
+GOAL_AXIS_INFO: Worded[GoalAxis, GoalAxisInfo] = Worded(
+    {
+        "right": _goal_axis(
+            "right",
+            "Right answers",
+            "%",
+            0.01,
+            "100",
+            "The run stops once the winning prompt, asked again on fresh rows, surely gets this share right. At 100 it "
+            "uses its whole budget.",
+        ),
+        "within_s": _goal_axis(
+            "within_s",
+            "Time limit",
+            "seconds an answer",
+            1,
+            "none",
+            "Within it an answer keeps its full score, at twice it three quarters. A reused answer keeps the time it was "
+            "measured with.",
+        ),
+        "within_usd": _goal_axis(
+            "within_usd",
+            "Price limit",
+            "USD per 1,000 answers",
+            0.001,
+            "none",
+            "Within it an answer keeps its full score, at twice it three quarters. An answer whose price nobody reported "
+            "is not scored.",
+        ),
+        "more_right": _goal_axis(
+            "more_right",
+            "Extra right answers that are worth twice the price or time",
+            "in 100",
+            1,
+            "any",
+            "Blank, a prompt that gets more right always wins, whatever it takes. With a number, one that takes twice as "
+            "much wins only with that many more right in 100.",
+        ),
+    }
+)
+assert GOAL_AXIS_INFO.keys() == RunGoal.model_fields.keys() - {"then"}
 
 
 class Chosen(NamedTuple):

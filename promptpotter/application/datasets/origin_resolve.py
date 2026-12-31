@@ -143,8 +143,9 @@ def _grading_block(pipeline: Resolution) -> str:
         "whose proposed_value is one formula per answer, from 0 to 1, and whose evidence is one plain sentence of what "
         f"it rewards, quoting who asked. `evaluator.{fitness}` is how right the answer is, now "
         f"`{config.evaluator.get(fitness)}`. A round's winner is picked by the run's goal, now {config.goal.said}, which "
-        "prices and times an answer itself; a wish for answers within some seconds is a finding on `goal.within_s`, its "
-        "proposed_value the seconds alone. Write any other in these words "
+        "prices and times an answer itself; a wish for answers within some seconds is a finding on `goal.within_s`, one "
+        "for a price an answer may cost on `goal.within_usd`, its proposed_value the seconds, or the dollars of one "
+        "answer, alone. Write any other in these words "
         "alone, + - * /, comparisons and `a if test else b`, a quoted text only as a function's argument. One that names "
         "no weight gets a small one, which its evidence says. Where they cannot say the wish, propose no formula: say so "
         "in 'assessment', with the nearest they can say.\n" + "\n".join(f"- {word}" for word in words)

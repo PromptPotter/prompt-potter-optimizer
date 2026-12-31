@@ -13,11 +13,14 @@ export function isCapAxis(key: string): key is CapAxis {
 
 export const capSetting = (axis: CapAxis): Setting => ({ kind: "number", ...CAP_AXIS_INFO[axis] });
 
+// A scaled number less what binary arithmetic adds: 57 at a scale of 0.01 is 0.57.
+const plain = (n: number) => Number(n.toPrecision(12));
+
 // *value* as its box shows it, a structure laid by *indent*.
 export function settingText({ scale = 1 }: Setting, value: unknown, indent = 1): string {
   if (value === null || value === undefined) return "";
   if (typeof value === "object") return JSON.stringify(value, null, indent);
-  return String(typeof value === "number" ? value / scale : value);
+  return String(typeof value === "number" ? (scale === 1 ? value : plain(value / scale)) : value);
 }
 
 export function settingRange(row: NodeConfigParam): string | null {
@@ -42,7 +45,8 @@ export function settingValue({ kind, scale = 1 }: Setting, text: string): unknow
       return t;
     }
   }
-  return kind === "number" && Number.isFinite(Number(t)) ? Number(t) * scale : text;
+  if (kind !== "number" || !Number.isFinite(Number(t))) return text;
+  return scale === 1 ? Number(t) : plain(Number(t) * scale);
 }
 
 // THE wording of a number its row does not take, in the unit it is typed in; no server is asked.

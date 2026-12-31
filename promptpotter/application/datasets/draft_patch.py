@@ -1,5 +1,6 @@
 import asyncio
-from typing import Any, Literal
+from collections.abc import Mapping
+from typing import Any
 
 from promptpotter import connectors
 from promptpotter.application.datasets.checkin_files import answer_shape, with_files
@@ -114,11 +115,7 @@ async def patched_draft(
         if sent.keys() & {"evaluator", "optimization"}:
             # Proven here, so a map no cell could be graded by, or a knob's text it cannot read, is refused, never stored.
             laid.proven_evaluator()
-        goal, stated = laid.cycle.config.goal, _block(sent.get("goal"))
-        if stated.get("within_s") and (why := _unasked(stores, draft.slug, laid, "time")):
-            raise OperatorInputError(f"patch.config.goal.within_s: {why}.")
-        if stated.keys() & {"then", "more_right"} and (why := _unasked(stores, draft.slug, laid, goal.then)):
-            raise OperatorInputError(f"patch.config.goal.then: {why}.")
+        _goal_counted(stores, draft.slug, laid, _block(sent.get("goal")))
         changes["config"] = _locks_follow_schema(config, was, laid)
     if (task := _task(draft, patch)) is not None:
         changes["raw_task_description"] = task
@@ -146,15 +143,23 @@ def laid_start(held: StartAsked, patch: StartPatch) -> StartAsked:
     return OperatorInputError.validating(StartAsked, fold_layers(START_RULE, layers).document, under=("start",))
 
 
-def _unasked(stores: Stores, dataset: str, run: Resolution, counts: Literal["price", "time"]) -> str | None:
-    """Why no price or time can be asked of *run*'s answers; ``None`` where one can, or none of *dataset* said yet."""
-    if run.connector.self_optimization:
-        return f"a cell here is a whole inner run, which no answer {counts} is asked of"
-    channel = "cost" if counts == "price" else "latency"
+def _goal_counted(stores: Stores, dataset: str, run: Resolution, stated: Mapping[str, object]) -> None:
+    """Refuses a price or a time *stated* of the goal where *run*'s answers have none: an L4 cell's, or one the
+    newest answers of *dataset* leave out."""
+    asked = {key: counts for key, counts in (("within_s", "time"), ("within_usd", "price")) if stated.get(key)}
+    if stated.keys() & {"then", "more_right"}:
+        asked["then"] = run.cycle.config.goal.then
+    if not asked:
+        return
     newest = [] if run.bank is None else [*newest_channels(stores, dataset, run.bank, run.params)]
-    if not newest or any(channel in row for row in newest):
-        return None
-    return f"{run.connector.name} reports no answer {counts}, so none can be scored"
+    for key, counts in asked.items():
+        if run.connector.self_optimization:
+            why = f"a cell here is a whole inner run, which no answer {counts} is asked of"
+        elif newest and not any({"price": "cost", "time": "latency"}[counts] in row for row in newest):
+            why = f"{run.connector.name} reports no answer {counts}, so none can be scored"
+        else:
+            continue
+        raise OperatorInputError(f"patch.config.goal.{key}: {why}.")
 
 
 def _task(draft: DraftFile, patch: EditDraftPatch) -> str | None:

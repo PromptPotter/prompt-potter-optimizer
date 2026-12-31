@@ -12,7 +12,7 @@ export type Commit = (path: string[], value: unknown) => void;
 export const patchAt = (path: string[], value: unknown): DraftPatch =>
   path.reduceRight<unknown>((inner, key) => ({ [key]: inner }), value) as DraftPatch;
 
-const LOOK: SettingLook = { as: "label" };
+export const LOOK: SettingLook = { as: "label" };
 
 const noteOf = (of: Setup) => (of.description ? <small> {of.description}</small> : null);
 

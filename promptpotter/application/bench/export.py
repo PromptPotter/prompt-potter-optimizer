@@ -77,7 +77,7 @@ def best_prompt(stores: Stores, at: CampaignCycle, *, alone: bool = False) -> st
     else:
         of, why = "of" if level.unit == "rate" else "over", "that chose it" if number else "it started on"
         said.append(f"{fold.graded_parts.fitness} {level.point} {of} the {fold.total} rows {why}")
-        if (goal := (res := resolved(stores, at)).cycle.config.goal).within_s is not None:
+        if (goal := (res := resolved(stores, at)).cycle.config.goal).limits:
             slots = drawn_bank(stores, drawn_partition(stores.campaigns, at.hop)).position_of
             if (closed := closed_round(stores, at.hop, number, res.evaluator, moment=None)) is not None:
                 said.append(goal.met(closed.rows(close.election.ended_on), slots))

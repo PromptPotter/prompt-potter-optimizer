@@ -137,7 +137,9 @@ class StartPreview(StrictModel):
     about: dict[str, str] = Field(
         default={}, description="SERVED: what the press may cost, by the path of the setting it is about."
     )
-    warns: str = Field(default="", description="SERVED: what the start would run without; empty where nothing.")
+    warns: str = Field(
+        default="", description="SERVED: a limit under one round's price, and what it would run without; else empty."
+    )
     price: RootsPrice | None = Field(
         default=None, description="Its named roots priced; null where it names none or nothing prices them."
     )
@@ -161,10 +163,10 @@ UNPRICED = frozenset({"cell_unpriced", "budget_unpriced", "budget_unbounded"})
 def costs_text(
     plans: Sequence[CyclePlan], panel: str | None, *, tiered: bool, uploaded: bool
 ) -> tuple[dict[str, str], str]:
-    """A start's words by the setting each is about, and what it would run without. On its dollar cap: the most its
-    roots may bill, every call counted; the free tier's limit where that is what binds (*tiered*); each cap under one
-    round; an L4 start's estimate (*panel*, `panel_estimate`). On its held-out rows, where an *uploaded* bank sets
-    them, else on the cap: how its questions are split, and what is set aside for the held-out ones."""
+    """A start's words by the setting each is about, and its warnings: each cap under one round, and what it would run
+    without. On its dollar cap: the most its roots may bill, every call counted; the free tier's limit where that is
+    what binds (*tiered*); an L4 start's estimate (*panel*, `panel_estimate`). On its held-out rows, where an *uploaded*
+    bank sets them, else on the cap: how its questions are split, and what is set aside for the held-out ones."""
     if (most := _in_turn(plan.budget.usd for plan in plans)) is None:
         said = "Unpriced: it sets no dollar cap."
     else:
@@ -173,7 +175,7 @@ def costs_text(
     short = filter(None, (_under_round(plan) for plan in plans if plan.budget.rounds != 0))
     undrawn = dict.fromkeys(filter(None, (check_blocks_drawn(plan.session) for plan in plans)))
     cap = "start.budget.usd"
-    about = {cap: " ".join(filter(None, (said, *short, panel)))}
+    about = {cap: " ".join(filter(None, (said, panel)))}
     sides: list[str] = []
     if part := next((plan.partition for plan in plans if plan.partition.shown), None):
         test = f", {len(part.bench)} to test" if part.bench else ""
@@ -193,7 +195,7 @@ def costs_text(
         sides.append(said)
     if sides:
         about |= {"config.dataset_split.bench": " ".join(sides)} if uploaded else {cap: " ".join([about[cap], *sides])}
-    return about, " ".join(f"{note.title}: {note.detail}" for note in undrawn)
+    return about, " ".join([*short, *(f"{note.title}: {note.detail}" for note in undrawn)])
 
 
 async def panel_estimate(plans: Sequence[CyclePlan]) -> str | None:
@@ -314,8 +316,11 @@ def _under_round(plan: CyclePlan) -> str | None:
     short = check_cap_funds_round(session.bound_resolution, plan.budget, search, cell.usd, billed=True)
     if short is None:
         return None
-    whose = "its" if plan.label is None else f"{plan.label}'s"
-    return f"One round is expected to cost about {usd_said(short.need)}, so {whose} cap may end it before one closes."
+    whose = "" if plan.label is None else f" of {plan.label}"
+    return (
+        f"One round{whose} is expected to cost about {usd_said(short.need)}, more than the limit of "
+        f"{usd_said(short.cap)}: the run may stop before its first round ends."
+    )
 
 
 def price_roots(plans: Sequence[CyclePlan], *, on: str | None) -> RootsPrice:

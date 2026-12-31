@@ -121,7 +121,7 @@ def _next_step(origin: Round, past: Sequence[Round], *, limited: bool, kept: boo
     if last.health.cause == "unscoreable" and (unread := health_reading(last.round, last.health)) is not None:
         return unread.advice
     if limited and last.improved:
-        return f"Round {last.round} still found a better prompt: raise the limit the run stopped on and resume."
+        return f"Round {last.round} still found a better prompt: raise the limit to go on."
     if start is not None and start.hits >= max(9 * start.misses, 1):
         return f"The start got {start.hits} questions right and {start.misses} wrong: start a campaign on harder ones."
     if kept:
