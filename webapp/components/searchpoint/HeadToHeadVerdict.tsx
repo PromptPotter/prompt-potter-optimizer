@@ -84,8 +84,7 @@ function BenchLift({ row }: { row: HeadToHeadRow }) {
 function LiftPerUsd({ row }: { row: HeadToHeadRow }) {
   const { absent } = row.bench.cost;
   if (absent !== null) return COST_ABSENCE_WORDS[absent];
-  const per = row.bench.lift_per_usd_text;
-  return per === null ? PLACEHOLDER : `${per} per $`;
+  return row.bench.lift_per_usd_text ?? PLACEHOLDER;
 }
 
 function Spent({ row }: { row: HeadToHeadRow }) {
@@ -134,7 +133,7 @@ const ARM_COLUMNS: readonly Column<HeadToHeadRow>[] = [
     wrap: true,
     cell: (r) => r.swapped_in.join(", "),
   },
-  { id: "per-usd", label: "lift / USD", width: "minmax(8rem, 1fr)", cell: (r) => <LiftPerUsd row={r} /> },
+  { id: "per-usd", label: "lift per $", width: "minmax(8rem, 1fr)", cell: (r) => <LiftPerUsd row={r} /> },
   { id: "spent", label: "spent", width: "minmax(14rem, 3fr)", wrap: true, cell: (r) => <Spent row={r} /> },
   { id: "tokens", label: "tokens beside the bill", width: "minmax(12rem, 2fr)", wrap: true, cell: (r) => <Tokens row={r} /> },
   { id: "worked", label: "worked", width: "7rem", align: "end", cell: (r) => fmtDuration(r.worked_s) },
