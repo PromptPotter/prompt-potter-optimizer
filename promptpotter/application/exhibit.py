@@ -11,28 +11,30 @@ from pathlib import Path
 
 from promptpotter.application.account import account_or_opening
 from promptpotter.config.settings import settings
-from promptpotter.infrastructure.identity.accounts import host_user_id
 from promptpotter.infrastructure.identity.user_store import USER_FILE
 from promptpotter.infrastructure.store.io import STAMP_FILE
 from promptpotter.infrastructure.store.layout import campaign_root_dir_for
 from promptpotter.infrastructure.store.root import tenant_workspace
 from promptpotter.infrastructure.store.stores import Stores, build_stores
-from promptpotter.shared.identity import default_identity
+from promptpotter.shared.identity import HOST_ACCOUNT_ID, default_identity
+
+
+def _reaches(stores: Stores) -> bool:
+    """Whether an exhibit is named and stands outside *stores*' own account."""
+    outside = stores.identity.tenant_id != HOST_ACCOUNT_ID and not stores.campaigns.inside
+    return bool(settings.EXHIBIT_CAMPAIGN) and outside
 
 
 def exhibit_stores(stores: Stores) -> Stores | None:
     """The host's stores, read-only, where this caller follows the exhibit; ``None`` where none is named, active and
-    readable by this release, the host has no account yet, the caller is the host or blocked, or its switch is off."""
-    host = host_user_id(stores.projects_root) if settings.EXHIBIT_CAMPAIGN else None
+    readable by this release, the caller is the host or blocked, or its switch is off."""
     if (
-        host is None
-        or host == stores.identity.tenant_id
-        or stores.campaigns.inside
+        not _reaches(stores)
         or stores.identity.access_state == "blocked"
         or not account_or_opening(stores).demo_mode_enabled
     ):
         return None
-    reader = replace(default_identity(tenant_id=host), capabilities=frozenset(), host=False)
+    reader = replace(default_identity(), capabilities=frozenset(), host=False)
     host_stores = build_stores(
         reader, root=stores.root, projects_root=stores.projects_root, reaches=settings.EXHIBIT_CAMPAIGN
     )
@@ -41,12 +43,10 @@ def exhibit_stores(stores: Stores) -> Stores | None:
 
 def exhibit_marks(stores: Stores) -> tuple[Path, ...]:
     """Every file whose write may turn the exhibit on or off for this caller (`exhibit_stores`): its own account's, and
-    the named campaign's stamp. A host whose first sign-in opens its account while the caller waits names no file yet:
-    it is heard at the next wake."""
-    host = host_user_id(stores.projects_root) if settings.EXHIBIT_CAMPAIGN else None
-    if host is None or host == stores.identity.tenant_id or stores.campaigns.inside:
+    the named campaign's stamp."""
+    if not _reaches(stores):
         return ()
-    exhibit = campaign_root_dir_for(tenant_workspace(stores.projects_root, host), settings.EXHIBIT_CAMPAIGN)
+    exhibit = campaign_root_dir_for(tenant_workspace(stores.projects_root, HOST_ACCOUNT_ID), settings.EXHIBIT_CAMPAIGN)
     return stores.account_dir / USER_FILE, exhibit / STAMP_FILE
 
 

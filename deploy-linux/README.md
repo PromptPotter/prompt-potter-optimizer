@@ -339,9 +339,8 @@ From then on, `$INSTALL_DIR/current/deploy-linux/update.sh` of the preview deplo
   bounds a stranger is the host coupon `HOST_COUPON`, and how many there may be `MAX_ACCOUNTS`, not an
   approval queue.
 - **`blocklist.json` is the revoke**, re-read on every request — edits are instant, no restart.
-- **Set `HOST_ADMIN_EMAIL`** or nothing ever claims this box. Whichever provider verified that
-  email, its sign-in is the host's. Unset, the terminal stays on the `default` tenant and the app
-  logs a warning.
+- **Set `HOST_ADMIN_EMAIL`**: whichever provider verified that email, its sign-in opens the terminal's
+  account, `default`. Unset, no browser sign-in is the host's.
 - **Don't stack Cloudflare Access in front of the OIDC gate** — a double-gate; pick one.
 - **Back up the box key apart from the data root.** `install-service.sh` makes `/etc/$APP_NAME/box.key`
   (`BOX_KEY` in `deploy.config`) and hands it to the unit as its credential (`BOX_KEY_FILE=%d/box.key`),
@@ -406,7 +405,7 @@ Every key is a `Settings` field read from the environment or the install's `.env
 ADMIN_BOT_TELEGRAM_TOKEN=123456:AA...           # from BotFather
 ADMIN_BOT_CHAT_ID=987654321                      # your numeric chat id
 ADMIN_BOT_PASSPHRASE=optional-extra-word         # optional 2nd factor
-HOST_ADMIN_EMAIL=you@example.com                 # who may claim this box
+HOST_ADMIN_EMAIL=you@example.com                 # whose sign-in is the host's
 ```
 
 - **`ADMIN_BOT_PASSPHRASE` belongs in the BOT's file** once `BOT_ENV_FILE` is split: a copy in the

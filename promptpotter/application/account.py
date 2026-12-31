@@ -42,13 +42,11 @@ from promptpotter.shared.errors import (
 from promptpotter.shared.identity import (
     ACCOUNT_TOKENS_CAP,
     DELEGABLE_CAPABILITIES,
-    TERMINAL_IDENTITY_ID,
     AccessState,
     IdentityContext,
     acting_principal,
     capabilities_from_names,
     capability_names,
-    default_identity,
     display_name,
     require_capability,
 )
@@ -76,7 +74,6 @@ SignInRefusal = Literal[
     "callback_missing_params",
     "signin_unavailable",
     "accounts_full",
-    "box_held",
 ]
 
 
@@ -101,11 +98,6 @@ SIGN_IN_REFUSAL_INFO: Worded[SignInRefusal, SignInRefusalInfo] = Worded(
         "accounts_full": SignInRefusalInfo(
             "This server has reached its account limit, so it can't open a new account. "
             "If you already have one, sign in with it.",
-            "warn",
-        ),
-        "box_held": SignInRefusalInfo(
-            "Your account can't take over the campaigns of this server's terminal yet: a run holds one, or their "
-            "folder can't move. Pause the run or let it end, then sign in. The operator's notice names what holds it.",
             "warn",
         ),
     }
@@ -212,7 +204,7 @@ def me(account: Account, user: User | None, *, configured: Iterable[str]) -> MeR
         capabilities=sorted(identity.capabilities),
         filable=list(filable(identity)),
         access_state=identity.access_state,
-        terms_version=None if identity.tenant_id == TERMINAL_IDENTITY_ID else TERMS_VERSION,
+        terms_version=None if identity.carried_by is None else TERMS_VERSION,
         terms_accepted_version=None if user is None else account.users.accepted_terms(acting_principal(identity).id),
         deletable=user is not None and not identity.host,
         release=held_release() if identity.host else None,
@@ -256,13 +248,6 @@ def accept_terms(account: Account) -> TermsConsent:
     # The acceptance IS its consent line (`UserStore.accepted_terms`): no account rewrite loses it.
     record_consent(account, "terms_accepted", at=utcnow_iso(), subject=TERMS_VERSION)
     return TermsConsent(terms_version=TERMS_VERSION, terms_accepted_version=TERMS_VERSION)
-
-
-def registered_or_default_identity(root: Root, explicit_tenant: str | None = None) -> IdentityContext:
-    if explicit_tenant:
-        return default_identity(tenant_id=explicit_tenant)
-    uid = accounts.host_user_id(root.projects_root)
-    return default_identity(tenant_id=uid) if uid else default_identity()
 
 
 def require_host(account: Account, door: Door) -> None:

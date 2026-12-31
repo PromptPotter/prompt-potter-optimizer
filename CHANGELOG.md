@@ -9,6 +9,7 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### ⚠️ Breaking
 
 - **`grant.json` is no longer read**: an account's coupon stands on its `money_book.jsonl` alone. Where an upgrade refuses a `grant.json`, run `promptpotter set-coupon` for that account on the release you have, then upgrade.
+- **The host is one account, `default`**, at the terminal and in the browser: `HOST_ADMIN_EMAIL`'s sign-in opens it, and nothing is claimed or renamed any more. Where the host has signed in before, the upgrade refuses `projects/ID/user.json` and names `ID`. With the server stopped, move a `projects/default` that stands aside, then type once in the data root: `ID=…; mv projects/$ID projects/default; for d in .inner/*/$ID; do [ -d "$d" ] && mv "$d" "${d%/*}/default"; done; grep -rlIZ "$ID" . | xargs -0r sed -i "s/$ID/default/g"`. Keys the host saved in its account are sealed to the old name: delete `projects/default/api_keys.json` and add them again.
 
 ### Added
 

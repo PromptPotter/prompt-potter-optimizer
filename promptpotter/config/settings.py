@@ -177,8 +177,8 @@ class Settings(EnvBlock):
     # `own`: an account sees another's slots only as a count — a box anyone can sign up to. The host sees all.
     MACHINE_STATUS_SCOPE: Literal["own", "all"] = "own"
 
-    # The host's VERIFIED email, whichever provider verified it. Unset: no browser sign-in can
-    # claim the box, and it has no admin identity.
+    # The host's VERIFIED email, whichever provider verified it. Its sign-in is the
+    # terminal's account, `default`. Unset: no browser sign-in is the host's.
     HOST_ADMIN_EMAIL: str = ""
 
     # A campaign id in the host's account: the exhibit every account with "Try & learn" on reads,

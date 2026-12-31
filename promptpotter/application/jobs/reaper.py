@@ -37,8 +37,7 @@ SWEEP_STEP, ORPHANS_STEP, DELETED_STEP, DEATHS_STEP, WARM_STEP = "sweep", "orpha
 def reclaim_orphan_inner_trees(root: Root) -> list[str]:
     """Each account's part of an inner tree whose owner cycle is gone, the owner read off the tree's name; one it
     cannot delete is a fault it returns. A name that spells no owner is not provably an orphan, so KEPT. A part whose
-    account does not stand is kept and returned as a fault: `accounts.py::claim_default` leaves the terminal's, which
-    are the host's own runs."""
+    account does not stand is kept and returned as a fault."""
     undeleted: list[str] = []
     for tree, owner in inner_trees(root.projects_root):
         if owner is None:
