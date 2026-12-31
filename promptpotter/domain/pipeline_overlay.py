@@ -91,27 +91,6 @@ def normalize_model_id(model: str) -> str:
     return model.split(":", 1)[0].strip().lower()
 
 
-def pinned_route(
-    model: object, route_order: object, provider: str | None, routes: Mapping[str, Mapping[str, list[str]]]
-) -> list[str] | None:
-    """The host a node left to the gateway gets; an explicit ``route_order``, ``[]`` included, opts out."""
-    if route_order is not None or not isinstance(model, str):
-        return None
-    route = routes.get(str(provider), {}).get(normalize_model_id(model))
-    return None if route is None else list(route)
-
-
-def pin_default_routes(pp: PipelineParams, schema: PipelineSchema) -> PipelineParams:
-    """Before the key: a node left to the gateway's choice of host is keyed as the host it gets, if its backend reads one."""
-    pinned = {
-        node: cfg.model_copy(update={"route_order": route})
-        for node, cfg in pp.nodes.items()
-        if (declared := schema.get_node(node)) and declared.reads("route_order")
-        if (route := pinned_route(cfg.model, cfg.route_order, cfg.provider or declared.provider, schema.default_routes))
-    }
-    return pp.with_nodes({**pp.nodes, **pinned})
-
-
 def output_contract(laid: Mapping[str, Mapping[str, object]], schema: PipelineSchema) -> dict[str, dict[str, object]]:
     """The `output_contract` param layer over the nodes *laid* so far: each description key is
     cleared into the output schema it describes. The toggle is read, never WRITTEN: an unmoved

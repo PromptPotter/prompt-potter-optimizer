@@ -24,6 +24,7 @@ from promptpotter.infrastructure.llm.spend_book import CallLabel
 from promptpotter.infrastructure.llm.wallet import keyed_client
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import ErrorCategory, cell_failure
+from promptpotter.shared.hashing import stable_hash
 
 NODE = "llm_only"
 RESULT_KEY = "final_ranking"
@@ -49,7 +50,8 @@ def _asked(payload: dict[str, Any]) -> tuple[str, ChatRequest]:
     prompt = "\n\n".join(part for part in (laid.get("prompt"), said) if part)
     system: list[ChatMessage] = [{"role": "system", "content": prompt}] if prompt else []
     turns: list[ChatMessage] = [*system, {"role": "user", "content": payload["query"]}]
-    request = ChatRequest.of(call, turns, response_model=Answer if schema else None, response_schema=schema or None)
+    model, session = Answer if schema else None, stable_hash(prompt)
+    request = ChatRequest.of(call, turns, response_model=model, response_schema=schema or None, session=session)
     return call.answered_by()[0], request
 
 
