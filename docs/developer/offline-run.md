@@ -27,15 +27,16 @@ A fact in `tests/journeys/` judges what a leg filed; the leg's own process fails
 | Leg | What it runs |
 |---|---|
 | `<optimizer>/` | the straight run. Its behaviour, and the package lines it ran (`ran-lines.json`), key its optimizer |
-| `unbroken/`, `broken/` | each optimizer's pair on a warm ruler, billed: whole; and pressed, paused inside round 2's walk and resumed, which must decide, ask and pay what the whole one did (`tests/journeys/leg_reads.py::acted_otherwise`). `SKIPS`'s pair is skipped, both runs, and never pressed |
+| `unbroken/`, `broken/` | each optimizer's pair on a warm ruler, billed: whole; and pressed, paused inside round 2's walk and resumed, which must decide, ask and pay what the whole one did (`tests/journeys/leg_reads.py::acted_otherwise`). `SKIPS`'s pair is skipped, both runs, and never pressed. In potter's the writer is cut and finishes from its notes, and an answer costs what its prompt does, under a goal that limits it: as right and cheaper wins, as right and dearer loses, more right past the limit loses |
 | `capo/seed-1/` | CAPO straight on another draw, whose race settles an arm `locked_in`: its behaviour key hashes both |
 | `capo/dropped-replayed/` | a second campaign replaying a reply and a cell whose send was dropped once: the unread bill replays unread |
 | `capo/interrupted/`, `interrupted-twice/` | the Ctrl+C contract in a real CLI: `new` under one and two SIGINTs exits 130 with its slot and lock released, and `resume` ends the cycle on one `start-run` |
 | `potter/rebased/` | a line forking at every L2 (`scripts/offline_run.py::run_rebasing`): the forks share one budget, L2's steer reaches L1, a dropped arm is shown |
 | `potter/gate-lost/` | a launch killed with its ledger open at round 1's arms gate, then resumed: no closed round is entered again |
 | `potter/capped/`, `capped-unmeasured/` | the cap lowered with calls out: the search stops past it by at most its last admission's bills; and the same where cells report no cost, so each bill is a floor |
+| `potter/capped-at-start/`, `capped-as-written/` | a cap its start spends, so no round opens; and one lowered as the writer replies, so its reply is never raced |
 | `potter/unpriced/` | sends that report tokens and no cost: each priced at its host's listed row, never billed; and the shipped `bench_trigger: manual`: the final test its ending offers is pressed past it and bills the price it said (`scripts/offline_run.py::offer_pressed`) |
-| `potter/upgraded/` | a home the last released engine wrote (`scripts/offline_run.py::RELEASED`), which this tree lands: each run it cannot read is set aside whole and listed, every file of it and of the accounts byte for byte |
+| `potter/upgraded/` | a home the last released engine wrote (`scripts/offline_run.py::RELEASED`), which this tree lands: each run it cannot read is set aside whole and listed, every file of it and of the accounts byte for byte; and a campaign of its own, whose routes' first hosts refuse every send (`scripts/offline_run.py::REFUSING`) |
 | `nested/l4/` | the L4 fixture (`promptpotter-self/smoke`) in a copy of potter's straight root: an outer campaign whose every cell runs an inner one. Its inner half is the estimator key's corpus |
 | `potter/l4-forked-in-walk/` | an L4 outer paused as an inner cell sends, then forked: the fork leaves its parent's tree as it found it and replays what that scored |
 | `potter/l4-mixed/` | an L4 outer over potter and CAPO seats: an edit reaches the seat it names, a seat cut in flight is counted and billed |
@@ -77,7 +78,7 @@ Requests moving while decisions hold is a rendering change; decisions moving is 
 `scripts/offline_world.py` is one LLM provider, one backend and one router over every network edge; the suite's `offline` fixture installs the same one.
 
 - **The bank**: synthetic JustLogic-shaped rows for `justlogic/d234`, written before the session opens.
-- **What answers a cell**: one solver on two wires, the model's own for a cell `direct` sends and TermNorm's for a definition naming it; right with probability `k/10`, `k` read off the `Variant <tag>:` marker in the prompt, each draw keyed on the row and on what the prompt decides (`scripts/offline_world.py::FakeBackend.decided`), so a reworded frame moves nothing. Potter's markers follow a script whose stalls fire L2; `FakeBackend(hardness=…)` spreads `k` per row so a δ ruler fits.
+- **What answers a cell**: one solver on two wires, the model's own for a cell `direct` sends and TermNorm's for a definition naming it; right with probability `k/10`, `k` read off the `Variant <tag>:` marker in the prompt, each draw keyed on the row and on what the prompt decides (`scripts/offline_world.py::FakeBackend.decided`), so a reworded frame moves nothing. Potter's markers follow a script whose stalls fire L2; `FakeBackend(hardness=…)` spreads `k` per row so a δ ruler fits; `FakeBackend(priced=True)` prices a cell by its marker and lets one prompt answer as another.
 - **The optimizer LLM** answers by what the request asks (its node, and its round or seed), never by asker, count, wording or arrival order: a structured call gets a minimal valid instance of its schema.
 - **The clock**: a held send's wait is answered unslept and no heartbeat ticks; every cell takes the one `CELL_SECONDS` the world serves.
 
