@@ -168,7 +168,7 @@ class CycleExportInput(CycleAddressed, ReadInput):
 
     cli_spellings: ClassVar[dict[str, str]] = {"tier": "--tier"}
 
-    tier: ExportTier = Field(description="; ".join(f"{tier}: {info.label}" for tier, info in EXPORT_TIER_INFO.items()))
+    tier: ExportTier = Field("deploy", description="; ".join(f"{t}: {i.label}" for t, i in EXPORT_TIER_INFO.items()))
 
 
 class DatasetCellsInput(ReadInput):

@@ -1,4 +1,5 @@
 import {
+  ApiError,
   failureKind,
   failurePasses,
   type Conditional,
@@ -19,6 +20,7 @@ export type ReadLoad<T> = (signal: AbortSignal, validator: string | null) => Pro
 export interface ReadFailure {
   kind: FailureKind;
   message: string;
+  code?: string | null;
 }
 
 export type ReadResult<T> =
@@ -236,7 +238,7 @@ function fail(slot: Slot, e: unknown): void {
   } else {
     slot.misses = 0;
   }
-  slot.failure = { kind, message: operatorMessage(e, kind) };
+  slot.failure = { kind, message: operatorMessage(e, kind), code: e instanceof ApiError ? e.code : null };
   changed(slot);
 }
 

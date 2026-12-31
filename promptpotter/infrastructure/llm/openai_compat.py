@@ -53,6 +53,7 @@ from promptpotter.infrastructure.llm.spend_book import (
     replied,
     room,
 )
+from promptpotter.infrastructure.run_scope import bound_account
 from promptpotter.shared.answer_text import truncate
 from promptpotter.shared.errors import ErrorCategory, SendRefusedError, validation_reason
 
@@ -429,8 +430,9 @@ class OpenAICompatibleClient:
                                 ErrorCategory.KEY_REJECTED: "rejected",
                             }
                             if outcome.failure in refused:
+                                payer = key_said(ask.paid_by, bound_account("a refused key").identity.tenant_id)
                                 raise SendRefusedError(
-                                    f"{self._provider_name} {refused[outcome.failure]} {key_said(ask.paid_by)}: "
+                                    f"{self._provider_name} {refused[outcome.failure]} {payer}: "
                                     f"HTTP {outcome.status}, {outcome.detail}",
                                     category=outcome.failure,
                                 ) from exc

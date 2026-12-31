@@ -282,7 +282,7 @@ PASS_REFUSAL_INFO: Worded[PassRefusal, str] = Worded(
         PassRefusal.NO_HOLDOUT: READING_STATE_INFO[ReadingState.NO_HOLDOUT].sentence,
         PassRefusal.IN_FLIGHT: "A pass is scoring this cycle now; its reading lands when it ends.",
         PassRefusal.SELECTING: "The run is still selecting. Ask again once it has paused or ended.",
-        PassRefusal.ORIGIN_UNSCORED: ("The origin has not been scored, so there is no reference to grade against."),
+        PassRefusal.ORIGIN_UNSCORED: "The origin is unscored or judged unhealthy, so nothing stands to grade against.",
         PassRefusal.GRADED: "The line's selection is already graded.",
         PassRefusal.NO_SELECTION: "No round closed past the origin, so there is no selection to grade.",
         PassRefusal.READ_ONLY: "You read this run; asking for its passes is not yours.",

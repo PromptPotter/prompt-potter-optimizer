@@ -63,12 +63,12 @@ class ActivityResponse(StrictModel):
     total_requests: int
 
 
-def _series_label(bill: Bill, group_by: ActivityGroupBy) -> str:
+def _series_label(bill: Bill, group_by: ActivityGroupBy, tenant_id: str) -> str:
     price = bill.price
     if group_by == "model":
         base = price.model or "unknown"
     else:
-        base = f"{price.provider or 'unknown'} · {key_said(bill.key_source)}"
+        base = f"{price.provider or 'unknown'} · {key_said(bill.key_source, tenant_id)}"
     # A judge or backend usually shares model and biller with the optimizer: untagged, it sums into that series.
     return base if price.kind == "optimizer" else f"{base} ({price.kind})"
 
@@ -85,7 +85,7 @@ def account_activity(stores: Stores, *, window: ActivityWindow, group_by: Activi
         at = datetime.fromisoformat(bill.timestamp).timestamp()
         part = bill.price.bills(bill.tokens, prices[bill.hold_id, bill.part].bound)
         bucket = sent[min(_N_BUCKETS - 1, int((at - since) / width))]
-        bucket.setdefault(_series_label(bill, group_by), []).append(part)
+        bucket.setdefault(_series_label(bill, group_by, stores.identity.tenant_id), []).append(part)
     billed = Bills.sum(part for bucket in sent for parts in bucket.values() for part in parts)
     return ActivityResponse(
         window=window,

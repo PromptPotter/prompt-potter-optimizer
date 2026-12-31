@@ -10,7 +10,7 @@ from pydantic import Field
 from promptpotter.application.datasets.authored import load_dataset_campaign_config
 from promptpotter.application.datasets.loaders import laid_rows, sets_had, takes_rows, version_of
 from promptpotter.application.datasets.startability import checkin_bank, labelled_rows, offered_dataset
-from promptpotter.application.datasets.tabular_ingest import IngestError, materialize_samples, parse_table
+from promptpotter.application.datasets.tabular_ingest import IngestError, Table, materialize_samples, parse_table
 from promptpotter.application.scoring.formula.compiler import fitness_rows
 from promptpotter.application.scoring.formula.matchers import refuse_gold_outside_contract
 from promptpotter.application.session import questions_read
@@ -46,6 +46,7 @@ def edit_dataset_rows(stores: Stores, asked: EditRowsPayload, batch: str) -> Row
     if not takes_rows(dataset) or (src := dataset.source) is None:
         raise OperatorInputError(f"The rows of {dataset.name} are its connector's: none is added or taken out here.")
     config, searched = load_dataset_campaign_config(dataset), questions_read(stores, dataset)
+    table = parse_table(asked.file, "") if asked.file else None
 
     def line(row: Sample) -> AddedRow:
         return AddedRow(row=row, batch=batch, by=acting_principal(stores.identity).id, at=utcnow_iso())
@@ -59,7 +60,7 @@ def edit_dataset_rows(stores: Stores, asked: EditRowsPayload, batch: str) -> Row
         held = [row for row in standing.values() if row.added and row.held_out]
         read = [row.model_copy(update={"held_out": False}) for row in held if row.question_key in searched]
         left = laid_rows(bank, map(line, [*gone, *read]))
-        new, skipped = _added(left, asked.file, asked, src, searched, config) if asked.file else ([], 0)
+        new, skipped = _added(left, table, asked, src, searched, config) if table else ([], 0)
         after = laid_rows(left, map(line, new)).stating(bank.fixed_answers)
         if not labelled_rows(after.samples):
             raise OperatorInputError("That takes out every row: keep one, or add those that take their place with it.")
@@ -76,6 +77,7 @@ def edit_dataset_rows(stores: Stores, asked: EditRowsPayload, batch: str) -> Row
         said += [f"{len(read)} moved from the test set to training: a search has read them since"] * bool(read)
         same = f"{len(near)} differ from another row in case or blanks alone ({', '.join(near[:3])})"
         said += [f"{same}: where they ask the same, take one out"] * bool(near)
+        said += [table.sheet] if table and table.sheet else []
         return f"{'; '.join(said)}.", [*map(line, [*gone, *read, *new])]
 
     # Once before its file is made, so a refusal makes none; then under the file's lock, past any edit beside it.
@@ -106,10 +108,10 @@ def _loose(row: Sample) -> tuple[str, ...]:
 
 
 def _added(
-    bank: Bank, file: bytes, asked: EditRowsPayload, src: Source, searched: frozenset[str], config: CampaignConfig
+    bank: Bank, table: Table, asked: EditRowsPayload, src: Source, searched: frozenset[str], config: CampaignConfig
 ) -> tuple[list[Sample], int]:
     """The file's rows *bank* does not ask, each in the set said, one it holds taken out put back; how many it asks."""
-    table, keeps = parse_table(file, ""), tuple(src.get("keeps", ()))
+    keeps = tuple(src.get("keeps", ()))
     # An upload's rows come under its own columns; any other's as a check-in shows them.
     query, truth = (src["query"], src["truth"]) if src.recipe == "table" else ("query", "ground_truth")
     if absent := {*keeps, *filter(None, [asked.joins_column])} - {*table.headers}:

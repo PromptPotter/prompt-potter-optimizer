@@ -229,11 +229,11 @@ plus the backend when `BACKEND_DIR` is set. Re-runnable. Worth knowing:
     `projects/<account>/older_runs/<id>/`, where it stays listed, says it was made with an older release, and can be
     deleted; a log and each file no row names into `projects/<account>/.unnamed/<time>/`, and what no
     account holds (`site_records/` among them: hand it to the website's own service, `promptpotter-web`,
-    `records/`) into `$DATA_DIR/.unnamed/<time>/`. The dry run names each, and what a new log begins without.
+    `records/`) into `$DATA_DIR/.unnamed/<time>/`. The dry run counts each kind, says what a new log begins without, and names each file under `--json`.
   - **It keeps**, byte for byte, each account's user, terms, API keys, coupon, bills, uploads and own
     datasets, and the box's tokens, grants, blocklist, bulletins and deleted accounts' spent coupons. A dataset
     the release cannot read is named, and starts nothing until it is edited; any other of these that does not
-    load refuses. The hand edits are under `Upgrading` in the release's own changelog,
+    load refuses. The hand edits are under `Breaking` in the release's own changelog,
     `https://github.com/PromptPotter/prompt-potter-optimizer/blob/<tag or commit>/CHANGELOG.md`: a box holds no
     copy, and the refusal prints the address.
   - From v0.9.1, update to v0.9.2 first: its bills lie in a file only v0.9.2 carries over, so a later release

@@ -1,11 +1,11 @@
 // The disabled controls are INTENTIONAL placeholders (`docs/specs/roadmap.md` § Host assistant): never hide them.
 import { useLayoutEffect, useState } from "react";
 import { useViewedCycle } from "@/lib/state/lineage";
-import { useViewed } from "@/lib/state/workspace";
+import { openView, useViewed } from "@/lib/state/workspace";
 import { NEW_CHECKIN } from "@/lib/hooks/useIngestFlow";
 import { useCheckinSubject } from "@/lib/state/ingest-flow";
 import { IngestComposer, useIngestItems } from "@/components/ingest/IngestConversation";
-import type { HierarchyCycle } from "@/lib/api/types";
+import { STOP_REASON_INFO, type HierarchyCycle } from "@/lib/api/types";
 import { PipelineStack } from "@/components/pipeline/PipelineStack";
 import { useCycleEvents } from "@/lib/hooks/useCycleEvents";
 import {
@@ -20,11 +20,11 @@ import { LiveSegment } from "@/components/chat/LiveSegment";
 import { RunCard, RunSummaryItem } from "@/components/chat/RunCard";
 import { AuthCore } from "@/components/login/AuthCore";
 import { useAuth } from "@/lib/state/auth";
-import { Pane } from "@/components/ui";
+import { Button, Pane } from "@/components/ui";
 
 // The pane renders ONE subject's conversation: the viewed check-in's, or the viewed run's.
 export function ChatPane() {
-  const { status } = useAuth();
+  const { status, me } = useAuth();
   const viewed = useViewed();
   const subject = useCheckinSubject();
   const runKey = viewed ? runThreadKey(viewed.address) : null;
@@ -71,6 +71,11 @@ export function ChatPane() {
         />
       ),
     });
+    // No provider is sign-in off: whoever runs it at home.
+    const stop = cycle?.state.stop?.stop_reason;
+    if (me && !me.provider && stop && stop !== "nothing_kept" && stop !== "rebased_to_fork" && STOP_REASON_INFO[stop].outcome === "success") {
+      mounted.push({ id: "winner", kind: "block", node: <Button onClick={() => openView("leader")}>Open the winning prompt</Button> });
+    }
   }
   if (subject === null && viewed) {
     mounted.push({

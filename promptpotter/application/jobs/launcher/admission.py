@@ -281,8 +281,9 @@ def admissions(
     on = {hop: keys for hop, (keys, _) in moved.items() if hop not in still}
     barred = {hop: ask for hop, (_, ask) in starts.items() if isinstance(ask, Refusal)}
     barred |= {hop: Refusal.of(why) for hop, why in short.items() if hop not in on}
+    admitted = partial(RunAdmission.of, filable=kinds, tenant_id=stores.identity.tenant_id)
     return {
-        hop: (run, RunAdmission.of(run, launch_refusal=barred.get(hop), keys=on.get(hop, {}), filable=kinds))
+        hop: (run, admitted(run, launch_refusal=barred.get(hop), keys=on.get(hop, {})))
         for hop, (run, _) in rows.items()
     }
 

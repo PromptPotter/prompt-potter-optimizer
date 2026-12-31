@@ -14,7 +14,7 @@ from pydantic import Field, computed_field
 from promptpotter.application.initialization.mint import CyclePlan
 from promptpotter.application.inner.spawn import seat_plans
 from promptpotter.application.inner.tasks import ResolvedInnerPanel
-from promptpotter.application.preflight import check_cap_funds_round
+from promptpotter.application.preflight import check_blocks_drawn, check_cap_funds_round
 from promptpotter.application.scoring.sample_measurement import measured_cell_price
 from promptpotter.domain.bench import HELD_OUT_SHARE
 from promptpotter.domain.campaign import Campaign
@@ -137,6 +137,7 @@ class StartPreview(StrictModel):
     about: dict[str, str] = Field(
         default={}, description="SERVED: what the press may cost, by the path of the setting it is about."
     )
+    warns: str = Field(default="", description="SERVED: what the start would run without; empty where nothing.")
     price: RootsPrice | None = Field(
         default=None, description="Its named roots priced; null where it names none or nothing prices them."
     )
@@ -147,27 +148,30 @@ class StartPreview(StrictModel):
     )
     refusal: Refusal | None = Field(default=None, description="The start's refusal as asked: no press is served.")
 
-    @computed_field(description="SERVED: `about` as one text.")  # type: ignore[prop-decorator]
+    @computed_field(description="SERVED: `about` and `warns` as one text.")  # type: ignore[prop-decorator]
     @property
     def costs(self) -> str:
-        return " ".join(self.about.values())
+        return " ".join(filter(None, (*self.about.values(), self.warns)))
 
 
 # What leaves a start's price unknown and refuses no start.
 UNPRICED = frozenset({"cell_unpriced", "budget_unpriced", "budget_unbounded"})
 
 
-def costs_text(plans: Sequence[CyclePlan], panel: str | None, *, tiered: bool, uploaded: bool) -> dict[str, str]:
-    """A start's words by the setting each is about. On its dollar cap: the most its roots may bill, every call
-    counted, and the call a book admits while anything is left; the free tier's limit where that is what binds
-    (*tiered*); each cap under one round; an L4 start's estimate (*panel*, `panel_estimate`). On its held-out rows,
-    where an *uploaded* bank sets them, else on the cap: what is set aside for them."""
+def costs_text(
+    plans: Sequence[CyclePlan], panel: str | None, *, tiered: bool, uploaded: bool
+) -> tuple[dict[str, str], str]:
+    """A start's words by the setting each is about, and what it would run without. On its dollar cap: the most its
+    roots may bill, every call counted, and the call a book admits while anything is left; the free tier's limit where
+    that is what binds (*tiered*); each cap under one round; an L4 start's estimate (*panel*, `panel_estimate`). On its
+    held-out rows, where an *uploaded* bank sets them, else on the cap: what is set aside for them."""
     if (most := _in_turn(plan.budget.usd for plan in plans)) is None:
         said = "Unpriced: it sets no dollar cap."
     else:
         limit = ", the most one launch of a free account may spend" if tiered else ""
         said = f"It costs at most {usd_said(most)}{limit}, and one call more where a cap ends it."
     short = filter(None, (_under_round(plan) for plan in plans if plan.budget.rounds != 0))
+    undrawn = dict.fromkeys(filter(None, (check_blocks_drawn(plan.session) for plan in plans)))
     cap, held_out_at = "start.budget.usd", "config.dataset_split.bench"
     about = {cap: " ".join(filter(None, (said, *short, panel)))}
     session, rows, trigger = plans[0].session, len(plans[0].partition.bench), plans[0].cycle.config.bench_trigger
@@ -183,7 +187,7 @@ def costs_text(plans: Sequence[CyclePlan], panel: str | None, *, tiered: bool, u
             aside = "" if most is None else "The price of this test is set aside once the first cells are measured. "
             said += f" {aside}None of it is sent until you ask for it at the end."
         about |= {held_out_at: said} if uploaded else {cap: f"{about[cap]} {said}"}
-    return about
+    return about, " ".join(f"{note.title}: {note.detail}" for note in undrawn)
 
 
 async def panel_estimate(plans: Sequence[CyclePlan]) -> str | None:
