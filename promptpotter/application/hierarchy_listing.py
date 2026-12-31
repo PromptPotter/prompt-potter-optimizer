@@ -82,6 +82,7 @@ from promptpotter.domain.records.lineage import CycleMintedRecord, SpawnedBy
 from promptpotter.domain.records.run_wiring import RunWiringRecord
 from promptpotter.domain.said import Said
 from promptpotter.domain.spend import BookKey, Spend, key_said
+from promptpotter.domain.units import numbered
 from promptpotter.infrastructure.holders import read_box
 from promptpotter.infrastructure.identity.grants import IdentityPaths
 from promptpotter.infrastructure.llm.model_catalogue import host_catalogue
@@ -155,7 +156,7 @@ def _lift_over_start(bench: BenchScore | None, unchecked: int | None) -> Figure:
     pair = UnreadPair(state=ReadingState.HELD_ELSEWHERE) if bench is None else bench.vs_origin
     versus = lift_versus("origin", pair.cell_set)
     if pair.state is ReadingState.NO_HOLDOUT and unchecked is not None:
-        said = f"at full marks on {unchecked} questions, not checked on fresh ones"
+        said = f"at full marks on {numbered(unchecked, 'question')}, not checked on fresh ones"
         return _figure("lift", f"Lift {versus}", said, READING_STATE_INFO[pair.state].sentence)
     if pair.state in (ReadingState.PENDING, ReadingState.NOT_ASKED, ReadingState.SKIPPED):
         said = "It asks the start prompt and the winner the held-out rows, which the search never saw."

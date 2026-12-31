@@ -20,6 +20,7 @@ from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.command_payloads import EditRowsPayload
 from promptpotter.domain.dataset_source import Source
 from promptpotter.domain.strict_model import StrictModel
+from promptpotter.domain.units import numbered
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.infrastructure.store.tenant_dataset_store import AddedRow
 from promptpotter.shared.clock import utcnow_iso
@@ -71,7 +72,7 @@ def edit_dataset_rows(stores: Stores, asked: EditRowsPayload, batch: str) -> Row
         training, alike = len(new) - test - back, Counter(_loose(row) for row in [*left.asked, *new])
         # Whether two rows apart in case or blanks alone ask the same is a person's to say.
         near = [repr(row.query[:60]) for row in new if alike[_loose(row)] > 1]
-        said = [f"{training} questions added to training, {test} to the test set"] * bool(training + test)
+        said = [f"{numbered(training, 'question')} added to training, {test} to the test set"] * bool(training + test)
         said += [f"{back} put back"] * bool(back) + [f"{skipped} already there, left as they were"] * bool(skipped)
         said += [f"took out {', '.join(f'{sample_tag(row.id)} {row.query[:60]!r}' for row in gone)}"] * bool(gone)
         said += [f"{len(read)} moved from the test set to training: a search has read them since"] * bool(read)
