@@ -23,10 +23,15 @@ from promptpotter.domain.command_payloads import (
     UnblockEmailPayload,
     WithdrawBulletinPayload,
 )
-from promptpotter.infrastructure.identity.accounts import host_user_id
 from promptpotter.infrastructure.identity.outbound import notify_operator
+from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.shared.errors import OperatorInputError
-from promptpotter.shared.identity import CAMPAIGN_CAP_BY_NAME, acting_principal, capabilities_from_names
+from promptpotter.shared.identity import (
+    CAMPAIGN_CAP_BY_NAME,
+    acting_principal,
+    capabilities_from_names,
+    default_identity,
+)
 
 
 def set_user_settings(dispatched: Dispatched[SetUserSettingsPayload]) -> account.UserSettings:
@@ -85,10 +90,9 @@ def grant_delegation(dispatched: Dispatched[GrantDelegationPayload]) -> None:
     caps = capabilities_from_names(payload.capabilities.split(","))
     if not caps:
         raise OperatorInputError(f"Name at least one capability ({', '.join(sorted(CAMPAIGN_CAP_BY_NAME))}).")
-    delegator = host_user_id(stores.shared_root)
-    if delegator is None:
-        raise OperatorInputError("No host account to delegate from: sign in once first.", code="host_unsigned")
-    account.grant(stores.root, payload.user_id, delegator=delegator, capabilities=caps, actor=actor)
+    # A delegate stands on its delegator's account, so the host's is opened first where nobody has.
+    host = account_holdings.account_of(build_stores(default_identity(), root=stores.root))
+    account.grant(stores.root, payload.user_id, delegator=host.user_id, capabilities=caps, actor=actor)
 
 
 def revoke_delegation(dispatched: Dispatched[RevokeDelegationPayload]) -> None:

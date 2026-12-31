@@ -42,18 +42,13 @@ def withdraw(path: Path, *, bulletin_id: str) -> bool:
     return True
 
 
-def rekey(path: Path, *, old_id: str, new_id: str | None) -> None:
-    """An account's dismissals follow its id (`accounts.py::claim_default`), or go with the
-    account (``None``, `account_holdings.py::delete_account`)."""
+def drop_account(path: Path, account_id: str) -> None:
+    """A deleted account's dismissals gone."""
     doc = Doc(path, BulletinBoard)
     with doc.editing() as held:
-        board = held or _EMPTY
-        if old_id in board.dismissed:
-            dismissed = dict(board.dismissed)
-            moved = dismissed.pop(old_id)
-            if new_id is not None:
-                dismissed[new_id] = moved
-            doc.save(BulletinBoard(bulletins=board.bulletins, dismissed=dismissed))
+        if held is not None and account_id in held.dismissed:
+            dismissed = {account: ids for account, ids in held.dismissed.items() if account != account_id}
+            doc.save(BulletinBoard(bulletins=held.bulletins, dismissed=dismissed))
 
 
 def dismiss(path: Path, *, account_id: str, bulletin_id: str) -> bool:

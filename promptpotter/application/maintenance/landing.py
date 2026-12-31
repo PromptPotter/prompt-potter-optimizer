@@ -35,7 +35,7 @@ from promptpotter.application.pipeline_resolve import refuse_origin_as_resolved
 from promptpotter.application.scoring.closed_rounds import RoundFileProjection
 from promptpotter.application.scoring.formula.compiler import campaign_bindings
 from promptpotter.application.views.readout import ReadoutProjection
-from promptpotter.config.paths import ACCOUNTS_LOCK, BOX_LOG_FILE, LANDED_SCHEMA_FILE, jobs_dir, long_form
+from promptpotter.config.paths import BOX_LOG_FILE, LANDED_SCHEMA_FILE, jobs_dir, long_form
 from promptpotter.config.settings import APP_VERSION, release_order
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.cycle_paths import CycleDir
@@ -66,7 +66,9 @@ from promptpotter.infrastructure.data_root import (
     stated_bills,
     unloadable_why,
 )
+from promptpotter.infrastructure.identity.accounts import is_declared_host
 from promptpotter.infrastructure.identity.private_root import hold_private
+from promptpotter.infrastructure.identity.user_store import USER_FILE, UserStore
 from promptpotter.infrastructure.landed import landed_as_stamped, landed_stamp, landing_key
 from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
 from promptpotter.infrastructure.store.campaign_store import CycleIndexProjection
@@ -81,7 +83,6 @@ from promptpotter.infrastructure.store.file_kinds import Fate
 from promptpotter.infrastructure.store.io import (
     CAMPAIGNS_DIR,
     complete_durable,
-    held_lock,
     iter_files,
     make_workspace,
     move_tree,
@@ -102,7 +103,7 @@ from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import PotterError, UnavailableError
-from promptpotter.shared.identity import default_identity
+from promptpotter.shared.identity import HOST_ACCOUNT_ID, default_identity
 from promptpotter.shared.named_rows import walked
 from promptpotter.shared.plugin_registry import refuse_unread_groups
 
@@ -527,9 +528,13 @@ def _shadow_why(root: Root, path: Path, found: Found) -> str | None:
 
 def _account_why(path: Path, found: Found) -> str | None:
     """What a file of an account's says that this code would read as less than it does."""
-    if found.kind is RESTATED_COUPON and not found.lock and ChargeBook(path.parent).folded.granted is None:
+    if found.lock:
+        return None
+    if found.kind is RESTATED_COUPON and ChargeBook(path.parent).folded.granted is None:
         return "its charge book holds no such coupon, and that is where it is read"
-    return None
+    if path.name != USER_FILE or path.parent.name == HOST_ACCOUNT_ID or (user := UserStore(path.parent).load()) is None:
+        return None
+    return "it is HOST_ADMIN_EMAIL's, whose account is `default`" if is_declared_host(user.email) else None
 
 
 def _start_why(root: Root, path: Path) -> tuple[str | None, bool]:
@@ -692,8 +697,7 @@ def land_at_entry(root: Root, *, every_treatment: bool) -> None:
     """Every process's first step, before it reads the data root (its registries completed as this
     module imported): what `entry_landing` answers is applied, so the root lands under this code's record schema, once per
     schema. What it did is counted here to the operator, and the runs it set aside to whoever started the process; the
-    stamp keeps its lines. The box's own workspace is opened here, read and made in one hold of the accounts lock, so no
-    host's first claim falls between the two and leaves a second, empty one."""
+    stamp keeps its lines. The box's own workspace is opened here."""
     # A landed root has nothing to apply, so its entry waits on no other's hold.
     with contextlib.nullcontext() if _landed(root) else holding_landing(root.projects_root):
         if (landing := entry_landing(root, every_treatment=every_treatment)) is not None:
@@ -702,9 +706,7 @@ def land_at_entry(root: Root, *, every_treatment: bool) -> None:
         tell_landed(root, landing.counts)
         if older := ", ".join(said for said in landing.counts if "older run(s)" in said):
             print(f"landed the data root: {older}", file=sys.stderr, flush=True)
-    # Unbounded, as `holding_landing`'s wait is: a long delete delays an entry, never fails a worker's.
-    with held_lock(root.projects_root / ACCOUNTS_LOCK, wait_s=math.inf):
-        make_workspace(health.box_stores(root).base_dir)
+    make_workspace(health.box_stores(root).base_dir)
 
 
 def read_entry(root: Root) -> None:

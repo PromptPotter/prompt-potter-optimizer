@@ -5,7 +5,6 @@ from fastapi import Depends, Header, Query, Request, UploadFile
 from pydantic import Field, create_model
 from pydantic.fields import FieldInfo
 
-from promptpotter.application.account import registered_or_default_identity
 from promptpotter.application.caller import Caller
 from promptpotter.application.commands.dispatcher import MAX_IDEMPOTENCY_KEY_CHARS
 from promptpotter.application.jobs.quota import refuse_request_rate
@@ -18,7 +17,7 @@ from promptpotter.infrastructure.identity.accounts import IdentityBundle
 from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.presentation.api.middleware.oidc import Resolved, require_identity_bundle, served_root
 from promptpotter.shared.errors import OperatorInputError, PotterError, UnauthorizedError, UnavailableError
-from promptpotter.shared.identity import IdentityContext
+from promptpotter.shared.identity import IdentityContext, default_identity
 
 
 def resolve_identity(request: Request) -> IdentityContext:
@@ -30,7 +29,7 @@ def resolve_identity(request: Request) -> IdentityContext:
     if resolved is not None and resolved.carried_by == "bearer":
         return resolved
     if auth_is_open():
-        return registered_or_default_identity(served_root(request))
+        return default_identity()
     if resolved is None:
         bundle: IdentityBundle | None = getattr(request.app.state, "identity_bundle", None)
         if bundle is not None and not bundle.config.configured:

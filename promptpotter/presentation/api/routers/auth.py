@@ -151,7 +151,7 @@ async def callback(
         return _redirect_with_error(refused, back)
 
     device = device_of(request.headers.get("sec-ch-ua-mobile"), request.headers.get("user-agent"))
-    # Off the loop: an arrival and the default's claim wait on the accounts lock.
+    # Off the loop: an arrival waits on the accounts lock.
     root = served_root(request)
     signed = await asyncio.to_thread(browser_sign_in.sign_in_oidc, bundle, identity, root, device=device)
     background.add_task(browser_sign_in.ring, signed, bundle, root)
