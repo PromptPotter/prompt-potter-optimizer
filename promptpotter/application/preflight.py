@@ -15,10 +15,10 @@ from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import BankPartition
-from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.connector import BackendUnreachableError
 from promptpotter.domain.layer_fold import leaves
 from promptpotter.domain.phase_acts import (
+    BlocksNeverDrawn,
     CapUnderRound,
     NoRanker,
     OptimizerBelowTarget,
@@ -30,7 +30,7 @@ from promptpotter.domain.phase_acts import (
 from promptpotter.domain.pipeline_params import NODES_PATH, NodeCall, PipelineParams
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import PipelineSchema
-from promptpotter.domain.search_point import TaskDecomposition
+from promptpotter.domain.search_point import braced, unfilled
 from promptpotter.domain.spend import Budget, key_provider
 from promptpotter.infrastructure.backend import first_answer
 from promptpotter.infrastructure.llm.capabilities import call_refusals, unlisted_model
@@ -47,8 +47,7 @@ _PARAMS_B_RE = re.compile(r"(\d+(?:\.\d+)?)\s*b\b", re.IGNORECASE)
 
 
 def _model_params_b(model_id: str) -> float | None:
-    segment = model_id.rsplit("/", 1)[-1]
-    match = _PARAMS_B_RE.search(segment)
+    match = _PARAMS_B_RE.search(model_id.rsplit("/", 1)[-1])
     return float(match.group(1)) if match else None
 
 
@@ -57,12 +56,6 @@ def _check_optimizer_below_target(opt_model: str | None, target_models: tuple[st
         return None
     bigger = sorted({m for m in target_models if (b := _model_params_b(m)) is not None and b > opt_b})
     return OptimizerBelowTarget(optimizer=opt_model, bigger=tuple(bigger)) if bigger else None
-
-
-def _check_task_context_present(config: CampaignConfig, framing: TaskDecomposition) -> Unframed | None:
-    if config.task_framing == "off":
-        return Unframed(chosen=True)
-    return None if framing else Unframed(chosen=False)
 
 
 # A usual reply where the model may reason first (`paper/notes/ep04-findings.md` § Instrument), and where it does not: five short lines.
@@ -99,11 +92,23 @@ def check_cap_funds_round(
 
 def _check_labels_have_ranker(schema: PipelineSchema, bank: Bank, connector: Connector | None) -> NoRanker | None:
     """After the samples, never before: the invariant is about the schema AND the bank together."""
-    if not schema.running_nodes or not bank.samples or schema.emits_ranking:
-        return None
-    if bank.verifier_graded:
-        return None
-    return None if connector is not None and connector.answer_key else NoRanker()
+    unasked = not schema.running_nodes or not bank.samples or schema.emits_ranking or bank.verifier_graded
+    return None if unasked or (connector is not None and connector.answer_key) else NoRanker()
+
+
+def check_blocks_drawn(session: Launch) -> BlocksNeverDrawn | None:
+    """The blocks no prompt node takes (`node_context.py::pool_blocks`), whatever a round draws."""
+    pool, nodes = session.bound_resolution.cycle.blocks, session.bound_resolution.chain.prompt_nodes()
+    closed, unknown = list[str](), list[str]()
+    for block in pool:
+        takers = [node.prompt_info for node in nodes if block.field in node.open_prompt_fields]
+        names = [unfilled(block.text, session.bank.names_on(info.template_variables)) for info in takers if info]
+        if not names:
+            closed.append(block.field)
+        elif all(names):
+            unknown.append(braced(names[0]))
+    never = BlocksNeverDrawn(pool=len(pool), closed=tuple(closed), unfilled=tuple(unknown))
+    return never if closed or unknown else None
 
 
 def refuse_search_split_below_round(res: Resolution, search: int) -> None:
@@ -152,9 +157,10 @@ def run_preflight_checks(
     found = [
         *(of_a_round if budget.rounds != 0 else ()),
         _check_optimizer_below_target(selected.model(), target_models),
-        _check_task_context_present(config, session.framing),
+        Unframed(chosen=off) if (off := config.task_framing == "off") or not session.framing else None,
         OriginAlreadyRun(campaigns=tuple(origin_campaigns)) if origin_campaigns else None,
-        _check_labels_have_ranker(session.bound_resolution.chain, session.bank, session.backend_client.connector),
+        _check_labels_have_ranker(res.chain, session.bank, session.backend_client.connector),
+        check_blocks_drawn(session),
         *check_couplings(selected, config),
     ]
     return tuple(note for note in found if note is not None)
@@ -176,11 +182,8 @@ def refuse_off_contract(pipeline_params: PipelineParams, schema: PipelineSchema)
         if not declared.reads(key)
     ]
     if refused:
-        raise OperatorInputError(
-            "a node is configured with a key its backend does not read, so every cell would be "
-            "refused (wire_key_unknown):\n  - " + "\n  - ".join(refused),
-            code="wire_key_unknown",
-        )
+        said = "a node is configured with a key its backend does not read, so every cell would be refused (wire_key_unknown):"
+        raise OperatorInputError("\n  - ".join([said, *refused]), code="wire_key_unknown")
 
 
 def call_refusal(home: Path, calls: Iterable[tuple[str, NodeCall]]) -> OperatorInputError | None:
@@ -211,20 +214,16 @@ def _unsendable_refusal(res: Resolution, seats: Iterable[tuple[str, NodeCall]]) 
 def unpriced_refusal(res: Resolution, budget: Budget) -> PayloadInvalidError | None:
     """Every route of the run's roster (`Resolution.routes`) that no rate prices, under a dollar ceiling of its *budget*
     only. An unreachable price list refuses nothing here."""
-    if budget.usd is None:
-        return None
-    if unpriced := [
+    unpriced = [
         f"{model} ({provider}{', on ' + ' or '.join(hosts) if hosts else ''})"
-        for model, provider, hosts in res.routes
+        for model, provider, hosts in (() if budget.usd is None else res.routes)
         if route_priced(res.root.home, model, provider, hosts=hosts) is False
-    ]:
-        return OperatorInputError(
-            f"no rate prices {', '.join(unpriced)}, so a dollar ceiling cannot bound what it "
-            "sends. Pick a model the rate table prices, or drop the dollar cap and bound the start "
-            "in tokens (its `budget: {usd: unbounded, tokens: N}`).",
-            code="model_unpriced",
-        )
-    return None
+    ]
+    said = (
+        f"no rate prices {', '.join(unpriced)}, so a dollar ceiling cannot bound what it sends. Pick a model the rate "
+    )
+    said += "table prices, or drop the dollar cap and bound the start in tokens (its `budget: {usd: unbounded, tokens: N}`)."
+    return OperatorInputError(said, code="model_unpriced") if unpriced else None
 
 
 def _unlisted_refusal(res: Resolution) -> PayloadInvalidError | None:
@@ -235,13 +234,10 @@ def _unlisted_refusal(res: Resolution) -> PayloadInvalidError | None:
         for model, provider in dict.fromkeys((model, provider) for model, provider, _ in res.routes)
         if (near := unlisted_model(res.root.home, model, provider)) is not None
     ]
-    if not unlisted:
-        return None
-    return OperatorInputError(
-        f"no model list holds {'; '.join(unlisted)}, so every send on it fails. Pick a listed "
-        f"model, or declare it in the host's {CATALOGUE_FILE}.",
-        code="model_unlisted",
+    said = (
+        f"no model list holds {'; '.join(unlisted)}, so every send on it fails. Pick a listed model, or declare it in "
     )
+    return OperatorInputError(f"{said}the host's {CATALOGUE_FILE}.", code="model_unlisted") if unlisted else None
 
 
 def _misnamed_host_refusal(res: Resolution) -> PayloadInvalidError | None:

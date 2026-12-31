@@ -24,6 +24,7 @@ from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.strict_model import FrozenModel, NonNegativeWireFloat, PositiveWireFloat, WireInt
 from promptpotter.domain.units import level_text
 from promptpotter.domain.wire_record import FLAT, WireRecord
+from promptpotter.shared.identity import TERMINAL_IDENTITY_ID
 from promptpotter.shared.measurement_context import MeasurementRole
 from promptpotter.shared.worded import Worded
 
@@ -203,9 +204,11 @@ def draws_coupon(paid_by: KeySource | None) -> bool:
     return paid_by == HOST
 
 
-def key_said(key: KeySource) -> str:
-    """*key* as a surface names it: a payer's (`KeySource`), or as `CampaignConfig.keys` names it."""
-    return "host key" if key.rpartition("/")[2] == HOST else f"own key {key}"
+def key_said(key: KeySource, tenant_id: str) -> str:
+    """*key* as a surface names it to *tenant_id*: a payer's (`KeySource`), or as `CampaignConfig.keys` names it. Where
+    nobody signed in, the box's key is its one person's."""
+    host = "your key" if tenant_id == TERMINAL_IDENTITY_ID else "host key"
+    return host if key.rpartition("/")[2] == HOST else f"own key {key}"
 
 
 def keys_unnamed[M: BaseModel](row: M) -> M:

@@ -5,8 +5,11 @@ You need **Python 3.14+** and an API key from [openrouter.ai/keys](https://openr
 ## 1. Install the package
 
 ```bash
+python --version          # 3.14 or newer
 pip install "promptpotter[all]"
 ```
+
+On an older Python, pip installs an old PromptPotter without a word. `python -m promptpotter --version` prints the one you have; where it prints an error instead, that is an old one: install Python 3.14 and start again.
 
 ## 2. Give it your key
 

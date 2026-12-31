@@ -14,6 +14,7 @@ from promptpotter.application.read_params import ReadParams
 from promptpotter.config.settings import auth_is_open
 from promptpotter.domain.command_kinds import NextAct, ReadKind
 from promptpotter.domain.strict_model import UPLOAD_READ_BYTES, RequestBody
+from promptpotter.infrastructure.identity.accounts import IdentityBundle
 from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.presentation.api.middleware.oidc import Resolved, require_identity_bundle, served_root
 from promptpotter.shared.errors import OperatorInputError, PotterError, UnauthorizedError, UnavailableError
@@ -31,6 +32,12 @@ def resolve_identity(request: Request) -> IdentityContext:
     if auth_is_open():
         return registered_or_default_identity(served_root(request))
     if resolved is None:
+        bundle: IdentityBundle | None = getattr(request.app.state, "identity_bundle", None)
+        if bundle is not None and not bundle.config.configured:
+            raise UnauthorizedError(
+                "No sign-in is set up here. Alone on this machine: PROMPTPOTTER_AUTH=off in the .env.",
+                code="sign_in_unset",
+            )
         raise UnauthorizedError(
             "sign-in required",
             code="sign_in_required",
