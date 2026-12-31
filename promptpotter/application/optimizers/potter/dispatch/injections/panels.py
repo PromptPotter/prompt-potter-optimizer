@@ -23,6 +23,7 @@ from promptpotter.application.optimizers.potter.dispatch.bundle import (
     MISS_NOTE_CAP,
     MISS_PANEL_CHARS,
     MISS_STEP_CAP,
+    MOVE_ASK,
     MOVE_CAP,
     NODE_FAILURE_RENDER_CAP,
     OLDER_MECHANISM_CAP,
@@ -56,6 +57,7 @@ from promptpotter.domain.change import changes, moved_text
 from promptpotter.domain.connector import unit_count, unit_plural
 from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.fitness_fold import role_level
+from promptpotter.domain.l4.proxies import inner_facts_of
 from promptpotter.domain.layer_fold import UNBOUNDED, Unbounded
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.opt_search_point import OptSearchPoint
@@ -669,16 +671,18 @@ def critique_working(b: PotterView) -> tuple[int, dict[str, str]]:
 
 def writer_asks(b: PotterView) -> dict[str, str]:
     """What fills `l1_generate`'s template (`bundle.py::writer_words`)."""
-    checked = _no_labels(b)
+    checked, runs = _no_labels(b), any(inner_facts_of(r.facts.pipeline) is not None for r in b.parent_rows)
     first = b.lineage.parent.id == b.lineage.origin.id
-    words = writer_words(checked=checked, first=first, questions=0 if checked else len(_question_lines(b)))
+    words = writer_words(runs=runs, checked=checked, first=first, questions=0 if checked else len(_question_lines(b)))
+    if (turn := b.written_node) is None:
+        return {**words._asdict(), "length": "", "settings": MOVE_ASK}
     sets = shows(b.panels, Shown.PARAMS) and bool(param_offers(b.pipeline_schema))
     shots = shows(b.panels, Shown.SHOTS) and b.offers_shots
     settings = (SETTINGS_ASK if sets or shots else "") + (SHOTS_ASK if shots else "")
-    fields, most = b.lineage.parent.prompt(b.written_node.name).fields, b.generate.length_budget
+    fields, most = b.lineage.parent.prompt(turn.name).fields, b.generate.length_budget
     # Two thirds of `length_budget` is asked, since a text runs past what it is asked and one past the budget is
     # refused unmeasured, either way: so the rewrite of a longer text has a least length too.
-    now, asked = sum(len(fields.get(f, "")) for f in b.written(b.written_node)), most * 2 // 3
+    now, asked = sum(len(fields.get(f, "")) for f in b.written(turn)), most * 2 // 3
     length = f"At most {max(asked, now)} characters."
     if now > most:
         length = f"Between {now - asked} and {now + asked} characters."

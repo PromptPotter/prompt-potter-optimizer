@@ -76,8 +76,11 @@ if TYPE_CHECKING:
     from promptpotter.domain.search_point import JobSearchPoint, TaskDecomposition
     from promptpotter.domain.value_tree import Delivery
 
-# How many of the pipeline's prompt nodes a member writes: a `one` refuses any other roster before the mint.
-PromptArity = Literal["none", "one", "each"]
+# Which of the pipeline's prompt nodes a member writes, a roster it cannot refused before the mint; `open`: those that
+# leave its field open.
+PromptArity = Literal["none", "one", "each", "open"]
+# `RewriteKnobs.rewrites` of an `open` member that writes no text.
+SETTINGS_ALONE = "settings"
 
 
 class RewriteKnobs(StrictModel):
@@ -88,7 +91,7 @@ class RewriteKnobs(StrictModel):
         "`prompt_info.rewrite_field` and the node's other open fields empty, as the papers' one-text prompts do. A "
         "field's name: that field alone — the model is shown it alone, and the child inherits every other locus from "
         "its first parent. Every prompt node the member rewrites leaves the field open, or the campaign is refused "
-        "before it mints.",
+        "before it mints. `settings`, potter's alone: no text, a reply moves one setting of the pipeline or two.",
     )
 
 
@@ -1107,6 +1110,9 @@ def unfit_pipeline(selected: SelectedOptimizer, schema: PipelineSchema, connecto
             )
         knobs = selected.knobs(name)
         if arity == "none" or not isinstance(knobs, RewriteKnobs):
+            continue
+        moves = any(schema.node_param_keys().values()) if knobs.rewrites == SETTINGS_ALONE else None
+        if arity == "open" and (moves or any(knobs.rewrites in node.open_prompt_fields for node in prompt_nodes)):
             continue
         for node in prompt_nodes:
             if knobs.rewrites != "prompt":

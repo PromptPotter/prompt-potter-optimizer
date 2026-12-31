@@ -4,11 +4,44 @@ pipeline:
     sizes a user gets, on a public dataset; its score is what that run gained on rows it never searched.
 
 campaign:
+  # What an arm may move: how long the writer's text may be and how long it thinks, how many questions it reads, the
+  # race's size, and what the critique reads. The writer's wording measured flat, and what fires after a stall hardly
+  # acts within three inner rounds, so every other lever is closed.
+  optimizer_narrowing:
+    l1_generate:
+      reasoning_effort: {open: true, allowed: [none, low, medium, high]}
+      panels: {open: false}
+      transcript_rounds: {open: false}
+      transcript_chars: {open: false}
+    l1_critique:
+      notes_chars: {open: false}
+    l2_context: &steps_after_a_stall
+      panels: {open: false}
+    l3_plan: *steps_after_a_stall
+    pobb:
+      epsilon: {open: false}
+      stops_on: {open: false}
+    paired_election:
+      crown: {open: false}
+      next_parent: {open: false}
   optimization:
     nodes:
       # All six search seats, in the draw's own order.
       adaptive_queue: {config: {sp_budget_round: 6}}
       pobb: {config: {row_choice: random}}
+      l1_generate:
+        config:
+          # One setting an arm, or two, and no text.
+          rewrites: settings
+          persona: You tune an optimizer that writes prompts for small models.
+          instruction: |-
+            # Your work
+            Find the setting that holds the optimizer back, so that its runs end higher on tasks nobody here has seen.
+          thinking_style: "{{find}}{{settings}}"
+          answer_format: |-
+            Reply in these tags alone, in this order:
+            <change>one line: which setting you move, from what to what, and what in the runs speaks for it</change>
+            <settings>{"node": {"param": value}}</settings>
 
 panel:
   tasks:

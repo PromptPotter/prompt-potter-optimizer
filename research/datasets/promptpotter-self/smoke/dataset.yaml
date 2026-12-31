@@ -12,7 +12,7 @@ campaign:
   # directory reasons the real values.
   optimizer_narrowing:
     l1_generate: &smoke_models
-      model: {allowed: [openai/gpt-6-luna]}
+      model: {open: true, allowed: [openai/gpt-6-luna]}
     l1_critique: *smoke_models
     l2_context: *smoke_models
     l3_plan: *smoke_models

@@ -78,8 +78,25 @@ _CHECKED = WriterWords(
 )
 
 
-def writer_words(*, checked: bool, first: bool, questions: int) -> WriterWords:
-    """*checked*: a checker grades the rows, which hold no right answer; *first*: the prompt in hand is the start's."""
+# Each row a whole run of an optimizer (L4).
+_RUNS = WriterWords(
+    situation="The prompts below are the steps of an optimizer: a program that rewrites a small model's prompt over a "
+    "few rounds. You see whole runs of it, each on one task: the prompt it started from, the one it ended on, their "
+    "scores on held-out questions, and what each round did.",
+    find="Compare the runs that gained most of what they could with those that gained little, and find what the "
+    "optimizer did in the one and not in the other: what its rewrites took from the questions, what they left out, "
+    "what a later round added or lost. A run that began at a prompt an earlier run ended on shows what it does when the "
+    "easy gains are gone. Keep only what holds on more than one task.",
+    hold="what to look for, in the order to work, and what the finished text must hold.",
+    reply="Name no task you saw: it is used on tasks nobody here has seen.",
+)
+
+
+def writer_words(*, runs: bool, checked: bool, first: bool, questions: int) -> WriterWords:
+    """*runs*: the rows are optimizer runs; *checked*: a checker grades the rows, which hold no right answer; *first*:
+    nobody has improved the prompt in hand."""
+    if runs:
+        return _RUNS
     if checked:
         said = _FIRST_DRAFT if first else ""
         return _CHECKED._replace(situation=_CHECKED.situation.format(prompt=said))
@@ -92,7 +109,13 @@ SETTINGS_ASK = (
     "\nOnly where a panel above shows that a setting it lists must change, add after your instruction "
     '<settings>{"node": {"param": value}}</settings>.'
 )
-SHOTS_ASK = ' A node\'s shots go there too, as "shots": [ids].'
+# The most a writer of no text (`SETTINGS_ALONE`) moves in one reply.
+SETTINGS_MOST = 2
+MOVE_ASK = (
+    "\nThe texts stay as they are. Change the one setting listed above whose change the rows speak for most, or two that "
+    "belong together, each to a value it does not run at now."
+)
+SHOTS_ASK =' A node\'s shots go there too, as "shots": [ids].'
 # What a writer whose thinking ran out of room is asked once, with its own notes.
 WRITER_ON_CUT = (
     "# Your notes so far\nYou have worked on this already and ran out of room; the notes break off where you stood:\n\n"

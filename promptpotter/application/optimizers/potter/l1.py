@@ -7,7 +7,7 @@ from typing import Any, cast
 
 from promptpotter.application.optimizer_contract import Calls, Children, Lineage, NodeContext, Proposals
 from promptpotter.application.optimizers.potter.behavior_checks import l2_checks
-from promptpotter.application.optimizers.potter.dispatch.bundle import MARKUP, WRITER_ON_CUT
+from promptpotter.application.optimizers.potter.dispatch.bundle import MARKUP, SETTINGS_MOST, WRITER_ON_CUT
 from promptpotter.application.optimizers.potter.dispatch.facade import DispatchHub, PotterView
 from promptpotter.application.optimizers.potter.dispatch.injections.layer_state import (
     critique_axes,
@@ -97,6 +97,10 @@ def _written_settings(
     }
     schema, runs = view.pipeline_schema, view.lineage.parent.pipeline_params
     written, failures = offered_writes(moved_writes(runs, said, schema), param_offers(schema), schema)
+    if view.written_node is None and (moved := [f"{n}.{k}" for n, held in written.items() for k in held])[SETTINGS_MOST:]:
+        over, most = ", ".join(moved)[:300], [f"at most {SETTINGS_MOST} settings"]
+        reason = ValidationReason.OVER_CEILING
+        failures.append(ValidationFailure(axis=f"{view.ctx.node}.settings", value=over, allowed=most, reason=reason))
     failures += l1_shots_in_demo_pool(shots, demo_ids=key_of.keys(), k_max=view.generate.k_max)
     loci = {Locus(node, SHOTS_KEY): [key_of[i] for i in ids if i in key_of] for node, ids in shots.items()}
     return written, loci, failures
@@ -111,7 +115,7 @@ async def _generated(view: PotterView, landed: Landed) -> tuple[list[Proposal], 
     population: list[Proposal] = []
     unread: list[ValidationReason] = []
     for raw in raws:
-        text, refused = landed(ctx, node, raw)
+        text, refused = ({}, []) if node is None else landed(ctx, node, raw)
         unread += [vf.reason for vf in refused]
         overlay, shots, failures = _written_settings(view, raw.said, key_of)
         # Later prompts quote it bare.
