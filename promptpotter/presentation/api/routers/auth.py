@@ -12,9 +12,9 @@ from fastapi import APIRouter, BackgroundTasks, Path, Query, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 
 from promptpotter.application import account, browser_sign_in
-from promptpotter.domain.visit_device import device_of
 from promptpotter.infrastructure.identity.accounts import IdentityBundle
 from promptpotter.infrastructure.identity.oidc import CodeExchangeError, IDTokenInvalidError
+from promptpotter.infrastructure.identity.visit_device import device_of
 from promptpotter.presentation.api.middleware.oidc import (
     OWNER_DEVICE_COOKIE_NAME,
     SESSION_COOKIE_NAME,

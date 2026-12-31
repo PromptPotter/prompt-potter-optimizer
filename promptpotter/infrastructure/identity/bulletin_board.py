@@ -4,9 +4,25 @@ every write is an edit of its `Doc`."""
 import secrets
 from pathlib import Path
 
-from promptpotter.domain.bulletin import Bulletin, BulletinBoard
+from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.infrastructure.store.doc import Doc
 from promptpotter.shared.clock import utcnow_iso
+
+
+class Bulletin(FrozenModel):
+    id: str
+    posted_at: str
+    text: str
+    # Opens at sign-in and on every page load until the account dismisses it; else it waits in the list.
+    pops_up: bool
+
+
+class BulletinBoard(FrozenModel):
+    # Oldest first: a post appends.
+    bulletins: tuple[Bulletin, ...]
+    # By the account's id, the bulletins it dismissed.
+    dismissed: dict[str, tuple[str, ...]]
+
 
 _EMPTY = BulletinBoard(bulletins=(), dismissed={})
 

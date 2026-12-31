@@ -5,7 +5,6 @@ from typing import NamedTuple
 from promptpotter.application import health
 from promptpotter.application.account import AccountCeilingError, Arrival, SignInRefusal
 from promptpotter.application.account_holdings import record_refusal, sign_in
-from promptpotter.domain.visit_device import Device
 from promptpotter.infrastructure.identity.accounts import (
     IdentityBundle,
     account_id,
@@ -15,6 +14,7 @@ from promptpotter.infrastructure.identity.accounts import (
 from promptpotter.infrastructure.identity.oidc import ProviderIdentity
 from promptpotter.infrastructure.identity.outbound import forward_new_account_to_crm, notify_operator
 from promptpotter.infrastructure.identity.user_store import count_accounts
+from promptpotter.infrastructure.identity.visit_device import Device
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.shared.errors import fault_said

@@ -25,7 +25,6 @@ from cryptography.hazmat.primitives.asymmetric import padding
 from cryptography.hazmat.primitives.asymmetric.rsa import RSAPublicKey, RSAPublicNumbers
 from pydantic import Field, ValidationError
 
-from promptpotter.domain.cycle_paths import validate_path_component
 from promptpotter.domain.strict_model import FrozenModel, filed_dump
 from promptpotter.infrastructure.store.io import read_bytes_optional, unlink_robust, write_json
 from promptpotter.shared.errors import FileKind, FileUnreadableError, validation_reason
@@ -397,6 +396,8 @@ def _select_primary_verified_email(payload: object) -> str | None:
 
 
 DEFAULT_SESSION_TTL_S = 60 * 60 * 24 * 7
+# What `secrets.token_urlsafe(32)` spells.
+_SESSION_ID = re.compile(r"[A-Za-z0-9_-]{43}")
 
 
 class SessionData(FrozenModel):
@@ -452,10 +453,7 @@ class OIDCSessionStore:
 
     def path_of(self, session_id: str) -> Path | None:
         """``None`` for an id that names no file: the cookie is the caller's input."""
-        try:
-            return self._dir / f"{validate_path_component(session_id)}.json"
-        except ValueError:
-            return None
+        return self._dir / f"{session_id}.json" if _SESSION_ID.fullmatch(session_id) else None
 
 
 def _live(path: Path) -> SessionData | None:

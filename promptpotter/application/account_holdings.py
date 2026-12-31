@@ -16,7 +16,6 @@ from promptpotter.domain.money_text import LifetimeSpend
 from promptpotter.domain.records.workspace import AccountEvent, AccountEventRecord
 from promptpotter.domain.spend import HOST, Budget, key_provider
 from promptpotter.domain.strict_model import StrictModel
-from promptpotter.domain.visit_device import Device
 from promptpotter.infrastructure.identity import bulletin_board, tokens
 from promptpotter.infrastructure.identity.grants import IdentityPaths, list_grants, revoke_principal
 from promptpotter.infrastructure.identity.oidc import OIDCSessionStore
@@ -29,6 +28,7 @@ from promptpotter.infrastructure.identity.user_store import (
     read_accounts,
     remove_account,
 )
+from promptpotter.infrastructure.identity.visit_device import Device
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.registry import providers
 from promptpotter.infrastructure.llm.wallet import key_ring, start_keys

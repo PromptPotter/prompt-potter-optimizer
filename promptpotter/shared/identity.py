@@ -62,15 +62,10 @@ def capability_names(capabilities: Iterable[str]) -> list[str]:
 
 
 def capabilities_from_names(names: Iterable[str]) -> frozenset[str]:
-    caps: set[str] = set()
-    for raw in names:
-        name = raw.strip().lower()
-        if not name:
-            continue
-        if name not in CAMPAIGN_CAP_BY_NAME:
-            raise ValueError(f"unknown capability {name!r}; choose from {sorted(CAMPAIGN_CAP_BY_NAME)}")
-        caps.add(CAMPAIGN_CAP_BY_NAME[name])
-    return frozenset(caps)
+    asked = {raw.strip().lower() for raw in names} - {""}
+    if unknown := sorted(asked - CAMPAIGN_CAP_BY_NAME.keys()):
+        raise ValueError(f"unknown capability {unknown[0]!r}; choose from {sorted(CAMPAIGN_CAP_BY_NAME)}")
+    return frozenset(CAMPAIGN_CAP_BY_NAME[name] for name in asked)
 
 
 # Whoever runs the server: the terminal's account and the declared host's sign-in's, its tree `projects/default/`.

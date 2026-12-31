@@ -27,7 +27,6 @@ from promptpotter.config.paths import (
 )
 from promptpotter.domain.archive_row import FILED_ROW, ArchiveEntry
 from promptpotter.domain.bank import Bank
-from promptpotter.domain.bulletin import BulletinBoard
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_events import COMMAND_LOG_ADAPTER
 from promptpotter.domain.cycle_paths import INNER_TREES_DIR, PROJECTS_DIR
@@ -37,6 +36,7 @@ from promptpotter.domain.records.box import BOX_LINE
 from promptpotter.domain.records.money import ChargeLine
 from promptpotter.domain.ruler import RulerFold
 from promptpotter.domain.search_point import TaskDecomposition
+from promptpotter.infrastructure.identity.bulletin_board import BulletinBoard
 from promptpotter.infrastructure.identity.grants import Blocklist, GrantsFile, IdentityPaths
 from promptpotter.infrastructure.identity.oidc import ProviderConfigBundle, SessionData
 from promptpotter.infrastructure.identity.outbound import NOTICES_FILE, FiledNotice, filed_notice
