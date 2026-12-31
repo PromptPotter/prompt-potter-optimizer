@@ -23,5 +23,7 @@ Hy4: nothing said 84.9 at 0.0209; with a session 85.0 at 0.0126; the fourth row'
 4. A reply form some hosts break (a list never closed, a skeleton): `require_parameters` is sent already. Say in the report what happens, in the code as it stands, when a host answers a schema call with a reply cut at its limit: resent where, at what price, how often. If it goes back to the same host, make it leave that host out (`provider.ignore`), and nothing more.
 5. Any text a person reads that names a default host (page, terminal, docs, manual) says "OpenRouter's cheapest".
 
+6. **The seed.** Found after this brief was first published: `require_parameters` with a `seed` in the body leaves out every host that lists none, and the two cheapest hosts of DeepSeek and the cheapest of Hy4 list none. Every optimizer call sends its draw's seed, every L4 cell its run's, so both paid the dearer host. A seed tells two draws of one request apart in the stored replies (`hash_call`), which stays; through a gateway it is not sent. Say what else read it off the wire.
+
 **Must hold.** Other gateways and direct providers send what they send today. The stored answers' key: say what moves. The offline run sends the new body; new behaviour keys are expected, decisions are not. Package lines FALL.
 **Report** (at most 35 lines): the body sent for a plain model, for `:nitro`, for a hand-written route; what went, by name; point 4's answer; size; what moved.
