@@ -75,7 +75,7 @@ from promptpotter.domain.opt_search_point import (
 from promptpotter.domain.optimizer_state import RoundOutput, StatePart, StateSlice
 from promptpotter.domain.optimizer_template import FilledPrompt, OptimizerPromptTemplate
 from promptpotter.domain.paired_reading import CellSetName, PairedReading, ReadPair, RoundArm
-from promptpotter.domain.phase_acts import CellFormula, FitnessFact, StepClosed, StepOpened, fold_fitness
+from promptpotter.domain.phase_acts import FitnessFact, StepClosed, StepOpened, fold_fitness
 from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema
 from promptpotter.domain.pool import DemoPool, PoolEntry, laid_in
 from promptpotter.domain.records import CycleRecord
@@ -211,7 +211,7 @@ def _bind_origin(round_: RoundContext, rows: CellSheet) -> CellSheet:
         return rows
     cycle.session = session = cycle.session.on(res)
     session.file_bound_origin()
-    # The composite part's id keys the difficulty ruler, so the round is read on the bound one's.
+    # The fitness part's id keys the difficulty ruler, so the round is read on the bound one's.
     cycle.reopen_difficulty()
     return session.evaluator.sheet(cell.facts for cell in rows)
 
@@ -468,11 +468,6 @@ class BenchTarget(_BenchRead, Target):
 
     def graded(self, cells: Iterable[GradedCell]) -> CellSheet:
         return self._cycle.session.evaluator.graded(cells)
-
-    @property
-    def composite_text(self) -> str | None:
-        formula = CellFormula.of(self._cycle.session.evaluator)
-        return formula.formula if formula.overridden else None
 
     @property
     def contract_rows(self) -> tuple[str, ...]:

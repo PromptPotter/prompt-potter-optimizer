@@ -30,7 +30,7 @@ from promptpotter.domain.records.decision import OriginGatePass, decision
 from promptpotter.domain.results_health import health_reading, origin_said
 from promptpotter.domain.round import Round
 from promptpotter.domain.round_ending import RoundEnding, RunGoal
-from promptpotter.domain.scoring import CellSheet, GradedParts
+from promptpotter.domain.scoring import CellSheet
 from promptpotter.domain.spend import MeterAmount
 from promptpotter.domain.stop import StopLoop
 from promptpotter.infrastructure.ledger import append_record
@@ -53,9 +53,6 @@ class CheckInSeat(contract.Sampler, contract.Proposer, contract.Selector):
     size_knob: ClassVar[None] = None
     proposes: ClassVar[contract.Proposing] = "opens"
     variation_mode: ClassVar[VariationMode] = "operator"
-
-    def elects_on(self, _selected: contract.SelectedOptimizer, graded: GradedParts) -> str:
-        return graded.fitness
 
     def drawn(self, _knobs: object, search: int, _pipeline: str) -> contract.DrawSize:
         return contract.DrawSize(cells=min(len(self.cells), search), block_size=1)

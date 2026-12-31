@@ -95,8 +95,7 @@ nodes:
     config:
       centroids: 50
       cvt_samples: 5000
-      elects_on: objective
-      descriptors: ["average(target_prompt_chars)", objective]
+      descriptors: ["average(target_prompt_chars)", fitness]
       # NOT the paper's: the most Lloyd steps a k-means takes, which it does not state.
       lloyd_iterations: 100
 pipelines:

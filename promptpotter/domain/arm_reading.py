@@ -175,7 +175,7 @@ class ArmReading(FrozenModel):
         description="What it sent that its endpoint or L4 seat refused, where `end` is `refused`."
     )
     own: OwnLevel | None = Field(description="Its own level on its round's cells; null before a grade, or `invalid`.")
-    criterion_reads: str = Field(description="Each level the composite's text reads, `fitness` aside; empty if none.")
+    criterion_reads: str = Field(description="Each level the fitness part's text reads; empty if none.")
     samples: ArmSamples
     tokens: TokenAccount | None = Field(description="The BACKEND bucket, replays excluded; null where unknown.")
     prefix: PrefixReading | None = Field(
@@ -218,7 +218,6 @@ class ArmReading(FrozenModel):
         end = walk_end(arm, samples)
         tokens = None if fold is None else fold.tokens
         fitness = None if fold is None else fold.role("fitness")
-        composite = None if fold is None else fold.role("composite")
         return cls(
             arm=name,
             role=arm.role,
@@ -231,8 +230,8 @@ class ArmReading(FrozenModel):
             if isinstance(arm, Cut) and isinstance(arm.reason, Refused)
             else None,
             own=None
-            if fold is None or (fitness is None and composite is None)
-            else OwnLevel(graded_parts=fold.graded_parts, fitness=fitness, composite=composite, n=fold.total),
+            if fold is None or fitness is None
+            else OwnLevel(graded_parts=fold.graded_parts, fitness=fitness, n=fold.total),
             criterion_reads=""
             if fold is None
             else "  ".join(level_said(name, held) for name in fold.criterion_reads if (held := fold.level(name))),

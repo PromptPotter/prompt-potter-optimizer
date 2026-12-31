@@ -43,7 +43,7 @@ from promptpotter.application.session import InnerSpawnContext, Launch, Session
 from promptpotter.connectors import CONNECTORS
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.bench import BENCH_HEADLINE, BenchScore
+from promptpotter.domain.bench import BenchScore
 from promptpotter.domain.campaign import Campaign, CampaignCycle, Optimize
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.connector import InProcessWorkload
@@ -332,7 +332,7 @@ def _held_out_rows(session: Session, bench: BenchScore) -> dict[str, list[float 
         return None
     on = drawn_partition(session.store.campaigns, session.hop)
     read = partial(bench_rows, session.store, session.hop, on, passes, evaluator=session.evaluator)
-    sides = [r.sheet.column(BENCH_HEADLINE) for b in (bench.origin, bench.selected) if (r := read(b.arm.key))]
+    sides = [r.sheet.column("fitness") for b in (bench.origin, bench.selected) if (r := read(b.arm.key))]
     return {row: [side.get(row) for side in sides] for row in passes.origin.sample_keys}
 
 

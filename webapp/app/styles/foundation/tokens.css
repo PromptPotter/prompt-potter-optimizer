@@ -16,9 +16,6 @@
   --color-selection:#dc2626;
   --color-cache:#a78bfa;
   --color-overlap:#2dd4bf;
-  /* Resolved by `components/candidates/series.ts` off the column holding the served `elects_on` (`headline-stats.ts::electedColumns`); a fourth alpha is lost on ~6px bars. */
-  --series-elected:var(--color-accent);
-  --series-reading:color-mix(in srgb,var(--color-accent) 45%,transparent);
   --series-counterfactual:color-mix(in srgb,var(--color-accent) 70%,transparent);
   /* Categorical inks in the theme's own register (BRAND.md: molten on dark, no rainbow, green is gain only); neighbours alternate lightness. */
   --chart-series-1:var(--color-accent); --chart-series-2:var(--color-accent-strong);

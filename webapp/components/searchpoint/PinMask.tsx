@@ -39,9 +39,8 @@ export function PinMask({
         What if <code>{label}</code> had been scored differently?
       </p>
       <LensEditor
-        address={cycle}
-        parts={facts?.graded_parts ?? null}
-        own={facts?.composite_formula ?? ""}
+        fitness={facts?.graded_parts?.fitness ?? null}
+        own={facts?.fitness_formula ?? ""}
         lens={lens}
         onLens={(next) => {
           setLens(next);

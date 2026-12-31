@@ -47,7 +47,6 @@ from promptpotter.application.views.render.primitives import (
     _node_line,
     _node_top,
     _round_rule,
-    composite_lines,
     display_tags,
     said_line,
 )
@@ -464,7 +463,7 @@ class ReadoutProjection(CheckinReadout):
                     round_verdict_basis(round_result),
                     series.levels[rn],
                     parts=graded.graded_parts,
-                    composite_text=self._cycle.formula,
+                    formula=self._cycle.formula,
                 )
             )
         self._write("")
@@ -480,9 +479,8 @@ class ReadoutProjection(CheckinReadout):
         for block in blocks_said(self._arms(rn).values()):
             self._write(_node_line(said_text(block)))
         election = round_result.election
-        if not verdict:
-            for line in composite_lines(round_result.fold, self._cycle.formula, None):
-                self._write(_node_line(line))
+        if not verdict and self._cycle.formula is not None:
+            self._write(_node_line(f"formula:  {self._cycle.formula}"))
         if stats := render_round_stats(round_result, self._basis):
             for line in stats.split("\n"):
                 if line:

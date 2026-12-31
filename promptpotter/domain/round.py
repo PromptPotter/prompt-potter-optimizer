@@ -9,7 +9,7 @@ from promptpotter.domain.arms import ArmState, Concluded, arm_name, leaves_readi
 from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.optimizer_state import OptimizerState
-from promptpotter.domain.paired_reading import MeasuredLift, PairedReading, ReadingState, ReadPair, RoundArm, UnreadPair
+from promptpotter.domain.paired_reading import PairedReading, ReadingState, ReadPair, RoundArm, UnreadPair
 from promptpotter.domain.pass_kinds import SCOPE_ROLES, IndividualWalk
 from promptpotter.domain.round_ending import (
     CHOICE_RULE_WORDS,
@@ -56,8 +56,6 @@ class Election(FrozenModel):
     electable: list[ArmKey]
     # Each arm (`b`) over the individual it was judged against (`a`): the round carries its pairings.
     vs_reference: dict[ArmKey, PairedReading] = Field(default_factory=dict)
-    # `Selector.elects_on`: the campaign part, by name, the round was WON on.
-    elects_on: str
     deciding_pair: PairedReading | None = Field(
         default=None, description="The reading the round was decided on; null where none."
     )
@@ -123,25 +121,24 @@ class Election(FrozenModel):
         assert self.adopted is not None
         return self.adopted.arm
 
-    def _elected_lift(self, pair: PairedReading | None) -> MeasuredLift | None:
-        lifts = (pair.headline, *pair.beside) if isinstance(pair, ReadPair) else ()
-        return next((at for at in lifts if self.elects_on in at.measurand.parts), lifts[0] if lifts else None)
-
     def tie(self, key: ArmKey, arms: RoundArms) -> str:
         """The rule that chose, where *key* reads level with the arm the line moved to over it; else empty."""
-        own, ahead = self._elected_lift(self.vs_reference.get(key)), self._elected_lift(self.crown)
-        level = own is not None and ahead is not None and own.rate_b_text == ahead.rate_b_text
-        if not level or self.leading is None or key not in self.behind or not self.ending.moves_line:
+        own, ahead = self.vs_reference.get(key), self.crown
+        if self.leading is None or key not in self.behind or not self.ending.moves_line:
+            return ""
+        if not isinstance(own, ReadPair) or not isinstance(ahead, ReadPair):
+            return ""
+        if own.headline.rate_b_text != ahead.headline.rate_b_text:
             return ""
         return f", a tie: {arms[self.leading].label} {CHOICE_RULE_WORDS[self.behind[key]]}"
 
     def _read(self, key: ArmKey) -> str:
         pair = self.vs_reference.get(key)
-        if not isinstance(pair, ReadPair) or (lift := self._elected_lift(pair)) is None:
+        if not isinstance(pair, ReadPair):
             return "not compared" if pair is None else f"not compared ({pair.decided_text})"
         if pair.a.address.individual_id == key:
             return "the adopted itself, proposed again"
-        read = f"{lift.against(pair.a.label)} on {lift.estimate.n} cells"
+        read = f"{pair.headline.against(pair.a.label)} on {pair.headline.estimate.n} cells"
         return f"{read}, {self.refused[key]}" if key in self.refused else read
 
     def why(self, rnd: int, key: ArmKey, arms: RoundArms) -> str | None:
@@ -310,17 +307,15 @@ class Round(FrozenModel):
         ]
 
     def ranked(self) -> list[ScoreboardRow]:
-        """THE rank: the leading arm first, then a whole walk, then the `composite` role's level, then `fitness`'s."""
+        """THE rank: the leading arm first, then a whole walk, then the level."""
         leading = self.election.leading
 
-        def rank(reading: ArmReading) -> tuple[bool, bool, float, float]:
-            own = reading.own
-            composite, fitness = (None, None) if own is None else (own.composite, own.fitness)
+        def rank(reading: ArmReading) -> tuple[bool, bool, float]:
+            fitness = None if reading.own is None else reading.own.fitness
             return (
                 reading.arm.key == leading,
                 # A walk cut short read the prefix its race chose, a biased slice; one that stopped by winning did not.
                 not reading.samples.short or reading.end == "locked_in",
-                order_floor(None if composite is None else composite.value),
                 order_floor(None if fitness is None else fitness.value),
             )
 

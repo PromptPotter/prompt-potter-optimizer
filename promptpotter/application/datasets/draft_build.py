@@ -466,14 +466,12 @@ def setup_rows(
     roles: dict[str, list[str]] = {}
     for role in get_args(RoleWord):
         roles.setdefault(config.graded_parts.part(role), []).append(role)
-    fitness, composite = config.graded_parts.fitness, config.graded_parts.composite
     parts: list[SetupRow | SetupGroup] = []
     for name in dict.fromkeys([*roles, *(draft.config.get("evaluator") or {})]):
         title = f"{name} ({', '.join(roles[name])})" if name in roles else name
         required = name in below or name in roles.keys() - own_parts(config.graded_parts)
-        # Its blank weighs nothing: the `fitness` part by its name.
-        emptied = {"blank": fitness} if required and name == composite != fitness else {"required": required}
-        parts.append(_row(f"config.evaluator.{name}", title, config.evaluator.get(name), kind="string", **emptied))
+        text = config.evaluator.get(name)
+        parts.append(_row(f"config.evaluator.{name}", title, text, kind="string", required=required))
     return {
         SetupStep.DATA: data,
         SetupStep.SCORING: [SetupGroup(title="This campaign", rows=parts)],

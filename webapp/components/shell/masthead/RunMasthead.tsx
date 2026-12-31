@@ -20,7 +20,6 @@ import { BRAND } from "@/lib/brand";
 import { cx } from "@/lib/cx";
 import { tagLabel, type FigureKey } from "@/lib/derivations";
 import { fmtAgo } from "@/lib/format";
-import { useWeighables } from "@/lib/hooks/useConnector";
 import { useServedCriterion } from "@/lib/hooks/useServedCriterion";
 import { useViewedCycle, useViewedLineage } from "@/lib/state/lineage";
 import { useViewedDashboard } from "@/lib/state/dashboard";
@@ -138,7 +137,6 @@ function RunFacts({ viewed, campaign }: { viewed: ViewedCycle; campaign: Hierarc
   const { dash } = useViewedDashboard();
   const cycle = useViewedCycle();
   const served = useServedCriterion();
-  const terms = useWeighables();
   const own = useViewedCampaign();
   const inner = viewed.root !== null && viewed.root !== viewed.address ? own : null;
   // The line's count stands after the rounds: the dashboard serves it, over the line the bars draw.
@@ -181,7 +179,7 @@ function RunFacts({ viewed, campaign }: { viewed: ViewedCycle; campaign: Hierarc
               {fmtAgo(campaign.span.last_at)}
             </>
           )}
-          {served.formula ? <CriterionLine text={served.formula} fitness={served.fitness} terms={terms} /> : null}
+          {served.formula ? <CriterionLine text={served.formula} /> : null}
           {cycle?.lines.map((row) => (
             <Said
               key={row.key}

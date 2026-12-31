@@ -51,7 +51,7 @@ from promptpotter.domain.narration import (
     row_basis,
 )
 from promptpotter.domain.paired_reading import RoundArm
-from promptpotter.domain.phase_acts import CellFormula, InitClosed, InitOpened, MeasureOpened, RowsRan
+from promptpotter.domain.phase_acts import InitClosed, InitOpened, MeasureOpened, RowsRan
 from promptpotter.domain.phases import CampaignPhase, StopReason
 from promptpotter.domain.record_kinds import RECORDS
 from promptpotter.domain.records import CycleRecord
@@ -176,7 +176,7 @@ _Audited = LLMCallRecord | RoundClosedRecord | RoundWarningRecord | RunPhaseReco
 _AUDITED: RecordClasses = get_args(_Audited)
 
 
-def _init_formula(record: PhaseRecord) -> CellFormula | None:
+def _init_formula(record: PhaseRecord) -> str | None:
     match record.act:
         case InitOpened(formula=formula) | InitClosed(formula=formula):
             return formula
@@ -554,7 +554,7 @@ class CycleState:
         # The rounds held now, never snapshotted: a view reads it at once and keeps none of it.
         self.standing = StandingRounds({})
         # The chain's last init formula, which a fork's own facts never restate.
-        self.formula: CellFormula | None = None
+        self.formula: str | None = None
         # The run's holds and each narrated line's words, read once, here.
         self.narration = Narration()
         self._dashboard = DashboardFold()
@@ -869,7 +869,7 @@ class CycleState:
             held.rounds,
             held.level_series,
             live,
-            formula=None if self.formula is None else self.formula.formula,
+            formula=self.formula,
             graded_parts=None if self.filed_basis is None else self.filed_basis.evaluator.graded_parts,
             error=self._facts.error,
             nodes={node: list(calls) for node, calls in self._calls.get(live, {}).items()},
@@ -1177,7 +1177,7 @@ BENCH_PASSES: Line[list[PassGradedRecord], BenchPasses | None] = Line(
 def index_of(own: CycleState) -> Callable[..., CycleIndex] | None:
     """A cycle's `index.json` but its name (`read_model.py::read_index`), ``None`` before its own mint. Its own facts are
     its own ledger's; its rounds and formula stand over its chain."""
-    facts, standing, formula = own.facts(), own.value(), own.formula
+    facts, standing = own.facts(), own.value()
     minted = facts.minted
     if minted is None:
         return None
@@ -1191,11 +1191,10 @@ def index_of(own: CycleState) -> Callable[..., CycleIndex] | None:
         from_candidate=minted.from_candidate,
         fork=minted.fork,
         spawned_by=facts.spawned_by,
-        composite_formula=None if formula is None else formula.formula,
+        fitness_formula=own.formula,
         superseded_by=facts.superseded_by,
         taken_forks=sorted(facts.taken_forks),
         rounds=[IndexRound(round=n, health=RoundHealth.of(close)) for n, close in standing.rounds.items()],
-        elects_on=standing.elections[max(standing.elections)].elects_on if standing.elections else None,
         standing=standing.standing,
     )
 
