@@ -57,7 +57,6 @@ from promptpotter.domain.pipeline_overlay import (
     node_rule,
     normalize_model_id,
     output_contract,
-    pin_default_routes,
     steers_disallowed_model,
 )
 from promptpotter.domain.pipeline_params import (
@@ -102,7 +101,7 @@ from promptpotter.infrastructure.backend import BackendClient
 from promptpotter.infrastructure.llm.capabilities import resolve_menu, resolve_schema_menu, snapshot_path
 from promptpotter.infrastructure.llm.model_catalogue import catalogue_files
 from promptpotter.infrastructure.llm.pricing import cache_path
-from promptpotter.infrastructure.llm.registry import default_routes, menu
+from promptpotter.infrastructure.llm.registry import menu
 from promptpotter.infrastructure.llm.wallet import cell_places, cells_paid_by, provider_send, start_keys
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import DEFAULTS_FILE, declared_pipelines, resolve_dataset
@@ -363,10 +362,10 @@ def resolved_output_schemas(schema: PipelineSchema, params: PipelineParams) -> d
 
 def configured(home: Path, point: OptSearchPoint, schema: PipelineSchema) -> OptSearchPoint:
     """The one resolution of a point's params: what it lays, less a rendered prompt, as the fold's
-    `evolved` layer (`ParamLayers`), each node keyed as the host it gets."""
+    `evolved` layer (`ParamLayers`)."""
     stripped = strip_rendered_prompt(point.pipeline_params).laid_nodes
     laid = ParamLayers(schema, home, {"evolved": stripped}).fold()
-    return point.model_copy(update={"pipeline_params": pin_default_routes(laid.params, schema)})
+    return point.model_copy(update={"pipeline_params": laid.params})
 
 
 def laid_reply_form(schema: PipelineSchema, form: ReplyForm | None) -> PipelineSchema:
@@ -675,12 +674,11 @@ class Resolution:
 
     @functools.cached_property
     def schema(self) -> PipelineSchema:
-        """The running chain, narrowed and excluded as the config declares, keyed with the route pins."""
+        """The running chain, narrowed and excluded as the config declares."""
         config = self.cycle.config
         laid = laid_calls(self.read.laid.free_tier_overlay), laid_calls(config.pipeline_overlay)
         runs = lay_nodes(*laid, *self.cycle.start_nodes, as_patch=True)
-        narrowed = config.searched(running_only(self.declared, exclude=config.exclude_nodes), runs=runs)
-        held = narrowed.model_copy(update={"default_routes": default_routes(self.root.home)})
+        held = config.searched(running_only(self.declared, exclude=config.exclude_nodes), runs=runs)
         # LAST, over the narrowed schema, so `resolve_schema_menu` reads the nodes as the run holds them.
         return (
             held.model_copy(update={"model_capabilities": resolve_schema_menu(self.root.home, held)})

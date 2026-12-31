@@ -1063,9 +1063,6 @@ class PipelineSchema(FrozenModel):
     view: PipelineView | None = None
     # Rides the schema, NOT the identity. Empty is UNKNOWN, never "accepts nothing".
     model_capabilities: CapabilityMenu = Field(default_factory=dict)
-    # Per gateway provider, each model's default host order — written into a node naming no
-    # `route_order` before its config is keyed (`pipeline_overlay.py::pin_default_routes`).
-    default_routes: dict[str, dict[str, list[str]]] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _names_the_chain_a_round_runs(self) -> PipelineSchema:

@@ -18,25 +18,21 @@ source:
 
 pipeline:
   # JustLogic (Chen 2025): a synthetic, knowledge-independent deductive benchmark.
-  # One model under two ROUTES (`:nitro` and plain), and the `model` axis stays closed on it: this is
-  # the L4 inner instrument, and opening the axis would let L1 flip the host while reporting a prompt,
-  # which is the confound `route_order` is forbidden for, wearing a model name.
   available_models:
-    - openai/gpt-oss-20b:nitro
     - openai/gpt-oss-20b
   description: >-
     Deductive reasoning: decide whether a claim follows from its premises — TRUE, FALSE or
     Uncertain.
   nodes:
     llm_only:
-      # Depths 2-4 (iid mix), a wider inner instrument than d23; ':nitro' for throughput. Depth 4
+      # Depths 2-4 (iid mix), a wider inner instrument than d23. Depth 4
       # lowers the origin and widens the optimizable band. The 2026-07-13 recon read d3+ as
       # collapsed-to-Uncertain and called it a capability wall; this cut RE-TESTS that as a hedge
       # the loop corrects in its first 2-3 rounds: 'Uncertain' is for genuine indeterminacy only.
       description: >-
         Reads the premises and the claim, reasons in a few short steps, and answers with one label.
       config:
-        model: openai/gpt-oss-20b:nitro
+        model: openai/gpt-oss-20b
         output_schema:
           type: object
           properties:

@@ -82,6 +82,9 @@ class ChatRequest:
     tools: tuple[Tool, ...] | None = None
     # What a schemaless reply cut at `max_tokens` is asked once more, its own notes at `NOTES_SLOT`, thinking off.
     on_cut: str | None = None
+    # The rows of one prompt share it: a gateway sends them to one host, which sells text it has just read cheap. Left
+    # to itself it tells sessions apart by their first question too. Never in `hash_call`: it moves a bill, no reply.
+    session: str | None = None
 
     def __post_init__(self) -> None:
         # An empty route pins nothing and the provider's default rung sends nothing: neither is
@@ -102,6 +105,7 @@ class ChatRequest:
         response_model: type[BaseModel] | None,
         response_schema: dict[str, Any] | None,
         on_cut: str | None = None,
+        session: str | None = None,
     ) -> Self:
         """*messages* asked with every setting *call* lays."""
         return cls(
@@ -116,6 +120,7 @@ class ChatRequest:
             seed=call.seed,
             route_order=call.route_order,
             on_cut=on_cut,
+            session=session,
         )
 
     @functools.cached_property

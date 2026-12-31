@@ -116,13 +116,6 @@ class SentRequest(FrozenModel):
         order = self.body.get("provider", {}).get("order")
         return f" on {' or '.join(order)}" if order else ""
 
-    def past_first_host(self) -> SentRequest | None:
-        """It on the hosts after its first; ``None`` where it names no second."""
-        route = self.body.get("provider", {})
-        if len(order := route.get("order", ())) < 2:
-            return None
-        return self.model_copy(update={"body": {**self.body, "provider": {**route, "order": order[1:]}}})
-
 
 class PromptExport(_ProvModel):
     """One campaign's answer, self-describing. ``to_json()`` IS ``export.json``."""

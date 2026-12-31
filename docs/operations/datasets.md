@@ -64,7 +64,7 @@ instrument: what counts is the information a cent buys, the gain a better prompt
 rows cost, read per (dataset, model) pair. The optimizer's counts for how fast and how cheaply it optimizes: the area under
 the gain over rounds and over money. A start level says only whether the pair is in the band.
 
-A prompt-cache discount holds only while many calls share one prompt on one host (dies on every new candidate or ablation arm); a flat input price rewards shortening it. A listed price is the cheapest host's — a cost is known only for a pinned host or from the bill. A search needs a model that misses a fair share; an ablation one that gets most right.
+A prompt-cache discount holds only while many calls share one prompt on one host (dies on every new candidate or ablation arm); a flat input price rewards shortening it. A listed price is the cheapest host's, and OpenRouter's cheapest answers where a node names none, at most at twice that price (`pricing.py::LIMIT_OVER_CHEAPEST`); a `:nitro` model has no such limit. A cost is known from the bill. A search needs a model that misses a fair share; an ablation one that gets most right.
 
 **What the role may cost (operator, 2026-10-24)** — list OUTPUT price per M tokens: a **prompt** target below $0.10 (the free tier admits only what `promptpotter/assets/model_catalogue.yaml::menu` gives a level), an **agent** target below $0.30, the **optimizer** below $0.60. Read prices off `https://openrouter.ai/api/v1/models`.
 

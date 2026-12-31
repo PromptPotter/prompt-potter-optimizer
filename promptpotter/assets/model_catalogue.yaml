@@ -13,50 +13,38 @@
 menu:
   # Thinks unless told not to, at ten times the price.
   tencent/hy4-flash: {task: [none]}
-  # Its `default` is `medium`. `:nitro` costs four to five times as much.
-  openai/gpt-oss-20b: {task: [low]}
+  # Its `default` is `medium`.
+  openai/gpt-oss-20b: {task: [low], optimizer: [low, medium]}
   # As a task, 2026-10-27, justlogic.d234__710412 at none: 5 rounds for $0.058; the pick read 90% on 20
   # unseen cells (+0.075 [-0.058, +0.208] over the origin, not separated). `low` is unmeasured.
   qwen/qwen3.7-flash: {task: [none, low], optimizer: [none, low, medium]}
+  # `:nitro` asks for the fastest host, at four to five times the price.
   qwen/qwen3.7-flash:nitro: {task: []}
   upstage/solar-pro4: {task: []}
   # Every optimizer's default (`assets/datasets/defaults.yaml`), at the levels it runs: potter's writer thinks.
   deepseek/deepseek-v4.1-flash-1214: {optimizer: [none, high]}
   minimax/minimax-m3.1-flash: {optimizer: [low]}
   openai/gpt-6-luna: {optimizer: [none, low, medium]}
-  deepseek/deepseek-v4-flash:nitro: {optimizer: [none]}
-  openai/gpt-oss-20b:nitro: {optimizer: [low, medium]}
+  deepseek/deepseek-v4-flash: {optimizer: [none]}
   z-ai/glm-5.3-flash: {optimizer: [low]}
-  openai/gpt-oss-120b:nitro: {optimizer: []}
+  openai/gpt-oss-120b: {optimizer: []}
   anthropic/claude-haiku-5.5: {optimizer: []}
   google/gemini-3-flash-preview: {optimizer: []}
 models:
   deepseek/deepseek-v4-flash:
     profile: {min_max_tokens: 8000}
-  # Thinks at `high` unless told not to. DekaLLM, Pareto Inference and Baidu, no hosts of it here, write
-  # a reply form's list to the token cap and never close it (Baidu 16 of 90 replies, PrimaLabs 0 of 1,204).
+  # Thinks at `high` unless told not to.
   deepseek/deepseek-v4.1-flash-1214:
-    profile: {default_route: [primalabs, modelrun]}
     accepts: {reasoning_efforts: [none, low, high]}
-  # DigitalOcean (the `:nitro` pick) answers half of an L4 outer `l1_generate` with a schema skeleton.
   # HTTP 400 at `none`.
   minimax/minimax-m3.1-flash:
-    profile: {refuses_efforts: [none], default_route: [together]}
+    profile: {refuses_efforts: [none]}
   openai/gpt-6-luna:
-    profile: {min_max_tokens: 8000, default_route: [openai]}
+    profile: {min_max_tokens: 8000}
   openai/gpt-oss-20b:
-    profile:
-      min_max_tokens: 8000
-      refuses_efforts: [none]
-      indistinct_efforts: []
-      default_route: [coreweave]
-  # On the same 480 questions CoreWeave costs a seventh of Cerebras, 1.9 s an answer against 3.1 s, right on 2.7 points fewer (error 1.3).
+    profile: {min_max_tokens: 8000, refuses_efforts: [none], indistinct_efforts: []}
   openai/gpt-oss-120b:
-    profile:
-      min_max_tokens: 8000
-      refuses_efforts: [none]
-      indistinct_efforts: []
-      default_route: [coreweave]
+    profile: {min_max_tokens: 8000, refuses_efforts: [none], indistinct_efforts: []}
   # HTTP 400 at `none`.
   z-ai/glm-5.3-flash:
     profile: {refuses_efforts: [none]}
