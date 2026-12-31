@@ -196,7 +196,7 @@ def _read_pass(
     if len(bench_pass.sample_keys) - scored > tolerance:
         return _GradedPass(bench_pass, sheet, ReadingState.PAST_TOLERANCE, None)
     # Rows on several datasets read no level: two datasets' levels never average.
-    own = dict(own_level(sheet)) | ({} if len(bench_pass.by_dataset()) < 2 else {"fitness": None, "composite": None})
+    own = dict(own_level(sheet)) | ({} if len(bench_pass.by_dataset()) < 2 else {"fitness": None})
     reading = BenchReading(arm=bench_pass.arm, reelection=reelection, sp_hash=bench_pass.sp_hash, **own)
     return _GradedPass(bench_pass, sheet, ReadingState.READ, reading)
 
@@ -327,10 +327,7 @@ def pair_on_bench(a: MemberRows, b: MemberRows, evaluator: Evaluator, *, sample_
 
 def own_level(sheet: CellSheet) -> OwnLevel:
     return OwnLevel(
-        graded_parts=sheet.evaluator.graded_parts,
-        fitness=role_level("fitness", sheet),
-        composite=role_level("composite", sheet),
-        n=len(sheet.scoreable),
+        graded_parts=sheet.evaluator.graded_parts, fitness=role_level("fitness", sheet), n=len(sheet.scoreable)
     )
 
 

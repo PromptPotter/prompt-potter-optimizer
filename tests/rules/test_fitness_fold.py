@@ -19,7 +19,7 @@ def test_a_round_scores_the_cells_its_prompt_answered_and_never_an_absence_as_ze
     for rate in RATES:
         assert empty.level(rate) is None, f"{rate} read an empty round as 0.0"
     assert role_level("fitness", rated.sheet([])) is None, "an empty round read as 0.0"
-    assert (empty.value("composite"), empty.value("fitness"), empty.total) == (None, None, 0), (
+    assert (empty.value("fitness"), empty.total) == (None, 0), (
         "an EMPTY round has NO score, never a 0.0 that reads as an arm that failed every cell"
     )
     assert order_floor(None) < order_floor(0.0), "an unscored arm ranks below a failed one"
@@ -44,10 +44,8 @@ def test_a_round_scores_the_cells_its_prompt_answered_and_never_an_absence_as_ze
     # A CHARGED error with no label is still the prompt's answer: an L4 cell cut throughout is a 0.0.
     unlabelled = asked(0, "ERROR", ground_truth="", error="boom", error_category="HALTED")
     labelled = evaluator_over()
-    cut_level = labelled.sheet([unlabelled.facts])
-    held = (role_level("fitness", cut_level), role_level("composite", cut_level))
-    levels = [(level.value, level.n) for level in held if level]
-    assert levels == [(0.0, 1), (0.0, 1)], "a verifier-graded cut left the fold, so its arm shed its own failure"
+    level = role_level("fitness", labelled.sheet([unlabelled.facts]))
+    assert level and (level.value, level.n) == (0.0, 1), "a verifier-graded cut left the fold: its arm shed a failure"
 
     # Only a provider fault leaves the count: a refusal and a cut cell are the prompt's own.
     cut: dict[str, Any] = {"error": "ran past its envelope", "error_category": "HALTED"}
@@ -57,9 +55,6 @@ def test_a_round_scores_the_cells_its_prompt_answered_and_never_an_absence_as_ze
     scores = arm_fold(labelled.sheet([c.facts for c in walked]), ())
     assert (scores.total, len(walked) - scores.total) == (11, 1), "only the provider fault left"
     assert scores.value("fitness") == pytest.approx(5 / 11), "the prompt's own failures left the count"
-    assert scores.value("composite") == pytest.approx(scores.value("fitness")), (
-        "the default formula is plain accuracy, so the decision metric and the headline agree"
-    )
     assert labelled.grade(asked(10, "ERROR", ground_truth="", **cut).facts).scored("fitness"), (
         "with no label a cut cell left the fold, so its arm shed its own failure"
     )

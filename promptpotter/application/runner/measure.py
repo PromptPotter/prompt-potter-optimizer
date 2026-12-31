@@ -171,7 +171,7 @@ async def measure_population(
         ),
         vs_reference=readings,
         electable=electable,
-        elects_on=cycle.session.optimizer.elects_on(cycle.config),
+        elects_on=cycle.config.lead,
         goal=goal,
         taken={
             key: took

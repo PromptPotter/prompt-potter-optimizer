@@ -5,7 +5,6 @@ from typing import Annotated, Any, ClassVar, Literal
 
 from pydantic import Field
 
-from promptpotter.domain.bench import BenchColumn
 from promptpotter.domain.change import Change, moved_text
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.evaluator import BoundValue
@@ -70,9 +69,6 @@ class RunWiringRecord(CycleRecord):
 
     record_type: Literal["run_wiring"] = "run_wiring"
     round_walk_cells_ceiling: int
-    # DISPLAY only: seeds a surface's metric toggle; the selector decides on its own objective.
-    display_metric: BenchColumn
-    elects_on: str
     max_cells_in_flight: int
     measured_unit: MeasuredUnit
     # The optimizer's gateway node: every scoring pass of the run, the origin's included, runs as it.

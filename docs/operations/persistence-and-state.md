@@ -133,9 +133,9 @@ HITL is the fork primitive: the webapp **Steer & fork**, a draft on the setup pa
 
 The measurement key is `node_configs` (overlay-merged `pipeline_params`, model included) plus the sample's content, never its dataset or position; a change at node *N* re-measures every sample whose pipeline ran past *N*. A running campaign runs its minted DECLARATION: editing `dataset.yaml` changes no existing campaign. Two campaigns on one dataset+config share a root `cycle_id`, so key a surface by `(campaign_id, cycle_id)`. **On L4 the identity inputs are read live** — land config fixes before an origin is measured. **Concurrent walks buy a cell once**: claim by OS file lock, share the row when it returns; a fresh pass (`pass_kinds.py::Pass.fresh`) claims nothing. **A cell holding several rows replays its first deliberate one** (a live row before a deprecated one, grade A before B, then the oldest), so a fresh diagnostic rescore files beside the run's answer and never displaces it.
 
-## Changing the composite formula — fork, never swap
+## Changing the scoring formula — fork, never swap
 
-The evaluator compiles once at run init: edit `campaign.json::evaluator`, then `resume --on-divergence fork`; a mid-cycle swap makes the composite incomparable to its own past. The composite part is what θ is fit on, the route a latency, cost or reliability term reaches the race (the winner is picked by `round_ending.py::chosen`); keep correctness in the fitness part. `target_prompt_chars` is a fact about the CANDIDATE, so a length penalty's normaliser is a constant in the formula — the evaluator id hashes no candidate's facts (`evaluator.py::closure_id`).
+The evaluator compiles once at run init: edit `campaign.json::evaluator`, then `resume --on-divergence fork`; a mid-cycle swap makes the fitness incomparable to its own past. Keep the fitness part to correctness: time and price are the `goal`'s (`round_ending.py::chosen`). The evaluator id hashes no candidate's facts (`evaluator.py::closure_id`).
 
 ## Lifecycle — archive, delete
 

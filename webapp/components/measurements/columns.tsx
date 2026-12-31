@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import { EstimateText, Term, type Column } from "@/components/ui";
 import { PairedLift } from "@/components/searchpoint/PairedLift";
 import {
-  BENCH_COLUMN_INFO,
   HIT_SPREAD_LABELS,
   type CellRow,
   type Estimate,
@@ -43,7 +42,7 @@ const SPECS: { [K in keyof Values]: Spec<Values[K]> } = {
   },
   fitness: {
     // The role's word: a sample's cells may be several campaigns', each graded by its own part.
-    label: BENCH_COLUMN_INFO.fitness.label,
+    label: "Fitness",
     width: "6.5rem",
     cell: (v) => {
       if ("estimate" in v) return <EstimateText estimate={v.estimate} />;

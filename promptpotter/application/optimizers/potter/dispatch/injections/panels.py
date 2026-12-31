@@ -825,8 +825,6 @@ def _edit_outcome(b: PotterView, edit: _Edit, mechanism: str) -> str:
     lift = pair.headline
     ran = unit_count(pair.coverage.scored, b.target.measured_unit)
     scored = f"{lift.against(edit.against)} on {ran} both ran, {lift.flips.gained} won, {lift.flips.lost} lost"
-    if b.target.composite_text is not None and (composite := pair.lift("composite")) is not None:
-        scored += f", {composite.against(edit.against)}"
     scored += edit.round.election.tie(edit.key, edit.round.arms)
     delta = edit.flipped() if edit.led else FlippedCells[str]([], [], [])
     position_of = b.ruler.position_of
@@ -838,9 +836,9 @@ def _edit_outcome(b: PotterView, edit: _Edit, mechanism: str) -> str:
 
 
 def _r_measurand(b: PotterView) -> list[Item]:
-    if (fold := b.latest.fold) is None or (level := fold.role("composite")) is None:
+    if (fold := b.latest.fold) is None or (level := fold.role("fitness")) is None:
         return []
-    name, crowning = fold.graded_parts.composite, crown_said(b.ctx.knobs(ElectionKnobs).crown)
+    crowning = crown_said(b.ctx.knobs(ElectionKnobs).crown)
     theta = ""
     if isinstance(a := b.parent_ability, AbilityReading):
         theta = (
@@ -849,20 +847,8 @@ def _r_measurand(b: PotterView) -> list[Item]:
         )
     if (goal := b.bounds.goal) is not None:
         crowning += f", counting right answers{'' if goal.within_s is None else ' in time'}, {goal.next_said}"
-    if (composite := b.target.composite_text) is None:
-        # The cell formula IS the grade, so a fitness block would restate the θ line's input.
-        return trusted(f"ELECTION — a round is won {crowning}{theta}. Round {level_said(name, level)}.")
-    read = [
-        part for part in dict.fromkeys(re.findall(r"[A-Za-z_]\w*", composite)) if part in fold.levels and part != name
-    ]
-    lines = [
-        f"ELECTION — a round is won {crowning}{theta}.",
-        "REPORTED FITNESS — the headline number and the degradation scale:",
-        f"  {level_said(name, level)}",
-        f"  formula:  {composite}",
-        *(["    " + "  ".join(level_said(part, fold.levels[part]) for part in read)] if read else []),
-    ]
-    return trusted("\n".join(lines))
+    said = level_said(fold.graded_parts.fitness, level)
+    return trusted(f"ELECTION — a round is won {crowning}{theta}. Round {said}.")
 
 
 def detectable_rows(b: PotterView) -> int | None:

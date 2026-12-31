@@ -1,10 +1,9 @@
 // A mask is a lens's text: `evaluator:<name>=<expression>` lays one part over the run's map
 // (`cycle_paths.py::Lens`).
 
-// The run's own criterion, off the served knob: the part each role reads, and the composite's text.
+// The run's own criterion, off the served knob: the part an answer is graded by, and its text.
 export interface ServedScoring {
   fitness: string | null;
-  composite: string | null;
   formula: string | null;
 }
 
@@ -18,16 +17,9 @@ export function partText(lens: string, part: string): string | null {
   return lens.startsWith(head) ? lens.slice(head.length) : null;
 }
 
-// Whether *lens* IS the served criterion: it lays the composite part's own text.
+// Whether *lens* IS the served criterion: it lays the graded part's own text.
 export function spellsServed(lens: string, served: ServedScoring): boolean {
-  return served.composite !== null && served.formula !== null && lens === partLens(served.composite, served.formula);
-}
-
-// The preset the toolbar offers: the composite read as the `fitness` part alone; null where the
-// knob names one part for both.
-export function fitnessLens(served: ServedScoring): string | null {
-  const { fitness, composite } = served;
-  return fitness === null || composite === null || fitness === composite ? null : partLens(composite, fitness);
+  return served.fitness !== null && served.formula !== null && lens === partLens(served.fitness, served.formula);
 }
 
 // A typed sample list, read as the server reads one (`cycle_paths.py::parse_sample_ids`): split on commas, each

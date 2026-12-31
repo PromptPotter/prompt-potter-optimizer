@@ -46,17 +46,15 @@ export function Chip({
 
 export function ChipGroup({
   label,
-  joined,
   showLabel,
   children,
 }: {
   label: string;
-  joined?: boolean;
   showLabel?: boolean;
   children: ReactNode;
 }) {
   return (
-    <span className={cx(s.group, joined && s.joined)} role="group" aria-label={label}>
+    <span className={s.group} role="group" aria-label={label}>
       {showLabel && (
         <span className={s.groupLabel} aria-hidden="true">
           {label}:

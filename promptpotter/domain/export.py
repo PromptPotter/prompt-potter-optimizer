@@ -94,11 +94,10 @@ class ExportMeasurement(FrozenModel):
     round: int
     # ``None`` when the cycle resolved no round formula; never ``""``, which reads as a formula called "".
     formula: str | None
-    own: OwnLevel = Field(description="The winner's level on the rows its round read it on, in both columns.")
+    own: OwnLevel = Field(description="The winner's level on the rows its round read it on.")
     # ``None`` on a round that crowned nobody and on the origin round: "not asked" is not "zero".
     vs_reference: PairedReading | None = Field(
-        description="The winner over its reference, paired per cell both scored: fitness as "
-        "the headline, the composite beside it."
+        description="The winner over its reference, paired per cell both scored."
     )
     # The absence where the series' warm scale carries none of its scored cells; ``None`` where none is scored.
     ability: AbilityReading | UnreadAbility | None

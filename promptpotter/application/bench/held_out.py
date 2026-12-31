@@ -246,36 +246,30 @@ async def measure_noise_floor(session: Session, origin_sp: JobSearchPoint, k: in
     recorded = own_level(walked_rows(stores, [c for c in recorded_cells if c.key in kept], evaluator).standing())
     arm = ArmName(key=ArmKey(origin.individual.id), round=0, label=origin.label)
     cells: list[WalkedCell] = []
-    composites: list[float] = []
-    fitnesses: list[float] = []
+    levels: list[float] = []
     kind = MeasurementRole.NOISE_FLOOR
     with one_pass(session, kind, arm, origin.individual.pass_arm, origin_sp, scoring_set, times=k) as one:
         for _ in range(k):
             walk = (await one.drive()).only
             cells += walk.sheet.addresses()
-            fitness, composite = walk.scores.value("fitness"), walk.scores.value("composite")
-            if walk.stopped is None and fitness is not None and composite is not None:
-                composites.append(composite)
-                fitnesses.append(fitness)
+            if walk.stopped is None and (level := walk.scores.value("fitness")) is not None:
+                levels.append(level)
         # The run-to-run spread of k replicates of one prompt: replicates that all agree read `constant_band`.
-        band = paired_mean_t(composites, [0.0] * k) if len(composites) == k else None
+        band = paired_mean_t(levels, [0.0] * k) if len(levels) == k else None
 
         reading = (
             None
-            if band is None or recorded.composite is None
+            if band is None or recorded.fitness is None
             else NoiseBand(
-                raw=composites,
+                raw=levels,
                 band=Estimate(
                     value=band[0],
                     ci_lo=band[1],
                     ci_hi=band[2],
                     n=k,
                     se=band[4],
-                    unit=evaluator.role("composite").unit,
+                    unit=evaluator.role("fitness").unit,
                     form="level",
-                ),
-                fresh_fitness=Estimate.unbanded(
-                    sum(fitnesses) / len(fitnesses), n=len(fitnesses), unit=evaluator.role("fitness").unit
                 ),
                 recorded=recorded,
             )
@@ -292,8 +286,8 @@ async def measure_noise_floor(session: Session, origin_sp: JobSearchPoint, k: in
             reading,
             ReadingState.MEMBER_UNSCOREABLE if reading is None else ReadingState.READ,
             refusal=(
-                f"{len(composites)} of {k} replicates and {'no' if recorded.composite is None else 'a'} recorded "
-                "composite read on its rows: a band would describe the outage, not the backend."
+                f"{len(levels)} of {k} replicates and {'no' if recorded.fitness is None else 'a'} recorded "
+                "level read on its rows: a band would describe the outage, not the backend."
             )
             if reading is None and not cells
             else None,

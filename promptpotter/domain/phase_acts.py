@@ -8,7 +8,6 @@ from pydantic import Field
 from pydantic.json_schema import SkipJsonSchema
 
 from promptpotter.domain.bench import BenchSubject
-from promptpotter.domain.evaluator import Evaluator
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.money_text import usd_text
 from promptpotter.domain.paired_reading import ArmName, Estimate
@@ -16,19 +15,6 @@ from promptpotter.domain.strict_model import FrozenModel
 from promptpotter.domain.verification import VerifyStrategy
 from promptpotter.shared.measurement_context import MeasurementRole
 from promptpotter.shared.worded import Worded
-
-
-class CellFormula(FrozenModel):
-    """What a cell's worth is read by, the text of the `composite` role's part, and whether it says more than the
-    `fitness` role's part."""
-
-    formula: str
-    overridden: bool
-
-    @classmethod
-    def of(cls, evaluator: Evaluator) -> CellFormula:
-        formula = evaluator.text("composite")
-        return cls(formula=formula, overridden=formula.strip() != evaluator.part("fitness"))
 
 
 class RoundOverBank(FrozenModel):
@@ -228,11 +214,12 @@ PreflightNote = Annotated[
 
 
 class InitOpened(FrozenModel):
-    """The formula rides here so the mask editor has one to reference DURING origin scoring."""
+    """The formula, the `fitness` role part's text, rides here so the mask editor has one to reference DURING origin
+    scoring."""
 
     act: Literal["init_opened"] = "init_opened"
     warnings: tuple[PreflightNote, ...] = ()
-    formula: CellFormula
+    formula: str
 
 
 class CountFact(FrozenModel):
@@ -262,7 +249,7 @@ class InitClosed(FrozenModel):
     resumed_from_round: int
     cached_rounds: int
     framing_keys: int
-    formula: CellFormula
+    formula: str
 
 
 class TextFact(FrozenModel):

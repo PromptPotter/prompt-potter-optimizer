@@ -73,12 +73,11 @@ type VerificationPass = Annotated[VerifyPass | BenchPass | NoiseFloorPass, Field
 
 
 class NoiseBand(FrozenModel):
-    """A noise-floor pass's fresh composites beside the recorded level, both over exactly its rows (bl3.B2)."""
+    """A noise-floor pass's fresh levels beside the recorded one, both over exactly its rows (bl3.B2)."""
 
-    # One composite per rescore, in order.
+    # One level per rescore, in order.
     raw: list[float]
     band: Estimate
-    fresh_fitness: Estimate
     recorded: OwnLevel
 
 

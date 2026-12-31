@@ -14,7 +14,6 @@ import { usePlaceAt } from "@/lib/state/lineage";
 import { heldRead, type ReadResult } from "@/lib/read-cache";
 import { useViewed } from "@/lib/state/workspace";
 import type { NodeScope } from "@/lib/address";
-import { weighables, type Weighable } from "@/lib/derivations";
 
 // The backend the viewed pipeline runs on.
 interface BackendReading {
@@ -50,12 +49,6 @@ export function useScopedPipeline(
   const read = useConnector(address);
   const served = shownData(read);
   return { read, pipeline: scope === "optimizer" ? (served?.optimizer_setup ?? null) : served };
-}
-
-// The names a criterion's sliders weigh: the core's, then those the connector at `useConnector`'s address binds.
-export function useWeighables(address: string | null = null): readonly Weighable[] {
-  const own = shownData(useConnector(address))?.cell_bindings;
-  return useMemo(() => weighables(own ?? []), [own]);
 }
 
 export function useBackend(): BackendReading {

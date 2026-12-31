@@ -25,7 +25,6 @@ if TYPE_CHECKING:
         SelectedOptimizer,
     )
     from promptpotter.domain.bank import Sample
-    from promptpotter.domain.scoring import GradedParts
 
 
 class DrawKnobs(StrictModel):
@@ -106,10 +105,6 @@ class Keep(optimizer_contract.RankingSelector):
 
     name: str = "example_keep"
     kind: ClassVar[NodeKind] = NodeKind.SELECTOR
-
-    def elects_on(self, _selected: SelectedOptimizer, graded: GradedParts) -> str:
-        """The part the campaign's `graded_parts` names `composite`."""
-        return graded.composite
 
     def rank(self, ctx: NodeContext, measured: MeasuredRound) -> Ranking:
         return optimizer_contract.Ranking(arms=measured.electable, ranked=list(ctx.read(Lineage).population))

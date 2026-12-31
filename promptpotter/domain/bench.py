@@ -168,45 +168,12 @@ class PassStop(FrozenModel):
         return WALK_END_WORDS[cause] if isinstance(cause, WalkEnd) else STOP_REASON_INFO[cause].label
 
 
-# The roles a level is shown in, each its part of the campaign's evaluator (`scoring.py::GradedParts`).
-type BenchColumn = Literal["fitness", "composite"]
-
-
-class BenchColumnInfo(NamedTuple):
-    label: str
-    glyph: str
-    title: str
-
-
-#: IN PICK ORDER — the tiebreak where the elected column is not among those shown.
-BENCH_COLUMN_INFO: Worded[BenchColumn, BenchColumnInfo] = Worded(
-    {
-        "fitness": BenchColumnInfo(
-            "fitness",
-            "ƒ",
-            "Mean per-cell fitness under the scoring formula, over the candidate's measured subset (subset-relative).",
-        ),
-        "composite": BenchColumnInfo(
-            "composite", "∑", "The composite part of the campaign's evaluator (equals fitness under the defaults map)."
-        ),
-    }
-)
-if set(BENCH_COLUMN_INFO) != set(get_args(BenchColumn.__value__)):
-    raise RuntimeError("BENCH_COLUMN_INFO is out of step with BenchColumn (domain/bench.py)")
-
-BENCH_HEADLINE: BenchColumn = "fitness"
-
-
 class OwnLevel(FrozenModel):
-    """One individual's own level on one set of rows, in both columns; never one side of a pair."""
+    """One individual's own level on one set of rows; never one side of a pair."""
 
-    graded_parts: GradedParts = Field(description="The part each column reads, by its own name.")
+    graded_parts: GradedParts = Field(description="The part it reads, by its own name.")
     fitness: Estimate | None = Field(description="Mean per-row fitness in the reading evaluator's fitness part's unit.")
-    composite: Estimate | None = Field(description="Under the formula, which charges cost and length: never hit rate.")
-    n: int = Field(description="Rows carrying a verdict, a prompt-caused miss included: both columns' population.")
-
-    def role(self, role: BenchColumn) -> Estimate | None:
-        return self.fitness if role == "fitness" else self.composite
+    n: int = Field(description="Rows carrying a verdict, a prompt-caused miss included.")
 
 
 class BenchReading(OwnLevel):
@@ -215,12 +182,6 @@ class BenchReading(OwnLevel):
     arm: ArmName = Field(description="The arm graded, as its pass names it; round 0 is the origin.")
     reelection: Reelection | None = Field(description="Who re-elected `arm` past its selector, and why; else null.")
     sp_hash: str = Field(description="The searchpoint scored — the archive's `prompt_fields_id`.")
-    headline: BenchColumn = Field(default=BENCH_HEADLINE, description="Which column `level` is.")
-
-    @computed_field(description="The headline: this reading in the `headline` column.")  # type: ignore[prop-decorator]
-    @property
-    def level(self) -> Estimate | None:
-        return self.role(self.headline)
 
     @property
     def graded_text(self) -> str:
@@ -432,23 +393,20 @@ def bench_said(bench: BenchScore, campaign_id: str) -> Said:
     prompt stands beside says it stands alone."""
     own, pick = bench.origin, bench.selected
     alone = bench.state is ReadingState.NO_SELECTION or pick == own
-    if alone and own is not None and own.level is not None:
-        label, sub = f"origin's bench {own.graded_parts.part(BENCH_HEADLINE)}", "no other prompt is selected to compare"
+    if alone and own is not None and own.fitness is not None:
+        label, sub = f"origin's bench {own.graded_parts.fitness}", "no other prompt is selected to compare"
         detail = f"{own.graded_text}, {own.n} of {bench.bench_size} held-out rows"
-        return Said(key="bench", tone="quiet", label=label, value=own.level.point, sub=sub, detail=detail)
+        return Said(key="bench", tone="quiet", label=label, value=own.fitness.point, sub=sub, detail=detail)
     if own is not None and pick is not None:
-        lifts = [
-            f"{lift.measurand.name} {lift.estimate.text}"
-            for role in get_args(BenchColumn.__value__)
-            if (lift := bench.vs_origin.lift(role)) is not None
-        ]
+        lift = bench.vs_origin.lift("fitness")
+        said = "—" if lift is None else lift.estimate.text
         return Said(
             key="bench",
             tone="quiet",
-            label=f"bench {own.graded_parts.part(BENCH_HEADLINE)}",
-            value=" → ".join("—" if r.level is None else r.level.point for r in (own, pick)),
+            label=f"bench {own.graded_parts.fitness}",
+            value=" → ".join("—" if r.fitness is None else r.fitness.point for r in (own, pick)),
             sub="the start prompt and the winner, both asked rows the search never saw",
-            detail=f"lift {' · '.join(lifts) or '—'}; origin → {pick.graded_text}, {pick.n} of {bench.bench_size} rows",
+            detail=f"lift {said}; origin → {pick.graded_text}, {pick.n} of {bench.bench_size} rows",
         )
     refused = "" if bench.refusal is None else PASS_REFUSAL_INFO[bench.refusal]
     ask = f"`python -m promptpotter held-out {campaign_id}`"

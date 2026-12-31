@@ -22,7 +22,7 @@ def logistic(x: float | NDArray[np.float64]) -> float | NDArray[np.float64]:
 
 
 class Observation(NamedTuple):
-    """``response`` is the GRADED composite on its range, never a binarized hit; ``key`` is what the cell IS."""
+    """``response`` is the GRADED fitness on its range, never a binarized hit; ``key`` is what the cell IS."""
 
     candidate_id: str
     key: str
@@ -30,18 +30,17 @@ class Observation(NamedTuple):
 
 
 def responses_of(sheet: CellSheet) -> dict[str, float]:
-    """The `composite` role's part on each cell holding it, never `fitness`'s: the one place a formula's cost term
-    reaches the election. Read on its derived range, so a response lies in [0, 1]."""
-    if not (held := sheet.column("composite")):
+    """The `fitness` role's part on each cell holding it, on its derived range, so a response lies in [0, 1]."""
+    if not (held := sheet.column("fitness")):
         return {}
-    facts = sheet.evaluator.role("composite")
-    assert facts.lo is not None and facts.hi is not None, "a composite with no range compiles to no evaluator"
+    facts = sheet.evaluator.role("fitness")
+    assert facts.lo is not None and facts.hi is not None, "a fitness with no range compiles to no evaluator"
     return {key: (value - facts.lo) / (facts.hi - facts.lo) for key, value in held.items()}
 
 
 def responses_binary(sheet: CellSheet) -> bool:
     """Whether `responses_of` reads 0/1 on *sheet*: its evaluator's declaration, never the values."""
-    return sheet.evaluator.role("composite").binary
+    return sheet.evaluator.role("fitness").binary
 
 
 _INIT_SIGMA_THETA = 1.5

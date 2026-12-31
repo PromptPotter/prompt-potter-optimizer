@@ -84,8 +84,8 @@ def best_prompt(stores: Stores, at: CampaignCycle, *, alone: bool = False) -> st
     if close is not None and (bench := facts.bench) is not None:
         # A bench the run crowned past graded another prompt: it is no number of this one.
         read = next((r for r in (bench.selected, bench.origin) if r and r.arm.key == close.election.ended_on), None)
-        if read is not None and (held := read.level) is not None:
-            start = bench.origin and bench.origin.level
+        if read is not None and (held := read.fitness) is not None:
+            start = bench.origin and bench.origin.fitness
             beside = f" (start {start.point})" if number and start else ""
             said.append(
                 f"held out {held.point} {'of' if held.unit == 'rate' else 'over'} {read.n} row{'s' * (read.n != 1)}{beside}"
@@ -163,7 +163,7 @@ class ExportProjection(Projection):
             request=_request(stores, res.connector, point),
             measurement=ExportMeasurement(
                 round=winner.round,
-                formula=index.composite_formula,
+                formula=index.fitness_formula,
                 own=own_level(winner.results),
                 vs_reference=None if selected is None else winner.vs_reference(selected),
                 ability=series.levels[winner.round],

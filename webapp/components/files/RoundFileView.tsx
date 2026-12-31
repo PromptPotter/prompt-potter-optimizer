@@ -9,7 +9,7 @@ import { failureOf, readyData } from "@/lib/hooks/useRead";
 import { useRound } from "@/lib/hooks/useRound";
 
 // A round FILE is the checkout of a served round: it renders that round, and the file only as raw text.
-// A level's column is headed by the part its role reads.
+// The level's column is headed by the graded part.
 const scoreboard = (parts: GradedParts | null): Column<ServedArm>[] => [
   measured("rank", (r: ServedArm) => r.rank),
   measured("candidate", ({ reading: s }: ServedArm) => ({
@@ -17,12 +17,6 @@ const scoreboard = (parts: GradedParts | null): Column<ServedArm>[] => [
     title: s.changes_description,
   })),
   measured("fitness", ({ reading: s }: ServedArm) => ({ estimate: s.own?.fitness }), parts?.fitness ?? PLACEHOLDER),
-  {
-    id: "composite",
-    label: parts?.composite ?? PLACEHOLDER,
-    width: "6rem",
-    cell: ({ reading: s }) => <EstimateText estimate={s.own?.composite} />,
-  },
   // Each row names the reference its lift was read against.
   measured("lift", ({ reading: s }: ServedArm) => ({ reading: s.vs_reference, reference: s.vs_reference_name })),
   {
@@ -62,9 +56,6 @@ export function RoundFileView({
                 {parts?.fitness ?? PLACEHOLDER} <EstimateText estimate={own.fitness} />
               </span>
               {headline.criterion_reads && <span>{headline.criterion_reads}</span>}
-              <span>
-                {parts?.composite ?? PLACEHOLDER} {own.composite?.point ?? PLACEHOLDER}
-              </span>
               <span>n {own.n}</span>
             </>
           )}

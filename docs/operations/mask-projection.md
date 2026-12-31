@@ -1,6 +1,6 @@
 # The mask — how far a change reaches before you have to fork
 
-You changed a scoring formula, a PoBB setting or the engine after the measurements were paid for. The mask answers, against the record on disk with no LLM call: would anything have gone differently, and how much of what you paid for carries over? Code: `promptpotter/application/mask/`; the composite-fitness chain is [`../architecture.md`](../architecture.md) §0.5. The *mask* is the alternative criterion projected over the record; the *lens* is the query parameter that picks one (`?lens=…`).
+You changed a scoring formula, a PoBB setting or the engine after the measurements were paid for. The mask answers, against the record on disk with no LLM call: would anything have gone differently, and how much of what you paid for carries over? Code: `promptpotter/application/mask/`; the chain a fitness is graded through is [`../architecture.md`](../architecture.md) §0.5. The *mask* is the alternative criterion projected over the record; the *lens* is the query parameter that picks one (`?lens=…`).
 
 ## The vocabulary
 
@@ -13,7 +13,7 @@ The **record** is the realized lineage — a tree. A mask splits it: **invariant
 | **A different scoring formula** | `?lens=evaluator:<part>=<expression>` on `GET /hierarchy/{address}` (one part of the evaluator replaced; each candidate gets a `lens_value`, and the part's text is served as `lens_criterion`) | Yes — the arm the re-taken election stands on, where one does |
 | **A changed engine or evaluator** | `python -m promptpotter ab [<campaign>[::<cycle>]]` | Where an election flips (`round_winner`, `ranked_winner`), yes |
 
-**A lens is scored the way the run is.** `evaluator:name=F` is the cycle's own evaluator with part `name` set to `F` (the `config.evaluator` a fork applying it sends), run over each arm's rows — a `lens_value` is what a fresh run under `F` reports, never `F` over a round's means ([`persistence-and-state.md`](persistence-and-state.md) § Changing the composite formula); a parent carried across a fork edge is re-graded under the child's evaluator.
+**A lens is scored the way the run is.** `evaluator:name=F` is the cycle's own evaluator with part `name` set to `F` (the `config.evaluator` a fork applying it sends), run over each arm's rows — a `lens_value` is what a fresh run under `F` reports, never `F` over a round's means ([`persistence-and-state.md`](persistence-and-state.md) § Changing the scoring formula); a parent carried across a fork edge is re-graded under the child's evaluator.
 
 **A lens, `ab` and a resume ask one check** (`application/mask/divergence.py::replay_mismatches`): each decision a round recorded, its race's cuts as its election, is re-taken off the round's rows under the evaluator asked, and the first that lands elsewhere is the departure, so the round a lens parts at is the round its launch can keep up to. **A sample pick re-takes no election**: a round's winner is the filed one, so the tree takes no pick, and the levels read on one are the dashboard's (`?samples=<id,…>` on `GET /cycles/{address}/dashboard`, served as `compared`).
 
@@ -32,5 +32,5 @@ The round a mask parts at is the round the fork is cut at: `open-fork-draft` wit
 ## Invariants
 
 - **Fed the realizing criterion, the fold reproduces the record** — each entity re-graded from its own rows under its cycle's own evaluator, the recorded eligibility filter reused verbatim.
-- **A mask IS the composite read per cell** — a formula over means agrees only where linear, and the shipped length charge is not.
+- **A mask IS its formula read per cell** — a formula over means agrees only where linear.
 - **One scoring home** — no mask math in TypeScript, the fold a read-time `application/` service; each verdict lives beside the math it asks (`application/mask/divergence.py`). Divergent nodes stay clickable; dimming is opacity and a label.
