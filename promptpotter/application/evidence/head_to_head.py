@@ -40,6 +40,7 @@ from promptpotter.domain.said import Said
 from promptpotter.domain.spend import MONEY_AXES, Budget
 from promptpotter.domain.spend_rows import MeteredSpend
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
+from promptpotter.domain.units import numbered
 from promptpotter.infrastructure.store.account_spend import spent_off_line
 from promptpotter.infrastructure.store.campaign_store import CampaignWalk
 from promptpotter.infrastructure.store.stores import Stores
@@ -326,7 +327,7 @@ def pair_guard(
             asked = [m.test_questions for m in members]
             shared = set(asked[0]).intersection(*asked)
             n = len({question for held in asked for key, question in held.items() if key not in shared})
-            apart = f"{_versions(members)}their test sets differ by {n} question{'s' * (n != 1)}."
+            apart = f"{_versions(members)}their test sets differ by {numbered(n, 'question')}."
             sentence += f" {apart.capitalize()}"
     elif members and record is not None and not uncontrolled_on:
         state = GuardState.CONTROLLED
