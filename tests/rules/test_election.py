@@ -128,7 +128,7 @@ def test_a_ranking_crowns_its_best_arm_only_strictly_above_the_incumbent() -> No
     # (case, whether the incumbent stands, each one's fitness by cell, the arm that leads, the arm crowned)
     table: list[tuple[str, bool, dict[ArmKey, list[float]], ArmKey | None, ArmKey | None]] = [
         ("the first walked holds a tie at the top", True, {inc: [0.0] * 4, a: whole, b: whole}, a, a),
-        ("a tie with the incumbent never advances", True, {inc: whole, a: whole}, a, None),
+        ("a tie with the incumbent never wins where no goal names a price", True, {inc: whole, a: whole}, a, None),
         ("an incumbent no cell reads holds", True, {inc: [], a: whole}, a, None),
         ("an incumbent replaced bars no one", False, {inc: [1.0] * 4, a: whole}, a, a),
         ("an arm short of a ranked cell is unread", True, {inc: [0.0] * 4, a: short, b: whole}, b, b),

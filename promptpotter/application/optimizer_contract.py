@@ -933,7 +933,7 @@ class RankedWinner(Replayed, kind="ranked_winner"):
             return chosen(leads, self.goal, self.taken, ranks="ranking")
         tied = None if self.goal is None else self.goal.model_copy(update={"more_right": None})
         out = chosen(leads, tied, self.taken, ranks="ranking")
-        return out._replace(crowned=self.incumbent is None and out.leading is not None)
+        return out._replace(crowned=self.incumbent is None and out.leading is not None, refused={})
 
     def replay(self, ctx: ReplayContext) -> ArmKey | None:
         rd = ctx.round_data

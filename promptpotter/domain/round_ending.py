@@ -160,15 +160,17 @@ def chosen(
     cells: Mapping[ArmKey, float] | None = None,
 ) -> Chosen:
     """THE rule which prompt wins, over each arm's lead in right answers on the prompt in hand (*leads*, in walk
-    order). An arm is worth its lead less what *goal* charges each doubling of what it takes; the most worth leads,
-    then the cheaper (or faster), then the wider read. It is crowned where lead and worth are above 0 (and *passes*
-    holds), and the line may step onto it where neither is below. A goal without `more_right` charges nothing."""
+    order). As right is a lead of exactly 0: the same share right on the rows both answered. An arm is worth its lead
+    less what *goal* charges each doubling of what it takes, nothing without `more_right`; the most worth leads, then
+    the cheaper (or faster), then the wider read. One that got no fewer right is crowned where it is worth more than
+    the prompt in hand, or as much and cheaper (and *passes* holds), refused where it is worth less, or as much and
+    dearer; the line may step onto one not refused. What no backend reported decides nothing."""
     per_doubling = 0.0 if goal is None or goal.more_right is None else goal.more_right / 100
-    # What no backend reported loses each tie and, under a number, is worth nothing.
-    more = {key: taken[key].doublings if key in taken else math.inf for key in leads}
+    more = {key: taken[key].doublings if goal is not None and key in taken else 0.0 for key in leads}
     worth = {key: lead - per_doubling * more[key] if per_doubling else lead for key, lead in leads.items()}
-    crown = {key: lead > 0 and worth[key] > 0 and (passes is None or passes[key]) for key, lead in leads.items()}
-    stands = {key: lead >= 0 and worth[key] >= 0 for key, lead in leads.items()}
+    over = {key: (worth[key], -more[key]) for key in leads}
+    crown = {key: lead >= 0 and over[key] > (0, 0) and (passes is None or passes[key]) for key, lead in leads.items()}
+    stands = {key: lead >= 0 and over[key] >= (0, 0) for key, lead in leads.items()}
     by: dict[ChoiceRule, Mapping[ArmKey, float]] = {}
     if per_doubling or passes is not None:
         by["crown"] = crown
@@ -181,10 +183,9 @@ def chosen(
         by["cells"] = cells
     leading, behind = foremost(leads, by)
     refused = {
-        key: ("more right, but " if lead > 0 else "no more right, and ")
-        + (f"too dear: {taken[key].said(goal.then)}" if key in taken else f"its {goal.then} is not known")
+        key: f"{'more right, but' if lead > 0 else 'no more right, and'} too dear: {taken[key].said(goal.then)}"
         for key, lead in leads.items()
-        if goal is not None and per_doubling and lead >= 0 and (worth[key] < 0 or worth[key] == 0 < lead)
+        if goal is not None and lead >= 0 and not stands[key]
     }
     if leading is None:
         return Chosen(None, False, False, behind, refused)
@@ -276,8 +277,8 @@ ROUND_ADVANCE_INFO: Worded[RoundAdvance, Wording] = Worded(
         RoundAdvance.HELD: Wording("held", "No arm was promoted, and the line stands on its parent."),
         RoundAdvance.TOO_DEAR: Wording(
             "too dear",
-            "An arm got no fewer right, and what it takes, or that this is not known, ruled it out under the run's "
-            "goal: the line stands on its parent.",
+            "An arm got no fewer right, and what it takes ruled it out under the run's goal: the line stands on its "
+            "parent.",
         ),
         RoundAdvance.UNREAD: Wording(
             "unread",

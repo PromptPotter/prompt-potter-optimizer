@@ -62,11 +62,16 @@ and the run's `goal` names the one thing that counts next, `then`: the price, or
 - An arm is worth `lead − n/100 · log2(factor)`: *n* is the goal's `more_right`, 0 where none is stated, and
   *factor* what the arm takes over what the prompt in hand takes, on the rows both answered (`RunGoal.taken`).
 - The arm worth the most leads; of two level, the cheaper (or faster); level again, the one read on more cells, then the first walked.
-- It is crowned where its lead and its worth are above 0, and the line steps onto it only where neither is below.
-  One that got no fewer right and is ruled out by what it takes is `Election.refused`, in words; a round held over
-  one closes `TOO_DEAR`, which counts as a round without progress as any held round does, and no layer re-elects it.
-- An amount no backend reported loses each tie and, under a number, crowns nobody. A price of 0 beside any other is
-  worth more than every lead over 0, and any price beside 0 less. A time under the answer time counts as that time.
+- **As right** is a lead of exactly 0: the same share right on the rows both answered, never a difference too small
+  to separate. An arm with no fewer right is crowned where it is worth more than the prompt in hand, or as much and
+  cheaper (or faster): as right and cheaper wins. Worth less, or as much and dearer, it is `Election.refused`, in
+  words, and the line does not step onto it; a round held over one closes `TOO_DEAR`, which counts as a round
+  without progress as any held round does, and no layer re-elects it.
+- A crown won as right gains no right answer, so its reading does not separate (`RoundAdvance.NOT_SEPARATED`) and
+  the count of rounds without a gain goes on.
+- An amount no backend reported decides nothing: the arm counts as taking what the prompt in hand does. A price of 0
+  beside any other wins from as right on, and any price beside 0 loses to it under a number. A time under the answer
+  time counts as that time.
 - With no prompt in hand (capo's first round) what they take speaks between equals alone. An L4 outer run asks none.
 
 The election files the goal and each arm's amounts, so a replay decides from what was filed. What stays an

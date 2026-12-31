@@ -135,15 +135,15 @@ async def origin_gate(ctx: RoundContext, result: Round, cut: StopLoop | None) ->
 
 
 def _refuse_unweighed(session: Session, goal: RunGoal, start: CellSheet) -> None:
-    """A goal's `more_right` on a backend none of whose answers to the *start* say what it counts: every round would
-    crown no one (`round_ending.py::chosen`), so none is paid for."""
+    """A goal's `more_right` on a backend none of whose answers to the *start* say what it counts: the number would
+    decide nothing in any round (`round_ending.py::chosen`), so none is paid for."""
     connector = session.backend_client.connector
     if goal.more_right is None or connector.self_optimization or not any(map(start.scored, start)):
         return
     if goal.taken(start, start) is None:
         instead = " or counts time (`config.goal.then=time`)" if goal.then == "price" else ""
         said = f"weighs right answers against their {goal.then}, and {connector.name} reported none on the start"
-        said += ": no round could crown a prompt, so none was paid for. Start a campaign that leaves the number out"
+        said += ": the number would decide nothing, so no round was paid for. Start a campaign that leaves it out"
         raise OperatorInputError(f"`config.goal.more_right` {said}{instead}.", code="campaign_config_invalid")
 
 
