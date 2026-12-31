@@ -818,8 +818,10 @@ def no_row_a_writer_read_is_asked(leg: ServedLeg) -> Iterator[str]:
     for cycle in leg.cycles:
         cut = next(line for line in reversed(cycle.chain) if line["record_type"] == "bank_partition")
         named += len(shown := set(cut["shown_ids"]))
-        asked: dict[int, int] = {}
-        for line in cycle.chain:
+        parents = cycle.chain[: len(cycle.chain) - len(cycle.own)]
+        # A fork's writer reads all its parents asked, the round it was cut from included.
+        asked = {line["position"]: -1 for line in parents if line["record_type"] == "sample_scored" and line["round"]}
+        for line in cycle.own:
             if line["record_type"] != "sample_scored":
                 continue
             n, row, role = line["round"] or 0, line["position"], line["role"]
@@ -942,8 +944,8 @@ def a_refused_host_is_passed_and_books_nothing(leg: ServedLeg) -> Iterator[str]:
 
 def a_bill_never_passes_its_limit(leg: ServedLeg) -> Iterator[str]:
     """The loss: money spent past the limit its operator set. What a campaign's sends billed, a part at no known price
-    at its hold's bound, is at most the dollar cap its last stop filed. `CAPPED_AT_START`'s stops it before round 1,
-    `CAPPED_AS_WRITTEN`'s in round 1 between the writer's reply and its race."""
+    at its hold's bound, is at most the dollar cap its last stop filed. `CAPPED_AT_START`'s stops it before any round
+    sends, `CAPPED_AS_WRITTEN`'s between the writer's reply and its race."""
     book = leg.logs[leg.stores.charges.path]
     billed: defaultdict[str, list[float | None]] = defaultdict(list)
     for line in book:
@@ -966,14 +968,11 @@ def a_bill_never_passes_its_limit(leg: ServedLeg) -> Iterator[str]:
             yield f"{campaign} billed ${spent} under a cap of ${cap}"
     if (name := leg.workspace.name) not in (CAPPED_AT_START, CAPPED_AS_WRITTEN):
         return
-    last = [(reason, n) for _, reason, n, _ in stops(leg.ledger)][-1:]
-    if last != [(StopReason.SPEND_BUDGET, int(name == CAPPED_AS_WRITTEN))]:
-        yield f"its cap stopped it on {last} (reason, round)"
-    if name == CAPPED_AS_WRITTEN:
-        wrote = sum(line["record_type"] == "token_usage" and line["node"] == WRITER for line in leg.ledger)
-        raced = sum(line["record_type"] == "sample_scored" and line["role"] in RACED for line in leg.ledger)
-        if not wrote or raced:
-            yield f"its cap fell on {wrote} writer's replies and {raced} raced cells, not between them"
+    last = [reason for _, reason, _, _ in stops(leg.ledger)][-1:]
+    sent = [line for line in leg.ledger if line["record_type"] == "token_usage" and line["round"]]
+    wrote, raced = any(line["node"] == WRITER for line in sent), any(line["role"] in RACED for line in sent)
+    if last != [StopReason.SPEND_BUDGET] or raced or (not wrote if name == CAPPED_AS_WRITTEN else sent):
+        yield f"its cap stopped it on {last}, {len(sent)} sends into its rounds (written: {wrote}, raced: {raced})"
 
 
 def a_bill_is_what_its_world_answered(leg: ServedLeg) -> Iterator[str]:

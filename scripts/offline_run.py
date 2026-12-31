@@ -234,8 +234,9 @@ GOAL = RunGoal(right=1.0, then="price", within_usd=2 * PRICED_USD)
 # The hosts that refuse on a *refusing* leg, the first of the optimizer's route and of the cells', which is laid a second.
 REFUSING = frozenset({"primalabs", "coreweave"})
 CELL_MODEL, CELL_ROUTE = "openai/gpt-oss-20b", ["coreweave", "modelrun"]
-# The limits that stop a run early: one its start spends, and one lowered as its writer replies.
-CAPPED_AT_START, START_USD = "capped-at-start", 0.05
+# The limits that stop a run early: one its start and its test's set-aside leave less of than round 1's first call may
+# cost, so the send's own door refuses it; and one lowered as its writer replies.
+CAPPED_AT_START, START_USD = "capped-at-start", 0.071
 CAPPED_AS_WRITTEN = "capped-as-written"
 CAPPED = "capped"
 UNPRICED = "unpriced"

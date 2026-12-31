@@ -34,7 +34,7 @@ A fact in `tests/journeys/` judges what a leg filed; the leg's own process fails
 | `potter/rebased/` | a line forking at every L2 (`scripts/offline_run.py::run_rebasing`): the forks share one budget, L2's steer reaches L1, a dropped arm is shown |
 | `potter/gate-lost/` | a launch killed with its ledger open at round 1's arms gate, then resumed: no closed round is entered again |
 | `potter/capped/`, `capped-unmeasured/` | the cap lowered with calls out: the search stops past it by at most its last admission's bills; and the same where cells report no cost, so each bill is a floor |
-| `potter/capped-at-start/`, `capped-as-written/` | a cap its start spends, so no round opens; and one lowered as the writer replies, so its reply is never raced |
+| `potter/capped-at-start/`, `capped-as-written/` | a cap its start leaves too little of for a round's first call, so no round sends; and one lowered as the writer replies, so its reply is never raced |
 | `potter/unpriced/` | sends that report tokens and no cost: each priced at its host's listed row, never billed; and the shipped `bench_trigger: manual`: the final test its ending offers is pressed past it and bills the price it said (`scripts/offline_run.py::offer_pressed`) |
 | `potter/upgraded/` | a home the last released engine wrote (`scripts/offline_run.py::RELEASED`), which this tree lands: each run it cannot read is set aside whole and listed, every file of it and of the accounts byte for byte; and a campaign of its own, whose routes' first hosts refuse every send (`scripts/offline_run.py::REFUSING`) |
 | `nested/l4/` | the L4 fixture (`promptpotter-self/smoke`) in a copy of potter's straight root: an outer campaign whose every cell runs an inner one. Its inner half is the estimator key's corpus |
