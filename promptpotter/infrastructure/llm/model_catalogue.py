@@ -32,9 +32,6 @@ class Profile(FrozenModel):
     refuses_efforts: frozenset[str] = frozenset()
     # Never subtracted, only reported. `None` is unprobed; `frozenset()` is probed, all distinct.
     indistinct_efforts: frozenset[str] | None = None
-    # The hosts a gateway answers it on at each seat, and no other: hosts of one model disagree systematically. A task
-    # sends one prompt over row after row, so its cheapest host is the one that sells repeated text cheap.
-    default_route: dict[MenuSeat, tuple[str, ...]] = Field(default_factory=dict)
 
 
 class Accepts(FrozenModel):

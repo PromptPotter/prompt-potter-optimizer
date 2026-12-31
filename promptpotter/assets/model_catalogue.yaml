@@ -33,32 +33,18 @@ menu:
 models:
   deepseek/deepseek-v4-flash:
     profile: {min_max_tokens: 8000}
-  # Thinks at `high` unless told not to. DekaLLM, Pareto Inference and Baidu, no hosts of it here, write
-  # a reply form's list to the token cap and never close it (Baidu 16 of 90 replies, PrimaLabs 0 of 1,204).
+  # Thinks at `high` unless told not to.
   deepseek/deepseek-v4.1-flash-1214:
-    # Twelve finished prompts of 1,900 tokens over 1,200 rows, 2026-12-31, right in 100 and USD per 1,000 answers:
-    # ModelRun 86.5 for 0.013, PrimaLabs 86.0 for 0.041, whose repeated text costs nearly as much as new.
-    profile: {default_route: {task: [modelrun, primalabs], optimizer: [primalabs, modelrun]}}
     accepts: {reasoning_efforts: [none, low, high]}
-  # DigitalOcean (the `:nitro` pick) answers half of an L4 outer `l1_generate` with a schema skeleton.
   # HTTP 400 at `none`.
   minimax/minimax-m3.1-flash:
-    profile: {refuses_efforts: [none], default_route: {task: [together], optimizer: [together]}}
+    profile: {refuses_efforts: [none]}
   openai/gpt-6-luna:
-    profile: {min_max_tokens: 8000, default_route: {task: [openai], optimizer: [openai]}}
+    profile: {min_max_tokens: 8000}
   openai/gpt-oss-20b:
-    profile:
-      min_max_tokens: 8000
-      refuses_efforts: [none]
-      indistinct_efforts: []
-      default_route: {task: [coreweave], optimizer: [coreweave]}
-  # On the same 480 questions CoreWeave costs a seventh of Cerebras, 1.9 s an answer against 3.1 s, right on 2.7 points fewer (error 1.3).
+    profile: {min_max_tokens: 8000, refuses_efforts: [none], indistinct_efforts: []}
   openai/gpt-oss-120b:
-    profile:
-      min_max_tokens: 8000
-      refuses_efforts: [none]
-      indistinct_efforts: []
-      default_route: {task: [coreweave], optimizer: [coreweave]}
+    profile: {min_max_tokens: 8000, refuses_efforts: [none], indistinct_efforts: []}
   # HTTP 400 at `none`.
   z-ai/glm-5.3-flash:
     profile: {refuses_efforts: [none]}

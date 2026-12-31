@@ -12,12 +12,10 @@ from promptpotter.application.scoring.formula.matchers import reply_form
 from promptpotter.domain.arms import PointContext
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.opt_search_point import Locus, NodePrompt, OptSearchPoint
-from promptpotter.domain.pipeline_overlay import normalize_model_id
-from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
+from promptpotter.domain.pipeline_params import NodeCall
 from promptpotter.domain.pipeline_schema import NodeKind, NodePromptInfo, PipelineNode, PipelineSchema
 from promptpotter.domain.search_point import TaskDecomposition
 from promptpotter.infrastructure.llm.base import ChatRequest
-from promptpotter.infrastructure.llm.registry import default_routes
 from promptpotter.infrastructure.llm.reuse_cache import hash_call
 from promptpotter.shared.hashing import dataset_hash
 from rules.identity_values import _L1
@@ -55,26 +53,6 @@ def _second_node_keys() -> tuple[str, str]:
     return _filed_under(chain, two).config_key, _filed_under(chain, second).config_key
 
 
-def _routed_key(cfg: dict[str, Any]) -> str:
-    routed = pipeline_schema(
-        [
-            PipelineNode(
-                name="llm_only",
-                kind=NodeKind.LLM,
-                current_config=NodeCall(model=cfg["model"]),
-                prompt_info=PROMPT_INFO,
-                tunes_llm=True,
-            )
-        ],
-        default_routes=default_routes(fact_root().home, "task"),
-    )
-    params = {"pipeline_params": PipelineParams().with_nodes({"llm_only": cfg})}
-    key: str = _filed_under(
-        routed, configured(fact_root().home, prompted("llm_only", instruction="x").model_copy(update=params), routed)
-    ).config_key
-    return key
-
-
 def test_what_moves_a_cells_archive_key() -> None:
     # The form is spliced at render: one individual under two fitness parts is two cells, never one under two forms.
     chain = pipeline_schema([PipelineNode(name="llm_only", kind=NodeKind.LLM, prompt_info=PROMPT_INFO, tunes_llm=True)])
@@ -94,28 +72,8 @@ def test_what_moves_a_cells_archive_key() -> None:
         ("two fitness parts' forms", forms[0].config_key, forms[1].config_key, True),
         ("two fitness parts", evaluator_ids[0], evaluator_ids[1], True),
         ("reasoning OFF against the omitted rung", asked(reasoning_effort="none"), asked(), True),
+        ("a named host", asked(route_order=["Elsewhere"]), asked(), True),
         ("a bank's question", banks[0], banks[1], True),
     ]
-    routes = default_routes(fact_root().home, "task")
-    for model in ("openai/gpt-oss-120b", "openai/gpt-oss-20b:nitro"):
-        gateway = next(name for name, pins in routes.items() if normalize_model_id(model) in pins)
-        routing = {"provider": gateway, "model": model}
-        pin = routes[gateway][normalize_model_id(model)]
-        rows.append(
-            (
-                f"{model} unpinned, against its pin",
-                _routed_key(routing),
-                _routed_key({**routing, "route_order": pin}),
-                False,
-            )
-        )
-        rows.append(
-            (
-                f"{model} on another host",
-                _routed_key(routing),
-                _routed_key({**routing, "route_order": ["Elsewhere"]}),
-                True,
-            )
-        )
     for what, one, other, moves in rows:
         assert (one != other) is moves, f"{what}: {'one key filed two cells' if moves else 'the key moved'}"

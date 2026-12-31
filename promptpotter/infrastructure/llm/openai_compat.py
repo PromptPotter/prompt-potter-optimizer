@@ -34,7 +34,7 @@ from promptpotter.infrastructure.llm.base import (
 )
 from promptpotter.infrastructure.llm.json_parse import failed_generation, parse_response_content
 from promptpotter.infrastructure.llm.model_catalogue import model_row
-from promptpotter.infrastructure.llm.pricing import PriceTier, RateCeiling
+from promptpotter.infrastructure.llm.pricing import SLOW_BELOW_TPS, RateCeiling
 from promptpotter.infrastructure.llm.send_failure import FailedSendError, failed_send
 from promptpotter.infrastructure.llm.send_pacing import (
     Backpressure,
@@ -199,19 +199,17 @@ class ProviderSpec:
 
 
 def gateway_body(
-    spec: ProviderSpec, *, route_order: Sequence[str] | None, reasoning_effort: str | None, max_price: PriceTier | None
+    spec: ProviderSpec, *, model: str, route_order: Sequence[str] | None, reasoning_effort: str | None
 ) -> dict[str, Any] | None:
-    """A route names the hosts that may answer, and no other steps in for them; ``max_price`` caps what any may ask."""
+    """A route names the hosts that may answer, and no other steps in for them; a *model*'s variant (`:nitro`) is a
+    person's own choice of host; with neither, the cheapest host answers, a slow one last."""
     if not spec.gateway:
         return None
     body: dict[str, Any] = {}
-    route: dict[str, Any] = {}
-    if max_price is not None:
-        route["max_price"] = {"prompt": max_price.input * 1_000_000, "completion": max_price.output * 1_000_000}
     if route_order:
-        route |= {"order": list(route_order), "allow_fallbacks": False}
-    if route:
-        body["provider"] = route
+        body["provider"] = {"order": list(route_order), "allow_fallbacks": False}
+    elif ":" not in model:
+        body["provider"] = {"sort": "price", "preferred_min_throughput": SLOW_BELOW_TPS}
     # The gateway's spelling: a third party's sender drops the top-level field for unlisted models.
     if (effort := sent_effort(reasoning_effort)) is not None:
         body["reasoning"] = {"effort": effort}
@@ -296,8 +294,16 @@ def _llm_response(landed: _ParsedReply, provider_name: str) -> LLMResponse:
 _LISTED_AS = {"response_format": "structured_outputs"}
 
 
-def sent_request(spec: ProviderSpec, request: ChatRequest, ceiling: RateCeiling | None) -> SentRequest:
-    """*request* exactly as *spec*'s wire is sent it."""
+def _asked(body: dict[str, Any]) -> frozenset[str]:
+    """The settings a host must take to answer *body* as sent."""
+    said = body.keys() - {"model", "messages", "provider", "session_id"}
+    return frozenset(_LISTED_AS.get(key, key) for key in said)
+
+
+def sent_request(
+    spec: ProviderSpec, request: ChatRequest, listed: RateCeiling | None
+) -> tuple[SentRequest, RateCeiling | None]:
+    """*request* exactly as *spec*'s wire is sent it, and what its body leaves of *listed*, its route's ceiling."""
     seed, top_p = request.seed, request.top_p
     request_params: dict[str, Any] = {"model": request.model, "messages": _wire_messages(request.messages)}
     if request.temperature is not None:
@@ -307,10 +313,7 @@ def sent_request(spec: ProviderSpec, request: ChatRequest, ceiling: RateCeiling 
     if request.max_tokens is not None:
         request_params[spec.max_tokens_key] = request.max_tokens
     body = gateway_body(
-        spec,
-        route_order=request.route_order,
-        reasoning_effort=request.reasoning_effort,
-        max_price=None if ceiling is None else ceiling.dearest(),
+        spec, model=request.model, route_order=request.route_order, reasoning_effort=request.reasoning_effort
     )
     # Top-level only off a gateway, and omitted when unset: a provider must never see a null.
     if body is None and request.reasoning_effort is not None:
@@ -329,16 +332,22 @@ def sent_request(spec: ProviderSpec, request: ChatRequest, ceiling: RateCeiling 
             "type": "json_schema",
             "json_schema": {"name": request.response_model.__name__, "schema": request.wire_schema, "strict": True},
         }
-    # A host that would drop a setting unsaid is passed over, where another takes them all: a model whose every host
-    # lacks one (a temperature, a strict schema) would have none left to answer.
-    asked = {_LISTED_AS.get(key, key) for key in request_params} - {"model", "messages", "provider", "session_id"}
-    if body is not None and ceiling is not None and any(asked <= takes for takes in ceiling.takes):
-        request_params["provider"]["require_parameters"] = True
-    return SentRequest(address=f"{spec.base_url}/chat/completions", key_variable=spec.api_key_attr, body=request_params)
+    if body is not None and listed is not None:
+        asked, route = _asked(request_params), request_params.setdefault("provider", {})
+        if "sort" in route:
+            listed = listed.near_cheapest(asked)
+        most = listed.max_price()
+        route["max_price"] = {"prompt": most.input * 1_000_000, "completion": most.output * 1_000_000}
+        # A host that would drop a setting unsaid is passed over, where another takes them all: a model whose every
+        # host lacks one (a temperature, a strict schema) would have none left to answer.
+        if any(asked <= host.takes for host in listed.hosts):
+            route["require_parameters"] = True
+    address = f"{spec.base_url}/chat/completions"
+    return SentRequest(address=address, key_variable=spec.api_key_attr, body=request_params), listed
 
 
-async def _sent_ceiling(home: Path, provider: str, request: ChatRequest) -> RateCeiling | None:
-    """What *request*'s send is priced at most: the dearest host that may answer it."""
+async def _listed_ceiling(home: Path, provider: str, request: ChatRequest) -> RateCeiling | None:
+    """The dearest host of *request*'s route."""
     return await hold_ceiling(home, request.model, provider, hosts=tuple(request.route_order or ()) or None)
 
 
@@ -351,8 +360,7 @@ def _sent_bound(spec: ProviderSpec, sent: SentRequest, ceiling: RateCeiling | No
 async def request_bound(home: Path, spec: ProviderSpec, provider: str, request: ChatRequest) -> SendBound:
     """THE bound of one send of *request*, unsent and keyless: its body as `_chat` builds it, held as its door
     holds it."""
-    ceiling = await _sent_ceiling(home, provider, request)
-    return _sent_bound(spec, sent_request(spec, request, ceiling), ceiling)
+    return _sent_bound(spec, *sent_request(spec, request, await _listed_ceiling(home, provider, request)))
 
 
 def continuation(home: Path, request: ChatRequest, reply: ChatReply) -> ChatRequest | None:
@@ -519,15 +527,15 @@ class OpenAICompatibleClient:
 
     async def _chat(self, request: ChatRequest, label: CallLabel) -> LLMResponse:
         # One read per call: the price its body caps a host at is the one each send is admitted on.
-        ceiling = await _sent_ceiling(self._home, self._provider, request)
-        sent = sent_request(self._spec, request, ceiling)
+        listed = await _listed_ceiling(self._home, self._provider, request)
+        sent, ceiling = sent_request(self._spec, request, listed)
         response, content, validation_err, parsed, booked = await self._one_attempt(
             sent, request.response_model, label, ceiling
         )
         if validation_err is None:
             landed = _ParsedReply(response, content, parsed, booked)
             if (rest := continuation(self._home, request, response)) is not None:
-                landed = await self._continued(landed, sent_request(self._spec, rest, ceiling), label, ceiling)
+                landed = await self._continued(landed, *sent_request(self._spec, rest, listed), label)
             return _llm_response(landed, self._provider_name)
         assert request.response_model is not None  # only a model's validation fails a reply
         landed = await self._climb_retry_ladder(
@@ -536,7 +544,7 @@ class OpenAICompatibleClient:
         return _llm_response(landed, self._provider_name)
 
     async def _continued(
-        self, cut: _ParsedReply, rest: SentRequest, label: CallLabel, ceiling: RateCeiling | None
+        self, cut: _ParsedReply, rest: SentRequest, ceiling: RateCeiling | None, label: CallLabel
     ) -> _ParsedReply:
         """*cut* finished by its one more send: that reply's text and stop, the cut one's thinking kept, both billed."""
         response, content, _, parsed, booked = await self._one_attempt(rest, None, label, ceiling)
@@ -597,6 +605,12 @@ class OpenAICompatibleClient:
         reask = dict(sent.body)
         if (pinned_seed := reask.get("seed")) is not None:
             reask["seed"] = pinned_seed + 1
+        # A session stays on the host that answered it, which would cut the reply again: that host is left out, where
+        # another takes the call.
+        hosts = () if ceiling is None else ceiling.hosts
+        failed_at = [host.tag for host in hosts if host.name == response.served_by]
+        if failed_at and any(host.name != response.served_by and _asked(reask) <= host.takes for host in hosts):
+            reask["provider"] = {**reask["provider"], "ignore": failed_at}
         ladder = (
             [(RETRY_CLEAN_REASK, reask)] if clean_reask else [(RETRY_SCHEMA_REPAIR, repair), (RETRY_CLEAN_REASK, reask)]
         )

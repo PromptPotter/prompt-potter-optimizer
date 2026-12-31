@@ -61,7 +61,6 @@ from promptpotter.domain.pipeline_manifest import (
     prompt_edits,
     prompt_key,
 )
-from promptpotter.domain.pipeline_overlay import pinned_route
 from promptpotter.domain.pipeline_params import CALL_CONFIG_KEYS, NodeCall, lay_nodes, node_config_path, resolved_key
 from promptpotter.domain.pipeline_parsing import parse_manifest
 from promptpotter.domain.pipeline_schema import (
@@ -84,7 +83,7 @@ from promptpotter.domain.scoring import ScoringFormulaError
 from promptpotter.domain.strict_model import StrictModel
 from promptpotter.domain.treatment import Treatment
 from promptpotter.infrastructure.llm.capabilities import resolve_menu
-from promptpotter.infrastructure.llm.registry import default_routes, menu
+from promptpotter.infrastructure.llm.registry import menu
 from promptpotter.infrastructure.store.dataset_access import shipped_defaults
 from promptpotter.infrastructure.store.io import Signature, file_sig, read_yaml
 from promptpotter.infrastructure.store.root import Root
@@ -627,7 +626,7 @@ class ManifestSelection:
     def declared_node_configs(self) -> list[tuple[str, NodeCall]]:
         """Every llm node a run DECLARES beside its pipeline, off the `default` chain too, or an
         escalation node escapes."""
-        return [*self.node_configs.items(), (CHECKIN_NODE, checkin_call(self.root))]
+        return [*self.node_configs.items(), (CHECKIN_NODE, checkin_manifest(self.root).config)]
 
     @property
     def proposer(self) -> str:
@@ -1190,24 +1189,20 @@ def _chosen(choice: OptimizationConfig, root: Root) -> ManifestSelection:
     stamped = tuple((path, file_sig(path)) for path in manifest_files(root))
     laid = _select(root, name, stamped, choice.call_target, overlay, choice.arm_gate, offered)
     floors, clamp = _effort_floors(root.home, laid.schema), choice.determinism
-    calls = {n: finished_call(root.home, c, floor=floors.get(n), clamp=clamp) for n, c in laid.node_configs.items()}
+    calls = {n: finished_call(c, floor=floors.get(n), clamp=clamp) for n, c in laid.node_configs.items()}
     # What a model refuses of a call is the mint's to ask (`preflight.py::call_refusal`): a card that moved closes no
     # campaign to its readers.
     return replace(laid, node_configs=calls)
 
 
-def finished_call(
-    home: Path, call: NodeCall, *, floor: str | None = None, clamp: DeterminismClamp | None = None
-) -> NodeCall:
-    """*call* as sent, less its draw's seed: the *floor* of a model it names no level of, its gateway's default hosts
-    where it names none, then the *clamp*, which beats every layer."""
-    provider, model = call.answered_by()
+def finished_call(call: NodeCall, *, floor: str | None, clamp: DeterminismClamp | None) -> NodeCall:
+    """*call* as sent, less its draw's seed: the *floor* of a model it names no level of, then the *clamp*, which beats
+    every layer."""
     laid: dict[str, object] = {} if floor is None else {"reasoning_effort": floor}
-    if route := pinned_route(model, call.route_order, provider, default_routes(home, "optimizer")):
-        laid["route_order"] = route
     if clamp is not None:
         # A route names one model's hosts: it pins only a call to the model it keys.
-        pinned = {"temperature": clamp.temperature, "route_order": (clamp.route_order or {}).get(model)}
+        route = (clamp.route_order or {}).get(call.answered_by()[1])
+        pinned = {"temperature": clamp.temperature, "route_order": route}
         laid |= {key: value for key, value in pinned.items() if value not in (None, [])}
     return call.model_copy(update=laid)
 
@@ -1268,10 +1263,6 @@ def _checkin_file(root: Root) -> Path:
 def checkin_manifest(root: Root) -> CheckinPipelineManifest:
     path = _checkin_file(root)
     return _checkin_at(path, file_sig(path))
-
-
-def checkin_call(root: Root) -> NodeCall:
-    return finished_call(root.home, checkin_manifest(root).config)
 
 
 def checkin_template(root: Root) -> OptimizerPromptTemplate:

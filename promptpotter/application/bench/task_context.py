@@ -7,7 +7,7 @@ from pydantic import Field, ValidationInfo, create_model, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
 from promptpotter.application.bench.llm_call import LLMCallContext, answer, call_bound
-from promptpotter.application.optimizer_manifest import checkin_call, checkin_template, seat_place
+from promptpotter.application.optimizer_manifest import checkin_manifest, checkin_template, seat_place
 from promptpotter.domain.money_admit import CallAsk
 from promptpotter.domain.optimizer_template import FILED, PROMPT_FIELDS, FilledPrompt, OptimizerResponseModel
 from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
@@ -153,7 +153,7 @@ async def run_checkin(asked: Consultation, stores: Stores) -> tuple[CheckinOutpu
 def checkin_call_context(stores: Stores) -> LLMCallContext:
     return LLMCallContext(
         node=CHECKIN_NODE,
-        config=checkin_call(stores.root),
+        config=checkin_manifest(stores.root).config,
         template=checkin_template(stores.root),
         round_num=0,
         cache=stores.optimizer_reuse,
