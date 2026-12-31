@@ -450,6 +450,11 @@ def _asker() -> str:
     return "" if asking is None else inner_cell(*asking)
 
 
+def _writing_draw(generation: int, i: int) -> tuple[str, random.Random]:
+    """A writer's variant by its marker, and the draw its words come off (`_variant`)."""
+    return f"g{generation}v{i}", random.Random(f"{WRITER}:{generation}:{i}")
+
+
 def _written(generation: int, i: int, prompt: str) -> str:
     """The writer's reply in its tags: the whole instruction and the change it says it makes. *generation* is its
     round from 0: the `SKILL` trajectory is keyed on it."""
@@ -457,8 +462,8 @@ def _written(generation: int, i: int, prompt: str) -> str:
     # drops them for one nothing fills, so its arm is refused before its walk (`children.py::placeholder_failures`).
     replaced = found[1] if (found := REPLACED.search(prompt)) else ""
     kept = ["{{premises}}"] if (generation, i) == (2, 1) else dict.fromkeys(PLACEHOLDER.findall(replaced))
-    rng = random.Random(f"{WRITER}:{generation}:{i}")
-    said_new = _variant(f"g{generation}v{i}", rng)
+    tag, rng = _writing_draw(generation, i)
+    said_new = _variant(tag, rng)
     # A long instruction stays long, half of it or more: an L4 outer's length budget refuses one cut to a sentence.
     long = rng.choices(WORDS, k=max(len(replaced) // 2 - len(said_new), 0) // 5)
     instruction = " ".join([said_new, *long, *kept])
@@ -475,12 +480,16 @@ class ByCallIdentity:
     its prompt names or the seed it sends), never who asked, how often, in what order or in what words, so
     two askers of one request read one reply, as off a bank. Each request is kept in *capture* (none: kept
     nowhere). *rebasing*, L2 answers a fork alone where one is offered (`_fork`), else steers L1, and
-    every replan proposes a fork beside its plan."""
+    every replan proposes a fork beside its plan. *cutting*, the writer thinks to its cap and says nothing, until its
+    request shows it its own notes (kept beside the answer they cut)."""
 
-    def __init__(self, capture: Path | None, templates: Mapping[str, Asked], *, rebasing: bool = False) -> None:
+    def __init__(
+        self, capture: Path | None, templates: Mapping[str, Asked], *, rebasing: bool = False, cutting: bool = False
+    ) -> None:
         self.capture = capture
         self.templates = templates
         self.rebasing = rebasing
+        self.cutting = cutting
         self.prefixes = {node: asked.template.split("{{")[0] for node, asked in templates.items()}
         # A structured call's node, by the reply model its member declares: its wire names that model alone,
         # and an L4 cell's inner campaign sends under a manifest this run's templates do not hold.
@@ -522,14 +531,22 @@ class ByCallIdentity:
         key = f"{node}_{asker and f'{asker}.'}{call}"
         attempt = self.sends[key]
         self.sends[key] += 1
-        said: Said = completion(content, model=body["model"], id=f"offline-{node}-{call}")
+        notes = f"offline notes of {key}" if writes and self.cutting else ""
+        kept: dict[str, Any] = {}
+        if notes and notes not in prompt:
+            content, kept = "", {"notes": notes}
+        said = completion(
+            content, model=body["model"], id=f"offline-{node}-{call}", finish_reason="length" if kept else "stop"
+        )
+        if kept:
+            said["choices"][0]["message"]["reasoning"] = notes
         sent = f"{key}{f'~{attempt}' if attempt else ''}.json"
         if asker:
             self.inner.add(sent)
         if self.capture is None:
             return said
         (self.capture / sent).write_text(
-            json.dumps({"request": body, "response": content}, indent=1, sort_keys=True, ensure_ascii=False),
+            json.dumps({"request": body, "response": content} | kept, indent=1, sort_keys=True, ensure_ascii=False),
             encoding="utf-8",
             # Its bytes are the request's hash in a behaviour key: one platform's newline.
             newline="\n",
@@ -658,7 +675,8 @@ class FakeBackend:
     for the cells the `direct` connector sends it (`direct`, its faults filed under `LLM_WIRE`). *faults* answer
     a path's requests, in order, before the backend does; *hardness* moves each row's `k` by its
     own draw, so the δ ruler spans the rows and θ holds a level. *cell_usd* is the cost each cell
-    reports, so a declared budget cuts a round (0.0 prices nothing)."""
+    reports, so a declared budget cuts a round (0.0 prices nothing); *priced*, that times what its prompt's marker
+    costs (`PRICE`), and a `TWINS` marker answers every row as the one it names."""
 
     AT = "127.0.0.1:8000"
     URL = f"http://{AT}"
@@ -667,6 +685,10 @@ class FakeBackend:
         None: 3,
         "g0v0": 7, "g0v1": 1, "g1v0": 2, "g1v1": 4, "g2v0": 3, "g2v1": 1, "g3v0": 9, "g3v1": 2,
     }  # fmt: skip
+    # A *priced* script, two variants a round: round 2 offers the line's answers again, dearer and cheaper; round 3
+    # again, dearer; round 4 better ones at four times the line's price.
+    TWINS: ClassVar[dict[str | None, tuple[int, int]]] = {"g1v0": (0, 0), "g1v1": (0, 0), "g2v0": (0, 0)}
+    PRICE: ClassVar[dict[str | None, int]] = {"g1v0": 3, "g1v1": 1, "g3v0": 4}
 
     def __init__(
         self,
@@ -676,8 +698,10 @@ class FakeBackend:
         faults: Mapping[str, Sequence[Fault]] | None = None,
         hardness: int = 0,
         cell_usd: float = 0.0,
+        priced: bool = False,
     ) -> None:
         self.cell_usd = cell_usd
+        self.priced = priced
         self.truth = {s.query: s.ground_truth for s in samples}
         # The terms the run's session posted (`/sessions`): a row the world holds no truth for
         # (a served world's, whose rows are the operator's) takes its truth and answers from them.
@@ -780,7 +804,9 @@ class FakeBackend:
         model gives; ``None`` for any other call: only a cell answers under `Answer`, or in text under a system turn."""
         *system, user = itertools.takewhile(lambda turn: turn["role"] != "assistant", body["messages"])
         schema = body.get("response_format", {}).get("json_schema")
-        if not (schema["name"] == direct.Answer.__name__ if schema else system or user["content"] in self.truth):
+        # A writer's continuation is a user's turn under its own (`openai_compat.py::continuation`).
+        text = user["content"] in self.truth or any(turn["role"] == "system" for turn in system)
+        if not (schema["name"] == direct.Answer.__name__ if schema else text):
             return None
         if (fault := self._fault(LLM_WIRE)) is not None:
             return fault
@@ -795,7 +821,7 @@ class FakeBackend:
             said = json.dumps({name: label if name == slot else "" for name in slots})
         step = solved["step_tokens"][direct.NODE]
         usage = USAGE | {"prompt_tokens": step["input"], "completion_tokens": step["output"]}
-        answer = completion(said, model=body["model"], usage=usage, usd=self.cell_usd)
+        answer = completion(said, model=body["model"], usage=usage, usd=step["cost_usd"])
         answer["choices"][0]["message"]["reasoning"] = solved["reasoning_trace"]
         return self._landed(payload, request, answer)
 
@@ -808,7 +834,13 @@ class FakeBackend:
         wrote (`WRITTEN`) and each row it holds, shown as a shot, in the order shown. The rest (the
         definition's framing, the reply form the engine asks) is wording, and draws nothing."""
         shown = sorted((at, query) for query in self.truth if (at := prompt.find(query)) >= 0)
-        return "\n".join([*WRITTEN.findall(prompt), *(query for _, query in shown)])
+        return "\n".join([*map(self._answering, WRITTEN.findall(prompt)), *(query for _, query in shown)])
+
+    def _answering(self, written: str) -> str:
+        """The text whose answers *written* gives: its own, or its twin's on a *priced* world."""
+        (tag,) = MARKER.findall(written)
+        twin = self.TWINS.get(tag) if self.priced else None
+        return written if twin is None else _variant(*_writing_draw(*twin))
 
     def matches(self, payload: dict[str, Any]) -> dict[str, Any]:
         self.cells += 1
@@ -824,7 +856,8 @@ class FakeBackend:
         # What the prompt decides keys every draw: neither its wording nor a wire key's spelling moves one.
         prompt = self.prompt(payload)
         decided = self.decided(prompt)
-        marks = MARKER.findall(prompt)
+        sent, marks = MARKER.findall(prompt), MARKER.findall(decided)
+        cell_usd = self.cell_usd * (self.PRICE.get(sent[-1] if sent else None, 2) if self.priced else 1)
         tag = marks[-1] if marks else None
         k = self.SKILL.get(tag, 1 + draw("skill", tag) % 9)
         k += self.hardness * (draw("hard", query) % 3 - 1)
@@ -840,12 +873,12 @@ class FakeBackend:
             wrong = [lab for lab in labels if lab != gt] or [gt]
             label = wrong[draw("wrong", decided, query) % len(wrong)]
         row = draw("cost", decided, query) % 6 if self.unmeasured_cost else 5
-        self.measured_usd += 0.0 if row in (0, 1, 2) else self.cell_usd
+        self.measured_usd += 0.0 if row in (0, 1, 2) else cell_usd
         step: dict[str, Any] = {
             # A fitness reads its tokens, so the wording's share is one flat count.
             "input": 0 if row == 2 else 700 + len(decided) // 4,
             "output": 0 if row == 2 else 200 + draw("out", decided) % 400,
-            **({"rate_priced_usd": -0.5} if row == 1 else {"cost_usd": -0.5 if row in (0, 2) else self.cell_usd}),
+            **({"rate_priced_usd": -0.5} if row == 1 else {"cost_usd": -0.5 if row in (0, 2) else cell_usd}),
             "model": str(node_cfg["model"]),
             "served_by": "OfflineHost",
             "finish_reason": "stop",
@@ -901,15 +934,17 @@ async def _never() -> httpx.Response:
     raise AssertionError("unreachable")
 
 
+# The hosts OpenRouter lists any model on, a tag's name as a reply served by it carries it (`completion`'s ``provider``).
+HOSTS = {"offlinehost": "OfflineHost", "secondhost": "SecondHost"}
+
+
 def openrouter_endpoints() -> dict[str, Any]:
-    """The hosts OpenRouter lists any model on: the world's own, named as a reply served by it names it
-    (`completion`'s ``provider``)."""
     return {
         "data": {
             "endpoints": [
                 {
-                    "tag": "offlinehost",
-                    "provider_name": "OfflineHost",
+                    "tag": tag,
+                    "provider_name": name,
                     "pricing": {
                         "prompt": f"{OPENROUTER_RATE[0]:.10f}",
                         "completion": f"{OPENROUTER_RATE[1]:.10f}",
@@ -921,6 +956,7 @@ def openrouter_endpoints() -> dict[str, Any]:
                         PROVIDER_REQUEST_PARAMS | {"reasoning", "structured_outputs", "tools"}
                     ),
                 }
+                for tag, name in HOSTS.items()
             ]
         }
     }
@@ -961,6 +997,9 @@ class Router:
         # `host/path` of a token endpoint -> the (status, body) it answers every code with.
         self.token_endpoints: dict[str, tuple[int, dict[str, Any]]] = {}
         self.unrouted: set[str] = set()
+        # Whether the first of `HOSTS` refuses every send, with no bill; and how many it did.
+        self.refusing = False
+        self.refused = 0
 
     @classmethod
     def idle(cls) -> Router:
@@ -992,6 +1031,11 @@ class Router:
             answered = self.backend.respond(request, body)
         elif u.path.endswith(LLM_WIRE):
             sent = json.loads(body)
+            tag, name = next(iter(HOSTS.items()))
+            if self.refusing and u.netloc == "openrouter.ai" and tag not in sent["provider"].get("ignore", ()):
+                self.refused += 1
+                said = {"message": "offline: this host refuses", "metadata": {"provider_name": name}}
+                return _json(400, {"error": said}, request)
             answered = self.backend.direct(request, sent) or self.llm.reply(request, sent)
         elif f"{u.netloc}{u.path}" == "openrouter.ai/api/v1/models":
             answered = _json(200, {"data": self.catalogue}, request)
