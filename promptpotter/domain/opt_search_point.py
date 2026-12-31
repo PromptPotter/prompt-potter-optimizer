@@ -77,6 +77,7 @@ class Locus(NamedTuple):
 
 
 VariationMode = Literal["deterministic", "llm", "operator"]
+AuthorKind = Literal["person", "step", "checkin", "dataset", "backend", "campaign"]
 
 
 def node_source(manifest: str, node: str) -> str:
@@ -86,7 +87,7 @@ def node_source(manifest: str, node: str) -> str:
 class Author(FrozenModel):
     """THE fact of who wrote an edit; every wording of it is `change.py::author_said`'s."""
 
-    kind: Literal["person", "step", "checkin", "dataset", "backend", "campaign"]
+    kind: AuthorKind
     name: str = Field(
         description="A step's `{manifest}:{node}`, the check-in's node, a dataset, its backend, or the address a take is "
         "from. A person's command, whose filing says who pressed it and by which door: a round's file is served to a "

@@ -144,13 +144,13 @@ def change_lines(states: Sequence[ChangedFrom]) -> Iterator[str]:
     """Against the first of *states* alone: a candidate's parent."""
     for state in states[:1]:
         yield from chain.from_iterable(map(_change_lines, state.changes or ()))
-        yield from [f"  {DIM}{state.written}{RESET}"] if state.written else ()
+        yield from [f"  {DIM}{state.written.said}{RESET}"] if state.written else ()
 
 
 def _change_lines(change: Change) -> Iterator[str]:
     yield f"  {CYAN}{change.at}{RESET}"
     for sign, run in groupby(change.lines, key=lambda line: line.sign):
-        (ink, mark), texts = _CHANGE_INK[sign], [f"{x.text}{RESET}   {DIM}{x.by}" if x.by else x.text for x in run]
+        (ink, mark), texts = _CHANGE_INK[sign], [f"{x.text}{RESET}   {DIM}{x.by.said}" if x.by else x.text for x in run]
         if sign == "same" and len(texts) > 2:
             yield f"    {DIM}  … {len(texts)} lines unchanged{RESET}"
             continue

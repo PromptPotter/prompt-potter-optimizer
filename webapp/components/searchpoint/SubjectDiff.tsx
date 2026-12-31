@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AuthorMark } from "@/components/setting/AuthorMark";
 import { ChangeList } from "@/components/setting/Changed";
 import { SegmentedControl } from "@/components/ui";
 import { NodeSurface } from "@/components/node-surface/NodeSurface";
@@ -14,7 +15,7 @@ export function SubjectDiff({ arm, first, address }: { arm: ServedArm; first: St
   return (
     <div className="stack-6">
       {/* The start itself is held against nothing: who wrote it is all it says. */}
-      {held?.said === null && <p className="text-dim-sm">{held.written}</p>}
+      {held?.said === null && held.written && <p className="text-dim-sm">The start <AuthorMark by={held.written} /></p>}
       {held?.said != null && (
         <section className="stack-6" aria-label={`Changed from ${held.said}`}>
           <div className="subject-head">

@@ -168,7 +168,7 @@ def export_cycle(stores: Stores, path: CyclePath, tier: ExportTier) -> ExportFil
         answered=answered,
         candidate=candidate,
         changed={
-            key: " · ".join(filter(None, (change_text(moved), moved[0].written if moved else None)))
+            key: " · ".join(filter(None, [change_text(moved), *(x.written.said for x in moved[:1] if x.written)]))
             for n, held in rounds.held.items()
             for key, arm in held.arms.items()
             for moved in [changed_from(arm.state, rounds.through(n), press_words(cycle.stores, named=False))]

@@ -28,7 +28,6 @@ from promptpotter.application.mask.tree_lens import lensed
 from promptpotter.domain.arm_reading import ARM_VERDICT_LABELS, arm_verdict
 from promptpotter.domain.arms import GeneMatch, donated_loci
 from promptpotter.domain.campaign import Campaign
-from promptpotter.domain.change import author_said
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.command_payloads import Act
 from promptpotter.domain.cycle_index import CycleIndex, LineOwners, line_owners, supersede_walk
@@ -64,7 +63,7 @@ from promptpotter.domain.units import level_text
 from promptpotter.infrastructure.store.lineage_queries import MAX_CYCLE_DEPTH, CycleArm, CycleRoundsRead, read_cycle
 from promptpotter.infrastructure.store.lines import derived
 from promptpotter.infrastructure.store.read_model import Moment
-from promptpotter.infrastructure.store.stores import Stores, inner_tree, press_words
+from promptpotter.infrastructure.store.stores import Stores, inner_tree
 from promptpotter.shared.errors import NotFoundError
 
 
@@ -407,8 +406,7 @@ class _Hang(NamedTuple):
 
 
 class _Build:
-    def __init__(self, stores: Stores) -> None:
-        self.who = press_words(stores)
+    def __init__(self) -> None:
         # Each listed cycle's entry, by address: what its card names.
         self.entries: dict[str, HierarchyCycle] = {}
 
@@ -586,10 +584,6 @@ class _Build:
         standing = _standing(c, stood_on=stood_on)
         facts = CandidateFacts(
             individual=c.arm.state.individual.id,
-            written=[
-                f"{author_said(v.by, self.who)}: {', '.join(v.loci) or 'nothing'}"
-                for v in c.arm.state.individual.lineage.variations
-            ],
             standing=standing,
             reading=reading,
             selected=not retired and reading.election.selected,
@@ -634,7 +628,7 @@ def _read_under(root: HierarchyCampaign, lens: Lens) -> HierarchyCampaign:
 
 def hierarchy_subtree(stores: Stores, address: str, lens: Lens | None) -> HierarchyEntry:
     """The entry at *address* with everything under it."""
-    tree = _Build(stores).holding(stores, address)
+    tree = _Build().holding(stores, address)
     if lens is not None:
         tree = _read_under(lensed(stores, tree, lens), lens)
     found = next((entry for entry in entries_under(tree) if entry.address == address), None)
@@ -654,7 +648,7 @@ def subtree_cycle(stores: Stores, path: CyclePath) -> HierarchyCycle:
     address = Subject.of(path).address
     if campaign is not None:
         held = campaign_cycle_reads(leaf, campaign)
-        built = _Build(stores).campaign(leaf, inside, campaign, held, depth=0, hang=None)
+        built = _Build().campaign(leaf, inside, campaign, held, depth=0, hang=None)
         for cycle in built.children:
             if cycle.address == address:
                 return cycle

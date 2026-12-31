@@ -24,8 +24,7 @@
 .new { background:var(--change-new-bg); }
 
 .signed { display:flex; justify-content:space-between; gap:var(--space-10); }
-.by { flex:none; text-indent:0; font-size:var(--text-xs); color:var(--color-text-secondary); }
-@container column (max-width:640px){ .signed { flex-direction:column; gap:0; } }
+.signed > :last-child { flex:none; text-indent:0; }
 
 .value { font-family:var(--font-mono); font-size:var(--text-sm); overflow-wrap:anywhere; }
 .value del, .unset { color:var(--color-text-secondary); }

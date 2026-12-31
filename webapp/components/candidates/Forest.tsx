@@ -93,7 +93,6 @@ const CandidateNode = memo(function CandidateNode({
       <title>
         {n.label} · {level}
         {count ? ` (${count.label}: ${count.value})` : ""}
-        {n.node.facts.written.map((said) => `\n${said}`).join("")}
         {verdict === null ? "" : `\n${verdict}`}
         {retiredBy
           ? `\n${retiredBy} — the run branched there and continued; kept as the record of what ran`

@@ -432,7 +432,6 @@ class CandidateFacts(FrozenModel):
     """One arm a round proposed; everything measured or decided about it is its `reading`."""
 
     individual: str = Field(description="`OptSearchPoint.id`; not a key: it can be proposed again.")
-    written: list[str] = Field(description="Who wrote it and which loci, in the order they did.")
     standing: CandidateStanding
     reading: ArmReading = Field(description="Its reading; a retired one's election as recorded.")
     selected: bool = Field(description="Its round elected it and it still stands on its line.")

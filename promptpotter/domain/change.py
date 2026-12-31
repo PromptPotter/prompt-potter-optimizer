@@ -10,7 +10,7 @@ from pydantic import Field
 from promptpotter.domain.arms import ArmState, Proposal
 from promptpotter.domain.cycle_paths import Subject
 from promptpotter.domain.failures import failure_text, fatal_validation_failures
-from promptpotter.domain.opt_search_point import Author, Locus, OptSearchPoint, Variation, candidate_delta
+from promptpotter.domain.opt_search_point import Author, AuthorKind, Locus, OptSearchPoint, Variation, candidate_delta
 from promptpotter.domain.said import Said
 from promptpotter.domain.search_point import SHOTS_KEY
 from promptpotter.domain.strict_model import FrozenModel
@@ -25,14 +25,17 @@ _SENTENCE_END = re.compile(r"(?<=[^\d\s][.!?])\s+(?=[^a-z\s])")
 type Who = Callable[[Author], str]
 
 
-def a_person(_by: Author) -> str:
-    return "a person"
+class WrittenBy(FrozenModel):
+    """Who wrote a thing, as its reader is told."""
+
+    kind: AuthorKind | None = Field(description="Null where no writer is on file, or where a rule of the run set it.")
+    said: str
 
 
 class ChangedLine(FrozenModel):
     sign: LineSign
     text: str
-    by: str | None = Field(default=None, description="Who wrote it, on a new line of a change several wrote.")
+    by: WrittenBy | None = Field(default=None, description="Who wrote it, on a new line of a change several wrote.")
 
 
 class Change(FrozenModel):
@@ -52,7 +55,7 @@ class ChangedFrom(FrozenModel):
     to: Literal["start", "parent"]
     said: str | None = Field(description="The state it is held against, in words; null on the start itself.")
     changes: list[Change] | None = Field(description="In the prompt's order; null where no round holds that state.")
-    written: str | None = Field(description="Who wrote what changed, in one sentence; null where no writer is on file.")
+    written: WrittenBy | None = Field(description="Who wrote what changed, in one sentence; null if none is on file.")
 
 
 def _lines(value: Any) -> list[str]:
@@ -95,6 +98,8 @@ class _Written(NamedTuple):
     by: Author | None = None
     taken: str | None = None
     round: int | None = None
+    # Of the edit that laid it here, a take's too.
+    kind: AuthorKind | None = None
 
     def said(self, who: Who, *, whole: bool = False) -> str:
         by = "a writer not on file" if self.by is None else author_said(self.by, who, whole=whole)
@@ -146,28 +151,28 @@ def _writers(child: OptSearchPoint, at: Locus, held: Mapping[str, ArmState]) -> 
             wrote = _Written(taken="its donor" if donor is None else donor.label)
         elif at.name in step.blocks:
             wrote = _Written(taken=", ".join(step.blocks[at.name]))
-        lines = [] if text is None else _lines(text)
+        lines, wrote = [] if text is None else _lines(text), wrote._replace(kind=step.by.kind)
         out = {x: out.get(x) or (wrote._replace(by=given[x].by) if x in given else wrote) for x in lines}
     return out
 
 
 def _credited(
     changes: list[Change], child: OptSearchPoint, held: Mapping[str, ArmState], who: Who
-) -> tuple[list[Change], str | None]:
+) -> tuple[list[Change], WrittenBy | None]:
     """*changes* with each new line's writer where they are several, and the one sentence that says them all."""
     loci = {at.name: at for at in child.loci()}
     of = {c.at: _writers(child, loci[c.at], held) for c in changes if c.at in loci}
     tally = Counter(of[c.at].get(x.text, _Written()) for c in changes for x in c.lines if x.sign == "new")
     # What only took lines away is its last writer's.
-    last = [v.by for v in child.lineage.variations if any(c.at in v.loci for c in changes)][-1:]
+    last = [_Written(v.by, kind=v.by.kind) for v in child.lineage.variations if any(c.at in v.loci for c in changes)]
     # What a layer or a step drafted is said ahead of what a person changed in it.
-    ranked = sorted(tally or map(_Written, last), key=lambda one: _RANK.index(one.by and one.by.kind))
+    ranked = sorted(tally or last[-1:], key=lambda one: _RANK.index(one.by and one.by.kind))
     if not any(one.by or one.taken for one in ranked):
         return changes, None
 
     def signed(at: str, line: ChangedLine) -> ChangedLine:
-        by = of[at].get(line.text, _Written()).said(who) if line.sign == "new" else None
-        return line.model_copy(update={"by": by})
+        one = of[at].get(line.text, _Written()) if line.sign == "new" else None
+        return line if one is None else line.model_copy(update={"by": WrittenBy(kind=one.kind, said=one.said(who))})
 
     first, *rest = ranked
     verb = {**_LAID, "step": "drafted by "}.get(first.by.kind if first.by else "", "written by ")
@@ -179,7 +184,7 @@ def _credited(
         said += " over what the backend serves" if under else lines + one.said(who, whole=True)
     if rest:
         changes = [c.model_copy(update={"lines": [signed(c.at, x) for x in c.lines]}) for c in changes]
-    return changes, f"{said[0].upper()}{said[1:]}."
+    return changes, WrittenBy(kind=first.kind, said=f"{said[0].upper()}{said[1:]}.")
 
 
 def moved_value(at: str, was: Any, now: Any) -> Change:
@@ -201,7 +206,7 @@ def changes(child: OptSearchPoint, base: OptSearchPoint) -> list[Change]:
     ]
 
 
-def changed_from(arm: Proposal, held: Mapping[str, ArmState], who: Who = a_person) -> list[ChangedFrom]:
+def changed_from(arm: Proposal, held: Mapping[str, ArmState], who: Who = lambda _: "a person") -> list[ChangedFrom]:
     """*arm* against its parent, then against the start where that is another, the start itself by who wrote it; *held*
     is every arm up to its round by its individual's id, the start first. *who* says a person's press to its reader."""
     child, start = arm.individual, next(iter(held.values()), None)

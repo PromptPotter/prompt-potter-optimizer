@@ -94,7 +94,7 @@ def best_prompt(stores: Stores, at: CampaignCycle, *, alone: bool = False) -> st
         elif not running and bench.state in (ReadingState.NOT_ASKED, ReadingState.SKIPPED):
             said.append("not tested on unseen rows")
     moved = changed_from(arm, rounds.through(number), press_words(stores, named=False))
-    said += [state.written for state in moved[-1:] if state.written]
+    said += [state.written.said for state in moved[-1:] if state.written]
     skill = visibility_of(resolved(stores, at).connector.prompt_delivery(sent_with)) == "on_demand"
     return prompt_text(prompts, strip_rendered_prompt(sent_with).laid_nodes, said, skill=skill)
 

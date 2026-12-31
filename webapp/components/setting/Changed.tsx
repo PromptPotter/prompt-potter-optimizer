@@ -1,6 +1,7 @@
 // The one drawing of a served change (`domain/change.py::Change`): a text as its - and + lines, a value as
 // old, arrow, new. The sign is text, so a copy and a screen reader carry it; the colour only helps.
-import type { Change } from "@/lib/api/types";
+import type { Change, WrittenBy } from "@/lib/api/types";
+import { AuthorMark } from "./AuthorMark";
 import { cx } from "@/lib/cx";
 import { promptFieldLabel } from "@/lib/derivations";
 import s from "./Changed.module.css";
@@ -16,7 +17,7 @@ function Row({ sign, text, by }: Line) {
   return (
     <Tag className={cx(s.row, s[sign], by && s.signed)}>
       <span>{`${SIGN[sign]} ${text}`}</span>
-      {by && <span className={s.by}> {by}</span>}
+      {by && <AuthorMark by={by} />}
     </Tag>
   );
 }
@@ -42,14 +43,14 @@ export function ChangedValue({ was, now }: Record<"was" | "now", string | undefi
   );
 }
 
-function Changed({ change: { kind, lines } }: { change: Change }) {
+// `signed` draws each new line's own author, where they differ within the block.
+function Changed({ change: { kind, lines }, signed }: { change: Change; signed: boolean }) {
   if (lines.every((l) => l.sign === "same")) return <p className="text-dim-sm">Only its spacing changed.</p>;
   const [gone, come] = (["gone", "new"] as const).map((sign) => lines.filter((l) => l.sign === sign));
   if (kind === "config" && gone!.length <= 1 && come!.length <= 1 && gone!.length + come!.length === lines.length) {
     return (
       <p className={s.lead}>
         <ChangedValue was={gone![0]?.text} now={come![0]?.text} />
-        {come![0]?.by && <span className={s.by}> {come![0].by}</span>}
       </p>
     );
   }
@@ -57,7 +58,7 @@ function Changed({ change: { kind, lines } }: { change: Change }) {
     <div className={s.card}>
       {runsOf(lines).map((run, i) => {
         const { sign } = run[0]!;
-        const rows = run.map((line, j) => <Row key={j} {...line} />);
+        const rows = run.map((line, j) => <Row key={j} {...line} by={signed ? line.by : null} />);
         return run.length <= OPEN[sign] ? (
           rows
         ) : (
@@ -86,25 +87,28 @@ export function typedChange(at: string, was: string, now: string): Change {
 
 const nodeOf = (at: string) => at.slice(0, at.lastIndexOf("."));
 
-// `written` is the served sentence of who wrote the whole of it, under the lines.
-export function ChangeList({ changes, written }: { changes: readonly Change[]; written?: string | null | undefined }) {
+// `written` is who wrote the whole of it, so of each block whose lines name nobody.
+export function ChangeList({ changes, written }: { changes: readonly Change[]; written?: WrittenBy | null | undefined }) {
   const spans = new Set(changes.map((c) => nodeOf(c.at))).size > 1;
   return (
     <>
       {changes.map((change) => {
         const node = nodeOf(change.at);
         const key = change.at.slice(node.length + 1);
+        const [first, ...others] = change.lines.filter((l) => l.sign === "new").map((l) => l.by);
+        const signed = others.some((by) => by?.said !== first?.said);
+        const by = first ?? written;
         return (
           <div key={change.at} className="stack-4">
             <span className="text-dim-sm">
               {spans && `${node} · `}
-              <strong>{change.kind === "config" ? key : promptFieldLabel(key)}</strong>
+              <strong>{change.kind === "config" ? key : promptFieldLabel(key)}</strong>{" "}
+              {!signed && by && <AuthorMark by={by} />}
             </span>
-            <Changed change={change} />
+            <Changed change={change} signed={signed} />
           </div>
         );
       })}
-      {written && <p className="text-dim-sm">{written}</p>}
     </>
   );
 }
