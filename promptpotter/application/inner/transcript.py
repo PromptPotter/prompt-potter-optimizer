@@ -130,6 +130,11 @@ def _arm_line(close: RoundClosedRecord, key: ArmKey, held: Mapping[str, OptSearc
     return f"  {arm.label} {'; '.join(said)}"
 
 
+def _prompt(said: str, individual: OptSearchPoint) -> str:
+    fields = [f"{node}.{f}: {text}" for node, p in individual.prompts.items() for f, text in p.fields.items()]
+    return "\n".join([f"{said}:", *(fields or ["no text"])])
+
+
 def _ending(close: RoundClosedRecord) -> str:
     match close.election.ending:
         case RoundEnding.CROWNED:
@@ -260,4 +265,10 @@ def inner_transcript(
                     lines.append("  no arm proposed")
     kept = sum(n > 0 for n in spans[-1].standing.rounds)
     lines.append(_account(spent, len(spent) - kept, held))
+    start = spans[-1].standing.rounds[0].head.individual
+    lines.append(_prompt("THE PROMPT IT STARTED FROM", start))
+    if stated.bench is not None and (last := stated.bench.selected) is not None:
+        end = held[last.arm.key]
+        same = "It ended on the prompt it started from."
+        lines.append(same if end.id == start.id else _prompt("THE PROMPT IT ENDED ON", end))
     return "\n".join(lines)
