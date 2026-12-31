@@ -9,9 +9,9 @@ data_characteristics: >-
   crowned, and what it did when nothing won. A claim it quotes about the task model is the
   optimizer's output, never the cell's failure. The score is a noisy reading on few held-out rows.
 optimization_goals: >-
-  Close as much as possible of the gap between the prompt a run started from and full marks, on rows
-  held out from it. 0.5 is no change, 1 the whole gap, less than 0.5 a loss. A crown that won only on
-  its own search rows earns nothing. A spoiled run scores 0.
+  End each run as high as possible on rows held out from it. The score is that level, 0 to 1; the run's
+  start on the same rows stands beside it. A crown that won only on its own search rows earns nothing.
+  A spoiled run scores 0.
 key_challenges: >-
   Cells on one benchmark share its vocabulary, so its difficulty is the easiest thing to name and
   the wrong one: advice on answering it raises that benchmark alone, and an optimizer is used on
@@ -49,5 +49,5 @@ rounds are there to find it.
 
 ## Fitness
 
-The share of the gap closed, alone. An inner run's lift on its own search rows and its seconds score
-nothing, and its dollars only choose between two optimizers that scored the same.
+The level a run ended at on its held-out rows, alone. Its lift on its own search rows and its seconds score
+nothing, and its dollars only choose between two optimizers that ended within a few points of each other.

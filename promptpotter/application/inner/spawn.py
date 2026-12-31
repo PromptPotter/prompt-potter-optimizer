@@ -26,6 +26,7 @@ from promptpotter.application.inner.tasks import (
     ResolvedInnerPanel,
     enter_inner_cell,
     panel_cell,
+    panel_refusal,
     seat_layer,
     short_of_rows,
 )
@@ -34,7 +35,7 @@ from promptpotter.application.jobs.launcher.admission import admitted_off_loop, 
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import select_optimizer
 from promptpotter.application.pipeline_resolve import drawn_partition
-from promptpotter.application.preflight import refuse_unreachable
+from promptpotter.application.preflight import call_refusal, refuse_unreachable
 from promptpotter.application.run_phase_control import RunControl, run_control
 from promptpotter.application.runner.entry import JobAct, run_job
 from promptpotter.application.scoring.formula.compiler import knob_part_ids
@@ -156,8 +157,9 @@ def _seat_campaign(cells: InnerCells, seat: Seat, arm: OuterArm | None, root: Ro
         inner.refuse_off_lever(laid, author=arm.author)
         armed = own.overlaid(Layer("outer_arm", arm.edit))
         selected = select_optimizer(armed.optimization, root, author=arm.author)
-        if (short := short_of_rows(armed, selected, cut)) is not None:
-            said = f"the arm on {cells.dataset(seat)!r} {short}"
+        refused = call_refusal(root.home, selected.declared_node_configs())
+        if (why := str(refused) if refused else short_of_rows(armed, selected, cut)) is not None:
+            said = f"the arm on {cells.dataset(seat)!r}: {why}"
             raise REFUSED_BY[arm.author](said, code="optimizer_overlay", details={"refused": said})
     return inner_campaign_id(cells.dataset(seat), seat, arm)
 
@@ -240,11 +242,11 @@ def _laid_seat(
     solver = session.pipeline_read.declared_schema().prompt_nodes()
     if strays := {*(cell.read or ())} - {row.id for row in session.bank.samples}:
         said = f"seat {cell.id!r}: its `read:` names {sorted(strays)[:5]}, no rows of {cells.dataset(cell)!r}"
-        raise OperatorInputError(said, code="pipeline_config_invalid")
+        raise panel_refusal(said)
     for name, fields in (cell.start or {}).items():
         if (node := next((n for n in solver if n.name == name), None)) is None:
             said = f"seat {cell.id!r}: its `start:` names node {name!r}, none of {[n.name for n in solver]}"
-            raise OperatorInputError(said, code="pipeline_config_invalid")
+            raise panel_refusal(said)
         node.taking(fields, by=f"the `start:` of seat {cell.id!r}", author=InputAuthor.OPERATOR)
     start = None
     if cell.start is not None:
@@ -322,7 +324,7 @@ async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str
             assert rounds is not None, "a panel lays its seats' rounds (`resolve_cells`)"
             keys[seat.id] = cell_key(plan.cycle_id, rounds, plan.treatment.digest, knob_part_ids(laid))
     if refused:
-        raise OperatorInputError("; ".join(refused), code="pipeline_config_invalid")
+        raise panel_refusal("; ".join(refused))
     return panel.samples(keys)
 
 
@@ -462,10 +464,7 @@ async def run_inner_cycle(
 
 def _inner_cells(stores: Stores, experiment: ResolvedInnerPanel | None) -> InnerCells:
     if experiment is None:
-        raise OperatorInputError(
-            "an outer dataset's graph and identity derive from its panel, which this box does not hold.",
-            code="pipeline_config_invalid",
-        )
+        raise panel_refusal("an outer dataset's graph and identity derive from its panel, which this box does not hold")
     return experiment.resolved(stores)[0]
 
 

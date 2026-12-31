@@ -44,6 +44,10 @@ from promptpotter.shared.errors import CellUnscoreableError, DatasetAccessError,
 from promptpotter.shared.hashing import stable_hash
 
 
+def panel_refusal(said: str) -> OperatorInputError:
+    return OperatorInputError(said, code="pipeline_config_invalid")
+
+
 def panel_cell(sample: Sample, seats: Sequence[Seat]) -> PinnedCell:
     """The seat of *seats* the row's pin IS, whatever it is labelled this campaign."""
     try:
@@ -80,10 +84,9 @@ class InnerTasks(FrozenModel):
     def resolve_cells(self, stores: Stores) -> tuple[InnerCells, dict[str, RunnableDefinition]]:
         """Each cell runs its own optimizer: the treatment is the cell's."""
         if named := sorted({"evaluator", "graded_parts", "keys"} & self.inner_campaign.keys()):
-            raise OperatorInputError(
+            raise panel_refusal(
                 f"the panel's `inner_campaign` names `{'`, `'.join(named)}`: a seat is graded by its own dataset's, "
-                "declared in that dataset's `campaign:` block, and paid on this campaign's `keys`",
-                code="pipeline_config_invalid",
+                "declared in that dataset's `campaign:` block, and paid on this campaign's `keys`"
             )
         by_dataset: dict[str, InnerCell] = {}
         definitions: dict[str, RunnableDefinition] = {}
@@ -92,23 +95,16 @@ class InnerTasks(FrozenModel):
                 resolved = resolve_dataset(stores.dataset_roots, name)
             except DatasetAccessError as missing:
                 seats = ", ".join(cell.id for cell in self.tasks if self.dataset_for(cell) == name)
-                raise OperatorInputError(
-                    f"seat(s) {seats} measure {name!r}, which no tier this account reads holds",
-                    code="pipeline_config_invalid",
-                ) from missing
+                said = f"seat(s) {seats} measure {name!r}, which no tier this account reads holds"
+                raise panel_refusal(said) from missing
             dataset = definitions[name] = runnable_definition(resolved)
             if dataset.owner.self_optimization:
                 # Its seat keys would be built at this panel's own init, and no inner run spawns one.
-                raise OperatorInputError(
-                    f"{name!r} is an outer dataset: name an inner_benchmark on another backend",
-                    code="pipeline_config_invalid",
-                )
+                raise panel_refusal(f"{name!r} is an outer dataset: name an inner_benchmark on another backend")
             laid = self._laid(CampaignConfig.model_validate(dataset_campaign_block(dataset)), stores.root)
             selected = select_optimizer(laid.optimization, stores.root)
             if (refused := _unreadable_geometry(laid)) is not None:
-                raise OperatorInputError(
-                    f"the panel's `inner_campaign` over {name!r} {refused}", code="pipeline_config_invalid"
-                )
+                raise panel_refusal(f"the panel's `inner_campaign` over {name!r} {refused}")
             by_dataset[name] = InnerCell(laid, cell_optimizer(selected))
         datasets = {seat.id: self.dataset_for(seat) for seat in self.tasks}
         estimator = BehaviourKeys.held().estimator
@@ -175,10 +171,8 @@ class SeatPool(FrozenModel):
         try:
             return cls.model_validate(read_yaml(Path(path)))
         except (OSError, ValueError) as fault:
-            raise OperatorInputError(
-                f"PROMPTPOTTER_SELF_SEATS names {path}, which reads as no list of seats: {fault}",
-                code="pipeline_config_invalid",
-            ) from fault
+            said = f"PROMPTPOTTER_SELF_SEATS names {path}, which reads as no list of seats: {fault}"
+            raise panel_refusal(said) from fault
 
     def drawn(self) -> list[Seat]:
         """By each seat's content, so a seat added to the file moves few others."""
@@ -187,10 +181,9 @@ class SeatPool(FrozenModel):
             for stuck, n in ((False, wanted - wanted // 2), (True, wanted // 2)):
                 of = [s for s in self.seats if s.held_out is held_out and (s.start is not None) is stuck]
                 if len(of) < n:
-                    raise OperatorInputError(
+                    raise panel_refusal(
                         f"the seats file lists {len(of)} seats with `held_out: {str(held_out).lower()}` and "
-                        f"{'a' if stuck else 'no'} `start:`, and this panel draws {n}: add {n - len(of)} under `seats:`",
-                        code="pipeline_config_invalid",
+                        f"{'a' if stuck else 'no'} `start:`, and this panel draws {n}: add {n - len(of)} under `seats:`"
                     )
                 out += sorted(of, key=lambda seat: stable_hash([self.draw, seat.pin()]))[:n]
         return out
@@ -202,10 +195,9 @@ def _with_rows_read(stores: Stores, seat: Seat, dataset: RunnableDefinition) -> 
         return seat
     keys = read_before(stores, seat.came_from)
     if not (rows := {s.id for s in own_bank(stores, dataset).samples if s.question_key in keys}):
-        raise OperatorInputError(
+        raise panel_refusal(
             f"seat {seat.id!r}: the run it came from, {seat.came_from}, read no row of {dataset.name!r}: name the dataset "
-            "that run searched, or the ids its writers read, as `read:`",
-            code="pipeline_config_invalid",
+            "that run searched, or the ids its writers read, as `read:`"
         )
     return seat.model_copy(update={"read": sorted(rows | {*(seat.read or ())})})
 

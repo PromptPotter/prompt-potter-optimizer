@@ -1,7 +1,7 @@
 pipeline:
   description: >-
-    Self-optimization, experimental: potter's own prompts are the target. Each sample is one potter run, at the
-    sizes a user gets, on a public dataset; its score is what that run gained on rows it never searched.
+    Self-optimization, experimental: potter's own settings are the target. Each sample is one potter run, at the
+    sizes a user gets, on a public dataset; its score is where that run ended on rows it never searched.
 
 campaign:
   # What an arm may move: how long the writer's text may be and how long it thinks, how many questions it reads, the
@@ -9,7 +9,7 @@ campaign:
   # acts within three inner rounds, so every other lever is closed.
   optimizer_narrowing:
     l1_generate:
-      reasoning_effort: {open: true, allowed: [none, low, medium, high]}
+      reasoning_effort: {open: true, allowed: [none, low, high]}
       panels: {open: false}
       transcript_rounds: {open: false}
       transcript_chars: {open: false}

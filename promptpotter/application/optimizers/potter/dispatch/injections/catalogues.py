@@ -17,6 +17,7 @@ from promptpotter.application.optimizers.potter.dispatch.library import PANELS, 
 from promptpotter.application.optimizers.potter.dispatch.param_offers import param_offers
 from promptpotter.application.scoring.formula.matchers import reads_said
 from promptpotter.domain.bank import sample_tag
+from promptpotter.domain.pipeline_overlay import runs_or_default
 from promptpotter.domain.pipeline_schema import (
     ANSWER_AS_JSON,
     ANSWER_AS_TEXT,
@@ -79,7 +80,7 @@ def _r_pipeline_param_catalogue(b: PotterView) -> list[Item]:
             else:
                 bits.append(f"{p} ({': '.join(filter(None, (o.row.json_type, o.row.description)))})")
             if alone:
-                bits[-1] += f" — now {json.dumps(runs_at(node, p, current), ensure_ascii=False)}"
+                bits[-1] += f" — now {json.dumps(runs_or_default(node, p, current), ensure_ascii=False)}"
         # The backend's own words: a param's name, its values and its description.
         items.append(Item(UntrustedText(f"  {node_name}: {', '.join(bits)}".rstrip())))
         if described:

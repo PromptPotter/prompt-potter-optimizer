@@ -443,13 +443,14 @@ def _answered(b: PotterView, r: GradedCell, cap: int) -> str:
 
 def _outcome(b: PotterView, r: GradedCell, cap: int, reason: int = JUDGE_REASON_CAP) -> list[str]:
     """What decides a row beside its question, an answer and its truth *cap* characters each, which the fields of an
-    object share; a verifier's row has no true answer, and its reply's length is measured."""
+    object share; a verifier's row has no true answer, and its reply's length is measured, a whole run's aside."""
     facts, missed = r.facts, not b.parent_rows.hit(r)
     if facts.verifier_graded:
         pd, reply = facts.pipeline, facts.predicted.strip()
         spent = [f"{len(pd.turns)} turns"] if pd.turns else []
         spent += [] if pd.used is None else [f"{pd.used.total / 1000:.0f}k tokens"]
-        length = f"{len(reply)} characters, {len(reply.split())} words" if reply else ""
+        measured = reply and inner_facts_of(pd) is None
+        length = f"{len(reply)} characters, {len(reply.split())} words" if measured else ""
         account = [length, truncate(pd.outcome_note or "", MISS_NOTE_CAP), ", ".join(spent)]
         out = [f"score {r.grade.parts.get(b.parent_rows.part('fitness'))}", *_keys_missed(b, r), *filter(None, account)]
     else:

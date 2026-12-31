@@ -67,6 +67,8 @@ panel:
   # pinned so tuning the manifest's moves no inner cell.
   inner_nodes:
     potter:
+      # The race's size is an outer arm's to move, so every seat starts at one: justlogic's own is 34.
+      adaptive_queue: {config: {sp_budget_round: 40}}
       # justlogic's own `k_max: 5` would open shots over the `demo: 0` above.
       l1_generate: {config: {k_max: 0}}
       escalation:

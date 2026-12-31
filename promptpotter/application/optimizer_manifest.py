@@ -753,7 +753,9 @@ def _call_levers(selected: ManifestSelection, node: str) -> dict[str, dict[str, 
     if (call := selected.node_configs.get(node)) is None:
         return {}
     row = next(n for n in selected.schema.declared_nodes if n.name == node)
-    rungs = selected.schema.param_options(row, "reasoning_effort")
+    offered = resolve_menu(selected.root.home, [call.answered_by()])
+    answering = selected.schema.model_copy(update={"model_capabilities": offered})
+    rungs = answering.param_options(row, "reasoning_effort", model=call.model)
     model = {"type": "string", "description": "The model this step of the optimizer runs on.", "default": call.model}
     said = "How long this step thinks before it writes; a longer thought costs more."
     effort = {"type": "string", "description": said, "default": call.reasoning_effort}
