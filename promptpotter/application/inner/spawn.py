@@ -28,7 +28,7 @@ from promptpotter.application.inner.tasks import (
     seat_layer,
 )
 from promptpotter.application.inner.transcript import TranscriptUnread, inner_transcript
-from promptpotter.application.jobs.launcher.admission import admitted_off_loop, campaign_refusal, request_jobs
+from promptpotter.application.jobs.launcher.admission import admitted_off_loop, campaign_refusal, request_jobs, sends_on
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.application.optimizer_manifest import ManifestSelection, resolved_overrides, select_optimizer
 from promptpotter.application.preflight import refuse_unreachable
@@ -61,7 +61,7 @@ from promptpotter.domain.l4.proxies import (
     outer_proxies_of,
 )
 from promptpotter.domain.layer_fold import Layer
-from promptpotter.domain.money_admit import LaunchAsk
+from promptpotter.domain.money_admit import LaunchAsk, ProviderSend
 from promptpotter.domain.paired_reading import MeasuredPass
 from promptpotter.domain.phases import ERROR_CATEGORY_INFO, StopReason
 from promptpotter.domain.pipeline_params import PipelineParams
@@ -259,6 +259,9 @@ async def panel_rows(stores: Stores, panel: ResolvedInnerPanel) -> list[dict[str
     async with contextlib.aclosing(seat_plans(stores, panel)) as plans:
         async for seat, plan in plans:
             laid = plan.cycle.config
+            for send in sends_on(stores, laid, plan.session.backend_client.connector):
+                if isinstance(send, ProviderSend) and send.payer is None:
+                    raise send.unpaid()
             panel.search_rows[seat.id] = len(plan.partition.search)
             if (refused := overrun_split(laid, plan.session.optimizer, panel.search_rows[seat.id])) is not None:
                 name = panel.inner_panel.dataset_for(seat)
@@ -353,6 +356,8 @@ async def run_inner_cycle(
             with contextlib.suppress(asyncio.CancelledError):
                 await inner_task
         raise
+    if result.end.reason is StopReason.PAUSED:
+        raise asyncio.CancelledError("cut by the pause of a run around it")
     # Its reason alone: the words its stop filed are its own run state's to serve.
     said = cell_fault_said("inner_stopped", {"campaign": cell.campaign_id, "reason": result.end.reason})
     if result.end.reason is StopReason.INPUT_REFUSED:

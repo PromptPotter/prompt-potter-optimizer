@@ -108,7 +108,7 @@ class _ProgramCalls:
         if self.provider is None or openai_compat_spec(self.provider) is None:
             msg = f"dspy connector: {self.model!r} names {self.provider!r}, no OpenAI-compatible provider."
             raise CellUnscoreableError(msg, spent={})
-        self.key = sending_key(self.provider)
+        self.key = sending_key(_SEND, self.provider)
         self.home = account_stores("a dspy send").root.home
         self.loop, self.scope = asyncio.get_running_loop(), contextvars.copy_context()
         self.budget = drawn_budget()

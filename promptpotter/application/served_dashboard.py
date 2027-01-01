@@ -412,7 +412,7 @@ def _on_pick(
 class _Present(NamedTuple):
     """Only the PRESENT holds these; a replay takes none — a past moment never had them."""
 
-    allotment: Budget | None
+    purse: Budget | None
     lookahead: HeldLookahead
     # A pass still running on the ledger that no attached run and no paid pass's job scores.
     orphaned: bool
@@ -425,8 +425,8 @@ class _Present(NamedTuple):
     at: float
 
 
-def _allotment(stores: Stores, hop: CycleHop, run: RunState) -> Budget | None:
-    # The share the run's book opened over, or the reshare that last moved it; no run, no share.
+def _purse(stores: Stores, hop: CycleHop, run: RunState) -> Budget | None:
+    # What the run on *hop* joined its campaign with, as a set-limits last moved it; none where it drew on the cap.
     held = stores.campaigns.holder(hop) if run.producer.appending else None
     job = None if held is None else held.run
     claim = None if job is None else stores.campaigns.claim(hop, job.job_id)
@@ -739,7 +739,7 @@ def _serve(
             # A replay holds nothing: the bills it folded are its whole count.
             count=SpendCount.of(spend.spend.metered(meter)) if standing is None else standing.spent,
             cap=Budget() if standing is None else run_limits.budget,
-            share=Budget() if standing is None else standing.allotment or Budget(),
+            purse=Budget() if standing is None else standing.purse or Budget(),
         ),
         cap_lines=[]
         if standing is None
@@ -842,7 +842,7 @@ def served_dashboard(
         meter=meter,
         run_limits=limits,
         standing=_Present(
-            allotment=_allotment(stores, hop, run),
+            purse=_purse(stores, hop, run),
             lookahead=stores.commands.book().lookahead(stores.campaigns.subject(hop)),
             orphaned=any(check.state == "running" for check in state.checks) and stores.campaigns.holder(hop) is None,
             fork_remainder=remainder,

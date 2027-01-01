@@ -91,7 +91,7 @@ def cancel_queued_run(dispatched: Dispatched[CancelQueuedRunPayload]) -> None:
     # Its own launch only: a job's principal never changes, so it is asked outside the gate.
     job = registry.get(job_id)
     if job is None or job.principal_id != acting_principal(stores.identity).id or not registry.cancel_queued(job_id):
-        raise NotFoundError("Not found", code="not_found")
+        raise NotFoundError(f"No launch of yours waits in line as {job_id}: it started, was withdrawn or never was.")
 
 
 def read_payload_file(path: Path) -> Any:

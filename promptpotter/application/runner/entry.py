@@ -52,6 +52,7 @@ from promptpotter.domain.records.lineage import CycleFinalRecord
 from promptpotter.domain.run_handles import LaunchClock
 from promptpotter.domain.run_mode import RunMode
 from promptpotter.domain.run_standing import round_clocks
+from promptpotter.domain.spend import NOTHING_METERED, seat_keys
 from promptpotter.domain.stop import CycleResult, RunEnd
 from promptpotter.infrastructure.ledger import CycleEventLog
 from promptpotter.infrastructure.llm.spend_book import SpendBook, require_spend_book
@@ -126,10 +127,9 @@ def close_cycle(
         if stops is not None:
             # A rebase's cut filed its stop in the step that moved its job off it (`bench/fork.py::cut_run_fork`).
             # Its hold closes at its job's exit, past the drain (`opening.py::Opening`).
-            holds = None if cycle is None else cycle.resume_holds()
-            store.declare_stop(
-                session.hop, run_stop_record(session, end, job_id=stops, resume_holds=holds), error=end.error
-            )
+            kept, holds = (NOTHING_METERED, None) if cycle is None else (cycle.bench_kept, cycle.resume_holds())
+            stop = run_stop_record(session, end, job_id=stops, kept=kept, resume_holds=holds)
+            store.declare_stop(session.hop, stop, error=end.error)
         return result
     finally:
         drain_cycle(session, entered)
@@ -147,6 +147,7 @@ def launch_scope(session: Session, clock: LaunchClock) -> Iterator[None]:
             round=0,
             ledger=CycleEventLog.open(CycleDir(session.store.campaigns.cycle_dir(session.hop))),
             account=session.store,
+            keys=seat_keys(run_scope().keys) | session.bound_resolution.cycle.config.keys,
         ),
         session_scope(session),
     ):

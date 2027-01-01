@@ -1,5 +1,5 @@
 """Money on the account's book: a hold (a run's or a call's, a campaign's ceiling, a job's claim of
-a cycle at its share of it, which names the cycle's holder) and the book's other lines; on a
+a cycle at the purse it joined with, which names the cycle's holder) and the book's other lines; on a
 ledger, one answered send and a cycle's standing budget."""
 
 import uuid
@@ -91,8 +91,8 @@ HeldOn = Literal["account", "campaign", "cycle"]
 class Hold(FrozenModel):
     """A hold, filed on the account's charge book (a later hold of the same id restates it): a run's or a call's money,
     open until a bill or a release closes it; a campaign's ceiling, which stands until its delete releases it; a job's
-    claim of a cycle at its share of that ceiling, held while its job's money is (`Money.leased`), whose last filed
-    names the cycle's holder while that job is in flight (`holders.py::holder_of`)."""
+    claim of a cycle at its own purse, none where it draws on that ceiling, held while its job's money is
+    (`Money.leased`), whose last filed names the cycle's holder while that job is in flight (`holders.py::holder_of`)."""
 
     record_type: Literal["hold"] = "hold"
     hold_id: str
@@ -103,7 +103,7 @@ class Hold(FrozenModel):
     key_source: KeySource
     # The most it and every hold under it may draw; ``None`` on an axis nothing bounds.
     bound: Budget
-    # The kind a call's or a cell's hold binds, as its run's share files it, and a spawned run's
+    # The kind a call's or a cell's hold binds, and a spawned run's
     # job's the kind its spawning pass files the run's sends as; ``None`` on any other job's.
     resource: TokenUsageKind | None
     # The node a call or a cell sends for; ``None`` on a job's (a spawned run's too).
@@ -118,8 +118,7 @@ class Hold(FrozenModel):
     # On a ceiling: what the operator asked of each money axis it names, above it only where the
     # account's allowance clamped it (`money_admit.py::clamped`).
     asked: Budget = Budget()
-    # On a claim an admission shared: the part of the ceiling its run's whole line holds, as the last admission on the
-    # campaign left it, which every move derives its share from (`money_admit.py::reshare`); a run's fork keeps it.
+    # On a released book's claims, which are never rewritten; nothing files or reads it.
     part: Budget | None = None
     timestamp: str = Field(default_factory=utcnow_iso)
 
@@ -133,8 +132,6 @@ class Hold(FrozenModel):
             raise ValueError(f"job {self.job}'s claim names no cycle")
         if self.asked.named and self.on != "campaign":
             raise ValueError(f"a hold on a {self.on} asks {self.asked}")
-        if self.part is not None and self.on != "cycle":
-            raise ValueError(f"a hold on a {self.on} is no part of a ceiling")
         if self.spawned and None in (self.parent, self.ledger, self.resource):
             raise ValueError("a spawned job's hold names its spawner's hold, ledger and kind")
         return self
@@ -172,7 +169,7 @@ class Hold(FrozenModel):
 
     @classmethod
     def claim(cls, job_id: str, ledger: str, bound: Budget) -> Hold:
-        """*job_id*'s claim of the cycle whose ledger is *ledger*, at its share."""
+        """*job_id*'s claim of the cycle whose ledger is *ledger*, at the purse it joined with, none naming none."""
         return cls._drawing_none("cycle", bound, ledger, job_id, Budget())
 
     @classmethod
@@ -191,9 +188,9 @@ class Hold(FrozenModel):
             asked=asked,
         )
 
-    def restated(self, bound: Budget, part: Budget | None = None) -> Hold:
-        """This hold at *bound*, a claim's *part* beside it, every other field its own: a set-limits' move of it."""
-        return self.model_copy(update={"bound": bound, "part": part, "timestamp": utcnow_iso()})
+    def restated(self, bound: Budget) -> Hold:
+        """This hold at *bound*, every other field its own: a set-limits' move of it."""
+        return self.model_copy(update={"bound": bound, "timestamp": utcnow_iso()})
 
 
 class Bill(FrozenModel):
@@ -216,6 +213,8 @@ class Release(FrozenModel):
 
     record_type: Literal["release"] = "release"
     hold_id: str
+    # The key its provider turned away, where that is why nothing billed.
+    refused: KeySource | None = None
     timestamp: str = Field(default_factory=utcnow_iso)
 
 

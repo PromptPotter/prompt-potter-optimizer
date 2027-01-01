@@ -35,7 +35,7 @@ from promptpotter.domain.records.run_wiring import BackendRevision, EvaluatorBou
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.scoring import MAX_PASS_ROWS, MAX_SEAT_BENCH_ROWS
 from promptpotter.domain.search_point import TaskDecomposition
-from promptpotter.domain.spend import MONEY_AXES, Budget, HeldBudget, MeterAmount
+from promptpotter.domain.spend import MONEY_AXES, NOTHING_METERED, Budget, HeldBudget, MeterAmount
 from promptpotter.domain.spend_rows import StopSpend
 from promptpotter.domain.stop import RunEnd
 from promptpotter.domain.strict_model import filed_dump
@@ -241,16 +241,21 @@ class Session(Launch):
 
 
 def run_stop_record(
-    session: Session, end: RunEnd, *, job_id: str | None, resume_holds: MeterAmount | None = None
+    session: Session,
+    end: RunEnd,
+    *,
+    job_id: str | None,
+    kept: MeterAmount = NOTHING_METERED,
+    resume_holds: MeterAmount | None = None,
 ) -> RunPhaseRecord:
     """A run's stop as *end* words it on *session*'s books: a pause a ledger asked names its own
     cause and words; else a self-pause's row (`SELF_PAUSE_CAUSE`), else the end's, a ceiling's beside the cap that
-    runs another cell. *job_id* is the run's job, named by its caller: a cut files its parent's stop once the job
-    moved onto the fork."""
+    runs another cell and what the bench *kept* from the search. *job_id* is the run's job, named by its caller: a cut
+    files its parent's stop once the job moved onto the fork."""
     limits = session.store.campaigns.run_limits(session.at)
     assert limits is not None, "a run stops on the wiring it declared"
     meter, budget = ceiling_meter(session.purpose), limits.budget
-    # Its job's claim of the cycle at its share, which its book reads live; none lands before admission's.
+    # Its job's claim of the cycle at its purse, which its book reads live; none lands before admission's.
     held = None if job_id is None else session.store.campaigns.claim(session.hop, job_id)
     store = session.store
     cycle, campaign = spend_counts(store.campaigns, store.charges, session.hop, meter)
@@ -259,12 +264,12 @@ def run_stop_record(
         cycle=cycle,
         campaign=campaign,
         cap=Budget(usd=budget.usd, tokens=budget.tokens),
-        share=Budget() if held is None else held.bound.only(MONEY_AXES),
+        purse=Budget() if held is None else held.bound.only(MONEY_AXES),
         resume_holds=resume_holds,
     )
     cause, detail = end.cause, end.detail
     if end.reason in (StopReason.SPEND_BUDGET, StopReason.TOKEN_BUDGET):
-        detail = f"{detail or spend.counted_words()}; {spend.raise_words()}"
+        detail = f"{detail or spend.counted_words(kept)}; {spend.raise_words()}"
     if stop_reason_outcome(end.reason) is StopOutcome.PAUSED:
         asked = run_control().take_pause()
         if asked is None:

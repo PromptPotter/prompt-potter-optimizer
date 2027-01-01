@@ -17,6 +17,7 @@ from rules.spend_values import _CELLS
 from edges.factories import booked, placed, sent_call, spend_book
 from edges.spend_world import (
     _BENCH,
+    _OPTIMIZER,
     _OWN_ONLY,
     _UNPRICED_CELLS,
     _WEB,
@@ -73,12 +74,12 @@ def _running(stores: Stores, registry: JobRegistry, reserve: Budget) -> None:
 
 
 def _call(stores: Stores, provider: str, most: Budget) -> AbstractAsyncContextManager[None]:
-    return paid_call(stores, CallAsk(provider_send(stores.api_keys.load(), provider), most))
+    return paid_call(stores, CallAsk(provider_send(stores, {}, _OPTIMIZER.place, provider), most), keys={})
 
 
 async def _turn(stores: Stores, _net: Router, provider: str = "openrouter") -> None:
     async with _call(stores, provider, Budget(usd=0.01)):
-        keyed_client(provider)
+        keyed_client(_OPTIMIZER, provider)
 
 
 async def _beside_a_turn(stores: Stores, net: Router) -> None:
@@ -92,7 +93,7 @@ async def _on_a_key_gone(stores: Stores, _net: Router) -> None:
     stores.api_keys.put("openrouter", SecretStr("sk-own"))
     async with _call(stores, "openrouter", Budget(usd=0.01)):
         stores.api_keys.remove("openrouter")
-        keyed_client("openrouter")
+        keyed_client(_OPTIMIZER, "openrouter")
 
 
 async def _bench(stores: Stores, net: Router) -> None:
@@ -105,7 +106,7 @@ async def _beside_a_scoring_pass(stores: Stores, _net: Router) -> None:
     held = paid_pass(stores=stores, pass_kind=MeasurementRole.VERIFY, at=None, declared=Budget(), sends=_CELLS)
     async with held as pass_book:
         assert pass_book.reserve.usd, "guard: the pass held none of the coupon"
-        await asyncio.to_thread(_launch_admitted, stores, JobRegistry.attach(stores.jobs_dir), "job-a", Budget())
+        await asyncio.to_thread(_launch_admitted, stores, JobRegistry.attach(stores.jobs_dir), Budget())
 
 
 _SPENT_THE_COUPON = {
@@ -176,10 +177,10 @@ def _doors() -> tuple[_Door, ...]:
         # A hand-set grant of the default face: off the free tier, whose ceiling binds below.
         _Door(_UNBOUNDED, (0.30, _FACE.tokens), _WEB, full),
         # A USD ceiling holds no tokens: every send under it is priced, so the dollars bound it.
-        _Door((0.15, None), (0.30, None), _WEB, full, declared=0.15),
+        _Door((0.15, None), (0.15, None), _WEB, full, declared=0.15),
         _Door(HostAllowanceExhaustedError, issuer=_WEB, face=full, declared=10.0),
         # The free tier's ceiling bounds what a launch holds, a lift's included (bl2.B5).
-        _Door((0.03, None), (0.06, None), _WEB),
+        _Door((0.03, None), (0.03, None), _WEB),
         # A run none of whose sends the box's keys pay is refused nothing and reserves nothing.
         _Door((10.0, None), (0.0, 0), _WEB, sends=_OWN_ONLY, declared=10.0),
         _Door(HostAllowanceExhaustedError, issuer=_WEB, running=full),
@@ -187,7 +188,7 @@ def _doors() -> tuple[_Door, ...]:
         # The account's one grace: a live launch holding it whole leaves the next none.
         _Door(HostAllowanceExhaustedError, issuer=_WEB, face=full, spent=_UNPRICEABLE, running=Budget(usd=settings.UNPRICED_GRACE_USD)),
         _Door(_UNBOUNDED, _UNBOUNDED),
-        _Door((10.0, None), (20.0, None), _WEB, hand_set, declared=10.0),
+        _Door((10.0, None), (10.0, None), _WEB, hand_set, declared=10.0),
         _Door(HostAllowanceExhaustedError, issuer=_WEB, spent=_SPENT_THE_COUPON),
         _Door(_UNBOUNDED, (0, 0), _WEB, sends=_OWN_ONLY, spent=_SPENT_THE_COUPON),
         # A coupon the host sets over a bill draws it; one set afresh draws from now, a bill after it once.
@@ -195,7 +196,7 @@ def _doors() -> tuple[_Door, ...]:
         _Door(_UNBOUNDED, (face_usd, None), _WEB, spent=_SPENT_THE_COUPON, coupon=_Coupon(Budget(usd=face_usd), afresh=True)),
         _Door(_UNBOUNDED, (0.75 * face_usd, None), _WEB, spent=_SPENT_THE_COUPON, coupon=_Coupon(Budget(usd=face_usd), afresh=True, late_usd=face_usd / 4)),
         # A provider no key pays is refused first, on any account, before anything is held.
-        _Door(NoApiKeyError, sends=(*_CELLS, ProviderSend("groq", None, "GROQ_API_KEY"))),
+        _Door(NoApiKeyError, sends=(*_CELLS, ProviderSend("groq", None, "GROQ_API_KEY", None))),
         # Cells no rate bounds: refused under the run's dollar cap or the coupon's, never in tokens.
         _Door(BudgetUnenforceableError, sends=_UNPRICED_CELLS, declared=10.0),
         _Door(BudgetUnenforceableError, issuer=_WEB, sends=_UNPRICED_CELLS),
@@ -215,7 +216,7 @@ def _doors() -> tuple[_Door, ...]:
 def _launch(door: _Door, stores: Stores, registry: JobRegistry) -> tuple[Budget, Budget]:
     declared = Budget() if door.declared is None else Budget(usd=door.declared)
     sends = _CELLS if door.sends is None else door.sends
-    return _launch_admitted(stores, registry, "job-a", declared, sends=sends)
+    return _launch_admitted(stores, registry, declared, sends=sends)
 
 
 @pytest.mark.usefixtures("run_bound")
@@ -273,10 +274,22 @@ def test_an_accounts_own_key_wins_and_the_boxs_key_sends_only_on_a_live_coupon(
     # Per provider; the box's refusal names the provider an own key would free. An account no door above rated.
     user = User(user_id="sub-8", tenant_id="sub-8", created_at="2026-01-01")
     spent_out = _account_stores(issuer=_WEB, user=user, spent=_SPENT_THE_COUPON, own_key="openrouter")
-    own = paying_key(spent_out.api_keys.load(), "openrouter")
-    assert own is not None and (own.paid_by, own.secret.get_secret_value()) == ("user", "sk-own"), (
-        "an account's own key lost to the box's"
-    )
+    spent_out.api_keys.put("openrouter/team", SecretStr("sk-team"))
+    team, box = "openrouter/team", "openrouter/host"
+    laid: list[tuple[dict[str, str], str | None]] = [
+        ({}, "sk-own"),
+        ({"openrouter": team}, "sk-team"),
+        ({"openrouter": box, "optimizer": team}, "sk-team"),
+        ({"optimizer": team, f"optimizer/{_OPTIMIZER.node}": "openrouter"}, "sk-own"),
+        ({"judge": team, "backend": team, "optimizer/other": team, "optimizer": "openai"}, "sk-own"),
+        # A key not held pays nothing, and never lends the call to the box's.
+        ({"openrouter": "openrouter/gone"}, None),
+    ]
+    for keys, secret in laid:
+        own = paying_key(spent_out, keys, _OPTIMIZER.place, "openrouter")
+        assert (None if own is None else own.secret.get_secret_value()) == secret, f"{keys}: another key pays"
+    boxs = paying_key(spent_out, {"openrouter": box}, _OPTIMIZER.place, "openrouter")
+    assert boxs is not None and boxs.paid_by == "host", "the box's key, picked beside an own one, draws no coupon"
     asyncio.run(_turn(spent_out, offline))
 
     with pytest.raises(HostAllowanceExhaustedError) as box_paid:
@@ -290,7 +303,7 @@ def test_an_accounts_own_key_wins_and_the_boxs_key_sends_only_on_a_live_coupon(
         Bill(
             hold_id="own",
             part=0,
-            key_source="user",
+            key_source="openrouter",
             price=CallPrice(kind="optimizer", model="gpt-x", provider="openrouter", read="reported", usd=5.0),
             tokens=9_000_000,
         ),
@@ -301,14 +314,10 @@ def test_an_accounts_own_key_wins_and_the_boxs_key_sends_only_on_a_live_coupon(
     )
     status = coupon_status(spent_out)
     assert status.own_key_spend.bill == "$5.00", "the own key's spend went unread"
-    payers = {route.provider: route.payer for route in status.routes}
-    assert (payers["openrouter"], payers["openai"]) == ("user", "host"), (
-        "the served payer of a provider is not the one its sends go out on"
-    )
     fresh = _account_stores(issuer=_WEB, user=_other(user, "fresh"), spent=None)
     with monkeypatch.context() as patched:
         patched.setattr(settings, "GROQ_API_KEY", SecretStr(""))
-        assert provider_send(fresh.api_keys.load(), "groq").payer is None, "a provider no key holds read as paid"
+        assert provider_send(fresh, {}, _OPTIMIZER.place, "groq").payer is None, "a provider no key holds read as paid"
 
 
 def test_a_cell_keying_its_own_sends_is_paid_as_its_providers_keys_pay() -> None:
@@ -318,7 +327,7 @@ def test_a_cell_keying_its_own_sends_is_paid_as_its_providers_keys_pay() -> None
     remote = connectors.CONNECTORS.get("termnorm")
     library = dataclasses.replace(remote, holds_own_sends=True, model_names_provider=True)
     table: list[tuple[Connector, list[str | None], str]] = [
-        (library, ["openrouter/x"], "user"),
+        (library, ["openrouter/x"], "openrouter"),
         (library, ["openrouter/x", "openai/y"], "host"),
         (library, [None], "host"),
         (library, [], "host"),

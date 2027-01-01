@@ -1,9 +1,8 @@
 import asyncio
-import math
 import time
 from collections.abc import AsyncIterator, Callable, Iterable, Iterator, Mapping, Sequence
 from contextlib import AbstractContextManager, AsyncExitStack, ExitStack, asynccontextmanager, nullcontext, suppress
-from functools import partial, reduce
+from functools import partial
 from types import TracebackType
 from typing import Any, Self
 
@@ -13,7 +12,7 @@ from promptpotter.application.free_tier import tier_ceiling
 from promptpotter.application.jobs.launcher.opening import Opening, open_spend_book, refuse_taken_cycle
 from promptpotter.application.jobs.quota import check_daily_quota, refused_place, slot_rate
 from promptpotter.application.jobs.registry import JobRegistry, launch_interrupted
-from promptpotter.application.optimizer_manifest import select_optimizer
+from promptpotter.application.optimizer_manifest import seat_place, select_optimizer
 from promptpotter.application.pipeline_resolve import cycle_config, home_files
 from promptpotter.application.run_phase_control import RunBoundary, close_dead_bench
 from promptpotter.connectors import CONNECTORS
@@ -28,31 +27,30 @@ from promptpotter.domain.money_admit import (
     AccountWallet,
     BackendCells,
     CallAsk,
-    CampaignShare,
-    Landed,
     LaunchAsk,
     Launching,
+    OnCampaign,
     Send,
     Spawned,
     admit,
     ceiling_refusal,
     clamped,
-    declare_run_budget,
     launch_refusal,
-    reshare,
+    moved_cap,
+    retaken,
     sends_draw_coupon,
     wallet_on,
 )
 from promptpotter.domain.money_fold import Money
 from promptpotter.domain.phases import PauseCause, RunState
 from promptpotter.domain.records.box import JobAsked, JobClaimed, asked_job
-from promptpotter.domain.records.money import Hold, StandingBudgetRecord
+from promptpotter.domain.records.money import StandingBudgetRecord
 from promptpotter.domain.refusal import Refusal, RefusalError
 from promptpotter.domain.run_handles import Spawner
-from promptpotter.domain.spend import CYCLE_AXES, MONEY_AXES, NOTHING, Amount, Budget, CeilingMeter, HeldBudget
+from promptpotter.domain.spend import CYCLE_AXES, MONEY_AXES, Budget, CeilingMeter, HeldBudget
 from promptpotter.infrastructure.holders import in_flight, read_box
 from promptpotter.infrastructure.llm.spend_book import SpendBook, draws_on
-from promptpotter.infrastructure.llm.wallet import cells_paid_by, coupon_terms, provider_send
+from promptpotter.infrastructure.llm.wallet import cells_paid_by, coupon_terms, laid_sends, provider_send
 from promptpotter.infrastructure.run_scope import held, run_scope, scoped
 from promptpotter.infrastructure.store.dataset_access import DEFINITION_READ_ERRORS, definition_places, resolve_dataset
 from promptpotter.infrastructure.store.io import file_sig
@@ -125,18 +123,21 @@ def _money_refusals(
 ) -> Iterator[PotterError | None]:
     """What refuses each of *asks* its money, the account's read once for them all: its wallet past what *campaign*
     spent, then the campaign's ceiling, as `admit` reads both; *stacked*, each on what the ones before it leave."""
-    (money, running), tier = _account_read(stores, JobRegistry.attach(stores.jobs_dir)), tier_ceiling(stores)
-    share = None if campaign is None else campaign_share(stores, campaign, running)
-    terms, on = coupon_terms(host=stores.identity.host), None if share is None else share.directory
-    wallet = wallet_on(money, terms, excluding=None, campaign=on)
+    money, tier = stores.charges.money(), tier_ceiling(stores)
+    on = None if campaign is None else on_campaign(stores, campaign)
+    terms = coupon_terms(host=stores.identity.host)
+    alone, beside = (wallet_on(money, terms, excluding=None, on=each) for each in (on, None))
     for ask in asks:
-        declared, _ = declare_run_budget(ask.declared, armed=ask.armed, requested=ask.requested)
-        if (refused := launch_refusal(wallet, declared, ask.sends, tier=tier, refusing=None)) or share is None:
-            yield refused
+        purse = joining(money, on, ask)
+        wallet = beside if purse.named else alone
+        ceiling = ask.ceiling.over(ask.requested.only(MONEY_AXES - purse.named))
+        refused = launch_refusal(wallet, ceiling.over(purse), ask.sends, tier=tier, refusing=None)
+        if refused is None and on is not None:
+            yield ceiling_refusal(money, on, ceiling, purse=purse, job=None)
         else:
-            yield ceiling_refusal(money, share, declared, ask.sends, tier=tier)
+            yield refused
         if stacked:
-            wallet = wallet.past(declared, ask, tier=tier)
+            alone = wallet.past(ceiling.over(purse), ask, tier=tier)
 
 
 def refuse_money(stores: Stores, asks: Sequence[LaunchAsk]) -> None:
@@ -156,11 +157,12 @@ def refuse_place(
     *,
     waits: bool,
     command: LaunchCommand | None = None,
+    after: str | None = None,
 ) -> tuple[list[JobAsked], bool]:
     """THE refusals of a place, off disk alone: a deploy or a landing under way, what the campaign *campaign_id* and its
     cycle *hop* refuse (`refuse_on`), the account's rate, its day and, but for a launch that *waits*, the limit that
-    leaves no place for each of *holders* (`JobRegistry.placed`). Past them, each one's first line, unfiled, and whether
-    it has its place now."""
+    leaves no place for each of *holders* (`JobRegistry.placed`), the runs on the campaign it waits *after* among them
+    (`waits_after`). Past them, each one's first line, unfiled, and whether it has its place now."""
     holder, count, mints = holders[0], len(holders), campaign_id is None
     job_registry.refuse_closed(holder)
     refuse_on(stores, holder, campaign_id, hop)
@@ -176,6 +178,7 @@ def refuse_place(
             holder=seat,
             command=command,
             mints=mints and isinstance(seat, CampaignLaunch),
+            after=after,
         )
         for seat in holders
     ]
@@ -321,7 +324,10 @@ def request_jobs(
     # its admitted outer run's work, so it waits its turn: refused, it is a hole that stops the run.
     with job_registry.admission_gate(launching=holder.slot != "spawner"), Asked() as asked:
         hop = None if first.at is None else first.at.hop
-        lines, starts = refuse_place(stores, job_registry, holders, campaign_id, hop, waits=waits, command=command)
+        after = None if first.campaign is None else waits_after(first)
+        lines, starts = refuse_place(
+            stores, job_registry, holders, campaign_id, hop, waits=waits, command=command, after=after
+        )
         if launches:
             refuse_money(stores, asks)
         with making or nullcontext(asks) as made:
@@ -330,10 +336,10 @@ def request_jobs(
                 if launches:
                     ask = _limited(stores, ask)
                 if starts:
-                    granted = _granted(ask, asked_job(line), stores, job_registry)
+                    granted = _granted(ask, asked_job(line), stores)
                 elif hop is not None:
-                    # Its claim, unshared until its turn shares it, takes the cycle (`holders.py::holder_of`).
-                    stores.charges.file_claim(line.job_id, stores.campaigns.ledger(hop), Budget())
+                    # Its claim takes the cycle (`holders.py::holder_of`), and keeps the purse it brings until its turn.
+                    stores.charges.file_claim(line.job_id, stores.campaigns.ledger(hop), ask.requested)
                 asked.jobs.append(job_registry.ask(line, hop, granted))
                 asked.append(Opening(stores, job_registry, line.job_id))
             slot_rate(stores, holder, mints=mints, asked=len(holders), take=True)
@@ -342,31 +348,48 @@ def request_jobs(
 
 def _limited(stores: Stores, ask: LaunchAsk) -> LaunchAsk:
     """*ask* once its run holds the limits its press named, where every reader and every later launch reads them
-    (`CampaignStore.armed_budget`): its money the campaign's ceiling, shared at its admission; its own axes and its
-    round allowance the cycle's, a press with none clearing the last one's."""
+    (`CampaignStore.armed_budget`): its money the campaign's ceiling, but where runs are in flight on it: there it stays
+    the purse it joins them with (`joining`); its own axes and its round allowance the cycle's, a press with none
+    clearing the last one's."""
     assert ask.at is not None, "a launch is asked on its run"
-    campaigns, (campaign, hop) = stores.campaigns, (ask.at.campaign, ask.at.hop)
-    unshared = campaign_share(stores, campaign, ())
-    stores.charges.file(*reshare(stores.charges.folded, unshared, ask.requested, asked=ask.requested))
+    campaigns, on = stores.campaigns, on_campaign(stores, ask.at.campaign, ask.at.hop)
+    money, hop, named = stores.charges.money(), ask.at.hop, ask.requested.only(MONEY_AXES)
+    if not (purse := joining(money, on, ask)).named:
+        stores.charges.file(*moved_cap(money, on, named, asked=named, pressed=None))
     cycle = ask.requested.only(CYCLE_AXES)
     if cycle.named or campaigns.read_standing_budget(hop).pause_at_round != ask.pause_at_round:
         campaigns.append(hop, StandingBudgetRecord(budget=cycle, pause_at_round=ask.pause_at_round))
-    return ask._replace(armed=campaigns.armed_budget(ask.at), requested=NO_REQUEST)
+    return ask._replace(armed=campaigns.armed_budget(ask.at), requested=purse)
 
 
-def _granted(ask: LaunchAsk, job: Job, stores: Stores, job_registry: JobRegistry) -> HeldBudget:
+def joining(money: Money, on: OnCampaign | None, ask: LaunchAsk) -> Budget:
+    """The purse *ask* brings to the runs in flight on its campaign, none where it runs there alone: what it names is
+    that campaign's ceiling then."""
+    return ask.requested.only(MONEY_AXES) if on is not None and money.runs(on.directory) else Budget()
+
+
+def waits_after(ask: LaunchAsk) -> str | None:
+    """The campaign whose runs in flight end before *ask*'s starts: one that brings no money of its own to a ceiling, but
+    for a fork that takes its parent's place."""
+    assert ask.campaign is not None, "a launch joins a campaign"
+    ceiling = ask.ceiling
+    if (ceiling.usd is None and ceiling.tokens is None) or ask.requested.only(MONEY_AXES).named or ask.supersedes:
+        return None
+    return ask.campaign.campaign_id
+
+
+def _granted(ask: LaunchAsk, job: Job, stores: Stores) -> HeldBudget:
     """THE money admission of every run, arm, pass and paid call, under the gate that gives *job* its place: the
-    account's money read once (`_account_read`), `money_admit.py::admit` deciding on it, and its hold, its claim and the
-    reshare that claim stands in filed in one write. A launch charges its account, a spawn its spawner's book."""
-    money, running = _account_read(stores, job_registry)
-    share = None if ask.campaign is None else campaign_share(stores, ask.campaign, running)
-    on = None if ask.at is None else _landed(stores, job, ask.at.hop)
+    account's money read once, `money_admit.py::admit` deciding on it, and its hold and its claim filed in one write. A
+    launch charges its account, a spawn its spawner's book."""
+    money = stores.charges.money()
+    on = None if ask.campaign is None else on_campaign(stores, ask.campaign, None if ask.at is None else ask.at.hop)
     drawn: Launching | Spawned
     if ask.spawner is None:
         drawn = Launching(coupon_terms(host=stores.identity.host), tier_ceiling(stores))
     else:
         drawn = spawned_of(stores, ask.spawner, money)
-    lines, granted = admit(money, ask, job=job, campaign=share, on=on, drawn=drawn)
+    lines, granted = admit(money, ask, job=job, on=on, drawn=drawn)
     stores.charges.file(*lines)
     return granted
 
@@ -384,7 +407,9 @@ def claim_place(at: CampaignCycle, opening: Opening) -> bool:
             jobs.untaken(job.job_id, None)
             return False
         refuse_on(stores, job.holder, None if job.hop is None else job.hop.campaign_id, job.hop, own_job=job.job_id)
-        jobs.move(JobClaimed(job_id=job.job_id, granted=_granted(resume_ask(stores, at), job, stores, jobs)))
+        brought = stores.campaigns.claim(at.hop, job.job_id)
+        ask = resume_ask(stores, at, NO_REQUEST if brought is None else brought.bound)
+        jobs.move(JobClaimed(job_id=job.job_id, granted=_granted(ask, job, stores)))
         return True
 
 
@@ -413,7 +438,7 @@ async def _to_its_end(act: asyncio.Future[Any]) -> None:
 
 
 @asynccontextmanager
-async def paid_call(stores: Stores, call: CallAsk) -> AsyncIterator[None]:
+async def paid_call(stores: Stores, call: CallAsk, *, keys: Mapping[str, str]) -> AsyncIterator[None]:
     """*call* on no cycle and beside no run, slotless so a chat turn never queues behind campaigns: a job whose hold its
     sends draw on, closed with it or by its dead producer's reap."""
 
@@ -425,7 +450,7 @@ async def paid_call(stores: Stores, call: CallAsk) -> AsyncIterator[None]:
         await asyncio.to_thread(opening.start)
         # Its job's own hold, under no ceiling.
         book = SpendBook(charges=stores.charges, hold_id=opening.job_id, metered_on=None, meters="bill")
-        with scoped(account=stores, book=book):
+        with scoped(account=stores, keys=keys, book=book):
             yield
 
 
@@ -447,12 +472,12 @@ async def paid_pass(
 ) -> AsyncIterator[SpendBook]:
     """Never queues: its caller waits on the answer. On a cycle it holds it, so the one pause stops it; *acting* is the
     command it acts for, whose `cancel` stops it too. Opened and closed off the loop: both wait on the gate."""
-    ask = LaunchAsk(at, None if at is None else at.campaign, declared, sends)
+    ask, keys = LaunchAsk(at, None if at is None else at.campaign, declared, sends), run_scope().keys
     if at is not None:
         # On a cycle, under the ceiling its next launch would run under.
-        ceiling = await asyncio.to_thread(
-            lambda: next_launch_budget(cycle_config(stores, at).config, stores=stores, at=at)
-        )
+        config = (await asyncio.to_thread(cycle_config, stores, at)).config
+        ceiling = config.optimization.budget.over(await asyncio.to_thread(stores.campaigns.armed_budget, at))
+        keys = config.keys
         ask = ask._replace(declared=ceiling.only(MONEY_AXES).over(declared))
     asked = await admitted_off_loop(
         partial(
@@ -480,6 +505,7 @@ async def paid_pass(
             try:
                 with scoped(
                     account=stores,
+                    keys=keys,
                     book=book,
                     # The rate-limit and slot waits poll the cycle's pause too, as a loop's do.
                     pause=run_scope().pause if holding is None else holding.control,
@@ -512,31 +538,16 @@ def _started(opening: Opening, at: CampaignCycle | None) -> SpendBook:
     return book
 
 
-# The hold tree, the one money door: the account's wallet and what a launch may hold of it, the
-# admission of every run, pass and paid call (its job's hold on the account, its claim of its cycle
-# at its share of the campaign's ceiling, each a line of the account's book, as
-# `money_admit.py::admit` decides it off one read of the account's money), and a set-limits move.
-
-
-def campaign_share(stores: Stores, campaign: Campaign, running: Sequence[Job]) -> CampaignShare:
-    """*campaign*'s ceiling as an admission shares it: its directory and meter, and each cycle a job of *running*
-    landed on and still runs: one whose run declared its stop sends no more, so what it left unspent is its campaign's
-    again before its exit closes its hold. Read under the gate every destroyer takes: a deleted campaign has none."""
+def on_campaign(stores: Stores, campaign: Campaign, hop: CycleHop | None = None) -> OnCampaign:
+    """*campaign* as an admission reads its ceiling, and the ledger of the cycle *hop* it claims. Read under the gate
+    every destroyer takes: a deleted campaign has none."""
     stores.campaigns.campaign(campaign.campaign_id)
-    return CampaignShare(
-        directory=stores.charges.held_on(stores.campaigns.campaign_root_dir(campaign.campaign_id)),
-        meter=ceiling_meter(campaign.declaration.purpose),
-        landed=tuple(
-            _landed(stores, job, on)
-            for job in running
-            if (on := job.landed_on(stores.campaigns.workspace, campaign.campaign_id)) is not None
-            and ((stop := stores.campaigns.run_state(on).stop) is None or (job.started_at or stop.at) >= stop.at)
-        ),
+    held_on = stores.charges.held_on
+    return OnCampaign(
+        held_on(stores.campaigns.campaign_root_dir(campaign.campaign_id)),
+        ceiling_meter(campaign.declaration.purpose),
+        None if hop is None else held_on(stores.campaigns.ledger(hop)),
     )
-
-
-def _landed(stores: Stores, job: Job, hop: CycleHop) -> Landed:
-    return Landed(job, hop, stores.charges.held_on(stores.campaigns.ledger(hop)))
 
 
 def change_budget(
@@ -548,12 +559,10 @@ def change_budget(
     at: CampaignCycle,
     sends: tuple[Send, ...],
 ) -> bool:
-    """Set-limits is an admission of the changed ceiling: the wallet read, the clamp, the reserve and the hold run under
-    the one gate a launch admits under, so no admission between them goes unseen. Money moves the CAMPAIGN's ceiling,
-    every live cycle's claim of it and its run's reserve, in one write on the account's book, before the cycle's own
-    axes land, under the gate too: a run cutting its fork takes them all along or none, and a cycle its fork superseded
-    is refused there, naming the fork. Whether the ceiling *at*'s cycle runs under, or its overshoot, moved: a change restating them moves
-    nothing."""
+    """Set-limits is an admission of the changed ceiling: the wallet read, the clamp and the hold run under the one gate
+    a launch admits under. Money moves the CAMPAIGN's ceiling, the purse of the run it is pressed on and what each run
+    on it takes of the coupon, in one write, before the cycle's own axes land under the same gate; a cycle its fork
+    superseded is refused, naming the fork. Whether the ceiling *at*'s cycle runs under, or its overshoot, moved."""
     campaigns, campaign, hop = stores.campaigns, at.campaign, at.hop
     armed = campaigns.armed_budget(at)
     change = requested
@@ -563,19 +572,22 @@ def change_budget(
         job = None if (holding := campaigns.holder(hop)) is None else holding.run
         # Rounds and a clock are no money: a change naming neither money axis reads no wallet.
         if requested.named & MONEY_AXES:
-            money, running = _account_read(stores, job_registry)
-            share = campaign_share(stores, campaign, running)
-            own = {on.job.job_id for on in share.landed}
+            money, on = stores.charges.money(), on_campaign(stores, campaign)
+            own = money.runs(on.directory)
             wallet = wallet_on(
-                # The campaign's own reserves are what this move restates, so none of them bounds it.
+                # What the campaign's own runs took is what this move restates, so none of it bounds it.
                 money._replace(open={h: hold for h, hold in money.open.items() if h not in own}),
                 coupon_terms(host=stores.identity.host),
-                excluding=None if job is None else job.job_id,
-                campaign=share.directory,
+                excluding=None,
+                on=on,
             )
-            change, reserve = clamped(requested, wallet, sends, tier=tier_ceiling(stores))
-            shares = reshare(money, share, change, asked=requested)
-            stores.charges.file(*_reserves(money, share, shares, reserve), *shares)
+            change = clamped(requested, wallet, sends, tier=tier_ceiling(stores))
+            pressed = None if job is None else job.job_id
+            lines = moved_cap(money, on, change, asked=requested, pressed=pressed)
+            if lines and sends_draw_coupon(sends):
+                after = money._replace(open=money.open | {line.hold_id: line for line in lines})
+                lines += retaken(after, on, armed.over(change), wallet)
+            stores.charges.file(*lines)
         cycle = change.only(CYCLE_AXES)
         if overshoot == campaigns.read_standing_budget(hop).overshoot:
             overshoot = None
@@ -584,37 +596,6 @@ def change_budget(
         elif cycle.named:
             campaigns.append(hop, StandingBudgetRecord(budget=cycle))
     return overshoot is not None or campaigns.armed_budget(at) != armed
-
-
-def _reserves(money: Money, campaign: CampaignShare, shares: Sequence[Hold], reserve: Budget) -> list[Hold]:
-    """*reserve*, what the coupon holds for *campaign*'s moved ceiling, divided among its live runs in proportion to what
-    each one's share (as *shares* restates it) has left past its calls out, evenly where none is bounded, over what its
-    job drew of the coupon and those calls hold, which its book counts against it: so each run's reserve covers its share."""
-    moved, free = {line.job: line for line in shares}, reserve.as_amount
-    runs: list[tuple[Hold, Amount, Amount]] = []
-    for on in campaign.landed:
-        claim = moved.get(on.job.job_id) or money.of_subject("cycle", on.ledger, on.job.job_id)
-        if (held := money.open.get(on.job.job_id)) is not None and claim is not None:
-            out = money.kept(held.restated(NOTHING.budget), host=True)
-            left = claim.bound.as_amount.less(campaign.metered(money, on)).less(out).floored(NOTHING)
-            runs.append((held, left, money.drawn_under(held.hold_id, host=True).at_bound.plus(out)))
-            free = free.less(out)
-    whole, free = reduce(Amount.plus, (left for _, left, _ in runs), NOTHING), free.budget.as_amount
-
-    def part(left: Amount, taken: Amount) -> Budget:
-        of = [w / all_left if all_left else 1 / len(runs) for w, all_left in zip(left, whole, strict=True)]
-        usd, tokens = (math.inf if r == math.inf else r * w for r, w in zip(free, of, strict=True))
-        return Amount(usd, tokens if tokens == math.inf else int(tokens)).bound_over(taken).only(reserve.named)
-
-    return [held.restated(held.bound.over(part(left, taken))) for held, left, taken in runs]
-
-
-def _account_read(stores: Stores, job_registry: JobRegistry) -> tuple[Money, list[Job]]:
-    """THE read of the account's money every door admits on, and the jobs in flight on it: it reads, never opens, the
-    account (only a launch's slot door opens one, `request_jobs`). The jobs first: a landing files its claim before its
-    job's move, so one read as landed has its claim in the money, past the gate too."""
-    running = job_registry.list_holding_spend(user_id=str(stores.identity.user_id))
-    return stores.charges.money(), running
 
 
 def spawned_of(stores: Stores, spawner: Spawner, money: Money) -> Spawned:
@@ -628,30 +609,25 @@ def account_wallet(stores: Stores) -> AccountWallet:
     """The wallet a fresh launch on this account is admitted against: what a check-in offers and
     ``/auth/coupon`` serves, so neither can say other than `money_admit.py::admit`."""
     money = stores.charges.money()
-    return wallet_on(money, coupon_terms(host=stores.identity.host), excluding=None, campaign=None)
+    return wallet_on(money, coupon_terms(host=stores.identity.host), excluding=None, on=None)
 
 
 def launch_bound(wallet: AccountWallet, sends: tuple[Send, ...]) -> Budget:
-    """The most a launch sending *sends* may declare before `money_admit.py::launch_admitted` refuses it whole."""
+    """The most a launch sending *sends* may declare before `money_admit.py::launch_refusal` refuses it whole."""
     if not sends_draw_coupon(sends):
         return Budget()
     return wallet.headroom
 
 
-def next_launch_budget(config: CampaignConfig, *, stores: Stores, at: CampaignCycle) -> Budget:
-    armed = stores.campaigns.armed_budget(at)
-    return declare_run_budget(config.optimization.budget, armed=armed, requested=Budget())[0]
-
-
 def sends_on(stores: Stores, config: CampaignConfig, connector: Connector) -> tuple[Send, ...]:
-    """What a run declaring *config* on *connector* sends, and who pays each: its cells on the providers its overlay
-    lays (`cells_paid_by`), then each provider its `ManifestSelection.model_calls` name."""
-    keys = stores.api_keys.load()
-    calls = select_optimizer(config.optimization, stores.root).model_calls(config.evaluator)
-    cells = (connector.priced_as(cfg, stores.root.home)[1] for cfg in config.pipeline_overlay.values())
+    """What a run declaring *config* on *connector* sends, and who pays each: its cells as its overlay lays their
+    calls (`cells_paid_by`), then each key its answers are laid on and each of its `ManifestSelection.model_calls`."""
+    keys, cells = config.keys, config.pipeline_overlay.items()
+    seats = select_optimizer(config.optimization, stores.root).model_calls(config.evaluator)
+    called = (provider_send(stores, keys, seat_place(seat), call.answered_by()[0]) for seat, call in seats)
     return (
-        BackendCells(connector.name, cells_paid_by(connector, cells, stores=stores), connector.cells_priced),
-        *(provider_send(keys, provider) for provider in dict.fromkeys(call.answered_by()[0] for _, call in calls)),
+        BackendCells(connector.name, cells_paid_by(connector, cells, stores=stores, laid=keys), connector.cells_priced),
+        *dict.fromkeys((*laid_sends(stores, keys), *called)),
     )
 
 

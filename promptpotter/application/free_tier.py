@@ -2,7 +2,7 @@
 catalogue's menu."""
 
 import functools
-from collections.abc import Collection, Iterable, Iterator, Mapping
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -15,7 +15,7 @@ from promptpotter.domain.pipeline_params import NODES_PATH, NodeCall
 from promptpotter.domain.pipeline_schema import ParamLayer, PipelineNode, PipelineSchema
 from promptpotter.domain.spend import draws_coupon
 from promptpotter.infrastructure.llm.registry import menu, providers
-from promptpotter.infrastructure.llm.wallet import cells_paid_by, paying_key
+from promptpotter.infrastructure.llm.wallet import cells_paid_by, provider_send
 from promptpotter.infrastructure.store.io import read_yaml
 from promptpotter.infrastructure.store.root import Root
 from promptpotter.infrastructure.store.stores import Stores
@@ -45,8 +45,8 @@ class FreeFence(NamedTuple):
 
     # The target's nodes, where its connector's cells draw the coupon.
     task: bool
-    # The providers whose sends draw it: an optimizer node on any other is unfenced.
-    providers: frozenset[str]
+    # Whether a place's sends (`CallLabel.place`) on a provider draw it: an optimizer node on its own key is unfenced.
+    draws: Callable[[str, str], bool]
     # The tier as the fence read it.
     tier: FreeTier
     # Each model on it, with its levels at that seat, lowest first (`registry.py::menu`).
@@ -54,25 +54,23 @@ class FreeFence(NamedTuple):
     optimizer_models: Mapping[str, tuple[str, ...]]
 
 
-def free_fence(stores: Stores, connector: Connector, calls: Iterable[NodeCall] | None) -> FreeFence | None:
+def free_fence(
+    stores: Stores, connector: Connector, keys: Mapping[str, str], calls: Iterable[tuple[str, NodeCall]] | None
+) -> FreeFence | None:
     """``None`` off the free tier (`on_free_tier`), and where nothing the run sends draws the coupon. The task is fenced
-    where its cells, sending as its nodes' *calls* name, draw it; ``None`` binds no node: any provider may be sent on."""
+    where its cells, sending as its nodes' *calls* name on *keys*, draw it; ``None`` binds no node: any provider may be
+    sent on."""
     if not on_free_tier(stores):
         return None
-    keys = stores.api_keys.load()
-    named = providers() if calls is None else [connector.priced_as(call, stores.root.home)[1] for call in calls]
+    named = [("", NodeCall(provider=provider)) for provider in providers()] if calls is None else calls
     fence = FreeFence(
-        task=draws_coupon(cells_paid_by(connector, named, stores=stores)),
-        providers=frozenset(
-            provider
-            for provider in providers()
-            if (key := paying_key(keys, provider)) is not None and draws_coupon(key.paid_by)
-        ),
+        task=draws_coupon(cells_paid_by(connector, named, stores=stores, laid=keys)),
+        draws=lambda place, provider: draws_coupon(provider_send(stores, keys, place, provider).payer),
         tier=free_tier(stores.root),
         task_models={m: levels for m, levels in menu(stores.root.home, "task").items() if levels},
         optimizer_models={m: levels for m, levels in menu(stores.root.home, "optimizer").items() if levels},
     )
-    return fence if fence.task or fence.providers else None
+    return fence if fence.task or any(fence.draws(at, name) for at in ("", *keys) for name in providers()) else None
 
 
 def free_tier_layers(

@@ -143,7 +143,7 @@ async def completing[T](work: Awaitable[T]) -> tuple[T, asyncio.CancelledError |
 
 
 def _rebased(session: Session, parent: EnteredCycle) -> EnteredCycle:
-    # The fork's take, its share included (`bench/fork.py::cut_run_fork`), landed before it supersedes its parent.
+    # The fork's take, its purse included (`bench/fork.py::cut_run_fork`), landed before it supersedes its parent.
     supersede_parent(session.store, session.hop)
     return enter_cycle(session, parent=parent.readout)
 

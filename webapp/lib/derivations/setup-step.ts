@@ -14,6 +14,10 @@ export interface FieldSchema {
   maxLength?: number;
   // What an emptied field states; absent, a blank is null, which drops the value.
   blank?: string;
+  // An object's answer in one line, served: it is drawn closed under it.
+  folded?: string;
+  // The pick that clears an enum's value; absent, one picked is only ever changed.
+  clears?: string;
   required?: string[];
   properties?: Record<string, FieldSchema>;
 }
@@ -32,7 +36,9 @@ function answers(schema: FieldSchema, values: unknown): string[] {
   const out: string[] = [];
   for (const [key, field] of Object.entries(schema.properties ?? {})) {
     const value = childOf(values, key);
-    if (field.type === "object") {
+    if (field.folded !== undefined) {
+      out.push(`${field.title} ${field.folded}`);
+    } else if (field.type === "object") {
       const inner = answers(field, value);
       // A blank subtree reads as what its served description says a blank binds.
       out.push(...(inner.length > 0 ? inner : field.description ? [field.description] : []));

@@ -1,6 +1,8 @@
-import { commands } from "@/lib/api";
+import { hopAddress } from "@/lib/address";
+import { commands, read } from "@/lib/api";
 import { useCommand, type CommandFailure } from "@/lib/hooks/useCommand";
 import { useLaunch } from "@/lib/hooks/useLaunch";
+import { readyData, useRead } from "@/lib/hooks/useRead";
 import { REFUSED_WITH_WORDS, type Budget, type RunAdmission } from "@/lib/api/types";
 import { refusalText, stopNote } from "@/lib/derivations";
 import { useViewedDashboard } from "@/lib/state/dashboard";
@@ -13,6 +15,8 @@ interface RunControl {
   failure: CommandFailure | null;
   label: string;
   noneReason: string | null;
+  // The reader's own launch of the cycle still in line, by its job; null where none is.
+  waiting: string | null;
   // served: `dash.stop`, and how the cycle's last claim ended (`refused_with`); null where none.
   stopNote: string | null;
   refusedNote: string | null;
@@ -29,6 +33,7 @@ export function useRunControl(budget: Budget = {}): RunControl | null {
   const address = useViewed()?.address ?? null;
   const cmd = useCommand<"pause">("run-control", address);
   const launch = useLaunch<"start-run">("run-control", address);
+  const queue = readyData(useRead(read("machine-status")))?.queue;
   const admission = dash?.admission;
   const action = admission?.offers ?? null;
   const stop = dash?.stop ?? null;
@@ -64,6 +69,7 @@ export function useRunControl(budget: Budget = {}): RunControl | null {
     label: admission?.label ?? "",
     // No dashboard yet: a warming cycle's launch is already in flight.
     noneReason: admission === undefined ? "Starting up…" : refusalText(admission.refusal),
+    waiting: queue?.find((q) => q.mine && q.cycle && hopAddress(q.cycle) === address)?.job_id ?? null,
     stopNote: stopSaid,
     refusedNote,
     endedNote: launch.ended && launch.failure === null && action !== "pause" ? stopSaid : null,

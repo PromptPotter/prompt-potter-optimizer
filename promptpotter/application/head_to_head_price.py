@@ -21,7 +21,6 @@ from promptpotter.domain.campaign import Campaign, Purpose, ceiling_meter
 from promptpotter.domain.command_kinds import CommandKind, NextAct
 from promptpotter.domain.command_payloads import MintCampaignPayload, StartCheckinPayload
 from promptpotter.domain.cycle_state import LINE_CELLS_BY_ROUND, LINE_SPEND
-from promptpotter.domain.money_admit import declare_run_budget
 from promptpotter.domain.money_text import bill_text, usd_text
 from promptpotter.domain.origin_panel import origin_panel
 from promptpotter.domain.refusal import Refusal
@@ -157,13 +156,21 @@ class StartPreview(StrictModel):
 UNPRICED = frozenset({"cell_unpriced", "budget_unpriced", "budget_unbounded"})
 
 
-def costs_text(costs: Sequence[float | str], panel: str | None = None) -> str:
-    """A start's words, each root's bound in *costs* or why it has none: the first reason, else the bounds' sum; then
-    an L4 start's estimate (`panel_estimate`)."""
+def costs_text(plans: Sequence[CyclePlan], costs: Sequence[float | str], panel: str | None) -> str:
+    """A start's words, each root's bound in *costs* or why it has none: the first reason, else the bounds' sum, what
+    of it a comparison's cap leaves out, and the call a book admits while anything is left; then its held-out rows, and
+    an L4 start's estimate (*panel*, `panel_estimate`)."""
     if reasons := [cost for cost in costs if isinstance(cost, str)]:
         said = f"Unpriced: {reasons[0]}."
     else:
-        said = f"It costs at most {usd_text(sum(cost for cost in costs if not isinstance(cost, str)))}."
+        most, purpose = usd_text(sum(cost for cost in costs if not isinstance(cost, str))), plans[0].purpose
+        past = "" if ceiling_meter(purpose) == "bill" else " with its held-out and verify passes, which no cap counts"
+        said = f"It costs at most {most}{past}, and one call more where a cap ends it."
+    session, rows = plans[0].session, len(plans[0].partition.bench)
+    if rows and plans[0].cycle.config.bench_trigger == "at_end":
+        cell = measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)
+        about = "" if cell is None else f", about {usd_text(2 * rows * len(plans) * cell.usd)} of it"
+        said += f" The start prompt and the winner are each asked the {rows} rows the search never sees{about}."
     return said if panel is None else f"{said} {panel}"
 
 
@@ -195,7 +202,7 @@ async def panel_estimate(plans: Sequence[CyclePlan], requested: Budget) -> str |
         basis = "a cell at the archive's price"
     total, runs, open_ended = 0.0, 0, False
     for plan in plans:
-        budget, _ = declare_run_budget(plan.cycle.config.optimization.budget, armed=Budget(), requested=requested)
+        budget = plan.cycle.config.optimization.budget.over(requested)
         open_ended = open_ended or budget.rounds is None
         rounds = 1 if budget.rounds is None else budget.rounds
         sent = _Passes.of(plan, rounds)
@@ -310,7 +317,7 @@ def capped_cost(purpose: Purpose, budget: Budget) -> float | str:
 async def start_cost(plan: CyclePlan, requested: Budget, *, framed: bool) -> float | str:
     """The most *plan* may bill on *requested*, or why nothing bounds it: its dollar cap, or its cells at the most one
     may cost, beside each pass past a comparison's cap: its held-out ones, its origin's replicates and its verifies."""
-    budget, _ = declare_run_budget(plan.cycle.config.optimization.budget, armed=Budget(), requested=requested)
+    budget = plan.cycle.config.optimization.budget.over(requested)
     if isinstance(capped := capped_cost(plan.purpose, budget), float):
         return capped
     if budget.rounds != 0 and budget.usd is None:
@@ -355,7 +362,7 @@ def price_roots(plans: Sequence[CyclePlan], requested: Budget, *, on: str | None
                 if on is None
                 else (NextAct(kind=CommandKind.MINT_CAMPAIGN, field="dataset_name", value=on),),
             )
-        budget, _ = declare_run_budget(config.optimization.budget, armed=Budget(), requested=requested)
+        budget = config.optimization.budget.over(requested)
         sent = _Passes.of(plan, budget.rounds)
         if sent.elected_bench is None:
             raise OperatorInputError(

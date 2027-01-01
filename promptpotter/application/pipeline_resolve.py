@@ -26,7 +26,7 @@ from promptpotter.application.datasets.draft_campaign import upload_pipeline_jso
 from promptpotter.application.datasets.prompts import declared_origin_prompts
 from promptpotter.application.datasets.startability import draft_bank
 from promptpotter.application.free_tier import FreeFence, declared_call, free_fence, free_tier_layers, free_tier_overlay
-from promptpotter.application.optimizer_manifest import ManifestSelection, manifest_files, select_optimizer
+from promptpotter.application.optimizer_manifest import ManifestSelection, manifest_files, seat_place, select_optimizer
 from promptpotter.application.scoring.formula.compiler import (
     campaign_bindings,
     compile_evaluator,
@@ -103,6 +103,7 @@ from promptpotter.infrastructure.llm.capabilities import resolve_menu, resolve_s
 from promptpotter.infrastructure.llm.model_catalogue import catalogue_files
 from promptpotter.infrastructure.llm.pricing import cache_path
 from promptpotter.infrastructure.llm.registry import default_routes, menu
+from promptpotter.infrastructure.llm.wallet import start_keys
 from promptpotter.infrastructure.store.campaign_store import CampaignStore
 from promptpotter.infrastructure.store.dataset_access import DEFAULTS_FILE, declared_pipelines, resolve_dataset
 from promptpotter.infrastructure.store.layout import CampaignLayout
@@ -365,6 +366,9 @@ def laid_config(
     """THE read of a run's config, the draft's and the mint's: the dataset's block, the door's edit, an L4 seat's arm,
     then a free account's tier, bound to each node *read* declares (``None`` binds none), and what its mint lays of it."""
     schema = None if read is None else read.declared_schema()
+    if layers.basis and (start := start_keys(stores)):
+        # The account's own defaults, under all a dataset or a door sets; a seat pays as its outer does.
+        layers = layers._replace(basis=(layers.basis[0], Layer("default", {"keys": start}), *layers.basis[1:]))
     folded = layers.folded(None if read is None else laid_calls(read.dataset_overlay))
     config, selected = selected_config(folded.document, stores.root)
     if (arm := layers.outer_arm) is not None:
@@ -372,8 +376,8 @@ def laid_config(
         folded = fold_layers(CAMPAIGN_RULE, [Layer("outer_arm", arm.edit)], under=folded)
         config, selected = selected_config(folded.document, stores.root, author=arm.author)
     # Asked of the declared nodes, before the tier's layer, which lays a model and its bounds on them.
-    calls = None if schema is None else [declared_call(config, n) for n in schema.declared_nodes if n.is_llm]
-    fence = free_fence(stores, connector, calls)
+    calls = None if schema is None else [(n.name, declared_call(config, n)) for n in schema.declared_nodes if n.is_llm]
+    fence = free_fence(stores, connector, config.keys, calls)
     if fence is not None:
         folded = fold_layers(
             CAMPAIGN_RULE, free_tier_layers(config, folded, selected.manifest.nodes, schema, fence), under=folded
@@ -736,7 +740,7 @@ class Resolution:
 
     def fence(self, stores: Stores) -> FreeFence | None:
         """The free tier's fence as the account stands now, asked of the nodes as laid."""
-        return free_fence(stores, self.connector, self.params.nodes.values())
+        return free_fence(stores, self.connector, self.cycle.config.keys, self.params.nodes.items())
 
     @functools.cached_property
     def routes(self) -> tuple[Route, ...]:
@@ -747,6 +751,17 @@ class Resolution:
             provider, model = call.answered_by()
             routes[model, provider, tuple(call.route_order) if call.route_order else None] = None
         return tuple(routes)
+
+    @functools.cached_property
+    def paid_places(self) -> list[tuple[str, str]]:
+        """Each place a key pays a call (`CampaignConfig.keys`) and the provider it sends on, "" for an inner campaign's
+        own; none of a backend that answers on its own key."""
+        cells = self.chain.nodes if self.connector.holds_own_sends else ()
+        priced = ((n.name, self.connector.priced_as(self.params.node(n.name), self.root.home)[1]) for n in cells)
+        calls = [*self.optimizer.declared_node_configs(), *self.optimizer.model_calls(self.cycle.config.evaluator)]
+        return [(seat_place(seat), call.answered_by()[0]) for seat, call in calls] + [
+            (f"backend/{node}", provider or "") for node, provider in priced
+        ]
 
     @functools.cached_property
     def runs_with(self) -> CampaignRunsWith:

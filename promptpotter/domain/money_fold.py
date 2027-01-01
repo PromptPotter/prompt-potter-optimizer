@@ -21,6 +21,7 @@ from promptpotter.domain.records.money import (
     TokenUsageRecord,
 )
 from promptpotter.domain.spend import (
+    METER_KINDS,
     NESTED_NODE_PREFIX,
     NO_BILLS,
     NO_OVERSHOOT,
@@ -28,6 +29,9 @@ from promptpotter.domain.spend import (
     Amount,
     Bills,
     BookKey,
+    Budget,
+    CeilingMeter,
+    KeySource,
     LineKey,
     Overshoot,
     Spend,
@@ -73,7 +77,7 @@ class Money(NamedTuple):
     holds: dict[str, Hold]
     # Each claim and ceiling `holds` keeps, by its subject (`on`, `ledger`, `job`): its id.
     by_subject: dict[tuple[HeldOn, str | None, str | None], str]
-    # What was drawn under each kept hold, by every call beneath it.
+    # What was drawn under each kept hold, by every call and replay beneath it, a spawned job's at its spawner's kind.
     drawn: dict[str, Spend[BookKey]]
     # Every ledger a hold's sends landed on (`Hold.ledger`).
     ledgers: frozenset[str]
@@ -98,6 +102,8 @@ class Money(NamedTuple):
     overshot: dict[str, Overshoot]
     # A nested run's ledger's sends as its root files them (`TokenUsageRecord.filed_by_root`).
     enclosed: Money | None
+    # Each key's latest answer, and whether it was its provider turning the key away.
+    answered: dict[KeySource, tuple[str, bool]]
 
     def leased(self, ended: Callable[[str], bool]) -> Money:
         """This account's money as its jobs stand: each open hold under a root whose job *ended*
@@ -153,12 +159,29 @@ class Money(NamedTuple):
             above = self.open[above].parent
         return True
 
+    def runs(self, campaign: str) -> dict[str, Hold]:
+        """Each job in flight on a cycle under *campaign* (its directory, `Hold.ceiling`), its claim of the last one it
+        landed on: a claim bounding a money axis is the run's own purse, any other draws on the campaign's ceiling."""
+        claims = (c for c in self.open.values() if c.job in self.open and (c.ledger or "").startswith(f"{campaign}/"))
+        return {claim.job: claim for claim in claims if claim.job is not None}
+
+    def promised(self, campaign: str, meter: CeilingMeter, *, but: str | None) -> dict[str, Amount]:
+        """What each run on *campaign* but *but*'s still holds of its ceiling: its purse less what it drew, never under
+        its calls out, which are all a run with no purse holds."""
+
+        def held(job: str, purse: Budget) -> Amount:
+            calls = (h for h in self.open.values() if h.parent == job and h.resource in METER_KINDS[meter])
+            out = reduce(Amount.plus, (self.kept(call, host=False) for call in calls), NOTHING)
+            return purse.as_amount.less(self.drawn.get(job, Spend()).metered(meter).at_bound).floored(out)
+
+        return {job: held(job, claim.bound) for job, claim in self.runs(campaign).items() if job != but}
+
     def drawn_under(self, hold_id: str, *, host: bool) -> Bills:
         if (drawn := self.drawn.get(hold_id)) is None:
             return NO_BILLS
         return drawn.of("host") if host else drawn.sent
 
-    def _below(self, hold_id: str, host: bool) -> Amount:
+    def below(self, hold_id: str, *, host: bool) -> Amount:
         below = (self.kept(child, host=host) for child in self.open.values() if child.parent == hold_id)
         return reduce(Amount.plus, below, NOTHING)
 
@@ -166,7 +189,7 @@ class Money(NamedTuple):
         """What *hold* still holds of the money above it (*host*: of the coupon): on a bounded
         axis its bound less what was drawn under it, never below what its open children hold; on
         an unbounded one, or on the coupon where it draws no coupon, what they hold."""
-        below = self._below(hold.hold_id, host)
+        below = self.below(hold.hold_id, host=host)
         if host and not draws_coupon(hold.key_source):
             return below
         spent = self.drawn_under(hold.hold_id, host=host)
@@ -175,7 +198,7 @@ class Money(NamedTuple):
     def left(self, hold: Hold) -> Amount:
         """*hold*'s bound less what was drawn under it and what its open children hold."""
         drawn = self.drawn_under(hold.hold_id, host=False).at_bound
-        return hold.bound.as_amount.less(drawn).less(self._below(hold.hold_id, False))
+        return hold.bound.as_amount.less(drawn).less(self.below(hold.hold_id, host=False))
 
     def held_back(self, excluding: Collection[str]) -> Amount:
         """What the open holds on the account still hold of its coupon, from each root but those
@@ -244,6 +267,7 @@ class MoneyFold:
         # What each kept call's bills drew, by its hold.
         self._cost: dict[str, Bills] = {}
         self._by_node: dict[tuple[str, str], NodeCalls] = {}
+        self._answered: dict[KeySource, tuple[str, bool]] = {}
         # A copy, since the next feed banks into the live sums; one per feed, not per read.
         self._view: Money | None = None
 
@@ -261,6 +285,8 @@ class MoneyFold:
                 self._bill(record)
             case Release():
                 self._close(record.hold_id)
+                if record.refused is not None:
+                    self._answered[record.refused] = (record.timestamp, True)
             case Refund():
                 self._pay(record.timestamp, BookKey(None, "host"), NO_BILLS.less(record.refunded.bills))
             case Granted():
@@ -341,14 +367,17 @@ class MoneyFold:
                 self._coupon = self._coupon.plus(paid)
 
     def _replayed(self, replayed: ReplayMetered) -> None:
-        """A replay charges nothing: it meters at its own price where a meter prices it."""
+        """A replay charges nothing: it meters at its own price where a meter prices it, its run's purse included."""
         price, bound_usd = replayed.price, None if replayed.bound is None else replayed.bound.usd
         filings = self._filings(replayed.ledger, price.kind, replayed.hold_id)
         self._prices[replayed.replay_id, 0] = BookedPrice(price, _root_kind(filings), bound_usd)
-        self._file(filings, BookKey(None, None, replayed=True), price.bills(0, bound_usd))
+        bills = price.bills(0, bound_usd)
+        self._file(filings, BookKey(None, None, replayed=True), bills)
+        self._draw(replayed.hold_id, BookKey(price.kind, None, replayed=True), bills)
 
     def _bill(self, bill: Bill) -> None:
         price, call = bill.price, self._holds.get(bill.hold_id)
+        self._answered[bill.key_source] = (bill.timestamp, False)
         filings = [] if call is None else self._filings(call.ledger, call.resource, call.parent)
         # A call counts its hold's bound once, at its first unpriced bill.
         counted = self._cost.get(bill.hold_id, NO_BILLS).floor
@@ -361,11 +390,15 @@ class MoneyFold:
         self._file(filings, key, bills)
         self._settling = call.hold_id
         self._open.pop(call.hold_id, None)
-        above = call.parent
-        while above is not None and above in self._holds:
-            self._drawn[above] = self._drawn.get(above, Spend()).adding(key, bills)
-            above = self._holds[above].parent
+        self._draw(call.parent, key, bills)
         self._cost_of(call, bills)
+
+    def _draw(self, above: str | None, key: BookKey, bills: Bills) -> None:
+        while above is not None and (hold := self._holds.get(above)) is not None:
+            self._drawn[above] = self._drawn.get(above, Spend()).adding(key, bills)
+            if hold.spawned:
+                key = key._replace(kind=hold.resource, nested=True)
+            above = hold.parent
 
     def _cost_of(self, call: Hold, part: Bills) -> None:
         """*part* of what *call* drew, by node under its job, and past its hold on each ledger its bill is filed on."""
@@ -435,6 +468,7 @@ class MoneyFold:
                 dict(self._by_node),
                 dict(self._overshot),
                 None if self._enclosed is None else self._enclosed.value(),
+                dict(self._answered),
             )
         return self._view
 
