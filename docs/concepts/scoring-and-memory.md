@@ -49,7 +49,7 @@ check-in's model read first, and every one read by the run this one was started 
 no question from a race, so that prompt has no level on the ruler until round 1. A race asks only rows the line never asked, and the
 run ends when fewer are left than one race takes (`runner/round.py::rounds_end`). Fewer than `questions_shown` are set aside where
 two races would not stay otherwise, and where that leaves under 40 to read, one race stays (`potter/members.py::L1Generate.questions_shown`).
-A dataset without right answers, or with no more questions than one race, sets none aside, and its races may ask a row again.
+A dataset without right answers, or with under 20 questions beside one race, sets none aside, and its races may ask a row again.
 
 The bench scores each optimizer's result on the
 bench set with ONE evaluator; that is the headline every surface serves.
