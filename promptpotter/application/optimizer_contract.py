@@ -19,7 +19,6 @@ from promptpotter.domain.arms import ArmPosition, Concluded, Proposal, Proposed,
 from promptpotter.domain.bank import Sample
 from promptpotter.domain.campaign_config import ArmGateMode, Estimand, Knob
 from promptpotter.domain.cycle_paths import ArmKey
-from promptpotter.domain.dashboard_rows import OptimizerLimit
 from promptpotter.domain.fitness_fold import ArmFold
 from promptpotter.domain.opt_search_point import OptSearchPoint, VariationMode
 from promptpotter.domain.optimizer_state import StatePart, StateSlice
@@ -532,9 +531,6 @@ class NodeMember(Protocol):
     def lever_refusals(self, _laid: Mapping[str, Any]) -> list[str]:
         """Why its laid levers cannot render, which selection refuses (`optimizer_manifest.py::_select`)."""
         return []
-
-    def limits(self, _selected: SelectedOptimizer) -> tuple[OptimizerLimit, ...]:
-        return ()
 
     def round_facts(self, _selected: SelectedOptimizer, _closing: ClosingRound) -> list[OptimizerFact]:
         """Read off the closing round and what its close read beside it; the close stamps the

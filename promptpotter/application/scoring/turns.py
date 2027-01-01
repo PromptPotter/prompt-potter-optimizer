@@ -27,7 +27,7 @@ from promptpotter.domain.draft_edit import MAX_SPEED
 from promptpotter.domain.paired_reading import PassArm
 from promptpotter.domain.pass_kinds import PASSES
 from promptpotter.domain.phases import WalkEnd
-from promptpotter.domain.records.lineage import ArmAct
+from promptpotter.domain.records.lineage import ArmAct, ArmActRecord
 from promptpotter.domain.records.provider import Flight, FlightWaiting
 from promptpotter.domain.records.rounds import RoundWarningRecord
 from promptpotter.domain.scoring import GradedCell
@@ -478,9 +478,10 @@ class _ScoringPhase[K: Hashable]:
     def honour_stop(self, walk: Walk, now: _TurnState) -> bool:
         if now.skip:
             assert walk.ctx.recorded is not None, "a skip names an arm's walk (`skip_asked`)"
-            run_control().spend_skip(walk.ctx.recorded.arm.key)
+            cut = walk.ctx.recorded.arm.key
+            pressed = run_control().spend_skip(cut)
             # Stamped where a searchpoint is actually cut, never at the press.
-            self.session.act(ArmAct.SKIP)
+            append_record(ArmActRecord(act=ArmAct.SKIP, round=bound_round(), arm=cut, command_id=pressed))
             return self.ends(walk, WalkOutcome(ended_on=WalkEnd.SKIP))
         if now.pause or now.tripped is None:
             raise KeyboardInterrupt("graceful")

@@ -151,5 +151,7 @@ CHAIN = LineScope("chain")
 CAMPAIGN = LineScope("campaign", of_campaign=True)
 # Each cycle's whole chain, widest per ledger: a cycle lifted from another tree remembers its prefix.
 CAMPAIGN_WALKS = LineScope("campaign_walks", of_campaign=True)
+# The same of the line a cycle stands on, no other branch's.
+LINE_WALKS = LineScope("line_walks")
 # Each ledger of the line a cycle stands on, read whole: what a superseded cycle did past its cut is the line's too.
 SUPERSEDE_LINE = LineScope("supersede_line")

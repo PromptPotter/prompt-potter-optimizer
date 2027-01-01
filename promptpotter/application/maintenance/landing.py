@@ -67,7 +67,9 @@ from promptpotter.infrastructure.data_root import (
     unloadable_why,
 )
 from promptpotter.infrastructure.identity.accounts import is_declared_host
+from promptpotter.infrastructure.identity.grants import IdentityPaths, list_grants
 from promptpotter.infrastructure.identity.private_root import hold_private
+from promptpotter.infrastructure.identity.tokens import torn_rows
 from promptpotter.infrastructure.identity.user_store import USER_FILE, UserStore
 from promptpotter.infrastructure.landed import landed_as_stamped, landed_stamp, landing_key
 from promptpotter.infrastructure.projections.live_dashboard import DashboardCheckout
@@ -103,7 +105,7 @@ from promptpotter.infrastructure.store.stores import build_stores
 from promptpotter.infrastructure.store.wallet_store import ChargeBook
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import PotterError, UnavailableError
-from promptpotter.shared.identity import HOST_ACCOUNT_ID, default_identity
+from promptpotter.shared.identity import DELEGABLE_CAPABILITIES, HOST_ACCOUNT_ID, default_identity
 from promptpotter.shared.named_rows import walked
 from promptpotter.shared.plugin_registry import refuse_unread_groups
 
@@ -430,7 +432,7 @@ def plan_landing(root: Root) -> Landing:
             why = (
                 unloadable_why(path, found)
                 or _shadow_why(root, path, found)
-                or _account_why(path, found)
+                or _account_why(IdentityPaths(root.projects_root), path, found)
                 or (_kept_answer_why(path) if found.kind.name == "command log" and not found.lock else None)
             )
         seen[path] = found, why
@@ -526,10 +528,14 @@ def _shadow_why(root: Root, path: Path, found: Found) -> str | None:
     return None
 
 
-def _account_why(path: Path, found: Found) -> str | None:
-    """What a file of an account's says that this code would read as less than it does."""
+def _account_why(identity: IdentityPaths, path: Path, found: Found) -> str | None:
+    """What a file of the accounts' says that this code would read as less than it does."""
     if found.lock:
         return None
+    if path == identity.grants and any(g.capabilities - DELEGABLE_CAPABILITIES for g in list_grants(path).values()):
+        return "a grant names a right no grant carries"
+    if path == identity.tokens and (torn := torn_rows(path)):
+        return f"{torn} of its tokens do not load"
     if found.kind is RESTATED_COUPON and ChargeBook(path.parent).folded.granted is None:
         return "its charge book holds no such coupon, and that is where it is read"
     if path.name != USER_FILE or path.parent.name == HOST_ACCOUNT_ID or (user := UserStore(path.parent).load()) is None:

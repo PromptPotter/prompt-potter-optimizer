@@ -113,14 +113,12 @@ def _append_audit(audit_path: Path, **row: str | int) -> None:
 
 
 def grant_principal(
-    path: Path,
-    *,
+    paths: IdentityPaths,
     sub_principal_user_id: str,
+    *,
     delegated_by_user_id: str,
     capabilities: frozenset[str],
-    note: str,
     actor: str,
-    audit_path: Path,
 ) -> None:
     """Refuses a sub-principal AS delegator and a delegator as a sub-principal, the read-time ceiling walking one level
     only, and an account as its own delegate, which would hand it its delegator's tenant as a grant (bl4.B8)."""
@@ -128,7 +126,7 @@ def grant_principal(
         raise ValueError(f"cannot delegate {delegated_by_user_id!r} to itself")
     # One edit of the file (bl2.B10). The audit line lands first, so a crash leaves an intent on
     # record, never an unrecorded effect.
-    doc = Doc(path, GrantsFile)
+    doc = Doc(paths.grants, GrantsFile)
     with doc.editing() as held:
         grants = {} if held is None else held.grants
         if delegated_by_user_id in grants or any(
@@ -139,23 +137,23 @@ def grant_principal(
                 "of them already stands on the other side of a grant (one-level delegation only)"
             )
         _append_audit(
-            audit_path,
+            paths.grants_audit,
             action="grant",
             sub_principal=sub_principal_user_id,
             actor=actor,
             detail=f"by={delegated_by_user_id} caps={sorted(capabilities)}",
         )
-        grant = PrincipalGrant(delegated_by=delegated_by_user_id, capabilities=capabilities, note=note)
+        grant = PrincipalGrant(delegated_by=delegated_by_user_id, capabilities=capabilities, note=f"via {actor}")
         doc.save(GrantsFile(grants={**grants, sub_principal_user_id: grant}))
 
 
-def revoke_principal(path: Path, *, sub_principal_user_id: str, actor: str, audit_path: Path) -> bool:
-    doc = Doc(path, GrantsFile)
+def revoke_principal(paths: IdentityPaths, sub_principal_user_id: str, *, actor: str) -> bool:
+    doc = Doc(paths.grants, GrantsFile)
     with doc.editing() as held:
         grants = {} if held is None else held.grants
         removed = sub_principal_user_id in grants
         _append_audit(
-            audit_path,
+            paths.grants_audit,
             action="revoke",
             sub_principal=sub_principal_user_id,
             actor=actor,
@@ -174,65 +172,43 @@ def _norm_email(email: str) -> str:
     return email.strip().lower()
 
 
-def _blocked(held: Blocklist | None) -> list[str] | None:
-    """``None`` = absent, as `Doc.load` reads it."""
-    return None if held is None else sorted({_norm_email(e) for e in held.emails if e.strip()})
+def _blocked(held: Blocklist | None) -> list[str]:
+    """Absent is nobody."""
+    return [] if held is None else sorted({_norm_email(e) for e in held.emails if e.strip()})
 
 
 def check_blocklist(path: Path, email: str | None) -> bool:
     """Invalid, an empty file included, blocks EVERYONE: absent and invalid are opposite security
     answers, and invalid is never the wider."""
     try:
-        blocked = _blocked(Doc(path, Blocklist).load())
+        blocked = list_blocked(path)
     except FileUnreadableError:
         logger.warning("blocklist.json does not validate; treating as block-all")
         return True
     # No email claim: admitted, since entitlement is the default and the host coupon still bounds it.
-    return bool(blocked and email and _norm_email(email) in blocked)
-
-
-def _normalize(email: str) -> str:
-    normalized = _norm_email(email)
-    if not normalized:
-        raise ValueError("email must be non-empty")
-    return normalized
+    return email is not None and _norm_email(email) in blocked
 
 
 def list_blocked(path: Path) -> list[str]:
-    return _blocked(Doc(path, Blocklist).load()) or []
+    return _blocked(Doc(path, Blocklist).load())
 
 
-def block_email(path: Path, email: str, *, actor: str, audit_path: Path) -> list[str]:
-    normalized = _normalize(email)
-    # One edit of the file. The audit line lands first, so a crash leaves an intent on record,
-    # never an unrecorded effect.
-    doc = Doc(path, Blocklist)
+def set_blocked(paths: IdentityPaths, email: str, *, blocked: bool, actor: str) -> None:
+    """One edit of the file. The audit line lands first, so a crash leaves an intent on record, never an unrecorded
+    effect."""
+    if not (normalized := _norm_email(email)):
+        raise ValueError("email must be non-empty")
+    doc = Doc(paths.blocklist, Blocklist)
     with doc.editing() as held:
-        current = _blocked(held) or []
-        before = len(current)
-        added = normalized not in current
-        if added:
-            current = sorted({*current, normalized})
+        before = _blocked(held)
+        after = sorted({*before, normalized}) if blocked else [e for e in before if e != normalized]
         _append_audit(
-            audit_path, action="block", email=normalized, actor=actor, before_count=before, after_count=len(current)
+            paths.blocklist_audit,
+            action="block" if blocked else "unblock",
+            email=normalized,
+            actor=actor,
+            before_count=len(before),
+            after_count=len(after),
         )
-        if added:
-            doc.save(Blocklist(emails=current))
-    return current
-
-
-def unblock_email(path: Path, email: str, *, actor: str, audit_path: Path) -> list[str]:
-    normalized = _normalize(email)
-    doc = Doc(path, Blocklist)
-    with doc.editing() as held:
-        current = _blocked(held) or []
-        before = len(current)
-        removed = normalized in current
-        if removed:
-            current = [e for e in current if e != normalized]
-        _append_audit(
-            audit_path, action="unblock", email=normalized, actor=actor, before_count=before, after_count=len(current)
-        )
-        if removed:
-            doc.save(Blocklist(emails=current))
-    return current
+        if after != before:
+            doc.save(Blocklist(emails=after))
