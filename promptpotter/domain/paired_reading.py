@@ -5,7 +5,7 @@ import math
 from collections.abc import Collection, Mapping
 from enum import StrEnum
 from statistics import NormalDist
-from typing import Annotated, Literal, NamedTuple, Self, assert_never, get_args
+from typing import Annotated, Literal, NamedTuple, Self, get_args
 
 from pydantic import Field, computed_field, model_validator
 
@@ -38,66 +38,37 @@ class ReadingStateKind(StrEnum):
 class ReadingState(StrEnum):
     """Whether a pair was read, and the ONE reason it was not."""
 
-    READ = "read"
-    NOT_ASKED = "not_asked"
-    PENDING = "pending"
-    # The bench's own: its pass was offered, and declined for good.
-    SKIPPED = "skipped"
-    NOT_HELD = "not_held"
-    # The bench's own: the campaign's split holds no rows out to grade on.
-    NO_HOLDOUT = "no_holdout"
-    HELD_ELSEWHERE = "held_elsewhere"
-    PASS_STOPPED = "pass_stopped"
-    PAST_TOLERANCE = "past_tolerance"
-    MEMBER_UNSCOREABLE = "member_unscoreable"
-    UNDER_TWO_CELLS = "under_two_cells"
-    NO_SELECTION = "no_selection"
-    # One individual on one pass. Never a 0.0 lift: nothing was compared.
-    SAME_INDIVIDUAL = "same_individual"
-    # A selector ranked its arms by its own rule: no pair decided the round (`UnreadPair.ranked_by`).
-    RANKED = "ranked"
-    RUN_FAILED = "run_failed"
-    SCOPE_DIFFERS = "scope_differs"
-    MEASURAND_DIFFERS = "measurand_differs"
-    DATASET_DIFFERS = "dataset_differs"
-    CELL_SET_DIFFERS = "cell_set_differs"
-    INSTRUMENT_DIFFERS = "instrument_differs"
+    kind: ReadingStateKind
 
-    @property
-    def kind(self) -> ReadingStateKind:
-        match self:
-            case ReadingState.READ:
-                return ReadingStateKind.READ
-            case ReadingState.NOT_ASKED | ReadingState.PENDING:
-                return ReadingStateKind.WAITING
-            case (
-                ReadingState.SKIPPED
-                | ReadingState.NOT_HELD
-                | ReadingState.NO_HOLDOUT
-                | ReadingState.HELD_ELSEWHERE
-                | ReadingState.NO_SELECTION
-                | ReadingState.SAME_INDIVIDUAL
-                | ReadingState.RANKED
-            ):
-                return ReadingStateKind.UNPAIRED
-            case (
-                ReadingState.PASS_STOPPED
-                | ReadingState.PAST_TOLERANCE
-                | ReadingState.MEMBER_UNSCOREABLE
-                | ReadingState.UNDER_TWO_CELLS
-                | ReadingState.RUN_FAILED
-            ):
-                return ReadingStateKind.ABSENT
-            case (
-                ReadingState.SCOPE_DIFFERS
-                | ReadingState.MEASURAND_DIFFERS
-                | ReadingState.DATASET_DIFFERS
-                | ReadingState.CELL_SET_DIFFERS
-                | ReadingState.INSTRUMENT_DIFFERS
-            ):
-                return ReadingStateKind.REFUSED
-            case _:
-                assert_never(self)
+    def __new__(cls, value: str, kind: ReadingStateKind) -> Self:
+        member = str.__new__(cls, value)
+        member._value_, member.kind = value, kind
+        return member
+
+    READ = "read", ReadingStateKind.READ
+    NOT_ASKED = "not_asked", ReadingStateKind.WAITING
+    PENDING = "pending", ReadingStateKind.WAITING
+    # The bench's own: its pass was offered, and declined for good.
+    SKIPPED = "skipped", ReadingStateKind.UNPAIRED
+    NOT_HELD = "not_held", ReadingStateKind.UNPAIRED
+    # The bench's own: the campaign's split holds no rows out to grade on.
+    NO_HOLDOUT = "no_holdout", ReadingStateKind.UNPAIRED
+    HELD_ELSEWHERE = "held_elsewhere", ReadingStateKind.UNPAIRED
+    PASS_STOPPED = "pass_stopped", ReadingStateKind.ABSENT
+    PAST_TOLERANCE = "past_tolerance", ReadingStateKind.ABSENT
+    MEMBER_UNSCOREABLE = "member_unscoreable", ReadingStateKind.ABSENT
+    UNDER_TWO_CELLS = "under_two_cells", ReadingStateKind.ABSENT
+    NO_SELECTION = "no_selection", ReadingStateKind.UNPAIRED
+    # One individual on one pass. Never a 0.0 lift: nothing was compared.
+    SAME_INDIVIDUAL = "same_individual", ReadingStateKind.UNPAIRED
+    # A selector ranked its arms by its own rule: no pair decided the round (`UnreadPair.ranked_by`).
+    RANKED = "ranked", ReadingStateKind.UNPAIRED
+    RUN_FAILED = "run_failed", ReadingStateKind.ABSENT
+    SCOPE_DIFFERS = "scope_differs", ReadingStateKind.REFUSED
+    MEASURAND_DIFFERS = "measurand_differs", ReadingStateKind.REFUSED
+    DATASET_DIFFERS = "dataset_differs", ReadingStateKind.REFUSED
+    CELL_SET_DIFFERS = "cell_set_differs", ReadingStateKind.REFUSED
+    INSTRUMENT_DIFFERS = "instrument_differs", ReadingStateKind.REFUSED
 
 
 class ReadingStateInfo(NamedTuple):

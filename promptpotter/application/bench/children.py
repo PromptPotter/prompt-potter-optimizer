@@ -52,7 +52,7 @@ def carried_writes(
         node = schema.get_node(locus.node)
         assert node is not None
         match schema.locus_kind(*locus):
-            case "prompt" if writer != "operator" and locus.key in node.prompt_fields_held:
+            case "prompt" if writer != "operator" and locus.key in node.params and node.params[locus.key].held:
                 failures.append(
                     ValidationFailure(
                         axis=locus.name,

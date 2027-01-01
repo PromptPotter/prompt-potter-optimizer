@@ -1,6 +1,6 @@
 import enum
 from collections.abc import Iterable
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import Field, ValidationError
 
@@ -96,52 +96,40 @@ def collapse_counts(populations: Iterable[Iterable[ValidationFailure]]) -> dict[
     return counts
 
 
-class RuntimeFailure(FrozenModel):
-    """One candidate's degradation evidence from its evaluation, beside a score that stands."""
+class RunHealthStop(FrozenModel):
+    """What the bench's run-health rules read of a walk they stopped, beside a score that stands."""
 
-    # Rendered into L2's prompt as JSON (``model_dump``): a field renamed here rewrites that prompt.
-    source: str = Field(
-        description=(
-            "Failure family: ``degradation`` (mid-eval DegradationCheck fired on warning-rate) or "
-            "``scoring_error_abort`` (scoring raised mid-eval and the candidate was retired)."
-        )
+    source: Literal["degradation", "scoring_error_abort"] = Field(
+        description="A rate of broken cells, or cells that kept raising."
     )
     dominant_warning: str = Field(
-        description=(
-            "``{node_name}:{warning_type}`` of the most frequent warning across the candidate's measurements; the "
-            "prefix selects the node whose call ``observed`` captures."
-        )
+        description="``{node}:{code}`` of the most frequent warning; an abort's last error, which names no node."
     )
-    node: str | None = Field(
-        description=(
-            "The node whose call ``observed`` captures: the ``dominant_warning`` prefix. ``None`` on a "
-            "``scoring_error_abort``, which names an error, not a node, and captures the whole document."
-        )
-    )
-    degraded_rate: float = Field(description="Fraction of scored samples that emitted any pipeline warning.")
-    degraded_count: int = Field(description="Sample count with at least one warning.")
-    total_scored: int = Field(description="Sample count actually measured for the candidate.")
-    observed: PipelineParams = Field(
-        description=(
-            "Snapshot of the effective params: the failing node's call alone, or an abort's whole "
-            "document — the (param, value) pairs the `l1_config_not_in_runtime_failures` "
-            "validator scans on subsequent rounds to reject re-proposals."
-        )
-    )
-    first_seen_round: int = Field(
-        default=0, description="Round number that first recorded this failure (dedup key component)."
-    )
-    changes_description: str = Field(
-        default="", description="What the originating candidate changed; informational, not a join key."
-    )
+    degraded_count: int = Field(description="How many cells broke.")
+    total_scored: int = Field(description="How many cells the walk had taken.")
     owner: NurseOwner = Field(
-        default=NurseOwner.L1,
-        description=(
-            "Who heals this runtime failure. Defaults to ``L1`` (a rate-based degradation L1 retunes the node config "
-            "around); a deterministic-for-config break whose only fix is a locked surface (schema/model) is stamped "
-            "``OPERATOR`` so it escalates instead of churning in-loop."
-        ),
+        description="Who heals it: ``L1`` retunes a node's config around a rate, and a break only a locked surface "
+        "(schema, model) fixes is the ``OPERATOR``'s."
     )
+
+    @property
+    def degraded_rate(self) -> float:
+        return self.degraded_count / self.total_scored
+
+    @property
+    def aborted(self) -> bool:
+        return self.source == "scoring_error_abort"
+
+    @property
+    def node(self) -> str | None:
+        return None if self.aborted else self.dominant_warning.split(":", 1)[0]
+
+
+class RuntimeFailure(RunHealthStop):
+    """A broken arm's reading, with what it ran."""
+
+    observed: PipelineParams = Field(description="The failing node's call alone, or an abort's whole document.")
+    first_seen_round: int
 
 
 _NON_FATAL_REASONS = frozenset({ValidationReason.HALLUCINATED_NODE})
