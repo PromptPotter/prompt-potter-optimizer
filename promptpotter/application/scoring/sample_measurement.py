@@ -2,7 +2,6 @@ import asyncio
 import contextlib
 import json
 import math
-import re
 from collections.abc import Callable, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
@@ -35,7 +34,7 @@ from promptpotter.domain.scoring import (
     extract_item_label,
     turn_scalars,
 )
-from promptpotter.domain.search_point import JobSearchPoint
+from promptpotter.domain.search_point import JobSearchPoint, filled
 from promptpotter.domain.spend import NOTHING_METERED, Budget, CellPrice, MeterAmount, StepUsage, TokenAccount
 from promptpotter.infrastructure.heartbeat import CellBeat, heartbeat
 from promptpotter.infrastructure.llm.base import hold_ceiling
@@ -118,35 +117,16 @@ class CellEnvelope:
         return False
 
 
-# TARGET-prompt `{{var}}` slots a dataset row fills; the OPTIMIZER's `{{slot}}`s are `dispatch/facade.py`'s.
-_TEMPLATE_VAR_RE = re.compile(r"\{\{(\w+)\}\}")
+def filled_params(session: Launch, params: PipelineParams, samples: Sequence[Sample]) -> list[PipelineParams]:
+    """*params* as each of *samples* is sent on them, its names filled (`Bank.fills`) but those a node's backend does."""
+    chain, laid = session.bound_resolution.chain, params.laid_nodes
+    theirs = {n.name: n.prompt_info.template_variables for n in chain.prompt_nodes() if n.prompt_info is not None}
 
-# Never interpolated into a prompt: answer leakage.
-_EXCLUDED_FIELDS: frozenset[str] = frozenset({"ground_truth", "fitness", "error", "source_sheet"})
+    def sent(row: Sample, node: str, cfg: Mapping[str, Any]) -> dict[str, Any]:
+        ours = {name: text for name, text in session.bank.fills(row).items() if name not in theirs.get(node, ())}
+        return {**cfg, "prompt": filled(cfg["prompt"], ours)} if "prompt" in cfg else {**cfg}
 
-
-def interpolate_prompt(text: str, variables: dict[str, Any]) -> str:
-    expected = set(_TEMPLATE_VAR_RE.findall(text))
-    if not expected:
-        return text
-
-    safe_vars = {k: v for k, v in variables.items() if k not in _EXCLUDED_FIELDS}
-    for key in expected:
-        # A variable no sample field fills is left as written.
-        if key in safe_vars:
-            text = text.replace("{{" + key + "}}", str(safe_vars[key]))
-    return text
-
-
-def interpolate_pipeline_params(pipeline_params: PipelineParams, query_data: dict[str, Any]) -> PipelineParams:
-    return pipeline_params.with_nodes(
-        {
-            node: {**cfg, "prompt": interpolate_prompt(prompt, query_data)}
-            if isinstance(prompt := cfg.get("prompt"), str)
-            else cfg
-            for node, cfg in pipeline_params.laid_nodes.items()
-        }
-    )
+    return [params.with_nodes({node: sent(row, node, cfg) for node, cfg in laid.items()}) for row in samples]
 
 
 # Kept whatever the schema declares; ``pipeline_params`` is NOT here: the archive lifts it onto the index entry.
@@ -313,7 +293,7 @@ def _input_cap(cfg: NodeCall, spend: LLMSpendBound) -> int:
 def refuse_unsendable(session: Launch, point: JobSearchPoint, samples: Sequence[Sample]) -> None:
     """RAISES where a prompt of *point* alone, before what its backend adds, is past the backend's input cap on every
     one of *samples*: each cell would come back refused, after a Start that was priced."""
-    sent = [interpolate_pipeline_params(point.pipeline_params, sample.model_dump()).nodes for sample in samples]
+    sent = [laid.nodes for laid in filled_params(session, point.pipeline_params, samples)]
     for node, cfg, spend in _node_spends(session, point.pipeline_params.nodes):
         if not isinstance(spend, LLMSpendBound) or not node.reads(INPUT_CAP_KEY):
             continue
@@ -463,7 +443,7 @@ async def point_bound(session: Launch, point: JobSearchPoint, samples: Sequence[
     connector, params = session.backend_client.connector, point.pipeline_params
     if (one_call := connector.one_call) is None:
         return await cell_bound(session, params)
-    home, laid = session.store.root.home, [interpolate_pipeline_params(params, s.model_dump()) for s in samples]
+    home, laid = session.store.root.home, filled_params(session, params, samples)
     asked = [one_call(connector.wire_adapter(sample, sent)) for sample, sent in zip(samples, laid, strict=True)]
     bound = SendBound.dearest([await request_bound(home, openai_compat_spec(at), at, request) for at, request in asked])
     return None if bound is None else bound.times(MAX_ROUND_TRIPS)
@@ -559,7 +539,7 @@ async def measure_sample(sample: Sample, session: Session, pipeline_params: Pipe
     pairs: dict[str, PricedPair] = {}
     bill = CellBill(pipeline_schema, pairs, {})
     try:
-        wire_params = interpolate_pipeline_params(pipeline_params, sample.model_dump())
+        (wire_params,) = filled_params(session, pipeline_params, [sample])
         connector = session.backend_client.connector
         pairs = {name: connector.priced_as(cfg, session.store.root.home) for name, cfg in wire_params.nodes.items()}
         figures = await node_figures(session, wire_params)

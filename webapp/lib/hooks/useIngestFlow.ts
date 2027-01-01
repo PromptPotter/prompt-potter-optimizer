@@ -241,7 +241,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
         threadKey.current,
         ids[i]!,
         beside?.block_set
-          ? `prompt blocks, kept for block_pool.active as ${beside.block_set}`
+          ? `prompt blocks, kept for block_pool.active as ${beside.kept}`
           : beside
             ? `read by the check-in${quoted}`
             : `${draft.held.n_samples} rows`,

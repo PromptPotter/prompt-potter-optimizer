@@ -80,6 +80,33 @@ An uploaded file becomes one at its Start, with the bench its rows draft (`promp
 4. **Then wire** `dataset.yaml` (WHOLE — [`../../promptpotter/assets/datasets/CLAUDE.md`](../../promptpotter/assets/datasets/CLAUDE.md) § A dataset file is a partial; its `card:` is what the listing calls it, exactly a plain-text `title` and `summary`, and any other shape refuses the run), `task.md`, `origin.yaml`, `README.md`. Without `origin.yaml` the origin is empty and the solver is never told the matcher's grammar. Where every answer is one of a fixed set, say `fixed_answers: true` beside `source:`, or the solver is shown no labels. A node graded on several fields names them in `config.answer_fields`, scores with `fitness: average(same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))`, says which fields were missed with a second part beside it, `fields: (same(field(predicted, k), field(ground_truth, k)) for k in keys(ground_truth))`, and gives each `rows` item an object `ground_truth` ([`../research/structured-output.md`](../research/structured-output.md) § Several graded fields).
 5. **A shipped one opens at the gate**: `definitions-open` opens every install and research definition to its first row read, and a `source:` lacking a key its recipe reads (`dataset_source.py::RECIPES`, or a panel recipe's own `Recipe` in `dataset_source.py::PANEL_RECIPES`) refuses at its parse.
 
+### What a prompt may name
+
+A `{{name}}` in a target prompt is filled per question as it is sent, in one pass, so braces inside a value stay text.
+One list says which (`promptpotter/domain/bank.py::Bank.names_on`); a prompt naming anything else is refused by that
+name before anything is paid, a candidate of a run at its mint, and a pool's block naming one is never drawn.
+
+| name | what it holds | where |
+|---|---|---|
+| `{{question}}` | the question, without the context a row packs beside it where the row tells them apart | every dataset |
+| `{{query}}` | the whole input as the row holds it | every dataset |
+| `{{labels}}` | the closed answers, one a line: put it last, a full stop after it sticks to the last answer | `fixed_answers: true` |
+| `{{a column's own header}}` | that row's cell; the header as the file spells it, spaces, dots and hyphens too, but no brace | the columns the dataset keeps |
+| what the backend declares for the node (`template_variables`) | filled by the backend, and never lost by an edit | that node |
+
+- **JSON, code and a template language stay text**: what stands between the braces is no name where nothing fills it and
+  it reads as code (`search_point.py::unfilled`: a quote, `|`, a square bracket, a call, `:`, `=` and the like), so `{{"a": 1}}` and `{{ user | upper }}` are sent as written. A plain `{{word}}` meant as
+  text takes a space between its braces: `{ {word} }`.
+- **A dataset keeps a column only where it says so**: `source.keeps: [context]`, or an upload's check-in, which keeps those
+  the prompt you brought names and those added by hand (`edit-draft-campaign`'s `kept_columns`). A kept column is part of its
+  question, so keeping one more measures the rows anew; a dataset keeping none is addressed as before.
+- **The right answer's column is never kept**, under its own header or as a copy under another.
+- **An upload's row whose input its starting prompt quotes is measured on neither side** (`source.leaves_out`, its number
+  in the file): the prompt would hold its answer. A saved dataset measures the rows its definition says.
+- **The closed answers are those of all rows**, held-out ones included: the list the reply form already shows the solver.
+- **`direct` sends the question as the user message whatever the prompt says**, so a prompt placing `{{question}}` or
+  `{{query}}` there shows it twice. Leave it out of the prompt and name only what the message lacks.
+
 ### A grader is two parts
 
 An LLM grader is two text lines under `evaluator:`: `<term>_rubric`, a quoted Python literal with its slots as `{name}`, and `<term>`, the `score_of(model(…, render(<term>_rubric, …)), …)` expression a role's part reads. The shipped four are `promptpotter/assets/checkin/graders.yaml`, under each grader's name, pasted as they stand; each states its route, which a user replaces. A changed rubric or model is a new part id, so its readers re-read the stored answers and buy only its own calls.
