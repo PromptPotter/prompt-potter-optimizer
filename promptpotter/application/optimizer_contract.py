@@ -327,8 +327,8 @@ class Target(CycleRead, Protocol):
     def contract_rows(self) -> tuple[str, ...]: ...
     def runtime_failures(self) -> list[RuntimeFailure]: ...
     @property
-    def earned_blocks(self) -> tuple[PoolEntry, ...]:
-        """The blocks other runs measured as a lift, as the start that named them kept them."""
+    def pool_blocks(self) -> tuple[PoolEntry, ...]:
+        """What `block_pool.active` keeps, as the start that named it kept it."""
 
     @property
     def nodes_ran(self) -> frozenset[str] | None:
@@ -668,9 +668,9 @@ class RoundWalk:
         return self.proposers[0]
 
     @property
-    def proposer(self) -> str | None:
-        """Its first llm node, whose model the round's opening names; none walks check-in's round."""
-        return next((m.name for m in (*self.seeds, *self.proposers) if isinstance(m, LlmNode)), None)
+    def proposer(self) -> str:
+        """The node that writes its candidates, which the round's opening names: its first llm node, else its lead."""
+        return next((m.name for m in (*self.seeds, *self.proposers) if isinstance(m, LlmNode)), self.lead.name)
 
 
 # A measurement, never a copy of the code: what each built-in optimizer decided and asked when

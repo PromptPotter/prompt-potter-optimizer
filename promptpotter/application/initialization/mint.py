@@ -26,7 +26,7 @@ from promptpotter.application.initialization.wiring import (
     init_services,
     laid_session,
 )
-from promptpotter.application.intelligence.earned_blocks import pool_entries
+from promptpotter.application.intelligence.block_pool import names_set, pool_entries
 from promptpotter.application.optimizer_manifest import bench_choice, select_optimizer
 from promptpotter.application.origin import resolve_origin_opt_search_point
 from promptpotter.application.pipeline_resolve import (
@@ -239,10 +239,11 @@ def _pool_kept(plan: CyclePlan) -> CyclePlan:
     session = plan.session
     if not (paths := session.optimizer.in_play(BlockPool)):
         return plan
-    if (inner := session.store.campaigns.inner) or isinstance(plan.purpose, Compare):
+    earlier = [path for path in paths if not names_set(path)]
+    if earlier and ((inner := session.store.campaigns.inner) or isinstance(plan.purpose, Compare)):
         who = "an inner run of a self-optimization" if inner else "an arm of a comparison"
         raise OperatorInputError(
-            f"{who} draws on no earlier run: drop {paths} from block_pool.active", code="optimizer_overlay"
+            f"{who} draws on no earlier run: drop {earlier} from block_pool.active", code="optimizer_overlay"
         )
     cycle = plan.cycle.drawing(pool_entries(session.store, paths, plan.drawn.answer_space))
     return replace(plan, session=session.on(replace(session.bound_resolution, cycle=cycle)))

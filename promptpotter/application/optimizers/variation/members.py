@@ -1,7 +1,8 @@
 """Parent choice and recombination, any manifest's to name: what one optimizer built, every other uses."""
 
 import random
-from collections.abc import Callable, Sequence
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
 from typing import Annotated, ClassVar, Literal, NamedTuple
 
 from pydantic import Field
@@ -23,11 +24,13 @@ from promptpotter.application.optimizer_contract import (
 from promptpotter.application.optimizers.round_values import stat_fact
 from promptpotter.domain.campaign_config import Estimand, Knob
 from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, VariationMode
+from promptpotter.domain.phase_acts import Coupling
 from promptpotter.domain.pipeline_schema import NodeKind, PipelineSchema
+from promptpotter.domain.pool import BlockPool, PoolEntry, asked
 from promptpotter.domain.round import OptimizerFact, walked_labels
 from promptpotter.domain.strict_model import StrictModel
 
-MatingPool = Literal["population", "measured"]
+MatingPool = Literal["population", "measured", "block_pool"]
 
 
 class Cross(NamedTuple):
@@ -39,6 +42,27 @@ class Cross(NamedTuple):
 
 
 class MatingKnobs(StrictModel):
+    couplings: ClassVar[tuple[Coupling, ...]] = (
+        Coupling(
+            name="block_donor_without_blocks",
+            knobs=("donor_from", "offspring"),
+            relation="donor_from `block_pool` draws each donor from what `block_pool.active` keeps.",
+            consequence="`block_pool.active` names nothing here, so no offspring has a donor.",
+            severity="refused",
+            predicate=lambda k, f: (
+                k.donor_from == "block_pool" and k.offspring > 0 and not f.selection.in_play(BlockPool)
+            ),
+        ),
+        Coupling(
+            name="left_empty_without_blocks",
+            knobs=("left_empty", "donor_from"),
+            relation="left_empty weighs the places a donor drawn from `block_pool` fills.",
+            consequence="the donor is an individual, so no place is laid and the setting is inert.",
+            severity="inert",
+            predicate=lambda k, _: k.left_empty < 1 and k.donor_from != "block_pool",
+        ),
+    )
+
     offspring: Annotated[int, Knob(Estimand.SEARCH)] = Field(
         ge=0,
         description="The offspring one round adds to the arms it is handed, each a main parent "
@@ -49,7 +73,23 @@ class MatingKnobs(StrictModel):
         description="What the DONOR, the parent giving a minority of loci, is drawn from, any "
         "individual but the main; the main, the line the child continues, is always drawn from the "
         "population. `population`: the individuals the selector carried. `measured`: every "
-        "individual a closed round of the campaign measured, its losers included."
+        "individual a closed round of the campaign measured, its losers included. `block_pool`: no "
+        "individual but blocks drawn for each open prompt field off what `block_pool.active` keeps, "
+        "a minority of those fields given; the child names its main alone, and its description each "
+        "block it took. Blocks under two fields give no child."
+    )
+    blocks_per_field: Annotated[int, Knob(Estimand.SEARCH)] = Field(
+        ge=1,
+        description="The most blocks of one field a donor drawn from `block_pool` joins, in the order "
+        "the pool lists them.",
+    )
+    left_empty: Annotated[float, Knob(Estimand.SEARCH)] = Field(
+        ge=0,
+        le=1,
+        description="Lays a set out instead of improving a prompt, where `donor_from` is `block_pool`: each child is "
+        "the start's prompt, whose every open field has `blocks_per_field` places, each left empty with this "
+        "probability, else given the block with the fewest answers so far, never one block twice in a field; the run's "
+        "seed breaks ties and orders them. How an answer came out is never read. 1 lays nothing out: a donor gives a minority of the fields.",
     )
     tournament: Annotated[int, Knob(Estimand.SEARCH)] = Field(
         ge=1,
@@ -69,14 +109,15 @@ def _fittest(
 
 class Mating(optimizer_contract.Proposer):
     """Parent choice: each child is its main's copy naming the main, then the donor, added after the
-    arms it is handed; the recombining nodes after it write it."""
+    arms it is handed; the recombining nodes after it write it. Drawn blocks are no parent, so a
+    child of theirs is written here."""
 
     name: str = "mating"
     kind: ClassVar[NodeKind] = NodeKind.ALGORITHM
     proposes: ClassVar[Proposing] = "adds"
     variation_mode: ClassVar[VariationMode] = "deterministic"
     knobs: ClassVar[type[StrictModel]] = MatingKnobs
-    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Children, Lineage, Replay})
+    sees: ClassVar[frozenset[type[CycleRead]]] = frozenset({Children, Lineage, Replay, Target})
 
     def arms(self, selected: SelectedOptimizer) -> int:
         return selected.knobs_of(self.name, MatingKnobs).offspring
@@ -86,7 +127,8 @@ class Mating(optimizer_contract.Proposer):
         if knobs.offspring == 0:
             return proposals
         lineage = ctx.read(Lineage)
-        mains = list(lineage.population)
+        lays = knobs.donor_from == "block_pool" and knobs.left_empty < 1
+        mains = [lineage.origin] if lays else list(lineage.population)
         donors = list(lineage.population if knobs.donor_from == "population" else lineage.measured)
 
         levels = lineage.lift_levels
@@ -97,27 +139,55 @@ class Mating(optimizer_contract.Proposer):
 
         by = rank if knobs.tournament > 1 else None
         rng = ctx.read(Replay).rng()
-        pairs: list[Cross] = []
-        for _ in range(knobs.offspring if mains else 0):
-            main = _fittest(rng.sample(mains, min(knobs.tournament, len(mains))), by)
-            if rivals := [donor for donor in donors if donor.id != main.id]:
-                drawn = rng.sample(rivals, min(knobs.tournament, len(rivals)))
-                pairs.append(Cross(main, _fittest(drawn, by)))
         # A round's own seed is walked by none yet: its place is its order.
         labels = {seed.id: f"seed {n}" for n, seed in enumerate(mains, 1)} | walked_labels(lineage.rounds)
-        children = ctx.read(Children)
-        return optimizer_contract.Proposals(
-            [
-                *proposals.proposals,
-                *(
-                    children.child(
-                        cross,
-                        changes_description=f"crossover of {labels[cross.main.id]}, donor {labels[cross.donor.id]}",
-                    )
-                    for cross in pairs
-                ),
-            ]
-        )
+        children, target = ctx.read(Children), ctx.read(Target)
+        out = list(proposals.proposals)
+        answers = Counter[str]()
+        if lays:
+            answers.update({block.id: block.answers for block in asked(target.pool_blocks, lineage.rounds)})
+        # What a block drawn this round is about to be asked: as many rows as an arm of the last round.
+        due = max((fold.walked for fold in lineage.rounds[-1].folds.values()), default=1)
+        for _ in range(knobs.offspring if mains else 0):
+            main = _fittest(rng.sample(mains, min(knobs.tournament, len(mains))), by)
+            said = f"crossover of {labels[main.id]}, donor "
+            if knobs.donor_from == "block_pool":
+                if given := drawn_blocks(main, target, knobs, rng, answers):
+                    ids = dict.fromkeys(block.id for blocks in given.values() for block in blocks)
+                    answers.update(dict.fromkeys(ids, due))
+                    took = ", ".join(ids)
+                    texts = {locus: _joined(blocks) for locus, blocks in given.items()}
+                    out.append(children.child([main], prompt_loci=texts, changes_description=said + took))
+            elif rivals := [donor for donor in donors if donor.id != main.id]:
+                donor = _fittest(rng.sample(rivals, min(knobs.tournament, len(rivals))), by)
+                out.append(children.child(Cross(main, donor), changes_description=said + labels[donor.id]))
+        return optimizer_contract.Proposals(out)
+
+
+def _joined(blocks: Sequence[PoolEntry]) -> str:
+    return "\n\n".join(block.text for block in blocks)
+
+
+def drawn_blocks(
+    main: OptSearchPoint, target: Target, knobs: MatingKnobs, rng: random.Random, answers: Mapping[str, int]
+) -> dict[Locus, list[PoolEntry]]:
+    """What a donor of blocks gives *main*: for each open prompt field 1 to `blocks_per_field` of the pool's, any number
+    alike likely, and of the fields that differ `donor_take`'s minority; under `left_empty`, in every field the places
+    it fills, by the fewest *answers*."""
+    drawn, stands = {}, main.loci()
+    for node in target.schema.prompt_nodes():
+        for locus in (Locus(node.name, field) for field in node.open_prompt_fields):
+            if not (held := [block for block in target.pool_blocks if block.field == locus.key]):
+                continue
+            if knobs.left_empty == 1:
+                drawn[locus] = rng.sample(held, rng.randint(1, min(knobs.blocks_per_field, len(held))))
+            elif places := sum(rng.random() >= knobs.left_empty for _ in range(knobs.blocks_per_field)):
+                fewest = sorted(rng.sample(held, len(held)), key=lambda b: answers[b.id])[:places]
+                drawn[locus] = rng.sample(fewest, len(fewest))
+    if knobs.left_empty < 1:
+        return drawn
+    differing = [locus for locus, blocks in drawn.items() if stands.get(locus) != _joined(blocks)]
+    return {locus: drawn[locus] for locus in donor_take(differing, rng)}
 
 
 def crossable(cross: Cross, schema: PipelineSchema) -> list[Locus]:
@@ -141,13 +211,11 @@ def most_donated(crossable: int) -> int:
     return 0 if crossable < 2 else max(1, (crossable - 1) // 2)
 
 
-def donor_take(cross: Cross, schema: PipelineSchema, rng: random.Random) -> dict[Locus, int] | None:
-    """The take the donor gives: k crossable loci drawn at random, k uniform over 1 to
-    `most_donated`, by the donor's position in the cross. None where under two are crossable."""
-    loci = crossable(cross, schema)
-    if not (most := most_donated(len(loci))):
-        return None
-    return dict.fromkeys(rng.sample(loci, rng.randint(1, most)), 1)
+def donor_take(loci: Sequence[Locus], rng: random.Random) -> list[Locus]:
+    """What the donor gives of the crossable *loci*: k drawn at random, k uniform over 1 to
+    `most_donated`. None where under two are crossable."""
+    most = most_donated(len(loci))
+    return rng.sample(loci, rng.randint(1, most)) if most else []
 
 
 class LocusCrossover(optimizer_contract.Proposer):
@@ -174,12 +242,12 @@ class LocusCrossover(optimizer_contract.Proposer):
             # Only a child `mating` drew and nothing has written since: a recombination it receives
             # (a host's, a measured member rejoining) keeps its id.
             written = [v.node.rpartition(":")[2] for v in proposal.individual.lineage.variations]
-            if written != [ctx.row(Mating)]:
+            parents = lineage.parents(proposal.individual)
+            if written != [ctx.row(Mating)] or len(parents) == 1:
                 out.append(proposal)
-                continue
-            cross = Cross(*lineage.parents(proposal.individual))
-            if (take := donor_take(cross, schema, rng)) is not None:
-                out.append(children.edit(proposal, take=take))
+            elif take := donor_take(crossable(Cross(*parents), schema), rng):
+                # By the donor's position in the cross.
+                out.append(children.edit(proposal, take=dict.fromkeys(take, 1)))
         return optimizer_contract.Proposals(out)
 
 

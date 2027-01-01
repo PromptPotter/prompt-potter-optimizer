@@ -8,6 +8,7 @@ from promptpotter.application.datasets.startability import checkin_rows
 from promptpotter.application.datasets.tabular_ingest import IngestError, file_extension, file_text, reads_as_table
 from promptpotter.domain.checkin_draft import DraftFile, DroppedFile
 from promptpotter.domain.draft_edit import UploadedFile
+from promptpotter.domain.pool import read_blocks
 from promptpotter.infrastructure.store.stores import Stores
 
 #: What one turn reads of them together: every turn pays for the whole of it.
@@ -19,7 +20,7 @@ def rows_first(files: Sequence[UploadedFile]) -> list[UploadedFile]:
     """*files* with the one that is the dataset leading: the only one reading as a table, or alone and no prose."""
     if len(files) == 1 and file_extension(files[0].filename) not in ("md", "txt"):
         return list(files)
-    tables = [file for file in files if reads_as_table(file.blob, file.filename)]
+    tables = [file for file in files if reads_as_table(file.blob, file.filename) and not _is_set(file)]
     if len(tables) != 1:
         which = "No file here reads" if not tables else f"{' and '.join(f.filename for f in tables)} each read"
         raise IngestError(
@@ -32,10 +33,10 @@ def rows_first(files: Sequence[UploadedFile]) -> list[UploadedFile]:
 def with_files(stores: Stores, draft: DraftFile, sent: Sequence[UploadedFile]) -> tuple[DroppedFile, ...]:
     """*draft*'s files with *sent* joined, one of a held name in its place, each kept as uploaded."""
     held = {file.filename: file for file in draft.files}
-    rows = checkin_rows(stores, draft)
+    rows, sets = checkin_rows(stores, draft), [file for file in sent if _is_set(file)]
     for file in sent:
-        text, left_out = _less_rows(file_text(file.blob, file.filename), draft, rows)
-        held[file.filename] = DroppedFile(filename=file.filename, text=text, rows_left_out=left_out)
+        text, left_out = ("", 0) if file in sets else _less_rows(file_text(file.blob, file.filename), draft, rows)
+        held[file.filename] = DroppedFile(filename=file.filename, text=text, rows_left_out=left_out, block_set=None)
     if (size := sum(len(file.text) for file in held.values())) > MAX_FILES_CHARS:
         raise IngestError(
             reason="too_large",
@@ -45,7 +46,17 @@ def with_files(stores: Stores, draft: DraftFile, sent: Sequence[UploadedFile]) -
     for file in sent:
         kept = stores.tenant_datasets.keep_upload(file.blob, file_extension(file.filename))
         record_upload(stores, filename=file.filename, kept=kept)
+        if file in sets:
+            held[file.filename] = held[file.filename].model_copy(update={"block_set": kept.name})
     return tuple(held.values())
+
+
+def _is_set(file: UploadedFile) -> bool:
+    """Whether it lists prompt blocks, by its form alone; refused where a line of one is none."""
+    try:
+        return bool(read_blocks(file_text(file.blob, file.filename)))
+    except ValueError as exc:
+        raise IngestError(reason="unreadable", message=f"{file.filename} is a set of prompt blocks: {exc}.") from exc
 
 
 def _less_rows(text: str, draft: DraftFile, rows: Sequence[dict[str, str]]) -> tuple[str, int]:
