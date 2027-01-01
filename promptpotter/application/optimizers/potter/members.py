@@ -232,7 +232,6 @@ class L1Generate(PanelNode, Rewrite):
         return shown if shown >= 40 else min(most, search - race)
 
     def opening(self, ctx: NodeContext, bench: optimizer_contract.RoundOpening) -> optimizer_contract.RoundOpening:
-        knobs = ctx.knobs(L1GenerateKnobs)
         prior = ctx.round_num - 1
         critiqued = ctx.round_num > 0 and bool(ctx.recall(Critique, ctx.round_num).readout)
         # A round the critique failed is said: the generate below runs without one.
@@ -243,7 +242,7 @@ class L1Generate(PanelNode, Rewrite):
                 "L2 after stalled rounds": CountFact(value=ctx.knobs(EscalationKnobs).l1_patience),
                 critique: CountFact(value=prior) if prior >= 0 else None,
             },
-            arms=knobs.n_variants + knobs.recombine,
+            arms=bench.arms,
             replayed=bench.replayed,
         )
 

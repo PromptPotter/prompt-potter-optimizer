@@ -176,7 +176,7 @@ class TransitionResult:
     l3_note: str = ""
     l3_guard_breaches: list[ValidatorOutcome] = field(default_factory=list)
     controls: LayerControls = field(default_factory=LayerControls)
-    # L2's as a recombination host: the children the next round's L1 adds.
+    # L2's: the children the next round's L1 adds.
     recombinations: list[Recombination] = field(default_factory=list)
     # The round L2 wrote for.
     for_round: int | None = None

@@ -96,11 +96,12 @@ def _check_labels_have_ranker(schema: PipelineSchema, bank: Bank, connector: Con
 
 
 def check_blocks_drawn(session: Launch) -> BlocksNeverDrawn | None:
-    """The blocks no prompt node takes (`node_context.py::pool_blocks`), whatever a round draws."""
+    """The blocks no round may draw: none of its members writes their field, or a prompt node cannot fill them
+    (`node_context.py::pool_blocks`)."""
     pool, nodes = session.bound_resolution.cycle.blocks, session.bound_resolution.chain.prompt_nodes()
     closed, unknown = list[str](), list[str]()
     for block in pool:
-        takers = [node.prompt_info for node in nodes if block.field in node.open_prompt_fields]
+        takers = [node.prompt_info for node in nodes if block.field in session.optimizer.new_text_in(node)]
         names = [unfilled(block.text, session.bank.names_on(info.template_variables)) for info in takers if info]
         if not names:
             closed.append(block.field)

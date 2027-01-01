@@ -68,9 +68,9 @@ The price always counts, and more the dearer a prompt gets: twice the price must
 
 ## What if I have prompt blocks of my own?
 
-Put them in one file, a JSON object a line, `{"field": "persona", "text": "You are a referee of arguments."}`, and hand it in: `--file my-blocks.jsonl`. `field` is a prompt field; the rest of a line is kept unread, and the check-in's model never sees the file. It is kept under its SHA-256 and extension, which the check-in and `trail` name.
+Put them in one file, a JSON object a line, `{"field": "instruction", "text": "Name the rule you used."}`, and hand it in: `--file my-blocks.jsonl`. `field` is a prompt field, and the shipped optimizer writes `instruction` alone: a start says which of your blocks it cannot use; the rest of a line is kept unread, and the check-in's model never sees the file. It is kept under its SHA-256 and extension, which the check-in and `trail` name.
 
-A start draws on it where the optimizer's `block_pool.active` lists `<hash>.jsonl` (the whole set), `<hash>.jsonl/persona` (one field) or `<hash>.jsonl/<block id>` (one block). The optimizer may then reuse a block; with `mating.donor_from: block_pool` a recombination takes its donor from them. To find out which blocks help at all, set `mating.left_empty` too: every candidate then holds many blocks, those with the fewest answers first. A start on another dataset that also lists `<campaign>/asked` goes on from the first one's counts.
+A start draws on it where the optimizer's `block_pool.active` lists `<hash>.jsonl` (the whole set), `<hash>.jsonl/instruction` (one field) or `<hash>.jsonl/<block id>` (one block). The optimizer may then reuse a block; with `mating.offspring: 1` and `mating.donor_from: block_pool` each round also draws one candidate from them, where they fill two fields or more. To find out which blocks help at all, set `mating.left_empty` too: every candidate then holds many blocks, those with the fewest answers first. A start on another dataset that also lists `<campaign>/asked` goes on from the first one's counts.
 
 ## What if I don't have a backend?
 

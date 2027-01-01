@@ -243,7 +243,7 @@ class StandingRound:
     labels: int = 0
     # Every arm that walked it, an individual walked in two rounds one of each.
     arms: dict[ArmKey, StandingArm] = field(default_factory=dict)
-    # Every pass no arm walks (a bench pass, a targets pass), its rows by the walk fill as an arm's.
+    # Every pass no arm walks (a bench pass), its rows by the walk fill as an arm's.
     passes: dict[tuple[str, MeasurementRole], CellSheet] = field(default_factory=dict)
     # Each proposed arm's gene sources as its proposal filed them; no entry = none filed (unread).
     sources: dict[ArmKey, list[GeneMatch]] = field(default_factory=dict)

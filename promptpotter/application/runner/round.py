@@ -541,7 +541,11 @@ def rounds_end(cycle: Cycle, closed: int) -> RunEnd | None:
         return RunEnd(StopReason.PAUSED, cause=PauseCause.STEP)
     drawn = session.drawn
     if closed >= 0 and drawn.shown and len(_unread(cycle)) < session.optimizer.round_cells(len(drawn.training)):
-        return RunEnd(StopReason.OPTIMIZER_EXHAUSTED, detail="no unread question is left")
+        return RunEnd(
+            StopReason.OPTIMIZER_EXHAUSTED,
+            detail="no unread question is left",
+            next_step="Add rows and start a new run.",
+        )
     return None
 
 

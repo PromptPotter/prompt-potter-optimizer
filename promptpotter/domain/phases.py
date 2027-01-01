@@ -531,13 +531,9 @@ STOP_REASON_INFO: Worded[StopReason, StopReasonInfo] = Worded(
             StopCategory.SEARCH,
             False,
             "No round the run closed past the origin elected an arm, so the origin stands. Read the review for "
-            "why its arms fell short, then start a campaign that searches otherwise or resume this one.",
+            "why its arms fell short, then start a campaign that searches otherwise.",
             True,
-            (
-                NextAct(reads="readout.log"),
-                NextAct(kind=CommandKind.MINT_CAMPAIGN),
-                NextAct(kind=CommandKind.START_RUN),
-            ),
+            _REVIEW,
         ),
         StopReason.REBASED: StopReasonInfo(
             "Rebased to fork", StopOutcome.SUCCESS, StopCategory.SEARCH, False, "", False, ()

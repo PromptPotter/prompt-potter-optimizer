@@ -493,6 +493,11 @@ class ManifestSelection:
             raise TypeError(f"optimizer {self.name!r} declares {len(held)} length budgets, not one")
         return held[0] if held else None
 
+    def new_text_in(self, node: PipelineNode) -> list[str]:
+        """The prompt fields of *node* a round may write new text into, whichever member does."""
+        written = {field for name in self.member_nodes for field in self.member(name).new_text_in(self, node)}
+        return [field for field in node.open_prompt_fields if field in written]
+
     def in_play(self, pool: type[Pool]) -> list[str]:
         """The `active` paths of *pool*'s initializer; none where none is walked."""
         return [path for init in self.plan.initializers if init.pool is pool for path in init.active(self)]

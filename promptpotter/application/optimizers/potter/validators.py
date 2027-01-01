@@ -109,7 +109,7 @@ def l1_text_free_of_markup(prompt_edit: Mapping[Locus, str], parent: Mapping[Loc
 
 
 def _collapse(reason: ValidationReason, value: str, allowed: list[str]) -> ValidationFailure:
-    """A whole-candidate verdict: booked under `variant`, the one axis no param path names."""
+    """A whole-candidate verdict, on no axis."""
     return ValidationFailure(axis=None, value=value, allowed=allowed, reason=reason)
 
 

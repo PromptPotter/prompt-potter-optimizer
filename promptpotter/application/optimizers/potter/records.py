@@ -13,7 +13,7 @@ from promptpotter.domain.validators import ValidatorOutcome
 
 
 class Recombination(FrozenModel):
-    """One recombination spec as a host wrote it: the main's and the donor's pool labels, the
+    """One recombination spec as L2 wrote it: the main's and the donor's pool labels, the
     loci the donor gives, and the reply item that wrote it."""
 
     main: str
