@@ -16,8 +16,8 @@
 /* The header's own rule closes it: the figure row draws none here, and wraps at the column's width. */
 .run-header .figure-row{margin-top:var(--space-6);padding-block:0;border-block:0;display:flex;flex-wrap:wrap;gap:var(--space-4) var(--space-12)}
 .run-header .figure-value{white-space:nowrap}
-/* No line under any figure: its Term leads with it. */
-.run-header .figure-sub{display:none}
+/* A line under the Result alone, its "estimate": any other figure's Term leads with its own. */
+.run-header .figure:not(.figure-result) .figure-sub{display:none}
 .figure-btn{padding:2px var(--space-8);font-size:var(--text-xs)}
 .run-back{display:none}
 /* A figure's label is its view's door. */
