@@ -22,7 +22,7 @@ from promptpotter.application.views.render.primitives import (
 from promptpotter.config.paths import short_form
 from promptpotter.domain.bench import bench_said
 from promptpotter.domain.command_kinds import NextAct
-from promptpotter.domain.command_payloads import PAYLOAD_MODELS, CyclePayload
+from promptpotter.domain.command_payloads import PAYLOAD_MODELS
 from promptpotter.domain.cycle_result import CycleFinal
 from promptpotter.domain.dashboard_rows import ServedRound
 from promptpotter.domain.fitness_fold import FoldBasis
@@ -46,7 +46,7 @@ from promptpotter.shared.clock import duration_words
 
 def _spelled(act: NextAct) -> str:
     """The terminal's spelling of *act*: its kind's verb and the positional or flag its payload declares for its field
-    (`CommandPayload.cli_spelling`); kind-less, a config path's `--set`, a cycle's address flag, else the field itself."""
+    (`CommandPayload.cli_spelling`); kind-less, a config path's `--set`, else the field itself."""
     if act.reads:
         return f"else read `{act.reads}`"
     # A start-run's value is the literal its field takes; any other's describes one.
@@ -54,8 +54,6 @@ def _spelled(act: NextAct) -> str:
     if not act.kind:
         if act.field.startswith("config."):
             return f"`--set {act.field}={act.value}`"
-        if act.field in CyclePayload.cli_spellings:
-            return f"`{CyclePayload.cli_spelling(act.field)}{value}`"
         return f"`{act.field}: {act.value}`" if act.value else f"`{act.field}`"
     model = PAYLOAD_MODELS[act.kind]
     spelled = model.cli_spelling(act.field) if act.field else ""
