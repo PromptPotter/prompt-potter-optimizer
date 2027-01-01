@@ -7,7 +7,7 @@ from pydantic import Field, computed_field
 from promptpotter.domain.arm_reading import ArmReading, sent_nothing
 from promptpotter.domain.arms import ArmState, Proposed, ReplyItem
 from promptpotter.domain.bench import BenchReading
-from promptpotter.domain.change import ChangedFrom, changed_from
+from promptpotter.domain.change import ChangedFrom
 from promptpotter.domain.command_payloads import Act
 from promptpotter.domain.cycle_paths import ArmKey
 from promptpotter.domain.failures import ValidationFailure
@@ -120,12 +120,12 @@ class ServedArm(FrozenModel):
         description="The optimizer reply items that wrote it (`_Arm.built_from`): `[]` none did."
     )
     changed_from: list[ChangedFrom] = Field(
-        description="What it changed, against its parent and against the start: one row where they are one, none on the start."
+        description="What it changed, against its parent and against the start: one row where they are one, and who wrote it alone on the start."
     )
 
     @classmethod
     def of(
-        cls, address: str, reading: ArmReading, arm: ArmState, rank: int | None, *, held: Mapping[str, ArmState]
+        cls, address: str, reading: ArmReading, arm: ArmState, rank: int | None, changed: list[ChangedFrom]
     ) -> ServedArm:
         resolved = None if isinstance(arm, Proposed) else PipelineParams.model_validate(arm.resolved_params)
         return cls(
@@ -137,7 +137,7 @@ class ServedArm(FrozenModel):
             resolved_params=None if resolved is None else resolved.laid_nodes,
             validation_failures=arm.validation_failures,
             built_from=arm.built_from,
-            changed_from=changed_from(arm, held),
+            changed_from=changed,
         )
 
 

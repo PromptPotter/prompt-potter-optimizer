@@ -19,6 +19,7 @@ from promptpotter.application.datasets.origin_readiness import CHECKLIST_FIELDS,
 from promptpotter.application.datasets.startability import draft_bank
 from promptpotter.application.datasets.tabular_ingest import file_text
 from promptpotter.application.jobs.launcher.admission import paid_call
+from promptpotter.application.optimizer_manifest import checkin_manifest
 from promptpotter.application.pipeline_resolve import Resolution, ServedPipeline, draft_source
 from promptpotter.application.scoring.formula.matchers import functions_said
 from promptpotter.domain.checkin_draft import (
@@ -31,8 +32,10 @@ from promptpotter.domain.checkin_draft import (
     SetupStep,
 )
 from promptpotter.domain.draft_edit import EditDraftPatch
+from promptpotter.domain.opt_search_point import Author
 from promptpotter.domain.optimizer_template import PROMPT_FIELDS
 from promptpotter.domain.origin_provenance import Provenance
+from promptpotter.domain.pipeline_manifest import CHECKIN_NODE
 from promptpotter.infrastructure.run_scope import scoped
 from promptpotter.infrastructure.store.stores import Stores
 from promptpotter.shared.errors import OperatorInputError, validation_reason
@@ -158,12 +161,16 @@ async def resolve_origin_turn(
         async with paid_call(stores, await checkin_ask(consultation, stores, keys), keys=keys):
             raw, repair_attempts = await run_checkin(consultation, stores)
     raised, refused = raised_commands(draft, raw, pipeline)
-    updated = found = _apply_findings(draft, raw, raised, pipeline)
+    found = _apply_findings(draft, raw, raised, pipeline)
+    by = Author(kind="checkin", name=CHECKIN_NODE, model=checkin_manifest(stores.root).config.answered_by()[1])
+    updated = found.credited(by, draft, pipeline.chain)
     if (scored := pipeline.chain.scored_node) and scored.rewrite_field and raw.prompt_file:
         file = next(f for f in draft.files if f.filename == raw.prompt_file)
         blob = await asyncio.to_thread(stores.tenant_datasets.upload_path(file.kept).read_bytes)
         brought = {**draft.origin_prompts, scored.name: {scored.rewrite_field: file_text(blob, file.filename)}}
+        by = Author(kind="person", name=file.press, label=file.filename)
         updated = updated.patch({"origin_prompts": Provenance.CONFIRMED}, origin_prompts=brought)
+        updated = updated.credited(by, found, pipeline.chain)
     # The columns this turn found cut the bank its split ranks, and its rows bound the labels a turn may lay. Ones that
     # cut none stand proposed, for a person to settle: the turn is paid, so kept.
     try:

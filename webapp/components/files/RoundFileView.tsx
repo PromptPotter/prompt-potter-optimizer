@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Badge, DataTable, EstimateText, FailureLine, type Column } from "@/components/ui";
 import { measured } from "@/components/measurements/columns";
 import { MeasurementsPane } from "@/components/measurements/MeasurementsPane";
+import { AuthorMark } from "@/components/setting/AuthorMark";
 import type { GradedParts, ServedArm } from "@/lib/api/types";
 import { PLACEHOLDER } from "@/lib/format";
 import { failureOf, readyData } from "@/lib/hooks/useRead";
@@ -69,7 +70,7 @@ export function RoundFileView({
         </div>
         {election?.reelection && (
           <div className="round-file-summary-row">
-            re-elected by {election.reelection.by.display}: {election.reelection.reason}
+            re-elected <AuthorMark by={{ kind: "step", said: `re-elected by ${election.reelection.by.display}` }} /> {election.reelection.reason}
           </div>
         )}
         <FailureLine failure={failure} />

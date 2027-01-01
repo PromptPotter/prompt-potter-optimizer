@@ -935,11 +935,11 @@ def draft_pipeline(stores: Stores, draft: DraftFile, served: ServedPipeline) -> 
     source = draft_source(stores, draft)
     bank = draft_bank(stores, draft, source.dataset)
     res = merge_outside_run(stores, source.local, source.layers, served, bank=bank)
-    # An upload's origin is its definition's own (`mint.py::upload_documents`).
-    if not isinstance(draft.basis, DatasetBasis) or not draft.authored_prompts():
-        return res
-    prompts = draft.committed_prompts(res.schema)
-    start = CycleStart(origin_prompts={step: NodePrompt(fields=fields) for step, fields in prompts.items()})
+    prompts = {}
+    # An upload's origin is its definition's own (`mint.py::upload_documents`): its start says who wrote it alone.
+    if isinstance(draft.basis, DatasetBasis) and draft.authored_prompts():
+        prompts = {step: NodePrompt(fields=held) for step, held in draft.committed_prompts(res.schema).items()}
+    start = CycleStart(origin_prompts=prompts, written=draft.written)
     return replace(res, cycle=CycleConfig.laid(res.cycle.config, [LaidSpan(start=start)]))
 
 

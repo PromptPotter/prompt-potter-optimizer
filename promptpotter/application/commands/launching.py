@@ -226,7 +226,8 @@ class _Fork(_Start[StartForkPayload]):
     async def planned(self) -> AsyncIterator[list[Planned]]:
         parent, laid, ask = self.laid()
         async with _bound(self.stores, parent, self.program) as session:
-            yield [Planned(resolve_resume(session, parent.campaign, session.bank.samples, forking=laid), ask)]
+            forking = laid, self.command_id
+            yield [Planned(resolve_resume(session, parent.campaign, session.bank.samples, forking=forking), ask)]
 
     @contextmanager
     def making(self, planned: Sequence[Planned]) -> Iterator[Sequence[LaunchAsk]]:
@@ -291,6 +292,7 @@ class _Mint(_Start[MintCampaignPayload | StartCheckinPayload]):
                     compared=asked.compared,
                     copies=asked.copies,
                     start=opened.start,
+                    press=self.command_id,
                 )
             else:
                 laid, config = laid_session(session, opened.layers)
