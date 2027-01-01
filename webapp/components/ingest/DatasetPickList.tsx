@@ -1,34 +1,22 @@
-import {
-  type DatasetIndexResponse,
-  type OriginEntry,
-  type OriginListResponse,
-  type UnstartedCampaign,
-  START_BLOCK_WORDS,
-} from "@/lib/api/types";
+import { type DatasetIndexResponse, type UnstartedCampaign, START_BLOCK_WORDS } from "@/lib/api/types";
 import { refusalText } from "@/lib/api";
 import { fmtAgo, PLACEHOLDER } from "@/lib/format";
 import type { ReadResult } from "@/lib/read-cache";
 import { useIngest } from "@/lib/state/ingest-flow";
 import { navigate } from "@/lib/state/workspace";
 import { ActButton } from "@/components/act/ActMenu";
-import { Button, FailureLine, ReadState } from "@/components/ui";
+import { Button, ReadState } from "@/components/ui";
 
 export function DatasetPickList({
   drafts,
   datasets: datasetsRead,
-  origins: originsRead,
 }: {
   // The unstarted campaigns: each `address` is its draft id.
   drafts: readonly UnstartedCampaign[];
-  // Their own reads: the open check-ins list while these load.
+  // Its own read: the open check-ins list while it loads.
   datasets: ReadResult<DatasetIndexResponse>;
-  origins: ReadResult<OriginListResponse>;
 }) {
-  const { busy, discarded, openOrigin, pickDataset } = useIngest();
-  const originMeta = (o: OriginEntry): string => {
-    const acc = o.origin_fitness == null ? "" : ` · ${o.origin_fitness.point}`;
-    return `${o.n_campaigns} campaign${o.n_campaigns === 1 ? "" : "s"}${acc}`;
-  };
+  const { busy, discarded, pickDataset } = useIngest();
 
   return (
     <div className="chat-msg ai ingest-picklist">
@@ -69,95 +57,59 @@ export function DatasetPickList({
         </div>
       ) : null}
 
-      {/* Each read says its own state; the welcome needs both lists, so they nest. */}
-      <ReadState read={originsRead} subject="your origins">
-        {({ origins, unreadable }) => (
-          <ReadState read={datasetsRead} subject="your datasets">
-            {({ datasets }) =>
-              [drafts, origins, unreadable, datasets].every((listed) => listed.length === 0) ? (
-                <p>
-                  Drop a table below to start — CSV or TSV in any separator or encoding, JSON, JSONL,
-                  or Excel (.xlsx). Any column names work. Drop the prompt you use today or a guide with it, and
-                  the check-in reads them too.
-                </p>
-              ) : (
-                <>
-      {origins.length > 0 ? (
-        <div className="stack-6">
-          <span className="ingest-picklist-head">Origins</span>
-          <ul className="ingest-picklist-items ingest-picklist-scroll">
-            {origins.map((o) => (
-              <li key={`${o.origin_id}:${o.dataset_name}`}>
-                <button
-                  type="button"
-                  className="ingest-pick-btn"
-                  disabled={busy}
-                  title="Open this origin to review, then start"
-                  onClick={() => openOrigin(o)}
-                >
-                  <span>
-                    {o.label ? `${o.dataset_name} — ${o.label}` : o.dataset_name}
-                  </span>
-                  <span className="ingest-pick-meta">{originMeta(o)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-      {unreadable.map((u) => (
-        <FailureLine key={u.campaign_id} failure={{ message: "is unreadable" }} lead={u.campaign_id} />
-      ))}
-
-      {datasets.length > 0 ? (
-        <div className="stack-6">
-          <span className="ingest-picklist-head">Datasets</span>
-          <ul className="ingest-picklist-items ingest-picklist-scroll">
-            {datasets.map((d) => (
-              <li key={d.name}>
-                <button
-                  type="button"
-                  className="ingest-pick-btn"
-                  disabled={busy || d.start_block !== null}
-                  title="Make an origin with the check-in assistant"
-                  onClick={() => pickDataset(d)}
-                >
-                  <span>
-                    {d.version === null ? d.name : `${d.name}, version ${d.version}`}
-                    {d.title && ` — ${d.title}`}
-                  </span>
-                  <span className="ingest-pick-meta">{d.n_samples ?? PLACEHOLDER}</span>
-                </button>
-                <ActButton
-                  act={d.acts[0]}
-                  subject={d.name}
-                  look={({ onClick, disabled }, text) => (
-                    <Button
-                      variant="ghost"
-                      disabled={busy || disabled}
-                      aria-label={`${text} the dataset ${d.name}`}
-                      onClick={onClick}
+      <ReadState read={datasetsRead} subject="your datasets">
+        {({ datasets }) =>
+          datasets.length > 0 ? (
+            <div className="stack-6">
+              <span className="ingest-picklist-head">Datasets</span>
+              <ul className="ingest-picklist-items ingest-picklist-scroll">
+                {datasets.map((d) => (
+                  <li key={d.name}>
+                    <button
+                      type="button"
+                      className="ingest-pick-btn"
+                      disabled={busy || d.start_block !== null}
+                      title="Make an origin with the check-in assistant"
+                      onClick={() => pickDataset(d)}
                     >
-                      {text}
-                    </Button>
-                  )}
-                />
-                {d.start_block ? (
-                  <p className="ingest-pick-why">
-                    {d.summary ? `${d.summary} ` : ""}
-                    {refusalText(d.refusal) ?? START_BLOCK_WORDS[d.start_block]}
-                  </p>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-                </>
-              )
-            }
-          </ReadState>
-        )}
+                      <span>
+                        {d.version === null ? d.name : `${d.name}, version ${d.version}`}
+                        {d.title && ` — ${d.title}`}
+                      </span>
+                      <span className="ingest-pick-meta">{d.n_samples ?? PLACEHOLDER}</span>
+                    </button>
+                    <ActButton
+                      act={d.acts[0]}
+                      subject={d.name}
+                      look={({ onClick, disabled }, text) => (
+                        <Button
+                          variant="ghost"
+                          disabled={busy || disabled}
+                          aria-label={`${text} the dataset ${d.name}`}
+                          onClick={onClick}
+                        >
+                          {text}
+                        </Button>
+                      )}
+                    />
+                    {d.start_block ? (
+                      <p className="ingest-pick-why">
+                        {d.summary ? `${d.summary} ` : ""}
+                        {refusalText(d.refusal) ?? START_BLOCK_WORDS[d.start_block]}
+                      </p>
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : drafts.length === 0 ? (
+            <p>
+              Drop a table below to start — CSV or TSV in any separator or encoding, JSON, JSONL,
+              or Excel (.xlsx). Any column names work. Drop the prompt you use today or a guide with it, and
+              the check-in reads them too.
+            </p>
+          ) : null
+        }
       </ReadState>
     </div>
   );

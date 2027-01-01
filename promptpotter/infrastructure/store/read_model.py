@@ -175,9 +175,9 @@ class Projecting:
     def __enter__(self) -> Projecting:
         return self
 
-    def __exit__(self, raised: object, *_: object) -> None:
-        # An error in flight leaves them undrained: a drain's own fault never replaces it.
-        self.close(drain=raised is None)
+    def __exit__(self, *_: object) -> None:
+        # On an error too: the lines a cut pass filed are read off these files as any others are.
+        self.close()
 
 
 class LedgerIndex(LineTail):

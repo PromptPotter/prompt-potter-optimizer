@@ -104,7 +104,7 @@ sudo install -d -o "$RUN_USER" -g "$(id -gn "$RUN_USER")" -m 700 "$DATA_DIR"
 # 1. install deps, build webapp:
 ./bootstrap.sh
 # → seeds .env from .env.example, offers to set GROQ_API_KEY (any other provider key: edit .env),
-#   provisions the shared TERMNORM_TOKEN
+#   provisions TERMNORM_TOKEN, which a dataset on `connector: termnorm` needs
 
 # 2. install uvicorn as a systemd service (will start on boot)
 ./install-service.sh
@@ -115,9 +115,9 @@ sudo install -d -o "$RUN_USER" -g "$(id -gn "$RUN_USER")" -m 700 "$DATA_DIR"
 
 After step 3, `https://$PUBLIC_HOSTNAME` should load the dashboard at the root.
 
-## Backend service (the optimizer needs one)
+## Backend service (only for a dataset on `connector: termnorm`)
 
-The optimizer drives a separate backend over `/matches` — clone it as a **git sibling** (not a release zip), then run it on `127.0.0.1:8000`:
+Any other dataset needs a model key alone. That connector drives a separate backend over `/matches` — clone it as a **git sibling** (not a release zip), then run it on `127.0.0.1:8000`:
 
 ```bash
 git clone <backend>.git ~/potter/<backend>; cd ~/potter/<backend>/backend-api
@@ -279,7 +279,7 @@ APP_NAME="myapp-preview"                     # unit, box key path
 SERVICE_NAME="myapp-preview"
 INSTALL_DIR="$HOME/myapp/preview/your-repo"
 BIND_PORT="8002"
-DATA_DIR=/var/lib/myapp-preview              # never live's: a branch's land-data may reset it
+DATA_DIR=/var/lib/myapp-preview              # never live's: a branch's land-data may set its runs aside
 PUBLIC_HOSTNAME="preview.example.com"
 BRAND_SHORT_NAME="MyApp Preview"             # the login wordmark says which instance this is
 # BACKEND_DIR stays unset: a preview deploy never syncs or restarts the backend, or rewrites its token.
@@ -372,7 +372,7 @@ Each step is idempotent.
    prints `0`.
 2. **(Optional) cgroup bound** — `MEMORY_MAX="2G"` in `deploy.config`, re-run `install-service.sh`;
    a memory-starved run then dies as a clean cgroup OOM.
-3. **Provision the PP↔TermNorm token.** A first install's `bootstrap.sh` generates `TERMNORM_TOKEN`;
+3. **Provision the PP↔TermNorm token** (3 to 6 only where a dataset runs on `connector: termnorm`). A first install's `bootstrap.sh` generates `TERMNORM_TOKEN`;
    on an installed box it will not re-run (its `REPO_URL` guard exits first), so set the same token
    by hand in both `.env` files, with `TERMNORM_REQUIRE_AUTH=true` on TermNorm's side.
 4. **Restart BOTH services** — PromptPotter reads `TERMNORM_TOKEN` once at boot. Verify

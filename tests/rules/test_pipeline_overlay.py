@@ -6,6 +6,7 @@ from promptpotter.domain.cycle_config import CycleConfig, LaidSpan
 from promptpotter.domain.pipeline_overlay import steers_disallowed_model
 from promptpotter.domain.pipeline_schema import KeyLock, pickable
 from promptpotter.domain.records.lineage import CutRead, CycleStart
+from promptpotter.domain.spend import Budget
 from rules.identity_values import _connector_config
 
 
@@ -15,7 +16,7 @@ def test_a_cycle_runs_each_start_over_its_parents() -> None:
     start = CycleStart(
         config=ConfigPatch(optimizer_narrowing={"a": {"t": {"open": True}}}, optimization={"budget": {"rounds": 4}})
     )
-    drawn_on = CutRead(candidate=None, rounds=9)
+    drawn_on = CutRead(candidate=None, budget=Budget(rounds=9))
     for spans, rounds, opened in (
         ([LaidSpan(start=None)], None, None),
         ([LaidSpan(start=None), LaidSpan(start=start, cut=drawn_on)], 4, True),
