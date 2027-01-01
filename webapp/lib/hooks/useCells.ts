@@ -2,7 +2,7 @@ import { cellsRead } from "../api/reads";
 import type { CellStatus, CellsResponse, HardSamplesScope } from "@/lib/api/types";
 import type { ReadResult } from "../read-cache";
 import { setViewState, useViewState, type SubjectView } from "../state/view-state";
-import { useMomentAt, useViewed } from "@/lib/state/workspace";
+import { useViewed } from "@/lib/state/workspace";
 import { tagValue } from "@/lib/derivations";
 import { useCycleAt } from "@/lib/state/lineage";
 import { useRead } from "./useRead";
@@ -41,13 +41,12 @@ export function useCells(preset: CellsPreset | null, status?: CellStatus): Cells
   const datasetName = tagValue(useCycleAt(subject), "dataset");
   const view = useViewState(subject, "cells");
   const { scope, rankedBy } = view;
-  const at = useMomentAt(subject);
   const read = useRead(
     preset !== null && subject && datasetName
       ? cellsRead(
           datasetName,
           { address: subject, candidate_id: preset.candidateId, round: preset.round, status },
-          { scope: preset.scope ?? scope, order: rankedBy, at },
+          { scope: preset.scope ?? scope, order: rankedBy },
         )
       : null,
   );

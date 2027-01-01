@@ -89,9 +89,10 @@ export function SampleSetControl({
               ariaLabel={`Round ${round} — ${unitCount(measured.length, unit)}`}
               title={`${unitCount(measured.length, unit)} measured in round ${round}`}
               onClick={() => {
-                const others = draws.flatMap((d) => (d.on && d.round !== round ? d.measured : []));
-                // It picks its draw and the origin's panel, which every winner answers, and leaves with its draw.
-                const ids = on ? measured : [...measured, ...(overlap?.positions ?? [])];
+                // A round picks its draw and the origin's panel, which every winner answers, and leaves with both.
+                const picks = (draw: number[]) => [...draw, ...(overlap?.positions ?? [])];
+                const others = draws.flatMap((d) => (d.on && d.round !== round ? picks(d.measured) : []));
+                const ids = picks(measured).filter((id) => !on || sampleSet.includes(id));
                 setViewKeys({ samples: toggleInSet(sampleSet, ids, others) });
               }}
             >

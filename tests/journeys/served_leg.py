@@ -165,9 +165,7 @@ class ServedCycle(NamedTuple):
     """A cycle as its two doors serve it, its tree entry and its dashboard, beside the ledger lines
     they are folded from as written: its own, its chain's (its parents' up to each fork's cut, then
     its own) and those each L4 inner cycle of that chain filed (`own_nested`: of its own ledger alone);
-    and the account's book. *paused* is
-    the cycle as its dashboard stood at each pause its own ledger declares inside a round, beside its
-    lines up to that pause (an L4 outer's none: an inner send has no place in its line order)."""
+    and the account's book."""
 
     entry: HierarchyCycle
     dashboard: ServedDashboard | WarmingDashboard
@@ -176,7 +174,6 @@ class ServedCycle(NamedTuple):
     nested: list[dict[str, Any]]
     own_nested: list[dict[str, Any]]
     book: WrittenBook
-    paused: list[ServedCycle]
 
     def arms(self) -> Iterator[tuple[str, FiledArm | None, ArmReading | None]]:
         """Each arm of it a door serves or its lines file, at each door: where, filed, served."""
@@ -276,16 +273,7 @@ class ServedLeg:
                 chain = [line for ledger, cut in spans for line in logs[ledger][:cut]]
                 nested = [line for ledger, _ in spans for inner in inner_cycle_ledgers(ledger) for line in logs[inner]]
                 own_nested = [line for inner in inner_cycle_ledgers(at.ledger) for line in logs[inner]]
-                paused: list[ServedCycle] = []
-                pauses = [line for line, reason, _, inside in stops(own) if reason == StopReason.PAUSED and inside]
-                for line in [] if nested else pauses:
-                    moment = await answer_read(CycleDashboardParams(address=entry.address, at=line), stores)
-                    assert isinstance(moment, ServedDashboard | WarmingDashboard)
-                    upto = own[: line + 1]
-                    # Its own ledger is the chain's last span, read whole.
-                    before = chain[: len(chain) - len(own) + line + 1]
-                    paused.append(ServedCycle(entry, moment, upto, before, [], [], book, []))
-                cycles.append(ServedCycle(entry, dashboard, own, chain, nested, own_nested, book, paused))
+                cycles.append(ServedCycle(entry, dashboard, own, chain, nested, own_nested, book))
         home = stores.root.projects_root.parent
         # A run set aside is kept and read by nothing (`layout.py::OLDER_RUNS_DIR`).
         filed = home.glob("**/cycles/*/.runtime/cycle_events.jsonl")
@@ -474,27 +462,24 @@ def _sums_wrong(where: str, parts: list[list[float]], whole: list[float]) -> Ite
 def arm_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
     """A closed round's arm is served, by kind, the bill of the sends filed on it in that round (an inner
     run's on its host), where none was the empty bill if it `sent_nothing`, else null; the remainder every
-    other send's, so with the arms it sums to the round's bill. A live arm is the same at each pause inside a
-    round (`ServedCycle.paused`), as it then stood: with the sends naming no live arm it sums to the live
-    round's bill. `BROKEN`'s root bills its cells and pauses inside a walk: there a pause serving no billed
-    live arm holds the rule vacuously."""
-    billed = 0
+    other send's, so with the arms it sums to the round's bill. A cycle that stands inside a round serves its live
+    arms the same: with the sends naming none of them they sum to that round's bill. `CAPPED`'s run stops inside one:
+    there no billed live arm holds the rule vacuously."""
+    billed = False
     for cycle in leg.cycles:
-        for moment in cycle.paused:
-            if isinstance(moment.dashboard, WarmingDashboard):
-                continue
-            live, sends = moment.dashboard.current_round, FiledSends.of(moment)
-            where = f"{cycle.entry.address}@{len(moment.own) - 1}/r{live.round}"
-            arms = [c for c in moment.dashboard.line if c.reading.arm.round == live.round]
-            served = [(c.reading.arm.key, c.spend) for c in arms]
-            billed += any(spend is not None and any(spend.billed_usd) for _, spend in served)
-            yield from sends.arms_wrong(where, live.round, served, sent_nothing_of(arms))
-            rest = sends.beyond(live.round, {key for key, _ in served})
-            parts = [rest, *(spend.billed_usd for _, spend in served if spend is not None)]
-            yield from _sums_wrong(where, parts, _round_bill(moment.dashboard, live.round))
         if isinstance(cycle.dashboard, WarmingDashboard):
             continue
         sends = FiledSends.of(cycle)
+        live = cycle.dashboard.current_round.round
+        if live not in {r.round for r in cycle.dashboard.rounds}:
+            arms = [c for c in cycle.dashboard.line if c.reading.arm.round == live]
+            served = [(c.reading.arm.key, c.spend) for c in arms]
+            where = f"{cycle.entry.address}/r{live} live"
+            billed |= any(spend is not None and any(spend.billed_usd) for _, spend in served)
+            yield from sends.arms_wrong(where, live, served, sent_nothing_of(arms))
+            rest = sends.beyond(live, {key for key, _ in served})
+            parts = [rest, *(spend.billed_usd for _, spend in served if spend is not None)]
+            yield from _sums_wrong(where, parts, _round_bill(cycle.dashboard, live))
         for r in cycle.dashboard.rounds:
             arms = [c for c in cycle.dashboard.line if c.reading.arm.round == r.round]
             where, keys = f"{cycle.entry.address}/r{r.round}", {c.reading.arm.key for c in arms}
@@ -515,8 +500,8 @@ def arm_bills_as_filed(leg: ServedLeg) -> Iterator[str]:
             yield from sends.arms_wrong(where, r.round, served, empty)
             parts = [spent.billed_usd, *(spend.billed_usd for _, spend in served if spend is not None)]
             yield from _sums_wrong(where, parts, _round_bill(cycle.dashboard, r.round))
-    if leg.workspace.name == BROKEN and not billed:
-        yield "no pause inside a round serves a billed live arm: the rule held vacuously"
+    if leg.workspace.name == CAPPED and not billed:
+        yield "no cycle inside a round serves a billed live arm: the rule held vacuously"
 
 
 def fork_stands_on_its_parents_partition(leg: ServedLeg) -> Iterator[str]:

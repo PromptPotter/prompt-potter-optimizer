@@ -51,26 +51,14 @@ A new field goes to one of these three, by that rule.
   - "In one graph or spread over two rows" is a series moving between lanes. The dock control, grown from
     `TreePairing`, docks and splits. Hiding stays the metric toggles' job.
   - On a phone, a second unit takes its own row.
-- **The axis is the whole run, and `at` is a position on it.**
-  - A mark at or before `at` carries its value at `at`.
-  - A mark ahead of `at` is drawn as ahead, with no value: it was not measured yet at that moment.
-  - So the playhead sweeps across a fixed axis, and the axis does not shrink to the moment.
-  - The folded read names the rows ahead of `at`, without values. The axis is never stitched in the client from a
-    head read and a folded read.
+- **The axis is the whole run, and the page always reads it as it stands now** (operator, 2026-12-28).
 - **The cursor is the address's own fields**, with no new field:
-  - **`at` is the playhead.** Picking a step moves the viewed moment, so every lane reads it, and viewing the past
-    is not a separate act. A rewind stays a command (`resume --from`), which the view never issues.
+  - **`at` is the playhead: the step pressed.** Its line under the lane says what happened there and when, and the
+    page opens what the step is about, its round or its candidate. No read is asked as of an earlier step. A rewind
+    stays a command (`resume --from`), which the view never issues.
   - **The candidate slot is the one pick.**
   - **An inner run's step is not a stop on the outer view.** Its offset belongs to another ledger, so pressing it
     opens that run, where it is a step of its own.
-  - **Measured on 2026-12-04, on L4 runs:**
-    - A folded dashboard read takes about 0.3 s (1.3 s at head).
-    - An inner run's lineage read takes about 0.5 s, folded or at head, since it builds only its own campaign.
-    - An outer run's lineage read hangs each inner campaign as its outline (`InnerCampaignOutline`), never its
-      listing entry: under a moment bench and verify were already null, and the cost was each inner campaign's
-      launch admission, `runs_with`, `line_config`, run limits and spend. On a fresh offline L4 home (21 inner
-      campaigns, measured 2026-12-05), the outer head read went 0.97 → 0.25 s and the folded one 0.58 → 0.26 s,
-      each calling `campaign_entry` once.
 - **The cursor gives each Plot:**
   - one playhead;
   - one keyboard map, with one focus stop per lane;
@@ -187,10 +175,5 @@ Central pieces come first. Each served field lands in the step whose client-side
 ## Owed to the Plot
 
 `Lanes` becomes the Plot's frame, and `placeSteps` the tick lane's derivation.
-
-What changes from the working tree:
-- There, a step pick folds nothing, and "Rewind here" is a separate press that moves `at`. Under this spec, a pick
-  moves `at`.
-- There, the steps after `at` are cut from the lane. Under this spec, they are drawn as ahead.
 
 The config-edit overlay, which only turns numbers into `?`, goes.

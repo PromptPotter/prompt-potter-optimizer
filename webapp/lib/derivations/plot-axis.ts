@@ -9,9 +9,6 @@ export interface AxisSlot {
   // Its arm's key, which a step of no round names; none on a slot of no arm.
   arm?: string | null;
   label: string;
-  // A candidate the head holds that the viewed moment does not: its place, never a value. An axis
-  // of no moment (cells, samples, buckets) has none.
-  ahead: boolean;
 }
 
 export interface AxisRound {

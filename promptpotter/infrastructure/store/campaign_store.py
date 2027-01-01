@@ -164,7 +164,7 @@ class CycleIndexProjection(Projection):
         self._store, self._hop = store, hop
 
     def feed(self, record: CycleRecord) -> None:
-        index = self._store.load(self._hop, moment=None) if moves_index(record) else None
+        index = self._store.load(self._hop) if moves_index(record) else None
         if index is not None:
             write_json(self._store.layout(self._hop).manifest, filed_dump(index))
 
@@ -298,9 +298,9 @@ class CampaignStore:
     def ledger(self, hop: CycleHop) -> Path:
         return self.layout(hop).ledger
 
-    def read[V, L](self, hop: CycleHop, line: Line[V, L], *, moment: Moment | None = None) -> L:
+    def read[V, L](self, hop: CycleHop, line: Line[V, L]) -> L:
         """THE keyed read of a line at *hop*: the ledgers answering are the line's own scope's."""
-        return read_line(self._line_at(hop, line), line, moment=moment)
+        return read_line(self._line_at(hop, line), line)
 
     def state[T](self, hop: CycleHop, read: Callable[[CycleState], T], *, moment: Moment | None = None) -> T:
         return read_state(self.cycle_dir(hop), read, moment=moment)
@@ -372,12 +372,12 @@ class CampaignStore:
     def campaign_cycle_hops(self, campaign_id: str) -> list[CycleHop]:
         return [CycleHop(campaign_id=campaign_id, cycle_id=d.name) for d in self.campaign_cycle_dirs(campaign_id)]
 
-    def spend(self, hop: CycleHop, line: Line[Money, list[SpentSpan]], *, moment: Moment | None = None) -> LedgerSpend:
+    def spend(self, hop: CycleHop, line: Line[Money, list[SpentSpan]]) -> LedgerSpend:
         """*line*'s spend at *hop*, each send priced by its bill on the account's charges, read
         after the ledger: a send's bill is booked before its line lands, so its price is fixed, and each ledger's fold
         banks it as it is read (`LedgerIndex.bank`), so what is kept of a ledger is its rounds' sums."""
         spans = line.start()
-        for span, own in read_spans(self._line_at(hop, line), line, moment=moment):
+        for span, own in read_spans(self._line_at(hop, line), line):
             if (book := money_on(self._charges.path)).prices_more(own):
                 LedgerIndex.of(span.path).bank(span.until, book)
                 own = read_fold(span, line.fold, line.read)
@@ -525,8 +525,8 @@ class CampaignStore:
         rmtree_robust(inner.workspace)
         remove_bare_dir(inner.workspace.parent)
 
-    def load(self, hop: CycleHop, *, moment: Moment | None) -> CycleIndex | None:
-        return read_index(self.cycle_dir(hop), moment=moment)
+    def load(self, hop: CycleHop) -> CycleIndex | None:
+        return read_index(self.cycle_dir(hop))
 
     def lift_levels(self, hop: CycleHop) -> LiftLevels:
         """The line's paired-lift ladder, its one reader, off its closes: a fork's hold its parent's below its cut, so no
@@ -579,18 +579,17 @@ class CampaignStore:
         """An export this build does not read is refused as one, by its path."""
         return read_file(self.layout(hop).export, lambda raw: parse_prompt_export(raw.decode()), FileKind.EXPORT)
 
-    def line(self, hop: CycleHop, *, moment: Moment | None = None) -> list[CycleHop]:
-        """The supersede chain from *hop*; *moment* walks it as it stood then."""
-        line = supersede_line(self.cycle_dir(hop), moment)
-        return [CycleHop(campaign_id=hop.campaign_id, cycle_id=d.name) for d in line]
+    def line(self, hop: CycleHop) -> list[CycleHop]:
+        """The supersede chain from *hop*."""
+        return [CycleHop(campaign_id=hop.campaign_id, cycle_id=d.name) for d in supersede_line(self.cycle_dir(hop))]
 
     def labels_held(self, hop: CycleHop, round_num: int) -> int:
         """How many of *round_num*'s labels *hop*'s chain displaced at its rewound entries (`CycleState`'s), so a
         round run again labels its arms on from them."""
         return self.standing_rounds(hop, moment=None).at(round_num).labels
 
-    def live_cycle(self, hop: CycleHop, *, moment: Moment | None = None) -> CycleHop:
-        return self.line(hop, moment=moment)[-1]
+    def live_cycle(self, hop: CycleHop) -> CycleHop:
+        return self.line(hop)[-1]
 
     def holder(self, hop: CycleHop) -> CycleHolder | None:
         return holder_of(self._jobs_dir, hop, self.claimer(hop))
@@ -600,14 +599,14 @@ class CampaignStore:
         its parent's is cut where it forked. Shared, so read-only."""
         signed = {hop: file_sig(self.ledger(hop)) for hop in self.campaign_cycle_hops(campaign_id)}
         key = ("indexes", self._base_dir, campaign_id)
-        rows = derived_rows(key, signed, partial(self.load, moment=None), lambda _: ())
+        rows = derived_rows(key, signed, self.load, lambda _: ())
         return [(hop, index) for hop, index in rows.items() if index is not None]
 
     def _stub_deletion_blocked(self, hop: CycleHop) -> str | None:
         """What makes *hop* no stub; whether a run or a pass holds it is asked of each delete under
         the admission gate (`opening.py::destroying`)."""
         cycle_dir = self.cycle_dir(hop)
-        index = self.load(hop, moment=None)
+        index = self.load(hop)
         if index is None:
             return "not on disk"
         if index.minted_as == "root":
@@ -646,7 +645,7 @@ class CampaignStore:
     def cleanup_stub_fork_if_empty(self, hop: CycleHop) -> tuple[bool, str]:
         """A stub the latest launch held names nothing once it goes (`cycle_addressing.py::latest_launch` reads its
         dir); it never hands the latest launch to its parent."""
-        index = self.load(hop, moment=None)
+        index = self.load(hop)
         parent_cycle_id = None if index is None else index.parent_cycle_id
         try:
             deleted, reason = self.try_delete_stub_cycle(hop)
@@ -728,10 +727,9 @@ class CampaignStore:
         """The axes an operator named: the campaign's money and its cycle's own."""
         return self.read_campaign_ceiling(at.campaign).over(self.read_standing_budget(at.hop).budget)
 
-    def run_limits(self, at: CampaignCycle, *, offset: int | None = None) -> RunLimits | None:
-        """The cycle's fold to *offset*, its campaign's ceiling laid over; ``None`` before its first wiring."""
-        moment = None if offset is None else Moment(self.ledger(at.hop), offset)
-        folded = self.state(at.hop, CycleState.limits, moment=moment)
+    def run_limits(self, at: CampaignCycle) -> RunLimits | None:
+        """The cycle's fold, its campaign's ceiling laid over; ``None`` before its first wiring."""
+        folded = self.state(at.hop, CycleState.limits)
         if folded is None:
             return None
         return folded.model_copy(update={"budget": folded.budget.over(self.read_campaign_ceiling(at.campaign))})
