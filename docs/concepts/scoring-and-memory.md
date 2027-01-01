@@ -62,7 +62,8 @@ line that ended without failing and closed no round declared its origin, read as
 **The graded result is the CAMPAIGN's, never a cycle's**: the fold of its line's ledgers. **When passes are
 sent is the campaign's `bench_trigger`**: by default (`manual`) only when asked. The run keeps the price of both from
 its search, at what its own cells cost once the origin is measured, over as many held-out rows as a quarter of the
-budget pays for in every pass (`initialization/mint.py::plans_under`). As it ends it says that price and waits for one
+budget pays for in every pass (`bench/line.py::held_out_paid`): at the mint, and where the archive priced no cell yet, at
+what the origin's cost (`bench/line.py::cut_to_price`); roots of one comparison keep the rows they share. As it ends it says that price and waits for one
 of three answers: run the test (`final-test`), raise the limit and search on, or skip it (`final-test --skip`). Until then
 its result is said as an estimate off the training questions. `at_end` sends the origin's pass at the start and the selection's at
 the end unasked. Where the bench stands is ONE served status every door reads.
