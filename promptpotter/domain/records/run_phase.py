@@ -41,6 +41,7 @@ class Ended(FrozenModel):
     stop_reason: StopReason
     # What said so, where the stop's raiser gave a reason: an optimizer's abort, a refused send.
     detail: str = ""
+    next_step: str = ""
 
 
 class ArmsGate(FrozenModel):
@@ -67,10 +68,11 @@ class RunPhaseRecord(CycleRecord):
         *,
         cause: PauseCause | None = None,
         detail: str = "",
+        next_step: str = "",
         spend: StopSpend | None = None,
     ) -> RunPhaseRecord:
         if STOP_REASON_INFO[stop_reason].outcome is not StopOutcome.PAUSED:
-            return cls(state=Ended(stop_reason=stop_reason, detail=detail), spend=spend)
+            return cls(state=Ended(stop_reason=stop_reason, detail=detail, next_step=next_step), spend=spend)
         if cause is None:
             raise ValueError(f"a {stop_reason.value} stop pauses the cycle and names no cause")
         return cls(state=Paused(stop_reason=stop_reason, cause=cause, detail=detail), spend=spend)
@@ -87,6 +89,7 @@ def declared_stop(state: Paused | Ended, at: str, raised_in: str | None) -> Stop
         stop_reason=state.stop_reason,
         cause=state.cause if isinstance(state, Paused) else None,
         detail=state.detail,
+        next_step=(isinstance(state, Ended) and state.next_step) or STOP_REASON_INFO[state.stop_reason].next_step,
         site=raised_in,
         at=at,
     )

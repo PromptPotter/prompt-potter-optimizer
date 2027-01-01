@@ -318,6 +318,7 @@ class ReadoutProjection(CheckinReadout):
         head, *rest = stop_lines(
             state.stop_reason,
             detail=state.detail,
+            found=state.next_step if isinstance(state, Ended) else "",
             cause=None if paused is None else paused.cause,
             bench=None if facts.bench is None else bench_said(facts.bench, self._hop.campaign_id),
             error=facts.error,

@@ -310,8 +310,8 @@ function ReadyBlock() {
         </PipelineSetupSection>
       </SetupStep>
 
-      <SetupStep step="run" answer={stepAnswer(run)} gapped={gapped}>
-        <SetupFields rows={run} onCommit={commit} />
+      <SetupStep step="run" answer={draft.bounds} gapped={gapped}>
+        <SetupFields rows={run} about={start?.about} onCommit={commit} />
       </SetupStep>
 
       {/* A disabled button carries no tooltip on touch, so the reason must be text on the page. */}
@@ -342,7 +342,6 @@ function ReadyBlock() {
       ) : null}
       {notice ? <Said tone={notice.tone} label={notice.label} detail={notice.detail} /> : null}
       {backend ? <Said tone={backend.tone} label={backend.label} /> : null}
-      {start?.costs ? <p>{start.costs}</p> : null}
 
       <FailureLine failure={failure} />
 

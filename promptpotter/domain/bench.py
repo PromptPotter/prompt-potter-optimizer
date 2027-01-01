@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Literal, NamedTuple, Self, get_args
 from pydantic import Field, computed_field, model_validator
 
 from promptpotter.domain.bank import Sample, sample_key
-from promptpotter.domain.money_text import usd_text
+from promptpotter.domain.money_text import usd_said
 from promptpotter.domain.paired_reading import (
     READING_STATE_INFO,
     ArmName,
@@ -324,13 +324,15 @@ class BenchOffer(FrozenModel):
     usd: float | None = Field(description="Expected, at what the run measured a cell cost; null where nothing says.")
     compared: bool = Field(description="A comparison's root, whose price is its own alone.")
     raises: RaisedLimit = Field(description="The limit the run ended on, dollars where it ended on none.")
+    unspent: bool = Field(description="The run stopped before its money limit: its next call did not fit in the rest.")
 
     @property
     def said(self) -> str:
         """The offer in one line, every surface's."""
-        test = "The final test of this root" if self.compared else "The final test"
-        costs = "has no known price" if self.usd is None else f"costs about {usd_text(self.usd)}"
-        return f"{test} {costs} and is sent only if you ask."
+        test = "The run stopped before its limit, and the final test" if self.unspent else "The final test"
+        of = " of this root" if self.compared else ""
+        costs = "has no known price" if self.usd is None else f"costs about {usd_said(self.usd)}"
+        return f"{test}{of} {costs} and is sent only if you ask."
 
     def commands(self, campaign_id: str) -> str:
         """The three answers, each as a terminal types it."""

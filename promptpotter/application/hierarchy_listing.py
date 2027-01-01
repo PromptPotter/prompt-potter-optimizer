@@ -432,7 +432,7 @@ def campaign_entry(
             runs[hop][0],
             states[hop],
             # The account's charge book files a send's bill before its line lands, so it is never behind the ledger.
-            charges.folded.filed_under(charges.held_on(stores.campaigns.ledger(hop))),
+            spent_under(charges, stores.campaigns.ledger(hop)),
         )
         for hop, _ in held
         if depth > 0 or hop == holder

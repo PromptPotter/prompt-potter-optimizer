@@ -9,6 +9,7 @@ from promptpotter.application.free_tier import FreeFence
 from promptpotter.application.optimizer_contract import unfit_pipeline
 from promptpotter.application.optimizer_manifest import JUDGE_SEAT, seat_place
 from promptpotter.application.pipeline_resolve import Resolution, experiment_outside_run
+from promptpotter.application.scoring.sample_measurement import measured_cell_price
 from promptpotter.application.session import Launch, Session
 from promptpotter.config.settings import settings
 from promptpotter.connectors.protocol import Connector
@@ -16,7 +17,6 @@ from promptpotter.domain.bank import Bank, Sample
 from promptpotter.domain.bench import BankPartition
 from promptpotter.domain.campaign_config import CampaignConfig
 from promptpotter.domain.connector import BackendUnreachableError
-from promptpotter.domain.layer_fold import leaves
 from promptpotter.domain.phase_acts import (
     CapUnderRound,
     NoRanker,
@@ -26,7 +26,7 @@ from promptpotter.domain.phase_acts import (
     RoundOverBank,
     Unframed,
 )
-from promptpotter.domain.pipeline_params import NODES_PATH, NodeCall, PipelineParams
+from promptpotter.domain.pipeline_params import NodeCall, PipelineParams
 from promptpotter.domain.pipeline_parsing import parse_pipeline_response
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.search_point import TaskDecomposition
@@ -34,7 +34,7 @@ from promptpotter.domain.spend import Budget, key_provider
 from promptpotter.infrastructure.backend import first_answer
 from promptpotter.infrastructure.llm.capabilities import call_refusals, unlisted_model
 from promptpotter.infrastructure.llm.model_catalogue import CATALOGUE_FILE
-from promptpotter.infrastructure.llm.pricing import misnamed_hosts, route_priced
+from promptpotter.infrastructure.llm.pricing import cheapest_usd, misnamed_hosts, route_priced
 from promptpotter.infrastructure.llm.registry import client_providers, is_gateway, providers
 from promptpotter.infrastructure.store.dataset_access import resolve_dataset
 from promptpotter.infrastructure.store.stores import Stores
@@ -64,22 +64,36 @@ def _check_task_context_present(config: CampaignConfig, framing: TaskDecompositi
     return None if framing else Unframed(chosen=False)
 
 
+# A usual reply where the model may reason first (`paper/notes/ep04-findings.md` § Instrument), and where it does not: five short lines.
+_REASONED_TOKENS, _PLAIN_TOKENS, _TOKEN_CHARS = 750, 150, 4
+
+
+def _listed_cell_usd(session: Session, dataset: Sequence[Sample], params: PipelineParams) -> float | None:
+    """What a cell should cost before any billed: each LLM node's one call, its reply of ordinary length, at the
+    cheapest host its route lists; ``None`` where a node has no listed price. A web node's queries are left out."""
+    home, connector, usd = session.store.root.home, session.backend_client.connector, 0.0
+    query = max((len(sample.query) for sample in dataset), default=0)
+    for node in (node for node in session.bound_resolution.chain.running_nodes if node.is_llm):
+        cfg = params.nodes.get(node.name) or NodeCall()
+        usual = _PLAIN_TOKENS if cfg.reasoning_effort == "none" else _REASONED_TOKENS
+        sent, reply = (len(str(cfg.laid_keys())) + query) // _TOKEN_CHARS, min(cfg.max_tokens or usual, usual)
+        if (price := cheapest_usd(home, *connector.priced_as(cfg, home), cfg.route_order or (), sent, reply)) is None:
+            return None
+        usd += price
+    return usd or None
+
+
 def check_cap_funds_round(
-    res: Resolution, budget: Budget, search: int, cell_usd: float | None, measured_cell_usd: float | None
+    res: Resolution, budget: Budget, search: int, price: float | None, *, billed: bool
 ) -> CapUnderRound | None:
-    """Whether *budget*'s cap, a run's own (`Session.run_budget`) else *res*'s, funds not even the round's arm walks, at
-    what a cell BILLED where the archive says; ``cell_usd`` alone warns. Asked only of a run that opens a round."""
-    price = cell_usd if measured_cell_usd is None else measured_cell_usd
+    """Whether *budget*'s cap, a run's own (`Session.run_budget`) else *res*'s, funds not even the round's arm walks, a
+    cell at *price*, *billed* where the archive says one did. Asked only of a run that opens a round."""
     if (cap := budget.usd) is None or price is None:
         return None
-    selected = res.optimizer
-    cells = selected.round_walk_cells_ceiling(search)
+    name, cells = res.optimizer.name, res.optimizer.round_walk_cells_ceiling(search)
     if (need := cells * price) <= cap:
         return None
-    billed = measured_cell_usd is not None
-    return CapUnderRound(
-        optimizer=selected.name, cap=cap, need=need, cells=cells, search=search, price=price, billed=billed
-    )
+    return CapUnderRound(optimizer=name, cap=cap, need=need, cells=cells, search=search, price=price, billed=billed)
 
 
 def _check_labels_have_ranker(schema: PipelineSchema, bank: Bank, connector: Connector | None) -> NoRanker | None:
@@ -121,21 +135,18 @@ def refuse_pass_too_large(session: Launch, partition: BankPartition) -> None:
 
 
 def run_preflight_checks(
-    session: Session,
-    dataset: Sequence[Sample],
-    *,
-    cell_usd: float | None,
-    measured_cell_usd: float | None,
-    origin_campaigns: Sequence[str],
+    session: Session, dataset: Sequence[Sample], origin_params: PipelineParams, *, origin_campaigns: Sequence[str]
 ) -> tuple[PreflightNote, ...]:
     res, budget = session.bound_resolution, session.run_budget()
+    billed = measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)
+    price = _listed_cell_usd(session, dataset, origin_params) if billed is None else billed.usd
     selected, config = res.optimizer, res.cycle.config
     target_models = tuple(v.model for v in session.pipeline_params.nodes.values() if v.model)
     # Only the PER-ROUND draw: an origin budget above the bank is fine (`sample_dataset` slices).
     bank, asked = len(dataset), selected.round_cells_asked(len(dataset))
     of_a_round = [
         RoundOverBank(asked=asked, bank=bank) if 0 < bank < asked else None,
-        check_cap_funds_round(res, budget, len(dataset), cell_usd, measured_cell_usd),
+        check_cap_funds_round(res, budget, len(dataset), price, billed=billed is not None),
     ]
     found = [
         *(of_a_round if budget.rounds != 0 else ()),
@@ -276,14 +287,9 @@ def route_refusal(res: Resolution) -> PayloadInvalidError | None:
 
 
 def _off_tier(res: Resolution, fence: FreeFence) -> Iterator[tuple[str, str, Iterable[object]]]:
-    """Each value of *res* the tier does not take, the path that sets it and what it takes there: each knob of the tier's
-    own, and what the run could send on the coupon, launched or searched."""
+    """Each value of *res* the tier does not take, the path that sets it and what it takes there: what the run could
+    send on the coupon, launched or searched."""
     config, selected, space = res.cycle.config, res.optimizer, res.chain
-    held = leaves("", config.model_dump(mode="json"))
-    for at, takes in leaves("", fence.tier.campaign).items():
-        path, value = tuple(at.split(".")), held.get(at)
-        if value != takes and (path[:2] != NODES_PATH or path[2] in selected.manifest.nodes):
-            yield f"{path[-1]} {value}", f"config.{at}", [takes]
     for step in res.params.steps or () if fence.task else ():
         if step not in fence.tier.task_nodes:
             yield f"the node {step}", "pipeline.nodes", fence.tier.task_nodes

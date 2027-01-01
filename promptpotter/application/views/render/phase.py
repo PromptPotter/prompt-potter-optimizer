@@ -74,16 +74,17 @@ def refusal_text(refused: Refusal) -> str:
     return "\n\n".join([f"Error: {refused.message}", *acts_line(refused.next_acts), *refused.notes])
 
 
-def stop_next_lines(stop_reason: StopReason) -> list[str]:
-    """The step past a stop and the terminal's commands for it."""
+def stop_next_lines(stop_reason: StopReason, found: str = "") -> list[str]:
+    """The step past a stop, its run's own (*found*) before its reason's, and the terminal's commands for it."""
     info = STOP_REASON_INFO[stop_reason]
-    return [*([f"next: {info.next_step}"] if info.next_step else []), *acts_line(info.next_acts)]
+    return [*([f"next: {step}"] if (step := found or info.next_step) else []), *acts_line(info.next_acts)]
 
 
 def stop_lines(
     stop_reason: StopReason,
     *,
     detail: str,
+    found: str,
     cause: PauseCause | None = None,
     bench: Said | None = None,
     error: ErrorRecord | None = None,
@@ -92,7 +93,7 @@ def stop_lines(
     line does not say: the bench's status and the error's kind."""
     said = stop_said(stop_reason, cause=cause, detail=detail)
     outcome = STOP_REASON_INFO[stop_reason].outcome
-    lines = [f"{outcome.value.upper()} · {said}", *stop_next_lines(stop_reason)]
+    lines = [f"{outcome.value.upper()} · {said}", *stop_next_lines(stop_reason, found)]
     if bench is not None:
         lines.append(f"Bench        {said_text(bench)}")
     if error is not None:
@@ -234,9 +235,9 @@ def render_completion(
     if result.final.result_fitness is not None:
         headline += f"Selected     fitness {result.final.result_fitness.point} (round {result.final.result_round})"
     # Repeated under a terminal's readout: a notebook cell has no readout, only this box.
-    end = result.end
+    end, bench = result.end, bench_said(result.bench, campaign_dir.name)
     fields = [
-        *stop_lines(end.reason, detail=end.detail, bench=bench_said(result.bench, campaign_dir.name), error=end.error),
+        *stop_lines(end.reason, detail=end.detail, found=end.next_step, bench=bench, error=end.error),
         headline,
         f"Spend        {spend.billed_beside_incurred}",
     ]
