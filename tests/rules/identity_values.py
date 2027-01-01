@@ -13,12 +13,12 @@ from promptpotter.infrastructure.store.dataset_access import shipped_defaults
 _L1 = Variation(node="potter:l1_generate", mode="llm")
 
 
-# A panel's `inner_campaign` that reads a held-out area: two rounds, a bench, every adoption graded,
+# A panel's `inner_campaign` that reads a held-out lift: two rounds, a bench graded at the end,
 # its potter seat drawing 4 + 2 x 3 rows, inside the smallest search split here (`overrun_split`).
 _GEOMETRY: dict[str, Any] = {
     "sp_budget_origin": 4,
     "dataset_split": {"bench": 20, "demo": 0, "tolerance": 2},
-    "bench_trigger": "every_adoption",
+    "bench_trigger": "at_end",
     "optimization": {"budget": {"rounds": 2}, "determinism": {"temperature": 0.0}},
 }
 
