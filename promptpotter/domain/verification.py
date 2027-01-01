@@ -3,7 +3,7 @@ from typing import Annotated, Literal, get_args
 from pydantic import Field
 
 from promptpotter.domain.bench import OwnLevel, PassStop
-from promptpotter.domain.paired_reading import READING_STATE_INFO, ArmName, Estimate, PairedReading, ReadPair
+from promptpotter.domain.paired_reading import ArmName, Estimate
 from promptpotter.domain.pass_kinds import IndividualWalk
 from promptpotter.domain.said import Said
 from promptpotter.domain.scoring import WalkedCell
@@ -120,22 +120,13 @@ class VerifyReading(FrozenModel):
     fresh: OwnLevel = Field(description="The level on the fresh cells alone, with its band.")
     recorded: OwnLevel = Field(description="The level on every cell a round's decision read it on, re-read here.")
     fitness_difference: Estimate | None = Field(description="`fresh` minus `recorded`, hit rate; unpaired cells.")
-    vs_origin: PairedReading = Field(description="Over the campaign origin, on every non-bench cell both measured.")
     # Newcombe's band under a two-valued fitness; a graded one reads Welch's where both sides spread, else Newcombe's
     # over each side's band, a constant side's the exact one (`statistics.py::constant_band`). `None` on `hard` picks or a side too short.
     held: bool | None = Field(description="Whether the 95% band of fresh minus recorded reaches 0.")
 
     @property
     def said(self) -> Said:
-        """THE verify reading's text on every surface: recorded → fresh, whether it held, and its lift over C0."""
-        pair = self.vs_origin
-        over = (
-            f"lift over C0 on {pair.coverage.scored} shared cells: "
-            + ", ".join(f"{m.measurand.name} {m.estimate.text}" for m in (pair.headline, *pair.beside))
-            if isinstance(pair, ReadPair)
-            else f"lift over C0: {READING_STATE_INFO[pair.state].label}"
-        )
-        held = None if self.held is None else "held" if self.held else "DROPPED"
+        """THE verify reading's text on every surface: recorded → fresh, and whether it held."""
         return Said(
             key="verify",
             tone="warn" if self.held is False else "quiet",
@@ -143,5 +134,5 @@ class VerifyReading(FrozenModel):
             value=f"{self.fresh.graded_parts.fitness} "
             + " → ".join("—" if s.fitness is None else s.fitness.point for s in (self.recorded, self.fresh)),
             sub=f"{self.fresh.n} unseen cells, {VERIFY_STRATEGY_LABELS[self.strategy]}",
-            detail="; ".join(part for part in (held, over) if part is not None),
+            detail=None if self.held is None else "held" if self.held else "DROPPED",
         )
