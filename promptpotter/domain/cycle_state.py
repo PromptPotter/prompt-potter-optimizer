@@ -8,7 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 from functools import partial
 from itertools import pairwise
-from operator import methodcaller
+from operator import attrgetter, methodcaller
 from typing import Any, ClassVar, NamedTuple, assert_never, cast, get_args
 
 from promptpotter.domain.activity import ActivityAt, ArmsHeld
@@ -533,6 +533,8 @@ class CycleState:
     It reads every line's stamp, so it takes every kind."""
 
     records: ClassVar[RecordClasses] = tuple(RECORDS.registered().values())
+    # What the lists and the tree read of each cycle, kept beside it as it is kept: none of them opens it again.
+    parts: ClassVar[tuple[Callable[[CycleState], Any], ...]]
 
     def __init__(self) -> None:
         self._limits = _RunLimitsFold()
@@ -1094,12 +1096,11 @@ DECLARED: Line[Declared, Declared] = Line(
     _DeclaredFold, lambda: Declared(None, None), lambda held, own, _: held if own.last is None else own, CYCLE
 )
 # Every limit a person moved on any branch: a cap bounds the campaign.
-MOVED_LIMITS: Line[list[Hand], list[Hand]] = Line(
+MOVED_LIMITS: Line[list[ArmActRecord], list[Hand]] = Line(
     EachOf(ArmActRecord),
     list,
-    lambda held, own, _: [*held, *own],
+    lambda held, own, _: [*held, *(Hand.of(record) for record in own if record.round is None)],
     CAMPAIGN,
-    read=lambda acts: [Hand.of(record) for record in acts.value() if record.round is None],
 )
 # Each origin bench pairing the campaign's lines filed, by the other campaign and the evaluator it was read under: a later
 # filing of one pair stands over an earlier.
@@ -1186,6 +1187,8 @@ def index_of(own: CycleState) -> Callable[..., CycleIndex] | None:
     )
 
 
+HANDS = attrgetter("hands")
+CycleState.parts = (index_of, HANDS, CycleState.limits, CycleState.standing_budget, CycleState.facts)
 _Span = tuple[float, float]
 _CallSpan = tuple[str, str, float, float]
 
@@ -1378,7 +1381,6 @@ def wall_clock_of(
 CYCLE_FOLDS = (
     LastOf(CycleMintedRecord),
     LastOf(PartitionRecord),
-    LastOf(RunPhaseRecord),
     LastOf(RunWiringRecord),
     LastOf(EvaluatorBoundRecord),
     LastOf(PayersRecord),
