@@ -1,7 +1,7 @@
 import type { ArmReading } from "@/lib/api/types";
 import { HoverCard } from "@/components/ui";
 
-// The shown searchpoint's own fitness; the bench and the run's spend are the masthead's alone.
+// The shown searchpoint's training fitness; the final result is the masthead's alone.
 export function SubjectHeadline({ reading }: { reading: ArmReading | null }) {
   const fitness = reading?.own?.fitness?.point;
   if (reading == null || fitness == null) return null;
@@ -14,7 +14,7 @@ export function SubjectHeadline({ reading }: { reading: ArmReading | null }) {
         focusable
         content={
           <>
-            <p className="subject-lift-note">This candidate on the rows it measured.</p>
+            <p className="subject-lift-note">This candidate on the training questions it measured, never the final result.</p>
             {short?.detail ? <p className="subject-lift-note">{short.detail}</p> : null}
           </>
         }
