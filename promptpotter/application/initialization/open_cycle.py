@@ -102,7 +102,7 @@ def launch_header(session: Session) -> list[str]:
         f"  backend   {connector.name} ({connector.execution}) · {wire}",
         f"  dataset   {session.dataset_said} ({len(session.bank.asked)} queries)",
         *([] if answers is None else [f"  answers   {answers}"]),
-        *([] if connector.self_optimization else [f"  goal      {goal.said}"]),
+        f"  goal      {goal.said}",
         f"  limit     {budget_text(granted.ceiling)} for the campaign{rounds} (`set-limits` moves it)",
         f"  pipeline  {nodes}",
         f"  may move  {' · '.join(f'{node}: {", ".join(keys)}' for node, keys in moves.items() if keys) or 'nothing'}",

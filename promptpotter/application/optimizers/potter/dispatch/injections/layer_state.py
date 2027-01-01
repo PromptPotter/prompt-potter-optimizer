@@ -63,13 +63,14 @@ def _names_here(b: PotterView, node: PipelineNode, written: Collection[str]) -> 
 def _r_rendered_prompt(b: PotterView) -> list[Item]:
     # Field by field: as one blob a rewrite sweeps in neighbours, SPLICED it absorbs the framing.
     # A HELD field still renders: what is written must fit around it.
-    written = (b.written_node.name, b.generate.lands_in(b.written_node))
-    kept = braced(_names_here(b, b.written_node, written[1]))
+    turn = b.written_node
+    written = [] if turn is None else b.generate.lands_in(turn)
+    kept = "" if turn is None else braced(_names_here(b, turn, written))
     fields = [
         (Locus(node.name, f).name, text, _WRITTEN_MARK + (kept and f", keeping {kept}") if mine else _HELD_MARK)
         for node in b.pipeline_schema.prompt_nodes()
         for f in node.prompt_fields
-        for mine in (node.name == written[0] and f in written[1],)
+        for mine in (node is turn and f in written,)
         if (text := _field_text(b, node, f)) or mine
     ]
     names = dict.fromkeys(b.target.names_said(node) for node in b.pipeline_schema.prompt_nodes())
