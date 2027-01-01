@@ -17,7 +17,6 @@ roots, never rows. The roots stand in the order they are built.
 Keys a landing moves: **P** potter's behaviour key · **B** every built-in's key or `WORLD` · **L** the landing key (runs
 are set aside only where they no longer load) · **T** a treatment digest, cell address or bank cut.
 
-
 ## Struck, and what brings one back
 
 A re-test of every row (12-28) struck these: nobody meets them, or nobody has seen them. None is filed again without its event.

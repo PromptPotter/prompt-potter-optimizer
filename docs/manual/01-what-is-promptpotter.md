@@ -8,8 +8,6 @@ The pipeline can be a single LLM call or a multi-step pipeline with retrieval an
 
 ## Three concepts
 
-Everything in this manual uses these three terms.
-
 **Campaign** — one complete optimization run. A campaign has a fixed dataset, a fixed pipeline, and a starting prompt (the origin, `C0`), or several that are read against each other. It runs until you stop it, it reaches its goal or a limit (rounds, money), it stops improving, or no new rows are left to compare on.
 
 **Round** — one step of a campaign. A model reads up to 200 of your examples with their right answers, the current prompt and what it got wrong. It thinks them over and writes the instruction new. The new version then answers rows that model has not read, beside the best version so far, and the better one stays: [one round, start to end](../concepts/the-loop.md#one-round-start-to-end).
