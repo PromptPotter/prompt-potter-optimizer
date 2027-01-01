@@ -77,7 +77,7 @@ from promptpotter.domain.optimizer_template import FilledPrompt, OptimizerPrompt
 from promptpotter.domain.paired_reading import CellSetName, PairedReading, ReadPair, RoundArm
 from promptpotter.domain.phase_acts import FitnessFact, StepClosed, StepOpened, fold_fitness
 from promptpotter.domain.pipeline_schema import PipelineNode, PipelineSchema
-from promptpotter.domain.pool import DemoPool, PoolEntry
+from promptpotter.domain.pool import DemoPool, PoolEntry, laid_in
 from promptpotter.domain.records import CycleRecord
 from promptpotter.domain.records.decision import DecisionInputs, decision
 from promptpotter.domain.records.passes import RaceStandingRecord
@@ -695,10 +695,10 @@ class BenchChildren(_BenchRead, Children):
             return Variation(by=Author(kind="person", name=self._press))
         optimizer, stood, blocks = self._cycle.session.optimizer, base.loci(), dict[str, list[str]]()
         step = Author(kind="step", name=node_source(optimizer.name, node), model=self._round.optimizer.model(node))
-        for block in self._cycle.session.bound_resolution.cycle.blocks if step.model is None else ():
-            for at, text in prompts.items():
-                if at.key == block.field and block.text in text and block.text not in stood.get(at, ""):
-                    blocks.setdefault(at.name, []).append(f"block {block.id} of {block.source}")
+        pool = self._cycle.session.bound_resolution.cycle.blocks if step.model is None else ()
+        for at, text in prompts.items():
+            if drawn := laid_in(at.key, text, pool) - laid_in(at.key, stood.get(at, ""), pool):
+                blocks[at.name] = [f"block {block.id} of {block.source}" for block in pool if block in drawn]
         return Variation(by=step, blocks=blocks)
 
 

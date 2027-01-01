@@ -12,18 +12,19 @@ export function ConsentGate() {
   const [checked, setChecked] = useState(false);
   const cmd = useCommand<"accept-terms">("consent-gate", ACCOUNT);
 
+  const version = me?.terms_version;
   const open =
     status === "authed" &&
-    !!me &&
+    !!version &&
     me.access_state === "active" &&
-    me.terms_accepted_version !== me.terms_version;
+    me.terms_accepted_version !== version;
 
   if (!open) return null;
 
   // A 409 means the displayed terms went stale mid-session; the re-probe pulls the current ones.
   const onAccept = () =>
     void cmd
-      .run("accept-terms", () => commands["accept-terms"]({ version: me.terms_version }), refresh)
+      .run("accept-terms", () => commands["accept-terms"]({ version }), refresh)
       .then((r) => {
         if (!r.ok) refresh();
       });

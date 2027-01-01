@@ -118,7 +118,7 @@ class ForkCut(StrictModel):
     round: int
     candidate_id: str = Field(description="The candidate it starts from; empty for its cycle's own line")
     keep_rounds: bool = Field(description="It lifts the rounds below `round`, whose settings and prompts stand")
-    steer: SteerVerdict = Field(description="`clean` inside what each node permits; `babysat` outside it")
+    steer: SteerVerdict = Field(description="`clean` inside what each node permits; `hands_on` outside it")
     permitted: dict[str, list[str]] = Field(description="Each node's permitted models")
 
 
@@ -360,7 +360,8 @@ def paying(stores: Stores, pipeline: Resolution) -> SetupGroup:
     for place, provider in pipeline.paid_places:
         on.setdefault(part := place.partition("/")[0], set()).add(provider)
         payer = provider_send(stores, pipeline.cycle.config.keys, place, provider).payer if provider else HOST
-        said.setdefault("no key" if payer is None else key_said(payer), {})[words[part]] = None
+        key = "no key" if payer is None else key_said(payer, stores.identity.tenant_id)
+        said.setdefault(key, {})[words[part]] = None
     rows: list[SetupRow | SetupGroup] = []
     for place, providers in on.items():
         ring = [key for key in key_ring(stores) if not providers.isdisjoint((key_provider(key), ""))]

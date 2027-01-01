@@ -97,7 +97,7 @@ history stays rewritable until the box has passed.
 - [ ] Back up the data root: `tar -C /var/lib -czf ~/backups/promptpotter-data-pre-vX.Y.Z-<stamp>.tar.gz promptpotter`.
 - [ ] `git diff <last tag> -- promptpotter/infrastructure/landing_key.json` names every row whose shape moved.
       No data is migrated (decisions § 0011): a survivor that stops loading refuses the landing, or is a dataset that
-      starts nothing, so CHANGELOG's `Upgrading` part gives the operator the hand edit.
+      starts nothing, so CHANGELOG's `Breaking` line names the hand edit.
 - [ ] Land a copy of that backup on this desk first: unpack it into the scratchpad, then in the release
       worktree `PROMPTPOTTER_HOME=<copy>/promptpotter PROMPTPOTTER_ENV_FILE=<an empty file> python -m
       promptpotter land-data --dry-run`. Each refusal is a fix on the branch, or a

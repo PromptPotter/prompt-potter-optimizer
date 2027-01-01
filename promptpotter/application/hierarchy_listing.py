@@ -129,7 +129,8 @@ def _spend_figure(stores: Stores, key: FigureKey, label: str, spend: Spend[BookK
         if spent.held > 0
         else rate_priced_text(spent.rate_priced_usd)
     )
-    payers = dict.fromkeys(f"on {key_said(key.payer)}" for key, _ in spend.items() if key.payer is not None)
+    paid_by = dict.fromkeys(key.payer for key, _ in spend.items() if key.payer is not None)
+    payers = [f"on {key_said(payer, stores.identity.tenant_id)}" for payer in paid_by]
     paid = _figure(key, label, LifetimeSpend.of(spent).bill, " · ".join(filter(None, (*payers, unsure))) or None)
     return stores.campaigns.keys_said(paid)
 

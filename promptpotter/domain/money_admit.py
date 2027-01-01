@@ -6,6 +6,7 @@ from collections.abc import Collection
 from enum import StrEnum
 from functools import reduce
 from operator import attrgetter
+from pathlib import Path
 from typing import NamedTuple
 
 from promptpotter.domain.campaign import Campaign, CampaignCycle
@@ -93,15 +94,17 @@ class Coupon(NamedTuple):
 
 class ProviderSend(NamedTuple):
     """A send this process makes on *provider*, paid per `paying_key`; ``None`` where no key pays, refused naming
-    the key its campaign *named*, or *key*, the box's setting that would hold one (`host_key_attr`)."""
+    the key its campaign *named*, or *key*, the box's setting that would hold one (`host_key_attr`), in the account's
+    own *env_file* where nobody signed in."""
 
     provider: str
     payer: KeySource | None
     key: str
     named: str | None
+    env_file: Path | None = None
 
     def unpaid(self) -> NoApiKeyError:
-        return NoApiKeyError(provider=self.provider, key=self.key, named=self.named)
+        return NoApiKeyError(provider=self.provider, key=self.key, named=self.named, env_file=self.env_file)
 
 
 class BackendCells(NamedTuple):
