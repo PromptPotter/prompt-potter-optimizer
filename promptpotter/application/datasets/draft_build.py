@@ -436,8 +436,8 @@ def setup_rows(
 
     def column(key: str, title: str, value: str | None) -> SetupRow:
         said = draft.field_provenance.get(f"column.{key}", Provenance.UNSET)
-        unsaid = "" if said is Provenance.CONFIRMED else said.value
-        return _row(f"column_{key}", title, value, options=list(draft.headers), description=unsaid)
+        words = title if said is Provenance.CONFIRMED else f"{title} ({said.value})"
+        return _row(f"column_{key}", words, value, options=list(draft.headers))
 
     longest = EditDraftPatch.model_json_schema()["properties"]["slug"]["anyOf"][0]["maxLength"]
     fixed, said = draft.fixed_answers, "" if stated is None else f"{str(stated).lower()} in the dataset"

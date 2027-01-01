@@ -14,7 +14,7 @@ export const patchAt = (path: string[], value: unknown): DraftPatch =>
 
 export const LOOK: SettingLook = { as: "label" };
 
-const noteOf = (of: Setup) => (of.description ? <small> {of.description}</small> : null);
+const noteOf = (of: Setup) => (of.description ? <> <Term content={of.description} className="text-dim-xs" /></> : null);
 
 interface Held {
   onCommit: Commit;
@@ -26,23 +26,22 @@ interface Held {
 
 export function SetupFields({ rows, ...held }: Held & { rows: Setup[] }) {
   return rows.map((row) => {
-    const note = noteOf(row);
     if ("path" in row) return <SetupField key={row.path.join(".")} row={row} {...held} />;
-    const inner = (
-      <>
-        <SetupFields rows={row.rows} {...held} />
-        {note ? <p>{note}</p> : null}
-      </>
-    );
+    const note = noteOf(row);
+    const inner = <SetupFields rows={row.rows} {...held} />;
     return row.folded === null ? (
       <fieldset key={row.title}>
-        <legend>{row.title}</legend>
+        <legend>
+          {row.title}
+          {note}
+        </legend>
         {inner}
       </fieldset>
     ) : (
       <details key={row.title}>
         <summary>
           {row.title}: {row.folded}
+          {note}
         </summary>
         {inner}
       </details>
@@ -62,12 +61,7 @@ function SetupField({ row, wide, about, onCommit }: Held & { row: SetupRow }) {
         look={LOOK}
         type={row}
         name={words}
-        label={
-          <>
-            {said ? <Term content={said}>{words}</Term> : words}
-            {noteOf(row)}{" "}
-          </>
-        }
+        label={<>{said ? <Term content={said}>{words}</Term> : words} </>}
         text={text}
         blank={row.stands}
         required={row.required}
@@ -88,6 +82,7 @@ function SetupField({ row, wide, about, onCommit }: Held & { row: SetupRow }) {
           ) : undefined
         }
       />
+      {noteOf(row)}
     </p>
   );
 }
