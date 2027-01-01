@@ -26,8 +26,18 @@ _OPENAI_COMPAT_SPECS: dict[str, ProviderSpec] = {
 }
 
 
-def openai_compat_spec(provider: str) -> ProviderSpec | None:
-    return _OPENAI_COMPAT_SPECS.get(provider)
+def client_providers() -> frozenset[str]:
+    """Every provider a send of this process may go out on."""
+    return frozenset(_OPENAI_COMPAT_SPECS)
+
+
+def is_gateway(provider: str | None) -> bool:
+    return provider in _OPENAI_COMPAT_SPECS and _OPENAI_COMPAT_SPECS[provider].gateway
+
+
+def openai_compat_spec(provider: str) -> ProviderSpec:
+    """Of a `client_providers` name alone: `preflight.py::route_refusal` lets no other reach a send."""
+    return _OPENAI_COMPAT_SPECS[provider]
 
 
 # Every provider a node may name, by the `.env` name of its HOST key: the box's wallet, which the
@@ -48,7 +58,9 @@ def host_key_attr(provider: str) -> str:
 
 
 def host_key(provider: str) -> ProviderKey | None:
-    """``None`` where the box holds no key for *provider*."""
+    """``None`` where the box holds no key for *provider*, a name no provider has included."""
+    if provider not in _HOST_KEY_ATTRS:
+        return None
     secret = getattr(settings, host_key_attr(provider))
     return ProviderKey(secret, HOST) if secret.get_secret_value().strip() else None
 
@@ -79,10 +91,6 @@ def get_llm_client(provider: str, key: ProviderKey, root: Root) -> OpenAICompati
 
     The key is the caller's resolution (`wallet.py::paying_key`), never
     read here: which wallet a send draws is an account's question, not a provider's."""
-    spec = _OPENAI_COMPAT_SPECS.get(provider)
-    if spec is None:
-        valid = ", ".join(sorted(_OPENAI_COMPAT_SPECS))
-        raise ValueError(f"Unknown LLM provider: {provider!r}. Valid: {valid}.")
     account = (provider, hashlib.sha256(key.secret.get_secret_value().encode()).hexdigest(), key.paid_by)
     brakes = root.pacings.of(account, dict[str, Backpressure])
-    return OpenAICompatibleClient(key, brakes, provider=provider, spec=spec, home=root.home)
+    return OpenAICompatibleClient(key, brakes, provider=provider, spec=openai_compat_spec(provider), home=root.home)
