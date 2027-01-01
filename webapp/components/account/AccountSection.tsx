@@ -1,5 +1,14 @@
-
 import type { ReactNode } from "react";
+import { cx } from "@/lib/cx";
+import { cssPct } from "@/lib/format";
+
+export function Meter({ share, warn = false }: { share: number; warn?: boolean }) {
+  return (
+    <span className={cx("account-meter", warn && "warn")} aria-hidden="true">
+      <span className="account-meter-fill" style={{ width: cssPct(share) }} />
+    </span>
+  );
+}
 
 export function AccountSection({
   title,
