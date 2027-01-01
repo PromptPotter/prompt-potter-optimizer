@@ -253,7 +253,7 @@ class HealthResponse(StrictModel):
     timestamp: str
     version: str = Field(description="`APP_VERSION` — the browser's one source of it")
     webapp: Said | None = Field(
-        default=None, description="The page's own build, said where the checkout's moved past it."
+        default=None, description="The page's own build, said where the checkout's API moved past it."
     )
     accounts: AccountsOpen | None = Field(description="Null where no stranger may open an account.")
 

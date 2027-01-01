@@ -653,7 +653,7 @@ def _read_under(root: HierarchyCampaign, lens: Lens) -> HierarchyCampaign:
     read_under = Said(
         key="read_under",
         tone="attention",
-        label="abort off" if lens.kind == "abort" else "re-scored",
+        label="re-scored",
         detail=f"Read under the {lens.spelling} lens, not the realized record.",
     )
     rebuilt = map_entries(

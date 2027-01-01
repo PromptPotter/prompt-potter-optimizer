@@ -164,17 +164,6 @@ _MEMBER_FENCE = (
     f"{_MEMBERS}variation/",
 )
 _MEMBER_BARRED = ("config/settings.py",)
-# The knots the backbone's moves cut, one row each by the files on its two ends: `complexity_ledger.py
-# --edges` prints each edge under its row, so a move sees which it cut and deletes a row it emptied.
-_LADDER_KNOTS: tuple[tuple[str, tuple[str, ...], tuple[str, ...]], ...] = (
-    (
-        "a held-out pass opens its own diagnostic",
-        (f"{_APP}bench/held_out.py",),
-        (f"{_APP}initialization/scoring_scope.py",),
-    ),
-    ("the store writes the dashboard", ("infrastructure/store/",), ("infrastructure/projections/live_dashboard.py",)),
-    ("`datasets/` on two ranks", (f"{_APP}datasets/",), ("",)),
-)
 
 
 def _placed(rel: str) -> int | None:
@@ -262,23 +251,6 @@ def ladder(walk: Walked) -> tuple[list[str], list[str], list[tuple[str, str]]]:
     ]
     unplaced = sorted(counted - rank.keys())
     return unplaced, crossings, [(s, t) for s, t in pairs if against(s, t)]
-
-
-def ladder_knots(edges: list[tuple[str, str]]) -> dict[str, list[str]]:
-    """*edges* under the first `_LADDER_KNOTS` row holding them; the rest under `unlisted`."""
-    rows: dict[str, list[str]] = {name: [] for name, _, _ in _LADDER_KNOTS}
-    rows["unlisted"] = []
-    for source, target in edges:
-        row = next(
-            (
-                name
-                for name, sources, targets in _LADDER_KNOTS
-                if source.startswith(sources) and target.startswith(targets)
-            ),
-            "unlisted",
-        )
-        rows[row].append(f"{source} -> {target}")
-    return rows
 
 
 def layering(_: Selection) -> Outcome:

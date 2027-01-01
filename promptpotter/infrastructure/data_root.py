@@ -25,7 +25,7 @@ from promptpotter.config.paths import (
     READOUT_POINTER,
     TRACE_LOCKS,
 )
-from promptpotter.domain.archive_row import FILED_ROW, ArchiveConfig, ArchiveEntry
+from promptpotter.domain.archive_row import FILED_ROW, ArchiveEntry
 from promptpotter.domain.bank import Bank
 from promptpotter.domain.checkin_draft import DraftFile
 from promptpotter.domain.command_events import COMMAND_LOG_ADAPTER
@@ -314,7 +314,6 @@ ATOMIC_WRITE = Kind("atomic write", _INSTALL, "**/.*.tmp", Fate.RUN, Opaque("a w
 
 _ARCHIVE_SHAPES: dict[ArchiveFile, Shape] = {
     ArchiveFile.INDEX: Parsed(index_row, tuple[str, ArchiveEntry]),
-    ArchiveFile.CONFIG: TypeAdapter(ArchiveConfig),
     # A row a wire record writes is declared by its wire keys, never its dataclass's fields.
     ArchiveFile.CELLS: Parsed(answer_of, FILED_ROW),
     ArchiveFile.LOCKS: HELD,
@@ -323,21 +322,19 @@ assert set(_ARCHIVE_SHAPES) == set(ArchiveFile), "an archive file no row names"
 _REUSED = TypeAdapter(LLMResponse)
 
 
-def archive_glob(file: ArchiveFile) -> str:
+def _archive_glob(file: ArchiveFile) -> str:
     name = file.file_name("") if not file.keyed else f"*{file.suffix}"
     return "/".join(part for part in (MEASUREMENTS_DIR, file.folder, name) if part)
 
 
 ARCHIVE_KINDS: tuple[Kind, ...] = rows(
-    Scope.ARCHIVE_HOME,
-    *((f"archive {f.name.lower()}", archive_glob(f), Fate.CACHE, shape) for f, shape in _ARCHIVE_SHAPES.items()),
+    Scope.ACCOUNT,
+    *((f"archive {f.name.lower()}", _archive_glob(f), Fate.CACHE, shape) for f, shape in _ARCHIVE_SHAPES.items()),
     *((ns, f"{ns}/*.json", Fate.CACHE, _REUSED) for ns in (OPTIMIZER_REUSE_DIR, EVALUATOR_REUSE_DIR)),
 )
 
-# The caches a person paid for: an answer, a reply, and the configuration no answer reads without. The rest is derived
-# or fetched again, free.
-_FREE = {archive_glob(f) for f in (ArchiveFile.INDEX, ArchiveFile.LOCKS)}
-PAID_CACHES = frozenset(kind for kind in ARCHIVE_KINDS if kind.glob not in _FREE)
+# The caches a person paid for: an answer, a reply, and the index line that alone describes an answer's configuration.
+PAID_CACHES = frozenset(kind for kind in ARCHIVE_KINDS if kind.shape is not HELD)
 
 
 KINDS: tuple[Kind, ...] = (

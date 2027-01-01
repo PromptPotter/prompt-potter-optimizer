@@ -12,13 +12,7 @@ from pydantic import TypeAdapter
 from promptpotter.domain.cycle_paths import PROJECTS_DIR
 from promptpotter.domain.record_kinds import RECORDS
 from promptpotter.domain.records import CycleRecord
-from promptpotter.infrastructure.store.io import (
-    ARCHIVE_HOMES_DIR,
-    WORKSPACE_SHAPES,
-    globbed,
-    keyed_hold,
-    write_lock_name,
-)
+from promptpotter.infrastructure.store.io import WORKSPACE_SHAPES, globbed, keyed_hold, write_lock_name
 from promptpotter.infrastructure.store.lines import RECORD_TYPE
 from promptpotter.shared.worded import Worded
 
@@ -43,7 +37,6 @@ class Scope(Enum):
     INSTALL = ("",)
     ACCOUNT = (f"{PROJECTS_DIR}/*",)
     WORKSPACE = WORKSPACE_SHAPES
-    ARCHIVE_HOME = (f"{PROJECTS_DIR}/*", f"{ARCHIVE_HOMES_DIR}/*")
 
     def __init__(self, *prefixes: str) -> None:
         self.prefixes = prefixes
@@ -149,8 +142,6 @@ def rows(scope: Scope, *rows: tuple[str, str, Fate, Shape]) -> tuple[Kind, ...]:
 class Leaf(Enum):
     """Where a campaign file's bytes count in the storage report."""
 
-    CONNECTOR = "connector"
-    # A round checkout less its per-sample rows, which count as `CONNECTOR`.
     STATE = "state"
     TRACE = "trace"
     HISTORY = "history"
@@ -161,16 +152,13 @@ class Leaf(Enum):
 class LeafInfo(NamedTuple):
     label: str
     description: str
-    # In the loop's subtotal: what the loop itself wrote, beside the data it read and the backend's.
+    # In the loop's subtotal: what the loop itself wrote.
     loop: bool
 
 
 LEAF_INFO: Worded[Leaf, LeafInfo] = Worded(
     {
-        Leaf.CONNECTOR: LeafInfo(
-            "Connector", "What the backend produced: node-I/O cache and per-sample arrays.", False
-        ),
-        Leaf.STATE: LeafInfo("State", "Round checkouts, less their per-sample rows.", True),
+        Leaf.STATE: LeafInfo("State", "Round checkouts.", True),
         Leaf.TRACE: LeafInfo("Trace", "Loop telemetry: locks, a detached launch's log.", True),
         Leaf.HISTORY: LeafInfo("History", "The loop's event spine: its ledger.", True),
         Leaf.REPORTS: LeafInfo("Reports", "Readable output: manifest, reports, hard samples.", True),

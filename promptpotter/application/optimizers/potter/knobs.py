@@ -163,9 +163,6 @@ class L1GenerateKnobs(TranscriptKnobs, LengthKnobs):
     reply = L1GenerateOutput
 
     n_variants: Annotated[int, Knob(Estimand.SEARCH)] = Field(ge=1, description="Candidates per round")
-    n_variants_steer_cap: Annotated[int, Knob(Estimand.SEARCH)] = Field(
-        ge=1, description="The most a steer of ``n_variants`` lays, as times the knob's."
-    )
     k_max: Annotated[int, Knob(Estimand.SEARCH)] = Field(
         ge=0,
         description=(
@@ -312,38 +309,6 @@ class EscalationKnobs(StrictModel):
             "the ``l3_plan`` prompt is composed. A patience paces the ladder and never shortens "
             "it, and L1's own prompt is identical across the arms: they differ in what the loop "
             "does, never in what it says."
-        )
-    )
-    rebase_capability: Annotated[bool, Knob(Estimand.CONTROLLER), LadderRung("fires_l2")] = Field(
-        description=(
-            "Whether L2 and L3 may propose a fork. On: on a fire whose exploration budget is not "
-            "TIGHT, the ``rebase_capability`` directive renders into their prompt and "
-            "``fork_proposal`` is on their reply schema; the runner mints a sibling cycle off each "
-            "one that changes something, its rounds charged to the line. Off, or on a TIGHT fire: "
-            "neither the directive nor the field is offered, the ablation arm with a fixed trajectory."
-        )
-    )
-    reelect_capability: Annotated[bool, Knob(Estimand.CONTROLLER), LadderRung("fires_l2")] = Field(
-        description=(
-            "L2/L3 re-election, a ``fork_proposal`` naming ``stand_on``. When True and "
-            "``rebase_capability`` holds, the ``rebase_capability`` injection adds the "
-            "ELECTIONS table (each round's pick, locked in or on the full panel, its later "
-            "reads as the parent, the arms it beat) and the STAND ON panel (each arm read against "
-            "the arm the line stands on); L2 + L3 may stand the fork on any arm listed there, "
-            "its round restated ``reelected`` onto that arm on the fork's ledger, unless the arm "
-            "was cut or reads lower (``escalation.py::stand_decline``). When "
-            "False, the table renders nowhere and the field is off the wire."
-        )
-    )
-    terminate_capability: Annotated[bool, Knob(Estimand.CONTROLLER), LadderRung("fires_l2")] = Field(
-        description=(
-            "Whether L2 and L3 may stop the cycle. On: only on a fire whose round measured an "
-            "evidence-starved node does the ``terminate_capability`` directive render into their "
-            "prompt and ``terminate_proposal`` sit on their reply schema; one naming a reason stops "
-            "the cycle ``OPTIMIZER_ABORT``, HALTED with no fork, and a blank one is ignored. Who "
-            "owns the abort is read off what its line filed, never its reason "
-            "(``domain/l4/proxies.py::abort_owner``). Off: neither the directive nor the field is "
-            "offered, the ablation arm matching a no-terminate baseline."
         )
     )
 

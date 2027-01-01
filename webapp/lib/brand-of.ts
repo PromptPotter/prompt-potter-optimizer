@@ -39,7 +39,6 @@ export function brandOf(env: Readonly<Record<string, string | undefined>>) {
     // Mirrors the dark ground in `foundation/tokens.css` and the page head's theme-color.
     themeColor: "#181818",
     backgroundColor: "#181818",
-    verification: "self-declared" as "self-declared" | "verified",
   } as const;
 }
 

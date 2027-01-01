@@ -185,9 +185,8 @@ class LiveDashboard(DashboardFacts):
     line: list[DashboardCandidate] = Field(default_factory=list)
     # Each individual's latest pass of each kind, in flight or ended; served on its `Candidate`.
     checks: list[Check] = Field(default_factory=list)
-    # How many lines moved what `rounds` serves (a close, a line moving a closed arm's sends): the
-    # closed series' stamp, in no checkout.
-    series_moves: int = Field(default=0, exclude=True)
+    # The log's version each of `rounds` landed at, in no checkout.
+    closed_at: tuple[int | None, ...] = Field(default=(), exclude=True)
 
     def unfiled(self) -> int | None:
         """`current_round` while no round file holds it: the one answer every served read asks."""
@@ -204,7 +203,6 @@ _Dashboarded = (
     | BackendWarningRecord
     | PhaseRecord
     | PassGradedRecord
-    | RoundClosedRecord
     | ArmRecord
     | SampleStartedRecord
     | SampleScoredRecord
@@ -285,20 +283,17 @@ class DashboardFold:
                 self._phase(record, was_open)
             case PassGradedRecord():
                 self._pass_graded(record)
-            case RoundClosedRecord():
-                self.state.series_moves += 1
             case ArmRecord():
                 self._arm(record, live)
             case SampleStartedRecord():
                 self._sends.started(_launched(record))
-                self._sends_moved(True, record, live)
                 self._open_samples[record.individual_id, record.position] = (
                     record.query_preview,
                     record.arm,
                     record.sample_lookahead > 1 or record.sample_abreast != 1,
                 )
             case SampleScoredRecord():
-                self._sample_scored(record, live, basis)
+                self._sample_scored(record, basis)
             case FlightRecord():
                 self._flight = record
             case LLMCallStartRecord():
@@ -398,13 +393,8 @@ class DashboardFold:
             read_round=read_round,
         )
 
-    def _sends_moved(self, moved: bool, record: SampleStartedRecord | SampleScoredRecord, live: int) -> None:
-        # A line moving a closed arm's sends (a pass's, or one off the live round) moves the closed series.
-        if moved and (record.arm is None or record.round != live):
-            self.state.series_moves += 1
-
-    def _sample_scored(self, record: SampleScoredRecord, live: int, basis: FoldBasis | None) -> None:
-        self._sends_moved(self._sends.scored(_launched(record), cached=record.result.facts.cached), record, live)
+    def _sample_scored(self, record: SampleScoredRecord, basis: FoldBasis | None) -> None:
+        self._sends.scored(_launched(record), cached=record.result.facts.cached)
         self._open_samples.pop((record.individual_id, record.position), None)
         # A beat names no cell: an inner run still open names itself again on its next beat.
         self._inner = None
@@ -492,6 +482,7 @@ class DashboardFold:
                 "graded_parts": graded_parts,
                 "error": error,
                 "rounds": served_rounds(closes, series, arms, rows_ran, regraded),
+                "closed_at": tuple(close.at_offset for close in closes),
                 "run_standing": line_standing(rounds),
                 "line": line,
                 "checks": [*self.checks.values()],

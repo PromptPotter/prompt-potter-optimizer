@@ -5,7 +5,7 @@ import type {
   HierarchyCampaign,
   HierarchyCycle,
 } from "@/lib/api/types";
-import { campaignCandidates, candidatesOf, figureOf, tagLabel } from "@/lib/derivations";
+import { campaignCandidates, candidatesOf, tagLabel } from "@/lib/derivations";
 import type { CandidateBar } from "@/lib/types";
 
 // The lineage tree, laid out two ways: PAIRED under the candidates' bars, x-aligned on the bars
@@ -196,10 +196,9 @@ const forestWidth = (d: Density, maxCol: number): number =>
   d.leftPad + (maxCol + 1) * d.colW + d.rightPad;
 
 // A lane label in the mono face at --text-xs (11px, ~7px a character): up to three spawn glyphs, the
-// name 4px on, the hearts 6px after it. Counted, so the drawing is as wide as what it draws.
+// name 4px on. Counted, so the drawing is as wide as what it draws.
 const LABEL_CH = 7;
-const labelWidth = (e: LaneEnd): number =>
-  (3 + e.name.length) * LABEL_CH + 4 + (e.hearts ? 6 + e.hearts.length * LABEL_CH : 0);
+const labelWidth = (e: LaneEnd): number => (3 + e.name.length) * LABEL_CH + 4;
 
 export const LANE_H = 26;
 export const HEADER_H = 18;
@@ -356,7 +355,6 @@ export interface LaneEnd {
   x: number;
   y: number;
   name: string;
-  hearts: string | null;
 }
 
 function laneEnds(laneByKey: ReadonlyMap<string, LaneLayout>, d: Density): LaneEnd[] {
@@ -365,8 +363,7 @@ function laneEnds(laneByKey: ReadonlyMap<string, LaneLayout>, d: Density): LaneE
     if (rounds.length === 0) return [];
     const gap = l.expanded ? LANE_LABEL_GAP.expanded : LANE_LABEL_GAP.collapsed;
     const x = d.leftPad + Math.max(...rounds) * d.colW + gap;
-    const hearts = figureOf(l.cycle, "lives")?.value ?? null;
-    return [{ lane: l, x, y: bandCenterY(l), name: l.cycle.label, hearts }];
+    return [{ lane: l, x, y: bandCenterY(l), name: l.cycle.label }];
   });
 }
 
