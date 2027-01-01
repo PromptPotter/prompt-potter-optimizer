@@ -26,7 +26,7 @@ export function Figure({
   const marked = tone !== "quiet";
   const hover = row.detail ? <>{row.detail}{detail && <>. {detail}</>}</> : detail;
   return (
-    <div className={cx("figure", marked && `tone-${tone}`)}>
+    <div className={cx("figure", `figure-${row.key}`, marked && `tone-${tone}`)}>
       <dt>{opens ? <FigureDoor label={label} family={opens} /> : label}</dt>
       <dd className="figure-value">
         {marked && <span className="phase-dot" aria-hidden="true" />}

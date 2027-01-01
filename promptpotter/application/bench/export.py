@@ -11,7 +11,7 @@ from promptpotter.config.settings import APP_VERSION
 from promptpotter.connectors.protocol import Connector
 from promptpotter.domain.arms import Measuring
 from promptpotter.domain.bank import Sample
-from promptpotter.domain.bench import FINAL_RESULT, level_on
+from promptpotter.domain.bench import level_on, result_said
 from promptpotter.domain.campaign import CampaignCycle, ceiling_meter
 from promptpotter.domain.change import changed_from
 from promptpotter.domain.cycle_line import RecordClasses
@@ -31,6 +31,7 @@ from promptpotter.domain.records.passes import BenchScoredRecord
 from promptpotter.domain.records.rounds import ArmRecord, RoundClosedRecord
 from promptpotter.domain.records.run_phase import RunPhaseRecord
 from promptpotter.domain.run_standing import declared_selection
+from promptpotter.domain.said import said_text
 from promptpotter.domain.search_point import JobSearchPoint, strip_rendered_prompt
 from promptpotter.domain.spend_rows import MeteredSpend
 from promptpotter.domain.value_tree import visibility_of
@@ -82,7 +83,7 @@ def best_prompt(stores: Stores, at: CampaignCycle, *, alone: bool = False) -> st
             if (closed := closed_round(stores, at.hop, number, res.evaluator, moment=None)) is not None:
                 said.append(goal.met(closed.rows(close.election.ended_on), slots))
     if close is not None and facts.bench is not None:
-        said.append(f"{FINAL_RESULT} {facts.bench.final(close.election.ended_on)}")
+        said.append(said_text(result_said(facts.bench, stores.campaigns.state(at.hop, CycleState.run_standing), None)))
     moved = changed_from(arm, rounds.through(number), press_words(stores, named=False))
     said += [state.written.said for state in moved[-1:] if state.written]
     skill = visibility_of(resolved(stores, at).connector.prompt_delivery(sent_with)) == "on_demand"

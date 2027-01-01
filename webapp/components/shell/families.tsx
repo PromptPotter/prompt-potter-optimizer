@@ -21,7 +21,7 @@ type Family = {
 
 export const FAMILIES: Record<FamilyId, Family> = {
   chat: { label: "Chat", reading: "document", glances: ["state"], body: () => <ChatPane /> },
-  leader: { label: "Leader", reading: "document", glances: ["selection"], body: () => <LeaderPane /> },
+  leader: { label: "Leader", reading: "document", glances: ["result"], body: () => <LeaderPane /> },
   // The rounds are the candidates' axis, and their steps its third lane.
   candidates: {
     label: "Candidates",
