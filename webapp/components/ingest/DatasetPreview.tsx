@@ -34,6 +34,8 @@ export function DatasetPreview({ held }: { held: HeldDraft }) {
         First {rows.length} of {held.n_samples.toLocaleString()} rows
         {held.given_away.length > 0 &&
           `, less the ${held.given_away.length.toLocaleString()} your starting prompt quotes: the run asks none of them`}
+        {held.shown.length > 0 &&
+          `; the check-in has read ${held.shown.length.toLocaleString()}: the final check asks none of them`}
       </p>
       <DataTable
         ariaLabel="Dataset preview"

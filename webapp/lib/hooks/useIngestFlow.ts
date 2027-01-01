@@ -243,7 +243,7 @@ export function useIngestFlow(subject: CheckinSubject): IngestFlow {
         beside?.block_set
           ? `prompt blocks, kept for block_pool.active as ${beside.kept}`
           : beside
-            ? `read by the check-in${quoted}`
+            ? [`read by the check-in${quoted}`, beside.sheet].filter(Boolean).join(". ")
             : `${draft.held.n_samples} rows`,
       );
     });
