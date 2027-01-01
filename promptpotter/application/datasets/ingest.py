@@ -3,10 +3,9 @@ from collections.abc import Sequence
 from typing import Any
 
 from promptpotter.application.account_holdings import record_upload
-from promptpotter.application.datasets.checkin_files import with_files
 from promptpotter.application.datasets.draft_build import DraftCampaignWire, kept_draft_wire
 from promptpotter.application.datasets.draft_campaign import default_slug_from_filename, new_draft, owned_drafts
-from promptpotter.application.datasets.draft_patch import drafted_split
+from promptpotter.application.datasets.draft_patch import drafted_split, patched_draft
 from promptpotter.application.datasets.prompts import origin_prompts
 from promptpotter.application.datasets.startability import checkin_bank, labelled_rows, offered_dataset
 from promptpotter.application.datasets.tabular_ingest import IngestError, file_extension, read_tabular
@@ -23,7 +22,7 @@ from promptpotter.domain.campaign import Campaign
 from promptpotter.domain.checkin_draft import DatasetBasis, DraftFile, UploadBasis
 from promptpotter.domain.connector import ConnectorName
 from promptpotter.domain.dataset_name import validate_dataset_name
-from promptpotter.domain.draft_edit import UploadedFile
+from promptpotter.domain.draft_edit import EditDraftPatch, UploadedFile
 from promptpotter.domain.origin_provenance import Provenance
 from promptpotter.infrastructure.llm.capabilities import refresh_model_capabilities
 from promptpotter.infrastructure.store.dataset_access import claim_own_definition, shipped_defaults
@@ -71,9 +70,7 @@ async def ingest_draft(
         headers=list(table.headers),
         first_blank_row=_first_blank_rows(list(table.headers), list(table.rows)),
     )
-    if files:
-        draft = draft.patch(files=await asyncio.to_thread(with_files, stores, draft, files), unread=True)
-    served = await source_served(stores, draft_source(stores, draft))
+    draft, served = await patched_draft(stores, draft, EditDraftPatch(files=list(files) or None))
     return await kept_draft_wire(stores, await asyncio.to_thread(drafted_split, stores, draft, served), served)
 
 

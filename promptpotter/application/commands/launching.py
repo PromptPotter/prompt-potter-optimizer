@@ -537,8 +537,7 @@ def description_owed(plan: CyclePlan, task_text: str | None) -> str | None:
 
 
 def _framing_asked(session: Launch, description: str) -> Consultation:
-    # Each prompt field the chain's prompt nodes declare, once per node declaring it.
-    fields = (f for node in session.pipeline_read.declared_schema().prompt_nodes() for f in node.prompt_fields)
+    fields = {f for node in session.pipeline_read.declared_schema().prompt_nodes() for f in node.prompt_fields}
     return Consultation(
         "The user has provided a raw context description. Parse it into "
         f"structured Layer 1 prompt fields.\n\nContext:\n{description}",

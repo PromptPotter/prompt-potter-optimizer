@@ -12,7 +12,8 @@ from promptpotter.domain.connector import ConnectorName
 from promptpotter.domain.cycle_paths import CycleAddress
 from promptpotter.domain.draft_edit import EditDraftPatch, StartAsked
 from promptpotter.domain.origin_provenance import Provenance
-from promptpotter.domain.pipeline_schema import PipelineSchema
+from promptpotter.domain.pipeline_schema import ANSWER_FIELDS_KEY, OUTPUT_SCHEMA_KEY, PipelineSchema
+from promptpotter.domain.search_point import named
 from promptpotter.domain.strict_model import FrozenModel, StrictModel
 from promptpotter.shared.clock import utcnow_iso
 from promptpotter.shared.errors import OperatorInputError
@@ -131,8 +132,10 @@ class DroppedFile(FrozenModel):
     text: str
     # The inputs of the rows it quoted, left out of its text: a held-out one may be among them.
     rows_left_out: int
-    # A set of prompt blocks (`pool.py::read_blocks`), which that model reads nothing of: the name it is kept under.
-    block_set: str | None
+    # The kept file's name, whose own text is laid where it is the prompt in use.
+    kept: str
+    # Whether it is a set of prompt blocks (`pool.py::read_blocks`), which that model reads nothing of.
+    block_set: bool
 
 
 class HeldDraft(FrozenModel):
@@ -152,6 +155,32 @@ class HeldDraft(FrozenModel):
     field_provenance: dict[str, Provenance] = Field(description="By checklist field id; none mints until `confirmed`.")
     origin_prompts: dict[str, dict[str, str]] = Field(description="Per active step, its origin prompt's fields.")
     start: StartAsked = Field(description="What its Start runs under.")
+    kept_columns: tuple[str, ...] = Field(default=(), description="The columns a person keeps for a prompt to name.")
+    given_away: tuple[int, ...] = Field(default=(), description="Rows its start prompt quotes, from 1: none is asked.")
+
+    @property
+    def keeps(self) -> tuple[str, ...]:
+        """The columns its questions keep: a person's, and those a person's own prompt names. Never its answer's, nor an
+        input column that `Bank.fills` names already."""
+        texts = [text for fields in self.origin_prompts.values() for text in fields.values()] if self.own_prompt else ()
+        said = {self.column_ground_truth, *({self.column_query} & {"query", "question"})}
+        return tuple(h for h in self.headers if h in {*self.kept_columns, *named("\n".join(texts))} - said)
+
+    @property
+    def sends(self) -> str:
+        """Every text its start's prompts hold, the task's where none is authored (`committed_prompts`)."""
+        held = [*self.origin_prompts.values(), *(p.fields for r in self.start.roots for p in r.origin_prompts.values())]
+        texts = [text for fields in held for text in fields.values()]
+        return "\n".join(texts if self.authored_prompts() else [*texts, self.raw_task_description or ""])
+
+    @property
+    def own_prompt(self) -> bool:
+        """Its starting prompt is a person's, typed or brought: no turn writes it."""
+        return self.field_provenance.get("origin_prompts") is Provenance.CONFIRMED and self.authored_prompts()
+
+    def authored_prompts(self) -> bool:
+        # Wiped strings count as blank: emptied fields read unauthored, as an empty map does.
+        return any(t.strip() for fields in self.origin_prompts.values() for t in fields.values())
 
 
 class DraftFile(HeldDraft):
@@ -210,10 +239,6 @@ class DraftFile(HeldDraft):
         assert self.raw_task_description is not None, "a Start passed a gate holding no task"
         return self.raw_task_description
 
-    def authored_prompts(self) -> bool:
-        # Wiped strings count as blank: emptied fields read unauthored, as an empty map does.
-        return any(t.strip() for fields in self.origin_prompts.values() for t in fields.values())
-
     def committed_prompts(self, chain: PipelineSchema) -> dict[str, dict[str, str]]:
         """Over the *chain* the draft runs. The raw task, where held, seeds `instruction` only on a chain
         of ONE prompt node that declares it, and only where that node holds no authored text."""
@@ -227,13 +252,31 @@ class DraftFile(HeldDraft):
             committed[node.name] = fields
         return committed
 
+    def reply_shape(self, chain: PipelineSchema) -> tuple[dict[str, dict[str, Any]], list[str]]:
+        """The fields of the reply it lays on *chain*'s scored node, none where it lays none, and those a run grades."""
+        node, overlay = chain.scored_node, self.config.get("pipeline_overlay") or {}
+        call = (overlay.get(node.name) or {}) if node and node.reads(ANSWER_FIELDS_KEY) else {}
+        return (call.get(OUTPUT_SCHEMA_KEY) or {}).get("properties") or {}, call.get(ANSWER_FIELDS_KEY) or []
+
+    def grading(self, chain: PipelineSchema, graded: list[str]) -> dict[str, Any]:
+        """Its config, a run grading the fields *graded* of that reply; as it stands on none."""
+        if not graded:
+            return self.config
+        fields, _ = self.reply_shape(chain)
+        if (node := chain.scored_node) is None or not {*graded} <= fields.keys():
+            raise OperatorInputError(f"patch.answer_field: {graded} is not among the answer's fields {[*fields]}.")
+        laid = {**self.config["pipeline_overlay"][node.name], ANSWER_FIELDS_KEY: graded}
+        return {**self.config, "pipeline_overlay": {**self.config["pipeline_overlay"], node.name: laid}}
+
     def patch(self, provenance: dict[str, Provenance] | None = None, **changes: object) -> DraftFile:
-        """Another target column clears what was said of the old one's answers."""
-        retargeted = changes.get("column_ground_truth", self.column_ground_truth) != self.column_ground_truth
+        """Another target column clears what was said of the old one's answers, the graded field of a reply among it."""
+        if changes.get("column_ground_truth", self.column_ground_truth) != self.column_ground_truth:
+            calls = (self.config.get("pipeline_overlay") or {}).items()
+            overlay = {node: {k: v for k, v in call.items() if k != ANSWER_FIELDS_KEY} for node, call in calls}
+            changes = {"fixed_answers": None, "config": {**self.config, "pipeline_overlay": overlay}, **changes}
         return self.model_copy(
             update={
                 "updated_at": utcnow_iso(),
-                **({"fixed_answers": None} if retargeted else {}),
                 "field_provenance": {**self.field_provenance, **(provenance or {})},
                 **changes,
             }

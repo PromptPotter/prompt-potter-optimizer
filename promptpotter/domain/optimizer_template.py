@@ -79,7 +79,10 @@ def _drop_class_description(schema: dict[str, Any], _model: type[BaseModel]) -> 
 
 # The response model holds these after the call; a decoder held to them pads or cuts to fit.
 _HELD_AFTER = frozenset({"minLength", "minProperties", "uniqueItems"})
-_TYPED = frozenset({"type", "enum", "const", "anyOf", "oneOf", "allOf", "$ref"})
+# What a schema says of itself, which holds an answer to nothing.
+_NOTES = frozenset({"$schema", "$id", "$comment", "examples", "default"})
+_TYPED = frozenset({"type", "enum", "const", "anyOf", "oneOf", "$ref"})
+_UNSENDABLE = frozenset({"patternProperties", "allOf", "not", "if", "dependentRequired", "dependentSchemas"})
 
 
 def _nullable(schema: dict[str, Any]) -> dict[str, Any]:
@@ -90,7 +93,7 @@ def _nullable(schema: dict[str, Any]) -> dict[str, Any]:
     return {"anyOf": [inner, {"type": "null"}], **named}
 
 
-EDITABLE_TYPES = ("string", "number", "boolean", "object", "array")
+EDITABLE_TYPES = ("string", "integer", "number", "boolean", "object", "array")
 # What `authored_output_schema` holds a filed contract to at its root, as its field's schema states it.
 AUTHORED_ROOT: dict[str, Any] = {
     "properties": {"type": {"enum": list(EDITABLE_TYPES)}, "additionalProperties": {"const": False}},
@@ -99,41 +102,39 @@ AUTHORED_ROOT: dict[str, Any] = {
 
 
 def authored_output_schema(schema: dict[str, Any]) -> dict[str, Any]:
-    """An operator's output contract as the wire holds it: each field of an editable type and said
-    (required), each object closed; an open map or another type raises."""
-    return wire_closed(_every_field_said(schema))
+    """An operator's output contract as the wire holds it: each object closed, each field said (one a `required` leaves
+    out, as null); what no call can send raises, by its field."""
+    try:
+        return wire_closed(schema, "the answer", unstated=True)
+    except (AttributeError, TypeError) as fault:
+        raise ValueError("the answer is no JSON schema") from fault
 
 
-def _every_field_said(schema: dict[str, Any]) -> dict[str, Any]:
-    if schema.get("type") not in EDITABLE_TYPES:
-        raise ValueError(f"an authored field is one of {EDITABLE_TYPES}: {schema!r:.200}")
-    if schema["type"] == "array":
-        return {**schema, "items": _every_field_said(dict(schema.get("items") or {}))}
-    if schema["type"] != "object":
-        return schema
-    props = {k: _every_field_said(dict(v)) for k, v in (schema.get("properties") or {}).items()}
-    return {**schema, "properties": props, "required": list(props)}
-
-
-def wire_closed(schema: dict[str, Any]) -> dict[str, Any]:
-    """The one wire rule a strict host enforces: every object closed, every property required, one
-    the model may leave unsaid nullable. An open map or an untyped value cannot be stated, so it raises."""
-    out = {k: v for k, v in schema.items() if k not in _HELD_AFTER}
-    if not _TYPED & out.keys():
-        raise ValueError(f"an untyped value cannot ride a strict wire: {out!r:.200}")
-    for key in ("anyOf", "oneOf", "allOf"):
-        if key in out:
-            out[key] = [wire_closed(s) for s in out[key]]
-    if "items" in out:
-        out["items"] = wire_closed(out["items"])
-    if "$defs" in out:
-        out["$defs"] = {name: wire_closed(s) for name, s in out["$defs"].items()}
-    if out.get("type") != "object":
+def wire_closed(schema: dict[str, Any], at: str = "a reply", unstated: bool = False) -> dict[str, Any]:
+    """The one wire rule a strict host enforces: every object closed, every property required, one the model may leave
+    unsaid nullable (all of them, or *unstated* none, where no `required` says). What it cannot state raises, by its
+    place under *at*."""
+    kind = schema.get("type")
+    if isinstance(kind, list):
+        arms = [{"type": "null"} if one == "null" else {**schema, "type": one} for one in kind]
+        return wire_closed({"anyOf": arms}, at, unstated)
+    out = {k: v for k, v in schema.items() if k not in _HELD_AFTER | _NOTES}
+    unsent = [k for k in out if k in _UNSENDABLE or (k == "additionalProperties" and out[k] is not False)]
+    if kind not in (None, "null", *EDITABLE_TYPES) or not out.get("$ref", "#/$defs/").startswith("#/$defs/"):
+        unsent.append(repr(kind or out.get("$ref")))
+    if unsent or not _TYPED & out.keys():
+        raise ValueError(f"{at} holds {', '.join(unsent) or 'no type'}, which no call can send")
+    # A strict host takes `anyOf` alone.
+    if arms := [*out.get("anyOf", ()), *out.pop("oneOf", ())]:
+        out["anyOf"] = [wire_closed(arm, at, unstated) for arm in arms]
+    if kind == "array":
+        out["items"] = wire_closed(out.get("items", {}), f"{at}[]", unstated)
+    for key in {"$defs", "properties"} & out.keys():
+        out[key] = {name: wire_closed(s, f"{at}.{name}", unstated) for name, s in out[key].items()}
+    if kind != "object":
         return out
-    if out.get("additionalProperties", False) is not False:
-        raise ValueError(f"an open map cannot ride a strict wire: {out!r:.200}")
-    said = set(out.get("required", ()))
-    props = {name: wire_closed(s) for name, s in out.get("properties", {}).items()}
+    props = out.get("properties", {})
+    said = set(out.get("required", props if unstated else ()))
     out["properties"] = {n: s if n in said else _nullable(s) for n, s in props.items()}
     out["required"] = list(props)
     out["additionalProperties"] = False
