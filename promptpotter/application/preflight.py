@@ -138,7 +138,7 @@ def run_preflight_checks(
     session: Session, dataset: Sequence[Sample], origin_params: PipelineParams, *, origin_campaigns: Sequence[str]
 ) -> tuple[PreflightNote, ...]:
     res, budget = session.bound_resolution, session.run_budget()
-    billed = measured_cell_price(session.store, session.bank.dataset_hash, session.pipeline_params)
+    billed = measured_cell_price(session)
     price = _listed_cell_usd(session, dataset, origin_params) if billed is None else billed.usd
     selected, config = res.optimizer, res.cycle.config
     target_models = tuple(v.model for v in session.pipeline_params.nodes.values() if v.model)

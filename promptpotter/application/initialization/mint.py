@@ -17,6 +17,7 @@ from promptpotter.application.datasets.authored import (
     effective_config,
 )
 from promptpotter.application.datasets.draft_build import draft_task_context
+from promptpotter.application.datasets.loaders import quoted_rows
 from promptpotter.application.datasets.origin_readiness import FieldGap
 from promptpotter.application.datasets.prompts import starting_point
 from promptpotter.application.datasets.startability import upload_source
@@ -78,7 +79,7 @@ from promptpotter.domain.draft_edit import RootStart
 from promptpotter.domain.layer_fold import Layer, patch_between
 from promptpotter.domain.opt_search_point import Author, IndividualLineage, OptSearchPoint, wrote
 from promptpotter.domain.paired_reading import RoundArm
-from promptpotter.domain.pipeline_params import CellIdentity, laid_calls, moved_leaves
+from promptpotter.domain.pipeline_params import laid_calls, moved_leaves
 from promptpotter.domain.pipeline_schema import KeyLock, closing
 from promptpotter.domain.pool import BlockPool, DemoPool
 from promptpotter.domain.records.lineage import CutRead, CycleMintedRecord, CycleStart
@@ -105,24 +106,6 @@ from promptpotter.shared.hashing import stable_hash
 def root_cycle_id_of(origin_hash: str, declaration: RunDeclaration) -> str:
     """The root cycle's id: its origin and measured knobs. It names the cycle's directory; nothing is filed under it."""
     return f"cycle_{stable_hash([origin_hash, measured_address(declaration)], length=12)}"
-
-
-def runnable_partition(session: Launch, dataset: Sequence[Sample]) -> BankPartition:
-    """The partition a run walks, every refusal it owes on its connector asked before anything is paid or written."""
-    res = session.bound_resolution
-    campaign_config, schema, selected = res.cycle.config, res.chain, res.optimizer
-    refuse_unfit_pipeline(res)
-    refuse_off_contract(res.params, schema)
-    partition = partition_bank(dataset, campaign_config.dataset_split, seed=campaign_config.run_seed)
-    refuse_search_split_below_round(res, len(partition.search))
-    refuse_pass_too_large(session, partition)
-    # At load no demo row is known, so its paths are asked here.
-    if strays := set(selected.in_play(DemoPool)) - {"*", *(row.key for row in partition.demo)}:
-        said = f"demo_pool.active names {sorted(strays)}, which the demo partition lacks"
-        raise OperatorInputError(said, code="optimizer_overlay")
-    if (refused := route_refusal(res)) is not None:
-        raise refused
-    return partition
 
 
 @dataclass(frozen=True)
@@ -222,7 +205,6 @@ def resolve_cycle_plan(
     session: Launch,
     config: CampaignConfig,
     purpose: Purpose,
-    dataset: Sequence[Sample],
     *,
     start: CycleStart | None = None,
     stood: Resolution | None = None,
@@ -237,7 +219,7 @@ def resolve_cycle_plan(
         handed = starting_point(session.dataset, nodes, cycle)
         start = (start or CycleStart()).model_copy(update={"origin_prompts": {**handed.prompts, **prompts}})
         cycle = _credited(cycle.model_copy(update={"spans": (LaidSpan(start=start),)}), handed, typed[1])
-    plan = _pool_kept(_planned(session, spec, purpose, dataset, cycle))
+    plan = _pool_kept(_planned(session, spec, purpose, cycle))
     refuse_off_tier(plan.session.bound_resolution, stood, session.store)
     return plan
 
@@ -268,12 +250,22 @@ def _pool_kept(plan: CyclePlan) -> CyclePlan:
     return replace(plan, session=session.on(replace(session.bound_resolution, cycle=cycle)))
 
 
-def _planned(
-    session: Launch, spec: RunSpec, purpose: Purpose, dataset: Sequence[Sample], cycle: CycleConfig
-) -> CyclePlan:
+def _planned(session: Launch, spec: RunSpec, purpose: Purpose, cycle: CycleConfig) -> CyclePlan:
+    """*cycle* on *session*'s bank, a bound cycle's the one it drew, every refusal it owes on its connector asked before
+    anything is paid or written."""
     configured = bind_resolution(session, cycle)
-    res = configured.bound_resolution
-    partition = runnable_partition(configured, dataset)
+    res, config = configured.bound_resolution, cycle.config
+    refuse_unfit_pipeline(res)
+    refuse_off_contract(res.params, res.chain)
+    partition = partition_bank(session.bank.samples, config.dataset_split, seed=config.run_seed)
+    refuse_search_split_below_round(res, len(partition.search))
+    refuse_pass_too_large(configured, partition)
+    # At load no demo row is known, so its paths are asked here.
+    if strays := set(res.optimizer.in_play(DemoPool)) - {"*", *(row.key for row in partition.demo)}:
+        said = f"demo_pool.active names {sorted(strays)}, which the demo partition lacks"
+        raise OperatorInputError(said, code="optimizer_overlay")
+    if (refused := route_refusal(res)) is not None:
+        raise refused
     origin = resolve_origin_opt_search_point(
         session.store.root.home,
         dataset=session.dataset,
@@ -281,8 +273,11 @@ def _planned(
         pipeline_params=configured.pipeline_params,
         schema=res.declared,
     )
-    # A smaller demo pool, or one another seed ranked, leaves a shot out of it.
     shots = {key for prompt in origin.prompts.values() for key in prompt.shots}
+    # A row it quotes that was taken out since stays its example: no split asks it, so none grades it.
+    kept = [row for row in session.bank.samples if row.taken_out and row.key in shots]
+    partition = replace(partition, demo=(*partition.demo, *kept))
+    # A smaller demo pool, or one another seed ranked, leaves a shot out of it.
     if strays := shots - {row.key for row in partition.demo}:
         raise OperatorInputError(
             f"the prompt this starts from quotes {len(strays)} example row(s) this split keeps outside its demo pool, "
@@ -294,11 +289,9 @@ def _planned(
         purpose=purpose,
         origin=origin,
         partition=partition,
-        # Slots in the session's bank, whichever rows of it the caller hands in.
         drawn=PartitionRecord.of(
             partition,
             facts=session.bank_facts,
-            instrument_id=configured.instrument_id,
             cell_identity=configured.cell_identity,
             dataset=session.measured_dataset,
         ),
@@ -389,11 +382,11 @@ def _rows_moved(session: Session) -> list[str]:
 
 
 def resolve_resume(
-    session: Session, campaign: Campaign, dataset: Sequence[Sample], *, forking: tuple[CycleConfig, str] | None = None
+    session: Session, campaign: Campaign, *, forking: tuple[CycleConfig, str] | None = None
 ) -> CyclePlan:
     """*session*'s cycle planned as it runs now, or, *forking*, the fork of it laid before its cut
     (`bench/fork.py::fork_config`) and the press that asks it, refused where the campaign drifted alike."""
-    plan, drift = _resumed(session, campaign, dataset)
+    plan, drift = _resumed(session, campaign)
     if drift.details["stored_hash"] != drift.details["current_hash"] or drift.moved:
         raise drift
     if forking is None:
@@ -405,16 +398,16 @@ def resolve_resume(
         lineage = IndividualLineage(variations=taken_arm(standing, session.hop, edge))
         ran = standing.at(edge.round).arms[edge.arm].state.individual.model_copy(update={"lineage": lineage})
     declared = campaign.declaration
-    return _planned(session, declared.spec, declared.purpose, dataset, _credited(laid, ran, press))
+    return _planned(session, declared.spec, declared.purpose, _credited(laid, ran, press))
 
 
-def _resumed(session: Session, campaign: Campaign, dataset: Sequence[Sample]) -> tuple[CyclePlan, ConfigDriftError]:
+def _resumed(session: Session, campaign: Campaign) -> tuple[CyclePlan, ConfigDriftError]:
     """*session*'s cycle planned as it runs now, beside what moved under it: each asker refuses on its own share."""
     declared = campaign.declaration
 
     def resumed(bound: Session) -> CyclePlan:
         cycle = cycle_config(bound.store, CampaignCycle(campaign, bound.cycle_id))
-        return _planned(bound, declared.spec, declared.purpose, dataset, cycle)
+        return _planned(bound, declared.spec, declared.purpose, cycle)
 
     plan = checked = resumed(session)
     if session.hop != campaign.root_hop:
@@ -556,10 +549,9 @@ def root_purpose(stores: Stores, campaign_name: str, held: Purpose, *, compared:
     return Compare(ruler_version=None) if compared or fenced or isinstance(held, Compare) else held
 
 
-def _graded_on(res: Resolution, drawn: PartitionRecord, origin: str) -> tuple[BenchSet, CellIdentity]:
+def _graded_on(res: Resolution, drawn: PartitionRecord, origin: str) -> BenchSet:
     """What grades a root's headline, off its declaration and its draw."""
-    bench = bench_set_of(drawn, evaluator_id=res.grading_id(origin), models=res.params.models, origin=origin)
-    return bench, drawn.cell_identity
+    return bench_set_of(drawn, evaluator_id=res.grading_id(origin), models=res.params.models, origin=origin)
 
 
 def _read_beside(plan: CyclePlan) -> list[Campaign]:
@@ -581,14 +573,14 @@ def _refuse_unalike(plans: Sequence[CyclePlan]) -> None:
     standing = stores.campaigns.roots(name)
     graded = [_graded_on(plan.session.bound_resolution, plan.drawn, plan.origin_hash) for plan in plans]
 
-    def stood(root: Campaign) -> tuple[BenchSet, CellIdentity]:
+    def stood(root: Campaign) -> BenchSet:
         res = resolved(stores, stores.campaigns.campaign_cycle(live := stores.campaigns.live_cycle(root.root_hop)))
         return _graded_on(res, drawn_partition(stores.campaigns, live), root.root_content_hash)
 
     if read := [(stood(one), one) for one in _read_beside(first)]:
         declared = resolved(stores, read[0][1].root_cycle).grading_id(read[0][1].root_content_hash)
-        shared = most_share([bench.evaluator_id for (bench, _), _ in read], declared)
-        root, oldest = next((own, one) for own, one in read if own[0].evaluator_id == shared)
+        shared = most_share([own.evaluator_id for own, _ in read], declared)
+        root, oldest = next((own, one) for own, one in read if own.evaluator_id == shared)
         stood_by = f"{root_name(stores, oldest)}, started {oldest.created_at},"
     else:
         root, stood_by = graded[0], f"{first.label}"
@@ -628,16 +620,16 @@ def _fenced(plans: Sequence[CyclePlan], campaign_name: str) -> list[CyclePlan]:
     return [replace(plan, purpose=held) if isinstance(plan.purpose, Compare) else plan for plan in plans]
 
 
-def _copied(session: Launch, source: Campaign, dataset: Sequence[Sample]) -> CyclePlan:
+def _copied(session: Launch, source: Campaign) -> CyclePlan:
     """*source* planned again whole, its filed declaration, own start, pool, drawn rows and purpose, through a resume's
     checks: refused as well on a default that moved, which a resume goes on over."""
-    plan, drift = _resumed(session.bound(source.root_cycle), source, dataset)
+    plan, drift = _resumed(session.bound(source.root_cycle), source)
     if drift.details["stored_hash"] != drift.details["current_hash"] or drift.moved or drift.details["defaults_moved"]:
         raise drift
     (own,), spec = plan.cycle.spans, source.declaration.spec
     span = LaidSpan(start=_root_taken(session.store, source), blocks=own.blocks)
     cycle = CycleConfig.laid(effective_config(spec, session.store.root), [span])
-    again = _planned(session := plan.session, spec, source.declaration.purpose, dataset, cycle)
+    again = _planned(session := plan.session, spec, source.declaration.purpose, cycle)
     drawn = drawn_partition(session.store.campaigns, source.root_hop)
     return replace(again, copied=source, drawn=drawn, partition=drawn.restored(session.bank.samples))
 
@@ -646,7 +638,6 @@ def root_plans(
     session: Launch,
     layers: ConfigLayers,
     roots: Sequence[RootStart],
-    dataset: Sequence[Sample],
     *,
     campaign_name: str,
     compared: bool,
@@ -665,7 +656,7 @@ def root_plans(
         source = sources[root.label][1] if root.label in sources else None
         if copies:
             assert source is not None, "a copy names the root it copies"
-            plan = _copied(session, source, dataset)
+            plan = _copied(session, source)
         else:
             own, started, stood = laid[root.label]
             armed, config = laid_session(session, own)
@@ -680,8 +671,7 @@ def root_plans(
                     "a compared root stops on its budget, never on a share right: leave `config.goal.right` at 1",
                     code="arm_halt_refused",
                 )
-            typed = root, press
-            plan = resolve_cycle_plan(armed, config, purpose, dataset, start=started, stood=stood, typed=typed)
+            plan = resolve_cycle_plan(armed, config, purpose, start=started, stood=stood, typed=(root, press))
         plans.append(replace(plan, campaign_name=campaign_name, label=root.label))
     # What `stands_in` will read of them once minted: the act's roots share its budget.
     grades_origins = not copies and plans[0].spec.whole_budget.rounds == 0
@@ -813,6 +803,8 @@ def minting(
             stores.campaigns.create_campaign(session.campaign)
         yield minted
         for plan, session in zip(plans, minted, strict=True):
+            read = [*plan.partition.search, *plan.partition.demo, *quoted_rows(stores, session.dataset)]
+            stores.tenant_datasets.file_questions(frozenset(row.question_key for row in read))
             if (draft_id := plan.adopting) is not None:
                 # What was billed and commanded on it reads as this cycle's, ahead of its own; roots compared start on one
                 # budget, so there the bill they share is the account's alone.

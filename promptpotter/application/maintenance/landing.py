@@ -49,7 +49,7 @@ from promptpotter.infrastructure import producer_lock, projections
 from promptpotter.infrastructure.data_root import (
     CHECKIN_SHADOW,
     DATASET_ORIGIN,
-    DEFINITION_SET,
+    DATASET_SET,
     KINDS,
     LOAD_ERRORS,
     OPTIMIZER_SHADOW,
@@ -468,7 +468,7 @@ def plan_landing(root: Root) -> Landing:
             raw = path.read_bytes().decode("utf-8", "replace")
             caches.append(Unloadable(path, found, fault, Paid.of(found, (raw,))))
         else:
-            (blocked if found.kind in DEFINITION_SET else unloadable).append(Unloadable(path, found, fault))
+            (blocked if found.kind in DATASET_SET else unloadable).append(Unloadable(path, found, fault))
     return Landing(
         tuple(caches),
         tuple(rows),

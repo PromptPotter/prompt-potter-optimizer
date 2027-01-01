@@ -58,6 +58,7 @@ from promptpotter.domain.read_inputs import (
 from promptpotter.domain.refusal import Refusal
 from promptpotter.domain.run_mode import OnDivergence
 from promptpotter.domain.spend import Budget
+from promptpotter.domain.strict_model import UPLOAD_READ_BYTES
 from promptpotter.shared.command_result import CommandResult
 from promptpotter.shared.errors import OperatorInputError, PayloadInvalidError, PotterError
 from promptpotter.shared.named_rows import imported
@@ -296,6 +297,18 @@ def _switch_arg(raw: str) -> bool:
     return raw == "on"
 
 
+def bounded_read(path: Path) -> bytes:
+    with path.open("rb") as fh:
+        return fh.read(UPLOAD_READ_BYTES)
+
+
+def _file_arg(raw: str) -> bytes:
+    try:
+        return bounded_read(Path(raw))
+    except OSError as unread:
+        raise argparse.ArgumentTypeError(f"not read: {unread}") from unread
+
+
 def _name_arg(raw: str) -> str | None:
     return None if raw == "null" else raw
 
@@ -331,6 +344,8 @@ def _field_args(model: type[CliSpelled], name: str, field: FieldInfo) -> tuple[A
             spec["choices"] = get_args(annotation)
         elif annotation is int:
             spec["type"] = int
+        elif annotation is bytes:
+            spec |= {"type": _file_arg, "metavar": "FILE"}
         elif isinstance(annotation, type) and issubclass(annotation, BaseModel):
             spec |= {"type": Path, "metavar": "FILE.YAML"}
         elif get_origin(annotation) is list:
