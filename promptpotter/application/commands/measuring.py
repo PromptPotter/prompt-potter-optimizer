@@ -77,7 +77,7 @@ async def held_out(dispatched: DispatchedToCycle[HeldOutPayload]) -> BenchScore:
 
 
 async def grade_line_bench(*, stores: Stores, at: CampaignCycle, acting: str) -> BenchScore:
-    """Admitted exactly where the served status says so (``BenchScore.can_run``)."""
+    """Admitted exactly where the served status says so (``BenchScore.refusal``)."""
     async with paid_pass(stores=stores, pass_kind=MeasurementRole.BENCH, at=at, acting=acting):
         asked = cycle_bench(stores, at)
         if asked.refusal is not None:

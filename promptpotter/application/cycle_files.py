@@ -30,7 +30,7 @@ class FileEntry(StrictModel):
 
 
 class FilesResponse(StrictModel):
-    cycle_id: str = Field(description="The ROOT hop's, the address the caller named; the files are the leaf's.")
+    cycle_id: str = Field(description="The cycle whose files these are, the address's leaf.")
     entries: list[FileEntry] = Field(
         description="The cycle's files, then the campaign's, each by path segment, case folded first: served in order."
     )
@@ -73,7 +73,7 @@ def list_cycle_files(stores: Stores, path: CyclePath) -> FilesResponse:
             entries.append(_entry(f.name, "campaign", artifact))
     # By path segment, case folded first: a directory's entries stay together, and no name sorts by its case.
     listed = sorted(entries, key=lambda e: (e.scope != "cycle", [(p.casefold(), p) for p in e.path.split("/")]))
-    return FilesResponse(cycle_id=path[0].cycle_id, entries=listed)
+    return FilesResponse(cycle_id=cycle.hop.cycle_id, entries=listed)
 
 
 def read_cycle_file(stores: Stores, path: CyclePath, *, scope: FileScope, file: str) -> FileContentResponse:
@@ -81,7 +81,7 @@ def read_cycle_file(stores: Stores, path: CyclePath, *, scope: FileScope, file: 
     cycle = view_cycle(stores, path)
     scope_root = cycle.dir if scope == "cycle" else campaign_root_dir_for(cycle.stores.base_dir, cycle.hop.campaign_id)
     if not scope_root.exists():
-        raise NotFoundError(f"Scope root not found: {path[0].campaign_id}/{path[0].cycle_id}")
+        raise NotFoundError(f"Scope root not found: {cycle.hop.campaign_id}/{cycle.hop.cycle_id}")
 
     resolved = _resolve_safe_file(scope_root, file)
     held = stat_optional(resolved)

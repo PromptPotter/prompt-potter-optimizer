@@ -27,11 +27,9 @@ from promptpotter.domain.bench import (
     LiftCost,
     LiveCycleRun,
     OwnLevel,
-    PassAdmission,
     PassRefusal,
     PassStop,
     bench_split,
-    verify_admission,
 )
 from promptpotter.domain.campaign import Campaign, CampaignCycle, worked_seconds
 from promptpotter.domain.command_kinds import CommandKind, filable
@@ -50,7 +48,6 @@ from promptpotter.domain.paired_reading import (
     PairedReading,
     PassArm,
     ReadingState,
-    ReadingStateKind,
     ReadPair,
     UnreadPair,
 )
@@ -151,8 +148,8 @@ class BenchLine(NamedTuple):
     # Whether the read's reader may file `held-out` (`command_kinds.py::filable`).
     files: bool
 
-    def admission(self, bench_size: int, state: ReadingState) -> tuple[PassRefusal | None, bool]:
-        """Its pass's refusal and whether its control shows: its reader's and the moment's, so never read off a record."""
+    def refusal(self, bench_size: int, state: ReadingState) -> PassRefusal | None:
+        """Its pass's: its reader's and the moment's, so never read off a record."""
         standing = self.run.standing
         rules = (
             (self.run.pass_open and self.held_by is None, PassRefusal.IN_FLIGHT),
@@ -166,8 +163,7 @@ class BenchLine(NamedTuple):
             (state is ReadingState.READ, PassRefusal.GRADED),
             (state is ReadingState.NO_SELECTION, PassRefusal.NO_SELECTION),
         )
-        refusal = next((said for held, said in rules if held), None)
-        return refusal, refusal is None or (not self.inner and self.files and state.kind is ReadingStateKind.WAITING)
+        return next((said for held, said in rules if held), None)
 
 
 def _read_pass(
@@ -433,13 +429,10 @@ def _read_bench(
         cell_set = None if rows is None else bench_split(rows, drawn.dataset_hash)
         vs_origin = UnreadPair(state=state, cell_set=cell_set, scope=RoleScope.BENCH, instrument_id=drawn.instrument_id)
     lift = vs_origin.headline.estimate.value if isinstance(vs_origin, ReadPair) else None
-    refusal, offered = line.admission(bench_size, state)
     return BenchScore(
-        can_run=refusal is None,
-        refusal=refusal,
+        refusal=line.refusal(bench_size, state),
         bench_size=bench_size,
         evaluator_id=evaluator.id,
-        offered=offered,
         subject=subject,
         held_by=line.held_by,
         stop=None if decided is None else decided.bench_pass.stop,
@@ -854,19 +847,19 @@ def cycle_bench(
     facts = stores.campaigns.state(hop, CycleState.facts)
     filed = None if line.held_by is not None or facts.final is None else facts.bench
     if filed is not None and (grader is None or grader.id == filed.evaluator_id):
-        refusal, offered = line.admission(filed.bench_size, filed.state)
-        return filed.model_copy(update={"can_run": refusal is None, "refusal": refusal, "offered": offered})
+        return filed.model_copy(update={"refusal": line.refusal(filed.bench_size, filed.state)})
     return _read_bench(stores, at, passes, grader, line)
 
 
-def cycle_verify(stores: Stores, at: CampaignCycle) -> PassAdmission:
-    """What `verify-candidate` on *at* is admitted under, as every door serves it to its reader."""
-    return verify_admission(
-        inner=stores.campaigns.inner,
-        refused=_refused(stores, at.campaign),
-        run=live_cycle_run(stores, at.hop),
-        files=CommandKind.VERIFY_CANDIDATE in filable(stores.identity),
-    )
+def verify_refusal(stores: Stores, at: CampaignCycle) -> PassRefusal | None:
+    """Why `verify-candidate` on *at* is refused now, as its command and its offer say it. Read before the verify's own
+    pass holds the cycle, so any pass's lock is one in flight."""
+    if stores.campaigns.inner:
+        return PassRefusal.INNER
+    if (refused := _refused(stores, at.campaign)) is not None:
+        return refused
+    run = live_cycle_run(stores, at.hop)
+    return PassRefusal.IN_FLIGHT if run.passing else PassRefusal.SELECTING if run.selecting else None
 
 
 def _refused(stores: Stores, campaign: Campaign) -> PassRefusal | None:

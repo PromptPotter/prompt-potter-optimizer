@@ -1,4 +1,5 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from itertools import chain, groupby
 from typing import assert_never
 
 from promptpotter.application.views.render.primitives import (
@@ -6,6 +7,7 @@ from promptpotter.application.views.render.primitives import (
     CYAN,
     DIM,
     GREEN,
+    RED,
     RESET,
     YELLOW,
     _node_block,
@@ -16,11 +18,10 @@ from promptpotter.application.views.render.primitives import (
     composite_lines,
     said_line,
 )
-from promptpotter.domain.arms import ArmState, Concluded
+from promptpotter.domain.arms import ArmState
 from promptpotter.domain.bench import BENCH_HEADLINE
-from promptpotter.domain.candidate_diff import group_diff_keys
+from promptpotter.domain.change import Change, ChangedFrom, changed_from
 from promptpotter.domain.failures import COLLAPSE_WORDS, collapse_counts, collapse_reason
-from promptpotter.domain.opt_search_point import Locus, OptSearchPoint, loci_of, loci_text
 from promptpotter.domain.paired_reading import READING_STATE_INFO, level_said, level_text
 from promptpotter.domain.phase_acts import (
     ROWS_RAN_LABELS,
@@ -41,7 +42,6 @@ from promptpotter.domain.phase_acts import (
     fold_fitness,
 )
 from promptpotter.domain.phases import CampaignPhase
-from promptpotter.domain.pipeline_params import PipelineParams
 from promptpotter.domain.pipeline_schema import PipelineSchema
 from promptpotter.domain.records.passes import PassGradedRecord
 from promptpotter.domain.round import Round
@@ -113,51 +113,47 @@ def render_round_start(v: ProposeOpened, round_num: int | None, parent: Round, s
 
 
 def render_population(
-    v: ProposeClosed,
-    round_num: int | None,
-    *,
-    proposer: str,
-    origin: Round,
-    parent: Round,
-    arms: Sequence[ArmState],
-    schema: PipelineSchema,
+    v: ProposeClosed, round_num: int | None, *, proposer: str, held: Mapping[str, ArmState], arms: Sequence[ArmState]
 ) -> str:
-    """Each proposal (an arm of *arms*, the round's announced, slotted this round) a column beside
-    the heads of *origin* and *parent*."""
+    """Each proposal (an arm of *arms*, the round's announced, slotted this round) and what it changed of its parent."""
     src = "loaded from disk" if v.replayed else "from LLM"
     arms = [arm for arm in arms if arm.position is not None and arm.position.round == round_num]
-    parent_flat = _flat(parent.head, schema)
-    columns = [("Start", _flat(origin.head, schema)), ("Parent", parent_flat)]
-    columns.extend(
-        (arm.label, parent_flat | loci_text(arm.individual.loci()) | _prompt_flat(arm.individual, schema))
-        for arm in arms
-    )
-    return "\n".join(
-        [
-            f"  {GREEN}✓{RESET} {len(arms)} candidates generated ({src})",
-            "",
-            render_sp_diff(
-                columns,
-                round_num,
-                proposer=proposer,
-                node_param_keys={s: sorted(k) for s, k in schema.node_param_keys().items()},
-                collapses=collapse_counts(arm.validation_failures for arm in arms),
-            ),
-        ]
-    )
+    out = [f"  {GREEN}✓{RESET} {len(arms)} candidates generated ({src})", ""]
+    collapses = collapse_counts(arm.validation_failures for arm in arms)
+    if bits := [f"{collapses[r]} {w}" for r, w in COLLAPSE_WORDS.items() if collapses.get(r)]:
+        n_valid = len(arms) - sum(collapses.values())
+        said = f"{proposer} produced {' / '.join(bits)} variant(s) — synthetic-zeroed (no API cost)."
+        out.append(
+            _node_line(f"{YELLOW}⚠ {said} yield={n_valid / len(arms):.0%} ({n_valid}/{len(arms)} valid).{RESET}")
+        )
+    for arm in arms:
+        for state in changed_from(arm, held)[:1]:
+            nothing = ": nothing" if state.changes == [] else ""
+            out.append(_node_line(f"{BOLD}{arm.label}{RESET} changed from {state.said}{nothing}"))
+            out.extend(map(_node_line, change_lines([state])))
+    return "\n".join(out)
 
 
-def _flat(arm: Concluded, schema: PipelineSchema) -> dict[str, str]:
-    """One subject's diff column: its resolved node params, then its prompts."""
-    laid = PipelineParams.model_validate(arm.resolved_params).laid_nodes
-    return loci_text(loci_of(laid)) | _prompt_flat(arm.individual, schema)
+_CHANGE_INK = {"same": ("", " "), "gone": (RED, "-"), "new": (YELLOW, "+")}
+# The most lines of a changed run printed; the page opens the rest.
+_CHANGE_RUN = 8
 
 
-def _prompt_flat(individual: OptSearchPoint, schema: PipelineSchema) -> dict[str, str]:
-    """Its prompt fields and shots, then each prompt node's whole render as ``<node>.prompt``."""
-    rendered = {Locus(n.name, "prompt").name: individual.render(n) for n in schema.prompt_nodes()}
-    held = {locus: v for locus, v in individual.loci().items() if schema.locus_kind(*locus) != "config"}
-    return loci_text(held) | rendered
+def change_lines(states: Sequence[ChangedFrom]) -> Iterator[str]:
+    """Against the first of *states* alone: a candidate's parent."""
+    return chain.from_iterable(_change_lines(change) for state in states[:1] for change in state.changes or ())
+
+
+def _change_lines(change: Change) -> Iterator[str]:
+    yield f"  {CYAN}{change.at}{RESET}" + (f" {DIM}{change.by}{RESET}" if change.by else "")
+    for sign, run in groupby(change.lines, key=lambda line: line.sign):
+        (ink, mark), texts = _CHANGE_INK[sign], [line.text for line in run]
+        if sign == "same" and len(texts) > 2:
+            yield f"    {DIM}  … {len(texts)} lines unchanged{RESET}"
+            continue
+        yield from (f"    {ink}{mark} {text}{RESET}" for text in texts[:_CHANGE_RUN])
+        if len(texts) > _CHANGE_RUN:
+            yield f"    {DIM}{mark} … {len(texts) - _CHANGE_RUN} more{RESET}"
 
 
 def _render_measure_enter(phase: str, v: MeasureOpened) -> str:
@@ -313,133 +309,3 @@ def render_pass_graded(v: PassGradedRecord) -> str:
         return f"  {YELLOW}{v.verification.kind}: no reading — {READING_STATE_INFO[v.state].label}{stop}{RESET}"
     said = level_said(reading.graded_parts.part(BENCH_HEADLINE), reading.level)
     return f"  {DIM}bench {reading.graded_text}: {said} on the held-out rows{RESET}"
-
-
-_SP_DIFF_ABSENT = "-"
-_SP_DIFF_UNCHANGED = "·"
-_SP_DIFF_VAL_INLINE_MAX = 12
-
-
-def render_sp_diff(
-    columns_in: Sequence[tuple[str, dict[str, str]]],
-    round_num: int | None,
-    *,
-    proposer: str,
-    node_param_keys: dict[str, list[str]] | None,
-    collapses: Mapping[str, int],
-) -> str:
-    """Each column a flat ``key → value`` of one subject: the start, the parent, then each candidate."""
-    if len(columns_in) < 2:
-        return ""
-
-    parent = columns_in[1][1]
-    clone_labels = {label for label, flat in columns_in[2:] if flat == parent}
-    columns: list[tuple[str, dict[str, str]]] = [
-        (f"{label}[clone]" if label in clone_labels else label, flat) for label, flat in columns_in
-    ]
-
-    warning_lines: list[str] = []
-    bits = [f"{collapses[r]} {w}" for r, w in COLLAPSE_WORDS.items() if collapses.get(r)]
-    if bits:
-        n_total = sum(1 for label, _ in columns_in if label.startswith("C"))
-        n_valid = max(0, n_total - sum(collapses.values()))
-        cl_text = f" ({', '.join(sorted(clone_labels))})" if clone_labels else ""
-        warning_lines.append(
-            _node_line(
-                f"{YELLOW}⚠ {proposer} produced {' / '.join(bits)} variant(s){cl_text} — synthetic-zeroed (no API "
-                f"cost). yield={n_valid / n_total:.0%} ({n_valid}/{n_total} valid).{RESET}"
-            )
-        )
-
-    all_keys = {k for _, d in columns for k in d}
-    diff_keys = sorted(k for k in all_keys if len({d.get(k) for _, d in columns}) > 1)
-    if not diff_keys:
-        return "\n".join(warning_lines) if warning_lines else ""
-
-    lookup: dict[str, str] = {}
-    # Keyed by VALUE, so one prompt shared by Start/Parent/candidates stays a single legend row.
-    legend: dict[str, tuple[int, set[str], list[str]]] = {}
-    code_idx = 0
-
-    def _get_code(val: str, key: str, column: str) -> str:
-        nonlocal code_idx
-        code = lookup.get(val)
-        if code is None:
-            code = f"[{chr(ord('a') + code_idx)}]"
-            code_idx += 1
-            lookup[val] = code
-            legend[code] = (len(val), set(), [])
-        _, keys, cols = legend[code]
-        keys.add(key)
-        if column not in cols:
-            cols.append(column)
-        return code
-
-    def _cell(val: str | None, prior: str | None, key: str, column: str) -> str:
-        if val is None:
-            return _SP_DIFF_ABSENT
-        if val == prior:
-            return _SP_DIFF_UNCHANGED
-        if len(val) <= _SP_DIFF_VAL_INLINE_MAX:
-            return val
-        return _get_code(val, key, column)
-
-    max_key = max(len(k) for k in diff_keys)
-
-    groups = group_diff_keys(diff_keys, node_param_keys)
-    rendered_groups: list[tuple[str, list[tuple[str, list[str]]]]] = []
-    for node_name, group_keys in groups:
-        rows: list[tuple[str, list[str]]] = []
-        for k in group_keys:
-            cells: list[str] = []
-            start_val = columns[0][1].get(k) if columns else None
-            parent_val = columns[1][1].get(k) if len(columns) > 1 else None
-            for ci, (_, d) in enumerate(columns):
-                v = d.get(k)
-                if ci == 0:
-                    prior: str | None = None
-                elif ci == 1:
-                    prior = start_val
-                else:
-                    prior = parent_val
-                cells.append(_cell(v, prior, k, columns[ci][0]))
-            rows.append((k, cells))
-        rendered_groups.append((node_name, rows))
-
-    n_cols = len(columns)
-    col_w: list[int] = []
-    for ci in range(n_cols):
-        label_w = len(columns[ci][0])
-        cell_w = max((len(cells[ci]) for _, rows in rendered_groups for _, cells in rows), default=0)
-        col_w.append(max(label_w, cell_w) + 2)
-
-    out: list[str] = list(warning_lines)
-    r_label = f"Round {round_num}" if round_num is not None else "SPs"
-    out.append(_node_line(f"{CYAN}{r_label} SPs:{RESET}"))
-    hdr = f"{'':>{max_key}}  " + "".join(f"{label:<{col_w[ci]}}" for ci, (label, _) in enumerate(columns))
-    out.append(_node_line(hdr))
-
-    for node_name, rows in rendered_groups:
-        if len(rendered_groups) > 1:
-            sep_name = node_name or "prompt"
-            sep = f"{'─── ' + sep_name + ' ':─<{max_key + 2}}"
-            out.append(_node_line(f"{DIM}{sep}{RESET}"))
-        for k, cells in rows:
-            row = f"{k:>{max_key}}  " + "".join(f"{c:<{col_w[ci]}}" for ci, c in enumerate(cells))
-            out.append(_node_line(row))
-
-    if legend:
-        rf = f"round_{round_num:04d}.json" if round_num is not None else "the round file"
-        out.append(_node_line(""))
-        out.append(
-            _node_line(
-                f"{CYAN}Values{RESET} {DIM}— full text in {rf}"
-                f"::arms{{}}.individual.prompts / .pipeline_params, joined on label{RESET}"
-            )
-        )
-        key_w = max(len(" ".join(sorted(keys))) for _, keys, _ in legend.values())
-        for code, (n_bytes, keys, cols) in legend.items():
-            names = " ".join(sorted(keys))
-            out.append(_node_line(f"  {code} {names:<{key_w}}  {n_bytes:>7,} B  {DIM}{' '.join(cols)}{RESET}"))
-
-    return "\n".join(out)

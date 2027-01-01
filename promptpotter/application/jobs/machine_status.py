@@ -5,6 +5,8 @@ from pydantic import Field
 from promptpotter.application.jobs.interlock import ADMISSION_CLOSED_WORDS, AdmissionClosed
 from promptpotter.application.jobs.registry import JobRegistry
 from promptpotter.config.settings import settings
+from promptpotter.domain.command_kinds import CommandKind, filable
+from promptpotter.domain.command_payloads import Act
 from promptpotter.domain.cycle_paths import PROJECTS_DIR, CycleHop
 from promptpotter.domain.job import Job, JobHolder, Slot, SlotStage
 from promptpotter.domain.phases import QUEUE_STARTS_ITSELF, RunPhase
@@ -64,7 +66,8 @@ class MachineQueueEntry(StrictModel):
     job_id: str
     what: str = Field(description=_WHAT_DOC)
     cycle: CycleHop | None = Field(description="The cycle it will run; null where its lines name none.")
-    mine: bool = Field(description="The CALLER asked it, so the caller may withdraw it (`cancel-queued`).")
+    mine: bool = Field(description="The CALLER asked it.")
+    acts: list[Act] = Field(description="What the caller may do to it: its own launch withdrawn.")
     created_at: str
     position: int = Field(description="1-based place in the machine-wide drain order now, not a countdown.")
     after: str | None = Field(
@@ -191,7 +194,7 @@ class MachineStatusResponse(StrictModel):
 def machine_status(jobs: JobRegistry, *, identity: IdentityContext) -> MachineStatusResponse:
     """Occupancy is not relative to who asks; which slots are NAMED is. Blocking: threadpool it."""
     principal_id = acting_principal(identity).id
-    account = str(identity.user_id)
+    account, withdraw = str(identity.user_id), CommandKind.CANCEL_QUEUED
     # One being planned is starting, though it holds no slot yet: the line is what no process was started for.
     in_flight_jobs = [job for job in jobs.list_in_flight() if not job.in_line]
     in_flight = [MachineJob.of(job, account=account) for job in in_flight_jobs]
@@ -210,6 +213,9 @@ def machine_status(jobs: JobRegistry, *, identity: IdentityContext) -> MachineSt
             what=job.what,
             cycle=job.hop,
             mine=mine,
+            acts=[Act(kind=withdraw, sends={"job_id": job.job_id}, label="Cancel", doing="Cancelling…")]
+            if mine and withdraw in filable(identity)
+            else [],
             created_at=job.created_at,
             position=index,
             after=job.hop.campaign_id if job.hop and any(one.job_id in job.after for one in in_flight_jobs) else None,

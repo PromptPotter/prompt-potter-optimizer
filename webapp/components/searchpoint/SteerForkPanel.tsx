@@ -12,7 +12,7 @@ import { setViewState, viewStateOf } from "@/lib/state/view-state";
 import { usePlaceAt } from "@/lib/state/lineage";
 import { useEntry } from "@/lib/hooks/useRegistry";
 import { type movedLocks, refusalText, servedArm, withField } from "@/lib/derivations";
-import { CancelLaunch } from "@/components/launch/CancelLaunch";
+import { ActButton } from "@/components/act/ActMenu";
 import { NodeSurface } from "@/components/node-surface/NodeSurface";
 import {
   Empty,
@@ -179,7 +179,7 @@ export function SteerForkPanel({
 
       <div className="steer-fork-actions">
         {queued !== null ? (
-          <CancelLaunch jobId={queued.job_id} />
+          <ActButton act={queued.acts[0]} subject={queued.job_id} />
         ) : (
           <button type="button" className="steer-fork-cancel" onClick={onCancel} disabled={pending}>
             Cancel

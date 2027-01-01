@@ -28,6 +28,7 @@ from promptpotter.application.served_dashboard import ServedDashboard, WarmingDa
 from promptpotter.application.views.render.export import ExportFiles, ExportProvenance, export_files
 from promptpotter.config.settings import APP_VERSION
 from promptpotter.domain.arm_reading import ArmReading
+from promptpotter.domain.change import change_text, changed_from
 from promptpotter.domain.command_kinds import CommandKind, filable
 from promptpotter.domain.connector import MeasuredUnit
 from promptpotter.domain.cycle_paths import CycleHop, CyclePath, Subject
@@ -96,11 +97,11 @@ class RoundView(StrictModel):
 
 def served_round(stores: Stores, hop: CycleHop, round_num: int) -> RoundView | None:
     # One series: a round no file holds yet (the dashboard's `unfiled`) is the fold's, merged here.
-    state, held = stores.campaigns.state(hop, lambda s: (s.dashboard(), s.value().at(round_num).arms))
-    at = arms_at(stores, hop)
+    state, standing = stores.campaigns.state(hop, lambda s: (s.dashboard(), s.value()))
+    at, arms, held = arms_at(stores, hop), standing.at(round_num).arms, standing.through(round_num)
     if state is not None and state.unfiled() == round_num:
-        live = [c.reading for c in state.current_round.candidates]
-        candidates = [ServedArm.of(at(r.arm).address, r, held[r.arm.key].state, None) for r in live]
+        live = [c.reading for c in state.line if c.reading.arm.round == round_num]
+        candidates = [ServedArm.of(at(r.arm).address, r, arms[r.arm.key].state, None, held=held) for r in live]
         return RoundView(round=round_num, election=None, candidates=candidates, headline=None, unfiled=True)
     evaluator = resolved(stores, stores.campaigns.campaign_cycle(hop)).evaluator
     closed = closed_round(stores, hop, round_num, evaluator, moment=None)
@@ -110,7 +111,7 @@ def served_round(stores: Stores, hop: CycleHop, round_num: int) -> RoundView | N
         round=closed.round,
         election=closed.election,
         candidates=[
-            ServedArm.of(at(arm := row.reading.arm).address, row.reading, closed.arms[arm.key], row.rank)
+            ServedArm.of(at(arm := row.reading.arm).address, row.reading, closed.arms[arm.key], row.rank, held=held)
             for row in closed.ranked()
             if row.reading.role.is_proposal
         ],
@@ -156,6 +157,11 @@ def export_cycle(stores: Stores, path: CyclePath, tier: ExportTier) -> ExportFil
         prompt=best_prompt(cycle.stores, at, alone=True) if tier == "prompt" else None,
         answered=answered,
         candidate=candidate,
+        changed={
+            key: change_text(changed_from(arm.state, rounds.through(n)))
+            for n, held in rounds.held.items()
+            for key, arm in held.arms.items()
+        },
     )
 
 
@@ -333,7 +339,7 @@ class _Page:
             cycle = view_cycle(read_stores(self.caller.stores, self.path[0].campaign_id), self.path)
             if self.tail is None or self.tail[0].dir != cycle.dir:
                 kinds = filable(cycle.stores.identity)
-                self.tail = cycle, CycleLedgerTail(cycle.dir, cycle.hop.cycle_id, kinds, self.since)
+                self.tail = cycle, CycleLedgerTail(cycle.dir, cycle.path, kinds, self.since)
                 self.since = None
             return [
                 CycleFrame(
