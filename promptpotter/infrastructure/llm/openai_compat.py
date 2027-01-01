@@ -302,7 +302,7 @@ def _past_host(sent: SentRequest, host: str | None, ceiling: RateCeiling | None)
     """*sent* with *host* left out too; ``None`` where no other host that may answer it is listed."""
     route, listed = sent.body.get("provider", {}), () if ceiling is None else ceiling.hosts
     before, asked = route.get("ignore", []), _asked(sent.body) if route.get("require_parameters") else frozenset()
-    out = [*before, *(h.tag for h in listed if h.name == host)]
+    out = [*before, *(h.tag for h in listed if h.name == host and h.tag not in before)]
     if len(out) == len(before) or not any(h.tag not in out and asked <= h.takes for h in listed):
         return None
     return sent.model_copy(update={"body": {**sent.body, "provider": {**route, "ignore": out}}})
@@ -696,10 +696,8 @@ class OpenAICompatibleClient:
                 raise FailedSendError(fault._replace(detail=provider_words(reply.text, self._key.secret)))
             if said.choices and said.finish_reason == "error":
                 # What its host wrote before it broke off is no answer, and is billed all the same.
-                broke = f"{said.served_by or 'the host'} broke off its reply"
-                raise FailedSendError(
-                    answered(said.bill())._replace(failure=ErrorCategory.SERVER, resendable=True, detail=broke)
-                )
+                broke = answered(said.bill())._replace(detail=f"{said.served_by or 'the host'} broke off its reply")
+                raise FailedSendError(broke._replace(failure=ErrorCategory.SERVER, resendable=True))
             return said
 
         model, bound = sent.body["model"], _sent_bound(self._spec, sent, ceiling)
