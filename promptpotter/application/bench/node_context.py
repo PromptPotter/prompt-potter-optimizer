@@ -306,7 +306,7 @@ def _bounds(round_: RoundContext, _member: NodeMember) -> Bounds:
     return Bounds(
         elimination_n_min=config.optimization.elimination_n_min,
         admission=round_.optimizer.admission,
-        goal=None if session.backend_client.connector.self_optimization else config.goal,
+        goal=config.goal,
         round_cells=round_.optimizer.round_cells(len(session.drawn.search)),
         budget_rounds=lambda: session.run_budget().rounds,
         spend_cap_usd=lambda: require_spend_book("the run's spend cap").purse.usd,
